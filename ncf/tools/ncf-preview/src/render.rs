@@ -5,6 +5,7 @@ use crate::{
     is_scene_path, positive,
     sample::{self, Sample, Time},
     schema,
+    xml::UnqualifiedAttributes,
 };
 use kurbo::Affine;
 use num_traits::Zero;
@@ -54,6 +55,161 @@ struct Output {
     reported: HashSet<String>,
 }
 
+// One entry per active drawable. Ordinary SVG groups stream straight into
+// the output. Effects that need a complete subtree save the parent picture.
+struct Layer<'a, 'i> {
+    node: Node<'a, 'i>,
+    children: roxmltree::Children<'a, 'i>,
+    geometry: Option<Node<'a, 'i>>,
+    parent_scope: Option<Affine>,
+    phase: Phase,
+    sequence_time: Option<Time>,
+    composite: Option<Box<Composite<'a, 'i>>>,
+}
+
+// A mask may suspend the owner at three points. Its source uses the
+// owner's clock even when the content is a time-shifted inline sequence.
+enum Phase {
+    Coverage,
+    Content,
+    Children,
+    Measurement,
+    Finish,
+}
+
+enum MaskTarget {
+    Coverage(String),
+    Content,
+    Measurement,
+}
+
+struct PendingMask<'a, 'i> {
+    target: MaskTarget,
+    source: Node<'a, 'i>,
+    kind: String,
+    body: String,
+}
+
+struct Composite<'a, 'i> {
+    pending: Option<PendingMask<'a, 'i>>,
+    ordinary: Option<String>,
+    picture: String,
+    opening: String,
+    mask: Option<Node<'a, 'i>>,
+    filter: Option<Node<'a, 'i>>,
+    destination: Option<Destination>,
+    measure: bool,
+}
+
+struct Destination {
+    frame: backdrop::Frame,
+    geometry: Option<String>,
+    coverage: Option<String>,
+}
+
+impl MaskTarget {
+    fn content<'a>(&'a self, body: &'a str) -> Option<&'a str> {
+        match self {
+            Self::Coverage(white) => Some(white),
+            Self::Content => Some(body),
+            Self::Measurement => None,
+        }
+    }
+}
+
+impl<'a, 'i> Composite<'a, 'i> {
+    fn prepare_backdrop(
+        &mut self,
+        ctx: &mut Context,
+        node: Node,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        let Some(dest) = &mut self.destination else {
+            return Ok(());
+        };
+        if !dest.frame.pass_through {
+            return Ok(());
+        }
+        // Opaque pass-through replaces the parent, so it can take its picture.
+        let frame = &mut dest.frame;
+        let mut initial = if self.mask.is_none() && frame.opacity == 1.0 {
+            std::mem::take(&mut self.picture)
+        } else {
+            self.picture.clone()
+        };
+        if frame.sigma > 0.0 {
+            let opacity = frame.opacity;
+            frame.opacity = 1.0;
+            frame.pass_through = false;
+            frame
+                .replace(
+                    &mut initial,
+                    "",
+                    dest.geometry.as_deref(),
+                    None,
+                    "",
+                    &ctx.id(),
+                )
+                .map_err(|message| ctx.error(node, &message))?;
+            frame.pass_through = true;
+            frame.opacity = opacity;
+            frame.sigma = 0.0;
+        }
+        *picture = backdrop::transformed(frame.local.inverse(), &initial);
+        Ok(())
+    }
+
+    fn apply_mask(&mut self, target: MaskTarget, result: String, picture: &mut String) {
+        match target {
+            MaskTarget::Coverage(_) => self.destination.as_mut().unwrap().coverage = Some(result),
+            MaskTarget::Content if self.destination.is_some() => self.ordinary = Some(result),
+            MaskTarget::Content => *picture = result,
+            MaskTarget::Measurement => picture.push_str(&result),
+        }
+    }
+
+    fn start_mask(
+        &mut self,
+        ctx: &mut Context,
+        target: MaskTarget,
+        host: &Host,
+        picture: &mut String,
+    ) -> Result<Option<Node<'a, 'i>>, String> {
+        let content = target.content(picture);
+        match graphics::mask(ctx, self.mask.unwrap(), content, host)? {
+            graphics::Mask::Ready(result) => {
+                self.apply_mask(target, result, picture);
+                Ok(None)
+            }
+            graphics::Mask::Paint { source, kind } => {
+                self.pending = Some(PendingMask {
+                    target,
+                    source,
+                    kind,
+                    body: std::mem::take(picture),
+                });
+                Ok(Some(source))
+            }
+        }
+    }
+
+    fn finish_mask(&mut self, ctx: &mut Context, picture: &mut String) -> Result<(), String> {
+        if let Some(PendingMask {
+            target,
+            source,
+            kind,
+            body,
+        }) = self.pending.take()
+        {
+            let content = target.content(&body);
+            let result = graphics::painted_mask(ctx, &kind, source, content, picture)?;
+            *picture = body;
+            self.apply_mask(target, result, picture);
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct Context<'a> {
     path: &'a Path,
     pub(super) sample: Sample,
@@ -61,6 +217,7 @@ pub(crate) struct Context<'a> {
     backdrop_viewport: (f64, f64),
     scope_to_viewport: Option<Affine>,
     measuring_plane: bool,
+    destination_ancestors: HashSet<roxmltree::NodeId>,
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
 }
@@ -129,7 +286,7 @@ impl Context<'_> {
         Ok((transform, self.inspection(node, frame.point, true)))
     }
     pub(crate) fn read_image(&self, image: Node) -> Result<(&'static str, Vec<u8>), String> {
-        let href = image.attribute("href").unwrap(); // Required by the schema.
+        let href = image.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
         if relative.is_absolute() || href.contains(':') {
             return Err(self.error(
@@ -193,7 +350,7 @@ impl Context<'_> {
     }
     /// The text of the SVG artwork that a brush lays along its stroke.
     pub(crate) fn read_artwork(&self, brush: Node) -> Result<String, String> {
-        let href = brush.attribute("href").unwrap(); // Required by the schema.
+        let href = brush.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
         if relative.is_absolute() || href.contains(':') {
             return Err(self.error(brush, "brush artwork requires a local relative reference"));
@@ -275,7 +432,7 @@ impl Context<'_> {
         if let Some(plane) = root.children().find(|n| n.has_tag_name("plane")) {
             return Err(self.error(plane, "a plane requires a spatial camera"));
         }
-        if root.has_attribute("meters-per-unit") {
+        if root.has_unqualified_attribute("meters-per-unit") {
             return Err(self.error(root, "meters-per-unit requires a spatial scene"));
         }
         let mut picture = String::new();
@@ -293,10 +450,7 @@ impl Context<'_> {
             if self.scope_to_viewport.is_some() {
                 let projection = backdrop::affine(&transform)?;
                 self.scope_to_viewport = Some(projection);
-                if root
-                    .children()
-                    .any(|child| child.descendants().any(needs_destination))
-                {
+                if self.destination_ancestors.contains(&root.id()) {
                     contents =
                         backdrop::transformed(projection.inverse(), &std::mem::take(&mut picture));
                 }
@@ -322,7 +476,9 @@ impl Context<'_> {
             rate: self.sample.rate.clone(),
         };
         for node in root.children().filter(|n| n.has_tag_name("camera")) {
-            let id = node.attribute("id").expect("camera id was checked");
+            let id = node
+                .unqualified_attribute("id")
+                .expect("camera id was checked");
             if id.is_empty()
                 || !id
                     .bytes()
@@ -333,7 +489,7 @@ impl Context<'_> {
             if cameras.contains_key(id) {
                 return Err(self.error(node, &format!("duplicate camera id {id:?}")));
             }
-            let projection = node.attribute("projection").unwrap_or("2d");
+            let projection = node.unqualified_attribute("projection").unwrap_or("2d");
             let spatial = projection != "2d";
             if spatial_scene.is_some_and(|previous| previous != spatial) {
                 return Err(self.error(node, "a scene cannot mix 2d and spatial cameras"));
@@ -359,9 +515,10 @@ impl Context<'_> {
             cameras.insert(id, camera);
         }
         let selector_is_keyed = root.children().any(|child| {
-            child.has_tag_name("animate") && child.attribute("attributeName") == Some("camera")
+            child.has_tag_name("animate")
+                && child.unqualified_attribute("attributeName") == Some("camera")
         });
-        let Some(base) = root.attribute("camera") else {
+        let Some(base) = root.unqualified_attribute("camera") else {
             if cameras.is_empty() && !selector_is_keyed {
                 return Ok(None);
             }
@@ -396,18 +553,160 @@ impl Context<'_> {
         Ok(())
     }
 
-    pub(crate) fn drawable(&mut self, node: Node, parent_host: &Host) -> Result<String, String> {
-        let mut picture = String::new();
-        self.paint_into(node, parent_host, &mut picture)?;
-        Ok(picture)
-    }
-
     fn paint_into(
         &mut self,
         node: Node,
         parent_host: &Host,
         picture: &mut String,
     ) -> Result<(), String> {
+        let scope = self.scope_to_viewport;
+        let time = self.sample.time.clone();
+        let result = self.paint_tree(node, parent_host, picture);
+        // A failed descendant can leave several scopes and sequence clocks open.
+        self.scope_to_viewport = scope;
+        self.sample.time = time;
+        result
+    }
+
+    fn paint_tree(
+        &mut self,
+        root: Node,
+        parent_host: &Host,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        // Only shapes establish hosts. Groups and inline sequences inherit the
+        // nearest shape's geometry, sampled before switching sequence clocks.
+        let mut hosts = Vec::new();
+        let mut layers = Vec::new();
+        let mut next = Some(root);
+        loop {
+            if let Some(node) = next.take() {
+                let parent = hosts.last().unwrap_or(parent_host);
+                let own = if node.has_tag_name("shape") {
+                    Some(self.shape_host(node)?)
+                } else {
+                    None
+                };
+                if let Some(layer) = self.begin_layer(node, parent, picture)? {
+                    if let Some(host) = own {
+                        hosts.push(host);
+                    }
+                    layers.push(layer);
+                }
+            }
+            let Some(layer) = layers.last_mut() else {
+                break;
+            };
+            let host = hosts.last().unwrap_or(parent_host);
+            if let Some(c) = layer.composite.as_deref_mut() {
+                c.finish_mask(self, picture)?;
+            }
+            let composite = layer.composite.as_deref_mut();
+            match layer.phase {
+                Phase::Coverage => {
+                    layer.phase = Phase::Content;
+                    if let Some(c) = composite
+                        && let Some(dest) = &c.destination
+                        && c.mask.is_some()
+                    {
+                        let white = dest.frame.coverage_plane();
+                        next = c.start_mask(self, MaskTarget::Coverage(white), host, picture)?;
+                    }
+                }
+                Phase::Content => {
+                    layer.phase = Phase::Children;
+                    if let Some(c) = composite {
+                        c.prepare_backdrop(self, layer.node, picture)?;
+                    }
+                    if let Some(time) = layer.sequence_time.take() {
+                        if let Some(href) = layer.node.unqualified_attribute("href") {
+                            picture.push_str(&self.referenced_sequence(layer.node, href, time)?);
+                        } else {
+                            layer.sequence_time = self.sample.time.replace(time);
+                        }
+                    }
+                }
+                Phase::Children => {
+                    if let Some(child) = layer
+                        .children
+                        .find(|&n| Some(n) == layer.geometry || attachments::drawable(n))
+                    {
+                        if Some(child) == layer.geometry {
+                            self.paint_geometry(layer.node, picture)?;
+                        } else {
+                            next = Some(child);
+                        }
+                        continue;
+                    }
+                    if let Some(time) = layer.sequence_time.take() {
+                        self.sample.time = Some(time);
+                    }
+                    layer.phase = Phase::Measurement;
+                    if let Some(c) = composite {
+                        if let Some(filter) = c.filter {
+                            *picture = filters::render(self, filter, std::mem::take(picture))?;
+                        }
+                        if c.mask.is_some()
+                            && !c.destination.as_ref().is_some_and(|d| d.frame.pass_through)
+                        {
+                            next = c.start_mask(self, MaskTarget::Content, host, picture)?;
+                        }
+                    }
+                }
+                Phase::Measurement => {
+                    self.scope_to_viewport = layer.parent_scope;
+                    layer.phase = Phase::Finish;
+                    if let Some(c) = composite
+                        && c.measure
+                        && c.destination.is_none()
+                    {
+                        if layer.geometry.is_some() {
+                            picture.push_str(&graphics::geometry_coverage(self, layer.node)?);
+                        } else if c.mask.is_some() {
+                            next = c.start_mask(self, MaskTarget::Measurement, host, picture)?;
+                        }
+                    }
+                }
+                Phase::Finish => {
+                    let layer = layers.pop().unwrap();
+                    if let Some(c) = layer.composite {
+                        self.composite(layer.node, picture, *c)?;
+                    } else {
+                        picture.push_str("</g>");
+                    }
+                    if layer.geometry.is_some() {
+                        hosts.pop();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn shape_host(&mut self, node: Node) -> Result<Host, String> {
+        let source = graphics::geometry(node);
+        let host = if !attachments::needs_host(node) {
+            Host::empty()
+        } else if source.has_tag_name("text") {
+            Host::bounds_only(Some(crate::text::attachment_bounds(self, source)?))
+        } else {
+            match Host::geometry(self, source) {
+                Ok(host) => host,
+                Err(e) => {
+                    self.report_invalid_geometry(source, e)?;
+                    Host::empty()
+                }
+            }
+        };
+        Ok(host)
+    }
+
+    fn begin_layer<'a, 'i>(
+        &mut self,
+        node: Node<'a, 'i>,
+        parent_host: &Host,
+        picture: &mut String,
+    ) -> Result<Option<Layer<'a, 'i>>, String> {
         let source_time = if node.has_tag_name("sequence") {
             let Some(time) = self.sequence_time(node)? else {
                 if self.output.options.inspect_attachments {
@@ -416,33 +715,11 @@ impl Context<'_> {
                         self.inspection(node, kurbo::Point::ORIGIN, false)
                     ));
                 }
-                return Ok(());
+                return Ok(None);
             };
             Some(time)
         } else {
             None
-        };
-        // A host is sampled in its own clock. Its measured geometry is immutable
-        // while a nested sequence temporarily advances or slips the child clock.
-        let own_host;
-        let host = if node.has_tag_name("shape") {
-            let source = graphics::geometry(node);
-            own_host = if !attachments::needs_host(node) {
-                Host::empty()
-            } else if source.has_tag_name("text") {
-                Host::bounds_only(Some(crate::text::attachment_bounds(self, source)?))
-            } else {
-                match Host::geometry(self, source) {
-                    Ok(host) => host,
-                    Err(e) => {
-                        self.report_invalid_geometry(source, e)?;
-                        Host::empty()
-                    }
-                }
-            };
-            &own_host
-        } else {
-            parent_host
         };
         let (transform, inspect) = self.placed_transform(node, parent_host)?;
         let parent = self.scope_to_viewport;
@@ -489,83 +766,104 @@ impl Context<'_> {
             })
             .transpose()?
             .unwrap_or_default();
-        let content = |ctx: &mut Self, picture: &mut String| match tag(node) {
-            "group" => ctx.paint_children(node, host, picture),
-            "shape" => ctx.paint_shape(node, host, picture),
-            "sequence" => {
-                picture.push_str(&ctx.sequence(
-                    node,
-                    host,
-                    source_time.expect("active sequence time"),
-                )?);
-                Ok(())
-            }
-            _ => Err(ctx.error(node, "expected drawable")),
-        };
-        let pass_reads = pass && node.descendants().skip(1).any(needs_destination);
+        let reads = self.destination_ancestors.contains(&node.id());
         let uses_destination =
-            pass_reads || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
-        let mut body = String::new();
+            (pass && reads) || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
+        let mut destination = None;
+        let mut opening = format!(
+            r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">"#
+        );
         if let (Some(parent), Some(owner)) = (parent, scope)
             && uses_destination
             && opacity > 0.0
             && !picture.is_empty()
             && owner.determinant() != 0.0
         {
-            let mut frame = backdrop::Frame {
+            let frame = backdrop::Frame {
                 viewport: self.backdrop_viewport,
                 parent,
                 local,
                 sigma,
                 opacity,
                 blend,
-                pass_through: false,
+                pass_through: pass,
             };
             let geometry = if sigma > 0.0 && tag(node) == "shape" {
                 Some(graphics::geometry_coverage(self, node)?)
             } else {
                 None
             };
-            let coverage = if let Some(mask) = mask {
-                let white = frame.coverage_plane();
-                Some(self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &white, host))?)
+            if pass {
+                opening = format!(r#"<g{inspect} transform="{transform}">"#);
+            }
+            destination = Some(Destination {
+                frame,
+                geometry,
+                coverage: None,
+            });
+        }
+        let measure = self.measuring_plane && sigma > 0.0 && opacity > 0.0;
+        let composite =
+            if reads || destination.is_some() || filter.is_some() || mask.is_some() || measure {
+                Some(Box::new(Composite {
+                    picture: std::mem::take(picture),
+                    ordinary: None,
+                    pending: None,
+                    opening,
+                    mask,
+                    filter,
+                    destination,
+                    measure,
+                }))
             } else {
+                picture.push_str(&opening);
                 None
             };
-            if pass {
-                let mut initial = picture.clone();
-                if sigma > 0.0 {
-                    frame.opacity = 1.0;
-                    frame
-                        .replace(&mut initial, "", geometry.as_deref(), None, "", &self.id())
-                        .map_err(|message| self.error(node, &message))?;
-                }
-                body = backdrop::transformed(local.inverse(), &initial);
-                self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-                if mask.is_none() && opacity == 1.0 {
-                    *picture = format!(r#"<g{inspect} transform="{transform}">{body}</g>"#);
+        self.scope_to_viewport = scope;
+        Ok(Some(Layer {
+            node,
+            children: node.children(),
+            geometry: node.has_tag_name("shape").then(|| graphics::geometry(node)),
+            parent_scope: parent,
+            phase: Phase::Coverage,
+            sequence_time: source_time,
+            composite,
+        }))
+    }
+
+    fn composite(
+        &mut self,
+        node: Node,
+        picture: &mut String,
+        composite: Composite,
+    ) -> Result<(), String> {
+        let Composite {
+            picture: parent,
+            opening,
+            mask,
+            destination,
+            ordinary,
+            ..
+        } = composite;
+        let body = std::mem::replace(picture, parent);
+        if let Some(Destination {
+            frame,
+            geometry,
+            coverage,
+        }) = destination
+        {
+            if frame.pass_through {
+                if mask.is_none() && frame.opacity == 1.0 {
+                    *picture = format!("{opening}{body}</g>");
                 } else {
-                    frame.pass_through = true;
-                    frame.opacity = opacity;
-                    frame.sigma = 0.0;
                     frame
                         .replace(picture, &body, None, coverage.as_deref(), "", &self.id())
                         .map_err(|message| self.error(node, &message))?;
                 }
                 return Ok(());
             }
-            self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-            if let Some(filter) = filter {
-                body = filters::render(self, filter, body)?;
-            }
-            let ordinary = if let Some(mask) = mask {
-                self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?
-            } else {
-                body.clone()
-            };
-            let normal = format!(
-                r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{ordinary}</g>"#
-            );
+            let ordinary = ordinary.as_deref().unwrap_or(&body);
+            let normal = format!("{opening}{ordinary}</g>");
             return frame
                 .replace(
                     picture,
@@ -576,29 +874,10 @@ impl Context<'_> {
                     &self.id(),
                 )
                 .map_err(|message| self.error(node, &message));
-        } else {
-            self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-            if let Some(filter) = filter {
-                body = filters::render(self, filter, body)?;
-            }
         }
-        if let Some(mask) = mask {
-            body = self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?;
-        }
-        if self.measuring_plane && sigma > 0.0 && opacity > 0.0 {
-            // Include the region a backdrop can modify in the plane's raster bounds.
-            let coverage = if tag(node) == "shape" {
-                graphics::geometry_coverage(self, node)?
-            } else if let Some(mask) = mask {
-                graphics::mask_measurement(self, mask, host)?
-            } else {
-                String::new()
-            };
-            body.push_str(&coverage);
-        }
-        picture.push_str(&format!(
-            r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{body}</g>"#
-        ));
+        picture.push_str(&opening);
+        picture.push_str(&body);
+        picture.push_str("</g>");
         Ok(())
     }
 
@@ -613,23 +892,16 @@ impl Context<'_> {
         result
     }
 
-    fn paint_shape(&mut self, node: Node, host: &Host, picture: &mut String) -> Result<(), String> {
-        let geometry = graphics::geometry(node);
-        for child in node.children().filter(Node::is_element) {
-            if child == geometry {
-                let own = graphics::shape(self, node)?;
-                if self.output.options.inspect_attachments {
-                    picture.push_str(&format!(
-                        r#"<g data-ncf-paint="{}{}">{own}</g>"#,
-                        self.output.inspection_prefix,
-                        attachments::address(node)
-                    ));
-                } else {
-                    picture.push_str(&own);
-                }
-            } else if attachments::drawable(child) {
-                self.paint_into(child, host, picture)?;
-            }
+    fn paint_geometry(&mut self, node: Node, picture: &mut String) -> Result<(), String> {
+        let own = graphics::shape(self, node)?;
+        if self.output.options.inspect_attachments {
+            picture.push_str(&format!(
+                r#"<g data-ncf-paint="{}{}">{own}</g>"#,
+                self.output.inspection_prefix,
+                attachments::address(node)
+            ));
+        } else {
+            picture.push_str(&own);
         }
         Ok(())
     }
@@ -637,12 +909,12 @@ impl Context<'_> {
     fn sequence_time(&self, node: Node) -> Result<Option<Time>, String> {
         let clock = |name| {
             self.sample
-                .placement_time(node.attribute(name).unwrap_or(""))
+                .placement_time(node.unqualified_attribute(name).unwrap_or(""))
                 .map_err(|e| self.error(node, &format!("{name}: {e}")))
         };
         let begin = clock("begin")?;
         let dur = clock("dur")?;
-        let start = sample::seconds(node.attribute("source-start").unwrap_or(""))
+        let start = sample::seconds(node.unqualified_attribute("source-start").unwrap_or(""))
             .map_err(|e| self.error(node, &format!("source-start: {e}")))?;
         if dur <= Time::zero() {
             return Err(self.error(node, "dur must be positive"));
@@ -661,37 +933,36 @@ impl Context<'_> {
         Ok(Some(start + (t - begin)))
     }
 
-    fn sequence(&mut self, node: Node, host: &Host, source_time: Time) -> Result<String, String> {
-        if let Some(href) = node.attribute("href") {
-            let relative = Path::new(href);
-            if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
-                return Err(self.error(
-                    node,
-                    "preview accepts local relative .nothing references only",
-                ));
-            }
-            let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
-            let prefix_len = self.output.inspection_prefix.len();
-            if self.output.options.inspect_attachments {
-                self.output
-                    .inspection_prefix
-                    .push_str(&attachments::address(node));
-                self.output.inspection_prefix.push_str("/source/");
-            }
-            let inner = render_file(
-                &path,
-                Address::Time(source_time),
-                Some(self.viewport),
-                self.fonts,
-                self.output,
-            );
-            self.output.inspection_prefix.truncate(prefix_len);
-            return inner.map_err(|e| self.error(node, &format!("source {href:?}: {e}")));
+    fn referenced_sequence(
+        &mut self,
+        node: Node,
+        href: &str,
+        source_time: Time,
+    ) -> Result<String, String> {
+        let relative = Path::new(href);
+        if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
+            return Err(self.error(
+                node,
+                "preview accepts local relative .nothing references only",
+            ));
         }
-        let parent_time = self.sample.time.replace(source_time);
-        let body = self.children(node, host);
-        self.sample.time = parent_time;
-        body
+        let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
+        let prefix_len = self.output.inspection_prefix.len();
+        if self.output.options.inspect_attachments {
+            self.output
+                .inspection_prefix
+                .push_str(&attachments::address(node));
+            self.output.inspection_prefix.push_str("/source/");
+        }
+        let inner = render_file(
+            &path,
+            Address::Time(source_time),
+            Some(self.viewport),
+            self.fonts,
+            self.output,
+        );
+        self.output.inspection_prefix.truncate(prefix_len);
+        inner.map_err(|e| self.error(node, &format!("source {href:?}: {e}")))
     }
 }
 
@@ -724,7 +995,10 @@ fn render_file(
     let doc = Document::parse(&input).map_err(|e| format!("{}: {e}", path.display()))?;
     schema::validate(&doc, path)?;
     let root = doc.root_element();
-    let dims = match (root.attribute("width"), root.attribute("height")) {
+    let dims = match (
+        root.unqualified_attribute("width"),
+        root.unqualified_attribute("height"),
+    ) {
         (Some(w), Some(h)) => positive(w).and_then(|w| Ok((w, positive(h)?))),
         (None, None) => {
             viewport.ok_or("scene needs a caller viewport (--viewport WIDTHxHEIGHT)".to_string())
@@ -733,7 +1007,7 @@ fn render_file(
     }
     .map_err(|e| format!("{}: {e}", location(path, root)))?;
     let rate = root
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .map(sample::rate)
         .transpose()
         .map_err(|e| format!("{}: {e}", location(path, root)))?;
@@ -760,16 +1034,23 @@ fn render_file(
             })?,
         )?),
     };
+    // Mark each parent at most once instead of scanning every group's subtree.
+    let mut destination_ancestors = HashSet::new();
+    for node in doc.descendants().filter(|&n| needs_destination(n)) {
+        for parent in node.ancestors().skip(1) {
+            if !destination_ancestors.insert(parent.id()) {
+                break;
+            }
+        }
+    }
     output.sources.push(canonical);
     let body = Context {
         path,
         sample: Sample { time, rate },
         viewport: dims,
         backdrop_viewport: dims,
-        scope_to_viewport: doc
-            .descendants()
-            .any(needs_destination)
-            .then_some(Affine::IDENTITY),
+        scope_to_viewport: (!destination_ancestors.is_empty()).then_some(Affine::IDENTITY),
+        destination_ancestors,
         measuring_plane: false,
         fonts,
         output,
@@ -802,7 +1083,8 @@ pub(crate) fn preview(
 fn needs_destination(node: Node) -> bool {
     node.has_tag_name("backdrop-filter")
         || node
-            .attribute("blend-mode")
+            .unqualified_attribute("blend-mode")
             .is_some_and(|mode| mode != "normal")
-        || (node.has_tag_name("animate") && node.attribute("attributeName") == Some("blend-mode"))
+        || (node.has_tag_name("animate")
+            && node.unqualified_attribute("attributeName") == Some("blend-mode"))
 }

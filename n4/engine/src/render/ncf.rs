@@ -25,7 +25,7 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::{
     fonts::FontBindings,
-    ncf::{self, ExactTime, FrameRate as AuthoredRate, NcfDocument, Sample},
+    ncf::{self, ExactTime, FrameRate as AuthoredRate, NcfDocument, Sample, UnqualifiedAttributes},
 };
 use roxmltree::Node;
 use skia_safe::{
@@ -41,6 +41,7 @@ use std::{
     hash::{Hash, Hasher},
     ops::Range,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 
@@ -102,7 +103,7 @@ impl AuthoredFonts {
             .descendants()
             .filter(|node| node.has_tag_name("sequence"))
         {
-            let Some(href) = node.attribute("href") else {
+            let Some(href) = node.unqualified_attribute("href") else {
                 continue;
             };
             let path = reference_path(document, node, href)?;
@@ -1087,7 +1088,7 @@ impl Preparation<'_> {
             spatial = elements(root).any(|node| {
                 node.has_tag_name("camera")
                     && matches!(
-                        node.attribute("projection"),
+                        node.unqualified_attribute("projection"),
                         Some("perspective" | "orthographic")
                     )
             });
@@ -1125,7 +1126,7 @@ impl Preparation<'_> {
                     }
                     continue;
                 }
-                let Some(href) = node.attribute("href") else {
+                let Some(href) = node.unqualified_attribute("href") else {
                     continue;
                 };
                 if !matches!(name, "sequence" | "image") {
@@ -1299,10 +1300,11 @@ fn is_ncf(path: &Path) -> bool {
 }
 
 fn explicitly_muted(node: Element<'_, '_>) -> bool {
-    node.attribute("gain")
+    node.unqualified_attribute("gain")
         .is_some_and(|value| ncf::finite(value).is_ok_and(|gain| gain == 0.))
         && !elements(node).any(|child| {
-            child.has_tag_name("animate") && child.attribute("attributeName") == Some("gain")
+            child.has_tag_name("animate")
+                && child.unqualified_attribute("attributeName") == Some("gain")
         })
 }
 
@@ -1316,6 +1318,27 @@ struct PictureContext<'a> {
     host: &'a attach::Host,
     reader: Option<&'a RefCell<VideoReader>>,
     pose: Option<&'a ArtworkPatch>,
+}
+
+/// Only inline sequences and attached drawables change the sampled context.
+/// Stack entries for siblings can share both values.
+#[derive(Clone, Default)]
+struct DrawableScope {
+    time: Option<Rc<ExactTime>>,
+    host: Option<Rc<attach::Host>>,
+}
+
+impl DrawableScope {
+    fn context<'a>(&'a self, root: &'a PictureContext<'_>) -> PictureContext<'a> {
+        PictureContext {
+            host: self.host.as_deref().unwrap_or(root.host),
+            sample: Sample {
+                time: self.time.as_deref().or(root.sample.time),
+                rate: root.sample.rate,
+            },
+            ..*root
+        }
+    }
 }
 
 impl PictureContext<'_> {
@@ -1402,6 +1425,7 @@ impl PictureContext<'_> {
         Ok(placement.source_at(time))
     }
 
+    #[cfg(feature = "host-audio")]
     fn mapped<'a>(&'a self, time: &'a ExactTime) -> PictureContext<'a> {
         PictureContext {
             sample: Sample {
@@ -1640,7 +1664,79 @@ fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<M
     attach::transform(ctx, node, matrix).map(Some)
 }
 
-fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+enum Draw<'a, 'input> {
+    Owner(Element<'a, 'input>),
+    Shape(
+        Element<'a, 'input>,
+        Element<'a, 'input>,
+        geometry::Geometry<'a, 'input>,
+    ),
+    Restore(usize),
+    Finish {
+        state: usize,
+        filter: Option<usize>,
+        mask: Option<Element<'a, 'input>>,
+    },
+}
+
+fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+    // Finish each owner's filter and mask only after its children have painted.
+    let initial = canvas.save_count();
+    let mut pending = vec![(Draw::Owner(node), DrawableScope::default())];
+    while let Some((step, scope)) = pending.pop() {
+        let ctx = &scope.context(root);
+        let result = match step {
+            Draw::Owner(owner) => begin_owner(canvas, ctx, owner, &scope, &mut pending)
+                .with_context(|| ncf::location(root.file.doc.path(), owner)),
+            Draw::Shape(shape, element, geometry) => {
+                draw_shape(canvas, ctx, shape, element, &geometry)
+                    .with_context(|| ncf::location(root.file.doc.path(), shape))
+            }
+            Draw::Restore(state) => {
+                canvas.restore_to_count(state);
+                Ok(())
+            }
+            Draw::Finish {
+                state,
+                filter,
+                mask,
+            } => {
+                if let Some(filter) = filter {
+                    canvas.restore_to_count(filter);
+                }
+                if let Some(mask) = mask {
+                    begin_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
+                        .with_context(|| ncf::location(root.file.doc.path(), mask))
+                        .map(|source| {
+                            if let Some(source) = source {
+                                // An alpha or luminance source can itself own a mask.
+                                pending.push((Draw::Restore(state), DrawableScope::default()));
+                                pending.push((Draw::Owner(source), scope));
+                            } else {
+                                canvas.restore_to_count(state);
+                            }
+                        })
+                } else {
+                    canvas.restore_to_count(state);
+                    Ok(())
+                }
+            }
+        };
+        if let Err(error) = result {
+            canvas.restore_to_count(initial);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn begin_owner<'a, 'input>(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    node: Element<'a, 'input>,
+    scope: &DrawableScope,
+    pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
+) -> Result<()> {
     let name = node.tag_name().name();
     let sample = if name == "sequence" {
         let Some(source) = ctx.placement_time(node)? else {
@@ -1664,130 +1760,153 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
     }
     let state = canvas.save();
     canvas.concat(&matrix);
-    let result = (|| -> Result<()> {
-        let mask = child(node, "mask");
-        let geometry = if name == "shape" {
-            let node = geometry::element(node)?;
-            Some((
-                node,
-                geometry::resolve(ctx, node, true)
-                    .with_context(|| ncf::location(ctx.file.doc.path(), node))?,
-            ))
-        } else {
-            None
-        };
-        let host = geometry.as_ref().map(|(_, g)| attach::Host::shape(g));
-        let local_ctx = host.as_ref().map(|host| ctx.with_host(host));
-        let ctx = local_ctx.as_ref().unwrap_or(ctx);
-        let source_filter = child(node, "filter");
-        let default = if name == "group" {
-            "pass-through"
-        } else {
-            "normal"
-        };
-        let (blend, pass_through) = match ctx.string(node, "blend-mode", default)?.as_str() {
-            "normal" => (BlendMode::SrcOver, false),
-            "multiply" => (BlendMode::Multiply, false),
-            "screen" => (BlendMode::Screen, false),
-            "pass-through" => (
-                BlendMode::SrcOver,
-                !source_filter.is_some_and(|filter| elements(filter).next().is_some()),
-            ),
-            mode => bail!(
-                "{}",
-                ctx.error(node, format!("unsupported drawable blend mode {mode}"))
-            ),
-        };
-        let backdrop_filter = child(node, "backdrop-filter");
-        if blend == BlendMode::SrcOver
-            && opacity == 1.
-            && mask.is_none()
-            && source_filter.is_none()
-            && backdrop_filter.is_none()
-            && let Some((element, geometry)) = &geometry
-            && !element.has_tag_name("text")
-            && let Some(stack) = child(node, "fill").or_else(|| child(node, "stroke"))
-            && elements(node)
-                .all(|item| item == *element || item == stack || item.has_tag_name("animate"))
+    let mask = child(node, "mask");
+    let geometry = if name == "shape" {
+        let node = geometry::element(node)?;
+        Some((
+            node,
+            geometry::resolve(ctx, node, true)
+                .with_context(|| ncf::location(ctx.file.doc.path(), node))?,
+        ))
+    } else {
+        None
+    };
+    let host = geometry
+        .as_ref()
+        .map(|(_, g)| Rc::new(attach::Host::shape(g)));
+    let local_ctx = host.as_ref().map(|host| ctx.with_host(host));
+    let ctx = local_ctx.as_ref().unwrap_or(ctx);
+    let source_filter = child(node, "filter");
+    let default = if name == "group" {
+        "pass-through"
+    } else {
+        "normal"
+    };
+    let (blend, pass_through) = match ctx.string(node, "blend-mode", default)?.as_str() {
+        "normal" => (BlendMode::SrcOver, false),
+        "multiply" => (BlendMode::Multiply, false),
+        "screen" => (BlendMode::Screen, false),
+        "pass-through" => (
+            BlendMode::SrcOver,
+            !source_filter.is_some_and(|filter| elements(filter).next().is_some()),
+        ),
+        mode => bail!(
+            "{}",
+            ctx.error(node, format!("unsupported drawable blend mode {mode}"))
+        ),
+    };
+    let backdrop_filter = child(node, "backdrop-filter");
+    if blend == BlendMode::SrcOver
+        && opacity == 1.
+        && mask.is_none()
+        && source_filter.is_none()
+        && backdrop_filter.is_none()
+        && let Some((element, geometry)) = &geometry
+        && !element.has_tag_name("text")
+        && let Some(stack) = child(node, "fill").or_else(|| child(node, "stroke"))
+        && elements(node)
+            .all(|item| item == *element || item == stack || item.has_tag_name("animate"))
+    {
+        let mut paints = elements(stack).filter(|paint| paint.has_tag_name("paint"));
+        if let Some(paint) = paints.next()
+            && paints.next().is_none()
+            && ctx.string(paint, "blend-mode", "normal")? == "normal"
         {
-            let mut paints = elements(stack).filter(|paint| paint.has_tag_name("paint"));
-            if let Some(paint) = paints.next()
-                && paints.next().is_none()
-                && ctx.string(paint, "blend-mode", "normal")? == "normal"
-            {
-                // A single source-over draw needs no isolated layer.
-                return if stack.has_tag_name("stroke") {
-                    draw_stroke(canvas, ctx, stack, geometry)
-                } else {
-                    paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
-                };
-            }
-        }
-        let has_backdrop = if let Some(adjustment) = backdrop_filter {
-            backdrop::begin(
-                canvas,
-                ctx,
-                adjustment,
-                geometry.as_ref().map(|(_, g)| &g.path),
-                mask,
-                opacity,
-            )?
-        } else {
-            false
-        };
-        if pass_through {
-            if !has_backdrop {
-                backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
-            }
-        } else {
-            let source_opacity = if has_backdrop { 1. } else { opacity };
-            if blend == BlendMode::SrcOver {
-                canvas.save_layer_alpha_f(None, source_opacity);
+            // A single source-over draw needs no isolated layer.
+            if stack.has_tag_name("stroke") {
+                draw_stroke(canvas, ctx, stack, geometry)
             } else {
-                let mut composite = Paint::default();
-                composite.set_blend_mode(blend).set_alpha_f(source_opacity);
-                canvas.save_layer(&SaveLayerRec::default().paint(&composite));
-            }
-        }
-        let filter = source_filter
-            .map(|filter| filter::begin(canvas, ctx, filter))
-            .transpose()?
-            .flatten();
-        match name {
-            "shape" => {
-                let (element, geometry) = geometry.as_ref().expect("sampled shape geometry");
-                draw_shape(canvas, ctx, node, *element, geometry)?;
-            }
-            "group" => draw_children(canvas, ctx, node)?,
-            "sequence" => {
-                let source = sample.as_ref().expect("sampled placement");
-                if let Some(href) = node.attribute("href") {
-                    let reader = ctx.reader.expect("picture-sampling decoder");
-                    if let Some(file) = ctx.file.references.get(href) {
-                        draw_reference(canvas, file, ctx, source, reader)?;
-                    } else {
-                        let picture =
-                            ctx.file.media.get(href).with_context(|| {
-                                ctx.error(node, "missing prepared sequence source")
-                            })?;
-                        picture.draw(canvas, &mut reader.borrow_mut(), source)?;
-                    }
-                } else {
-                    draw_children(canvas, &ctx.mapped(source), node)?;
-                }
-            }
-            _ => unreachable!("validated NCF drawable"),
-        }
-        if let Some(state) = filter {
+                paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
+            }?;
             canvas.restore_to_count(state);
+            return Ok(());
         }
-        if let Some(mask) = mask.filter(|_| !has_backdrop && !pass_through) {
-            draw_mask(canvas, ctx, mask)?;
+    }
+    let has_backdrop = if let Some(adjustment) = backdrop_filter {
+        backdrop::begin(
+            canvas,
+            ctx,
+            adjustment,
+            geometry.as_ref().map(|(_, g)| &g.path),
+            mask,
+            opacity,
+        )?
+    } else {
+        false
+    };
+    if pass_through {
+        if !has_backdrop {
+            backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
         }
-        Ok(())
-    })();
-    canvas.restore_to_count(state);
-    result.with_context(|| ncf::location(ctx.file.doc.path(), node))
+    } else {
+        let source_opacity = if has_backdrop { 1. } else { opacity };
+        if blend == BlendMode::SrcOver {
+            canvas.save_layer_alpha_f(None, source_opacity);
+        } else {
+            let mut composite = Paint::default();
+            composite.set_blend_mode(blend).set_alpha_f(source_opacity);
+            canvas.save_layer(&SaveLayerRec::default().paint(&composite));
+        }
+    }
+    let filter = source_filter
+        .map(|filter| filter::begin(canvas, ctx, filter))
+        .transpose()?
+        .flatten();
+    let mut inner = scope.clone();
+    if let Some(host) = &host {
+        inner.host = Some(Rc::clone(host));
+    }
+    pending.push((
+        Draw::Finish {
+            state,
+            filter,
+            mask: mask.filter(|_| !has_backdrop && !pass_through),
+        },
+        inner.clone(),
+    ));
+    if let Some((element, geometry)) = geometry {
+        // Attachment order is defined by the geometry's position in the XML.
+        let mut children = elements(node).rev();
+        for child in children
+            .by_ref()
+            .take_while(|&n| n != element)
+            .filter(|&n| is_drawable(n))
+        {
+            pending.push((Draw::Owner(child), inner.clone()));
+        }
+        pending.push((Draw::Shape(node, element, geometry), inner.clone()));
+        pending.extend(
+            children
+                .filter(|&n| is_drawable(n))
+                .map(|child| (Draw::Owner(child), inner.clone())),
+        );
+        return Ok(());
+    }
+    if let Some(source) = sample {
+        if let Some(href) = node.unqualified_attribute("href") {
+            let source = &source;
+            let reader = ctx.reader.expect("picture-sampling decoder");
+            if let Some(file) = ctx.file.references.get(href) {
+                draw_reference(canvas, file, ctx, source, reader)?;
+            } else {
+                let picture = ctx
+                    .file
+                    .media
+                    .get(href)
+                    .with_context(|| ctx.error(node, "missing prepared sequence source"))?;
+                picture.draw(canvas, &mut reader.borrow_mut(), source)?;
+            }
+            return Ok(());
+        }
+        inner.time = Some(Rc::new(source));
+    }
+    pending.extend(
+        elements(node)
+            .rev()
+            .filter(|&n| is_drawable(n))
+            .map(|child| (Draw::Owner(child), inner.clone())),
+    );
+    Ok(())
 }
 
 fn draw_shape(
@@ -1797,10 +1916,6 @@ fn draw_shape(
     node: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    let attachments = || elements(shape).filter(|&n| is_drawable(n));
-    for drawable in attachments().filter(|n| n.range().start < node.range().start) {
-        draw_owner(canvas, ctx, drawable)?;
-    }
     filter::box_shadows(canvas, ctx, shape, node, &geometry.path, false)?;
     for (coverage, fill) in &geometry.fills {
         paint::stack(canvas, ctx, *fill, coverage, geometry.paint_bounds)?;
@@ -1811,9 +1926,6 @@ fn draw_shape(
     filter::box_shadows(canvas, ctx, shape, node, &geometry.path, true)?;
     for stroke in elements(shape).filter(|n| n.has_tag_name("stroke")) {
         draw_stroke(canvas, ctx, stroke, geometry)?;
-    }
-    for drawable in attachments().filter(|n| n.range().start > node.range().start) {
-        draw_owner(canvas, ctx, drawable)?;
     }
     Ok(())
 }
@@ -1846,6 +1958,7 @@ fn draw_stroke(
     }
 }
 
+#[cfg(feature = "host-audio")]
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
     draw_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
 }
@@ -1857,6 +1970,22 @@ fn draw_mask_layer(
     blend: BlendMode,
     geometry: Option<&SkPath>,
 ) -> Result<()> {
+    let state = canvas.save_count();
+    let result = begin_mask_layer(canvas, ctx, mask, blend, geometry)
+        .and_then(|source| source.map_or(Ok(()), |source| draw_owner(canvas, ctx, source)));
+    canvas.restore_to_count(state);
+    result
+}
+
+/// Open a coverage layer and return any painted source still to draw into it.
+/// The caller restores the layer after the source has finished.
+fn begin_mask_layer<'a, 'input>(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    mask: Element<'a, 'input>,
+    blend: BlendMode,
+    geometry: Option<&SkPath>,
+) -> Result<Option<Element<'a, 'input>>> {
     let source = child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
     let kind = ctx.string(mask, "type", "")?;
     let mut brush = Paint::default();
@@ -1864,9 +1993,9 @@ fn draw_mask_layer(
     if kind == "luminance" {
         brush.set_color_filter(luma_color_filter::new());
     }
-    let state = canvas.save_layer(&SaveLayerRec::default().paint(&brush));
-    let result = match kind.as_str() {
-        "geometry" => (|| {
+    canvas.save_layer(&SaveLayerRec::default().paint(&brush));
+    match kind.as_str() {
+        "geometry" => {
             let sampled;
             let path = match geometry {
                 Some(path) => path,
@@ -1878,13 +2007,11 @@ fn draw_mask_layer(
             let mut coverage = Paint::default();
             coverage.set_color(Color::WHITE).set_anti_alias(true);
             canvas.draw_path(path, &coverage);
-            Ok(())
-        })(),
-        "luminance" | "alpha" => draw_owner(canvas, ctx, source),
+            Ok(None)
+        }
+        "luminance" | "alpha" => Ok(Some(source)),
         _ => bail!("{}", ctx.error(mask, "unknown mask type")),
-    };
-    canvas.restore_to_count(state);
-    result
+    }
 }
 
 fn geometry_path(ctx: &PictureContext<'_>, shape: Element<'_, '_>) -> Result<SkPath> {
@@ -1942,6 +2069,22 @@ struct Picker {
 }
 
 #[cfg(feature = "host-audio")]
+enum Pick<'a, 'input> {
+    Owner(usize),
+    Geometry(Element<'a, 'input>, geometry::Geometry<'a, 'input>),
+    Backdrop(Element<'a, 'input>, SkPath),
+}
+
+#[cfg(feature = "host-audio")]
+struct PickStep<'a, 'input> {
+    action: Pick<'a, 'input>,
+    node: Element<'a, 'input>,
+    depth: usize,
+    area: PickArea,
+    scope: DrawableScope,
+}
+
+#[cfg(feature = "host-audio")]
 impl Picker {
     fn finished(&self) -> bool {
         self.front_only && !self.hits.is_empty()
@@ -1995,28 +2138,96 @@ impl Picker {
         area: &PickArea,
         include: impl Fn(Element<'_, '_>) -> bool,
     ) -> Result<()> {
-        let nodes: Vec<_> = elements(parent).enumerate().collect();
-        for (index, node) in nodes
-            .into_iter()
-            .rev()
+        let start = self.path.len();
+        let mut pending = elements(parent)
+            .enumerate()
             .filter(|&(_, n)| is_drawable(n) && include(n))
-        {
-            self.path.push(index);
-            self.owner(ctx, node, area)?;
-            self.path.pop();
+            .map(|(index, node)| PickStep {
+                action: Pick::Owner(index),
+                node,
+                depth: start,
+                area: area.clone(),
+                scope: DrawableScope::default(),
+            })
+            .collect::<Vec<_>>();
+        while let Some(step) = pending.pop() {
+            self.path.truncate(step.depth);
+            self.visit(ctx, step, &mut pending)?;
             if self.finished() {
                 break;
             }
         }
+        self.path.truncate(start);
         Ok(())
     }
 
-    fn owner(
+    fn visit<'a, 'input>(
         &mut self,
-        ctx: &PictureContext<'_>,
-        node: Element<'_, '_>,
-        area: &PickArea,
+        root: &PictureContext<'_>,
+        step: PickStep<'a, 'input>,
+        pending: &mut Vec<PickStep<'a, 'input>>,
     ) -> Result<()> {
+        let PickStep {
+            action,
+            node,
+            area,
+            mut scope,
+            ..
+        } = step;
+        let ctx = &scope.context(root);
+        match action {
+            Pick::Owner(index) => self.path.push(index),
+            Pick::Backdrop(adjustment, path) => {
+                if backdrop::sigma(ctx, adjustment)? > 0. && area.clipped(&path).is_some() {
+                    self.hits.push(self.path.clone());
+                }
+                return Ok(());
+            }
+            Pick::Geometry(element, geometry) => {
+                let mut covered = if element.has_tag_name("text") {
+                    geometry
+                        .fills
+                        .iter()
+                        .any(|(path, _)| area.clipped(path).is_some())
+                } else {
+                    child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
+                };
+                for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
+                    if covered {
+                        break;
+                    }
+                    covered = area
+                        .clipped(&geometry::stroke(ctx, stroke, &geometry)?)
+                        .is_some();
+                }
+                if covered {
+                    self.hits.push(self.path.clone());
+                } else if let Some(adjustment) = child(node, "backdrop-filter") {
+                    // The backdrop lies behind even the attachments below the geometry.
+                    pending.push(PickStep {
+                        action: Pick::Backdrop(adjustment, geometry.path),
+                        node,
+                        depth: self.path.len(),
+                        area: area.clone(),
+                        scope: scope.clone(),
+                    });
+                }
+                for (index, child) in elements(node)
+                    .take_while(|&n| n != element)
+                    .enumerate()
+                    .filter(|&(_, n)| is_drawable(n))
+                {
+                    pending.push(PickStep {
+                        action: Pick::Owner(index),
+                        node: child,
+                        depth: self.path.len(),
+                        area: area.clone(),
+                        scope: scope.clone(),
+                    });
+                }
+                return Ok(());
+            }
+        }
         let source = if node.has_tag_name("sequence") {
             let Some(source) = ctx.placement_time(node)? else {
                 return Ok(());
@@ -2031,7 +2242,7 @@ impl Picker {
         if ctx.scalar(node, "opacity", 1.)? == 0. {
             return Ok(());
         }
-        let mut area = area.clone().mapped(&inverse)?;
+        let mut area = area.mapped(&inverse)?;
         let shape = node
             .has_tag_name("shape")
             .then(|| {
@@ -2039,11 +2250,10 @@ impl Picker {
                 Ok::<_, anyhow::Error>((element, geometry::resolve(ctx, element, true)?))
             })
             .transpose()?;
-        let host = shape
-            .as_ref()
-            .map(|(_, geometry)| attach::Host::shape(geometry));
-        let inner = host.as_ref().map(|host| ctx.with_host(host));
-        let ctx = inner.as_ref().unwrap_or(ctx);
+        if let Some((_, geometry)) = &shape {
+            scope.host = Some(Rc::new(attach::Host::shape(geometry)));
+        }
+        let ctx = &scope.context(root);
         if let Some(mask) = child(node, "mask") {
             match &area {
                 PickArea::Point(point) if !mask_covers(ctx, mask, *point)? => return Ok(()),
@@ -2060,46 +2270,8 @@ impl Picker {
                 }
             }
         }
-        if let Some((element, geometry)) = shape {
-            let above = |drawable: Element<'_, '_>| drawable.range().start > element.range().start;
-            self.children(ctx, node, &area, above)?;
-            if self.finished() {
-                return Ok(());
-            }
-            let mut covered = if element.has_tag_name("text") {
-                geometry
-                    .fills
-                    .iter()
-                    .any(|(path, _)| area.clipped(path).is_some())
-            } else {
-                child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
-            };
-            for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
-                if covered {
-                    break;
-                }
-                covered = area
-                    .clipped(&geometry::stroke(ctx, stroke, &geometry)?)
-                    .is_some();
-            }
-            if covered {
-                self.hits.push(self.path.clone());
-            }
-            if !self.finished() {
-                self.children(ctx, node, &area, |n| !above(n))?;
-            }
-            if !self.finished()
-                && !covered
-                && let Some(adjustment) = child(node, "backdrop-filter")
-                && backdrop::sigma(ctx, adjustment)? > 0.
-                && area.clipped(&geometry.path).is_some()
-            {
-                self.hits.push(self.path.clone());
-            }
-        } else if node.has_tag_name("group") {
-            self.children(ctx, node, &area, |_| true)?;
-        } else if let Some(source) = source {
-            if let Some(href) = node.attribute("href") {
+        if let Some(source) = source {
+            if let Some(href) = node.unqualified_attribute("href") {
                 let covered = if let Some(file) = ctx.file.references.get(href) {
                     let mut referenced = Picker {
                         hits: vec![],
@@ -2120,9 +2292,31 @@ impl Picker {
                 if covered {
                     self.hits.push(self.path.clone());
                 }
-            } else {
-                self.children(&ctx.mapped(&source), node, &area, |_| true)?;
+                return Ok(());
             }
+            scope.time = Some(Rc::new(source));
+        }
+        // The stack pops in reverse paint order. Child addresses count all
+        // elements, including non-drawables such as masks and paints.
+        let mut children = elements(node).enumerate();
+        if let Some((element, geometry)) = shape {
+            children.find(|&(_, n)| n == element);
+            pending.push(PickStep {
+                action: Pick::Geometry(element, geometry),
+                node,
+                depth: self.path.len(),
+                area: area.clone(),
+                scope: scope.clone(),
+            });
+        }
+        for (index, child) in children.filter(|&(_, n)| is_drawable(n)) {
+            pending.push(PickStep {
+                action: Pick::Owner(index),
+                node: child,
+                depth: self.path.len(),
+                area: area.clone(),
+                scope: scope.clone(),
+            });
         }
         Ok(())
     }
@@ -2150,9 +2344,9 @@ fn mask_covers(ctx: &PictureContext<'_>, mask: Element<'_, '_>, point: Point) ->
 }
 
 #[cfg(feature = "host-audio")]
-fn selected<T>(
+fn selected<'a, 'input, T>(
     ctx: &PictureContext<'_>,
-    parent: Element<'_, '_>,
+    parent: Element<'a, 'input>,
     path: &[usize],
     world: &Matrix,
     visit: impl FnOnce(
@@ -2163,38 +2357,42 @@ fn selected<T>(
         Option<&ExactTime>,
     ) -> Result<Option<T>>,
 ) -> Result<Option<T>> {
-    let Some((&index, rest)) = path.split_first() else {
-        return Ok(None);
-    };
-    let Some(node) = elements(parent).nth(index).filter(|&n| is_drawable(n)) else {
-        return Ok(None);
-    };
-    let source = if node.has_tag_name("sequence") {
-        let Some(source) = ctx.placement_time(node)? else {
+    let mut parent = parent;
+    let mut world = *world;
+    let mut scope = DrawableScope::default();
+    for (depth, &index) in path.iter().enumerate() {
+        let ctx = &scope.context(ctx);
+        let Some(node) = elements(parent).nth(index).filter(|&n| is_drawable(n)) else {
             return Ok(None);
         };
-        Some(source)
-    } else {
-        None
-    };
-    let Some(local) = transform(ctx, node)? else {
-        return Ok(None);
-    };
-    if ctx.scalar(node, "opacity", 1.)? == 0. {
-        return Ok(None);
-    }
-    let matrix = Matrix::concat(world, &local);
-    let mapped = source.as_ref().map(|time| ctx.mapped(time));
-    let inner = mapped.as_ref().unwrap_or(ctx);
-    if !rest.is_empty() {
+        let source = if node.has_tag_name("sequence") {
+            let Some(source) = ctx.placement_time(node)? else {
+                return Ok(None);
+            };
+            Some(source)
+        } else {
+            None
+        };
+        let Some(local) = transform(ctx, node)? else {
+            return Ok(None);
+        };
+        if ctx.scalar(node, "opacity", 1.)? == 0. {
+            return Ok(None);
+        }
+        let matrix = Matrix::concat(&world, &local);
+        if depth + 1 == path.len() {
+            return visit(ctx, node, &world, matrix, source.as_ref());
+        }
         if node.has_tag_name("shape") {
             let geometry = geometry::resolve(ctx, geometry::element(node)?, false)?;
-            let host = attach::Host::shape(&geometry);
-            return selected(&ctx.with_host(&host), node, rest, &matrix, visit);
+            scope.host = Some(Rc::new(attach::Host::shape(&geometry)));
+        } else if let Some(source) = source {
+            scope.time = Some(Rc::new(source));
         }
-        return selected(inner, node, rest, &matrix, visit);
+        parent = node;
+        world = matrix;
     }
-    visit(ctx, node, world, matrix, source.as_ref())
+    Ok(None)
 }
 
 fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Rect>> {
@@ -2206,6 +2404,64 @@ fn drawable_bounds_for(
     node: Element<'_, '_>,
     device: Option<M44>,
 ) -> Result<Option<Rect>> {
+    // A child's local rectangle must include its descendants before it is
+    // mapped back into its parent. Keep unfinished unions on the heap.
+    let mut parents = Vec::new();
+    let mut current = (node, device, DrawableScope::default());
+    loop {
+        let (node, mut device, mut scope) = current;
+        let sampled = scope.context(ctx);
+        let (mut bounds, host) = own_bounds(&sampled, node, device.as_ref())?;
+        if let Some(host) = host {
+            scope.host = Some(Rc::new(host));
+        }
+        let mut children = elements(node).filter(|&child| is_drawable(child));
+        loop {
+            if let Some(child) = children.next() {
+                let sampled = scope.context(ctx);
+                let mut inner = scope.clone();
+                if child.has_tag_name("sequence") {
+                    let Some(source) = sampled.placement_time(child)? else {
+                        continue;
+                    };
+                    inner.time = Some(Rc::new(source));
+                }
+                let Some(pose) = transform(&sampled, child)? else {
+                    continue;
+                };
+                if sampled.scalar(child, "opacity", 1.)? == 0. {
+                    continue;
+                }
+                let child_device = device
+                    .as_ref()
+                    .map(|device| M44::concat(device, &M44::from(&pose)));
+                parents.push((bounds, children, scope, device, pose));
+                current = (child, child_device, inner);
+                break;
+            }
+            let Some((mut parent, siblings, outer, parent_device, pose)) = parents.pop() else {
+                return Ok((!bounds.is_empty()).then_some(bounds));
+            };
+            if !bounds.is_empty() {
+                parent.join(if parent_device.is_some() {
+                    bounds
+                } else {
+                    pose.map_rect(bounds).0
+                });
+            }
+            bounds = parent;
+            children = siblings;
+            scope = outer;
+            device = parent_device;
+        }
+    }
+}
+
+fn own_bounds(
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+    device: Option<&M44>,
+) -> Result<(Rect, Option<attach::Host>)> {
     let mut bounds = Rect::default();
     let geometry = node
         .has_tag_name("shape")
@@ -2223,7 +2479,7 @@ fn drawable_bounds_for(
             bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());
         }
     }
-    if let Some(href) = node.attribute("href") {
+    if let Some(href) = node.unqualified_attribute("href") {
         if let Some(file) = ctx.file.references.get(href) {
             bounds.join(view_rect(file.viewport.unwrap_or(ctx.viewport))?);
         } else if let Some(picture) = ctx.file.media.get(href)
@@ -2232,7 +2488,7 @@ fn drawable_bounds_for(
             bounds.join(view_rect(size.map(f64::from))?);
         }
     }
-    if let Some(device) = &device {
+    if let Some(device) = device {
         ensure!(bounds.is_finite(), "nonfinite painted bounds");
         if !bounds.is_empty() {
             // Canvas concatenates its matrices before drawing geometry. Mapping
@@ -2244,39 +2500,7 @@ fn drawable_bounds_for(
             );
         }
     }
-    let host = geometry.as_ref().map(attach::Host::shape);
-    let with_host = host.as_ref().map(|host| ctx.with_host(host));
-    let ctx = with_host.as_ref().unwrap_or(ctx);
-    for child in elements(node).filter(|&child| is_drawable(child)) {
-        let source = if child.has_tag_name("sequence") {
-            let Some(source) = ctx.placement_time(child)? else {
-                continue;
-            };
-            Some(source)
-        } else {
-            None
-        };
-        let Some(pose) = transform(ctx, child)? else {
-            continue;
-        };
-        if ctx.scalar(child, "opacity", 1.)? == 0. {
-            continue;
-        }
-        let sampled = source.as_ref().map(|time| ctx.mapped(time));
-        let child_device = device
-            .as_ref()
-            .map(|device| M44::concat(device, &M44::from(&pose)));
-        let child_bounds =
-            drawable_bounds_for(sampled.as_ref().unwrap_or(ctx), child, child_device)?;
-        if let Some(child_bounds) = child_bounds {
-            bounds.join(if device.is_some() {
-                child_bounds
-            } else {
-                pose.map_rect(child_bounds).0
-            });
-        }
-    }
-    Ok((!bounds.is_empty()).then_some(bounds))
+    Ok((bounds, geometry.as_ref().map(attach::Host::shape)))
 }
 
 #[cfg(test)]
@@ -2322,6 +2546,79 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )
+    }
+
+    #[test]
+    fn deeply_grouped_scene_preserves_transforms_and_sibling_state() -> Result<()> {
+        const DEPTH: usize = 8192;
+        let scene = source(&format!(
+            r##"<scene width="12" height="8">
+                <group translate-x="4" opacity="0.5">{}<shape translate-x="2" translate-y="2">
+                    <rect width="2" height="2"/>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>{}</group>
+                <shape translate-x="2" translate-y="2">
+                    <rect width="2" height="2"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+            </scene>"##,
+            "<group>".repeat(DEPTH),
+            "</group>".repeat(DEPTH),
+        ))?;
+        let raster = scene.paint_frame(
+            [12, 8],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::new(VideoReader::default()),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 2, 2), [255, 0, 0, 255]);
+        assert!((127..=128).contains(&pixel(&raster, 6, 2)[3]));
+        #[cfg(feature = "host-audio")]
+        {
+            let time = ncf::frame_time(0, 24, 1);
+            let hits = scene.pick(
+                [12, 8],
+                &time,
+                true,
+                PickArea::Point(Point::new(6., 2.)),
+                false,
+            )?;
+            assert_eq!(hits, vec![vec![0; DEPTH + 2]]);
+            assert!(
+                scene
+                    .editor_pose([12, 8], &time, &hits[0], true, None)?
+                    .is_some()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn painted_masks_can_own_deeply_nested_masks() -> Result<()> {
+        const DEPTH: usize = 512;
+        let shape = r##"<shape><rect width="8" height="8"/>
+            <fill><paint><solid color="#FFFFFFFF"/></paint></fill>"##;
+        let scene = source(&format!(
+            r##"<scene width="4" height="4">{}<shape>
+                <rect width="4" height="4"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+            </shape>{}</scene>"##,
+            format!(r#"{shape}<mask type="alpha">"#).repeat(DEPTH),
+            "</mask></shape>".repeat(DEPTH),
+        ))?;
+        let raster = scene.paint_frame(
+            [4, 4],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::new(VideoReader::default()),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 1, 1), [255; 4]);
+        assert_eq!(pixel(&raster, 3, 3), [0; 4]);
+        Ok(())
     }
 
     #[test]
@@ -4218,7 +4515,12 @@ mod tests {
                 std::fs::write(&path, &source)?;
                 let xml = roxmltree::Document::parse(&source);
                 let size = xml.as_ref().ok().and_then(|xml| {
-                    let read = |key| xml.root_element().attribute(key)?.parse::<u32>().ok();
+                    let read = |key| {
+                        xml.root_element()
+                            .unqualified_attribute(key)?
+                            .parse::<u32>()
+                            .ok()
+                    };
                     Some([read("width")?, read("height")?])
                 });
                 let scene = NcfDocument::open(&path).and_then(|document| {

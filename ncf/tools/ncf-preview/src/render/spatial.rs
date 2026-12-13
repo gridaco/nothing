@@ -2,6 +2,7 @@
 use super::{Context, attachments, filters, needs_destination};
 use crate::graphics::attachment::Host;
 use crate::sample::Sample;
+use crate::xml::UnqualifiedAttributes;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::{Affine, Rect};
 use resvg::{tiny_skia, usvg};
@@ -40,9 +41,10 @@ impl Context<'_> {
             _ => return Err(self.error(camera, "unsupported camera projection")),
         };
         let authored = |name: &str| {
-            camera.has_attribute(name)
+            camera.has_unqualified_attribute(name)
                 || camera.children().any(|child| {
-                    child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
+                    child.has_tag_name("animate")
+                        && child.unqualified_attribute("attributeName") == Some(name)
                 })
         };
         for name in [

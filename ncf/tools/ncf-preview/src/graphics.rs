@@ -1,5 +1,6 @@
 //! Lower one sampled local geometry and its drawing operations to standalone SVG.
 use crate::Context;
+use crate::xml::UnqualifiedAttributes;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::BezPath;
 use roxmltree::Node;
@@ -74,7 +75,11 @@ fn registration(ctx: &Context, node: Node) -> Result<(Point, Point)> {
 }
 
 fn value(ctx: &Context, node: Node, name: &str, default: &str) -> Result<String> {
-    ctx.string(node, name, node.attribute(name).unwrap_or(default))
+    ctx.string(
+        node,
+        name,
+        node.unqualified_attribute(name).unwrap_or(default),
+    )
 }
 
 fn unit(ctx: &Context, node: Node, name: &str) -> Result<f64> {
@@ -583,9 +588,10 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         let profiled = ["stroke-profile-widths", "stroke-profile-positions"]
             .iter()
             .any(|name| {
-                stroke.has_attribute(*name)
+                stroke.has_unqualified_attribute(*name)
                     || stroke.children().any(|n| {
-                        n.has_tag_name("animate") && n.attribute("attributeName") == Some(*name)
+                        n.has_tag_name("animate")
+                            && n.unqualified_attribute("attributeName") == Some(*name)
                     })
             });
         if profiled {
@@ -642,17 +648,23 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
 
 // Painted coverage can vary outside the original contour. Size the SVG
 // mask from the complete rendered source in the owner's coordinates.
-fn painted_mask(
+// A painted source is a drawable subtree. Let the scene walker schedule it
+// with the enclosing host and clock, then finish its SVG mask below.
+pub(crate) enum Mask<'a, 'i> {
+    Ready(String),
+    Paint { source: Node<'a, 'i>, kind: String },
+}
+
+pub(crate) fn painted_mask(
     ctx: &mut Context,
     kind: &str,
     source: Node,
     content: Option<&str>,
-    host: &attachment::Host,
+    picture: &str,
 ) -> Result<String> {
     use crate::render::filters::{region_attributes, source_bounds};
 
-    let picture = ctx.drawable(source, host)?;
-    let Some(bounds) = source_bounds(&picture).map_err(|message| ctx.error(source, &message))?
+    let Some(bounds) = source_bounds(picture).map_err(|message| ctx.error(source, &message))?
     else {
         return Ok(String::new());
     };
@@ -672,29 +684,12 @@ fn painted_mask(
     ))
 }
 
-pub(crate) fn mask(
+pub(crate) fn mask<'a, 'i>(
     ctx: &mut Context,
-    node: Node,
-    content: &str,
-    host: &attachment::Host,
-) -> Result<String> {
-    mask_content(ctx, node, Some(content), host)
-}
-
-pub(crate) fn mask_measurement(
-    ctx: &mut Context,
-    node: Node,
-    host: &attachment::Host,
-) -> Result<String> {
-    mask_content(ctx, node, None, host)
-}
-
-fn mask_content(
-    ctx: &mut Context,
-    node: Node,
+    node: Node<'a, 'i>,
     content: Option<&str>,
     host: &attachment::Host,
-) -> Result<String> {
+) -> Result<Mask<'a, 'i>> {
     let kind = value(ctx, node, "type", "")?;
     let source = elements(node)
         .find(|e| e.has_tag_name("shape"))
@@ -707,7 +702,7 @@ fn mask_content(
             )
         })
     {
-        return painted_mask(ctx, &kind, source, content, host);
+        return Ok(Mask::Paint { source, kind });
     }
     let source_geometry = geometry(source);
     let geometry = if kind == "geometry" && source_geometry.has_tag_name("text") {
@@ -736,7 +731,7 @@ fn mask_content(
             }
             let color = match elements(source).find(|e| e.has_tag_name("fill")) {
                 Some(fill) if fill.descendants().any(|n| n.has_tag_name("image")) => {
-                    return painted_mask(ctx, &kind, source, content, host);
+                    return Ok(Mask::Paint { source, kind });
                 }
                 Some(fill) => solid_stack(ctx, fill)?,
                 None => [0.0; 4],
@@ -752,15 +747,15 @@ fn mask_content(
     };
     let (transform, inspect) = ctx.placed_transform(source, host)?;
     let Some(content) = content else {
-        return Ok(format!(
+        return Ok(Mask::Ready(format!(
             r#"<path transform="{transform}" d="{}" fill="white" opacity="{coverage}"/>"#,
             geometry.path
-        ));
+        )));
     };
     let id = ctx.id();
-    Ok(format!(
+    Ok(Mask::Ready(format!(
         "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path{inspect} transform=\"{transform}\" clip-rule=\"{}\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
         fill_rule(ctx, source_geometry)?,
         geometry.path
-    ))
+    )))
 }

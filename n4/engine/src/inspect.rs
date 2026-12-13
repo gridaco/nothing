@@ -3,6 +3,7 @@
 use crate::project_watch::InputOwner;
 use crate::{FrameRate, graphics::Graphic};
 use anyhow::{Context, Result, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use serde::Serialize;
 use std::{
     collections::BTreeMap,
@@ -145,15 +146,16 @@ impl Definition {
         file: &Path,
         scene: &n4_format::ncf::NcfDocument,
         source_duration: Option<u32>,
-    ) -> Self {
+    ) -> Result<Self> {
         let xml = scene.xml();
         let root = xml.root_element();
-        Self {
-            default_camera: root.attribute("camera").map(str::to_owned),
-            layers: tracks::ncf_layers(root, &mut vec![]),
+        Ok(Self {
+            default_camera: root.unqualified_attribute("camera").map(str::to_owned),
+            layers: tracks::ncf_layers(root)
+                .with_context(|| format!("inspect {}", file.display()))?,
             source_duration,
             ..Self::graphics(file, &[])
-        }
+        })
     }
 
     pub(crate) fn graphics(file: &Path, graphics: &[Graphic]) -> Self {

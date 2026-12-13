@@ -1,4 +1,5 @@
 //! Lower ordered source-image filters to an SVG filter graph.
+use crate::xml::UnqualifiedAttributes;
 use std::{collections::HashMap, fmt::Write};
 
 use kurbo::{Affine, Rect, Shape, Vec2};
@@ -179,13 +180,13 @@ pub(crate) fn source_bounds(source: &str) -> Result<Option<Rect>, String> {
     let filters: HashMap<_, _> = doc
         .descendants()
         .filter(|node| node.has_tag_name("filter"))
-        .filter_map(|node| Some((node.attribute("id")?, rectangle(node))))
+        .filter_map(|node| Some((node.unqualified_attribute("id")?, rectangle(node))))
         .collect();
     children_bounds(doc.root_element(), &filters, Affine::IDENTITY)
 }
 
 fn number(node: Node, name: &str, default: f64) -> f64 {
-    node.attribute(name)
+    node.unqualified_attribute(name)
         .and_then(|value| value.parse().ok())
         .unwrap_or(default)
 }
@@ -203,8 +204,13 @@ fn children_bounds(
     transform: Affine,
 ) -> Result<Option<Rect>, String> {
     let mut bounds: Option<Rect> = None;
-    for child in parent.children().filter(Node::is_element) {
-        let local = match child.attribute("transform") {
+    let mut stack = vec![(parent.children().filter(Node::is_element), transform)];
+    while let Some((children, parent_transform)) = stack.last_mut() {
+        let Some(child) = children.next() else {
+            stack.pop();
+            continue;
+        };
+        let local = match child.unqualified_attribute("transform") {
             Some(value) => {
                 let matrix = value
                     .parse::<svgtypes::Transform>()
@@ -213,9 +219,9 @@ fn children_bounds(
             }
             None => Affine::IDENTITY,
         };
-        let transform = transform * local;
+        let transform = *parent_transform * local;
         let filtered = child
-            .attribute("filter")
+            .unqualified_attribute("filter")
             .and_then(|value| value.strip_prefix("url(#")?.strip_suffix(')'))
             .and_then(|id| filters.get(id))
             .map(|region| transform.transform_rect_bbox(*region));
@@ -223,7 +229,10 @@ fn children_bounds(
             filtered
         } else {
             match super::tag(child) {
-                "g" => children_bounds(child, filters, transform)?,
+                "g" => {
+                    stack.push((child.children().filter(Node::is_element), transform));
+                    continue;
+                }
                 // Nested sequence SVGs clip their content to their viewport.
                 "rect" | "image" | "svg" => Some(transform.transform_rect_bbox(rectangle(child))),
                 "path" => path_bounds(child, transform)?,
@@ -238,18 +247,21 @@ fn children_bounds(
 }
 
 fn path_bounds(node: Node, transform: Affine) -> Result<Option<Rect>, String> {
-    let Some(data) = node.attribute("d").filter(|data| !data.trim().is_empty()) else {
+    let Some(data) = node
+        .unqualified_attribute("d")
+        .filter(|data| !data.trim().is_empty())
+    else {
         return Ok(None);
     };
     let path = graphics::path::curve(data)?;
     let mut bounds = path.bounding_box();
     let width = number(node, "stroke-width", 0.0);
     if width > 0.0 {
-        let join = match node.attribute("stroke-linejoin") {
+        let join = match node.unqualified_attribute("stroke-linejoin") {
             Some("miter") => number(node, "stroke-miterlimit", 4.0),
             _ => 1.0,
         };
-        let cap = match node.attribute("stroke-linecap") {
+        let cap = match node.unqualified_attribute("stroke-linecap") {
             Some("square") => std::f64::consts::SQRT_2,
             _ => 1.0,
         };

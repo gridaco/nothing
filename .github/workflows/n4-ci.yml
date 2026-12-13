@@ -26,6 +26,7 @@ on:
       - "ncf/spec/vocabulary.tsv"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
+      - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   pull_request:
@@ -52,6 +53,7 @@ on:
       - "ncf/spec/vocabulary.tsv"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
+      - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   workflow_dispatch:

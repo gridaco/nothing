@@ -1,6 +1,7 @@
 //! Backdrop blur replaces pixels already painted in the current destination.
 use super::{Element, PictureContext, child, draw_mask_layer};
 use anyhow::{Context, Result};
+use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     AlphaType, BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, ColorType, FilterMode, IRect,
     ImageInfo, Matrix, Paint, Path, Rect, RoundOut, Shader, TileMode,
@@ -92,7 +93,7 @@ fn bounded_group_mask(
             .any(|node| match node.tag_name().name() {
                 "backdrop-filter" | "filter" | "box-shadow" | "text" => true,
                 "sequence" => node
-                    .attribute("href")
+                    .unqualified_attribute("href")
                     .is_some_and(|href| !ctx.file.media.contains_key(href)),
                 _ => false,
             })

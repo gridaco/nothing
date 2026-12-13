@@ -16,7 +16,7 @@ use n4_editor_hud::{
     ControlKind, ResizeDrag, SnapGuide, SnapTargets, TransformBox, TransformCapabilities,
     TransformControls,
 };
-use n4_format::ncf::{ExactTime, node_at};
+use n4_format::ncf::{ExactTime, UnqualifiedAttributes, node_at};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
@@ -447,7 +447,8 @@ impl EditorSession {
         let parent = geometry::affine(&pose.parent);
         let animated = POSE_ATTRIBUTES.map(|(name, _)| {
             owner.children().any(|child| {
-                child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
+                child.has_tag_name("animate")
+                    && child.unqualified_attribute("attributeName") == Some(name)
             })
         });
         let keyed_move =

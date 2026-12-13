@@ -1,3 +1,4 @@
+use super::UnqualifiedAttributes;
 use anyhow::{Context, Result, ensure};
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -55,7 +56,7 @@ pub fn seconds(raw: &str) -> Result<ExactTime> {
 
 pub fn scene_rate(scene: Node) -> Result<Option<FrameRate>> {
     scene
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .map(|raw| {
             let rate = ratio(raw).context("invalid frame-rate")?;
             ensure!(rate.is_positive(), "frame-rate must be positive");
@@ -102,7 +103,10 @@ pub(super) fn placement_time(raw: &str, rate: &FrameRate) -> Result<ExactTime> {
 }
 
 pub(super) fn key_time(key: Node, rate: &FrameRate) -> Result<ExactTime> {
-    match (key.attribute("frame"), key.attribute("time")) {
+    match (
+        key.unqualified_attribute("frame"),
+        key.unqualified_attribute("time"),
+    ) {
         (Some(frame), None) => Ok(BigRational::from_integer(integer(frame)?) / rate),
         (None, Some(time)) => seconds(time),
         _ => anyhow::bail!("a key needs exactly one frame or time address"),
@@ -127,7 +131,7 @@ impl Placement {
 pub fn placement(node: Node, rate: &FrameRate) -> Result<Placement> {
     ensure!(rate.is_positive(), "frame-rate must be positive");
     let required = |name: &str| {
-        node.attribute(name)
+        node.unqualified_attribute(name)
             .with_context(|| format!("missing {name}"))
     };
     let begin = placement_time(required("begin")?, rate).context("invalid begin")?;

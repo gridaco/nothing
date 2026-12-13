@@ -256,7 +256,16 @@ pub(super) fn rounded_path(bounds: Rect, radii: [f32; 4]) -> Path {
     }
 }
 
-fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
+struct BooleanFrame<'a, 'input> {
+    operands: roxmltree::Children<'a, 'input>,
+    operation: PathOp,
+    region: Option<Path>,
+}
+
+fn boolean_frame<'a, 'input>(
+    ctx: &PictureContext<'_>,
+    node: Element<'a, 'input>,
+) -> Result<BooleanFrame<'a, 'input>> {
     let operation = match ctx.string(node, "type", "")?.as_str() {
         "union" => PathOp::Union,
         "intersection" => PathOp::Intersect,
@@ -264,31 +273,59 @@ fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
         "exclusion" => PathOp::XOR,
         name => bail!("unknown boolean operation {name}"),
     };
-    let mut operands = elements(node).filter(|n| n.has_tag_name("shape"));
-    let first = operands.next().context("expected boolean operands")?;
-    let operand = |shape| {
-        let geometry = element(shape)?;
-        let source = resolve(ctx, geometry, false)?;
-        ensure!(
-            !source.is_open,
-            "{}",
-            ctx.error(geometry, "an open contour cannot be a boolean operand")
-        );
-        let Some(matrix) = super::transform(ctx, shape)? else {
-            return Ok(Path::new());
+    Ok(BooleanFrame {
+        operands: node.children(),
+        operation,
+        region: None,
+    })
+}
+
+fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
+    // Fold in document order. Complete a nested region in local space before
+    // applying its shape transform and resuming the enclosing operation.
+    let mut parents = Vec::new();
+    let mut current = boolean_frame(ctx, node)?;
+    loop {
+        let (shape, path) = if let Some(shape) = current.operands.find(|n| n.has_tag_name("shape"))
+        {
+            let source = element(shape)?;
+            if source.has_tag_name("boolean") {
+                parents.push((current, shape));
+                current = boolean_frame(ctx, source)?;
+                continue;
+            }
+            let geometry = resolve(ctx, source, false)?;
+            ensure!(
+                !geometry.is_open,
+                "{}",
+                ctx.error(source, "an open contour cannot be a boolean operand")
+            );
+            (shape, geometry.path)
+        } else {
+            let path = current.region.context("expected boolean operands")?;
+            ensure!(
+                path.is_finite() && path.is_valid(),
+                "computed geometry exceeds native coordinates"
+            );
+            let Some((parent, shape)) = parents.pop() else {
+                return Ok(path);
+            };
+            current = parent;
+            (shape, path)
         };
-        source
-            .path
-            .try_make_transform(&matrix)
-            .with_context(|| ctx.error(shape, "transformed geometry exceeds native coordinates"))
-    };
-    let mut region = operand(first)?;
-    for shape in operands {
-        region = region
-            .op(&operand(shape)?, operation)
-            .context("could not combine boolean regions")?;
+        let operand = match super::transform(ctx, shape)? {
+            Some(matrix) => path.try_make_transform(&matrix).with_context(|| {
+                ctx.error(shape, "transformed geometry exceeds native coordinates")
+            })?,
+            None => Path::new(),
+        };
+        current.region = Some(match current.region {
+            None => operand,
+            Some(region) => region
+                .op(&operand, current.operation)
+                .context("could not combine boolean regions")?,
+        });
     }
-    Ok(region)
 }
 
 /// What a stroke draws: coverage as a path, or a brushed mark of tonal

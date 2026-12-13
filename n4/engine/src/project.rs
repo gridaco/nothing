@@ -327,12 +327,12 @@ impl AuthoringDocument {
                 let duration = ncf_preview_duration(&file.document, self.project.fps)
                     .ok()
                     .flatten();
-                (
+                Ok((
                     id.clone(),
-                    Definition::ncf(&file.path, &file.document, duration),
-                )
+                    Definition::ncf(&file.path, &file.document, duration)?,
+                ))
             })
-            .collect::<BTreeMap<_, _>>();
+            .collect::<Result<BTreeMap<_, _>>>()?;
         for key in &self.media {
             let mut definition = Definition::graphics(Path::new(key), &[]);
             definition.source = Some(key.into());

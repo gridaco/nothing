@@ -9,7 +9,7 @@ use crate::{
     project::Drafts,
     render::ncf::POSE_ATTRIBUTES,
 };
-use n4_format::ncf::{ExactTime, NcfDocument, ScalarKeyframe, node_at};
+use n4_format::ncf::{ExactTime, NcfDocument, ScalarKeyframe, UnqualifiedAttributes, node_at};
 use roxmltree::Node;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
@@ -115,7 +115,7 @@ fn spatial_properties(
     viewport: [f64; 2],
 ) -> Option<impl Iterator<Item = (NumberProperty, &'static str)>> {
     let properties: &[(&'static str, f64, &'static str)] = match owner.tag_name().name() {
-        "camera" if owner.attribute("projection") == Some("perspective") => &[
+        "camera" if owner.unqualified_attribute("projection") == Some("perspective") => &[
             ("position-x", 0., "Transform"),
             ("position-y", 0., "Transform"),
             ("position-z", 1000., "Transform"),
@@ -158,13 +158,13 @@ fn spatial_properties(
 
 fn is_animated(owner: Node<'_, '_>, name: &str) -> bool {
     owner.children().any(|child| {
-        child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
+        child.has_tag_name("animate") && child.unqualified_attribute("attributeName") == Some(name)
     })
 }
 
 fn number_value(owner: Node<'_, '_>, property: &NumberProperty) -> Option<f64> {
     owner
-        .attribute(property.name)
+        .unqualified_attribute(property.name)
         .and_then(|value| value.parse().ok())
         .or(property.default)
 }
@@ -189,7 +189,7 @@ fn describe(
     let tracks = animation::track_count(owner, property.name);
     let (state, value, keys, outgoing_key_frame, reason) = match tracks {
         0 => (
-            if owner.has_attribute(property.name) {
+            if owner.has_unqualified_attribute(property.name) {
                 "written"
             } else {
                 "default"
@@ -296,7 +296,7 @@ pub(super) fn top_drawable_index(root: Node<'_, '_>, element_index: usize) -> us
 fn locator_properties(owner: Node<'_, '_>) -> impl Iterator<Item = NumberProperty> {
     ["u", "v", "along", "vertex"]
         .into_iter()
-        .filter(move |name| owner.has_attribute(*name))
+        .filter(move |name| owner.has_unqualified_attribute(*name))
         .map(|name| NumberProperty {
             name,
             default: None,
@@ -339,7 +339,7 @@ fn transform_tracks<'a, 'input>(
     name: &'static str,
 ) -> impl Iterator<Item = Node<'a, 'input>> {
     owner.children().filter(move |child| {
-        child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
+        child.has_tag_name("animate") && child.unqualified_attribute("attributeName") == Some(name)
     })
 }
 
@@ -356,7 +356,7 @@ fn editable_transform_keys(
     let time = time?;
     if tracks.next().is_some()
         || track
-            .attribute("repeatCount")
+            .unqualified_attribute("repeatCount")
             .is_some_and(|count| count.parse::<u32>() != Ok(1))
     {
         return None;
@@ -364,7 +364,8 @@ fn editable_transform_keys(
     let keys = clock.scalar_keys(owner, name).ok()?;
     let (first, last) = (keys.first()?, keys.last()?);
     (&first.time <= time
-        && (time < &last.time || (time == &last.time && track.attribute("fill") == Some("freeze"))))
+        && (time < &last.time
+            || (time == &last.time && track.unqualified_attribute("fill") == Some("freeze"))))
     .then_some(keys)
 }
 

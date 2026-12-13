@@ -5,6 +5,7 @@
 //! of the artwork.
 use super::{Element, PictureContext, child};
 use anyhow::{Context, Result, bail, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     AlphaType, BlendMode, Canvas, Color, ColorSpace, ColorType, ContourMeasure, ContourMeasureIter,
     Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Path, PathBuilder, PathFillType, PathOp,
@@ -165,14 +166,6 @@ pub(super) struct Art {
     reversed: Vec<bool>,
 }
 
-/// Only unqualified SVG attributes control ink. roxmltree 0.21's short
-/// name lookup also matches attributes belonging to other namespaces.
-fn svg_attribute<'a>(node: brush_xml::Node<'a, '_>, name: &str) -> Option<&'a str> {
-    node.attributes()
-        .find(|attr| attr.namespace().is_none() && attr.name() == name)
-        .map(|attr| attr.value())
-}
-
 /// SVG presentation that a path takes from itself or its groups.
 #[derive(Clone, Copy)]
 struct Presentation {
@@ -183,7 +176,7 @@ struct Presentation {
 
 impl Art {
     fn parse(source: &str) -> Result<Self> {
-        let doc = brush_xml::Document::parse(source)
+        let doc = roxmltree::Document::parse(source)
             .context("brush artwork must be well-formed XML without a document type")?;
         ensure!(
             !doc.descendants().any(|node| node.is_pi()),
@@ -195,7 +188,7 @@ impl Art {
             "brush artwork is an SVG document"
         );
         let dimension = |key| -> Result<f32> {
-            svg_attribute(root, key)
+            root.unqualified_attribute(key)
                 .with_context(|| format!("brush artwork needs an explicit {key}"))?
                 .trim()
                 .parse()
@@ -204,7 +197,7 @@ impl Art {
                 .with_context(|| format!("brush artwork {key} must be a positive number"))
         };
         let size = [dimension("width")?, dimension("height")?];
-        if let Some(view) = svg_attribute(root, "viewBox") {
+        if let Some(view) = root.unqualified_attribute("viewBox") {
             let numbers = view
                 .split(|c: char| c == ',' || c.is_ascii_whitespace())
                 .filter(|part| !part.is_empty())
@@ -293,7 +286,7 @@ impl Art {
 /// A brush reads where the artwork is filled. Anything that would move,
 /// hide or shade that ink is reported.
 fn read_ink(
-    root: brush_xml::Node<'_, '_>,
+    root: roxmltree::Node<'_, '_>,
     defaults: Presentation,
     fills: &mut Vec<Path>,
 ) -> Result<()> {
@@ -301,7 +294,7 @@ fn read_ink(
     // groups may nest to any depth, independent of the thread's stack.
     let mut stack = vec![(root, root.children(), read_presentation(root, defaults)?)];
     while let Some((node, children, style)) = stack.last_mut() {
-        let Some(child) = children.find(brush_xml::Node::is_element) else {
+        let Some(child) = children.find(roxmltree::Node::is_element) else {
             if node.has_tag_name("path") {
                 read_path(*node, *style, fills)?;
             }
@@ -323,7 +316,7 @@ fn read_ink(
 }
 
 fn read_presentation(
-    node: brush_xml::Node<'_, '_>,
+    node: roxmltree::Node<'_, '_>,
     mut presentation: Presentation,
 ) -> Result<Presentation> {
     let tag = node.tag_name().name();
@@ -337,28 +330,28 @@ fn read_presentation(
         "visibility",
     ] {
         ensure!(
-            svg_attribute(node, name).is_none(),
+            !node.has_unqualified_attribute(name),
             "brush artwork cannot use {name} on <{tag}>"
         );
     }
     for name in ["opacity", "fill-opacity"] {
         ensure!(
-            svg_attribute(node, name)
+            node.unqualified_attribute(name)
                 .is_none_or(|value| value.trim().parse::<f32>().is_ok_and(|value| value >= 1.)),
             "brush artwork needs opaque ink, found {name} on <{tag}>"
         );
     }
-    if let Some(fill) = svg_attribute(node, "fill").map(str::trim) {
+    if let Some(fill) = node.unqualified_attribute("fill").map(str::trim) {
         ensure!(
             !fill.starts_with("url("),
             "brush artwork cannot fill with a paint server"
         );
         presentation.filled = fill != "none";
     }
-    if let Some(stroke) = svg_attribute(node, "stroke").map(str::trim) {
+    if let Some(stroke) = node.unqualified_attribute("stroke").map(str::trim) {
         presentation.stroked = stroke != "none";
     }
-    match svg_attribute(node, "fill-rule").map(str::trim) {
+    match node.unqualified_attribute("fill-rule").map(str::trim) {
         None => (),
         Some("nonzero") => presentation.rule = PathFillType::Winding,
         Some("evenodd") => presentation.rule = PathFillType::EvenOdd,
@@ -368,7 +361,7 @@ fn read_presentation(
 }
 
 fn read_path(
-    node: brush_xml::Node<'_, '_>,
+    node: roxmltree::Node<'_, '_>,
     presentation: Presentation,
     fills: &mut Vec<Path>,
 ) -> Result<()> {
@@ -380,7 +373,8 @@ fn read_path(
         return Ok(());
     }
     let outline = super::super::path::parse_geometry(
-        svg_attribute(node, "d").context("brush artwork path needs d")?,
+        node.unqualified_attribute("d")
+            .context("brush artwork path needs d")?,
     )
     .context("brush artwork path")?
     .with_fill_type(presentation.rule);
@@ -705,9 +699,10 @@ impl Profile {
 
 /// Whether a stroke authors a value or keys for it.
 fn authored(stroke: Element<'_, '_>, name: &str) -> bool {
-    stroke.has_attribute(name)
+    stroke.has_unqualified_attribute(name)
         || stroke.children().any(|node| {
-            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+            node.has_tag_name("animate")
+                && node.unqualified_attribute("attributeName") == Some(name)
         })
 }
 
@@ -967,7 +962,7 @@ impl Fit<'_> {
 /// The reference a node makes to brush artwork.
 pub(super) fn href<'a>(node: Element<'a, '_>) -> Option<&'a str> {
     node.has_tag_name("brush")
-        .then(|| node.attribute("href"))
+        .then(|| node.unqualified_attribute("href"))
         .flatten()
 }
 
@@ -980,7 +975,7 @@ pub(super) fn of<'a>(
         return Ok(None);
     };
     let href = node
-        .attribute("href")
+        .unqualified_attribute("href")
         .with_context(|| ctx.error(node, "brush needs href"))?;
     let art = ctx
         .file
