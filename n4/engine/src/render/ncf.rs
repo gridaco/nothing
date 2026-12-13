@@ -4277,6 +4277,67 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn inactive_brush_tracks_restore_omitted_values() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/tracks.nothing");
+        let doc = NcfDocument::parse(
+            path,
+            r##"<scene width="340" height="160" frame-rate="24">
+              <shape><line x1="20" y1="30" x2="320" y2="30"/>
+                <stroke stroke-width="40">
+                  <brush type="stretch" href="./slice/assets/ends.svg">
+                    <animate attributeName="slice">
+                      <key frame="3" value="10" ease="hold"/><key frame="12" value="10"/>
+                    </animate>
+                  </brush>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+              <shape><line x1="20" y1="80" x2="320" y2="80"/>
+                <stroke stroke-width="40">
+                  <animate attributeName="stroke-profile-widths">
+                    <key frame="3" value="0.5" ease="hold"/><key frame="12" value="0.5"/>
+                  </animate>
+                  <brush type="stretch" href="./assets/box.svg"/>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+              <shape><line x1="20" y1="130" x2="320" y2="130"/>
+                <stroke stroke-width="40" stroke-profile-widths="0 1">
+                  <animate attributeName="stroke-profile-positions">
+                    <key frame="3" value="0 0.5" ease="hold"/><key frame="12" value="0 0.5"/>
+                  </animate>
+                  <brush type="stretch" href="./assets/box.svg"/>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##
+                .to_owned(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(doc),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        // When active, the head shortens from 30 to 20, the second stroke
+        // halves in width and the third reaches full width at its midpoint.
+        for (frame, expected) in [(0, [255, 255, 0]), (3, [0, 0, 255]), (12, [255, 255, 0])] {
+            let raster = scene.paint_frame(
+                [340, 160],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            let samples = [(45, 45), (170, 95), (170, 145)].map(|(x, y)| pixel(&raster, x, y)[3]);
+            assert_eq!(samples, expected, "frame {frame}");
+        }
+        Ok(())
+    }
+
     /// A mask whose source carries the trim uncovers a finished mark where
     /// a trim on the brushed stroke would refit it. The standalone preview
     /// does not draw a stroked mask source, so N4 alone runs this case.

@@ -680,26 +680,26 @@ fn authored(stroke: Element<'_, '_>, name: &str) -> bool {
 
 /// The width profile a stroke samples, if it authors one.
 fn profile(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<Option<Profile>> {
-    if !authored(stroke, WIDTHS) {
+    let positions = ctx.sample.optional_string(stroke, POSITIONS)?;
+    let Some(widths) = ctx.sample.optional_string(stroke, WIDTHS)? else {
+        // Positions need a width profile both in the source and at this sample.
         ensure!(
-            !authored(stroke, POSITIONS),
+            positions.is_none() && (!authored(stroke, POSITIONS) || authored(stroke, WIDTHS)),
             "{}",
             ctx.error(stroke, format!("{POSITIONS} needs {WIDTHS}"))
         );
         return Ok(None);
-    }
-    let numbers = |name: &str| -> Result<Option<Vec<f32>>> {
-        Ok(ctx
-            .string(stroke, name, "")?
-            .split_ascii_whitespace()
-            .map(|value| value.parse::<f32>().ok().filter(|value| value.is_finite()))
-            .collect())
     };
-    let widths = numbers(WIDTHS)?
+    let numbers = |raw: &str| -> Option<Vec<f32>> {
+        raw.split_ascii_whitespace()
+            .map(|value| value.parse::<f32>().ok().filter(|value| value.is_finite()))
+            .collect()
+    };
+    let widths = numbers(&widths)
         .filter(|widths| !widths.is_empty() && widths.iter().all(|width| *width >= 0.))
         .with_context(|| ctx.error(stroke, format!("{WIDTHS} lists nonnegative numbers")))?;
-    let fractions = if authored(stroke, POSITIONS) {
-        let fractions = numbers(POSITIONS)?
+    let fractions = if let Some(positions) = positions {
+        let fractions = numbers(&positions)
             .filter(|fractions| {
                 fractions.iter().all(|at| (0. ..=1.).contains(at))
                     && fractions.windows(2).all(|pair| pair[0] <= pair[1])
@@ -733,11 +733,10 @@ fn profile(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<Option<P
 
 /// The protected ends a brush names with `slice`, in artwork units.
 fn slice(ctx: &PictureContext<'_>, node: Element<'_, '_>, size: [f32; 2]) -> Result<[f32; 2]> {
-    if !authored(node, "slice") {
+    let Some(raw) = ctx.sample.optional_string(node, "slice")? else {
         return Ok([0., 0.]);
-    }
-    let values: Option<Vec<f32>> = ctx
-        .string(node, "slice", "")?
+    };
+    let values: Option<Vec<f32>> = raw
         .split_ascii_whitespace()
         .map(|value| {
             value
