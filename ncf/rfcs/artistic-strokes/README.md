@@ -1,15 +1,15 @@
 # Brushed strokes
 
-**Level 1 since 2026-12-12, for opaque ink artwork, with four rules of Level 2.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. The format owner approved the stretch rules for Level 1 on 2026-12-12, with their names as written, and the same day approved tonal artwork, a width profile, protected ends and closing a loop as the first rules of Level 2. A scatter trial ran in both readers and was [withdrawn on 2026-12-13](#the-scatter-trial-withdrawn-on-2026-12-13). [Approval](#the-approval-of-2026-12-12) · [Level 2](#the-approval-for-level-2) · [Review of 2026-12-11](#the-review-of-2026-12-11)
+**Level 1 stretch and Level 2 brushes.** This directory preserves references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). The format owner approved opaque SVG stretch for Level 1 on 2026-12-12, together with the first four Level 2 rules for tonal artwork, a width profile, protected ends and closing a loop. The original scatter trial was [withdrawn on 2026-12-13](#the-scatter-trial-withdrawn-on-2026-12-13). The owner approved revised scatter placement and progressive reveal for Level 2 on 2026-12-14. [Original issue](https://github.com/gridaco/nothing/issues/167) · [Approval](#the-approval-of-2026-12-12) · [First Level 2 rules](#the-approval-for-level-2) · [Level 2 decisions of 2026-12-14](#level-2-decisions-of-2026-12-14) · [Review of 2026-12-11](#the-review-of-2026-12-11)
 
-The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Check the rules against published standards. Then ratify, which is the owner's approval of the renders. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
+The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Check the rules against published standards. Then ratify, which is the owner's approval of the renders. The owner reviewed the first renders as the work went and kept the original stretch brush refitting the complete artwork under trim. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
 
 | Read | For |
 | --- | --- |
 | [Brush chapter](../../spec/brush-strokes.md) | The rules of Level 1 and Level 2: pieces, fitting, width, ends, loops, artwork and tone, paint, animation, reports, vocabulary and interchange |
 | [candidates.md](candidates.md) | Three spellings rendered through adapters, two other models, and why the `brush` child was taken |
 | [precedents.md](precedents.md) | A survey of published standards, formats, papers and tools, and the chapter read against them rule by rule |
-| [cases/](../../conformance/brush-strokes/) | 11 scenes with 134 expectations that a second reader can run, and one masked case |
+| [cases/](../../conformance/brush-strokes/) | 51 scenes with 780 shared expectations and one additional N4 masked case. The counts in the dated reviews describe earlier revisions. |
 | [authors/](authors/brief.md) | The page six authors read, and their [answer sheets](authors/sheets.md) |
 | [tools/](tools/) | `strip.py` makes and measures strips. `respell.py` writes a scene in each spelling. The patch restores the trial adapters. |
 | [The guide entry](../../llms.txt) | The rules as they are taught to an author |
@@ -17,9 +17,9 @@ The work followed the order the format owner set. Mirror a real reference. Write
 ## The rules
 
 1. **A brush belongs to one stroke.** The shape's geometry is the route. Sibling strokes, the fill, masks and attachments read the same route and ignore the brush.
-2. **The trim selects pieces and the brush works on each piece.** A piece is an open run of contour with a start and an end. Artwork is fitted to the piece that exists at each sample.
-3. **Stretch maps the artwork box onto the piece.** Its length runs from the start of the piece to its end. Its height spans the stroke width, centered on the contour.
-4. **Coverage is the image of the ink, as a set.** Folded artwork counts, a crossing is covered once, and at a corner the artwork column turns about the vertex.
+2. **Trim and brush type determine the fit.** A piece is an open run of contour with a start and an end. At each sample `stretch` refits the artwork to each visible piece. `stretch-progressive` reveals the painting fitted to the complete contour. `scatter` selects whole copies by their centers on that contour.
+3. **Stretch maps the artwork box onto its route.** Its length runs from the start of the fitted interval to its end. Its height spans the stroke width, centered on the contour.
+4. **Stretch counts the strongest coverage once.** Folded artwork counts, a crossing is covered once, and at a corner the artwork column turns about the vertex. For distinct scattered copies [overlap](#overlapping-copies) can accumulate or retain the strongest coverage.
 5. **Artwork is a box and its ink.** The rules read nothing else, and never a color. Level 1 accepts one file type: an SVG file of filled paths in a narrow profile. Level 2 also [accepts](#the-tonal-proposal-of-2026-12-12) a PNG image read by its alpha, as tonal ink.
 6. **The stroke's paint stack colors the mark once.**
 7. **Caps and joins have no effect and stay valid.** A brushed stroke is centered. Text and boolean geometry take no brush.
@@ -326,9 +326,9 @@ On 2026-12-12 the format owner approved the four proposals above from [the wash]
 
 - **The loop rule's change to Level 1 stands.** A brushed span of more than one lap, which Level 1 drew as one lap, runs on past its start at Level 2, and a reader of Level 1 alone reports it.
 - **The names are kept as written.** `stroke-profile-widths`, `stroke-profile-positions` and `slice` are no longer provisional. As core names they are no longer free for a host's own metadata.
-- **N4 is the one reader at release.** The standalone preview reads Level 1 and reports each of the four by name. A second reader is open work. [TODO](../../TODO.md)
+- **N4 was the only reader at the first approval.** The standalone preview then read Level 1 and reported each of the four additions by name. A second implementation remained open work. [TODO](../../TODO.md)
 
-The approval changed no proposed rule and no reader.
+The approval changed no proposed rule and no reader. The standalone preview implemented all four rules on 2026-12-13. [Current reader support](../../AGENT_READINESS.md#level-2-brushes)
 
 ## The scatter trial withdrawn on 2026-12-13
 
@@ -351,7 +351,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 11. **Text and boolean geometry take no brush**, for the reason they take no trim.
 12. **`href` is static and `type` takes held keys.**
 
-The first pass also listed three rules of the scatter trial here. They are trial rules and not decisions: copies are anchored to the piece, `spacing` is a distance in local units that takes scalar keys, and `orient` takes held keys. The trial reserves `spacing` as a core attribute name while it runs, so a host that used the unqualified name for its own metadata moves it into its own namespace. [Why the trial is not ready](#stamps-and-spacing-stay-a-trial)
+In the withdrawn first pass, copies were anchored to the piece, `spacing` took scalar keys in local units and `orient` took held keys. The trial temporarily reserved `spacing`. The [later decision](#scatter-animation-decision-of-2026-12-13) changed the anchor and retained both key types. [Why the trial is not ready](#stamps-and-spacing-stay-a-trial)
 
 ## What building it changed
 
@@ -406,11 +406,13 @@ What the passages say about the format:
 
 ## Open
 
-Scattered copies wait in [gridaco/nothing#184](https://github.com/gridaco/nothing/issues/184) with four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: ends anchored inside the artwork, tiled artwork, width beyond the brush profile, colored artwork, scattered copies, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Three of the passages of 2026-12-11, rebuilt with the proposals, found three needs inside the brush with no item: an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
+The remaining [#191 proposals](https://github.com/gridaco/nothing/issues/191) are deferred to a future cycle. The original list covered ends anchored inside the artwork, tiles, width beyond a brush profile, colored artwork, scatter, other sources, aligned brushes, contours without an authored direction and artwork that changes over time. [Five more ideas](#five-more-open-items) included a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. Level 2 now covers scatter, phase and a seed for size and angle. Automatic fitting and the other unresolved controls remain [outside the chapter](../../spec/brush-strokes.md#outside-this-chapter).
+
+The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Rebuilding three of the passages of 2026-12-11 showed why an artist might want an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. The [progressive brush](#progressive-stretch) addresses the second. The first is deferred and the third belongs to stroke animation. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
 
 ## What the readers do not do
 
-Both readers fit outlines within 0.01 local units and build at most 16,777,216 points for one stroke. Both read the artwork profile and refuse other files with their own read error. N4 also reads the four rules of Level 2, and the standalone preview reports each by name. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+The standalone preview fits outlines to 0.01 local units. N4 tightens the fit under magnification. Both build at most 16,777,216 points for one stroke. Both read the Level 1 and Level 2 artwork profiles and reject unsupported files. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 
@@ -419,3 +421,210 @@ Three files from the first pass were removed once the reference changed to the C
 - `enso-art-stroke.nothing` wrote a 520 × 715 ensō in spelling A with a trim from frame 0 to 36. `respell.py spell enso-brush.nothing A` prints the current scene in that spelling.
 - `assets/bristle-strip.svg` was a 218 × 100 bristle strip cut from path 8 of "Patterns for paintbrush imitation 02" by Qexilber on freesvg.org, CC0. The ensō strip replaced it.
 - `assets/enso-baked.svg` was a 227,511-byte baked outline of that first scene. `strip.py bend` and `strip.py bake` produce the same kind of output from the current scene.
+
+## Scatter animation decision of 2026-12-13
+
+The format owner chose fixed centers on the original contour and independent
+phase after comparing four animated edits on the same willow trail.
+Extending the visible end from zero produced the same drawing in both trials.
+Moving the visible start shifted every surviving leaf in the withdrawn trial.
+With fixed centers it removed only leaves passed by the cut. Moving both cuts
+carried a row of six leaves in the earlier trial and revealed five or six
+stationary leaves in the new one. An independent phase made both rows travel.
+
+[Skia's rotating path effect](https://github.com/google/skia/blob/main/src/effects/Sk1DPathEffect.cpp)
+with zero phase on a previously trimmed line starts at the cut.
+Compensating for the missing distance preserved the original centers in
+the comparison. The owner prioritized independent animation of an erase
+and a slide. The [Level 2 rule](../../spec/brush-strokes.md#scattered-copies)
+and [editable example](../../examples/brush-strokes/scatter/willow.nothing)
+record that decision. The withdrawn trial above remains historical evidence.
+The owner also chose local spacing after watching the width double from
+24 to 48 on a fixed route. A constant spacing of 96 kept all 13 leaves
+in place. Keying spacing from 48 to 96 alongside width moved the leaves
+and reduced their count from 26 to 13. Independent scalar tracks allow
+both edits. [Spacing case](../../conformance/brush-strokes/14-scatter-spacing.nothing)
+
+### Overlapping copies
+
+On 2026-12-13 the owner approved two ways for a scatter brush to combine the
+alpha of its copies. [The rule](../../spec/brush-strokes.md#overlap-of-scattered-copies)
+defaults to `accumulate`. A trail of smoke becomes denser when the gaps close.
+With `max` a band of light can widen without a brighter center where two
+identical soft spots meet. Stretch keeps its existing maximum coverage.
+Automatic fitting is deferred. The owner subsequently chose [traveling variation](#variation-travels-with-the-copy).
+
+The first comparison used one compound stretch stroke for maximum coverage
+and separate translucent strokes for buildup. The
+[editable comparison](../../examples/brush-strokes/scatter/overlap.nothing)
+uses a single scatter stroke for each row. Its tip contains alpha 128.
+At frame 44 the three overlap columns give coverage bytes 128, 128 and 128
+above and 128, 192 and 223 below. Fading the group then scales each result
+once. The study keeps tip alpha, stroke paint and group opacity independent.
+
+The choice belongs before the paint stack. Two 50% samples and one 75% sample
+both produce 75% accumulated coverage. Their maxima differ. A later change of
+opacity cannot recover that distinction. Conversely, maximum coverage loses
+the number of copies. Splitting copies among strokes can emulate buildup but
+requires the author to maintain the partition as paths and spacing change.
+
+- [Apple Motion](https://support.apple.com/guide/motion/style-pane-controls-motn9f4a08f2/6.4/mac/26.6)
+  normally composites the dabs and separately controls the opacity of the
+  stroke. This informs the scatter default.
+- [Drawpile](https://docs.drawpile.net/help/common/update2x3x0.html) distinguishes
+  Direct Build-Up, Indirect Soft and capped Wash. [Blender Grease Pencil](https://docs.blender.org/manual/en/5.0/grease_pencil/materials/properties.html)
+  offers Self Overlap on its stroke material. These choices address the same
+  artistic need. They do not specify our exact alpha arithmetic.
+- [Google Ink](https://github.com/google/ink/blob/main/ink/storage/proto/brush_family.proto#L580-L618)
+  records self-overlap on a coat. Its discard option is incompatible with a
+  stamped texture. NCF can take a maximum even for a PNG because
+  the image supplies only the mask and the stroke supplies its color.
+
+### Automatic end fitting
+
+On 2026-12-13 the owner deferred automatic end fitting for [#184](https://github.com/gridaco/nothing/issues/184).
+Growing a straight path with spacing 92 leaves the existing centers still.
+The last center may fall short of the endpoint. This is an accepted cost.
+
+In the comparison, fitting both ends by rounding the number of intervals
+made the row jump. The path grew from 592 units at frame 18 to 598 at
+frame 19. The nearest number of gaps went from six to seven. The fifth
+center after the start moved back about 66 units while the line grew by six.
+Only the length changed. The trim stayed fully open.
+
+Keeping seven leaves throughout instead gave continuous movement, at the
+cost of changing the distance between leaves. On that straight path the
+author can key spacing to one sixth of its length. The study used ordinary
+spacing keys for both fitted rows. A fixed count for arbitrary changing
+curves would be a separate decision. The [endpoint and seam rules](../../spec/brush-strokes.md#measured-boundaries)
+leave the selected spacing unchanged.
+
+## Variation travels with the copy
+
+On 2026-12-13 the format owner chose B for [#184](https://github.com/gridaco/nothing/issues/184).
+In the comparison a row advanced by 216 units at spacing 96. Then spacing
+grew to 120 with phase held still. In A the same pattern repeated at every
+whole period. The leaf under observation changed shape twice during travel
+and once while the gaps widened. In B its scale and angle stayed with it
+through all three crossings. Both choices let trim hide the first leaves
+without changing the others.
+
+The [Level 2 calculation](../../spec/brush-strokes.md#seeded-variation) uses the signed
+index of the moving copy, its original subpath and a seed. Phase can move
+by one spacing and restore the centers while different leaves occupy
+them. To close an exact loop the [example](../../examples/brush-strokes/scatter/seeded.nothing)
+returns phase and spacing to their initial values. A closed path does
+not promise that an exiting leaf returns at the seam.
+
+The owner chose uniform scale and rotation as the first two independent
+controls. Their amounts can grow from zero without changing the underlying
+draws. A held seed key deliberately changes the pattern. Random spacing,
+sideways movement, opacity changes, a new draw per frame and a generator
+for other effects remain outside this decision.
+
+[Motion](https://support.apple.com/en-ie/guide/motion/motn173b5958/mac)
+offers separate scale and angle randomness and a seed.
+[Wacom Universal Ink](https://github.com/Wacom-Developer/universal-ink-library/blob/main/uim/model/inkdata/strokes.py#L769-L771)
+stores a seed on a stroke. The signed index and the exact word calculation
+are local choices. The test vectors in the [shared implementation](../../shared/scatter.rs)
+let another reader reproduce the result without relying on a library's
+random number sequence.
+
+## Progressive stretch
+
+The format owner chose to keep refit as the default for
+[issue 185, item 2](https://github.com/gridaco/nothing/issues/185).
+With the [progressive type](../../spec/brush-strokes.md#progressive-reveal)
+a positive end slice supplies the reach of the advancing bristles (C).
+Otherwise the trim cuts straight across (A). The other candidate moved
+a copy of the actual end along the strip (B). That temporarily filled
+dry gaps and erased the extra ink as the end moved on. With C a gap
+may interrupt the tip. The [comparison](../../examples/brush-strokes/progressive/progressive.nothing)
+also shows why refit remains useful for a short stroke that needs both
+of its original ends at every frame.
+
+A mask over the finished image can uncover both visits to the same
+place. The brush knows their order. Selecting by distance keeps later
+ink out of the first pass, for [SVG](../../conformance/brush-strokes/19-progressive-crossing.nothing)
+and [PNG](../../conformance/brush-strokes/tonal/11-progressive-crossing.nothing).
+The advancing edge caps translucent ink at the strongest alpha reached from
+the end of its row. Multiplying two half-opaque samples would
+reduce the result to a quarter opacity.
+
+With `stretch-progressive`, moving the trim keeps the artwork and width
+profile fixed. Changing the route itself still changes their fit.
+Use `stretch` for shifted or repeated laps on a single closed contour.
+Automatic end fitting is deferred. Interpolating width profiles belongs
+to separate stroke animation work.
+
+## Level 2 decisions of 2026-12-14
+
+The format owner approved the following rules for [#184](https://github.com/gridaco/nothing/issues/184) and [#185, item 2](https://github.com/gridaco/nothing/issues/185).
+
+### Required brush type
+
+A static `trim-mode` in the local trial left a visible compatibility problem.
+Both older readers treated the unknown attribute as host metadata and
+rendered a refit. At frame 46 of the [comparison](../../examples/brush-strokes/progressive/progressive.nothing)
+the dry gap then moves instead of staying in its final position. Both
+readers rejected an unknown `type` on the brush and on a future held key.
+The [glTF required extension rule](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#specifying-extensions)
+illustrates why an essential effect without an authored fallback needs
+explicit reader support.
+
+The required, held `type` now selects `stretch`, `stretch-progressive`
+or `scatter`. Authors who want independent repeating choices of brush family
+and fit must combine them into changes on this track. The two trim cuts keep
+independent tracks. Host `trim-mode` data stays opaque. Check
+[the six new core names](../../spec/README.md#brush-compatibility) for collisions.
+The [seed and draw order](../../spec/brush-strokes.md#seeded-variation)
+are fixed because changing them would alter existing paintings.
+[Filter Effects turbulence](https://www.w3.org/TR/filter-effects-1/#feTurbulenceElement)
+also specifies its generator, channel order and a test value.
+
+### Scatter boundaries
+
+The original scatter proposal used a tolerance of one hundred-thousandth
+of the route length. That can equal a whole spacing on long routes.
+The [Level 2 rule](../../spec/brush-strokes.md#measured-boundaries) caps the
+tolerance by applying the same fraction to the shorter of the contour
+and the spacing. [SVG distance along a path](https://www.w3.org/TR/SVG2/paths.html#DistanceAlongAPath)
+recognizes that length calculations can differ. The specific tolerance
+and choice of who owns the seam are local design choices.
+
+A missed center loses a complete mark. Duplicate coverage turns two
+coincident half-opaque tips into 75% ink. The readers test both effects
+on a [circle and fractional square](../../conformance/brush-strokes/20-scatter-boundaries.nothing).
+The [lap test](../../conformance/brush-strokes/10-scatter-lap.expect)
+also checks the last instant before a phase wraps. An exclusion band at
+the seam alone could briefly reduce four evenly spaced marks to three.
+
+[Blender's length sampler](https://github.com/blender/blender/blob/19b49268ac05cb5f3acdecb16927c0342a6836f8/source/blender/blenlib/BLI_length_parameterize.hh#L134-L146)
+normally includes the endpoint on open routes and omits it on cyclic ones.
+[QGIS](https://github.com/qgis/QGIS/blob/5b0b2c9482bd2c3eef17796398b82d88ce49a0b5/src/core/symbology/qgslinesymbollayer.cpp#L1717-L1721)
+discards a repeated closing symbol.
+[Skia](https://github.com/google/skia/blob/1e31a8372dd5764c3756f199e4eead4ac6a14718/src/effects/Sk1DPathEffect.cpp#L33-L44)
+excludes even an open endpoint. An inclusive cut here lets an artist
+finish a trail on its last leaf. On a ring, measure across the seam.
+At spacing 100 on a 400-unit ring, a cut at 399.9994 reaches the mark at
+zero, 0.0006 away. Two cuts can reach the same mark, which counts once.
+
+### Progressive ink and artwork depth
+
+The [progressive front](../../spec/brush-strokes.md#progressive-reveal)
+keeps an artist’s dry gaps even when the moving tip contains ink.
+[Cavalry](https://cavalry.studio/docs/nodes/shapes/common-attributes/)
+offers a similar choice of full or trimmed fit for gradients. [Krita texture
+modes](https://docs.krita.org/en/reference_manual/brushes/brush_settings/texture.html)
+include taking minimum alpha and multiplying. Capping the source by the
+strongest bristle reached keeps half-opaque ink half opaque under a
+half-opaque tip. The one-sided reach rule is specific to this brush.
+Keeping a progressive reveal inside one authored lap preserves its
+existing seam and avoids specifying how a second pass repaints the first.
+
+Both readers traverse nested SVG groups iteratively. The chapter retains
+arbitrary nesting as in [SVG groups](https://www.w3.org/TR/SVG2/struct.html#Groups).
+Reader budgets remain independent, as illustrated by
+[librsvg's implementation limits](https://gnome.pages.gitlab.gnome.org/librsvg/devel-docs/security.html).
+The nesting regression reaches 8,192 groups with inherited presentation
+and checks the following sibling. This test size sets no format limit.

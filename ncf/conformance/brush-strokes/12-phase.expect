@@ -1,0 +1,33 @@
+# A copy inks 20 ahead of each center. Keep centers from x = 40 to
+# 190. An omitted phase before the start of the track defaults to 0.
+frame 0: ink 80 40
+frame 0: clear 55 40
+frame 2: ink 80 40
+frame 2: clear 55 40
+
+# Halfway to 50 the shift is +25. Reducing the keys before interpolating
+# would lose the motion entirely. Centers are now at x = 45, 95, 145.
+frame 7: ink 55 40
+frame 7: clear 80 40
+frame 7: ink 105 40
+frame 7: ink 155 40
+frame 7: clear 205 40
+
+# One complete period restores the original positions.
+frame 12: ink 80 40
+frame 12: clear 55 40
+
+# At frame 20 phase is -30, equivalent to +20. Include the last whole
+# mark, centered at 190. At frame 24 the track has released.
+frame 20: ink 50 40
+frame 20: clear 80 40
+frame 20: ink 205 40
+frame 24: ink 80 40
+frame 24: clear 55 40
+
+# Move just the start to x = 80. The remaining copies keep their phase.
+edit: start="0.1" -> start="0.3"
+frame 7: clear 55 40
+frame 7: clear 85 40
+frame 7: ink 105 40
+frame 7: ink 155 40

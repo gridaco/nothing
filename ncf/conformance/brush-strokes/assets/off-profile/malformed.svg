@@ -1,0 +1,4 @@
+<!-- Original CC0 test artwork. The path deliberately lacks its closing tag. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+  <path d="M0 0H100V20H0Z">
+</svg>

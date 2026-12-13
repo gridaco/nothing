@@ -1,0 +1,16 @@
+<scene width="320" height="320" frame-rate="24">
+  <!-- Original CC0-1.0. Remove a stronger pass without losing the weaker one. -->
+  <shape>
+    <path d="M40 40L280 280V40L40 280"/>
+    <stroke stroke-width="40">
+      <trim start="0" end="1">
+        <animate attributeName="start" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="10" value="0.5"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./assets/steps.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

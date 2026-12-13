@@ -48,9 +48,29 @@ def steps(x, y):
     return (255, 192, 128, 64)[x // 25]
 
 
+def bristles(x, y):
+    # Original CC0-1.0. Both rows skip, then resume at quarter tone.
+    if 36 <= x < 46:
+        return 0
+    if 46 <= x < 50:
+        return 64
+    if x < 80:
+        return 255
+    # Only the bottom row reaches the end. Its last stroke of ink
+    # is separated from the rest by eight clear columns.
+    if y < 10:
+        return 255 if x < 86 else 128 if x < 94 else 0
+    return 0 if x < 88 else 128
+
+
 FILES = {
+    "bristles.png": gray_alpha(100, 20, bristles),
     "steps.png": gray_alpha(100, 20, steps),
+    # One fully inked column inside the middle of the sliced corner case.
+    "peak.png": gray_alpha(100, 20, lambda x, y: 255 if x == 43 else 0),
     "even.png": gray_alpha(50, 10, lambda x, y: 128),
+    # Original CC0-1.0 test strip. Repeated faint copies expose early rounding.
+    "mist.png": gray_alpha(5, 1, lambda x, y: 1),
     "full.png": gray_alpha(4, 4, lambda x, y: 255),
     # Truecolor without alpha: every pixel is opaque.
     "opaque.png": png(4, 4, 2, [[200, 40, 40] * 4] * 4),

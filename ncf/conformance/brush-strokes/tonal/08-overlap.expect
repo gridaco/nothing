@@ -1,0 +1,36 @@
+# The first copy has four 25-unit bands beginning at x = 10, 35, 60
+# and 85. Their alphas are 255, 192, 128 and 64. The second copy
+# starts at x = 35. With the track inactive the two alphas combine
+# as a + b − a × b / 255. Thus 128 with 192 gives 224 at x = 70
+# and 64 with 128 gives 160 at x = 95. Only one tip reaches x = 120.
+frame 0: ink 70 40 #14120FE0
+frame 0: ink 95 40 #14120FA0
+frame 0: ink 120 40 #14120F40
+frame 0: clear 95 32
+
+# With max the stronger tone wins. The second switch back to max
+# ends at frame 15, restoring the omitted attribute's default.
+frame 3: ink 70 40 #14120FC0
+frame 6: ink 95 40 #14120F80
+frame 7: ink 95 40 #14120FA0
+frame 11: ink 95 40 #14120F80
+frame 15: ink 95 40 #14120FA0
+
+# Reversing the order of the same unrotated copies preserves both
+# results, including when the stronger tone is drawn first.
+edit: x1="60" y1="40" x2="85" y2="40" -> x1="85" y1="40" x2="60" y2="40"
+frame 0: ink 95 40 #14120FA0
+frame 3: ink 95 40 #14120F80
+
+# An empty setting is present, unlike the omitted one. A bad key
+# belongs to the brush and is read only during its own interval.
+edit: spacing="25" -> spacing="25" overlap=""
+frame 0: diag <brush> unknown brush overlap
+edit: frame="7" value="accumulate" -> frame="7" value="sum"
+frame 6: ink 95 40 #14120F80
+frame 7: diag <brush> unknown brush overlap
+frame 11: ink 95 40 #14120F80
+
+# The easing rule belongs to the track.
+edit: frame="3" value="max" ease="hold" -> frame="3" value="max" ease="linear"
+frame 5: diag <animate> requires hold

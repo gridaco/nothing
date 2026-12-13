@@ -2017,11 +2017,10 @@ fn draw_stroke(
     stroke: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    // One device pixel in local units, for drawing tonal artwork.
+    // Even a single magnified axis can expose facets. Keep the fit
+    // isotropic so a shear or a stretch never changes arc-length ratios.
     let matrix = canvas.local_to_device_as_3x3();
-    let scale = (matrix.scale_x() * matrix.scale_y() - matrix.skew_x() * matrix.skew_y())
-        .abs()
-        .sqrt();
+    let scale = matrix.max_scale();
     let pixel = if scale.is_finite() && scale > 0. {
         1. / scale
     } else {
@@ -4535,11 +4534,65 @@ mod tests {
         Ok(())
     }
 
+    // Match the innermost source location, ignoring tags mentioned in the
+    // explanation or in earlier contexts from the parent drawable.
+    fn brush_diagnostic_matches(
+        path: &Path,
+        doc: &roxmltree::Document<'_>,
+        error: &str,
+        want: &str,
+    ) -> bool {
+        let Some((tag, hint)) = want.strip_prefix("diag ").and_then(|s| s.split_once(' ')) else {
+            return false;
+        };
+        doc.descendants()
+            .filter(|node| node.is_element())
+            .filter_map(|node| {
+                let loc = ncf::location(path, node);
+                error
+                    .rfind(&loc)
+                    .map(|at| (at, loc.len(), node.tag_name().name()))
+            })
+            .max_by_key(|(at, _, _)| *at)
+            .is_some_and(|(at, len, owner)| {
+                tag == format!("<{owner}>") && !hint.is_empty() && error[at + len..].contains(hint)
+            })
+    }
+
+    #[test]
+    fn brush_diagnostics_reject_the_wrong_owner_even_when_mentioned() -> Result<()> {
+        let path = Path::new("sample.nothing");
+        let doc = roxmltree::Document::parse("<stroke><brush/></stroke>")?;
+        let stroke = ncf::location(path, doc.root_element());
+        let brush = ncf::location(path, doc.root_element().first_element_child().unwrap());
+        let message = format!("{stroke}: {brush}: missing artwork on <stroke>");
+        assert!(brush_diagnostic_matches(
+            path,
+            &doc,
+            &message,
+            "diag <brush> missing artwork"
+        ));
+        assert!(!brush_diagnostic_matches(
+            path,
+            &doc,
+            &message,
+            "diag <stroke> missing artwork"
+        ));
+        Ok(())
+    }
+
     /// Run every observation of the brush cases in one folder of the shared
     /// corpus and count them. Each is read from whole pixels at one unit per
     /// pixel. An observation holds over a disc of radius 1.5, which contains
     /// the pixel under its point.
     fn brush_cases(folder: &str) -> Result<usize> {
+        brush_cases_with(folder, None)
+    }
+
+    fn brush_cases_with(
+        folder: &str,
+        mut gpu: Option<&mut crate::render::gpu::Gpu>,
+    ) -> Result<usize> {
         fn copy(from: &Path, to: &Path) -> Result<()> {
             std::fs::create_dir_all(to)?;
             for entry in std::fs::read_dir(from)? {
@@ -4627,9 +4680,30 @@ mod tests {
                         .as_ref()
                         .map_err(|error| format!("{error:#}"))
                         .and_then(|scene| {
+                            let size = size.context("canvas size").map_err(|e| e.to_string())?;
+                            if let Some(gpu) = gpu.as_deref_mut() {
+                                // Inspect the raw texture before composition over a
+                                // background, with the same premultiplication as CPU.
+                                let (texture, origin) = scene
+                                    .paint_frame_on(
+                                        gpu.skia_for_test(),
+                                        size.into(),
+                                        SampleTime::at(frame, None, 0),
+                                        FrameRate(24, 1),
+                                        true,
+                                        &RefCell::default(),
+                                        None,
+                                        None,
+                                    )
+                                    .map_err(|error| format!("{error:#}"))?;
+                                let rgba = gpu
+                                    .read_texture(&texture)
+                                    .map_err(|error| format!("{error:#}"))?;
+                                return Ok(Raster { size, origin, rgba });
+                            }
                             scene
                                 .paint_frame(
-                                    size.context("canvas size").map_err(|e| e.to_string())?,
+                                    size,
                                     SampleTime::at(frame, None, 0),
                                     FrameRate(24, 1),
                                     true,
@@ -4646,17 +4720,12 @@ mod tests {
                                 wanted.iter().all(|want| want.starts_with("diag ")),
                                 "{name} frame {frame}"
                             );
-                            // The shared cases word a diagnosis as the
-                            // preview does. A folder that N4 alone reads
-                            // carries N4's own wording.
-                            if !folder.is_empty() {
-                                for want in &wanted {
-                                    let words = &want["diag ".len()..];
-                                    ensure!(
-                                        error.contains(words),
-                                        "{name} frame {frame}: {want}; got {error}"
-                                    );
-                                }
+                            let doc = xml.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+                            for want in &wanted {
+                                ensure!(
+                                    brush_diagnostic_matches(&path, doc, &error, want),
+                                    "{name} frame {frame}: {want}; got {error}"
+                                );
                             }
                             checked += wanted.len();
                             continue;
@@ -4704,7 +4773,112 @@ mod tests {
     #[test]
     fn brushed_strokes_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("")?;
-        ensure!(checked == 134, "{checked} expectations ran, not 134");
+        ensure!(checked == 437, "{checked} expectations ran, not 437");
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", feature = "skia-gpu"))]
+    #[test]
+    fn gpu_brush_shared_cases() -> Result<()> {
+        use crate::{RenderBackend, RenderPainter};
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        for folder in ["", "tonal", "profile", "slice", "loop", "masked"] {
+            brush_cases_with(folder, Some(&mut gpu))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn brush_precision_tracks_device_magnification() -> Result<()> {
+        // An original CC0 cubic, drawn directly and inside an inversely
+        // scaled group. Powers of two leave the coordinates exactly equal.
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes");
+        let scratch = tempfile::tempdir()?;
+        for art in ["assets/box.svg", "tonal/assets/full.png"] {
+            let file = cases.join(art);
+            let name = file.file_name().unwrap().to_str().unwrap();
+            std::fs::copy(&file, scratch.path().join(name))?;
+            let draw = |scale: f32| -> Result<Raster> {
+                let [x, y, a, b, c, d, u, v, w] =
+                    [45., 226., 131., -240., 469., 600., 555., 75., 48.].map(|n| n / scale);
+                let scene = format!(
+                    r##"<scene width="600" height="348" frame-rate="24">
+                    <group scale-x="{scale}" scale-y="{scale}"><shape>
+                      <path d="M{x} {y}C{a} {b} {c} {d} {u} {v}"/>
+                      <stroke stroke-width="{w}"><brush type="stretch" href="./{name}"/>
+                      <paint><solid color="#000000FF"/></paint></stroke>
+                    </shape></group></scene>"##
+                );
+                let path = scratch.path().join("scaled.nothing");
+                std::fs::write(&path, scene)?;
+                Scene::prepare(
+                    Arc::new(NcfDocument::open(&path)?),
+                    Arc::default(),
+                    &mut |path| NcfDocument::open(path).map(Arc::new),
+                    &mut |_| {},
+                )?
+                .paint_frame(
+                    [600, 348],
+                    SampleTime::at(0, None, 0),
+                    FrameRate(24, 1),
+                    true,
+                    &RefCell::default(),
+                    None,
+                )
+            };
+            let native = draw(1.)?;
+            assert!(native.rgba.chunks_exact(4).any(|pixel| pixel[3] == 255));
+            for scale in [8., 32., 128., 512.] {
+                let scaled = draw(scale)?;
+                assert!(native.rgba == scaled.rgba, "{art} at {scale}x");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
+        // The point budget accepts the 2,001 copies. Only when drawing the
+        // tone mask is the actual device clip known for the visit budget.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/dense.nothing");
+        let xml = r##"<scene width="200" height="200" frame-rate="24">
+            <shape><line x1="90" y1="100" x2="110" y2="100"/>
+              <stroke stroke-width="240">
+                <brush type="scatter" href="./tonal/assets/even.png" spacing="0.01"/>
+                <paint><solid color="#14120FFF"/></paint>
+              </stroke>
+            </shape>
+        </scene>"##;
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::parse(path.clone(), xml.to_owned())?),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let error = scene
+            .paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+            .err()
+            .context("expected dense brush to exceed the visit limit")?;
+        let message = format!("{error:#}");
+        assert!(
+            brush_diagnostic_matches(
+                &path,
+                &roxmltree::Document::parse(xml)?,
+                &message,
+                "diag <brush> scattered artwork needs too many samples",
+            ),
+            "{message}"
+        );
         Ok(())
     }
 
@@ -4780,25 +4954,22 @@ mod tests {
     }
 
     /// A width profile sets the width of a brushed mark along each piece.
-    /// The standalone preview reports it, so N4 alone runs these.
     #[test]
     fn width_profiles_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("profile")?;
-        ensure!(checked == 53, "{checked} expectations ran, not 53");
+        ensure!(checked == 64, "{checked} expectations ran, not 64");
         Ok(())
     }
 
     /// Protected ends keep their proportions while the middle stretches.
-    /// The standalone preview reports them, so N4 alone runs these.
     #[test]
     fn protected_ends_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("slice")?;
-        ensure!(checked == 66, "{checked} expectations ran, not 66");
+        ensure!(checked == 79, "{checked} expectations ran, not 79");
         Ok(())
     }
 
-    /// A brushed span of more than one lap runs past its own start. The
-    /// standalone preview reports it, so N4 alone runs these.
+    /// A brushed span of more than one lap runs past its own start.
     #[test]
     fn loops_that_run_past_their_start_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("loop")?;
@@ -4839,7 +5010,10 @@ mod tests {
         };
         paint(r#"end="64""#)?;
         let error = format!("{:#}", paint(r#"end="65""#).unwrap_err());
-        ensure!(error.contains("at most 64 laps"), "{error}");
+        ensure!(
+            error.contains("<trim>") && error.contains("at most 64 laps"),
+            "{error}"
+        );
         Ok(())
     }
 
@@ -4887,11 +5061,10 @@ mod tests {
     }
 
     /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
-    /// The standalone preview reads SVG ink only, so N4 alone runs these.
     #[test]
     fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("tonal")?;
-        ensure!(checked == 56, "{checked} expectations ran, not 56");
+        ensure!(checked == 167, "{checked} expectations ran, not 167");
         Ok(())
     }
 }

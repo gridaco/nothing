@@ -230,6 +230,12 @@ struct CachedEffect {
 }
 
 impl Gpu {
+    /// Readback tests must draw on the selected device, with no CPU fallback.
+    #[cfg(test)]
+    pub(super) fn skia_for_test(&mut self) -> &mut SkiaGpu {
+        self.skia.as_mut().expect("GPU painter requested").get_mut()
+    }
+
     #[cfg(test)]
     pub(crate) fn new() -> Result<Self> {
         Self::new_for_backend(RenderBackend::Auto, RenderPainter::Auto)

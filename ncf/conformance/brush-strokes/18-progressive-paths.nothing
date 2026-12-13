@@ -1,0 +1,17 @@
+<scene width="380" height="240" frame-rate="24">
+  <!-- Original CC0-1.0. Each contour gets the full width profile. -->
+  <shape>
+    <path d="M40 60H340M40 170H140"/>
+    <stroke stroke-width="60" stroke-profile-widths="0 1 0">
+      <trim start="0.125" end="0.875"/>
+      <brush type="stretch" href="./assets/box.svg">
+        <animate attributeName="type">
+          <key frame="5" value="stretch-progressive" ease="hold"/>
+          <key frame="12" value="stretch" ease="hold"/>
+          <key frame="18" value="stretch-progressive"/>
+        </animate>
+      </brush>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

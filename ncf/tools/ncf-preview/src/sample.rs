@@ -98,10 +98,11 @@ fn finite(s: &str) -> Result<f64> {
 
 fn valid_scalar(owner: Node, name: &str, v: f64) -> bool {
     match (owner.tag_name().name(), name) {
-        (_, "opacity" | "offset") => (0.0..=1.0).contains(&v),
-        (_, "font-size" | "line-height" | "inline-size") | ("gradient", "r" | "rx" | "ry") => {
-            v > 0.0
-        }
+        (_, "opacity" | "offset" | "size-variation") => (0.0..=1.0).contains(&v),
+        ("brush", "angle-variation") => v >= 0.0,
+        (_, "font-size" | "line-height" | "inline-size")
+        | ("gradient", "r" | "rx" | "ry")
+        | ("brush", "spacing") => v > 0.0,
         (_, "r" | "rx" | "ry" | "width" | "height" | "stroke-width" | "gain" | "sigma") => v >= 0.0,
         (
             "rect",
@@ -194,7 +195,12 @@ impl Ease {
         let mut hi = 1.0;
         for _ in 0..64 {
             let mid = (lo + hi) * 0.5;
-            if cubic(mid, x1, x2) < u {
+            let x = cubic(mid, x1, x2);
+            // At a vertical tangent, neighboring parameters can round
+            // to the same x. Keep an exact hit, as the native reader does.
+            if x == u {
+                return cubic(mid, y1, y2);
+            } else if x < u {
                 lo = mid;
             } else {
                 hi = mid;
@@ -461,6 +467,19 @@ impl Sample {
         self.discrete(owner, name, base, |s| Ok(s.to_owned()))
     }
 
+    /// A removed track restores the actual base, including its absence.
+    /// In particular, a missing list and an explicitly empty list differ.
+    pub fn optional_string(&self, owner: Node, name: &str) -> Result<Option<String>> {
+        self.property(
+            owner,
+            name,
+            owner.unqualified_attribute(name).map(str::to_owned),
+            |raw, _| Ok(Some(raw.to_owned())),
+            None,
+            |_, _| true,
+        )
+    }
+
     pub fn sampled_copy<'a, 'input>(
         &self,
         owner: Node<'a, 'input>,
@@ -543,6 +562,24 @@ mod tests {
                 "{t}"
             );
         }
+    }
+
+    #[test]
+    fn vertical_spline_tangent_lands_on_the_exact_phase_period() {
+        let doc = Document::parse(
+            r#"<brush>
+                <animate attributeName="phase">
+                    <key frame="0" value="0" ease="spline" keySplines="1 0 0 1"/>
+                    <key frame="10" value="200"/>
+                </animate>
+            </brush>"#,
+        )
+        .unwrap();
+        let phase = sample("5/24s")
+            .scalar(doc.root_element(), "phase", Some(0.))
+            .unwrap();
+        // A slight undershoot hides the entering copy at spacing 100.
+        assert_eq!(phase, 100.);
     }
 
     #[test]

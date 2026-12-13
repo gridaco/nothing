@@ -1,0 +1,63 @@
+<scene width="1280" height="432" frame-rate="24" background="#F9F6EDFF">
+  <!-- Original CC0-1.0 willow study. Each row has one stroke and the same leaf. -->
+  <shape>
+    <line x1="110" y1="72" x2="1166" y2="72"/>
+    <stroke stroke-width="40">
+      <brush type="scatter" href="./leaf.svg" spacing="96" seed="1701"
+             size-variation="0.35" angle-variation="66">
+        <animate attributeName="phase" fill="freeze">
+          <key frame="8" value="0" ease="linear"/>
+          <key frame="62" value="216" ease="hold"/>
+          <key frame="104" value="216" ease="linear"/>
+          <key frame="140" value="0"/>
+        </animate>
+        <animate attributeName="spacing" fill="freeze">
+          <key frame="68" value="96" ease="linear"/>
+          <key frame="92" value="120" ease="hold"/>
+          <key frame="104" value="120" ease="linear"/>
+          <key frame="140" value="96"/>
+        </animate>
+      </brush>
+      <paint><solid color="#186151FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="110" y1="216" x2="1166" y2="216"/>
+    <stroke stroke-width="40">
+      <trim start="0" end="1">
+        <animate attributeName="start" fill="freeze">
+          <key frame="8" value="0" ease="linear"/>
+          <key frame="54" value="0.4" ease="hold"/>
+          <key frame="62" value="0.4" ease="linear"/>
+          <key frame="98" value="0"/>
+        </animate>
+      </trim>
+      <brush type="scatter" href="./leaf.svg" spacing="96" seed="1701"
+             size-variation="0.35" angle-variation="66">
+        <animate attributeName="seed" fill="freeze">
+          <key frame="104" value="1701" ease="hold"/>
+          <key frame="112" value="1702" ease="hold"/>
+          <key frame="136" value="1701"/>
+        </animate>
+      </brush>
+      <paint><solid color="#186151FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="110" y1="360" x2="1166" y2="360"/>
+    <stroke stroke-width="40">
+      <brush type="scatter" href="./leaf.svg" spacing="96" seed="1701">
+        <animate attributeName="size-variation" fill="freeze">
+          <key frame="8" value="0" ease="linear"/>
+          <key frame="50" value="0.35"/>
+        </animate>
+        <animate attributeName="angle-variation" fill="freeze">
+          <key frame="54" value="0" ease="linear"/>
+          <key frame="98" value="66" ease="hold"/>
+          <key frame="144" value="66"/>
+        </animate>
+      </brush>
+      <paint><solid color="#186151FF"/></paint>
+    </stroke>
+  </shape>
+</scene>

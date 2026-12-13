@@ -33,9 +33,9 @@ A stroke has at most one brush. A brushed stroke is centered on its contour. Dia
 
 ### `type`
 
-**Value** `stretch` · **Required** · **Keys** Held
+**Value** `stretch`, `stretch-progressive`, `scatter` · **Required** · **Keys** Held
 
-Stretch fits one copy of the artwork to each piece, from its start to its end. It is the one type.
+Stretch fits artwork to each trimmed piece. Level 2 adds stretch-progressive to reveal a fixed fit on each full contour and scatter to select whole copies by their centers. [Progressive reveal](../../spec/brush-strokes.md#progressive-reveal)
 
 ### `href`
 
@@ -43,11 +43,53 @@ Stretch fits one copy of the artwork to each piece, from its start to its end. I
 
 Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. [Brush artwork](../../spec/brush-strokes.md#the-artwork)
 
+### `spacing`
+
+**Value** local units · **Keys** Scalar
+
+Level 2. Distance along the original contour between successive centers, independent of stroke width. Positive. Author it wherever the type samples to scatter. Unused by either stretch type. [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
+
+### `phase`
+
+**Value** local units · **If omitted** `0` · **Keys** Scalar
+
+Level 2. Shift copy centers along the original contour. Positive values move forward. Interpolate the displacement before reducing it by the spacing. Finite and signed. No effect on either stretch type. [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
+
+### `orient`
+
+**Value** `none`, `auto` · **If omitted** `none` · **Keys** Held
+
+Level 2. Auto turns each scattered copy to face along the contour. No effect on either stretch type. [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
+
+### `overlap`
+
+**Value** `accumulate`, `max` · **If omitted** `accumulate` · **Keys** Held
+
+Level 2. Combine copy alpha by source-over or keep the largest alpha, then apply the stroke paint once. Applies only to scatter. Both stretch types keep the largest tone. [Overlap of scattered copies](../../spec/brush-strokes.md#overlap-of-scattered-copies)
+
+### `seed`
+
+**Value** `Unsigned decimal integer from 0 to 4294967295` · **If omitted** `0` · **Keys** Held
+
+Level 2. Choose the repeatable sizes and angles of scattered copies. Change the seed to choose a different arrangement. [Seeded variation](../../spec/brush-strokes.md#seeded-variation)
+
+### `size-variation`
+
+**Value** fraction · **If omitted** `0` · **Keys** Scalar
+
+Level 2. Maximum fractional change in the size of each scattered copy. Changing size leaves its angle and center alone. From 0 to 1. [Seeded variation](../../spec/brush-strokes.md#seeded-variation)
+
+### `angle-variation`
+
+**Value** degrees · **If omitted** `0` · **Keys** Scalar
+
+Level 2. Maximum rotation of a scattered copy in either direction relative to its facing. Nonnegative. [Seeded variation](../../spec/brush-strokes.md#seeded-variation)
+
 ### `slice`
 
 **Value** artwork units · **Keys** Held
 
-Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
+Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. No effect while the type is scatter. [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
 
 ## Children
 
@@ -58,6 +100,10 @@ Level 2. Lengths of artwork measured in from its start and its end that keep the
 ## Specifications
 
 - [Fitting artwork to a piece](../../spec/brush-strokes.md#fitting-the-artwork)
+- [Progressive reveal](../../spec/brush-strokes.md#progressive-reveal)
 - [Brush artwork](../../spec/brush-strokes.md#the-artwork)
+- [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
+- [Overlap of scattered copies](../../spec/brush-strokes.md#overlap-of-scattered-copies)
+- [Seeded variation](../../spec/brush-strokes.md#seeded-variation)
 - [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

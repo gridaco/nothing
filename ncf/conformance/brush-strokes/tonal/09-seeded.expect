@@ -1,0 +1,39 @@
+# The even strip has aspect ratio 5 and alpha 128. With seed 0
+# and size variation 0.75, widths 23.02, 34.43 and 20.95 yield
+# spans of 32.5..147.5, 73.9..246.1 and 177.6..282.4.
+frame 0: clear 20 80
+frame 0: ink 50 80 #14120F80
+frame 0: ink 90 80 #14120FC0
+frame 0: ink 160 80 #14120F80
+frame 0: ink 160 94 #14120F80
+frame 0: ink 230 80 #14120FC0
+frame 0: clear 290 80
+
+# Move one spacing. At x = 155 the copies now have k = -1, 0 and 1.
+# The new first copy is 154 units long. Three half-tones reach 223.
+edit: spacing="70" -> spacing="70" phase="70"
+frame 0: ink 155 80 #14120FDF
+edit: spacing="70" -> spacing="70" phase="70" overlap="max"
+frame 0: ink 155 80 #14120F80
+
+# The angles are 1.2, 24.7 and -35.8 degrees, independent of
+# size. At (192,80) the second copy's perpendicular distance is
+# 13.4. Only the wider tip reaches it. At (196,100) two tips meet.
+edit: size-variation="0.75" -> angle-variation="90"
+frame 0: clear 192 80
+frame 0: ink 187 92 #14120F80
+edit: spacing="70" -> spacing="70" angle-variation="90"
+frame 0: ink 192 80 #14120F80
+frame 0: ink 90 80 #14120F80
+frame 0: ink 196 100 #14120FC0
+
+# A seed with both amplitudes omitted leaves every copy 100 by 20.
+edit: size-variation="0.75" -> seed="1701"
+frame 0: clear 160 94
+frame 0: ink 90 80 #14120F80
+
+# The same controls are dormant on a stretched strip.
+edit: type="scatter" -> type="stretch" angle-variation="90" seed="1701"
+frame 0: clear 70 80
+frame 0: ink 160 80 #14120F80
+frame 0: clear 160 94

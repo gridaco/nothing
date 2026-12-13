@@ -9,4 +9,4 @@ frame 12: clear 210 61
 
 # A key that interpolates a list is reported.
 edit: <key frame="0" value="0.5" ease="hold"/> -> <key frame="0" value="0.5" ease="linear"/>
-frame 6: diag discrete stroke-profile-widths requires hold easing
+frame 6: diag <animate> requires hold

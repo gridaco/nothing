@@ -21,6 +21,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<rect>`](./rect.md#anchor-v), [`<circle>`](./circle.md#anchor-v), [`<ellipse>`](./ellipse.md#anchor-v) · Declared by [Registration](./registration.md#anchor-v). Vertical registration. Zero selects the top edge and one the bottom edge. Values outside that interval extrapolate. Defaults to `0.5`. Independently keyable with scalar keys.
 
+## `angle-variation`
+
+- [`<brush>`](./brush.md#angle-variation) · Level 2. Maximum rotation of a scattered copy in either direction relative to its facing. Nonnegative. Defaults to `0`. Independently keyable with scalar keys.
+
 ## `attributeName`
 
 - [`<animate>`](./animate.md#attributename) · Select the XML attribute or an animation-only target such as the literal copy value on leaf text. `Case-sensitive keyable property name on the enclosing owner`. Required. Static.
@@ -227,6 +231,15 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `orient`
 
 - [`<shape>`](./shape.md#orient), [`<group>`](./group.md#orient), [`<sequence>`](./sequence.md#orient) · Declared by [Locator](./locator.md#orient). Facing relative to the host contour. Auto facing requires along or vertex. Defaults to `none`. Keyable with held keys. Values are `none`, `auto`.
+- [`<brush>`](./brush.md#orient) · Level 2. Auto turns each scattered copy to face along the contour. No effect on either stretch type. Defaults to `none`. Keyable with held keys. Values are `none`, `auto`.
+
+## `overlap`
+
+- [`<brush>`](./brush.md#overlap) · Level 2. Combine copy alpha by source-over or keep the largest alpha, then apply the stroke paint once. Applies only to scatter. Both stretch types keep the largest tone. Defaults to `accumulate`. Keyable with held keys. Values are `accumulate`, `max`.
+
+## `phase`
+
+- [`<brush>`](./brush.md#phase) · Level 2. Shift copy centers along the original contour. Positive values move forward. Interpolate the displacement before reducing it by the spacing. Finite and signed. No effect on either stretch type. Defaults to `0`. Independently keyable with scalar keys.
 
 ## `pivot-x`
 
@@ -306,6 +319,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<shape>`](./shape.md#scale-y), [`<group>`](./group.md#scale-y), [`<sequence>`](./sequence.md#scale-y) · Declared by [Transform](./transform.md#scale-y). Local vertical scale. Negative values reflect the axis. Defaults to `1`. Independently keyable with scalar keys.
 
+## `seed`
+
+- [`<brush>`](./brush.md#seed) · Level 2. Choose the repeatable sizes and angles of scattered copies. Change the seed to choose a different arrangement. `Unsigned decimal integer from 0 to 4294967295`. Defaults to `0`. Keyable with held keys.
+
 ## `sensor-width-mm`
 
 - [`<camera>`](./camera.md#sensor-width-mm) · Spatial trial. Positive active width of the perspective sensor. Defaults to `36`. Independently keyable with scalar keys.
@@ -314,17 +331,25 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<blur>`](./blur.md#sigma), [`<drop-shadow>`](./drop-shadow.md#sigma), [`<inner-shadow>`](./inner-shadow.md#sigma), [`<box-shadow>`](./box-shadow.md#sigma) · Declared by [Gaussian blur](./gaussian-blur.md#sigma). Nonnegative Gaussian standard deviation. Zero copies the input to the blur stage. Defaults to `0`. Independently keyable with scalar keys.
 
+## `size-variation`
+
+- [`<brush>`](./brush.md#size-variation) · Level 2. Maximum fractional change in the size of each scattered copy. Changing size leaves its angle and center alone. From 0 to 1. Defaults to `0`. Independently keyable with scalar keys.
+
 ## `skew-x`
 
 - [`<shape>`](./shape.md#skew-x), [`<group>`](./group.md#skew-x), [`<sequence>`](./sequence.md#skew-x) · Declared by [Transform](./transform.md#skew-x). Horizontal shear angle, strictly between −90 and 90. Defaults to `0`. Independently keyable with scalar keys.
 
 ## `slice`
 
-- [`<brush>`](./brush.md#slice) · Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. `One or two whitespace-separated nonnegative numbers`. The slices leave part of the artwork between them. Keyable with held keys.
+- [`<brush>`](./brush.md#slice) · Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. `One or two whitespace-separated nonnegative numbers`. The slices leave part of the artwork between them. No effect while the type is scatter. Keyable with held keys.
 
 ## `source-start`
 
 - [`<sequence>`](./sequence.md#source-start) · Source instant at the placement's beginning. Seconds can be an integer, decimal, or integer fraction. `Exact seconds with s`. Required. Static.
+
+## `spacing`
+
+- [`<brush>`](./brush.md#spacing) · Level 2. Distance along the original contour between successive centers, independent of stroke width. Positive. Author it wherever the type samples to scatter. Unused by either stretch type. Independently keyable with scalar keys.
 
 ## `spread`
 
@@ -356,11 +381,11 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `stroke-profile-positions`
 
-- [`<stroke>`](./stroke.md#stroke-profile-positions) · Level 2. The fraction of each piece's length at which each profile width applies. `Whitespace-separated numbers from 0 to 1 in order`. One for each width. Without positions the widths are spaced evenly from 0 to 1. Keyable with held keys.
+- [`<stroke>`](./stroke.md#stroke-profile-positions) · Level 2. The fraction of each fitted length at which each profile width applies. `Whitespace-separated numbers from 0 to 1 in order`. One for each width. Without positions the widths are spaced evenly from 0 to 1. Keyable with held keys.
 
 ## `stroke-profile-widths`
 
-- [`<stroke>`](./stroke.md#stroke-profile-widths) · Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. `One or more whitespace-separated nonnegative numbers`. Only on a brushed stroke. Keyable with held keys.
+- [`<stroke>`](./stroke.md#stroke-profile-widths) · Level 2. Widths along each fitted piece, as multiples of the stroke width. With stretch-progressive, the profile stays on the complete contour. The width is linear between positions and holds beyond the first and the last. `One or more whitespace-separated nonnegative numbers`. Requires stretch or stretch-progressive. Keyable with held keys.
 
 ## `stroke-width`
 
@@ -391,7 +416,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `type`
 
 - [`<boolean>`](./boolean.md#type) · Choose union, intersection, ordered subtraction or odd-parity exclusion. Required. Keyable with held keys. Values are `union`, `intersection`, `subtraction`, `exclusion`.
-- [`<brush>`](./brush.md#type) · Stretch fits one copy of the artwork to each piece, from its start to its end. It is the one type. Required. Keyable with held keys. Values are `stretch`.
+- [`<brush>`](./brush.md#type) · Stretch fits artwork to each trimmed piece. Level 2 adds stretch-progressive to reveal a fixed fit on each full contour and scatter to select whole copies by their centers. Required. Keyable with held keys. Values are `stretch`, `stretch-progressive`, `scatter`.
 - [`<gradient>`](./gradient.md#type) · Choose the geometry that maps local positions onto the ramp. Required. Keyable with held keys. Values are `linear`, `radial`, `sweep`, `diamond`.
 - [`<mask>`](./mask.md#type) · Geometry uses the transformed filled region. Alpha uses rendered opacity. Luminance multiplies rendered alpha by weighted straight sRGB brightness. Required. Keyable with held keys. Values are `geometry`, `alpha`, `luminance`.
 

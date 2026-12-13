@@ -32,7 +32,7 @@ export const formatSpecFiles: Record<string, string> = {
   "contour-trim.md":
     "Reveal a stroke over an interval of the original contour’s length.",
   "brush-strokes.md":
-    "Draw a stroke with artwork fitted to each piece of contour it keeps.",
+    "Stretch artwork along a stroke, reveal it progressively or scatter copies.",
   "type-model.md":
     "Structural declarations for XML elements, properties, inheritance and child slots.",
   "perspective-camera-optics.md":

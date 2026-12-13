@@ -23,7 +23,7 @@ review frames with the native CLI.
 ```sh
 just host-native
 review=$(mktemp -d)
-target/debug/n4 validate examples/koi-pond
+target/debug/n4 check examples/koi-pond
 target/debug/n4 render examples/koi-pond --frames 0,12,24,48,72,90,102,120,143 --out "$review/frames"
 ```
 
@@ -36,9 +36,10 @@ target/debug/n4 render examples/koi-pond --frames 0,12,24,48,72,90,102,120,143 -
 | Reeds | `reed.svg` | The band has no taper of its own. `stroke-profile-widths` and `stroke-profile-positions` swell it, pinch it and draw it to a point, where its dry strands flick out. [Width along a piece](../../../ncf/spec/brush-strokes.md#width-along-a-piece) |
 | Water and lily pads | `wash.png`, `lily-pad.png` | The brush reads each PNG by its alpha as tone, so one wash paints the water in three colors. A lily pad is one lap round a circle whose radius is half the stroke width. The trim stops short of a full lap to leave the notch. [Tonal artwork](../../../ncf/spec/brush-strokes.md#tonal-artwork) |
 
-The koi's ink, the ripples and the reeds are opaque SVG ink, the Level 1
-stretch brush. The water and the pads are soft tonal ink. The paper is an
-ordinary image fill.
+Each brush here uses `type="stretch"`. Refitting keeps the head and tail
+on the moving koi, and lets a ripple travel past its starting point. The
+spots, ripples and reeds use opaque SVG ink. The koi bodies, water and pads
+use PNG alpha. The paper is an ordinary image fill.
 
 ## Edits to try
 

@@ -6,44 +6,65 @@ frame 0: clear 120 40
 
 # A brushed stroke is centered on its contour.
 edit: stroke-width="20" -> stroke-width="20" stroke-align="inside"
-frame 0: diag a brushed stroke is centered on its contour
+frame 0: diag <stroke> centered
 
 # Glyph outlines and boolean results have no authored direction.
 edit: <line x1="20" y1="40" x2="220" y2="40"/> -> <boolean type="union"><shape><rect width="40" height="40"/></shape><shape><circle r="30"/></shape></boolean>
-frame 0: diag a brush requires a directed contour
+frame 0: diag <brush> directed contour
 edit: <line x1="20" y1="40" x2="220" y2="40"/> -> <text font-family="PT Serif" font-size="24">ink</text>
-frame 0: diag a brush requires a directed contour
+frame 0: diag <brush> directed contour
 
 # The brush element.
 edit: type="stretch" -> type="smear"
-frame 0: diag invalid type
+frame 0: diag <brush> invalid type
+edit: type="stretch" -> type="scatter"
+frame 0: diag <brush> needs spacing
+edit: type="stretch" -> type="scatter" spacing="0"
+frame 0: diag <brush> invalid spacing
+edit: type="stretch" -> type="scatter" spacing="10" orient="along"
+frame 0: diag <brush> invalid orient
+edit: type="stretch" -> type="scatter" spacing="10" overlap="sum"
+frame 0: diag <brush> unknown brush overlap
 edit: type="stretch" href="./assets/box.svg" -> type="stretch"
-frame 0: diag missing required attribute href
+frame 0: diag <brush> attribute href
 edit: <paint> -> <brush type="stretch" href="./assets/taper.svg"/><paint>
-frame 0: diag at most one brush
+frame 0: diag <stroke> at most one brush
 edit: <stroke stroke-width="20"> -> <fill><brush type="stretch" href="./assets/box.svg"/><paint><solid color="#14120FFF"/></paint></fill><stroke stroke-width="20">
-frame 0: diag unexpected element under <fill>
+frame 0: diag <brush> under <fill>
 edit: href="./assets/box.svg"/> -> href="./assets/box.svg"><animate attributeName="href"><key frame="0" value="./assets/box.svg" ease="hold"/><key frame="5" value="./assets/taper.svg"/></animate></brush>
-frame 0: diag invalid animation target brush.href
+frame 0: diag <animate> brush.href
 edit: href="./assets/box.svg"/> -> href="./assets/box.svg"><animate attributeName="type"><key frame="0" value="stretch" ease="linear"/><key frame="5" value="stretch"/></animate></brush>
-frame 0: diag requires hold
+frame 0: diag <animate> requires hold
 
 # The artwork.
 edit: assets/box.svg -> assets/missing.svg
-frame 0: diag brush artwork
+frame 0: diag <brush> brush artwork
 edit: assets/box.svg -> assets/off-profile/transform.svg
-frame 0: diag transform
+frame 0: diag <brush> transform
 edit: assets/box.svg -> assets/off-profile/stroked.svg
-frame 0: diag stroked
+frame 0: diag <brush> stroked
 edit: assets/box.svg -> assets/off-profile/translucent.svg
-frame 0: diag opacity
+frame 0: diag <brush> opacity
 edit: assets/box.svg -> assets/off-profile/scaled.svg
-frame 0: diag viewBox
+frame 0: diag <brush> viewBox
 edit: assets/box.svg -> assets/off-profile/shape.svg
-frame 0: diag <rect>
+frame 0: diag <brush> <rect>
 edit: assets/box.svg -> assets/off-profile/styled.svg
-frame 0: diag style
+frame 0: diag <brush> style
 edit: assets/box.svg -> assets/off-profile/unsized.svg
-frame 0: diag width
+frame 0: diag <brush> width
 edit: assets/box.svg -> assets/off-profile/units.svg
-frame 0: diag width
+frame 0: diag <brush> width
+
+# Missing brush kind and an ill-formed source.
+edit: type="stretch" href="./assets/box.svg" -> href="./assets/box.svg"
+frame 0: diag <brush> attribute type
+edit: assets/box.svg -> assets/off-profile/malformed.svg
+frame 0: diag <brush> well-formed XML
+
+# Alignment belongs to the stroke even when its value comes from a key.
+edit: stroke-width="20" -> stroke-width="20" stroke-align="outside"
+frame 0: diag <stroke> centered
+edit: <paint> -> <animate attributeName="stroke-align" fill="freeze"><key frame="0" value="center" ease="hold"/><key frame="4" value="outside"/></animate><paint>
+frame 3: ink 120 40
+frame 4: diag <stroke> centered

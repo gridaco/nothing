@@ -1,0 +1,17 @@
+<scene width="380" height="120" frame-rate="24">
+  <!-- Original CC0-1.0. Only the visible interval grows. -->
+  <shape>
+    <line x1="40" y1="60" x2="340" y2="60"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="0.04">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.04" ease="linear"/>
+          <key frame="4" value="0.2" ease="linear"/>
+          <key frame="24" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./assets/bristles.svg" slice="0 20"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

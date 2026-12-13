@@ -349,8 +349,8 @@ pub(super) fn stroke(
 }
 
 /// What a stroke draws. `pixel`, the length of one device pixel in local
-/// units, is needed to draw tonal artwork. Without it a tonal mark is
-/// returned as its footprint.
+/// units, sets the precision of the fit. Without a device use local units
+/// and return a tonal mark as its footprint.
 pub(super) fn stroke_mark<'a>(
     ctx: &PictureContext<'a>,
     node: Element<'_, '_>,
@@ -381,7 +381,7 @@ pub(super) fn stroke_mark<'a>(
         );
     }
     let trimmed = super::child(node, "trim")
-        .map(|trim| trim_path(ctx, trim, geometry, brush.is_some()))
+        .map(|trim| select(ctx, trim, geometry, brush.as_ref(), pixel.unwrap_or(1.)))
         .transpose()?;
     if width == 0. || geometry.path.is_empty() {
         return Ok(Mark::Path(Path::new()));
@@ -413,7 +413,11 @@ pub(super) fn stroke_mark<'a>(
             "inside and outside stroke alignment require one simple closed contour"
         );
     }
-    let path = trimmed.as_ref().unwrap_or(&geometry.path);
+    let (path, window) = match trimmed.as_ref() {
+        Some(Selection::Pieces(path)) => (path, None),
+        Some(Selection::Window(range)) => (&geometry.path, Some(*range)),
+        None => (&geometry.path, None),
+    };
     if path.is_empty() {
         return Ok(Mark::Path(Path::new()));
     }
@@ -427,11 +431,13 @@ pub(super) fn stroke_mark<'a>(
             )
         };
         if let Some(pixel) = pixel {
-            if let Some(mark) = super::brush::tone(&brush, path, width, pixel).map_err(at_brush)? {
+            if let Some(mark) =
+                super::brush::tone(&brush, path, width, pixel, window).map_err(at_brush)?
+            {
                 return Ok(Mark::Tone(mark));
             }
         }
-        return super::brush::coverage(&brush, path, width)
+        return super::brush::coverage(&brush, path, width, pixel.unwrap_or(1.), window)
             .map(Mark::Path)
             .map_err(at_brush);
     }
@@ -465,22 +471,32 @@ pub(super) fn stroke_mark<'a>(
     }
 }
 
-/// The part of the contour a trim keeps. A plain stroke keeps a whole closed
-/// lap closed. A brush reads every piece from its start to its end, so
-/// `runs` asks for a whole lap that begins where the trim begins, and for a
-/// span of more than one lap as one piece that runs past its own start.
-fn trim_path(
+enum Selection {
+    /// Plain strokes and refitted artwork draw the retained pieces.
+    Pieces(Path),
+    /// Progressive and scatter both need the original path and a selection
+    /// in fractions of its total drawn length.
+    Window([f64; 2]),
+}
+
+fn select(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
-    runs: bool,
-) -> Result<Path> {
+    brush: Option<&super::brush::Brush<'_>>,
+    pixel: f32,
+) -> Result<Selection> {
     ensure!(
         !matches!(geometry.kind, "text" | "boolean"),
         "{}",
         ctx.error(node, "trim requires a directed contour")
     );
-    let mut contours = ContourMeasureIter::new(&geometry.path, false, Some(4.));
+    let precision = if brush.is_some() {
+        4. / pixel.min(1.)
+    } else {
+        4.
+    };
+    let mut contours = ContourMeasureIter::new(&geometry.path, false, Some(precision));
     let is_compound = geometry.is_compound;
     let single = if is_compound { None } else { contours.next() };
     let closed = !is_compound
@@ -508,19 +524,42 @@ fn trim_path(
     let end = read("end")?;
     let range = end - start;
     if range <= 0. {
-        return Ok(Path::new());
+        return Ok(Selection::Pieces(Path::new()));
+    }
+    if brush.is_some_and(|brush| brush.progressive()) {
+        ensure!(
+            start >= 0. && end <= 1.,
+            "{}",
+            ctx.error(node, "progressive trim must stay within one authored lap")
+        );
+        return Ok(Selection::Window([start, end]));
+    }
+    if brush.is_some() && closed {
+        ensure!(
+            range <= LAPS,
+            "{}",
+            ctx.error(node, format!("a brushed trim runs at most {LAPS} laps"))
+        );
+    }
+    if brush.is_some_and(|brush| brush.scatters()) {
+        // Preserve the authored seam, original arc lengths, and tangent
+        // on the far side of a cut that coincides with a corner.
+        let window = if closed && covers_full_turn(start, end) {
+            [0., 1.]
+        } else if closed {
+            let from = start.rem_euclid(1.);
+            [from, from + range]
+        } else {
+            [start, end]
+        };
+        return Ok(Selection::Window(window));
     }
     if covers_full_turn(start, end) {
-        let lap = single.as_ref().filter(|_| runs && closed);
+        let lap = single.as_ref().filter(|_| brush.is_some() && closed);
         let from = start.rem_euclid(1.);
         // A brush runs a span of more than one lap past its own start.
         if let Some(contour) = lap.filter(|_| range > 1. + LAP) {
-            ensure!(
-                range <= LAPS,
-                "{}",
-                ctx.error(node, format!("a brushed trim runs at most {LAPS} laps"))
-            );
-            return Ok(laps(contour, from, range));
+            return Ok(Selection::Pieces(laps(contour, from, range)));
         }
         if let Some(contour) = lap.filter(|_| from > 0.) {
             let length = contour.length();
@@ -530,19 +569,20 @@ fn trim_path(
                 && contour.get_segment(0., seam, &mut path, false)
             {
                 path.close();
-                return Ok(path.detach());
+                return Ok(Selection::Pieces(path.detach()));
             }
         }
-        return Ok(geometry.path.clone());
+        return Ok(Selection::Pieces(geometry.path.clone()));
     }
     if is_compound {
         let contours: Vec<_> = contours.collect();
         let total = contours.iter().map(|c| f64::from(c.length())).sum::<f64>();
         ensure!(total.is_finite(), "nonfinite measured path length");
-        return super::super::path::segment_contours(&contours, total, [start, end]);
+        return super::super::path::segment_contours(&contours, total, [start, end])
+            .map(Selection::Pieces);
     }
     let Some(contour) = single else {
-        return Ok(Path::new());
+        return Ok(Selection::Pieces(Path::new()));
     };
     let start = if closed { start.rem_euclid(1.) } else { start };
     let end = start + range;
@@ -557,7 +597,7 @@ fn trim_path(
             let _ = contour.get_segment(0., to, &mut path, !began);
         }
     }
-    Ok(path.detach())
+    Ok(Selection::Pieces(path.detach()))
 }
 
 /// A brushed span that passes one lap by less than this share of a lap is

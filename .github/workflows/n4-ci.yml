@@ -26,6 +26,8 @@ on:
       - "ncf/spec/vocabulary.tsv"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
+      - "ncf/shared/progressive.rs"
+      - "ncf/shared/scatter.rs"
       - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
@@ -53,6 +55,8 @@ on:
       - "ncf/spec/vocabulary.tsv"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
+      - "ncf/shared/progressive.rs"
+      - "ncf/shared/scatter.rs"
       - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
@@ -181,6 +185,23 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check for a Metal device
+        if: runner.os == 'macOS'
+        id: metal
+        run: |
+          devices="$(xcrun swift -e 'import Metal; print(MTLCopyAllDevices().count)')"
+          if [[ "$devices" == 0 ]]; then
+            echo "::warning::No Metal device. GPU brush checks skipped."
+            echo "GPU brush checks skipped because the runner exposes no Metal device." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Read back brushed strokes on Metal
+        if: steps.metal.outputs.available == 'true'
+        run: |
+          LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
+            cargo test --locked -p n4-engine --features skia-gpu,host-audio,native-decode --lib \
+              -- gpu_brush_ crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |

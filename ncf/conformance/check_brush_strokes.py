@@ -1,13 +1,15 @@
 """Run the published brushed-stroke expectations on SVG emitted by ncf-preview."""
 
 import argparse
-from math import cos, pi, sin
+from math import cos, floor, pi, sin
 from pathlib import Path
 import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
+
+from PIL import Image
 
 from check_attached_drawables import IDENTITY, compose, svg_transform
 
@@ -98,7 +100,7 @@ def painted(svg):
         for child in node:
             visit(child, world)
 
-    visit(ET.fromstring(svg), IDENTITY)
+    visit(svg, IDENTITY)
     return paths
 
 
@@ -111,6 +113,28 @@ def covers(shapes, rule, x, y):
     return winding % 2 != 0 if rule == "evenodd" else winding != 0
 
 
+def rasterize(svg, directory):
+    """Read the final SVG, including its masks, in premultiplied RGBA like N4."""
+    source, target = directory / "sample.svg", directory / "sample.png"
+    source.write_text(svg)
+    subprocess.run(["resvg", "--skip-system-fonts", source, target], check=True)
+    with Image.open(target) as image:
+        return image.convert("RGBA").convert("RGBa")
+
+
+def check_pixel(image, x, y, kind, color, context):
+    # The observation holds over a 1.5-unit disc. The pixel under its
+    # center is inside that disc at one pixel per unit.
+    pixel = image.getpixel((floor(x), floor(y)))
+    if color:
+        r, g, b, a = bytes.fromhex(color[0].removeprefix("#"))
+        expected = tuple((c * a + 127) // 255 for c in (r, g, b)) + (a,)
+        if any(abs(got - want) > 2 for got, want in zip(pixel, expected)):
+            raise AssertionError(f"{context}: expected {expected}, got {pixel}")
+    elif (pixel[3] != 0 if kind == "clear" else pixel[3] < 126):
+        raise AssertionError(f"{context}: got {pixel}")
+
+
 def check(binary, fixture):
     count = 0
     original = current = fixture.read_text()
@@ -119,26 +143,41 @@ def check(binary, fixture):
             fixture.write_text(source)  # Only the private copy can be edited.
             current = source
         run = subprocess.run([binary, fixture, "--frame", str(frame)], capture_output=True, text=True)
-        where = f"{fixture.name} frame {frame}"
+        where = f"{fixture.parent.name}/{fixture.name} frame {frame}"
         refusals = [want.removeprefix("diag ") for want in expectations if want.startswith("diag ")]
         if refusals:
             if len(refusals) != len(expectations):
                 raise ValueError(f"{where}: a refused sample has no picture to observe")
             if not run.returncode:
                 raise AssertionError(f"{where}: expected a diagnostic: {refusals}")
-            for text in refusals:
-                if text not in run.stderr:
-                    raise AssertionError(f"{where}: expected {text!r}; got {run.stderr}")
+            for refusal in refusals:
+                owner, _, words = refusal.partition(" ")
+                # A tag mentioned in the explanation is not the location.
+                location = re.search(r":\d+:\d+: (<\w+>): (.*)", run.stderr)
+                if not words or not location or location[1] != owner or words not in location[2]:
+                    raise AssertionError(f"{where}: expected {refusal!r}, got {run.stderr}")
             count += len(refusals)
             continue
         if run.returncode or run.stderr:
             raise AssertionError(f"{where}: {run.stderr}")
-        paths = painted(run.stdout)
+        # Keep the subpixel outline checks for SVG ink. Sample the final
+        # pixels for tonal coverage and the plain stroke in loop/01-overlap.
+        svg = ET.fromstring(run.stdout)
+        raster = svg.find(f".//{SVG}image") is not None or any(
+            node.get("stroke", "none") != "none" for node in svg.iter()
+        )
+        if raster:
+            image = rasterize(run.stdout, fixture.parent)
+        else:
+            paths = painted(svg)
         for want in expectations:
             count += 1
             kind, x, y, *color = want.split()
             if kind not in ("ink", "clear") or (color and kind == "clear") or len(color) > 1:
                 raise ValueError(f"{where}: unknown expectation: {want}")
+            if raster:
+                check_pixel(image, float(x), float(y), kind, color, f"{where}: {want}")
+                continue
             for dx, dy in RING:
                 top = [paint for shapes, rule, paint in paths
                        if covers(shapes, rule, float(x) + dx, float(y) + dy)][-1:]
@@ -158,9 +197,14 @@ def main():
     with TemporaryDirectory() as dest:
         work = Path(dest) / CASES.name
         shutil.copytree(CASES, work)
-        fixtures = sorted(work.glob("*.nothing"))
-        if not fixtures or {p.stem for p in fixtures} != {p.stem for p in work.glob("*.expect")}:
-            raise ValueError(f"expected a .nothing and .expect pair for every case in {CASES}")
+        fixtures = []
+        # The separate masked/ case requires a stroked alpha mask source.
+        for folder in ("", "tonal", "profile", "slice", "loop"):
+            cases = work / folder
+            scenes = sorted(cases.glob("*.nothing"))
+            if not scenes or {p.with_suffix(".expect") for p in scenes} != set(cases.glob("*.expect")):
+                raise ValueError(f"expected a .nothing and .expect pair for every case in {cases}")
+            fixtures.extend(scenes)
         count = sum(check(binary, path) for path in fixtures)
         print(f"{CASES.name}: {len(fixtures)} scenes, {count} expectations passed")
 

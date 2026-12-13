@@ -879,7 +879,7 @@ fn strings_keep_both_mounts_while_their_join_moves() -> anyhow::Result<()> {
 }
 
 #[test]
-fn brush_profile_and_slice_keys_are_held() -> anyhow::Result<()> {
+fn brush_settings_validate_held_keys_and_static_values() -> anyhow::Result<()> {
     let scene = |stroke: &str| {
         format!(
             r##"<scene width="240" height="80" frame-rate="24"><shape><line x1="20" y1="40" x2="220" y2="40"/>{stroke}</shape></scene>"##
@@ -905,6 +905,46 @@ fn brush_profile_and_slice_keys_are_held() -> anyhow::Result<()> {
                 .to_owned(),
             "discrete slice requires hold easing",
         ),
+        (
+            r##"<stroke stroke-width="40"><brush type="scatter" href="./tip.png" spacing="20"><animate attributeName="overlap"><key frame="0" value="max" ease="linear"/><key frame="12" value="accumulate"/></animate></brush><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "discrete overlap requires hold easing",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="scatter" href="./tip.png" spacing="20" overlap="sum"/><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "unknown brush overlap",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="scatter" href="./tip.png" spacing="20"><animate attributeName="seed"><key frame="0" value="0" ease="linear"/><key frame="12" value="42"/></animate></brush><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "discrete seed requires hold easing",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="scatter" href="./tip.png" spacing="20" seed="4294967296"/><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "invalid seed",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="progressive" href="./box.svg"/><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "invalid type",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="stretch" href="./box.svg"><animate attributeName="type"><key frame="0" value="stretch" ease="linear"/><key frame="12" value="stretch-progressive"/></animate></brush><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "discrete type requires hold easing",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="stretch" href="./box.svg"><animate attributeName="type"><key frame="0" value="stretch" ease="hold"/><key frame="12" value="progressive"/></animate></brush><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "invalid type",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="stretch" href="./box.svg"><animate attributeName="trim-mode"><key frame="0" value="refit" ease="hold"/><key frame="12" value="progressive"/></animate></brush><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "invalid animation target brush.trim-mode",
+        ),
         // The renderer reads these lists at single precision.
         (
             r##"<stroke stroke-width="40"><brush type="stretch" href="./box.svg" slice="1e39"/><paint><solid color="#14120FFF"/></paint></stroke>"##
@@ -919,5 +959,64 @@ fn brush_profile_and_slice_keys_are_held() -> anyhow::Result<()> {
             "expected {expected:?} in {actual:?}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn brush_type_holds_and_restores_progressive_after_the_track() -> anyhow::Result<()> {
+    let source = r##"<scene frame-rate="24">
+      <shape><line x1="0" y1="20" x2="80" y2="20"/>
+      <stroke stroke-width="10">
+        <brush type="stretch-progressive" href="./tip.svg" spacing="20">
+          <animate attributeName="type">
+            <key frame="6" value="stretch" ease="hold"/>
+            <key frame="12" value="scatter" ease="hold"/>
+            <key frame="15" value="stretch-progressive" ease="hold"/>
+            <key frame="18" value="stretch"/>
+          </animate>
+        </brush>
+        <paint><solid color="#14120FFF"/></paint>
+      </stroke></shape></scene>"##;
+    let doc = NcfDocument::parse("brush.nothing", source.into())?;
+    doc.validate()?;
+    let xml = doc.xml();
+    let brush = node_at(&xml, &[0, 1, 0])?;
+    let rate = doc.frame_rate()?.unwrap();
+    for (instant, expected) in [
+        ("0s", "stretch-progressive"),
+        ("1/4s", "stretch"),
+        ("1/2s", "scatter"),
+        ("5/8s", "stretch-progressive"),
+        ("1s", "stretch-progressive"),
+    ] {
+        let sample = Sample {
+            time: Some(&seconds(instant)?),
+            rate: Some(&rate),
+        };
+        assert_eq!(sample.string(brush, "type", "")?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn brush_metadata_uses_expanded_names_during_edits() -> anyhow::Result<()> {
+    let source = r##"<scene xmlns:h="urn:host" width="80" height="40">
+        <shape h:seed="editor"><line x1="0" y1="20" x2="80" y2="20"/>
+        <stroke stroke-width="10">
+        <brush type="scatter" href="./tip.svg" h:spacing="labels" spacing="20"
+          h:phase="draft" h:overlap="one" h:seed="blue"
+          h:size-variation="wide" h:angle-variation="tilt" trim-mode="edit"/>
+        <paint><solid color="#14120FFF"/></paint>
+        </stroke></shape></scene>"##;
+    let document = NcfDocument::parse("brush.nothing", source.to_owned())?;
+    document.validate()?;
+    let edited = document.replace_attribute(source.find("<brush ").unwrap(), "spacing", "25")?;
+    assert_eq!(
+        edited.source(),
+        source.replace("spacing=\"20\"", "spacing=\"25\"")
+    );
+    edited.validate()?;
+    let conflicting = NcfDocument::parse("brush.nothing", source.replacen("h:seed=", "seed=", 1))?;
+    assert!(conflicting.validate().is_err());
     Ok(())
 }

@@ -1,0 +1,60 @@
+<scene width="640" height="400" frame-rate="24" xmlns:host="urn:brush-test">
+  <!-- Original CC0-1.0. Reuse the half-opaque strip and asymmetric tip. -->
+  <shape>
+    <circle r="100" offset-x="120" offset-y="120"/>
+    <stroke stroke-width="5">
+      <trim start="0.0" end="0.5"/>
+      <brush type="scatter" href="./tonal/assets/even.png" spacing="39.269908169872416"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="340" translate-y="40">
+    <rect anchor-u="0" anchor-v="0" width="120.3" height="120.3"/>
+    <stroke stroke-width="6">
+      <brush type="scatter" href="./tonal/assets/even.png" spacing="120" phase="1.2"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <path d="M40 270H64.1M160 270H184.1"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="0.5"/>
+      <brush type="scatter" href="./assets/tip.svg" spacing="40"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <polyline points="340,250 436.9,250 436.9,370"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/tip.svg" spacing="32.3" orient="auto"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="40" y1="350" x2="240" y2="350"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="0.499997"/>
+      <brush type="scatter" href="./assets/tip.svg" spacing="100"
+             host:spacing="metadata" host:phase="metadata" host:seed="metadata"
+             host:overlap="metadata"
+             host:size-variation="metadata" host:angle-variation="metadata"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="510" translate-y="230">
+    <rect anchor-u="0" anchor-v="0" width="100" height="100"/>
+    <stroke stroke-width="6">
+      <trim start="0.75" end="0.9999985"/>
+      <brush type="scatter" href="./tonal/assets/even.png" spacing="100"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="510" translate-y="50">
+    <rect anchor-u="0" anchor-v="0" width="100" height="100"/>
+    <stroke stroke-width="6">
+      <trim start="0" end="0.0025"/>
+      <brush type="scatter" href="./tonal/assets/even.png" spacing="100" phase="-0.0001"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

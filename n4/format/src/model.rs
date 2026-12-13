@@ -398,6 +398,12 @@ impl Easing {
     /// How far the value has gone when `elapsed` of the time has, each from
     /// zero to one. The painter draws by the same curve.
     pub fn progress(self, elapsed: f64) -> f64 {
+        self.progress_with_steps(elapsed, 44)
+    }
+
+    // NCF needs full floating-point precision to agree with the standalone
+    // reader at discrete selection boundaries. Keep existing channel timing.
+    pub(crate) fn progress_with_steps(self, elapsed: f64, steps: usize) -> f64 {
         match self {
             Self::Linear => elapsed,
             Self::Hold => 0.,
@@ -409,7 +415,7 @@ impl Easing {
                 // Elapsed time is the x coordinate, not the curve parameter.
                 // Bisection also handles a vertical tangent (zero dx/dt).
                 let (mut low, mut high) = (0., 1.);
-                for _ in 0..44 {
+                for _ in 0..steps {
                     let middle = (low + high) * 0.5;
                     let x = cubic(middle, x1, x2);
                     if x == elapsed {

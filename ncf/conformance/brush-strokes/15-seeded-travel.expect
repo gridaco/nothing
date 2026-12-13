@@ -1,0 +1,88 @@
+# The tip inks its right half. From each center it reaches forward
+# by the varied width and to either side by half that much.
+# With seed 1701 the first contour gives these widths and angles.
+#   k       -1        0        1        2        3
+#   W     65.41    29.84    17.26    40.18    65.22
+#   deg  -42.3     86.6    -20.4    -32.3     60.7
+frame 0: ink 60 104
+frame 0: clear 85 80
+frame 0: ink 170 76
+frame 0: clear 185 80
+frame 0: ink 287 63
+
+# Follow k = 0 at a point 24 units below its moving center.
+# At phase 100 its old slot receives k = -1. Using the residue
+# of the phase for variation would reset the appearance here.
+frame 9: ink 150 104
+frame 10: ink 160 104
+frame 10: clear 170 76
+frame 10: ink 90 53
+frame 10: clear 60 104
+frame 11: ink 150 104
+
+# Return to phase 0, then run the row one full step backward.
+frame 20: ink 60 104
+frame 30: clear 60 104
+frame 30: ink 70 76
+frame 30: clear 85 80
+frame 30: ink 187 63
+
+# Trim past the first center. Keep k = 1 at frame 0 and k = 0
+# at frame 10, even though both now lead the visible row.
+edit: start="0" -> start="0.2"
+frame 0: clear 60 104
+frame 0: ink 170 76
+frame 0: clear 185 80
+frame 10: ink 160 104
+frame 10: clear 90 53
+
+# Hold phase 100 and move spacing through 100. The first visible
+# center changes. Copy 0 stays at 160 and copy 1 follows spacing.
+edit: <key frame="30" value="-100"/> -> <key frame="30" value="100"/></animate><animate attributeName="spacing" fill="freeze"><key frame="10" value="90" ease="linear"/><key frame="30" value="110"/>
+frame 10: ink 160 104
+frame 10: ink 260 76
+frame 20: ink 160 104
+frame 30: ink 160 104
+frame 30: ink 280 76
+frame 30: clear 250 76
+
+# On a loop copy 0 faces the outgoing leg at the seam. Copy 3
+# adds its 60.7 degrees to the next leg's 90 degrees.
+edit: <line x1="60" y1="80" x2="360" y2="80"/> -> <path d="M60 80H360V180H60Z"/>
+frame 0: ink 60 104
+frame 0: ink 328 98
+frame 0: clear 380 110
+frame 10: ink 90 53
+frame 10: clear 60 104
+
+# Numeric controls have separate ranges. The seed is a decimal integer.
+edit: seed="1701" -> seed="-1"
+frame 0: diag <brush> invalid seed
+edit: seed="1701" -> seed="1.5"
+frame 0: diag <brush> invalid seed
+edit: seed="1701" -> seed="4294967296"
+frame 0: diag <brush> invalid seed
+edit: size-variation="0.75" -> size-variation="1.1"
+frame 0: diag <brush> invalid size-variation
+edit: size-variation="0.75" -> size-variation="-0.1"
+frame 0: diag <brush> invalid size-variation
+edit: angle-variation="90" -> angle-variation="-2"
+frame 0: diag <brush> invalid angle-variation
+
+# At t = 1/2 this cubic has a vertical tangent. The exact phase
+# of 100 introduces copy -1 even though dx/dt vanishes.
+edit: value="0" ease="linear"/> <key frame="10" value="100" -> value="0" ease="spline" keySplines="1 0 0 1"/> <key frame="10" value="200"
+frame 5: ink 90 53
+frame 5: ink 160 104
+
+# With equal time and value controls, 10/27 of this signed
+# transition reaches phase zero. Copy 0 enters at the start.
+edit: frame="0" value="0" ease="linear"/> <key frame="10" value="100" -> frame="0" value="-1000" ease="spline" keySplines="0 0 1 1"/> <key frame="27" value="1700"
+frame 10: ink 60 104
+frame 10: ink 170 76
+
+# x = t^3, y = t. At frame 8/27 the exact signed phase is zero.
+# Stopping bisection early can leave it on the wrong side of zero.
+edit: frame="0" value="0" ease="linear"/> <key frame="10" value="100" -> frame="0" value="-20000" ease="spline" keySplines="0 0.3333333333333333 0 0.6666666666666666"/> <key frame="27" value="10000"
+frame 8: ink 60 104
+frame 8: ink 170 76

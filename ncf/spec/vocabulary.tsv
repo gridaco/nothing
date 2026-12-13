@@ -88,9 +88,16 @@ attribute	stroke	stroke-align	center inside outside	Placement relative to a clos
 attribute	stroke	stroke-linecap	butt round square	Shape of the stroke at an open endpoint.
 attribute	stroke	stroke-linejoin	miter round bevel	Shape of a join between segments.
 attribute	stroke	stroke-miterlimit		Miter limit, default 4.
-attribute	stroke	stroke-profile-widths		Level 2. Widths along each piece of a brushed stroke, as multiples of stroke-width. Held keys.
-attribute	stroke	stroke-profile-positions		Level 2. The fraction of each piece at each profile width, from 0 to 1 in order. Held keys.
-attribute	brush	type	stretch	Fit one copy of the artwork to each piece. Held keys.
+attribute	stroke	stroke-profile-widths		Level 2. Widths along the fitted length for either stretch type, as multiples of stroke-width. Held keys.
+attribute	stroke	stroke-profile-positions		Level 2. The fraction of the fitted length at each profile width, from 0 to 1 in order. Held keys.
+attribute	brush	type	stretch stretch-progressive scatter	Required. Stretch fits artwork to each trimmed piece. Level 2 adds stretch-progressive to reveal a fixed fit on each full contour and scatter to select whole copies by their centers. Held keys.
+attribute	brush	spacing		Level 2. Positive local distance between centers, independent of stroke width. Required when the type is scatter. Scalar keys.
+attribute	brush	phase		Level 2. Signed displacement along the original contour in local units, default 0. Scalar keys.
+attribute	brush	orient	none auto	Level 2. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys.
+attribute	brush	overlap	accumulate max	Level 2. Overlapping scattered copies build up by default. With max only the largest tone counts. Held keys.
+attribute	brush	seed		Level 2. Unsigned 32-bit decimal integer, default 0. Repeatable size and angle variation on each scattered copy. Held keys.
+attribute	brush	size-variation		Level 2. Maximum fractional size change from 0 to 1, default 0. Scalar keys.
+attribute	brush	angle-variation		Level 2. Maximum rotation in either direction relative to the base facing, in nonnegative degrees, default 0. Scalar keys.
 attribute	brush	slice		Level 2. Lengths of artwork at its start and its end, in artwork units, that keep their proportions while the middle stretches. One value slices both ends. Held keys.
 attribute	shape group	blend-mode	normal multiply screen pass-through	Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys.
 attribute	sequence	blend-mode	normal multiply screen	Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys.

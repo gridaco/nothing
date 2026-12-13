@@ -1,2 +1,9 @@
 # A file that begins with the PNG signature is read as a PNG image.
-frame 0: diag decode brush artwork
+frame 0: diag <brush> decode brush artwork
+
+# Scatter reads the same PNGs. At x = 205 the copies at x = 110,
+# 140, 170 and 200 have tones 64, 64, 128 and 128. The combined alpha is
+# 255 × (1 − (191/255)² × (127/255)²), which rounds to 220.
+edit: type="stretch" href="./assets/broken.png" -> type="scatter" spacing="30" href="./assets/steps.png"
+frame 0: ink 205 40 #14120FDC
+frame 0: clear 205 24

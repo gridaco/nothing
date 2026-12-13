@@ -1,0 +1,54 @@
+# Each copy is 100 × 20. The three span x = 10 to 110, 50 to 150
+# and 90 to 190. At a point covered by n copies, the default alpha
+# is 255 × (1 − (127/255)^n), rounded at the end. For one, two and
+# three copies this gives 128, 192 and 223. Only the top paint shows.
+frame 0: clear 5 40
+frame 0: ink 30 40 #C8102E80
+frame 0: ink 70 40 #C8102EC0
+frame 0: ink 100 40 #C8102EDF
+frame 0: ink 130 40 #C8102EC0
+frame 0: ink 170 40 #C8102E80
+frame 0: clear 100 55
+
+# The same aspect ratio and alpha with red artwork. The paint still
+# supplies the color. An explicit accumulate agrees with the default.
+edit: href="./assets/even.png" -> href="./assets/colored.png" overlap="accumulate"
+frame 0: ink 100 40 #C8102EDF
+
+# With max, even the triple overlap keeps the original tone.
+edit: spacing="40" -> spacing="40" overlap="max"
+frame 0: ink 70 40 #C8102E80
+frame 0: ink 100 40 #C8102E80
+
+# Paint alpha scales the combined mask once. So does shape opacity.
+# Three half-tone copies with half-opacity paint give alpha 112.
+edit: <paint><solid color="#1B3A6BFF"/></paint><paint><solid color="#C8102EFF"/></paint> -> <paint><solid color="#C8102E80"/></paint>
+frame 0: ink 30 40 #C8102E40
+frame 0: ink 70 40 #C8102E60
+frame 0: ink 100 40 #C8102E70
+edit: <shape> -> <shape opacity="0.5">
+frame 0: ink 100 40 #C8102E70
+
+# The cut keeps the center at x = 100. Ink from this copy still
+# reaches x = 60. Neither of the other copies contributes there.
+edit: start="0" end="1" -> start="0.25" end="0.75"
+frame 0: clear 30 40
+frame 0: ink 60 40 #C8102E80
+frame 0: ink 100 40 #C8102E80
+
+# A positive half spacing leaves centers at x = 80 and 120.
+edit: spacing="40" -> spacing="40" phase="20"
+frame 0: clear 20 40
+frame 0: ink 60 40 #C8102E80
+frame 0: ink 100 40 #C8102EC0
+
+# At a pen lift, both subpaths place a copy at x = 100. Four
+# copies contribute here, so the combined alpha rounds to 239.
+edit: <line x1="60" y1="40" x2="140" y2="40"/> -> <path d="M60 40L100 40M100 40L140 40"/>
+frame 0: ink 100 40 #C8102EEF
+
+# With one copy every quarter unit, 321 copies reach x = 100.
+# Each contributes 1/255. The result is 255 × (1 − (254/255)^321),
+# or 183. Rounding after each copy would stall partway through.
+edit: href="./assets/even.png" spacing="40" -> href="./assets/mist.png" spacing="0.25"
+frame 0: ink 100 40 #C8102EB7

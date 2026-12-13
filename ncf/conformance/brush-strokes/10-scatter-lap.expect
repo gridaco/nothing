@@ -1,0 +1,48 @@
+# The square is 480 round. Copies sit on its four corners, each facing the
+# way the contour leaves.
+frame 0: ink 50 40
+frame 0: ink 160 50
+frame 0: ink 150 160
+frame 0: ink 40 150
+
+# The lap ends where it started. No second copy lands there facing up.
+frame 0: clear 36 26
+
+# Moving the cut by an eighth of a lap leaves all four centers in place.
+edit: start="0" end="1" -> start="0.125" end="1.125"
+frame 0: clear 110 40
+frame 0: clear 160 110
+frame 0: clear 90 160
+frame 0: clear 40 90
+frame 0: ink 50 40
+frame 0: ink 160 50
+frame 0: ink 150 160
+frame 0: ink 40 150
+
+# A window across the original seam keeps just the top left corner.
+edit: start="0" end="1" -> start="0.875" end="1.125"
+frame 0: ink 50 40
+frame 0: clear 160 50
+frame 0: clear 150 160
+frame 0: clear 40 150
+
+# A phase of 60 places a copy halfway along each side. Only the
+# separate phase edit moves these centers.
+edit: spacing="120" -> spacing="120" phase="60"
+frame 0: ink 110 40
+frame 0: ink 160 110
+frame 0: ink 90 160
+frame 0: ink 40 90
+frame 0: clear 50 40
+
+# The seam appears only once. An extra copy there would raise the
+# half-tone from 128 to 192, invisible with an opaque tip.
+edit: href="./assets/tip.svg" -> href="./tonal/assets/even.png"
+frame 0: ink 40 40 #14120F80
+frame 0: ink 160 40 #14120F80
+
+# A tiny negative phase moves the copy at the start to just short
+# of the seam. A complete four-spacing lap still has four copies.
+edit: href="./assets/tip.svg" -> href="./tonal/assets/even.png" phase="-0.0001"
+frame 0: ink 40 40 #14120F80
+frame 0: ink 160 40 #14120F80

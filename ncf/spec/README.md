@@ -5,7 +5,7 @@ source can be opened as artwork, sampled at a time, or placed in another
 composition. Level 1 defines the meaning of the source independently of any
 renderer, editor, or conversion tool. “Level 1” names this specification, and
 the rules it marks [Level 2](#level-2) extend it. Neither introduces a version
-attribute or file migration. The first review draft and
+attribute. See [brush compatibility](#brush-compatibility) for host metadata. The first review draft and
 subsequent contract decisions are listed under Unreleased. [Changelog](../CHANGELOG.md)
 
 Start here for the document contract. The chapters below define how its
@@ -27,10 +27,13 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
-The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are [Level 2](#level-2). [Status](brush-strokes.md)
+A Level 1 brush stretches opaque artwork to fit each trimmed piece.
+[Level 2](#level-2) adds tonal PNG artwork, width profiles, protected ends,
+closing loops, progressive reveal and scattered copies. [Brush strokes](brush-strokes.md)
 
 The [scene format type model](type-model.md) defines the structural reference
-for all 33 Level 1 elements and the explicitly labeled spatial trial.
+for all 33 Level 1 elements, their Level 2 extensions and the explicitly
+labeled spatial trial.
 
 ## A complete document
 
@@ -173,24 +176,48 @@ Level 1 alone reports each Level 2 construct it meets at its source, as it
 reports any construct it cannot evaluate, and it does not read a Level 2
 attribute as host metadata. [Diagnostics and evidence](#diagnostics-and-evidence)
 
-Adding Level 2 changed Level 1 in two ways, both in the brush chapter. A
-brushed span of more than one lap, which Level 1 drew as one lap,
-[runs on past its start](brush-strokes.md#closing-a-loop) at Level 2, and a
-reader of Level 1 alone reports it. `stroke-profile-widths`,
-`stroke-profile-positions` and `slice` became core names, so a host that used
-one of them unqualified for its own metadata moves it into its own XML
-namespace. Every other document within Level 1 means the same to a reader of
-either level.
+The format owner approved four brush rules on 2026-12-12. These cover
+[tonal artwork](brush-strokes.md#tonal-artwork) read from a PNG image's alpha,
+a [width profile](brush-strokes.md#width-along-a-piece), [protected ends](brush-strokes.md#protected-ends)
+and a stretched mark that [closes a loop](brush-strokes.md#closing-a-loop).
+A `stretch` span longer than one lap now continues past its start.
+A Level 1 reader reports that span at the trim. [First Level 2 decision](../rfcs/artistic-strokes/README.md#the-approval-for-level-2)
 
-Level 2 begins with four rules of the brush chapter, which the format owner
-approved on 2026-12-12: [tonal artwork](brush-strokes.md#tonal-artwork) read
-from a PNG image's alpha, a [width profile](brush-strokes.md#width-along-a-piece)
-along each piece, [protected ends](brush-strokes.md#protected-ends) and a
-brushed span that [closes a loop](brush-strokes.md#closing-a-loop). N4 reads
-them. The standalone preview reads Level 1 and reports each by name. The format
-owner is the maintainer who approves the format's rules, and the
-[decision record](../rfcs/artistic-strokes/README.md#the-approval-for-level-2)
-keeps this approval.
+On 2026-12-14 the format owner approved two more brush types for Level 2.
+[Progressive reveal](brush-strokes.md#progressive-reveal) keeps the artwork
+fixed as trim moves. [Scatter](brush-strokes.md#scattered-copies) selects
+whole copies, with [overlap](brush-strokes.md#overlap-of-scattered-copies)
+and reproducible [seeded variation](brush-strokes.md#seeded-variation).
+N4 and the standalone preview implement the six rules.
+[Conformance cases](../conformance/README.md#brushed-strokes)
+
+### Brush compatibility
+
+A brush requires `type`. Existing `type="stretch"` keeps fitting artwork
+to each trimmed piece. Level 2 adds `type="stretch-progressive"` and
+`type="scatter"`. A strict reader must report an unsupported type at the brush
+or its key. This lets older readers detect an effect that would otherwise
+change the animation silently. Both trim endpoints remain independently
+animatable. Upgrade consuming readers before exchanging files that use the
+new types. A file for an older reader can still use the original stretch
+rules or carry a rendered picture of the new appearance.
+
+The first Level 2 rules made `stroke-profile-widths`, `stroke-profile-positions`
+and `slice` core names. The new types reserve six more unqualified names
+across the vocabulary. They belong to `brush` only. The names are `spacing`,
+`phase`, `overlap`, `seed`, `size-variation` and `angle-variation`.
+The existing core name `orient` gains a brush owner.
+
+Check host metadata on every element, even when a value also happens to
+be valid brush syntax. Move each host use of a reserved name into a host
+namespace. For example, declare `xmlns:editor="urn:example:editor"` and write
+`editor:seed="blue"`. [Namespace case](../conformance/brush-strokes/20-scatter-boundaries.nothing)
+
+The earlier local experiment used an optional `trim-mode` attribute.
+It remains outside the core vocabulary. Readers preserve it as host data
+under the [ordinary rules](#source-and-names). Only a producer that knows
+it wrote the experiment should convert its progressive values to
+`type="stretch-progressive"`, combining any held changes on the `type` track.
 
 ## Scope under review
 
@@ -200,7 +227,7 @@ keeps this approval.
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
-| Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush copies and [further brush controls](brush-strokes.md#outside-this-chapter) |
+| Geometry modifiers | Independent strokes, contour trim and [brush artwork](brush-strokes.md), including progressive reveal and scattered copies at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md) and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these
