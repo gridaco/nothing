@@ -438,7 +438,13 @@ const tableText = (text) => String(text ?? '').replaceAll('|', '\\|');
 const tableRow = (cells) => `| ${cells.map(tableText).join(' | ')} |`;
 
 const examples = JSON.parse(readFileSync(new URL('examples.json', import.meta.url), 'utf8'));
-const vocabulary = readFileSync(new URL('vocabulary.tsv', spec), 'utf8');
+// WebIDL includes the general rig drafts. Keep them separate from the
+// inventory used by readers that cannot sample them.
+const shared = readFileSync(new URL('vocabulary.tsv', spec), 'utf8');
+const rigDraft = readFileSync(new URL('rig-draft-vocabulary.tsv', spec), 'utf8');
+const [rigHeader, ...rigRows] = rigDraft.trimEnd().split(/\r?\n/);
+if (rigHeader !== shared.split(/\r?\n/, 1)[0]) throw new Error('Invalid rig draft vocabulary header');
+export const vocabulary = [shared.trimEnd(), ...rigRows, ''].join('\n');
 const illustrations = new Map(JSON.parse(readFileSync(new URL('../../conformance/reference-examples.json', import.meta.url), 'utf8'))
   .map((example) => [example.id, example]));
 

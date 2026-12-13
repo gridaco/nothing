@@ -49,8 +49,10 @@ The stretch rules of the brush chapter are part of Level 1 for opaque ink artwor
 
 The [scene format type model](type-model.md) defines the structural reference
 for 33 Level 1 elements, seven draft rig elements and the spatial trial.
-The [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv) records
-the additional painted rig syntax.
+The [shared inventory](vocabulary.tsv) covers Level 1, Level 2 and the spatial
+trial. The [general rig drafts](rig-draft-vocabulary.tsv) and
+[painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv) keep their
+spellings separate so readers can check the vocabulary they support.
 
 ## A complete document
 

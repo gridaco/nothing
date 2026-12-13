@@ -22,10 +22,11 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
         attribute_names: HashSet::new(),
         properties: Names::new(),
     };
-    // Include the preview's draft extensions to the specification inventory.
-    let spec = include_str!("../../../spec/vocabulary.tsv").lines().skip(1);
-    let draft = include_str!("draft-vocabulary.tsv").lines().skip(1);
-    for line in spec.chain(draft) {
+    // The preview implements both sets of rig drafts alongside the shared vocabulary.
+    let shared = include_str!("../../../spec/vocabulary.tsv").lines().skip(1);
+    let rig = include_str!("../../../spec/rig-draft-vocabulary.tsv").lines().skip(1);
+    let painted = include_str!("draft-vocabulary.tsv").lines().skip(1);
+    for line in shared.chain(rig).chain(painted) {
         let mut row = line.split('\t');
         let (kind, owners, names, values) = (
             row.next().unwrap(),

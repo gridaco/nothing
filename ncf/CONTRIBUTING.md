@@ -8,7 +8,9 @@ observable behavior once the contract is defined. [Specifications](spec/README.m
 
 Update the compact guide together with each change to the working authoring contract. Aim for roughly 10,000 tokens or fewer. Keep idea-stage syntax in the RFCs. [Authoring guide](llms.txt)
 
-When accepting a core keyword, owner, or named value, update the [inventory](spec/vocabulary.tsv) in the same change. From the repository root, run `python3 ncf/tools/vocabulary.py` to regenerate the [keyword table](docs/vocabulary.md). CI checks freshness and compares the canonical examples and authoring snippets against the inventory.
+When accepting a core keyword, owner, or named value, update the [shared inventory](spec/vocabulary.tsv) in the same change. Keep proposed rig spellings in the [general](spec/rig-draft-vocabulary.tsv) or [painted](tools/ncf-preview/src/draft-vocabulary.tsv) rig inventory. The [type model](spec/type-model.md) covers the shared and general rig inventories.
+
+From the repository root, run `python3 ncf/tools/vocabulary.py` to regenerate the [keyword table](docs/vocabulary.md). CI checks freshness and checks canonical examples and ordinary snippets against the shared inventory. The checker uses all three inventories for chapters and guide sections marked `**Draft.**` and for scenes passed on the command line.
 
 ## Writing reference pages
 

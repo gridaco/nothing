@@ -4,10 +4,9 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { checkPages, compareVocabulary, renderPages, resolveModel } from './generate.mjs';
+import { checkPages, compareVocabulary, renderPages, resolveModel, vocabulary } from './generate.mjs';
 
 const source = readFileSync(new URL('../../spec/scene.webidl', import.meta.url), 'utf8');
-const vocabulary = readFileSync(new URL('../../spec/vocabulary.tsv', import.meta.url), 'utf8');
 
 test('illustrated reference pages record their gallery ID and show a checked pose in Markdown', () => {
   const pages = renderPages(resolveModel(source));

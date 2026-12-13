@@ -48,7 +48,10 @@ Groups, cameras, [morphs](shape-keys.md#morph-ids) and [meshes](clips.md#the-cli
 
 An `id` is static. It takes no track.
 
-Level 1 treats an unqualified `id` on a group as render-neutral [host metadata](README.md#source-and-names). A host that uses this spelling for its own data can move it into its own XML namespace.
+Level 1 already reserves unqualified `id` for [cameras](spatial.md#cameras).
+It reports `id` on a group as an invalid owner. This draft adds the group
+as an owner. A qualified attribute such as `host:id` remains [host metadata](README.md#source-and-names).
+It never names a bone. Preserve its spelling and value on unrelated edits.
 
 ## Bones
 

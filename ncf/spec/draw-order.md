@@ -54,6 +54,11 @@ The *members* of a scope are its drawable children, and the drawable children of
 
 `order` is a scalar. Keys interpolate as usual, and a morph target may set it, a driven or combined morph's included. [What a driven or combined morph may set](correctives.md#what-a-driven-or-combined-morph-may-set)
 
+A reader of Level 1 and Level 2 alone treats `order` as [host metadata](README.md#source-and-names).
+The standalone preview applies this draft even when the scene contains only
+ordinary shapes. A qualified attribute such as `host:order` remains metadata
+in both readings. Preserve its spelling and value on unrelated edits.
+
 ## Painting a scope
 
 1. Sample each member's `order` at the scope's time, after its tracks and targets.

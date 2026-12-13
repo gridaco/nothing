@@ -1,0 +1,32 @@
+kind	owner	name	values	meaning
+element	path polyline polygon	skin		Draft. Move the contour's points with weighted bone groups. At most one per geometry. Static.
+element	group	morph		Draft. A named weight that blends the morph targets naming it. Takes no drawing slot.
+element	shape group sequence rect circle ellipse line polyline polygon path stroke trim gradient stop blur drop-shadow inner-shadow box-shadow text span	morph-target		Draft. Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children.
+element	morph	drive		Draft. Drives the morph's weight from the angle between two groups or from another morph's weight, through a clamped curve. At most one drive or combine per morph. Static, with no children.
+element	morph	combine		Draft. Gives the morph the product or minimum of other morphs' weights. At most one drive or combine per morph. Static, with no children.
+element	scene group sequence	ik		Draft. Turns two groups so the end of the second reaches a target group's pivot. A direct child of the first bone's parent. Takes no drawing slot. Its only children are tracks on mix.
+element	scene group sequence	spring		Draft. Makes a chain of groups lag the motion that carries them. A direct child of the first bone's parent. Takes no drawing slot. Static, with no children.
+attribute	group	id		Draft. Optional case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. Static.
+attribute	skin	bones		Draft. Required group IDs separated by whitespace, each listed once. Their order gives the weight columns. Static.
+attribute	skin	weights		Draft. Dense rows of finite nonnegative numbers: one row per contour point, control points included, one column per bone. Each row sums to 1 within 0.001. Optional with one bone. Static.
+attribute	morph	id		Draft. Required case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Static.
+attribute	morph	weight		Draft. Finite blend weight, default 0. Keyable. Not clamped. Absent on a morph with a drive or combine.
+attribute	morph-target	morph		Draft. Required ID of a morph declared by the parent group or an enclosing group, within the same sequence content.
+attribute	morph-target	at		Draft. Weight at which the values apply, greater than 0 and at most 1. Default 1. Static.
+attribute	drive	from to		Draft. Group IDs of the same timeline, outside every shape and with no locator. The input is the angle from from's world x axis to to's, wrapped into (-180, 180]. Static.
+attribute	drive	angle		Draft. Two or more input angles in [-180, 180], strictly increasing, paired with weight. Static.
+attribute	drive	morph		Draft. ID of a morph whose resolved weight is the input, found from the drive's morph's group outward. Static.
+attribute	drive	weight-at		Draft. Two or more finite input weights, strictly increasing, paired with weight. Static.
+attribute	drive	weight		Draft. Required output weights, one per input value. The curve is linear between them and clamps beyond both ends. Static.
+attribute	combine	morphs		Draft. Required IDs of two or more morphs whose resolved weights combine. An ID may repeat. Static.
+attribute	combine	by	product min	Draft. Required. Multiply the weights or take the smallest, unclamped. Static.
+attribute	ik	bones		Draft. Required IDs of exactly two groups: the first bone and its direct child group. Static.
+attribute	ik	tip-x tip-y		Draft. Required finite end of the chain in the second bone's local coordinates. Static.
+attribute	ik	target		Draft. Required ID of a group whose pivot is the goal, outside both bones of the chain. Static.
+attribute	ik	bend	cw ccw	Draft. Required side of the line from the first bone's pivot to the goal that the joint takes, on screen with y down. Static.
+attribute	ik	mix		Draft. Share of the solved turn in [0, 1], default 1, taken the shorter way from each bone's keyed rotate. Keyable. Clamped when sampled.
+attribute	spring	bones		Draft. Required IDs of one or more groups, each listed once, outermost first. Each later bone is a direct child group of the one before. Static.
+attribute	spring	frequency		Draft. Required natural frequency in hertz, one value or one per bone, each greater than 0 and below 120/π. Static.
+attribute	spring	damping		Draft. Required damping ratio, one value or one per bone, each greater than 0. Each frequency and damping pair must meet the spring stability limit. Static.
+attribute	spring	reach		Draft. Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per bone, each greater than 0. Static.
+attribute	spring	resets		Draft. Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static.

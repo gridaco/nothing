@@ -7,10 +7,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "spec/vocabulary.tsv"
-# Painted rigs extend the inventory with the preview’s additional draft spellings.
-DRAFT = ROOT / "tools/ncf-preview/src/draft-vocabulary.tsv"
+SHARED = ROOT / "spec/vocabulary.tsv"
+RIG_DRAFT = ROOT / "spec/rig-draft-vocabulary.tsv"
+PAINTED_DRAFT = ROOT / "tools/ncf-preview/src/draft-vocabulary.tsv"
 OUTPUT = ROOT / "docs/vocabulary.md"
+
+
+def read_inventory(path):
+    with path.open() as source:
+        return list(csv.DictReader(source, delimiter="\t"))
 
 
 def code_list(words):
@@ -21,15 +26,19 @@ def render(rows):
     lines = [
         "# .nothing draft vocabulary",
         "",
-        "Generated from the [keyword inventory](../spec/vocabulary.tsv). "
+        "Generated from the [shared inventory](../spec/vocabulary.tsv), "
+        "[general rig drafts](../spec/rig-draft-vocabulary.tsv) and "
+        "[painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv). "
         "Each row gives the owning element and its local spellings. "
         "For a value such as a color, number, path, or resource reference, "
         "the Meaning column describes the value grammar. "
         "The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.",
         "",
         "Rows marked Draft describe [character and rig proposals](../spec/README.md) outside "
-        "Level 1 and Level 2. The [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv) "
-        "adds the painted rig drafts.",
+        "Level 1 and Level 2. The standalone preview reads both sets of drafts. "
+        "The general [spring](../spec/springs.md) rows describe bone chains. "
+        "[Physics](../spec/physics.md) also allows a spring with morph outputs "
+        "and input children.",
         "",
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
@@ -52,30 +61,24 @@ def render(rows):
     return "\n".join(lines) + "\n"
 
 
-def authoring_documents():
+def examples():
     for path in sorted((ROOT / "examples").rglob("*.nothing")):
         host_file = path.with_name("attributes.txt")
         yield path, path.read_bytes(), host_spellings(host_file) if host_file.is_file() else set()
     for path in sorted((ROOT / "conformance").glob("*.nothing")):
         yield path, path.read_bytes(), set()
-    for path in [ROOT / "llms.txt", *sorted((ROOT / "spec").glob("*.md"))]:
+
+
+def snippets(*, draft):
+    """The spec marks whole chapters as Draft. The compact guide marks sections."""
+    guide = ROOT / "llms.txt"
+    for path in [guide, *sorted((ROOT / "spec").glob("*.md"))]:
         text = path.read_text()
-        if is_draft(text):
-            continue  # checked against the draft rows by draft_documents
-        for block in re.findall(r"^```xml\n(.*?)^```", text, re.M | re.S):
-            yield path, block, set()
-
-
-def is_draft(text):
-    """A draft chapter opens with a paragraph that starts **Draft.**"""
-    return any(p.startswith("**Draft.**") for p in text.split("\n\n")[1:2])
-
-
-def draft_documents():
-    for path in sorted((ROOT / "spec").glob("*.md")):
-        text = path.read_text()
-        if is_draft(text):
-            for block in re.findall(r"^```xml\n(.*?)^```", text, re.M | re.S):
+        sections = re.split(r"(?=^## )", text, flags=re.M) if path == guide else [text]
+        for section in sections:
+            if section.partition("\n\n")[2].startswith("**Draft.**") != draft:
+                continue
+            for block in re.findall(r"^```xml\n(.*?)^```", section, re.M | re.S):
                 yield path, block, set()
 
 
@@ -121,8 +124,10 @@ def check_spellings(rows, documents, extra_host_names):
                     if ((node.tag, name) not in target_names
                             or (node.tag == "scene" and name not in {"background", "camera"})
                             or (node.tag == "camera" and name in {"id", "projection"})
-                            or (node.tag == "group" and name == "id")
-                            or node.tag in {"skin", "drive", "combine", "spring"}
+                            or (node.tag in {"group", "mesh"} and name == "id")
+                            or (node.tag == "mesh" and name in {"triangles", "href"})
+                            or (node.tag == "warp" and name != "points")
+                            or node.tag in {"skin", "drive", "combine", "spring", "pose", "clip", "input"}
                             or (node.tag == "morph" and name != "weight")
                             or (node.tag == "ik" and name != "mix")
                             or node.tag == "morph-target"):
@@ -145,17 +150,16 @@ def main():
                         help="additional attribute spellings, one XML expanded name per line")
     parser.add_argument("scenes", type=Path, nargs="*", help="lint these scenes without writing")
     args = parser.parse_args()
-    with SOURCE.open() as source:
-        rows = list(csv.DictReader(source, delimiter="\t"))
+    shared = read_inventory(SHARED)
+    preview = shared + read_inventory(RIG_DRAFT) + read_inventory(PAINTED_DRAFT)
     host_names = host_spellings(args.host_attributes) if args.host_attributes else set()
     if args.scenes:
-        check_spellings(rows, ((p, p.read_bytes(), set()) for p in args.scenes), host_names)
+        check_spellings(preview, ((p, p.read_bytes(), set()) for p in args.scenes), host_names)
         return
-    check_spellings(rows, authoring_documents(), host_names)
-    with DRAFT.open() as draft:
-        drafted = rows + list(csv.DictReader(draft, delimiter="\t"))
-    check_spellings(drafted, draft_documents(), host_names)
-    table = render(rows)
+    check_spellings(shared, examples(), host_names)
+    check_spellings(shared, snippets(draft=False), host_names)
+    check_spellings(preview, snippets(draft=True), host_names)
+    table = render(preview)
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != table:
             raise SystemExit("Stale vocabulary. Run python3 ncf/tools/vocabulary.py")

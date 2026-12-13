@@ -148,7 +148,7 @@ is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
 
 | Location | What contributors maintain there |
 | --- | --- |
-| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [vocabulary inventory](spec/vocabulary.tsv) records permitted spellings by owner. |
+| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [shared inventory](spec/vocabulary.tsv) records spellings by owner. [General rig drafts](spec/rig-draft-vocabulary.tsv) and [painted rig drafts](tools/ncf-preview/src/draft-vocabulary.tsv) extend it for readers that implement them. |
 | [Format documentation](docs/README.md) | Author guides, supporting rationale, and migration notes are authored. The XML reference and keyword table are generated from format-owned inputs. |
 | [Format RFCs](rfcs/README.md) and [repository working groups](../docs/wg/index.md) | Format proposals and their decision history live in `ncf/rfcs/`. Repository-wide research and working-group records live in `docs/wg/`. Accepted format behavior belongs in the specification. |
 | [Conformance](conformance/README.md) and [format fixtures](fixtures/README.md) | Case-specific scenes and independently prescribed observations stay with their cases. Reusable format test inputs stay in `ncf/fixtures/`. Shared fonts come from the pinned [repository fixtures](../fixtures/), with the synthetic arithmetic font beside its conformance case. |

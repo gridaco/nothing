@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compareVocabulary, renderPages, resolveModel } from './generate.mjs';
+import { compareVocabulary, renderPages, resolveModel, vocabulary } from './generate.mjs';
 
 const source = readFileSync(new URL('../../spec/scene.webidl', import.meta.url), 'utf8');
-const vocabulary = readFileSync(new URL('../../spec/vocabulary.tsv', import.meta.url), 'utf8');
 const model = resolveModel(source);
+
+test('the shared reader inventory matches WebIDL with every rig draft removed', () => {
+  // Compare owners as well as elements. A group stays in the shared model,
+  // but its id and its rig child slots belong to the drafts.
+  const shared = readFileSync(new URL('../../spec/vocabulary.tsv', import.meta.url), 'utf8');
+  const outsideDrafts = (members) => new Map([...members].filter(([, item]) => item.status !== 'Draft'));
+  const elements = outsideDrafts(model.elements);
+  for (const [xml, element] of elements) {
+    elements.set(xml, {
+      ...element,
+      children: outsideDrafts(element.children),
+      attributes: outsideDrafts(element.attributes),
+      targets: outsideDrafts(element.targets),
+    });
+  }
+  assert.equal(compareVocabulary(elements, shared), 235);
+  assert.equal(compareVocabulary(model.elements, vocabulary), 293);
+});
 
 test('owner contexts resolve different meanings, grammar, and keyability', () => {
   const attr = (element, name) => model.elements.get(element).attributes.get(name);

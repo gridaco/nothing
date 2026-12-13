@@ -3,12 +3,14 @@
 The [WebIDL model](scene.webidl) describes the structure of 33 Level 1
 elements, seven draft rig elements and the separate perspective trial.
 `Status=Draft` marks the proposed elements, traits, slots and attributes of
-shape keys, skinning, correctives, IK and springs. The remaining rig drafts use
-the [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv). The generated [reference](../docs/reference/index.md)
+shape keys, skinning, correctives, IK and springs. The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
-The [vocabulary inventory](vocabulary.tsv) remains the input to existing
-format validators.
+
+The [shared inventory](vocabulary.tsv) covers Level 1, Level 2 and the spatial
+trial. The reference generator also reads the [general rig drafts](rig-draft-vocabulary.tsv).
+The standalone preview and [keyword table](../docs/vocabulary.md) include
+both inventories and the [painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv).
 
 The standalone preview and N4 exercise the proposed perspective syntax
 alongside Level 1's 2D cameras. The trial includes the `plane` element, the
@@ -145,7 +147,8 @@ type or mixin name for a shared definition.
 From [the format reference tool](../tools/reference/), run `npm ci`,
 `npm run generate`, `npm run check`, and `npm test`. Parity compares every
 expanded element context, attribute owner and enum value set, and
-animation-only target with the vocabulary. It requires matching
-incoming and outgoing child slots. The freshness check reports missing,
+animation-only target with the vocabulary. A separate test excludes
+`Status=Draft` entries from the model and checks the shared inventory alone.
+Parity requires matching incoming and outgoing child slots. The freshness check reports missing,
 stale, and orphan pages. Cardinality, conditional rules, and interpolation
 live in the type model and the linked chapters.
