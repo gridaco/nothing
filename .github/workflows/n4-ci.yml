@@ -155,13 +155,25 @@ jobs:
           python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/n4-ffmpeg-build" --prefix "$ffmpeg_prefix"
           printf '%s\n' "$ffmpeg_prefix/bin" >> "$GITHUB_PATH"
           printf 'FFMPEG_DIR=%s\n' "$ffmpeg_prefix" >> "$GITHUB_ENV"
+      - name: Configure the macOS Skia source build
+        if: runner.os == 'macOS'
+        run: |
+          # The Graphite/wgpu feature set has no published Skia binary, so Skia builds from source and
+          # fetches Dawn's jinja2 and markupsafe from chromium.googlesource.com, which often answers 503.
+          # Over HTTP/2, macOS curl reports a `--fail` 503 as exit 56, which `retry` skips. Over HTTP/1.1
+          # it reports exit 22, which `retry` backs off on for about four minutes. A 404 still fails fast.
+          curl_home="$RUNNER_TEMP/n4-curl"
+          mkdir -p "$curl_home"
+          printf '%s\n' 'http1.1' 'retry = 8' 'retry-max-time = 300' > "$curl_home/.curlrc"
+          printf 'CURL_HOME=%s\n' "$curl_home" >> "$GITHUB_ENV"
+          # Cargo keeps debuginfo on a build dependency only when a runtime dependency shares it, and
+          # `device-probe` changes which ones are shared, so `editor-test` built Skia a second time.
+          # With build-dependency debuginfo always off, the CLI build and `editor-test` share one build.
+          printf 'CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=0\n' >> "$GITHUB_ENV"
       - name: Build the macOS CLI, sidecar, and SDL player
         if: runner.os == 'macOS'
         run: |
-          # The Graphite/wgpu feature set builds Skia from source when no matching binary is published.
-          mkdir -p "$RUNNER_TEMP/n4-curl"
-          printf 'retry = 3\n' > "$RUNNER_TEMP/n4-curl/.curlrc"
-          CURL_HOME="$RUNNER_TEMP/n4-curl" LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
+          LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
             cargo build --locked --features device-probe,native-decode --bin n4 --bin n4-host --bin n4-player
       - name: Prepare pinned fonts for native editor tests
         if: runner.os == 'macOS'
