@@ -604,6 +604,10 @@ impl Context<'_> {
                 opacity,
                 blend,
                 pass_through: false,
+                keep_outside: self.output.sources.len() > 1
+                    || node
+                        .ancestors()
+                        .any(|a| a.children().any(|n| n.has_tag_name("filter"))),
             };
             let geometry = if sigma > 0.0 && tag(node) == "shape" {
                 Some(graphics::geometry_coverage(self, node)?)

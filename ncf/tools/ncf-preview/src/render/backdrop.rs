@@ -59,6 +59,11 @@ pub(super) struct Frame {
     pub opacity: f64,
     pub blend: Blend,
     pub pass_through: bool,
+    /// Keep the preceding paint that lies outside the read viewport. Only an enclosing source
+    /// filter or an embedding document can bring it into view (a planar camera is already in
+    /// `parent`); without one it is never seen, and carrying it makes every later backdrop
+    /// re-read all of it.
+    pub keep_outside: bool,
 }
 
 impl Frame {
@@ -134,6 +139,15 @@ impl Frame {
         // Keep preceding vector paint outside the finite read viewport. An
         // enclosing source filter can still bring that paint into view.
         picture.push_str(ordinary);
+        if !self.keep_outside {
+            *picture = transformed(
+                self.parent.inverse(),
+                &format!(
+                    r#"<image width="{w}" height="{h}" preserveAspectRatio="none" href="data:image/png;base64,{href}"/>"#
+                ),
+            );
+            return Ok(());
+        }
         let viewport = Rect::new(0.0, 0.0, w, h);
         let bounds = filters::source_bounds(picture)?
             .map(|bounds| viewport.union(self.parent.transform_rect_bbox(bounds)))
