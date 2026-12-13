@@ -88,7 +88,9 @@ last link.
 
 ## Checks
 
-Run from `ncf/`.
+Run from `ncf/`. The evaluator tests run independently. For the full
+workspace, complete the [preview setup](../../tools/ncf-preview/README.md#first-build)
+from the repository root first. The preview embeds fonts at compile time.
 
 ```sh
 cargo test --locked -p ncf-motion

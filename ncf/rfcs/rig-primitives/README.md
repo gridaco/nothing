@@ -17,9 +17,13 @@ two rigs and show which parts of each performance still need hand edits.
 
 ## Render the loop
 
-From the repository root, with FFmpeg on the path, run
+Start in the repository root with Rust and FFmpeg on the path. The
+preview embeds [shared fonts](../../tools/ncf-preview/README.md#first-build)
+at compile time. The scene itself needs only the supplied PNGs.
 
 ```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
 cd ncf
 cargo build --release --locked -p ncf-preview
 rig=rfcs/rig-primitives

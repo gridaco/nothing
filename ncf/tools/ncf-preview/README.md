@@ -5,7 +5,18 @@ SVG. Open the SVG in a browser. Groups, clip paths, repeated geometry and
 positioned glyph outlines in the output serve that one picture. Make edits
 in the original NCF and run the command again.
 
-From the repository root:
+## First build
+
+The preview embeds PT Serif when it compiles, even for a scene without
+text. Use a checkout with symlinks enabled. From the repository root,
+initialize the pinned [font fixtures](../../../fixtures/) before building.
+
+```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
+```
+
+Run these examples from the same directory.
 
 ```sh
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/composition-card.nothing --frame 24 -o ncf/target/card.svg
@@ -220,6 +231,9 @@ SVG contains one visual sample. The [format specification](../../spec/README.md)
 defines the editable source.
 
 ## Checks
+
+Complete the [first build setup](#first-build) and run the checks from
+the repository root. The workspace tests also read `fixtures/images/`.
 
 ```sh
 cargo test --locked --manifest-path ncf/Cargo.toml --workspace

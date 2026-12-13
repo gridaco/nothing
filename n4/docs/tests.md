@@ -26,14 +26,26 @@ placed file makes its own choice. [Reader tests](../format/tests/rig_readers.rs)
 The [native checks](../tools/check-rigs.py) use the same cases as the
 standalone preview. The two readers share [pose calculations](../../ncf/shared/motion/README.md).
 Hand-derived points, angles and refusals check those calculations. Pixel
-probes check the separate native painter. Run the CPU painter without a
-graphics device from `n4/`.
+probes check the separate native painter. Install the [native build
+dependencies](../engine/README.md#build-and-run), including libwebp even
+with default features off. Start in the repository root to prepare the
+shared fonts, then run the CPU painter without a graphics device.
 
 ```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
+cd n4
 cargo test --locked -p n4-format
-cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
 cargo build --locked -p n4-engine --no-default-features --example rig_cases
 python3 tools/check-rigs.py --headless
+```
+
+For the engine tests below, follow [Prepare fixtures](../fixtures/README.md#prepare-fixtures)
+from `n4/` first. The soundtrack check runs FFmpeg on
+`fixtures/video/numbered-vfr.generated.mp4`, which `just fixtures` generates.
+
+```sh
+cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
 ```
 
 The native tests also check text layout, span sizing and the audio profile.

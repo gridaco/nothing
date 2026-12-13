@@ -304,7 +304,7 @@ To study these owners together, edit one panel and a caption in the [moving card
 
 ## References
 
-Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
+Before the first preview build, [initialize the shared fonts](tools/ncf-preview/README.md#first-build). Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
 
 The specification defines authoring behavior. Implementation support records which operations the standalone preview and N4 exercise. [Canonical specimen](examples/canonical-draft.nothing) · [Implementation support](AGENT_READINESS.md)
 

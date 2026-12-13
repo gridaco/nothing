@@ -23,10 +23,13 @@ from that work.
 Use these ranges at 24 fps to reproduce the shots. Both files contain
 keys beyond the last displayed frame. Wren is an original character
 traced from a generated concept, with additional drawn parts. Both the
-standalone preview and N4 read the rigs directly. To see the foot plant,
-run these commands from the repository root.
+standalone preview and N4 read the rigs directly. The preview embeds
+[shared fonts](../../tools/ncf-preview/README.md#first-build) when built.
+To see the foot plant, run these commands from the repository root.
 
 ```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
 cd ncf
 cargo build --release --locked -p ncf-preview
 target/release/ncf-preview rfcs/rig-primitives/wren.nothing --frame 26 --png -o plant.png
