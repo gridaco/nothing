@@ -32,7 +32,7 @@ Live (camera + microphone, one JSON object per UDP datagram):
 
   --host H          destination host (default 127.0.0.1)
   --port N          destination port (default 39540)
-  --rate HZ         send rate (default 60)
+  --rate HZ         positive send rate (default 60)
   --print           also print each datagram to stdout
   --camera N        camera index from --list-cameras (default 0)
   --list-cameras    list cameras and exit
@@ -43,6 +43,7 @@ mouth closed, for 2 s), q to quit.
 
 struct Options {
     var host = "127.0.0.1", port: UInt16 = 39540, rate = 60.0
+    let sendInterval: DispatchTimeInterval
     var print = false, camera = 0, listCameras = false
     var voiceOnly = false, noVoice = false, voiceGate = -50.0
     var mirror = true, debug = false
@@ -60,29 +61,42 @@ struct Options {
             guard let n = T(v) else { fail("ncf-track: bad value for \(flag): \(v)", code: 64) }
             return n
         }
+        func finiteNumber(_ flag: String) -> Double {
+            let n: Double = number(flag)
+            guard n.isFinite else { fail("ncf-track: \(flag) needs a finite number", code: 64) }
+            return n
+        }
         while let a = it.next() {
             switch a {
             case "--host": host = value(a)
             case "--port": port = number(a)
-            case "--rate": rate = number(a)
+            case "--rate": rate = finiteNumber(a)
             case "--print": print = true
             case "--camera": camera = number(a)
             case "--list-cameras": listCameras = true
             case "--voice-only": voiceOnly = true
             case "--no-voice": noVoice = true
-            case "--voice-gate": voiceGate = number(a)
+            case "--voice-gate": voiceGate = finiteNumber(a)
             case "--no-mirror": mirror = false
             case "--image": image = value(a)
             case "--video": video = value(a)
             case "--out": out = value(a)
-            case "--calib-start": calibStart = number(a)
-            case "--calib-end": calibEnd = number(a)
+            case "--calib-start": calibStart = finiteNumber(a)
+            case "--calib-end": calibEnd = finiteNumber(a)
             case "--debug": debug = true
             case "-h", "--help": Swift.print(usage); exit(0)
             default: fail("ncf-track: unknown option \(a)\n\n\(usage)", code: 64)
             }
         }
         if voiceOnly && noVoice { fail("ncf-track: --voice-only and --no-voice exclude each other", code: 64) }
+        guard calibStart <= calibEnd else {
+            fail("ncf-track: --calib-start must be at or before --calib-end", code: 64)
+        }
+        // Check the actual timer interval before requesting device access.
+        guard rate > 0, let ns = Int(exactly: (1e9 / rate).rounded(.down)), ns > 0 else {
+            fail("ncf-track: --rate must give a positive interval that fits in nanoseconds", code: 64)
+        }
+        sendInterval = .nanoseconds(ns)
     }
 }
 
@@ -290,7 +304,7 @@ func runLive(_ o: Options) {
 
     let rest = mapFace(Neutral.typical.metrics, pose: .zero, neutral: .typical)
     let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "ncf-track.send"))
-    timer.schedule(deadline: .now(), repeating: 1 / o.rate, leeway: .milliseconds(1))
+    timer.schedule(deadline: .now(), repeating: o.sendInterval, leeway: .milliseconds(1))
     timer.setEventHandler {
         var params = state.face ?? rest
         let visual = params["ParamMouthOpenY"] ?? 0
@@ -303,7 +317,8 @@ func runLive(_ o: Options) {
 
     camera.start()
     timer.resume()
-    note("ncf-track: sending to \(o.host):\(o.port) at \(Int(o.rate)) Hz from \(devices[o.camera].localizedName)\(mic == nil ? "" : " + microphone")")
+    let rate = String(format: "%g", o.rate)
+    note("ncf-track: sending to \(o.host):\(o.port) at \(rate) Hz from \(devices[o.camera].localizedName)\(mic == nil ? "" : " + microphone")")
     note("ncf-track: calibrating for 2 s: look at the camera, eyes open, mouth closed. Keys: c recalibrate, q quit")
     withExtendedLifetime((camera, mic, timer, interrupt)) { dispatchMain() }
 }
