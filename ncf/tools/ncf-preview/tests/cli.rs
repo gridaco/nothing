@@ -113,6 +113,100 @@ fn a_frame_output_cannot_replace_a_bound_font() {
 }
 
 #[test]
+fn exports_protect_inactive_textures_before_writing_any_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("root.nothing");
+    let texture = dir.path().join("take01.png");
+    let bytes = fs::read(specimen("conformance/painted-meshes/half.png")).unwrap();
+    fs::write(&texture, &bytes).unwrap();
+    fs::write(
+        &scene,
+        r#"<scene width="32" height="32" frame-rate="24">
+      <sequence begin="2f" dur="1f" source-start="0s">
+        <mesh href="./take01.png" points="0,0 20,0 20,20" triangles="0 1 2"/>
+      </sequence>
+    </scene>"#,
+    )
+    .unwrap();
+    for (flag, value, name) in [
+        ("--frame", "0", "take01.png"),
+        ("--frames", "0..2", "take{frame:02}.png"),
+    ] {
+        let result = cli(&scene)
+            .current_dir(dir.path())
+            .args([flag, value, "--png", "-o", name])
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("overwrite PNG"));
+        assert!(!dir.path().join("take00.png").exists());
+        assert_eq!(fs::read(&texture).unwrap(), bytes);
+    }
+    assert!(
+        cli(&scene)
+            .args(["--frame", "2", "--png"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn output_protection_walks_placed_scenes_and_stops_at_cycles() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("root.nothing");
+    let art = dir.path().join("art");
+    fs::create_dir(&art).unwrap();
+    fs::write(
+        &scene,
+        r#"<scene width="32" height="32" frame-rate="24">
+      <sequence href="art/placed.nothing" begin="1f" dur="1f" source-start="0s"/>
+      <sequence href="missing.nothing" begin="2f" dur="1f" source-start="0s"/>
+    </scene>"#,
+    )
+    .unwrap();
+    fs::write(
+        art.join("placed.nothing"),
+        r#"<scene>
+      <sequence href="../root.nothing" begin="10s" dur="1s" source-start="0s"/>
+      <shape><line x1="0" y1="0" x2="32" y2="32"/>
+        <stroke stroke-width="2"><brush type="stretch" href="tip.svg"/></stroke>
+      </shape>
+    </scene>"#,
+    )
+    .unwrap();
+    let tip = art.join("tip.svg");
+    fs::write(&tip, "original").unwrap();
+    let alias = dir.path().join("alias.svg");
+    fs::hard_link(&tip, &alias).unwrap();
+    let render = |path: &Path| {
+        cli(&scene)
+            .args(["--frame", "0", "-o"])
+            .arg(path)
+            .output()
+            .unwrap()
+    };
+    assert!(!render(&tip).status.success());
+    #[cfg(unix)]
+    assert!(!render(&alias).status.success());
+    assert_eq!(fs::read_to_string(&tip).unwrap(), "original");
+    let unrelated = dir.path().join("tip.svg");
+    fs::write(&unrelated, "old review").unwrap();
+    assert!(render(&unrelated).status.success());
+    assert!(fs::read_to_string(unrelated).unwrap().contains("<svg"));
+}
+
+#[test]
+fn base_ignores_host_tracks_but_frame_zero_samples_them() {
+    let scene = specimen("conformance/parameters/02-rest-and-drive.nothing");
+    let base = svg_output(&scene, &[]);
+    assert_eq!(base, svg_output(&scene, &["--set", "lean=1"]));
+    assert!(base.contains("M 48 8L 60 8"));
+    assert!(svg_output(&scene, &["--set", "lean=1", "--frame", "0"]).contains("M 66 8L 78 8"));
+}
+
+#[test]
 fn host_inputs_move_the_bone_without_rebinding_the_skin() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("bone.nothing");
@@ -1109,6 +1203,37 @@ const PNG_SCENE: &str = r#"<scene width="64" height="48">
   <shape><rect anchor-u="0.5" anchor-v="1" offset-x="27" offset-y="36" width="38" height="32"/>
     <fill><paint><image href="plate.png" preserveAspectRatio="xMidYMid slice"/></paint></fill>
   </shape></scene>"#;
+
+#[test]
+fn still_webp_paint_embeds_the_original_and_rejects_bad_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("room.nothing");
+    let art = dir.path().join("plate.webp");
+    fs::write(&scene, PNG_SCENE.replace("plate.png", "plate.webp")).unwrap();
+    let mut bytes = Vec::new();
+    image_webp::WebPEncoder::new(&mut bytes)
+        .encode(&[9, 80, 170, 128], 1, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+    fs::write(&art, &bytes).unwrap();
+    let svg = svg_output(&scene, &[]);
+    assert!(svg.contains(&format!(
+        "data:image/webp;base64,{}",
+        STANDARD.encode(&bytes)
+    )));
+    let raster = cli(&scene).arg("--png").output().unwrap();
+    assert!(raster.status.success());
+    let mut reader = png::Decoder::new(std::io::Cursor::new(raster.stdout))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(pixels[(24 * 64 + 27) * 4 + 3], 128);
+    assert_eq!(pixels[3], 0);
+    fs::write(&art, &bytes[..bytes.len() / 2]).unwrap();
+    let output = cli(&scene).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid WebP"));
+}
 
 #[test]
 fn embeds_the_png_relative_to_its_declaring_scene() {

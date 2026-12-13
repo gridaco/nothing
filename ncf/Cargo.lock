@@ -523,6 +523,7 @@ dependencies = [
  "clap",
  "fontdb",
  "icu_segmenter",
+ "image-webp",
  "kurbo 0.12.0",
  "linesweeper",
  "ncf-motion",

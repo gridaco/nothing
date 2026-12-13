@@ -1,6 +1,7 @@
 //! Render one visual sample of the NCF review profile to a standalone SVG.
 mod fonts;
 mod graphics;
+mod inputs;
 #[path = "../../../shared/progressive.rs"]
 mod progressive;
 mod render;
@@ -81,27 +82,15 @@ fn parse_viewport(s: &str) -> Result<(f64, f64), String> {
     Ok((positive(w)?, positive(h)?))
 }
 
-fn font_binding<'a>(
-    arg: &'a str,
-    destination: Option<&Path>,
-) -> Result<(&'a str, &'a str), String> {
-    let (face, path) = arg
-        .split_once('=')
-        .ok_or("expected --font 'Family@400=path.ttf'")?;
-    if destination.is_some_and(|d| Path::new(path).canonicalize().is_ok_and(|p| p == d)) {
-        return Err(format!("output would overwrite font {path}"));
-    }
-    Ok((face, path))
+fn font_binding(arg: &str) -> Result<(&str, &str), String> {
+    arg.split_once('=')
+        .ok_or_else(|| "expected --font 'Family@400=path.ttf'".to_owned())
 }
 
-fn font_environment(
-    args: &[String],
-    destination: Option<&Path>,
-    fonts_only: bool,
-) -> Result<Fonts, String> {
+fn font_environment(args: &[String], fonts_only: bool) -> Result<Fonts, String> {
     let mut fonts = Fonts::default();
     for arg in args {
-        let (face, path) = font_binding(arg, destination)?;
+        let (face, path) = font_binding(arg)?;
         let (family, weight) = face
             .rsplit_once('@')
             .ok_or("expected @WEIGHT in font binding")?;
@@ -161,7 +150,7 @@ fn frame_pattern(pattern: &str) -> Result<(String, String, usize), String> {
         "" => 0,
         spec => spec
             .strip_prefix(":0")
-            .and_then(|n| n.parse::<usize>().ok())
+            .and_then(|n| n.parse::<u16>().ok().map(usize::from))
             .ok_or_else(|| {
                 format!(
                     "expected {{frame}} or {{frame:0N}}, got {}",
@@ -213,23 +202,23 @@ fn run_frames(args: Args, range: &str) -> Result<(), String> {
         .as_ref()
         .map(|p| p.to_string_lossy().into_owned())
         .ok_or("--frames needs --output with {frame} in it, or - for stdout")?;
-    let fonts = font_environment(&args.fonts, None, args.fonts_only)?;
+    let fonts = font_environment(&args.fonts, args.fonts_only)?;
     if pattern == "-" {
         return stream_frames(&args, first, last, &fonts);
     }
     let (head, tail, width) = frame_pattern(&pattern)?;
+    let output_path = |frame: i64| PathBuf::from(format!("{head}{frame:0width$}{tail}"));
+    let inputs = inputs::Inputs::collect(&args.input, &args.fonts)?;
     for frame in first..=last {
-        let path = PathBuf::from(format!("{head}{frame:0width$}{tail}"));
+        let path = output_path(frame);
         if is_scene_path(&path) {
             return Err("refusing to write SVG to a .nothing path".into());
         }
+        inputs.check(&path)?;
+    }
+    for frame in first..=last {
+        let path = output_path(frame);
         let destination = path.canonicalize().ok();
-        // Fonts are loaded once for the run, before any frame path is known.
-        if destination.is_some() {
-            for font in &args.fonts {
-                font_binding(font, destination.as_deref())?;
-            }
-        }
         let text = frame.to_string();
         let options = render::Options {
             best_effort: args.best_effort,
@@ -272,7 +261,7 @@ fn run(args: Args) -> Result<(), String> {
     if destination.is_some() && output_path.is_some_and(is_scene_path) {
         return Err("refusing to replace an existing .nothing source with SVG".into());
     }
-    let fonts = font_environment(&args.fonts, destination.as_deref(), args.fonts_only)?;
+    let fonts = font_environment(&args.fonts, args.fonts_only)?;
     let address = if let Some(f) = &args.frame {
         Address::Frame(f)
     } else if let Some(t) = &args.time {
@@ -299,6 +288,9 @@ fn run(args: Args) -> Result<(), String> {
         format!("{svg}\n").into_bytes()
     };
     if let Some(path) = output_path {
+        // Active references get the renderer's source-located diagnostics.
+        // Check inactive references and font aliases before committing bytes.
+        inputs::Inputs::collect(&args.input, &args.fonts)?.check(path)?;
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())

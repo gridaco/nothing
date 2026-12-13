@@ -21,6 +21,9 @@ write the same sample as a PNG raster at one pixel per scene unit instead.
 `--frames 0..239 -o 'out/f{frame:03}.png'` renders a run of frames in one
 process. `{frame}` alone is unpadded. A run reuses the checked rig and its
 spring and pose steps while the source and host inputs stay the same.
+Before writing the first file, the preview checks every destination against
+bound fonts and local inputs, including images, meshes and brush artwork
+in inactive placements and referenced scenes.
 `--frames 0..239 --png -o -` streams the frames to standard output one
 after another, so an encoder can read them without a frame folder:
 `ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
@@ -183,7 +186,7 @@ A [`type="stretch-progressive"` brush](../../spec/brush-strokes.md#progressive-r
 
 One stroke can build up to 16,777,216 points. The preview also limits each decoded PNG brush image and each output mask to 16,777,216 pixels. A stroked source under an alpha or luminance mask remains outside the preview, so a brushed mark can be masked but cannot yet be revealed through a trimmed stroke. [Brush strokes](../../spec/brush-strokes.md) · [Cases](../../conformance/README.md#brushed-strokes)
 
-A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG or UTF-8 SVG used as its fill. Set
+A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG, still WebP or UTF-8 SVG used as its fill. The preview accepts WebP fills up to 16,777,216 pixels. Mesh textures still require PNG. Set
 `preserveAspectRatio="xMidYMid slice"` on the image paint to center and
 cover the rectangle. The CLI resolves the image relative to the declaring
 scene and embeds the asset bytes as an SVG image data URL in the sample. Internal SVG IDs stay local to the image. Use still artwork for this preview. Animation authored inside the image has no defined sampling clock here. [Picture and mask example](../../examples/linked-artwork/scene.nothing)

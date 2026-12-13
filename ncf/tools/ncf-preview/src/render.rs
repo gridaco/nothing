@@ -502,12 +502,14 @@ impl Context<'_> {
             .unwrap_or("");
         let (kind, media_type) = if extension.eq_ignore_ascii_case("png") {
             ("PNG", "image/png")
+        } else if extension.eq_ignore_ascii_case("webp") && image.has_tag_name("image") {
+            ("WebP", "image/webp")
         } else if extension.eq_ignore_ascii_case("svg") {
             ("SVG", "image/svg+xml")
         } else {
             return Err(self.error(
                 image,
-                "image paint preview supports local .png and .svg files",
+                "image paint preview supports local .png, .webp and .svg files",
             ));
         };
         let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
@@ -532,6 +534,21 @@ impl Context<'_> {
             // pixels one scanline at a time before exporting the original PNG bytes.
             while reader.next_row().map_err(invalid)?.is_some() {}
             reader.finish().map_err(invalid)?;
+        } else if media_type == "image/webp" {
+            // resvg would silently omit an undecodable image or freeze an
+            // animation at its first frame. Check it before embedding it.
+            let invalid = |e| self.error(image, &format!("invalid WebP {href:?}: {e}"));
+            let mut decoder =
+                image_webp::WebPDecoder::new(std::io::Cursor::new(&bytes)).map_err(invalid)?;
+            if decoder.is_animated() {
+                return Err(self.error(image, "image fill preview requires a still WebP"));
+            }
+            let (w, h) = decoder.dimensions();
+            let size = decoder
+                .output_buffer_size()
+                .filter(|_| u64::from(w) * u64::from(h) <= 16_777_216)
+                .ok_or_else(|| self.error(image, "WebP exceeds 16,777,216 pixels"))?;
+            decoder.read_image(&mut vec![0; size]).map_err(invalid)?;
         } else {
             let invalid = |e: &str| self.error(image, &format!("invalid SVG {href:?}: {e}"));
             let xml = std::str::from_utf8(&bytes).map_err(|e| invalid(&e.to_string()))?;
