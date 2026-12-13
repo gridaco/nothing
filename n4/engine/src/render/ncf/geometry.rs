@@ -398,6 +398,16 @@ pub(super) fn stroke_mark<'a>(
         other => bail!("unknown stroke-linejoin {other}"),
     };
     let limit = ctx.scalar(node, "stroke-miterlimit", 4.)?;
+    // Authored values and keys require at least one. A target can extrapolate
+    // below one, where every corner bevels because a miter ratio is at least one.
+    #[cfg(feature = "rig-drafts")]
+    let limit = if limit < 1.
+        && n4_format::ncf::motion::first_target(node, "stroke-miterlimit").is_some()
+    {
+        1.
+    } else {
+        limit
+    };
     ensure!(limit >= 1., "stroke-miterlimit must be at least one");
     let align = ctx.string(node, "stroke-align", "center")?;
     let aligned = align != "center" && !geometry.is_open;

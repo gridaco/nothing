@@ -16,7 +16,7 @@
     </shape>
     <morph id="spare" weight="0.5"/>
   </group>
-  <group id="face">
+  <group>
     <morph id="lid" name="Lid"/>
   </group>
   <sequence begin="0f" dur="24f" source-start="0s">

@@ -1,0 +1,110 @@
+<!-- Noon. A turning silhouette and a sliding face share one weight.
+     The lids close independently. All coordinates are local to this scene. -->
+<scene width="360" height="240" frame-rate="24" background="#F39876FF">
+  <shape>
+    <circle r="105" offset-x="180" offset-y="119"/>
+    <fill><paint><solid color="#FFE5A6FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M54 48 Q55 62 66 64 Q55 66 54 80 Q52 66 41 64 Q52 62 54 48 Z
+             M304 120 Q305 139 319 141 Q305 143 304 162 Q302 143 288 141 Q302 139 304 120 Z
+             M317 92 Q318 100 324 101 Q318 102 317 110 Q316 102 310 101 Q316 100 317 92 Z"/>
+    <fill><paint><solid color="#FFF7DDFF"/></paint></fill>
+  </shape>
+  <group>
+    <morph id="turn">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="12" value="1"/>
+      </animate>
+    </morph>
+    <morph id="blink">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="15" value="0" ease="linear"/>
+        <key frame="18" value="1" ease="linear"/>
+        <key frame="21" value="0"/>
+      </animate>
+    </morph>
+    <!-- Body and collar stay in place. -->
+    <shape>
+      <path d="M92 240 Q99 177 155 159 L205 159 Q258 181 268 240 Z"/>
+      <fill><paint><solid color="#24203FFF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M132 240 Q148 191 180 185 Q212 191 228 240 Z"/>
+      <fill><paint><solid color="#494265FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M119 170 Q180 187 241 170 L240 190 Q180 216 120 190 Z"/>
+      <fill><paint><solid color="#41B9A5FF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle r="13" offset-x="180" offset-y="204"/>
+      <fill><paint><solid color="#FFBF49FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M171 204 L189 204 M180 204 L180 217"/>
+      <stroke stroke-width="3"><paint><solid color="#B8583EFF"/></paint></stroke>
+    </shape>
+    <!-- Turn the contour. The two ears travel different distances. -->
+    <shape>
+      <path d="M89 117 Q86 65 99 34 Q103 27 149 70 Q174 65 194 70 Q251 26 255 36 Q264 64 254 112 C280 215 51 215 89 117 Z">
+        <morph-target morph="turn" d="M106 112 Q96 64 105 36 Q109 26 166 70 Q186 65 211 70 Q257 27 261 34 Q274 65 271 117 C309 215 80 215 106 112 Z"/>
+      </path>
+      <fill><paint><solid color="#302B50FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M100 93 Q96 72 103 50 L129 76 Z M214 76 L247 50 Q250 76 244 94 Z">
+        <morph-target morph="turn" d="M116 94 Q110 76 113 50 L146 76 Z M231 76 L257 50 Q264 72 260 93 Z"/>
+      </path>
+      <fill><paint><solid color="#DE7A78FF"/></paint></fill>
+    </shape>
+    <!-- Move the features together. Only the eyes collapse vertically. -->
+    <group translate-x="156">
+      <morph-target morph="turn" translate-x="204"/>
+      <shape>
+        <path d="M-11 76 Q0 81 11 76 L0 95 Z"/>
+        <fill><paint><solid color="#655A85FF"/></paint></fill>
+      </shape>
+      <group pivot-y="122">
+        <morph-target morph="blink" scale-y="0"/>
+        <shape>
+          <path d="M-49 121 C-47 92 -14 93 -15 121 C-16 144 -48 144 -49 121 Z
+                   M15 121 C14 93 47 92 49 121 C48 144 16 144 15 121 Z"/>
+          <fill><paint><solid color="#FFCD59FF"/></paint></fill>
+        </shape>
+        <shape>
+          <ellipse rx="7" ry="16" offset-x="-36" offset-y="119">
+            <morph-target morph="turn" offset-x="-28"/>
+          </ellipse>
+          <fill><paint><solid color="#17152EFF"/></paint></fill>
+        </shape>
+        <shape>
+          <ellipse rx="7" ry="16" offset-x="28" offset-y="119">
+            <morph-target morph="turn" offset-x="36"/>
+          </ellipse>
+          <fill><paint><solid color="#17152EFF"/></paint></fill>
+        </shape>
+        <shape>
+          <path d="M-42 112 L-38 108 L-34 112 L-38 116 Z M22 112 L26 108 L30 112 L26 116 Z">
+            <morph-target morph="turn" d="M-34 112 L-30 108 L-26 112 L-30 116 Z M30 112 L34 108 L38 112 L34 116 Z"/>
+          </path>
+          <fill><paint><solid color="#FFFAE7FF"/></paint></fill>
+        </shape>
+      </group>
+      <shape opacity="0">
+        <morph-target morph="blink" opacity="1"/>
+        <path d="M-48 123 Q-32 109 -16 123 M16 123 Q32 109 48 123"/>
+        <stroke stroke-width="4" stroke-linecap="round"><paint><solid color="#FFCD59FF"/></paint></stroke>
+      </shape>
+      <shape>
+        <path d="M-7 136 Q0 133 7 136 Q7 139 0 143 Q-7 139 -7 136 Z"/>
+        <fill><paint><solid color="#FFA196FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M0 143 Q-4 154 -14 149 M0 143 Q4 154 14 149 M-31 145 L-66 140 M-31 152 L-63 160 M31 145 L66 140 M31 152 L63 160"/>
+        <stroke stroke-width="2.5" stroke-linecap="round"><paint><solid color="#FFF2D7FF"/></paint></stroke>
+      </shape>
+    </group>
+  </group>
+</scene>

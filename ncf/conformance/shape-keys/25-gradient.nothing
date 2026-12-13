@@ -1,0 +1,34 @@
+<scene width="160" height="112" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="turn">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="2" value="1" ease="linear"/>
+        <key frame="3" value="2" ease="linear"/>
+        <key frame="4" value="0"/>
+      </animate>
+    </morph>
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="160" height="32"/>
+      <fill><paint>
+        <gradient type="linear" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="80" y2="0">
+          <morph-target morph="turn" x1="40" x2="120"/>
+          <stop offset="0.25" stop-color="#FF0000FF">
+            <morph-target morph="turn" offset="0.75"/>
+          </stop>
+          <stop offset="0.25" stop-color="#0000FFFF"/>
+        </gradient>
+      </paint></fill>
+    </shape>
+    <shape>
+      <rect anchor-u="0" anchor-v="0" offset-y="32" width="160" height="80"/>
+      <fill><paint>
+        <gradient type="radial" gradientUnits="userSpaceOnUse" cx="60" cy="72" r="32">
+          <morph-target morph="turn" cx="100" r="16"/>
+          <stop offset="0.5" stop-color="#000000FF"/>
+          <stop offset="0.5" stop-color="#FFFFFFFF"/>
+        </gradient>
+      </paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -1,0 +1,31 @@
+# The resting morph has weight zero. The moving one sets the red square's
+# along = 0.75 + 0.25w and the blue square's vertex = w. The perimeter is
+# 320. At w = 2, along 1.25 wraps to 80 units. At w = -1, vertex -1 wraps
+# to vertex 3. The host stroke is only two units wide.
+frame 0: ink 20 100 #FF0000
+frame 0: ink 20 20 #0000FF
+frame 1: ink 100 20 #FF0000
+frame 1: ink 100 100 #0000FF
+frame 2: ink 20 20 #FF0000
+frame 2: ink 100 20 #0000FF
+frame 3: ink 100 100 #FF0000
+frame 3: ink 20 100 #0000FF
+
+# Even a large weight keeps its fractional part. At 2^26 + 1.5, along
+# wraps to 0.125 (40 units) and vertex wraps to 1.5.
+edit: frame="1" value="2" -> frame="1" value="67108865.5"
+frame 1: ink 60 20 #FF0000
+frame 1: ink 100 60 #0000FF
+
+# The open contour has length 240. At w = 0, along 0.75 is 20 units left
+# of the third vertex. Each out-of-range sample is reported at the first
+# target setting the property, even when only the second target moves.
+edit: <polygon points="20,20 100,20 100,100 20,100"/> -> <polyline points="20,20 100,20 100,100 20,100"/>
+frame 0: ink 80 100 #FF0000
+frame 0: ink 20 20 #0000FF
+frame 1: diag 17:9 along reaches 1.25 at frame 1
+frame 2: ink 20 100 #FF0000
+frame 2: ink 100 20 #0000FF
+frame 3: diag 23:9 vertex reaches -1 at frame 3
+frame 4: ink 80 100 #FF0000
+frame 4: ink 20 20 #0000FF

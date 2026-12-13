@@ -34,3 +34,6 @@ diag 23:1 duplicate id "wave" (first declared at 22:10)
 # A skin names groups only.
 edit: <skin bones="hand"/> -> <skin bones="wave"/>
 diag 14:7 "wave" names a <morph>, not a <group>
+# A target names morphs only, even inside the named group.
+edit: <group id="leg"/> -> <group id="leg"><morph-target morph="leg" opacity="0"/></group>
+diag 11:19 "leg" names a <group>, not a <morph>

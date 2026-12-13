@@ -1,0 +1,38 @@
+# The first horizontal stretch is centered at y = 20 + 20w. Half-width
+# is 2 + 4w. Its second vertex moves 20w on each axis.
+frame 0: point 0/0 2 30 20
+frame 0: ink 20 20
+frame 0: clear 20 24
+frame 1: point 0/0 2 40 30
+frame 1: ink 20 32
+frame 1: clear 20 36
+frame 2: point 0/0 2 50 40
+frame 2: ink 20 44
+frame 2: clear 20 48
+# The right angle's miter ratio is sqrt(2). The tip reaches y = 5.86
+# with a miter and 12.93 with a bevel. Limits 2, 1.5, 1 and 0 come from
+# valid targets. An extrapolated limit below 1 bevels every corner.
+frame 0: ink 110 9
+frame 1: ink 110 9
+frame 2: clear 110 9
+frame 2: ink 110 16
+frame 3: clear 110 9
+frame 3: ink 110 16
+# Both endpoints of the line move. At the halfway sample it spans x = 20..49.
+frame 0: ink 14 104
+frame 0: clear 48 104
+frame 1: clear 14 112
+frame 1: ink 44 112
+frame 2: clear 26 120
+frame 2: ink 50 120
+# The ellipse center moves from (120,120) to (96,132). Its radii become
+# 24 and 12. The far-right edge stays at the new registration point's x.
+frame 0: ink 128 120
+frame 0: clear 96 132
+frame 2: clear 128 120
+frame 2: ink 76 132
+frame 2: ink 96 142
+frame 2: clear 96 146
+# The target value itself still has the property's input range.
+edit: stroke-miterlimit="1" -> stroke-miterlimit="0"
+diag 22:9 stroke-miterlimit 0 is out of range

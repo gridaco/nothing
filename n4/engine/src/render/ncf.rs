@@ -1369,10 +1369,7 @@ fn is_ncf(path: &Path) -> bool {
 fn explicitly_muted(node: Element<'_, '_>) -> bool {
     node.unqualified_attribute("gain")
         .is_some_and(|value| ncf::finite(value).is_ok_and(|gain| gain == 0.))
-        && !elements(node).any(|child| {
-            child.has_tag_name("animate")
-                && child.unqualified_attribute("attributeName") == Some("gain")
-        })
+        && crate::project::ncf_audio::gain_animation(node).is_none()
 }
 
 type Element<'a, 'input> = Node<'a, 'input>;
@@ -4565,6 +4562,8 @@ mod tests {
         for second in [
             r#"<sequence href="clip.mp4" begin="1f" dur="1f" source-start="0s"/>"#,
             r#"<sequence href="clip.mp4" begin="1f" dur="1f" source-start="0s" gain="0"><animate attributeName="gain"><key frame="0" value="0" ease="linear"/><key frame="1" value="1"/></animate></sequence>"#,
+            #[cfg(feature = "rig-drafts")]
+            r#"<group><morph id="unmute" weight="1"/><sequence href="clip.mp4" begin="1f" dur="1f" source-start="0s" gain="0"><morph-target morph="unmute" gain="1"/></sequence></group>"#,
         ] {
             let error = format!("{:#}", prepare(second).unwrap_err());
             assert!(error.contains("static gain of zero"), "{error}");

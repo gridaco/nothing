@@ -170,18 +170,21 @@ impl Scene {
 }
 
 impl PictureContext<'_> {
-    pub(super) fn motion_error(&self, node: Node, message: String) -> anyhow::Error {
-        let instant = match (self.sample.time, self.sample.rate) {
+    pub(super) fn motion_instant(&self) -> String {
+        match (self.sample.time, self.sample.rate) {
             (Some(time), Some(rate)) if (time * rate).is_integer() => {
                 format!("frame {}", time * rate)
             }
             (Some(time), _) => format!("{time}s"),
             (None, _) => "Base".to_owned(),
-        };
+        }
+    }
+
+    pub(super) fn motion_error(&self, node: Node, message: String) -> anyhow::Error {
         anyhow::anyhow!(
             "{}:{}",
             self.file.doc.path().display(),
-            n4_format::ncf::motion::diagnostic(node, &message, &instant)
+            n4_format::ncf::motion::diagnostic(node, &message, &self.motion_instant())
         )
     }
 

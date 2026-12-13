@@ -273,7 +273,7 @@ jobs:
       - name: Check the opt-in NCF rig reader and CPU painter
         run: |
           cargo test --locked -p n4-format --features rig-drafts
-          cargo test --locked -p n4-engine --no-default-features --features rig-drafts --lib render::ncf::mesh::tests
+          cargo test --locked -p n4-engine --no-default-features --features rig-drafts --lib -- render::ncf::mesh::tests rig_draft_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
           cargo build --locked -p n4-engine --no-default-features --features rig-drafts --example rig_cases
           python3 tools/check-rigs.py --headless
       - name: Test engine project, image, and media behavior

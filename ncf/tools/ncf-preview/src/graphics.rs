@@ -565,6 +565,14 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         let cap = value(ctx, stroke, "stroke-linecap", "butt")?;
         let join = value(ctx, stroke, "stroke-linejoin", "miter")?;
         let limit = ctx.scalar(stroke, "stroke-miterlimit", 4.0)?;
+        // SVG needs a limit of at least one. A target extrapolated below one
+        // gives the same bevel at every corner as a limit of exactly one.
+        let limit =
+            if limit < 1.0 && crate::sample::first_target(stroke, "stroke-miterlimit").is_some() {
+                1.0
+            } else {
+                limit
+            };
         if !matches!(align.as_str(), "center" | "inside" | "outside")
             || !matches!(cap.as_str(), "butt" | "round" | "square")
             || !matches!(join.as_str(), "miter" | "round" | "bevel")
