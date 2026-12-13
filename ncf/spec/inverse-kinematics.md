@@ -1,5 +1,7 @@
 # Inverse kinematics
 
+**Draft.** Not yet part of Level 1. The standalone preview implements it.
+
 Two groups, a parent and its child, can turn so that a point on the child reaches another group. An `ik` names the two groups, called its bones, the point at the end of the chain, a target group and the side the joint bends to. At each instant it turns both bones toward the target's pivot. An animator keys the target, such as an ankle carried by a foot, and the knee follows.
 [Skinning](skinning.md) · [Correctives](correctives.md) · [Cases](../conformance/ik/) · [Guide entry](../llms.txt)
 
@@ -219,7 +221,7 @@ SVG has no inverse kinematics. An exporter writes each chain bone's solved `rota
 
 ## Outside this chapter
 
-These are open limits of Level 1. None is blocked by the rules above.
+This draft leaves the following questions open.
 
 1. **Longer chains.** A chain has exactly two bones. A foot or a finger with more joints needs another chain or keys.
 2. **Stretch, softness and limits.** A bone never stretches, the chain snaps straight at full reach, and a joint has no angle limits. A knee that bends toward the camera is a [corrective](correctives.md) driven by the knee angle.
@@ -241,7 +243,7 @@ These are open limits of Level 1. None is blocked by the rules above.
 | `bend` is `cw` or `ccw` on screen with y down. | `left` and `right`, or a sign. | The words describe the joint's side in the coordinates the solve uses, and mirror with a mirrored parent. |
 | Solve in the parent's coordinates. | Solve in the root. | Turning a is rigid there for any parent map, and the bend mirrors with the art. |
 | Refuse a non-uniform or skewed first bone at the sample. | Allow it with another rule. | It is exactly where turning b stops being a rotation, so the triangle has no meaning. Every other scale and skew is free. |
-| Out of reach, point straight at the goal. | Stretch the bones. | Nothing in Level 1 stretches a bone. |
+| Out of reach, point straight at the goal. | Stretch the bones. | The solve preserves the two lengths. |
 | `mix` interpolates the wrapped Δ. | Interpolate positions, or unwrapped angles. | Angles keep the bones rigid. The shorter way never spins a limb through more than 180°, at the cost of a stated flip at ±180. |
 | IK writes `rotate` only. | Also translate. | A chain is a joint turning. Keys and keyed morphs still place everything else. |
 | Chains solve once, in document order, and refuse forward dependencies. | A dependency sort, or iteration. | The document fixes the order, so no implementation chooses, and a chain never reads a pose that changes after it. |

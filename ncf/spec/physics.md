@@ -106,7 +106,7 @@ A strict reader refuses a document with any of these conditions. Report each at 
 ## Outside this chapter
 
 1. **Normalised inputs and outputs.** Live2D maps each input parameter's range onto a normalised range and back. Here the inputs carry units per unit of weight, and `scale` maps degrees to weight. A range on a written morph clamps it.
-2. **Weight-only drives that move rig groups.** A drive from keyed weights alone could resolve as early as a written weight. Correctives limit every driven morph to helper groups, and a ratified case holds that limit even for keyed inputs. Relaxing it is left for review. Meanwhile a written morph or a parameter moves any group.
+2. **Weight-only drives that move rig groups.** A drive from keyed weights alone could resolve as early as a written weight. Correctives limit every driven morph to helper groups, and the [draft refusal case](../conformance/correctives/10-target-refusals.expect) checks that limit even for keyed inputs. Relaxing it is left for review. Meanwhile a written morph or a parameter moves any group.
 3. **Wind and gravity.** No constant force acts on a link.
 
 ## Design evidence

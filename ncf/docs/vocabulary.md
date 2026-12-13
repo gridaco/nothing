@@ -2,6 +2,8 @@
 
 Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives the owning element and its local spellings. For a value such as a color, number, path, or resource reference, the Meaning column describes the value grammar. The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.
 
+Rows marked Draft describe [character and rig proposals](../spec/README.md) outside Level 1 and Level 2. The [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv) adds the painted rig drafts.
+
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
 Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. [Brush strokes](../spec/brush-strokes.md) · [Level 2](../spec/README.md#level-2)
@@ -24,7 +26,7 @@ Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. 
 | `shape` | `polyline` |  | Open chain of line segments. |
 | `shape` | `polygon` |  | Closed chain of line segments. |
 | `shape` | `path` |  | Contour described by path commands. |
-| `path`, `polyline`, `polygon` | `skin` |  | Move the contour's points with weighted bone groups. At most one per geometry. Static. |
+| `path`, `polyline`, `polygon` | `skin` |  | Draft. Move the contour's points with weighted bone groups. At most one per geometry. Static. |
 | `shape` | `boolean` |  | Combine ordered operand shapes into a region. Text contributes its laid-out glyph ink. |
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
@@ -45,12 +47,12 @@ Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. 
 | `scene`, `plane`, `group`, `sequence`, `shape` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
 | property owner | `animate` |  | Key one animatable property on the enclosing element. |
 | `animate` | `key` |  | Assign a typed value at a frame or exact time. |
-| `group` | `morph` |  | A named weight that blends the morph targets naming it. Takes no drawing slot. |
-| `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text`, `span` | `morph-target` |  | Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children. |
-| `morph` | `drive` |  | Drives the morph's weight from the angle between two groups or from another morph's weight, through a clamped curve. At most one drive or combine per morph. Static, with no children. |
-| `morph` | `combine` |  | Gives the morph the product or minimum of other morphs' weights. At most one drive or combine per morph. Static, with no children. |
-| `scene`, `group`, `sequence` | `ik` |  | Turns two groups so the end of the second reaches a target group's pivot. A direct child of the first bone's parent. Takes no drawing slot. Its only children are tracks on mix. |
-| `scene`, `group`, `sequence` | `spring` |  | Makes a chain of groups lag the motion that carries them. A direct child of the first bone's parent. Takes no drawing slot. Static, with no children. |
+| `group` | `morph` |  | Draft. A named weight that blends the morph targets naming it. Takes no drawing slot. |
+| `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text`, `span` | `morph-target` |  | Draft. Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children. |
+| `morph` | `drive` |  | Draft. Drives the morph's weight from the angle between two groups or from another morph's weight, through a clamped curve. At most one drive or combine per morph. Static, with no children. |
+| `morph` | `combine` |  | Draft. Gives the morph the product or minimum of other morphs' weights. At most one drive or combine per morph. Static, with no children. |
+| `scene`, `group`, `sequence` | `ik` |  | Draft. Turns two groups so the end of the second reaches a target group's pivot. A direct child of the first bone's parent. Takes no drawing slot. Its only children are tracks on mix. |
+| `scene`, `group`, `sequence` | `spring` |  | Draft. Makes a chain of groups lag the motion that carries them. A direct child of the first bone's parent. Takes no drawing slot. Static, with no children. |
 
 ## Attributes
 
@@ -61,8 +63,8 @@ Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. 
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
 | `scene` | `camera` |  | ID of the base camera. Mandatory when the scene declares cameras. |
 | `scene` | `meters-per-unit` |  | Spatial trial. Positive static scale in meters per scene unit, default 0.001. |
-| `camera` | `id` |  | Case-sensitive ID, unique among the groups, cameras and morphs of the document. |
-| `group` | `id` |  | Optional case-sensitive ID, unique among the groups, cameras and morphs of the document. Skins, drives, IK chains and springs name groups by it. Static. |
+| `camera` | `id` |  | Case-sensitive ID, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. |
+| `group` | `id` |  | Draft. Optional case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. Static. |
 | `camera` | `projection` | `2d`, `perspective` | Spatial trial. Static type of view. Defaults to 2d. |
 | `camera` | `center-x`, `center-y` |  | Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate. |
 | `camera` | `zoom` |  | Positive factor, default one. Larger values enlarge artwork in the viewport. |
@@ -106,8 +108,8 @@ Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. 
 | `polyline`, `polygon` | `points` |  | Ordered coordinate pairs. |
 | `path` | `fill-rule` | `nonzero`, `evenodd` | Winding rule for the path interior. Defaults to nonzero. Held keys. |
 | `path` | `d` |  | SVG 2 XML path data, including absolute and relative commands, implicit repetitions, and elliptical arcs. |
-| `skin` | `bones` |  | Required group IDs separated by whitespace, each listed once. Their order gives the weight columns. Static. |
-| `skin` | `weights` |  | Dense rows of finite nonnegative numbers: one row per contour point, control points included, one column per bone. Each row sums to 1 within 0.001. Optional with one bone. Static. |
+| `skin` | `bones` |  | Draft. Required group IDs separated by whitespace, each listed once. Their order gives the weight columns. Static. |
+| `skin` | `weights` |  | Draft. Dense rows of finite nonnegative numbers: one row per contour point, control points included, one column per bone. Each row sums to 1 within 0.001. Optional with one bone. Static. |
 | `boolean` | `type` | `union`, `intersection`, `subtraction`, `exclusion` | Operation on operand regions in document order. |
 | `stroke` | `stroke-width` |  | Width of this stroke in local units. |
 | `stroke` | `stroke-align` | `center`, `inside`, `outside` | Placement relative to a closed contour. Open contours use center. |
@@ -144,27 +146,27 @@ Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. 
 | `key` | `value` |  | Value in the target property's grammar. |
 | `key` | `ease` | `hold`, `linear`, `spline` | Interpolation of the outgoing segment. |
 | `key` | `keySplines` |  | Four cubic Bézier controls for spline easing. |
-| `morph` | `id` |  | Required case-sensitive ID, unique among the groups, cameras and morphs of the document. Static. |
-| `morph` | `weight` |  | Finite blend weight, default 0. Keyable. Not clamped. Absent on a morph with a drive or combine. |
-| `morph-target` | `morph` |  | Required ID of a morph declared by the parent group or an enclosing group, within the same sequence content. |
-| `morph-target` | `at` |  | Weight at which the values apply, greater than 0 and at most 1. Default 1. Static. |
-| `drive` | `from`, `to` |  | Group IDs of the same timeline, outside every shape and with no locator. The input is the angle from from's world x axis to to's, wrapped into (-180, 180]. Static. |
-| `drive` | `angle` |  | Two or more input angles in [-180, 180], strictly increasing, paired with weight. Static. |
-| `drive` | `morph` |  | ID of a morph whose resolved weight is the input, found from the drive's morph's group outward. Static. |
-| `drive` | `weight-at` |  | Two or more finite input weights, strictly increasing, paired with weight. Static. |
-| `drive` | `weight` |  | Required output weights, one per input value. The curve is linear between them and clamps beyond both ends. Static. |
-| `combine` | `morphs` |  | Required IDs of two or more morphs whose resolved weights combine. An ID may repeat. Static. |
-| `combine` | `by` | `product`, `min` | Required. Multiply the weights or take the smallest, unclamped. Static. |
-| `ik` | `bones` |  | Required IDs of exactly two groups: the first bone and its direct child group. Static. |
-| `ik` | `tip-x`, `tip-y` |  | Required finite end of the chain in the second bone's local coordinates. Static. |
-| `ik` | `target` |  | Required ID of a group whose pivot is the goal, outside both bones of the chain. Static. |
-| `ik` | `bend` | `cw`, `ccw` | Required side of the line from the first bone's pivot to the goal that the joint takes, on screen with y down. Static. |
-| `ik` | `mix` |  | Share of the solved turn in [0, 1], default 1, taken the shorter way from each bone's keyed rotate. Keyable. Clamped when sampled. |
-| `spring` | `bones` |  | Required IDs of one or more groups, each listed once, outermost first. Each later bone is a direct child group of the one before. Static. |
-| `spring` | `frequency` |  | Required natural frequency in hertz, one value or one per bone, each greater than 0 and below 120/π. Static. |
-| `spring` | `damping` |  | Required damping ratio, one value or one per bone, each greater than 0. 1 settles without ringing. Static. |
-| `spring` | `reach` |  | Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per bone, each greater than 0. Static. |
-| `spring` | `resets` |  | Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static. |
+| `morph` | `id` |  | Draft. Required case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Static. |
+| `morph` | `weight` |  | Draft. Finite blend weight, default 0. Keyable. Not clamped. Absent on a morph with a drive or combine. |
+| `morph-target` | `morph` |  | Draft. Required ID of a morph declared by the parent group or an enclosing group, within the same sequence content. |
+| `morph-target` | `at` |  | Draft. Weight at which the values apply, greater than 0 and at most 1. Default 1. Static. |
+| `drive` | `from`, `to` |  | Draft. Group IDs of the same timeline, outside every shape and with no locator. The input is the angle from from's world x axis to to's, wrapped into (-180, 180]. Static. |
+| `drive` | `angle` |  | Draft. Two or more input angles in [-180, 180], strictly increasing, paired with weight. Static. |
+| `drive` | `morph` |  | Draft. ID of a morph whose resolved weight is the input, found from the drive's morph's group outward. Static. |
+| `drive` | `weight-at` |  | Draft. Two or more finite input weights, strictly increasing, paired with weight. Static. |
+| `drive` | `weight` |  | Draft. Required output weights, one per input value. The curve is linear between them and clamps beyond both ends. Static. |
+| `combine` | `morphs` |  | Draft. Required IDs of two or more morphs whose resolved weights combine. An ID may repeat. Static. |
+| `combine` | `by` | `product`, `min` | Draft. Required. Multiply the weights or take the smallest, unclamped. Static. |
+| `ik` | `bones` |  | Draft. Required IDs of exactly two groups: the first bone and its direct child group. Static. |
+| `ik` | `tip-x`, `tip-y` |  | Draft. Required finite end of the chain in the second bone's local coordinates. Static. |
+| `ik` | `target` |  | Draft. Required ID of a group whose pivot is the goal, outside both bones of the chain. Static. |
+| `ik` | `bend` | `cw`, `ccw` | Draft. Required side of the line from the first bone's pivot to the goal that the joint takes, on screen with y down. Static. |
+| `ik` | `mix` |  | Draft. Share of the solved turn in [0, 1], default 1, taken the shorter way from each bone's keyed rotate. Keyable. Clamped when sampled. |
+| `spring` | `bones` |  | Draft. Required IDs of one or more groups, each listed once, outermost first. Each later bone is a direct child group of the one before. Static. |
+| `spring` | `frequency` |  | Draft. Required natural frequency in hertz, one value or one per bone, each greater than 0 and below 120/π. Static. |
+| `spring` | `damping` |  | Draft. Required damping ratio, one value or one per bone, each greater than 0. 1 settles without ringing. Static. |
+| `spring` | `reach` |  | Draft. Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per bone, each greater than 0. Static. |
+| `spring` | `resets` |  | Draft. Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static. |
 
 ## Animation targets with no XML attribute
 

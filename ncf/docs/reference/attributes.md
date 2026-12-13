@@ -23,11 +23,11 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `angle`
 
-- [`<drive>`](./drive.md#angle) · The curve's input angles, paired with weight. The input wraps into (-180, 180]. `Two or more angles in degrees within [-180, 180] separated by whitespace, strictly increasing`. Static.
+- [`<drive>`](./drive.md#angle) · Rig draft. The curve's input angles, paired with weight. The input wraps into (-180, 180]. `Two or more angles in degrees within [-180, 180] separated by whitespace, strictly increasing`. Static.
 
 ## `at`
 
-- [`<morph-target>`](./morph-target.md#at) · Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets. Defaults to `1`. Static.
+- [`<morph-target>`](./morph-target.md#at) · Rig draft. Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets. Defaults to `1`. Static.
 
 ## `attributeName`
 
@@ -43,7 +43,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `bend`
 
-- [`<ik>`](./ik.md#bend) · The side of the line from the first bone's pivot to the goal that the joint takes, clockwise or counterclockwise on screen with y down. Required. Static. Values are `cw`, `ccw`.
+- [`<ik>`](./ik.md#bend) · Rig draft. The side of the line from the first bone's pivot to the goal that the joint takes, clockwise or counterclockwise on screen with y down. Required. Static. Values are `cw`, `ccw`.
 
 ## `blend-mode`
 
@@ -55,13 +55,13 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `bones`
 
-- [`<skin>`](./skin.md#bones) · The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
-- [`<ik>`](./ik.md#bones) · The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `Exactly two group IDs separated by whitespace`. Required. Static.
-- [`<spring>`](./spring.md#bones) · The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+- [`<skin>`](./skin.md#bones) · Rig draft. The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+- [`<ik>`](./ik.md#bones) · Rig draft. The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `Exactly two group IDs separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#bones) · Rig draft. The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
 
 ## `by`
 
-- [`<combine>`](./combine.md#by) · Multiply the weights, or take the smallest. Required. Static. Values are `product`, `min`.
+- [`<combine>`](./combine.md#by) · Rig draft. Multiply the weights, or take the smallest. Required. Static. Values are `product`, `min`.
 
 ## `camera`
 
@@ -122,7 +122,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `damping`
 
-- [`<spring>`](./spring.md#damping) · How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#damping) · Rig draft. How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer. `One positive number, or one per bone, separated by whitespace`. Required. Static.
 
 ## `direction`
 
@@ -193,11 +193,11 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `frequency`
 
-- [`<spring>`](./spring.md#frequency) · The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#frequency) · Rig draft. The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2. `One positive number, or one per bone, separated by whitespace`. Required. Static.
 
 ## `from`
 
-- [`<drive>`](./drive.md#from) · The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
+- [`<drive>`](./drive.md#from) · Rig draft. The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
 
 ## `gain`
 
@@ -220,9 +220,9 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `id`
 
-- [`<camera>`](./camera.md#id) · Case-sensitive name, unique among the groups, cameras and morphs of the document. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
-- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
-- [`<morph>`](./morph.md#id) · Case-sensitive name, unique among the groups, cameras and morphs of the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<camera>`](./camera.md#id) · Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<group>`](./group.md#id) · Rig draft. Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
+- [`<morph>`](./morph.md#id) · Rig draft. Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 
 ## `inline-size`
 
@@ -246,16 +246,16 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `mix`
 
-- [`<ik>`](./ik.md#mix) · Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one. A sampled value is clamped to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
+- [`<ik>`](./ik.md#mix) · Rig draft. Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one. A sampled value is clamped to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
 
 ## `morph`
 
-- [`<morph-target>`](./morph-target.md#morph) · The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence. `Morph ID`. Required. Static.
-- [`<drive>`](./drive.md#morph) · The morph whose resolved weight is the input, found by the walk that targets use from the drive's morph's declaring group. `Morph ID`. Static.
+- [`<morph-target>`](./morph-target.md#morph) · Rig draft. The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence. `Morph ID`. Required. Static.
+- [`<drive>`](./drive.md#morph) · Rig draft. The morph whose resolved weight is the input, found by the walk that targets use from the drive's morph's declaring group. `Morph ID`. Static.
 
 ## `morphs`
 
-- [`<combine>`](./combine.md#morphs) · The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group. `Two or more morph IDs separated by whitespace. An ID may repeat`. Required. Static.
+- [`<combine>`](./combine.md#morphs) · Rig draft. The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group. `Two or more morph IDs separated by whitespace. An ID may repeat`. Required. Static.
 
 ## `offset`
 
@@ -316,7 +316,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `reach`
 
-- [`<spring>`](./spring.md#reach) · The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#reach) · Rig draft. The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach. `One positive number, or one per bone, separated by whitespace`. Required. Static.
 
 ## `repeatCount`
 
@@ -324,7 +324,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `resets`
 
-- [`<spring>`](./spring.md#resets) · Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring. `One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing`. Static.
+- [`<spring>`](./spring.md#resets) · Rig draft. Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring. `One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing`. Static.
 
 ## `roll`
 
@@ -425,7 +425,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `target`
 
-- [`<ik>`](./ik.md#target) · The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain. `Group ID`. Required. Static.
+- [`<ik>`](./ik.md#target) · Rig draft. The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain. `Group ID`. Required. Static.
 
 ## `text-anchor`
 
@@ -437,15 +437,15 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `tip-x`
 
-- [`<ik>`](./ik.md#tip-x) · Horizontal coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
+- [`<ik>`](./ik.md#tip-x) · Rig draft. Horizontal coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
 
 ## `tip-y`
 
-- [`<ik>`](./ik.md#tip-y) · Vertical coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
+- [`<ik>`](./ik.md#tip-y) · Rig draft. Vertical coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
 
 ## `to`
 
-- [`<drive>`](./drive.md#to) · The group whose world angle is read. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
+- [`<drive>`](./drive.md#to) · Rig draft. The group whose world angle is read. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
 
 ## `translate-x`
 
@@ -486,16 +486,16 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `weight`
 
-- [`<morph>`](./morph.md#weight) · Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine. Defaults to `0`. Independently keyable with scalar keys.
-- [`<drive>`](./drive.md#weight) · The curve's output weights. Below the first input the weight is the first value, and above the last input the last value. `Finite numbers separated by whitespace, one for each value of angle or weight-at`. Required. Static.
+- [`<morph>`](./morph.md#weight) · Rig draft. Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine. Defaults to `0`. Independently keyable with scalar keys.
+- [`<drive>`](./drive.md#weight) · Rig draft. The curve's output weights. Below the first input the weight is the first value, and above the last input the last value. `Finite numbers separated by whitespace, one for each value of angle or weight-at`. Required. Static.
 
 ## `weight-at`
 
-- [`<drive>`](./drive.md#weight-at) · The curve's input weights, paired with weight. `Two or more finite numbers separated by whitespace, strictly increasing`. Static.
+- [`<drive>`](./drive.md#weight-at) · Rig draft. The curve's input weights, paired with weight. `Two or more finite numbers separated by whitespace, strictly increasing`. Static.
 
 ## `weights`
 
-- [`<skin>`](./skin.md#weights) · Dense weight rows: one row per point of the contour in order, control points included, and one column per bone. `Finite nonnegative numbers separated by whitespace or commas`. Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum. Defaults to `1 for every point when bones names one group`. Static.
+- [`<skin>`](./skin.md#weights) · Rig draft. Dense weight rows: one row per point of the contour in order, control points included, and one column per bone. `Finite nonnegative numbers separated by whitespace or commas`. Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum. Defaults to `1 for every point when bones names one group`. Static.
 
 ## `width`
 

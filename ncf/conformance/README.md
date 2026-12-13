@@ -96,7 +96,7 @@ the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
 ### Skinning
 
-The [skinning cases](skinning/) pair each scene with a hand-derived `.expect`
+Draft. The [skinning cases](skinning/) pair each scene with a hand-derived `.expect`
 file for the [skinning chapter](../spec/skinning.md). The expectations were
 derived from the chapter alone, and the comments in each file show the
 arithmetic. The standalone preview implements the chapter. Build it, then run
@@ -168,7 +168,7 @@ rendered media are not generated yet.
 
 ### Shape keys
 
-The [shape-key cases](shape-keys/) pair each scene with a hand-derived
+Draft. The [shape-key cases](shape-keys/) pair each scene with a hand-derived
 `.expect` file for the [shape-key chapter](../spec/shape-keys.md). The
 expectations were derived from the chapter alone, and the comments in each
 file show the arithmetic. The standalone preview implements the chapter. Build
@@ -253,7 +253,7 @@ not generated yet.
 
 ### Correctives
 
-The [corrective cases](correctives/) pair each scene with a hand-derived
+Draft. The [corrective cases](correctives/) pair each scene with a hand-derived
 `.expect` file for the [corrective chapter](../spec/correctives.md). The
 expectations were derived from the chapter alone, and the comments in each
 file show the arithmetic. They use the [shape-key expectation
@@ -288,7 +288,7 @@ The [`<drive>`](../docs/reference/drive.md) and
 
 ### IK
 
-The [IK cases](ik/) pair each scene with a hand-derived `.expect` file for the
+Draft. The [IK cases](ik/) pair each scene with a hand-derived `.expect` file for the
 [inverse kinematics chapter](../spec/inverse-kinematics.md). The expectations
 were derived from the chapter alone, and the comments in each file show the
 arithmetic: positions, lengths, the solved joint and both turns. They use the
@@ -324,7 +324,7 @@ media are not generated yet.
 
 ### Springs
 
-The [spring cases](springs/) pair each scene with an `.expect` file for the
+Draft. The [spring cases](springs/) pair each scene with an `.expect` file for the
 [springs chapter](../spec/springs.md). The expectations were derived from the
 chapter alone. The comments in each file write out the first steps of the
 recurrence by hand, and later values come from a separate stepper written from

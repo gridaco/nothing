@@ -1,5 +1,7 @@
 # Correctives
 
+**Draft.** Not yet part of Level 1. The standalone preview implements it.
+
 A morph's weight can follow the rig instead of its own keys. A `drive` inside a morph reads the angle between two groups, or another morph's weight, and maps it through a curve. A `combine` multiplies several weights or takes the smallest. The weight then blends the morph's targets as any weight does. A corrective is drawn once, on the art at rest, and follows the joint with no keys of its own.
 [Shape keys](shape-keys.md) · [Skinning](skinning.md) · [Cases](../conformance/correctives/) · [Guide entry](../llms.txt)
 
@@ -235,7 +237,7 @@ SVG has neither drives nor morphs. An exporter writes each blended property as k
 
 ## Outside this chapter
 
-These are open limits of Level 1. None is blocked by the rules above.
+This draft leaves the following questions open.
 
 1. **Other inputs.** A drive reads an angle or a weight. A translation, a distance or a speed is not an input.
 2. **`max` in a combine.** A pupil clamped by the nearer of two lids needs it.

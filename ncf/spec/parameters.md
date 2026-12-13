@@ -39,6 +39,8 @@ A parameter has no `drive` or `combine`. An authored `weight` lies within the ra
 
 ## The host
 
+A skin binds to the authored [rest pose](skinning.md#rest). Host values affect timed samples and leave that binding unchanged.
+
 A host addresses a parameter by its morph's `id`. It supplies the value as a function of the timeline's time. A value it sets replaces the keyed weight at every instant it covers, a [spring](springs.md)'s or a [pose](poses.md)'s earlier steps included. A host that sends one value per frame decides the value between frames.
 
 A host may set only parameters. A host value for any other morph, or for an ID the document does not declare, is an error of the host, not of the document.

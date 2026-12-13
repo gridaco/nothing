@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "spec/vocabulary.tsv"
-# Draft chapters may also use the spellings the preview drafts. They stay out of the inventory.
+# Painted rigs extend the inventory with the preview’s additional draft spellings.
 DRAFT = ROOT / "tools/ncf-preview/src/draft-vocabulary.tsv"
 OUTPUT = ROOT / "docs/vocabulary.md"
 
@@ -26,6 +26,10 @@ def render(rows):
         "For a value such as a color, number, path, or resource reference, "
         "the Meaning column describes the value grammar. "
         "The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.",
+        "",
+        "Rows marked Draft describe [character and rig proposals](../spec/README.md) outside "
+        "Level 1 and Level 2. The [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv) "
+        "adds the painted rig drafts.",
         "",
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "

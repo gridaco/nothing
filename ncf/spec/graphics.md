@@ -75,7 +75,7 @@ An SVG importer resolves omitted geometry values or relative lengths using
 their SVG meanings. Author point lists as ordered `x,y` pairs separated
 by whitespace. An empty list has no bounds or contour. The single-contour examples use straight segments between
 successive points. [SVG shapes](https://www.w3.org/TR/SVG2/shapes.html)
-A `skin` inside a `path`, `polyline` or `polygon` moves its points with groups used as bones. [Skinning](skinning.md)
+In the skinning draft, a `skin` inside a `path`, `polyline` or `polygon` moves its points with groups used as bones. [Skinning](skinning.md)
 
 ### Path data
 

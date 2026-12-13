@@ -1,7 +1,10 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of all 40 Level 1
-elements and the separate perspective trial. The generated [reference](../docs/reference/index.md)
+The [WebIDL model](scene.webidl) describes the structure of 33 Level 1
+elements, seven draft rig elements and the separate perspective trial.
+`Status=Draft` marks the proposed elements, traits, slots and attributes of
+shape keys, skinning, correctives, IK and springs. The remaining rig drafts use
+the [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv). The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
 The [vocabulary inventory](vocabulary.tsv) remains the input to existing
@@ -83,7 +86,8 @@ owner. Abstract interfaces and mixins have their own reference pages.
   `property` for an animation. An animation's actual parents follow from
   the keyable properties. `[TrialParents="…"]` records additional parents
   in the spatial trial. `[Status=Trial]` marks trial elements, members and
-  child slots. Members declared on a trial element inherit that status.
+  child slots. `[Status=Draft]` marks the rig proposals. Members inherit the
+  status of their declaring element or mixin unless marked separately.
 - `[Title="…"]` names an entry. Concrete reference headings use the XML
   tag. `[Summary="…"]` supplies a short page description.
   `[Meaning="…"]` and `[Constraint="…"]` explain the role and restrictions.
@@ -92,7 +96,7 @@ owner. Abstract interfaces and mixins have their own reference pages.
 
 ## Morph targets
 
-A `morph-target` sets properties of its parent element that key continuously: those marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. A morph's `weight` is itself a `Keys=Scalar` property with a default of 0 and no range. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation. A morph that holds a `drive` or `combine` has no `weight` attribute or track. Its targets set only the contour geometry rows below, `opacity`, and the transform of a group that no drive, IK chain or spring reads. [Correctives](correctives.md#what-a-driven-or-combined-morph-may-set)
+**Draft.** A `morph-target` sets properties of its parent element that key continuously: those marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. A morph's `weight` is itself a `Keys=Scalar` property with a default of 0 and no range. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation. A morph that holds a `drive` or `combine` has no `weight` attribute or track. Its targets set only the contour geometry rows below, `opacity`, and the transform of a group that no drive, IK chain or spring reads. [Correctives](correctives.md#what-a-driven-or-combined-morph-may-set)
 
 Each set property needs a base. *Default* means the owner may omit the attribute and the target blends from that fixed value. *Authored* means the owner must author the attribute before a target can set it, because the property is required, its default derives from another value, or its track needs an authored base. The range rule applies to the blended sum. *Clamp* takes a closed bound. *Open* refuses the sample that reaches the bound. *Contour* checks the property's own rule, which depends on the sampled contour.
 

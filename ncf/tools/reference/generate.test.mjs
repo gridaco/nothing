@@ -48,6 +48,23 @@ test('resolves inherited transforms, owner defaults and registration', () => {
   assert.match(pages.get('circle.md'), /Includes \[Registration\]/);
 });
 
+test('keeps rig drafts separate from Level 1 and the spatial trial', () => {
+  const model = resolveModel(source);
+  const pages = renderPages(model);
+  const { elements } = model;
+  assert.equal([...elements.values()].filter((item) => !item.status).length, 33);
+  for (const name of ['morph', 'morph-target', 'skin', 'drive', 'combine', 'ik', 'spring']) {
+    assert.equal(elements.get(name).status, 'Draft');
+    assert.match(pages.get(`${name}.md`), /^\*\*Draft\.\*\*/m);
+  }
+  assert.equal(elements.get('group').attributes.get('id').status, 'Draft');
+  assert.equal(elements.get('path').children.get('skin').status, 'Draft');
+  assert.equal(elements.get('shape').children.get('morph-target').status, 'Draft');
+  const animate = pages.get('animate.md');
+  assert.doesNotMatch(animate, /Level 1 owners are .*<(morph|ik)>/);
+  assert.match(animate, /The rig drafts add .*<morph>.*<ik>/);
+});
+
 test('each attribute gets a dedicated heading with its XML spelling', () => {
   const model = resolveModel(source);
   const pages = renderPages(model);

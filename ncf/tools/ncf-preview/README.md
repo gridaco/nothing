@@ -27,6 +27,8 @@ after another, so an encoder can read them without a frame folder:
 `ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
 -framerate 30 -c:v png -i - out.mp4`.
 
+**Rig drafts.** The standalone preview also reads the proposed character and rig chapters outside Level 1. N4 does not read them.
+
 A `morph-target` blends its parent's continuous properties by the weight of
 the morph it reaches, sampled on the same clock as the property. Every reader
 of that property then sees the blended value: geometry, transforms, opacity,
@@ -177,7 +179,7 @@ and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
 
-A `skin` moves the points of a path, polyline or polygon with its bone groups
+In the skinning draft, a `skin` moves the points of a path, polyline or polygon with its bone groups
 before anything reads the contour: fill, stroke, trim, attached drawables,
 masks and booleans. The preview checks group IDs and every skin before it
 samples and refuses the document with the chapter's located message. With

@@ -43,8 +43,8 @@ Authored vertices. An empty list gives no bounds or contour. Continuous segments
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<skin>`](./skin.md) | Optional, at most one | `<polygon>` | Move the points with weighted bone groups. Independent of its position among the geometry's children. [Skins, bones and points](../../spec/skinning.md#the-skin-element) |
-| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<skin>`](./skin.md) | Optional, at most one | `<polygon>` | Rig draft. Move the points with weighted bone groups. Independent of its position among the geometry's children. [Skins, bones and points](../../spec/skinning.md#the-skin-element) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Rig draft. Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications

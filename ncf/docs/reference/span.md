@@ -75,7 +75,7 @@ Replace the copy at the key's time. In an XML key value, write LF and tab as cha
 | --- | --- | --- | --- |
 | [`<span>`](./span.md) | Zero or more | `<span>` | Nested text ranges. Document order interleaved with literal character data. |
 | [`<fill>`](./fill.md) | Optional, at most one | `<span>` | Local paint stack. When absent, use the nearest enclosing span fill or the shape fill. Apply stacks in their owning spans' preorder, after the shape fill and before the shape strokes. [Span appearance and editing](../../spec/text.md#appearance-and-editing) |
-| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Rig draft. Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications

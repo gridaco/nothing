@@ -49,7 +49,7 @@ function annotations(node, allowed) {
     const expected = ['Required', 'Abstract', 'Target'].includes(name) ? undefined : ['Keys', 'Status'].includes(name) ? 'identifier' : 'string';
     if (rhs?.type !== expected) throw new Error(`${node.name}: invalid value for ${name}`);
     const value = rhs?.type === 'string' ? JSON.parse(rhs.value) : rhs?.value ?? true;
-    if (!value || (name === 'Status' && value !== 'Trial')) {
+    if (!value || (name === 'Status' && !['Trial', 'Draft'].includes(value))) {
       throw new Error(`${node.name}: invalid value for ${name}`);
     }
     result.set(name, value);
@@ -549,16 +549,22 @@ function groupByName(entries) {
   return [...groups].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 }
 
+function statusNote(status) {
+  if (status === 'Trial') return 'Spatial trial.';
+  if (status === 'Draft') return 'Rig draft.';
+  return '';
+}
+
 function renderElementIndex(elements, entries) {
   const lines = [
     ...header('Elements', 'Find XML tags in the .nothing scene format and see what each element does.'),
-    'Each tag links to its reference article. Trial entries identify proposed syntax.',
+    'Each tag links to its reference article. Rig drafts and the spatial trial identify proposed syntax.',
     '',
   ];
   for (const [name] of groupByName(entries)) {
     const article = elements.get(name);
-    const trial = article.status === 'Trial' ? 'Spatial trial. ' : '';
-    lines.push(`## ${elementName(name)}`, '', `${trial}${article.summary} [Reference article](./${article.id}.md)`, '');
+    const summary = [statusNote(article.status), article.summary].filter(Boolean).join(' ');
+    lines.push(`## ${elementName(name)}`, '', `${summary} [Reference article](./${article.id}.md)`, '');
   }
   return lines;
 }
@@ -601,12 +607,11 @@ function renderAttributeIndex({ elements, types }, attributes, properties) {
     for (const [declaration, { declared, owners, overrides }] of modeled) {
       const facts = owners.length ? attributeFacts(declared) : '';
       const exceptionalOwners = overrides.length ? 'See the owner definitions for exceptions.' : '';
-      const trial = declared.status === 'Trial' ? 'Spatial trial. ' : '';
       const grammar = declared.grammar ? `${code(declared.grammar.replace(/\.$/, ''))}.` : '';
       const details = [declared.meaning, grammar, declared.constraint, facts, exceptionalOwners].filter(Boolean).join(' ');
       const label = owners.length ? owners.join(', ') : attributeLink(declaration, name);
       const origin = declaration.xml || !owners.length ? '' : `Declared by ${attributeLink(declaration, name)}. `;
-      lines.push(`- ${label} · ${trial}${origin}${details}`);
+      lines.push(`- ${label} · ${[statusNote(declared.status), origin + details].filter(Boolean).join(' ')}`);
       if (overrides.length) lines.push(...overrides.map((line) => `  ${line}`));
     }
     lines.push('');
@@ -643,7 +648,8 @@ function renderTypeIndex(types, mixins) {
   ];
   for (const type of types.values()) {
     if (type.xml || (type.kind === 'Trait') !== mixins) continue;
-    lines.push(`## ${type.title}`, '', `${typeLink(type)}. ${type.summary}`);
+    const summary = [statusNote(type.status), type.summary].filter(Boolean).join(' ');
+    lines.push(`## ${type.title}`, '', `${typeLink(type)}. ${summary}`);
     const owners = [...types.values()];
     if (mixins) {
       const direct = owners.filter((owner) => owner.traits.includes(type.name));
@@ -706,7 +712,9 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
   for (const element of types.values()) {
     const { id, name, kind, title, xml, meaning, summary, constraint, parents, trialParents, status, specLink, attributes, targets, slots, base, traits } = element;
     const example = examples[id];
-    const lines = [...header(xml ? `<${xml}>` : title, summary, example?.referenceExample), meaning, ''];
+    const lines = header(xml ? `<${xml}>` : title, summary, example?.referenceExample);
+    if (status === 'Draft') lines.push('**Draft.** Outside Level 1 and Level 2. The standalone preview reads this proposal.', '');
+    lines.push(meaning, '');
     if (example) lines.push(...exampleLines(xml ? 'Syntax' : 'Example', example));
     if (example?.referenceExample) lines.push(...previewLines(example.referenceExample), '');
     lines.push('## Usage context', '');
@@ -714,9 +722,11 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
       if (parents.includes('document')) lines.push('Use this element as the single document root.', '');
       else if (parents.includes('property')) {
         const owners = [...elements.values()].filter((owner) => owner.children.has(xml));
-        const levelOne = owners.filter(({ status }) => status !== 'Trial').map(({ xml }) => elementLink(xml));
+        const levelOne = owners.filter(({ status }) => !status).map(({ xml }) => elementLink(xml));
+        const draft = owners.filter(({ status }) => status === 'Draft').map(({ xml }) => elementLink(xml));
         const trial = owners.filter(({ status }) => status === 'Trial').map(({ xml }) => elementLink(xml));
         lines.push(`Use directly under a keyable property owner. The selected property must support keys in that context. Level 1 owners are ${levelOne.join(', ')}.`, '');
+        if (draft.length) lines.push(`The rig drafts add ${draft.join(', ')} as property owners.`, '');
         if (trial.length) lines.push(`The spatial trial also allows ${trial.join(', ')} as a property owner.`, '');
       } else if (parents.length) lines.push(`Allowed parents are ${parents.map(elementLink).join(', ')}.`, '');
       if (trialParents.length) {
@@ -762,7 +772,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
         governingSpecs.add(specLink);
         const exceptions = narrowed.length
           ? `See the allowed values on ${narrowed.map((owner) => attributeLink(owner, spelling)).join(', ')}.` : '';
-        const note = [status === 'Trial' ? 'Spatial trial.' : '', meaning, constraint, exceptions,
+        const note = [element.status === 'Draft' ? '' : statusNote(status), meaning, constraint, exceptions,
           specLink !== declaration.specLink ? sourceLink(specLink) : ''].filter(Boolean).join(' ');
         lines.push(`### ${code(spelling)}`, '', facts, '', note, '');
       }
@@ -773,7 +783,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
         ...slots.filter(({ declaredBy }) => declaredBy !== name)];
       for (const { xmlChildren, occurs, order, meaning, specLink, constraint, status, declaredBy } of orderedSlots) {
         governingSpecs.add(specLink);
-        const note = [status === 'Trial' ? 'Spatial trial.' : '', meaning, order, constraint,
+        const note = [element.status === 'Draft' ? '' : statusNote(status), meaning, order, constraint,
           specLink !== types.get(declaredBy)?.specLink ? sourceLink(specLink) : ''].filter(Boolean).join(' ');
         lines.push(tableRow([xmlChildren.map(elementLink).join(', '), occurrences.get(occurs), origin(declaredBy, element), note]));
       }

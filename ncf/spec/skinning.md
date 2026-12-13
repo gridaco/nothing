@@ -1,5 +1,7 @@
 # Skinning
 
+**Draft.** Not yet part of Level 1. The standalone preview implements it.
+
 A path, polyline or polygon can move its points with groups. A `skin` inside the geometry names the groups, called its bones, and gives every point a weight for each. At each instant a point moves by the weighted motion of its bones since their rest pose. The rest pose is the scene at Base. The art is drawn once, at rest, and the bones bend it.
 [Spatial composition](spatial.md) · [Cases](../conformance/skinning/) · [Guide entry](../llms.txt)
 
@@ -42,11 +44,11 @@ At frame 2, `b` has turned 90° clockwise about the joint (100, 30). The right e
 
 A `group` may carry an `id`. An ID is nonempty and case-sensitive. It uses only ASCII letters, digits, underscores or hyphens, like a camera ID. A skin names its bones by ID. An ID has no other effect on the sample.
 
-Groups, cameras and [morphs](shape-keys.md#morph-ids) share one ID space. An ID is unique among the groups, cameras and morphs of its document. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its skins name its own groups.
+Groups, cameras, [morphs](shape-keys.md#morph-ids) and [meshes](clips.md#the-clip-element) share one ID space per document. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its skins name its own groups.
 
 An `id` is static. It takes no track.
 
-Earlier drafts treated an unqualified `id` on a group as render-neutral [host metadata](README.md#source-and-names). A host that uses this spelling for its own data can move it into its own XML namespace.
+Level 1 treats an unqualified `id` on a group as render-neutral [host metadata](README.md#source-and-names). A host that uses this spelling for its own data can move it into its own XML namespace.
 
 ## Bones
 
@@ -215,7 +217,7 @@ The positions in the messages are examples. Skinning is not part of the spatial 
 | attribute | `skin` | `bones` | | The bone groups, in weight-column order. |
 | attribute | `skin` | `weights` | | One row per point and one column per bone. |
 
-An unqualified `id` on a group, and `bones` and `weights` on a skin, have Level 1 meaning.
+This draft gives meaning to an unqualified `id` on a group and to `bones` and `weights` on a skin.
 
 ## SVG interchange
 

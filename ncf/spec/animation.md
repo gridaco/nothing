@@ -56,13 +56,13 @@ after an authored rate edit, require a diagnostic identifying the keys.
 ## Evaluation
 
 Under Base evaluation each property reads its authored value or the default
-defined for that property. Static rig rules still apply to those values:
-[driven weights](correctives.md#rest) resolve and [IK chains](inverse-kinematics.md#rest)
+defined for that property. The rig drafts also evaluate static constraints at Base.
+[Driven weights](correctives.md#rest) resolve and [IK chains](inverse-kinematics.md#rest)
 are solved. [Springs](springs.md#rest) do not swing at Base. A track still requires a valid base. If the
 property requires an explicit attribute, supply it on the owner. For a sample
 at time `t`, evaluate the owning composition directly at that instant.
 Sampling preserves the authored tree and is independent of playback history.
-A [spring](springs.md#only-springs-carry-history) reads its inputs at fixed steps
+In the springs draft, a [spring](springs.md#spring-history) reads its inputs at fixed steps
 since its last start. A sample replays them, so it too is independent of playback
 history.
 
@@ -106,6 +106,8 @@ diagnostic on the owning animation.
 In the example, translation is 0 just before 0.5s, 40 at 0.5s, 70 at 0.75s,
 and 100 from 1s onward.
 
+### Rig drafts
+
 A property can instead follow morph weights. Its sample is then resolved in this order: each morph's weight is sampled from its own tracks, or resolved from a drive or combine after the keys, IK chains and springs, the targets that set the property blend from its basis by those weights, and the range rule applies to the sum. A skin then moves a blended contour's points. A property takes a track or targets, not both. [Shape keys](shape-keys.md#evaluating) · [Correctives](correctives.md#evaluating)
 
 An IK chain turns the `rotate` of its two bones after the keys and keyed morphs, and before driven weights. The sampled `rotate` is then the keyed value plus the chain's turn. [Inverse kinematics](inverse-kinematics.md#evaluating)
@@ -139,7 +141,7 @@ The property type supplies the interpolation rule.
   weight, and the logical string `value` of a text or span with no child
   spans. Its base is the literal copy in that owner. [Text](text.md)
 - **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length.
-- **Path data.** Expand implicit repetitions, including the line segments after a move. Continuous endpoints must have the same sequence of commands and coordinate modes. Treat `Z` and `z` alike. Interpolate corresponding parameters numerically. For arc flags, interpolate 0 and 1 and treat any nonzero result as true. A hold can switch between any two valid paths. Report an incompatible continuous interval at the key. Sample the resulting geometry before resolving strokes, masks or attachments. A skinned contour takes no `d` or `points` track. Morph targets may still blend it, and its bones then move the blended points. [SVG 2 path interpolation](https://www.w3.org/TR/SVG2/paths.html#TheDProperty) · [Skinning](skinning.md#static)
+- **Path data.** Expand implicit repetitions, including the line segments after a move. Continuous endpoints must have the same sequence of commands and coordinate modes. Treat `Z` and `z` alike. Interpolate corresponding parameters numerically. For arc flags, interpolate 0 and 1 and treat any nonzero result as true. A hold can switch between any two valid paths. Report an incompatible continuous interval at the key. Sample the resulting geometry before resolving strokes, masks or attachments. In the skinning draft, a skinned contour takes no `d` or `points` track. Morph targets may still blend it, and its bones then move the blended points. [SVG 2 path interpolation](https://www.w3.org/TR/SVG2/paths.html#TheDProperty) · [Skinning](skinning.md#static)
 - **Other structured values.** A hold can switch between valid values. A continuous segment needs a specified interpolation rule.
 
 Child insertion, removal, and reordering are edits to the document tree.

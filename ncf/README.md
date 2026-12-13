@@ -105,6 +105,11 @@ Paths use the same `d` command strings as SVG 2, including compact syntax, relat
 Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
+**Character and rig motion is a draft.** The standalone preview reads the
+[proposed chapters](spec/README.md). These extensions are outside Level 1 and Level 2.
+N4 does not read live rigs. The [painted head](rfcs/rig-primitives/README.md)
+shows draw order, poses, clips, parameters and physics.
+
 A path, polyline or polygon can bend with groups used as bones. The art is drawn once at rest, and keyed bones move its weighted points. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Skinning](spec/skinning.md) · [Cases](conformance/README.md#skinning)
 
 A group can declare named weights, and targets inside it give values that paths, transforms, opacity and other continuous properties reach at each weight. One keyed weight then drives a whole pose. Targets can reshape a skinned contour at rest before its bones move it. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Shape keys](spec/shape-keys.md) · [Cases](conformance/README.md#shape-keys)

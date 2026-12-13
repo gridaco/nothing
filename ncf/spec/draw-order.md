@@ -39,7 +39,8 @@ A *scope* is the scene, the content of an inline sequence, or a group that compo
 
 - an authored `opacity`: an attribute, a track or a target, even `opacity="1"`;
 - a `blend-mode` other than `pass-through`, as an attribute or a track;
-- a `mask`, `filter` or `backdrop-filter`.
+- a `mask`, [`clip`](clips.md), `filter` or `backdrop-filter`
+- membership in a [pose](poses.md) part.
 
 A group that composites nothing is *open*. A warp is always open. The test reads the source, so it never changes from one sample to the next.
 

@@ -1,5 +1,7 @@
 # Shape keys
 
+**Draft.** Not yet part of Level 1. The standalone preview implements it.
+
 A group can declare a *morph*, a named weight. A `morph-target` inside an element gives absolute values that some of that element's properties reach when the weight is 1. Between and beyond, the weight blends each property from its authored value toward the target. One keyed weight can drive many properties of many elements, so a pose and its timing are each written once.
 [Property animation](animation.md) · [Cases](../conformance/shape-keys/) · [Guide entry](../llms.txt)
 
@@ -41,7 +43,7 @@ The path's authored `d` is its *basis*. The target moves the right edge from x 6
 
 A morph's `id` is nonempty and case-sensitive. It uses only ASCII letters, digits, underscores or hyphens, like a camera ID. Targets name a morph by its ID. An ID has no other effect on the sample.
 
-Groups, cameras and morphs share one ID space. An ID is unique among the groups, cameras and morphs of its document, as [group IDs](skinning.md#group-ids) also say. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its targets reach only its own morphs.
+Groups, cameras, morphs and [meshes](clips.md#the-clip-element) share one ID space per document. [Group IDs](skinning.md#group-ids) A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its targets reach only its own morphs.
 
 An `id` is static. It takes no track.
 
@@ -221,7 +223,7 @@ SVG has no morph. An exporter writes each blended property as keys on its owner,
 
 ## Outside this chapter
 
-These are open limits of Level 1. None is blocked by the rules above.
+This draft leaves the following questions open.
 
 1. **In-betweens outside (0, 1].** `at` lies in (0, 1]. A pose past full weight, or on the far side of rest, comes from extrapolation only. A control whose curve bends on both sides of rest needs two morphs, one for each side.
 2. **Relative in-betweens.** In-betweens store absolute values. Changing the target at 1 means redrawing each in-between.

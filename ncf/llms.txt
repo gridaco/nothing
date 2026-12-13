@@ -4,6 +4,8 @@
 
 [Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
+The character and rig sections marked **Draft** require the standalone preview. They are outside Level 1 and Level 2. N4 does not read them.
+
 ## Start with the owner
 
 Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. A strict reader reports malformed XML, unknown elements, unsupported operations, invalid owners or values, and unavailable resources at their source location and refuses the requested result. Extra attributes carry opaque host metadata. They survive unrelated edits and have no rendering effect. A host spelling list can recognize them during linting. A best-effort reader identifies each degradation. [Source and diagnostics](spec/README.md)
@@ -52,7 +54,7 @@ Give each keyed locator an authored base. Use `orient="auto"` on a contour or ve
 
 ## Bend a contour with bones
 
-Give a group an `id` and name it in a `skin` inside a `path`, `polyline` or `polygon`. The named groups are bones. Draw the art straight, at rest, and key the bones.
+**Draft.** Give a group an `id` and name it in a `skin` inside a `path`, `polyline` or `polygon`. The named groups are bones. Draw the art straight, at rest, and key the bones.
 
 ```xml
 <scene width="200" height="100" frame-rate="24">
@@ -186,7 +188,7 @@ Base evaluation uses the authored value or its specified default. Supply any req
 
 ## Blend a pose with one weight
 
-Declare a `morph` directly inside a group and key its `weight`. A `morph-target` inside any element of that group, or on the group itself, names the morph and gives absolute values that the element's properties reach at weight 1.
+**Draft.** Declare a `morph` directly inside a group and key its `weight`. A `morph-target` inside any element of that group, or on the group itself, names the morph and gives absolute values that the element's properties reach at weight 1.
 
 ```xml
 <group>
@@ -210,7 +212,7 @@ This fragment belongs in a timed scene. At weight w each property is its authore
 
 ## Fix a joint with a corrective
 
-Put a `drive` inside a `morph` instead of keying its weight. The drive reads the angle between two groups and maps it through a curve. Draw the corrective as a target on the art at rest.
+**Draft.** Put a `drive` inside a `morph` instead of keying its weight. The drive reads the angle between two groups and maps it through a curve. Draw the corrective as a target on the art at rest.
 
 ```xml
 <group>
@@ -231,7 +233,7 @@ This replaces the shape of the bones example above, with the same bones. The wei
 
 ## Reach a target with a two-bone chain
 
-Name a parent group and its child in an `ik`, written in the parent group's own parent. Give the chain's end as `tip-x` and `tip-y` in the child's coordinates, and a `target` group. Key the target, not the bones.
+**Draft.** Name a parent group and its child in an `ik`, written in the parent group's own parent. Give the chain's end as `tip-x` and `tip-y` in the child's coordinates, and a `target` group. Key the target, not the bones.
 
 ```xml
 <group id="hips">
@@ -246,7 +248,7 @@ The bones turn about their pivots: hip (60, 20) and knee (60, 50). The goal is t
 
 ## Swing a bone behind its parent
 
-Name a group in a `spring`, written in that group's own parent. Key what carries it, not the group: the spring swings it behind the motion and lets it settle.
+**Draft.** Name a group in a `spring`, written in that group's own parent. Key what carries it, not the group: the spring swings it behind the motion and lets it settle.
 
 ```xml
 <group id="head">
@@ -292,7 +294,7 @@ The specification defines authoring behavior. Implementation support records whi
 - [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md)
 - [Inline property animation](spec/animation.md)
 - [RFCs and open proposals](rfcs/README.md)
-- Drafts outside Level 1, read only by the standalone preview: [draw order](spec/draw-order.md), [poses](spec/poses.md), [clips](spec/clips.md), [parameters](spec/parameters.md) and [physics](spec/physics.md), modelled on Live2D Cubism. [Rig primitives](rfcs/rig-primitives/README.md)
+- Further rig drafts for the standalone preview include [draw order](spec/draw-order.md), [poses](spec/poses.md), [clips](spec/clips.md), [parameters](spec/parameters.md) and [physics](spec/physics.md), modelled on Live2D Cubism. [Rig primitives](rfcs/rig-primitives/README.md)
 - [Supporting documentation](docs/README.md)
 - [Conformance](conformance/README.md)
 - [Examples](examples/README.md)

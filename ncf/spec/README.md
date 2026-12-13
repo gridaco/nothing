@@ -18,22 +18,24 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
-| [Shape keys](shape-keys.md) | Named weights, morph targets and in-betweens, how offsets add, and the range rule for blended values |
 | [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
-| [Skinning](skinning.md) | Group IDs, bones, weighted contour points, the rest pose and what reads the moved contour |
-| [Correctives](correctives.md) | Morph weights driven by a joint angle or another weight, combined weights, the stage order and what a corrective may set |
-| [Inverse kinematics](inverse-kinematics.md) | Two-bone chains that turn toward a target group, the bend side, mixing with keys, and where chains sit in the stage order |
-| [Springs](springs.md) | Bones that lag the motion carrying them, the fixed step and its start, resets, the clock under placements, and where springs sit in the stage order |
 | [Spatial composition](spatial.md) | Groups, local coordinates, pivots, cameras, mask ownership, and composited opacity                                |
 | [Fonts](fonts.md) | Family and weight requests, host font sources, coverage fallback and reproducible layout |
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 | [Brush strokes](brush-strokes.md) | Lay artwork along the pieces of contour a stroke keeps, colored by the stroke's paint                             |
 
-**Drafts.** These chapters are not yet part of Level 1. They come from a painted rig study and mirror Live2D Cubism's model. The standalone preview implements them.
+**Drafts.** The following character and rig chapters are outside Level 1 and Level 2.
+The standalone preview reads them. N4 does not. The first five cover general rigs.
+The painted rig study exercises the remaining drafts. [Rig examples](../rfcs/rig-primitives/README.md)
 
 | Chapter | What it defines |
 | --- | --- |
+| [Shape keys](shape-keys.md) | Named weights, morph targets and in-betweens, how offsets add, and the range rule for blended values |
+| [Skinning](skinning.md) | Group IDs, bones, weighted contour points, the rest pose and what reads the moved contour |
+| [Correctives](correctives.md) | Morph weights driven by a joint angle or another weight, combined weights, the stage order and what a corrective may set |
+| [Inverse kinematics](inverse-kinematics.md) | Two-bone chains that turn toward a target group, the bend side, mixing with keys, and where chains sit in the stage order |
+| [Springs](springs.md) | Bones that lag the motion carrying them, the fixed step and its start, resets, the clock under placements, and where springs sit in the stage order |
 | [Draw order](draw-order.md) | Paint order apart from the tree, keyable and set by targets, within scopes that composite |
 | [Poses](poses.md) | Parts that take turns showing, selected by a keyed weight and faded by time |
 | [Clips](clips.md) | Drawables shown only where named meshes have paint, each where it is at the sample |
@@ -45,7 +47,9 @@ Level 1 defines the 2D camera. A separate perspective trial exercises the ratifi
 The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are [Level 2](#level-2). [Status](brush-strokes.md)
 
 The [scene format type model](type-model.md) defines the structural reference
-for all 40 Level 1 elements and the explicitly labeled spatial trial.
+for 33 Level 1 elements, seven draft rig elements and the spatial trial.
+The [preview vocabulary](../tools/ncf-preview/src/draft-vocabulary.tsv) records
+the additional painted rig syntax.
 
 ## A complete document
 
@@ -213,10 +217,12 @@ keeps this approval.
 | -------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Content and geometry       | Basic shapes, per-corner rectangle radii, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
-| Structure and placement    | Geometry attachments, skinned contours, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
+| Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush copies and [further brush controls](brush-strokes.md#outside-this-chapter) |
-| Time and exchange          | Local property tracks, keyed weights that blend absolute targets, weights driven by joint angles, two-bone IK chains, live springs on a fixed step, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming, [shape-key](shape-keys.md#outside-this-chapter), [corrective](correctives.md#outside-this-chapter), [IK](inverse-kinematics.md#outside-this-chapter) and [spring](springs.md#outside-this-chapter) limits, and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
+| Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
+| Character rigs (Draft) | Shape keys, skinned contours, correctives, two-bone IK and fixed-step springs | Multi-parameter shapes, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |
+| Painted rigs (Draft) | Draw order, timed poses, clips, host parameters and spring outputs | Expression presets, parameter defaults, gravity, wind and screen-fixed layers |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these
 decisions. The [authoring guide](../llms.txt) teaches the current vocabulary.

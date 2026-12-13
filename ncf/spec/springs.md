@@ -1,11 +1,13 @@
 # Springs
 
+**Draft.** Not yet part of Level 1. The standalone preview implements it.
+
 A group can lag its own motion. A `spring` names one group, or a chain of nested groups, called its bones. When what carries a bone moves or turns, the bone swings behind it and settles. A head that turns sets its hair swinging, and an earring keeps ringing after the head stops. An animator keys the head, not the hair.
 [Inverse kinematics](inverse-kinematics.md) · [Correctives](correctives.md) · [Cases](../conformance/springs/) · [Guide entry](../llms.txt)
 
 The chapter adds one element, `spring`. A spring writes only the `rotate` of its bones. Its bones are ordinary [groups with IDs](skinning.md#group-ids), and their content draws as before.
 
-A spring is the one stage of the format with a history. Every other stage is a function of the values at one instant. A spring also depends on how its inputs moved since it last started. It is still determined by the instant: seeking to a time gives what playing to it gives.
+A spring has a history, as does a [pose fade](poses.md). A spring also depends on how its inputs moved since it last started. It is still determined by the instant: seeking to a time gives what playing to it gives.
 
 ## A bob that lags
 
@@ -179,9 +181,9 @@ What follows:
 - **Driven and combined morphs cannot move a spring.** A spring's bones, and their ancestors on the timeline, are [read groups](correctives.md#what-a-driven-or-combined-morph-may-set). A driven or combined morph that sets their transform is refused, so nothing after stage 3 moves what a spring read. Groups inside a spring bone are not read, and may be helpers.
 - **Skins follow.** A spring bone that a skin names moves the skinned points with its swing. A shape inside a bone swings with it as usual.
 
-### Only springs carry history
+### Spring history
 
-Every stage except springs is a pure function of t: it reads only values at t. A spring also reads its inputs at every step since its start. Its result is still a function of t, because the steps, the starts and the inputs are all fixed by the document.
+A spring reads its inputs at every step since its start. Its result at t is determined by the document and any [host parameter values](parameters.md#the-host) over that interval.
 
 A cold seek therefore costs about (t − start) / h steps per spring: 10 steps per frame at 24 fps, and 2400 steps for a seek to 10 s. Each step evaluates stages 1 to 3 for the bones and their ancestors only. No step reads geometry, paint or text. A reader may cache states on steps, and resets bound the replay.
 
@@ -264,10 +266,10 @@ SVG has no springs. An exporter writes each spring bone's `rotate` as keys at ea
 
 ## Outside this chapter
 
-These are open limits of Level 1. None is blocked by the rules above.
+This draft leaves the following questions open.
 
-1. **Rest angle, hang and stops.** A bone swings about its kinematic angle. A share of the parent's turn kept at rest, a *hang*, and a stop that keeps a lock off an eye are not in Level 1. Their meaning is not settled: does a hang scale the turn since rest or the parent's world angle, and is a stop a clamp on φ, on ψ, or a stiff one-sided spring? A spring that answers only to turns needs a very large `reach` today.
-2. **The hang direction.** The mass hangs along the bone's local +y axis. A link drawn pointing sideways needs a `rotate` at rest that points its +y along it, or a per-bone direction that Level 1 does not have.
+1. **Rest angle, hang and stops.** A bone swings about its kinematic angle. A share of the parent's turn kept at rest, a *hang*, and a stop that keeps a lock off an eye are outside this draft. Their meaning is not settled: does a hang scale the turn since rest or the parent's world angle, and is a stop a clamp on φ, on ψ, or a stiff one-sided spring? A spring that answers only to turns needs a very large `reach` today.
+2. **The hang direction.** The mass hangs along the bone's local +y axis. A link drawn pointing sideways needs a `rotate` at rest that points its +y along it, or a per-bone direction outside this draft.
 3. **Small angles.** x̂ is taken at θ, not at ψ. The full pendulum, at ψ, whips more at large swings, and a large step input can then grow. The linear model was judged by eye on the study's characters.
 4. **Moving placements do not swing.** A spring inside a placed scene does not feel the placement's motion, so a character carried across the frame by its placement does not swing its hair. Measuring P in the outermost root would make φ depend on the placement and break the one simulation that placements share. Carry the character with a group inside its own scene.
 5. **Off-step resets.** A reset between two steps takes the next step. A diagnostic would be stricter.
