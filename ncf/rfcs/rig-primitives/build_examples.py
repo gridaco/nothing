@@ -1,267 +1,335 @@
-"""Write the rig-primitive example scenes from the painted parts in art/.
+"""Build the Arcade portrait and five focused examples with Python 3.9+.
 
-Each part becomes a mesh on a grid of points over its image. The head turns with one keyed
-weight, `turn`, from -1 to 1. Three warps carry the parts, each with its own travel for the
-turn: the back hair, the face, and the front hair. Run python3 make_art.py first.
+The PNGs are the source artwork. parts.txt registers each texture to the same
+960 × 920 stage. Coordinates and pivots are in this space, left as seen on screen.
 """
 
-from math import pi, sin
+import argparse
+import math
+import struct
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+SIDES = ("left", "right")
 PARTS = {}
-for line in (HERE / "art" / "parts.txt").read_text().splitlines():
+for line in (HERE / "art/parts.txt").read_text().splitlines():
     name, *box = line.split()
-    PARTS[name] = tuple(int(v) for v in box)
-
-TURN = """<morph id="turn">
-      <animate attributeName="weight" fill="freeze">
-        <key frame="0" value="0" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="24" value="1" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="60" value="-1" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="96" value="0"/>
-      </animate>
-    </morph>"""
+    PARTS[name] = tuple(map(int, box))
 
 
-def fmt(v):
-    return f"{v:.2f}".rstrip("0").rstrip(".")
+def child(parent, tag, **attrs):
+    return ET.SubElement(parent, tag, {k.replace("_", "-"): str(v) for k, v in attrs.items()})
 
 
-def mesh(name, extra="", children="", indent="      "):
+def points(xy):
+    def fmt(x):
+        return f"{x:.2f}".rstrip("0").rstrip(".")
+
+    return " ".join(f"{fmt(x)},{fmt(y)}" for x, y in xy)
+
+
+def grid(x, y, w, h, cols, rows):
+    return [(x + w * i / cols, y + h * j / rows)
+            for j in range(rows + 1) for i in range(cols + 1)]
+
+
+def target(node, name, **values):
+    child(node, "morph-target", morph=name, **values)
+
+
+def mesh(parent, name, order=None, *, clip=None, step=44, **attrs):
     x, y, w, h = PARTS[name]
-    cols, rows = max(2, round(w / 28)), max(2, round(h / 28))
-    points = [(w * i / cols, h * j / rows) for j in range(rows + 1) for i in range(cols + 1)]
+    cols, rows = math.ceil(w / step), math.ceil(h / step)
     tris = []
     for j in range(rows):
         for i in range(cols):
             a = j * (cols + 1) + i
-            b, c, d = a + 1, a + cols + 1, a + cols + 2
-            tris += [a, b, d, a, d, c]
-    pts = " ".join(f"{fmt(px)},{fmt(py)}" for px, py in points)
-    attrs = f'href="art/{name}.png" x="{x}" y="{y}"{extra}'
-    body = f'<mesh {attrs} points="{pts}" triangles="{" ".join(map(str, tris))}"'
-    if not children:
-        return f"{indent}{body}/>"
-    return f"{indent}{body}>\n{children}\n{indent}</mesh>"
+            b = a + cols + 1
+            tris.extend((a, a + 1, b + 1, a, b + 1, b))
+    if order is not None:
+        attrs["order"] = order
+    item = child(parent, "mesh", href=f"art/{name}.png", x=x, y=y, **attrs,
+                 points=points(grid(0, 0, w, h, cols, rows)), triangles=" ".join(map(str, tris)))
+    if clip:
+        child(item, "clip", by=clip)
+    return item
 
 
-def warp(label, travel, squash, content):
-    """A 4 x 4 lattice over the head. At turn 1 its middle moves `travel` to the right and its
-    far (right) side narrows by `squash`; at turn -1 the move mirrors."""
-    x, y, w, h, cols, rows = 60, 40, 280, 340, 4, 4
-    rest, turned = [], []
-    for j in range(rows + 1):
-        for i in range(cols + 1):
-            u = i / cols
-            px, py = x + w * u, y + h * j / rows
-            rest.append((px, py))
-            turned.append((px + travel * sin(pi * u) - squash * u * u, py))
-    flat = lambda ps: " ".join(f"{fmt(a)},{fmt(b)}" for a, b in ps)
-    return f"""    <!-- {label} -->
-    <warp x="{x}" y="{y}" width="{w}" height="{h}" columns="{cols}" rows="{rows}" points="{flat(rest)}">
-      <morph-target morph="turn" points="{flat(turned)}"/>
-{content}
-    </warp>"""
+def warp(parent, rect, cols, rows, changes):
+    x, y, w, h = rect
+    rest = grid(*rect, cols, rows)
+    lattice = child(parent, "warp", x=x, y=y, width=w, height=h, columns=cols, rows=rows,
+                    points=points(rest))
+    for name, transform in changes.items():
+        target(lattice, name, points=points(transform(u, v) for u, v in rest))
+    return lattice
 
 
-def scene(body, turn=TURN):
-    return f"""<scene width="400" height="400" frame-rate="24" background="#ECE8F4FF">
-  <group>
-    {turn}
-{body}
-  </group>
-</scene>
-"""
+def smooth(a, b, x):
+    u = min(1, max(0, (x - a) / (b - a)))
+    return u * u * (3 - 2 * u)
 
 
-LOOK = """<morph id="look">
-      <animate attributeName="weight" fill="freeze">
-        <key frame="0" value="0" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="16" value="1" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="40" value="1" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="64" value="-1" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="84" value="-1" ease="spline" keySplines="0.42 0 0.58 1"/>
-        <key frame="96" value="0"/>
-      </animate>
-    </morph>"""
+def turn_map(plane, direction):
+    """Positive turn looks right. Compress the far cheek and widen the near one.
+    Buns follow the crown at the ties. The ends of the tails travel in reverse.
+    """
+    def move(x, y):
+        u = direction * (x - 480) / 158
+        edge = smooth(0.55, 1, u)
+        squeeze = min(1.2, abs(u)) * (22 if u > 0 else 6)
+        if plane == "face":
+            depth = math.sqrt(max(0, 1 - u * u - ((y - 404) / 180)**2))
+            dx = 32 * depth - squeeze - 11 * edge + 3 * smooth(-0.55, -1, u)
+        elif plane == "front":
+            depth = math.sqrt(max(0, 1 - (u * .74)**2 - ((y - 344) / 255)**2))
+            dx = 12 + 29 * depth - squeeze - 12 * edge
+        else:
+            tie = 14 - (abs(x - 480) - 174) * (.08 if u > 0 else -.025)
+            dx = -10 + (tie + 10) * smooth(440, 220, y) * smooth(80, 265, abs(x - 480))
+        return x + direction * dx, y
+    return move
 
 
-def eyes(clip=False, look=False):
-    """The eye whites, the irises, their shine and the lash lines. With `look` the irises shift
-    12 px and the shine 8 px; a clip by the whites keeps both inside the eyes."""
-    def moving(name, order, shift):
-        x, y, w, h = PARTS[name]
-        cols, rows = max(2, round(w / 28)), max(2, round(h / 28))
-        shifted = " ".join(f"{fmt(w * i / cols + shift)},{fmt(h * j / rows)}"
-                           for j in range(rows + 1) for i in range(cols + 1))
-        children = []
-        if look:
-            children.append(f'        <morph-target morph="look" points="{shifted}"/>')
-        if clip:
-            children.append('        <clip by="eye-whites"/>')
-        return mesh(name, f' order="{order}"', "\n".join(children))
-
-    return [
-        mesh("eye-whites", ' id="eye-whites" order="22"'),
-        moving("irises", 23, 12),
-        moving("eye-shine", 23.5, 8),
-        mesh("lashes", ' order="24"'),
-    ]
+def plane(head, label, box):
+    head.append(ET.Comment(f" {label} "))
+    return warp(head, box, 8, 6, {"right": turn_map(label, 1), "left": turn_map(label, -1)})
 
 
-def draw_order():
-    # Paint order is set by `order`, not by the warps: the brows ride the face but paint over
-    # the bangs, and each side lock passes behind the face as its side turns away.
-    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
-    face = warp("face", 38, 14, "\n".join([
-        mesh("face", ' order="20"'),
-        mesh("mouth-smile", ' order="21"'),
-        *eyes(),
-        mesh("brows", ' order="60"'),
-    ]))
-    front = warp("front hair: most travel", 52, 18, "\n".join([
-        mesh("lock-right", ' order="30"',
-             '        <morph-target morph="turn" order="10"/>'),
-        mesh("lock-left", ' order="30"',
-             '        <morph-target morph="turn" order="50"/>'),
-        mesh("bang-shadow", ' order="40" blend-mode="multiply"'),
-        mesh("bangs", ' order="50"'),
-    ]))
-    return scene("\n".join([back, face, front]))
-
-
-def poses():
-    # Three mouths take turns: a held weight picks one, and the pose fades it in over 0.2 s
-    # while the one it replaces fades out under it. A switch from the first mouth to the third
-    # never shows the second.
-    talk = """<morph id="mouth">
-      <animate attributeName="weight" fill="freeze">
-        <key frame="0" value="0" ease="hold"/>
-        <key frame="14" value="2" ease="hold"/>
-        <key frame="30" value="1" ease="hold"/>
-        <key frame="46" value="0" ease="hold"/>
-        <key frame="62" value="2" ease="hold"/>
-        <key frame="78" value="0"/>
-      </animate>
-    </morph>
-    <pose morph="mouth" parts="smile open o" fade="0.2s"/>"""
-    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
-    group = lambda name, part: f'      <group id="{name}" order="21">\n{mesh(part, indent="        ")}\n      </group>'
-    face = warp("face", 38, 14, "\n".join([
-        mesh("face", ' order="20"'),
-        *eyes(),
-        group("smile", "mouth-smile"),
-        group("open", "mouth-open"),
-        group("o", "mouth-o"),
-        mesh("brows", ' order="60"'),
-    ]))
-    front = warp("front hair: most travel", 52, 18, "\n".join([
-        mesh("lock-right", ' order="30"', '        <morph-target morph="turn" order="10"/>'),
-        mesh("lock-left", ' order="30"', '        <morph-target morph="turn" order="50"/>'),
-        mesh("bang-shadow", ' order="40" blend-mode="multiply"'),
-        mesh("bangs", ' order="50"'),
-    ]))
-    return scene("\n".join(["    " + talk, back, face, front]))
-
-
-def clips():
-    # The bang shadow rides the front hair's warp, which travels further than the face's, and
-    # its silhouette is wider than the face. A clip by the face mesh keeps it on the skin, where
-    # the face is at each sample.
-    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
-    face = warp("face", 38, 14, "\n".join([
-        mesh("face", ' id="face" order="20"'),
-        mesh("mouth-smile", ' order="21"'),
-        *eyes(clip=True, look=True),
-        mesh("brows", ' order="60"'),
-    ]))
-    front = warp("front hair: most travel", 52, 18, "\n".join([
-        mesh("lock-right", ' order="30"', '        <morph-target morph="turn" order="10"/>'),
-        mesh("lock-left", ' order="30"', '        <morph-target morph="turn" order="50"/>'),
-        mesh("bang-shadow", ' order="40" blend-mode="multiply"', '        <clip by="face"/>'),
-        mesh("bangs", ' order="50"'),
-    ]))
-    return scene("\n".join(["    " + LOOK, back, face, front]))
-
-
-# The host's side of host.nothing: what a face tracker would send, as --set tracks.
+# Each time is a frame at 24 fps. Frame 96 is the end of the loop, not an extra held frame.
+TURN = [(0, 0), (24, 1), (60, -1), (96, 0)]
+LOOK = [(0, 0), (16, 1), (40, 1), (64, -1), (84, -1), (96, 0)]
+MOUTH = [(0, 0), (14, 2), (30, 1), (46, 0), (62, 2), (78, 0)]
 HOST = {
-    "turn": "0@0f,1@20f,1@30f,-1@56f,-1@64f,0@84f",
-    "look": "0@0f,1@12f,1@26f,-1@50f,-1@70f,0@86f",
-    "mouth": "0@0f,0@15f,2@16f,2@31f,1@32f,1@47f,0@48f,0@61f,2@62f,2@77f,0@78f",
+    "turn": [(0, 0), (20, 1), (30, 1), (56, -1), (64, -1), (84, 0)],
+    "look": [(0, 0), (12, 1), (26, 1), (50, -1), (70, -1), (86, 0)],
+    "mouth": [(0, 0), (15, 0), (16, 2), (31, 2), (32, 1), (47, 1),
+              (48, 0), (61, 0), (62, 2), (77, 2), (78, 0)],
+}
+# The glance leads the turn. She notices something, turns back and smiles.
+TAKE = {
+    "turn": [(0, 0), (7, -.04), (24, .92), (32, .84), (51, -.78), (60, -.7),
+             (76, .09), (86, 0), (96, 0)],
+    "look": [(0, 0), (4, 0), (8, 1), (18, .84), (24, .38), (29, .4), (34, -.92),
+             (47, -.78), (53, -.39), (57, -.39), (62, .49), (74, 0), (96, 0)],
+    "mouth": [(0, 0), (16, 2), (32, 0), (58, 1), (78, 0)],
+    "jaw": [(0, 0), (15, 0), (19, .92), (25, .72), (28, .8), (32, 0), (57, 0),
+            (61, .85), (64, .7), (68, 1), (72, .79), (78, 0), (96, 0)],
+    "tilt": [(0, 0), (9, -.12), (25, .45), (40, .12), (54, -.34), (68, -.86),
+             (82, .09), (94, 0), (96, 0)],
+    "blink": [(0, 0), (35, 0), (38, 1), (39, 1), (43, 0), (96, 0)],
+    "lift": [(0, 0), (12, .1), (17, .9), (28, .6), (38, -.35), (50, .25),
+             (56, .1), (65, .82), (77, .45), (88, 0), (96, 0)],
+    "breath": [(0, 0), (22, .75), (46, .12), (63, 1), (96, 0)],
 }
 
 
-def lock_warp(name, extra, links):
-    """A side lock in its own lattice of 1 x 3 cells, which the physics outputs bend: the first
-    link sways the whole lock from its root, the second adds a flick at its tip. One unit of
-    weight is 12.5 degrees of swing."""
-    x, y, w, h = PARTS[name]
-    rows = 3
-    rest = [(x + w * i, y + h * j / rows) for j in range(rows + 1) for i in (0, 1)]
-    flat = lambda ps: " ".join(f"{fmt(a)},{fmt(b)}" for a, b in ps)
-    sway = [(px - 34 * (j / rows) ** 1.5, py) for (px, py), j in zip(rest, [j for j in range(rows + 1) for _ in (0, 1)])]
-    flick = [(px - 20 * max(0.0, j / rows - 0.34) / 0.66, py) for (px, py), j in zip(rest, [j for j in range(rows + 1) for _ in (0, 1)])]
-    return f"""      <warp x="{x}" y="{y}" width="{w}" height="{h}" columns="1" rows="{rows}" points="{flat(rest)}">
-        <morph-target morph="{links[0]}" points="{flat(sway)}"/>
-        <morph-target morph="{links[1]}" points="{flat(flick)}"/>
-{mesh(name, extra[0], extra[1], indent="        ")}
-      </warp>"""
+def controls(root, scene):
+    host = scene in ("host", "physics")
+    tracks = {"draw-order": {"turn": TURN}, "clips": {"turn": TURN, "look": LOOK},
+              "poses": {"turn": TURN, "mouth": MOUTH}, "arcade": TAKE}
+    source = {k: [] for k in TAKE if k != "jaw"} if host else tracks[scene]
+    for name, keys in source.items():
+        lo = 0 if name in ("mouth", "blink", "breath", "jaw") else -1
+        node = child(root, "morph", id=name, min=lo, max=2 if name == "mouth" else 1)
+        if not host:
+            track = child(node, "animate", attributeName="weight", fill="freeze")
+            for frame, value in keys:
+                key = child(track, "key", frame=frame, value=value)
+                if frame != keys[-1][0]:
+                    if name == "mouth":
+                        key.set("ease", "hold")
+                    else:
+                        key.attrib.update(ease="spline", keySplines="0.42 0 0.58 1")
+    for name, stops, weights in [("right", "0 1", "0 1"), ("left", "-1 0", "1 0")]:
+        child(child(root, "morph", id=name), "drive", morph="turn", weight_at=stops, weight=weights)
+    if "mouth" in source:
+        fade = {"poses": "0.2s", "arcade": "0s"}.get(scene, "0.08s")
+        child(root, "pose", morph="mouth", parts="smile open o", fade=fade)
+    return source
 
 
-def host(physics=False):
-    """Every primitive on one head, with its controls as parameters and no keys: a host sets
-    `turn`, `look` and `mouth` at each instant. With `physics`, two springs swing the side
-    locks: each reads the turn as a sideways move of the head and writes two morphs that bend
-    its lock's lattice."""
-    params = """<morph id="turn" min="-1" max="1"/>
-    <morph id="look" min="-1" max="1"/>
-    <morph id="mouth" min="0" max="2"/>
-    <pose morph="mouth" parts="smile open o" fade="0.1s"/>"""
+def springs(root):
+    for side, frequency in zip(SIDES, ("1.55 2.3", "1.4 2.1")):
+        links = [f"{side}-sway", f"{side}-tip"]
+        for link in links:
+            child(root, "morph", id=link)
+        spring = child(root, "spring", morphs=" ".join(links), frequency=frequency,
+                       reach="82 68", damping="0.39", scale="0.08")
+        child(spring, "input", morph="turn", x="54")
+        child(spring, "input", morph="tilt", x="29", angle="6")
+
+
+def swing(layer, name, side, travel):
+    rect = PARTS[f"{name}-{side}"]
+
+    def bend(start):
+        def move(x, y):
+            along = (y - rect[1]) / rect[3]
+            return x - travel * max(0, along - start) ** 1.45, y
+        return move
+    return warp(layer, rect, 1, 4, {f"{side}-sway": bend(0), f"{side}-tip": bend(.34)})
+
+
+def eyes(face, source):
+    # Compress the white to the closing line. The iris keeps its height behind that aperture.
+    def lid(name, order, **attrs):
+        item = mesh(face, name, order, step=14, **attrs)
+        if "blink" in source:
+            x, y, _, _ = PARTS[name]
+
+            def fold(u, v):
+                # Match the curved line of the shut lashes. The raised wing folds flat
+                # before swapping drawings. Keep the two sides slightly asymmetric.
+                dx = abs(x + u - 480)
+                line = 395 + .0033 * (dx - 83)**2 + (3 if x + u > 480 else 0)
+                if name == "lashes":
+                    band = 361 + .014 * (dx - 81)**2
+                    thickness = .55 * smooth(122, 102, dx)
+                    line += (y + v - band) * thickness
+                return u, line - y
+
+            shape = [map(float, xy.split(",")) for xy in item.get("points").split()]
+            end = points(fold(*pair) for pair in shape)
+            target(item, "blink", at=".9", opacity=1)
+            target(item, "blink", points=end, opacity=0)
+
+    lid("eye-whites", 24, id="eye-whites")
+    lid("eye-shade", 25, clip="eye-whites")
+    for name, shift in (("irises", 11), ("eye-shine", 8)):
+        item = mesh(face, name, 26, clip="eye-whites")
+        if "look" in source:
+            target(item, "look", x=PARTS[name][0] + shift)
+    lids = mesh(face, "lids", 27)
+    if "blink" in source:
+        target(lids, "blink", at=".55", opacity=0)
+        target(lids, "blink", opacity=0)
+    lid("lashes", 28)
+    lid("lower-lashes", 28)
+    if "blink" in source:
+        shut = mesh(face, "closed", 29, opacity=0)
+        target(shut, "blink", at=".88", opacity=0)
+        target(shut, "blink", opacity=1)
+
+
+def portrait(scene):
+    doc = ET.Element("scene", {"width": "960", "height": "920", "frame-rate": "24"})
+    bg = child(doc, "shape")
+    child(bg, "rect", width=960, height=920, anchor_u=0, anchor_v=0)
+    ramp = child(child(child(bg, "fill"), "paint"), "gradient", type="radial",
+                 gradientUnits="userSpaceOnUse", cx=480, cy=360, r=680)
+    child(ramp, "stop", offset=0, stop_color="#FFFAF4FF")
+    child(ramp, "stop", offset=1, stop_color="#C6C6F4FF")
+
+    root = child(doc, "group")
+    source = controls(root, scene)
+    physics = scene in ("arcade", "physics")
     if physics:
-        params += """
-    <morph id="lockL1"/>
-    <morph id="lockL2"/>
-    <morph id="lockR1"/>
-    <morph id="lockR2"/>
-    <spring morphs="lockL1 lockL2" frequency="1.4 2.2" damping="0.26" reach="70 60" scale="0.08">
-      <input morph="turn" x="64"/>
-    </spring>
-    <spring morphs="lockR1 lockR2" frequency="1.3 2" damping="0.26" reach="74 64" scale="0.08">
-      <input morph="turn" x="64"/>
-    </spring>"""
-    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
-    group = lambda name, part: f'      <group id="{name}" order="21">\n{mesh(part, indent="        ")}\n      </group>'
-    face = warp("face", 38, 14, "\n".join([
-        mesh("face", ' id="face" order="20"'),
-        *eyes(clip=True, look=True),
-        group("smile", "mouth-smile"),
-        group("open", "mouth-open"),
-        group("o", "mouth-o"),
-        mesh("brows", ' order="60"'),
-    ]))
-    right = (' order="30"', '        <morph-target morph="turn" order="10"/>')
-    left = (' order="30"', '        <morph-target morph="turn" order="50"/>')
-    locks = [
-        lock_warp("lock-right", right, ("lockR1", "lockR2")) if physics else mesh("lock-right", *right),
-        lock_warp("lock-left", left, ("lockL1", "lockL2")) if physics else mesh("lock-left", *left),
-    ]
-    front = warp("front hair: most travel", 52, 18, "\n".join([
-        *locks,
-        mesh("bang-shadow", ' order="40" blend-mode="multiply"', '        <clip by="face"/>'),
-        mesh("bangs", ' order="50"'),
-    ]))
-    return scene("\n".join([back, face, front]), turn=params)
+        springs(root)
+    shoulders = child(root, "group")
+    target(shoulders, "turn", translate_x=4)
+    if "breath" in source:
+        target(shoulders, "breath", translate_y=-5)
+    if "breath" in source:
+        # Keep the lower shirt anchored. The collar rises with the head while
+        # the shoulders widen a little. The artwork extends below the canvas.
+        def inhale(x, y):
+            return (x + (x - 480) * .009 * smooth(545, 720, y),
+                    y + 5 * smooth(670, 918, y) - 2 * smooth(100, 280, abs(x - 480)))
+        body = warp(shoulders, PARTS["jacket"], 4, 4, {"breath": inhale})
+        mesh(body, "jacket", 2, step=100)
+    else:
+        mesh(shoulders, "jacket", 2, step=960)
+    head = child(shoulders, "group", pivot_x=480, pivot_y=550)
+    target(head, "turn", translate_x=5)
+    if "tilt" in source:
+        target(head, "tilt", rotate=6)
+
+    back = plane(head, "back", (80, 40, 800, 660))
+    mesh(back, "back-hair", 1)
+    for side, sign in zip(SIDES, (-1, 1)):
+        tail = swing(back, "tail", side, 52) if physics else back
+        mesh(tail, f"tail-{side}", 3)
+        mesh(back, f"bun-{side}", 4)
+        ear = child(head, "group", pivot_x=480 + sign * 133, pivot_y=477)
+        target(ear, side, translate_x=-sign * 42, scale_x=.81)
+        mesh(ear, f"ear-{side}", 5)
+        heart = child(ear, "group", pivot_x=480 + sign * 129, pivot_y=478)
+        if physics:
+            target(heart, f"{side}-tip", rotate=18)
+        mesh(heart, f"heart-{side}", 6)
+
+    face = plane(head, "face", (312, 224, 336, 348))
+    mesh(face, "face", 20, id="face", step=27)
+    eyes(face, source)
+    if "mouth" in source:
+        for part in ("smile", "open", "o"):
+            pose = child(face, "group", id=part, order=27)
+            if "jaw" in source and part != "smile":
+                # The switch happens with the lips together. The jaw opens the selected
+                # mouth from the resting lip line, without two outlines showing at once.
+                pose = child(pose, "group", pivot_x=480, pivot_y=484, scale_y=.13)
+                target(pose, "jaw", scale_y=1)
+            mesh(pose, f"mouth-{part}")
+    else:
+        mesh(face, "mouth-smile", 27)
+    base = mesh(face, "brow-base", 29)
+    tint = mesh(face, "brows", 50, blend_mode="multiply")
+    if "lift" in source:
+        for brow in (base, tint):
+            target(brow, "lift", y=PARTS["brows"][1] - 8)
+
+    front = plane(head, "front", (220, 96, 520, 480))
+    fringe = front
+    if physics:
+        # The crown and hair clips are fastened. Only the tips between them swing.
+        def sway(x, y):
+            return x - 12 * smooth(230, 360, y) * smooth(142, 65, abs(x - 480)), y
+        fringe = warp(front, (280, 100, 400, 370), 6, 4, {"left-sway": sway})
+    mesh(fringe, "bang-shadow", 21, clip="face", blend_mode="multiply")
+    mesh(fringe, "bangs", 40, step=31)
+    for side in SIDES:
+        layer = swing(front, "lock", side, 24) if physics else front
+        shadow = mesh(layer, f"shade-{side}", 22, clip="face", blend_mode="multiply")
+        target(shadow, side, at=".6", opacity=1)
+        target(shadow, side, at=".7", opacity=0)
+        target(shadow, side, opacity=0)
+        lock = mesh(layer, f"lock-{side}", 30)
+        target(lock, side, order=15)
+    ET.indent(doc, "  ")
+    return ET.tostring(doc, encoding="unicode") + "\n"
 
 
 def main():
-    (HERE / "draw-order.nothing").write_text(draw_order())
-    (HERE / "clips.nothing").write_text(clips())
-    (HERE / "host.nothing").write_text(host())
-    (HERE / "physics.nothing").write_text(host(physics=True))
-    (HERE / "host.args").write_text(" ".join(f"--set {k}={v}" for k, v in HOST.items()) + "\n")
-    (HERE / "poses.nothing").write_text(poses())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="check the art and generated scenes")
+    args = parser.parse_args()
+    art = {path.stem for path in (HERE / "art").glob("*.png")}
+    if art != PARTS.keys():
+        raise SystemExit(f"Check the textures in art/: {sorted(art ^ PARTS.keys())}")
+    for name, (_, _, width, height) in PARTS.items():
+        image = HERE / "art" / f"{name}.png"
+        with image.open("rb") as f:
+            header = f.read(24)
+        if not header.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack(">II", header[16:]) != (width, height):
+            raise SystemExit(f"Check the dimensions of {image}")
+    examples = {f"{name}.nothing": portrait(name)
+                for name in ("arcade", "draw-order", "poses", "clips", "host", "physics")}
+    used = {m.get("href") for xml in examples.values() for m in ET.fromstring(xml).iter("mesh")}
+    registered = {f"art/{name}.png" for name in PARTS}
+    if used != registered:
+        raise SystemExit(f"Check the entries in parts.txt: {sorted(registered ^ used)}")
+    examples["host.args"] = " ".join(
+        f"--set {name}=" + ",".join(f"{v}@{f}f" for f, v in keys)
+        for name, keys in HOST.items()) + "\n"
+    for name, text in examples.items():
+        path = HERE / name
+        if args.check:
+            if not path.is_file() or path.read_text() != text:
+                raise SystemExit(f"Rebuild {name} with {Path(__file__).name}")
+        else:
+            path.write_text(text)
 
 
 if __name__ == "__main__":
