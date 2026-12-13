@@ -813,46 +813,55 @@ struct Fit<'a> {
     size: [f32; 2],
     width: f32,
     profile: Option<&'a Profile>,
-    /// The artwork lengths of the protected head and tail.
-    ends: [f32; 2],
+    /// The stretched middle in artwork coordinates and in distances along the piece.
+    middle: ([f32; 2], [f32; 2]),
     /// The local units along the piece that one unit of an end spans: the
     /// scale across, or less where the piece is too short for both ends.
     end_scale: f32,
+}
+
+/// The artwork coordinate and full width of one mesh column.
+#[derive(Clone, Copy, PartialEq)]
+struct ToneSample {
+    x: f32,
+    width: f32,
 }
 
 impl Fit<'_> {
     fn new<'a>(brush: &'a Brush<'_>, contour: &ContourMeasure, width: f32) -> Fit<'a> {
         let size = brush.art.size();
         let length = contour.length();
-        let protected = brush.ends[0] + brush.ends[1];
-        let end_scale = if protected > 0. {
-            (width / size[1]).min(length / protected)
+        let [head, tail] = brush.ends;
+        let protected = head + tail;
+        let scale = width / size[1];
+        let (end_scale, span) = if protected == 0. {
+            (0., [0., length])
+        } else if scale >= length / protected {
+            // The ends meet. Computing each boundary separately can leave
+            // a sliver of middle artwork or even reverse the two distances.
+            let compressed = length / protected;
+            let join = if tail == 0. {
+                length
+            } else {
+                head * compressed
+            };
+            (compressed, [join, join])
         } else {
-            0.
+            (scale, [head * scale, length - tail * scale])
         };
         Fit {
             length,
             size,
             width,
             profile: brush.profile.as_ref(),
-            ends: brush.ends,
+            middle: ([head, size[0] - tail], span),
             end_scale,
         }
     }
 
-    /// The artwork range of the stretched middle, and the distances it
-    /// spans along the piece.
-    fn middle(&self) -> ([f32; 2], [f32; 2]) {
-        let [head, tail] = self.ends;
-        (
-            [head, self.size[0] - tail],
-            [head * self.end_scale, self.length - tail * self.end_scale],
-        )
-    }
-
     /// The distance along the piece where artwork x lands.
     fn distance(&self, x: f32) -> f32 {
-        let ([from, to], [near, far]) = self.middle();
+        let ([from, to], [near, far]) = self.middle;
         if x <= from {
             x * self.end_scale
         } else if x >= to {
@@ -864,7 +873,7 @@ impl Fit<'_> {
 
     /// The artwork x that lands at a distance along the piece.
     fn x(&self, distance: f32) -> f32 {
-        let ([from, to], [near, far]) = self.middle();
+        let ([from, to], [near, far]) = self.middle;
         if distance < near && self.end_scale > 0. {
             distance / self.end_scale
         } else if distance > far && self.end_scale > 0. {
@@ -874,6 +883,36 @@ impl Fit<'_> {
         } else {
             from
         }
+    }
+
+    /// Incoming and outgoing samples at a station. Interpolating across
+    /// either jump would stretch the change over a whole neighboring band.
+    fn tone_samples(&self, distance: f32) -> [ToneSample; 2] {
+        let mut incoming = ToneSample {
+            x: self.x(distance),
+            width: self.width(distance),
+        };
+        let mut outgoing = incoming;
+        let ([head, tail], [near, far]) = self.middle;
+        if near == far && distance == near {
+            incoming.x = head;
+            outgoing.x = tail;
+        }
+        if let Some(profile) = self.profile {
+            // Compare in the same units as knots(), so a rounded distance
+            // need not divide back to exactly the authored fraction.
+            let first = profile
+                .stops
+                .partition_point(|stop| stop[0] * self.length < distance);
+            let after = profile
+                .stops
+                .partition_point(|stop| stop[0] * self.length <= distance);
+            if first < after {
+                incoming.width = self.width * profile.stops[first][1];
+                outgoing.width = self.width * profile.stops[after - 1][1];
+            }
+        }
+        [incoming, outgoing]
     }
 
     /// The width of the mark at a distance along the piece.
@@ -895,7 +934,7 @@ impl Fit<'_> {
 
     /// The most local units that one unit of artwork spans, either way.
     fn scale(&self) -> f32 {
-        let ([from, to], [near, far]) = self.middle();
+        let ([from, to], [near, far]) = self.middle;
         ((far - near) / (to - from))
             .max(self.end_scale)
             .max(self.widest() / self.size[1])
@@ -915,7 +954,7 @@ impl Fit<'_> {
             })
             .unwrap_or_default();
         if self.end_scale > 0. {
-            let (_, [near, far]) = self.middle();
+            let (_, [near, far]) = self.middle;
             knots.extend([near, far]);
         }
         knots.retain(|distance| *distance > 0. && *distance < self.length);
@@ -1155,7 +1194,7 @@ fn tone_piece(
     margin: f32,
     budget: &mut Budget,
 ) -> Result<()> {
-    let [art_width, art_height] = fit.size;
+    let art_height = fit.size[1];
     let length = contour.length();
     // Each row band is mapped by two flat triangles, which miss the bend
     // inside a slab by about a quarter of the band times the slab's turn.
@@ -1166,14 +1205,15 @@ fn tone_piece(
     // A column of the artwork at a distance along the piece, laid at a
     // point with a direction of travel. Its two outer rows lie `margin`
     // beyond the box and hold the texture's edge values.
-    let column = |at: Point, tangent: Point, distance: f32, x: f32| -> Vec<(Point, Point)> {
-        let half = fit.width(distance) / 2.;
+    let column = |at: Point, tangent: Point, sample: ToneSample| -> Vec<(Point, Point)> {
+        let ToneSample { x, width } = sample;
+        let half = width / 2.;
         let mut column = Vec::with_capacity(count + 3);
         column.push((place(at, tangent, -half - margin), Point::new(x, 0.)));
         column.extend((0..=count).map(|row| {
             let y = art_height * row as f32 / count as f32;
             (
-                place(at, tangent, fit.offset(distance, y)),
+                place(at, tangent, (y - art_height / 2.) * width / art_height),
                 Point::new(x, y),
             )
         }));
@@ -1218,43 +1258,50 @@ fn tone_piece(
         );
         stations.sort_by(f32::total_cmp);
         stations.dedup();
-        let mut columns = Vec::with_capacity(stations.len() + 2);
-        if run == 0 && open {
-            if let Some((at, tangent)) = contour.pos_tan(0.) {
-                columns.push(column(at - tangent * margin, tangent, 0., 0.));
-            }
-        }
         let last = stations.len() - 1;
+        let extend_start = run == 0 && open;
+        let extend_end = run + 2 == cuts.len() && open;
+        let bands = last + usize::from(extend_start) + usize::from(extend_end);
+        budget.spend(6. * (count + 2) as f64 * bands as f64, 0.)?;
+        let mut previous: Option<Vec<_>> = None;
         for (index, &distance) in stations.iter().enumerate() {
             let frame = match (entering, leaving) {
                 (Some(corner), _) if index == 0 => Some((corner.vertex, corner.after)),
                 (_, Some(corner)) if index == last => Some((corner.vertex, corner.before)),
                 _ => contour.pos_tan(distance),
             };
-            if let Some((at, tangent)) = frame {
-                columns.push(column(at, tangent, distance, fit.x(distance)));
+            let Some((at, tangent)) = frame else { continue };
+            let [incoming, outgoing] = fit.tone_samples(distance);
+            let mut current = column(at, tangent, incoming);
+            if let Some(prev) = previous {
+                band(&prev, &current);
             }
-        }
-        if run + 2 == cuts.len() && open {
-            if let Some((at, tangent)) = contour.pos_tan(length) {
-                columns.push(column(at + tangent * margin, tangent, length, art_width));
+            if index == last && extend_end {
+                band(&current, &column(at + tangent * margin, tangent, incoming));
             }
-        }
-        // Each pair of neighboring columns lays two triangles a row band.
-        budget.spend(6. * (count * columns.len()) as f64, 0.)?;
-        for pair in columns.windows(2) {
-            band(&pair[0], &pair[1]);
+            // At a jump the next band starts from a fresh column at the
+            // same station. No triangles connect the two sides of the jump.
+            if incoming != outgoing {
+                current = column(at, tangent, outgoing);
+            }
+            if index == 0 && extend_start {
+                band(&column(at - tangent * margin, tangent, outgoing), &current);
+            }
+            previous = Some(current);
         }
     }
     // At a corner the artwork column turns about the vertex.
     for corner in &corners {
-        let x = fit.x(corner.at);
-        let reach = fit.width(corner.at) / 2. + margin;
+        let sample = ToneSample {
+            x: fit.x(corner.at),
+            width: fit.width(corner.at),
+        };
+        let reach = sample.width / 2. + margin;
         let steps = ((corner.turn.abs() / (8. * CHORD / reach).sqrt()).ceil() as usize).max(1);
         // A column holds two points a row, and a band two triangles.
         let fan = steps as f64;
         budget.spend(
-            (fan + 1.) * (2 * count + 6) as f64 + 6. * count as f64 * fan,
+            (fan + 1.) * (2 * count + 6) as f64 + 6. * (count + 2) as f64 * fan,
             0.,
         )?;
         let normal = Point::new(-corner.before.y, corner.before.x);
@@ -1262,10 +1309,10 @@ fn tone_piece(
             .map(|step| {
                 // The first and last columns are the runs' own.
                 if step == 0 {
-                    return column(corner.vertex, corner.before, corner.at, x);
+                    return column(corner.vertex, corner.before, sample);
                 }
                 if step == steps {
-                    return column(corner.vertex, corner.after, corner.at, x);
+                    return column(corner.vertex, corner.after, sample);
                 }
                 let (sin, cos) = (corner.turn * step as f32 / steps as f32).sin_cos();
                 let turned = Point::new(
@@ -1273,7 +1320,7 @@ fn tone_piece(
                     normal.x * sin + normal.y * cos,
                 );
                 // The tangent whose normal is `turned`.
-                column(corner.vertex, Point::new(turned.y, -turned.x), corner.at, x)
+                column(corner.vertex, Point::new(turned.y, -turned.x), sample)
             })
             .collect();
         for pair in columns.windows(2) {
@@ -2206,6 +2253,56 @@ mod tests {
             }
         }
         out.iter().map(|sum| sum / (scale * scale) as f32).collect()
+    }
+
+    fn sampled_tone(file: &str, route: &str, ends: [f32; 2], profile: Option<Profile>) -> Vec<f32> {
+        let path = FilePath::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/tonal/assets")
+            .join(file);
+        let art = Artwork::open(&path).unwrap();
+        let brush = Brush {
+            art: &art,
+            profile,
+            ends,
+        };
+        let path = Path::from_svg(route).unwrap();
+        let mark = tone(&brush, &path, 40., 1.).unwrap().unwrap();
+        sampled(1, &|canvas| mark.draw(canvas).unwrap())
+    }
+
+    #[test]
+    fn tonal_slices_keep_the_tail_when_the_middle_collapses() {
+        // The four quarters of steps.png have alpha 255, 192, 128 and 64.
+        // The first and last quarters each need 50 units at this width.
+        for end in [100, 120, 140] {
+            let alpha = sampled_tone("steps.png", &format!("M20 40H{end}"), [25., 25.], None);
+            let at = |x: usize| alpha[40 * 200 + x];
+            assert_eq!(at(40), 255.);
+            assert_eq!(at(end - 30), 64., "tail at x2={end}");
+            if end == 140 {
+                assert_eq!(at(75), 192.);
+                assert_eq!(at(85), 128.);
+            }
+        }
+    }
+
+    #[test]
+    fn tonal_profile_steps_keep_both_widths() {
+        // A step at x = 120 changes the width immediately. A ramp between
+        // mesh columns would cut away the outer rows of the wide half.
+        for (left, right) in [(1., 0.25), (0.25, 1.)] {
+            let profile = Profile {
+                stops: vec![[0., left], [0.5, left], [0.5, right], [1., right]],
+            };
+            let alpha = sampled_tone("full.png", "M20 40H220", [0., 0.], Some(profile));
+            for (x, width) in [(80, left), (115, left), (125, right), (160, right)] {
+                assert_eq!(
+                    alpha[55 * 200 + x],
+                    if width == 1. { 255. } else { 0. },
+                    "x={x}"
+                );
+            }
+        }
     }
 
     #[test]
