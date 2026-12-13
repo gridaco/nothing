@@ -4,7 +4,7 @@
 
 [Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
-The character and rig sections marked **Draft** require the standalone preview. They are outside Level 1 and Level 2. N4 does not read them.
+The character and rig sections marked **Draft** are outside Level 1 and Level 2. Use the standalone preview or [N4 with `rig-drafts`](../n4/docs/tests.md#character-and-rig-drafts) to render them. Standard N4 builds keep the stable vocabulary.
 
 ## Start with the owner
 

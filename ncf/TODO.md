@@ -67,7 +67,8 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Animation
 
-- [ ] **Character and rig drafts in N4.** N4 does not read these drafts yet. Implement [shape keys](spec/shape-keys.md), [skinning](spec/skinning.md), [correctives](spec/correctives.md), [IK](spec/inverse-kinematics.md) and [springs](spec/springs.md), run their [cases](conformance/README.md#skinning) and add rendered media to their reference pages. The standalone preview also exercises the [painted rig](rfcs/rig-primitives/README.md).
+- [x] **Native rig review.** The [opt-in N4 reader](../n4/docs/tests.md#character-and-rig-drafts) samples the eleven draft chapters and runs their conformance cases.
+- [ ] **Rig ratification.** Review one chapter at a time, starting with [shape keys](spec/shape-keys.md). Add rendered examples to the reference pages and resolve activation of unqualified `order` before enabling the drafts by default.
 - [ ] **Shape-key limits.** In-betweens outside (0, 1], relative in-betweens and reusable rigs. [Outside the chapter](spec/shape-keys.md#outside-this-chapter)
 - [ ] **Corrective limits.** Translation and speed inputs, `max`, angles since rest and wider corrective targets. [Outside the chapter](spec/correctives.md#outside-this-chapter)
 - [ ] **IK limits.** Longer chains, stretch and softness, joint limits and pole targets. [Outside the chapter](spec/inverse-kinematics.md#outside-this-chapter)

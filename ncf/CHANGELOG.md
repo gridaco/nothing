@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-14. Added [native rig review](../n4/docs/tests.md#character-and-rig-drafts) behind N4’s `rig-drafts` feature. The preview and N4 share [sampling math](shared/motion/README.md) and draw the scene independently. The stable vocabulary is unchanged. The preview now accepts `-o -` for a single sample as well as for a frame range.
+
 - 2026-12-14. Documented [painted meshes and warps](spec/painted-meshes.md) as a draft. The [four cases](conformance/README.md#painted-meshes-and-warps) cover texture sampling, lattice boundaries, nested deformations and masks. All eleven character and rig chapters remain drafts. The preview checks animated point counts and refuses unstable combinations of spring frequency and damping.
 
 - 2026-12-13. N4 and the standalone preview now read deeply nested scene groups iteratively. Attributes in a host namespace remain distinct from core attributes with the same local name. [Source and names](spec/README.md#source-and-names)

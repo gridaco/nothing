@@ -107,18 +107,18 @@ scalar keys animate camera framing on the scene clock. A perspective camera tria
 
 **Character and rig motion is a draft.** The standalone preview reads the
 [proposed chapters](spec/README.md). These extensions are outside Level 1 and Level 2.
-N4 does not read live rigs. The [painted head](rfcs/rig-primitives/README.md)
+N4 can render live rigs with the [opt-in draft reader](../n4/docs/tests.md#character-and-rig-drafts). The [painted head](rfcs/rig-primitives/README.md)
 uses [painted meshes and warps](spec/painted-meshes.md) to show draw order, poses, clips, parameters and physics.
 
-A path, polyline or polygon can bend with groups used as bones. The art is drawn once at rest, and keyed bones move its weighted points. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Skinning](spec/skinning.md) · [Cases](conformance/README.md#skinning)
+A path, polyline or polygon can bend with groups used as bones. The art is drawn once at rest, and keyed bones move its weighted points. [Skinning](spec/skinning.md) · [Cases](conformance/README.md#skinning)
 
-A group can declare named weights, and targets inside it give values that paths, transforms, opacity and other continuous properties reach at each weight. One keyed weight then drives a whole pose. Targets can reshape a skinned contour at rest before its bones move it. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Shape keys](spec/shape-keys.md) · [Cases](conformance/README.md#shape-keys)
+A group can declare named weights, and targets inside it give values that paths, transforms, opacity and other continuous properties reach at each weight. One keyed weight then drives a whole pose. Targets can reshape a skinned contour at rest before its bones move it. [Shape keys](spec/shape-keys.md) · [Cases](conformance/README.md#shape-keys)
 
-A morph's weight can follow the angle between two bones or other weights instead of keys, so a corrective drawn at rest comes in as a joint bends. The chapter has hand-derived cases. The standalone preview implements it and passes them. N4 does not read it yet. [Correctives](spec/correctives.md) · [Cases](conformance/README.md#correctives)
+A morph's weight can follow the angle between two bones or other weights instead of keys, so a corrective drawn at rest comes in as a joint bends. [Correctives](spec/correctives.md) · [Cases](conformance/README.md#correctives)
 
-A group, or a chain of nested groups, can swing behind the motion that carries it and settle, such as hair behind a turning head, on a fixed step that makes seeking equal playing. The chapter has cases with derived expectations. The standalone preview implements it and passes them. N4 does not read it yet. [Springs](spec/springs.md) · [Cases](conformance/README.md#springs)
+A group, or a chain of nested groups, can swing behind the motion that carries it and settle, such as hair behind a turning head, on a fixed step that makes seeking equal playing. [Springs](spec/springs.md) · [Cases](conformance/README.md#springs)
 
-Two groups can turn so that the end of the second reaches a keyed target, such as a leg reaching a foot, with a chosen bend side and a mix with the keyed pose. The chapter has hand-derived cases. The standalone preview implements it and passes them. N4 does not read it yet. [Inverse kinematics](spec/inverse-kinematics.md) · [Cases](conformance/README.md#ik)
+Two groups can turn so that the end of the second reaches a keyed target, such as a leg reaching a foot, with a chosen bend side and a mix with the keyed pose. [Inverse kinematics](spec/inverse-kinematics.md) · [Cases](conformance/README.md#ik)
 
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.

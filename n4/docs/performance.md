@@ -60,6 +60,35 @@ Record the project revision, build profile, OS, device, render size, source code
 - For **seeks**, measure first visits and revisits separately. Include distant jumps, a reverse step around a keyframe, and requests beyond cache capacity. Compare frame IDs with an independent decode.
 - For **memory**, record peak and settled use across repeated play, scrub, and reopen. Include in-flight surfaces, decoder caches, thumbnails, and GPU allocations where measurable.
 
+### Measure a rig
+
+Build the opt-in reader on a Mac with Metal. These commands run from `n4/`.
+The [small head](../../ncf/rfcs/rig-primitives/README.md) uses original
+CC0 pieces. The host and physics scenes take recorded inputs.
+
+```sh
+cargo build --release --locked -p n4-engine --no-default-features --features skia-gpu,rig-drafts --bin n4 --example rig_frame
+rig=../ncf/rfcs/rig-primitives
+target/release/examples/rig_frame "$rig/draw-order.nothing" --frames 0,24,60 --png |
+  ffmpeg -f image2pipe -vcodec png -i - -vf tile=3x1 -frames:v 1 /tmp/turn.png
+target/release/examples/rig_frame "$rig/physics.nothing" $(cat "$rig/host.args") --frames 0,21,22,23,24,25,60,24 --repeat 2
+```
+
+The [probe](../engine/examples/rig_frame.rs) opens one project and submits
+exact requests to one native session. Use `--fit 200x200` to change the
+paint and readback size, or `--painter cpu` to use CPU Skia with the same
+Metal compositor. The probe checks the actual painter, artwork extent and
+readback dimensions. An unbounded host performance extends the review
+window in memory. The source stays untouched.
+
+Read the timings on stderr. `open_to_rgba_us` includes loading the source
+and first picture. `request_us` measures each request through completed
+RGBA. `submit_and_readback_us` is part of `compose_us`. The warm distribution
+excludes the first request and picture cache hits. Measure contiguous frames
+separately from seeks and revisits. `--png` writes the pictures to stdout
+and reports encoding plus output separately. Use `--gpu-memory` on a separate
+run for sampled Metal allocations. [Conformance checks](tests.md#character-and-rig-drafts)
+
 ### Measure a transform
 
 Run from `n4/` on a macOS desktop with FFmpeg and Arial installed. The replay generates a temporary copy of Signal Atlas and sends real pointer input at 60 Hz. It resizes the masked survey plate or moves the Edition caption. It reports input-to-HUD and input-to-picture submission separately, then compares the released frame with a fresh CLI render of the saved project. The commands below use an optimized sidecar and a 1920×1080 composition. [Fixture setup](../fixtures/README.md#prepare-fixtures)

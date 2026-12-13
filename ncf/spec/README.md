@@ -26,7 +26,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Brush strokes](brush-strokes.md) | Lay artwork along the pieces of contour a stroke keeps, colored by the stroke's paint                             |
 
 **Drafts.** The following character and rig chapters are outside Level 1 and Level 2.
-The standalone preview reads them. N4 does not. The first five cover general rigs.
+The standalone preview and [N4’s opt-in reader](../../n4/docs/tests.md#character-and-rig-drafts) read them. The first five cover general rigs.
 The painted rig study exercises the remaining drafts. [Rig examples](../rfcs/rig-primitives/README.md)
 
 | Chapter | What it defines |
