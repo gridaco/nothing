@@ -10,11 +10,12 @@
 //! Drives read `rotate` through the same path, so they see the solved pose.
 use super::corrective::{declaration, named_group, reader_timeline, wrap};
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag};
-use super::{Result, Sample};
-use crate::skin::{number, on_timeline};
+use super::{Result, Sample, Time};
+use crate::skin::{WorldMap, number, on_timeline};
 use crate::xml::UnqualifiedAttributes;
 use kurbo::{Affine, Point, Vec2};
-use roxmltree::{Document, Node};
+use roxmltree::{Document, Node, NodeId};
+use std::collections::HashMap;
 
 /// The IDs an ik's `bones` names, in order.
 fn bones<'a>(ik: Node<'a, '_>) -> Vec<&'a str> {
@@ -167,12 +168,8 @@ pub(super) fn check<'a, 'i>(ik: Node<'a, 'i>) -> std::result::Result<(), Refusal
 /// solve, so a chain that breaks a condition of the solve at Base refuses the document.
 pub(crate) fn check_base<'a, 'i>(
     doc: &'a Document<'i>,
+    base: &Sample,
 ) -> std::result::Result<(), Refusal<'a, 'i>> {
-    let rate = doc
-        .root_element()
-        .unqualified_attribute("frame-rate")
-        .and_then(|r| super::rate(r).ok());
-    let base = Sample::base(rate);
     for ik in iks(doc) {
         // Other errors belong to the readers that report them while sampling.
         if let Ok(Err(message)) = base.solve(ik) {
@@ -187,6 +184,29 @@ pub(crate) fn check_base<'a, 'i>(
 struct Turns {
     a: f64,
     b: f64,
+}
+
+/// Both bones read one solution of the pre-spring pose. Keep the current
+/// sample and the current replay step separately. A spring can read many
+/// earlier steps while painting a single frame.
+#[derive(Default)]
+pub(super) struct Solutions {
+    time: Option<Time>,
+    rate: Option<Time>,
+    turns: HashMap<NodeId, Turns>,
+    #[cfg(test)]
+    solves: usize,
+}
+
+impl Solutions {
+    fn at(&mut self, sample: &Sample) -> &mut HashMap<NodeId, Turns> {
+        if self.time != sample.time || self.rate != sample.rate {
+            self.time.clone_from(&sample.time);
+            self.rate.clone_from(&sample.rate);
+            self.turns.clear();
+        }
+        &mut self.turns
+    }
 }
 
 /// The linear part of `m` applied to `v`.
@@ -244,10 +264,7 @@ impl Sample {
         };
         // A chain reads the pose before springs: a target carried by a spring bone is reached
         // where the keys put it, and a chain inside a spring bone is carried by the swing.
-        let turns = self
-            .before_springs()
-            .solve(ik)?
-            .map_err(|message| refusal(ik, &message))?;
+        let turns = self.solve(ik)?.map_err(|message| refusal(ik, &message))?;
         Ok(Some(if index == 0 { turns.a } else { turns.b }))
     }
 
@@ -276,10 +293,10 @@ impl Sample {
     pub(super) fn map_out<'a, 'i: 'a>(
         &self,
         nodes: impl Iterator<Item = Node<'a, 'i>>,
-    ) -> Result<Affine> {
-        let mut m = Affine::IDENTITY;
+    ) -> Result<WorldMap> {
+        let mut m = WorldMap::IDENTITY;
         for node in nodes.filter(|n| matches!(tag(*n), "shape" | "group" | "sequence")) {
-            m = self.parent_map(node)? * m;
+            m.prepend(self.parent_map(node)?);
         }
         Ok(m)
     }
@@ -288,6 +305,32 @@ impl Sample {
     /// outer error is any other error; the inner one is a condition of the solve, reported at
     /// the ik and naming [`INSTANT`].
     fn solve(&self, ik: Node) -> Result<std::result::Result<Turns, String>> {
+        let Some(memo) = &self.springs.memo else {
+            return self.before_springs().solve_uncached(ik);
+        };
+        let cache = if self.springs.step.is_some() {
+            &memo.step_ik
+        } else {
+            &memo.ik
+        };
+        if let Some(&turns) = cache.borrow_mut().at(self).get(&ik.id()) {
+            return Ok(Ok(turns));
+        }
+        // Parent and target maps can solve earlier chains recursively.
+        // Release the borrow first and only publish successful turns.
+        let solution = self.before_springs().solve_uncached(ik)?;
+        if let Ok(turns) = solution {
+            let mut cache = cache.borrow_mut();
+            cache.at(self).insert(ik.id(), turns);
+            #[cfg(test)]
+            {
+                cache.solves += 1;
+            }
+        }
+        Ok(solution)
+    }
+
+    fn solve_uncached(&self, ik: Node) -> Result<std::result::Result<Turns, String>> {
         let names = bones(ik);
         let found = |id: &str| group(ik, id).ok_or_else(|| super::at(ik, "unresolved group"));
         let (a, b) = (found(names[0])?, found(names[1])?);
@@ -328,14 +371,14 @@ impl Sample {
             }
         }
         let parent = self.map_out(on_timeline(a).skip(1))?;
-        let det = parent.determinant();
-        if det == 0.0 || !det.is_finite() {
+        if parent.singular() {
             return Ok(Err(format!(
                 "the parent of bone \"{}\" has a singular world map at {INSTANT}",
                 names[0]
             )));
         }
-        let goal = parent.inverse() * (self.map_out(on_timeline(target))? * pivot(target)?);
+        let goal =
+            parent.matrix.inverse() * (self.map_out(on_timeline(target))?.matrix * pivot(target)?);
         let hip = la * pa;
         let bend = if ik.unqualified_attribute("bend") == Some("ccw") {
             -1.0
@@ -354,7 +397,7 @@ impl Sample {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sample::{frame_time, rate};
+    use crate::sample::{frame_time, rate, seconds};
 
     fn at_frame(frame: &str) -> Sample {
         Sample {
@@ -480,11 +523,57 @@ mod tests {
     }
 
     #[test]
+    fn nested_chains_solve_once_per_instant_and_replay_step() {
+        // Each goal and both bones sit under both bones of all previous
+        // chains. Reading the deepest bone should cost one solve per chain.
+        let mut source = String::from(r#"<scene frame-rate="24">"#);
+        let chains = 6;
+        for i in 0..chains {
+            source.push_str(&format!(
+                r#"<ik bones="a{i} b{i}" tip-x="2" tip-y="0" target="t{i}" bend="cw">
+                     <animate attributeName="mix" fill="freeze">
+                       <key frame="0" value="0" ease="hold"/><key frame="1" value="1"/>
+                     </animate>
+                   </ik>
+                   <group id="t{i}" pivot-x="1" pivot-y="1"/>
+                   <group id="a{i}"><group id="b{i}" pivot-x="1">"#
+            ));
+        }
+        source.push_str(&"</group></group>".repeat(chains));
+        source.push_str("</scene>");
+        let doc = Document::parse(&source).unwrap();
+        let base = Sample::new(&doc, None, &[]).unwrap();
+        let memo = base.springs.memo.as_ref().unwrap();
+        let read = |sample: &Sample, turn: f64| {
+            for i in (0..chains).rev() {
+                close(rotate(sample, &doc, &format!("b{i}")), -turn);
+                close(rotate(sample, &doc, &format!("a{i}")), turn);
+            }
+        };
+        assert_eq!(memo.ik.borrow().solves, chains);
+        read(&base, 90.);
+        assert_eq!(memo.ik.borrow().solves, chains);
+        let zero = base.at(Some(seconds("0s").unwrap()));
+        read(&zero, 0.);
+        assert_eq!(memo.ik.borrow().solves, 2 * chains);
+        read(&zero.at_step(10), 90.);
+        read(&zero.at_step(0), 0.);
+        assert_eq!(memo.step_ik.borrow().solves, 2 * chains);
+        read(&zero, 0.);
+        assert_eq!(memo.ik.borrow().solves, 2 * chains);
+        read(&zero.at(None), 90.);
+        assert_eq!(memo.ik.borrow().solves, 3 * chains);
+    }
+
+    #[test]
     fn refusals_name_the_chain_and_the_condition() {
         let message = |source: &str| {
             let doc = Document::parse(source).unwrap();
             let ik = iks(&doc).next().unwrap();
-            check(ik).and_then(|()| check_base(&doc)).unwrap_err().1
+            check(ik)
+                .and_then(|()| check_base(&doc, &base()))
+                .unwrap_err()
+                .1
         };
         let source = leg((90.0, 50.0), r#"bend="cw""#);
         assert_eq!(

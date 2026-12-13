@@ -51,8 +51,37 @@ fn host_inputs_move_bones_and_contours_without_rebinding_the_skin() {
     assert_eq!(sample.transform(mesh).unwrap().as_coeffs()[4], 10.);
     assert_eq!(sample.path_data(path).unwrap(), "M 5 1L 9 1");
     let held = Sample::new(&doc, None, &["move=1".into()]).unwrap();
-    assert_eq!(held.path_data(path).unwrap(), "M 9 1L 13 1");
+    assert_eq!(held.path_data(path).unwrap(), "M 1 1L 5 1");
+    let zero = held.at(Some(seconds("0s").unwrap()));
+    assert_eq!(zero.path_data(path).unwrap(), "M 9 1L 13 1");
+    assert_eq!(zero.at(None).path_data(path).unwrap(), "M 1 1L 5 1");
     assert_eq!(sample.at(None).path_data(path).unwrap(), "M 1 1L 5 1");
+}
+
+#[test]
+fn nested_spring_outputs_ignore_a_root_host_assignment() {
+    let doc = Document::parse(
+        r#"<scene frame-rate="24"><group>
+          <morph id="turn" min="-1" max="1"/>
+          <morph id="tilt" min="-1" max="1"/>
+          <spring morphs="turn" frequency="2" damping="0.2" reach="48">
+            <input morph="tilt" x="8"/>
+          </spring>
+          <group><morph-target morph="turn" rotate="45"/>
+                 <morph-target morph="tilt" translate-x="24"/></group>
+        </group></scene>"#,
+    )
+    .unwrap();
+    let sets = ["turn=1".into(), "tilt=0.5".into()];
+    let prepare = |root| Sample::prepare(&doc, &sets, root, |_| Ok(()), Err);
+    assert!(prepare(true).unwrap_err().contains("written by a spring"));
+    let nested = prepare(false).unwrap().at(Some(seconds("0s").unwrap()));
+    let group = doc
+        .descendants()
+        .rfind(|n| n.has_tag_name("group"))
+        .unwrap();
+    assert_eq!(nested.scalar(group, "rotate", Some(0.)).unwrap(), 0.);
+    assert_eq!(nested.scalar(group, "translate-x", Some(0.)).unwrap(), 12.);
 }
 
 #[test]
@@ -72,6 +101,36 @@ fn seeking_back_into_a_shared_spring_run_agrees_with_a_cold_sample() {
     assert_eq!(turn(&early), turn(&fresh));
     assert!((turn(&early).to_radians() - 0.5).abs() < 1e-10);
     assert_eq!(turn(&late.at(None)), 0.);
+}
+
+#[test]
+fn rotations_cannot_hide_a_zero_scale_from_skin_or_ik() {
+    let path =
+        r#"<shape rotate="19"><path d="M4 5 L20 7 L12 17 Z"><skin bones="bone"/></path></shape>"#;
+    let bone = r#"<group id="bone" rotate="19"/>"#;
+    let chain = r#"<group rotate="19">
+      <ik bones="a b" tip-x="2" tip-y="0" target="t" bend="cw"/>
+      <group id="a"><group id="b" pivot-x="1"/></group>
+      <group id="t" pivot-x="2"/>
+    </group>"#;
+    for (inside, outside, message) in [
+        (bone, path, r#"the rest map of group "bone" is singular"#),
+        (path, bone, "the rest map of the skinned shape is singular"),
+        (
+            chain,
+            "",
+            r#"the parent of bone "a" has a singular world map at Base"#,
+        ),
+    ] {
+        for axis in ["scale-x", "scale-y"] {
+            let source = format!(
+                r#"<scene><group {axis}="0" rotate="45">{inside}</group>{outside}</scene>"#
+            );
+            let doc = Document::parse(&source).unwrap();
+            let error = validate(&doc).unwrap_err();
+            assert!(error.contains(message), "{error}");
+        }
+    }
 }
 
 #[test]

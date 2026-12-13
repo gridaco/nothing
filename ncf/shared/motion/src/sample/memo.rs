@@ -17,6 +17,8 @@ pub(crate) struct Memo {
     pub(super) writers: HashMap<String, (NodeId, usize)>,
     bones: HashMap<String, (NodeId, usize)>,
     current: RefCell<Values>,
+    pub(super) ik: RefCell<super::ik::Solutions>,
+    pub(super) step_ik: RefCell<super::ik::Solutions>,
     pub(super) step_weights: Steps<f64>,
     pub(super) step_maps: Steps<Affine>,
 }
@@ -119,7 +121,7 @@ pub(crate) struct Values {
     time: Option<Time>,
     rate: Option<Time>,
     pub(crate) local: HashMap<NodeId, Affine>,
-    pub(crate) world: HashMap<NodeId, Affine>,
+    pub(crate) world: HashMap<NodeId, crate::skin::WorldMap>,
     pub(super) weights: HashMap<NodeId, f64>,
 }
 
@@ -151,7 +153,7 @@ impl Sample {
             }
             (chain, index)
         } else {
-            // Base solves and binds before the index is installed.
+            // Internal samples can also be constructed without an index.
             group
                 .ancestors()
                 .skip(1)

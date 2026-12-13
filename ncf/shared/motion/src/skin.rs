@@ -327,27 +327,50 @@ fn skinned_drawable<'a, 'i>(geometry: Node<'a, 'i>) -> Node<'a, 'i> {
     }
 }
 
+/// A zero scale clears a column of the local map. Once rotations are
+/// composed, rounding can leave a small nonzero determinant even though
+/// that axis has collapsed. Keep this fact alongside the actual matrix,
+/// since a collapsed *bone* can still move points at a timed sample.
+#[derive(Clone, Copy)]
+pub(crate) struct WorldMap {
+    pub(crate) matrix: Affine,
+    collapsed: bool,
+}
+
+impl WorldMap {
+    pub(crate) const IDENTITY: Self = Self {
+        matrix: Affine::IDENTITY,
+        collapsed: false,
+    };
+
+    pub(crate) fn prepend(&mut self, local: Affine) {
+        let [a, b, c, d, ..] = local.as_coeffs();
+        self.collapsed |= (a == 0. && b == 0.) || (c == 0. && d == 0.);
+        self.matrix = local * self.matrix;
+    }
+
+    pub(crate) fn singular(self) -> bool {
+        let det = self.matrix.determinant();
+        self.collapsed || det == 0.0 || !det.is_finite()
+    }
+}
+
 /// Compose the local maps of the node and its ancestors out to the root of its timeline.
 /// A warp bends the result after skinning, so it contributes no affine map here.
-fn map(sample: &Sample, node: Node) -> Result<Affine> {
+fn map(sample: &Sample, node: Node) -> Result<WorldMap> {
     sample.memoize(
         node,
         |v| &mut v.world,
         || {
-            let mut result = Affine::IDENTITY;
+            let mut result = WorldMap::IDENTITY;
             for n in on_timeline(node) {
                 if matches!(tag(n), "shape" | "group" | "sequence" | "mesh") {
-                    result = sample.transform(n).map_err(|e| crate::located(n, e))? * result;
+                    result.prepend(sample.transform(n).map_err(|e| crate::located(n, e))?);
                 }
             }
             Ok(result)
         },
     )
-}
-
-fn singular(m: Affine) -> bool {
-    let det = m.determinant();
-    det == 0.0 || !det.is_finite()
 }
 
 /// Check every group ID and every skin of one document. Groups, cameras,
@@ -505,20 +528,20 @@ fn rig(base: &Sample, skin: Node, ids: &HashMap<&str, Node>) -> std::result::Res
     let mut bindings = Vec::with_capacity(bones.len());
     for (bone, name) in bones.iter().zip(&names) {
         let rest = map(base, *bone).map_err(Refusal::Error)?;
-        if singular(rest) {
+        if rest.singular() {
             return Err(format!("the rest map of group \"{name}\" is singular").into());
         }
-        bindings.push((bone.id(), rest.inverse()));
+        bindings.push((bone.id(), rest.matrix.inverse()));
     }
     let from_rest = map(base, shape).map_err(Refusal::Error)?;
-    if singular(from_rest) {
+    if from_rest.singular() {
         return Err("the rest map of the skinned shape is singular"
             .to_owned()
             .into());
     }
     Ok(Rig {
         bones: bindings,
-        from_rest,
+        from_rest: from_rest.matrix,
         weights,
     })
 }
@@ -549,10 +572,10 @@ fn deformer<'a>(sample: &'a Sample, geometry: Node) -> Result<Option<Deformer<'a
         return Ok(None);
     };
     let now = map(sample, skinned_drawable(geometry))?;
-    if singular(now) {
+    if now.singular() {
         return Ok(None);
     }
-    let to_local = now.inverse();
+    let to_local = now.matrix.inverse();
     let mut motions = Vec::with_capacity(rig.bones.len());
     for &(id, inverse_rest) in &rig.bones {
         let bone = geometry
@@ -560,7 +583,7 @@ fn deformer<'a>(sample: &'a Sample, geometry: Node) -> Result<Option<Deformer<'a
             .get_node(id)
             .ok_or("missing skin bone")?;
         let w = map(sample, bone)?;
-        motions.push(to_local * w * inverse_rest * rig.from_rest);
+        motions.push(to_local * w.matrix * inverse_rest * rig.from_rest);
     }
     Ok(Some(Deformer {
         motions,

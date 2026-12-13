@@ -80,6 +80,11 @@ pub(crate) fn host_values(
         if let Some(morph) = parameter
             && super::physics::writer(morph).is_some()
         {
+            // Bounds on a spring output only clamp the result. A placement
+            // can reuse a root control's ID without exposing that control.
+            if !root_document {
+                continue;
+            }
             return Err(format!(
                 "parameter input {set:?}: parameter \"{id}\" is written by a spring"
             ));
@@ -180,12 +185,11 @@ impl Sample {
         let host = morph
             .unqualified_attribute("id")
             .and_then(|id| self.springs.inputs.get(id));
-        let weight = match host {
-            Some(track) => {
-                let t = self.time.as_ref().and_then(|t| t.to_f64()).unwrap_or(0.0);
-                value_at(track, t)
-            }
-            None => self.scalar(morph, "weight", Some(0.0))?,
+        // Base reads the authored weight. A host can override it at time
+        // zero, which is a distinct, timed sample.
+        let weight = match (&self.time, host) {
+            (Some(time), Some(track)) => value_at(track, time.to_f64().unwrap_or(0.0)),
+            _ => self.scalar(morph, "weight", Some(0.0))?,
         };
         Ok(match range(morph) {
             Some((low, high)) => weight.clamp(low, high),

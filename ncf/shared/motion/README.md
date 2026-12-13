@@ -32,7 +32,9 @@ attributes stay opaque in either case.
 2. Use `validate(&doc)` to check a rig without sampling it. To sample, call
    `Sample::new(&doc, time, &sets)` directly. It checks the declarations,
    resolves IK at Base and binds skins to the authored rest pose before
-   applying host values. `None` selects Base. For a timed sample,
+   applying host values. `None` selects Base, which always reads the
+   authored weights. Host assignments apply at timed samples, including
+   time zero. For a timed sample,
    `seconds("1/3s")` and `frame_time("8", &rate("24")?)` select the same
    exact instant. Host assignments take the form `blink=1` or
    `blink=0@0f,1@2f,0@4f`.
@@ -60,6 +62,10 @@ Preparation indexes each property's targets and animations in source order,
 along with morph names, spring outputs and chain membership. Contours that
 share a bone reuse its local and world transforms and morph weights for one
 exact instant. Base and time zero are distinct. A seek replaces those results.
+Both bones and any dependent chains reuse an IK chain's solved turns at
+that instant, including during Base validation and skin binding. During
+spring replay a separate cache holds just the current step's IK solutions,
+so replay leaves the sampled frame's turns intact.
 
 Spring chains can read the same inputs while replaying from different reset
 points. The [replay cache](src/sample/memo.rs) keeps successful input weights

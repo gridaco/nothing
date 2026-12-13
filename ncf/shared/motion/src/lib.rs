@@ -215,21 +215,22 @@ impl Sample {
             }
             check_element(node).map_err(|e| error(node, e))?;
         }
-        ik::check_base(doc).map_err(|(at, message)| error(at, message))?;
         let rate = root
             .unqualified_attribute("frame-rate")
             .map(rate)
             .transpose()
             .map_err(|e| error(root, e))?;
         let mut base = Self::base(rate);
+        // Chain turns at Base depend only on authored values. Reuse them
+        // for every dependent chain, rest binding and subsequent Base read.
+        base.springs.memo = Some(Rc::new(memo));
+        ik::check_base(doc, &base).map_err(|(at, message)| error(at, message))?;
         let inputs = parameter::host_values(doc, sets, base.rate.clone(), root_document)
             .map_err(|e| error(root, e))?;
         base.skins = Rc::new(skin::check(&base, root, |node, message| {
             refuse_skin(diagnostic(node, message, "Base"))
         })?);
         base.springs.inputs = Rc::new(inputs);
-        // Rest maps above use authored values. Only share results after binding the inputs.
-        base.springs.memo = Some(Rc::new(memo));
         Ok(base)
     }
 }
