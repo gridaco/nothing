@@ -65,6 +65,15 @@ impl Window {
         self
     }
 
+    /// Only a turn strictly inside the reveal sweeps its column. The
+    /// same decimal station can round differently when measured along
+    /// the path and when sampled as a fraction of its total length.
+    pub fn sweeps(self, at: f64, [x, y]: Point, precision: f64) -> bool {
+        let error = 2. * precision * at.max(x.abs()).max(y.abs());
+        (self.start == 0. || at - self.start > error)
+            && (self.end == self.length || self.end - at > error)
+    }
+
     fn distance(self, x: f64) -> f64 {
         if x <= self.head {
             x * self.scale

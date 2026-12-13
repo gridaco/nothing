@@ -9,7 +9,7 @@ The work followed the order the format owner set. Mirror a real reference. Write
 | [Brush chapter](../../spec/brush-strokes.md) | The rules of Level 1 and Level 2: pieces, fitting, width, ends, loops, artwork and tone, paint, animation, reports, vocabulary and interchange |
 | [candidates.md](candidates.md) | Three spellings rendered through adapters, two other models, and why the `brush` child was taken |
 | [precedents.md](precedents.md) | A survey of published standards, formats, papers and tools, and the chapter read against them rule by rule |
-| [cases/](../../conformance/brush-strokes/) | 51 scenes with 780 shared expectations and one additional N4 masked case. The counts in the dated reviews describe earlier revisions. |
+| [cases/](../../conformance/brush-strokes/) | 53 scenes with 828 shared expectations and one additional N4 masked case. The counts in the dated reviews describe earlier revisions. |
 | [authors/](authors/brief.md) | The page six authors read, and their [answer sheets](authors/sheets.md) |
 | [tools/](tools/) | `strip.py` makes and measures strips. `respell.py` writes a scene in each spelling. The patch restores the trial adapters. |
 | [The guide entry](../../llms.txt) | The rules as they are taught to an author |

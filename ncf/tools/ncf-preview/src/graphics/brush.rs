@@ -6,7 +6,7 @@
 //! combined mask for tonal artwork.
 mod fit;
 mod tone;
-use super::{Contour, Result, attachment, boolean, path, trim, value};
+use super::{Contour, Result, boolean, path, trim, value};
 use crate::Context;
 use crate::scatter::{self, Overlap, Pattern, Variation};
 use crate::xml::UnqualifiedAttributes;
@@ -458,9 +458,7 @@ fn original_window(
     }
     if wraps {
         let span = end - start;
-        if span > 64. {
-            return Err(ctx.error(node, "a brushed trim runs at most 64 laps"));
-        }
+        // Scatter selects each center at most once, regardless of lap count.
         if trim::covers_full_turn(start, end) {
             return Ok([0., 1.]);
         }
@@ -871,7 +869,7 @@ impl Trace {
             let error = 2. * f64::EPSILON * distance.max(at.x.abs()).max(at.y.abs());
             let guard = 1e-5 * self.legs[index].length.min(next.length);
             if next.offset - distance <= error.min(guard) {
-                return (at, unit(attachment::heading(next.curve, 0.)));
+                return (at, unit(path::heading(next.curve, 0.)));
             }
         }
         (at, heading)
@@ -898,7 +896,7 @@ impl Trace {
     fn on_leg(&self, index: usize, distance: f64) -> (Point, Vec2) {
         let leg = &self.legs[index];
         let t = leg.parameter(distance - leg.offset);
-        (leg.curve.eval(t), unit(attachment::heading(leg.curve, t)))
+        (leg.curve.eval(t), unit(path::heading(leg.curve, t)))
     }
 }
 
@@ -909,13 +907,14 @@ struct Corner {
     before: Vec2,
     after: Vec2,
     turn: f64,
+    sweep: bool,
 }
 
-fn corners(trace: &Trace) -> Vec<Corner> {
+fn corners(trace: &Trace, fit: &Fit<'_>) -> Vec<Corner> {
     let mut corners = Vec::new();
     for pair in trace.legs.windows(2) {
-        let before = unit(attachment::heading(pair[0].curve, 1.0));
-        let after = unit(attachment::heading(pair[1].curve, 0.0));
+        let before = unit(path::heading(pair[0].curve, 1.0));
+        let after = unit(path::heading(pair[1].curve, 0.0));
         let (cross, dot) = (before.cross(after), before.dot(after));
         // A contour that doubles back has no side to turn toward. Read it
         // as a clockwise half turn.
@@ -925,12 +924,16 @@ fn corners(trace: &Trace) -> Vec<Corner> {
             cross.atan2(dot)
         };
         if turn.abs() > CORNER {
+            let vertex = pair[1].curve.start();
             corners.push(Corner {
                 at: pair[1].offset,
-                vertex: pair[1].curve.start(),
+                vertex,
                 before,
                 after,
                 turn,
+                sweep: fit.reveal.is_none_or(|window| {
+                    window.sweeps(pair[1].offset, [vertex.x, vertex.y], f64::EPSILON)
+                }),
             });
         }
     }
@@ -1233,7 +1236,7 @@ fn stretch(
     budget: &mut Budget,
 ) -> Reading<()> {
     let scale = fit.scale();
-    let corners = corners(trace);
+    let corners = corners(trace, fit);
     // Each run between corners clips every outline point, and each run
     // keeps a section for each STEP of its length.
     let runs = corners.len() as f64 + 1.0;
@@ -1299,7 +1302,7 @@ fn stretch(
     // still sweeps sectors. The two sides of the route turn separately.
     for corner in &corners {
         let [(low, _), (high, width)] = fit.columns(corner.at);
-        if low < high && width > 0. {
+        if corner.sweep && low < high && width > 0. {
             budget.spend(0., points)?;
             for span in projected_edges(&polygons, low, high) {
                 let [a, b] = span.map(|y| fit.offset(corner.at, y));
@@ -1340,11 +1343,21 @@ fn stretch(
             for (index, point) in points.iter().enumerate() {
                 // The corner whose column this vertex lies on, and the
                 // shares of its turn at this run's side and at the other.
+                // A cut just shy of the column in artwork coordinates can
+                // land exactly on it in path distance. Keep this run's tangent.
+                let distance = fit.distance(point.x).clamp(0.0, trace.length);
                 let (corner, home, away) = match (entering, leaving) {
-                    (Some(corner), _) if point.x <= low => (corner, 1.0, 0.0),
-                    (_, Some(corner)) if point.x >= high => (corner, 0.0, 1.0),
+                    (Some(corner), _)
+                        if point.x <= low || (!corner.sweep && distance <= corner.at) =>
+                    {
+                        (corner, 1.0, 0.0)
+                    }
+                    (_, Some(corner))
+                        if point.x >= high || (!corner.sweep && distance >= corner.at) =>
+                    {
+                        (corner, 0.0, 1.0)
+                    }
                     _ => {
-                        let distance = fit.distance(point.x).clamp(0.0, trace.length);
                         let (at, tangent) = trace.at(distance, true);
                         if let Ok(i) = jumps.binary_search_by(|j| j.0.total_cmp(&point.x)) {
                             budget.spend(1., 0.)?;
@@ -1375,6 +1388,15 @@ fn stretch(
                     corner.after
                 };
                 let [(_, before), (_, after)] = fit.columns(corner.at);
+                if !corner.sweep {
+                    let width = if home == 0. { before } else { after };
+                    mapped.push(place(
+                        corner.vertex,
+                        facing,
+                        (point.y / art.height - 0.5) * width,
+                    ));
+                    continue;
+                }
                 let step = home == 0. && before != after;
                 let incoming =
                     || place(corner.vertex, facing, (point.y / art.height - 0.5) * before);
@@ -1664,6 +1686,31 @@ mod tests {
         assert!(covers(&half, 25., 5.) && !covers(&later, 25., 5.));
         for step in [&half, &later, &full] {
             assert!(covers(step, 35., 5.) && !covers(step, 45., 5.));
+        }
+    }
+
+    #[test]
+    fn progressive_decimal_cuts_end_on_the_selected_side_of_the_turn() {
+        let art = artwork(100., 20., BOX);
+        for (d, at) in [
+            ("M-65.8 0H0V74.2", 0.47),
+            ("M-67.2 0H0V72.8", 0.48),
+            ("M-67.9 0H0V72.1", 0.485),
+        ] {
+            let pieces = [Piece {
+                run: path::curve(d).unwrap(),
+                lap: false,
+            }];
+            let draw = |range| mark(&art, &uniform(), &pieces, 48., range).unwrap();
+            let before = draw([0., at]);
+            let after = draw([at, 1.]);
+            assert!(
+                covers(&before, -1., -18.) && !covers(&before, 10., -10.),
+                "{d}"
+            );
+            assert!(covers(&after, 18., 1.) && !covers(&after, 10., -10.), "{d}");
+            assert!(covers(&draw([0., at + 0.001]), 10., -10.), "{d}");
+            assert!(covers(&draw([at - 0.001, 1.]), 10., -10.), "{d}");
         }
     }
 

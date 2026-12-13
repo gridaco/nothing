@@ -982,6 +982,7 @@ dependencies = [
  "gif",
  "icu_segmenter",
  "image-webp",
+ "kurbo",
  "libc",
  "moxcms",
  "n4-editor-hud",
@@ -1011,6 +1012,7 @@ name = "n4-format"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "kurbo",
  "num-bigint",
  "num-rational",
  "num-traits",

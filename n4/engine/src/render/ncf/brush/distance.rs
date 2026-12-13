@@ -4,55 +4,54 @@
 //! change that decision on zoom. Integrate speed on the original path.
 use super::Budget;
 use anyhow::{Result, ensure};
-use skia_safe::{Path, PathIterRec, PathVerb, Point};
+use kurbo::{BezPath, ParamCurve, ParamCurveDeriv, PathEl, PathSeg};
+use n4_format::ncf::curve::heading;
+use skia_safe::Point;
 
 #[derive(Default)]
-pub(super) struct Route<'a> {
+pub(super) struct Route {
     pub length: f64,
     pub closed: bool,
-    spans: Vec<Span<'a>>,
+    spans: Vec<Span>,
 }
 
-struct Span<'a> {
-    segment: PathIterRec<'a>,
+struct Span {
+    segment: PathSeg,
     t: [f64; 2],
     end: f64,
 }
 
-impl<'a> Route<'a> {
+impl Route {
     /// A close verb supplies the actual closing line. Omit zero-length
     /// contours before assigning the subpath number for seeded draws.
-    pub fn measure(path: &'a Path, budget: &mut Budget) -> Result<Vec<Self>> {
+    pub fn measure(path: &BezPath, budget: &mut Budget) -> Result<Vec<Self>> {
         let mut routes = Vec::new();
-        let mut route = Self::default();
-        for segment in path.iter() {
-            match segment.verb() {
-                PathVerb::Move => {
-                    if route.length > 0. {
-                        routes.push(route);
-                    }
-                    route = Self::default();
-                }
-                PathVerb::Line | PathVerb::Close => {
-                    route.closed = segment.verb() == PathVerb::Close;
-                    let [_, [dx, dy]] = evaluate(&segment, 0.);
-                    route.push(segment, [0., 1.], dx.hypot(dy), budget)?;
-                }
-                _ => {
+        for piece in path
+            .elements()
+            .chunk_by(|_, next| !matches!(next, PathEl::MoveTo(_)))
+        {
+            let mut route = Self {
+                closed: matches!(piece.last(), Some(PathEl::ClosePath)),
+                ..Self::default()
+            };
+            for segment in kurbo::segments(piece.iter().copied()) {
+                if let PathSeg::Line(line) = segment {
+                    route.push(segment, [0., 1.], (line.p1 - line.p0).hypot(), budget)?;
+                } else {
                     let length = integral(&segment, 0., 1.);
                     route.curve(segment, [0., 1.], length, 0, budget)?;
                 }
             }
-        }
-        if route.length > 0. {
-            routes.push(route);
+            if route.length > 0. {
+                routes.push(route);
+            }
         }
         Ok(routes)
     }
 
     fn push(
         &mut self,
-        segment: PathIterRec<'a>,
+        segment: PathSeg,
         t: [f64; 2],
         length: f64,
         budget: &mut Budget,
@@ -72,7 +71,7 @@ impl<'a> Route<'a> {
 
     fn curve(
         &mut self,
-        segment: PathIterRec<'a>,
+        segment: PathSeg,
         [a, b]: [f64; 2],
         whole: f64,
         depth: u8,
@@ -101,38 +100,28 @@ impl<'a> Route<'a> {
         let start = if i == 0 { 0. } else { self.spans[i - 1].end };
         let span = &self.spans[i];
         let t = span.parameter(distance - start, span.end - start);
-        let [[x, y], mut delta] = evaluate(&span.segment, t);
-        let mut heading = (&span.segment, t);
+        let at = span.segment.eval(t);
+        let mut delta = heading(span.segment, t);
         // Decimal coordinates can round a shared vertex a few ulps past
         // its intended distance. Keep the center fixed. Only take the next
         // heading within that error, bounded by both neighboring spans.
         if span.t[1] == 1.
             && let Some(next) = self.spans.get(i + 1)
         {
-            let error = 2. * f64::from(f32::EPSILON) * distance;
+            let error = 2. * f64::EPSILON * distance.max(at.x.abs()).max(at.y.abs());
             let guard = 1e-5 * (span.end - start).min(next.end - span.end);
             if span.end - distance <= error.min(guard) {
-                heading = (&next.segment, 0.);
-                delta = evaluate(heading.0, 0.)[1];
+                delta = heading(next.segment, 0.);
             }
         }
-        if delta == [0., 0.] {
-            let (segment, t) = heading;
-            let inside = if t == 1. {
-                1. - 1e-8
-            } else {
-                (t + 1e-8).min(1.)
-            };
-            delta = evaluate(segment, inside)[1];
-        }
         (
-            Point::new(x as f32, y as f32),
-            delta[1].atan2(delta[0]).to_degrees() as f32,
+            Point::new(at.x as f32, at.y as f32),
+            delta.y.atan2(delta.x).to_degrees() as f32,
         )
     }
 }
 
-impl Span<'_> {
+impl Span {
     fn parameter(&self, distance: f64, length: f64) -> f64 {
         let [a, b] = self.t;
         if distance <= 0. {
@@ -142,7 +131,7 @@ impl Span<'_> {
             return b;
         }
         let mut t = a + (b - a) * (distance / length);
-        if self.segment.points().len() == 2 {
+        if matches!(self.segment, PathSeg::Line(_)) {
             return t;
         }
         // Invert arc length using Newton steps within a shrinking bracket.
@@ -168,52 +157,16 @@ impl Span<'_> {
     }
 }
 
-/// Return point and derivative. Circular and elliptical arcs are rational
-/// quadratics in Skia, so both values retain the conic weight.
-fn evaluate(segment: &PathIterRec<'_>, t: f64) -> [[f64; 2]; 2] {
-    let u = 1. - t;
-    let axis = |read: fn(&Point) -> f32| {
-        let coord = |p| f64::from(read(p));
-        match segment.points() {
-            [a, b] => {
-                let (a, b) = (coord(a), coord(b));
-                [u * a + t * b, b - a]
-            }
-            [a, b, c] => {
-                let (a, b, c) = (coord(a), coord(b), coord(c));
-                let w = if segment.verb() == PathVerb::Conic {
-                    f64::from(segment.conic_weight())
-                } else {
-                    1.
-                };
-                let d = u * u + 2. * w * u * t + t * t;
-                [
-                    (u * u * a + 2. * w * u * t * b + t * t * c) / d,
-                    2. * (w * u * u * (b - a) + t * u * (c - a) + w * t * t * (c - b)) / (d * d),
-                ]
-            }
-            [a, b, c, d] => {
-                let (a, b, c, d) = (coord(a), coord(b), coord(c), coord(d));
-                [
-                    u * u * u * a + 3. * u * u * t * b + 3. * u * t * t * c + t * t * t * d,
-                    3. * (u * u * (b - a) + 2. * u * t * (c - b) + t * t * (d - c)),
-                ]
-            }
-            _ => unreachable!("a measured span has at least two points"),
-        }
-    };
-    let [x, dx] = axis(|p| p.x);
-    let [y, dy] = axis(|p| p.y);
-    [[x, y], [dx, dy]]
-}
-
-fn speed(segment: &PathIterRec<'_>, t: f64) -> f64 {
-    let [dx, dy] = evaluate(segment, t)[1];
-    dx.hypot(dy)
+fn speed(segment: &PathSeg, t: f64) -> f64 {
+    match segment {
+        PathSeg::Line(line) => (line.p1 - line.p0).hypot(),
+        PathSeg::Quad(q) => q.deriv().eval(t).to_vec2().hypot(),
+        PathSeg::Cubic(c) => c.deriv().eval(t).to_vec2().hypot(),
+    }
 }
 
 /// Five-point Gauss-Legendre quadrature over [a, b].
-fn integral(segment: &PathIterRec<'_>, a: f64, b: f64) -> f64 {
+fn integral(segment: &PathSeg, a: f64, b: f64) -> f64 {
     let mid = (a + b) * 0.5;
     let r = (b - a) * 0.5;
     let pair = |x| speed(segment, mid - r * x) + speed(segment, mid + r * x);

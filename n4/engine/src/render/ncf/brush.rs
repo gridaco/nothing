@@ -21,6 +21,7 @@ use skia_safe::{
     canvas::SaveLayerRec, images, luma_color_filter, vertices,
 };
 use std::{
+    borrow::Cow,
     cmp::Ordering,
     f32::consts::PI,
     fmt::Write as _,
@@ -44,7 +45,7 @@ const TIGHT: f32 = 0.9;
 const COPIES: usize = 65_536;
 /// Most points one brushed stroke may build: fitted outline points,
 /// sections, the points of every scattered copy and tonal mesh vertices.
-const POINTS: f64 = 16_777_216.;
+pub(super) const POINTS: f64 = 16_777_216.;
 /// Most edge/run intersections one brushed stroke may visit.
 const CLIPS: f64 = 4_294_967_296.;
 /// Share of a slab over which a fold that ends at once leaves the artwork.
@@ -1100,29 +1101,54 @@ pub(super) fn of<'a>(
     }))
 }
 
+/// Only the final positions of scattered copies may narrow to Skia points.
+/// The other two brushes fit artwork directly to the native path.
+#[derive(Clone)]
+pub(super) enum Pieces<'a> {
+    Fit(Cow<'a, Path>),
+    Scatter(&'a kurbo::BezPath),
+}
+
+impl<'a> From<&'a Path> for Pieces<'a> {
+    fn from(path: &'a Path) -> Self {
+        Self::Fit(Cow::Borrowed(path))
+    }
+}
+
+impl<'a> From<&'a kurbo::BezPath> for Pieces<'a> {
+    fn from(path: &'a kurbo::BezPath) -> Self {
+        Self::Scatter(path)
+    }
+}
+
 /// Fit in units fine enough for the largest magnification, keeping one
 /// uniform scale for lengths, widths, corners, folds and the work budget.
 /// Return geometry to local coordinates before the paint stack sees it.
-struct FitSpace {
-    pieces: Path,
+struct FitSpace<'a> {
+    pieces: Pieces<'a>,
     width: f32,
     unit: f32,
     scatter_step: f32,
 }
 
-impl FitSpace {
-    fn new(pieces: &Path, width: f32, pixel: f32, scatter: bool) -> Result<Self> {
-        // Scatter measures the unscaled path, independent of the painter.
-        // Device precision affects only how finely the rigid copies flatten.
-        let unit = if scatter { 1. } else { pixel.min(1.) };
-        let pieces = if unit == 1. {
-            pieces.clone()
-        } else {
-            pieces.with_transform(&Matrix::scale((1. / unit, 1. / unit)))
-        };
+impl<'a> FitSpace<'a> {
+    fn new(mut pieces: Pieces<'a>, width: f32, pixel: f32) -> Result<Self> {
+        // Device precision affects the stretch fit and the flattening of
+        // scattered artwork, never the placement of the rigid copies.
+        let mut unit = 1.;
+        if let Pieces::Fit(path) = &mut pieces {
+            unit = pixel.min(1.);
+            if unit != 1. {
+                *path = Cow::Owned(path.with_transform(&Matrix::scale((1. / unit, 1. / unit))));
+            }
+            ensure!(
+                path.is_finite(),
+                "brushed stroke exceeds native coordinates"
+            );
+        }
         let width = width / unit;
         ensure!(
-            pieces.is_finite() && width.is_finite(),
+            width.is_finite(),
             "brushed stroke exceeds native coordinates"
         );
         Ok(Self {
@@ -1151,7 +1177,10 @@ fn stretch_contours(
     window: Option<[f64; 2]>,
     mut visit: impl FnMut(&ContourMeasure, &Fit<'_>) -> Result<()>,
 ) -> Result<()> {
-    let contours = || ContourMeasureIter::new(&space.pieces, false, Some(MEASURE));
+    let Pieces::Fit(path) = &space.pieces else {
+        bail!("stretch requires a native path");
+    };
+    let contours = || ContourMeasureIter::new(path, false, Some(MEASURE));
     let [start, end] = window.unwrap_or([0., 1.]);
     if !brush.progressive() || [start, end] == [0., 1.] {
         for contour in contours() {
@@ -1206,14 +1235,14 @@ fn stretch_contours(
 /// Refit takes trimmed pieces. Progressive and scatter take the original
 /// path with an optional trim interval. For tonal artwork the result is
 /// the footprint, the region where the tone may lay paint.
-pub(super) fn coverage(
+pub(super) fn coverage<'p>(
     brush: &Brush<'_>,
-    pieces: &Path,
+    pieces: impl Into<Pieces<'p>>,
     width: f32,
     pixel: f32,
     window: Option<[f64; 2]>,
 ) -> Result<Path> {
-    let space = FitSpace::new(pieces, width, pixel, brush.scatters())?;
+    let space = FitSpace::new(pieces.into(), width, pixel)?;
     coverage_in(brush, &space, window, &mut Budget::default(), None)
 }
 
@@ -1259,7 +1288,10 @@ fn coverage_in(
             variation,
             ..
         } => {
-            let contours = distance::Route::measure(&space.pieces, budget)?;
+            let Pieces::Scatter(path) = space.pieces else {
+                bail!("scatter requires a sampled path");
+            };
+            let contours = distance::Route::measure(path, budget)?;
             let total: f64 = contours.iter().map(|route| route.length).sum();
             ensure!(total.is_finite(), "nonfinite measured path length");
             let [start, end] = window.unwrap_or([0., 1.]);
@@ -1522,9 +1554,9 @@ impl ToneMark<'_> {
 
 /// The mark of a brushed stroke whose artwork is tone, or nothing for ink.
 /// `pixel` is the length of one device pixel in local units.
-pub(super) fn tone<'a>(
+pub(super) fn tone<'a, 'p>(
     brush: &Brush<'a>,
-    pieces: &Path,
+    pieces: impl Into<Pieces<'p>>,
     width: f32,
     pixel: f32,
     window: Option<[f64; 2]>,
@@ -1533,7 +1565,7 @@ pub(super) fn tone<'a>(
         return Ok(None);
     };
     let mut budget = Budget::default();
-    let space = FitSpace::new(pieces, width, pixel, brush.scatters())?;
+    let space = FitSpace::new(pieces.into(), width, pixel)?;
     let mut copies = Vec::new();
     let footprint = coverage_in(brush, &space, window, &mut budget, Some(&mut copies))?;
     if let Kind::Scatter { overlap, .. } = brush.kind {
@@ -1694,7 +1726,7 @@ fn tone_piece(
         }
     };
 
-    let corners = corners(contour);
+    let corners = corners(contour, fit);
     let mut cuts = vec![0.];
     cuts.extend(corners.iter().map(|corner| corner.at));
     cuts.push(length);
@@ -1767,19 +1799,10 @@ fn tone_piece(
     }
     // At a corner the artwork column turns about the vertex.
     for corner in &corners {
-        if corner.at < start || corner.at > end {
+        if !corner.sweep {
             continue;
         }
-        let [mut arrival, mut sample] = fit.tone_samples(corner.at);
-        // If the cut coincides with a collapsed middle, only one
-        // side extends into the window. Match the SVG artwork clip.
-        if fit.reveal.is_some() {
-            if corner.at == start {
-                arrival.x = sample.x;
-            } else if corner.at == end {
-                sample.x = arrival.x;
-            }
-        }
+        let [arrival, sample] = fit.tone_samples(corner.at);
         let reach = sample.width / 2. + margin;
         let steps = ((corner.turn.abs() / (8. * CHORD / reach).sqrt()).ceil() as usize).max(1);
         // A column holds two points a row, and a band two triangles.
@@ -1834,9 +1857,10 @@ struct Corner {
     before: Point,
     after: Point,
     turn: f32,
+    sweep: bool,
 }
 
-fn corners(contour: &ContourMeasure) -> Vec<Corner> {
+fn corners(contour: &ContourMeasure, fit: &Fit<'_>) -> Vec<Corner> {
     let length = contour.length();
     let reach = (length * 1e-4).clamp(1e-4, 1e-2);
     let mut corners = Vec::new();
@@ -1868,6 +1892,13 @@ fn corners(contour: &ContourMeasure) -> Vec<Corner> {
                 before,
                 after,
                 turn,
+                sweep: fit.reveal.is_none_or(|window| {
+                    window.sweeps(
+                        f64::from(at),
+                        [f64::from(vertex.x), f64::from(vertex.y)],
+                        f64::from(f32::EPSILON),
+                    )
+                }),
             });
         }
     }
@@ -2158,7 +2189,7 @@ fn stretch(
 ) -> Result<()> {
     let length = contour.length();
     let stride = STEP / fit.scale();
-    let corners = corners(contour);
+    let corners = corners(contour, fit);
     // Each run keeps a section for each STEP of its length.
     let points = polygon_points(outline, stride, true);
     let runs = corners.len() as f64 + 1.;
@@ -2252,7 +2283,7 @@ fn stretch(
         boundaries[i] = boundaries[i].max(boundaries[i - 1]);
     }
     let slabs = cut_runs(polygons, &boundaries, budget)?;
-    if let Some(index) = collapsed {
+    if let Some(index) = collapsed.filter(|&i| corners[i].sweep) {
         let corner = &corners[index];
         let middle = index + 1;
         let spans = projected_ink(&slabs[middle], boundaries[middle], boundaries[middle + 1]);
@@ -2293,11 +2324,21 @@ fn stretch(
             for (index, point) in points.iter().enumerate() {
                 // The corner whose column this vertex lies on, and the
                 // shares of its turn at this run's side and at the other.
+                // A cut just shy of the column in artwork coordinates can
+                // land exactly on it in path distance. Keep this run's tangent.
+                let distance = fit.distance(point.x).clamp(0., length);
                 let (corner, home, away) = match (entering, leaving) {
-                    (Some(corner), _) if point.x <= low => (corner, 1., 0.),
-                    (_, Some(corner)) if point.x >= high => (corner, 0., 1.),
+                    (Some(corner), _)
+                        if point.x <= low || (!corner.sweep && distance <= corner.at) =>
+                    {
+                        (corner, 1., 0.)
+                    }
+                    (_, Some(corner))
+                        if point.x >= high || (!corner.sweep && distance >= corner.at) =>
+                    {
+                        (corner, 0., 1.)
+                    }
                     _ => {
-                        let distance = fit.distance(point.x).clamp(0., length);
                         if let Some((at, tangent)) = contour.pos_tan(distance) {
                             mapped.push(place(at, tangent, fit.offset(distance, point.y)));
                         }
@@ -2309,6 +2350,14 @@ fn stretch(
                 } else {
                     corner.after
                 };
+                if !corner.sweep {
+                    // A width step on a cut has only the selected side.
+                    let [before, after] = fit.tone_samples(corner.at);
+                    let width = if home == 0. { before } else { after }.width;
+                    let offset = (point.y / fit.size[1] - 0.5) * width;
+                    mapped.push(place(corner.vertex, facing, offset));
+                    continue;
+                }
                 mapped.push(place(corner.vertex, facing, fit.offset(corner.at, point.y)));
                 let next = points[(index + 1) % points.len()];
                 if (home == 0. && next.x < high) || (home == 1. && next.x > low) {
@@ -2414,7 +2463,7 @@ fn scatter(
     (out, mut copies): (&mut PathBuilder, Option<&mut Vec<Matrix>>),
     art: &Art,
     outline: &Path,
-    contour: &distance::Route<'_>,
+    contour: &distance::Route,
     space: &FitSpace,
     (placements, orient, max_scale): (&[Placement], bool, f64),
     budget: &mut Budget,
@@ -2716,6 +2765,7 @@ fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Result<Vec<Po
 #[cfg(test)]
 mod tests {
     use super::*;
+    use n4_format::ncf::curve::{curve, ellipse};
 
     fn artwork(width: f32, height: f32, body: &str) -> Art {
         Art::parse(&format!(
@@ -2746,7 +2796,6 @@ mod tests {
         stops: Option<&[[f32; 2]]>,
         ends: [f32; 2],
     ) -> Path {
-        let pieces = Path::from_svg(pieces).unwrap();
         let art = Artwork::Ink(art.clone());
         let profile = stops.map(|stops| Profile {
             stops: stops.to_vec(),
@@ -2757,7 +2806,11 @@ mod tests {
             profile,
             ends,
         };
-        coverage(&brush, &pieces, width, 1., None).unwrap()
+        if brush.scatters() {
+            coverage(&brush, &curve(pieces).unwrap(), width, 1., None).unwrap()
+        } else {
+            coverage(&brush, &Path::from_svg(pieces).unwrap(), width, 1., None).unwrap()
+        }
     }
 
     /// A full-height head 10 long, a rail 4 high and a tail 12 high.
@@ -2799,7 +2852,7 @@ mod tests {
     }
 
     #[test]
-    fn progressive_inherits_the_full_profile_and_corner() -> Result<()> {
+    fn progressive_keeps_the_full_profile_but_only_sweeps_interior_corners() -> Result<()> {
         let art = Artwork::Ink(artwork(100., 20., BOX));
         let brush = Brush {
             art: &art,
@@ -2811,9 +2864,42 @@ mod tests {
         };
         let route = Path::from_svg("M20 100H100V180").unwrap();
         let half = coverage(&brush, &route, 20., 1., Some([0., 0.5]))?;
-        // The original swell and its swept corner are at the cut.
-        assert!(covers(&half, 96., 85.) && covers(&half, 110., 90.));
+        // The arriving strip has the full swell, but has not turned.
+        assert!(covers(&half, 96., 85.) && !covers(&half, 110., 90.));
         assert!(!covers(&half, 60., 84.) && !covers(&half, 100., 125.));
+        let rest = coverage(&brush, &route, 20., 1., Some([0.5, 1.]))?;
+        assert!(covers(&rest, 115., 104.) && !covers(&rest, 110., 90.));
+        let across = coverage(&brush, &route, 20., 1., Some([0.49, 0.51]))?;
+        assert!(covers(&across, 110., 90.));
+        Ok(())
+    }
+
+    #[test]
+    fn progressive_decimal_cuts_end_on_the_selected_side_of_the_turn() -> Result<()> {
+        let art = Artwork::Ink(artwork(100., 20., BOX));
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Progressive,
+            profile: None,
+            ends: [0.; 2],
+        };
+        for (d, at) in [
+            ("M-65.8 0H0V74.2", 0.47),
+            ("M-67.2 0H0V72.8", 0.48),
+            ("M-67.9 0H0V72.1", 0.485),
+        ] {
+            let route = Path::from_svg(d).unwrap();
+            let draw = |range| coverage(&brush, &route, 48., 1., Some(range));
+            let before = draw([0., at])?;
+            let after = draw([at, 1.])?;
+            assert!(
+                covers(&before, -1., -18.) && !covers(&before, 10., -10.),
+                "{d}"
+            );
+            assert!(covers(&after, 18., 1.) && !covers(&after, 10., -10.), "{d}");
+            assert!(covers(&draw([0., at + 0.001])?, 10., -10.), "{d}");
+            assert!(covers(&draw([at - 0.001, 1.])?, 10., -10.), "{d}");
+        }
         Ok(())
     }
 
@@ -3260,9 +3346,7 @@ mod tests {
         let art = Artwork::open(&file)?;
         let at = |scale: f32| -> Result<Vec<f32>> {
             let pixel = 1. / scale;
-            let path = Path::from_svg("M40 100H100V160")
-                .unwrap()
-                .with_transform(&Matrix::scale((pixel, pixel)));
+            let path = kurbo::Affine::scale(f64::from(pixel)) * curve("M40 100H100V160").unwrap();
             let brush = Brush {
                 art: &art,
                 kind: Kind::Scatter {
@@ -3303,7 +3387,7 @@ mod tests {
         let file = FilePath::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets/full.png");
         let art = Artwork::open(&file)?;
-        let route = Path::from_svg("M40.5 40H60M40.5 40H60").unwrap();
+        let route = curve("M40.5 40H60M40.5 40H60").unwrap();
         for overlap in [Overlap::Max, Overlap::Accumulate] {
             let brush = Brush {
                 art: &art,
@@ -3346,7 +3430,7 @@ mod tests {
             profile: None,
             ends: [0.; 2],
         };
-        let route = Path::from_svg("M90 100H110").unwrap();
+        let route = curve("M90 100H110").unwrap();
         let mark = tone(&brush, &route, 240., 1., None)?.unwrap();
         let mut surface = skia_safe::surfaces::raster_n32_premul((200, 200)).unwrap();
         let canvas = surface.canvas();
@@ -3639,14 +3723,7 @@ mod tests {
                 profile: None,
                 ends: [0.; 2],
             };
-            coverage(
-                &brush,
-                &Path::from_svg(route).unwrap(),
-                10.,
-                1.,
-                Some([start, end]),
-            )
-            .unwrap()
+            coverage(&brush, &curve(route).unwrap(), 10., 1., Some([start, end])).unwrap()
         };
         // The cut ends at the turn. The surviving copy still faces down.
         let turn = mark("M0 0H60V60", 0.2, 0.5, 0.);
@@ -3710,7 +3787,7 @@ mod tests {
         // so that the copy always lands at (100,100), with no neighbors.
         let at = |phase, spacing, seed| -> Result<Vec<f32>> {
             let d = phase + 2. * spacing;
-            let route = Path::from_svg(format!("M{} 100h512", 100. - d)).unwrap();
+            let route = curve(&format!("M{} 100h512", 100. - d)).unwrap();
             let brush = Brush {
                 art: &art,
                 kind: Kind::Scatter {
@@ -3799,11 +3876,7 @@ mod tests {
     fn scatter_selects_the_same_slot_at_a_half_circle_at_every_scale() -> Result<()> {
         // Four copies on a circle. The third center lies exactly at
         // trim.end. A chord sum shortens the circle and hides this copy.
-        let path = Path::oval_with_start_index(
-            Rect::from_xywh(20., 20., 160., 160.),
-            skia_safe::PathDirection::CW,
-            1,
-        );
+        let path = ellipse(100., 100., 80., 80.).unwrap();
         let ink = Artwork::Ink(artwork(20., 10., r#"<path d="M10 0H20V10H10Z"/>"#));
         let gray = test_tone(|_, _| 128);
         let quarter = 40. * std::f64::consts::PI;
@@ -3858,8 +3931,7 @@ mod tests {
         // A parabola with analytic arc length, a symmetric cubic with
         // speed 300(1 - 2t + 2t²), and a straight cubic with a zero tangent.
         let path =
-            Path::from_svg("M0 0Q50 100 100 0 M0 0C0 100 100 100 100 0H140 M0 0C0 0 0 0 0 100")
-                .unwrap();
+            curve("M0 0Q50 100 100 0 M0 0C0 100 100 100 100 0H140 M0 0C0 0 0 0 0 100").unwrap();
         let routes = distance::Route::measure(&path, &mut Budget::default())?;
         let parabola = 50. * 5_f64.sqrt() + 25. * 2_f64.asinh();
         assert!((routes[0].length - parabola).abs() < 1e-7);
@@ -3869,7 +3941,7 @@ mod tests {
         assert_eq!(routes[1].frame(200.).1, 0.);
         assert_eq!(routes[2].frame(0.).1, 90.);
         assert_eq!(routes[2].frame(10.).0, Point::new(0., 10.));
-        let path = Path::from_svg("M40 40H136.8V160").unwrap();
+        let path = curve("M40 40H136.8V160").unwrap();
         let routes = distance::Route::measure(&path, &mut Budget::default())?;
         assert_eq!(routes[0].frame(96.8).1, 90.);
         assert_eq!(routes[0].frame(96.799).1, 0.);

@@ -315,16 +315,13 @@ fn sweep(
             }
         }
     }
-    for corner in corners(trace) {
-        if corner.at < lo || corner.at > hi {
+    for corner in corners(trace, fit) {
+        if !corner.sweep {
             continue;
         }
         let [(first, _), (last, width)] = fit.columns(corner.at);
-        // At a cut through touching slices only the incoming (end) or
-        // outgoing (start) column is visible. A turn inside the selection
-        // still sweeps the entire collapsed middle.
-        let middle = (first < last && lo < corner.at && corner.at < hi).then_some([first, last]);
-        let sample = (if corner.at == hi { first } else { last }, width);
+        let middle = (first < last).then_some([first, last]);
+        let sample = (last, width);
         let reach = width * scale / 2.;
         let steps = (corner.turn.abs() / (8. * CHORD / reach).sqrt())
             .ceil()
@@ -527,7 +524,7 @@ mod tests {
         art.alpha[19..21].fill(50);
         art.alpha[49..51].fill(230);
         art.alpha[79..81].fill(130);
-        let tone = |bounds| {
+        let tone = |bounds, point| {
             let mut bands = Vec::new();
             Fit::each(
                 &pieces,
@@ -541,13 +538,16 @@ mod tests {
             .unwrap();
             bands
                 .iter()
-                .map(|band| band.tone(Point::new(14., -4.), &art))
+                .map(|band| band.tone(point, &art))
                 .max()
                 .unwrap()
         };
-        assert_eq!(tone([0., 0.5]), 50);
-        assert_eq!(tone([0.5, 1.]), 130);
-        assert_eq!(tone([0., 1.]), 230);
+        assert_eq!(tone([0., 0.5], Point::new(9.9, -4.)), 50);
+        assert_eq!(tone([0.5, 1.], Point::new(14., 0.1)), 130);
+        let sector = Point::new(14., -4.);
+        assert_eq!(tone([0., 0.5], sector), 0);
+        assert_eq!(tone([0.5, 1.], sector), 0);
+        assert_eq!(tone([0., 1.], sector), 230);
     }
 
     #[test]

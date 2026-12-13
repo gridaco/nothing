@@ -97,10 +97,10 @@ the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 ### Brushed strokes
 
 The [brushed-stroke cases](brush-strokes/) pair each scene with a hand-derived
-`.expect` file. The standalone preview and N4 share 780 expectations across
-51 scenes for Levels 1 and 2. The 369 checks on the first 33 scenes grew
-by 279 for [scatter](../spec/brush-strokes.md#scattered-copies)
-and 132 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal).
+`.expect` file. The standalone preview and N4 share 828 expectations across
+53 scenes for Levels 1 and 2. The 369 checks on the first 33 scenes grew
+by 303 for [scatter](../spec/brush-strokes.md#scattered-copies)
+and 156 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal).
 The [boundary case](brush-strokes/20-scatter-boundaries.nothing)
 checks an exact half lap, a pen lift, a decimal corner, a host namespace
 and cuts within and beyond tolerance on both sides of a closed seam.
@@ -153,13 +153,13 @@ levels per premultiplied channel. N4 checks rendered pixels on a clear canvas. [
 | `09-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
 
 The eleven original scenes now carry 143 expectations, including scatter
-diagnostics. In total there are 437 top-level observations on 24 scenes,
+diagnostics. In total there are 485 top-level observations on 26 scenes,
 167 on eleven tonal scenes, 64 for profiles, 79 for slices and 33 for loops.
 
 | Additional Level 2 cases | What they establish |
 | --- | --- |
 | `08-scatter`, `09-facing` | Trim selects complete copies. The original direction survives a cut at a corner. |
-| `10-scatter-lap`, `11-held-type` | A wrapped window keeps its original centers. A held type key switches between stretch and scatter. |
+| `10-scatter-lap`, `11-held-type` | A wrapped window keeps its centers, including the outgoing direction at the seam. Even 65 laps paint one row. A held type key switches between stretch and scatter. |
 | `12-phase`, `13-scatter-pieces` | Signed phase interpolates before repetition. Trimming across a pen lift preserves each subpath's origin. |
 | `14-scatter-spacing` | Width changes the size of each copy. Only the spacing edit changes their separation. |
 | [15-seeded-travel](brush-strokes/15-seeded-travel.nothing) | Each copy keeps its size and angle through a full step in either direction, a trim and a spacing change. Rotation follows the path at a corner and the seam. Invalid values name the brush. |
@@ -168,6 +168,8 @@ diagnostics. In total there are 437 top-level observations on 24 scenes,
 | [18-progressive-paths](brush-strokes/18-progressive-paths.nothing) | Two unequal contours keep independent width profiles across a pen lift. A held key selects progressive reveal. The underlying `stretch` type returns outside the track. |
 | [19-progressive-crossing](brush-strokes/19-progressive-crossing.nothing) | Selection happens before the two passes meet. The first alone leaves a different gap than the second alone. A square checks an interior corner and the one-lap restriction. |
 | [20-scatter-boundaries](brush-strokes/20-scatter-boundaries.nothing) | Length measurement, endpoint tolerance and a closed seam counted once even when two cuts reach the same center. |
+| [21-scatter-coordinates](brush-strokes/21-scatter-coordinates.nothing) | Moving an offset into the shape transform keeps the terminal copy and the direction at a corner. A cut just beyond tolerance still excludes the next copy. |
+| [22-progressive-corners](brush-strokes/22-progressive-corners.nothing) | Both ends of a progressive trim cross decimal corners. SVG and PNG tips sweep a turn only when it lies inside the interval. |
 | [tonal/07-scatter](brush-strokes/tonal/07-scatter.nothing) | Default and explicit accumulation, maximum coverage, RGB independence, one paint stack, trim, phase, pen lifts and 321 overlapping faint copies. |
 | [tonal/08-overlap](brush-strokes/tonal/08-overlap.nothing) | Unequal tones, reversing the order, held switches, restoring the omitted default and reporting bad values at the brush. |
 | [tonal/09-seeded](brush-strokes/tonal/09-seeded.nothing) | Each PNG copy scales and rotates before its alpha combines by accumulation or maximum. A seed alone leaves the copies unchanged. Stretch ignores variation. |

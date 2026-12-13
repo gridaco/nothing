@@ -4773,7 +4773,7 @@ mod tests {
     #[test]
     fn brushed_strokes_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("")?;
-        ensure!(checked == 437, "{checked} expectations ran, not 437");
+        ensure!(checked == 485, "{checked} expectations ran, not 485");
         Ok(())
     }
 

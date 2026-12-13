@@ -1,7 +1,9 @@
-use crate::path_data::svgtypes_input;
+//! Resolve sampled SVG commands to double-precision curves. Both readers
+//! use the same relative coordinates, smooth controls and arc subdivision.
+use super::path_data::svgtypes_input;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use kurbo::{Affine, BezPath, PathEl, Point, Vec2};
+use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Vec2};
 use svgtypes::{PathParser, PathSegment};
 
 const PRECISION: &str = "path geometry exceeds preview precision";
@@ -13,11 +15,17 @@ enum Control {
     None,
 }
 
-pub(crate) fn curve(data: &str) -> Result<BezPath, String> {
-    parse(data, |_| {})
+pub fn curve(data: &str) -> Result<BezPath, String> {
+    curve_with_limit(data, usize::MAX)
 }
 
-pub(super) fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
+/// Charge the actual control points as the parser expands arcs. A single
+/// command can contribute up to 64 cubic segments before measurement.
+pub fn curve_with_limit(data: &str, max_points: usize) -> Result<BezPath, String> {
+    parse(data, max_points, |_| {})
+}
+
+pub fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
     // Construct in unit coordinates. A diameter can exceed f64 even when
     // the center, both radii, and every actual point of the ellipse fit.
     let unit = curve("M1 0 A1 1 0 1 1 -1 0 A1 1 0 1 1 1 0 Z")?;
@@ -30,24 +38,43 @@ pub(super) fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, Str
 
 /// Each authored endpoint names a vertex. An arc may lower to many cubics or
 /// none at all; its endpoint still contributes exactly one authored vertex.
-pub(super) fn curve_with_vertices(data: &str) -> Result<(BezPath, Vec<usize>), String> {
+pub fn curve_with_vertices(data: &str) -> Result<(BezPath, Vec<usize>), String> {
     let mut vertices = Vec::new();
-    let path = parse(data, |index| vertices.push(index))?;
+    let path = parse(data, usize::MAX, |index| vertices.push(index))?;
     Ok((path, vertices))
 }
 
-fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
+fn parse(
+    data: &str,
+    mut remaining: usize,
+    mut vertex: impl FnMut(usize),
+) -> Result<BezPath, String> {
     let mut path = BezPath::new();
     let mut current = Point::ORIGIN;
     let mut start = current;
     let mut control = Control::None;
     let mut closed = false;
 
+    let mut push = |path: &mut BezPath, element: PathEl| {
+        if !element.is_finite() {
+            return Err(PRECISION);
+        }
+        let points = match element {
+            PathEl::CurveTo(..) => 3,
+            PathEl::QuadTo(..) => 2,
+            _ => 1,
+        };
+        remaining = remaining
+            .checked_sub(points)
+            .ok_or("path needs too many points")?;
+        path.push(element);
+        Ok(())
+    };
     let input = svgtypes_input(data);
     for segment in PathParser::from(input.as_ref()) {
         let segment = segment.map_err(|error| error.to_string())?;
         if closed && !matches!(segment, PathSegment::MoveTo { .. }) {
-            path.move_to(current);
+            push(&mut path, PathEl::MoveTo(current))?;
         }
         let abs = segment.is_abs();
         let at = |x, y| {
@@ -119,7 +146,7 @@ fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
             } => {
                 let end = at(x, y);
                 append_arc(
-                    &mut path,
+                    |el| push(&mut path, el),
                     current,
                     end,
                     Vec2::new(rx.abs(), ry.abs()),
@@ -152,14 +179,6 @@ fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
     Ok(path)
 }
 
-fn push(path: &mut BezPath, element: PathEl) -> Result<(), &'static str> {
-    if !element.is_finite() {
-        return Err(PRECISION);
-    }
-    path.push(element);
-    Ok(())
-}
-
 fn rotate(vector: Vec2, sin: f64, cos: f64) -> Vec2 {
     Vec2::new(
         vector.x * cos - vector.y * sin,
@@ -167,8 +186,9 @@ fn rotate(vector: Vec2, sin: f64, cos: f64) -> Vec2 {
     )
 }
 
-fn append_arc(
-    path: &mut BezPath,
+/// Emit a sampled SVG arc, including any cubic subdivisions, in order.
+pub fn append_arc(
+    mut push: impl FnMut(PathEl) -> Result<(), &'static str>,
     start: Point,
     end: Point,
     mut radii: Vec2,
@@ -183,7 +203,7 @@ fn append_arc(
         return Ok(());
     }
     if radii.x == 0.0 || radii.y == 0.0 {
-        return push(path, PathEl::LineTo(end));
+        return push(PathEl::LineTo(end));
     }
 
     // Work in unit-circle coordinates for the SVG endpoint-to-center
@@ -241,15 +261,61 @@ fn append_arc(
         } else {
             start + to_world(displacement)
         };
-        push(
-            path,
-            PathEl::CurveTo(point + tangent(unit), next - tangent(next_unit), next),
-        )?;
+        push(PathEl::CurveTo(
+            point + tangent(unit),
+            next - tangent(next_unit),
+            next,
+        ))?;
         point = next;
         unit = next_unit;
     }
 
     Ok(())
+}
+
+/// Direction of travel, outgoing before the end of the curve and
+/// incoming at its end. Zero when every control coincides.
+pub fn heading(curve: PathSeg, t: f64) -> Vec2 {
+    // Wherever the derivative does not vanish it is the direction of travel.
+    // It stays exact next to the end of the curve, where the part that
+    // remains is too short to measure.
+    let derivative = match curve {
+        PathSeg::Line(line) => line.p1 - line.p0,
+        PathSeg::Quad(q) => (q.p1 - q.p0) * (1.0 - t) + (q.p2 - q.p1) * t,
+        PathSeg::Cubic(c) => {
+            let s = 1.0 - t;
+            (c.p1 - c.p0) * (s * s) + (c.p2 - c.p1) * (2.0 * s * t) + (c.p3 - c.p2) * (t * t)
+        }
+    };
+    if derivative != Vec2::ZERO {
+        return derivative;
+    }
+    let incoming = t == 1.0;
+    let segment = if t > 0.0 && !incoming {
+        curve.subsegment(t..1.0)
+    } else {
+        curve
+    };
+    let origin = if incoming {
+        segment.end()
+    } else {
+        segment.start()
+    };
+    let controls = match (segment, incoming) {
+        (PathSeg::Line(line), false) => [line.p1; 3],
+        (PathSeg::Line(line), true) => [line.p0; 3],
+        (PathSeg::Quad(q), false) => [q.p1, q.p2, q.p2],
+        (PathSeg::Quad(q), true) => [q.p1, q.p0, q.p0],
+        (PathSeg::Cubic(c), false) => [c.p1, c.p2, c.p3],
+        (PathSeg::Cubic(c), true) => [c.p2, c.p1, c.p0],
+    };
+    controls
+        .into_iter()
+        .find(|p| *p != origin)
+        .map_or(
+            Vec2::ZERO,
+            |p| if incoming { origin - p } else { p - origin },
+        )
 }
 
 #[cfg(test)]
@@ -294,6 +360,24 @@ mod tests {
                 PathEl::QuadTo(Point::new(13.0, 17.0), Point::new(15.0, 19.0)),
                 PathEl::QuadTo(Point::new(17.0, 21.0), Point::new(17.0, 20.0)),
             ],
+        );
+    }
+
+    #[test]
+    fn an_arc_charges_each_expanded_cubic_before_the_next_command() {
+        let d = "M1 0 A1 1 0 0 1 0 1";
+        // The move and three points for each cubic of the quarter turn.
+        let expected = curve(d).unwrap();
+        let points = 1 + 3 * expected.segments().count();
+        assert_eq!(curve_with_limit(d, points).unwrap(), expected);
+        assert_eq!(
+            curve_with_limit(d, points - 1).unwrap_err(),
+            "path needs too many points"
+        );
+        // Exhaustion stops parsing here, even with an invalid command later.
+        assert_eq!(
+            curve_with_limit(&format!("{d} ?"), 4).unwrap_err(),
+            "path needs too many points"
         );
     }
 

@@ -153,8 +153,8 @@ pub fn interval(
     (bounds[0] < bounds[1]).then_some(bounds)
 }
 
-/// Sorted placements on one original contour. A closed interval may wrap
-/// through the seam. Repeated visits to a slot produce just one copy.
+/// Placements in slot order on one original contour. A closed interval may
+/// wrap through the seam. Repeated visits to a slot produce just one copy.
 pub fn placements(
     length: f64,
     [start, end]: [f64; 2],
@@ -252,7 +252,14 @@ pub fn placements(
                 return Err(TOO_MANY);
             }
             count += 1;
-            let copy = variation.at(subpath, i as i64 - periods, distance.min(length));
+            // A retained final slot at or beyond a closed seam uses the
+            // start's outgoing tangent, but keeps its own index and draw.
+            let distance = if closed && distance >= length {
+                0.
+            } else {
+                distance.min(length)
+            };
+            let copy = variation.at(subpath, i as i64 - periods, distance);
             if copy.scale > 0. {
                 result.push(copy);
             }
@@ -529,6 +536,29 @@ mod tests {
         assert_eq!(row([0.0005, 399.9994], 0.), [0., 100., 200., 300.]);
         assert_eq!(row([399.9994, 400.0006], 0.), [0.]);
         assert!(row([0., 0.], 0.).is_empty());
+    }
+
+    #[test]
+    fn a_retained_final_slot_uses_the_start_frame_with_its_own_draw() {
+        let variation = Variation::new(Some("1701"), 0.35, 66.).unwrap();
+        // Slot 4 lands at 400 exactly. Slot -1 lands at 400.0004.
+        for (phase, k) in [(-0.0008, 4), (500.0006, -1)] {
+            let pattern = Pattern {
+                spacing: 100.0002,
+                phase,
+                variation,
+            };
+            let seam = variation.at(1, k, 0.);
+            let lap = placements(400., [0., 400.], true, pattern, 1, 4).unwrap();
+            assert_eq!(lap.len(), 4);
+            assert_eq!(lap[3], seam);
+            for window in [[399., 401.], [0., 1.], [399., 400.]] {
+                let cut = placements(400., window, true, pattern, 1, 1).unwrap();
+                assert_eq!(cut, [seam]);
+            }
+            let open = placements(400., [399., 400.], false, pattern, 1, 1).unwrap();
+            assert_eq!(open, [variation.at(1, k, 400.)]);
+        }
     }
 
     #[test]

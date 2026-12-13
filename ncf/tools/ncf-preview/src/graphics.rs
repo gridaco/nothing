@@ -1,6 +1,6 @@
 //! Lower one sampled local geometry and its drawing operations to standalone SVG.
-use crate::Context;
 use crate::xml::UnqualifiedAttributes;
+use crate::{Context, path_data};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::BezPath;
 use roxmltree::Node;
@@ -10,6 +10,7 @@ pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
 mod brush;
+#[path = "../../../shared/curve.rs"]
 pub(crate) mod path;
 mod rounded_rect;
 mod trim;
