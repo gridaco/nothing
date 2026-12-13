@@ -177,16 +177,20 @@ impl Layer {
 
 // The inspection protocol owns a recursive JSON tree with a complete path
 // per layer. Bound that projection before serialization or drop can exhaust
-// the call stack. Scene validation and rendering do not build this tree.
+// the call stack. Editor startup needs this projection even when the client
+// never requests inspection, so truncate only the affected branch.
 const MAX_INSPECTION_DEPTH: usize = 256;
 
-pub(super) fn ncf_layers<'a, 'input>(
-    root: roxmltree::Node<'a, 'input>,
-) -> anyhow::Result<Vec<Layer>> {
+pub(super) fn ncf_layers<'a, 'input>(root: roxmltree::Node<'a, 'input>) -> Vec<Layer> {
     let children = |node: roxmltree::Node<'a, 'input>| {
         node.children()
             .filter(roxmltree::Node::is_element)
             .enumerate()
+            .filter(|(_, child)| match child.tag_name().name() {
+                "shape" | "group" | "sequence" | "plane" => true,
+                "camera" => child.unqualified_attribute("projection") == Some("perspective"),
+                _ => false,
+            })
     };
     let mut stack = vec![(children(root), Vec::<Layer>::new())];
     let mut path = Vec::new();
@@ -195,24 +199,15 @@ pub(super) fn ncf_layers<'a, 'input>(
         let Some((index, node)) = siblings.next() else {
             let (_, complete) = stack.pop().unwrap();
             let Some((_, parent)) = stack.last_mut() else {
-                return Ok(complete);
+                return complete;
             };
             parent.last_mut().unwrap().children = complete;
             path.pop();
             continue;
         };
         let kind = node.tag_name().name();
-        let perspective_camera =
-            kind == "camera" && node.unqualified_attribute("projection") == Some("perspective");
-        if !perspective_camera && !matches!(kind, "shape" | "group" | "sequence" | "plane") {
-            continue;
-        }
-        anyhow::ensure!(
-            path.len() < MAX_INSPECTION_DEPTH,
-            "inspection supports at most {MAX_INSPECTION_DEPTH} nested layers"
-        );
         path.push(index);
-        let label = if perspective_camera {
+        let label = if kind == "camera" {
             node.unqualified_attribute("id").unwrap_or(kind)
         } else {
             kind
@@ -228,8 +223,19 @@ pub(super) fn ncf_layers<'a, 'input>(
                     }),
             );
         }
-        layers.push(layer);
-        stack.push((children(node), Vec::new()));
+        let mut nested = children(node);
+        if path.len() == MAX_INSPECTION_DEPTH {
+            if nested.next().is_some() {
+                layer.info.push(format!(
+                    "Deeper layers omitted from inspection at depth {MAX_INSPECTION_DEPTH}"
+                ));
+            }
+            path.pop();
+            layers.push(layer);
+        } else {
+            layers.push(layer);
+            stack.push((nested, Vec::new()));
+        }
     }
 }
 
@@ -619,25 +625,24 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn layer_projection_checks_depth_before_building_recursive_json() -> Result<()> {
+    fn layer_projection_reports_only_omitted_children_and_preserves_siblings() -> Result<()> {
         for depth in [MAX_INSPECTION_DEPTH, MAX_INSPECTION_DEPTH + 1] {
             let source = format!(
-                "<scene>{}{}</scene>",
+                "<scene>{}{}<shape/></scene>",
                 "<group>".repeat(depth),
                 "</group>".repeat(depth)
             );
             let xml = roxmltree::Document::parse(&source)?;
             let projection = ncf_layers(xml.root_element());
-            if depth == MAX_INSPECTION_DEPTH {
-                serde_json::to_writer(std::io::sink(), &projection?)?;
-            } else {
-                assert!(
-                    projection
-                        .unwrap_err()
-                        .to_string()
-                        .contains("nested layers")
-                );
+            serde_json::to_writer(std::io::sink(), &projection)?;
+            assert_eq!(projection[1].authored_path.as_deref(), Some([1].as_slice()));
+            let mut layer = &projection[0];
+            for _ in 1..MAX_INSPECTION_DEPTH {
+                assert!(layer.info.is_empty());
+                layer = &layer.children[0];
             }
+            assert!(layer.children.is_empty());
+            assert_eq!(layer.info.is_empty(), depth == MAX_INSPECTION_DEPTH);
         }
         Ok(())
     }

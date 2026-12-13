@@ -20,7 +20,7 @@ target/debug/n4 patch-detail examples/route-card --detail route.nothing \
   < examples/route-card/route.nothing
 ```
 
-Use the returned source or the [Python SDK](../python/README.md) to publish a file. The scene source carries the exact frame and second key addresses. `inspect --placement` reports the selected occurrence and its shared definition. The inspection JSON repeats the full path at each layer and supports up to 256 nested layers. Deeper scenes can still be checked and rendered.
+Use the returned source or the [Python SDK](../python/README.md) to publish a file. The scene source carries the exact frame and second key addresses. `inspect --placement` reports the selected occurrence and its shared definition. The inspection JSON repeats the full path at each layer, so it shows the first 256 layers of each branch. The last visible layer's `info` reports any omitted descendants. The editor can still open the scene, and validation and rendering use the full tree.
 
 `render`, `thumbnail`, and `export` use best-effort rendering. Successful
 results can include structured diagnostics, and the CLI prints a summary to

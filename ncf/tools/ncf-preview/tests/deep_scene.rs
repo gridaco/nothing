@@ -38,6 +38,36 @@ fn deep_groups_preserve_transforms_opacity_and_the_enclosing_shape_host() {
 }
 
 #[test]
+fn deep_groups_preserve_multiply_over_an_opaque_background() {
+    let raster = |depth| {
+        let svg = preview(format!(
+            r##"<scene width="4" height="2" background="#00FFFFFF">
+              <group blend-mode="multiply">
+                {}
+                <group translate-x="1" opacity="0.5">
+                  <shape>
+                    <rect width="2" height="2" anchor-u="0" anchor-v="0"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                  </shape>
+                </group>
+                {}
+              </group>
+            </scene>"##,
+            "<group>".repeat(depth),
+            "</group>".repeat(depth),
+        ));
+        let doc = Document::parse(&svg).unwrap();
+        doc.descendants()
+            .find(|n| n.has_tag_name("image"))
+            .unwrap()
+            .attribute("href")
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(raster(8192), raster(0));
+}
+
+#[test]
 fn deep_painted_mask_sources_are_walked_before_their_owners_finish() {
     const DEPTH: usize = 4096;
     // Each group makes its mask a painted source. Leave the intermediate

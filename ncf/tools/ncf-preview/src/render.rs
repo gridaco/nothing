@@ -9,6 +9,7 @@ use crate::{
 };
 use kurbo::Affine;
 use num_traits::Zero;
+use resvg::usvg;
 use roxmltree::{Document, Node};
 use std::{
     collections::{HashMap, HashSet},
@@ -20,6 +21,49 @@ pub(crate) mod attachments;
 mod backdrop;
 pub(crate) mod filters;
 mod spatial;
+
+// usvg limits SVG nesting. For rasterization only, omit identity wrappers
+// around a single already-isolated group. Its isolation still protects the
+// same children from the backdrop. Keep the original SVG for inspection.
+fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
+    let doc = Document::parse(svg).map_err(usvg::Error::ParsingFailed)?;
+    let mut omit = Vec::new();
+    for group in doc.descendants().filter(|n| n.has_tag_name("g")) {
+        let Some(child) = group.first_element_child() else {
+            continue;
+        };
+        if child.next_sibling_element().is_some()
+            || !child.has_tag_name("g")
+            || child.unqualified_attribute("style") != Some("isolation:isolate")
+            || !group.attributes().all(|attr| {
+                attr.namespace().is_none()
+                    && match attr.name() {
+                        "transform" => backdrop::affine(attr.value()) == Ok(Affine::IDENTITY),
+                        "opacity" => attr.value() == "1",
+                        "style" => attr.value() == "isolation:isolate",
+                        name => name.starts_with("data-ncf-"),
+                    }
+            })
+        {
+            continue;
+        }
+        omit.push((group.range().start, child.range().start));
+        omit.push((child.range().end, group.range().end));
+    }
+    let options = usvg::Options::default();
+    if omit.is_empty() {
+        return usvg::Tree::from_xmltree(&doc, &options);
+    }
+    omit.sort_unstable();
+    let mut flat = String::with_capacity(svg.len());
+    let mut cursor = 0;
+    for (start, end) in omit {
+        flat.push_str(&svg[cursor..start]);
+        cursor = end;
+    }
+    flat.push_str(&svg[cursor..]);
+    usvg::Tree::from_str(&flat, &options)
+}
 
 #[derive(Default)]
 pub(crate) struct Options {

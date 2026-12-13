@@ -5,7 +5,7 @@ use crate::sample::Sample;
 use crate::xml::UnqualifiedAttributes;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::{Affine, Rect};
-use resvg::{tiny_skia, usvg};
+use resvg::tiny_skia;
 use roxmltree::Node;
 
 #[path = "../../../../shared/perspective.rs"]
@@ -204,7 +204,7 @@ impl Context<'_> {
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{x} {y} {view_width} {view_height}" preserveAspectRatio="none">{artwork}</svg>"#
         );
-        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default())
+        let tree = super::raster_tree(&svg)
             .map_err(|e| self.error(node, &format!("plane raster: {e}")))?;
         let mut pixmap = tiny_skia::Pixmap::new(size.width(), size.height())
             .ok_or_else(|| self.error(node, "invalid plane raster size"))?;

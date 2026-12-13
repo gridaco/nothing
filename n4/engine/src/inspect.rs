@@ -146,16 +146,15 @@ impl Definition {
         file: &Path,
         scene: &n4_format::ncf::NcfDocument,
         source_duration: Option<u32>,
-    ) -> Result<Self> {
+    ) -> Self {
         let xml = scene.xml();
         let root = xml.root_element();
-        Ok(Self {
+        Self {
             default_camera: root.unqualified_attribute("camera").map(str::to_owned),
-            layers: tracks::ncf_layers(root)
-                .with_context(|| format!("inspect {}", file.display()))?,
+            layers: tracks::ncf_layers(root),
             source_duration,
             ..Self::graphics(file, &[])
-        })
+        }
     }
 
     pub(crate) fn graphics(file: &Path, graphics: &[Graphic]) -> Self {
