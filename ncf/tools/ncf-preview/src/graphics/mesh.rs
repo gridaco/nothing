@@ -444,11 +444,61 @@ fn triangle(device: [Point; 3], rest: [Point; 3]) -> Option<Triangle> {
 }
 
 impl Triangle {
+    fn passes(&self, i: usize, p: Point) -> bool {
+        let e = edge(self.corners[i], self.corners[(i + 1) % 3], p);
+        e > 0.0 || (e == 0.0 && self.top_left[i])
+    }
+
+    #[cfg(test)]
     fn covers(&self, p: Point) -> bool {
-        (0..3).all(|i| {
-            let e = edge(self.corners[i], self.corners[(i + 1) % 3], p);
-            e > 0.0 || (e == 0.0 && self.top_left[i])
-        })
+        (0..3).all(|i| self.passes(i, p))
+    }
+
+    /// The run of subsamples `from..to` in `lo..hi` on the row at `y` that the triangle covers,
+    /// where subsample `sx` lies at `left + (sx + 0.5) * step`. Each edge test is monotone in x
+    /// on a row: `edge` is a fixed product minus a constant times `x - a.x`, and rounding is
+    /// monotone. So the covered subsamples of a row form one run, and finding its ends with the
+    /// exact test gives the same set as testing every subsample.
+    fn span(&self, y: f64, left: f64, step: f64, lo: usize, hi: usize) -> (usize, usize) {
+        let at = |sx: usize| Point::new(left + (sx as f64 + 0.5) * step, y);
+        let (mut from, mut to) = (lo, hi);
+        for i in 0..3 {
+            if from >= to {
+                break;
+            }
+            let (a, b) = (self.corners[i], self.corners[(i + 1) % 3]);
+            if a.y == b.y {
+                // Level edge: the test does not depend on x.
+                if !self.passes(i, at(from)) {
+                    return (lo, lo);
+                }
+                continue;
+            }
+            // Where the edge's line crosses this row, as a subsample index, to start the search.
+            let cross = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+            let guess = ((cross - left) / step - 0.5).ceil();
+            let guess = if guess.is_finite() {
+                (guess.max(from as f64) as usize).clamp(from, to)
+            } else {
+                from
+            };
+            // The first index of the second part, between `from` and `to`, where the test flips
+            // from `first` to `!first`.
+            let first = b.y > a.y;
+            let mut k = guess;
+            while k < to && self.passes(i, at(k)) == first {
+                k += 1;
+            }
+            while k > from && self.passes(i, at(k - 1)) != first {
+                k -= 1;
+            }
+            if first {
+                to = k;
+            } else {
+                from = k;
+            }
+        }
+        if from >= to { (lo, lo) } else { (from, to) }
     }
 }
 
@@ -519,12 +569,9 @@ pub(super) fn rasterize(
                 .min(sw);
             for sy in sy_from..sy_to {
                 let y = band_y0 + (sy as f64 + 0.5) * step;
-                let row = &mut owner[sy * sw..(sy + 1) * sw];
-                for (sx, slot) in row.iter_mut().enumerate().take(sx_to).skip(sx_from) {
-                    let x = x0 as f64 + (sx as f64 + 0.5) * step;
-                    if t.covers(Point::new(x, y)) {
-                        *slot = index as u32;
-                    }
+                let (from, to) = t.span(y, x0 as f64, step, sx_from, sx_to.max(sx_from));
+                if from < to {
+                    owner[sy * sw + from..sy * sw + to].fill(index as u32);
                 }
             }
         }
@@ -532,7 +579,18 @@ pub(super) fn rasterize(
             for col in 0..width {
                 let mut counts: [(u32, u32); SUB * SUB] = [(u32::MAX, 0); SUB * SUB];
                 let mut distinct = 0;
-                for sy in 0..SUB {
+                // Most pixels lie inside one triangle or none: skip the tally for them.
+                let base = row * SUB * sw + col * SUB;
+                let only = owner[base];
+                if (0..SUB).all(|sy| owner[base + sy * sw..][..SUB].iter().all(|&w| w == only)) {
+                    if only == u32::MAX {
+                        continue;
+                    }
+                    counts[0] = (only, (SUB * SUB) as u32);
+                    distinct = 1;
+                }
+                let tally = distinct == 0;
+                for sy in (0..SUB).filter(|_| tally) {
                     let line = &owner[(row * SUB + sy) * sw + col * SUB..];
                     for &who in &line[..SUB] {
                         if who == u32::MAX {
@@ -697,6 +755,43 @@ mod tests {
         let out = lattice.map(Point::new(15.0, 5.0));
         let further = lattice.map(Point::new(20.0, 5.0));
         assert!(((out - rim) - (further - out)).hypot() < 1e-9);
+    }
+
+    #[test]
+    fn a_row_span_is_the_set_of_covered_subsamples() {
+        // A small deterministic generator, so the case needs no dependency.
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let step = 0.25;
+        for case in 0..4000 {
+            // Some cases snap corners to the subsample grid, so samples fall on edges exactly.
+            let snap = case % 3 == 0;
+            let mut corner = || {
+                let (x, y) = (next() * 40.0 - 4.0, next() * 40.0 - 4.0);
+                if snap {
+                    Point::new((x * 8.0).round() / 8.0, (y * 8.0).round() / 8.0)
+                } else {
+                    Point::new(x, y)
+                }
+            };
+            let device = [corner(), corner(), corner()];
+            let Some(t) = triangle(device, device) else {
+                continue;
+            };
+            for sy in 0..160 {
+                let y = -4.0 + (sy as f64 + 0.5) * step;
+                let expected: Vec<usize> = (0..160)
+                    .filter(|&sx| t.covers(Point::new(-4.0 + (sx as f64 + 0.5) * step, y)))
+                    .collect();
+                let (from, to) = t.span(y, -4.0, step, 0, 160);
+                assert_eq!((from..to).collect::<Vec<_>>(), expected, "case {case} row {sy}");
+            }
+        }
     }
 
     #[test]
