@@ -129,6 +129,12 @@ def build_executables(source, build, prefix, jobs, rust_target, system, features
         env["GIT_CONFIG_COUNT"] = str(git_config_count + 1)
         link_args = []
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"-Lnative={sdl_lib}", *link_args))
+    # skia-bindings invokes curl directly for Dawn's pinned sources. Match
+    # contributor CI so transient 503s retry even with macOS curl --fail.
+    curl_home = build / "skia-curl"
+    curl_home.mkdir(exist_ok=True)
+    (curl_home / ".curlrc").write_text("http1.1\nretry = 8\nretry-max-time = 300\n", encoding="ascii")
+    env["CURL_HOME"] = str(curl_home)
     subprocess.run([
         "cargo", "build", "--locked", "-p", "n4-engine", "--no-default-features",
         "--features", ",".join(features), "--release", "--target", rust_target,
