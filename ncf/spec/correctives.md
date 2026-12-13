@@ -118,6 +118,7 @@ A morph's weight has exactly one source:
 - **Keyed.** Its `weight` attribute and weight tracks, as [shape keys](shape-keys.md#the-morph-element) define them.
 - **Driven.** One `drive`.
 - **Combined.** One `combine`.
+- **Written by a spring.** One [physics output](physics.md#evaluating). It resolves with keyed weights at stage 1.
 
 A morph holds at most one `drive` or `combine`. A driven or combined morph has no `weight` attribute, even `weight="0"`, and no weight track.
 
@@ -130,7 +131,7 @@ Take one instant t of a timeline. Each stage reads only what earlier stages wrot
 3. **Springs.** Turn each spring bone by its swing. [Springs](springs.md#evaluating)
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, solved chains and swinging springs included, and other morphs' weights.
 5. **Shape keys.** Blend the targets of driven and combined morphs.
-6. **Skinning.** Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
+6. **Skinning.** Move the blended points of each skinned contour or mesh by its bones. [Skinning](skinning.md#order)
 7. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
 
 A combined morph resolves at stage 4 even when every morph it reads is keyed. Its targets follow the limits of a driven morph's.
@@ -154,7 +155,9 @@ A *read group* is a group named by a drive's `from` or `to`, a bone or the targe
 A target of a driven or combined morph may set only:
 
 - **Contour geometry.** A path's `d`. The `points` of a polyline or polygon. A line's `x1`, `y1`, `x2` and `y2`. A rectangle's `width`, `height`, `corner-radius` and four corner radii. A circle's `r`. An ellipse's `rx` and `ry`. The `anchor-u`, `anchor-v`, `offset-x` and `offset-y` of a rectangle, circle or ellipse.
+- **Painted geometry.** The `points` of a [mesh or warp](painted-meshes.md).
 - **Opacity**, on any owner, read groups included.
+- **[Draw order](draw-order.md)** on a member of a paint scope.
 - **A helper group's transform**: its `translate-x`, `translate-y`, `pivot-x`, `pivot-y`, `scale-x`, `scale-y`, `skew-x` and `rotate`.
 
 Anything else is refused. A drive, a chain and a spring read only group transforms, so a corrective can never move what they read. Keyed morphs keep the full [shape-key list](shape-keys.md#what-a-target-may-set), and their targets may move read groups at stage 1.
@@ -193,7 +196,7 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Cycle | first drive or combine on it | `weights depend on each other in a cycle (loop-a, loop-b)` |
 | Target moves a read group | target | `cannot set rotate on <group>: group "upper" is read by the <drive> at 4:7; a driven or combined morph moves only helper groups`, with `<ik>` for a chain's bone or target and `<spring>` for a spring's bone |
 | Target moves an ancestor of one | target | `cannot set translate-x on <group>: it encloses group "upper", which the <drive> at 4:7 reads; a driven or combined morph moves only helper groups`, with `<ik>` for a chain and `<spring>` for a spring |
-| Target sets something else | target | `cannot set translate-x on <shape>: a driven or combined morph sets contour geometry, opacity or a helper group's transform` |
+| Target sets something else | target | `cannot set translate-x on <shape>: a driven or combined morph sets contour geometry, mesh or warp points, opacity, order or a helper group's transform` |
 
 A drive or combine that is misplaced is reported with that message only. A cycle names its morphs in order, starting with the morph that holds the reported element. A target on a read group names the first drive, `ik` or `spring` in document order that reads it. A target on an ancestor names the first read group it encloses, in document order, and the first drive, `ik` or `spring` that reads that group. The [shape-key reports](shape-keys.md#what-is-reported) still apply, so a target that sets a property with a track is reported as a track and targets.
 

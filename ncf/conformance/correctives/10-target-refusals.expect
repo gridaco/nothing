@@ -33,11 +33,11 @@ diag 14:52 cannot set rotate on <group>: group "upper" is read by the <drive> at
 
 # Anything other than contour geometry, opacity or a helper group's transform
 edit: <morph-target morph="bend" opacity="0.5"/> -> <morph-target morph="bend" opacity="0.5" translate-x="10"/>
-diag 27:7 cannot set translate-x on <shape>: a driven or combined morph sets contour geometry, opacity or a helper group's transform
+diag 27:7 cannot set translate-x on <shape>: a driven or combined morph sets contour geometry, mesh or warp points, opacity, order or a helper group's transform
 edit: <stroke stroke-width="4"> -> <stroke stroke-width="4"><morph-target morph="bend" stroke-width="8"/>
-diag 32:32 cannot set stroke-width on <stroke>: a driven or combined morph sets contour geometry, opacity or a helper group's transform
+diag 32:32 cannot set stroke-width on <stroke>: a driven or combined morph sets contour geometry, mesh or warp points, opacity, order or a helper group's transform
 edit: <shape translate-x="100" translate-y="75"> -> <shape translate-x="100" translate-y="75"><morph-target morph="kj" rotate="10"/>
-diag 34:47 cannot set rotate on <shape>: a driven or combined morph sets contour geometry, opacity or a helper group's transform
+diag 34:47 cannot set rotate on <shape>: a driven or combined morph sets contour geometry, mesh or warp points, opacity, order or a helper group's transform
 
 # A property still takes a track or targets, not both
 edit: <group id="cuff" pivot-x="100" pivot-y="50"> -> <group id="cuff" pivot-x="100" pivot-y="50"><animate attributeName="rotate" fill="freeze"><key frame="0" value="0" ease="hold"/><key frame="1" value="10"/></animate>

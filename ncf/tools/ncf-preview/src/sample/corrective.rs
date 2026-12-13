@@ -327,7 +327,7 @@ fn first_rig_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
     })
 }
 
-/// What a target of a driven or combined morph may set: contour geometry, opacity and the
+/// A driven or combined morph may set geometry, opacity, order and the
 /// transform of a helper group, which is neither read by a drive, an ik or a spring nor
 /// encloses a group one reads.
 pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), String> {
@@ -340,7 +340,7 @@ pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), S
     }
     if !(kind == "group" && TRANSFORM.contains(&name)) {
         return Err(format!(
-            "cannot set {name} on <{kind}>: a driven or combined morph sets contour geometry, opacity or a helper group's transform"
+            "cannot set {name} on <{kind}>: a driven or combined morph sets contour geometry, mesh or warp points, opacity, order or a helper group's transform"
         ));
     }
     let helper = "a driven or combined morph moves only helper groups";

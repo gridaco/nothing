@@ -5,7 +5,7 @@
 A group can declare a *morph*, a named weight. A `morph-target` inside an element gives absolute values that some of that element's properties reach when the weight is 1. Between and beyond, the weight blends each property from its authored value toward the target. One keyed weight can drive many properties of many elements, so a pose and its timing are each written once.
 [Property animation](animation.md) · [Cases](../conformance/shape-keys/) · [Guide entry](../llms.txt)
 
-The chapter adds two elements, `morph` and `morph-target`. Morphs share one ID space with groups and cameras. A morph's weight can also follow a joint angle or other weights. [Correctives](correctives.md)
+The chapter adds two elements, `morph` and `morph-target`. Morphs share one ID space with groups, cameras and meshes. A morph's weight can also follow a joint angle or other weights. [Correctives](correctives.md)
 
 ## A box that stretches
 
@@ -56,7 +56,7 @@ An `id` is static. It takes no track.
 | `id` | Required. |
 | `weight` | Any finite number. Defaults to 0. Keyable. |
 
-A morph's only children are tracks on `weight`, or one `drive` or `combine` that gives the weight instead. [Correctives](correctives.md#one-source) The weight is a scalar property under the ordinary [animation rules](animation.md): addresses, eases, `repeatCount`, `fill` and track priority all apply. It is sampled on the declaring group's clock. A weight has no range. Other attributes follow the [host attribute rule](README.md#source-and-names). A host can keep a display name in one.
+A morph's only children are tracks on `weight`, or one `drive` or `combine` that gives the weight instead. [Correctives](correctives.md#one-source) The weight is a scalar property under the ordinary [animation rules](animation.md): addresses, eases, `repeatCount`, `fill` and track priority all apply. It is sampled on the declaring group's clock. Weights are unbounded by default. [Parameters](parameters.md) add a range and allow a host to set the weight. A [spring output](physics.md) can supply the weight instead of keys. Only the spring can set that weight. Other attributes follow the [host attribute rule](README.md#source-and-names). A host can keep a display name in one.
 
 ## The morph-target element
 
@@ -135,9 +135,9 @@ A target's own value still lies in its property's range. The range applies to ea
 
 A target sets properties of its owner whose type is continuous: a scalar, a point list or path data. In the [type model](type-model.md#morph-targets) these are the attributes marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. Colors are not blended. Properties that change only at held keys, such as `font-weight`, `fill-rule`, `blend-mode` and a gradient's `type`, are not set by targets. Neither are static values, such as `href`, `begin`, `dur` and `source-start`, nor text copy.
 
-The owners are `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text` and `span`. The scene and its cameras lie outside every group, so their properties are not set by targets. A target may sit on its declaring group, so a group's own transform and opacity can follow its morph. A driven or combined morph sets fewer properties: [contour geometry, opacity and helper groups' transforms](correctives.md#what-a-driven-or-combined-morph-may-set).
+The owners are `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text` and `span`. The scene and its cameras lie outside every group, so their properties are not set by targets. A target may sit on its declaring group, so a group's own transform and opacity can follow its morph. The [painted mesh draft](painted-meshes.md) adds `mesh` and `warp` as owners. The [draw order draft](draw-order.md) adds `order` on members of a paint scope. [Driven and combined morphs](correctives.md#what-a-driven-or-combined-morph-may-set) set a subset of these properties.
 
-Each set property needs a base. It has a fixed default, or the owner authors it. A property whose default derives from another value, or whose track needs an authored base, needs the authored attribute: the per-corner radii, `line-height`, `inline-size`, a span's `font-size`, the locators `u`, `v`, `along` and `vertex`, and a gradient's geometry. Required attributes are always authored. The [type model](type-model.md#morph-targets) lists every pair of owner and property with its base and range.
+Each set property needs a base. It has a fixed default, or the owner authors it. A property whose default derives from another value, or whose track needs an authored base, needs the authored attribute: the per-corner radii, `line-height`, `inline-size`, a span's `font-size`, the locators `u`, `v`, `along` and `vertex`, and a gradient's geometry. Required attributes are always authored. The [type model](type-model.md#morph-targets) lists the bases and ranges for the properties it covers. Use the authored points for a mesh or warp and 0 for an omitted `order`.
 
 ## The spatial trial
 
@@ -153,7 +153,7 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Morph in the spatial trial | morph | `a <morph> cannot be inside a <plane>` |
 | Missing ID | morph | `missing required attribute id` |
 | Malformed ID | morph | `id must be nonempty and use only ASCII letters, digits, underscores or hyphens` |
-| Duplicate ID | later morph, group or camera | `duplicate id "turn" (first declared at 3:5)` |
+| Duplicate ID | later morph, group, camera or mesh | `duplicate id "turn" (first declared at 3:5)` |
 | Bad weight | morph | `invalid weight "half"; a weight is a finite number` |
 | Morph child | child | `a morph's only children are weight tracks, a <drive> or a <combine>` |
 | Track on another name | animate | `a morph's only keyable property is weight` |
