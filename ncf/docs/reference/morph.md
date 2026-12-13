@@ -32,7 +32,7 @@ Declare the morph `stretch` directly inside a group and key its `weight` from 0 
 
 Allowed parents are [`<group>`](./group.md).
 
-Takes no drawing slot. Its children are tracks on weight, or one drive or combine that gives the weight instead. A driven or combined morph has no weight attribute or track. Not part of the spatial trial.
+Takes no drawing slot. Its children are tracks on weight, or one drive or combine that gives the weight instead. A driven or combined morph has no weight attribute or track. The physics draft also allows a spring to supply the weight as its sole source. Not part of the spatial trial.
 
 ## Attributes
 
@@ -42,13 +42,13 @@ Takes no drawing slot. Its children are tracks on weight, or one drive or combin
 
 **Value** `Nonempty ASCII letters, digits, underscores, or hyphens` · **Required** · **Keys** Static
 
-Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. Targets name the morph by it. [Morph IDs](../../spec/shape-keys.md#morph-ids)
+Case-sensitive name, unique among groups, cameras, morphs and meshes in the document. Targets name the morph by it. [Morph IDs](../../spec/shape-keys.md#morph-ids)
 
 ### `weight`
 
 **Value** blend factor · **If omitted** `0` · **Keys** Scalar
 
-Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine. [Blending morph targets](../../spec/shape-keys.md#evaluating)
+Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine or receives a spring output. A parameter clamps sampled weights to its declared range. [Blending morph targets](../../spec/shape-keys.md#evaluating)
 
 ## Children
 

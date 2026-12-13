@@ -260,7 +260,7 @@ This draft leaves the following questions open.
 | Curves clamp at both ends. | Extrapolate as weights do. | A corrective that overshoots past its last pose is rarely meant. An extra point gives the curve any shape inside its range. |
 | One source per weight. | Add a drive to keys. | The weight's motion has one owner, as a property takes a track or targets. |
 | `product` and `min`. | An expression language. | These two cover the rigs that were measured. Each is one word and needs no grammar. |
-| Driven and combined morphs set only contour geometry, opacity and helper transforms. | Any property, ordered by a dependency solve. | A fixed order of stages needs no solver, and a corrective can never move what it reads. |
+| Driven and combined morphs set contour geometry, mesh or warp points, opacity, draw order and helper transforms. | Any property, ordered by a dependency solve. | A fixed order of stages needs no solver, and a corrective can never move what it reads. |
 | Keyed morphs keep every target. | Limit them too. | A keyed shrug moves a shoulder before the elbow's drive reads it. |
 | A driven morph's targets at Base are part of the rest. | Leave them out. | The art at Base is what the author drew, as for a keyed morph with a static weight. |
 

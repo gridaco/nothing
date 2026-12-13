@@ -27,7 +27,7 @@ Put this drive in the morph `elbow`. The morph follows the angle from bone `uppe
 
 Allowed parents are [`<morph>`](./morph.md).
 
-Carries from, to and angle, or morph and weight-at, with weight in both forms. No children. Static. The targets of its morph set only contour geometry, opacity and the transforms of groups that no drive reads.
+Carries from, to and angle, or morph and weight-at, with weight in both forms. No children. Static. Targets may set contour geometry, opacity and helper group transforms. The painted rig drafts also allow mesh and warp points and draw order.
 
 ## Attributes
 

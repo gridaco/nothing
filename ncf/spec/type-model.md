@@ -134,7 +134,7 @@ Each set property needs a base. *Default* means the owner may omit the attribute
 | `text`, `span` | `font-size` | Authored | Open, greater than 0 |
 | `text` | `inline-size`, `line-height` | Authored | Open, greater than 0 |
 
-The table holds 100 pairs of owner and property. Every other attribute of these owners is a color, holds at keys or is static, and a target that sets it is refused.
+The table holds 100 pairs of owner and property from the WebIDL model. Within that model the remaining attributes of these owners are colors, hold at keys or are static. A target that sets one is refused.
 
 ## Keeping the reference current
 

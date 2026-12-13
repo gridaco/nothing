@@ -222,7 +222,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<camera>`](./camera.md#id) · Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 - [`<group>`](./group.md#id) · Rig draft. Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
-- [`<morph>`](./morph.md#id) · Rig draft. Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<morph>`](./morph.md#id) · Rig draft. Case-sensitive name, unique among groups, cameras, morphs and meshes in the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 
 ## `inline-size`
 
@@ -486,7 +486,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `weight`
 
-- [`<morph>`](./morph.md#weight) · Rig draft. Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine. Defaults to `0`. Independently keyable with scalar keys.
+- [`<morph>`](./morph.md#weight) · Rig draft. Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine or receives a spring output. A parameter clamps sampled weights to its declared range. Defaults to `0`. Independently keyable with scalar keys.
 - [`<drive>`](./drive.md#weight) · Rig draft. The curve's output weights. Below the first input the weight is the first value, and above the last input the last value. `Finite numbers separated by whitespace, one for each value of angle or weight-at`. Required. Static.
 
 ## `weight-at`

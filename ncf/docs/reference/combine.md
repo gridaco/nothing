@@ -27,7 +27,7 @@ Put this combine in the morph `pq`. The morph takes the product of the weights o
 
 Allowed parents are [`<morph>`](./morph.md).
 
-No children. Static. The targets of its morph set only contour geometry, opacity and the transforms of groups that no drive reads, even when every named morph is keyed.
+No children. Static. Targets may set contour geometry, opacity and helper group transforms. These limits apply even when every named morph is keyed. The painted rig drafts also allow mesh and warp points and draw order.
 
 ## Attributes
 
