@@ -34,6 +34,13 @@ export const formatSpecFiles: Record<string, string> = {
     "Turn two bones so a chain reaches a keyed target, with a bend side and a mix.",
   "springs.md":
     "Let a chain of bones lag and settle behind the motion that carries them.",
+  "painted-meshes.md":
+    "Deform a painted mesh with shape keys, bones and nested warp lattices.",
+  "draw-order.md": "Key paint order within a compositing scope.",
+  "poses.md": "Switch parts of a rig and fade between them over time.",
+  "clips.md": "Clip a drawable to the sampled alpha of named meshes.",
+  "parameters.md": "Set bounded morph weights from keys or host input.",
+  "physics.md": "Drive morph weights with a chain of swinging links.",
   "spatial.md": "Local coordinates, cameras, group isolation and compositing.",
   "fonts.md":
     "Resolve font families, weights, coverage fallback and font inputs.",
