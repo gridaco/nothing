@@ -70,7 +70,7 @@ test("staging replaces only the format media directory", async (context) => {
   );
 });
 
-test("Markdown links resolve published guides, format media, and repository sources", async () => {
+async function loadFormatLinks() {
   // Next resolves extensionless TypeScript imports. Use the same source in Node.
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -81,61 +81,79 @@ test("Markdown links resolve published guides, format media, and repository sour
     },
   });
   try {
-    const { resolvePublishedLink } = await import("../lib/format-links.ts");
-    const page = "ncf/docs/reference/rect.md";
-    assert.equal(
-      resolvePublishedLink("../media/centered-rectangle/4.webp", page),
-      "https://nothing.graphics/format/centered-rectangle/4.webp"
-    );
-    assert.equal(
-      resolvePublishedLink(
-        "../media/camera-cuts/child.nothing?dl=1#scene",
-        page
-      ),
-      "https://nothing.graphics/format/camera-cuts/child.nothing?dl=1#scene"
-    );
-    assert.equal(
-      resolvePublishedLink("../media/centered-rectangle/example.json", page),
-      "https://nothing.graphics/format/centered-rectangle/example.json"
-    );
-    assert.equal(
-      resolvePublishedLink("../../conformance/rectangle.nothing", page),
-      "https://github.com/gridaco/nothing/blob/main/ncf/conformance/rectangle.nothing"
-    );
-    assert.equal(
-      resolvePublishedLink("../guides/first-scene.md#render", page),
-      "https://nothing.graphics/docs/format/guides/first-scene#render"
-    );
-    assert.equal(
-      resolvePublishedLink("../ncf/spec/README.md", "n4/llms.txt"),
-      "https://nothing.graphics/docs/format/spec"
-    );
-    assert.equal(
-      resolvePublishedLink(
-        "../timeline/spec/README.md#timeline-markers",
-        "n4/llms.txt"
-      ),
-      "https://nothing.graphics/docs/timeline#timeline-markers"
-    );
-    assert.equal(
-      resolvePublishedLink(
-        "../../ncf/spec/sequences.md",
-        "timeline/spec/README.md"
-      ),
-      "https://nothing.graphics/docs/format/spec/sequences"
-    );
-    assert.equal(
-      resolvePublishedLink(
-        "examples/route-card/thumbnail.nothing",
-        "n4/llms.txt"
-      ),
-      "https://github.com/gridaco/nothing/blob/main/n4/examples/route-card/thumbnail.nothing"
-    );
-    assert.equal(
-      resolvePublishedLink("templates/blank/", "n4/llms.txt"),
-      "https://github.com/gridaco/nothing/tree/main/n4/templates/blank/"
-    );
+    return await import("../lib/format-links.ts");
   } finally {
     hooks.deregister();
   }
+}
+
+test("CLI deployments include every published NCF chapter", async () => {
+  const { formatSpecFiles } = await loadFormatLinks();
+  const rules = await readFile(
+    new URL("../../.vercelignore", import.meta.url),
+    "utf8"
+  );
+  const chapters = rules
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("!/ncf/spec/"));
+  assert.deepEqual(
+    chapters.sort(),
+    Object.keys(formatSpecFiles)
+      .map((file) => `!/ncf/spec/${file}`)
+      .sort()
+  );
+});
+
+test("Markdown links resolve published guides, format media, and repository sources", async () => {
+  const { resolvePublishedLink } = await loadFormatLinks();
+  const page = "ncf/docs/reference/rect.md";
+  assert.equal(
+    resolvePublishedLink("../media/centered-rectangle/4.webp", page),
+    "https://nothing.graphics/format/centered-rectangle/4.webp"
+  );
+  assert.equal(
+    resolvePublishedLink("../media/camera-cuts/child.nothing?dl=1#scene", page),
+    "https://nothing.graphics/format/camera-cuts/child.nothing?dl=1#scene"
+  );
+  assert.equal(
+    resolvePublishedLink("../media/centered-rectangle/example.json", page),
+    "https://nothing.graphics/format/centered-rectangle/example.json"
+  );
+  assert.equal(
+    resolvePublishedLink("../../conformance/rectangle.nothing", page),
+    "https://github.com/gridaco/nothing/blob/main/ncf/conformance/rectangle.nothing"
+  );
+  assert.equal(
+    resolvePublishedLink("../guides/first-scene.md#render", page),
+    "https://nothing.graphics/docs/format/guides/first-scene#render"
+  );
+  assert.equal(
+    resolvePublishedLink("../ncf/spec/README.md", "n4/llms.txt"),
+    "https://nothing.graphics/docs/format/spec"
+  );
+  assert.equal(
+    resolvePublishedLink(
+      "../timeline/spec/README.md#timeline-markers",
+      "n4/llms.txt"
+    ),
+    "https://nothing.graphics/docs/timeline#timeline-markers"
+  );
+  assert.equal(
+    resolvePublishedLink(
+      "../../ncf/spec/sequences.md",
+      "timeline/spec/README.md"
+    ),
+    "https://nothing.graphics/docs/format/spec/sequences"
+  );
+  assert.equal(
+    resolvePublishedLink(
+      "examples/route-card/thumbnail.nothing",
+      "n4/llms.txt"
+    ),
+    "https://github.com/gridaco/nothing/blob/main/n4/examples/route-card/thumbnail.nothing"
+  );
+  assert.equal(
+    resolvePublishedLink("templates/blank/", "n4/llms.txt"),
+    "https://github.com/gridaco/nothing/tree/main/n4/templates/blank/"
+  );
 });

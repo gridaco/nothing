@@ -13,6 +13,7 @@
 !/ncf/AGENT_READINESS.md
 !/ncf/CHANGELOG.md
 !/ncf/llms.txt
+# Keep the chapter list in sync with formatSpecFiles in www/lib/format-links.ts.
 !/ncf/spec
 /ncf/spec/*
 !/ncf/spec/README.md
@@ -22,12 +23,23 @@
 !/ncf/spec/attached-drawables.md
 !/ncf/spec/boxed-geometry.md
 !/ncf/spec/brush-strokes.md
+!/ncf/spec/clips.md
 !/ncf/spec/contour-trim.md
+!/ncf/spec/correctives.md
+!/ncf/spec/draw-order.md
 !/ncf/spec/filters.md
 !/ncf/spec/fonts.md
 !/ncf/spec/graphics.md
+!/ncf/spec/inverse-kinematics.md
+!/ncf/spec/painted-meshes.md
+!/ncf/spec/parameters.md
+!/ncf/spec/physics.md
+!/ncf/spec/poses.md
 !/ncf/spec/sequences.md
+!/ncf/spec/shape-keys.md
+!/ncf/spec/skinning.md
 !/ncf/spec/spatial.md
+!/ncf/spec/springs.md
 !/ncf/spec/text.md
 !/ncf/docs
 /ncf/docs/*
