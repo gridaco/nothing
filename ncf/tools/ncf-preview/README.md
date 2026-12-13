@@ -16,18 +16,19 @@ Use `--time 1/3s` for an exact instant in seconds. `--frame` counts from
 zero at the root scene's authored rate. With neither option the command
 uses authored base values. Rendering a placement requires a sample time.
 Use `--viewport 320x200` to supply dimensions for a scene that omits them.
-Omitting `-o` writes the complete SVG to standard output. Add `--png` to
+Omit `-o` or use `-o -` to write the complete SVG to standard output. Add `--png` to
 write the same sample as a PNG raster at one pixel per scene unit instead.
 `--frames 0..239 -o 'out/f{frame:03}.png'` renders a run of frames in one
-process; `{frame}` alone is unpadded. Spring states are cached per source
-text for the life of the process, so a run steps each spring once; every
-frame is byte-identical to the same frame rendered alone.
+process. `{frame}` alone is unpadded. A run reuses the checked rig and its
+spring and pose steps while the source and host inputs stay the same.
 `--frames 0..239 --png -o -` streams the frames to standard output one
 after another, so an encoder can read them without a frame folder:
 `ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
 -framerate 30 -c:v png -i - out.mp4`.
 
-**Rig drafts.** The standalone preview also reads the proposed character and rig chapters outside Level 1. N4 does not read them.
+**Rig drafts.** The preview reads the proposed character and rig chapters
+outside Level 1. It shares the [motion evaluator](../../shared/motion/README.md)
+with N4's opt-in rig reader. Each reader has its own painter.
 
 A `morph-target` blends its parent's continuous properties by the weight of
 the morph it reaches, sampled on the same clock as the property. Every reader
@@ -69,9 +70,9 @@ the step, and blended linearly between two steps. Each step reads the bone's
 pivot and world angle in the timeline's root from the keyed and solved pose at
 that step's instant, with every spring bone among its ancestors already turned,
 before the camera and before the timeline's own placement. IK chains read the
-pose before springs, and drives, skins and drawing read the swing. Every sample
-replays from the start, so seeking gives what playing gives; states are cached
-within one sample. Base shows no swing. The preview checks every `spring`
+pose before springs, and drives, skins and drawing read the swing. A cold
+sample replays from the latest start. A seek reuses the same steps when
+available. Base shows no swing. The preview checks every `spring`
 before it samples and refuses the document with the chapter's located message.
 A singular world map at a step the sample reads, or a condition of keys or IK
 at that step, refuses only that sample, reported with the step. `--best-effort`
@@ -97,9 +98,11 @@ Draft: a `clip` names meshes. The preview rasterizes them in output pixels where
 the sample, joins their alpha, and applies it as an alpha mask placed back into the clipped
 drawable's content space. [Clips](../../spec/clips.md)
 
-Draft: `--set ID=VALUE`, or `--set ID=VALUE@TIME,…` linear between instants, sets a parameter
-as a host does: a morph with `min` and `max`. The value replaces its keys at every instant,
-springs' and poses' earlier steps included, and the range clamps it. [Parameters](../../spec/parameters.md)
+Use `--set ID=VALUE` for a constant host input or `--set ID=VALUE@TIME,…`
+to interpolate linearly between instants. The named morph must have `min`
+and `max`. The input replaces its keys at every instant, including earlier
+spring and pose steps. The range clamps the result. The authored rest pose
+stays fixed when the input moves a bone. [Parameters](../../spec/parameters.md)
 
 Draft: a `spring` with `morphs` steps a chain of virtual pendulums on the bone springs' steps
 and cache. Its first link is moved and turned by its `<input>` weights, each later link hangs
@@ -186,7 +189,7 @@ and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
 
-In the skinning draft, a `skin` moves the points of a path, polyline or polygon with its bone groups
+In the skinning draft, a `skin` moves the points of a path, polyline, polygon or mesh with its bone groups
 before anything reads the contour: fill, stroke, trim, attached drawables,
 masks and booleans. The preview checks group IDs and every skin before it
 samples and refuses the document with the chapter's located message. With
@@ -201,8 +204,8 @@ defines the editable source.
 ## Checks
 
 ```sh
-cargo test --manifest-path ncf/Cargo.toml -p ncf-preview
-cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+cargo test --locked --manifest-path ncf/Cargo.toml --workspace
+cargo build --locked --manifest-path ncf/Cargo.toml -p ncf-preview
 python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview

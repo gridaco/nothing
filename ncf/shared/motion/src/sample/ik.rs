@@ -11,7 +11,7 @@
 use super::corrective::{declaration, named_group, reader_timeline, wrap};
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag};
 use super::{Result, Sample};
-use crate::graphics::skin::{number, on_timeline};
+use crate::skin::{number, on_timeline};
 use crate::xml::UnqualifiedAttributes;
 use kurbo::{Affine, Point, Vec2};
 use roxmltree::{Document, Node};
@@ -172,11 +172,7 @@ pub(crate) fn check_base<'a, 'i>(
         .root_element()
         .unqualified_attribute("frame-rate")
         .and_then(|r| super::rate(r).ok());
-    let base = Sample {
-        time: None,
-        rate,
-        springs: Default::default(),
-    };
+    let base = Sample::base(rate);
     for ik in iks(doc) {
         // Other errors belong to the readers that report them while sampling.
         if let Ok(Err(message)) = base.solve(ik) {
@@ -243,34 +239,8 @@ fn solve_triangle(ja: Vec2, tj: Vec2, ga: Vec2, bend: f64) -> (f64, f64) {
 impl Sample {
     /// The turn an ik adds to `group`'s keyed `rotate`, if the group is a bone of a chain.
     pub(super) fn ik_turn(&self, group: Node) -> Result<Option<f64>> {
-        if !is(group, "group") {
+        let Some((ik, index)) = self.chain(group, "ik") else {
             return Ok(None);
-        }
-        let Some(id) = group.unqualified_attribute("id") else {
-            return Ok(None);
-        };
-        let Some(parent) = group.parent_element() else {
-            return Ok(None);
-        };
-        let first = parent
-            .children()
-            .find(|n| is(*n, "ik") && bones(*n).first() == Some(&id));
-        let (ik, is_first) = match first {
-            Some(ik) => (ik, true),
-            None => {
-                let (Some(grand), Some(pid)) =
-                    (parent.parent_element(), parent.unqualified_attribute("id"))
-                else {
-                    return Ok(None);
-                };
-                let Some(ik) = grand
-                    .children()
-                    .find(|n| is(*n, "ik") && bones(*n) == [pid, id])
-                else {
-                    return Ok(None);
-                };
-                (ik, false)
-            }
         };
         // A chain reads the pose before springs: a target carried by a spring bone is reached
         // where the keys put it, and a chain inside a spring bone is carried by the swing.
@@ -278,12 +248,12 @@ impl Sample {
             .before_springs()
             .solve(ik)?
             .map_err(|message| refusal(ik, &message))?;
-        Ok(Some(if is_first { turns.a } else { turns.b }))
+        Ok(Some(if index == 0 { turns.a } else { turns.b }))
     }
 
     /// The local map of a group with the given `rotate`: translate, then about the pivot
     /// rotate, skew and scale.
-    pub(super) fn local_map(&self, node: Node, rotate: f64) -> Result<Affine> {
+    pub(crate) fn local_map(&self, node: Node, rotate: f64) -> Result<Affine> {
         let scalar = |name, base| self.scalar(node, name, Some(base));
         let (px, py) = (scalar("pivot-x", 0.0)?, scalar("pivot-y", 0.0)?);
         let (tx, ty) = (scalar("translate-x", 0.0)?, scalar("translate-y", 0.0)?);
@@ -301,7 +271,12 @@ impl Sample {
     ) -> Result<Affine> {
         let mut m = Affine::IDENTITY;
         for node in nodes.filter(|n| matches!(tag(*n), "shape" | "group" | "sequence")) {
-            m = self.local_map(node, self.scalar(node, "rotate", Some(0.0))?)? * m;
+            let local = || self.local_map(node, self.scalar(node, "rotate", Some(0.0))?);
+            let local = match self.replay() {
+                Some((memo, step)) => memo.step_maps.read(node, step, local)?,
+                None => local()?,
+            };
+            m = local * m;
         }
         Ok(m)
     }
@@ -382,7 +357,7 @@ mod tests {
         Sample {
             time: Some(frame_time(frame, &rate("24").unwrap()).unwrap()),
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         }
     }
 
@@ -390,7 +365,7 @@ mod tests {
         Sample {
             time: None,
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         }
     }
 

@@ -1,5 +1,5 @@
 //! Skinning: a `skin` moves each point of its contour by the weighted motion of
-//! its bone groups since their rest pose at Base. [Skinning](../../../../spec/skinning.md)
+//! its bone groups since their rest pose at Base. [Skinning](../../../spec/skinning.md)
 //!
 //! The document is checked once, before sampling. Each sample then computes,
 //! for every bone, Bᵢ(t) · (Bᵢ⁰)⁻¹ = O(t)⁻¹ · Wᵢ(t) · (Wᵢ⁰)⁻¹ · O⁰ in the skinned
@@ -9,7 +9,7 @@
 //! that reads the contour (fill, stroke, trim, attachments, masks and booleans)
 //! receives the skinned points.
 use crate::xml::UnqualifiedAttributes;
-use crate::{Context, tag};
+use crate::{Sample, tag};
 use kurbo::{Affine, Point};
 use roxmltree::{Node, NodeId};
 use std::collections::HashMap;
@@ -24,13 +24,16 @@ const GEOMETRIES: [&str; 4] = ["path", "polyline", "polygon", "mesh"];
 const LOCATORS: [&str; 4] = ["u", "v", "along", "vertex"];
 
 /// The accepted skins of one document.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Skins {
     rigs: HashMap<NodeId, Rig>,
 }
 
+#[derive(Debug)]
 struct Rig {
-    bones: Vec<NodeId>,
+    /// Each bone's inverse rest map. Authored Base never includes host parameters.
+    bones: Vec<(NodeId, Affine)>,
+    from_rest: Affine,
     /// One row per point, one column per bone, each row divided by its sum.
     weights: Vec<f64>,
 }
@@ -60,7 +63,7 @@ fn authored(node: Node, name: &str) -> bool {
 pub(crate) fn on_timeline<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
     let mut previous: Option<Node> = None;
     node.ancestors().take_while(move |n| {
-        let content = previous.is_some_and(crate::render::attachments::drawable);
+        let content = previous.is_some_and(crate::drawable);
         previous = Some(*n);
         !(matches!(tag(*n), "scene" | "plane") || (n.has_tag_name("sequence") && content))
     })
@@ -72,7 +75,7 @@ pub(crate) fn locator<'a, 'i>(node: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
 }
 
 /// The inline sequence whose content holds the node, if any.
-pub(crate) fn timeline(node: Node) -> Option<NodeId> {
+pub fn timeline(node: Node) -> Option<NodeId> {
     on_timeline(node)
         .last()
         .and_then(|n| n.parent_element())
@@ -297,12 +300,22 @@ fn blend(motions: &[Affine], row: &[f64], p: Point) -> Point {
     sum.to_point()
 }
 
-fn local(ctx: &Context, node: Node) -> Result<Affine> {
-    let t = ctx
-        .transform(node)?
-        .parse::<svgtypes::Transform>()
-        .map_err(|error| ctx.error(node, &error.to_string()))?;
-    Ok(Affine::new([t.a, t.b, t.c, t.d, t.e, t.f]))
+impl Sample {
+    /// The local affine map before any host attachment or warp is applied.
+    /// A mesh's image origin is placed at its sampled `x`, `y`.
+    pub fn transform(&self, node: Node) -> Result<Affine> {
+        self.memoize(node, |v| &mut v.local, || self.local_transform(node))
+    }
+
+    fn local_transform(&self, node: Node) -> Result<Affine> {
+        if node.has_tag_name("mesh") {
+            let x = self.scalar(node, "x", Some(0.0))?;
+            let y = self.scalar(node, "y", Some(0.0))?;
+            Ok(Affine::translate((x, y)))
+        } else {
+            self.local_map(node, self.scalar(node, "rotate", Some(0.0))?)
+        }
+    }
 }
 
 /// The drawable whose map places a skinned contour: the shape around a geometry, or a mesh.
@@ -314,36 +327,22 @@ fn skinned_drawable<'a, 'i>(geometry: Node<'a, 'i>) -> Node<'a, 'i> {
     }
 }
 
-/// A mesh's own map: its image placed at `x`, `y`.
-pub(crate) fn mesh_offset(ctx: &Context, mesh: Node) -> Result<Affine> {
-    let x = ctx.scalar(mesh, "x", 0.0)?;
-    let y = ctx.scalar(mesh, "y", 0.0)?;
-    Ok(Affine::translate((x, y)))
-}
-
 /// Compose the local maps of the node and its ancestors out to the root of its timeline.
-/// A warp is not an affine map: skins, drives, chains and springs read group maps as if
-/// every warp were absent, and the warp bends the result afterwards.
-fn map(ctx: &Context, node: Node) -> Result<Affine> {
-    let mut result = Affine::IDENTITY;
-    for n in on_timeline(node) {
-        if matches!(tag(n), "shape" | "group" | "sequence") {
-            result = local(ctx, n)? * result;
-        } else if n.has_tag_name("mesh") {
-            result = mesh_offset(ctx, n)? * result;
-        }
-    }
-    Ok(result)
-}
-
-/// The same map at Base. Host input moves the sampled pose, never its rest pose.
-fn rest_map(ctx: &mut Context, node: Node) -> Result<Affine> {
-    let time = ctx.sample.time.take();
-    let inputs = std::mem::take(&mut ctx.sample.springs.inputs);
-    let result = map(ctx, node);
-    ctx.sample.time = time;
-    ctx.sample.springs.inputs = inputs;
-    result
+/// A warp bends the result after skinning, so it contributes no affine map here.
+fn map(sample: &Sample, node: Node) -> Result<Affine> {
+    sample.memoize(
+        node,
+        |v| &mut v.world,
+        || {
+            let mut result = Affine::IDENTITY;
+            for n in on_timeline(node) {
+                if matches!(tag(n), "shape" | "group" | "sequence" | "mesh") {
+                    result = sample.transform(n).map_err(|e| crate::located(n, e))? * result;
+                }
+            }
+            Ok(result)
+        },
+    )
 }
 
 fn singular(m: Affine) -> bool {
@@ -355,7 +354,11 @@ fn singular(m: Affine) -> bool {
 /// meshes and morphs share one ID space. A strict reader stops at the first refusal. A
 /// best-effort reader reports each, ignores the refused ID or skin, and draws
 /// that contour as authored.
-pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
+pub(crate) fn check(
+    base: &Sample,
+    root: Node,
+    mut refuse: impl FnMut(Node, &str) -> Result<()>,
+) -> Result<Skins> {
     let mut ids: HashMap<&str, Node> = HashMap::new();
     for node in root.descendants().filter(|n| {
         matches!(tag(*n), "group" | "camera" | "morph" | "mesh")
@@ -369,7 +372,7 @@ pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
         if !valid_id(id) {
             // The camera reader and the shape-key checks report other malformed IDs.
             if group {
-                ctx.refuse(node, MALFORMED_ID)?;
+                refuse(node, MALFORMED_ID)?;
             }
             continue;
         }
@@ -384,7 +387,7 @@ pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
                     "duplicate id \"{id}\" (first declared at {})",
                     position(*first)
                 );
-                ctx.refuse(node, &message)?;
+                refuse(node, &message)?;
             }
             None => {
                 ids.insert(id, node);
@@ -396,12 +399,12 @@ pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
         .descendants()
         .filter(|n| n.has_tag_name("skin") && n.tag_name().namespace().is_none())
     {
-        match rig(ctx, skin, &ids) {
+        match rig(base, skin, &ids) {
             Ok(rig) => {
                 skins.rigs.insert(skin.id(), rig);
             }
-            Err(Refusal::Report(message)) => ctx.refuse(skin, &message)?,
-            Err(Refusal::Error(error)) => return Err(error),
+            Err(Refusal::Report(message)) => refuse(skin, &message)?,
+            Err(Refusal::Error(error)) => return Err(crate::diagnostic(skin, &error, "Base")),
         }
     }
     Ok(skins)
@@ -420,11 +423,7 @@ impl From<String> for Refusal {
     }
 }
 
-fn rig(
-    ctx: &mut Context,
-    skin: Node,
-    ids: &HashMap<&str, Node>,
-) -> std::result::Result<Rig, Refusal> {
+fn rig(base: &Sample, skin: Node, ids: &HashMap<&str, Node>) -> std::result::Result<Rig, Refusal> {
     if skin.ancestors().any(|n| n.has_tag_name("plane")) {
         return Err("a skin cannot be inside a <plane>".to_owned().into());
     }
@@ -498,38 +497,38 @@ fn rig(
     let points = if geometry.has_tag_name("path") {
         path_points(geometry.unqualified_attribute("d").unwrap_or(""))?
     } else {
-        let base = crate::sample::Sample {
-            time: None,
-            rate: ctx.sample.rate.clone(),
-            springs: Default::default(),
-        };
         base.points(geometry).ok().map(|points| points.len())
     };
     // Malformed point data is reported by the geometry reader.
     let points = points.unwrap_or(0);
     let weights = weights(skin.unqualified_attribute("weights"), points, bones.len())?;
+    let mut bindings = Vec::with_capacity(bones.len());
     for (bone, name) in bones.iter().zip(&names) {
-        if singular(rest_map(ctx, *bone).map_err(Refusal::Error)?) {
+        let rest = map(base, *bone).map_err(Refusal::Error)?;
+        if singular(rest) {
             return Err(format!("the rest map of group \"{name}\" is singular").into());
         }
+        bindings.push((bone.id(), rest.inverse()));
     }
-    if singular(rest_map(ctx, shape).map_err(Refusal::Error)?) {
+    let from_rest = map(base, shape).map_err(Refusal::Error)?;
+    if singular(from_rest) {
         return Err("the rest map of the skinned shape is singular"
             .to_owned()
             .into());
     }
     Ok(Rig {
-        bones: bones.iter().map(|b| b.id()).collect(),
+        bones: bindings,
+        from_rest,
         weights,
     })
 }
 
-struct Deformer {
+struct Deformer<'a> {
     motions: Vec<Affine>,
-    weights: Vec<f64>,
+    weights: &'a [f64],
 }
 
-impl Deformer {
+impl Deformer<'_> {
     fn point(&self, index: usize, p: Point) -> Point {
         let k = self.motions.len();
         match self.weights.get(index * k..(index + 1) * k) {
@@ -542,39 +541,41 @@ impl Deformer {
 /// Each bone's motion since rest, in the skinned shape's local coordinates.
 /// `None` draws the contour as authored: it has no accepted skin, or its shape's
 /// map has collapsed and the shape draws nothing.
-fn deformer(ctx: &mut Context, geometry: Node) -> Result<Option<Deformer>> {
+fn deformer<'a>(sample: &'a Sample, geometry: Node) -> Result<Option<Deformer<'a>>> {
     let Some(skin) = geometry.children().find(|n| n.has_tag_name("skin")) else {
         return Ok(None);
     };
-    let Some(rig) = ctx.skins.rigs.get(&skin.id()) else {
+    let Some(rig) = sample.skins.rigs.get(&skin.id()) else {
         return Ok(None);
     };
-    let (bones, weights) = (rig.bones.clone(), rig.weights.clone());
-    let shape = skinned_drawable(geometry);
-    let now = map(ctx, shape)?;
+    let now = map(sample, skinned_drawable(geometry))?;
     if singular(now) {
         return Ok(None);
     }
     let to_local = now.inverse();
-    let from_rest = rest_map(ctx, shape)?;
-    let mut motions = Vec::with_capacity(bones.len());
-    for id in bones {
-        let bone = geometry.document().get_node(id).unwrap();
-        let w = map(ctx, bone)?;
-        let w0 = rest_map(ctx, bone)?;
-        motions.push(to_local * w * w0.inverse() * from_rest);
+    let mut motions = Vec::with_capacity(rig.bones.len());
+    for &(id, inverse_rest) in &rig.bones {
+        let bone = geometry
+            .document()
+            .get_node(id)
+            .ok_or("missing skin bone")?;
+        let w = map(sample, bone)?;
+        motions.push(to_local * w * inverse_rest * rig.from_rest);
     }
-    Ok(Some(Deformer { motions, weights }))
+    Ok(Some(Deformer {
+        motions,
+        weights: &rig.weights,
+    }))
 }
 
 /// The sampled points of a polyline or polygon, blended by its morph targets
 /// in rest space, then moved by its skin.
 pub(crate) fn points(
-    ctx: &mut Context,
+    sample: &Sample,
     geometry: Node,
     points: Vec<(f64, f64)>,
 ) -> Result<Vec<(f64, f64)>> {
-    let Some(deformer) = deformer(ctx, geometry)? else {
+    let Some(deformer) = deformer(sample, geometry)? else {
         return Ok(points);
     };
     Ok(points
@@ -588,16 +589,12 @@ pub(crate) fn points(
 }
 
 /// The sampled path data of a path, blended by its morph targets in rest space,
-/// then moved by its skin. Errors are located.
-pub(crate) fn path_data(ctx: &mut Context, geometry: Node) -> Result<String> {
-    let data = ctx
-        .sample
-        .path_data(geometry)
-        .map_err(|e| ctx.error(geometry, &e))?;
-    let Some(deformer) = deformer(ctx, geometry)? else {
+/// then moved by its skin.
+pub(crate) fn path_data(sample: &Sample, geometry: Node, data: String) -> Result<String> {
+    let Some(deformer) = deformer(sample, geometry)? else {
         return Ok(data);
     };
-    move_path(&data, |i, p| deformer.point(i, p)).map_err(|e| ctx.error(geometry, &e))
+    move_path(&data, |i, p| deformer.point(i, p))
 }
 
 #[cfg(test)]
@@ -692,7 +689,7 @@ mod tests {
             * Affine::translate((-100.0, -30.0));
         let deformer = Deformer {
             motions: vec![Affine::IDENTITY, turn],
-            weights: vec![1.0, 0.0, 0.5, 0.5, 0.0, 1.0],
+            weights: &[1.0, 0.0, 0.5, 0.5, 0.0, 1.0],
         };
         let d = move_path("M40 20 L100 20 L160 20 Z", |i, p| deformer.point(i, p)).unwrap();
         let numbers: Vec<f64> = d

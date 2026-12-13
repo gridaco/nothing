@@ -1,0 +1,68 @@
+# NCF motion evaluator
+
+`ncf-motion` is an internal Rust library for the [standalone preview](../../tools/ncf-preview/README.md)
+and [N4's opt-in rig reader](../../../n4/format/src/ncf/rig.rs). Both readers
+use the same rig checks and sampling math. The [character and rig chapters](../../spec/README.md)
+remain drafts. Each reader decides which vocabulary it accepts and how it
+paints the result.
+
+## Sampling a document
+
+1. Parse the scene with `roxmltree` and check the reader's schema. The reader
+   owns element and attribute placement, track eligibility and resource checks.
+   A `morph-target` carries properties of its parent. Leave those checks to
+   the evaluator. The [painted module](src/painted.rs) provides separate mesh,
+   warp, clip and draw-order checks for the reader to invoke.
+2. Use `validate(&doc)` to check a rig without sampling it. To sample, call
+   `Sample::new(&doc, time, &sets)` directly. It checks the declarations,
+   resolves IK at Base and binds skins to the authored rest pose before
+   applying host values. `None` selects Base. For a timed sample,
+   `seconds("1/3s")` and `frame_time("8", &rate("24")?)` select the same
+   exact instant. Host assignments take the form `blink=1` or
+   `blink=0@0f,1@2f,0@4f`.
+3. Read a property with `scalar`, `color` or `string`. Use `transform` for a
+   local affine map, and multiply a group's opacity by `pose_opacity`.
+   `points` and `path_data` already include morphs and skinning. The reader
+   applies placement, attachments and any enclosing warp, then paints the
+   geometry. Format sampling errors with `diagnostic(node, &error, instant)`
+   to preserve the declaring element's source location.
+4. Use `sample.at(time)` to seek or sample inline content on its own clock.
+   This shares the skin bindings, checked tracks and cached spring and pose
+   steps. Keep a sample on one thread and use nodes from the same source.
+   Rebuild it when the source, frame rate or host assignments change. Each
+   referenced document has its own bindings and caches.
+
+The preview uses `Sample::prepare` to check its schema in document order and
+report recoverable skin errors in best-effort mode. For a referenced scene
+it sets `root_document` to `false`, so host assignments for other documents
+are ignored. The reader resolves files, loads images and fonts, maps sequence
+clocks and produces the output pixels.
+
+## Reuse during sampling
+
+Preparation indexes each property's targets and animations in source order,
+along with morph names, spring outputs and chain membership. Contours that
+share a bone reuse its local and world transforms and morph weights for one
+exact instant. Base and time zero are distinct. A seek replaces those results.
+
+Spring chains can read the same inputs while replaying from different reset
+points. The [replay cache](src/sample/memo.rs) keeps successful input weights
+and local transforms by node and absolute simulation step. It allocates only
+the pages touched. Each of the two tables holds up to 8 MiB of values per
+prepared rig and clears when it needs another page at capacity. Evicted
+values are computed again. The pre-spring pose used by IK bypasses both
+tables. The limits cover these reusable inputs only. The simulation still
+retains the states of the spring and pose steps it has evaluated.
+
+## Checks
+
+Run from `ncf/`.
+
+```sh
+cargo test --locked -p ncf-motion
+cargo test --locked --workspace
+```
+
+The [API tests](tests/evaluation.rs) check a host-controlled skin, a backward
+seek and a diagnostic before painting. The [preview checks](../../tools/ncf-preview/README.md#checks)
+also exercise [conformance scenes](../../conformance/README.md) through the CLI.

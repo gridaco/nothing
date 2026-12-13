@@ -15,7 +15,7 @@
 use super::corrective::{declaration, named_group};
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag};
 use super::{Result, Sample, Time, at};
-use crate::graphics::skin::{number, on_timeline};
+use crate::skin::{number, on_timeline};
 use crate::xml::UnqualifiedAttributes;
 use kurbo::{Point, Vec2};
 use num_bigint::BigInt;
@@ -41,6 +41,7 @@ type TrackKey = (NodeId, usize, usize, &'static str);
 #[derive(Clone, Default)]
 pub(crate) struct Springs {
     pub(super) cache: Rc<RefCell<Cache>>,
+    pub(crate) memo: Option<Rc<super::memo::Memo>>,
     /// The opacities of each pose's parts at each step from 0, by pose.
     pub(super) poses: Rc<RefCell<HashMap<NodeId, Vec<Vec<f64>>>>>,
     /// The host's values for parameters, by morph ID.
@@ -48,7 +49,7 @@ pub(crate) struct Springs {
     /// Checked tracks' schedules, by track and value type.
     pub(super) tracks: Rc<RefCell<HashMap<TrackKey, super::Schedule>>>,
     /// Read the pose before springs, as an IK chain does.
-    before: bool,
+    pub(super) before: bool,
     /// The step whose inputs this sample reads, if it is one.
     pub(super) step: Option<i64>,
 }
@@ -66,7 +67,7 @@ impl std::fmt::Debug for Springs {
 pub(super) struct Cache {
     springs: HashMap<NodeId, Rc<Params>>,
     /// The states of one bone, or one output morph, from one start, indexed by step − start.
-    pub(super) runs: HashMap<(NodeId, i64), Vec<State>>,
+    pub(super) runs: HashMap<(NodeId, usize, i64), Vec<State>>,
 }
 
 /// One bone's constants.
@@ -203,11 +204,7 @@ pub(super) fn scene_rate(node: Node) -> Option<Time> {
 
 /// A reset instant, written as `begin` is.
 pub(super) fn reset(token: &str, rate: Option<Time>) -> std::result::Result<Time, String> {
-    let clock = Sample {
-        time: None,
-        rate,
-        springs: Springs::default(),
-    };
+    let clock = Sample::base(rate);
     clock.placement_time(token).map_err(|_| {
         format!(
             "invalid reset \"{token}\"; a reset is an integer frame count with f or exact seconds with s"
@@ -425,27 +422,6 @@ fn params(spring: Node, rate: Option<Time>) -> Result<Params> {
     Ok(Params { constants, starts })
 }
 
-/// The spring that turns `group`, and the group's place among its bones. A chain's spring is
-/// a child of its first bone's parent, so bone i's spring is a child of its (i + 1)-th ancestor.
-fn spring_of<'a, 'i>(group: Node<'a, 'i>) -> Option<(Node<'a, 'i>, usize)> {
-    if !is(group, "group") {
-        return None;
-    }
-    let id = group.unqualified_attribute("id")?;
-    for (index, holder) in group.ancestors().skip(1).enumerate() {
-        if let Some(spring) = holder
-            .children()
-            .find(|n| is(*n, "spring") && bones(*n).get(index) == Some(&id))
-        {
-            return Some((spring, index));
-        }
-        if !is(holder, "group") {
-            break;
-        }
-    }
-    None
-}
-
 impl Sample {
     /// This sample with every spring left out: the pose of stages 1 and 2 that IK reads.
     pub(super) fn before_springs(&self) -> Sample {
@@ -459,13 +435,11 @@ impl Sample {
         Sample {
             time: Some(Time::new(BigInt::from(k), BigInt::from(STEPS))),
             rate: self.rate.clone(),
+            skins: self.skins.clone(),
             springs: Springs {
-                cache: self.springs.cache.clone(),
-                poses: self.springs.poses.clone(),
-                inputs: self.springs.inputs.clone(),
-                tracks: self.springs.tracks.clone(),
                 before: false,
                 step: Some(k),
+                ..self.springs.clone()
             },
         }
     }
@@ -479,7 +453,7 @@ impl Sample {
         let Some(t) = &self.time else {
             return Ok(None); // Base is not an instant, and no spring swings there.
         };
-        let Some((spring, index)) = spring_of(group) else {
+        let Some((spring, index)) = self.chain(group, "spring") else {
             return Ok(None);
         };
         let swing = self.swing(spring, index, group, t);
@@ -538,7 +512,7 @@ impl Sample {
         let params = self.params(spring)?;
         let s = start(&params.starts, k);
         let constants = params.constants[index];
-        let key = (bone.id(), s);
+        let key = (bone.id(), index, s);
         loop {
             // Inputs read other bones' states, so no borrow is held while they are read.
             let (len, previous, earlier) = {
@@ -628,7 +602,7 @@ mod tests {
         Sample {
             time: Some(t),
             rate: Some(rate(fps).unwrap()),
-            springs: Springs::default(),
+            ..Sample::base(None)
         }
     }
 

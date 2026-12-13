@@ -14,7 +14,7 @@ use super::corrective::source;
 use super::morph::{Refusal, character_data, is, position, tag, walk};
 use super::spring::{Input, READER, State, advance, instant, start, values};
 use super::{Result, Sample, Time, at};
-use crate::graphics::skin::{number, timeline};
+use crate::skin::{number, timeline};
 use crate::xml::UnqualifiedAttributes;
 use kurbo::Vec2;
 use num_traits::Signed;
@@ -157,9 +157,7 @@ impl Sample {
         let params = self.params(spring)?;
         let s = start(&params.starts, k);
         let constants = params.constants[index];
-        let output =
-            walk(holder(spring), outputs(spring)[index], "spring").map_err(|e| at(spring, e))?;
-        let key = (output.id(), s);
+        let key = (spring.id(), index, s);
         loop {
             let (len, previous, earlier) = {
                 let cache = self.springs.cache.borrow();
@@ -196,7 +194,10 @@ impl Sample {
         let mut theta = 0.0;
         for input in spring.children().filter(|n| is(*n, "input")) {
             let id = input.unqualified_attribute("morph").unwrap_or("");
-            let morph = walk(holder(spring), id, "input").map_err(|e| at(input, e))?;
+            let morph = match self.bound_morph(input, id) {
+                Some(morph) => morph,
+                None => walk(holder(spring), id, "input").map_err(|e| at(input, e))?,
+            };
             let w = step.keyed_weight(morph)?;
             let value = |name| {
                 input

@@ -8,7 +8,7 @@
 //! blends the morph's targets like any other weight, before skinning.
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag, walk};
 use super::{Result, Sample, at};
-use crate::graphics::skin::{locator, number, on_timeline, timeline};
+use crate::skin::{locator, number, on_timeline, timeline};
 use crate::xml::UnqualifiedAttributes;
 use kurbo::Affine;
 use roxmltree::{Node, NodeId};
@@ -410,6 +410,10 @@ impl Sample {
     /// A morph's weight at this sample. A keyed weight is sampled from its tracks. A driven or
     /// combined weight resolves after every driven or combined weight it reads.
     pub(super) fn weight(&self, morph: Node) -> Result<f64> {
+        self.memoize(morph, |v| &mut v.weights, || self.resolve_weight(morph))
+    }
+
+    fn resolve_weight(&self, morph: Node) -> Result<f64> {
         if source(morph).is_none() {
             return self.keyed_weight(morph);
         }
@@ -497,7 +501,7 @@ mod tests {
         Sample {
             time: Some(frame_time(frame, &rate("24").unwrap()).unwrap()),
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         }
     }
 

@@ -11,7 +11,7 @@ use super::corrective::{declaration, source};
 use super::morph::{Refusal, character_data, is, position, tag, walk};
 use super::spring::STEPS;
 use super::{Result, Sample, Time, at};
-use crate::graphics::skin::timeline;
+use crate::skin::timeline;
 use crate::xml::UnqualifiedAttributes;
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive};
@@ -36,11 +36,7 @@ fn clock(pose: Node, token: &str) -> std::result::Result<Time, String> {
         .root_element()
         .unqualified_attribute("frame-rate")
         .and_then(|r| super::rate(r).ok());
-    let sample = Sample {
-        time: None,
-        rate,
-        springs: Default::default(),
-    };
+    let sample = Sample::base(rate);
     sample
         .placement_time(token)
         .ok()
@@ -77,7 +73,7 @@ fn pose_of<'a, 'i>(group: Node<'a, 'i>) -> Option<(Node<'a, 'i>, usize)> {
 }
 
 /// Whether a pose names the group, so its opacity follows the pose and it composites.
-pub(crate) fn posed(group: Node) -> bool {
+pub fn posed(group: Node) -> bool {
     is(group, "group") && pose_of(group).is_some()
 }
 
@@ -221,7 +217,7 @@ impl Sample {
     }
 
     /// The factor a pose gives `group`'s opacity at this sample: 1 for a group in no pose.
-    pub(crate) fn pose_opacity(&self, group: Node) -> Result<f64> {
+    pub fn pose_opacity(&self, group: Node) -> Result<f64> {
         let Some((pose, index)) = pose_of(group) else {
             return Ok(1.0);
         };

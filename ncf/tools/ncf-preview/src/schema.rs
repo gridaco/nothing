@@ -1,10 +1,9 @@
 //! Check source ownership before lowering so a misspelled or misplaced child cannot disappear.
 use crate::render::attachments::drawable;
+use crate::tag;
 use crate::xml::UnqualifiedAttributes;
-use crate::{location, tag};
-use roxmltree::{Document, Node};
+use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::LazyLock;
 
 type Names = HashMap<(&'static str, &'static str), &'static str>;
@@ -24,7 +23,9 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
     };
     // The preview implements both sets of rig drafts alongside the shared vocabulary.
     let shared = include_str!("../../../spec/vocabulary.tsv").lines().skip(1);
-    let rig = include_str!("../../../spec/rig-draft-vocabulary.tsv").lines().skip(1);
+    let rig = include_str!("../../../spec/rig-draft-vocabulary.tsv")
+        .lines()
+        .skip(1);
     let painted = include_str!("draft-vocabulary.tsv").lines().skip(1);
     for line in shared.chain(rig).chain(painted) {
         let mut row = line.split('\t');
@@ -52,20 +53,12 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
     vocab
 });
 
-/// Whether `name` is an attribute or property of `owner` in the vocabulary.
-pub(crate) fn has_property(owner: &str, name: &str) -> bool {
-    VOCAB.attributes.contains_key(&(owner, name)) || VOCAB.properties.contains_key(&(owner, name))
-}
-
 pub(crate) const GEOMETRIES: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
 ];
 
-fn check_node(n: Node) -> Result<(), String> {
+pub(super) fn check_node(n: Node) -> Result<(), String> {
     let kind = tag(n);
-    if kind == "skin" && n.tag_name().namespace().is_none() {
-        crate::graphics::skin::check_placement(n)?;
-    }
     let owner = n.parent_element().map(tag).unwrap_or("document");
     // Inside a warp, group transforms are applied to mesh points. Other
     // drawables have no such representation, even through a child group.
@@ -243,33 +236,5 @@ fn check_node(n: Node) -> Result<(), String> {
             return Err(format!("missing required attribute {a}"));
         }
     }
-    Ok(())
-}
-pub(super) fn validate(doc: &Document, path: &Path) -> Result<(), String> {
-    if !doc.root_element().has_tag_name("scene") {
-        return Err(format!(
-            "{}: expected <scene> root",
-            location(path, doc.root_element())
-        ));
-    }
-    for n in doc.descendants() {
-        if n.is_pi() {
-            return Err(format!(
-                "{}: processing instructions are unsupported",
-                location(path, n)
-            ));
-        }
-        if n.is_element() {
-            // Shape-key and IK elements carry their own diagnostics, located where the chapters say.
-            crate::sample::morph::check(n)
-                .map_err(|(at, e)| format!("{}: {e}", location(path, at)))?;
-            // Only targets take their parent's properties as attributes.
-            if n.tag_name().namespace().is_some() || tag(n) != "morph-target" {
-                check_node(n).map_err(|e| format!("{}: {e}", location(path, n)))?;
-            }
-        }
-    }
-    // The rest pose includes every solved chain, so Base is solved once the document is checked.
-    crate::sample::ik::check_base(doc).map_err(|(at, e)| format!("{}: {e}", location(path, at)))?;
     Ok(())
 }

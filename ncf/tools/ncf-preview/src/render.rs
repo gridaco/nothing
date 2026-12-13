@@ -17,21 +17,66 @@ use std::{
     path::{Path, PathBuf},
 };
 
+struct CachedSample {
+    source: String,
+    sets: Vec<String>,
+    root: bool,
+    best_effort: bool,
+    sample: Sample,
+}
+
 std::thread_local! {
-    /// Spring states of every source this process has sampled, by path and text. A spring's
-    /// recurrence depends only on the document, so later samples of the same text reuse the
-    /// steps earlier ones replayed: a frame sequence steps each spring once, and any sample
-    /// still reads exactly what a cold replay computes.
-    static SPRINGS: std::cell::RefCell<HashMap<(PathBuf, u64), sample::spring::Springs>> =
+    /// Reuse a checked rig and its spring and pose steps across a frame sequence.
+    /// The source, host inputs and reader mode are part of the binding.
+    static SAMPLES: std::cell::RefCell<HashMap<PathBuf, CachedSample>> =
         std::cell::RefCell::new(HashMap::new());
 }
 
-fn shared_springs(path: &Path, text: &str) -> sample::spring::Springs {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    let key = (path.to_path_buf(), hasher.finish());
-    SPRINGS.with(|all| all.borrow_mut().entry(key).or_default().clone())
+fn shared_sample(
+    path: &Path,
+    canonical: &Path,
+    doc: &Document,
+    output: &mut Output,
+) -> Result<Sample, String> {
+    let root = output.sources.is_empty();
+    let best_effort = output.options.best_effort;
+    if let Some(sample) = SAMPLES.with(|all| {
+        let all = all.borrow();
+        let cached = all.get(canonical)?;
+        (cached.root == root
+            && cached.best_effort == best_effort
+            && cached.sets == output.options.sets
+            && cached.source == doc.input_text())
+        .then(|| cached.sample.clone())
+    }) {
+        return Ok(sample);
+    }
+    let sample = Sample::prepare(
+        doc,
+        &output.options.sets,
+        root,
+        schema::check_node,
+        |message| {
+            if !best_effort {
+                return Err(message);
+            }
+            let message = format!("{}:{message}", path.display());
+            if output.reported.insert(message.clone()) {
+                eprintln!("{message}");
+            }
+            Ok(())
+        },
+    )
+    .map_err(|e| format!("{}:{e}", path.display()))?;
+    let cached = CachedSample {
+        source: doc.input_text().to_owned(),
+        sets: output.options.sets.clone(),
+        root,
+        best_effort,
+        sample: sample.clone(),
+    };
+    SAMPLES.with(|all| all.borrow_mut().insert(canonical.to_owned(), cached));
+    Ok(sample)
 }
 
 pub(crate) mod attachments;
@@ -314,7 +359,6 @@ pub(crate) struct Context<'a> {
     destination_ancestors: HashSet<roxmltree::NodeId>,
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
-    pub(crate) skins: graphics::skin::Skins,
     pub(crate) meshes: graphics::mesh::Meshes,
     // A sequence placement and any host above it keep their enclosing clock.
     enclosing_times: HashMap<Option<roxmltree::NodeId>, Time>,
@@ -322,12 +366,11 @@ pub(crate) struct Context<'a> {
 
 impl Context<'_> {
     pub(crate) fn error(&self, node: Node, message: &str) -> String {
-        if let Some(located) = message.strip_prefix(sample::morph::LOCATED) {
-            // A shape-key sample refusal is located at its first target, not at the reader.
-            let located = located.replace(sample::morph::INSTANT, &self.output.instant);
-            return format!("{}:{located}", self.path.display());
-        }
-        format!("{}: {message}", location(self.path, node))
+        format!(
+            "{}:{}",
+            self.path.display(),
+            sample::diagnostic(node, message, &self.output.instant)
+        )
     }
     pub(crate) fn report(&mut self, node: Node, message: &str) -> Result<(), String> {
         let message = self.error(node, &format!("{}: {message}", attachments::address(node)));
@@ -337,15 +380,6 @@ impl Context<'_> {
         if self.output.reported.insert(message.clone()) {
             eprintln!("{message}");
         }
-        Ok(())
-    }
-
-    /// Refuse a document, or in best-effort mode report and continue.
-    pub(crate) fn refuse(&mut self, node: Node, message: &str) -> Result<(), String> {
-        if !self.output.options.best_effort {
-            return Err(self.error(node, message));
-        }
-        self.warn(node, message);
         Ok(())
     }
 
@@ -433,7 +467,7 @@ impl Context<'_> {
         if self.enclosing_times.is_empty() {
             return f(self);
         }
-        let Some(time) = self.enclosing_times.get(&graphics::skin::timeline(node)) else {
+        let Some(time) = self.enclosing_times.get(&sample::timeline(node)) else {
             return f(self);
         };
         let current = self.sample.time.replace(time.clone());
@@ -638,11 +672,7 @@ impl Context<'_> {
         let (mid_x, mid_y) = (w / 2., h / 2.);
         let mut cameras = HashMap::new();
         let mut spatial_scene = None;
-        let source = Sample {
-            time: None,
-            rate: self.sample.rate.clone(),
-            springs: Default::default(),
-        };
+        let source = self.sample.at(None);
         for node in root.children().filter(|n| n.has_tag_name("camera")) {
             let id = node
                 .unqualified_attribute("id")
@@ -898,7 +928,7 @@ impl Context<'_> {
                             layer.sequence_time = self.sample.time.replace(time);
                             if let Some(parent_time) = &layer.sequence_time {
                                 self.enclosing_times
-                                    .entry(graphics::skin::timeline(layer.node))
+                                    .entry(sample::timeline(layer.node))
                                     .or_insert_with(|| parent_time.clone());
                             }
                         }
@@ -1343,7 +1373,7 @@ fn render_file(
     }
     let input = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let doc = Document::parse(&input).map_err(|e| format!("{}: {e}", path.display()))?;
-    schema::validate(&doc, path)?;
+    let sample = shared_sample(path, &canonical, &doc, output)?;
     let root = doc.root_element();
     let dims = match (
         root.unqualified_attribute("width"),
@@ -1356,11 +1386,7 @@ fn render_file(
         _ => Err("width and height must be supplied together".to_string()),
     }
     .map_err(|e| format!("{}: {e}", location(path, root)))?;
-    let rate = root
-        .unqualified_attribute("frame-rate")
-        .map(sample::rate)
-        .transpose()
-        .map_err(|e| format!("{}: {e}", location(path, root)))?;
+    let rate = &sample.rate;
     if rate.is_none()
         && doc
             .descendants()
@@ -1393,23 +1419,10 @@ fn render_file(
             }
         }
     }
-    let root_document = output.sources.is_empty();
-    let inputs =
-        sample::parameter::host_values(&doc, &output.options.sets, rate.clone(), root_document)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-    output.sources.push(canonical.clone());
-    let mut springs = shared_springs(
-        &canonical,
-        &format!("{input}\u{0}{:?}", output.options.sets),
-    );
-    springs.inputs = std::rc::Rc::new(inputs);
+    output.sources.push(canonical);
     let mut context = Context {
         path,
-        sample: Sample {
-            time,
-            rate,
-            springs,
-        },
+        sample: sample.at(time),
         viewport: dims,
         backdrop_viewport: dims,
         scope_to_viewport: (!destination_ancestors.is_empty()).then_some(Affine::IDENTITY),
@@ -1417,14 +1430,10 @@ fn render_file(
         measuring_plane: false,
         fonts,
         output,
-        skins: graphics::skin::Skins::default(),
         meshes: graphics::mesh::Meshes::default(),
         enclosing_times: HashMap::new(),
     };
-    let body = graphics::skin::check(&mut context, root).and_then(|skins| {
-        context.skins = skins;
-        context.scene(root)
-    });
+    let body = context.scene(root);
     output.sources.pop();
     let (w, h) = dims;
     Ok(format!(
@@ -1482,6 +1491,26 @@ fn needs_destination(node: Node) -> bool {
 mod tests {
     use super::*;
     use resvg::tiny_skia::Pixmap;
+
+    #[test]
+    fn cached_samples_are_scoped_to_source_inputs_and_root_status() {
+        let path = Path::new("cached.nothing");
+        let mut output = Output::default();
+        let empty = Document::parse("<scene/>").unwrap();
+        let unknown = Document::parse("<scene><typo/></scene>").unwrap();
+        shared_sample(path, path, &empty, &mut output).unwrap();
+        assert!(
+            shared_sample(path, path, &unknown, &mut output)
+                .unwrap_err()
+                .contains("unexpected element")
+        );
+        output.options.sets.push("blink=0".to_owned());
+        assert!(shared_sample(path, path, &empty, &mut output).is_err());
+        output.sources.push("parent.nothing".into());
+        shared_sample(path, path, &empty, &mut output).unwrap();
+        output.sources.clear();
+        assert!(shared_sample(path, path, &empty, &mut output).is_err());
+    }
 
     fn frame_zero(contents: &str) -> Pixmap {
         let dir = tempfile::tempdir().unwrap();

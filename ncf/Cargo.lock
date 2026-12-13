@@ -504,6 +504,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ncf-motion"
+version = "0.1.0"
+dependencies = [
+ "kurbo 0.12.0",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "roxmltree",
+ "svgtypes",
+]
+
+[[package]]
 name = "ncf-preview"
 version = "0.1.0"
 dependencies = [
@@ -513,8 +525,7 @@ dependencies = [
  "icu_segmenter",
  "kurbo 0.12.0",
  "linesweeper",
- "num-bigint",
- "num-rational",
+ "ncf-motion",
  "num-traits",
  "png 0.18.0",
  "resvg",

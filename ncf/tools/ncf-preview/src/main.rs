@@ -1,17 +1,15 @@
 //! Render one visual sample of the NCF review profile to a standalone SVG.
 mod fonts;
 mod graphics;
-#[path = "../../../shared/path_data.rs"]
-mod path_data;
 mod render;
-mod sample;
+use ncf_motion as sample;
 mod schema;
 mod text;
 #[path = "../../../shared/xml.rs"]
 mod xml;
 
 use clap::Parser;
-use render::{Address, Context, location, tag};
+use render::{Address, Context, tag};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -27,7 +25,7 @@ use fonts::Fonts;
 struct Args {
     /// Source scene (.nothing).
     input: PathBuf,
-    /// Write a standalone SVG here (default: stdout).
+    /// Write the sample here. Omit this option or pass - for stdout.
     #[arg(short, long)]
     output: Option<PathBuf>,
     /// Integer frame on the root scene's authored timeline.
@@ -265,8 +263,9 @@ fn run(args: Args) -> Result<(), String> {
     if let Some(range) = args.frames.clone() {
         return run_frames(args, &range);
     }
-    let destination = args.output.as_ref().and_then(|p| p.canonicalize().ok());
-    if destination.is_some() && args.output.as_deref().is_some_and(is_scene_path) {
+    let output_path = args.output.as_deref().filter(|p| p.as_os_str() != "-");
+    let destination = output_path.and_then(|p| p.canonicalize().ok());
+    if destination.is_some() && output_path.is_some_and(is_scene_path) {
         return Err("refusing to replace an existing .nothing source with SVG".into());
     }
     let fonts = font_environment(&args.fonts, destination.as_deref(), args.fonts_only)?;
@@ -295,7 +294,7 @@ fn run(args: Args) -> Result<(), String> {
     } else {
         format!("{svg}\n").into_bytes()
     };
-    if let Some(path) = args.output {
+    if let Some(path) = output_path {
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -304,7 +303,7 @@ fn run(args: Args) -> Result<(), String> {
             tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("{}: {e}", path.display()))?;
         output.write_all(&bytes).map_err(|e| e.to_string())?;
         output
-            .persist(&path)
+            .persist(path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
     } else {
         io::stdout()

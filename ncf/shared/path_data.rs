@@ -145,7 +145,7 @@ impl PathData {
 /// svgtypes expects a comma immediately after an arc flag. Move the comma
 /// ahead of any preceding XML whitespace without changing the positions of
 /// the path commands or numbers.
-pub(crate) fn svgtypes_input(data: &str) -> Cow<'_, str> {
+pub fn svgtypes_input(data: &str) -> Cow<'_, str> {
     let mut normalized = None;
     for (comma, _) in data.match_indices(',') {
         let first_separator = data[..comma]

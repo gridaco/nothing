@@ -33,7 +33,7 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
-      - run: cargo test --locked -p ncf-preview
+      - run: cargo test --locked -p ncf-preview -p ncf-motion
         working-directory: ncf
       - run: cargo build --locked -p ncf-preview
         working-directory: ncf

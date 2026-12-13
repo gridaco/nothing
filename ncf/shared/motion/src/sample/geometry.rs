@@ -1,22 +1,19 @@
 //! Geometry keys interpolate authored coordinates before bounds or contours are measured.
-use super::{Result, Sample, at, finite, lerp};
+use super::{Result, Sample, at, lerp};
+pub(super) use crate::painted::rest_points as points;
 use crate::path_data::PathData;
 use crate::xml::UnqualifiedAttributes;
 use roxmltree::Node;
 
 type Points = Vec<(f64, f64)>;
 
-pub(super) fn points(data: &str) -> Result<Points> {
-    data.split_ascii_whitespace()
-        .map(|pair| {
-            let (x, y) = pair.split_once(',').ok_or("expected x,y point pairs")?;
-            Ok((finite(x)?, finite(y)?))
-        })
-        .collect()
-}
-
 impl Sample {
-    pub(crate) fn points(&self, owner: Node) -> Result<Points> {
+    /// A contour or mesh after shape keys and skinning. Warp lattices have no skin.
+    pub fn points(&self, owner: Node) -> Result<Points> {
+        crate::skin::points(self, owner, self.contour_points(owner)?)
+    }
+
+    fn contour_points(&self, owner: Node) -> Result<Points> {
         let base = points(owner.unqualified_attribute("points").unwrap_or(""))
             .map_err(|e| at(owner, e))?;
         if let Some(blended) = self.morphed_points(owner, &base)? {
@@ -37,7 +34,12 @@ impl Sample {
         )
     }
 
-    pub(crate) fn path_data(&self, owner: Node) -> Result<String> {
+    /// An SVG path after shape keys and skinning.
+    pub fn path_data(&self, owner: Node) -> Result<String> {
+        crate::skin::path_data(self, owner, self.contour_path(owner)?)
+    }
+
+    fn contour_path(&self, owner: Node) -> Result<String> {
         let base = PathData::parse(owner.unqualified_attribute("d").unwrap_or(""))
             .map_err(|e| at(owner, e))?;
         if let Some(blended) = self.morphed_path(owner, &base)? {
@@ -66,7 +68,7 @@ mod tests {
         let at_half = Sample {
             time: Some(seconds("0.5s").unwrap()),
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         };
         let xml = r#"<polyline points="0,0"><animate attributeName="points"><key frame="0" value="0,0 20,0" ease="linear"/><key frame="24" value="2,6 30,4"/></animate></polyline>"#;
         let doc = Document::parse(xml).unwrap();

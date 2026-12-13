@@ -3,8 +3,8 @@
 //! A target and the morph it names share one timeline, so a weight is sampled with the same
 //! clock as the property it drives. Offsets of several morphs add, then the range rule applies.
 use super::{Result, Sample, at, corrective, finite, geometry::points};
+use crate::has_property;
 use crate::path_data::{Command, PathData};
-use crate::schema;
 use crate::xml::UnqualifiedAttributes;
 use roxmltree::Node;
 
@@ -167,14 +167,8 @@ pub(crate) fn refusal(node: Node, message: &str) -> String {
     format!("{LOCATED}{}: <{}>: {message}", position(node), tag(node))
 }
 
-fn targets<'a, 'i>(owner: Node<'a, 'i>, name: &'a str) -> impl Iterator<Item = Node<'a, 'i>> {
-    owner
-        .children()
-        .filter(move |n| is(*n, "morph-target") && n.has_unqualified_attribute(name))
-}
-
 /// The first target in document order that sets `name` on `owner`.
-pub(crate) fn first_target<'a, 'i>(owner: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+pub fn first_target<'a, 'i>(owner: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     owner
         .children()
         .find(|n| is(*n, "morph-target") && n.has_unqualified_attribute(name))
@@ -211,7 +205,7 @@ pub(super) fn walk<'a, 'i>(
     let mut from: Option<Node> = None;
     let mut boundary = false;
     for node in start.ancestors().filter(Node::is_element) {
-        if is(node, "sequence") && from.is_some_and(crate::render::attachments::drawable) {
+        if is(node, "sequence") && from.is_some_and(crate::drawable) {
             boundary = true;
         }
         if is(node, "group")
@@ -387,11 +381,7 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     if rate.is_none() {
         return Ok(()); // The scene reports its missing or invalid clock.
     }
-    let base = Sample {
-        time: None,
-        rate,
-        springs: Default::default(),
-    };
+    let base = Sample::base(rate);
     if let Err(error) = base.scalar(morph, "weight", Some(0.0)) {
         let spot = error.split_once(' ').map_or("", |(spot, _)| spot);
         let track = morph
@@ -540,7 +530,7 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
         }
         let cannot = |reason: String| fail(format!("cannot set {name} on <{kind}>: {reason}"));
         let Some((value_kind, base, range)) = settable(kind, name) else {
-            return if !schema::has_property(kind, name) {
+            return if !has_property(kind, name) {
                 cannot(format!("<{kind}> has no property {name}"))
             } else if COLORS.contains(&name) {
                 cannot("colors are not blended".into())
@@ -630,9 +620,13 @@ impl Sample {
         basis: &[f64],
     ) -> Result<Option<Vec<f64>>> {
         let mut curves: Vec<Curve> = Vec::new();
-        for target in targets(owner, name) {
+        for target in self.tracks(owner, name, true) {
             let invalid = |e: String| at(target, e);
-            let morph = resolve(target).map_err(invalid)?;
+            let id = target.unqualified_attribute("morph").unwrap_or("");
+            let morph = match self.bound_morph(target, id) {
+                Some(morph) => morph,
+                None => resolve(target).map_err(invalid)?,
+            };
             let weight = weight_at(target).ok_or_else(|| invalid("invalid at".into()))?;
             let numbers = number_list(kind, target.unqualified_attribute(name).unwrap_or(""))
                 .map_err(|e| invalid(format!("invalid {name}: {e}")))?;
@@ -669,7 +663,7 @@ impl Sample {
         basis: f64,
         valid: &dyn Fn(f64) -> bool,
     ) -> Result<Option<f64>> {
-        let Some(first) = first_target(owner, name) else {
+        let Some(first) = self.tracks(owner, name, true).next() else {
             return Ok(None);
         };
         let value = self
@@ -758,7 +752,7 @@ mod tests {
         Sample {
             time: Some(super::super::frame_time(frame, &rate("24").unwrap()).unwrap()),
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         }
     }
 
@@ -832,7 +826,7 @@ mod tests {
         // Draft owners: a mesh's points, opacity, x and y, and a warp's points.
         assert_eq!(pairs(true), 5);
         for (owner, name) in [("path", "d"), ("trim", "end"), ("stop", "offset")] {
-            assert!(schema::has_property(owner, name), "{owner} {name}");
+            assert!(has_property(owner, name), "{owner} {name}");
         }
     }
 

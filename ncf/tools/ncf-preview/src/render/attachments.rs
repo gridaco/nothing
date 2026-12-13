@@ -5,9 +5,7 @@ use crate::xml::UnqualifiedAttributes;
 use kurbo::Point;
 use roxmltree::Node;
 
-pub(crate) fn drawable(node: Node) -> bool {
-    node.is_element() && matches!(tag(node), "shape" | "group" | "sequence" | "mesh" | "warp")
-}
+pub(crate) use ncf_motion::drawable;
 
 fn keys(node: Node, name: &str) -> bool {
     node.children().any(|c| {
@@ -165,13 +163,13 @@ impl Context<'_> {
                 };
                 // A blended locator that leaves the open contour refuses this sample.
                 if located.as_ref().is_ok_and(|p| p.clamped)
-                    && let Some(target) = crate::sample::morph::first_target(node, kind)
+                    && let Some(target) = crate::sample::first_target(node, kind)
                 {
                     let message = format!(
                         "{kind} reaches {value} at {}; {kind} is outside the open contour",
-                        crate::sample::morph::INSTANT
+                        self.output.instant
                     );
-                    return Err(self.error(node, &crate::sample::morph::refusal(target, &message)));
+                    return Err(self.error(target, &message));
                 }
                 located
             }

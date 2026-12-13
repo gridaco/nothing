@@ -10,6 +10,7 @@ use std::fmt::Display;
 mod corrective;
 mod geometry;
 pub(crate) mod ik;
+pub(crate) mod memo;
 pub(crate) mod morph;
 pub(crate) mod parameter;
 pub(crate) mod physics;
@@ -25,6 +26,8 @@ pub struct Sample {
     pub rate: Option<Time>,
     /// Spring states shared by the samples of one document, and whether springs apply.
     pub(crate) springs: spring::Springs,
+    /// Bindings and inverse rest maps computed once per source document.
+    pub(crate) skins: std::rc::Rc<crate::skin::Skins>,
 }
 
 fn integer(s: &str) -> Result<BigInt> {
@@ -260,9 +263,7 @@ impl Sample {
     ) -> Result<T> {
         let mut result = base;
         let mut priority = None;
-        for track in owner.children().filter(|n| {
-            n.has_tag_name("animate") && n.unqualified_attribute("attributeName") == Some(name)
-        }) {
+        for track in self.tracks(owner, name, false) {
             if self.rate.is_none() {
                 return Err(at(track, "a timed scene must declare a frame-rate"));
             }
@@ -364,32 +365,39 @@ impl Sample {
                 continue;
             }
             let last = schedule.len() - 1;
-            let duration = &schedule[last].0 - first;
-            let elapsed = time - first;
-            let value = if elapsed >= &duration * repeats {
-                if !freeze {
+            // During the first pass the sample clock already is the track clock.
+            // Only a repeated pass needs a rational remainder.
+            let repeated;
+            let q = if time < &schedule[last].0 {
+                time
+            } else {
+                let duration = &schedule[last].0 - first;
+                let elapsed = time - first;
+                if elapsed >= &duration * repeats {
+                    if freeze {
+                        result = value_of(last)?;
+                        priority = Some(first.clone());
+                    }
                     continue;
                 }
-                value_of(last)?
+                repeated = first + elapsed % duration;
+                &repeated
+            };
+            let right = schedule.partition_point(|key| &key.0 <= q);
+            let (left_time, left_ease, _) = &schedule[right - 1];
+            let value = if matches!(left_ease, Ease::Hold) || q == left_time {
+                value_of(right - 1)?
             } else {
-                let q = first + (elapsed % &duration);
-                let right = schedule.partition_point(|key| key.0 <= q);
-                let (left_time, left_ease, _) = &schedule[right - 1];
-                if matches!(left_ease, Ease::Hold) || &q == left_time {
-                    value_of(right - 1)?
-                } else {
-                    let next_time = &schedule[right].0;
-                    let u = ((&q - left_time) / (next_time - left_time))
-                        .to_f64()
-                        .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
-                    let blend =
-                        interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
-                    blend(
-                        &value_of(right - 1)?,
-                        &value_of(right)?,
-                        left_ease.fraction(u),
-                    )
-                }
+                let next_time = &schedule[right].0;
+                let u = ((q - left_time) / (next_time - left_time))
+                    .to_f64()
+                    .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
+                let blend = interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
+                blend(
+                    &value_of(right - 1)?,
+                    &value_of(right)?,
+                    left_ease.fraction(u),
+                )
             };
             result = value;
             priority = Some(first.clone());
@@ -405,12 +413,7 @@ impl Sample {
     /// Keep it on the track until selection, so a bad future key does not
     /// displace an otherwise valid attachment today. Structural track errors
     /// still reject the animation.
-    pub(crate) fn locator_number(
-        &self,
-        owner: Node,
-        name: &str,
-        base: &str,
-    ) -> Result<Result<f64>> {
+    pub fn locator_number(&self, owner: Node, name: &str, base: &str) -> Result<Result<f64>> {
         let number = |raw: &str| {
             finite(raw).map_err(|_| format!(r#"{name}="{raw}" is not a finite number"#))
         };
@@ -445,7 +448,7 @@ impl Sample {
         self.scalar_track(owner, name, default, valid, |_, _| true)
     }
 
-    pub(crate) fn spatial_scalar(
+    pub fn spatial_scalar(
         &self,
         owner: Node,
         name: &str,
@@ -594,7 +597,7 @@ mod tests {
         Sample {
             time: Some(seconds(t).unwrap()),
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         }
     }
 
@@ -692,7 +695,7 @@ mod tests {
         let base = Sample {
             time: None,
             rate: Some(rate("24").unwrap()),
-            springs: Default::default(),
+            ..Sample::base(None)
         };
         let xml = r#"<shape opacity="1"><animate attributeName="opacity">
             <key time=".5s" value="0" ease="linear"/>

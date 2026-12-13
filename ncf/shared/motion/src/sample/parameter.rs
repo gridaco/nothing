@@ -2,8 +2,7 @@
 //!
 //! A keyed morph that declares `min` and `max` is a parameter. Its weight is clamped to that
 //! range. A host may supply its value over time, which replaces the keyed weight at every
-//! instant, a spring's earlier steps included; the range then clamps it. The preview takes host
-//! values from `--set`.
+//! instant, a spring's earlier steps included; the range then clamps it.
 use super::morph::is;
 use super::{Result, Sample, Time};
 use crate::xml::UnqualifiedAttributes;
@@ -61,7 +60,7 @@ pub(super) fn check(morph: Node) -> std::result::Result<(), String> {
     Ok(())
 }
 
-/// Parse `--set` values against a document. A value names a parameter of the root document;
+/// Parse host values against a document. A value names a parameter of the root document;
 /// a nested document takes the values for its own parameters and ignores the rest.
 pub(crate) fn host_values(
     doc: &Document,
@@ -70,15 +69,11 @@ pub(crate) fn host_values(
     root_document: bool,
 ) -> Result<Inputs> {
     let mut inputs = Inputs::new();
-    let clock = Sample {
-        time: None,
-        rate,
-        springs: Default::default(),
-    };
+    let clock = Sample::base(rate);
     for set in sets {
         let (id, values) = set
             .split_once('=')
-            .ok_or_else(|| format!("--set {set:?}: expected ID=VALUE"))?;
+            .ok_or_else(|| format!("parameter input {set:?}: expected ID=VALUE"))?;
         let parameter = doc.descendants().find(|n| {
             is(*n, "morph") && n.unqualified_attribute("id") == Some(id) && range(*n).is_some()
         });
@@ -86,13 +81,13 @@ pub(crate) fn host_values(
             && super::physics::writer(morph).is_some()
         {
             return Err(format!(
-                "--set {set:?}: parameter \"{id}\" is written by a spring"
+                "parameter input {set:?}: parameter \"{id}\" is written by a spring"
             ));
         }
         if parameter.is_none() {
             if root_document {
                 return Err(format!(
-                    "--set {set:?}: no parameter has id \"{id}\"; a parameter is a keyed morph with min and max"
+                    "parameter input {set:?}: no parameter has id \"{id}\"; a parameter is a keyed morph with min and max"
                 ));
             }
             continue;
@@ -106,24 +101,30 @@ pub(crate) fn host_values(
                         .ok()
                         .and_then(|t| t.to_f64())
                         .ok_or_else(|| {
-                            format!("--set {set:?}: invalid time \"{at}\"; write 12f or 0.5s")
+                            format!(
+                                "parameter input {set:?}: invalid time \"{at}\"; write 12f or 0.5s"
+                            )
                         })?;
                     (value, t)
                 }
                 None if values.contains(',') => {
-                    return Err(format!("--set {set:?}: each of several values needs @TIME"));
+                    return Err(format!(
+                        "parameter input {set:?}: each of several values needs @TIME"
+                    ));
                 }
                 None => (item, 0.0),
             };
-            let value =
-                finite(value).ok_or_else(|| format!("--set {set:?}: invalid value \"{value}\""))?;
+            let value = finite(value)
+                .ok_or_else(|| format!("parameter input {set:?}: invalid value \"{value}\""))?;
             if track.last().is_some_and(|(t, _)| *t >= at) {
-                return Err(format!("--set {set:?}: times must strictly increase"));
+                return Err(format!(
+                    "parameter input {set:?}: times must strictly increase"
+                ));
             }
             track.push((at, value));
         }
         if inputs.insert(id.to_owned(), track).is_some() {
-            return Err(format!("--set: parameter \"{id}\" is set twice"));
+            return Err(format!("parameter \"{id}\" is set twice"));
         }
     }
     Ok(inputs)
@@ -148,16 +149,34 @@ impl Sample {
     /// host sets, otherwise its keyed weight, clamped to a parameter's range.
     pub(super) fn keyed_weight(&self, morph: Node) -> Result<f64> {
         // A morph a spring writes has no keys and no weight of its own.
-        if !morph.has_unqualified_attribute("weight")
+        let writer = if let Some(memo) = &self.springs.memo {
+            morph
+                .unqualified_attribute("id")
+                .and_then(|id| memo.writers.get(id))
+                .and_then(|&(node, index)| Some((morph.document().get_node(node)?, index)))
+        } else if !morph.has_unqualified_attribute("weight")
             && !morph.children().any(|n| is(n, "animate"))
-            && let Some((spring, index)) = super::physics::writer(morph)
         {
+            super::physics::writer(morph)
+        } else {
+            None
+        };
+        if let Some((spring, index)) = writer {
             let weight = self.written_weight(spring, index)?;
             return Ok(match range(morph) {
                 Some((low, high)) => weight.clamp(low, high),
                 None => weight,
             });
         }
+        if let Some((memo, step)) = self.replay() {
+            return memo
+                .step_weights
+                .read(morph, step, || self.input_weight(morph));
+        }
+        self.input_weight(morph)
+    }
+
+    fn input_weight(&self, morph: Node) -> Result<f64> {
         let host = morph
             .unqualified_attribute("id")
             .and_then(|id| self.springs.inputs.get(id));

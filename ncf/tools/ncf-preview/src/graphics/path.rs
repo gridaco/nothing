@@ -1,4 +1,4 @@
-use crate::path_data::svgtypes_input;
+use ncf_motion::svgtypes_input;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use kurbo::{Affine, BezPath, PathEl, Point, Vec2};

@@ -71,7 +71,10 @@ impl Host {
             return Ok(Self::bounds_only(curve_bounds(&region)));
         }
         if source.has_tag_name("path") {
-            let data = super::skin::path_data(ctx, source)?;
+            let data = ctx
+                .sample
+                .path_data(source)
+                .map_err(|e| ctx.error(source, &e))?;
             let (curve, vertices) =
                 path::curve_with_vertices(&data).map_err(|e| ctx.error(source, &e))?;
             return Ok(Self::from_curve(curve, &vertices, None));

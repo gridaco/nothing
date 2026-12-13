@@ -30,6 +30,29 @@ fn svg_output(input: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn dash_streams_one_sample_without_replacing_a_file_named_dash() {
+    let dir = tempfile::tempdir().unwrap();
+    let dash = dir.path().join("-");
+    fs::write(&dash, b"keep").unwrap();
+    let scene = specimen("conformance/rectangle.nothing");
+    for args in [vec![], vec!["--png"]] {
+        let output = cli(&scene)
+            .current_dir(dir.path())
+            .args(&args)
+            .args(["-o", "-"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(!output.stdout.is_empty());
+        assert_eq!(
+            output.stdout,
+            cli(&scene).args(&args).output().unwrap().stdout
+        );
+        assert_eq!(fs::read(&dash).unwrap(), b"keep");
+    }
+}
+
+#[test]
 fn preview_requires_nothing_sources_and_protects_existing_scene_files() {
     let dir = tempfile::tempdir().unwrap();
     let parent = dir.path().join("parent.nothing");

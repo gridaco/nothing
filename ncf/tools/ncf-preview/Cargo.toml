@@ -13,8 +13,7 @@ fontdb = { version = "0.23", default-features = false, features = ["fontconfig",
 icu_segmenter = { version = "=2.0.1", default-features = false, features = ["compiled_data"] }
 kurbo = "0.12"
 linesweeper = "=0.1.2"
-num-bigint = "0.4"
-num-rational = { version = "0.4", features = ["num-bigint"] }
+ncf-motion = { path = "../../shared/motion" }
 num-traits = "0.2"
 png = "0.18"
 resvg = { version = "0.46", default-features = false, features = ["raster-images"] }
