@@ -44,7 +44,7 @@ Four independent authors used the compact attachment rules to build a progress b
 
 The [skinning cases](conformance/README.md#skinning) give hand-derived points, pixel probes and diagnostics. Reproduce all twelve with `python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview` after building the preview. [Skinning](spec/skinning.md)
 
-The [shape-key cases](conformance/README.md#shape-keys) give hand-derived points, pixel probes and diagnostics. Reproduce all 22 with `python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview` after building the preview. Shape keys blend a skinned contour's points at rest, and skinning then moves them. [Shape keys](spec/shape-keys.md)
+The 27 [shape-key cases](conformance/README.md#shape-keys) give hand-derived points, pixel probes and diagnostics. Run `python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview` after building the preview. The [evaluator tests](shared/motion/tests/shape_keys.rs) cover all 100 owner and property pairs. With skinning enabled, shape keys blend a contour's points at rest before the bones move them. [Shape keys](spec/shape-keys.md)
 
 The [corrective cases](conformance/README.md#correctives) give hand-derived points, pixel probes and diagnostics, in the shape-key format. Reproduce all ten with `python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview` after building the preview. [Correctives](spec/correctives.md)
 

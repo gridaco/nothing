@@ -188,7 +188,9 @@ Base evaluation uses the authored value or its specified default. Supply any req
 
 ## Blend a pose with one weight
 
-**Draft.** Declare a `morph` directly inside a group and key its `weight`. A `morph-target` inside any element of that group, or on the group itself, names the morph and gives absolute values that the element's properties reach at weight 1.
+**Draft.** Declare a `morph` directly inside a group and key its `weight`. A `morph-target` on an [eligible owner](spec/shape-keys.md#what-a-target-may-set) in that group, including the group itself, names the morph and gives absolute values that the owner's properties reach at weight 1.
+
+In [Turn and blink](conformance/shape-keys/24-turn-and-blink.nothing), move the last `turn` key from frame 12 to 24. At frame 12 the nose is now above the bell. The independent `blink` key still closes the eyes at 18. Run this scene with the preview or [N4 with rig drafts enabled](../n4/docs/tests.md#character-and-rig-drafts).
 
 ```xml
 <group>

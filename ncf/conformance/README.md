@@ -158,7 +158,7 @@ point list.
 | [06-rest](skinning/06-rest.nothing) | Bind = rest: a bone authored at 30° moves nothing at 30°. A child bone's rest includes its parent's. The shape's authored transform places the art. |
 | [07-sequence](skinning/07-sequence.nothing) | A skin and its bone inside an inline sequence use source time. The placement moves the whole picture. |
 | [08-consumers](skinning/08-consumers.nothing) | A stroke and an attached drawable read the skinned contour. An ancestor's scale track widens a stroke without moving its points. |
-| [09-id-refusals](skinning/09-id-refusals.nothing) | Group IDs, shared with cameras, morphs and inline sequences. A skin that names a morph. A [placed scene](skinning/placed/arm.nothing) reuses IDs. |
+| [09-id-refusals](skinning/09-id-refusals.nothing) | Group IDs shared with cameras, morphs and inline sequences. A skin that names a morph and a morph target that names a group. A [placed scene](skinning/placed/arm.nothing) reuses IDs. |
 | [10-skin-refusals](skinning/10-skin-refusals.nothing) | Every skin diagnostic, and the forms that are accepted. |
 | [11-plane-refusal](skinning/11-plane-refusal.nothing) | A skin inside the spatial trial's plane. |
 | [12-key-then-skin](skinning/12-key-then-skin.nothing) | A morph target bulges a skinned point at rest, then a bone turns 90°. The target blends in rest space and the bones move the blended point. Adding the offset after skinning would put it elsewhere. |
@@ -239,12 +239,19 @@ wraps each shape's own paint in `<g data-ncf-paint="A">`, by composing the
 | [14-inline](shape-keys/14-inline.nothing) | An inline sequence: its content's weight runs on source time, and a target on the placement uses parent time. A target cannot reach out of the content. |
 | [15-placed](shape-keys/15-placed.nothing) | A [placed scene](shape-keys/placed/eye.nothing) reuses an ID, runs its weight on its own clock and is out of reach. |
 | [16-repeat](shape-keys/16-repeat.nothing) | `repeatCount` and `fill` on a weight track. |
-| [17-morph-refusals](shape-keys/17-morph-refusals.nothing) | Every morph diagnostic, IDs shared with groups, cameras and inline sequences, a target that names a group, and the forms that are accepted. |
+| [17-morph-refusals](shape-keys/17-morph-refusals.nothing) | Morph placement, IDs shared with cameras and inline sequences, weight tracks and accepted forms. Group IDs have [separate checks](skinning/09-id-refusals.expect). |
 | [18-reach-refusals](shape-keys/18-reach-refusals.nothing) | Target placement and every way a morph can be out of reach. |
 | [19-target-refusals](shape-keys/19-target-refusals.nothing) | `at`, in-betweens, what a target may set, bases, values, structure and ranges. |
 | [20-sample-refusals](shape-keys/20-sample-refusals.nothing) | An open bound and a contour range reached at one sample. |
 | [21-plane-refusal](shape-keys/21-plane-refusal.nothing) | A morph and a target inside the spatial trial's plane. |
-| [22-clamp-after-sum](shape-keys/22-clamp-after-sum.nothing) | Two morphs on one opacity: the range clamps the sum, not each morph's part. |
+| [22-clamp-after-sum](shape-keys/22-clamp-after-sum.nothing) | Two morphs on one opacity. The range clamps the sum of the offsets and the basis. |
+| [23-locators](shape-keys/23-locators.nothing) | Closed contours wrap fractional distances and vertices. Open contours report the first target and recover on the next valid sample. |
+| [24-turn-and-blink](shape-keys/24-turn-and-blink.nothing) | A cat turns its head and blinks independently. Check the contour, pupils, nose and stationary bell. |
+| [25-gradient](shape-keys/25-gradient.nothing) | Moving linear and radial gradients, crossing stops, offset clamping and recovery after a zero radius. |
+| [26-filters](shape-keys/26-filters.nothing) | Blur from a default of zero, shadow offsets, box spread and inner shadow coverage. |
+| [27-stroke](shape-keys/27-stroke.nothing) | Polyline points, stroke width, extrapolated miter limit, line ends and ellipse anchors. |
+
+The [shared evaluator tests](../shared/motion/tests/shape_keys.rs) check bases, interpolation and range rules for all 100 owner and property pairs. The scenes above check selected results through each reader.
 
 The [`<morph>`](../docs/reference/morph.md) and
 [`<morph-target>`](../docs/reference/morph-target.md) reference pages cite

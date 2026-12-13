@@ -24,7 +24,7 @@ uses [rig validation](../format/src/ncf/rig.rs) and treats unqualified
 host attributes. The feature covers rendering and recorded input tracks.
 Editor picking and interactive rig authoring are outside this trial.
 
-The [native checks](../tools/check-rigs.py) use the same 82 cases as the
+The [native checks](../tools/check-rigs.py) use the same 87 cases as the
 standalone preview. The two readers share [pose calculations](../../ncf/shared/motion/README.md).
 Hand-derived points, angles and refusals check those calculations. Pixel
 probes check the separate native painter. Run the CPU painter without a
@@ -32,9 +32,16 @@ graphics device from `n4/`.
 
 ```sh
 cargo test --locked -p n4-format --features rig-drafts
+cargo test --locked -p n4-engine --no-default-features --features rig-drafts --lib -- render::ncf::mesh::tests rig_draft_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
 cargo build --locked -p n4-engine --no-default-features --features rig-drafts --example rig_cases
 python3 tools/check-rigs.py --headless
 ```
+
+The native tests also check text layout, span sizing and the audio profile.
+N4 requires static gain on sequences that feed the audio mix. It reports a
+gain target on the clip or any ancestor that would change the mix. A movie
+with a soundtrack requires a static mute. A zero basis with a gain target
+cannot establish that mute.
 
 On a Mac with Metal, check the complete compositor with each artwork
 painter and exercise edits, retained snapshots, host tracks and placements.

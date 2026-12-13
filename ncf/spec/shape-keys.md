@@ -1,11 +1,11 @@
 # Shape keys
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Draft.** Outside Level 1 and Level 2. The standalone preview and [N4's opt-in reader](../../n4/docs/tests.md#character-and-rig-drafts) implement this proposal.
 
 A group can declare a *morph*, a named weight. A `morph-target` inside an element gives absolute values that some of that element's properties reach when the weight is 1. Between and beyond, the weight blends each property from its authored value toward the target. One keyed weight can drive many properties of many elements, so a pose and its timing are each written once.
 [Property animation](animation.md) · [Cases](../conformance/shape-keys/) · [Guide entry](../llms.txt)
 
-The chapter adds two elements, `morph` and `morph-target`. Morphs share one ID space with groups, cameras and meshes. A morph's weight can also follow a joint angle or other weights. [Correctives](correctives.md)
+The chapter adds two elements, `morph` and `morph-target`. The only control needed here is a fixed or keyed weight. Other drafts extend the ID space, supply weights and add owners and properties.
 
 ## A box that stretches
 
@@ -39,11 +39,17 @@ The path's authored `d` is its *basis*. The target moves the right edge from x 6
 | Add `<morph-target morph="stretch" at="0.5" d="M20 20 L120 20 L120 80 L20 80 Z"/>` to the path | An in-between. At frame 5 the edge is at 120. At frame 8, w is 0.8 and the edge is at 120 + 40 × 0.3 = 132. |
 | Move the shape out of the group | No enclosing group declares `stretch`. The document is refused. |
 
+## Turn and blink
+
+In [Noon's scene](../conformance/shape-keys/24-turn-and-blink.nothing), one weight changes the head contour and moves the nose from x = 156 to x = 204. The bell stays at x = 180. A second weight closes the eyes at frame 18 and opens them again at 21.
+
+Move the last key of `turn` from frame 12 to 24. At frame 12 the face is now halfway through its turn, with the nose centered above the bell. The blink still happens at frame 18. [Original samples](../conformance/shape-keys/24-turn-and-blink.expect)
+
 ## Morph IDs
 
 A morph's `id` is nonempty and case-sensitive. It uses only ASCII letters, digits, underscores or hyphens, like a camera ID. Targets name a morph by its ID. An ID has no other effect on the sample.
 
-Groups, cameras, morphs and [meshes](clips.md#the-clip-element) share one ID space per document. [Group IDs](skinning.md#group-ids) A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its targets reach only its own morphs.
+Morphs and cameras share one ID space per document. The [skinning draft](skinning.md#group-ids) adds groups to this space and the [clips draft](clips.md#the-clip-element) adds meshes. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its targets reach only its own morphs.
 
 An `id` is static. It takes no track.
 
@@ -110,6 +116,8 @@ The blended value is P's sampled value. Everything that reads P reads it exactly
 
 ### Order
 
+With shape keys alone, apply steps 1 and 7. Steps 2 through 6 describe the order when the corresponding drafts are in use.
+
 1. Sample every property that no target sets from its tracks or its base, and every keyed morph's weight at its declaring group's time. Blend the targets of keyed morphs.
 2. Solve each IK chain in document order. A chain turns its bones' `rotate` from the values of stage 1. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. Turn each spring bone by its swing, from the pose after stage 2. [Springs](springs.md#evaluating)
@@ -130,6 +138,8 @@ A blend can leave a property's range only at some samples, because a weight is a
 - Every other property a target may set has no range.
 
 A target's own value still lies in its property's range. The range applies to each target, and the clamp or check applies to the blended sum.
+
+For example, a `stroke-miterlimit` target must be at least 1. Its blended value has no bound. Below 1 every corner exceeds the limit and takes a [bevel](graphics.md). [Stroke case](../conformance/shape-keys/27-stroke.expect)
 
 ## What a target may set
 
@@ -164,7 +174,7 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Out of reach | target | `morph "turn" is declared at 3:5, outside this target's enclosing groups` |
 | Across a sequence | target | `morph "outer" is declared at 3:5, outside the sequence that holds this target` |
 | A camera named | target | `"main" names a <camera>, not a <morph>` |
-| A group named | target | `"arm" names a <group>, not a <morph>` |
+| A group named under the skinning draft | target | `"arm" names a <group>, not a <morph>` |
 | Unknown ID | target | `no enclosing group declares a morph with id "lift"` |
 | Bad `at` | target | `at must be a number greater than 0 and at most 1` |
 | Repeated `at` | later target | `a second target for morph "m" at 1 on this <path> (first at 7:9)` |
@@ -233,7 +243,7 @@ This draft leaves the following questions open.
 
 ## Design evidence
 
-**Precedents.** Character tools call this model shape keys or blend shapes: a basis, whole target poses, one weight per target, and optional in-between poses that bend the path from basis to target.
+**Precedents.** [Blender's relative shape keys](https://docs.blender.org/manual/en/5.0/animation/shape_keys/introduction.html#relative) add weighted offsets and allow extrapolation. Blender can choose another key as a reference. Here every offset uses the owner's basis. [Spine's deform keys](https://esotericsoftware.com/spine-keys#Deform-keys) store vertex data on an attachment. Here a path target holds a complete contour, and its timing can also drive placement and paint. [Live2D's mouth example](https://docs.live2d.com/en/cubism-editor-manual/parameter/) assigns closed and open forms to keys on one parameter. Here a named weight can drive several properties, each with its own in-betweens.
 
 **Decisions.**
 
@@ -249,4 +259,4 @@ This draft leaves the following questions open.
 | A target never reaches across a sequence. | Resolve across clocks. | A weight and what it drives share one timeline, so a sample needs no time mapping. |
 | Groups, cameras and morphs share IDs. | Separate spaces. | An ID names one thing, and a target that names a camera or a group gets a clear report. |
 
-**What ran.** Before this chapter, a working-group study wrote a character bust and the face of a full-body shot as morphs under these rules. It measured five edits against a rig script that baked keys. Three authors new to the rules wrote five scenes each from a one-page guide, all valid at the first attempt. The [cases](../conformance/shape-keys/) carry hand-derived expectations for an implementation. The format's previewer implements this chapter and passes every case. [Conformance](../conformance/README.md#shape-keys)
+**What ran.** Before this chapter, a working-group study wrote a character bust and the face of a full-body shot as morphs under these rules. It measured five edits against a rig script that baked keys. Three authors new to the rules wrote five scenes each from a one-page guide, all valid at the first attempt. The [evaluator tests](../shared/motion/tests/shape_keys.rs) check the 100 owner and property pairs in the type model. The [conformance scenes](../conformance/README.md#shape-keys) check hand-derived points, pixels and diagnostics in two readers that share the evaluator.
