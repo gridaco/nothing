@@ -19,9 +19,9 @@ frame 0: ink 20 20
 
 # Placement
 edit: <group id="spare"/> -> <skin bones="a"/>
-diag 10:3 a skin is a direct child of <path>, <polyline> or <polygon>
+diag 10:3 a skin is a direct child of <path>, <polyline>, <polygon> or <mesh>
 edit: <line x1="170" y1="10" x2="190" y2="10"/> -> <line x1="170" y1="10" x2="190" y2="10"><skin bones="a"/></line>
-diag 42:45 a skin is a direct child of <path>, <polyline> or <polygon>
+diag 42:45 a skin is a direct child of <path>, <polyline>, <polygon> or <mesh>
 edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="a" weights="1 1 1 1"/><skin bones="a"/>
 diag 13:42 a second <skin> on this <path> (first at 13:7)
 edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="a"><animate attributeName="weights" fill="freeze"><key frame="0" value="1 1 1 1" ease="hold"/><key frame="1" value="1 1 1 1"/></animate></skin>
