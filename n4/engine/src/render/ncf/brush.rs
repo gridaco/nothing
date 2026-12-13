@@ -165,6 +165,14 @@ pub(super) struct Art {
     reversed: Vec<bool>,
 }
 
+/// Only unqualified SVG attributes control ink. roxmltree 0.21's short
+/// name lookup also matches attributes belonging to other namespaces.
+fn svg_attribute<'a>(node: brush_xml::Node<'a, '_>, name: &str) -> Option<&'a str> {
+    node.attributes()
+        .find(|attr| attr.namespace().is_none() && attr.name() == name)
+        .map(|attr| attr.value())
+}
+
 /// SVG presentation that a path takes from itself or its groups.
 #[derive(Clone, Copy)]
 struct Presentation {
@@ -175,7 +183,7 @@ struct Presentation {
 
 impl Art {
     fn parse(source: &str) -> Result<Self> {
-        let doc = roxmltree::Document::parse(source)
+        let doc = brush_xml::Document::parse(source)
             .context("brush artwork must be well-formed XML without a document type")?;
         ensure!(
             !doc.descendants().any(|node| node.is_pi()),
@@ -187,7 +195,7 @@ impl Art {
             "brush artwork is an SVG document"
         );
         let dimension = |key| -> Result<f32> {
-            root.attribute(key)
+            svg_attribute(root, key)
                 .with_context(|| format!("brush artwork needs an explicit {key}"))?
                 .trim()
                 .parse()
@@ -196,7 +204,7 @@ impl Art {
                 .with_context(|| format!("brush artwork {key} must be a positive number"))
         };
         let size = [dimension("width")?, dimension("height")?];
-        if let Some(view) = root.attribute("viewBox") {
+        if let Some(view) = svg_attribute(root, "viewBox") {
             let numbers = view
                 .split(|c: char| c == ',' || c.is_ascii_whitespace())
                 .filter(|part| !part.is_empty())
@@ -285,10 +293,39 @@ impl Art {
 /// A brush reads where the artwork is filled. Anything that would move,
 /// hide or shade that ink is reported.
 fn read_ink(
-    node: roxmltree::Node<'_, '_>,
-    mut presentation: Presentation,
+    root: brush_xml::Node<'_, '_>,
+    defaults: Presentation,
     fills: &mut Vec<Path>,
 ) -> Result<()> {
+    // Keep one child iterator and inherited style per open element. SVG
+    // groups may nest to any depth, independent of the thread's stack.
+    let mut stack = vec![(root, root.children(), read_presentation(root, defaults)?)];
+    while let Some((node, children, style)) = stack.last_mut() {
+        let Some(child) = children.find(brush_xml::Node::is_element) else {
+            if node.has_tag_name("path") {
+                read_path(*node, *style, fills)?;
+            }
+            stack.pop();
+            continue;
+        };
+        let name = child.tag_name().name();
+        let known = child.tag_name().namespace() == Some(SVG);
+        match name {
+            "title" | "desc" | "metadata" if known => (),
+            "g" | "path" if known && !node.has_tag_name("path") => {
+                let inherited = read_presentation(child, *style)?;
+                stack.push((child, child.children(), inherited));
+            }
+            _ => bail!("unsupported brush artwork element <{name}>"),
+        }
+    }
+    Ok(())
+}
+
+fn read_presentation(
+    node: brush_xml::Node<'_, '_>,
+    mut presentation: Presentation,
+) -> Result<Presentation> {
     let tag = node.tag_name().name();
     for name in [
         "transform",
@@ -300,45 +337,41 @@ fn read_ink(
         "visibility",
     ] {
         ensure!(
-            !node.has_attribute(name),
+            svg_attribute(node, name).is_none(),
             "brush artwork cannot use {name} on <{tag}>"
         );
     }
     for name in ["opacity", "fill-opacity"] {
         ensure!(
-            node.attribute(name)
+            svg_attribute(node, name)
                 .is_none_or(|value| value.trim().parse::<f32>().is_ok_and(|value| value >= 1.)),
             "brush artwork needs opaque ink, found {name} on <{tag}>"
         );
     }
-    if let Some(fill) = node.attribute("fill").map(str::trim) {
+    if let Some(fill) = svg_attribute(node, "fill").map(str::trim) {
         ensure!(
             !fill.starts_with("url("),
             "brush artwork cannot fill with a paint server"
         );
         presentation.filled = fill != "none";
     }
-    if let Some(stroke) = node.attribute("stroke").map(str::trim) {
+    if let Some(stroke) = svg_attribute(node, "stroke").map(str::trim) {
         presentation.stroked = stroke != "none";
     }
-    match node.attribute("fill-rule").map(str::trim) {
+    match svg_attribute(node, "fill-rule").map(str::trim) {
         None => (),
         Some("nonzero") => presentation.rule = PathFillType::Winding,
         Some("evenodd") => presentation.rule = PathFillType::EvenOdd,
         Some(other) => bail!("unknown brush artwork fill-rule {other}"),
     }
-    for child in node.children().filter(roxmltree::Node::is_element) {
-        let name = child.tag_name().name();
-        let known = child.tag_name().namespace() == Some(SVG);
-        match name {
-            "title" | "desc" | "metadata" if known => (),
-            "g" | "path" if known && tag != "path" => read_ink(child, presentation, fills)?,
-            _ => bail!("unsupported brush artwork element <{name}>"),
-        }
-    }
-    if tag != "path" {
-        return Ok(());
-    }
+    Ok(presentation)
+}
+
+fn read_path(
+    node: brush_xml::Node<'_, '_>,
+    presentation: Presentation,
+    fills: &mut Vec<Path>,
+) -> Result<()> {
     ensure!(
         !presentation.stroked,
         "brush artwork is read from fills, found a stroked path"
@@ -347,7 +380,7 @@ fn read_ink(
         return Ok(());
     }
     let outline = super::super::path::parse_geometry(
-        node.attribute("d").context("brush artwork path needs d")?,
+        svg_attribute(node, "d").context("brush artwork path needs d")?,
     )
     .context("brush artwork path")?
     .with_fill_type(presentation.rule);
@@ -2311,6 +2344,22 @@ mod tests {
         let mark = fitted(&art, "M0 0H100", 20.);
         assert!(covers(&mark, 50., 9.5) && !covers(&mark, 50., 10.5));
         assert!(!covers(&mark, -1., 0.) && !covers(&mark, 101., 0.));
+    }
+
+    #[test]
+    fn deeply_nested_groups_inherit_fill_and_restore_it_for_siblings() {
+        let body = format!(
+            r#"<g xmlns:h="urn:host" h:fill="black" fill="none">{}<path d="M0 0H100V20H0Z"/>
+               <path fill="black" d="M0 0H25V20H0Z"/>{}</g>
+               <path d="M75 0H100V20H75Z"/>"#,
+            "<g>".repeat(8192),
+            "</g>".repeat(8192),
+        );
+        let art = artwork(100., 20., &body);
+        let mark = fitted(&art, "M0 0H100", 20.);
+        assert!(covers(&mark, 10., 0.));
+        assert!(!covers(&mark, 50., 0.));
+        assert!(covers(&mark, 90., 0.));
     }
 
     #[test]
