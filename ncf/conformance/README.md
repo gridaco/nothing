@@ -97,7 +97,7 @@ the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
 ### Character and rig motion
 
-The eleven Level 1 motion chapters share 97 scenes and 1,747 expectations.
+The eleven Level 1 motion chapters share 101 scenes and 1,780 expectations.
 The [standalone preview](../tools/ncf-preview/README.md#checks) and
 [N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
 default. Both use the [motion evaluator](../shared/motion/README.md).
@@ -262,6 +262,8 @@ wraps each shape's own paint in `<g data-ncf-paint="A">`, by composing the
 | [25-gradient](shape-keys/25-gradient.nothing) | Moving linear and radial gradients, crossing stops, offset clamping and recovery after a zero radius. |
 | [26-filters](shape-keys/26-filters.nothing) | Blur from a default of zero, shadow offsets, box spread and inner shadow coverage. |
 | [27-stroke](shape-keys/27-stroke.nothing) | Polyline points, stroke width, extrapolated miter limit, line ends and ellipse anchors. |
+| [28-corner-radii](shape-keys/28-corner-radii.nothing) | A square rounds into a circle using a single radius or four independent corners. |
+| [29-transparent-group](shape-keys/29-transparent-group.nothing) | An invalid skew still requires a diagnostic when the parent is transparent. |
 
 The [shared evaluator tests](../shared/motion/tests/shape_keys.rs) check
 bases, interpolation and range rules for the original 100 owner and property
@@ -410,6 +412,8 @@ and a 20 × 20 [two-opacity texture](painted-meshes/half.png). Run
 | [05-skinned](painted-meshes/05-skinned.nothing) | A target stretches the mesh, a skin moves the edge and a warp doubles the result. Check the texture boundary, invalid PNG references and forbidden children of a warp. |
 | [06-tracks](painted-meshes/06-tracks.nothing) | Animated mesh and lattice points preserve the original texture coordinates. Test opacity, collapsed triangles and invalid point counts. |
 | [07-order-and-blend](painted-meshes/07-order-and-blend.nothing) | A driven order moves the mesh across a blue plate. Multiply and screen reveal which groups pass the plate through and which isolate the mesh. |
+| [08-pose-fade](painted-meshes/08-pose-fade.nothing) | A vector and a separate mesh fade together. Group opacity multiplies the fade. |
+| [09-backdrop-mask](painted-meshes/09-backdrop-mask.nothing) | A mesh supplies geometry coverage for a group that blurs its backdrop. |
 
 ### Draw order
 

@@ -226,7 +226,7 @@ pub(super) fn rectangle(
 
 fn corner_radii(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
     let read = |key: &str, base| {
-        let value = ctx.sample.scalar(node, key, Some(base))?;
+        let value = ctx.number(node, key, Some(base))?;
         super::finite_scalar(value)
             .with_context(|| ctx.error(node, format!("{key} exceeds native coordinates")))?;
         Ok::<_, anyhow::Error>(value)
@@ -252,17 +252,17 @@ fn scatter_path(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<BezPa
     let mut path = BezPath::new();
     match kind {
         "path" => {
-            let data = ctx.sample.path_data(node)?;
+            let data = ctx.path_data(node)?;
             return curve::curve_with_limit(&data, super::brush::POINTS as usize)
                 .map_err(anyhow::Error::msg);
         }
         "line" => {
-            let value = |key| ctx.sample.scalar(node, key, None);
+            let value = |key| ctx.number(node, key, None);
             path.move_to((value("x1")?, value("y1")?));
             path.line_to((value("x2")?, value("y2")?));
         }
         "polyline" | "polygon" => {
-            let mut points = ctx.sample.points(node)?.into_iter();
+            let mut points = ctx.points(node)?.into_iter();
             if let Some([x, y]) = points.next() {
                 path.move_to((x, y));
                 for [x, y] in points {

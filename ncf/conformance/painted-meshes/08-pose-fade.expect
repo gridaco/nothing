@@ -1,0 +1,14 @@
+# The incoming part holds both a vector and a mesh outside its bounds.
+# At 24 fps, frame 30 is step 300. The change at step 240 starts the
+# first of 61 increments over 120 steps. White behind black and red
+# contributes 255 * (1 - 61/120) = 125.375 to the uncovered channels.
+frame 0: clear 5 5
+frame 0: clear 40 8
+frame 30: ink 5 5 #7D7D7D
+frame 30: ink 40 8 #FF7D7D
+frame 36: ink 5 5
+frame 36: ink 40 8 #FF0000
+# Authored group opacity multiplies the pose. Both paints reach 1/2.
+edit: <group id="b"> -> <group id="b" opacity="0.5">
+frame 36: ink 5 5 #7F7F7F
+frame 36: ink 40 8 #FF7F7F

@@ -42,10 +42,12 @@ pub(super) fn begin(
 ) -> Result<()> {
     let mut replace = Paint::default();
     replace.set_blend_mode(BlendMode::Src);
+    // Only a shape supplies a path for the optional blur bounds. A mesh
+    // supplies coverage through begin_replacement just like any other mask.
     let mask_geometry = if let Some(mask) = mask.filter(|_| geometry.is_none())
         && ctx.string(mask, "type", "")? == "geometry"
+        && let Some(source) = child(mask, "shape")
     {
-        let source = child(mask, "shape").context("geometry mask needs a shape")?;
         Some(super::geometry_path(ctx, source)?)
     } else {
         None
@@ -78,12 +80,13 @@ pub(super) fn begin_group_replacement(
         && !owner.descendants().any(|node| {
             matches!(
                 node.tag_name().name(),
-                "backdrop-filter" | "box-shadow" | "filter" | "mask" | "sequence" | "text"
+                "backdrop-filter" | "box-shadow" | "filter" | "mask" | "mesh" | "sequence" | "text"
             )
         })
         && let Ok(Some(bounds)) = super::drawable_bounds(ctx, owner)
     {
         // The original backdrop changes only within the children's painted bounds.
+        // Mesh vertices, including those under warps, have no such bounds here.
         // A layer initialized from the backdrop can ignore its bounds hint.
         clip_device_bounds(canvas, bounds);
     }

@@ -48,7 +48,7 @@ A shape under a boolean or mask contributes to its owner in the role given below
 | `stroke`   | One or more `paint` children, zero or one `trim` and zero or one `brush`             | Paints stack in authored order on the selected stroke region. The trim and the brush have no position among them.  |
 | `paint`    | One `solid`, `image`, or `gradient`                                                  | The child supplies the paint value.                                                                                |
 | `gradient` | Ordered `stop` children                                                              | Each stop owns its ramp position and color.                                                                        |
-| `mask`     | One source shape                                                                     | The source supplies coverage in the owner's local coordinates.                                                     |
+| `mask`     | One source shape or mesh                                                             | The source supplies coverage in the owner's local coordinates.                                                     |
 
 A property owner can also contain its `animate` declarations. These do not
 occupy graphics slots. Report a missing or excess required child at its

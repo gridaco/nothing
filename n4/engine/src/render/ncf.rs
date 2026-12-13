@@ -1904,7 +1904,9 @@ fn begin_owner<'a, 'input>(
         "{}",
         ctx.error(node, "opacity must be in [0, 1]")
     );
-    if opacity == 0. {
+    // A hidden rig can still reach an open bound on this sample. Evaluate
+    // the subtree and let the ordinary compositing step discard its pixels.
+    if opacity == 0. && ctx.rig.is_none() {
         return Ok(None);
     }
     let opacity = if name == "group"
@@ -1956,8 +1958,15 @@ fn begin_owner<'a, 'input>(
             ctx.error(node, format!("unsupported drawable blend mode {mode}"))
         ),
     };
-    let pass_through = pass_through && child(node, "clip").is_none();
     let backdrop_filter = child(node, "backdrop-filter");
+    // Collapsed rig branches still sample their descendants, but a backdrop
+    // mask needs a device extent and an inverse transform. Use an ordinary
+    // isolated mask when there is no visible backdrop to replace.
+    let collapsed_mask = ctx.rig.is_some()
+        && mask.is_some()
+        && (pass_through || backdrop_filter.is_some())
+        && (canvas.is_clip_empty() || canvas.local_to_device_as_3x3().invert().is_none());
+    let pass_through = pass_through && child(node, "clip").is_none() && !collapsed_mask;
     if blend == BlendMode::SrcOver
         && opacity == 1.
         && mask.is_none()
@@ -1989,7 +1998,8 @@ fn begin_owner<'a, 'input>(
             backdrop::active_sigma(canvas, ctx, filter, geometry.as_ref().map(|(_, g)| &g.path))
         })
         .transpose()?
-        .flatten();
+        .flatten()
+        .filter(|_| !collapsed_mask);
     let mut inner = scope.clone();
     if let Some(host) = &host {
         inner.host = Some(Rc::clone(host));
@@ -2887,6 +2897,82 @@ mod tests {
             let (_, bytes) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
             let index = 4 * (5 * 40 + 25);
             assert_eq!(&bytes[index..index + 4], &expected, "{body}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rig_collapsed_backdrop_masks_preserve_sample_errors() -> Result<()> {
+        for backdrop in [
+            "",
+            r#"<backdrop-filter><blur sigma="2"/></backdrop-filter>"#,
+        ] {
+            let xml = format!(
+                r##"<scene width="8" height="8" frame-rate="24" background="#FFFFFFFF">
+                  <group scale-x="0">
+                    <morph id="lean" weight="1"/>
+                    {backdrop}
+                    <mask type="geometry"><shape><rect width="8" height="8"/></shape></mask>
+                    <shape>
+                      <morph-target morph="lean" skew-x="45"/>
+                      <rect width="8" height="8"/>
+                      <fill><paint><solid color="#000000FF"/></paint></fill>
+                    </shape>
+                  </group>
+                </scene>"##
+            );
+            assert_eq!(center_pixel(&source(&xml)?, 0)?, [255; 4]);
+            let invalid = source(&xml.replace("weight=\"1\"", "weight=\"2\""))?;
+            let error = center_pixel(&invalid, 0).unwrap_err();
+            assert!(format!("{error:#}").contains("skew-x reaches 90 at frame 0"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rig_scatter_uses_the_deformed_contour() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/scatter.nothing");
+        // The second copy is centered at x=30 and inks its leading half.
+        // Moving the contour must also move the high-precision scatter path.
+        for (kind, rest, target) in [
+            ("line", "x1='10' y1='12' x2='50' y2='12'", "y1='48' y2='48'"),
+            ("path", "d='M10 12L50 12'", "d='M10 48L50 48'"),
+            ("polyline", "points='10,12 50,12'", "points='10,48 50,48'"),
+            (
+                "polygon",
+                "points='10,12 50,12 50,24 10,24'",
+                "points='10,48 50,48 50,60 10,60'",
+            ),
+        ] {
+            let xml = format!(
+                r##"<scene width="64" height="64" frame-rate="24" background="#FFFFFFFF">
+                  <group>
+                    <morph id="move" weight="1"/>
+                    <shape>
+                      <{kind} {rest}><morph-target morph="move" {target}/></{kind}>
+                      <stroke stroke-width="10">
+                        <brush type="scatter" href="./assets/tip.svg" spacing="20"/>
+                        <paint><solid color="#000000FF"/></paint>
+                      </stroke>
+                    </shape>
+                  </group>
+                </scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            let (size, rgba) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
+            let raster = Raster {
+                size,
+                origin: [0; 2],
+                rgba,
+            };
+            assert_eq!(pixel(&raster, 35, 12), [255; 4], "{kind}");
+            assert_eq!(pixel(&raster, 35, 48), [0, 0, 0, 255], "{kind}");
         }
         Ok(())
     }

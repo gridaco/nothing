@@ -1,0 +1,8 @@
+# Blurring the constant white backdrop leaves it white. The geometry
+# mask admits the black rectangle only inside x,y = 20..40. The two
+# halves have identical coverage despite different texture alphas.
+frame 0: clear 14 30
+frame 0: ink 25 30
+frame 0: ink 35 30
+frame 0: clear 46 30
+frame 0: clear 30 46
