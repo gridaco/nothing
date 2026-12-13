@@ -1,9 +1,10 @@
 //! The local, unpainted geometry against which an attached drawable is placed.
 //! The host is a snapshot: a sequence can resolve its own keys at a different
 //! time without resampling the geometry to which its children are attached.
+use super::path::heading;
 use super::{Boundary, Contour, boolean, contour, path, rounded_rect::RoundedRect, trim};
 use crate::Context;
-use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Rect, Shape, Vec2};
+use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Rect, Shape};
 use roxmltree::Node;
 
 pub(crate) struct Host {
@@ -345,32 +346,7 @@ impl Placement {
 /// At the open end, inspect the incoming controls in reverse. This also
 /// handles a stationary endpoint (e.g. C0 0 0 0 80 0) without sampling epsilon.
 fn direction(curve: PathSeg, t: f64) -> f64 {
-    let incoming = t == 1.0;
-    let segment = if t > 0.0 && !incoming {
-        curve.subsegment(t..1.0)
-    } else {
-        curve
-    };
-    let origin = if incoming {
-        segment.end()
-    } else {
-        segment.start()
-    };
-    let controls = match (segment, incoming) {
-        (PathSeg::Line(line), false) => [line.p1; 3],
-        (PathSeg::Line(line), true) => [line.p0; 3],
-        (PathSeg::Quad(q), false) => [q.p1, q.p2, q.p2],
-        (PathSeg::Quad(q), true) => [q.p1, q.p0, q.p0],
-        (PathSeg::Cubic(c), false) => [c.p1, c.p2, c.p3],
-        (PathSeg::Cubic(c), true) => [c.p2, c.p1, c.p0],
-    };
-    let vector = controls
-        .into_iter()
-        .find(|p| *p != origin)
-        .map_or(
-            Vec2::ZERO,
-            |p| if incoming { origin - p } else { p - origin },
-        );
+    let vector = heading(curve, t);
     vector.y.atan2(vector.x).to_degrees()
 }
 
@@ -537,5 +513,34 @@ mod tests {
         near(a.point.x, b.point.x);
         near(a.point.y, b.point.y);
         near(a.degrees, b.degrees);
+    }
+
+    #[test]
+    fn heading_holds_next_to_the_end_of_a_curve() {
+        // A step short of the end, the part that remains is a point in
+        // floating point. The direction of travel is still known.
+        let curve = PathSeg::Cubic(kurbo::CubicBez::new(
+            (100., 100.),
+            (100., 140.),
+            (160., 140.),
+            (160., 100.),
+        ));
+        for t in [1.0 - f64::EPSILON / 2.0, 1.0 - 1e-13, 1.0] {
+            let heading = heading(curve, t);
+            near(heading.x / heading.hypot(), 0.);
+            near(heading.y / heading.hypot(), -1.);
+        }
+        // A retracted handle leaves the next control to give the direction.
+        let stalled = PathSeg::Cubic(kurbo::CubicBez::new(
+            (0., 0.),
+            (0., 0.),
+            (40., 30.),
+            (40., 30.),
+        ));
+        for t in [0.0, 1.0] {
+            let heading = heading(stalled, t);
+            near(heading.x / heading.hypot(), 0.8);
+            near(heading.y / heading.hypot(), 0.6);
+        }
     }
 }

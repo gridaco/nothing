@@ -1,0 +1,29 @@
+# At six spacings of 16.8, a seventh mark lands on the endpoint.
+# All three rows have the same length, including the visible second
+# subpath after a long pen lift. Check the last two marks in each.
+frame 0: ink 109 20
+frame 0: ink 126 20
+frame 0: ink 109 50
+frame 0: ink 126 50
+frame 0: ink 109 80
+frame 0: ink 126 80
+
+# Three spacings of 32.3 reach a corner. The mark points down on
+# the rectangle and both polylines, regardless of the local origin.
+frame 0: ink 277 34
+frame 0: clear 291 20
+frame 0: ink 117 144
+frame 0: clear 131 130
+frame 0: ink 277 144
+frame 0: clear 291 130
+
+# Shortening the second row by 0.0002 exceeds the 0.000168 tolerance.
+# Both endpoint coordinates round to the same single-precision value.
+edit: x2="3100.9" -> x2="3100.8998"
+frame 0: ink 109 50
+frame 0: clear 126 50
+
+# Shift the turn just beyond the center. The mark now faces right.
+edit: 1296.9,130 1296.9,190 -> 1296.90001,130 1296.90001,190
+frame 0: clear 277 144
+frame 0: ink 291 130

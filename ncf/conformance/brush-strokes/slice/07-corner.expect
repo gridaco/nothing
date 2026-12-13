@@ -1,0 +1,18 @@
+# The two 50-unit ends shrink to 40 each. Every column from x = 25
+# through 75 maps to the turn. The outside quarter circle takes their
+# largest tone. Neither straight leg reaches these points.
+#
+# At x = 25 the tone of steps.png is halfway between 255 and 192.
+# The remaining columns are fainter. The sample lies inside the inked
+# band, about 8.5 units from the vertex.
+frame 0: ink 66 34 #14120FE0
+
+# In peak.png both boundary columns are clear. The column centered
+# at x = 43.5 fills the outside of the turn.
+frame 0: ink 166 34 #14120FFF
+
+# Two disjoint SVG rails in the collapsed middle sweep sectors of
+# radii 12 to 18 and 2 to 8. The band between them stays clear.
+frame 0: ink 270 29
+frame 0: clear 267 33
+frame 0: ink 264 36

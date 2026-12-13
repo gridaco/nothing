@@ -1,0 +1,9 @@
+<scene width="80" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="50" y2="40"/>
+    <stroke stroke-width="40">
+      <brush type="stretch" href="./assets/ends.svg" slice="10 10"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

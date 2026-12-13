@@ -6,10 +6,11 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+kurbo = "0.12"
 num-bigint = "0.4"
 num-rational = "0.4"
 num-traits = "0.2"
-roxmltree = "0.20"
+roxmltree = "0.21.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 svgtypes = "0.16"

@@ -1,0 +1,22 @@
+# The brushed stroke has no trim, so one taper spans the whole line: f of
+# the way along its 200 units the mark reaches 20 x (1 - f) to either side.
+# The mask's plain stroke carries the trim and uncovers the finished mark.
+
+# Frame 0 uncovers x 20 to 120. At x = 110, f = 0.45 and the mark is 11 to a
+# side. The refitted taper of 01-refit is 2 to a side there.
+frame 0: ink 110 34
+frame 0: ink 60 40
+frame 0: ink 116 40
+# The mark has ink past x = 120 and the mask hides it.
+frame 0: clear 124 40
+frame 0: clear 180 40
+
+# Frame 5 uncovers x 20 to 170. The mark itself has not changed.
+frame 5: ink 110 34
+frame 5: ink 160 40
+frame 5: clear 180 40
+
+# Frame 10 uncovers the whole line. At x = 180, f = 0.8 and the mark is 4 to
+# a side.
+frame 10: ink 180 40
+frame 10: clear 110 26

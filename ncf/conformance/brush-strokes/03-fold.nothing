@@ -1,0 +1,9 @@
+<scene width="200" height="200" frame-rate="24">
+  <shape translate-x="100" translate-y="100">
+    <circle r="20"/>
+    <stroke stroke-width="100">
+      <brush type="stretch" href="./assets/box.svg"/>
+      <paint><solid color="#14120F80"/></paint>
+    </stroke>
+  </shape>
+</scene>

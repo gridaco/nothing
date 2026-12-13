@@ -1,14 +1,16 @@
 use super::{
-    Element, PictureContext, attach, backdrop, child, draw_children, elements, geometry,
-    is_drawable, transform, view_rect,
+    DrawableScope, Element, PictureContext, attach, backdrop, child, draw_children, elements,
+    geometry, is_drawable, transform, view_rect,
 };
 use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, anyhow, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use n4_format::ncf::perspective::{self, Camera, Plane, PlanePose, Texture, rotation_axes};
 use skia_safe::{
     AlphaType, Canvas, ClipOp, ColorSpace, ColorType, Data, FilterMode, ImageInfo, M44, Matrix,
     OwnedCanvas, Paint, Rect, images,
 };
+use std::{collections::HashSet, rc::Rc};
 
 type Point = [f64; 3];
 
@@ -147,7 +149,7 @@ fn prepare_plane<'a, 'input>(
         .descendants()
         .any(|child| match child.tag_name().name() {
             "filter" | "backdrop-filter" | "box-shadow" => true,
-            "sequence" => child.has_attribute("href"),
+            "sequence" => child.has_unqualified_attribute("href"),
             "text" => {
                 has_text = true;
                 false
@@ -320,8 +322,37 @@ fn backdrop_padding(
     parent: Element<'_, '_>,
     matrix: &Matrix,
 ) -> Result<[f64; 2]> {
+    // Mark the relevant branches once. Scanning every nested group's
+    // descendants again would turn a long chain into quadratic work.
+    let mut affected = HashSet::new();
+    for filter in parent
+        .descendants()
+        .filter(|n| n.has_tag_name("backdrop-filter"))
+    {
+        for ancestor in filter.ancestors().skip(1) {
+            if ancestor == parent || !affected.insert(ancestor.id()) {
+                break;
+            }
+        }
+    }
+    let relevant = |n: &Element<'_, '_>| is_drawable(*n) && affected.contains(&n.id());
+    let mut parents: Vec<(_, _, _, [f64; 2])> = Vec::new();
+    let mut children = elements(parent).filter(relevant).peekable();
+    let mut scope = DrawableScope::default();
+    let mut matrix = *matrix;
     let mut padding = [0.; 2];
-    for node in elements(parent).filter(|&node| is_drawable(node) && has_backdrop(node)) {
+    loop {
+        let Some(node) = children.next() else {
+            let Some((siblings, outer, transform, mut sum)) = parents.pop() else {
+                return Ok(padding);
+            };
+            for axis in 0..2 {
+                sum[axis] += padding[axis];
+            }
+            (children, scope, matrix, padding) = (siblings, outer, transform, sum);
+            continue;
+        };
+        let ctx = &scope.context(ctx);
         let time = if node.has_tag_name("sequence") {
             let Some(time) = ctx.placement_time(node)? else {
                 continue;
@@ -336,7 +367,7 @@ fn backdrop_padding(
         if ctx.scalar(node, "opacity", 1.)? == 0. {
             continue;
         }
-        let world = Matrix::concat(matrix, &local);
+        let world = Matrix::concat(&matrix, &local);
         if let Some(adjustment) = child(node, "backdrop-filter") {
             let support = f64::from(backdrop::SUPPORT_SIGMAS * backdrop::sigma(ctx, adjustment)?);
             let [x, y] = [(1., 0.), (0., 1.)].map(|axis| world.map_vector(axis));
@@ -344,24 +375,21 @@ fn backdrop_padding(
             padding[0] += support * (f64::from(x.x.abs()) + f64::from(y.x.abs()));
             padding[1] += support * (f64::from(x.y.abs()) + f64::from(y.y.abs()));
         }
-        if !elements(node).any(|node| is_drawable(node) && has_backdrop(node)) {
+        let mut nested = elements(node).filter(relevant).peekable();
+        if nested.peek().is_none() {
             continue;
         }
-        let shape = if node.has_tag_name("shape") {
-            Some(geometry::resolve(ctx, geometry::element(node)?, true)?)
-        } else {
-            None
-        };
-        let host = shape.as_ref().map(attach::Host::shape);
-        let attached = host.as_ref().map(|host| ctx.with_host(host));
-        let ctx = attached.as_ref().unwrap_or(ctx);
-        let sampled = time.as_ref().map(|time| ctx.mapped(time));
-        let children = backdrop_padding(sampled.as_ref().unwrap_or(ctx), node, &world)?;
-        for axis in 0..2 {
-            padding[axis] += children[axis];
+        let mut inner = scope.clone();
+        if node.has_tag_name("shape") {
+            let shape = geometry::resolve(ctx, geometry::element(node)?, true)?;
+            inner.host = Some(Rc::new(attach::Host::shape(&shape)));
         }
+        if let Some(time) = time {
+            inner.time = Some(Rc::new(time));
+        }
+        parents.push((children, scope, matrix, padding));
+        (children, scope, matrix, padding) = (nested, inner, world, [0.; 2]);
     }
-    Ok(padding)
 }
 
 struct ViewVolume {

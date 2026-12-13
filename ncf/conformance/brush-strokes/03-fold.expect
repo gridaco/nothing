@@ -1,0 +1,17 @@
+# The stroke reaches 50 to either side of a circle of radius 20. Its inner
+# half passes the center and lands on the far side. Full-box artwork covers
+# the whole disc of radius 70, and the paint colors it once.
+frame 0: ink 100 100 #14120F80
+frame 0: ink 130 130 #14120F80
+frame 0: ink 40 100
+frame 0: ink 100 165
+frame 0: clear 100 175
+
+# The rail lies 25 to 50 toward the center, which is 20 away. It lands 5 to
+# 30 beyond the center, as a ring.
+edit: href="./assets/box.svg" -> href="./assets/rail.svg"
+frame 0: ink 120 100
+frame 0: ink 100 82
+frame 0: clear 100 100
+frame 0: clear 140 100
+frame 0: clear 100 165

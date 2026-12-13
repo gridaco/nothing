@@ -1,3 +1,4 @@
+use crate::xml::UnqualifiedAttributes;
 use crate::{Context, fonts::Faces, graphics};
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use kurbo::{Affine, BezPath, Rect};
@@ -59,11 +60,40 @@ impl<'a, 'input> Paragraph<'a, 'input> {
     fn collect(
         &mut self,
         ctx: &mut Context,
+        root: Node<'a, 'input>,
+        faces: &Faces,
+        paint: bool,
+    ) -> Result<Style, String> {
+        let (style, literal) = self.span(ctx, root, faces, None, paint)?;
+        if literal {
+            let mut stack = vec![(root, style, root.children())];
+            while let Some((owner, inherited, children)) = stack.last_mut() {
+                let Some(child) = children.next() else {
+                    stack.pop();
+                    continue;
+                };
+                if child.is_text() {
+                    self.append(*owner, child.text().unwrap(), *inherited, child.range());
+                } else if child.has_tag_name("span") {
+                    let (style, literal) = self.span(ctx, child, faces, Some(*inherited), paint)?;
+                    if literal {
+                        stack.push((child, style, child.children()));
+                    }
+                }
+            }
+        }
+        Ok(style)
+    }
+
+    // A sampled replacement consumes the entire literal run of a leaf.
+    fn span(
+        &mut self,
+        ctx: &mut Context,
         node: Node<'a, 'input>,
         faces: &Faces,
         parent: Option<Style>,
         paint: bool,
-    ) -> Result<Style, String> {
+    ) -> Result<(Style, bool), String> {
         let inherited = parent.map(|style| &self.requests[style.request]);
         let family = ctx.string(
             node,
@@ -135,18 +165,14 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                 source,
                 copy,
                 style,
-                source.attribute_node("value").unwrap().range_value(),
+                source
+                    .unqualified_attribute_node("value")
+                    .unwrap()
+                    .range_value(),
             );
-            return Ok(style);
+            return Ok((style, false));
         }
-        for child in node.children() {
-            if child.is_text() {
-                self.append(node, child.text().unwrap(), style, child.range());
-            } else if child.has_tag_name("span") {
-                self.collect(ctx, child, faces, Some(style), paint)?;
-            }
-        }
-        Ok(style)
+        Ok((style, true))
     }
 
     fn run_at(&self, pos: usize) -> usize {
@@ -630,7 +656,7 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
     let size = ctx.required(text, "font-size")?;
     let step = ctx.scalar(text, "line-height", 1.2 * size)?;
     let width = text
-        .attribute("inline-size")
+        .unqualified_attribute("inline-size")
         .map(|_| ctx.scalar(text, "inline-size", 0.))
         .transpose()?;
     if step <= 0. || width.is_some_and(|w| w <= 0.) {
@@ -638,7 +664,8 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
     }
     if width.is_none()
         && text.children().any(|n| {
-            n.has_tag_name("animate") && n.attribute("attributeName") == Some("inline-size")
+            n.has_tag_name("animate")
+                && n.unqualified_attribute("attributeName") == Some("inline-size")
         })
     {
         return Err(ctx.error(text, "animated inline-size requires an authored width"));
@@ -654,7 +681,7 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
         });
     }
     let faces = Faces::new(ctx.fonts);
-    let root_style = paragraph.collect(ctx, text, &faces, None, paint)?;
+    let root_style = paragraph.collect(ctx, text, &faces, paint)?;
     paragraph.validate_clusters(ctx)?;
     let mut positioned = Vec::new();
     let lines = paragraph.lines(&faces, width);
@@ -862,6 +889,7 @@ pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::xml::UnqualifiedAttributes;
     use crate::{
         fonts::Fonts,
         render::{Address, preview},
@@ -904,6 +932,12 @@ mod tests {
     }
 
     #[test]
+    fn nested_spans_preserve_the_surrounding_copy() {
+        let nested = format!("A{}B{}C", "<span>".repeat(8192), "</span>".repeat(8192));
+        assert_eq!(title(&nested, 200).unwrap(), title("ABC", 200).unwrap());
+    }
+
+    #[test]
     fn wrapped_caption_keeps_shaped_line_advances_and_anchors() {
         let copy = r#"Status <span font-weight="700">WAIT</span>."#;
         // Advances from the regular and bold PT Serif fixtures at 24 units.
@@ -918,7 +952,7 @@ mod tests {
                 .filter(|n| n.has_tag_name(("http://www.w3.org/2000/svg", "path")))
                 .map(|n| {
                     let m: Vec<f64> = n
-                        .attribute("transform")
+                        .unqualified_attribute("transform")
                         .unwrap()
                         .trim_start_matches("matrix(")
                         .trim_end_matches(')')

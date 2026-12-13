@@ -4,6 +4,8 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
+A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds tonal artwork, width profiles, protected ends, closing loops, progressive reveal and scattered copies. [Brush strokes](../spec/brush-strokes.md) · [Progressive reveal](../spec/brush-strokes.md#progressive-reveal) · [Scattered copies](../spec/brush-strokes.md#scattered-copies)
+
 ## Elements
 
 | Owner | Spelling | Named values | Meaning |
@@ -26,6 +28,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
 | `stroke` | `trim` |  | Select a distance interval on the contour for this stroke. |
+| `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. Level 2 also reads tonal ink from a PNG image. |
 | `fill`, `stroke` | `paint` |  | One layer in the owner's bottom-to-top paint stack. |
 | `paint` | `solid` |  | Solid color paint. |
 | `paint` | `image` |  | Image paint from a referenced asset, including still SVG artwork. |
@@ -101,6 +104,17 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `stroke` | `stroke-linecap` | `butt`, `round`, `square` | Shape of the stroke at an open endpoint. |
 | `stroke` | `stroke-linejoin` | `miter`, `round`, `bevel` | Shape of a join between segments. |
 | `stroke` | `stroke-miterlimit` |  | Miter limit, default 4. |
+| `stroke` | `stroke-profile-widths` |  | Level 2. Widths along the fitted length for either stretch type, as multiples of stroke-width. Held keys. |
+| `stroke` | `stroke-profile-positions` |  | Level 2. The fraction of the fitted length at each profile width, from 0 to 1 in order. Held keys. |
+| `brush` | `type` | `stretch`, `stretch-progressive`, `scatter` | Required. Stretch fits artwork to each trimmed piece. Level 2 adds stretch-progressive to reveal a fixed fit on each full contour and scatter to select whole copies by their centers. Held keys. |
+| `brush` | `spacing` |  | Level 2. Positive local distance between centers, independent of stroke width. Required when the type is scatter. Scalar keys. |
+| `brush` | `phase` |  | Level 2. Signed displacement along the original contour in local units, default 0. Scalar keys. |
+| `brush` | `orient` | `none`, `auto` | Level 2. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys. |
+| `brush` | `overlap` | `accumulate`, `max` | Level 2. Overlapping scattered copies build up by default. With max only the largest tone counts. Held keys. |
+| `brush` | `seed` |  | Level 2. Unsigned 32-bit decimal integer, default 0. Repeatable size and angle variation on each scattered copy. Held keys. |
+| `brush` | `size-variation` |  | Level 2. Maximum fractional size change from 0 to 1, default 0. Scalar keys. |
+| `brush` | `angle-variation` |  | Level 2. Maximum rotation in either direction relative to the base facing, in nonnegative degrees, default 0. Scalar keys. |
+| `brush` | `slice` |  | Level 2. Lengths of artwork at its start and its end, in artwork units, that keep their proportions while the middle stretches. One value slices both ends. Held keys. |
 | `shape`, `group` | `blend-mode` | `normal`, `multiply`, `screen`, `pass-through` | Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys. |
 | `sequence` | `blend-mode` | `normal`, `multiply`, `screen` | Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys. |
 | `paint` | `blend-mode` | `normal`, `multiply`, `screen` | How the paint blends with its destination. |
@@ -109,7 +123,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `box-shadow` | `inset` | `false`, `true` | Paint inside the rectangle above its fill and below its strokes. Default false. |
 | `box-shadow` | `spread` |  | Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening. |
 | `solid`, `drop-shadow`, `inner-shadow`, `box-shadow` | `color` |  | Eight-digit hexadecimal RGBA. |
-| `image`, `sequence` | `href` |  | Source reference relative to the declaring file. |
+| `image`, `sequence`, `brush` | `href` |  | Source reference relative to the declaring file. |
 | `image` | `preserveAspectRatio` |  | The specimen uses xMidYMid slice to center and cover. |
 | `gradient` | `type` | `linear`, `radial`, `sweep`, `diamond` | How the ramp maps onto the shape. |
 | `gradient` | `gradientUnits` | `userSpaceOnUse` | Local coordinates for linear and radial gradients in the draft. |

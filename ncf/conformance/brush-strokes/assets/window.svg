@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20" viewBox="0 0 100 20">
+  <title>Window</title>
+  <g fill="none">
+    <path d="M0 0H100V20H0Z"/>
+    <g fill="#808080" fill-rule="evenodd">
+      <path d="M10 0H60V20H10ZM25 5H45V15H25Z"/>
+      <path fill-rule="nonzero" d="M70 0H130V8H70Z"/>
+    </g>
+  </g>
+</svg>

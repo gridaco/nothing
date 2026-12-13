@@ -1,0 +1,18 @@
+# Each 100-unit subpath starts its own marks at distance 10. Global
+# trim keeps distances 40..100 on the first and 0..60 on the second.
+# The visible centers are at x = 70, 110, 170 and 210.
+frame 0: clear 40 40
+frame 0: ink 80 40
+frame 0: ink 120 40
+frame 0: clear 160 40
+frame 0: ink 180 40
+frame 0: ink 220 40
+frame 0: clear 240 40
+frame 0: clear 260 40
+
+# Trim through the pen lift. Only x = 210 remains.
+edit: start="0.2" -> start="0.7"
+frame 0: clear 80 40
+frame 0: clear 120 40
+frame 0: clear 180 40
+frame 0: ink 220 40

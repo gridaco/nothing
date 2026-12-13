@@ -462,6 +462,99 @@ mod tests {
     const BLUE: [u8; 4] = [0, 0, 255, 255];
     const BLACK: [u8; 4] = [0, 0, 0, 255];
 
+    #[cfg(feature = "skia-gpu")]
+    fn brush_pictures(path: &Path, frame: u32) -> Result<[Frame; 2]> {
+        let source = SourceSnapshot::open(path, &SnapshotSource::Project)?;
+        let draw = |painter| -> Result<Frame> {
+            let mut worker = source.prepare(RenderBackend::Metal, painter)?;
+            let plan = source.validate_sample(&SampleTime::Frame(frame), RenderSize::Native)?;
+            let picture = source.render_prepared(&mut worker, plan)?.0;
+            assert_eq!(picture.render.painter, Some(painter));
+            assert_eq!(
+                picture.trace.graphics.ncf_gpu_paints > 0,
+                painter == RenderPainter::Gpu
+            );
+            Ok(picture)
+        };
+        Ok([draw(RenderPainter::Cpu)?, draw(RenderPainter::Gpu)?])
+    }
+
+    #[cfg(feature = "skia-gpu")]
+    #[test]
+    fn gpu_brush_koi_pond() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/koi-pond");
+        let [cpu, gpu] = brush_pictures(&path, 90)?;
+        // At the turn, compare the tonal body with its protected ends,
+        // the ripple crossing its seam and the fine tips of the reeds.
+        // The two rasterizers can distribute coverage differently along
+        // an antialiased edge. Compare whole neighborhoods on the page.
+        for (label, left, top, width, height) in [
+            ("koi", 780, 190, 460, 240),
+            ("rings", 685, 360, 400, 215),
+            ("reeds", 0, 700, 380, 360),
+        ] {
+            let mut error = 0u64;
+            for y in top..top + height {
+                for x in left..left + width {
+                    for (a, b) in pixel(&cpu, x, y).into_iter().zip(pixel(&gpu, x, y)) {
+                        error += u64::from(a.abs_diff(b));
+                    }
+                }
+            }
+            let mean = error as f64 / f64::from(width * height * 3);
+            assert!(mean < 2., "{label} mean channel difference {mean}");
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "skia-gpu")]
+    #[test]
+    fn gpu_brush_subpixel_streak_and_alpha_ramp() -> Result<()> {
+        // Original CC0 test art. The quarter-pixel rail crosses sample
+        // rows at an angle. The second stroke has a linear alpha ramp.
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::write(
+            root.join("rail.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="12"><path d="M0 5.875H100V6.125H0Z"/></svg>"#,
+        )?;
+        let mut encoder = png::Encoder::new(fs::File::create(root.join("ramp.png"))?, 256, 1);
+        encoder.set_color(png::ColorType::Rgba);
+        let ramp: Vec<_> = (0..=255).flat_map(|a| [0, 0, 0, a]).collect();
+        encoder.write_header()?.write_image_data(&ramp)?;
+        let scene = root.join("samples.nothing");
+        fs::write(
+            &scene,
+            r##"<scene width="300" height="120" background="#FFFFFFFF">
+            <shape><path d="M20 20L220 76"/><stroke stroke-width="12"><brush type="stretch" href="./rail.svg"/><paint><solid color="#000000FF"/></paint></stroke></shape>
+            <shape><line x1="20" y1="100" x2="276" y2="100"/><stroke stroke-width="12"><brush type="stretch" href="./ramp.png"/><paint><solid color="#000000FF"/></paint></stroke></shape>
+        </scene>"##,
+        )?;
+        let [cpu, gpu] = brush_pictures(&scene, 0)?;
+        for picture in [&cpu, &gpu] {
+            for x in 0..256 {
+                let gray = pixel(picture, 20 + x, 100)[0];
+                assert!(gray.abs_diff(255 - x as u8) <= 2, "ramp x={x}, gray={gray}");
+            }
+        }
+        // Graphite's discrete sample positions produce dots. Check total
+        // coverage against the rail's analytic area. CPU scan conversion
+        // quantizes subpixel edges and cannot serve as the oracle here.
+        let mut ink = 0u32;
+        for y in 10..85 {
+            for x in 10..230 {
+                ink += u32::from(255 - pixel(&gpu, x, y)[0]);
+            }
+        }
+        let area = f64::from(ink) / 255.;
+        let expected = 200f64.hypot(56.) * 0.25;
+        assert!(
+            (area - expected).abs() < expected * 0.1,
+            "GPU streak area {area}, expected {expected}",
+        );
+        Ok(())
+    }
+
     #[test]
     fn fitted_fractional_viewport_preserves_aspect_and_framing() -> Result<()> {
         let dir = tempfile::tempdir()?;
@@ -735,6 +828,57 @@ mod tests {
         let new_picture = render(&new_scene, SampleTime::Frame(0), [32, 16])?;
         assert_eq!(old_picture.rgba, old_composition.rgba);
         assert_ne!(old_picture.rgba, new_picture.rgba);
+        Ok(())
+    }
+
+    #[test]
+    fn crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        // Eight rows across the stroke, 5 units each: clear at both edges,
+        // full tone between.
+        let rows: Vec<u8> = (0..8)
+            .flat_map(|row| [0, 0, 0, if row == 0 || row == 7 { 0 } else { 255 }])
+            .collect();
+        let mut encoder = png::Encoder::new(fs::File::create(root.join("tone.png"))?, 1, 8);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.write_header()?.write_image_data(&rows)?;
+        let path = root.join("crossing.nothing");
+        fs::write(
+            &path,
+            r##"<scene width="200" height="200" background="#FFFFFFFF">
+              <shape>
+                <path d="M20 100L180 100M100 20L100 180"/>
+                <stroke stroke-width="40">
+                  <brush type="stretch" href="./tone.png"/>
+                  <paint><solid color="#000000FF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##,
+        )?;
+        let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
+        let time = SampleTime::Frame(0);
+        let mut painters = vec![RenderPainter::Cpu];
+        if cfg!(feature = "skia-gpu") {
+            painters.push(RenderPainter::Gpu);
+        }
+        for painter in painters {
+            let mut worker = source.prepare(RenderBackend::Auto, painter)?;
+            let plan = source.validate_sample(&time, RenderSize::Native)?;
+            let frame = source.render_prepared(&mut worker, plan)?.0;
+            assert_eq!(
+                frame.trace.graphics.ncf_gpu_paints,
+                u32::from(painter == RenderPainter::Gpu)
+            );
+            // The second piece is drawn later. Its clear edge rows cross the
+            // first piece's full tone, which keeps the larger value.
+            for x in [82, 100, 117] {
+                assert_eq!(pixel(&frame, x, 100), BLACK, "{painter:?} at {x}, 100");
+            }
+            // Away from the crossing, the clear rows leave the paper.
+            assert_eq!(pixel(&frame, 50, 82), [255; 4], "{painter:?} at 50, 82");
+            assert_eq!(pixel(&frame, 50, 100), BLACK, "{painter:?} at 50, 100");
+        }
         Ok(())
     }
 

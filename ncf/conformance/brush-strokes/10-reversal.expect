@@ -1,0 +1,26 @@
+# The contour runs right to (160, 100) and straight back to (80, 100).
+# A full box paints the band, 20 to either side, with butt ends.
+frame 0: ink 100 100
+frame 0: ink 100 115
+frame 0: clear 100 124
+frame 0: clear 36 100
+
+# Where the contour doubles back, the artwork column makes a half turn about
+# (160, 100) and sweeps a disc of radius 20.
+frame 0: ink 172 100
+frame 0: ink 170 112
+frame 0: clear 184 100
+
+# The rail lies 10 to 20 to the right of travel: below the line on the way
+# out and above it on the way back, which ends at x = 80.
+edit: href="./assets/box.svg" -> href="./assets/rail.svg"
+frame 0: ink 100 115
+frame 0: ink 120 85
+frame 0: clear 60 85
+frame 0: clear 100 100
+
+# The half turn is clockwise, so the right side of the artwork passes behind
+# the vertex and the left side passes ahead of it. (145, 100) is 15 behind
+# the vertex and (175, 100) is 15 ahead of it.
+frame 0: ink 145 100
+frame 0: clear 175 100

@@ -1,0 +1,10 @@
+<scene width="300" height="200" frame-rate="24">
+  <shape translate-x="50" translate-y="50">
+    <rect anchor-u="0" anchor-v="0" width="200" height="100"/>
+    <stroke stroke-width="40">
+      <trim start="0.875" end="1.125"/>
+      <brush type="stretch" href="./assets/box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

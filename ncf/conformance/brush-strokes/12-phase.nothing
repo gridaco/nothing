@@ -1,0 +1,16 @@
+<scene width="260" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="20">
+      <trim start="0.1" end="0.85"/>
+      <brush type="scatter" href="./assets/tip.svg" spacing="50">
+        <animate attributeName="phase">
+          <key frame="2" value="0" ease="linear"/>
+          <key frame="12" value="50" ease="linear"/>
+          <key frame="22" value="-50"/>
+        </animate>
+      </brush>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

@@ -1,0 +1,28 @@
+<scene width="1440" height="280" frame-rate="24" background="#F9F6EDFF">
+  <!-- Original CC0 river willow. Both tracks are independent. -->
+  <shape>
+    <path d="M110 185C400 -100 720 380 1030 140Q1190 18 1330 120"/>
+    <stroke stroke-width="2">
+      <paint><solid color="#CCD3C5FF"/></paint>
+    </stroke>
+    <stroke stroke-width="54">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="48" value="1"/>
+        </animate>
+        <animate attributeName="start" fill="freeze">
+          <key frame="48" value="0" ease="linear"/>
+          <key frame="96" value="0.48"/>
+        </animate>
+      </trim>
+      <brush type="scatter" href="./leaf.svg" spacing="96" orient="auto" phase="0">
+        <animate attributeName="phase" fill="freeze">
+          <key frame="96" value="0" ease="linear"/>
+          <key frame="144" value="96"/>
+        </animate>
+      </brush>
+      <paint><solid color="#186151FF"/></paint>
+    </stroke>
+  </shape>
+</scene>

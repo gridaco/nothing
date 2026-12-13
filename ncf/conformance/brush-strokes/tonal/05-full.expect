@@ -1,0 +1,26 @@
+# A picture opaque in every pixel paints what full-box ink paints: the band
+# with butt ends and a round join, as in 02-corner.
+frame 0: ink 100 60 #14120FFF
+frame 0: ink 100 76 #14120FFF
+frame 0: clear 100 84
+frame 0: ink 160 120 #14120FFF
+frame 0: ink 172 48 #14120FFF
+frame 0: clear 176 44
+frame 0: clear 36 60
+frame 0: clear 160 184
+
+# A picture without an alpha channel is opaque in every pixel.
+edit: href="./assets/full.png" -> href="./assets/opaque.png"
+frame 0: ink 100 60 #14120FFF
+frame 0: ink 172 48 #14120FFF
+frame 0: clear 176 44
+frame 0: clear 36 60
+
+# Along a gentle bend the band follows the curve, not its chords. It runs
+# from radius 50 to 90 about (120, 120).
+edit: <polyline points="40,60 160,60 160,180"/> -> <circle r="70" offset-x="120" offset-y="120"/>
+frame 0: ink 201 154 #14120FFF
+frame 0: clear 205 155
+frame 0: clear 164 138
+frame 0: ink 120 190 #14120FFF
+frame 0: clear 120 120

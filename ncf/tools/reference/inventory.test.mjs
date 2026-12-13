@@ -76,6 +76,43 @@ test('distinguishes the trial plane and optics fields from the Level 1 camera', 
   assert.throws(() => compareVocabulary(resolveModel(source.replace('TrialParents="plane"', 'TrialParents="camera"')).elements, vocabulary), /camera\.shape/);
 });
 
+test('a brush is an optional stroke child with a held type and a static artwork reference', () => {
+  const { elements } = model;
+  const stroke = elements.get('stroke');
+  const brush = elements.get('brush');
+  assert.equal(stroke.children.get('brush').occurs, '0..1');
+  assert.equal(stroke.children.get('brush').specLink, 'brush-strokes.md#pieces');
+  assert.deepEqual(brush.parents, ['stroke']);
+  assert.deepEqual(brush.attributes.get('type').values, ['stretch', 'stretch-progressive', 'scatter']);
+  assert.equal(brush.attributes.get('type').required, true);
+  assert.equal(brush.attributes.get('type').keys, 'Hold');
+  assert.equal(brush.attributes.get('type').specLink, 'brush-strokes.md#progressive-reveal');
+  assert.equal(brush.attributes.has('trim-mode'), false);
+  assert.equal(brush.attributes.get('type').defaultValue, undefined);
+  assert.equal(brush.attributes.get('href').required, true);
+  assert.equal(brush.attributes.get('href').keys, undefined);
+  // The brush is Level 1. The added types and attributes name Level 2 in prose.
+  assert.equal(brush.status, undefined);
+  assert.equal(brush.attributes.get('spacing').keys, 'Scalar');
+  assert.equal(brush.attributes.get('phase').keys, 'Scalar');
+  assert.equal(brush.attributes.get('phase').defaultValue, '0');
+  assert.equal(brush.attributes.get('orient').keys, 'Hold');
+  assert.deepEqual(brush.attributes.get('overlap').values, ['accumulate', 'max']);
+  assert.equal(brush.attributes.get('overlap').defaultValue, 'accumulate');
+  assert.equal(brush.attributes.get('overlap').keys, 'Hold');
+  for (const name of ['seed', 'size-variation', 'angle-variation']) {
+    const field = brush.attributes.get(name);
+    assert.equal(field.keys, name === 'seed' ? 'Hold' : 'Scalar');
+    assert.equal(field.defaultValue, '0');
+    assert.equal(field.specLink, 'brush-strokes.md#seeded-variation');
+  }
+  for (const name of ['spacing', 'phase', 'orient', 'overlap', 'seed', 'size-variation', 'angle-variation']) {
+    assert.match(brush.attributes.get(name).meaning, /^Level 2\./);
+  }
+  assert.match(brush.attributes.get('slice').meaning, /^Level 2\./);
+  assert.ok(brush.children.has('animate'));
+});
+
 test('animation context links each actual property owner and calls out trial parents', () => {
   const page = renderPages(model).get('animate.md');
   const expected = [...model.elements.values()].filter((owner) => owner.children.has('animate'));

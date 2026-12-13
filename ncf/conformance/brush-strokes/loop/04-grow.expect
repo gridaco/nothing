@@ -1,0 +1,17 @@
+# The trim's end grows from half a lap at frame 0 to 1.25 laps at frame 24,
+# and the artwork is refitted to the piece at every frame. The loop closes
+# at frame 16, and after that its tail runs over its head.
+
+# Frame 12: 0.875 laps, ending 315 degrees round. 300 degrees round the
+# mark reaches 9.52, and 10 degrees round 0.32.
+frame 12: ink 129 50
+frame 12: clear 150 71
+frame 12: clear 157 110
+
+# Frame 18: 1.0625 laps, ending 22.5 degrees past the start. 10 degrees
+# round the second pass reaches 9.67. 40 degrees round only the first pass
+# lies, at 1.05.
+frame 18: ink 157 110
+frame 18: clear 144 137
+
+frame 24: ink 140 140

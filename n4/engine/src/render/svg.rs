@@ -2,6 +2,7 @@
 use super::path::{StrokeCap, StrokeJoin, parse_geometry, rasterize, set_stroke};
 use crate::{MAX_SURFACE_DIMENSION, graphics::Raster};
 use anyhow::{Context, Result, bail, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use roxmltree::Node;
 use skia_safe::{Canvas, Color, Color4f, Paint, Shader, TileMode, gradient};
 use std::{collections::HashMap, fs, path::Path};
@@ -36,7 +37,7 @@ fn with_viewport<T>(
     );
     let dimension = |key| -> Result<u32> {
         let n = root
-            .attribute(key)
+            .unqualified_attribute(key)
             .context("SVG needs explicit pixel dimensions")?
             .parse()?;
         ensure!(
@@ -99,12 +100,12 @@ fn gradients(root: Node<'_, '_>) -> Result<HashMap<String, Shader>> {
             );
             attributes(node, &["id", "gradientUnits", "x1", "y1", "x2", "y2"])?;
             ensure!(
-                node.attribute("gradientUnits") == Some("userSpaceOnUse"),
+                node.unqualified_attribute("gradientUnits") == Some("userSpaceOnUse"),
                 "gradient requires explicit userSpaceOnUse coordinates"
             );
             let point = |key| -> Result<f32> {
                 let n: f32 = node
-                    .attribute(key)
+                    .unqualified_attribute(key)
                     .context("gradient needs x1, y1, x2, y2")?
                     .parse()?;
                 ensure!(n.is_finite(), "gradient coordinate must be finite");
@@ -121,7 +122,7 @@ fn gradients(root: Node<'_, '_>) -> Result<HashMap<String, Shader>> {
                 );
                 attributes(stop, &["offset", "stop-color", "stop-opacity"])?;
                 let t = unit(
-                    stop.attribute("offset")
+                    stop.unqualified_attribute("offset")
                         .context("gradient needs explicit stop offsets")?,
                 )?;
                 ensure!(
@@ -129,10 +130,12 @@ fn gradients(root: Node<'_, '_>) -> Result<HashMap<String, Shader>> {
                     "expected ordered gradient stops"
                 );
                 offsets.push(t);
-                let c = color(stop.attribute("stop-color").unwrap_or("#000000"))?;
-                colors.push(c.with_a(
-                    (unit(stop.attribute("stop-opacity").unwrap_or("1"))? * 255.).round() as u8,
-                ));
+                let c = color(
+                    stop.unqualified_attribute("stop-color")
+                        .unwrap_or("#000000"),
+                )?;
+                let opacity = unit(stop.unqualified_attribute("stop-opacity").unwrap_or("1"))?;
+                colors.push(c.with_a((opacity * 255.).round() as u8));
             }
             ensure!(colors.len() >= 2, "gradient needs at least two stops");
             let colors: Vec<_> = colors.into_iter().map(Color4f::from).collect();
@@ -143,7 +146,9 @@ fn gradients(root: Node<'_, '_>) -> Result<HashMap<String, Shader>> {
                 None,
             )
             .context("create linear gradient")?;
-            let id = node.attribute("id").context("gradient needs an id")?;
+            let id = node
+                .unqualified_attribute("id")
+                .context("gradient needs an id")?;
             ensure!(
                 !id.is_empty() && map.insert(id.to_owned(), shader).is_none(),
                 "invalid or duplicate gradient id"
@@ -177,26 +182,36 @@ fn draw_children(
     parent: Node<'_, '_>,
     gradients: &HashMap<String, Shader>,
 ) -> Result<()> {
-    for node in parent.children().filter(|n| n.is_element()) {
-        match node.tag_name().name() {
-            "defs" if parent.tag_name().name() == "svg" => {}
-            "path" => draw_path(canvas, node, gradients)?,
-            "g" => {
-                attributes(node, &["id", "opacity"])?;
-                let opacity = unit(node.attribute("opacity").unwrap_or("1"))?;
-                if opacity < 1. {
-                    canvas.save_layer_alpha_f(None, opacity);
-                    let painted = draw_children(canvas, node, gradients);
+    let initial = canvas.save_count();
+    let result = (|| {
+        let mut groups = vec![(parent, parent.children(), false)];
+        while let Some((parent, children, has_layer)) = groups.last_mut() {
+            let Some(node) = children.find(Node::is_element) else {
+                if *has_layer {
                     canvas.restore();
-                    painted?;
-                } else {
-                    draw_children(canvas, node, gradients)?;
                 }
+                groups.pop();
+                continue;
+            };
+            match node.tag_name().name() {
+                "defs" if parent.tag_name().name() == "svg" => {}
+                "path" => draw_path(canvas, node, gradients)?,
+                "g" => {
+                    attributes(node, &["id", "opacity"])?;
+                    let opacity = unit(node.unqualified_attribute("opacity").unwrap_or("1"))?;
+                    let has_layer = opacity < 1.;
+                    if has_layer {
+                        canvas.save_layer_alpha_f(None, opacity);
+                    }
+                    groups.push((node, node.children(), has_layer));
+                }
+                other => bail!("unsupported SVG element {other}"),
             }
-            other => bail!("unsupported SVG element {other}"),
         }
-    }
-    Ok(())
+        Ok(())
+    })();
+    canvas.restore_to_count(initial);
+    result
 }
 
 fn draw_path(
@@ -220,27 +235,42 @@ fn draw_path(
             "stroke-linejoin",
         ],
     )?;
-    let path = parse_geometry(node.attribute("d").context("SVG path needs d")?)?;
+    let path = parse_geometry(
+        node.unqualified_attribute("d")
+            .context("SVG path needs d")?,
+    )?;
     let mut brush = Paint::default();
     brush.set_anti_alias(true);
-    let fill = node.attribute("fill").unwrap_or("#000000");
+    let fill = node.unqualified_attribute("fill").unwrap_or("#000000");
     if fill != "none" {
         pigment(&mut brush, fill, gradients)?;
         canvas.draw_path(&path, &brush);
     }
-    if let Some(stroke) = node.attribute("stroke").filter(|s| *s != "none") {
-        let sw: f32 = node.attribute("stroke-width").unwrap_or("1").parse()?;
+    if let Some(stroke) = node
+        .unqualified_attribute("stroke")
+        .filter(|s| *s != "none")
+    {
+        let sw: f32 = node
+            .unqualified_attribute("stroke-width")
+            .unwrap_or("1")
+            .parse()?;
         ensure!(sw.is_finite() && sw >= 0., "invalid stroke-width");
         if sw == 0. {
             return Ok(());
         }
-        let cap = match node.attribute("stroke-linecap").unwrap_or("butt") {
+        let cap = match node
+            .unqualified_attribute("stroke-linecap")
+            .unwrap_or("butt")
+        {
             "butt" => StrokeCap::Butt,
             "round" => StrokeCap::Round,
             "square" => StrokeCap::Square,
             other => bail!("unsupported stroke-linecap {other}"),
         };
-        let join = match node.attribute("stroke-linejoin").unwrap_or("miter") {
+        let join = match node
+            .unqualified_attribute("stroke-linejoin")
+            .unwrap_or("miter")
+        {
             "miter" => StrokeJoin::Miter,
             "round" => StrokeJoin::Round,
             "bevel" => StrokeJoin::Bevel,
@@ -256,6 +286,53 @@ fn draw_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paints_deeply_nested_groups() -> Result<()> {
+        let src = tempfile::NamedTempFile::new()?;
+        let mut svg = String::from(r#"<svg width="1" height="1">"#);
+        svg.push_str(&"<g>".repeat(16_384));
+        svg.push_str(r##"<path d="M0 0H1V1H0Z" fill="#123456"/>"##);
+        svg.push_str(&"</g>".repeat(16_384));
+        svg.push_str("</svg>");
+        fs::write(src.path(), svg)?;
+        assert_eq!(paint_svg(src.path())?.rgba, [0x12, 0x34, 0x56, 0xff]);
+        Ok(())
+    }
+
+    #[test]
+    fn restores_group_opacity_layers_after_error() -> Result<()> {
+        let svg = roxmltree::Document::parse(
+            r#"<svg><g opacity="0.8"><g opacity="0.5"><unsupported/></g></g></svg>"#,
+        )?;
+        let mut surface = skia_safe::surfaces::raster_n32_premul((1, 1)).unwrap();
+        let canvas = surface.canvas();
+        let initial = canvas.save_count();
+        let error = draw_children(canvas, svg.root_element(), &HashMap::new()).unwrap_err();
+        assert_eq!(error.to_string(), "unsupported SVG element unsupported");
+        assert_eq!(canvas.save_count(), initial);
+        Ok(())
+    }
+
+    #[test]
+    fn viewport_uses_unqualified_dimensions() -> Result<()> {
+        let src = tempfile::NamedTempFile::new()?;
+        fs::write(
+            src.path(),
+            r#"<svg xmlns:ext="urn:ext" ext:width="99" width="20" height="10"/>"#,
+        )?;
+        assert_eq!(raster_size(src.path())?, [20, 10]);
+
+        fs::write(
+            src.path(),
+            r#"<svg xmlns:ext="urn:ext" ext:width="99" height="10"/>"#,
+        )?;
+        assert_eq!(
+            raster_size(src.path()).unwrap_err().to_string(),
+            "SVG needs explicit pixel dimensions"
+        );
+        Ok(())
+    }
 
     #[test]
     fn gradient_stroke_and_group_opacity_survive_import() -> Result<()> {

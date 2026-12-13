@@ -1,4 +1,5 @@
 //! Typed scalar edits splice the authored animation without reserializing the scene.
+use super::UnqualifiedAttributes;
 use super::{
     ExactTime, FrameRate, NcfDocument, finite, node_at,
     sample::parse_easing,
@@ -68,7 +69,7 @@ fn track<'a, 'input>(
     rate: &FrameRate,
 ) -> Result<Option<Track<'a, 'input>>> {
     let mut tracks = owner.children().filter(|node| {
-        node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+        node.has_tag_name("animate") && node.unqualified_attribute("attributeName") == Some(name)
     });
     let Some(track) = tracks.next() else {
         return Ok(None);
@@ -82,10 +83,13 @@ fn track<'a, 'input>(
         keys.push(Key {
             state: ScalarKeyframe {
                 time: key_time(node, rate)?,
-                value: finite(node.attribute("value").context("missing key value")?)?,
+                value: finite(
+                    node.unqualified_attribute("value")
+                        .context("missing key value")?,
+                )?,
                 easing: (!last).then_some(easing),
             },
-            unit: if node.has_attribute("frame") {
+            unit: if node.has_unqualified_attribute("frame") {
                 AddressUnit::Frames
             } else {
                 AddressUnit::Seconds
@@ -300,7 +304,7 @@ fn key_xml(source: &str, key: &Key, rate: &FrameRate) -> Result<String> {
         Some(Easing::Cubic([a, b, c, d])) => (Some("spline"), Some(format!("{a} {b} {c} {d}"))),
     };
     if let Some(original) = key.original {
-        let authored_ease = parse_easing(original, !original.has_attribute("ease"))?;
+        let authored_ease = parse_easing(original, !original.has_unqualified_attribute("ease"))?;
         let updates = [
             (
                 address_name,
@@ -309,14 +313,20 @@ fn key_xml(source: &str, key: &Key, rate: &FrameRate) -> Result<String> {
             ),
             (
                 "value",
-                (finite(original.attribute("value").unwrap())? != key.state.value)
+                (finite(original.unqualified_attribute("value").unwrap())? != key.state.value)
                     .then_some(Some(value.as_str())),
             ),
-            ("ease", (original.attribute("ease") != ease).then_some(ease)),
+            (
+                "ease",
+                (original.unqualified_attribute("ease") != ease).then_some(ease),
+            ),
             (
                 "keySplines",
-                (key.state.easing != original.has_attribute("ease").then_some(authored_ease))
-                    .then_some(spline.as_deref()),
+                (key.state.easing
+                    != original
+                        .has_unqualified_attribute("ease")
+                        .then_some(authored_ease))
+                .then_some(spline.as_deref()),
             ),
         ];
         let updates: Vec<_> = updates
@@ -385,7 +395,7 @@ fn replace_keys(source: &str, track: Node, keys: &[Key], rate: &FrameRate) -> Re
 
 fn flatten(source: &str, owner: Node, name: &str, track: Node, value: f64) -> Result<Vec<Splice>> {
     let mut edits = vec![cut(source.as_bytes(), track)];
-    let authored = owner.attribute(name);
+    let authored = owner.unqualified_attribute(name);
     if authored.map(finite).transpose()? != Some(value) {
         edits.extend(attributes(
             source.as_bytes(),

@@ -1,5 +1,6 @@
 use super::{Element, PictureContext, elements};
 use anyhow::{Context, Result, bail, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     AlphaType, BlendMode, Canvas, Color, ColorSpace, ColorType, Data, FilterMode, Image, ImageInfo,
     Matrix, Paint, Path, Rect, SamplingOptions, Shader, TileMode, canvas::SaveLayerRec, gradient,
@@ -93,34 +94,80 @@ pub(super) fn stack(
     let first = paints
         .next()
         .with_context(|| ctx.error(owner, "expected a paint child"))?;
-    let mode = |paint| -> Result<BlendMode> {
-        Ok(match ctx.string(paint, "blend-mode", "normal")?.as_str() {
-            "normal" => BlendMode::SrcOver,
-            "multiply" => BlendMode::Multiply,
-            "screen" => BlendMode::Screen,
-            name => bail!(
-                "{}",
-                ctx.error(paint, format!("unsupported paint blend mode {name}"))
-            ),
-        })
-    };
     let mut bottom = brush(ctx, first, paint_bounds)?;
-    let bottom_mode = mode(first)?;
     if paints.peek().is_none() {
-        bottom.set_blend_mode(bottom_mode);
+        bottom.set_blend_mode(blend_mode(ctx, first)?);
         canvas.draw_path(coverage, &bottom);
         return Ok(());
     }
-
     let bounds = coverage.compute_tight_bounds().with_outset((1., 1.));
+    layered(canvas, ctx, owner, bounds, paint_bounds, |canvas| {
+        let mut white = Paint::default();
+        white.set_color(Color::WHITE).set_anti_alias(true);
+        canvas.draw_path(coverage, &white);
+        Ok(())
+    })
+}
+
+/// Lay the paint stack of a stroke through a brushed mark of tonal artwork.
+/// The stack is laid once in shape coordinates, as through a path.
+pub(super) fn stack_toned(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    owner: Element<'_, '_>,
+    mark: &super::brush::ToneMark<'_>,
+    paint_bounds: Rect,
+) -> Result<()> {
+    if mark.footprint().is_empty() {
+        return Ok(());
+    }
+    layered(canvas, ctx, owner, mark.bounds(), paint_bounds, |canvas| {
+        // Device bounds and sample limits are known only while drawing.
+        // Only the mask belongs to the brush. Paint errors retain their owner.
+        mark.draw(canvas).map_err(|error| {
+            ctx.error(
+                super::child(owner, "brush").unwrap_or(owner),
+                format!("{error:#}"),
+            )
+        })
+    })
+}
+
+fn blend_mode(ctx: &PictureContext<'_>, paint: Element<'_, '_>) -> Result<BlendMode> {
+    Ok(match ctx.string(paint, "blend-mode", "normal")?.as_str() {
+        "normal" => BlendMode::SrcOver,
+        "multiply" => BlendMode::Multiply,
+        "screen" => BlendMode::Screen,
+        name => bail!(
+            "{}",
+            ctx.error(paint, format!("unsupported paint blend mode {name}"))
+        ),
+    })
+}
+
+/// Assemble the whole paint stack in a layer over `bounds`, then keep it
+/// where `cover` draws alpha.
+fn layered(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    owner: Element<'_, '_>,
+    bounds: Rect,
+    paint_bounds: Rect,
+    cover: impl FnOnce(&Canvas) -> Result<()>,
+) -> Result<()> {
+    let mut paints = elements(owner).filter(|p| p.has_tag_name("paint"));
+    let first = paints
+        .next()
+        .with_context(|| ctx.error(owner, "expected a paint child"))?;
+    let bottom = brush(ctx, first, paint_bounds)?;
     let mut composite = Paint::default();
-    composite.set_blend_mode(bottom_mode);
+    composite.set_blend_mode(blend_mode(ctx, first)?);
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
     let result = (|| {
         canvas.draw_paint(&bottom);
         for node in paints {
             let mut upper = brush(ctx, node, paint_bounds)?;
-            upper.set_blend_mode(mode(node)?);
+            upper.set_blend_mode(blend_mode(ctx, node)?);
             canvas.draw_paint(&upper);
         }
         // Coverage is drawn into a transparent layer once. Drawing a path
@@ -128,10 +175,7 @@ pub(super) fn stack(
         let mut inside = Paint::default();
         inside.set_blend_mode(BlendMode::DstIn);
         canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&inside));
-        let mut white = Paint::default();
-        white.set_color(Color::WHITE).set_anti_alias(true);
-        canvas.draw_path(coverage, &white);
-        Ok(())
+        cover(canvas)
     })();
     canvas.restore_to_count(state);
     result
@@ -156,7 +200,7 @@ fn brush(ctx: &PictureContext<'_>, paint: Element<'_, '_>, bounds: Rect) -> Resu
         }
         "image" => {
             let href = node
-                .attribute("href")
+                .unqualified_attribute("href")
                 .with_context(|| ctx.error(node, "image needs href"))?;
             let picture = ctx
                 .file

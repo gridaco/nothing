@@ -6,7 +6,7 @@ start with the [compact authoring guide](llms.txt) or the
 [Level 1 specification](spec/README.md).
 
 Version 0.9.0 is the ratified internal rehearsal. Level 1 names the contract
-that began as the first review draft. The changelog tracks its contract and
+that began as the first review draft, and [Level 2](spec/README.md#level-2) adds to it. The changelog tracks its contract and
 tooling changes under Unreleased. The XML has no version field. [Changelog](CHANGELOG.md)
 
 To see an authored frame, run the [Rust SVG preview CLI](tools/ncf-preview/README.md).
@@ -26,6 +26,15 @@ directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
 One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
+
+A stroke's `brush` places artwork along a contour and the stroke's paints color the ink. N4 and the standalone preview draw the Level 1 `type="stretch"` brush with opaque SVG ink. It refits the artwork to each piece that the trim keeps. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
+
+Both readers also draw [Level 2](spec/README.md#level-2) brushes. A PNG supplies tone through its alpha, a width profile shapes the mark, protected ends keep their proportions and a longer trim lets a refitted tail run over the head to close a loop. The required `type` also accepts two more values.
+
+- [`stretch-progressive`](spec/brush-strokes.md#progressive-reveal) keeps the grain in place while a trim reveals the mark. A protected end gives the moving front its bristles. [Compare three fronts](examples/brush-strokes/progressive/progressive.nothing)
+- [`scatter`](spec/brush-strokes.md#scattered-copies) places whole copies. Trim selects them and phase moves them along the original contour. PNG copies build up by default. Set `overlap="max"` to keep the strongest tone. [Edit the willow trail](examples/brush-strokes/scatter/willow.nothing) · [Compare overlap rules](examples/brush-strokes/scatter/overlap.nothing) · [Move leaves with seeded sizes and angles](examples/brush-strokes/scatter/seeded.nothing)
+
+Check [reader support and host metadata](spec/README.md#brush-compatibility) before exchanging files. Older strict readers reject the new brush types.
 
 A compound path can use the same authored winding rule for its paint, a geometry mask, or a boolean operand. [Path data](spec/graphics.md#path-data)
 

@@ -1,0 +1,10 @@
+# The paint stack is assembled once and laid through the tone. The top paint
+# covers the one beneath, at the alpha of the artwork.
+frame 0: ink 45 40 #C8102EFF
+frame 0: ink 145 40 #C8102E80
+frame 0: ink 195 40 #C8102E40
+
+# A translucent paint lays its own alpha times the artwork's.
+edit: <paint><solid color="#1B3A6BFF"/></paint><paint><solid color="#C8102EFF"/></paint> -> <paint><solid color="#C8102E80"/></paint>
+frame 0: ink 45 40 #C8102E80
+frame 0: ink 145 40 #C8102E40

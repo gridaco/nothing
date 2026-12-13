@@ -1,0 +1,33 @@
+# The first pass through (160,160) is at 18.5%, the second at 81.5%.
+# Each rail spans offsets 6..30 from its line. The diagonals meet at
+# right angles. Points on one diagonal, 21.2 from the crossing, are
+# in its empty channel and inside a rail of the other diagonal.
+frame 0: clear 160 160
+frame 0: clear 145 145
+frame 0: clear 175 175
+frame 0: ink 145 175
+frame 0: ink 175 145
+frame 12: clear 160 160
+frame 12: ink 145 145
+frame 12: ink 175 175
+frame 12: ink 145 175
+frame 12: ink 175 145
+
+# Remove the first pass. Only the later pair remains.
+edit: start="0" -> start="0.5"
+frame 12: ink 145 145
+frame 12: ink 175 175
+frame 12: clear 145 175
+frame 12: clear 175 145
+
+# On the square, select distances 40..180 of the 400-unit contour.
+# The outside of the first corner lies inside the selected interval.
+edit: end="0.5" -> end="0.45"
+frame 0: clear 375 60
+frame 0: ink 420 60
+frame 0: ink 466 54
+frame 0: ink 460 110
+frame 0: clear 460 155
+
+edit: end="0.5" -> end="1.1"
+frame 0: diag <trim> progressive trim must stay within one authored lap

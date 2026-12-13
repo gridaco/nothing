@@ -1,5 +1,6 @@
 //! Time remains rational through nesting, key selection and repeat boundaries.
 //! Only the interpolation of a visual property uses floating point.
+use crate::xml::UnqualifiedAttributes;
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive};
@@ -97,10 +98,11 @@ fn finite(s: &str) -> Result<f64> {
 
 fn valid_scalar(owner: Node, name: &str, v: f64) -> bool {
     match (owner.tag_name().name(), name) {
-        (_, "opacity" | "offset") => (0.0..=1.0).contains(&v),
-        (_, "font-size" | "line-height" | "inline-size") | ("gradient", "r" | "rx" | "ry") => {
-            v > 0.0
-        }
+        (_, "opacity" | "offset" | "size-variation") => (0.0..=1.0).contains(&v),
+        ("brush", "angle-variation") => v >= 0.0,
+        (_, "font-size" | "line-height" | "inline-size")
+        | ("gradient", "r" | "rx" | "ry")
+        | ("brush", "spacing") => v > 0.0,
         (_, "r" | "rx" | "ry" | "width" | "height" | "stroke-width" | "gain" | "sigma") => v >= 0.0,
         (
             "rect",
@@ -149,8 +151,10 @@ enum Ease {
 
 impl Ease {
     fn parse(key: Node, continuous: bool) -> Result<Self> {
-        let ease = key.attribute("ease").ok_or("missing outgoing ease")?;
-        let controls = key.attribute("keySplines");
+        let ease = key
+            .unqualified_attribute("ease")
+            .ok_or("missing outgoing ease")?;
+        let controls = key.unqualified_attribute("keySplines");
         if ease != "spline" && controls.is_some() {
             return Err("only spline easing accepts keySplines".into());
         }
@@ -191,7 +195,12 @@ impl Ease {
         let mut hi = 1.0;
         for _ in 0..64 {
             let mid = (lo + hi) * 0.5;
-            if cubic(mid, x1, x2) < u {
+            let x = cubic(mid, x1, x2);
+            // At a vertical tangent, neighboring parameters can round
+            // to the same x. Keep an exact hit, as the native reader does.
+            if x == u {
+                return cubic(mid, y1, y2);
+            } else if x < u {
                 lo = mid;
             } else {
                 hi = mid;
@@ -221,7 +230,10 @@ impl Sample {
     }
 
     fn key_time(&self, key: Node) -> Result<Time> {
-        match (key.attribute("frame"), key.attribute("time")) {
+        match (
+            key.unqualified_attribute("frame"),
+            key.unqualified_attribute("time"),
+        ) {
             (Some(frame), None) => frame_time(
                 frame,
                 self.rate.as_ref().ok_or("frame key needs a frame-rate")?,
@@ -242,19 +254,18 @@ impl Sample {
     ) -> Result<T> {
         let mut result = base;
         let mut priority = None;
-        for track in owner
-            .children()
-            .filter(|n| n.has_tag_name("animate") && n.attribute("attributeName") == Some(name))
-        {
+        for track in owner.children().filter(|n| {
+            n.has_tag_name("animate") && n.unqualified_attribute("attributeName") == Some(name)
+        }) {
             if self.rate.is_none() {
                 return Err(at(track, "a timed scene must declare a frame-rate"));
             }
-            let repeats =
-                integer(track.attribute("repeatCount").unwrap_or("1")).map_err(|e| at(track, e))?;
+            let repeats = integer(track.unqualified_attribute("repeatCount").unwrap_or("1"))
+                .map_err(|e| at(track, e))?;
             if !repeats.is_positive() {
                 return Err(at(track, "repeatCount must be positive"));
             }
-            let freeze = match track.attribute("fill").unwrap_or("remove") {
+            let freeze = match track.unqualified_attribute("fill").unwrap_or("remove") {
                 "remove" => false,
                 "freeze" => true,
                 _ => return Err(at(track, "fill must be remove or freeze")),
@@ -278,7 +289,7 @@ impl Sample {
                     ));
                 }
                 let raw = key
-                    .attribute("value")
+                    .unqualified_attribute("value")
                     .ok_or_else(|| at(key, "missing value"))?;
                 let value = parse(raw, key).map_err(|e| at(key, format!("{name}: {e}")))?;
                 if let Some(previous) = keys.last()
@@ -295,7 +306,9 @@ impl Sample {
                 let ease = if children.peek().is_some() {
                     Ease::parse(key, interpolate.is_some()).map_err(|e| at(key, e))?
                 } else {
-                    if key.has_attribute("ease") || key.has_attribute("keySplines") {
+                    if key.has_unqualified_attribute("ease")
+                        || key.has_unqualified_attribute("keySplines")
+                    {
                         return Err(at(key, "the last key has no outgoing segment"));
                     }
                     Ease::Hold
@@ -419,7 +432,7 @@ impl Sample {
             }
         };
         let parse = |s: &str| validate(finite(s)?);
-        let base = match owner.attribute(name) {
+        let base = match owner.unqualified_attribute(name) {
             Some(s) => parse(s).map_err(|e| at(owner, e))?,
             None => validate(default.ok_or_else(|| at(owner, format!("missing {name}")))?)
                 .map_err(|e| at(owner, e))?,
@@ -435,7 +448,7 @@ impl Sample {
     }
 
     pub fn color(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
-        let base = match owner.attribute(name) {
+        let base = match owner.unqualified_attribute(name) {
             Some(raw) => parse_color(raw).map_err(|e| at(owner, e))?,
             None if owner.has_tag_name("scene") && name == "background" => [0.0; 4],
             None => return Err(at(owner, format!("missing {name}"))),
@@ -454,6 +467,19 @@ impl Sample {
         self.discrete(owner, name, base, |s| Ok(s.to_owned()))
     }
 
+    /// A removed track restores the actual base, including its absence.
+    /// In particular, a missing list and an explicitly empty list differ.
+    pub fn optional_string(&self, owner: Node, name: &str) -> Result<Option<String>> {
+        self.property(
+            owner,
+            name,
+            owner.unqualified_attribute(name).map(str::to_owned),
+            |raw, _| Ok(Some(raw.to_owned())),
+            None,
+            |_, _| true,
+        )
+    }
+
     pub fn sampled_copy<'a, 'input>(
         &self,
         owner: Node<'a, 'input>,
@@ -461,8 +487,10 @@ impl Sample {
         self.property(
             owner,
             "value",
-            owner.attribute("value").map(|value| (value, owner)),
-            |_, key| Ok(key.attribute("value").map(|value| (value, key))),
+            owner
+                .unqualified_attribute("value")
+                .map(|value| (value, owner)),
+            |_, key| Ok(key.unqualified_attribute("value").map(|value| (value, key))),
             None,
             |_, _| true,
         )
@@ -475,7 +503,7 @@ impl Sample {
         default: &str,
         parse: impl Fn(&str) -> Result<T>,
     ) -> Result<T> {
-        let base = parse(owner.attribute(name).unwrap_or(default))?;
+        let base = parse(owner.unqualified_attribute(name).unwrap_or(default))?;
         self.property(owner, name, base, |s, _| parse(s), None, |_, _| true)
     }
 }
@@ -534,6 +562,24 @@ mod tests {
                 "{t}"
             );
         }
+    }
+
+    #[test]
+    fn vertical_spline_tangent_lands_on_the_exact_phase_period() {
+        let doc = Document::parse(
+            r#"<brush>
+                <animate attributeName="phase">
+                    <key frame="0" value="0" ease="spline" keySplines="1 0 0 1"/>
+                    <key frame="10" value="200"/>
+                </animate>
+            </brush>"#,
+        )
+        .unwrap();
+        let phase = sample("5/24s")
+            .scalar(doc.root_element(), "phase", Some(0.))
+            .unwrap();
+        // A slight undershoot hides the entering copy at spacing 100.
+        assert_eq!(phase, 100.);
     }
 
     #[test]

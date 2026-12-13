@@ -1,0 +1,10 @@
+<scene width="300" height="80" frame-rate="24">
+  <shape>
+    <path d="M20 40H120M160 40H260"/>
+    <stroke stroke-width="20">
+      <trim start="0.2" end="0.8"/>
+      <brush type="scatter" href="./assets/tip.svg" spacing="40" phase="10"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

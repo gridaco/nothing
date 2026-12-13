@@ -12,6 +12,8 @@
 | [Mist Cuts](mist-cuts/README.md) | Open a trimmed nested edit, follow it into a single-track cut, then compare the same keyed scene across several uses. |
 | [UI Assembly](ui-assembly/README.md) | Cut between three perspective cameras and pull focus from the incoming strokes to the junction label on a tilted plane. |
 | [AV](av/README.md) | Change when a clip appears in the 3×2 video grid, or reposition a cell. |
+| [Koi Pond](koi-pond/README.md) | Drag one anchor of a brushed koi's route. Its body bends along the new curve while its head and tail fin keep their shape. Or stop a ripple's brush after exactly one lap. |
+| [Offbeat](offbeat/README.md) | Switch the opening brush from progressive reveal to refitting, or double the size of the dots in the closing trail without moving their centers. |
 
 Run `just projects` to list the film folders and `just examples-check`
 to validate their project entry points. The check prepares Signal Atlas's

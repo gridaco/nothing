@@ -267,6 +267,7 @@ for (const required of [
   "/spec/animation",
   "/spec/attached-drawables",
   "/spec/boxed-geometry",
+  "/spec/brush-strokes",
   "/spec/contour-trim",
   "/spec/filters",
   "/spec/fonts",

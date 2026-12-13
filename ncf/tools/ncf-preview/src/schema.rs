@@ -1,4 +1,5 @@
 //! Check source ownership before lowering so a misspelled or misplaced child cannot disappear.
+use crate::xml::UnqualifiedAttributes;
 use crate::{location, tag};
 use roxmltree::{Document, Node};
 use std::collections::{HashMap, HashSet};
@@ -50,6 +51,54 @@ pub(crate) const GEOMETRIES: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
 ];
 
+/// Check the grammar at the declaration or key. Only the relationship to
+/// other sampled lists or to the artwork depends on the current frame.
+pub(crate) fn brush_list(name: &str, raw: &str) -> Result<Vec<f64>, String> {
+    let values = raw
+        .split_ascii_whitespace()
+        .map(|part| {
+            part.parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() && *n >= 0.)
+        })
+        .collect::<Option<Vec<_>>>();
+    match name {
+        "slice" => values
+            .filter(|v| (1..=2).contains(&v.len()))
+            .ok_or_else(|| "slice lists one or two nonnegative numbers".to_string()),
+        "stroke-profile-widths" => values
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| format!("{name} lists nonnegative numbers")),
+        "stroke-profile-positions" => values
+            .filter(|v| v.iter().all(|x| *x <= 1.) && v.windows(2).all(|p| p[0] <= p[1]))
+            .ok_or_else(|| format!("{name} lists fractions from 0 to 1 in order")),
+        _ => unreachable!("unsupported brush list"),
+    }
+}
+
+// A held key can activate a currently dormant property later.
+fn check_brush_value(owner: &str, name: &str, value: &str) -> Result<(), String> {
+    let valid = match (owner, name) {
+        ("brush", "slice") | ("stroke", "stroke-profile-widths" | "stroke-profile-positions") => {
+            return brush_list(name, value).map(|_| ());
+        }
+        ("brush", "seed") => {
+            value.bytes().all(|b| b.is_ascii_digit()) && value.parse::<u32>().is_ok()
+        }
+        ("brush", "spacing") => value.parse::<f64>().is_ok_and(|v| v.is_finite() && v > 0.),
+        ("brush", "phase") => value.parse::<f64>().is_ok_and(f64::is_finite),
+        ("brush", "size-variation") => value.parse::<f64>().is_ok_and(|v| (0.0..=1.0).contains(&v)),
+        ("brush", "angle-variation") => {
+            value.parse::<f64>().is_ok_and(|v| v.is_finite() && v >= 0.)
+        }
+        _ => true,
+    };
+    if !valid {
+        return Err(format!("invalid {name} {value:?}"));
+    }
+    Ok(())
+}
+
 fn check_node(n: Node) -> Result<(), String> {
     let kind = tag(n);
     let owner = n.parent_element().map(tag).unwrap_or("document");
@@ -69,8 +118,13 @@ fn check_node(n: Node) -> Result<(), String> {
             }
             continue;
         };
-        // Orientation has a specified, sample-local fallback and diagnostic.
-        if name != "orient"
+        check_brush_value(kind, name, a.value())?;
+        // A locator's facing has a specified, sample-local fallback and
+        // diagnostic. A brush's facing is checked like any other choice.
+        // Overlap is checked on the brush when scatter is active, even
+        // when a held key changes the type of a stroke.
+        if (name != "orient" || kind == "brush")
+            && (kind, name) != ("brush", "overlap")
             && !choices.is_empty()
             && !choices.split_whitespace().any(|v| v == a.value())
         {
@@ -122,17 +176,24 @@ fn check_node(n: Node) -> Result<(), String> {
         "stroke" | "fill" => {
             check_count(count("paint") >= 1, "expected at least one paint")?;
             check_count(count("trim") <= 1, "expected at most one trim")?;
+            check_count(count("brush") <= 1, "expected at most one brush")?;
         }
+        // A held type key can also select scatter, which sampling checks.
+        "brush" => check_count(
+            n.unqualified_attribute("type") != Some("scatter")
+                || n.has_unqualified_attribute("spacing"),
+            "a scatter brush needs spacing",
+        )?,
         "sequence" => {
             let has_content = count("shape") + count("group") + count("sequence") > 0;
             check_count(
-                !(n.has_attribute("href") && has_content),
+                !(n.has_unqualified_attribute("href") && has_content),
                 "choose a reference or inline content",
             )?;
         }
         "animate" => {
             let target = n
-                .attribute("attributeName")
+                .unqualified_attribute("attributeName")
                 .ok_or("missing attributeName")?;
             if (owner == "scene" && !matches!(target, "background" | "camera"))
                 || (owner == "camera" && matches!(target, "id" | "projection"))
@@ -152,17 +213,37 @@ fn check_node(n: Node) -> Result<(), String> {
                 return Err("string animation requires a text or span with no child spans".into());
             }
             check_count(count("key") >= 2, "expected at least two keys")?;
+            // The brush chapter reports a non-held segment at its track.
+            if matches!(
+                (owner, target),
+                ("brush", "type" | "slice" | "orient" | "overlap" | "seed")
+                    | (
+                        "stroke",
+                        "stroke-profile-widths" | "stroke-profile-positions"
+                    )
+            ) && n
+                .children()
+                .filter(|key| key.has_tag_name("key"))
+                .take(count("key") - 1)
+                .any(|key| key.unqualified_attribute("ease") != Some("hold"))
+            {
+                return Err(format!("discrete {target} requires hold easing"));
+            }
         }
         "key" => {
             let track = n.parent_element().unwrap();
-            let target = track.attribute("attributeName").unwrap_or("");
+            let target = track.unqualified_attribute("attributeName").unwrap_or("");
             let owner = track.parent_element().map(tag).unwrap_or("");
+            if let Some(value) = n.unqualified_attribute("value") {
+                check_brush_value(owner, target, value)?;
+            }
             if let Some(choices) = VOCAB.attributes.get(&(owner, target))
-                && target != "orient"
+                && (target != "orient" || owner == "brush")
+                && (owner, target) != ("brush", "overlap")
                 && !choices.is_empty()
                 && !choices
                     .split_whitespace()
-                    .any(|v| Some(v) == n.attribute("value"))
+                    .any(|v| Some(v) == n.unqualified_attribute("value"))
             {
                 return Err(format!("expected one of {choices} for {owner}.{target}"));
             }
@@ -194,6 +275,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "text" => &["font-family", "font-size"],
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
+        "brush" => &["type", "href"],
         "stroke" => &["stroke-width"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
@@ -204,7 +286,7 @@ fn check_node(n: Node) -> Result<(), String> {
         _ => &[],
     };
     for a in required {
-        if !n.has_attribute(*a) {
+        if !n.has_unqualified_attribute(a) {
             return Err(format!("missing required attribute {a}"));
         }
     }

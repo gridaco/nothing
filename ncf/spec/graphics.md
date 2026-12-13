@@ -2,7 +2,8 @@
 
 **Level 1 review draft.** A `shape` owns editable geometry and the
 operations that give it an appearance. At a sample time each stroke uses the
-same evaluated geometry. A stroke can select an interval along a contour.
+same evaluated geometry. A stroke can select an interval along a contour
+and draw it with brush artwork.
 Paints are local to the fill or stroke that consumes them.
 [Level 1 specification](README.md) · [Canonical specimen](../examples/canonical-draft.nothing)
 
@@ -44,7 +45,7 @@ A shape under a boolean or mask contributes to its owner in the role given below
 | `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, rectangle shadows, attached drawables, optional `filter`, `backdrop-filter` and `mask` | An attachment before the geometry paints beneath the host’s own appearance. One after it paints above. [Paint order](attached-drawables.md#order-and-compositing) |
 | `boolean`  | Two or more operand shapes                                                           | The first operand supplies the starting region for subtraction.                                                    |
 | `fill`     | One or more `paint` children                                                         | Later paints cover earlier paints within this operation.                                                           |
-| `stroke`   | One or more `paint` children and zero or one `trim`                                  | Paints stack in authored order on the selected stroke region.                                                      |
+| `stroke`   | One or more `paint` children, zero or one `trim` and zero or one `brush`             | Paints stack in authored order on the selected stroke region. The trim and the brush have no position among them.  |
 | `paint`    | One `solid`, `image`, or `gradient`                                                  | The child supplies the paint value.                                                                                |
 | `gradient` | Ordered `stop` children                                                              | Each stop owns its ramp position and color.                                                                        |
 | `mask`     | One source shape                                                                     | The source supplies coverage in the owner's local coordinates.                                                     |
@@ -204,7 +205,11 @@ alignment, caps and joins. Sampling a width track changes only the stroke
 that owns it. Sampling the geometry supplies the contour for every stroke.
 An optional `trim` owned by a stroke selects a local arc-length interval
 for that stroke and all its paints. Its siblings retain their own coverage.
-[Stroke trimming](contour-trim.md)
+An optional `brush` owned by a stroke replaces that stroke's band, caps and
+joins with artwork along the contour. The brush type determines whether trim
+refits the artwork, reveals it in place or selects whole copies. The stroke's
+paints color the resulting coverage.
+[Stroke trimming](contour-trim.md) · [Brush strokes](brush-strokes.md)
 
 The fill and each stroke own one or more ordered `paint` children. The first paint
 is the bottom layer. Every paint owns exactly one typed value. Reordering
@@ -232,7 +237,9 @@ contour, `stroke-linecap` accepts butt (default), round or square,
 `stroke-align` accepts center (default), inside or outside. For a simple
 closed contour an inside or outside stroke occupies its full width on that
 side. An open contour uses center alignment. Per-side and variable widths
-and multi-contour alignment require further rules.
+and multi-contour alignment require further rules. Caps and joins have no
+effect on a brushed stroke, which is always centered.
+[Paint, caps and alignment of a brushed stroke](brush-strokes.md#paint-caps-and-alignment)
 
 A `solid` carries a `color`. An `image` carries an `href` relative to
 the document that declares the paint. Report a missing image at that paint.

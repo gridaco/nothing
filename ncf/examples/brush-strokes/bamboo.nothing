@@ -1,0 +1,41 @@
+<scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
+  <!-- One artwork file, a straight band of streaks 1000 by 100, shown at the top left in a
+       360 by 36 box. It has no taper of its own. The eleven leaves, 110 to 319 long, are one
+       path under one stroke 28 wide. Its profile rises from 0.08 to 1 at 0.3 of each piece and
+       falls to 0 at its end, so every leaf, long or short, is widest three tenths along. The
+       culm's stroke is 36 wide, 0.92 along each segment and 1.15 at both its ends. The node
+       marks are 8 wide and the twigs 9, each with a profile of its own. -->
+  <shape>
+    <rect width="360" height="36" offset-x="244" offset-y="78"/>
+    <fill><paint><image href="./assets/streak-brush.svg"/></paint></fill>
+    <stroke stroke-width="1" stroke-align="inside"><paint><solid color="#14120FFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M895 740L891 600M891 590L883 412M882 402L872 248M871 238L860 104M859 94L846 -40"/>
+    <stroke stroke-width="36" stroke-profile-widths="1.15 0.92 0.92 1.15" stroke-profile-positions="0 0.1 0.9 1">
+      <brush type="stretch" href="./assets/streak-brush.svg"/>
+      <paint><solid color="#9A9388FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <path d="M861 596Q891 601 921 592M852 408Q882 413 912 404M841 244Q871 249 901 240M829 100Q859 105 889 96"/>
+    <stroke stroke-width="8" stroke-profile-widths="0.5 1 0.45 0.6 0.95 0.3" stroke-profile-positions="0 0.12 0.4 0.62 0.86 1">
+      <brush type="stretch" href="./assets/streak-brush.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <path d="M857 402Q842 382 818 369M814 367Q780 352 738 353M896 238Q923 214 953 206M957 204Q979 198 1002 192M835 99Q808 95 778 112"/>
+    <stroke stroke-width="9" stroke-profile-widths="1.3 0.9 0.75 0.55" stroke-profile-positions="0 0.08 0.6 1">
+      <brush type="stretch" href="./assets/streak-brush.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <path d="M750 355C669 336 554 353 445 418M762 357Q641 375 545 449M738 352Q676 334 618 308M793 362Q723 442 679 538M816 371Q822 450 802 526M1002 191Q1065 135 1145 109M990 196C1050 178 1140 180 1200 226M956 208Q994 272 1016 343M778 112Q704 91 628 88M780 111Q743 70 701 35M792 115Q734 129 677 150"/>
+    <stroke stroke-width="28" stroke-profile-widths="0.08 0.32 0.58 0.8 0.96 1 0.96 0.86 0.69 0.48 0.26 0" stroke-profile-positions="0 0.04 0.09 0.15 0.22 0.3 0.42 0.55 0.68 0.8 0.9 1">
+      <brush type="stretch" href="./assets/streak-brush.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

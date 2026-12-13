@@ -1,0 +1,35 @@
+<scene width="1280" height="720" frame-rate="24" background="#FFFFFFFF">
+  <!-- CC0-1.0. Each row is a single stroke. The three subpaths carry
+       one, two and three stamps whose centers are 62 local units apart. -->
+  <group opacity="1">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="60" value="1" ease="linear"/>
+      <key frame="78" value="0.5" ease="hold"/>
+      <key frame="90" value="0.5" ease="linear"/>
+      <key frame="108" value="1"/>
+    </animate>
+    <shape>
+      <path d="M348 237h1 M675 237h62 M1002 237h124"/>
+      <stroke stroke-width="48">
+        <animate attributeName="stroke-width" fill="freeze">
+          <key frame="8" value="48" ease="linear"/>
+          <key frame="44" value="200"/>
+        </animate>
+        <brush type="scatter" href="./dab.png" spacing="62" overlap="max"/>
+        <paint><solid color="#006451FF"/></paint>
+      </stroke>
+    </shape>
+    <!-- Omit overlap to use the default, accumulate. -->
+    <shape>
+      <path d="M348 510h1 M675 510h62 M1002 510h124"/>
+      <stroke stroke-width="48">
+        <animate attributeName="stroke-width" fill="freeze">
+          <key frame="8" value="48" ease="linear"/>
+          <key frame="44" value="200"/>
+        </animate>
+        <brush type="scatter" href="./dab.png" spacing="62"/>
+        <paint><solid color="#006451FF"/></paint>
+      </stroke>
+    </shape>
+  </group>
+</scene>

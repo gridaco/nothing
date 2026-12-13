@@ -5,7 +5,10 @@ Both are independently animatable, finite positions measured in lengths
 of the shape's sampled path in local coordinates. The stroke paints
 the selected part using its own width, caps,
 joins, alignment, and paint stack. A stroke with no trim follows the whole
-contour. All paints in the stroke share the trim.
+contour. All paints in the stroke share the trim. A `stretch` brush fits
+its artwork to each selected piece. Level 2 also lets trim [reveal a fixed
+fit](brush-strokes.md#progressive-reveal) or [select whole copies by their
+centers](brush-strokes.md#scattered-copies).
 
 ## Full casing, growing stripe
 
@@ -74,9 +77,13 @@ Diagnose trim on text and boolean geometry, whose generated contours have no aut
   before wrapping. A path that returns to its start with a line or curve
   follows the open rule unless it closes with `Z`.
 - If `end <= start`, the stroke has zero coverage, including when
-  `start=0.8` and `end=0.2` on a closed contour. On a closed contour a
-  span of one lap or more paints the full closed stroke exactly once,
-  preserving its seam join and paint opacity.
+  `start=0.8` and `end=0.2` on a closed contour. A plain closed stroke
+  spanning one lap or more paints the full band once, preserving its seam
+  join and paint opacity.
+- At Level 2, `stretch` [runs on past its start](brush-strokes.md#closing-a-loop)
+  for spans longer than one lap. A nonempty `stretch-progressive` interval
+  must stay within the authored lap, from 0 to 1. A `scatter` trim keeps
+  each selected center only once, even across the [seam](brush-strokes.md#measured-boundaries).
 - For a closed span strictly between zero and one lap, begin at the
   fractional part of `start` (its value minus its floor) and travel
   forward by `end - start` laps. Crossing the seam continues the same

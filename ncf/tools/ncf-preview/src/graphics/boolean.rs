@@ -9,25 +9,66 @@ pub(super) fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
     region(ctx, node).map(region_contour)
 }
 
-pub(super) fn region(ctx: &mut Context, node: Node) -> Result<BezPath> {
-    let op = match value(ctx, node, "type", "")?.as_str() {
+struct BooleanFrame<'a, 'input> {
+    node: Node<'a, 'input>,
+    operands: roxmltree::Children<'a, 'input>,
+    operation: BinaryOp,
+    region: Option<BezPath>,
+}
+
+fn boolean_frame<'a, 'input>(
+    ctx: &Context,
+    node: Node<'a, 'input>,
+) -> Result<BooleanFrame<'a, 'input>> {
+    let operation = match value(ctx, node, "type", "")?.as_str() {
         "union" => BinaryOp::Union,
         "intersection" => BinaryOp::Intersection,
         "subtraction" => BinaryOp::Difference,
         "exclusion" => BinaryOp::Xor,
         _ => return Err(ctx.error(node, "unknown boolean operation")),
     };
+    Ok(BooleanFrame {
+        node,
+        operands: node.children(),
+        operation,
+        region: None,
+    })
+}
 
-    let mut operands = elements(node).filter(|operand| operand.has_tag_name("shape"));
-    let first = operands
-        .next()
-        .ok_or_else(|| ctx.error(node, "boolean requires operands"))?;
-    let mut result = operand_region(ctx, first)?;
-    for operand in operands {
-        let region = operand_region(ctx, operand)?;
-        result = combine(&result, &region, op).map_err(|error| ctx.error(operand, &error))?;
+pub(super) fn region(ctx: &mut Context, node: Node) -> Result<BezPath> {
+    // Fold in document order. Complete a nested region in local space before
+    // applying its shape transform and resuming the enclosing operation.
+    let mut parents = Vec::new();
+    let mut current = boolean_frame(ctx, node)?;
+    loop {
+        let (shape, source, path) =
+            if let Some(shape) = current.operands.find(|n| n.has_tag_name("shape")) {
+                check_operand(ctx, shape)?;
+                let source = geometry(shape);
+                if source.has_tag_name("boolean") {
+                    parents.push((current, shape));
+                    current = boolean_frame(ctx, source)?;
+                    continue;
+                }
+                (shape, source, leaf_region(ctx, source)?)
+            } else {
+                let path = current
+                    .region
+                    .ok_or_else(|| ctx.error(current.node, "boolean requires operands"))?;
+                let Some((parent, shape)) = parents.pop() else {
+                    return Ok(path);
+                };
+                let source = current.node;
+                current = parent;
+                (shape, source, path)
+            };
+        let operand = transform_operand(ctx, shape, source, path)?;
+        current.region = Some(match current.region {
+            None => operand,
+            Some(region) => combine(&region, &operand, current.operation)
+                .map_err(|error| ctx.error(shape, &error))?,
+        });
     }
-    Ok(result)
 }
 
 pub(super) fn text_contour(ctx: &mut Context, node: Node) -> Result<Contour> {
@@ -43,17 +84,19 @@ fn region_contour(region: BezPath) -> Contour {
     }
 }
 
-fn operand_region(ctx: &mut Context, operand: Node) -> Result<BezPath> {
+fn check_operand(ctx: &mut Context, operand: Node) -> Result<()> {
     if crate::render::attachments::takes_locator(operand) {
         ctx.report(operand, "an operand of a boolean takes no locator")?;
     }
     if elements(operand).any(|child| matches!(crate::tag(child), "shape" | "group" | "sequence")) {
         ctx.report(operand, "drawables inside an operand are not drawn")?;
     }
-    let source = geometry(operand);
+    Ok(())
+}
+
+fn leaf_region(ctx: &mut Context, source: Node) -> Result<BezPath> {
     let region = match source.tag_name().name() {
         "text" => glyph_region(ctx, source)?,
-        "boolean" => region(ctx, source)?,
         _ => {
             let contour = super::contour(ctx, source)?;
             if contour.path.trim().is_empty() {
@@ -72,6 +115,15 @@ fn operand_region(ctx: &mut Context, operand: Node) -> Result<BezPath> {
         }
     };
 
+    Ok(region)
+}
+
+fn transform_operand(
+    ctx: &mut Context,
+    operand: Node,
+    source: Node,
+    region: BezPath,
+) -> Result<BezPath> {
     let transform = ctx
         .transform(operand)?
         .parse::<svgtypes::Transform>()
@@ -157,7 +209,7 @@ fn finite_rect(bounds: kurbo::Rect) -> bool {
     bounds.is_finite() && bounds.width().is_finite() && bounds.height().is_finite()
 }
 
-fn combine(a: &BezPath, b: &BezPath, op: BinaryOp) -> Result<BezPath> {
+pub(super) fn combine(a: &BezPath, b: &BezPath, op: BinaryOp) -> Result<BezPath> {
     match (a.is_empty(), b.is_empty(), op) {
         (true, _, BinaryOp::Difference | BinaryOp::Intersection)
         | (_, true, BinaryOp::Intersection) => return Ok(BezPath::new()),
@@ -192,4 +244,37 @@ fn combine(a: &BezPath, b: &BezPath, op: BinaryOp) -> Result<BezPath> {
         return Err("boolean result exceeds the finite coordinate range".into());
     }
     Ok(result)
+}
+
+#[test]
+fn nested_subtractions_preserve_order_and_each_operand_transform() -> Result<()> {
+    use crate::{Address, Fonts, render::preview};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nested.nothing");
+    let render = |depth: usize, step: usize| {
+        let start = format!(r#"<boolean type="subtraction"><shape translate-x="{step}">"#);
+        let end =
+            r#"</shape><shape translate-x="-20"><rect width="4" height="4"/></shape></boolean>"#;
+        let xml = format!(
+            r##"<scene width="2048" height="32"><shape>
+{}<rect width="8" height="8"/>{}
+<fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></scene>"##,
+            start.repeat(depth),
+            end.repeat(depth),
+        );
+        std::fs::write(&path, xml).unwrap();
+        preview(
+            &path,
+            Address::Base,
+            None,
+            &Fonts::default(),
+            None,
+            Default::default(),
+        )
+    };
+    let deep = render(1024, 1)?;
+    assert!(deep.contains("1020"));
+    assert_eq!(deep, render(1, 1024)?);
+    Ok(())
 }

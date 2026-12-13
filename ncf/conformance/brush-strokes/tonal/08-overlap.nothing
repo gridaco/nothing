@@ -1,0 +1,17 @@
+<scene width="150" height="80" frame-rate="24">
+  <!-- Original CC0-1.0 scene for testing held overlap and unequal tones. -->
+  <shape>
+    <line x1="60" y1="40" x2="85" y2="40"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/steps.png" spacing="25">
+        <animate attributeName="overlap">
+          <key frame="3" value="max" ease="hold"/>
+          <key frame="7" value="accumulate" ease="hold"/>
+          <key frame="11" value="max" ease="hold"/>
+          <key frame="15" value="max"/>
+        </animate>
+      </brush>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

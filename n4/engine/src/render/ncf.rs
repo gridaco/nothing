@@ -1,6 +1,7 @@
 //! Sample a prepared NCF scene into the native compositor's artwork texture.
 mod attach;
 mod backdrop;
+mod brush;
 mod filter;
 mod fonts;
 mod geometry;
@@ -24,7 +25,7 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::{
     fonts::FontBindings,
-    ncf::{self, ExactTime, FrameRate as AuthoredRate, NcfDocument, Sample},
+    ncf::{self, ExactTime, FrameRate as AuthoredRate, NcfDocument, Sample, UnqualifiedAttributes},
 };
 use roxmltree::Node;
 use skia_safe::{
@@ -40,6 +41,7 @@ use std::{
     hash::{Hash, Hasher},
     ops::Range,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 
@@ -101,7 +103,7 @@ impl AuthoredFonts {
             .descendants()
             .filter(|node| node.has_tag_name("sequence"))
         {
-            let Some(href) = node.attribute("href") else {
+            let Some(href) = node.unqualified_attribute("href") else {
                 continue;
             };
             let path = reference_path(document, node, href)?;
@@ -299,6 +301,7 @@ struct SceneFile {
     placements: BTreeMap<usize, ncf::Placement>,
     references: BTreeMap<String, Arc<SceneFile>>,
     images: BTreeMap<String, paint::Picture>,
+    brushes: BTreeMap<String, brush::Artwork>,
     media: BTreeMap<String, Arc<media::Picture>>,
     reads_backdrop: bool,
     spatial: bool,
@@ -312,6 +315,7 @@ impl PartialEq for SceneFile {
             && self.picture_source == other.picture_source
             && self.references == other.references
             && self.images == other.images
+            && self.brushes == other.brushes
             && self.media == other.media
     }
 }
@@ -324,6 +328,7 @@ impl Hash for SceneFile {
         self.picture_source.hash(state);
         self.references.hash(state);
         self.images.hash(state);
+        self.brushes.hash(state);
         self.media.hash(state);
     }
 }
@@ -1061,6 +1066,7 @@ impl Preparation<'_> {
         doc.validate()?;
         let mut references = BTreeMap::new();
         let mut images = BTreeMap::new();
+        let mut brushes = BTreeMap::new();
         let mut media = BTreeMap::new();
         let mut placements = BTreeMap::new();
         let viewport;
@@ -1082,7 +1088,7 @@ impl Preparation<'_> {
             spatial = elements(root).any(|node| {
                 node.has_tag_name("camera")
                     && matches!(
-                        node.attribute("projection"),
+                        node.unqualified_attribute("projection"),
                         Some("perspective" | "orthographic")
                     )
             });
@@ -1110,7 +1116,17 @@ impl Preparation<'_> {
                 } else {
                     None
                 };
-                let Some(href) = node.attribute("href") else {
+                if let Some(href) = brush::href(node) {
+                    let path = reference_path(&doc, node, href)?;
+                    (self.observe)(&path);
+                    if !brushes.contains_key(href) {
+                        let art = brush::Artwork::open(&path)
+                            .with_context(|| ncf::location(doc.path(), node))?;
+                        brushes.insert(href.to_owned(), art);
+                    }
+                    continue;
+                }
+                let Some(href) = node.unqualified_attribute("href") else {
                     continue;
                 };
                 if !matches!(name, "sequence" | "image") {
@@ -1196,6 +1212,7 @@ impl Preparation<'_> {
             placements,
             references,
             images,
+            brushes,
             media,
             reads_backdrop,
             spatial,
@@ -1283,10 +1300,11 @@ fn is_ncf(path: &Path) -> bool {
 }
 
 fn explicitly_muted(node: Element<'_, '_>) -> bool {
-    node.attribute("gain")
+    node.unqualified_attribute("gain")
         .is_some_and(|value| ncf::finite(value).is_ok_and(|gain| gain == 0.))
         && !elements(node).any(|child| {
-            child.has_tag_name("animate") && child.attribute("attributeName") == Some("gain")
+            child.has_tag_name("animate")
+                && child.unqualified_attribute("attributeName") == Some("gain")
         })
 }
 
@@ -1300,6 +1318,27 @@ struct PictureContext<'a> {
     host: &'a attach::Host,
     reader: Option<&'a RefCell<VideoReader>>,
     pose: Option<&'a ArtworkPatch>,
+}
+
+/// Only inline sequences and attached drawables change the sampled context.
+/// Stack entries for siblings can share both values.
+#[derive(Clone, Default)]
+struct DrawableScope {
+    time: Option<Rc<ExactTime>>,
+    host: Option<Rc<attach::Host>>,
+}
+
+impl DrawableScope {
+    fn context<'a>(&'a self, root: &'a PictureContext<'_>) -> PictureContext<'a> {
+        PictureContext {
+            host: self.host.as_deref().unwrap_or(root.host),
+            sample: Sample {
+                time: self.time.as_deref().or(root.sample.time),
+                rate: root.sample.rate,
+            },
+            ..*root
+        }
+    }
 }
 
 impl PictureContext<'_> {
@@ -1386,6 +1425,7 @@ impl PictureContext<'_> {
         Ok(placement.source_at(time))
     }
 
+    #[cfg(feature = "host-audio")]
     fn mapped<'a>(&'a self, time: &'a ExactTime) -> PictureContext<'a> {
         PictureContext {
             sample: Sample {
@@ -1624,18 +1664,118 @@ fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<M
     attach::transform(ctx, node, matrix).map(Some)
 }
 
-fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+struct SampledOwner<'a, 'input> {
+    node: Element<'a, 'input>,
+    state: usize,
+    sample: Option<ExactTime>,
+    geometry: Option<(Element<'a, 'input>, geometry::Geometry<'a, 'input>)>,
+    blend: BlendMode,
+    pass_through: bool,
+    opacity: f32,
+    sigma: Option<f32>,
+}
+
+enum Draw<'a, 'input> {
+    Resume(SampledOwner<'a, 'input>),
+    Owner(Element<'a, 'input>),
+    Shape(
+        Element<'a, 'input>,
+        Element<'a, 'input>,
+        geometry::Geometry<'a, 'input>,
+    ),
+    Restore(usize),
+    Finish {
+        state: usize,
+        filter: Option<usize>,
+        mask: Option<Element<'a, 'input>>,
+    },
+}
+
+fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+    // Finish each owner's filter and mask only after its children have painted.
+    let destination = canvas;
+    let initial = destination.save_count();
+    let mut pending = vec![(Draw::Owner(node), DrawableScope::default())];
+    let mut masks = Vec::<backdrop::MaskSurface>::new();
+    while let Some((step, scope)) = pending.pop() {
+        let ctx = &scope.context(root);
+        let painted = if matches!(step, Draw::Resume(_)) {
+            Some(masks.pop().expect("pending backdrop mask"))
+        } else {
+            None
+        };
+        let canvas = masks
+            .last_mut()
+            .map_or(destination, backdrop::MaskSurface::canvas);
+        let result = match step {
+            Draw::Owner(owner) => begin_owner(canvas, ctx, owner, &scope, &mut pending)
+                .map(|surface| masks.extend(surface))
+                .with_context(|| ncf::location(root.file.doc.path(), owner)),
+            Draw::Resume(owner) => {
+                let node = owner.node;
+                paint_owner(canvas, ctx, owner, scope.clone(), painted, &mut pending)
+                    .with_context(|| ncf::location(root.file.doc.path(), node))
+            }
+            Draw::Shape(shape, element, geometry) => {
+                draw_shape(canvas, ctx, shape, element, &geometry)
+                    .with_context(|| ncf::location(root.file.doc.path(), shape))
+            }
+            Draw::Restore(state) => {
+                canvas.restore_to_count(state);
+                Ok(())
+            }
+            Draw::Finish {
+                state,
+                filter,
+                mask,
+            } => {
+                if let Some(filter) = filter {
+                    canvas.restore_to_count(filter);
+                }
+                if let Some(mask) = mask {
+                    begin_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
+                        .with_context(|| ncf::location(root.file.doc.path(), mask))
+                        .map(|source| {
+                            if let Some(source) = source {
+                                // An alpha or luminance source can itself own a mask.
+                                pending.push((Draw::Restore(state), DrawableScope::default()));
+                                pending.push((Draw::Owner(source), scope));
+                            } else {
+                                canvas.restore_to_count(state);
+                            }
+                        })
+                } else {
+                    canvas.restore_to_count(state);
+                    Ok(())
+                }
+            }
+        };
+        if let Err(error) = result {
+            destination.restore_to_count(initial);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn begin_owner<'a, 'input>(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    node: Element<'a, 'input>,
+    scope: &DrawableScope,
+    pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
+) -> Result<Option<backdrop::MaskSurface>> {
     let name = node.tag_name().name();
     let sample = if name == "sequence" {
         let Some(source) = ctx.placement_time(node)? else {
-            return Ok(());
+            return Ok(None);
         };
         Some(source)
     } else {
         None
     };
     let Some(matrix) = transform(ctx, node)? else {
-        return Ok(());
+        return Ok(None);
     };
     let opacity = ctx.scalar(node, "opacity", 1.)?;
     ensure!(
@@ -1644,134 +1784,210 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
         ctx.error(node, "opacity must be in [0, 1]")
     );
     if opacity == 0. {
-        return Ok(());
+        return Ok(None);
     }
     let state = canvas.save();
     canvas.concat(&matrix);
-    let result = (|| -> Result<()> {
-        let mask = child(node, "mask");
-        let geometry = if name == "shape" {
-            let node = geometry::element(node)?;
-            Some((
-                node,
-                geometry::resolve(ctx, node, true)
-                    .with_context(|| ncf::location(ctx.file.doc.path(), node))?,
-            ))
-        } else {
-            None
-        };
-        let host = geometry.as_ref().map(|(_, g)| attach::Host::shape(g));
-        let local_ctx = host.as_ref().map(|host| ctx.with_host(host));
-        let ctx = local_ctx.as_ref().unwrap_or(ctx);
-        let source_filter = child(node, "filter");
-        let default = if name == "group" {
-            "pass-through"
-        } else {
-            "normal"
-        };
-        let (blend, pass_through) = match ctx.string(node, "blend-mode", default)?.as_str() {
-            "normal" => (BlendMode::SrcOver, false),
-            "multiply" => (BlendMode::Multiply, false),
-            "screen" => (BlendMode::Screen, false),
-            "pass-through" => (
-                BlendMode::SrcOver,
-                !source_filter.is_some_and(|filter| elements(filter).next().is_some()),
-            ),
-            mode => bail!(
-                "{}",
-                ctx.error(node, format!("unsupported drawable blend mode {mode}"))
-            ),
-        };
-        let backdrop_filter = child(node, "backdrop-filter");
-        if blend == BlendMode::SrcOver
-            && opacity == 1.
-            && mask.is_none()
-            && source_filter.is_none()
-            && backdrop_filter.is_none()
-            && let Some((element, geometry)) = &geometry
-            && !element.has_tag_name("text")
-            && let Some(stack) = child(node, "fill").or_else(|| child(node, "stroke"))
-            && elements(node)
-                .all(|item| item == *element || item == stack || item.has_tag_name("animate"))
+    let mask = child(node, "mask");
+    let geometry = if name == "shape" {
+        let node = geometry::element(node)?;
+        Some((
+            node,
+            geometry::resolve(ctx, node, true)
+                .with_context(|| ncf::location(ctx.file.doc.path(), node))?,
+        ))
+    } else {
+        None
+    };
+    let host = geometry
+        .as_ref()
+        .map(|(_, g)| Rc::new(attach::Host::shape(g)));
+    let local_ctx = host.as_ref().map(|host| ctx.with_host(host));
+    let ctx = local_ctx.as_ref().unwrap_or(ctx);
+    let source_filter = child(node, "filter");
+    let default = if name == "group" {
+        "pass-through"
+    } else {
+        "normal"
+    };
+    let (blend, pass_through) = match ctx.string(node, "blend-mode", default)?.as_str() {
+        "normal" => (BlendMode::SrcOver, false),
+        "multiply" => (BlendMode::Multiply, false),
+        "screen" => (BlendMode::Screen, false),
+        "pass-through" => (
+            BlendMode::SrcOver,
+            !source_filter.is_some_and(|filter| elements(filter).next().is_some()),
+        ),
+        mode => bail!(
+            "{}",
+            ctx.error(node, format!("unsupported drawable blend mode {mode}"))
+        ),
+    };
+    let backdrop_filter = child(node, "backdrop-filter");
+    if blend == BlendMode::SrcOver
+        && opacity == 1.
+        && mask.is_none()
+        && source_filter.is_none()
+        && backdrop_filter.is_none()
+        && let Some((element, geometry)) = &geometry
+        && !element.has_tag_name("text")
+        && let Some(stack) = child(node, "fill").or_else(|| child(node, "stroke"))
+        && elements(node)
+            .all(|item| item == *element || item == stack || item.has_tag_name("animate"))
+    {
+        let mut paints = elements(stack).filter(|paint| paint.has_tag_name("paint"));
+        if let Some(paint) = paints.next()
+            && paints.next().is_none()
+            && ctx.string(paint, "blend-mode", "normal")? == "normal"
         {
-            let mut paints = elements(stack).filter(|paint| paint.has_tag_name("paint"));
-            if let Some(paint) = paints.next()
-                && paints.next().is_none()
-                && ctx.string(paint, "blend-mode", "normal")? == "normal"
-            {
-                // A single source-over draw needs no isolated layer.
-                return if stack.has_tag_name("stroke") {
-                    draw_stroke(canvas, ctx, stack, geometry)
-                } else {
-                    paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
-                };
-            }
-        }
-        let has_backdrop = if let Some(adjustment) = backdrop_filter {
-            backdrop::begin(
-                canvas,
-                ctx,
-                adjustment,
-                geometry.as_ref().map(|(_, g)| &g.path),
-                mask,
-                opacity,
-            )?
-        } else {
-            false
-        };
-        if pass_through {
-            if !has_backdrop {
-                backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
-            }
-        } else {
-            let source_opacity = if has_backdrop { 1. } else { opacity };
-            if blend == BlendMode::SrcOver {
-                canvas.save_layer_alpha_f(None, source_opacity);
+            // A single source-over draw needs no isolated layer.
+            if stack.has_tag_name("stroke") {
+                draw_stroke(canvas, ctx, stack, geometry)
             } else {
-                let mut composite = Paint::default();
-                composite.set_blend_mode(blend).set_alpha_f(source_opacity);
-                canvas.save_layer(&SaveLayerRec::default().paint(&composite));
-            }
-        }
-        let filter = source_filter
-            .map(|filter| filter::begin(canvas, ctx, filter))
-            .transpose()?
-            .flatten();
-        match name {
-            "shape" => {
-                let (element, geometry) = geometry.as_ref().expect("sampled shape geometry");
-                draw_shape(canvas, ctx, node, *element, geometry)?;
-            }
-            "group" => draw_children(canvas, ctx, node)?,
-            "sequence" => {
-                let source = sample.as_ref().expect("sampled placement");
-                if let Some(href) = node.attribute("href") {
-                    let reader = ctx.reader.expect("picture-sampling decoder");
-                    if let Some(file) = ctx.file.references.get(href) {
-                        draw_reference(canvas, file, ctx, source, reader)?;
-                    } else {
-                        let picture =
-                            ctx.file.media.get(href).with_context(|| {
-                                ctx.error(node, "missing prepared sequence source")
-                            })?;
-                        picture.draw(canvas, &mut reader.borrow_mut(), source)?;
-                    }
-                } else {
-                    draw_children(canvas, &ctx.mapped(source), node)?;
-                }
-            }
-            _ => unreachable!("validated NCF drawable"),
-        }
-        if let Some(state) = filter {
+                paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
+            }?;
             canvas.restore_to_count(state);
+            return Ok(None);
         }
-        if let Some(mask) = mask.filter(|_| !has_backdrop && !pass_through) {
-            draw_mask(canvas, ctx, mask)?;
+    }
+    let sigma = backdrop_filter
+        .map(|filter| {
+            backdrop::active_sigma(canvas, ctx, filter, geometry.as_ref().map(|(_, g)| &g.path))
+        })
+        .transpose()?
+        .flatten();
+    let mut inner = scope.clone();
+    if let Some(host) = &host {
+        inner.host = Some(Rc::clone(host));
+    }
+    let owner = SampledOwner {
+        node,
+        state,
+        sample,
+        geometry,
+        blend,
+        pass_through,
+        opacity,
+        sigma,
+    };
+    if (sigma.is_some() || pass_through)
+        && let Some(mask) = mask
+        && ctx.string(mask, "type", "")? != "geometry"
+    {
+        // A backdrop needs the painted coverage before drawing its source.
+        // Resume on the enclosing canvas once the mask's own layers finish.
+        let mut surface = backdrop::MaskSurface::new(canvas, None)?;
+        let source = begin_mask_layer(surface.canvas(), ctx, mask, BlendMode::Src, None)?
+            .context("expected a painted mask")?;
+        pending.push((Draw::Resume(owner), inner.clone()));
+        pending.push((Draw::Owner(source), inner));
+        return Ok(Some(surface));
+    }
+    paint_owner(canvas, ctx, owner, inner, None, pending)?;
+    Ok(None)
+}
+
+fn paint_owner<'a, 'input>(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    owner: SampledOwner<'a, 'input>,
+    mut inner: DrawableScope,
+    painted: Option<backdrop::MaskSurface>,
+    pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
+) -> Result<()> {
+    let SampledOwner {
+        node,
+        state,
+        sample,
+        geometry,
+        blend,
+        pass_through,
+        opacity,
+        sigma,
+    } = owner;
+    let mask = child(node, "mask");
+    let source_filter = child(node, "filter");
+    let has_backdrop = sigma.is_some();
+    if let Some(sigma) = sigma {
+        backdrop::begin(
+            canvas,
+            ctx,
+            sigma,
+            geometry.as_ref().map(|(_, g)| &g.path),
+            mask,
+            opacity,
+            painted,
+        )?;
+    } else if let Some(painted) = painted {
+        painted.apply(canvas, opacity)?;
+    } else if pass_through {
+        backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
+    }
+    if !pass_through {
+        let source_opacity = if has_backdrop { 1. } else { opacity };
+        if blend == BlendMode::SrcOver {
+            canvas.save_layer_alpha_f(None, source_opacity);
+        } else {
+            let mut composite = Paint::default();
+            composite.set_blend_mode(blend).set_alpha_f(source_opacity);
+            canvas.save_layer(&SaveLayerRec::default().paint(&composite));
         }
-        Ok(())
-    })();
-    canvas.restore_to_count(state);
-    result.with_context(|| ncf::location(ctx.file.doc.path(), node))
+    }
+    let filter = source_filter
+        .map(|filter| filter::begin(canvas, ctx, filter))
+        .transpose()?
+        .flatten();
+    pending.push((
+        Draw::Finish {
+            state,
+            filter,
+            mask: mask.filter(|_| !has_backdrop && !pass_through),
+        },
+        inner.clone(),
+    ));
+    if let Some((element, geometry)) = geometry {
+        // Attachment order is defined by the geometry's position in the XML.
+        let mut children = elements(node).rev();
+        for child in children
+            .by_ref()
+            .take_while(|&n| n != element)
+            .filter(|&n| is_drawable(n))
+        {
+            pending.push((Draw::Owner(child), inner.clone()));
+        }
+        pending.push((Draw::Shape(node, element, geometry), inner.clone()));
+        pending.extend(
+            children
+                .filter(|&n| is_drawable(n))
+                .map(|child| (Draw::Owner(child), inner.clone())),
+        );
+        return Ok(());
+    }
+    if let Some(source) = sample {
+        if let Some(href) = node.unqualified_attribute("href") {
+            let source = &source;
+            let reader = ctx.reader.expect("picture-sampling decoder");
+            if let Some(file) = ctx.file.references.get(href) {
+                draw_reference(canvas, file, ctx, source, reader)?;
+            } else {
+                let picture = ctx
+                    .file
+                    .media
+                    .get(href)
+                    .with_context(|| ctx.error(node, "missing prepared sequence source"))?;
+                picture.draw(canvas, &mut reader.borrow_mut(), source)?;
+            }
+            return Ok(());
+        }
+        inner.time = Some(Rc::new(source));
+    }
+    pending.extend(
+        elements(node)
+            .rev()
+            .filter(|&n| is_drawable(n))
+            .map(|child| (Draw::Owner(child), inner.clone())),
+    );
+    Ok(())
 }
 
 fn draw_shape(
@@ -1781,10 +1997,6 @@ fn draw_shape(
     node: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    let attachments = || elements(shape).filter(|&n| is_drawable(n));
-    for drawable in attachments().filter(|n| n.range().start < node.range().start) {
-        draw_owner(canvas, ctx, drawable)?;
-    }
     filter::box_shadows(canvas, ctx, shape, node, &geometry.path, false)?;
     for (coverage, fill) in &geometry.fills {
         paint::stack(canvas, ctx, *fill, coverage, geometry.paint_bounds)?;
@@ -1796,9 +2008,6 @@ fn draw_shape(
     for stroke in elements(shape).filter(|n| n.has_tag_name("stroke")) {
         draw_stroke(canvas, ctx, stroke, geometry)?;
     }
-    for drawable in attachments().filter(|n| n.range().start > node.range().start) {
-        draw_owner(canvas, ctx, drawable)?;
-    }
     Ok(())
 }
 
@@ -1808,22 +2017,45 @@ fn draw_stroke(
     stroke: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    let coverage = geometry::stroke(ctx, stroke, geometry)
+    // Even a single magnified axis can expose facets. Keep the fit
+    // isotropic so a shear or a stretch never changes arc-length ratios.
+    let matrix = canvas.local_to_device_as_3x3();
+    let scale = matrix.max_scale();
+    let pixel = if scale.is_finite() && scale > 0. {
+        1. / scale
+    } else {
+        1.
+    };
+    let mark = geometry::stroke_mark(ctx, stroke, geometry, Some(pixel))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
-    paint::stack(canvas, ctx, stroke, &coverage, geometry.paint_bounds)
+    match &mark {
+        geometry::Mark::Path(coverage) => {
+            paint::stack(canvas, ctx, stroke, coverage, geometry.paint_bounds)
+        }
+        geometry::Mark::Tone(mark) => {
+            paint::stack_toned(canvas, ctx, stroke, mark, geometry.paint_bounds)
+        }
+    }
 }
 
+#[cfg(feature = "host-audio")]
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
-    draw_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
+    let state = canvas.save_count();
+    let result = begin_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
+        .and_then(|source| source.map_or(Ok(()), |source| draw_owner(canvas, ctx, source)));
+    canvas.restore_to_count(state);
+    result
 }
 
-fn draw_mask_layer(
+/// Open a coverage layer and return any painted source still to draw into it.
+/// The caller restores the layer after the source has finished.
+fn begin_mask_layer<'a, 'input>(
     canvas: &Canvas,
     ctx: &PictureContext<'_>,
-    mask: Element<'_, '_>,
+    mask: Element<'a, 'input>,
     blend: BlendMode,
     geometry: Option<&SkPath>,
-) -> Result<()> {
+) -> Result<Option<Element<'a, 'input>>> {
     let source = child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
     let kind = ctx.string(mask, "type", "")?;
     let mut brush = Paint::default();
@@ -1831,9 +2063,9 @@ fn draw_mask_layer(
     if kind == "luminance" {
         brush.set_color_filter(luma_color_filter::new());
     }
-    let state = canvas.save_layer(&SaveLayerRec::default().paint(&brush));
-    let result = match kind.as_str() {
-        "geometry" => (|| {
+    canvas.save_layer(&SaveLayerRec::default().paint(&brush));
+    match kind.as_str() {
+        "geometry" => {
             let sampled;
             let path = match geometry {
                 Some(path) => path,
@@ -1845,13 +2077,11 @@ fn draw_mask_layer(
             let mut coverage = Paint::default();
             coverage.set_color(Color::WHITE).set_anti_alias(true);
             canvas.draw_path(path, &coverage);
-            Ok(())
-        })(),
-        "luminance" | "alpha" => draw_owner(canvas, ctx, source),
+            Ok(None)
+        }
+        "luminance" | "alpha" => Ok(Some(source)),
         _ => bail!("{}", ctx.error(mask, "unknown mask type")),
-    };
-    canvas.restore_to_count(state);
-    result
+    }
 }
 
 fn geometry_path(ctx: &PictureContext<'_>, shape: Element<'_, '_>) -> Result<SkPath> {
@@ -1909,6 +2139,22 @@ struct Picker {
 }
 
 #[cfg(feature = "host-audio")]
+enum Pick<'a, 'input> {
+    Owner(usize),
+    Geometry(Element<'a, 'input>, geometry::Geometry<'a, 'input>),
+    Backdrop(Element<'a, 'input>, SkPath),
+}
+
+#[cfg(feature = "host-audio")]
+struct PickStep<'a, 'input> {
+    action: Pick<'a, 'input>,
+    node: Element<'a, 'input>,
+    depth: usize,
+    area: PickArea,
+    scope: DrawableScope,
+}
+
+#[cfg(feature = "host-audio")]
 impl Picker {
     fn finished(&self) -> bool {
         self.front_only && !self.hits.is_empty()
@@ -1962,28 +2208,96 @@ impl Picker {
         area: &PickArea,
         include: impl Fn(Element<'_, '_>) -> bool,
     ) -> Result<()> {
-        let nodes: Vec<_> = elements(parent).enumerate().collect();
-        for (index, node) in nodes
-            .into_iter()
-            .rev()
+        let start = self.path.len();
+        let mut pending = elements(parent)
+            .enumerate()
             .filter(|&(_, n)| is_drawable(n) && include(n))
-        {
-            self.path.push(index);
-            self.owner(ctx, node, area)?;
-            self.path.pop();
+            .map(|(index, node)| PickStep {
+                action: Pick::Owner(index),
+                node,
+                depth: start,
+                area: area.clone(),
+                scope: DrawableScope::default(),
+            })
+            .collect::<Vec<_>>();
+        while let Some(step) = pending.pop() {
+            self.path.truncate(step.depth);
+            self.visit(ctx, step, &mut pending)?;
             if self.finished() {
                 break;
             }
         }
+        self.path.truncate(start);
         Ok(())
     }
 
-    fn owner(
+    fn visit<'a, 'input>(
         &mut self,
-        ctx: &PictureContext<'_>,
-        node: Element<'_, '_>,
-        area: &PickArea,
+        root: &PictureContext<'_>,
+        step: PickStep<'a, 'input>,
+        pending: &mut Vec<PickStep<'a, 'input>>,
     ) -> Result<()> {
+        let PickStep {
+            action,
+            node,
+            area,
+            mut scope,
+            ..
+        } = step;
+        let ctx = &scope.context(root);
+        match action {
+            Pick::Owner(index) => self.path.push(index),
+            Pick::Backdrop(adjustment, path) => {
+                if backdrop::sigma(ctx, adjustment)? > 0. && area.clipped(&path).is_some() {
+                    self.hits.push(self.path.clone());
+                }
+                return Ok(());
+            }
+            Pick::Geometry(element, geometry) => {
+                let mut covered = if element.has_tag_name("text") {
+                    geometry
+                        .fills
+                        .iter()
+                        .any(|(path, _)| area.clipped(path).is_some())
+                } else {
+                    child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
+                };
+                for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
+                    if covered {
+                        break;
+                    }
+                    covered = area
+                        .clipped(&geometry::stroke(ctx, stroke, &geometry)?)
+                        .is_some();
+                }
+                if covered {
+                    self.hits.push(self.path.clone());
+                } else if let Some(adjustment) = child(node, "backdrop-filter") {
+                    // The backdrop lies behind even the attachments below the geometry.
+                    pending.push(PickStep {
+                        action: Pick::Backdrop(adjustment, geometry.path),
+                        node,
+                        depth: self.path.len(),
+                        area: area.clone(),
+                        scope: scope.clone(),
+                    });
+                }
+                for (index, child) in elements(node)
+                    .take_while(|&n| n != element)
+                    .enumerate()
+                    .filter(|&(_, n)| is_drawable(n))
+                {
+                    pending.push(PickStep {
+                        action: Pick::Owner(index),
+                        node: child,
+                        depth: self.path.len(),
+                        area: area.clone(),
+                        scope: scope.clone(),
+                    });
+                }
+                return Ok(());
+            }
+        }
         let source = if node.has_tag_name("sequence") {
             let Some(source) = ctx.placement_time(node)? else {
                 return Ok(());
@@ -1998,7 +2312,7 @@ impl Picker {
         if ctx.scalar(node, "opacity", 1.)? == 0. {
             return Ok(());
         }
-        let mut area = area.clone().mapped(&inverse)?;
+        let mut area = area.mapped(&inverse)?;
         let shape = node
             .has_tag_name("shape")
             .then(|| {
@@ -2006,11 +2320,10 @@ impl Picker {
                 Ok::<_, anyhow::Error>((element, geometry::resolve(ctx, element, true)?))
             })
             .transpose()?;
-        let host = shape
-            .as_ref()
-            .map(|(_, geometry)| attach::Host::shape(geometry));
-        let inner = host.as_ref().map(|host| ctx.with_host(host));
-        let ctx = inner.as_ref().unwrap_or(ctx);
+        if let Some((_, geometry)) = &shape {
+            scope.host = Some(Rc::new(attach::Host::shape(geometry)));
+        }
+        let ctx = &scope.context(root);
         if let Some(mask) = child(node, "mask") {
             match &area {
                 PickArea::Point(point) if !mask_covers(ctx, mask, *point)? => return Ok(()),
@@ -2027,46 +2340,8 @@ impl Picker {
                 }
             }
         }
-        if let Some((element, geometry)) = shape {
-            let above = |drawable: Element<'_, '_>| drawable.range().start > element.range().start;
-            self.children(ctx, node, &area, above)?;
-            if self.finished() {
-                return Ok(());
-            }
-            let mut covered = if element.has_tag_name("text") {
-                geometry
-                    .fills
-                    .iter()
-                    .any(|(path, _)| area.clipped(path).is_some())
-            } else {
-                child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
-            };
-            for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
-                if covered {
-                    break;
-                }
-                covered = area
-                    .clipped(&geometry::stroke(ctx, stroke, &geometry)?)
-                    .is_some();
-            }
-            if covered {
-                self.hits.push(self.path.clone());
-            }
-            if !self.finished() {
-                self.children(ctx, node, &area, |n| !above(n))?;
-            }
-            if !self.finished()
-                && !covered
-                && let Some(adjustment) = child(node, "backdrop-filter")
-                && backdrop::sigma(ctx, adjustment)? > 0.
-                && area.clipped(&geometry.path).is_some()
-            {
-                self.hits.push(self.path.clone());
-            }
-        } else if node.has_tag_name("group") {
-            self.children(ctx, node, &area, |_| true)?;
-        } else if let Some(source) = source {
-            if let Some(href) = node.attribute("href") {
+        if let Some(source) = source {
+            if let Some(href) = node.unqualified_attribute("href") {
                 let covered = if let Some(file) = ctx.file.references.get(href) {
                     let mut referenced = Picker {
                         hits: vec![],
@@ -2087,9 +2362,31 @@ impl Picker {
                 if covered {
                     self.hits.push(self.path.clone());
                 }
-            } else {
-                self.children(&ctx.mapped(&source), node, &area, |_| true)?;
+                return Ok(());
             }
+            scope.time = Some(Rc::new(source));
+        }
+        // The stack pops in reverse paint order. Child addresses count all
+        // elements, including non-drawables such as masks and paints.
+        let mut children = elements(node).enumerate();
+        if let Some((element, geometry)) = shape {
+            children.find(|&(_, n)| n == element);
+            pending.push(PickStep {
+                action: Pick::Geometry(element, geometry),
+                node,
+                depth: self.path.len(),
+                area: area.clone(),
+                scope: scope.clone(),
+            });
+        }
+        for (index, child) in children.filter(|&(_, n)| is_drawable(n)) {
+            pending.push(PickStep {
+                action: Pick::Owner(index),
+                node: child,
+                depth: self.path.len(),
+                area: area.clone(),
+                scope: scope.clone(),
+            });
         }
         Ok(())
     }
@@ -2117,9 +2414,9 @@ fn mask_covers(ctx: &PictureContext<'_>, mask: Element<'_, '_>, point: Point) ->
 }
 
 #[cfg(feature = "host-audio")]
-fn selected<T>(
+fn selected<'a, 'input, T>(
     ctx: &PictureContext<'_>,
-    parent: Element<'_, '_>,
+    parent: Element<'a, 'input>,
     path: &[usize],
     world: &Matrix,
     visit: impl FnOnce(
@@ -2130,38 +2427,42 @@ fn selected<T>(
         Option<&ExactTime>,
     ) -> Result<Option<T>>,
 ) -> Result<Option<T>> {
-    let Some((&index, rest)) = path.split_first() else {
-        return Ok(None);
-    };
-    let Some(node) = elements(parent).nth(index).filter(|&n| is_drawable(n)) else {
-        return Ok(None);
-    };
-    let source = if node.has_tag_name("sequence") {
-        let Some(source) = ctx.placement_time(node)? else {
+    let mut parent = parent;
+    let mut world = *world;
+    let mut scope = DrawableScope::default();
+    for (depth, &index) in path.iter().enumerate() {
+        let ctx = &scope.context(ctx);
+        let Some(node) = elements(parent).nth(index).filter(|&n| is_drawable(n)) else {
             return Ok(None);
         };
-        Some(source)
-    } else {
-        None
-    };
-    let Some(local) = transform(ctx, node)? else {
-        return Ok(None);
-    };
-    if ctx.scalar(node, "opacity", 1.)? == 0. {
-        return Ok(None);
-    }
-    let matrix = Matrix::concat(world, &local);
-    let mapped = source.as_ref().map(|time| ctx.mapped(time));
-    let inner = mapped.as_ref().unwrap_or(ctx);
-    if !rest.is_empty() {
+        let source = if node.has_tag_name("sequence") {
+            let Some(source) = ctx.placement_time(node)? else {
+                return Ok(None);
+            };
+            Some(source)
+        } else {
+            None
+        };
+        let Some(local) = transform(ctx, node)? else {
+            return Ok(None);
+        };
+        if ctx.scalar(node, "opacity", 1.)? == 0. {
+            return Ok(None);
+        }
+        let matrix = Matrix::concat(&world, &local);
+        if depth + 1 == path.len() {
+            return visit(ctx, node, &world, matrix, source.as_ref());
+        }
         if node.has_tag_name("shape") {
             let geometry = geometry::resolve(ctx, geometry::element(node)?, false)?;
-            let host = attach::Host::shape(&geometry);
-            return selected(&ctx.with_host(&host), node, rest, &matrix, visit);
+            scope.host = Some(Rc::new(attach::Host::shape(&geometry)));
+        } else if let Some(source) = source {
+            scope.time = Some(Rc::new(source));
         }
-        return selected(inner, node, rest, &matrix, visit);
+        parent = node;
+        world = matrix;
     }
-    visit(ctx, node, world, matrix, source.as_ref())
+    Ok(None)
 }
 
 fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Rect>> {
@@ -2173,6 +2474,64 @@ fn drawable_bounds_for(
     node: Element<'_, '_>,
     device: Option<M44>,
 ) -> Result<Option<Rect>> {
+    // A child's local rectangle must include its descendants before it is
+    // mapped back into its parent. Keep unfinished unions on the heap.
+    let mut parents = Vec::new();
+    let mut current = (node, device, DrawableScope::default());
+    loop {
+        let (node, mut device, mut scope) = current;
+        let sampled = scope.context(ctx);
+        let (mut bounds, host) = own_bounds(&sampled, node, device.as_ref())?;
+        if let Some(host) = host {
+            scope.host = Some(Rc::new(host));
+        }
+        let mut children = elements(node).filter(|&child| is_drawable(child));
+        loop {
+            if let Some(child) = children.next() {
+                let sampled = scope.context(ctx);
+                let mut inner = scope.clone();
+                if child.has_tag_name("sequence") {
+                    let Some(source) = sampled.placement_time(child)? else {
+                        continue;
+                    };
+                    inner.time = Some(Rc::new(source));
+                }
+                let Some(pose) = transform(&sampled, child)? else {
+                    continue;
+                };
+                if sampled.scalar(child, "opacity", 1.)? == 0. {
+                    continue;
+                }
+                let child_device = device
+                    .as_ref()
+                    .map(|device| M44::concat(device, &M44::from(&pose)));
+                parents.push((bounds, children, scope, device, pose));
+                current = (child, child_device, inner);
+                break;
+            }
+            let Some((mut parent, siblings, outer, parent_device, pose)) = parents.pop() else {
+                return Ok((!bounds.is_empty()).then_some(bounds));
+            };
+            if !bounds.is_empty() {
+                parent.join(if parent_device.is_some() {
+                    bounds
+                } else {
+                    pose.map_rect(bounds).0
+                });
+            }
+            bounds = parent;
+            children = siblings;
+            scope = outer;
+            device = parent_device;
+        }
+    }
+}
+
+fn own_bounds(
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+    device: Option<&M44>,
+) -> Result<(Rect, Option<attach::Host>)> {
     let mut bounds = Rect::default();
     let geometry = node
         .has_tag_name("shape")
@@ -2190,7 +2549,7 @@ fn drawable_bounds_for(
             bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());
         }
     }
-    if let Some(href) = node.attribute("href") {
+    if let Some(href) = node.unqualified_attribute("href") {
         if let Some(file) = ctx.file.references.get(href) {
             bounds.join(view_rect(file.viewport.unwrap_or(ctx.viewport))?);
         } else if let Some(picture) = ctx.file.media.get(href)
@@ -2199,7 +2558,7 @@ fn drawable_bounds_for(
             bounds.join(view_rect(size.map(f64::from))?);
         }
     }
-    if let Some(device) = &device {
+    if let Some(device) = device {
         ensure!(bounds.is_finite(), "nonfinite painted bounds");
         if !bounds.is_empty() {
             // Canvas concatenates its matrices before drawing geometry. Mapping
@@ -2211,39 +2570,7 @@ fn drawable_bounds_for(
             );
         }
     }
-    let host = geometry.as_ref().map(attach::Host::shape);
-    let with_host = host.as_ref().map(|host| ctx.with_host(host));
-    let ctx = with_host.as_ref().unwrap_or(ctx);
-    for child in elements(node).filter(|&child| is_drawable(child)) {
-        let source = if child.has_tag_name("sequence") {
-            let Some(source) = ctx.placement_time(child)? else {
-                continue;
-            };
-            Some(source)
-        } else {
-            None
-        };
-        let Some(pose) = transform(ctx, child)? else {
-            continue;
-        };
-        if ctx.scalar(child, "opacity", 1.)? == 0. {
-            continue;
-        }
-        let sampled = source.as_ref().map(|time| ctx.mapped(time));
-        let child_device = device
-            .as_ref()
-            .map(|device| M44::concat(device, &M44::from(&pose)));
-        let child_bounds =
-            drawable_bounds_for(sampled.as_ref().unwrap_or(ctx), child, child_device)?;
-        if let Some(child_bounds) = child_bounds {
-            bounds.join(if device.is_some() {
-                child_bounds
-            } else {
-                pose.map_rect(child_bounds).0
-            });
-        }
-    }
-    Ok((!bounds.is_empty()).then_some(bounds))
+    Ok((bounds, geometry.as_ref().map(attach::Host::shape)))
 }
 
 #[cfg(test)]
@@ -2289,6 +2616,91 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )
+    }
+
+    #[test]
+    fn deeply_grouped_scene_preserves_transforms_and_sibling_state() -> Result<()> {
+        const DEPTH: usize = 8192;
+        let scene = source(&format!(
+            r##"<scene width="12" height="8">
+                <group translate-x="4" opacity="0.5">{}<shape translate-x="2" translate-y="2">
+                    <rect width="2" height="2"/>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>{}</group>
+                <shape translate-x="2" translate-y="2">
+                    <rect width="2" height="2"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+            </scene>"##,
+            "<group>".repeat(DEPTH),
+            "</group>".repeat(DEPTH),
+        ))?;
+        let raster = scene.paint_frame(
+            [12, 8],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::new(VideoReader::default()),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 2, 2), [255, 0, 0, 255]);
+        assert!((127..=128).contains(&pixel(&raster, 6, 2)[3]));
+        #[cfg(feature = "host-audio")]
+        {
+            let time = ncf::frame_time(0, 24, 1);
+            let hits = scene.pick(
+                [12, 8],
+                &time,
+                true,
+                PickArea::Point(Point::new(6., 2.)),
+                false,
+            )?;
+            assert_eq!(hits, vec![vec![0; DEPTH + 2]]);
+            assert!(
+                scene
+                    .editor_pose([12, 8], &time, &hits[0], true, None)?
+                    .is_some()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn painted_masks_can_own_deeply_nested_masks() -> Result<()> {
+        const DEPTH: usize = 512;
+        for (blend, filter) in [
+            ("normal", ""),
+            ("pass-through", ""),
+            (
+                "normal",
+                r#"<backdrop-filter><blur sigma="1"/></backdrop-filter>"#,
+            ),
+        ] {
+            let shape = format!(
+                r##"<shape blend-mode="{blend}"><rect width="8" height="8"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                {filter}<mask type="alpha">"##
+            );
+            let scene = source(&format!(
+                r##"<scene width="4" height="4">{}<shape>
+                <rect width="4" height="4"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+            </shape>{}</scene>"##,
+                shape.repeat(DEPTH),
+                "</mask></shape>".repeat(DEPTH),
+            ))?;
+            let raster = scene.paint_frame(
+                [4, 4],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::new(VideoReader::default()),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, 1, 1), [255; 4]);
+            assert_eq!(pixel(&raster, 3, 3), [0; 4]);
+        }
+        Ok(())
     }
 
     #[test]
@@ -4119,6 +4531,540 @@ mod tests {
         assert_eq!(pixel(&raster, 140, 65), [90, 209, 166, 255]);
         assert_eq!(pixel(&raster, 490, 125), [90, 209, 166, 255]);
         assert_eq!(pixel(&raster, 300, 160), [255, 194, 61, 255]);
+        Ok(())
+    }
+
+    // Match the innermost source location, ignoring tags mentioned in the
+    // explanation or in earlier contexts from the parent drawable.
+    fn brush_diagnostic_matches(
+        path: &Path,
+        doc: &roxmltree::Document<'_>,
+        error: &str,
+        want: &str,
+    ) -> bool {
+        let Some((tag, hint)) = want.strip_prefix("diag ").and_then(|s| s.split_once(' ')) else {
+            return false;
+        };
+        doc.descendants()
+            .filter(|node| node.is_element())
+            .filter_map(|node| {
+                let loc = ncf::location(path, node);
+                error
+                    .rfind(&loc)
+                    .map(|at| (at, loc.len(), node.tag_name().name()))
+            })
+            .max_by_key(|(at, _, _)| *at)
+            .is_some_and(|(at, len, owner)| {
+                tag == format!("<{owner}>") && !hint.is_empty() && error[at + len..].contains(hint)
+            })
+    }
+
+    #[test]
+    fn brush_diagnostics_reject_the_wrong_owner_even_when_mentioned() -> Result<()> {
+        let path = Path::new("sample.nothing");
+        let doc = roxmltree::Document::parse("<stroke><brush/></stroke>")?;
+        let stroke = ncf::location(path, doc.root_element());
+        let brush = ncf::location(path, doc.root_element().first_element_child().unwrap());
+        let message = format!("{stroke}: {brush}: missing artwork on <stroke>");
+        assert!(brush_diagnostic_matches(
+            path,
+            &doc,
+            &message,
+            "diag <brush> missing artwork"
+        ));
+        assert!(!brush_diagnostic_matches(
+            path,
+            &doc,
+            &message,
+            "diag <stroke> missing artwork"
+        ));
+        Ok(())
+    }
+
+    /// Run every observation of the brush cases in one folder of the shared
+    /// corpus and count them. Each is read from whole pixels at one unit per
+    /// pixel. An observation holds over a disc of radius 1.5, which contains
+    /// the pixel under its point.
+    fn brush_cases(folder: &str) -> Result<usize> {
+        brush_cases_with(folder, None)
+    }
+
+    fn brush_cases_with(
+        folder: &str,
+        mut gpu: Option<&mut crate::render::gpu::Gpu>,
+    ) -> Result<usize> {
+        fn copy(from: &Path, to: &Path) -> Result<()> {
+            std::fs::create_dir_all(to)?;
+            for entry in std::fs::read_dir(from)? {
+                let entry = entry?;
+                let target = to.join(entry.file_name());
+                if entry.file_type()?.is_dir() {
+                    copy(&entry.path(), &target)?;
+                } else {
+                    std::fs::copy(entry.path(), target)?;
+                }
+            }
+            Ok(())
+        }
+        let corpus =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes");
+        // An edited scene still sits beside its artwork.
+        let scratch = tempfile::tempdir()?;
+        copy(&corpus, scratch.path())?;
+        let cases = corpus.join(folder);
+        let mut names: Vec<String> = std::fs::read_dir(&cases)?
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                (path.extension()? == "expect")
+                    .then(|| path.file_stem()?.to_str().map(str::to_owned))?
+            })
+            .collect();
+        names.sort();
+        ensure!(!names.is_empty(), "no brush cases in {}", cases.display());
+
+        let mut checked = 0;
+        for name in names {
+            let original = std::fs::read_to_string(cases.join(format!("{name}.nothing")))?;
+            let expectations = std::fs::read_to_string(cases.join(format!("{name}.expect")))?;
+            // Each edit applies to the scene as written.
+            let mut variants = vec![(original.clone(), Vec::new())];
+            for line in expectations.lines().map(str::trim) {
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some(edit) = line.strip_prefix("edit: ") {
+                    let (old, new) = edit.split_once(" -> ").context("edit: old -> new")?;
+                    ensure!(original.matches(old).count() == 1, "{name}: {line}");
+                    variants.push((original.replacen(old, new, 1), Vec::new()));
+                    continue;
+                }
+                let (frame, observation) = line
+                    .strip_prefix("frame ")
+                    .and_then(|rest| rest.split_once(": "))
+                    .with_context(|| format!("{name}: {line}"))?;
+                let frame: u32 = frame.parse()?;
+                variants.last_mut().unwrap().1.push((frame, observation));
+            }
+
+            for (source, observations) in variants {
+                let path = scratch.path().join(folder).join(format!("{name}.nothing"));
+                std::fs::write(&path, &source)?;
+                let xml = roxmltree::Document::parse(&source);
+                let size = xml.as_ref().ok().and_then(|xml| {
+                    let read = |key| {
+                        xml.root_element()
+                            .unqualified_attribute(key)?
+                            .parse::<u32>()
+                            .ok()
+                    };
+                    Some([read("width")?, read("height")?])
+                });
+                let scene = NcfDocument::open(&path).and_then(|document| {
+                    Scene::prepare(
+                        Arc::new(document),
+                        Arc::default(),
+                        &mut |path| NcfDocument::open(path).map(Arc::new),
+                        &mut |_| {},
+                    )
+                });
+                let mut frames: Vec<u32> = observations.iter().map(|(frame, _)| *frame).collect();
+                frames.sort_unstable();
+                frames.dedup();
+                for frame in frames {
+                    let wanted: Vec<&str> = observations
+                        .iter()
+                        .filter(|(at, _)| *at == frame)
+                        .map(|(_, observation)| *observation)
+                        .collect();
+                    let picture = scene
+                        .as_ref()
+                        .map_err(|error| format!("{error:#}"))
+                        .and_then(|scene| {
+                            let size = size.context("canvas size").map_err(|e| e.to_string())?;
+                            if let Some(gpu) = gpu.as_deref_mut() {
+                                // Inspect the raw texture before composition over a
+                                // background, with the same premultiplication as CPU.
+                                let (texture, origin) = scene
+                                    .paint_frame_on(
+                                        gpu.skia_for_test(),
+                                        size.into(),
+                                        SampleTime::at(frame, None, 0),
+                                        FrameRate(24, 1),
+                                        true,
+                                        &RefCell::default(),
+                                        None,
+                                        None,
+                                    )
+                                    .map_err(|error| format!("{error:#}"))?;
+                                let rgba = gpu
+                                    .read_texture(&texture)
+                                    .map_err(|error| format!("{error:#}"))?;
+                                return Ok(Raster { size, origin, rgba });
+                            }
+                            scene
+                                .paint_frame(
+                                    size,
+                                    SampleTime::at(frame, None, 0),
+                                    FrameRate(24, 1),
+                                    true,
+                                    &RefCell::default(),
+                                    None,
+                                )
+                                .map_err(|error| format!("{error:#}"))
+                        });
+                    let refused = wanted.iter().any(|want| want.starts_with("diag "));
+                    let raster = match picture {
+                        Err(error) if refused => {
+                            // A refused sample has no picture to observe.
+                            ensure!(
+                                wanted.iter().all(|want| want.starts_with("diag ")),
+                                "{name} frame {frame}"
+                            );
+                            let doc = xml.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
+                            for want in &wanted {
+                                ensure!(
+                                    brush_diagnostic_matches(&path, doc, &error, want),
+                                    "{name} frame {frame}: {want}; got {error}"
+                                );
+                            }
+                            checked += wanted.len();
+                            continue;
+                        }
+                        Err(error) => bail!("{name} frame {frame}: {error}"),
+                        Ok(_) if refused => {
+                            bail!("{name} frame {frame}: expected a diagnostic: {wanted:?}")
+                        }
+                        Ok(raster) => raster,
+                    };
+                    for want in wanted {
+                        let fields: Vec<&str> = want.split_whitespace().collect();
+                        let (x, y): (f64, f64) = (fields[1].parse()?, fields[2].parse()?);
+                        let [r, g, b, a] = pixel(&raster, x.floor() as usize, y.floor() as usize);
+                        let at = format!("{name} frame {frame}: {want}; got {:?}", [r, g, b, a]);
+                        match (fields[0], fields.get(3)) {
+                            ("clear", None) => ensure!(a == 0, "{at}"),
+                            // No paint in these cases is under half opaque.
+                            ("ink", None) => ensure!(a >= 126, "{at}"),
+                            ("ink", Some(color)) => {
+                                let value = u32::from_str_radix(
+                                    color.strip_prefix('#').context("color")?,
+                                    16,
+                                )?
+                                .to_be_bytes();
+                                // The topmost paint over a clear canvas, with
+                                // premultiplied alpha.
+                                let alpha = u32::from(value[3]);
+                                for (got, straight) in [r, g, b].into_iter().zip(value) {
+                                    let want = (u32::from(straight) * alpha + 127) / 255;
+                                    ensure!(u32::from(got).abs_diff(want) <= 2, "{at}");
+                                }
+                                ensure!(u32::from(a).abs_diff(alpha) <= 2, "{at}");
+                            }
+                            _ => bail!("{name}: unknown expectation: {want}"),
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        Ok(checked)
+    }
+
+    #[test]
+    fn brushed_strokes_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("")?;
+        ensure!(checked == 485, "{checked} expectations ran, not 485");
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", feature = "skia-gpu"))]
+    #[test]
+    fn gpu_brush_shared_cases() -> Result<()> {
+        use crate::{RenderBackend, RenderPainter};
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        for folder in ["", "tonal", "profile", "slice", "loop", "masked"] {
+            brush_cases_with(folder, Some(&mut gpu))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn brush_precision_tracks_device_magnification() -> Result<()> {
+        // An original CC0 cubic, drawn directly and inside an inversely
+        // scaled group. Powers of two leave the coordinates exactly equal.
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes");
+        let scratch = tempfile::tempdir()?;
+        for art in ["assets/box.svg", "tonal/assets/full.png"] {
+            let file = cases.join(art);
+            let name = file.file_name().unwrap().to_str().unwrap();
+            std::fs::copy(&file, scratch.path().join(name))?;
+            let draw = |scale: f32| -> Result<Raster> {
+                let [x, y, a, b, c, d, u, v, w] =
+                    [45., 226., 131., -240., 469., 600., 555., 75., 48.].map(|n| n / scale);
+                let scene = format!(
+                    r##"<scene width="600" height="348" frame-rate="24">
+                    <group scale-x="{scale}" scale-y="{scale}"><shape>
+                      <path d="M{x} {y}C{a} {b} {c} {d} {u} {v}"/>
+                      <stroke stroke-width="{w}"><brush type="stretch" href="./{name}"/>
+                      <paint><solid color="#000000FF"/></paint></stroke>
+                    </shape></group></scene>"##
+                );
+                let path = scratch.path().join("scaled.nothing");
+                std::fs::write(&path, scene)?;
+                Scene::prepare(
+                    Arc::new(NcfDocument::open(&path)?),
+                    Arc::default(),
+                    &mut |path| NcfDocument::open(path).map(Arc::new),
+                    &mut |_| {},
+                )?
+                .paint_frame(
+                    [600, 348],
+                    SampleTime::at(0, None, 0),
+                    FrameRate(24, 1),
+                    true,
+                    &RefCell::default(),
+                    None,
+                )
+            };
+            let native = draw(1.)?;
+            assert!(native.rgba.chunks_exact(4).any(|pixel| pixel[3] == 255));
+            for scale in [8., 32., 128., 512.] {
+                let scaled = draw(scale)?;
+                assert!(native.rgba == scaled.rgba, "{art} at {scale}x");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
+        // The point budget accepts the 2,001 copies. Only when drawing the
+        // tone mask is the actual device clip known for the visit budget.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/dense.nothing");
+        let xml = r##"<scene width="200" height="200" frame-rate="24">
+            <shape><line x1="90" y1="100" x2="110" y2="100"/>
+              <stroke stroke-width="240">
+                <brush type="scatter" href="./tonal/assets/even.png" spacing="0.01"/>
+                <paint><solid color="#14120FFF"/></paint>
+              </stroke>
+            </shape>
+        </scene>"##;
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::parse(path.clone(), xml.to_owned())?),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let error = scene
+            .paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+            .err()
+            .context("expected dense brush to exceed the visit limit")?;
+        let message = format!("{error:#}");
+        assert!(
+            brush_diagnostic_matches(
+                &path,
+                &roxmltree::Document::parse(xml)?,
+                &message,
+                "diag <brush> scattered artwork needs too many samples",
+            ),
+            "{message}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn inactive_brush_tracks_restore_omitted_values() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/tracks.nothing");
+        let doc = NcfDocument::parse(
+            path,
+            r##"<scene width="340" height="160" frame-rate="24">
+              <shape><line x1="20" y1="30" x2="320" y2="30"/>
+                <stroke stroke-width="40">
+                  <brush type="stretch" href="./slice/assets/ends.svg">
+                    <animate attributeName="slice">
+                      <key frame="3" value="10" ease="hold"/><key frame="12" value="10"/>
+                    </animate>
+                  </brush>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+              <shape><line x1="20" y1="80" x2="320" y2="80"/>
+                <stroke stroke-width="40">
+                  <animate attributeName="stroke-profile-widths">
+                    <key frame="3" value="0.5" ease="hold"/><key frame="12" value="0.5"/>
+                  </animate>
+                  <brush type="stretch" href="./assets/box.svg"/>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+              <shape><line x1="20" y1="130" x2="320" y2="130"/>
+                <stroke stroke-width="40" stroke-profile-widths="0 1">
+                  <animate attributeName="stroke-profile-positions">
+                    <key frame="3" value="0 0.5" ease="hold"/><key frame="12" value="0 0.5"/>
+                  </animate>
+                  <brush type="stretch" href="./assets/box.svg"/>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##
+                .to_owned(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(doc),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        // When active, the head shortens from 30 to 20, the second stroke
+        // halves in width and the third reaches full width at its midpoint.
+        for (frame, expected) in [(0, [255, 255, 0]), (3, [0, 0, 255]), (12, [255, 255, 0])] {
+            let raster = scene.paint_frame(
+                [340, 160],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            let samples = [(45, 45), (170, 95), (170, 145)].map(|(x, y)| pixel(&raster, x, y)[3]);
+            assert_eq!(samples, expected, "frame {frame}");
+        }
+        Ok(())
+    }
+
+    /// A mask whose source carries the trim uncovers a finished mark where
+    /// a trim on the brushed stroke would refit it. The standalone preview
+    /// does not draw a stroked mask source, so N4 alone runs this case.
+    #[test]
+    fn a_mask_uncovers_a_finished_brushed_mark() -> Result<()> {
+        let checked = brush_cases("masked")?;
+        ensure!(checked == 10, "{checked} expectations ran, not 10");
+        Ok(())
+    }
+
+    /// A width profile sets the width of a brushed mark along each piece.
+    #[test]
+    fn width_profiles_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("profile")?;
+        ensure!(checked == 64, "{checked} expectations ran, not 64");
+        Ok(())
+    }
+
+    /// Protected ends keep their proportions while the middle stretches.
+    #[test]
+    fn protected_ends_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("slice")?;
+        ensure!(checked == 79, "{checked} expectations ran, not 79");
+        Ok(())
+    }
+
+    /// A brushed span of more than one lap runs past its own start.
+    #[test]
+    fn loops_that_run_past_their_start_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("loop")?;
+        ensure!(checked == 33, "{checked} expectations ran, not 33");
+        Ok(())
+    }
+
+    /// One brushed piece runs at most 64 laps, and a span beyond is reported.
+    #[test]
+    fn a_brushed_span_beyond_the_lap_limit_is_reported() -> Result<()> {
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes/loop");
+        let scratch = tempfile::tempdir()?;
+        std::fs::create_dir(scratch.path().join("assets"))?;
+        std::fs::copy(
+            cases.join("assets/rise.svg"),
+            scratch.path().join("assets/rise.svg"),
+        )?;
+        let original = std::fs::read_to_string(cases.join("01-overlap.nothing"))?;
+        let paint = |end: &str| -> Result<()> {
+            let path = scratch.path().join("laps.nothing");
+            std::fs::write(&path, original.replace(r#"end="1.25""#, end))?;
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::open(&path)?),
+                Arc::default(),
+                &mut |path| NcfDocument::open(path).map(Arc::new),
+                &mut |_| {},
+            )?;
+            scene.paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            Ok(())
+        };
+        paint(r#"end="64""#)?;
+        let error = format!("{:#}", paint(r#"end="65""#).unwrap_err());
+        ensure!(
+            error.contains("<trim>") && error.contains("at most 64 laps"),
+            "{error}"
+        );
+        Ok(())
+    }
+
+    /// A brushed stroke that would build more points than N4 allows is
+    /// reported at its brush, before the points are made.
+    #[test]
+    fn a_brushed_stroke_beyond_the_point_limit_is_reported() -> Result<()> {
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes/loop");
+        let scratch = tempfile::tempdir()?;
+        std::fs::create_dir(scratch.path().join("assets"))?;
+        std::fs::copy(
+            cases.join("assets/rise.svg"),
+            scratch.path().join("assets/rise.svg"),
+        )?;
+        let original = std::fs::read_to_string(cases.join("01-overlap.nothing"))?;
+        let path = scratch.path().join("wide.nothing");
+        std::fs::write(
+            &path,
+            original.replace(r#"stroke-width="20""#, r#"stroke-width="1e9""#),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::open(&path)?),
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let error = scene
+            .paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+            .map(|_| ())
+            .unwrap_err();
+        let error = format!("{error:#}");
+        ensure!(
+            error.contains("<brush>") && error.contains("too many points"),
+            "{error}"
+        );
+        Ok(())
+    }
+
+    /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
+    #[test]
+    fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("tonal")?;
+        ensure!(checked == 167, "{checked} expectations ran, not 167");
         Ok(())
     }
 }

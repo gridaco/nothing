@@ -2,7 +2,7 @@ use super::fonts::{FontEnvironment, ResolvedFace};
 use super::{Element, PictureContext, child, finite_scalar};
 use anyhow::{Context, Result, ensure};
 use icu_segmenter::LineSegmenter;
-use n4_format::ncf::{self, NcfDocument, Sample};
+use n4_format::ncf::{self, NcfDocument, Sample, UnqualifiedAttributes};
 use rustybuzz::{
     BufferFlags, Direction, GlyphBuffer, UnicodeBuffer,
     ttf_parser::{GlyphId, OutlineBuilder},
@@ -62,7 +62,7 @@ struct Paragraph<'a, 'input> {
 }
 
 pub(super) fn validate_base_fonts(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
-    Paragraph::default().collect(ctx, node, None, false, None)?;
+    Paragraph::default().collect(ctx, node, false, None)?;
     Ok(())
 }
 
@@ -102,7 +102,7 @@ pub(super) fn collect_missing_fonts(
         report,
     };
     for text in root.descendants().filter(|node| node.has_tag_name("text")) {
-        inventory.collect(text, "", 400)?;
+        inventory.collect(text)?;
     }
     Ok(())
 }
@@ -114,9 +114,9 @@ pub(super) fn prepare_font_inputs(
     text: Element<'_, '_>,
     fonts: &FontEnvironment,
 ) -> Result<()> {
-    let mut families = BTreeSet::from([text.attribute("font-family").unwrap_or("")]);
+    let mut families = BTreeSet::from([text.unqualified_attribute("font-family").unwrap_or("")]);
     let mut weights = BTreeSet::from([text
-        .attribute("font-weight")
+        .unqualified_attribute("font-weight")
         .unwrap_or("400")
         .parse::<u16>()?]);
     let mut copy = BTreeSet::from([" "]);
@@ -124,17 +124,17 @@ pub(super) fn prepare_font_inputs(
         if node.is_text() {
             copy.extend(node.text());
         }
-        families.extend(node.attribute("font-family"));
+        families.extend(node.unqualified_attribute("font-family"));
         weights.extend(
-            node.attribute("font-weight")
+            node.unqualified_attribute("font-weight")
                 .and_then(|value| value.parse::<u16>().ok()),
         );
         if node.has_tag_name("key")
-            && let Some(value) = node.attribute("value")
+            && let Some(value) = node.unqualified_attribute("value")
         {
             match node
                 .parent_element()
-                .and_then(|track| track.attribute("attributeName"))
+                .and_then(|track| track.unqualified_attribute("attributeName"))
             {
                 Some("font-family") => {
                     families.insert(value);
@@ -183,36 +183,21 @@ struct FontInventory<'a, 'r> {
 }
 
 impl FontInventory<'_, '_> {
-    fn collect(
-        &mut self,
-        node: Element<'_, '_>,
-        inherited_family: &str,
-        inherited_weight: u16,
-    ) -> Result<()> {
-        let (family, weight) = font_request(
-            self.sample,
-            self.path,
-            node,
-            inherited_family,
-            inherited_weight,
-        )?;
-        if node.has_tag_name("text")
-            || node.has_attribute("font-family")
-            || node.has_attribute("font-weight")
-        {
-            let (face, substituted) = self.fonts.primary(self.path, node, &family, weight)?;
-            if substituted {
-                self.record(node, &family, Some(weight), Some(&face.family));
-            }
-        }
-        for child in node.children().filter(|child| child.is_element()) {
+    fn collect(&mut self, text: Element<'_, '_>) -> Result<()> {
+        let mut stack = vec![(text.children(), self.request(text, "", 400)?)];
+        while let Some((children, (family, weight))) = stack.last_mut() {
+            let Some(child) = children.next() else {
+                stack.pop();
+                continue;
+            };
             if child.has_tag_name("span") {
-                self.collect(child, &family, weight)?;
+                let request = self.request(child, family, *weight)?;
+                stack.push((child.children(), request));
             } else if child.has_tag_name("animate")
-                && child.attribute("attributeName") == Some("font-family")
+                && child.unqualified_attribute("attributeName") == Some("font-family")
             {
                 for key in child.children().filter(|key| key.has_tag_name("key")) {
-                    let family = key.attribute("value").with_context(|| {
+                    let family = key.unqualified_attribute("value").with_context(|| {
                         format!(
                             "{}: missing font-family key value",
                             ncf::location(self.path, key)
@@ -225,6 +210,31 @@ impl FontInventory<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    fn request(
+        &mut self,
+        node: Element<'_, '_>,
+        inherited_family: &str,
+        inherited_weight: u16,
+    ) -> Result<(String, u16)> {
+        let (family, weight) = font_request(
+            self.sample,
+            self.path,
+            node,
+            inherited_family,
+            inherited_weight,
+        )?;
+        if node.has_tag_name("text")
+            || node.has_unqualified_attribute("font-family")
+            || node.has_unqualified_attribute("font-weight")
+        {
+            let (face, substituted) = self.fonts.primary(self.path, node, &family, weight)?;
+            if substituted {
+                self.record(node, &family, Some(weight), Some(&face.family));
+            }
+        }
+        Ok((family, weight))
     }
 
     fn record(
@@ -254,9 +264,42 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         &mut self,
         ctx: &PictureContext<'_>,
         node: Element<'a, 'input>,
-        parent: Option<&Style>,
         appearance: bool,
         replacement: Option<&str>,
+    ) -> Result<Style> {
+        let root = self.style(ctx, node, None, appearance)?;
+        if child(node, "span").is_none() {
+            self.append_leaf(ctx, node, &root, replacement)?;
+            return Ok(root);
+        }
+
+        // Resume each owner's mixed content with its original style after a span.
+        let mut stack = vec![(node, node.children(), root.clone())];
+        while let Some((owner, children, style)) = stack.last_mut() {
+            let Some(content) = children.next() else {
+                stack.pop();
+                continue;
+            };
+            if content.is_text() {
+                self.append(content.text().expect("character data"), *owner, style);
+            } else if content.has_tag_name("span") {
+                let span = self.style(ctx, content, Some(style), appearance)?;
+                if child(content, "span").is_some() {
+                    stack.push((content, content.children(), span));
+                } else {
+                    self.append_leaf(ctx, content, &span, None)?;
+                }
+            }
+        }
+        Ok(root)
+    }
+
+    fn style(
+        &mut self,
+        ctx: &PictureContext<'_>,
+        node: Element<'a, 'input>,
+        parent: Option<&Style>,
+        appearance: bool,
     ) -> Result<Style> {
         let (family, weight) = font_request(
             ctx.sample,
@@ -268,8 +311,8 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         let inherited = parent.filter(|style| {
             style.family == family
                 && style.weight == weight
-                && node.attribute("font-family").is_none()
-                && node.attribute("font-weight").is_none()
+                && node.unqualified_attribute("font-family").is_none()
+                && node.unqualified_attribute("font-weight").is_none()
         });
         let face = match inherited {
             Some(style) => Arc::clone(&style.face),
@@ -300,23 +343,24 @@ impl<'a, 'input> Paragraph<'a, 'input> {
             ink = self.fills.len();
             self.fills.push(Some(fill));
         }
-        let style = Style {
+        Ok(Style {
             face,
             family,
             size,
             weight,
             ink,
-        };
-        if child(node, "span").is_some() {
-            for content in node.children() {
-                if content.is_text() {
-                    self.append(content.text().expect("character data"), node, &style);
-                } else if content.has_tag_name("span") {
-                    self.collect(ctx, content, Some(&style), appearance, None)?;
-                }
-            }
-        } else if let Some(copy) = replacement {
-            self.append(copy, node, &style);
+        })
+    }
+
+    fn append_leaf(
+        &mut self,
+        ctx: &PictureContext<'_>,
+        node: Element<'a, 'input>,
+        style: &Style,
+        replacement: Option<&str>,
+    ) -> Result<()> {
+        if let Some(copy) = replacement {
+            self.append(copy, node, style);
         } else {
             let base: String = node
                 .children()
@@ -324,9 +368,9 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                 .filter_map(|n| n.text())
                 .collect();
             let copy = ctx.string(node, "value", &base)?;
-            self.append(&copy, node, &style);
+            self.append(&copy, node, style);
         }
-        Ok(style)
+        Ok(())
     }
 
     fn append(&mut self, copy: &str, owner: Element<'a, 'input>, style: &Style) {
@@ -853,7 +897,7 @@ fn positioned<'a, 'input>(
     let mut paragraph = Paragraph::default();
     let shape = node.parent_element().context("text needs a shape owner")?;
     paragraph.fills.push(child(shape, "fill"));
-    let style = paragraph.collect(ctx, node, None, appearance, replacement)?;
+    let style = paragraph.collect(ctx, node, appearance, replacement)?;
 
     let direction = match ctx.string(node, "direction", "ltr")?.as_str() {
         "ltr" => Level::ltr(),
@@ -884,7 +928,7 @@ fn positioned<'a, 'input>(
         .sample
         .scalar(node, "line-height", Some(1.2 * style.size))?;
     let width = node
-        .attribute("inline-size")
+        .unqualified_attribute("inline-size")
         .map(|_| ctx.sample.scalar(node, "inline-size", None))
         .transpose()?;
 
@@ -1066,7 +1110,8 @@ pub(super) fn editor_layout(
     use super::elements;
     if child(node, "span").is_some()
         || elements(node).any(|child| {
-            child.has_tag_name("animate") && child.attribute("attributeName") == Some("value")
+            child.has_tag_name("animate")
+                && child.unqualified_attribute("attributeName") == Some("value")
         })
         || node
             .children()
@@ -1189,4 +1234,51 @@ fn union(a: &Path, b: &Path) -> Result<Path> {
     }
     a.op(b, PathOp::Union)
         .context("could not combine positioned glyphs")
+}
+
+#[test]
+fn deep_spans_restore_enclosing_runs_and_font_requests() -> Result<()> {
+    use super::{FontBindings, Scene};
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    std::fs::write(
+        root.join("arithmetic.ttf"),
+        include_bytes!("../../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+    )?;
+    std::fs::write(
+        root.join("ncf-fonts.json"),
+        r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
+    )?;
+    let source = format!(
+        r##"<scene width="100" height="100"><shape>
+<text font-family="NCF Arithmetic" font-size="12">A<span font-size="16">B{}<span font-size="20">C</span>{}D<fill><paint><solid color="#FFFFFFFF"/></paint></fill></span>E</text>
+</shape></scene>"##,
+        "<span>".repeat(4096),
+        "</span>".repeat(4096),
+    );
+    let document = NcfDocument::parse(root.join("deep.nothing"), source)?;
+    let scene = Scene::prepare(
+        Arc::new(document),
+        Arc::new(FontBindings::load(root, &mut |_| {})?),
+        &mut |_| unreachable!(),
+        &mut |_| {},
+    )?;
+    let mut report = FontReportBuilder::new(root);
+    scene.collect_missing_fonts(&mut report)?;
+    assert!(report.finish().missing_families.is_empty());
+    scene.visit_base_text(&scene.file, |ctx, node| {
+        let mut paragraph = Paragraph::default();
+        paragraph.fills.push(None);
+        let style = paragraph.collect(ctx, node, true, None)?;
+        assert_eq!(style.size, 12.);
+        assert_eq!(paragraph.copy, "ABCDE");
+        let runs: Vec<_> = paragraph
+            .runs
+            .iter()
+            .map(|run| (run.style.size, run.style.ink))
+            .collect();
+        assert_eq!(runs, [(12., 0), (16., 1), (20., 1), (16., 1), (12., 0)]);
+        Ok(())
+    })
 }

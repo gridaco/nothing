@@ -1,0 +1,308 @@
+--- a/n4/format/src/ncf/validation.rs
++++ b/n4/format/src/ncf/validation.rs
+@@ -21,9 +21,11 @@
+         attribute_names: HashSet::new(),
+         properties: Names::new(),
+     };
++    // Study rows stay out of the ratified inventory.
+     for line in include_str!("../../../../ncf/spec/vocabulary.tsv")
+         .lines()
+         .skip(1)
++        .chain(include_str!("trial-vocabulary.tsv").lines().skip(1))
+     {
+         let mut columns = line.split('\t');
+         let kind = columns.next().unwrap();
+@@ -261,10 +263,27 @@
+         "boolean" => ensure!(count("shape") >= 2, "expected at least two operands"),
+         "span" => ensure!(count("fill") <= 1, "expected at most one span fill"),
+         "mask" => ensure!(count("shape") == 1, "expected one mask source shape"),
+-        "fill" | "stroke" => {
++        "fill" | "stroke" | "art-stroke" | "stamp-stroke" => {
+             ensure!(count("paint") > 0, "expected at least one paint");
+             ensure!(count("trim") <= 1, "expected at most one trim");
+             ensure!(count("brush") <= 1, "expected at most one brush");
++            ensure!(
++                (kind == "stamp-stroke") == (count("tip") == 1),
++                "expected one tip on a stamp-stroke"
++            );
++            ensure!(
++                !node.has_attribute("brush-href") || count("brush") == 0,
++                "choose one brush spelling"
++            );
++            ensure!(
++                node.has_attribute("brush-href") == node.has_attribute("brush-type"),
++                "brush-href and brush-type go together"
++            );
++            ensure!(
++                node.attribute("brush-type") != Some("scatter")
++                    || node.has_attribute("brush-spacing"),
++                "a scatter brush needs brush-spacing"
++            );
+         }
+         // A held type key can also select scatter, which sampling checks.
+         "brush" => ensure!(
+@@ -290,6 +309,7 @@
+             ensure!(
+                 !matches!(owner, "animate" | "key")
+                     && !matches!(target, "href" | "begin" | "dur" | "source-start")
++                    && !matches!(target, "brush-href" | "brush-type" | "brush-orient")
+                     && (owner != "scene" || matches!(target, "background" | "camera"))
+                     && (owner != "camera" || !matches!(target, "id" | "projection"))
+                     && (vocab.attributes.contains_key(&(owner, target))
+@@ -387,6 +407,9 @@
+         "trim" => &["start", "end"],
+         "stroke" => &["stroke-width"],
+         "brush" => &["type", "href"],
++        "art-stroke" => &["href", "width"],
++        "stamp-stroke" => &["stroke-width", "spacing"],
++        "tip" => &["href"],
+         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
+         "stop" => &["stop-color", "offset"],
+         "image" => &["href"],
+@@ -487,6 +510,7 @@
+         | "stroke-width"
+         | "stroke-miterlimit"
+         | "spacing"
++        | "brush-spacing"
+         | "font-size"
+         | "inline-size"
+         | "line-height"
+--- a/n4/format/src/ncf/sample.rs
++++ b/n4/format/src/ncf/sample.rs
+@@ -393,9 +393,8 @@
+     match name {
+         "opacity" | "offset" => (0.0..=1.0).contains(&value),
+         "font-size" | "line-height" | "inline-size" | "zoom" | "meters-per-unit" | "clip-near"
+-        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" | "spacing" => {
+-            value > 0.0
+-        }
++        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" | "spacing"
++        | "brush-spacing" => value > 0.0,
+         "skew-x" => value > -90.0 && value < 90.0,
+         "stroke-miterlimit" => value >= 1.0,
+         "r" | "rx" | "ry" if owner == "gradient" => value > 0.0,
+--- a/n4/engine/src/render/ncf.rs
++++ b/n4/engine/src/render/ncf.rs
+@@ -1706,7 +1706,8 @@
+             && backdrop_filter.is_none()
+             && let Some((element, geometry)) = &geometry
+             && !element.has_tag_name("text")
+-            && let Some(stack) = child(node, "fill").or_else(|| child(node, "stroke"))
++            && let Some(stack) =
++                child(node, "fill").or_else(|| elements(node).find(|&item| is_stroke(item)))
+             && elements(node)
+                 .all(|item| item == *element || item == stack || item.has_tag_name("animate"))
+         {
+@@ -1716,7 +1717,7 @@
+                 && ctx.string(paint, "blend-mode", "normal")? == "normal"
+             {
+                 // A single source-over draw needs no isolated layer.
+-                return if stack.has_tag_name("stroke") {
++                return if is_stroke(stack) {
+                     draw_stroke(canvas, ctx, stack, geometry)
+                 } else {
+                     paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
+@@ -1809,7 +1810,7 @@
+         paint::stack(canvas, ctx, fill, &geometry.path, geometry.paint_bounds)?;
+     }
+     filter::box_shadows(canvas, ctx, shape, node, &geometry.path, true)?;
+-    for stroke in elements(shape).filter(|n| n.has_tag_name("stroke")) {
++    for stroke in elements(shape).filter(|&n| is_stroke(n)) {
+         draw_stroke(canvas, ctx, stroke, geometry)?;
+     }
+     for drawable in attachments().filter(|n| n.range().start > node.range().start) {
+@@ -1818,6 +1819,14 @@
+     Ok(())
+ }
+ 
++/// A stroke, or one of the stroke elements of the format study.
++fn is_stroke(node: Element<'_, '_>) -> bool {
++    matches!(
++        node.tag_name().name(),
++        "stroke" | "art-stroke" | "stamp-stroke"
++    )
++}
++
+ fn draw_stroke(
+     canvas: &Canvas,
+     ctx: &PictureContext<'_>,
+@@ -2057,7 +2066,7 @@
+             } else {
+                 child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
+             };
+-            for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
++            for stroke in elements(node).filter(|&n| is_stroke(n)) {
+                 if covered {
+                     break;
+                 }
+@@ -2202,7 +2211,7 @@
+                 .host_bounds
+                 .unwrap_or_else(|| geometry.path.compute_tight_bounds())
+         };
+-        for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
++        for stroke in elements(node).filter(|&n| is_stroke(n)) {
+             bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());
+         }
+     }
+--- a/n4/engine/src/render/ncf/geometry.rs
++++ b/n4/engine/src/render/ncf/geometry.rs
+@@ -291,11 +291,38 @@
+     Ok(region)
+ }
+ 
++/// Spelling A from the format study: a stroke element for each kind of
++/// brush. It has no band, caps, joins or alignment of its own.
++fn trial_stroke(
++    ctx: &PictureContext<'_>,
++    node: Element<'_, '_>,
++    geometry: &Geometry<'_, '_>,
++) -> Result<Path> {
++    let (brush, width) = super::brush::trial::element(ctx, node)?;
++    ensure!(width >= 0., "brush width must be nonnegative");
++    ensure!(
++        !matches!(geometry.kind, "text" | "boolean"),
++        "{}",
++        ctx.error(node, "a brush requires a directed contour")
++    );
++    let trimmed = super::child(node, "trim")
++        .map(|trim| trim_path(ctx, trim, geometry, true))
++        .transpose()?;
++    let path = trimmed.as_ref().unwrap_or(&geometry.path);
++    if width == 0. || path.is_empty() {
++        return Ok(Path::new());
++    }
++    super::brush::coverage(&brush, path, width)
++}
++
+ pub(super) fn stroke(
+     ctx: &PictureContext<'_>,
+     node: Element<'_, '_>,
+     geometry: &Geometry<'_, '_>,
+ ) -> Result<Path> {
++    if !node.has_tag_name("stroke") {
++        return trial_stroke(ctx, node, geometry);
++    }
+     let width = ctx.required(node, "stroke-width")?;
+     ensure!(width >= 0., "stroke-width must be nonnegative");
+     let brush = super::brush::of(ctx, node)?;
+--- a/n4/engine/src/render/ncf/brush.rs
++++ b/n4/engine/src/render/ncf/brush.rs
+@@ -278,9 +278,89 @@
+ 
+ /// The reference a node makes to brush artwork.
+ pub(super) fn href<'a>(node: Element<'a, '_>) -> Option<&'a str> {
+-    node.has_tag_name("brush")
+-        .then(|| node.attribute("href"))
+-        .flatten()
++    match node.tag_name().name() {
++        "brush" | "art-stroke" | "tip" => node.attribute("href"),
++        "stroke" => node.attribute("brush-href"),
++        _ => None,
++    }
++}
++
++/// Candidate spellings from the format study. Each reads the same brush
++/// from a different place in the source.
++pub(super) mod trial {
++    use super::{Brush, Element, Kind, PictureContext, child};
++    use anyhow::{Context, Result, bail, ensure};
++
++    /// A brush whose scatter values, if it scatters, are the named
++    /// attributes of `node`.
++    fn brush<'a>(
++        ctx: &PictureContext<'a>,
++        node: Element<'_, '_>,
++        href: Option<&str>,
++        scatter: Option<[&str; 2]>,
++    ) -> Result<Brush<'a>> {
++        let href = href.with_context(|| ctx.error(node, "brush artwork needs href"))?;
++        let art = ctx
++            .file
++            .brushes
++            .get(href)
++            .with_context(|| ctx.error(node, "missing prepared brush artwork"))?;
++        let kind = match scatter {
++            None => Kind::Stretch,
++            Some([spacing, orient]) => {
++                let spacing = ctx.required(node, spacing)?;
++                ensure!(
++                    spacing > 0.,
++                    "{}",
++                    ctx.error(node, "brush spacing must be positive")
++                );
++                let orient = match ctx.string(node, orient, "none")?.as_str() {
++                    "auto" => true,
++                    "none" => false,
++                    other => bail!(
++                        "{}",
++                        ctx.error(node, format!("unknown brush orient {other}"))
++                    ),
++                };
++                Kind::Scatter { spacing, orient }
++            }
++        };
++        Ok(Brush { art, kind })
++    }
++
++    /// Spelling C: the brush as attributes of the stroke.
++    pub(super) fn flat<'a>(
++        ctx: &PictureContext<'a>,
++        stroke: Element<'_, '_>,
++    ) -> Result<Option<Brush<'a>>> {
++        let Some(href) = stroke.attribute("brush-href") else {
++            return Ok(None);
++        };
++        let scatter = match ctx.string(stroke, "brush-type", "")?.as_str() {
++            "stretch" => None,
++            "scatter" => Some(["brush-spacing", "brush-orient"]),
++            other => bail!(
++                "{}",
++                ctx.error(stroke, format!("unknown brush type {other:?}"))
++            ),
++        };
++        brush(ctx, stroke, Some(href), scatter).map(Some)
++    }
++
++    /// Spelling A: a stroke element for each kind of brush. Returns the
++    /// brush and the width it draws at.
++    pub(in super::super) fn element<'a>(
++        ctx: &PictureContext<'a>,
++        node: Element<'_, '_>,
++    ) -> Result<(Brush<'a>, f32)> {
++        if node.has_tag_name("art-stroke") {
++            let brush = brush(ctx, node, node.attribute("href"), None)?;
++            return Ok((brush, ctx.required(node, "width")?));
++        }
++        let tip = child(node, "tip").with_context(|| ctx.error(node, "stamp-stroke needs a tip"))?;
++        let brush = brush(ctx, node, tip.attribute("href"), Some(["spacing", "orient"]))?;
++        Ok((brush, ctx.required(node, "stroke-width")?))
++    }
+ }
+ 
+ /// The sampled brush of a stroke, if it has one.
+@@ -289,7 +369,7 @@
+     stroke: Element<'_, '_>,
+ ) -> Result<Option<Brush<'a>>> {
+     let Some(node) = child(stroke, "brush") else {
+-        return Ok(None);
++        return trial::flat(ctx, stroke);
+     };
+     let href = node
+         .attribute("href")
+--- /dev/null
++++ b/n4/format/src/ncf/trial-vocabulary.tsv
+@@ -0,0 +1,14 @@
++kind	owner	name	values	meaning
++element	shape	art-stroke stamp-stroke		Brush study, spelling A. A stroke element for each kind of brush.
++element	art-stroke stamp-stroke	trim		Brush study, spelling A. Select a distance interval on the contour.
++element	art-stroke stamp-stroke	paint		Brush study, spelling A. One layer in the paint stack that colors the brush coverage.
++element	stamp-stroke	tip		Brush study, spelling A. Artwork placed at each step.
++attribute	art-stroke tip	href		Brush study, spelling A. Artwork whose length runs along +x.
++attribute	art-stroke	width		Brush study, spelling A. Displayed artwork height in local units.
++attribute	stamp-stroke	stroke-width		Brush study, spelling A. Displayed tip height in local units.
++attribute	stamp-stroke	spacing		Brush study, spelling A. Positive distance between tips in local units.
++attribute	stamp-stroke	orient	none auto	Brush study, spelling A. Whether tips turn with the contour.
++attribute	stroke	brush-href		Brush study, spelling C. Artwork whose length runs along +x.
++attribute	stroke	brush-type	stretch scatter	Brush study, spelling C. Fit one copy to each piece, or place copies along it.
++attribute	stroke	brush-spacing		Brush study, spelling C. Positive distance between scattered copies in local units.
++attribute	stroke	brush-orient	none auto	Brush study, spelling C. Whether scattered copies turn with the contour.

@@ -55,5 +55,6 @@ jobs:
         working-directory: ncf
       - run: cargo build --locked -p ncf-preview
         working-directory: ncf
+      - run: python ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview
       - run: python ncf/conformance/reference_examples.py ncf/target/debug/ncf-preview --check
       - run: python -B ncf/conformance/test_reference_examples.py ncf/target/debug/ncf-preview

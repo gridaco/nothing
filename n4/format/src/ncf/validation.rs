@@ -1,3 +1,4 @@
+use super::UnqualifiedAttributes;
 use super::{finite, location, placement, scene_rate, viewport};
 use anyhow::{Context, Result, ensure};
 use roxmltree::{Document, Node};
@@ -65,6 +66,9 @@ pub(super) fn validate(
     let scene = document.root_element();
     viewport(scene).with_context(|| location(path, scene))?;
     let rate = scene_rate(scene).with_context(|| location(path, scene))?;
+    // Descendants are in source order. Skip each host subtree once, without
+    // revisiting the ancestors of every element in a deeply nested scene.
+    let mut extension_end = 0;
     for node in document.descendants() {
         if node.is_pi() {
             let pos = document.text_pos_at(node.range().start);
@@ -78,12 +82,14 @@ pub(super) fn validate(
         if !node.is_element() {
             continue;
         }
-        if let Some(extension) = root_extension
-            && node
-                .ancestors()
-                .any(|owner| owner.parent_element() == Some(scene) && owner.has_tag_name(extension))
-        {
-            continue;
+        if let Some(extension) = root_extension {
+            if node.range().start < extension_end {
+                continue;
+            }
+            if node.parent_element() == Some(scene) && node.has_tag_name(extension) {
+                extension_end = node.range().end;
+                continue;
+            }
         }
         let validate = || {
             validate_node(node)?;
@@ -96,7 +102,9 @@ pub(super) fn validate(
                     let rate = rate.as_ref().context("a timed scene needs a frame-rate")?;
                     super::sample::validate_animation(node, rate)?;
                 }
-                "path" => super::sample::validate_path_data(node.attribute("d").unwrap())?,
+                "path" => {
+                    super::sample::validate_path_data(node.unqualified_attribute("d").unwrap())?
+                }
                 _ => (),
             }
             Ok::<_, anyhow::Error>(())
@@ -110,13 +118,15 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
     let mut cameras = HashSet::new();
     let mut spatial = None;
     for camera in scene.children().filter(|node| node.has_tag_name("camera")) {
-        let id = camera.attribute("id").expect("validated camera ID");
+        let id = camera
+            .unqualified_attribute("id")
+            .expect("validated camera ID");
         ensure!(
             cameras.insert(id),
             "{}: duplicate camera ID {id:?}",
             location(path, camera)
         );
-        let perspective = camera.attribute("projection") == Some("perspective");
+        let perspective = camera.unqualified_attribute("projection") == Some("perspective");
         if let Some(spatial) = spatial {
             ensure!(
                 spatial == perspective,
@@ -129,7 +139,7 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
     }
     let spatial = spatial.unwrap_or(false);
     ensure!(
-        spatial || !scene.has_attribute("meters-per-unit"),
+        spatial || !scene.has_unqualified_attribute("meters-per-unit"),
         "{}: meters-per-unit requires a perspective scene",
         location(path, scene)
     );
@@ -156,7 +166,7 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
         );
         Ok(())
     };
-    if let Some(id) = scene.attribute("camera") {
+    if let Some(id) = scene.unqualified_attribute("camera") {
         validate_selector(scene, id)?;
     } else {
         ensure!(
@@ -166,10 +176,13 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
         );
     }
     for track in scene.children().filter(|node| {
-        node.has_tag_name("animate") && node.attribute("attributeName") == Some("camera")
+        node.has_tag_name("animate")
+            && node.unqualified_attribute("attributeName") == Some("camera")
     }) {
         for key in track.children().filter(|node| node.has_tag_name("key")) {
-            let id = key.attribute("value").expect("validated camera key value");
+            let id = key
+                .unqualified_attribute("value")
+                .expect("validated camera key value");
             validate_selector(key, id)?;
         }
     }
@@ -198,8 +211,8 @@ fn validate_camera_fields(camera: Node, perspective: bool) -> Result<()> {
         validate_camera_field(attribute.name(), perspective)?;
     }
     if perspective {
-        let near = finite(camera.attribute("clip-near").unwrap_or("0.1"))?;
-        let far = finite(camera.attribute("clip-far").unwrap_or("100000"))?;
+        let near = finite(camera.unqualified_attribute("clip-near").unwrap_or("0.1"))?;
+        let far = finite(camera.unqualified_attribute("clip-far").unwrap_or("100000"))?;
         ensure!(near < far, "clip-far must exceed clip-near");
     }
     Ok(())
@@ -265,6 +278,31 @@ fn validate_node(node: Node) -> Result<()> {
         "fill" | "stroke" => {
             ensure!(count("paint") > 0, "expected at least one paint");
             ensure!(count("trim") <= 1, "expected at most one trim");
+            ensure!(count("brush") <= 1, "expected at most one brush");
+        }
+        "brush" if node.unqualified_attribute("type") == Some("scatter") => {
+            ensure!(
+                node.has_unqualified_attribute("spacing"),
+                "a scatter brush needs spacing"
+            );
+            // Catch a misspelling at check time when this rule is always
+            // active. Held tracks may hide a base value at a given sample.
+            if let Some(value) = node.unqualified_attribute("overlap")
+                && !node.children().any(|child| {
+                    child.has_tag_name("animate")
+                        && matches!(
+                            child.unqualified_attribute("attributeName"),
+                            Some("type" | "overlap")
+                        )
+                })
+            {
+                ensure!(
+                    vocab.attributes[&("brush", "overlap")]
+                        .split_ascii_whitespace()
+                        .any(|choice| choice == value),
+                    "unknown brush overlap {value:?}"
+                );
+            }
         }
         "paint" => ensure!(
             count("solid") + count("image") + count("gradient") == 1,
@@ -274,13 +312,13 @@ fn validate_node(node: Node) -> Result<()> {
         "sequence" => {
             let children = count("shape") + count("group") + count("sequence");
             ensure!(
-                !(node.has_attribute("href") && children != 0),
+                !(node.has_unqualified_attribute("href") && children != 0),
                 "choose a reference or inline source"
             );
         }
         "animate" => {
             let target = node
-                .attribute("attributeName")
+                .unqualified_attribute("attributeName")
                 .context("missing attributeName")?;
             ensure!(
                 !matches!(owner, "animate" | "key")
@@ -294,7 +332,7 @@ fn validate_node(node: Node) -> Result<()> {
             if let Some(camera) = parent.filter(|parent| parent.has_tag_name("camera")) {
                 validate_camera_field(
                     target,
-                    camera.attribute("projection") == Some("perspective"),
+                    camera.unqualified_attribute("projection") == Some("perspective"),
                 )?;
             }
             if target == "value" {
@@ -310,7 +348,7 @@ fn validate_node(node: Node) -> Result<()> {
         "key" => {
             let track = parent.unwrap();
             let target = track
-                .attribute("attributeName")
+                .unqualified_attribute("attributeName")
                 .context("missing attributeName")?;
             let target_owner = track
                 .parent_element()
@@ -321,13 +359,17 @@ fn validate_node(node: Node) -> Result<()> {
                 .get(&(target_kind, target))
                 .copied()
                 .unwrap_or("");
-            let value = node.attribute("value").context("missing key value")?;
+            let value = node
+                .unqualified_attribute("value")
+                .context("missing key value")?;
             validate_value(target_kind, target, value, choices)?;
             if target == "points"
-                && node.attribute("ease") != Some("hold")
+                && node.unqualified_attribute("ease") != Some("hold")
                 && let Some(next) = node.next_sibling_element()
             {
-                let next_value = next.attribute("value").context("missing next key value")?;
+                let next_value = next
+                    .unqualified_attribute("value")
+                    .context("missing next key value")?;
                 ensure!(
                     value.split_ascii_whitespace().count()
                         == next_value.split_ascii_whitespace().count(),
@@ -335,10 +377,12 @@ fn validate_node(node: Node) -> Result<()> {
                 );
             }
             if target == "f-stop"
-                && node.attribute("ease") != Some("hold")
+                && node.unqualified_attribute("ease") != Some("hold")
                 && let Some(next) = node.next_sibling_element()
             {
-                let next_value = next.attribute("value").context("missing next key value")?;
+                let next_value = next
+                    .unqualified_attribute("value")
+                    .context("missing next key value")?;
                 ensure!(
                     (finite(value)? == 0.0) == (finite(next_value)? == 0.0),
                     "a segment between zero and positive f-stop requires hold easing"
@@ -351,7 +395,7 @@ fn validate_node(node: Node) -> Result<()> {
                 )
             {
                 ensure!(
-                    matches!(node.attribute("ease"), None | Some("hold")),
+                    matches!(node.unqualified_attribute("ease"), None | Some("hold")),
                     "discrete {target} requires hold easing"
                 );
             }
@@ -381,6 +425,7 @@ fn validate_node(node: Node) -> Result<()> {
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
         "stroke" => &["stroke-width"],
+        "brush" => &["type", "href"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
         "image" => &["href"],
@@ -391,16 +436,35 @@ fn validate_node(node: Node) -> Result<()> {
     };
     for name in required {
         ensure!(
-            node.has_attribute(*name),
+            node.has_unqualified_attribute(name),
             "missing required attribute {name}"
         );
     }
     Ok(())
 }
 
+/// A whitespace-separated list of finite numbers, read at the renderer's
+/// single precision, so a value too large for it is refused here too.
+fn numbers(value: &str) -> Option<Vec<f64>> {
+    value
+        .split_ascii_whitespace()
+        .map(|number| {
+            number
+                .parse::<f32>()
+                .ok()
+                .filter(|number| number.is_finite())
+                .map(f64::from)
+        })
+        .collect()
+}
+
 fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result<()> {
     // Invalid orientation and locators have sample-local fallback rules.
-    if name != "orient" && !choices.is_empty() {
+    let locator = name == "orient" && matches!(owner, "shape" | "group" | "sequence");
+    // A held type key can activate a previously dormant overlap value.
+    // The brush checks the sampled choice when it renders scattered copies.
+    let overlap = owner == "brush" && name == "overlap";
+    if !locator && !overlap && !choices.is_empty() {
         ensure!(
             choices
                 .split_ascii_whitespace()
@@ -409,6 +473,10 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         );
     }
     match name {
+        "seed" if owner == "brush" => ensure!(
+            value.bytes().all(|b| b.is_ascii_digit()) && value.parse::<u32>().is_ok(),
+            "invalid seed {value:?}"
+        ),
         "id" if owner == "camera" => ensure!(
             !value.is_empty()
                 && value
@@ -419,6 +487,25 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         "points" => {
             super::sample::parse_points(value)?;
         }
+        "stroke-profile-widths" => ensure!(
+            numbers(value).is_some_and(|widths| {
+                !widths.is_empty() && widths.iter().all(|width| *width >= 0.0)
+            }),
+            "stroke-profile-widths lists nonnegative numbers"
+        ),
+        "slice" if owner == "brush" => ensure!(
+            numbers(value).is_some_and(|ends| {
+                (1..=2).contains(&ends.len()) && ends.iter().all(|end| *end >= 0.0)
+            }),
+            "slice lists one or two nonnegative numbers"
+        ),
+        "stroke-profile-positions" => ensure!(
+            numbers(value).is_some_and(|fractions| {
+                fractions.iter().all(|at| (0.0..=1.0).contains(at))
+                    && fractions.windows(2).all(|pair| pair[0] <= pair[1])
+            }),
+            "stroke-profile-positions lists fractions from 0 to 1 in order"
+        ),
         "color" | "background" | "stop-color" => {
             super::sample::parse_colour(value)?;
         }
@@ -479,6 +566,10 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         | "opacity"
         | "stroke-width"
         | "stroke-miterlimit"
+        | "spacing"
+        | "size-variation"
+        | "angle-variation"
+        | "phase"
         | "font-size"
         | "inline-size"
         | "line-height"

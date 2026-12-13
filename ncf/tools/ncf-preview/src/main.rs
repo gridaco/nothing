@@ -3,10 +3,16 @@ mod fonts;
 mod graphics;
 #[path = "../../../shared/path_data.rs"]
 mod path_data;
+#[path = "../../../shared/progressive.rs"]
+mod progressive;
 mod render;
 mod sample;
+#[path = "../../../shared/scatter.rs"]
+mod scatter;
 mod schema;
 mod text;
+#[path = "../../../shared/xml.rs"]
+mod xml;
 
 use clap::Parser;
 use render::{Address, Context, location, tag};

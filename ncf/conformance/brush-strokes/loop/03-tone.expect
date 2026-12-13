@@ -1,0 +1,7 @@
+# even.png has alpha 128 everywhere. Over the first quarter lap the piece
+# passes twice, and each place takes the larger tone once, so the overlap is
+# no darker than the rest.
+frame 0: ink 135 135 #14120F80
+frame 0: ink 155 100 #14120F80
+frame 0: ink 64 136 #14120F80
+frame 0: clear 100 100
