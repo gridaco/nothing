@@ -5,6 +5,11 @@ follows [character and rig motion #195](https://github.com/gridaco/nothing/issue
 The first question concerns two axes. The XML below is a candidate for an
 [authoring trial](trial.md). Both readers continue to use the existing rules.
 
+**[Study results and visual replay](study.md).** The receiving agent found
+all seven drawing owners in two ordinary scenes. With a shared input remap,
+moving the new column changed one number. The study recommends a grid
+editor that writes Level 1 and defers new syntax.
+
 ## The second edit
 
 An artist draws a head looking left, forward and right at three elevations.
