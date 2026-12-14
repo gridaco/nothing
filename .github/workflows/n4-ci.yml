@@ -243,6 +243,7 @@ jobs:
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |
+          PYTHONPATH=python N4_BIN="$PWD/target/debug/n4" python3 -B -m unittest discover -s python/tests
           just examples-check
           python3 -B tools/character-films.py
           python3 -B tools/check-character-guide.py
