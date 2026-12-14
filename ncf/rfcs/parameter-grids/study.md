@@ -1,6 +1,8 @@
 # Moving a column after another artist edits the scene
 
-**Recommendation for [RFC #198](https://github.com/gridaco/nothing/issues/198) · 2026-12-14.** Prototype a grid editor that writes ordinary Level 1. Keep the [two-axis syntax](README.md#a-candidate-to-test) experimental. The second edit survived a source-only handoff on a painted head and a folding map. The strongest reason to revisit syntax is a future need to exchange an explicit promise that every drawing must be present.
+**Completed study for [RFC #198](https://github.com/gridaco/nothing/issues/198) · 2026-12-14.** The second edit survived a source-only handoff on a painted head and a folding map. The [decision](README.md#decision) keeps ordinary Level 1 and [defers implementation](README.md#when-to-resume).
+
+“SDK” in these results and the `sdk-*` filenames identifies the local Python experiment that generates and reopens the remapped recipe. The experiment ran independently of the N4 Python package.
 
 [Reproduce the comparisons](#reproduce) · [Authoring brief](trial.md) · [Format doctrine](../../DOCTRINE.md#what-a-document-represents)
 

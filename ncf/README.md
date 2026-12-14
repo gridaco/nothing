@@ -139,6 +139,10 @@ A saved `performance` does not activate rig syntax in the enclosing scene.
 A track's `action` label stays opaque until its scene declares an action.
 [Rig syntax and host attributes](spec/README.md#rig-syntax-and-host-attributes)
 
+The [two-axis grid study](rfcs/parameter-grids/README.md) uses Level 1
+drives, products and targets to turn a head and fold a map. Grid editing
+is deferred until a Python authoring SDK is available on PyPI.
+
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 

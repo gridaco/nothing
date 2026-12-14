@@ -1,14 +1,73 @@
 # Multidimensional parameter interpolation
 
-**Open for discussion · 14 December 2026.** [RFC #198](https://github.com/gridaco/nothing/issues/198)
-follows [character and rig motion #195](https://github.com/gridaco/nothing/issues/195).
-The first question concerns two axes. The XML below is a candidate for an
-[authoring trial](trial.md). Both readers continue to use the existing rules.
+**Deferred · 14 December 2026.** The [original RFC #198](https://github.com/gridaco/nothing/issues/198)
+asked how two artists could share a grid of drawings made with
+[character and rig motion #195](https://github.com/gridaco/nothing/issues/195).
+The [comparison](study.md) is complete. Grid editing is deferred until
+the [authoring SDK is ready](#when-to-resume). Level 1 and both readers
+stay unchanged.
 
-**[Study results and visual replay](study.md).** The receiving agent found
-all seven drawing owners in two ordinary scenes. With a shared input remap,
-moving the new column changed one number. The study recommends a grid
-editor that writes Level 1 and defers new syntax.
+## Decision
+
+Keep the drawings in ordinary Level 1. A future SDK can present a table
+to the artist and write [drives and products](../../spec/correctives.md)
+with [targets](../../spec/shape-keys.md) on each owner. The
+[runnable dot](dot.nothing) demonstrates the underlying interpolation today.
+The [direct XML table](#a-candidate-to-test) remains an experiment.
+
+In the [Arcade and folding map handoff](study.md#what-changed-hands), the
+receiving artist found all seven drawing owners. After their edits, the
+prototype moved a column by changing one number. Within each renderer the
+three approaches matched in [all 140 comparisons](study.md#comparing-the-results).
+The evidence supports automating the setup in an authoring tool.
+
+The [N4 Python package](../../../n4/python/README.md) currently installs
+from a checkout and calls a separate native CLI. The study used independent
+scripts. Building a distribution and a general document editor solely for
+this feature would commit us to an SDK design before other tools have
+exercised it. SDK design and distribution are separate decisions.
+
+## When to resume
+
+Resume once authors can install a versioned authoring SDK from PyPI in a
+clean environment and use its documented API to inspect, validate and save
+coordinated edits to ordinary `.nothing` source. Check that API on a
+different task first. For example, renaming `knee-L-depth` in a copy of
+[Wren](../../../n4/examples/wren/wren.nothing) should update one declaration
+and 21 targets on three owners without changing the animation.
+
+**First unresolved edit.** Insert a column into a scene someone has already
+edited by hand. The [generator](examples.py) built the inserted column from
+known inputs. The [reopening experiment](reopen.py) only moved an existing
+stop. A future implementation must work from the receiving artist's file.
+
+1. Start with the [3 × 3 scenes](study.md#reproduce) named `sdk-base.nothing`
+   in the Arcade and map output folders. Have another artist
+   change a drawing and add a comment **before** insertion. Give the tool
+   just the scene and media. Select the two input morphs and recover the
+   owners even if helper IDs or declaration order have changed.
+2. Insert a column at ¼ by interpolation. Expect 12 new drawings on Arcade
+   and nine on the map. Preserve the original drawings and compare the
+   result against the hand-edited scene in the standalone preview and N4.
+3. Correct the upper ear or route point. Reopen in a fresh process and move
+   the column to ⅓. Only the remap number should change. Keep both artists'
+   edits and the comment. A no-op save must preserve every byte.
+4. Reject ambiguous matches, incomplete rectangles and shared helpers with
+   unrelated uses. Identify the affected source and leave the file untouched.
+   A sparse corrective can be valid NCF. Never infer the missing artwork.
+
+Keep the first implementation to complete rectangular grids of points on
+two axes. Replay the [numerical and visual checks](study.md#reproduce)
+and compare byte diffs before expanding the scope.
+
+## When to reconsider the format
+
+Revisit syntax separately if independent tools repeatedly lose a necessary
+relationship, such as the [requirement that every cell be present](study.md#failure-modes-and-scope).
+Bring a minimal scene, a failing handoff using the strongest ordinary
+recipe, measured costs and a compatibility review. An SDK release alone
+does not justify new XML. Higher dimensions, sparse tables, scattered
+samples and curved interpolation remain separate questions.
 
 ## The second edit
 
@@ -42,7 +101,7 @@ shows an artist generating the four diagonals and refining them together
 with the axis drawings. [Harmony's Grid Wizard](https://docs.toonboom.com/help/harmony-27/premium/reference/dialog-box/grid-wizard-dialog-box.html)
 assigns poses to a point controller across selected layers and saves their
 values in a separate file. These workflows motivate the handoff test.
-The interpolation rule below is a proposal for NCF.
+The [original trial brief](trial.md) records how the alternatives were tested.
 
 ## Three ways to keep the drawings
 
@@ -51,11 +110,10 @@ The interpolation rule below is a proposal for NCF.
    each horizontal weight by each vertical weight with `combine`. Share
    the resulting morphs across owners. Each [target](../../spec/shape-keys.md)
    contains the absolute drawing at weight one.
-2. **Authoring SDK.** Generate that same source. Recognize the arrangement
-   on reopen, show the table, and patch only the intended values. Try
-   mapping the stops to consecutive indices in one drive per axis before
-   forming weights. This already lets a breakpoint move in one place.
-   Record what the tool needs to retain beyond the document.
+2. **SDK prototype.** The experiment generates ordinary NCF and maps the
+   stops to consecutive indices in one drive per axis before forming
+   weights. The tool recognizes this arrangement on reopen and can move
+   a breakpoint in one place.
 3. **Direct table.** Declare the axes once and put each drawing on its
    property owner. Identify rows and columns by stable names so inserting
    a stop leaves the addresses of existing drawings intact. Test if the
@@ -69,6 +127,10 @@ basis. Inserting a column requires n new drawings per participating
 property in all three approaches. Count that cost separately from wiring.
 
 ## A candidate to test
+
+This is the direct-table alternative from the study. Level 1 defines
+neither `morph-grid` nor `grid-target`. To render the example,
+use the [ordinary scene](#run-the-same-edit-today).
 
 This sample shows just the positive quadrant of the nine views. A dot
 marks the point being edited. Positive pitch looks up. The separate
@@ -156,13 +218,3 @@ For basis B and drawings D, the products w sum to one. Consequently
 interpolation in real arithmetic. Check numeric precision separately.
 The drawing grid provides no guarantee that a particular set of drawings
 will look like a convincing rotation.
-
-## Decision
-
-Keep the recipe if editors can recover the intended relationship reliably
-at reasonable cost. Provide an SDK helper if the burden is construction.
-Consider syntax if a recurring edit loses information or becomes fragile
-when the source changes hands. Require a reproducible example, a measured
-comparison and a compatibility review before any change to the contract.
-Higher dimensions, sparse tables, scattered samples and curved interpolation
-remain separate questions.

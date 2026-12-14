@@ -1,5 +1,9 @@
 # Implementation prompt for RFC #198
 
+**Historical brief · completed 14 December 2026.** The instructions below
+describe the [completed experiment](study.md). For future work, follow the
+[decision and conditions for resuming](README.md#when-to-resume).
+
 Study [multidimensional parameter interpolation](README.md) in NCF.
 Decide whether a two-axis drawing grid belongs in the format, in an
 authoring SDK, or in the existing documentation as a recipe. Start with
