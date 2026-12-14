@@ -7,7 +7,7 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
-- 2026-12-14. [Image paints and painted meshes](spec/still-images.md) share PNG, JPEG, static WebP, single-image GIF and static SVG in both readers. A mesh SVG needs a `viewBox` or explicit dimensions. The readers check file suffixes against contents and reject animation, including APNG. Existing texture coordinates stay fixed. Check the [shared limits](spec/still-images.md#reader-limits-and-compatibility) before exchanging artwork. [Conformance cases](conformance/still-images/README.md)
+- 2026-12-14. Ratified the [shared still-image contract](spec/still-images.md) for Level 1. Image paints and mesh textures accept PNG, JPEG, static WebP, single-image GIF and static SVG. A mesh SVG needs a `viewBox` or explicit dimensions. The readers check file suffixes against contents and reject animation, including APNG. Texture coordinates and XML names stay unchanged. Both readers now use an [8,192-pixel limit per axis](spec/still-images.md#reader-limits-and-compatibility), down from 16,384 for WebP in the standalone preview. [Decision and evidence](conformance/still-images/README.md#level-1-ratification)
 
 - 2026-12-14. [Painted meshes](spec/painted-meshes.md#texture-files) accept static WebP with optional alpha and an RGB ICC profile. Both readers reject animated WebP textures. PNG artwork, coordinates and saved files keep their meaning. [Conformance case](conformance/painted-meshes/10-webp.nothing)
 

@@ -14,7 +14,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | [Graphics](graphics.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
-| [Still images](still-images.md) | Shared sources for image paints and mesh textures. PNG, JPEG, static WebP, single-image GIF and static SVG, including `viewBox` sizing, color and alpha |
+| [Still images](still-images.md) | Image paints and mesh textures share PNG, JPEG, static WebP, single-image GIF and static SVG, including `viewBox` sizing, color and alpha. [Level 1 decision](../conformance/still-images/README.md#level-1-ratification) |
 | [Boxed geometry](boxed-geometry.md) | Registration, contour displacement and resize behavior for rectangles, circles and ellipses |
 | [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |

@@ -25,8 +25,8 @@ already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
-Use a [still image](spec/still-images.md) to fill a shape or bend the
-same artwork with a mesh. N4 and the standalone preview read PNG, JPEG,
+Level 1 lets you use the same [still image](spec/still-images.md) to fill
+a shape or bend the artwork with a mesh. N4 and the standalone preview read PNG, JPEG,
 static WebP, single-image GIF and static SVG. Try the [picture and mask](examples/linked-artwork/scene.nothing)
 or compare the [five formats](conformance/still-images/README.md).
 

@@ -3,7 +3,7 @@
 ## Authoring and recognition
 
 In a `.nothing` scene, use `<image href>` to fill a shape or `<mesh href>`
-to bend the artwork. Both use the [NCF still-image contract](../../ncf/spec/still-images.md).
+to bend the artwork. Both use the [NCF Level 1 still-image contract](../../ncf/spec/still-images.md).
 The path is relative to the declaring scene. Its suffix must match the
 file contents. The same file can supply both a paint and a texture.
 

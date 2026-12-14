@@ -18,7 +18,7 @@ export const formatSpecFiles: Record<string, string> = {
   "graphics.md":
     "Drawable geometry, paint stacks, strokes, gradients, images and coverage.",
   "still-images.md":
-    "Use PNG, JPEG, WebP, GIF and SVG with viewBox for image paints and mesh textures.",
+    "NCF Level 1 image paints and mesh textures share PNG, JPEG, static WebP, single-image GIF and static SVG with viewBox support.",
   "boxed-geometry.md":
     "Sizing, registration and offsets for rectangles, circles and ellipses.",
   "filters.md": "Ordered source filters, backdrop blur and rectangle shadows.",

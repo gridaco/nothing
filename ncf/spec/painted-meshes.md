@@ -1,7 +1,7 @@
 # Painted meshes and warps
 
 **Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
-The [shared still-image formats](still-images.md) are an [unreleased extension](../CHANGELOG.md#unreleased).
+Mesh textures follow the [Level 1 still-image contract](still-images.md) shared with image paints.
 
 A `mesh` cuts triangles out of a still image. The painting follows the triangle corners
 as they move. A `warp` bends the points of several meshes together. For example,

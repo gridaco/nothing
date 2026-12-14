@@ -1,6 +1,8 @@
 # Still images
 
-**Unreleased extension.** An [image paint](graphics.md#paint) fits artwork
+**Level 1.** Ratified on 2026-12-14. [Decision and evidence](../conformance/still-images/README.md#level-1-ratification) · [Reader compatibility](#reader-limits-and-compatibility)
+
+An [image paint](graphics.md#paint) fits artwork
 inside a shape. A [painted mesh](painted-meshes.md#texture-files) bends the
 same artwork by moving triangle corners. Both read one still picture from
 `href`. The file determines the picture's colors, coverage and coordinate
@@ -124,8 +126,9 @@ a limit violation instead of silently dropping art. The previous standalone
 WebP preview allowed 16,384 pixels on a single axis. Both readers now
 use the common 8,192-pixel limit.
 
-The extension adds no XML attributes. Existing PNG and static WebP
-meshes keep their authored coordinates. For older readers, use a PNG at
+The shared contract adds no XML names and requires no scene migration.
+Existing PNG and static WebP meshes keep their authored coordinates.
+For older readers, use a PNG at
 the same oriented dimensions. A host's other media importers may accept
 a wider range of files. Matching names and bytes, explicit image sizes
 and a single still picture keep the scene portable.
