@@ -138,7 +138,7 @@ Blend the assembled drawable into its enclosing paint scope.
 
 **Value** `Nonempty ASCII letters, digits, underscores, or hyphens` · **Keys** Static
 
-Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs and poses name groups by it. A group ID activates the rig vocabulary. [Group IDs](../../spec/skinning.md#group-ids)
+Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs, poses, follow and aim name groups by it. A group ID activates the rig vocabulary. [Group IDs](../../spec/skinning.md#group-ids)
 
 ## Children
 
@@ -148,13 +148,14 @@ Optional case-sensitive name, unique among the groups, cameras, morphs and meshe
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md), [`<mesh>`](./mesh.md), [`<warp>`](./warp.md) | Zero or more | `<group>` | Drawables that share the group's transform and clock. Increasing order within each scope, then document order. A group in a warp admits meshes, warps and groups as its drawable children. |
 | [`<morph>`](./morph.md) | Zero or more | `<group>` | Named weights that blend the morph targets reaching them. Independent of their position among the group's children. Declarations occupy no paint slot. [Morphs and weights](../../spec/shape-keys.md#the-morph-element) |
 | [`<pose>`](./pose.md) | Zero or more | `<group>` | Select groups to show and fade by a keyed weight. Takes no drawing slot. [Part selection and fading](../../spec/poses.md#the-pose-element) |
+| [`<follow>`](./follow.md), [`<aim>`](./aim.md) | Optional, at most one | `<group>` | Move the pivot or turn toward a group on this timeline. Takes no drawing slot. Reads the resolved target after IK and springs. Choose at most one of follow and aim. This group can move artwork but cannot feed a solve. [Following](../../spec/performances.md#following) |
 | [`<ik>`](./ik.md) | Zero or more | `<group>` | Two-bone chains whose first bone is a child group here. Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot. [IK chains](../../spec/inverse-kinematics.md#the-ik-element) |
 | [`<spring>`](./spring.md) | Zero or more | `<group>` | Springs that write morph weights or have a first bone directly in this group. Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot. [Springs](../../spec/springs.md#the-spring-element) |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
 | [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape or mesh. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
 | [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
@@ -167,6 +168,7 @@ Optional case-sensitive name, unique among the groups, cameras, morphs and meshe
 - [Clipping with other meshes](../../spec/clips.md#the-clip-element)
 - [Morphs and weights](../../spec/shape-keys.md#the-morph-element)
 - [Part selection and fading](../../spec/poses.md#the-pose-element)
+- [Following](../../spec/performances.md#following)
 - [IK chains](../../spec/inverse-kinematics.md#the-ik-element)
 - [Springs](../../spec/springs.md#the-spring-element)
 - [Filters and shadows](../../spec/filters.md)

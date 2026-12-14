@@ -130,7 +130,7 @@ Rect includes Registration;
 interface Group : Drawable {
   [Order="Independent of its position among siblings.", Spec="clips.md#the-clip-element", Meaning="Limit the result using the sampled coverage of named meshes."]
   readonly attribute Clip? clip;
-  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs and poses name groups by it. A group ID activates the rig vocabulary."]
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs, poses, follow and aim name groups by it. A group ID activates the rig vocabulary."]
   attribute DOMString id;
   [Order="Increasing order within each scope, then document order.", Meaning="Drawables that share the group's transform and clock.", Constraint="A group in a warp admits meshes, warps and groups as its drawable children."]
   readonly attribute FrozenArray<(Drawable or Mesh or Warp)> drawables;
@@ -138,6 +138,8 @@ interface Group : Drawable {
   readonly attribute FrozenArray<Morph> morphs;
   [Order="Takes no drawing slot.", Spec="poses.md#the-pose-element", Meaning="Select groups to show and fade by a keyed weight."]
   readonly attribute FrozenArray<Pose> poses;
+  [Order="Takes no drawing slot. Reads the resolved target after IK and springs.", Spec="performances.md#following", Meaning="Move the pivot or turn toward a group on this timeline.", Constraint="Choose at most one of follow and aim. This group can move artwork but cannot feed a solve."]
+  readonly attribute (Follow or Aim)? constraint;
   [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
   readonly attribute FrozenArray<Ik> chains;
   [Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs that write morph weights or have a first bone directly in this group."]
@@ -152,7 +154,7 @@ enum Projection { "2d", "perspective" };
 [Xml="scene", Title="Scene", Spec="README.md#a-complete-document", Parents="document",
  Summary="Declare the canvas, clock, views and root drawing order of a complete document.",
  Meaning="Use one unnamespaced `<scene>` root in a UTF-8 XML 1.0 file. Drawables paint over the scene background in document order unless the scope sorts them by `order`.",
- Constraint="Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A rig element, a group ID or an order track activates the rig vocabulary for this document. Otherwise new names such as `order` and `weight` remain [host metadata](../../spec/README.md#source-and-names). A standalone sample needs a resolved viewport. Supply a frame rate when any placement or track is present."]
+ Constraint="Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A rig element, a group ID or an order track activates the rig vocabulary for this document. A performance on a placement leaves the profile unchanged. Without rig syntax, names such as `order` and `weight` remain [host metadata](../../spec/README.md#source-and-names). A standalone sample needs a resolved viewport. Supply a frame rate when any action, placement or track is present."]
 interface Scene {
   [Unit="scene units", Spec="README.md#canvas-and-clock", Meaning="Positive finite canvas width.", Constraint="Canvas dimensions are supplied together. With both omitted, use the caller's viewport."]
   attribute double width;
@@ -160,7 +162,7 @@ interface Scene {
   attribute double height;
   [Grammar="#RRGGBBAA", Default="#00000000", Keys=Color, Spec="README.md#canvas-and-clock", Meaning="Fill the resolved viewport once beneath the artwork, using eight hexadecimal digits in RGBA order."]
   attribute DOMString background;
-  [Xml="frame-rate", Grammar="Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001.", Spec="README.md#canvas-and-clock", Meaning="Authored clock rate. Required if there is a placement or property track anywhere in the document."]
+  [Xml="frame-rate", Grammar="Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001.", Spec="README.md#canvas-and-clock", Meaning="Authored clock rate. Required if there is an action, placement or property track anywhere in the document."]
   attribute DOMString frameRate;
   [Grammar="Case-sensitive camera ID", Keys=Hold, Spec="spatial.md#cameras", Meaning="Choose the scene's base view. Required when the scene has camera declarations. With no cameras use the identity view."]
   attribute DOMString camera;
@@ -170,6 +172,8 @@ interface Scene {
   readonly attribute FrozenArray<(Drawable or Mesh or Warp)> drawables;
   [Order="Declarations occupy no paint slot.", Spec="spatial.md#cameras", Meaning="Named cameras. Supply a base camera ID when any are present."]
   readonly attribute FrozenArray<Camera> cameras;
+  [Order="Declarations occupy no paint slot. Tracks may precede the action they name.", Spec="performances.md#actions", Meaning="Shared local clocks for playing groups of tracks on the scene timeline."]
+  readonly attribute FrozenArray<Action> actions;
   [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
   readonly attribute FrozenArray<Ik> chains;
   [Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is a child group here."]
@@ -447,13 +451,13 @@ interface Solid {
 };
 
 [Xml="image", Title="Image", Spec="graphics.md#paint", Parents="paint",
- Summary="Paint a still raster or SVG asset through the owning operation.",
- Meaning="An image paint fits source artwork to the local geometry bounds. It uses the asset as an independent still image, with its own intrinsic proportions and alpha.",
- Constraint="A strict sample needs the referenced resource. A still SVG uses its own internal IDs and may use embedded data. Scripting, interaction and external asset loading inside the SVG are disabled."]
+ Summary="Paint a shape with PNG, JPEG, static WebP, single-image GIF or static SVG artwork.",
+ Meaning="An image paint centers and scales a still image to cover the local geometry bounds. Its painted alpha can supply a mask.",
+ Constraint="A strict sample needs the referenced resource. A static SVG resolves its own IDs and embedded raster data. With no intrinsic proportions it uses the paint bounds. Scripting, interaction and external asset loading inside the SVG are disabled."]
 interface ImagePaint {
-  [Required, Grammar="Asset reference relative to the declaring document", Meaning="Path to the still image."]
+  [Required, Grammar="Local still image relative to the declaring document", Spec="still-images.md#resource-and-format", Meaning="Path to a PNG, JPEG, static WebP, single-image GIF or static SVG.", Constraint="Match the suffix to the contents. Animated images, including APNG, are invalid."]
   attribute DOMString href;
-  [Grammar="xMidYMid slice", Keys=Hold, Meaning="The defined fit centers the asset and scales it uniformly to cover both axes of the geometry bounds before applying coverage.", Constraint="Other fit values are outside this profile. The linked still image examples also use this fit when the attribute is omitted."]
+  [Grammar="xMidYMid slice", Keys=Hold, Spec="still-images.md#placement-and-color", Meaning="Center the asset and scale it uniformly to cover both axes of the geometry bounds before applying coverage.", Constraint="Omitting the attribute gives the same fit. Other fit values are outside this profile."]
   attribute DOMString preserveAspectRatio;
 };
 
@@ -660,6 +664,8 @@ interface Sequence : Drawable {
   attribute DOMString href;
   [Unit="linear amplitude factor", Default="1", Keys=Scalar, Spec="sequences.md#audio-sampling-and-mixing", Meaning="Nonnegative per-channel gain before mixing into the parent. One leaves amplitude unchanged."]
   attribute double gain;
+  [Order="Takes no drawing slot. Resolve on the source clock, including history before the in-point.", Spec="performances.md#saved-performances", Meaning="Parameter values and action delays for this copy alone.", Constraint="Requires href naming a .nothing scene."]
+  readonly attribute Performance? performance;
   [Order="Increasing order within the inline scope, then document order. Resolve these children on the mapped source clock.", Meaning="Inline source drawables, allowed only without href."]
   readonly attribute FrozenArray<(Drawable or Mesh or Warp)> drawables;
   [Order="Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is an inline child group, allowed only without href."]
@@ -671,13 +677,56 @@ interface Sequence : Drawable {
 enum TrackFill { "remove", "freeze" };
 enum KeyEase { "hold", "linear", "spline" };
 
+[Xml="action", Title="Action", Spec="performances.md#actions", Parents="scene",
+ Summary="Play a set of property tracks on a shared local clock.",
+ Meaning="An action gives a gesture a name and duration. Each participating track stays on its property owner and names the action. Change one play time to move the entire gesture.",
+ Constraint="Requires a scene frame rate. Keep each [participating track](./animate.md#action) on its property owner on the scene’s 2D timeline. Local keys and their track repeats must fit within the action duration. An action does not retime the simulation clock, camera, sequences or audio. Host metadata requires a namespace."]
+interface Action {
+  [Required, Grammar="Nonempty ASCII letters, digits, underscores or hyphens", Meaning="Case-sensitive name unique among this scene's actions. Action IDs use a separate scope."]
+  attribute DOMString id;
+  [Required, Grammar="Positive integer frames with f, or positive exact seconds with s", Meaning="Length of one iteration before play rate and repeats."]
+  attribute DOMString dur;
+  [Min="1", Order="For equal activation times on the same track, the later play in document order applies last.", Meaning="Occurrences of this action on the scene clock."]
+  readonly attribute FrozenArray<Play> plays;
+};
+
+[Xml="play", Title="Play", Spec="performances.md#actions", Parents="action",
+ Summary="Schedule one occurrence of an action.",
+ Meaning="A play starts the action at a scene instant. Its rate and repeat count set the playing time. Its fades apply once across all repeats to the properties that support fading.",
+ Constraint="The sum of the two fades must fit in the playing time after rate and repeats. A frozen play cannot fade out. Held-only opacity switches immediately. See [priority and transitions](../../spec/performances.md#priority-and-transitions) for properties that blend. A play has no children. Host metadata requires a namespace."]
+interface Play {
+  [Required, Grammar="Integer frames with f, or exact seconds with s", Meaning="Start on the scene clock. A saved action delay shifts this start for one placement."]
+  attribute DOMString begin;
+  [Grammar="Positive integer or ratio of positive integers", Default="1", Meaning="Local action time per unit of scene time. A rate of 2 plays twice as fast."]
+  attribute DOMString rate;
+  [Grammar="Positive integer", Default="1", Meaning="Number of iterations of the whole action. Each interior boundary returns to local time zero."]
+  attribute DOMString repeatCount;
+  [Default="remove", Meaning="Remove releases the play at its end. Freeze samples the action at its duration. A track must also freeze to hold its final value."]
+  attribute TrackFill fill;
+  [Xml="fade-in", Grammar="Nonnegative scene frames with f, or exact nonnegative seconds with s", Default="0s", Meaning="Time to ramp influence linearly from zero to one, starting at the play's beginning."]
+  attribute DOMString fadeIn;
+  [Xml="fade-out", Grammar="Nonnegative scene frames with f, or exact nonnegative seconds with s", Default="0s", Meaning="Time to ramp influence linearly from one to zero, ending at the play's release."]
+  attribute DOMString fadeOut;
+};
+
+[Xml="performance", Title="Performance", Spec="performances.md#saved-performances", Parents="sequence",
+ Summary="Direct one placement of a shared scene.",
+ Meaning="A performance supplies parameter values and action delays to the immediately referenced scene. Its frame addresses use the source rate. It leaves the enclosing scene's rig vocabulary unchanged.",
+ Constraint="The sequence must reference a .nothing scene. Supply one assignment per control or delay. A [parameter](../../spec/parameters.md#the-range) is a morph with both min and max and no drive, combine or spring supplying its weight. Keyframes are optional. A performance has no children. Host metadata requires a namespace."]
+interface Performance {
+  [Required, Grammar="Whitespace-separated assignments. Write ID=VALUE, ID= followed by one or more comma-separated VALUE@TIME samples, or ID.delay=TIME.", Meaning="Hold a value, interpolate a recording linearly or delay all plays of one action. For example, `blink=0@0f,1@8f` closes this bird’s eye over eight source frames. Host values override saved values, which override authored keys.", Constraint="Supply at least one assignment. Recorded times increase strictly. Action delays are nonnegative. Resolve assignments in the immediate source even when a host overrides them."]
+  attribute DOMString inputs;
+};
+
 [Xml="animate", Title="Animate", Spec="animation.md#authoring", Parents="property",
  Summary="Key one property on the enclosing XML element.",
  Meaning="A property track is a direct child of the element that owns the value. Tracks add no paint or mixing slot. Base evaluation uses the authored value or its defined default.",
- Constraint="The selected property needs a valid base. Some bases are mandatory even when the property can be omitted without a track. At a sample, the latest contributing first-key time wins, with ties resolved by later declaration order."]
+ Constraint="The selected property needs a valid base. Some bases are mandatory even when the property can be omitted without a track. For an ordinary track, activation is its first key time. For each play, add the first local key time divided by the play rate to the delayed play start. Later activations apply last. Break ties by track order, then play order for the same track. A [fading play](../../spec/performances.md#priority-and-transitions) can reveal lower contributions."]
 interface Animate {
   [Required, Grammar="Case-sensitive keyable property name on the enclosing owner", Meaning="Select the XML attribute or an animation-only target such as the literal copy value on leaf text."]
   attribute DOMString attributeName;
+  [Grammar="Case-sensitive action ID", Spec="performances.md#actions", Meaning="Read keys in local action time. Without a scene action declaration this spelling is opaque host metadata.", Constraint="Only on tracks owned by group, shape, morph, mesh, warp, ik, follow or aim on the scene's 2D timeline."]
+  attribute DOMString action;
   [Default="remove", Spec="animation.md#evaluation", Meaning="Remove releases the property when the final iteration finishes. Freeze retains the last value."]
   attribute TrackFill fill;
   [Grammar="Positive integer", Default="1", Spec="animation.md#evaluation", Meaning="Number of iterations. An interior repeat boundary uses the first key again."]
@@ -687,13 +736,13 @@ interface Animate {
 };
 
 [Xml="key", Title="Key", Spec="animation.md#key-addresses", Parents="animate",
- Summary="Assign a typed value at an exact composition instant.",
+ Summary="Assign a typed value at an exact composition or local action instant.",
  Meaning="A key owns a typed value and one address. Editing the frame rate moves frame-addressed keys in seconds and leaves exact-time keys at their authored instants.",
  Constraint="Supply exactly one of frame and time. Each nonfinal key specifies outgoing ease. The final key carries only address and value."]
 interface Key {
-  [Grammar="Integer frame index", Meaning="Frame number on the owning composition's clock, whose zero is the first frame."]
+  [Grammar="Integer frame index", Meaning="Frame on the owning composition's clock or the track's local action clock. Frame zero is the first frame."]
   attribute DOMString frame;
-  [Grammar="Exact integer, decimal, or integer fraction with positive denominator and s suffix", Meaning="Exact address in seconds, such as 1/24s or 0.5s."]
+  [Grammar="Exact integer, decimal, or integer fraction with positive denominator and s suffix", Meaning="Exact seconds on the composition or local action clock, such as 1/24s or 0.5s."]
   attribute DOMString time;
   [Required, Grammar="Target property's grammar, units and range", Meaning="Value at the addressed instant."]
   attribute DOMString value;
@@ -744,7 +793,7 @@ interface Morph {
   attribute double weight;
   [Spec="parameters.md#the-range", Meaning="Lower bound for a parameter or spring output.", Constraint="Supply both min and max together. An authored weight must lie in range. A driven or combined morph takes no bounds."]
   attribute double min;
-  [Spec="parameters.md#the-range", Meaning="Upper bound, strictly greater than min.", Constraint="Only a keyed morph with both bounds accepts host values. A spring output clamps to the bounds without accepting host values."]
+  [Spec="parameters.md#the-range", Meaning="Upper bound, strictly greater than min.", Constraint="With both bounds, a morph accepts host and saved inputs unless a drive, combine or spring supplies its weight. Keyframes are optional. Bounds on a spring output only clamp its value."]
   attribute double max;
   [Order="Independent of its position among the morph's children.", Spec="correctives.md#one-source", Meaning="Gives the weight from a joint angle or other weights instead of the weight attribute and its tracks."]
   readonly attribute (Drive or Combine)? source;
@@ -816,6 +865,34 @@ interface Ik {
   attribute double mix;
 };
 
+// One-way constraints on drawing helpers.
+
+enum FollowAxis { "x", "y", "xy" };
+
+[Xml="follow", Title="Follow", Spec="performances.md#following", Parents="group",
+ Summary="Move a group's pivot toward a resolved target pivot.",
+ Meaning="Select the displacement in timeline axes before the camera. Convert it to the parent space of the receiving group and add the selected share to its translation. Put a fixed offset on a child drawing.",
+ Constraint="The receiving group takes at most one follow or aim. It cannot feed a drive, IK, spring or another constraint. Put tracks on the follow element itself. Only mix takes keys. See [target and receiver rules](../../spec/performances.md#drawing-helpers). Host metadata requires a namespace."]
+interface Follow {
+  [Required, Grammar="Group ID", Meaning="Read the final pivot of a group on the same 2D timeline, including the result of IK and springs."]
+  attribute DOMString target;
+  [Default="xy", Meaning="Use the horizontal displacement, the vertical displacement or both, in timeline coordinates."]
+  attribute FollowAxis axis;
+  [Unit="blend factor", Default="1", Keys=Scalar, Meaning="Share of the displacement in [0, 1]. Zero keeps the original translation.", Constraint="Clamp the sampled value to [0, 1]."]
+  attribute double mix;
+};
+
+[Xml="aim", Title="Aim", Spec="performances.md#aiming", Parents="group",
+ Summary="Turn a group's positive x axis toward a resolved target pivot.",
+ Meaning="Turn the receiving group in its parent's coordinates, accounting for reflection. Take the shortest turn. Keep the original rotation when the pivots coincide.",
+ Constraint="The receiving group takes at most one follow or aim. It cannot feed a drive, IK, spring or another constraint. Put tracks on the aim element itself. Only mix takes keys. See [target and receiver rules](../../spec/performances.md#drawing-helpers). Host metadata requires a namespace."]
+interface Aim {
+  [Required, Grammar="Group ID", Meaning="Read the final pivot of a group on the same 2D timeline, including the result of IK and springs."]
+  attribute DOMString target;
+  [Unit="blend factor", Default="1", Keys=Scalar, Meaning="Share of the shortest turn in [0, 1]. Half influence halves the local correction before the parent transform. Zero keeps the original rotation.", Constraint="Clamp the sampled value to [0, 1]."]
+  attribute double mix;
+};
+
 // Springs.
 
 [Xml="spring", Title="Spring", Spec="springs.md#the-spring-element", Parents="scene group sequence",
@@ -859,13 +936,13 @@ interface Input {
 // Painted rigs and part visibility.
 
 [Xml="mesh", Title="Mesh", Spec="painted-meshes.md#the-mesh-element", Parents="scene group sequence warp mask",
- Summary="Deform a PNG by moving the vertices of textured triangles.",
+ Summary="Deform a still image by moving the vertices of textured triangles.",
  Meaning="A `<mesh>` cuts triangles out of a painting. The authored points stay fixed as texture coordinates. Sampling the points moves the corners and stretches the picture between them.",
  Constraint="Every key and target keeps the same number and order of points. Morph targets blend points before skinning. A mesh serving as a mask source has no separate drawing slot."]
 interface Mesh {
-  [Required, Grammar="Local PNG reference relative to this document", Meaning="Painting sampled through the triangles."]
+  [Required, Grammar="Local still image relative to the declaring document", Spec="still-images.md#resource-and-format", Meaning="Path to a PNG, JPEG, static WebP, single-image GIF or static SVG.", Constraint="Match the suffix to the contents. Animated images, including APNG, are invalid. Give an SVG texture a viewBox or explicit dimensions."]
   attribute DOMString href;
-  [Required, Grammar="At least three whitespace-separated x,y pairs", Unit="image pixels", Keys=PointList, Meaning="Vertex positions relative to the image origin.", Constraint="A skin rules out tracks on points. A target can still set them."]
+  [Required, Grammar="At least three whitespace-separated x,y pairs", Unit="image pixels", Keys=PointList, Spec="painted-meshes.md#texture-files", Meaning="Vertex positions relative to the image origin. The authored points fix the texture coordinates.", Constraint="A skin rules out tracks on points. A target can still set them."]
   attribute DOMString points;
   [Required, Grammar="Triples of zero-based vertex indices separated by whitespace or commas", Meaning="One or more triangles in drawing order. Each index names a point. Either winding is valid."]
   attribute DOMString triangles;

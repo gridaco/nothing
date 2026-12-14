@@ -1,0 +1,29 @@
+<scene width="96" height="64" frame-rate="24">
+  <group>
+    <morph id="turn" min="0" max="1"/>
+    <morph id="pitch" min="0" max="1"/>
+    <morph id="blink" min="0" max="1"/>
+
+    <morph id="center"><drive morph="turn" weight-at="0 1" weight="1 0"/></morph>
+    <morph id="right"><drive morph="turn" weight-at="0 1" weight="0 1"/></morph>
+    <morph id="level"><drive morph="pitch" weight-at="0 1" weight="1 0"/></morph>
+    <morph id="up"><drive morph="pitch" weight-at="0 1" weight="0 1"/></morph>
+
+    <morph id="center-level"><combine by="product" morphs="center level"/></morph>
+    <morph id="right-level"><combine by="product" morphs="right level"/></morph>
+    <morph id="center-up"><combine by="product" morphs="center up"/></morph>
+    <morph id="right-up"><combine by="product" morphs="right up"/></morph>
+
+    <group translate-x="40" translate-y="40">
+      <morph-target morph="center-level" translate-x="40" translate-y="40"/>
+      <morph-target morph="right-level" translate-x="56" translate-y="40"/>
+      <morph-target morph="center-up" translate-x="40" translate-y="24"/>
+      <morph-target morph="right-up" translate-x="56" translate-y="24"/>
+      <morph-target morph="blink" translate-y="44"/>
+      <shape>
+        <circle r="3"/>
+        <fill><paint><solid color="#241A36FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

@@ -121,7 +121,7 @@ pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
             continue;
         }
         let Some(choices) = VOCAB.attributes.get(&(kind, name)) else {
-            if VOCAB.attribute_names.contains(name) {
+            if VOCAB.attribute_names.contains(name) && !ncf_motion::owner_scoped_attribute(name) {
                 return Err(format!("attribute {name:?} does not belong on <{kind}>"));
             }
             continue;
@@ -178,6 +178,12 @@ pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
             count("shape") + count("mesh") == 1,
             "expected exactly one mask source shape or mesh",
         )?,
+        "image" => {
+            let href = n
+                .unqualified_attribute("href")
+                .ok_or("missing required attribute href")?;
+            ncf_image::reference(href)?;
+        }
         "mesh" => crate::graphics::mesh::check(n)?,
         "clip" => crate::graphics::clip::check(n)?,
         "warp" => crate::graphics::mesh::check_warp(n)?,

@@ -98,16 +98,7 @@ pub fn check(mesh: Node) -> Result<()> {
     let href = mesh
         .unqualified_attribute("href")
         .ok_or("missing required attribute href")?;
-    let path = std::path::Path::new(href);
-    if !path.is_relative() || href.contains(':') {
-        return Err("a mesh requires a local relative reference".into());
-    }
-    if !path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-    {
-        return Err("a mesh paints a PNG".into());
-    }
+    ncf_image::reference(href).map_err(str::to_owned)?;
     if mesh.ancestors().any(|n| n.has_tag_name("plane")) {
         return Err("a mesh cannot be inside a plane".into());
     }

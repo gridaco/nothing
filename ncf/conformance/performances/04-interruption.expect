@@ -1,0 +1,36 @@
+# At frame t the lower track contributes t. The upper track comes first
+# in the file, begins later and contributes w * (60 - t) on top.
+frame 3: point 0/0 1 3 8
+frame 4: point 0/0 1 4 8
+frame 5: point 0/0 1 18.75 8
+frame 6: point 0/0 1 33 8
+frame 6: ink 38 12
+frame 8: point 0/0 1 60 8
+frame 12: point 0/0 1 60 8
+frame 14: point 0/0 1 37 8
+frame 15: point 0/0 1 26.25 8
+frame 16: point 0/0 1 16 8
+frame 16: clear 65 12
+# Held drawings switch at their exact keys even at zero transform weight.
+frame 3: clear 48 34
+frame 4: ink 48 34
+frame 15: ink 48 34
+frame 16: clear 48 34
+edit: begin="4f" -> begin="10f"
+frame 5: point 0/0 1 5 8
+frame 11: point 0/0 1 23.25 8
+frame 21: point 0/0 1 30.75 8
+frame 22: point 0/0 1 22 8
+# A single envelope spans both repeats, measured on the scene clock.
+edit: begin="4f" -> begin="4f" rate="2" repeatCount="2"
+frame 6: point 0/0 1 33 8
+frame 10: point 0/0 1 60 8
+frame 14: point 0/0 1 37 8
+edit: fade-in="4f" -> fade-in="1/12s"
+frame 5: point 0/0 1 32.5 8
+edit: fade-in="4f" -> fade-in="-1f"
+diag 3:5 fade-in must be nonnegative
+edit: fade-in="4f" -> rate="2" fade-in="4f"
+diag 3:5 play fades must fit inside the scaled playing time
+edit: fade-out="4f" -> fade-out="1f" fill="freeze"
+diag 3:5 a frozen play cannot fade out

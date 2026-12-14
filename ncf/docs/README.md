@@ -8,7 +8,9 @@ rationale and migration notes. [Online manual](https://nothing.graphics/docs/for
 
 - [Guides](guides/index.md) are authored walkthroughs that explain how to make specific edits and predict what moves.
 
-- [Turn and blink](reference/morph.md) shows how to retime a head turn while keeping the blink on its own keys. The [compact guide](../llms.txt) covers the eleven Level 1 rig chapters, including host controls and painted meshes.
+- [Use one image twice](../spec/still-images.md#use-the-same-artwork-twice) as an [image paint](reference/image.md) and a [mesh texture](reference/mesh.md). Try the [linked picture and mask](guides/paints-and-strokes.md#use-an-image-as-paint-or-as-a-mask) or compare [all five formats](../conformance/still-images/README.md).
+
+- [Turn and blink](reference/morph.md) shows how to retime a head turn while keeping the blink on its own keys. The [compact guide](../llms.txt) covers the twelve Level 1 rig chapters. Try [playing a hop twice](reference/action.md), [directing two copies](reference/performance.md) and [tracking a ball](reference/follow.md).
 
 - [Implementation support](../AGENT_READINESS.md) records which hosts validate, render and edit specific operations.
 

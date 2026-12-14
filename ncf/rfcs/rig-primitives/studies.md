@@ -4,7 +4,7 @@ A foot lands farther to the right. Does the knee bend to match? Does the
 shoe still cast a shadow in the right place? These studies follow edits
 like this from the authored keys to the rendered picture.
 
-The [eleven rig chapters](../../spec/README.md#character-and-rig-motion)
+The [first eleven rig chapters](../../spec/README.md#character-and-rig-motion)
 joined Level 1 together on 2026-12-14. They define the behavior readers
 must reproduce. This report records the experiments, design choices and
 remaining gaps. The [original study videos](https://github.com/gridaco/nothing/issues/195)
@@ -12,6 +12,11 @@ show earlier versions. Their draft labels and renderer limitations date
 from that work.
 
 [Edit the foot plant](#two-editable-scenes) · [Compare the shots](#what-changed-when-the-rig-replaced-baked-keys) · [Check the gaps](#decisions-and-remaining-gaps) · [Review the survey](#where-the-original-survey-stands)
+
+The [follow-up studies](performance.md) repeat the wave and shadow edits,
+direct two copies independently and redraw one corner of Arcade's face.
+The [twelfth chapter](../../spec/performances.md) adds actions, saved
+placement inputs, following and aiming. Portrait presets remain a recipe.
 
 ## Two editable scenes
 
@@ -75,8 +80,8 @@ Three edits explain the differences.
   combination remain open.
 - **Delay the wave.** The springs and elbow corrections followed the new
   timing. Ten tracks had to move together. Leaving out one foreshortening
-  control spoiled 39 frames. A reusable action with a single timing
-  control remains open.
+  control spoiled 39 frames. The [action study](acting/README.md) replaced all 63 timing
+  edits with a single play start after preparing the gesture once.
 
 Films 07–10 tried path animation, two cut-out performances and a
 frame-by-frame fire effect. These used keyed shapes, drawing switches

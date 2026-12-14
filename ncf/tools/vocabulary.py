@@ -9,9 +9,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = ROOT / "spec/vocabulary.tsv"
 OUTPUT = ROOT / "docs/vocabulary.md"
+PERFORMANCE_ELEMENTS = {"action", "play", "performance", "follow", "aim"}
+ACTION_TRACK_OWNERS = {"shape", "group", "morph", "mesh", "warp", "ik", "follow", "aim"}
 RIG_ELEMENTS = {
     "morph", "morph-target", "drive", "combine", "ik", "skin",
     "spring", "pose", "clip", "input", "warp", "mesh",
+    "action", "play", "follow", "aim",
 }
 
 
@@ -35,9 +38,14 @@ def render(rows):
         "The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.",
         "",
         "A rig element, a group ID or a track on `order` activates the rig vocabulary "
-        "in that document. Without one, names added by the rig chapters, including "
-        "a bare `order`, remain [host metadata](../spec/README.md#source-and-names). "
-        "Namespaced attributes always remain metadata.",
+        "in that document. A `performance` on a placement leaves the enclosing "
+        "document's profile unchanged. Without rig syntax a bare `order` remains "
+        "[host metadata](../spec/README.md#rig-syntax-and-host-attributes).",
+        "",
+        "The [performance](../spec/performances.md) fields `inputs`, `rate`, "
+        "`fade-in`, `fade-out`, `axis` and `action` stay opaque on older owners "
+        "even in a rig. On `animate`, `action` becomes a reference only when the "
+        "scene declares an action. Namespaced attributes always remain metadata.",
         "",
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
@@ -69,6 +77,8 @@ def examples():
         host_file = path.with_name("attributes.txt")
         yield path, path.read_bytes(), host_spellings(host_file) if host_file.is_file() else set()
     for path in sorted((ROOT / "conformance").glob("*.nothing")):
+        yield path, path.read_bytes(), set()
+    for path in sorted((ROOT / "conformance/performances").rglob("*.nothing")):
         yield path, path.read_bytes(), set()
 
 
@@ -107,21 +117,36 @@ def check_spellings(rows, documents, extra_host_names):
         for owner in row["owner"].split() for name in row["name"].split()
     }
     core_names = {name for _, name in attributes}
-    # All new spellings except order belong only to new elements. Shared
-    # names such as id, x, y and opacity keep their existing ownership.
-    rig_names = core_names - {name for owner, name in attributes
-                              if owner not in RIG_ELEMENTS and name != "order"}
+    # Prior scenes, including existing rigs, could already use these names
+    # as labels. A performance on a placement does not turn on rig syntax.
+    scoped = core_names - {
+        name for owner, name in attributes
+        if owner not in PERFORMANCE_ELEMENTS and (owner, name) != ("animate", "action")
+    }
+    rig_names = core_names - scoped - {
+        name for owner, name in attributes
+        if owner not in RIG_ELEMENTS and name != "order"
+    }
     for path, xml, host_names in documents:
         host_names = host_names | extra_host_names
         root = ET.fromstring(xml)
         if path.suffix == ".nothing" and root.tag != "scene":
             raise SystemExit(f"{path}: expected a scene root")
         opaque = set() if uses_rig(root) else rig_names
+        actions = root.tag == "scene" and root.find("action") is not None
+
+        def host_field(owner, name):
+            if owner in PERFORMANCE_ELEMENTS:
+                return name in host_names and name.startswith("{")
+            if name in scoped:
+                return not (actions and owner == "animate" and name == "action")
+            return name in opaque or (name in host_names and name not in core_names)
+
         for node in root.iter():
             if node.tag not in parents:
                 raise SystemExit(f"{path}: unlisted element {node.tag}")
             for name, value in node.attrib.items():
-                if name in opaque or (name in host_names and name not in core_names):
+                if host_field(node.tag, name):
                     continue
                 if node.tag == "morph-target" and name not in {"morph", "at"}:
                     continue  # a property of the parent, checked with the parent below
@@ -137,9 +162,11 @@ def check_spellings(rows, documents, extra_host_names):
                             or (node.tag in {"group", "mesh"} and name == "id")
                             or (node.tag == "mesh" and name in {"triangles", "href"})
                             or (node.tag == "warp" and name != "points")
-                            or node.tag in {"skin", "drive", "combine", "spring", "pose", "clip", "input"}
+                            or node.tag in {"skin", "drive", "combine", "spring", "pose", "clip", "input",
+                                            "action", "play", "performance", "animate", "key"}
                             or (node.tag == "morph" and name != "weight")
-                            or (node.tag == "ik" and name != "mix")
+                            or (node.tag in {"ik", "follow", "aim"} and name != "mix")
+                            or (actions and "action" in child.attrib and node.tag not in ACTION_TRACK_OWNERS)
                             or node.tag == "morph-target"):
                         raise SystemExit(f"{path}: unlisted animation target {node.tag}.{name}")
                     continue
@@ -147,7 +174,7 @@ def check_spellings(rows, documents, extra_host_names):
                     raise SystemExit(f"{path}: unlisted child {child.tag} of {node.tag}")
                 if child.tag == "morph-target":
                     for name, value in child.attrib.items():
-                        if name in {"morph", "at"} or (name in host_names and name not in core_names):
+                        if name in {"morph", "at"} or host_field(child.tag, name):
                             continue
                         if attributes.get((node.tag, name)) != []:
                             raise SystemExit(f"{path}: unlisted morph target property {node.tag}.{name}={value!r}")

@@ -34,10 +34,17 @@ struct Track<'a> {
     keys: Vec<Key<'a>>,
     end: ExactTime,
     freeze: bool,
+    action: Option<ncf_motion::Action>,
 }
 
 impl<'a> Track<'a> {
     fn from_node(node: Node<'a, 'a>, rate: &FrameRate) -> Result<Self> {
+        let mut track = Self::local_keys(node, rate)?;
+        track.action = ncf_motion::Action::for_track(node, rate).map_err(anyhow::Error::msg)?;
+        Ok(track)
+    }
+
+    fn local_keys(node: Node<'a, 'a>, rate: &FrameRate) -> Result<Self> {
         let repeat = integer(node.unqualified_attribute("repeatCount").unwrap_or("1"))?;
         ensure!(repeat.is_positive(), "repeatCount must be positive");
         let freeze = node.unqualified_attribute("fill") == Some("freeze");
@@ -70,7 +77,26 @@ impl<'a> Track<'a> {
         let first = &keys[0].time;
         let final_key = &keys.last().unwrap().time;
         let end = first + (final_key - first) * repeat;
-        Ok(Self { keys, end, freeze })
+        Ok(Self {
+            keys,
+            end,
+            freeze,
+            action: None,
+        })
+    }
+
+    fn clock<'b>(
+        &'b self,
+        time: &'b ExactTime,
+    ) -> Option<(Cow<'b, ExactTime>, Cow<'b, ExactTime>)> {
+        let first = &self.keys[0].time;
+        match &self.action {
+            Some(action) => action
+                .samples(time, first, &self.end, self.freeze, false)
+                .max_by(|a, b| a.1.cmp(&b.1))
+                .map(|(local, priority, _)| (Cow::Owned(local), Cow::Owned(priority))),
+            None => Some((Cow::Borrowed(time), Cow::Borrowed(first))),
+        }
     }
 
     fn select(&self, time: &ExactTime) -> Option<(usize, Option<f64>)> {
@@ -141,11 +167,17 @@ pub(super) fn parse_easing(key: Node, last: bool) -> Result<Easing> {
 }
 
 pub(super) fn track_extent(node: Node, rate: &FrameRate) -> Result<ExactTime> {
-    Ok(Track::from_node(node, rate)?.end)
+    let track = Track::from_node(node, rate)?;
+    Ok(match track.action {
+        Some(action) => action.end().clone(),
+        None => track.end,
+    })
 }
 
 pub(super) fn validate_animation(node: Node, rate: &FrameRate) -> Result<()> {
-    let track = Track::from_node(node, rate)?;
+    // The shared rig walk checks action bindings after the local keys. Resolving
+    // them here would incorrectly attribute a bad play to its first track.
+    let track = Track::local_keys(node, rate)?;
     // Brush segments report a non-held transition at the owning track.
     if let (Some(owner), Some(target)) = (
         node.parent_element(),
@@ -324,7 +356,10 @@ impl Sample<'_> {
         let track = located(node, || {
             Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
         })?;
-        Ok(track.select(time).and_then(|(index, _)| {
+        let Some((local, _)) = track.clock(time) else {
+            return Ok(None);
+        };
+        Ok(track.select(&local).and_then(|(index, _)| {
             (index + 1 < track.keys.len()).then(|| track.keys[index].time.clone())
         }))
     }
@@ -452,8 +487,7 @@ impl Sample<'_> {
         parse: impl Fn(&'n str) -> Result<T>,
         interpolate: Option<Interpolation<T>>,
     ) -> Result<T> {
-        let mut result = base;
-        let mut priority = None;
+        let mut layers = ncf_motion::Layers::new(base);
         for node in owner.children().filter(|node| {
             node.has_tag_name("animate")
                 && node.unqualified_attribute("attributeName") == Some(name)
@@ -474,22 +508,37 @@ impl Sample<'_> {
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let start = &track.keys[0].time;
             let Some(time) = self.time else { continue };
-            if priority.as_ref().is_some_and(|previous| start < previous) {
-                continue;
-            }
-            if let Some((index, progress)) = track.select(time) {
-                result = match progress {
-                    None => values[index].clone(),
-                    Some(progress) => located(track.keys[index + 1].node, || {
-                        interpolate.unwrap()(&values[index], &values[index + 1], progress)
-                    })?,
-                };
-                priority = Some(start.clone());
+            let first = &track.keys[0].time;
+            let mut apply = |local: &ExactTime, start: &ExactTime, weight: f64| -> Result<()> {
+                if layers.covered(start) || weight == 0.0 {
+                    return Ok(());
+                }
+                if let Some((index, progress)) = track.select(local) {
+                    let value = match progress {
+                        None => values[index].clone(),
+                        Some(progress) => located(track.keys[index + 1].node, || {
+                            interpolate.unwrap()(&values[index], &values[index + 1], progress)
+                        })?,
+                    };
+                    layers.put(start, value, weight);
+                }
+                Ok(())
+            };
+            if let Some(action) = &track.action {
+                let fade = ncf_motion::Action::fades(node);
+                for (local, start, weight) in
+                    action.samples(time, first, &track.end, track.freeze, fade)
+                {
+                    apply(&local, &start, weight)?;
+                }
+            } else {
+                apply(time, first, 1.0)?;
             }
         }
-        Ok(result)
+        layers.finish(|a, b, weight| {
+            interpolate.context("no fade for a discrete property")?(a, b, weight)
+        })
     }
 }
 

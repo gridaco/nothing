@@ -75,6 +75,12 @@ fn track<'a, 'input>(
         return Ok(None);
     };
     ensure!(tracks.next().is_none(), "multiple tracks own {name}");
+    ensure!(
+        ncf_motion::Action::for_track(track, rate)
+            .map_err(anyhow::Error::msg)?
+            .is_none(),
+        "edit an action's local keys or play times directly"
+    );
     let mut nodes = track.children().filter(Node::is_element).peekable();
     let mut keys = Vec::new();
     while let Some(node) = nodes.next() {

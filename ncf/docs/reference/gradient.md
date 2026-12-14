@@ -119,7 +119,7 @@ Vertical coordinate of the second endpoint, required for a linear gradient.
 | --- | --- | --- | --- |
 | [`<stop>`](./stop.md) | Zero or more | `<gradient>` | Zero stops give transparent paint. One stop gives a consistent color across the ramp. Document order. Effective offsets never decrease, and later stops win at a shared position. |
 | [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

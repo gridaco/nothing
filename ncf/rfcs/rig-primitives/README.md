@@ -15,6 +15,11 @@ For a full body with skinned limbs and two IK chains, try
 [Wren](wren.nothing). The [character studies](studies.md) compare the
 two rigs and show which parts of each performance still need hand edits.
 
+The [performance studies](performance.md) extend these scenes with a
+[delayed wave](acting/README.md), [two independent copies](performers/README.md)
+and [a multidirectional face](portrait/README.md). The [visual review](review/README.md) records the owner’s approval of
+[character performances](../../spec/performances.md) for Level 1.
+
 ## Render the loop
 
 Start in the repository root with Rust and FFmpeg on the path. The

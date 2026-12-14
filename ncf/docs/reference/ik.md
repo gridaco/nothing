@@ -71,7 +71,7 @@ Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped so
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

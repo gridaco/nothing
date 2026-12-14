@@ -172,6 +172,7 @@ fn stream_frames(args: &Args, first: i64, last: i64, fonts: &Fonts) -> Result<()
     for frame in first..=last {
         let text = frame.to_string();
         let options = render::Options {
+            png: args.png,
             best_effort: args.best_effort,
             inspect_attachments: args.inspect_attachments,
             sets: args.sets.clone(),
@@ -221,6 +222,7 @@ fn run_frames(args: Args, range: &str) -> Result<(), String> {
         let destination = path.canonicalize().ok();
         let text = frame.to_string();
         let options = render::Options {
+            png: args.png,
             best_effort: args.best_effort,
             inspect_attachments: args.inspect_attachments,
             sets: args.sets.clone(),
@@ -270,6 +272,7 @@ fn run(args: Args) -> Result<(), String> {
         Address::Base
     };
     let options = render::Options {
+        png: args.png,
         best_effort: args.best_effort,
         inspect_attachments: args.inspect_attachments,
         sets: args.sets.clone(),

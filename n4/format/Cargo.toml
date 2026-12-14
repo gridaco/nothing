@@ -9,6 +9,7 @@ publish = false
 rig-drafts = []
 
 [dependencies]
+ncf-image = { path = "../../ncf/shared/image", default-features = false }
 ncf-motion = { path = "../../ncf/shared/motion" }
 anyhow = "1"
 kurbo = "0.12"

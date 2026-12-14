@@ -9,6 +9,14 @@ description: "Find XML tags in the .nothing scene format and see what each eleme
 
 Each tag links to its reference article. The spatial trial identifies proposed syntax.
 
+## `<action>`
+
+Play a set of property tracks on a shared local clock. [Reference article](./action.md)
+
+## `<aim>`
+
+Turn a group's positive x axis toward a resolved target pivot. [Reference article](./aim.md)
+
 ## `<animate>`
 
 Key one property on the enclosing XML element. [Reference article](./animate.md)
@@ -69,6 +77,10 @@ Apply a stack of paints to the interior or to a span's assigned glyphs. [Referen
 
 Process an assembled drawable through ordered image operations. [Reference article](./filter.md)
 
+## `<follow>`
+
+Move a group's pivot toward a resolved target pivot. [Reference article](./follow.md)
+
 ## `<gradient>`
 
 Map an ordered color ramp into a shape's local coordinates. [Reference article](./gradient.md)
@@ -83,7 +95,7 @@ Turn two groups so the end of the second reaches a target group's pivot. [Refere
 
 ## `<image>`
 
-Paint a still raster or SVG asset through the owning operation. [Reference article](./image.md)
+Paint a shape with PNG, JPEG, static WebP, single-image GIF or static SVG artwork. [Reference article](./image.md)
 
 ## `<inner-shadow>`
 
@@ -95,7 +107,7 @@ Move or turn the first pivot of a spring with a keyed weight. [Reference article
 
 ## `<key>`
 
-Assign a typed value at an exact composition instant. [Reference article](./key.md)
+Assign a typed value at an exact composition or local action instant. [Reference article](./key.md)
 
 ## `<line>`
 
@@ -107,7 +119,7 @@ Limit a drawable's assembled picture with one local source shape or mesh. [Refer
 
 ## `<mesh>`
 
-Deform a PNG by moving the vertices of textured triangles. [Reference article](./mesh.md)
+Deform a still image by moving the vertices of textured triangles. [Reference article](./mesh.md)
 
 ## `<morph>`
 
@@ -125,9 +137,17 @@ Add one typed value to a fill or stroke's paint stack. [Reference article](./pai
 
 Describe editable contours using SVG path commands. [Reference article](./path.md)
 
+## `<performance>`
+
+Direct one placement of a shared scene. [Reference article](./performance.md)
+
 ## `<plane>`
 
 Spatial trial. Place a 2D paint scope on a surface in the spatial trial. [Reference article](./plane.md)
+
+## `<play>`
+
+Schedule one occurrence of an action. [Reference article](./play.md)
 
 ## `<polygon>`
 

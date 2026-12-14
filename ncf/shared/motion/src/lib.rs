@@ -21,6 +21,7 @@ use sample::{ik, morph, parameter};
 use std::rc::Rc;
 
 pub use path_data::svgtypes_input;
+pub use sample::action::{Action, Layers};
 pub use sample::{Sample, Time, frame_time, morph::first_target, pose::posed, rate, seconds};
 pub use skin::timeline;
 pub use xml::UnqualifiedAttributes;
@@ -35,6 +36,10 @@ fn rig_element(name: &str) -> bool {
     matches!(
         name,
         "morph"
+            | "follow"
+            | "aim"
+            | "action"
+            | "play"
             | "morph-target"
             | "skin"
             | "drive"
@@ -66,6 +71,16 @@ pub fn rig_syntax(node: Node) -> bool {
 /// makes this choice independently.
 pub fn uses_rig(doc: &Document) -> bool {
     doc.descendants().any(rig_syntax)
+}
+
+/// Names introduced by performances are reserved only on their declared
+/// owners. Even existing rigs may carry them as opaque host metadata elsewhere.
+/// On an animation, `action` also needs a scene action declaration.
+pub fn owner_scoped_attribute(name: &str) -> bool {
+    matches!(
+        name,
+        "inputs" | "rate" | "fade-in" | "fade-out" | "axis" | "action"
+    )
 }
 
 /// Attribute names newly reserved by the rig chapters. Readers accept these
@@ -204,10 +219,24 @@ impl Sample {
             if !node.is_element() {
                 continue;
             }
+            if Self::check_performance(node).map_err(|e| error(node, e))? {
+                continue;
+            }
             morph::check(node).map_err(|(at, message)| error(at, message))?;
             memo.record(node);
             if node.tag_name().namespace().is_none() {
                 match tag(node) {
+                    "follow" | "aim" => {
+                        let binding = sample::constraint::Binding::checked(node)
+                            .map_err(|e| error(node, e))?;
+                        memo.constraints
+                            .insert(node.parent_element().unwrap().id(), binding);
+                        continue;
+                    }
+                    "action" | "play" => {
+                        sample::action::check_declaration(node).map_err(|e| error(node, e))?;
+                        continue;
+                    }
                     "skin" => skin::check_placement(node).map_err(|e| error(node, e))?,
                     "morph-target" => continue,
                     _ => {}
@@ -221,6 +250,7 @@ impl Sample {
             .transpose()
             .map_err(|e| error(root, e))?;
         let mut base = Self::base(rate);
+        memo.actions = sample::action::prepare(doc, &base, if root_document { &[] } else { sets })?;
         // Chain turns at Base depend only on authored values. Reuse them
         // for every dependent chain, rest binding and subsequent Base read.
         base.springs.memo = Some(Rc::new(memo));
@@ -241,8 +271,9 @@ mod profile_tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn only_new_attribute_names_are_opaque_in_legacy_documents() {
+    fn attribute_reservations_match_their_vocabulary_owners() {
         let mut ordinary = BTreeSet::new();
+        let mut before_performances = BTreeSet::new();
         let mut all = BTreeSet::new();
         for row in VOCABULARY.lines().skip(1) {
             let mut fields = row.split('\t');
@@ -252,13 +283,25 @@ mod profile_tests {
             let owners = fields.next().unwrap();
             for name in fields.next().unwrap().split_ascii_whitespace() {
                 all.insert(name);
+                if owners.split_ascii_whitespace().any(|owner| {
+                    !matches!(owner, "action" | "play" | "performance" | "follow" | "aim")
+                        && (owner, name) != ("animate", "action")
+                }) {
+                    before_performances.insert(name);
+                }
                 if name != "order" && !owners.split_ascii_whitespace().all(rig_element) {
                     ordinary.insert(name);
                 }
             }
         }
         for name in all {
-            assert_eq!(rig_attribute(name), !ordinary.contains(name), "{name}");
+            let scoped = !before_performances.contains(name);
+            assert_eq!(owner_scoped_attribute(name), scoped, "{name}");
+            assert_eq!(
+                rig_attribute(name),
+                !scoped && !ordinary.contains(name),
+                "{name}"
+            );
         }
     }
 

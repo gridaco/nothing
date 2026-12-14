@@ -777,7 +777,7 @@ impl Scene {
                 authored,
                 reader,
                 drawables,
-                &self.inputs,
+                (&self.inputs, None),
                 pose,
             );
             picture.and(self.fonts.check_frozen_fallbacks())
@@ -1168,6 +1168,17 @@ impl Preparation<'_> {
                         }
                         references.insert(href.to_owned(), child);
                     }
+                    // Two placements can use the same checked source and still
+                    // have different inputs. Check each edge, even if trimmed.
+                    if let Some(saved) = ncf::motion::Sample::saved_inputs(node) {
+                        ncf::motion::Sample::placement_inputs(
+                            &references[href].doc.xml(),
+                            Some(saved),
+                            &[],
+                        )
+                        .map_err(anyhow::Error::msg)
+                        .with_context(|| ncf::location(doc.path(), node))?;
+                    }
                 } else if name == "image" && !images.contains_key(href) {
                     let picture = paint::Picture::open(&path)
                         .with_context(|| ncf::location(doc.path(), node))?;
@@ -1256,6 +1267,10 @@ enum PictureToken {
 /// Describe picture inputs independently of the revision's editable source bytes.
 /// Ordering and literal copy are observable. XML trivia and host metadata are not.
 fn picture_tokens(root: Element<'_, '_>, rig: bool) -> Vec<PictureToken> {
+    // A host's action label changes timing only in scenes declaring actions.
+    let actions = rig
+        && elements(root.document().root_element())
+            .any(|n| n.tag_name().namespace().is_none() && n.has_tag_name("action"));
     let mut result = Vec::new();
     let mut pending = vec![Some(root)];
     while let Some(next) = pending.pop() {
@@ -1274,6 +1289,9 @@ fn picture_tokens(root: Element<'_, '_>, rig: bool) -> Vec<PictureToken> {
                     if !rig && ncf::motion::rig_attribute(attr.name()) {
                         // Old documents may use these spellings as opaque metadata.
                         return false;
+                    }
+                    if name == "animate" && attr.name() == "action" {
+                        return actions;
                     }
                     ncf::is_core_attribute(name, attr.name())
                         || name == "morph-target"
@@ -1323,7 +1341,15 @@ fn enter_reference(stack: &mut BTreeSet<PathBuf>, key: &Path, path: &Path) -> Re
 fn reference_path(document: &NcfDocument, node: Element<'_, '_>, href: &str) -> Result<PathBuf> {
     document
         .resolve_reference(href)
-        .map(|path| normalize(&path))
+        // Resolve symlinks and parent components in filesystem order, like
+        // the standalone preview. The image loader pins the resulting file.
+        .map(|path| {
+            if node.has_tag_name("image") || node.has_tag_name("mesh") {
+                path
+            } else {
+                normalize(&path)
+            }
+        })
         .with_context(|| ncf::location(document.path(), node))
 }
 
@@ -1428,6 +1454,11 @@ impl PictureContext<'_> {
     }
 
     fn string(&self, node: Element<'_, '_>, name: &str, default: &str) -> Result<String> {
+        if let Some(sample) = self.motion() {
+            return sample
+                .string(node, name, default)
+                .map_err(|e| self.motion_error(node, e));
+        }
         self.sample.string(node, name, default)
     }
 
@@ -1540,14 +1571,14 @@ fn draw_scene(
     viewport: [f64; 2],
     reader: &RefCell<VideoReader>,
     drawables: Range<usize>,
-    inputs: &[String],
+    (inputs, saved): (&[String], Option<&str>),
     pose: Option<&ArtworkPatch>,
 ) -> Result<()> {
     let xml = file.doc.xml();
     let frame = file
         .rig
         .as_ref()
-        .map(|rig| rig.frame(&xml, inputs))
+        .map(|rig| rig.frame(&xml, inputs, saved))
         .transpose()?;
     let root = xml.root_element();
     let bounds = view_rect(viewport)?;
@@ -1608,6 +1639,7 @@ fn draw_scene(
 fn draw_reference(
     canvas: &Canvas,
     file: &SceneFile,
+    placement: Node,
     ctx: &PictureContext<'_>,
     time: &ExactTime,
     reader: &RefCell<VideoReader>,
@@ -1622,7 +1654,7 @@ fn draw_reference(
             viewport,
             reader,
             0..usize::MAX,
-            ctx.inputs,
+            (ctx.inputs, ncf::motion::Sample::saved_inputs(placement)),
             ctx.pose,
         )
     };
@@ -2113,7 +2145,7 @@ fn paint_owner<'a, 'input>(
             let source = &source;
             let reader = ctx.reader.expect("picture-sampling decoder");
             if let Some(file) = ctx.file.references.get(href) {
-                draw_reference(canvas, file, ctx, source, reader)?;
+                draw_reference(canvas, file, node, ctx, source, reader)?;
             } else {
                 let picture = ctx
                     .file
@@ -2826,6 +2858,29 @@ mod tests {
         assert_eq!(center_pixel(&keyed, 0)?, BLUE);
         assert_eq!(center_pixel(&keyed, 1)?, BLUE);
         assert_eq!(center_pixel(&keyed, 2)?, RED);
+        Ok(())
+    }
+
+    #[test]
+    fn rig_performance_names_preserve_legacy_picture_identity() -> Result<()> {
+        let fields =
+            r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+        for group in ["<group>", "<group id='body'>"] {
+            let plain = LAYERS.replace("<group>", group);
+            let labeled = plain.replace("<shape ", &format!("<shape {fields} "));
+            assert_eq!(source(&plain)?, source(&labeled)?);
+
+            let animated = plain.replace(
+                group,
+                &format!(
+                    r#"{group}<animate attributeName="translate-x">
+                    <key frame="0" value="0" ease="linear"/><key frame="2" value="4"/>
+                </animate>"#
+                ),
+            );
+            let labeled = animated.replace("<animate ", r#"<animate action="menu" "#);
+            assert_eq!(source(&animated)?, source(&labeled)?);
+        }
         Ok(())
     }
 

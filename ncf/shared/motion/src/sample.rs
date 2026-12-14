@@ -7,6 +7,8 @@ use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
 use std::fmt::Display;
 
+pub(crate) mod action;
+pub(crate) mod constraint;
 mod corrective;
 mod geometry;
 pub(crate) mod ik;
@@ -287,22 +289,13 @@ impl Sample {
         interpolate: Option<Interpolate<T>>,
         compatible: fn(&T, &T) -> bool,
     ) -> Result<T> {
-        let mut result = base;
-        let mut priority = None;
+        let mut layers = action::Layers::new(base);
         for track in self.tracks(owner, name, false) {
             if self.rate.is_none() {
                 return Err(at(track, "a timed scene must declare a frame-rate"));
             }
-            let repeats = integer(track.unqualified_attribute("repeatCount").unwrap_or("1"))
-                .map_err(|e| at(track, e))?;
-            if !repeats.is_positive() {
-                return Err(at(track, "repeatCount must be positive"));
-            }
-            let freeze = match track.unqualified_attribute("fill").unwrap_or("remove") {
-                "remove" => false,
-                "freeze" => true,
-                _ => return Err(at(track, "fill must be remove or freeze")),
-            };
+            let repeats = action::repeats(track).map_err(|e| at(track, e))?;
+            let freeze = action::read_fill(track).map_err(|e| at(track, e))?;
             // A track's key times and eases are read once per document and value type, after
             // every key has been checked; a later sample parses only the keys it blends.
             // The key names the track by its place in the text, since one cache serves one text.
@@ -387,47 +380,66 @@ impl Sample {
             };
             let Some(time) = &self.time else { continue };
             let first = &schedule[0].0;
-            if time < first || priority.as_ref().is_some_and(|p| first < p) {
-                continue;
-            }
             let last = schedule.len() - 1;
-            // During the first pass the sample clock already is the track clock.
-            // Only a repeated pass needs a rational remainder.
-            let repeated;
-            let q = if time < &schedule[last].0 {
-                time
-            } else {
-                let duration = &schedule[last].0 - first;
-                let elapsed = time - first;
-                if elapsed >= &duration * repeats {
-                    if freeze {
-                        result = value_of(last)?;
-                        priority = Some(first.clone());
-                    }
-                    continue;
+            let mut apply = |time: &Time, start: &Time, weight: f64| -> Result<()> {
+                if time < first || layers.covered(start) || weight == 0.0 {
+                    return Ok(());
                 }
-                repeated = first + elapsed % duration;
-                &repeated
+                // During the first pass the sample clock already is the track clock.
+                // Only a repeated pass needs a rational remainder.
+                let repeated;
+                let q = if time < &schedule[last].0 {
+                    time
+                } else {
+                    let duration = &schedule[last].0 - first;
+                    let elapsed = time - first;
+                    if elapsed >= &duration * &repeats {
+                        if freeze {
+                            layers.put(start, value_of(last)?, weight);
+                        }
+                        return Ok(());
+                    }
+                    repeated = first + elapsed % duration;
+                    &repeated
+                };
+                let right = schedule.partition_point(|key| &key.0 <= q);
+                let (left_time, left_ease, _) = &schedule[right - 1];
+                let value = if matches!(left_ease, Ease::Hold) || q == left_time {
+                    value_of(right - 1)?
+                } else {
+                    let next_time = &schedule[right].0;
+                    let u = interval_fraction(q, left_time, next_time)
+                        .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
+                    let blend =
+                        interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
+                    blend(
+                        &value_of(right - 1)?,
+                        &value_of(right)?,
+                        left_ease.fraction(u),
+                    )
+                };
+                layers.put(start, value, weight);
+                Ok(())
             };
-            let right = schedule.partition_point(|key| &key.0 <= q);
-            let (left_time, left_ease, _) = &schedule[right - 1];
-            let value = if matches!(left_ease, Ease::Hold) || q == left_time {
-                value_of(right - 1)?
+            if let Some(action) = self
+                .springs
+                .memo
+                .as_ref()
+                .and_then(|m| m.actions.get(&track.id()))
+            {
+                let end = first + (&schedule[last].0 - first) * &repeats;
+                let fade = action::Action::fades(track);
+                for (local, start, weight) in action.samples(time, first, &end, freeze, fade) {
+                    apply(&local, &start, weight)?;
+                }
             } else {
-                let next_time = &schedule[right].0;
-                let u = interval_fraction(q, left_time, next_time)
-                    .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
-                let blend = interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
-                blend(
-                    &value_of(right - 1)?,
-                    &value_of(right)?,
-                    left_ease.fraction(u),
-                )
-            };
-            result = value;
-            priority = Some(first.clone());
+                apply(time, first, 1.0)?;
+            }
         }
-        Ok(result)
+        layers.finish(|a, b, weight| {
+            let blend = interpolate.ok_or_else(|| at(owner, "no fade for a discrete property"))?;
+            Ok(blend(a, b, weight))
+        })
     }
 
     pub fn scalar(&self, owner: Node, name: &str, default: Option<f64>) -> Result<f64> {
@@ -504,6 +516,15 @@ impl Sample {
         compatible: fn(&f64, &f64) -> bool,
     ) -> Result<f64> {
         let keyed = self.keyed_track(owner, name, default, valid, compatible)?;
+        if let Some(binding) = self
+            .springs
+            .memo
+            .as_ref()
+            .and_then(|m| m.constraints.get(&owner.id()))
+            && binding.affects(name)
+        {
+            return self.constrained(owner, binding, name, keyed);
+        }
         if name != "rotate" {
             return Ok(keyed);
         }

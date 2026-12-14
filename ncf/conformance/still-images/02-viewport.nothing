@@ -1,0 +1,24 @@
+<scene width="128" height="96" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+    <fill><paint><image href="./fit.svg"/></paint></fill>
+  </shape>
+  <mesh x="64" href="fit.svg" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3"/>
+  <shape>
+    <rect offset-y="48" width="64" height="48" anchor-u="0" anchor-v="0"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <mask type="alpha">
+      <shape>
+        <rect offset-y="48" width="64" height="48" anchor-u="0" anchor-v="0"/>
+        <fill><paint><image href="fit.svg"/></paint></fill>
+      </shape>
+    </mask>
+  </shape>
+  <shape>
+    <rect offset-x="64" offset-y="48" width="64" height="48" anchor-u="0" anchor-v="0"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <mask type="alpha">
+      <mesh x="64" y="48" href="./fit.svg" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3"/>
+    </mask>
+  </shape>
+</scene>

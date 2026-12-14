@@ -11,6 +11,8 @@ type Tracks = HashMap<NodeId, HashMap<String, Vec<NodeId>>>;
 
 #[derive(Default)]
 pub(crate) struct Memo {
+    pub(crate) constraints: HashMap<NodeId, super::constraint::Binding>,
+    pub(crate) actions: HashMap<NodeId, std::rc::Rc<super::action::Action>>,
     targets: Tracks,
     animations: Tracks,
     morphs: HashMap<String, NodeId>,

@@ -1,6 +1,6 @@
 ---
 title: "<mesh>"
-description: "Deform a PNG by moving the vertices of textured triangles."
+description: "Deform a still image by moving the vertices of textured triangles."
 ---
 
 # `<mesh>`
@@ -37,15 +37,15 @@ Every key and target keeps the same number and order of points. Morph targets bl
 
 ### `href`
 
-**Value** `Local PNG reference relative to this document` · **Required** · **Keys** Static
+**Value** `Local still image relative to the declaring document` · **Required** · **Keys** Static
 
-Painting sampled through the triangles.
+Path to a PNG, JPEG, static WebP, single-image GIF or static SVG. Match the suffix to the contents. Animated images, including APNG, are invalid. Give an SVG texture a viewBox or explicit dimensions. [Still images and file formats](../../spec/still-images.md#resource-and-format)
 
 ### `points`
 
 **Value** `At least three whitespace-separated x,y pairs` · **Units** image pixels · **Required** · **Keys** Point list
 
-Vertex positions relative to the image origin. A skin rules out tracks on points. A target can still set them.
+Vertex positions relative to the image origin. The authored points fix the texture coordinates. A skin rules out tracks on points. A target can still set them. [Mesh texture coordinates](../../spec/painted-meshes.md#texture-files)
 
 ### `triangles`
 
@@ -96,11 +96,13 @@ Higher values paint later in the scope. Equal values keep document order. [Order
 | [`<skin>`](./skin.md) | Optional, at most one | `<mesh>` | Move the mesh vertices using bone groups. After point blending. [Skins, bones and points](../../spec/skinning.md#the-skin-element) |
 | [`<clip>`](./clip.md) | Optional, at most one | `<mesh>` | Limit the result using coverage from other meshes. Independent of its position among siblings. [Clipping with other meshes](../../spec/clips.md#the-clip-element) |
 | [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Textured triangles](../../spec/painted-meshes.md#the-mesh-element)
+- [Still images and file formats](../../spec/still-images.md#resource-and-format)
+- [Mesh texture coordinates](../../spec/painted-meshes.md#texture-files)
 - [Clipping with other meshes](../../spec/clips.md#the-clip-element)
 - [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
 - [Skins, bones and points](../../spec/skinning.md#the-skin-element)

@@ -69,14 +69,14 @@ Lower bound for a parameter or spring output. Supply both min and max together. 
 
 **Value** Scalar · **Keys** Static
 
-Upper bound, strictly greater than min. Only a keyed morph with both bounds accepts host values. A spring output clamps to the bounds without accepting host values. [Parameters and ranges](../../spec/parameters.md#the-range)
+Upper bound, strictly greater than min. With both bounds, a morph accepts host and saved inputs unless a drive, combine or spring supplies its weight. Keyframes are optional. Bounds on a spring output only clamp its value. [Parameters and ranges](../../spec/parameters.md#the-range)
 
 ## Children
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<drive>`](./drive.md), [`<combine>`](./combine.md) | Optional, at most one | `<morph>` | Gives the weight from a joint angle or other weights instead of the weight attribute and its tracks. Independent of its position among the morph's children. [One source per weight](../../spec/correctives.md#one-source) |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

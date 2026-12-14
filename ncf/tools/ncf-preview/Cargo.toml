@@ -7,11 +7,12 @@ publish = false
 description = "Sample an NCF scene into a standalone SVG for visual review"
 
 [dependencies]
+ncf-image = { path = "../../shared/image" }
+anyhow = "1"
 base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
 fontdb = { version = "0.23", default-features = false, features = ["fontconfig", "fs", "memmap"] }
 icu_segmenter = { version = "=2.0.1", default-features = false, features = ["compiled_data"] }
-image-webp = "0.2.5"
 kurbo = "0.12"
 linesweeper = "=0.1.2"
 ncf-motion = { path = "../../shared/motion" }
@@ -23,3 +24,6 @@ rustybuzz = "0.20"
 svgtypes = "0.16"
 tempfile = "3"
 unicode-script = "0.5"
+
+[dev-dependencies]
+image-webp = "0.2.5"

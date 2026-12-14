@@ -9,7 +9,26 @@ const model = resolveModel(source);
 test('the shared reader inventory matches every WebIDL owner, including painted rigs', () => {
   const shared = readFileSync(new URL('../../spec/vocabulary.tsv', import.meta.url), 'utf8');
   assert.equal(vocabulary, shared);
-  assert.equal(compareVocabulary(model.elements, shared), 350);
+  assert.equal(compareVocabulary(model.elements, shared), 370);
+});
+
+test('performance elements preserve the clock, placement and helper boundaries', () => {
+  const owner = (name) => model.elements.get(name);
+  const slot = (name, child) => owner(name).children.get(child);
+  assert.equal(slot('scene', 'action').occurs, '0..*');
+  assert.equal(slot('action', 'play').occurs, '1..*');
+  assert.equal(owner('play').attributes.get('rate').defaultValue, '1');
+  assert.equal(owner('animate').attributes.get('action').required, false);
+  assert.equal(slot('sequence', 'performance').occurs, '0..1');
+  assert.equal(owner('performance').attributes.get('inputs').required, true);
+  assert.equal(slot('group', 'follow'), slot('group', 'aim'));
+  assert.equal(slot('group', 'aim').occurs, '0..1');
+  assert.equal(owner('follow').attributes.get('axis').defaultValue, 'xy');
+  for (const name of ['follow', 'aim']) {
+    assert.equal(owner(name).attributes.get('target').required, true);
+    assert.equal(owner(name).attributes.get('mix').keys, 'Scalar');
+    assert.equal(owner(name).attributes.get('mix').defaultValue, '1');
+  }
 });
 
 test('rig slots preserve the distinct mask, clip, warp and spring contracts', () => {

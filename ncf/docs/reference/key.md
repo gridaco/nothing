@@ -1,6 +1,6 @@
 ---
 title: "<key>"
-description: "Assign a typed value at an exact composition instant."
+description: "Assign a typed value at an exact composition or local action instant."
 ---
 
 # `<key>`
@@ -35,13 +35,13 @@ Supply exactly one of frame and time. Each nonfinal key specifies outgoing ease.
 
 **Value** `Integer frame index` · **Keys** Static
 
-Frame number on the owning composition's clock, whose zero is the first frame.
+Frame on the owning composition's clock or the track's local action clock. Frame zero is the first frame.
 
 ### `time`
 
 **Value** `Exact integer, decimal, or integer fraction with positive denominator and s suffix` · **Keys** Static
 
-Exact address in seconds, such as 1/24s or 0.5s.
+Exact seconds on the composition or local action clock, such as 1/24s or 0.5s.
 
 ### `value`
 

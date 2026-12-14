@@ -132,6 +132,12 @@ fn validate_artwork(
                 location(path, node)
             );
         }
+        if ncf_motion::Sample::check_performance(node)
+            .map_err(anyhow::Error::msg)
+            .with_context(|| location(path, node))?
+        {
+            continue;
+        }
         validate_node(node, false, rate).with_context(|| location(path, node))?;
     }
     Ok(())
@@ -265,7 +271,7 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
             validate_value(kind, name, attribute.value(), choices)?;
         } else {
             ensure!(
-                !vocab.attribute_names.contains(name),
+                !vocab.attribute_names.contains(name) || ncf_motion::owner_scoped_attribute(name),
                 "attribute {name:?} does not belong on <{kind}>"
             );
         }
@@ -332,6 +338,12 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
                     "unknown brush overlap {value:?}"
                 );
             }
+        }
+        "image" => {
+            let href = node
+                .unqualified_attribute("href")
+                .context("missing required attribute href")?;
+            ncf_image::reference(href).map_err(anyhow::Error::msg)?;
         }
         "paint" => ensure!(
             count("solid") + count("image") + count("gradient") == 1,

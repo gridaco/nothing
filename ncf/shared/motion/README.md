@@ -22,6 +22,27 @@ attributes stay opaque in either case.
 [Rig syntax and host attributes](../../spec/README.md#rig-syntax-and-host-attributes)
 · [Compatibility case](../../conformance/draw-order/03-host-fields.nothing)
 
+## Performances
+
+An [action](../../spec/performances.md#actions) schedules local tracks
+on the scene clock. The evaluator combines overlapping plays before
+solving the rig. A `follow` or `aim` reads the target group's final pivot.
+Actions and these constraints activate rig syntax. A `performance` child
+supplies [saved inputs](../../spec/performances.md#saved-performances)
+without changing the parent's rig profile.
+
+Keep names identified by `owner_scoped_attribute(name)` opaque outside
+their declared owners, even in rigs. A track's `action` attribute stays
+opaque until the scene declares an action.
+
+Readers that bypass `Sample::prepare` on ordinary artwork must call
+`Sample::check_performance` during validation. For each referenced source
+call `Sample::placement_inputs` with the immediate placement's
+`Sample::saved_inputs` and the original host values. Pass the merged list
+to `Sample::prepare` for this source only. Include the saved input and
+the host list in the prepared sample's cache identity. A nested reference
+receives the original host list and its own saved input.
+
 ## Sampling a document
 
 1. Parse the scene with `roxmltree` and check the reader's schema. The reader
@@ -98,5 +119,7 @@ cargo test --locked --workspace
 ```
 
 The [API tests](tests/evaluation.rs) check a host-controlled skin, a backward
-seek and a diagnostic before painting. The [preview checks](../../tools/ncf-preview/README.md#checks)
+seek and a diagnostic before painting. The [performance tests](tests/performance.rs)
+check overlapping fades, action clocks and a helper following a spring.
+The [preview checks](../../tools/ncf-preview/README.md#checks)
 also exercise [conformance scenes](../../conformance/README.md) through the CLI.

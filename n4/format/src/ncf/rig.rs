@@ -112,13 +112,29 @@ mod tests {
     }
 
     #[test]
-    fn mesh_paint_requires_a_relative_png() {
-        assert!(validate(&scene(MESH)).unwrap());
+    fn mesh_paint_requires_a_relative_still_image() {
+        for href in [
+            "tex/paper.PNG",
+            "tex/paper.webp",
+            "../art/face.WeBP",
+            "photo.JpG",
+            "photo.jpeg",
+            "one.GIF",
+            "paper.webp.svg",
+            "paper.svg",
+        ] {
+            assert!(validate(&scene(&MESH.replace("tex/paper.PNG", href))).unwrap());
+        }
         for href in [
             "/image.png",
+            "/image.webp",
+            "https://example.org/image.webp",
+            "file:image.webp",
             "https://example.org/image.png",
             "file:image.png",
-            "paper.svg",
+            "paper.webp.bmp",
+            "paper.webp?time=3",
+            "paper.avif",
             "paper",
         ] {
             let input = scene(&MESH.replace("tex/paper.PNG", href));

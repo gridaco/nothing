@@ -323,3 +323,122 @@ fn placements_of_one_rig_sample_independent_source_clocks() -> Result<()> {
     assert!(render(&session, &pair, 0)?.rgba == first.rgba);
     Ok(())
 }
+
+#[test]
+fn a_saved_performance_edit_changes_one_copy_and_preserves_the_old_snapshot() -> Result<()> {
+    let dir = scene(SLIDE)?;
+    let path = dir.path().join("pair.nothing");
+    let pair = r#"<scene width="64" height="16" frame-rate="24"
+        xmlns:p="urn:nothing:trial:performance">
+      <sequence href="actor.nothing" begin="0f" dur="3f" source-start="0s" p:inputs="host data">
+        <performance inputs="slide=0"/>
+      </sequence>
+      <sequence href="actor.nothing" begin="0f" dur="3f" source-start="0s" translate-x="32">
+        <performance inputs="slide=1"/>
+      </sequence>
+    </scene>"#;
+    fs::write(&path, pair)?;
+    let (original, inputs) = ProjectInputs::load(&path)?;
+    let metadata = pair.replace("host data", "slide=1");
+    let (unchanged, _) = ProjectInputs::load_with_index(&path, metadata.as_bytes())?;
+    assert_eq!(
+        original.project.shots[0].graphics,
+        unchanged.project.shots[0].graphics
+    );
+    let (_engine, session) = renderer()?;
+    let before = session.snapshot(&original.project, 0, RenderSource::Project)?;
+    let probes = |frame: &Frame| [6, 16, 38, 58].map(|x| pixel(frame, x));
+    let old = [RED, BLACK, BLACK, RED];
+    let new = [BLACK, RED, BLACK, RED];
+    assert_eq!(probes(&render(&session, &before, 2)?), old);
+
+    let edit = pair.replace("slide=0", "slide=0.5");
+    let (changed, current) = ProjectInputs::load_with_index(&path, edit.as_bytes())?;
+    let damage = ProjectDamage::between(&original, &inputs, &changed, &current);
+    assert!(damage.picture.contains(2));
+    let after = session.snapshot(&changed.project, 1, RenderSource::Project)?;
+    assert_eq!(probes(&render(&session, &after, 2)?), new);
+    assert_eq!(probes(&render(&session, &before, 0)?), old);
+
+    fs::write(&path, edit)?;
+    let reopened = session.open_snapshot(&path, 2, RenderSource::Project)?;
+    assert_eq!(probes(&render(&session, &reopened, 0)?), new);
+    assert_eq!(probes(&render(&session, &before, 2)?), old);
+    Ok(())
+}
+
+#[test]
+fn project_includes_the_final_frame_of_a_delayed_action() -> Result<()> {
+    let source = SLIDE
+        .replace(
+            "<group>",
+            r#"<action id="move" dur="2f"><play begin="12f" fill="freeze"/></action><group>"#,
+        )
+        .replace("<animate ", r#"<animate action="move" "#);
+    let dir = scene(&source)?;
+    let project = Project::load(&dir.path().join("actor.nothing"))?;
+    assert_eq!(project.duration()?, 15);
+    let (_engine, session) = renderer()?;
+    let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;
+    assert_eq!(pixel(&render(&session, &snapshot, 11)?, 6), RED);
+    assert_eq!(pixel(&render(&session, &snapshot, 14)?, 26), RED);
+    Ok(())
+}
+
+#[test]
+fn timing_and_constraint_edits_invalidate_the_picture_but_host_labels_do_not() -> Result<()> {
+    let labeled = SLIDE.replace("<animate ", r#"<animate action="move" "#);
+    let dir = scene(&labeled)?;
+    let path = dir.path().join("actor.nothing");
+    let (legacy, _) = ProjectInputs::load(&path)?;
+    let relabeled = labeled.replace("move", "menu");
+    let (other, _) = ProjectInputs::load_with_index(&path, relabeled.as_bytes())?;
+    assert_eq!(
+        legacy.project.shots[0].graphics,
+        other.project.shots[0].graphics
+    );
+
+    let source = labeled.replace(
+        "<group>",
+        r#"<action id="move" dur="2f"><play begin="0f" fill="freeze"/></action>
+           <action id="late" dur="2f"><play begin="1f" fill="freeze"/></action>
+           <group id="target" translate-x="12"/>
+           <group><follow target="target" axis="x"/></group>
+           <group><aim target="target" mix="1"/></group>
+           <group>"#,
+    );
+    fs::write(&path, &source)?;
+    let (original, inputs) = ProjectInputs::load(&path)?;
+    for (old, new) in [
+        (r#"dur="2f""#, r#"dur="3f""#),
+        (r#"action="move""#, r#"action="late""#),
+        (r#"axis="x""#, r#"axis="y""#),
+        (r#"mix="1""#, r#"mix="0""#),
+    ] {
+        let edit = source.replacen(old, new, 1);
+        let (changed, _) = ProjectInputs::load_with_index(&path, edit.as_bytes())?;
+        assert_ne!(
+            original.project.shots[0].graphics, changed.project.shots[0].graphics,
+            "{old}"
+        );
+    }
+
+    let (_engine, session) = renderer()?;
+    let before = session.snapshot(&original.project, 0, RenderSource::Project)?;
+    assert_eq!(pixel(&render(&session, &before, 1)?, 16), RED);
+    let retimed = source.replace(r#"begin="0f""#, r#"begin="1f""#);
+    let (changed, current) = ProjectInputs::load_with_index(&path, retimed.as_bytes())?;
+    assert_ne!(
+        original.project.shots[0].graphics,
+        changed.project.shots[0].graphics
+    );
+    assert!(
+        ProjectDamage::between(&original, &inputs, &changed, &current)
+            .picture
+            .contains(1)
+    );
+    let after = session.snapshot(&changed.project, 1, RenderSource::Project)?;
+    assert_eq!(pixel(&render(&session, &after, 1)?, 6), RED);
+    assert_eq!(pixel(&render(&session, &before, 1)?, 16), RED);
+    Ok(())
+}

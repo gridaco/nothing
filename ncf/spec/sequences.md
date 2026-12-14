@@ -12,7 +12,7 @@ of a scene, shape, group, or inline sequence. Each placement has exactly one sou
 
 | Form       | Source                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Referenced | `href` identifies an audio file, movie footage, or a complete `.nothing` scene. A placement filter, mask and placement-property tracks may accompany the reference. |
+| Referenced | `href` identifies an audio file, movie footage, or a complete `.nothing` scene. A placement may also carry a filter, a mask, placement-property tracks and, for a `.nothing` reference, a [saved performance](performances.md#saved-performances). |
 | Inline     | The element owns its content, which may include shapes, groups, meshes, warps and further sequences. The element omits `href`.                                        |
 
 Placing a composition inside another composition creates a **compound clip**.
@@ -25,6 +25,11 @@ The parent positions and trims it as one item. The child retains its editable
 contents and local timeline. Each placement of the same source has independent
 timing. An element supplying both a reference and inline source content
 requires a diagnostic on the placement.
+
+A `performance` is a control on a reference. It supplies values on the
+immediate source's clock, including the history before the in-point.
+It consumes no placement slot and leaves picture and audio timing intact.
+A delay on a named action moves just that gesture within the source.
 
 | Required attribute | Meaning                                                              |
 | ------------------ | -------------------------------------------------------------------- |

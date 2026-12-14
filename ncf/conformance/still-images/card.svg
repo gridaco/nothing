@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="10 5 64 48">
+  <defs><rect id="sun" width="16" height="16" fill="#FFB637"/></defs>
+  <g transform="translate(10 5)">
+    <rect x="8" y="4" width="48" height="24" fill="#A2DAF7"/>
+    <rect x="4" y="8" width="56" height="20" fill="#A2DAF7"/>
+    <use x="36" y="8" xlink:href="#sun"/>
+    <rect x="12" y="12" width="16" height="4" fill="#FFFFFF"/>
+    <rect x="16" y="8" width="8" height="4" fill="#FFFFFF"/>
+    <rect x="4" y="16" width="8" height="12" fill="#1C3950"/>
+    <rect x="12" y="20" width="8" height="8" fill="#1C3950"/>
+    <rect x="20" y="24" width="8" height="4" fill="#1C3950"/>
+    <rect x="4" y="28" width="56" height="8" fill="#008E9E"/>
+    <rect x="4" y="36" width="8" height="4" fill="#008E9E"/>
+    <rect x="28" y="36" width="32" height="4" fill="#008E9E"/>
+    <rect x="8" y="40" width="48" height="4" fill="#008E9E"/>
+    <rect x="36" y="32" width="16" height="4" fill="#FFB637"/>
+    <rect x="12" y="36" width="16" height="4" fill="#1C3950" fill-opacity=".5"/>
+  </g>
+</svg>

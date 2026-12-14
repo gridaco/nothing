@@ -81,7 +81,13 @@ fn shape(
                 let child = NcfDocument::open(&doc.resolve_reference(href)?)?;
                 rig::validate(&child)?;
                 let source = child.xml();
-                let local = motion::Sample::prepare(&source, sets, false, |_| Ok(()), Err)
+                let inputs = motion::Sample::placement_inputs(
+                    &source,
+                    motion::Sample::saved_inputs(node),
+                    sets,
+                )
+                .map_err(Error::msg)?;
+                let local = motion::Sample::prepare(&source, &inputs, false, |_| Ok(()), Err)
                     .map_err(Error::msg)?
                     .at(Some(time));
                 return shape(
@@ -111,6 +117,13 @@ fn shape(
 fn run(request: Request) -> Result<Value> {
     let doc = NcfDocument::open(&request.path)?;
     if let Err(error) = rig::validate(&doc) {
+        return Ok(json!({"refusal": format!("{error:#}")}));
+    }
+    // With no probes the caller expects a document refusal. A referenced
+    // texture can be invalid even when its href passed syntax validation.
+    if request.probes.is_empty()
+        && let Err(error) = Project::load(&request.path)
+    {
         return Ok(json!({"refusal": format!("{error:#}")}));
     }
     let xml = doc.xml();

@@ -1,7 +1,6 @@
 //! Lower one sampled local geometry and its drawing operations to standalone SVG.
 use crate::Context;
 use crate::xml::UnqualifiedAttributes;
-use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::BezPath;
 use roxmltree::Node;
 use std::fmt::Write;
@@ -139,19 +138,27 @@ fn solid_stack(ctx: &Context, owner: Node) -> Result<[f64; 4]> {
 
 // Paint coverage is applied once. The bottom paint supplies the mode of the
 // assembled stack against earlier operations inside the drawable's isolation.
-fn stack_blend(ctx: &Context, owner: Node) -> Result<String> {
+fn stack_style(ctx: &Context, owner: Node, extra: &str) -> Result<String> {
     let bottom = elements(owner).find(|n| n.has_tag_name("paint")).unwrap();
     let mode = value(ctx, bottom, "blend-mode", "normal")?;
+    let mut style = extra.to_string();
     match mode.as_str() {
-        "normal" => Ok(String::new()),
-        "multiply" | "screen" => Ok(format!(r#" style="mix-blend-mode:{mode}""#)),
-        _ => Err(ctx.error(bottom, "unknown paint blend mode")),
+        "normal" if style.is_empty() => return Ok(String::new()),
+        "normal" => {}
+        "multiply" | "screen" => {
+            if !style.is_empty() {
+                style.push(';');
+            }
+            write!(style, "mix-blend-mode:{mode}").unwrap();
+        }
+        _ => return Err(ctx.error(bottom, "unknown paint blend mode")),
     }
+    Ok(format!(r#" style="{style}""#))
 }
 
 pub(crate) fn fill(ctx: &mut Context, node: Node) -> Result<String> {
     let color = solid_stack(ctx, node)?;
-    let blend = stack_blend(ctx, node)?;
+    let blend = stack_style(ctx, node, "")?;
     Ok(format!(
         "fill=\"{}\" fill-opacity=\"{}\"{blend}",
         color_css(color),
@@ -160,7 +167,7 @@ pub(crate) fn fill(ctx: &mut Context, node: Node) -> Result<String> {
 }
 
 fn paint(ctx: &mut Context, owner: Node, defs: &mut String, channel: &str) -> Result<String> {
-    let blend = stack_blend(ctx, owner)?;
+    let blend = stack_style(ctx, owner, "")?;
     let paints: Vec<_> = elements(owner)
         .filter(|n| n.has_tag_name("paint"))
         .collect();
@@ -478,27 +485,35 @@ fn draw_fill(
     defs: &mut String,
 ) -> Result<String> {
     if let Some(image) = fill.descendants().find(|n| n.has_tag_name("image")) {
-        let (x, y, width, height) = match geometry.boundary {
-            Some(Boundary::RoundedRect(rect)) => rect.bounds(),
-            Some(Boundary::Rect(x, y, width, height)) => (x, y, width, height),
-            _ => return Err(ctx.error(image, "image fill preview requires rectangle geometry")),
+        let (x, y, right, bottom) = if let Some(boundary) = geometry.boundary {
+            boundary.bbox()
+        } else {
+            use kurbo::Shape;
+            let bounds = path::curve(&geometry.path)
+                .map_err(|e| ctx.error(image, &e))?
+                .bounding_box();
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1)
         };
+        let (width, height) = (right - x, bottom - y);
         if elements(fill).count() != 1 {
             return Err(ctx.error(image, "image fill preview requires one paint"));
         }
-        let blend = stack_blend(ctx, fill)?;
+        // usvg accepts smooth only as CSS. Scope linear sampling to image
+        // paints. Meshes have already filtered their textures before composition.
+        let style = stack_style(ctx, fill, "image-rendering:smooth")?;
         if value(ctx, image, "preserveAspectRatio", "xMidYMid slice")? != "xMidYMid slice" {
             return Err(ctx.error(image, "image fill preview requires xMidYMid slice"));
         }
-        let (media_type, bytes) = ctx.read_image(image)?;
+        let extent = [width, height].map(|v| if v > 0. { v as f32 } else { 1. });
+        let (media_type, data, fit) = ctx.read_image(image, extent)?;
         if geometry.path.is_empty() {
             return Ok(String::new());
         }
-        let clip = if matches!(geometry.boundary, Some(Boundary::RoundedRect(_))) {
+        let clip = if !matches!(geometry.boundary, Some(Boundary::Rect(..))) {
             let id = ctx.id();
             write!(
                 defs,
-                "<clipPath id=\"{id}\"><path d=\"{}\"/></clipPath>",
+                "<clipPath id=\"{id}\"><path clip-rule=\"{rule}\" d=\"{}\"/></clipPath>",
                 geometry.path
             )
             .unwrap();
@@ -506,9 +521,8 @@ fn draw_fill(
         } else {
             String::new()
         };
-        let data = STANDARD.encode(bytes);
         return Ok(format!(
-            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="xMidYMid slice" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}{blend}/>"#
+            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="{fit}" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}{style}/>"#
         ));
     }
     let attrs = paint(ctx, fill, defs, "fill")?;

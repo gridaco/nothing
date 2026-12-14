@@ -44,3 +44,11 @@ between keys. A track on an axis with no written base gains the old base value
 for Base and for any release. The rewrite inserts attributes into the original
 bytes and retains numeric spellings, time units, host attributes and surrounding
 XML. Re-running it on the same files writes nothing. [Current registration contract](../spec/boxed-geometry.md)
+
+## 2026-12-14 · Saved performances
+
+The addition of [character performances](../spec/performances.md) needs
+no rewrite of existing Level 1 scenes. Only the pre-ratification experiment
+used a namespaced `perform:inputs` attribute to direct a placement.
+That attribute remains opaque host metadata. For scenes known to come
+from the experiment, follow the [opt-in conversion and verification](../rfcs/rig-primitives/performers/README.md#migrate-the-earlier-trial).

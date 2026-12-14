@@ -23,8 +23,8 @@ frame 4: clear 92 20
 # A skinned mesh permits a points target but refuses a points track.
 edit: <morph-target morph="pull" points="0,0 32,0 32,20 0,20"/> -> <animate attributeName="points"><key frame="0" value="0,0 20,0 20,20 0,20" ease="linear"/><key frame="1" value="0,0 32,0 32,20 0,20"/></animate>
 diag 14:7 a skinned mesh's points take no track
-edit: href="half.png" -> href="half.jpeg"
-diag 14:7 a mesh paints a PNG
+edit: href="half.png" -> href="half.bmp"
+diag 14:7 expected a PNG, JPEG, static WebP, single-image GIF or static SVG
 edit: </mesh> -> </mesh><group><shape><rect width="8" height="8"/></shape></group>
 diag 17:21 a <shape> cannot be inside a <warp>
 edit: </mesh> -> </mesh><group><sequence begin="0f" dur="2f" source-start="0s"/></group>
@@ -34,4 +34,4 @@ diag 13:55 points needs an authored base on <warp>
 edit: <mesh href="half.png" -> <mesh
 diag 14:7 missing required attribute href
 edit: href="half.png" -> href="file:half.png"
-diag 14:7 a mesh requires a local relative reference
+diag 14:7 expected a local relative reference

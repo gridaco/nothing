@@ -43,7 +43,7 @@ fn in_plane(node: Node) -> bool {
     node.ancestors().skip(1).any(|n| is(n, "plane"))
 }
 
-fn mix_value(raw: &str) -> std::result::Result<f64, String> {
+pub(super) fn mix_value(raw: &str) -> std::result::Result<f64, String> {
     number(raw)
         .filter(|v| (0.0..=1.0).contains(v))
         .ok_or_else(|| format!("invalid mix \"{raw}\"; mix is within [0, 1]"))

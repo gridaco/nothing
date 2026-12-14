@@ -51,7 +51,7 @@ Blend this layer into the paint below. The bottom paint's mode composites the as
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<solid>`](./solid.md), [`<image>`](./image.md), [`<gradient>`](./gradient.md) | Exactly one | `<paint>` | Choose the source of this paint layer. Exactly one value. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

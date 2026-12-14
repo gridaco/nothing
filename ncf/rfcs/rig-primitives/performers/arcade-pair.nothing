@@ -1,0 +1,8 @@
+<scene width="1920" height="920" frame-rate="24">
+  <sequence href="../arcade.nothing" begin="0f" dur="96f" source-start="0s">
+    <performance inputs="blink=0@35f,1@38f,1@39f,0@43f,0@65f,1@68f,0@71f"/>
+  </sequence>
+  <sequence href="../arcade.nothing" begin="0f" dur="96f" source-start="0s" translate-x="960">
+    <performance inputs="look=0@60f,-1@68f,0@76f"/>
+  </sequence>
+</scene>

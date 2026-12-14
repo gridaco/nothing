@@ -35,6 +35,9 @@ The fonts stay in their fixture locations.
 | Camera cuts | The [camera positions](#camera-cuts) come from applying the selected camera map to the marker center. The viewport background stays fixed. |
 | Moving card | The [card observations](composition-card.md) derive the two source clocks, the sampled background colors, and the stripe positions from the authored keys and placement transforms. |
 | Turn and blink | As [Noon turns](shape-keys/24-turn-and-blink.nothing), the weight w reaches 0, 0.5 and 1 at frames 0, 6 and 12. The nose moves to x = 156 + 48w and the pupils to x = 120 + 56w and 184 + 56w. At frame 18 the eyes close while the nose and bell stay in place. |
+| Bird hop | The [hop](../examples/performances/bird-hop.nothing) takes the beak from y = 117 to 61 in eight local frames and rotates the wing 68° around (99, 131). Frame 26 is four local frames into the double-speed play, giving y = 89 and 34°. Rotate the wing sample (78, 130) before subtracting the lift. |
+| Bird pair | The [second placement](../examples/performances/bird-pair.nothing) adds 208 to x, delays the hop by six frames and closes the eye. At frame 8 the two lifts are 56 and 14, placing the beaks at y = 61 and 103. At frame 14 the lifts exchange. |
+| Ball tracker | The [shadow](../examples/performances/ball-tracker.nothing) takes x = 64, 160 and 256 from the ball at frames 0, 8 and 16 while y remains 206. Each ball position is 120 units from the pointer pivot (160, 150). Take one third of each displacement to sample the shaft at (128, 126), (160, 110) and (192, 126). |
 
 Use resvg 0.44.0 and Pillow 10.4.0. Regeneration also uses cwebp 1.6.0 from
 the [WebP CLI release](https://developers.google.com/speed/webp/docs/precompiled).
@@ -95,9 +98,18 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
+### Still images
+
+The [three still-image cases](still-images/README.md) have 140 expectations
+independent of the rig totals below. Each reader uses the same assets for
+an image paint and a mesh. Check the centered crop, fixed texture grid,
+JPEG orientation, GIF logical canvas, SVG viewport and mask alpha. Invalid
+inputs exercise each consumer separately. [Still-image rules](../spec/still-images.md)
+· [Run both readers](still-images/README.md#run-the-checks)
+
 ### Character and rig motion
 
-The eleven Level 1 motion chapters share 101 scenes and 1,780 expectations.
+The twelve Level 1 motion chapters share 106 cases and 1,900 expectations.
 The [standalone preview](../tools/ncf-preview/README.md#checks) and
 [N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
 default. Both use the [motion evaluator](../shared/motion/README.md).
@@ -105,6 +117,23 @@ Hand-derived points, angles and diagnostics check the common rules. Pixel
 probes check each painter. The [host fields case](draw-order/03-host-fields.nothing)
 checks when [rig syntax](../spec/README.md#rig-syntax-and-host-attributes)
 gives meaning to attributes that older files could use as metadata.
+
+### Performances
+
+The [performances chapter](../spec/performances.md) has four cases and 103
+expectations. The two placements share [one source](performances/placed/step.nothing).
+
+| Scene | Expectations | What to check |
+| --- | --- | --- |
+| [Actions](performances/01-actions.nothing) | [34](performances/01-actions.expect) | Repeat boundaries, overlap, release and edits to one play. |
+| [Two placements](performances/02-pair.nothing) | [14](performances/02-pair.expect) | Delaying a step shifts the spring and held blend mode. A saved parameter moves the second marker independently. |
+| [Following and aiming](performances/03-helpers.nothing) | [29](performances/03-helpers.expect) | Follow a solved joint, aim under a rotating parent, release a cup and reject feedback. |
+| [Interruption](performances/04-interruption.nothing) | [26](performances/04-interruption.expect) | Fade over a moving track while held drawings switch at exact keys. |
+
+After [building the preview](../tools/ncf-preview/README.md#first-build),
+run `python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview`
+from the repository root. For the [N4 CPU painter](../../n4/docs/tests.md#character-and-rig-motion),
+run `python3 tools/check-rigs.py --headless performances` from `n4/`.
 
 ### Skinning
 
@@ -398,8 +427,9 @@ rendered media are not generated yet.
 
 ### Painted meshes and warps
 
-The [painted mesh cases](painted-meshes/) use the shape-key runner
-and a 20 × 20 [two-opacity texture](painted-meshes/half.png). Run
+The [ten painted mesh cases](painted-meshes/) use the shape-key runner
+for 140 expectations. Cases 01–09 use a 20 × 20 [two-opacity
+texture](painted-meshes/half.png). Run
 `python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview`.
 [Painted meshes and warps](../spec/painted-meshes.md)
 
@@ -409,11 +439,29 @@ and a 20 × 20 [two-opacity texture](painted-meshes/half.png). Run
 | [02-lattice](painted-meshes/02-lattice.nothing) | Two cells, extension past an edge and a corner, the default grid and malformed lattices. |
 | [03-nested](painted-meshes/03-nested.nothing) | Group translations before, between and after two warps whose order matters. |
 | [04-mask](painted-meshes/04-mask.nothing) | Geometry, alpha and luminance coverage with source opacity, owner placement and a second source refusal. |
-| [05-skinned](painted-meshes/05-skinned.nothing) | A target stretches the mesh, a skin moves the edge and a warp doubles the result. Check the texture boundary, invalid PNG references and forbidden children of a warp. |
+| [05-skinned](painted-meshes/05-skinned.nothing) | A target stretches the mesh, a skin moves the edge and a warp doubles the result. Check the texture boundary, unsupported suffixes, nonlocal references and forbidden children of a warp. |
 | [06-tracks](painted-meshes/06-tracks.nothing) | Animated mesh and lattice points preserve the original texture coordinates. Test opacity, collapsed triangles and invalid point counts. |
 | [07-order-and-blend](painted-meshes/07-order-and-blend.nothing) | A driven order moves the mesh across a blue plate. Multiply and screen reveal which groups pass the plate through and which isolate the mesh. |
 | [08-pose-fade](painted-meshes/08-pose-fade.nothing) | A vector and a separate mesh fade together. Group opacity multiplies the fade. |
 | [09-backdrop-mask](painted-meshes/09-backdrop-mask.nothing) | A mesh supplies geometry coverage for a group that blurs its backdrop. |
+| [10-webp](painted-meshes/10-webp.nothing) | Stretch a four-row crop from a WebP decal. [Seventeen checks](painted-meshes/10-webp.expect) cover rest coordinates, premultiplied interpolation over white, alpha in both encodings, conversion from linear RGB and refusal of an animation. |
+
+In [case 05](painted-meshes/05-skinned.expect), `half.bmp` tests an
+unsupported suffix now that `.jpeg` is accepted. At 14:7 the reader reports
+`expected a PNG, JPEG, static WebP, single-image GIF or static SVG`.
+The `file:half.png` edit at the same location separately requires
+`expected a local relative reference`. [Texture diagnostics](../spec/painted-meshes.md#what-is-reported)
+
+Case 10 includes copies of [N4’s CC0 WebP controls](../../n4/fixtures/images/webp/README.md)
+so the scene and its edits also run without an N4 installation. To reproduce
+the files, run the [fixture recipes](../../n4/fixtures/README.md#prepare-fixtures)
+in `n4/`. From `fixtures/images/webp/`, copy `decal.generated.webp` to
+[`still-lossless.webp`](painted-meshes/still-lossless.webp),
+`alpha-lossy.generated.webp` to [`still-lossy.webp`](painted-meshes/still-lossy.webp),
+`linear-rgb.generated.webp` to [`linear-rgb.webp`](painted-meshes/linear-rgb.webp)
+and `animated.generated.webp` to [`animated.webp`](painted-meshes/animated.webp).
+The lossy and color-managed probe values use the independent libwebp and
+LittleCMS PNG witnesses generated by the same recipes.
 
 ### Draw order
 
@@ -824,8 +872,11 @@ left, and the blue strip covers the rightmost eight columns.
 In Chromium, the sampled SVG and an HTML image displaying the linked file
 at the same size match pixel for pixel. At (3, 3) the pixel is red and at
 (75, 36) it is blue. On a transparent canvas (3, 14) is clear.
-The resvg 0.44.0 CLI misses the red sample for this dimensionless source.
-The automated resvg probes use the [viewBox-based artwork](../examples/linked-artwork/mark.svg)
+The resvg 0.44.0 CLI missed the red sample when given the dimensionless
+source directly. Both readers now resolve the paint viewport before
+sampling. The [viewport case](still-images/02-viewport.expect) checks
+this fallback and the missing-grid diagnostic on a mesh. The [linked artwork
+scene](../examples/linked-artwork/scene.nothing) uses a [nonzero viewBox](../examples/linked-artwork/mark.svg)
 to check aspect ratio, cropping, partial alpha and replacement.
 
 ## Layer effects

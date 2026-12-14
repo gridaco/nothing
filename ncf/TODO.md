@@ -68,13 +68,14 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Animation
 
-- [x] **Character and rig motion.** All eleven chapters are part of Level 1. The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read them by default. A static `order` alone stays [host metadata](spec/README.md#rig-syntax-and-host-attributes). [Turn and blink](docs/reference/morph.md)
+- [x] **Character and rig motion.** All twelve chapters are part of Level 1, including [character performances](spec/performances.md). The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read them by default. A static `order` alone stays [host metadata](spec/README.md#rig-syntax-and-host-attributes). [Turn and blink](docs/reference/morph.md)
 - [ ] **Rig editing in N4.** Exercise picking and interactive authoring for posed artwork. [Native coverage](../n4/docs/tests.md#character-and-rig-motion)
 - [ ] **Shape-key limits.** In-betweens outside (0, 1], relative in-betweens and reusable rigs. [Outside the chapter](spec/shape-keys.md#outside-this-chapter)
 - [ ] **Corrective limits.** Translation and speed inputs, `max`, angles since rest and wider corrective targets. [Outside the chapter](spec/correctives.md#outside-this-chapter)
 - [ ] **IK limits.** Longer chains, stretch and softness, joint limits and pole targets. [Outside the chapter](spec/inverse-kinematics.md#outside-this-chapter)
 - [ ] **Spring limits.** A rest angle or hang, stops, a hang direction other than local +y, the full pendulum, swings from a moving placement, and off-step resets. [Outside the chapter](spec/springs.md#outside-this-chapter)
-- [ ] Consider reusable animation definitions and splitting animation data into separate files. [Inline property animation](spec/animation.md)
+- [x] Reuse animation within a scene using [actions and plays](spec/performances.md#actions).
+- [ ] Consider animation definitions shared across rigs and separate animation files. [Inline property animation](spec/animation.md)
 - [ ] **Stepped time.** Hold a group, or a whole scene, on a step of two to five frames, so that every value animated inside it changes only on the step. All five passages of brush-heavy animation were drawn on steps, and writing the steps by hand turned 678 keys into 1,262 in one of them. [gridaco/nothing#187](https://github.com/gridaco/nothing/issues/187) · [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 - [ ] **Reuse.** Use one moving shape or one animated value in several places, each with its own offset in time or space. Four of five passages needed it, and copying by hand turned 177 keys into 715 in one of them. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 

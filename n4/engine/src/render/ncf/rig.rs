@@ -24,7 +24,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-/// Decode each referenced PNG once. Check paths and collect dependencies on
+/// Decode each referenced texture once. Check paths and collect dependencies on
 /// the caller's thread. Keep errors in document order regardless of job order.
 pub(super) fn textures(
     doc: &super::NcfDocument,
@@ -84,6 +84,7 @@ pub(super) struct Rig {
 struct Prepared {
     revision: Weak<()>,
     inputs: Vec<String>,
+    saved: Option<String>,
     base: Sample,
 }
 
@@ -129,27 +130,35 @@ impl Rig {
         })
     }
 
-    pub(super) fn frame(&self, doc: &Document, inputs: &[String]) -> Result<Frame> {
+    pub(super) fn frame(
+        &self,
+        doc: &Document,
+        inputs: &[String],
+        saved: Option<&str>,
+    ) -> Result<Frame> {
         let revision = Arc::downgrade(&self.revision);
         let base = PREPARED.with(|cache| -> Result<Sample> {
             let mut cache = cache.borrow_mut();
             cache.retain(|entry| entry.revision.strong_count() > 0);
-            if let Some(entry) = cache
-                .iter()
-                .find(|entry| entry.revision.ptr_eq(&revision) && entry.inputs == inputs)
-            {
+            if let Some(entry) = cache.iter().find(|entry| {
+                entry.revision.ptr_eq(&revision)
+                    && entry.inputs == inputs
+                    && entry.saved.as_deref() == saved
+            }) {
                 return Ok(entry.base.clone());
             }
             // Bindings are checked at the root. A referenced scene consumes
             // only the parameters it declares, on its own source clock.
+            let local = Sample::placement_inputs(doc, saved, inputs).map_err(anyhow::Error::msg)?;
             let base =
-                Sample::prepare(doc, inputs, false, |_| Ok(()), Err).map_err(anyhow::Error::msg)?;
+                Sample::prepare(doc, &local, false, |_| Ok(()), Err).map_err(anyhow::Error::msg)?;
             if cache.len() == 8 {
                 cache.remove(0);
             }
             cache.push(Prepared {
                 revision,
                 inputs: inputs.to_vec(),
+                saved: saved.map(str::to_owned),
                 base: base.clone(),
             });
             Ok(base)

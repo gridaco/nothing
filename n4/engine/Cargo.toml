@@ -40,6 +40,7 @@ path = "../hosts/native/src/player/main.rs"
 required-features = ["device-probe"]
 
 [dependencies]
+ncf-image = { path = "../../ncf/shared/image" }
 n4-editor-hud = { path = "hud", optional = true }
 n4-format = { path = "../format" }
 nothing-spatial = { path = "spatial/scene" }
@@ -53,7 +54,6 @@ getrandom = { version = "0.4", optional = true }
 clap = { version = "4", features = ["derive"] }
 png = "0.18"
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
-image-webp = "0.2.4"
 moxcms = "0.8.1"
 tempfile = "3"
 pollster = "1"

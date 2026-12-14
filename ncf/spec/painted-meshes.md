@@ -1,8 +1,9 @@
 # Painted meshes and warps
 
 **Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
+The [shared still-image formats](still-images.md) are an [unreleased extension](../CHANGELOG.md#unreleased).
 
-A `mesh` cuts triangles out of a PNG. The painting follows the triangle corners
+A `mesh` cuts triangles out of a still image. The painting follows the triangle corners
 as they move. A `warp` bends the points of several meshes together. For example,
 a cheek and the shadow on it can share the turn of a head while the cheek
 keeps its own smile.
@@ -38,7 +39,7 @@ drawing slot in its parent when drawn as content.
 
 | Attribute | Value and animation |
 | --- | --- |
-| `href` | Required local PNG, resolved relative to the owning document. Static. |
+| `href` | Required relative path to a local [still image](#texture-files), resolved from the owning document. Static. |
 | `points` | Required. At least three finite `x,y` pairs separated by whitespace, in image pixels. Keyable unless skinned. |
 | `triangles` | Required. At least one triple of zero-based point indices separated by whitespace or commas. Static. |
 | `x`, `y` | Image origin in parent coordinates. Each defaults to 0 and is keyable. |
@@ -58,6 +59,33 @@ one `clip`. Targets can set `points`, `x`, `y`, `opacity` and `order`.
 can set the points, opacity and order. A property takes either targets or
 tracks. Every points key, including a held key, and every points target
 keeps the authored point count and correspondence.
+
+## Texture files
+
+Use the same [resource and format rules](still-images.md#resource-and-format)
+as an `image` paint. PNG, JPEG, static WebP, single-image GIF and static SVG
+are accepted. A document check can verify a relative path and suffix without
+opening the artwork. Resolving a missing, mismatched or undecodable texture
+is an error on the mesh. The texture has no playback clock.
+
+Use the [decoded grid](still-images.md#placement-and-color) directly.
+A JPEG uses its oriented size and a GIF uses its logical canvas.
+A [static SVG](still-images.md#static-svg) needs a `viewBox` or explicit
+dimensions to establish the texture grid. Its own viewport transform
+places the drawing in that grid. The mesh never fits or crops the source
+to the bounds of the moving triangles.
+
+The authored points address the original grid even after deformation.
+Convert to encoded sRGB, then multiply color by alpha before interpolating
+the four samples. This keeps color in fully transparent texels from
+bleeding into an edge. The same texture supplies mask and clip coverage.
+[Compare all five formats](../conformance/still-images/README.md)
+
+To replace `half.png` above, encode the same pixels as lossless WebP and
+change only `href` to `half.webp`. Keep the image dimensions, crop and
+origin. The right edge still reaches x = 50 at frame 10. Keep the original
+files for [older readers](still-images.md#reader-limits-and-compatibility).
+[WebP case](../conformance/painted-meshes/10-webp.nothing) · [Pixel observations](../conformance/painted-meshes/10-webp.expect)
 
 ## The warp element
 
@@ -154,7 +182,10 @@ are examples.
 | Bad index | mesh | `invalid triangle index "-1"` |
 | Missing point | mesh | `triangle index 4 is out of range; the mesh has 4 points` |
 | Incomplete triple | mesh | `triangles holds 2 indices; it needs three per triangle, at least one triangle` |
-| Wrong image type | mesh | `a mesh paints a PNG` |
+| Unsupported texture suffix | mesh | `expected a PNG, JPEG, static WebP, single-image GIF or static SVG` |
+| Nonlocal reference | mesh | `expected a local relative reference` |
+| Animated WebP texture | mesh | `animated WebP` |
+| SVG without a fixed grid | mesh | `mesh SVG requires intrinsic dimensions or a viewBox` |
 | Points track with a skin | mesh | `a skinned mesh's points take no track` |
 | Invalid extent | warp | `width must be a finite number greater than 0` |
 | Invalid cell count | warp | `columns must be a whole number from 1 to 64` |

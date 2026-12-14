@@ -1,0 +1,8 @@
+<scene width="192" height="384" frame-rate="24" background="#FFFFFFFF">
+  <mesh href="still-lossless.webp" points="0,6 24,6 24,10 0,10" triangles="0 1 2 0 2 3">
+    <animate attributeName="points" fill="freeze">
+      <key frame="0" value="0,0 96,0 96,384 0,384" ease="linear"/>
+      <key frame="8" value="0,0 192,0 192,384 0,384"/>
+    </animate>
+  </mesh>
+</scene>

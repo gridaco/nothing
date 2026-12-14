@@ -11,6 +11,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 A rig element, a group ID or a track on `order` activates the rig vocabulary for its document. Without one, new spellings such as `weight`, `at` and `order` remain [host metadata](../../spec/README.md#source-and-names).
 
+## `action`
+
+- [`<animate>`](./animate.md#action) · Read keys in local action time. Without a scene action declaration this spelling is opaque host metadata. `Case-sensitive action ID`. Only on tracks owned by group, shape, morph, mesh, warp, ik, follow or aim on the scene's 2D timeline. Static.
+
 ## `along`
 
 - [`<shape>`](./shape.md#along), [`<group>`](./group.md#along), [`<sequence>`](./sequence.md#along) · Declared by [Locator](./locator.md#along). Share of the directed contour length. Open contours use [0, 1]. Closed contours wrap across laps. A track requires an authored base. Independently keyable with scalar keys.
@@ -40,6 +44,10 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 - [`<animate>`](./animate.md#attributename) · Select the XML attribute or an animation-only target such as the literal copy value on leaf text. `Case-sensitive keyable property name on the enclosing owner`. Required. Static.
 
+## `axis`
+
+- [`<follow>`](./follow.md#axis) · Use the horizontal displacement, the vertical displacement or both, in timeline coordinates. Defaults to `xy`. Static. Values are `x`, `y`, `xy`.
+
 ## `background`
 
 - [`<scene>`](./scene.md#background) · Fill the resolved viewport once beneath the artwork, using eight hexadecimal digits in RGBA order. `#RRGGBBAA`. Defaults to `#00000000`. Keys use color channels interpolation.
@@ -47,6 +55,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 ## `begin`
 
 - [`<sequence>`](./sequence.md#begin) · Start on the placement's parent clock. Resolve frame counts at the enclosing scene's authored rate. `Integer frames with f, or exact seconds with s`. Required. Static.
+- [`<play>`](./play.md#begin) · Start on the scene clock. A saved action delay shifts this start for one placement. `Integer frames with f, or exact seconds with s`. Required. Static.
 
 ## `bend`
 
@@ -144,6 +153,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 ## `dur`
 
 - [`<sequence>`](./sequence.md#dur) · Positive duration on the parent clock. The sequence is inactive at its end boundary. `Integer frames with f, or exact seconds with s`. Required. Static.
+- [`<action>`](./action.md#dur) · Length of one iteration before play rate and repeats. `Positive integer frames with f, or positive exact seconds with s`. Required. Static.
 
 ## `dx`
 
@@ -169,9 +179,18 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 - [`<pose>`](./pose.md#fade) · Duration of a fade in. Zero cuts at the selection step. `Nonnegative integer frame count with f or exact seconds with s`. Defaults to `0.5s`. Static.
 
+## `fade-in`
+
+- [`<play>`](./play.md#fade-in) · Time to ramp influence linearly from zero to one, starting at the play's beginning. `Nonnegative scene frames with f, or exact nonnegative seconds with s`. Defaults to `0s`. Static.
+
+## `fade-out`
+
+- [`<play>`](./play.md#fade-out) · Time to ramp influence linearly from one to zero, ending at the play's release. `Nonnegative scene frames with f, or exact nonnegative seconds with s`. Defaults to `0s`. Static.
+
 ## `fill`
 
 - [`<animate>`](./animate.md#fill) · Remove releases the property when the final iteration finishes. Freeze retains the last value. Defaults to `remove`. Static. Values are `remove`, `freeze`.
+- [`<play>`](./play.md#fill) · Remove releases the play at its end. Freeze samples the action at its duration. A track must also freeze to hold its final value. Defaults to `remove`. Static. Values are `remove`, `freeze`.
 
 ## `fill-rule`
 
@@ -202,11 +221,11 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `frame`
 
-- [`<key>`](./key.md#frame) · Frame number on the owning composition's clock, whose zero is the first frame. `Integer frame index`. Static.
+- [`<key>`](./key.md#frame) · Frame on the owning composition's clock or the track's local action clock. Frame zero is the first frame. `Integer frame index`. Static.
 
 ## `frame-rate`
 
-- [`<scene>`](./scene.md#frame-rate) · Authored clock rate. Required if there is a placement or property track anywhere in the document. `Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001`. Static.
+- [`<scene>`](./scene.md#frame-rate) · Authored clock rate. Required if there is an action, placement or property track anywhere in the document. `Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001`. Static.
 
 ## `frequency`
 
@@ -232,21 +251,26 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `href`
 
-- [`<image>`](./image.md#href) · Path to the still image. `Asset reference relative to the declaring document`. Required. Static.
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
 - [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. `Asset reference relative to the declaring document`. Required. Static.
-- [`<mesh>`](./mesh.md#href) · Painting sampled through the triangles. `Local PNG reference relative to this document`. Required. Static.
+- [`<image>`](./image.md#href) · Path to a PNG, JPEG, static WebP, single-image GIF or static SVG. `Local still image relative to the declaring document`. Match the suffix to the contents. Animated images, including APNG, are invalid. Required. Static.
+- [`<mesh>`](./mesh.md#href) · Path to a PNG, JPEG, static WebP, single-image GIF or static SVG. `Local still image relative to the declaring document`. Match the suffix to the contents. Animated images, including APNG, are invalid. Give an SVG texture a viewBox or explicit dimensions. Required. Static.
 
 ## `id`
 
 - [`<camera>`](./camera.md#id) · Case-sensitive name, unique among cameras, groups, morphs and meshes. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
-- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs and poses name groups by it. A group ID activates the rig vocabulary. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
+- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs, poses, follow and aim name groups by it. A group ID activates the rig vocabulary. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
 - [`<morph>`](./morph.md#id) · Case-sensitive name, unique among groups, cameras, morphs and meshes in the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 - [`<mesh>`](./mesh.md#id) · Optional case-sensitive name for clips, unique among groups, cameras, morphs and meshes in the document. `Nonempty ASCII letters, digits, underscores or hyphens`. Static.
+- [`<action>`](./action.md#id) · Case-sensitive name unique among this scene's actions. Action IDs use a separate scope. `Nonempty ASCII letters, digits, underscores or hyphens`. Required. Static.
 
 ## `inline-size`
 
 - [`<text>`](./text.md#inline-size) · Positive available width for soft wrapping. A track requires an authored finite width. Defaults to `natural line width`. Independently keyable with scalar keys.
+
+## `inputs`
+
+- [`<performance>`](./performance.md#inputs) · Hold a value, interpolate a recording linearly or delay all plays of one action. For example, `blink=0@0f,1@8f` closes this bird’s eye over eight source frames. Host values override saved values, which override authored keys. `Whitespace-separated assignments. Write ID=VALUE, ID= followed by one or more comma-separated VALUE@TIME samples, or ID.delay=TIME`. Supply at least one assignment. Recorded times increase strictly. Action delays are nonnegative. Resolve assignments in the immediate source even when a host overrides them. Required. Static.
 
 ## `inset`
 
@@ -266,7 +290,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `max`
 
-- [`<morph>`](./morph.md#max) · Upper bound, strictly greater than min. Only a keyed morph with both bounds accepts host values. A spring output clamps to the bounds without accepting host values. Static.
+- [`<morph>`](./morph.md#max) · Upper bound, strictly greater than min. With both bounds, a morph accepts host and saved inputs unless a drive, combine or spring supplies its weight. Keyframes are optional. Bounds on a spring output only clamp its value. Static.
 
 ## `meters-per-unit`
 
@@ -279,6 +303,8 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 ## `mix`
 
 - [`<ik>`](./ik.md#mix) · Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one. A sampled value is clamped to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
+- [`<follow>`](./follow.md#mix) · Share of the displacement in [0, 1]. Zero keeps the original translation. Clamp the sampled value to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
+- [`<aim>`](./aim.md#mix) · Share of the shortest turn in [0, 1]. Half influence halves the local correction before the parent transform. Zero keeps the original rotation. Clamp the sampled value to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
 
 ## `morph`
 
@@ -342,7 +368,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 ## `points`
 
 - [`<polyline>`](./polyline.md#points), [`<polygon>`](./polygon.md#points) · Declared by [Points](./points.md#points). Authored vertices. An empty list gives no bounds or contour. `Whitespace-separated x,y pairs of finite local coordinates`. Continuous segments require the same number of pairs. A held key may change the number of vertices. Required. Keys use point list interpolation.
-- [`<mesh>`](./mesh.md#points) · Vertex positions relative to the image origin. `At least three whitespace-separated x,y pairs`. A skin rules out tracks on points. A target can still set them. Required. Keys use point list interpolation.
+- [`<mesh>`](./mesh.md#points) · Vertex positions relative to the image origin. The authored points fix the texture coordinates. `At least three whitespace-separated x,y pairs`. A skin rules out tracks on points. A target can still set them. Required. Keys use point list interpolation.
 - [`<warp>`](./warp.md#points) · Control points from left to right, starting with the top row. `Whitespace-separated x,y pairs`. Supply (columns + 1) × (rows + 1) points. Tracks and targets require an authored list and preserve its count. Defaults to `regular grid over the rest rectangle`. Keys use point list interpolation.
 
 ## `position-x`
@@ -359,7 +385,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `preserveAspectRatio`
 
-- [`<image>`](./image.md#preserveaspectratio) · The defined fit centers the asset and scales it uniformly to cover both axes of the geometry bounds before applying coverage. `xMidYMid slice`. Other fit values are outside this profile. The linked still image examples also use this fit when the attribute is omitted. Keyable with held keys.
+- [`<image>`](./image.md#preserveaspectratio) · Center the asset and scale it uniformly to cover both axes of the geometry bounds before applying coverage. `xMidYMid slice`. Omitting the attribute gives the same fit. Other fit values are outside this profile. Keyable with held keys.
 
 ## `projection`
 
@@ -370,6 +396,10 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 - [`<circle>`](./circle.md#r) · Nonnegative circle radius. Zero produces no filled area. Required. Independently keyable with scalar keys.
 - [`<gradient>`](./gradient.md#r) · Positive radius, required for a radial gradient. Independently keyable with scalar keys.
 
+## `rate`
+
+- [`<play>`](./play.md#rate) · Local action time per unit of scene time. A rate of 2 plays twice as fast. `Positive integer or ratio of positive integers`. Defaults to `1`. Static.
+
 ## `reach`
 
 - [`<spring>`](./spring.md#reach) · The distance from each link's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach. `One positive number, or one per link, separated by whitespace`. Required. Static.
@@ -377,6 +407,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 ## `repeatCount`
 
 - [`<animate>`](./animate.md#repeatcount) · Number of iterations. An interior repeat boundary uses the first key again. `Positive integer`. Defaults to `1`. Static.
+- [`<play>`](./play.md#repeatcount) · Number of iterations of the whole action. Each interior boundary returns to local time zero. `Positive integer`. Defaults to `1`. Static.
 
 ## `resets`
 
@@ -502,6 +533,8 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 ## `target`
 
 - [`<ik>`](./ik.md#target) · The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain. `Group ID`. Required. Static.
+- [`<follow>`](./follow.md#target) · Read the final pivot of a group on the same 2D timeline, including the result of IK and springs. `Group ID`. Required. Static.
+- [`<aim>`](./aim.md#target) · Read the final pivot of a group on the same 2D timeline, including the result of IK and springs. `Group ID`. Required. Static.
 
 ## `text-anchor`
 
@@ -509,7 +542,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `time`
 
-- [`<key>`](./key.md#time) · Exact address in seconds, such as 1/24s or 0.5s. `Exact integer, decimal, or integer fraction with positive denominator and s suffix`. Static.
+- [`<key>`](./key.md#time) · Exact seconds on the composition or local action clock, such as 1/24s or 0.5s. `Exact integer, decimal, or integer fraction with positive denominator and s suffix`. Static.
 
 ## `tip-x`
 

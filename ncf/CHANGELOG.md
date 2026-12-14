@@ -7,6 +7,14 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-14. [Image paints and painted meshes](spec/still-images.md) share PNG, JPEG, static WebP, single-image GIF and static SVG in both readers. A mesh SVG needs a `viewBox` or explicit dimensions. The readers check file suffixes against contents and reject animation, including APNG. Existing texture coordinates stay fixed. Check the [shared limits](spec/still-images.md#reader-limits-and-compatibility) before exchanging artwork. [Conformance cases](conformance/still-images/README.md)
+
+- 2026-12-14. [Painted meshes](spec/painted-meshes.md#texture-files) accept static WebP with optional alpha and an RGB ICC profile. Both readers reject animated WebP textures. PNG artwork, coordinates and saved files keep their meaning. [Conformance case](conformance/painted-meshes/10-webp.nothing)
+
+- 2026-12-14. Ratified [character performances](spec/performances.md) for Level 1. Reuse tracks with `action` and `play`, keep cuts as the default and set fade lengths explicitly. Save a `performance` on one referenced placement. Use `follow` or `aim` to move a drawing from a solved pivot. The preview and N4 read all four additions. Older strict readers reject the new elements. No existing Level 1 file needs conversion. Only [earlier trial scenes](rfcs/rig-primitives/performers/README.md#migrate-the-earlier-trial) used namespaced inputs. [Approval record](rfcs/rig-primitives/review/README.md) · [Conformance](conformance/README.md#performances)
+
+- 2026-12-14. Fixed a standalone preview crop that could hide visible artwork inside nested pass-through groups and reduced edge differences when rendering placed scenes. [Reproducer and limits](rfcs/rig-primitives/acting/constraints_review.md)
+
 - 2026-12-14. Ratified [character and rig motion](spec/README.md#character-and-rig-motion) as one Level 1 addition. Shape keys, skinning, correctives, two-bone IK and springs work with painted meshes and warps, draw order, poses, clips, parameters and physics. Both N4 and the preview read the [shared vocabulary](spec/vocabulary.tsv) by default. [Rig syntax](spec/README.md#rig-syntax-and-host-attributes) preserves opaque host fields in older files. No version change or migration is needed. [Turn and blink](docs/reference/morph.md)
 
 - 2026-12-14. Added [native rig review](../n4/docs/tests.md#character-and-rig-motion) behind N4’s `rig-drafts` feature. The preview and N4 share [sampling math](shared/motion/README.md) and draw the scene independently. This initial implementation left the stable vocabulary unchanged. The preview now accepts `-o -` for a single sample as well as for a frame range.

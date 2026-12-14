@@ -132,11 +132,11 @@ The solve's directions use the same convention as a group's world angle. A drive
 
 Take one instant t of a timeline. Each stage reads only what earlier stages wrote.
 
-1. **Keys.** Sample the tracks and keyed weights with any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights. A keyed morph may set a chain bone's `rotate` or a target's transform.
+1. **Keys.** Sample tracks on their ordinary or [action clocks](performances.md#local-time). Resolve keyed weights with any [saved performances](performances.md#saved-performances) and [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights. A keyed morph may set a chain bone's `rotate` or a target's transform.
 2. **IK.** Solve each chain in document order of its `ik`. A chain reads the pose after stage 1 and after earlier chains, and writes its bones' `rotate`.
 3. **Springs.** Turn each spring bone by its swing, read from the pose after stage 2. [Springs](springs.md#evaluating)
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, so it reads the solved bones. [Correctives](correctives.md#evaluating)
-5. **Shape keys.** Blend the targets of driven and combined morphs.
+5. **Shape keys.** Blend the targets of driven and combined morphs. Resolve [drawing helpers](performances.md#drawing-helpers) against the resulting transforms before skinning.
 6. **Skinning.** Move the blended points of each skinned contour by its bones, solved chains included. [Skinning](skinning.md#order)
 7. **Geometry.** Resolve the moved geometry and paint in [scope order](draw-order.md#painting-a-scope) as in the [shape key stages](shape-keys.md#order).
 

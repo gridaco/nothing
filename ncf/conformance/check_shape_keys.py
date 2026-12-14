@@ -277,7 +277,12 @@ def check_frame(binary, fixture, frame, probes, extra=()):
     run = preview(binary, fixture, *extra, "--frame", str(frame), "--inspect-attachments")
     if run.returncode or run.stderr.strip():
         return [f"{probes[0][0]}: frame {frame} was not sampled cleanly: {run.stderr.decode()}"]
-    shapes = contours(run.stdout.decode())
+    # An image-only paint can emit an SVG image without a path. Pixel probes
+    # still require a valid SVG sample, but only geometry probes need contours.
+    if any(probe[0] in ("angle", "point") for _, probe in probes):
+        shapes = contours(run.stdout.decode())
+    else:
+        ET.fromstring(run.stdout)
     raster = None
     for where, probe in probes:
         if probe[0] == "angle":

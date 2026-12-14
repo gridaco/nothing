@@ -40,6 +40,16 @@ cargo build --locked -p n4-engine --no-default-features --example rig_cases
 python3 tools/check-rigs.py --headless
 ```
 
+The runner covers the twelve Level 1 rig chapters and the
+[still-image cases](#still-images). It prints totals for the selected suites.
+Run `python3 tools/check-rigs.py --headless painted-meshes` for texture,
+warp, alpha and color probes. The [Arcade qualification](arcade-webp.md)
+compares the same 30 layers and all 96 frames with different encodings.
+Run `python3 tools/check-rigs.py --headless performances` for the
+[four performance cases](../../ncf/conformance/README.md#performances)
+and their 103 expectations. The [snapshot tests](../engine/tests/rig_drafts.rs)
+also check the inferred end frame and edits to play times and saved inputs.
+
 For the engine tests below, follow [Prepare fixtures](../fixtures/README.md#prepare-fixtures)
 from `n4/` first. The soundtrack check runs FFmpeg on
 `fixtures/video/numbered-vfr.generated.mp4`, which `just fixtures` generates.
@@ -72,6 +82,31 @@ cover rendering and recorded input tracks. Rig-aware picking and interactive
 rig authoring remain open. See
 [measuring a turn](performance.md#measure-a-rig) for the release build
 and frame capture.
+
+## Still images
+
+The [still-image cases](../../ncf/conformance/still-images/README.md) put
+the same asset through an image paint, a crop and a deforming mesh. They
+cover PNG, JPEG, static WebP, single-image GIF and static SVG, including
+a nonzero `viewBox` origin. Compare the interior pixels with the authored
+expectations. Check that each invalid resource identifies its own element.
+
+From `n4/`, run the [shared decoder tests](../../ncf/shared/image/src/lib.rs),
+the standalone preview and the native CPU painter. Use the same native
+dependencies as for [character motion](#character-and-rig-motion).
+
+```sh
+cargo test --locked --manifest-path ../ncf/Cargo.toml -p ncf-image
+cargo build --locked --manifest-path ../ncf/Cargo.toml -p ncf-preview
+python3 ../ncf/conformance/still-images/check.py ../ncf/target/debug/ncf-preview
+cargo build --locked -p n4-engine --no-default-features --example rig_cases
+python3 tools/check-rigs.py --headless still-images
+```
+
+For full composition on Metal, rebuild the native example with
+`--features skia-gpu` and run `python3 tools/check-rigs.py still-images`
+with each artwork painter. For native media imports, also check the
+[separate playback contract](../spec/image-formats.md#playback-contract).
 
 ## Running the current suites
 

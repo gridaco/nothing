@@ -43,7 +43,7 @@ fn position(node: Node) -> String {
     format!("{}:{}", p.row, p.col)
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .bytes()

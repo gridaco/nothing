@@ -37,11 +37,13 @@ scene's rate. Each referenced timed scene declares its own rate.
 ## Key addresses
 
 A key carries a `value` in the target property's grammar, units, and range,
-and exactly one address.
+and exactly one address. Resolve it on the owning composition’s clock or,
+for a track bound to an [action](performances.md#local-time), on the
+action’s local clock. Both use the scene’s authored frame rate.
 
 | Address       | Meaning                                                                                                           | When the authored frame rate changes |
 | ------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `frame="12"`  | Integer frame index in the owning composition. At rate `R`, frame `n` occurs at `n / R` seconds.                  | Stays on frame 12.                   |
+| `frame="12"`  | Integer frame index on the track’s clock. At rate `R`, frame `n` occurs at `n / R` seconds.                      | Stays on frame 12.                   |
 | `time="0.5s"` | Exact seconds, written as an integer, decimal, or integer fraction with a positive denominator and an `s` suffix. | Stays at half a second.              |
 
 Writers preserve the choice of address. At 24 fps the two examples coincide.
@@ -95,20 +97,26 @@ the left key's easing function. At or after `B + N × D`, use the track's
 `fill` policy. A track keyed at frames 6 and 18 with two iterations starts
 its second iteration at frame 18 and finishes at frame 30.
 
-For simultaneous replacement effects on one property, the contributing
-animation with the latest first-key time wins. The original first-key time
-also determines priority during repeats and after a freeze. Equal starts
-use later declaration order. When a higher-priority track releases the
-property, sample the remaining tracks at the requested instant. Unknown
-properties, invalid values, and invalid segment controls require a
-diagnostic on the owning animation.
+For one property, apply contributions in order of first activation.
+An ordinary track starts at its first key. A track on an
+[action](performances.md#actions) uses local keys. For each play,
+add the first key's local time divided by the play rate to the play
+start, including any placement delay. Repeating or freezing preserves
+that priority. For equal activation times, use track order on the owner,
+then play order for the same track.
+
+Each contribution replaces the result so far unless a
+[transition](performances.md#priority-and-transitions) blends it with
+that result. When a track releases the property, sample the remaining
+tracks at the requested instant. Unknown properties, invalid values and
+invalid segment controls require a diagnostic on the owning animation.
 
 In the example, translation is 0 just before 0.5s, 40 at 0.5s, 70 at 0.75s,
 and 100 from 1s onward.
 
 ### Character and rig motion
 
-A property can follow a track or morph targets. Resolve keyed [parameters](parameters.md) with any host input, then weights written by [spring inputs](physics.md). Their targets can move the groups used by IK and bone springs. [Driven and combined weights](correctives.md#evaluating) resolve after those constraints. Sum the offsets from the basis, apply the range rule, then skin any weighted points. [Evaluation order](shape-keys.md#order)
+A property can follow a track or morph targets. Resolve keyed [parameters](parameters.md) with any [saved performance](performances.md#saved-performances) and host input, then weights written by [spring inputs](physics.md). Their targets can move the groups used by IK and bone springs. [Driven and combined weights](correctives.md#evaluating) resolve after those constraints. Sum the offsets from the basis, apply the range rule, solve [drawing helpers](performances.md#drawing-helpers), then skin any weighted points. [Evaluation order](shape-keys.md#order)
 
 An IK chain turns the `rotate` of its two bones after the keys and keyed morphs, and before driven weights. The sampled `rotate` is then the keyed value plus the chain's turn. [Inverse kinematics](inverse-kinematics.md#evaluating)
 
@@ -189,7 +197,8 @@ exactly 1/48000 on this ramp. A key can address that sample directly as
 `time="96001/48000s"`. A compound clip applies its gain once to its child
 mix. When the placement ends at 5s it contributes silence.
 
-External animation files and reusable animation definitions are deferred.
+Use [actions](performances.md#actions) to reuse a gesture within a scene.
+External animation files and action libraries shared across rigs are deferred.
 Further profiles can extend the property vocabulary, typed interpolation,
 event timing, and additive composition. [Existing SVG animation profiles](../../docs/wg/feat-svg/animation.md)
 

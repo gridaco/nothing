@@ -1,0 +1,33 @@
+{
+  "id": "bird-hop",
+  "source": "ncf/examples/performances/bird-hop.nothing",
+  "sourceSha256": "98bb453edf32ea3f0ef0c21e08d054196b19083a118d16a6b584ee94fc51b297",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 208,
+    "height": 216
+  },
+  "xml": "  <action id=\"hop\" dur=\"16f\">\n    <play begin=\"0f\"/>\n    <play begin=\"24f\" rate=\"2\"/>\n  </action>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Ready to jump",
+      "description": "The beak is level with y = 117 and both feet rest on the ground.",
+      "src": "/format/bird-hop/0.webp"
+    },
+    {
+      "frame": 8,
+      "label": "Frame 8 · Wings up",
+      "description": "The bird rises 56 units and lifts its wing through 68°. The floor shadow stays in place.",
+      "src": "/format/bird-hop/8.webp"
+    },
+    {
+      "frame": 26,
+      "label": "Frame 26 · Faster second hop",
+      "description": "Two frames into the second hop the bird has risen 28 units and the wing has turned 34°.",
+      "src": "/format/bird-hop/26.webp"
+    }
+  ],
+  "description": "The body and wing read the same 16-frame hop. The second play runs twice as fast."
+}

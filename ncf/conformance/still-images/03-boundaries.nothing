@@ -1,0 +1,7 @@
+<scene width="128" height="48" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+    <fill><paint><image href="./card.jpg"/></paint></fill>
+  </shape>
+  <mesh x="64" href="card.jpg" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3"/>
+</scene>

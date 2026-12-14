@@ -173,6 +173,51 @@
     "description": "Put this combine in the morph `pq`. The morph takes the product of the weights of `p` and `q`, unclamped. In the complete scene its target moves a box's right edge from x 60 to x 140. With `p` at 1.5 and `q` at 0.5 the weight is 0.75 and the edge is at 120. With `by=\"min\"` the weight would be 0.5.",
     "evidence": "conformance/README.md#correctives"
   },
+  "action": {
+    "referenceExample": "bird-hop",
+    "collection": "examples",
+    "source": "performances/bird-hop.nothing",
+    "firstLine": "<action id=\"hop\" dur=\"16f\">",
+    "title": "Delay the jump and the wing together",
+    "description": "The body’s `translate-y` and the wing’s `rotate` tracks both name `action=\"hop\"`. Their local frame 8 raises the bird by 56 units and turns the wing 68°. Change the first play to `begin=\"4f\"` to move both peaks to scene frame 12. The second jump still starts at frame 24.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "play": {
+    "referenceExample": "bird-hop",
+    "collection": "examples",
+    "source": "performances/bird-hop.nothing",
+    "firstLine": "<play begin=\"24f\" rate=\"2\"/>",
+    "title": "Slow down the second jump",
+    "description": "This play belongs to the 16-frame action `hop`. At double speed the bird reaches its highest point four frames after the start, at scene frame 28. Remove `rate=\"2\"` to reach the same pose at frame 32. The first jump still peaks at frame 8.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "performance": {
+    "referenceExample": "bird-pair",
+    "collection": "examples",
+    "source": "performances/bird-pair.nothing",
+    "firstLine": "<performance inputs=\"hop.delay=6f blink=1\"/>",
+    "title": "Let the second bird catch up",
+    "description": "Two sequences place the same bird side by side. Only the right placement delays `hop` and closes the eye. At frame 8 the left bird has risen 56 units and the right bird only 14. Remove `hop.delay=6f` to make them jump together while keeping the right eye closed. Save the scene and `bird-hop.nothing` in the same folder.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "follow": {
+    "referenceExample": "ball-tracker",
+    "collection": "examples",
+    "source": "performances/ball-tracker.nothing",
+    "firstLine": "<follow target=\"ball\" axis=\"x\"/>",
+    "title": "Keep the shadow on the floor",
+    "description": "Put this element in the shadow group with its pivot at (0, 206). The ball moves from (64, 78) to (160, 30) by frame 8. Following just x puts the shadow at (160, 206) on that frame. Remove `axis=\"x\"` to follow both axes. The shadow then moves up under the ball and leaves the floor.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "aim": {
+    "referenceExample": "ball-tracker",
+    "collection": "examples",
+    "source": "performances/ball-tracker.nothing",
+    "firstLine": "<aim target=\"ball\"/>",
+    "title": "Turn the pointer halfway",
+    "description": "Put this element in the arrow group. Draw the arrow pointing right from (160, 150). At frame 8 the ball is directly above that pivot, so the arrow turns −90° to point straight up. Add `mix=\"0.5\"` to `<aim>` and the arrow turns −45° instead.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
   "ik": {
     "source": "ik/01-reach.nothing",
     "firstLine": "<ik bones=\"thigh shin\" tip-x=\"60\" tip-y=\"80\" target=\"foot\" bend=\"cw\"/>",

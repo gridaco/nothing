@@ -1,6 +1,6 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of 45 Level 1
+The [WebIDL model](scene.webidl) describes the structure of 50 Level 1
 elements, their Level 2 additions and the separate perspective trial.
 The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
@@ -9,8 +9,10 @@ The specification chapters define evaluation, including timing and rendering.
 The standalone preview, N4, [keyword table](../docs/vocabulary.md) and
 reference generator use the same [inventory](vocabulary.tsv). A rig element,
 an `id` on a group or a track on `order` activates the rig vocabulary in
-that document. Otherwise the new attribute names, including a bare
-`order`, remain [host metadata](README.md#rig-syntax-and-host-attributes).
+that document. Without one, a bare `order` remains
+[host metadata](README.md#rig-syntax-and-host-attributes). An `action`,
+`play`, `follow` or `aim` activates rig syntax. A `performance` belongs
+to the placement and leaves the enclosing document's profile unchanged.
 
 The standalone preview and N4 exercise the proposed perspective syntax
 alongside Level 1's 2D cameras. The trial includes the `plane` element, the
@@ -49,6 +51,9 @@ also accepts `stretch-progressive` and `scatter` at Level 2.
 | How does an iris stay inside a moving eye? | [Clip](../docs/reference/clip.md) | [Clips](clips.md) | [Clip cases](../conformance/README.md#clips) |
 | Which weights can a host set? | [Morph range](../docs/reference/morph.md#min) | [Parameters](parameters.md) | [Host values](../conformance/README.md#parameters) |
 | How can one weight make a second one swing? | [Input](../docs/reference/input.md), [Spring outputs](../docs/reference/spring.md#morphs) | [Physics](physics.md) | [Physics cases](../conformance/README.md#physics) |
+| How do several tracks play the same gesture twice? | [Action](../docs/reference/action.md), [Play](../docs/reference/play.md), [Animate](../docs/reference/animate.md#action) | [Actions](performances.md#actions) | [Playback](../conformance/performances/01-actions.nothing), [interruption](../conformance/performances/04-interruption.nothing) |
+| How do two placements of the same scene perform differently? | [Performance](../docs/reference/performance.md) | [Saved performances](performances.md#saved-performances) | [Paired placements](../conformance/performances/02-pair.nothing) |
+| How does a helper move or turn toward a solved pivot? | [Follow](../docs/reference/follow.md), [Aim](../docs/reference/aim.md) | [Following](performances.md#following), [aiming](performances.md#aiming) | [Helper groups](../conformance/performances/03-helpers.nothing) |
 | How do groups, transform pivots and cameras affect coordinates? | [Group](../docs/reference/group.md), [Transform](../docs/reference/transform.md), [Camera](../docs/reference/camera.md) | [Spatial composition](spatial.md) | [Camera cuts](../conformance/README.md#camera-cuts), [drawable blending](../conformance/README.md#drawable-blending) |
 | Which fonts and resources do I bind to reproduce the layout? | [Text font fields](../docs/reference/text.md#font-family) | [Font matching and resources](fonts.md#reproducing-a-layout) | [Font resolution cases](../conformance/fonts/README.md) |
 | How do I replace a word and preserve its style through reflow? | [Text](../docs/reference/text.md), [Span](../docs/reference/span.md), [Text copy](../docs/reference/text-copy.md) | [Text content and ownership](text.md#content-and-ownership) | [Editable caption and moving card](../conformance/composition-card.md) |
@@ -83,7 +88,10 @@ owner. Abstract interfaces and mixins have their own reference pages.
   use the corresponding continuous interpolation rules. `[Keys=Hold]`
   permits held changes. The trial's `[Keys=Focus]` uses scalar interpolation
   between positive f-numbers and holds when crossing between zero and a
-  positive value. Attributes without a key annotation are static, such as the `id` of a group or morph, both attributes of `skin`, a morph target's `morph` and `at`, every attribute of `drive` and `combine`, every attribute of `ik` except `mix`, and every attribute of `spring`.
+  positive value. Attributes without a key annotation are static, such as
+  the `id` of a group or morph, both attributes of `skin`, a morph target's
+  `morph` and `at`, and every attribute of `drive`, `combine` and `spring`.
+  On `ik`, `follow` and `aim`, only `mix` takes keys.
   `[Target]` gives an animation-only property its own heading and removes
   it from the XML attribute set. An owner with a keyable attribute or
   logical target admits `animate` children. [Property animation](animation.md)
@@ -103,6 +111,36 @@ owner. Abstract interfaces and mixins have their own reference pages.
   `[Meaning="…"]` and `[Constraint="…"]` explain the role and restrictions.
   `[Spec="chapter.md#section"]` links to the governing rule. When a member
   gives no rule of its own, it uses its declaring interface or mixin's link.
+
+## Performance ownership
+
+The [performance chapter](performances.md) adds five Level 1 elements.
+
+- A scene declares zero or more actions. Each action has a required
+  `id`, a positive `dur` and at least one `play`. Each play requires
+  `begin`. Its `rate` and `repeatCount` default to 1, `fill` to `remove`,
+  and both fades to zero. Action and play attributes are static.
+- A track can name an action on a `group`, `shape`, `morph`, `mesh`,
+  `warp`, `ik`, `follow` or `aim` on the scene's 2D timeline. Keys stay
+  on the property owner. The static `action` reference changes the key
+  addresses to local action time. The first scene action declaration
+  activates this meaning for all tracks in the document, including
+  earlier ones. With no declaration it remains a host label.
+- A sequence referencing a `.nothing` scene accepts one optional
+  `performance`. Its required `inputs` attribute holds a static list of assignments.
+  Recorded points in that list use the source clock. They do not create
+  `animate` children or change which properties can be keyed.
+- A group has one optional slot shared by `follow` and `aim`. Each
+  requires a static `target` on the same timeline. Only `follow` takes
+  `axis`, which defaults to `xy`. Both have scalar `mix` with a default
+  of 1 and a sampled clamp to [0, 1]. Neither accepts morph targets.
+
+The new attribute spellings `inputs`, `rate`, `fade-in`, `fade-out`,
+`axis` and `action` remain opaque on pre-existing owners outside these
+uses, including in rigs. Existing fields such as `target`, `begin` and
+`fill` retain their previous owner rules. The five performance elements
+require a namespace for [host metadata](performances.md#compatibility).
+A namespaced attribute cannot supply any core field.
 
 ## Morph targets
 

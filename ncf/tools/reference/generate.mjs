@@ -262,7 +262,7 @@ export function resolveModel(source) {
       const slot = {
         xmlChildren: ['animate'], occurs: '0..*',
         meaning: 'A track targets one keyable property on this owner.',
-        order: 'For equal first-key times, the later track in document order wins.',
+        order: 'For equal activation times, the later track in document order applies last.',
         specLink: 'animation.md#evaluation',
       };
       addUnique(children, 'animate', slot, `${name} XML children`);
@@ -356,6 +356,9 @@ const specLabels = {
   'filters.md#outer-box-shadows': 'Outer box shadows',
   'graphics.md#mask-on-a-shape': 'Mask sources',
   'graphics.md#paint': 'Paint',
+  'still-images.md#resource-and-format': 'Still images and file formats',
+  'still-images.md#placement-and-color': 'Image placement and color',
+  'painted-meshes.md#texture-files': 'Mesh texture coordinates',
   'graphics.md#rectangle-corners': 'Rectangle corners',
   'graphics.md#shapes': 'Shapes and geometry',
   'spatial.md#compositing-and-coverage': 'Compositing and coverage',
@@ -384,6 +387,10 @@ const specLabels = {
   'filters.md#operations': 'Source filter operations',
   'sequences.md#sequence': 'Sequence placement and clock',
   'sequences.md#audio-sampling-and-mixing': 'Audio sampling and mixing',
+  'performances.md#actions': 'Actions',
+  'performances.md#saved-performances': 'Saved performances',
+  'performances.md#following': 'Following',
+  'performances.md#aiming': 'Aiming',
   'spatial.md#cameras': '2D cameras',
   'skinning.md#group-ids': 'Group IDs',
   'skinning.md#the-skin-element': 'Skins, bones and points',

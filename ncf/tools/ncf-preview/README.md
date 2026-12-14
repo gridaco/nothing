@@ -44,11 +44,14 @@ after another, so an encoder can read them without a frame folder:
 read the Level 1 rig chapters by default. They share the
 [motion evaluator](../../shared/motion/README.md) and have separate painters.
 
-A rig element such as `morph-target`, a group with an `id` or an animation
-of `order` activates rig syntax for the whole document, including inline
-sequences. Each referenced file is checked independently. Without any of
-these constructs, new names such as `weight` and `order` remain host metadata.
-Namespaced host attributes remain opaque in every document.
+A rig element such as `morph-target` or `action`, a group with an `id` or
+an animation of `order` activates rig syntax for the whole document,
+including inline sequences. A `performance` child alone leaves the
+enclosing vocabulary unchanged. Each referenced file is checked
+independently. Without rig syntax, `weight` and `order` remain host
+metadata. On `animate`, `action` stays metadata until the scene declares
+an action. Use a namespace for host attributes on `action`, `play`,
+`performance`, `follow` and `aim`.
 [Rig syntax and host attributes](../../spec/README.md#rig-syntax-and-host-attributes)
 
 A `morph-target` blends its parent's continuous properties by the weight of
@@ -99,9 +102,13 @@ A singular world map at a step the sample reads, or a condition of keys or IK
 at that step, refuses only that sample, reported with the step. `--best-effort`
 does not relax these refusals. [Springs](../../spec/springs.md) · [Spring cases](../../conformance/README.md#springs)
 
-A [painted mesh](../../spec/painted-meshes.md) cuts a local PNG into
-triangles. Their corners follow targets, skins, groups and warp lattices. The
-preview samples the texture in output pixels and embeds the result in the SVG.
+A [painted mesh](../../spec/painted-meshes.md) cuts a [still image](../../spec/still-images.md)
+into triangles. The authored points stay fixed in the image grid while
+the corners follow targets, skins, groups and warp lattices. For SVG,
+supply a `viewBox` or explicit dimensions. The preview converts color to
+sRGB and premultiplies before interpolation. Keep the same grid and
+transparent margins when replacing artwork. The preview embeds the
+deformed result in the SVG.
 Mesh and clip rasters extend 64 pixels beyond the viewport. A later filter
 that draws from farther away can lose part of a shadow or blur at the edge.
 [Mesh and warp cases](../../conformance/README.md#painted-meshes-and-warps)
@@ -129,6 +136,15 @@ A `spring` with `morphs` steps a chain of virtual pendulums on the bone springs'
 and cache. Its first link is moved and turned by its `<input>` weights, each later link hangs
 from the tip of the one before, and each link's swing times `scale` is its morph's weight.
 [Physics](../../spec/physics.md)
+
+[Performances](../../spec/performances.md) let several tracks share an
+action clock. Change a play's `begin` to move them together. A `follow`
+or `aim` uses the target group's final pivot. To see one delayed action,
+sample the [paired pendulums](../../conformance/performances/02-pair.nothing)
+at frames 1 and 7. Both placements read the same source. The second one's
+`performance` delays its step by six frames while the ordinary marker
+keeps moving. Host `--set` values override saved parameter values. Save
+action delays on the placement. [Performance cases](../../conformance/README.md#performances)
 
 A track's key times and eases are parsed and checked once per document; a later sample parses
 only the keys it blends. A dense track that a spring reads at every step stays cheap to seek.
@@ -197,12 +213,24 @@ A [`type="stretch-progressive"` brush](../../spec/brush-strokes.md#progressive-r
 
 One stroke can build up to 16,777,216 points. The preview also limits each decoded PNG brush image and each output mask to 16,777,216 pixels. A stroked source under an alpha or luminance mask remains outside the preview, so a brushed mark can be masked but cannot yet be revealed through a trimmed stroke. [Brush strokes](../../spec/brush-strokes.md) · [Cases](../../conformance/README.md#brushed-strokes)
 
-A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG, still WebP or UTF-8 SVG used as its fill. The preview accepts WebP fills up to 16,777,216 pixels. Mesh textures still require PNG. Set
-`preserveAspectRatio="xMidYMid slice"` on the image paint to center and
-cover the rectangle. The CLI resolves the image relative to the declaring
-scene and embeds the asset bytes as an SVG image data URL in the sample. Internal SVG IDs stay local to the image. Use still artwork for this preview. Animation authored inside the image has no defined sampling clock here. [Picture and mask example](../../examples/linked-artwork/scene.nothing)
+A rectangle can use one shared radius and individual corner radii, including
+when it supplies mask coverage. A shape's contour can clip a single image
+fill. With `preserveAspectRatio="xMidYMid slice"` or the attribute omitted,
+the artwork centers and covers the local bounds. The [linked artwork
+scene](../../examples/linked-artwork/scene.nothing) uses one SVG as a
+picture and again as an alpha mask.
 
-The preview samples ordered `blur`, `drop-shadow` and `inner-shadow` operations, and both outer and inset rectangle shadows. The raster checks use the linked-artwork alpha and distinguish a shadow from its box. [Layer filters](../../examples/layer-filters.nothing) · [Effects contract](../../spec/filters.md)
+Image fills and meshes share the [same reader](../../shared/image/README.md)
+as N4. Choose a local PNG, JPEG, static WebP, single-image GIF or
+self-contained UTF-8 SVG. Match the file suffix to the contents and
+resolve `href` relative to the scene. Animation is invalid, including APNG
+and a one-frame animated WebP. [Reader limits and compatibility](../../spec/still-images.md#reader-limits-and-compatibility)
+
+The exported SVG embeds image paints as data URLs. JPEG and GIF paints
+use resolved PNG pixels. A linked SVG keeps its own IDs and internal
+references. For pixel comparisons use `--png`, which applies the shared
+orientation, color conversion and viewport rules before the preview
+rasterizes the scene. [Still-image checks](../../conformance/still-images/README.md)
 
 For drawable-owned backdrop blur, the CLI samples the previously painted scope
 with its built-in resvg rasterizer and embeds the composited pixels in the
@@ -212,8 +240,8 @@ standalone SVG. Output detail depends on the sampled viewport dimensions.
 The text profile shapes horizontal left-to-right Unicode text in script runs.
 It supports extended grapheme clusters, held copy, nested span styles and solid
 fills, line wrapping and anchoring. Right-to-left and bidirectional layout,
-explicit variable-font instances, strokes on text, decoded audio or video, other image paint formats or
-geometries, sweep and diamond gradients, and boolean polygon operands whose winding
+explicit variable-font instances, strokes on text, decoded audio or video,
+image strokes, multi-paint image fills, sweep and diamond gradients, and boolean polygon operands whose winding
 and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
@@ -245,11 +273,13 @@ python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/still-images/check.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview
 ```
 
 For brushed strokes and pixel probes, use the same binary with the

@@ -41,7 +41,7 @@ Set both canvas dimensions to 64. With no scene background, the terracotta recta
 
 Use this element as the single document root.
 
-Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A rig element, a group ID or an order track activates the rig vocabulary for this document. Otherwise new names such as `order` and `weight` remain [host metadata](../../spec/README.md#source-and-names). A standalone sample needs a resolved viewport. Supply a frame rate when any placement or track is present.
+Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A rig element, a group ID or an order track activates the rig vocabulary for this document. A performance on a placement leaves the profile unchanged. Without rig syntax, names such as `order` and `weight` remain [host metadata](../../spec/README.md#source-and-names). A standalone sample needs a resolved viewport. Supply a frame rate when any action, placement or track is present.
 
 ## Attributes
 
@@ -69,7 +69,7 @@ Fill the resolved viewport once beneath the artwork, using eight hexadecimal dig
 
 **Value** `Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001` · **Keys** Static
 
-Authored clock rate. Required if there is a placement or property track anywhere in the document. [Canvas and clock](../../spec/README.md#canvas-and-clock)
+Authored clock rate. Required if there is an action, placement or property track anywhere in the document. [Canvas and clock](../../spec/README.md#canvas-and-clock)
 
 ### `camera`
 
@@ -89,10 +89,11 @@ Spatial trial. Positive metric scale for the spatial trial. [Proposed focus sett
 | --- | --- | --- | --- |
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md), [`<mesh>`](./mesh.md), [`<warp>`](./warp.md) | Zero or more | `<scene>` | Root drawables in a Level 1 scene. Increasing order within the root scope, then document order. |
 | [`<camera>`](./camera.md) | Zero or more | `<scene>` | Named cameras. Supply a base camera ID when any are present. Declarations occupy no paint slot. [2D cameras](../../spec/spatial.md#cameras) |
+| [`<action>`](./action.md) | Zero or more | `<scene>` | Shared local clocks for playing groups of tracks on the scene timeline. Declarations occupy no paint slot. Tracks may precede the action they name. [Actions](../../spec/performances.md#actions) |
 | [`<ik>`](./ik.md) | Zero or more | `<scene>` | Two-bone chains whose first bone is a child group here. Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot. [IK chains](../../spec/inverse-kinematics.md#the-ik-element) |
 | [`<spring>`](./spring.md) | Zero or more | `<scene>` | Springs whose first bone is a child group here. Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot. [Springs](../../spec/springs.md#the-spring-element) |
 | [`<plane>`](./plane.md) | Zero or more | `<scene>` | Spatial trial. Planes are the root drawables in a spatial trial scene. Depth order from far to near per ray. At equal depth the later plane paints over the earlier one. Use planes instead of direct Level 1 drawables with the spatial projection. [Proposed plane authoring and depth](../../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork) |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
@@ -102,6 +103,7 @@ Spatial trial. Positive metric scale for the spatial trial. [Proposed focus sett
 - [Canvas and clock](../../spec/README.md#canvas-and-clock)
 - [2D cameras](../../spec/spatial.md#cameras)
 - [Proposed focus settings](../../rfcs/spatial-camera-focus.md#proposed-authoring-inputs)
+- [Actions](../../spec/performances.md#actions)
 - [IK chains](../../spec/inverse-kinematics.md#the-ik-element)
 - [Springs](../../spec/springs.md#the-spring-element)
 - [Proposed plane authoring and depth](../../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork)

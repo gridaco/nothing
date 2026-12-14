@@ -2,7 +2,9 @@
 
 Generated from the [shared inventory](../spec/vocabulary.tsv). Each row gives the owning element and its local spellings. For a value such as a color, number, path, or resource reference, the Meaning column describes the value grammar. The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.
 
-A rig element, a group ID or a track on `order` activates the rig vocabulary in that document. Without one, names added by the rig chapters, including a bare `order`, remain [host metadata](../spec/README.md#source-and-names). Namespaced attributes always remain metadata.
+A rig element, a group ID or a track on `order` activates the rig vocabulary in that document. A `performance` on a placement leaves the enclosing document's profile unchanged. Without rig syntax a bare `order` remains [host metadata](../spec/README.md#rig-syntax-and-host-attributes).
+
+The [performance](../spec/performances.md) fields `inputs`, `rate`, `fade-in`, `fade-out`, `axis` and `action` stay opaque on older owners even in a rig. On `animate`, `action` becomes a reference only when the scene declares an action. Namespaced attributes always remain metadata.
 
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
@@ -33,7 +35,7 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. Level 2 also reads tonal ink from a PNG image. |
 | `fill`, `stroke` | `paint` |  | One layer in the owner's bottom-to-top paint stack. |
 | `paint` | `solid` |  | Solid color paint. |
-| `paint` | `image` |  | Image paint from a referenced asset, including still SVG artwork. |
+| `paint` | `image` |  | Center and crop a still image to cover the geometry bounds. |
 | `paint` | `gradient` |  | Gradient paint with ordered stops. |
 | `gradient` | `stop` |  | Color at a position on the ramp. |
 | `shape`, `group`, `sequence` | `filter` |  | Ordered source-image operations applied to the assembled drawable. |
@@ -62,6 +64,11 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `group` | `pose` |  | Parts that take turns showing, selected by a keyed weight, fading over time. |
 | `shape`, `group`, `mesh` | `clip` |  | Shows the drawable only where the named meshes have paint, each where it is at this sample. |
 | `spring` | `input` |  | A keyed weight that moves and turns the first link of a spring that writes morphs. |
+| `scene` | `action` |  | Name a local clock shared by property tracks. Requires one or more plays. Takes no drawing slot. |
+| `action` | `play` |  | Schedule one occurrence of the action on the scene clock. Static, with no children. |
+| `sequence` | `performance` |  | Save parameter values and action delays for this placement of a referenced .nothing scene. At most one. Static, with no children. |
+| `group` | `follow` |  | Move the group's pivot toward another group's resolved pivot along selected timeline axes. At most one follow or aim per group. Only mix takes tracks. |
+| `group` | `aim` |  | Turn the group's positive x axis toward another group's resolved pivot. At most one follow or aim per group. Only mix takes tracks. |
 
 ## Attributes
 
@@ -141,8 +148,9 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `box-shadow` | `inset` | `false`, `true` | Paint inside the rectangle above its fill and below its strokes. Default false. |
 | `box-shadow` | `spread` |  | Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening. |
 | `solid`, `drop-shadow`, `inner-shadow`, `box-shadow` | `color` |  | Eight-digit hexadecimal RGBA. |
-| `image`, `sequence`, `brush` | `href` |  | Source reference relative to the declaring file. |
-| `image` | `preserveAspectRatio` |  | The specimen uses xMidYMid slice to center and cover. |
+| `sequence`, `brush` | `href` |  | Source reference relative to the declaring file. |
+| `image`, `mesh` | `href` |  | Local PNG, JPEG, static WebP, single-image GIF or static SVG relative to the declaring file. Static. |
+| `image` | `preserveAspectRatio` |  | Center and cover using xMidYMid slice, also the default. Held keys. |
 | `gradient` | `type` | `linear`, `radial`, `sweep`, `diamond` | How the ramp maps onto the shape. |
 | `gradient` | `gradientUnits` | `userSpaceOnUse` | Local coordinates for linear and radial gradients in the draft. |
 | `stop` | `offset` |  | Position on the ramp, from zero to one. |
@@ -154,12 +162,12 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `animate` | `attributeName` |  | Name of the property on the parent element. |
 | `animate` | `fill` | `remove`, `freeze` | Release the property or retain the final value. Default remove. |
 | `animate` | `repeatCount` |  | Positive iteration count, default 1. |
-| `key` | `frame` |  | Integer frame index on the owning timeline. |
-| `key` | `time` |  | Exact time in seconds as an alternative key address. |
+| `key` | `frame` |  | Integer frame index on the owning timeline or local action clock. |
+| `key` | `time` |  | Exact time in seconds on the owning timeline or local action clock. |
 | `key` | `value` |  | Value in the target property's grammar. |
 | `key` | `ease` | `hold`, `linear`, `spline` | Interpolation of the outgoing segment. |
 | `key` | `keySplines` |  | Four cubic Bézier controls for spline easing. |
-| `group` | `id` |  | Optional case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. Static. |
+| `group` | `id` |  | Optional case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs, poses, follow and aim name groups by it. Static. |
 | `skin` | `bones` |  | Required group IDs separated by whitespace, each listed once. Their order gives the weight columns. Static. |
 | `skin` | `weights` |  | Dense rows of finite nonnegative numbers. One row per contour point (including controls) or mesh vertex and one column per bone. Each row sums to 1 within 0.001. Optional with one bone. Static. |
 | `morph` | `id` |  | Required case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Static. |
@@ -183,7 +191,6 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `spring` | `damping` |  | Required damping ratio, one value or one per link, each greater than 0. Each frequency and damping pair must meet the spring stability limit. Static. |
 | `spring` | `reach` |  | Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per link, each greater than 0. Static. |
 | `spring` | `resets` |  | Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static. |
-| `mesh` | `href` |  | Local PNG painted on the mesh. Static. |
 | `mesh` | `x`, `y` |  | Image origin in the parent space. Each coordinate defaults to zero and is keyable. |
 | `mesh` | `points` |  | At least three x,y pairs in image pixels. The authored points fix texture coordinates. Keyable unless skinned. |
 | `mesh` | `triangles` |  | One or more triples of zero-based point indices, drawn in list order. Static. |
@@ -199,12 +206,24 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `mesh` | `id` |  | Names the mesh for clips, in the ID space of groups, cameras and morphs. Static. |
 | `clip` | `by` |  | One or more mesh IDs separated by whitespace. Static. |
 | `clip` | `invert` | `true`, `false` | Shows the drawable only where the meshes have no paint. Defaults to false. Static. |
-| `morph` | `min`, `max` |  | Finite bounds supplied together with min below max. They clamp a keyed parameter or a spring output. Only a parameter accepts host values. Static. |
+| `morph` | `min`, `max` |  | Finite bounds supplied together with min below max. They clamp a parameter or a spring output. A parameter accepts host and saved inputs with or without keyframes. Static. |
 | `spring` | `morphs` |  | Distinct IDs of the morphs a spring writes, one per link of a virtual chain. Supply morphs or bones. Static. |
 | `spring` | `scale` |  | Multiplier on each swing in degrees. One value, or one per link. Defaults to 1. Static. |
 | `input` | `morph` |  | The keyed morph whose weight is read. |
 | `input` | `x`, `y` |  | How far one unit of weight moves the first link's pivot, in the timeline's root. Default 0. |
 | `input` | `angle` |  | How far one unit of weight turns the first link, in degrees. Default 0. |
+| `action` | `id` |  | Required case-sensitive name, unique among actions in the scene. Static. |
+| `action` | `dur` |  | Required positive action duration in frames (f) or exact seconds (s). Static. |
+| `play` | `begin` |  | Required start on the scene clock in frames (f) or exact seconds (s). Static. |
+| `play` | `rate` |  | Positive integer or ratio of positive integers. Defaults to 1. Static. |
+| `play` | `repeatCount` |  | Positive integer number of iterations. Defaults to 1. Static. |
+| `play` | `fill` | `remove`, `freeze` | Release the play or hold at the action's duration. Defaults to remove. Static. |
+| `play` | `fade-in`, `fade-out` |  | Nonnegative durations in scene frames (f) or exact seconds (s), once over the entire play. Each defaults to zero. A frozen play cannot fade out. Static. |
+| `animate` | `action` |  | Action ID for local key addresses on an eligible 2D track. Omit to use ordinary timing. Opaque without an action declaration in this scene. Static. |
+| `performance` | `inputs` |  | Required whitespace-separated parameter assignments and action delays on the immediate source clock. Static. |
+| `follow`, `aim` | `target` |  | Required group ID on the same 2D timeline. Read its final pivot. Static. |
+| `follow` | `axis` | `x`, `y`, `xy` | Timeline axes along which to move the pivot. Defaults to xy. Static. |
+| `follow`, `aim` | `mix` |  | Share of the displacement or shortest turn in [0, 1]. Defaults to 1. Keyable. Clamped when sampled. |
 
 ## Animation targets with no XML attribute
 

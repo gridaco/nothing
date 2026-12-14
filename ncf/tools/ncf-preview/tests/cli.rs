@@ -1018,6 +1018,35 @@ fn card_frame_matches_exact_time_and_resolves_source_files() {
 }
 
 #[test]
+fn performance_fields_remain_host_metadata_on_legacy_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("labels.nothing");
+    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+    for group in ["<group>", "<group id='body'>"] {
+        let scene = format!(
+            r##"<scene width="32" height="16" frame-rate="24">{group}
+              <shape><rect width="8" height="8"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+            </group></scene>"##
+        );
+        let animated = scene.replace(
+            "</group>",
+            r#"<animate attributeName="translate-x">
+              <key frame="0" value="0" ease="linear"/><key frame="2" value="4"/>
+            </animate></group>"#,
+        );
+        for source in [scene, animated] {
+            fs::write(&input, &source).unwrap();
+            let expected = svg_output(&input, &["--frame", "1"]);
+            let labeled = source
+                .replace("<shape>", &format!("<shape {fields}>"))
+                .replace("<animate ", r#"<animate action="menu" "#);
+            fs::write(&input, labeled).unwrap();
+            assert_eq!(svg_output(&input, &["--frame", "1"]), expected);
+        }
+    }
+}
+
+#[test]
 fn host_attributes_do_not_supply_core_values_or_animation_targets() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("owner.nothing");
@@ -1233,6 +1262,115 @@ fn still_webp_paint_embeds_the_original_and_rejects_bad_data() {
     let output = cli(&scene).output().unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("invalid WebP"));
+}
+
+#[test]
+fn lossless_webp_mesh_matches_png_under_deformation_with_or_without_the_alpha_hint() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("mesh.nothing");
+    let rgba = [17, 86, 211, 191, 241, 12, 54, 0];
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 2, 1);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&rgba)
+        .unwrap();
+    let mut webp = Vec::new();
+    image_webp::WebPEncoder::new(&mut webp)
+        .encode(&rgba, 2, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+    let sample = |href: &str, bytes: &[u8]| {
+        fs::write(dir.path().join(href), bytes).unwrap();
+        fs::write(
+            &scene,
+            format!(
+                r#"<scene width="7" height="4" frame-rate="24">
+          <mesh href="{href}" points="0,0 2,0 2,1 0,1" triangles="0 1 2 0 2 3">
+            <animate attributeName="points">
+              <key frame="0" value="0,0 7,0 7,4 0,4" ease="linear"/>
+              <key frame="2" value="0,0 6,0 7,4 0,4"/>
+            </animate>
+          </mesh>
+        </scene>"#
+            ),
+        )
+        .unwrap();
+        svg_output(&scene, &["--frame", "0", "--fonts-only"])
+    };
+    let reference = sample("layer.png", &png);
+    assert!(reference.contains("data:image/png;base64,"));
+    assert_eq!(reference, sample("layer.WeBp", &webp));
+    // VP8L alpha_is_used is only a hint. Actual pixel alpha still applies.
+    assert_eq!(&webp[12..16], b"VP8L");
+    webp[24] &= !0x10;
+    assert_eq!(reference, sample("layer.WeBp", &webp));
+}
+
+#[test]
+fn webp_texture_errors_locate_the_mesh_and_preserve_the_previous_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("mesh.nothing");
+    let destination = dir.path().join("preview.svg");
+    fs::write(&destination, "previous").unwrap();
+    let refuse = |href: &str, bytes: &[u8], reason: &str| {
+        fs::write(dir.path().join(href), bytes).unwrap();
+        fs::write(
+            &scene,
+            format!(
+                r#"<scene width="8" height="8">
+  <mesh href="{href}" points="0,0 8,0 8,8" triangles="0 1 2"/>
+</scene>"#
+            ),
+        )
+        .unwrap();
+        let output = cli(&scene)
+            .arg("--fonts-only")
+            .arg("-o")
+            .arg(&destination)
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{error}");
+        assert!(
+            error.contains("mesh.nothing:2:3")
+                && error.contains("<mesh>")
+                && error.contains(reason),
+            "{error}"
+        );
+        assert_eq!(fs::read(&destination).unwrap(), b"previous");
+    };
+    let fixture = |name: &str| fs::read(specimen("conformance/painted-meshes").join(name)).unwrap();
+    let mut animated = fixture("animated.webp");
+    // Keep exactly the first complete ANMF. Freezing it would hide an error.
+    let second = animated.windows(4).rposition(|c| c == b"ANMF").unwrap();
+    animated.truncate(second);
+    animated[4..8].copy_from_slice(&(second as u32 - 8).to_le_bytes());
+    refuse("layer.webp", &animated, "animated WebP");
+    animated[20] &= !2;
+    refuse("layer.webp", &animated, "animated WebP");
+    // Even a frame chunk without the flag or ANIM cannot be a still.
+    animated[30..34].copy_from_slice(b"JUNK");
+    refuse("layer.webp", &animated, "animated WebP");
+    let mut png = fixture("half.png");
+    refuse("layer.webp", &png, "invalid WebP");
+    *png.last_mut().unwrap() ^= 1;
+    refuse("layer.png", &png, "invalid PNG");
+    let mut invalid_icc = Vec::new();
+    let mut encoder = image_webp::WebPEncoder::new(&mut invalid_icc);
+    encoder.set_icc_profile(vec![0; 32]);
+    encoder
+        .encode(&[9, 80, 170, 128], 1, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+    refuse("layer.webp", &invalid_icc, "invalid WebP ICC profile");
+    let mut webp = fixture("still-lossless.webp");
+    refuse("layer.png", &webp, "invalid PNG");
+    refuse("layer.webp", &webp[..webp.len() - 1], "invalid WebP");
+    // A 16,384 × 16,384 VP8L canvas would exceed the preview's pixel limit.
+    assert_eq!(&webp[12..16], b"VP8L");
+    webp[21..25].copy_from_slice(&0x1fff_ffffu32.to_le_bytes());
+    refuse("layer.webp", &webp, "invalid WebP dimensions");
 }
 
 #[test]

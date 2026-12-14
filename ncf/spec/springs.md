@@ -149,7 +149,7 @@ At its first step a child keeps its world angle while its parent swings, because
 
 The spring's timeline is the timeline its bones run on. For a scene's content it is the scene's own time, which is source time when the scene is placed by `sequence href`. For an inline sequence's content it is that sequence's source time.
 
-- **A placement's `begin` is not a start.** φ depends only on the spring's own timeline. Two placements of one scene share one simulation: a placement that begins later shows the swing already under way at its source time.
+- **Use the source history.** A placement’s `begin` does not reset the spring. At the same source time, two copies with the same input history show the same swing. A [saved performance](performances.md#saved-performances) can change the history for one copy, including before its in-point. Equal current inputs alone do not imply equal swing. [Two placements](../conformance/performances/02-pair.expect)
 - **Repeats, fills and holds do not reset a spring.** At a `repeatCount` boundary, at the end of a track and at a held key, an input may jump. The jump is an impulse, and the spring keeps its swing.
 - **The root, not the screen.** P and θ are measured in the timeline's root, before the camera and before the timeline's own placement transform. Neither a camera move nor a moved placement swings a spring. Motion of the bone's ancestors on the timeline does.
 - **Seeking equals playing.** An implementation may keep states between samples, but every result equals the recurrence run from the last start. A cold seek to t runs about (t − start) / h steps.
@@ -174,11 +174,11 @@ Both roots must have magnitude below 1 for the swing to decay. With positive q a
 
 Take one instant t of a timeline. Each stage reads only what earlier stages wrote.
 
-1. **Keys.** Sample the tracks and keyed weights with any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights.
+1. **Keys.** Sample tracks on their ordinary or [action clocks](performances.md#local-time). Resolve keyed weights with any [saved performances](performances.md#saved-performances) and [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights.
 2. **IK.** Solve each chain in document order. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. **Springs.** Turn each spring bone by its offset. The offset reads the kinematic pose of stages 1 and 2 at every step it reads, and ancestor springs.
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, so it reads the swing. [Correctives](correctives.md#evaluating)
-5. **Shape keys.** Blend the targets of driven and combined morphs.
+5. **Shape keys.** Blend the targets of driven and combined morphs. Resolve [drawing helpers](performances.md#drawing-helpers) against the resulting transforms before skinning.
 6. **Skinning.** Move the blended points of each skinned contour by its bones, swinging bones included. [Skinning](skinning.md#order)
 7. **Geometry.** Resolve the moved geometry and paint in [scope order](draw-order.md#painting-a-scope) as in the [shape key stages](shape-keys.md#order).
 

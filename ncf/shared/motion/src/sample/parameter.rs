@@ -3,12 +3,96 @@
 //! A keyed morph that declares `min` and `max` is a parameter. Its weight is clamped to that
 //! range. A host may supply its value over time, which replaces the keyed weight at every
 //! instant, a spring's earlier steps included; the range then clamps it.
-use super::morph::is;
+use super::morph::{character_data, is};
 use super::{Result, Sample, Time};
 use crate::xml::UnqualifiedAttributes;
 use num_traits::ToPrimitive;
 use roxmltree::{Document, Node};
+use std::borrow::Cow;
 use std::collections::HashMap;
+
+impl Sample {
+    /// Only an explicit child supplies saved inputs. Prior readers reject this
+    /// element, whereas they would silently ignore a placement attribute.
+    pub fn saved_inputs<'a>(node: Node<'a, '_>) -> Option<&'a str> {
+        node.children()
+            .find(|n| is(*n, "performance"))?
+            .unqualified_attribute("inputs")
+    }
+
+    /// A performance belongs to the reference edge. It must not activate
+    /// rig-only names in an otherwise ordinary parent scene. Return true
+    /// when this check has handled the element for either reader profile.
+    pub fn check_performance(node: Node) -> Result<bool> {
+        if !is(node, "performance") {
+            return Ok(false);
+        }
+        let Some(owner) = node.parent_element().filter(|p| is(*p, "sequence")) else {
+            return Err("expected <performance> directly under <sequence>".into());
+        };
+        if !owner.unqualified_attribute("href").is_some_and(|href| {
+            href.rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("nothing"))
+        }) {
+            return Err("saved inputs require a referenced .nothing sequence".into());
+        }
+        if owner.children().find(|n| is(*n, "performance")) != Some(node) {
+            return Err("expected at most one performance per sequence".into());
+        }
+        if node
+            .attributes()
+            .any(|a| a.namespace().is_none() && a.name() != "inputs")
+        {
+            return Err("unexpected attribute on <performance>".into());
+        }
+        if node.children().any(|n| n.is_element()) || character_data(node) {
+            return Err("expected an empty <performance>".into());
+        }
+        if node
+            .unqualified_attribute("inputs")
+            .is_none_or(|raw| raw.split_ascii_whitespace().next().is_none())
+        {
+            return Err("performance inputs need at least one assignment".into());
+        }
+        Ok(true)
+    }
+
+    /// Bind one reference edge to its immediate source. Validate every saved
+    /// assignment, including those currently replaced by a global host value.
+    /// Descendants receive the original host list, never this merged list.
+    pub fn placement_inputs<'a>(
+        source: &Document,
+        saved: Option<&str>,
+        host: &'a [String],
+    ) -> Result<Cow<'a, [String]>> {
+        let Some(raw) = saved else {
+            return Ok(Cow::Borrowed(host));
+        };
+        let mut local: Vec<_> = raw.split_ascii_whitespace().map(str::to_owned).collect();
+        let rate = source
+            .root_element()
+            .unqualified_attribute("frame-rate")
+            .map(super::rate)
+            .transpose()?;
+        super::action::delays(source, &Sample::base(rate.clone()), &local)
+            .map_err(|error| format!("saved inputs: {error}"))?;
+        let parameters = local
+            .iter()
+            .filter(|s| super::action::delay(s).is_none())
+            .cloned()
+            .collect::<Vec<_>>();
+        host_values(source, &parameters, rate, true)
+            .map_err(|error| format!("saved inputs: {error}"))?;
+        if !host.is_empty() {
+            fn id(set: &str) -> Option<&str> {
+                set.split_once('=').map(|(id, _)| id)
+            }
+            local.retain(|set| !host.iter().any(|value| id(value) == id(set)));
+            local.extend_from_slice(host);
+        }
+        Ok(Cow::Owned(local))
+    }
+}
 
 /// A host's values for one parameter: (seconds, value) in increasing time, linear between,
 /// held before the first and after the last.
@@ -210,6 +294,61 @@ mod tests {
         assert_eq!(value_at(&track, 1.5), 0.0);
         assert_eq!(value_at(&track, 9.0), -1.0);
         assert_eq!(value_at(&vec![(0.0, 0.3)], 5.0), 0.3);
+    }
+
+    #[test]
+    fn only_the_direct_child_owns_performance_inputs() {
+        let xml = r#"<scene xmlns:p="urn:nothing:trial:performance">
+            <sequence href="actor.nothing" p:inputs="old" inputs="host" order="opaque"/>
+            <sequence href="actor.nothing" inputs="other">
+                <performance p:inputs="host" inputs="cue=1"/>
+            </sequence>
+        </scene>"#;
+        let doc = Document::parse(xml).unwrap();
+        assert!(!crate::uses_rig(&doc));
+        crate::validate(&doc).unwrap();
+        let edges = doc.descendants().filter(|n| is(*n, "sequence"));
+        assert_eq!(
+            edges.map(Sample::saved_inputs).collect::<Vec<_>>(),
+            [None, Some("cue=1")]
+        );
+        for bad in [
+            r#"<performance inputs="cue=0"/><performance inputs="cue=1"/>"#,
+            r#"<performance p:inputs="cue=1"/>"#,
+            r#"<performance inputs="cue=0" value="1"/>"#,
+            r#"<performance inputs="cue=0">no</performance>"#,
+        ] {
+            let source = xml.replace(r#"<performance p:inputs="host" inputs="cue=1"/>"#, bad);
+            let invalid = Document::parse(&source).unwrap();
+            assert!(
+                crate::validate(&invalid)
+                    .unwrap_err()
+                    .contains("<performance>")
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_placement_can_delay_an_immediate_action() {
+        let doc = Document::parse(
+            r#"<scene frame-rate="24">
+            <action id="jump" dur="8f"><play begin="0f"/></action>
+            <group><morph id="jump" min="0" max="1"/></group>
+        </scene>"#,
+        )
+        .unwrap();
+        let saved = |values| Sample::placement_inputs(&doc, Some(values), &[]);
+        assert!(saved("jump.delay=1/4s jump=0.5").is_ok());
+        for invalid in [
+            "other.delay=6f",
+            "jump.delay=0f jump.delay=6f",
+            "jump.delay=-1f",
+            "jump.delay=1",
+            "jump.delay=1@0f,2@1f",
+        ] {
+            assert!(saved(invalid).is_err(), "{invalid}");
+        }
+        assert!(Sample::new(&doc, None, &["jump.delay=6f".into()]).is_err());
     }
 
     #[test]

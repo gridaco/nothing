@@ -39,8 +39,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(CASES))
 from check_shape_keys import IDENTITY, compose, path_points, variants, wrap
 
-SUITES = ("shape-keys", "skinning", "correctives", "ik", "springs", "painted-meshes",
-          "draw-order", "poses", "clips", "parameters", "physics")
+SUITES = ("shape-keys", "skinning", "correctives", "ik", "springs", "painted-meshes", "still-images",
+          "draw-order", "poses", "clips", "parameters", "physics", "performances")
 
 
 def request(frame, checks):

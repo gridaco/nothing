@@ -37,6 +37,7 @@ The [shared cases](conformance/README.md#brushed-strokes) cover 828 expectations
 | Recognize or diagnose source | The CLI reports XML source locations for unsupported sampled operations. Best-effort attachment checks exercise documented degradations. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native validator accepted the complete canonical specimen. The validator and Metal sample are distinct checks. [Review set](examples/README.md) |
 | Sample pictures and animation | The CLI samples 2D scenes and nested local picture placements. Its coverage includes the checked examples below. Decoded audio and video, bidirectional text, sweep gradients, and diamond gradients are outside its current preview profile. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native CLI rendered checked font, mask and nested-clock cases on Apple M2 Pro Metal. The complete specimen's diamond gradient produced a diagnostic at frame 0. [Moving card](conformance/composition-card.md) |
 | Edit and reopen source | Edit the XML and resample. The CLI writes one picture as SVG. [Preview CLI](tools/ncf-preview/README.md) | Native tests exercise single-key edits and save/reopen, including a missing font and the perspective focus trial. [Editor checks](../n4/engine/tests/ncf_properties.rs) · [Font tests](conformance/fonts/README.md) |
+| Paint a shape or deform an image | The [standalone preview](tools/ncf-preview/README.md#preview-coverage) uses the [shared still-image reader](shared/image/README.md) for a single image fill and for mesh textures. | N4 uses the same reader for both consumers. The [native checks](../n4/docs/tests.md#still-images) exercise the file formats and both placements. |
 | Brush a stroke | The CLI writes opaque ink as an SVG outline and tonal artwork as an embedded alpha mask. It checks all 828 shared expectations across Levels 1 and 2. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | N4 checks the same 828 expectations on CPU and, with a Metal device, by GPU readback. N4 also draws a masked reveal whose stroked mask source is outside the preview's profile. [Brush strokes](spec/brush-strokes.md) |
 | Trial perspective optics | The perspective-only trial is sampled into a raster picture embedded in SVG. [Focus trial](conformance/README.md#perspective-focus-pull) | Native tests measure defocus and exercise selection, picking and focus-key edits. [Optical measurements](../n4/format/tests/perspective_optics.rs) |
 
@@ -56,9 +57,25 @@ The [font resolution cases](conformance/fonts/README.md) compare a mixed-script 
 
 Four independent authors used the compact attachment rules to build a progress bar, route, price label and dial. Across the four trials they answered 36 placement questions. Reproduce the 22 executable checks on their four scenes alongside the 235 assertions on the original 21 cases with `python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview` after building the preview. The trials exercised the original guide entry. Future revisions can repeat the same briefs against the current guide. [Briefs, questions and authored scenes](rfcs/attached-drawables/authors/) · [Original trial record](rfcs/attached-drawables/README.md) · [Current guide](llms.txt)
 
-**Character and rig motion.** The standalone preview and N4 read all eleven Level 1 chapters by default. Both use the [motion evaluator](shared/motion/README.md) and the same [activation rule](spec/README.md#rig-syntax-and-host-attributes). The [native checks](../n4/docs/tests.md#character-and-rig-motion) and preview check the same 101 cases. Points, angles and diagnostics test the shared calculations. Pixel probes exercise separate painters. N4 uses Skia and samples a mesh at pixel centers. The preview uses 4 × 4 coverage, so their silhouettes can differ at triangle edges. Rig-aware picking and interactive authoring in N4 remain open.
+**Still images.** The [three still-image cases](conformance/still-images/README.md) add 140 checks outside the motion suites. Both readers exercise PNG, JPEG, static WebP, single-image GIF and static SVG. Compare the oriented photo, the offset GIF and the nonzero `viewBox` at rest and after the mesh stretches. The cases also check mask alpha, source locations for invalid files and the [SVG viewport fallback](spec/still-images.md#static-svg).
+
+**Character and rig motion.** The standalone preview and N4 read all twelve Level 1 rig chapters by default. Both use the [motion evaluator](shared/motion/README.md) and the same [activation rule](spec/README.md#rig-syntax-and-host-attributes). The [native checks](../n4/docs/tests.md#character-and-rig-motion) and preview check the same 106 cases with 1,900 expectations. Points, angles and diagnostics test the shared calculations. Pixel probes exercise separate painters. N4 uses Skia and samples a mesh at pixel centers. The preview uses 4 × 4 coverage, so their silhouettes can differ at triangle edges. Rig-aware picking and interactive authoring in N4 remain open.
 
 The [skinning cases](conformance/README.md#skinning) give hand-derived points, pixel probes and diagnostics. Reproduce all twelve with `python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview` after building the preview. [Skinning](spec/skinning.md)
+
+The [performance cases](conformance/README.md#performances) contribute
+four scenes and 103 expectations to that count. The [visual review](rfcs/rig-primitives/review/README.md)
+established reusable actions, explicit fades, saved source inputs,
+selective following and one-bone aim. On the M2 Pro the two-Wren sample
+missed the 24 fps budget on 6 of 48 warm paints. Real-time playback
+remains unproven for that shot. A second agent
+working from Wren and a brief alone selected the same 63 times on ten
+tracks as the independent reference. The [two-performer study](rfcs/rig-primitives/performers/README.md)
+checks retained histories and input precedence. Both pre-trial readers
+reject the explicit performance child. Use the [portrait recipe](rfcs/rig-primitives/portrait/README.md)
+for a multidirectional drawing using current syntax.
+
+Two fresh agents created and edited characters using only the public documentation served from a local production build. Both submitted their files and predictions before rendering. The [owl and cat trials](../n4/docs/authoring-trials/README.md) reproduced all 28 changed owl frames and both tail arcs in N4. This establishes independent vector and skinning workflows for the two briefs. Neither trial involved painting or rigging a new layered portrait.
 
 The 29 [shape-key cases](conformance/README.md#shape-keys) give hand-derived points, pixel probes and diagnostics. Run `python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview` after building the preview. The [evaluator tests](shared/motion/tests/shape_keys.rs) cover the 100 pairs in the [morph target table](spec/type-model.md#morph-targets). [Painted geometry and draw order](spec/type-model.md#painted-geometry-and-draw-order) add nine pairs. The [reference tests](tools/reference/inventory.test.mjs) check all 109 against the structural model. With skinning enabled, shape keys blend a contour's points at rest before the bones move them. [Shape keys](spec/shape-keys.md)
 
@@ -68,7 +85,9 @@ The [IK cases](conformance/README.md#ik) give hand-derived points, pixel probes 
 
 The [spring cases](conformance/README.md#springs) give derived world angles at a tolerance of 1e-6°, points, pixel probes and diagnostics, in the shape-key format with its `angle` line. Reproduce all fifteen with `python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview` after building the preview. [Springs](spec/springs.md)
 
-The [painted mesh and warp chapter](spec/painted-meshes.md) has [nine cases](conformance/README.md#painted-meshes-and-warps). Run `python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview` for 123 observations of texture coordinates, triangle order, lattice mapping, nested groups, masks, skinning, animation, blending and diagnostics.
+The [painted mesh and warp chapter](spec/painted-meshes.md) has [ten cases](conformance/README.md#painted-meshes-and-warps). Run `python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview` for 140 observations of PNG and static WebP texture coordinates, premultiplied interpolation, color profiles, animation refusal, triangle order, lattice mapping, nested groups, masks, skinning, animation, blending and diagnostics.
+
+The [Arcade qualification](../n4/docs/arcade-webp.md) compares all 96 frames from each reader. Lossless WebP matched the original PNG pixels throughout. The lossy comparison preserved alpha and changed color.
 
 The remaining 15 cases exercise draw order, poses, clips, parameters and physics. Their cases use the shape-key format, with an `args:` line for host values. Reproduce them with `check_draw_order.py`, `check_poses.py`, `check_clips.py`, `check_parameters.py` and `check_physics.py` in `ncf/conformance/`. The physics cases reproduce the spring cases' angles to 1e-6° through written weights. [Draw order](spec/draw-order.md) · [Poses](spec/poses.md) · [Clips](spec/clips.md) · [Parameters](spec/parameters.md) · [Physics](spec/physics.md)
 
@@ -119,7 +138,7 @@ its first frame-12 RGBA buffer. [Moving-card sample contract](conformance/compos
 
 The [published reference manifest](conformance/reference-examples.json)
 records exact sample times, viewports, bound resources, and independent
-observations for the manual's eleven rendered examples. It includes the centered
+observations for the manual’s fourteen rendered examples, including the [hop](docs/reference/action.md), [two placements](docs/reference/performance.md) and [moving target](docs/reference/aim.md). It includes the centered
 rectangle at frames 0, 4 and 8 and [Turn and blink](docs/reference/morph.md)
 at frames 0, 6, 12 and 18. The checker verifies the expected geometry and
 compares the decoded WebPs to fresh rasters. [Reference checks](conformance/README.md#published-reference-examples)

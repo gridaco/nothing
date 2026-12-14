@@ -1,6 +1,6 @@
 ---
 title: Draw with paints and strokes
-description: Choose geometry, paint its interior and contour, then reveal a stroke by distance.
+description: Fill a shape with a still image, reuse its alpha as a mask, and reveal a stroke by distance.
 referenceExample: signature-trim
 ---
 
@@ -10,7 +10,30 @@ A `shape` holds one geometry. Its contour can give a filled region, a stroke cen
 
 - Give the shape one `fill` with paints in the order you want them applied. Each `paint` contains one value, such as a solid color or a gradient. Put an opaque base first and translucent paint after it. A paint’s blend mode combines it with the existing paint stack or enclosing scope as applicable.
 - Give the shape sibling `stroke` elements to trace the same contour at different widths. A wide stroke before a narrow stroke makes a casing with a center stripe. Set caps for the ends and joins for corners. Use centered alignment for open contours.
-- Use a local image as a rectangle’s paint for still artwork. For example, `preserveAspectRatio="xMidYMid slice"` centers and covers the rectangle. Resolve `href` relative to the scene that declares it. [Paint and stroke rules](../../spec/graphics.md#paint) · [Runnable linked-artwork scene](../../examples/linked-artwork/scene.nothing)
+
+## Use an image as paint or as a mask
+
+Open the [linked artwork scene](../../examples/linked-artwork/scene.nothing)
+with [mark.svg](../../examples/linked-artwork/mark.svg) beside it. The same
+paint appears twice.
+
+```xml
+<fill><paint><image href="./mark.svg"/></paint></fill>
+```
+
+At frame 0 the first rectangle shows the two circles in color. The second
+uses the drawing's alpha to reveal two purple circles. The right edge
+of the square clips the smaller one. At frame 12 the colored pair has
+moved down 12 units and the purple pair stays in place. In a copy of the
+SVG, change the small circle's `fill-opacity` from `.5` to `1`. Its
+visible interior becomes opaque in both shapes.
+
+The default `preserveAspectRatio="xMidYMid slice"` centers and crops the
+image to cover the shape. Resolve `href` relative to the scene. Choose a
+PNG, JPEG, static WebP, single-image GIF or self-contained static SVG.
+To bend the artwork, give a [mesh](../reference/mesh.md) the same file
+and keep its texture grid fixed. An SVG texture needs a `viewBox` or
+explicit dimensions. [Paint rules](../../spec/graphics.md#paint) · [Compare a crop and a mesh](../../spec/still-images.md#use-the-same-artwork-twice)
 
 ## Reveal a signature across a pen lift
 

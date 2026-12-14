@@ -99,12 +99,8 @@ impl Inputs {
                     }
                     "sequence" => "media",
                     "brush" => "brush artwork",
-                    "image" | "mesh" => match target.extension().and_then(|s| s.to_str()) {
-                        Some(ext) if ext.eq_ignore_ascii_case("png") => "PNG",
-                        Some(ext) if ext.eq_ignore_ascii_case("webp") => "WebP",
-                        Some(ext) if ext.eq_ignore_ascii_case("svg") => "SVG",
-                        _ => "image",
-                    },
+                    "image" | "mesh" => ncf_image::Format::for_path(&target)
+                        .map_or("image", ncf_image::Format::name),
                     _ => continue,
                 };
                 if let Some(id) = key(&target) {

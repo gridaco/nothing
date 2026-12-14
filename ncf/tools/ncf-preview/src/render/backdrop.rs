@@ -59,10 +59,9 @@ pub(super) struct Frame {
     pub opacity: f64,
     pub blend: Blend,
     pub pass_through: bool,
-    /// Keep the preceding paint that lies outside the read viewport. Only an enclosing source
-    /// filter or an embedding document can bring it into view (a planar camera is already in
-    /// `parent`); without one it is never seen, and carrying it makes every later backdrop
-    /// re-read all of it.
+    /// Only a source filter in this scene can bring outside paint back into view.
+    /// A referenced scene clips before placement. Carrying the outside copy through
+    /// rotated groups inflates layer bounds and can clip the visible result.
     pub keep_outside: bool,
 }
 

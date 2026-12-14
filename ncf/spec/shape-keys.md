@@ -118,11 +118,11 @@ The blended value is P's sampled value. Everything that reads P reads it exactly
 
 Use the stages that apply to the scene. With shape keys alone, use steps 1 and 7.
 
-1. Sample tracks and base values at the local time. Resolve keyed weights, including [host overrides and ranges](parameters.md), then the [weights written by springs](physics.md#evaluating) from those inputs. Blend the targets of these weights.
+1. Sample tracks and base values using the applicable [action clocks](performances.md#local-time) or the ordinary local time. Resolve keyed weights, including [saved performances](performances.md#saved-performances), [host overrides and ranges](parameters.md), then the [weights written by springs](physics.md#evaluating) from those inputs. Blend the targets of these weights.
 2. Solve each IK chain in document order. A chain turns its bones' `rotate` from the values of stage 1. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. Turn each spring bone by its swing, from the pose after stage 2. [Springs](springs.md#evaluating)
 4. Resolve every driven and combined morph's weight, each after the weights it reads. A drive reads group angles after stage 3. [Correctives](correctives.md#evaluating)
-5. Blend the targets of driven and combined morphs.
+5. Blend the targets of driven and combined morphs. Resolve [drawing helpers](performances.md#drawing-helpers) against the resulting transforms before skinning.
 6. Move the blended points of each skinned contour or mesh by its bones. [Skinning](skinning.md#order)
 7. Resolve geometry, including [warps](painted-meshes.md), attachments, trims and booleans. Paint in [scope order](draw-order.md) with masks, [clips](clips.md) and [pose fades](poses.md).
 

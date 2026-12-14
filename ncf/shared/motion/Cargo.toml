@@ -7,6 +7,7 @@ publish = false
 description = "Shared NCF motion sampling and rig validation"
 
 [dependencies]
+ncf-image = { path = "../image", default-features = false }
 kurbo = "0.12"
 num-bigint = "0.4"
 num-rational = { version = "0.4", features = ["num-bigint"] }

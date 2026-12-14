@@ -126,11 +126,11 @@ A morph holds at most one `drive` or `combine`. A driven or combined morph has n
 
 Take one instant t of a timeline. Each stage reads only what earlier stages wrote.
 
-1. **Keys.** Sample the tracks and keyed weights with any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights.
+1. **Keys.** Sample the tracks on their ordinary or [action clocks](performances.md#local-time). Resolve keyed weights with [saved performances](performances.md#saved-performances) and any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights.
 2. **IK.** Solve each chain in document order. It turns its two bones' `rotate`. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. **Springs.** Turn each spring bone by its swing. [Springs](springs.md#evaluating)
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, solved chains and swinging springs included, and other morphs' weights.
-5. **Shape keys.** Blend the targets of driven and combined morphs.
+5. **Shape keys.** Blend the targets of driven and combined morphs. Resolve [drawing helpers](performances.md#drawing-helpers) against these final group transforms before skinning.
 6. **Skinning.** Move the blended points of each skinned contour or mesh by its bones. [Skinning](skinning.md#order)
 7. **Geometry.** Resolve the moved geometry and paint in [scope order](draw-order.md#painting-a-scope) as in the [shape key stages](shape-keys.md#order).
 
@@ -142,7 +142,7 @@ A driven or combined weight is resolved at its declaring group's time, like a ke
 
 ### Rest
 
-At Base no track applies, and a keyed morph has its authored `weight`. IK chains are [solved at Base](inverse-kinematics.md#rest), and [springs](springs.md#rest) do not swing. A driven or combined morph resolves from the Base values it reads, solved chains included. Its targets on a bone's transform are part of that bone's [rest](skinning.md#rest). A joint authored bent therefore turns its helper bones at Base, and the art stays where it is drawn. The bones move the art only as far as the pose, helpers included, differs from Base. [Case 07](../conformance/correctives/07-helper.nothing)
+At Base no track applies, and a keyed morph has its authored `weight`. IK chains are [solved at Base](inverse-kinematics.md#rest), and [springs](springs.md#rest) do not swing. A driven or combined morph resolves from the Base values it reads, solved chains included. Resolve following and aiming at Base with their static mix before binding the skin. Its targets on a bone's transform are part of that bone's [rest](skinning.md#rest). A joint authored bent therefore turns its helper bones at Base, and the art stays where it is drawn. The bones move the art only as far as the pose, helpers included, differs from Base. [Case 07](../conformance/correctives/07-helper.nothing)
 
 ### Cycles
 

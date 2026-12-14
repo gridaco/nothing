@@ -20,6 +20,7 @@ use std::{
 struct CachedSample {
     source: String,
     sets: Vec<String>,
+    saved: Option<String>,
     root: bool,
     best_effort: bool,
     rig: bool,
@@ -29,7 +30,7 @@ struct CachedSample {
 std::thread_local! {
     /// Reuse a checked rig and its spring and pose steps across a frame sequence.
     /// The source, host inputs and reader mode are part of the binding.
-    static SAMPLES: std::cell::RefCell<HashMap<PathBuf, CachedSample>> =
+    static SAMPLES: std::cell::RefCell<HashMap<PathBuf, Vec<CachedSample>>> =
         std::cell::RefCell::new(HashMap::new());
 }
 
@@ -37,25 +38,29 @@ fn shared_sample(
     path: &Path,
     canonical: &Path,
     doc: &Document,
+    saved: Option<&str>,
     output: &mut Output,
 ) -> Result<(Sample, bool), String> {
     let root = output.sources.is_empty();
     let best_effort = output.options.best_effort;
     if let Some(sample) = SAMPLES.with(|all| {
         let all = all.borrow();
-        let cached = all.get(canonical)?;
-        (cached.root == root
-            && cached.best_effort == best_effort
-            && cached.sets == output.options.sets
-            && cached.source == doc.input_text())
-        .then(|| (cached.sample.clone(), cached.rig))
+        let cached = all.get(canonical)?.iter().find(|cached| {
+            cached.root == root
+                && cached.best_effort == best_effort
+                && cached.saved.as_deref() == saved
+                && cached.sets == output.options.sets
+                && cached.source == doc.input_text()
+        })?;
+        Some((cached.sample.clone(), cached.rig))
     }) {
         return Ok(sample);
     }
     let rig = ncf_motion::uses_rig(doc);
+    let inputs = Sample::placement_inputs(doc, saved, &output.options.sets)?;
     let sample = Sample::prepare(
         doc,
-        &output.options.sets,
+        &inputs,
         root,
         |node| schema::check_node(node, rig),
         |message| {
@@ -73,24 +78,35 @@ fn shared_sample(
     let cached = CachedSample {
         source: doc.input_text().to_owned(),
         sets: output.options.sets.clone(),
+        saved: saved.map(str::to_owned),
         root,
         best_effort,
         rig,
         sample: sample.clone(),
     };
-    SAMPLES.with(|all| all.borrow_mut().insert(canonical.to_owned(), cached));
+    SAMPLES.with(|all| {
+        // Alternating two performances of one source should keep both histories.
+        let mut all = all.borrow_mut();
+        let variants = all.entry(canonical.to_owned()).or_default();
+        variants.retain(|entry| entry.source == cached.source);
+        if variants.len() == 8 {
+            variants.remove(0);
+        }
+        variants.push(cached);
+    });
     Ok((sample, rig))
 }
 
 pub(crate) mod attachments;
 mod backdrop;
 pub(crate) mod filters;
+mod image;
 pub(crate) mod order;
 mod spatial;
 
 // usvg limits SVG nesting. For rasterization only, omit identity wrappers
-// around a single already-isolated group. Its isolation still protects the
-// same children from the backdrop. Keep the original SVG for inspection.
+// around a single group. If the wrapper isolates, the child must provide
+// the same isolation. Keep the original SVG for inspection.
 fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
     let doc = Document::parse(svg).map_err(usvg::Error::ParsingFailed)?;
     let mut omit = Vec::new();
@@ -100,7 +116,8 @@ fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
         };
         if child.next_sibling_element().is_some()
             || !child.has_tag_name("g")
-            || child.unqualified_attribute("style") != Some("isolation:isolate")
+            || (group.unqualified_attribute("style").is_some()
+                && child.unqualified_attribute("style") != Some("isolation:isolate"))
             || !group.attributes().all(|attr| {
                 attr.namespace().is_none()
                     && match attr.name() {
@@ -133,6 +150,7 @@ fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
 
 #[derive(Default)]
 pub(crate) struct Options {
+    pub png: bool,
     pub best_effort: bool,
     pub inspect_attachments: bool,
     /// Host values for parameters: `ID=V`, or `ID=V@T,V@T,…` linear between instants.
@@ -156,6 +174,7 @@ pub(crate) fn location(path: &Path, node: Node) -> String {
 
 #[derive(Default)]
 struct Output {
+    images: HashMap<(PathBuf, ncf_image::Format), std::rc::Rc<image::Asset>>,
     // Nested source documents share SVG identifiers and one reference stack.
     next_id: usize,
     sources: Vec<PathBuf>,
@@ -486,86 +505,6 @@ impl Context<'_> {
     }
     pub(crate) fn viewport_size(&self) -> (f64, f64) {
         self.viewport
-    }
-    pub(crate) fn read_image(&self, image: Node) -> Result<(&'static str, Vec<u8>), String> {
-        let href = image.unqualified_attribute("href").unwrap(); // Required by the schema.
-        let relative = Path::new(href);
-        if relative.is_absolute() || href.contains(':') {
-            return Err(self.error(
-                image,
-                "image paint preview requires a local relative reference",
-            ));
-        }
-        let extension = relative
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or("");
-        let (kind, media_type) = if extension.eq_ignore_ascii_case("png") {
-            ("PNG", "image/png")
-        } else if extension.eq_ignore_ascii_case("webp") && image.has_tag_name("image") {
-            ("WebP", "image/webp")
-        } else if extension.eq_ignore_ascii_case("svg") {
-            ("SVG", "image/svg+xml")
-        } else {
-            return Err(self.error(
-                image,
-                "image paint preview supports local .png, .webp and .svg files",
-            ));
-        };
-        let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
-        let io_error = |e| self.error(image, &format!("{kind} {href:?}: {e}"));
-        let canonical = path.canonicalize().map_err(io_error)?;
-        if self.output.destination.as_ref() == Some(&canonical) {
-            return Err(self.error(image, &format!("output would overwrite {kind} {href:?}")));
-        }
-        if !canonical.is_file() {
-            return Err(self.error(image, &format!("{kind} {href:?} must be a file")));
-        }
-        let bytes = fs::read(canonical).map_err(io_error)?;
-        if media_type == "image/png" {
-            let invalid = |e| self.error(image, &format!("invalid PNG {href:?}: {e}"));
-            let mut decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
-            decoder.ignore_checksums(false);
-            let mut reader = decoder.read_info().map_err(invalid)?;
-            if reader.info().animation_control.is_some() {
-                return Err(self.error(image, "image fill preview requires a still PNG"));
-            }
-            // A truncated IDAT stream can have a perfectly valid header. Verify the
-            // pixels one scanline at a time before exporting the original PNG bytes.
-            while reader.next_row().map_err(invalid)?.is_some() {}
-            reader.finish().map_err(invalid)?;
-        } else if media_type == "image/webp" {
-            // resvg would silently omit an undecodable image or freeze an
-            // animation at its first frame. Check it before embedding it.
-            let invalid = |e| self.error(image, &format!("invalid WebP {href:?}: {e}"));
-            let mut decoder =
-                image_webp::WebPDecoder::new(std::io::Cursor::new(&bytes)).map_err(invalid)?;
-            if decoder.is_animated() {
-                return Err(self.error(image, "image fill preview requires a still WebP"));
-            }
-            let (w, h) = decoder.dimensions();
-            let size = decoder
-                .output_buffer_size()
-                .filter(|_| u64::from(w) * u64::from(h) <= 16_777_216)
-                .ok_or_else(|| self.error(image, "WebP exceeds 16,777,216 pixels"))?;
-            decoder.read_image(&mut vec![0; size]).map_err(invalid)?;
-        } else {
-            let invalid = |e: &str| self.error(image, &format!("invalid SVG {href:?}: {e}"));
-            let xml = std::str::from_utf8(&bytes).map_err(|e| invalid(&e.to_string()))?;
-            let options = roxmltree::ParsingOptions {
-                allow_dtd: true,
-                ..Default::default()
-            };
-            let doc =
-                Document::parse_with_options(xml, options).map_err(|e| invalid(&e.to_string()))?;
-            if !doc
-                .root_element()
-                .has_tag_name(("http://www.w3.org/2000/svg", "svg"))
-            {
-                return Err(invalid("expected an SVG document element"));
-            }
-        }
-        Ok((media_type, bytes))
     }
     /// The brush reads PNG by signature, regardless of the file extension.
     pub(crate) fn read_artwork(&self, brush: Node) -> Result<Vec<u8>, String> {
@@ -1162,9 +1101,15 @@ impl Context<'_> {
         let uses_destination =
             (pass && reads) || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
         let mut destination = None;
-        let mut opening = format!(
-            r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">"#
-        );
+        // A pass-through group needs no isolated layer. In resvg, stacking
+        // large layers beyond a cropped camera can clip visible children.
+        let isolation = if pass && opacity == 1.0 {
+            ""
+        } else {
+            r#" style="isolation:isolate""#
+        };
+        let mut opening =
+            format!(r#"<g{inspect} transform="{transform}" opacity="{opacity}"{isolation}>"#);
         if let (Some(parent), Some(owner)) = (parent, scope)
             && uses_destination
             && opacity > 0.0
@@ -1179,10 +1124,9 @@ impl Context<'_> {
                 opacity,
                 blend,
                 pass_through: pass,
-                keep_outside: self.output.sources.len() > 1
-                    || node
-                        .ancestors()
-                        .any(|a| a.children().any(|n| n.has_tag_name("filter"))),
+                keep_outside: node
+                    .ancestors()
+                    .any(|a| a.children().any(|n| n.has_tag_name("filter"))),
             };
             let geometry = if sigma > 0.0 && tag(node) == "shape" {
                 Some(graphics::geometry_coverage(self, node)?)
@@ -1365,6 +1309,7 @@ impl Context<'_> {
             Address::Time(source_time),
             Some(self.viewport),
             self.fonts,
+            Sample::saved_inputs(node),
             self.output,
         );
         self.output.inspection_prefix.truncate(prefix_len);
@@ -1383,6 +1328,7 @@ fn render_file(
     address: Address,
     viewport: Option<(f64, f64)>,
     fonts: &Fonts,
+    saved: Option<&str>,
     output: &mut Output,
 ) -> Result<String, String> {
     if !is_scene_path(path) {
@@ -1399,7 +1345,7 @@ fn render_file(
     }
     let input = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let doc = Document::parse(&input).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (sample, rig) = shared_sample(path, &canonical, &doc, output)?;
+    let (sample, rig) = shared_sample(path, &canonical, &doc, saved, output)?;
     let root = doc.root_element();
     let dims = match (
         root.unqualified_attribute("width"),
@@ -1453,7 +1399,9 @@ fn render_file(
         viewport: dims,
         backdrop_viewport: dims,
         scope_to_viewport: (!destination_ancestors.is_empty()
-            || doc.descendants().any(|n| n.has_tag_name("brush")))
+            || doc
+                .descendants()
+                .any(|n| n.has_tag_name("brush") || n.has_tag_name("image")))
         .then_some(Affine::IDENTITY),
         destination_ancestors,
         measuring_plane: false,
@@ -1490,7 +1438,7 @@ pub(crate) fn preview(
         instant,
         ..Output::default()
     };
-    render_file(path, address, viewport, fonts, &mut output)
+    render_file(path, address, viewport, fonts, None, &mut output)
 }
 
 /// Rasterize a standalone sample at one pixel per scene unit.
@@ -1522,23 +1470,59 @@ mod tests {
     use resvg::tiny_skia::Pixmap;
 
     #[test]
+    fn linear_sampling_is_local_to_image_paints() {
+        use usvg::ImageRendering::{OptimizeQuality, Smooth};
+
+        fn collect(group: &usvg::Group, modes: &mut Vec<usvg::ImageRendering>) {
+            for node in group.children() {
+                match node {
+                    usvg::Node::Group(child) => collect(child, modes),
+                    usvg::Node::Image(image) => modes.push(image.rendering_mode()),
+                    _ => {}
+                }
+            }
+        }
+
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/still-images/01-postcards.nothing");
+        let svg = preview(
+            &path,
+            Address::Frame("8"),
+            None,
+            &Fonts::default(),
+            None,
+            Options {
+                png: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let tree = raster_tree(&svg).unwrap();
+        let mut modes = Vec::new();
+        collect(tree.root(), &mut modes);
+        // Each row has two paints and a mesh whose texture has already
+        // been sampled. A global linear filter changes transformed meshes.
+        assert_eq!(modes, [Smooth, Smooth, OptimizeQuality].repeat(5));
+    }
+
+    #[test]
     fn cached_samples_are_scoped_to_source_inputs_and_root_status() {
         let path = Path::new("cached.nothing");
         let mut output = Output::default();
         let empty = Document::parse("<scene/>").unwrap();
         let unknown = Document::parse("<scene><typo/></scene>").unwrap();
-        shared_sample(path, path, &empty, &mut output).unwrap();
+        shared_sample(path, path, &empty, None, &mut output).unwrap();
         assert!(
-            shared_sample(path, path, &unknown, &mut output)
+            shared_sample(path, path, &unknown, None, &mut output)
                 .unwrap_err()
                 .contains("unexpected element")
         );
         output.options.sets.push("blink=0".to_owned());
-        assert!(shared_sample(path, path, &empty, &mut output).is_err());
+        assert!(shared_sample(path, path, &empty, None, &mut output).is_err());
         output.sources.push("parent.nothing".into());
-        shared_sample(path, path, &empty, &mut output).unwrap();
+        shared_sample(path, path, &empty, None, &mut output).unwrap();
         output.sources.clear();
-        assert!(shared_sample(path, path, &empty, &mut output).is_err());
+        assert!(shared_sample(path, path, &empty, None, &mut output).is_err());
     }
 
     fn frame_zero(contents: &str) -> Pixmap {
@@ -1587,6 +1571,60 @@ mod tests {
                  <fill><paint><solid color="#0000FFFF"/></paint></fill></shape></group>"##,
         );
         assert_eq!(&frame.data()[..4], &[255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn offscreen_paint_in_pass_through_groups_does_not_hide_visible_children() {
+        let frame = frame_zero(
+            r##"<group><group>
+                 <shape><rect width="12" height="12" offset-x="24" offset-y="-190"/>
+                   <fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
+                 <shape><rect width="12" height="12" offset-x="24" offset-y="10"/>
+                   <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+               </group></group>"##,
+        );
+        let p = frame.pixel(24, 10).unwrap();
+        assert_eq!([p.red(), p.green(), p.blue(), p.alpha()], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_cropped_reference_keeps_the_rotated_multiply_result() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("child.nothing"),
+            r##"<scene width="64" height="80">
+              <shape><rect anchor-u="0" anchor-v="0" width="64" height="80"/>
+                <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+              <group rotate="30" pivot-x="32" pivot-y="40">
+                <shape order="1" blend-mode="multiply">
+                  <rect width="50" height="50" offset-x="32" offset-y="40"/>
+                  <fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
+              </group>
+            </scene>"##,
+        )
+        .unwrap();
+        let path = dir.path().join("parent.nothing");
+        fs::write(
+            &path,
+            r##"<scene width="64" height="24" frame-rate="24" background="#FFFFFFFF">
+              <group><sequence href="child.nothing" begin="0f" dur="1f"
+                source-start="0s" translate-y="-28"/></group>
+            </scene>"##,
+        )
+        .unwrap();
+        let svg = preview(
+            &path,
+            Address::Frame("0"),
+            None,
+            &Fonts::default(),
+            None,
+            Options::default(),
+        )
+        .unwrap();
+        let frame = Pixmap::decode_png(&raster(&svg).unwrap()).unwrap();
+        // Blue multiplied over red at the center of the child should be black.
+        let p = frame.pixel(32, 12).unwrap();
+        assert_eq!([p.red(), p.green(), p.blue(), p.alpha()], [0, 0, 0, 255]);
     }
 
     #[test]

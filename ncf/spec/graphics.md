@@ -243,22 +243,25 @@ effect on a brushed stroke, which is always centered.
 [Paint, caps and alignment of a brushed stroke](brush-strokes.md#paint-caps-and-alignment)
 
 A `solid` carries a `color`. An `image` carries an `href` relative to
-the document that declares the paint. Report a missing image at that paint.
-The reference form uses `preserveAspectRatio="xMidYMid slice"`. Scale the
-intrinsic image uniformly until it covers the local geometry bounds on both
-axes, center it in those bounds, and paint through the operation's coverage.
-A referenced still SVG uses the same image paint as a raster asset. The
-shape owns the placement and the asset owns its artwork. Resolve SVG
-intrinsic proportions from its intrinsic dimensions or `viewBox` according
-to SVG image sizing. With no intrinsic aspect ratio, use the paint bounds
-as the SVG viewport. Apply the image fit once and clip through the shape.
-Treat the asset as an independent image document. Internal IDs, styles
-and fragment references resolve within that document. Use ordinary SVG
-image processing for still artwork, with scripting, interaction and external
-resource loading disabled. Embedded data and same-document references can
-supply its pixels. Preserve painted alpha, including for an image-painted
-mask source. A source-preserving edit retains the authored `href`. Replacing
-the asset affects each use on the next render. This case covers still images.
+the document that declares the paint. Apply the same [still-image source
+rules](still-images.md#resource-and-format) as for a mesh. Report a
+missing or invalid image at the `image` element. A source-preserving edit
+retains the authored `href`. Replacing the asset affects each use on
+the next render.
+
+The defined fit, `preserveAspectRatio="xMidYMid slice"`, also applies
+when omitted. Scale the intrinsic image uniformly until it covers the
+local geometry bounds on both axes, center it in those bounds and clip
+through the operation's coverage. Apply the fit once. Preserve painted
+alpha, including for an image-painted mask source.
+[Placement and color](still-images.md#placement-and-color)
+
+Resolve the intrinsic proportions of a [static SVG](still-images.md#static-svg)
+from its dimensions or `viewBox`. With no intrinsic aspect ratio, use
+the paint bounds as the SVG viewport. The asset is an independent image
+document. Internal IDs, styles and fragment references resolve within it.
+Embedded data and same-document references can supply pixels. Scripting,
+interaction and external resource loading are disabled.
 [SVG image placement](https://www.w3.org/TR/SVG2/embedded.html#ImageElement) ·
 [SVG image processing modes](https://www.w3.org/TR/SVG2/conform.html#referencing-modes)
 

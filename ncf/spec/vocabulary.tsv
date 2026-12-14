@@ -20,7 +20,7 @@ element	stroke	trim		Select a distance interval on the contour for this stroke.
 element	stroke	brush		Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. Level 2 also reads tonal ink from a PNG image.
 element	fill stroke	paint		One layer in the owner's bottom-to-top paint stack.
 element	paint	solid		Solid color paint.
-element	paint	image		Image paint from a referenced asset, including still SVG artwork.
+element	paint	image		Center and crop a still image to cover the geometry bounds.
 element	paint	gradient		Gradient paint with ordered stops.
 element	gradient	stop		Color at a position on the ramp.
 element	shape group sequence	filter		Ordered source-image operations applied to the assembled drawable.
@@ -49,6 +49,11 @@ element	mesh	skin		Moves the mesh's points with weighted bones.
 element	group	pose		Parts that take turns showing, selected by a keyed weight, fading over time.
 element	shape group mesh	clip		Shows the drawable only where the named meshes have paint, each where it is at this sample.
 element	spring	input		A keyed weight that moves and turns the first link of a spring that writes morphs.
+element	scene	action		Name a local clock shared by property tracks. Requires one or more plays. Takes no drawing slot.
+element	action	play		Schedule one occurrence of the action on the scene clock. Static, with no children.
+element	sequence	performance		Save parameter values and action delays for this placement of a referenced .nothing scene. At most one. Static, with no children.
+element	group	follow		Move the group's pivot toward another group's resolved pivot along selected timeline axes. At most one follow or aim per group. Only mix takes tracks.
+element	group	aim		Turn the group's positive x axis toward another group's resolved pivot. At most one follow or aim per group. Only mix takes tracks.
 attribute	scene	width height		Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport.
 attribute	scene	background		Solid viewport background as #RRGGBBAA. Defaults to transparent black.
 attribute	scene	frame-rate		Positive integer or rational frames per second.
@@ -123,8 +128,9 @@ attribute	drop-shadow inner-shadow box-shadow	dx dy		Signed local shadow offsets
 attribute	box-shadow	inset	false true	Paint inside the rectangle above its fill and below its strokes. Default false.
 attribute	box-shadow	spread		Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening.
 attribute	solid drop-shadow inner-shadow box-shadow	color		Eight-digit hexadecimal RGBA.
-attribute	image sequence brush	href		Source reference relative to the declaring file.
-attribute	image	preserveAspectRatio		The specimen uses xMidYMid slice to center and cover.
+attribute	sequence brush	href		Source reference relative to the declaring file.
+attribute	image mesh	href		Local PNG, JPEG, static WebP, single-image GIF or static SVG relative to the declaring file. Static.
+attribute	image	preserveAspectRatio		Center and cover using xMidYMid slice, also the default. Held keys.
 attribute	gradient	type	linear radial sweep diamond	How the ramp maps onto the shape.
 attribute	gradient	gradientUnits	userSpaceOnUse	Local coordinates for linear and radial gradients in the draft.
 attribute	stop	offset		Position on the ramp, from zero to one.
@@ -136,12 +142,12 @@ attribute	sequence	gain		Linear audio amplitude multiplier, default 1.
 attribute	animate	attributeName		Name of the property on the parent element.
 attribute	animate	fill	remove freeze	Release the property or retain the final value. Default remove.
 attribute	animate	repeatCount		Positive iteration count, default 1.
-attribute	key	frame		Integer frame index on the owning timeline.
-attribute	key	time		Exact time in seconds as an alternative key address.
+attribute	key	frame		Integer frame index on the owning timeline or local action clock.
+attribute	key	time		Exact time in seconds on the owning timeline or local action clock.
 attribute	key	value		Value in the target property's grammar.
 attribute	key	ease	hold linear spline	Interpolation of the outgoing segment.
 attribute	key	keySplines		Four cubic Bézier controls for spline easing.
-attribute	group	id		Optional case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. Static.
+attribute	group	id		Optional case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs, poses, follow and aim name groups by it. Static.
 attribute	skin	bones		Required group IDs separated by whitespace, each listed once. Their order gives the weight columns. Static.
 attribute	skin	weights		Dense rows of finite nonnegative numbers. One row per contour point (including controls) or mesh vertex and one column per bone. Each row sums to 1 within 0.001. Optional with one bone. Static.
 attribute	morph	id		Required case-sensitive ID, unique among the groups, cameras, morphs and meshes of the document. Static.
@@ -165,7 +171,6 @@ attribute	spring	frequency		Required natural frequency in hertz, one value or on
 attribute	spring	damping		Required damping ratio, one value or one per link, each greater than 0. Each frequency and damping pair must meet the spring stability limit. Static.
 attribute	spring	reach		Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per link, each greater than 0. Static.
 attribute	spring	resets		Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static.
-attribute	mesh	href		Local PNG painted on the mesh. Static.
 attribute	mesh	x y		Image origin in the parent space. Each coordinate defaults to zero and is keyable.
 attribute	mesh	points		At least three x,y pairs in image pixels. The authored points fix texture coordinates. Keyable unless skinned.
 attribute	mesh	triangles		One or more triples of zero-based point indices, drawn in list order. Static.
@@ -181,10 +186,22 @@ attribute	pose	fade		How long a part takes to fade in, as a frame count with f o
 attribute	mesh	id		Names the mesh for clips, in the ID space of groups, cameras and morphs. Static.
 attribute	clip	by		One or more mesh IDs separated by whitespace. Static.
 attribute	clip	invert	true false	Shows the drawable only where the meshes have no paint. Defaults to false. Static.
-attribute	morph	min max		Finite bounds supplied together with min below max. They clamp a keyed parameter or a spring output. Only a parameter accepts host values. Static.
+attribute	morph	min max		Finite bounds supplied together with min below max. They clamp a parameter or a spring output. A parameter accepts host and saved inputs with or without keyframes. Static.
 attribute	spring	morphs		Distinct IDs of the morphs a spring writes, one per link of a virtual chain. Supply morphs or bones. Static.
 attribute	spring	scale		Multiplier on each swing in degrees. One value, or one per link. Defaults to 1. Static.
 attribute	input	morph		The keyed morph whose weight is read.
 attribute	input	x y		How far one unit of weight moves the first link's pivot, in the timeline's root. Default 0.
 attribute	input	angle		How far one unit of weight turns the first link, in degrees. Default 0.
+attribute	action	id		Required case-sensitive name, unique among actions in the scene. Static.
+attribute	action	dur		Required positive action duration in frames (f) or exact seconds (s). Static.
+attribute	play	begin		Required start on the scene clock in frames (f) or exact seconds (s). Static.
+attribute	play	rate		Positive integer or ratio of positive integers. Defaults to 1. Static.
+attribute	play	repeatCount		Positive integer number of iterations. Defaults to 1. Static.
+attribute	play	fill	remove freeze	Release the play or hold at the action's duration. Defaults to remove. Static.
+attribute	play	fade-in fade-out		Nonnegative durations in scene frames (f) or exact seconds (s), once over the entire play. Each defaults to zero. A frozen play cannot fade out. Static.
+attribute	animate	action		Action ID for local key addresses on an eligible 2D track. Omit to use ordinary timing. Opaque without an action declaration in this scene. Static.
+attribute	performance	inputs		Required whitespace-separated parameter assignments and action delays on the immediate source clock. Static.
+attribute	follow aim	target		Required group ID on the same 2D timeline. Read its final pivot. Static.
+attribute	follow	axis	x y xy	Timeline axes along which to move the pivot. Defaults to xy. Static.
+attribute	follow aim	mix		Share of the displacement or shortest turn in [0, 1]. Defaults to 1. Keyable. Clamped when sampled.
 property	text span	value		Held replacement of literal character data on a text or span without child spans. Only legal as an animation target.

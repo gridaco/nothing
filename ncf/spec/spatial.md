@@ -61,7 +61,7 @@ A backdrop filter on a group requires a mask. These declarations occupy
 no drawing slots.
 
 **Group IDs.** A group may carry an `id`. A skin names groups by it and moves contour points with them. [Skinning](skinning.md)
-A group may also declare morphs, named weights that targets inside it follow. A morph occupies no drawing slot. [Shape keys](shape-keys.md)
+A group may [follow another group’s pivot](performances.md#following) or [aim its local x axis](performances.md#aiming) toward it. These one-way helpers resolve in timeline space before the camera. A group may also declare morphs, named weights that targets inside it follow. A morph occupies no drawing slot. [Shape keys](shape-keys.md)
 
 Grouping introduces local coordinates. By default, wrapping adjacent siblings in a group preserves their composite.
 A group's coordinate plane extends beyond its children's bounds. Its visible

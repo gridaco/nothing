@@ -40,7 +40,7 @@ Geometry uses the transformed filled region. Alpha uses rendered opacity. Lumina
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<shape>`](./shape.md), [`<mesh>`](./mesh.md) | Exactly one | `<mask>` | One local source. A geometry mask reads the union of mesh triangles. Alpha and luminance masks read the painted source including opacity. The source participates only through the selected coverage rule. [Mesh mask sources](../../spec/painted-meshes.md#masks-and-clips) |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

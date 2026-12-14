@@ -97,7 +97,7 @@ A skin takes no track. The skinned contour's `d` or `points` takes no track. A [
 
 ## Rest
 
-The rest pose is the scene at Base. Every transform attribute has its authored value or its default, and no track applies. A bone's rest includes all of its transform attributes and those of its ancestors: translate, pivot, scale, skew and rotate. An [IK chain](inverse-kinematics.md#rest) is solved at Base from these values, so a chain bone's rest includes its solved turn. A [spring](springs.md#rest) does not swing at Base, so a spring bone's rest has no swing.
+The rest pose is the scene at Base. Every transform attribute has its authored value or its default, and no track applies. A bone's rest includes all of its transform attributes and those of its ancestors: translate, pivot, scale, skew and rotate. An [IK chain](inverse-kinematics.md#rest) is solved at Base from these values, so a chain bone's rest includes its solved turn. A [spring](springs.md#rest) does not swing at Base, so a spring bone's rest has no swing. Include [following and aiming](performances.md#drawing-helpers) in the rest transforms before binding any points.
 
 At Base a keyed morph has its authored `weight` and no track. So a morph with a nonzero authored weight that targets a bone's transform is part of that bone's rest, and the art stays where it is drawn at Base. A keyed weight is a track, so its targets move the bone away from rest. A driven or combined morph resolves at Base from the Base values it reads, so its targets on a bone's transform are part of the bone's rest too. [Correctives](correctives.md#rest)
 
@@ -153,11 +153,11 @@ At t the skinned contour replaces the authored one for everything that reads the
 
 ### Order
 
-1. Sample every property at its owner's time. Keyed morphs' targets blend the properties they set.
+1. Sample each property at its owner's time, applying [action clocks and saved performances](performances.md) where present. Keyed morphs' targets blend the properties they set.
 2. Solve each IK chain in document order. It turns its bones' `rotate`. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. Turn each spring bone by its swing. [Springs](springs.md#evaluating)
 4. Resolve driven and combined weights, and blend their targets. A skinned contour's `d` or `points` may be set by either kind of morph. [Correctives](correctives.md#evaluating)
-5. Compute each bone's map and rest map. Neither reads geometry.
+5. Resolve [drawing helpers](performances.md#drawing-helpers), then compute each bone's map and rest map. Neither reads geometry.
 6. Move the blended points of each skinned contour.
 7. Resolve the geometry as usual: attachments, trims, masks, booleans and paint.
 

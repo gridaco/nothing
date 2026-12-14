@@ -36,7 +36,7 @@ pub(super) fn buffer<T>(length: usize) -> Result<Vec<T>> {
     Ok(data)
 }
 
-/// A decoded texture, premultiplied, 8 bits per channel.
+/// A decoded texture with premultiplied, encoded-sRGB samples.
 pub(crate) struct Texture {
     width: usize,
     height: usize,
@@ -131,36 +131,9 @@ pub(super) fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
     if let Some(found) = ctx.meshes.textures.get(&key) {
         return Ok(found.clone());
     }
-    let (media_type, bytes) = ctx.read_image(mesh)?;
-    if media_type != "image/png" {
-        return Err(ctx.error(mesh, "a mesh paints a PNG"));
-    }
-    let invalid = |e: png::DecodingError| ctx.error(mesh, &format!("invalid PNG {href:?}: {e}"));
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = decoder.read_info().map_err(invalid)?;
-    let size = reader
-        .output_buffer_size()
-        .ok_or_else(|| ctx.error(mesh, "PNG is too large"))?;
-    let mut decoded = buffer(size).map_err(|e| ctx.error(mesh, &e))?;
-    decoded.resize(size, 0);
-    let info = reader.next_frame(&mut decoded).map_err(invalid)?;
-    let (width, height) = (info.width as usize, info.height as usize);
-    let channels = info.color_type.samples();
-    let pixels = width
-        .checked_mul(height)
-        .ok_or_else(|| ctx.error(mesh, "PNG is too large"))?;
-    let mut rgba = buffer(pixels).map_err(|e| ctx.error(mesh, &e))?;
-    for y in 0..height {
-        let row = &decoded[y * info.line_size..];
-        for x in 0..width {
-            let s = &row[x * channels..x * channels + channels];
-            let (r, g, b, a) = match channels {
-                1 => (s[0], s[0], s[0], 255),
-                2 => (s[0], s[0], s[0], s[1]),
-                3 => (s[0], s[1], s[2], 255),
-                _ => (s[0], s[1], s[2], s[3]),
-            };
+    let texture = ctx.with_texture(mesh, |raster| {
+        let mut rgba = buffer(raster.rgba.len() / 4)?;
+        for &[r, g, b, a] in raster.rgba.as_chunks::<4>().0 {
             let a = f32::from(a) / 255.0;
             rgba.push([
                 f32::from(r) / 255.0 * a,
@@ -169,12 +142,12 @@ pub(super) fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
                 a,
             ]);
         }
-    }
-    let texture = Rc::new(Texture {
-        width,
-        height,
-        rgba,
-    });
+        Ok(Rc::new(Texture {
+            width: raster.size[0] as usize,
+            height: raster.size[1] as usize,
+            rgba,
+        }))
+    })?;
     ctx.meshes.textures.insert(key, texture.clone());
     Ok(texture)
 }

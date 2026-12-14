@@ -86,7 +86,7 @@ Control points from left to right, starting with the top row. Supply (columns + 
 | --- | --- | --- | --- |
 | [`<mesh>`](./mesh.md), [`<group>`](./group.md), [`<warp>`](./warp.md) | Zero or more | `<warp>` | Meshes and the groups and warps that place them. Sort in the enclosing paint scope. |
 | [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

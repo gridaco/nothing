@@ -1,0 +1,26 @@
+<scene width="96" height="48" frame-rate="24" background="#FFFFFFFF">
+  <action id="reach" dur="12f">
+    <play begin="4f" fade-in="4f" fade-out="4f"/>
+  </action>
+  <group>
+    <animate attributeName="translate-x" action="reach">
+      <key frame="0" value="60" ease="hold"/><key frame="12" value="60"/>
+    </animate>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="24" value="24"/>
+    </animate>
+    <shape>
+      <path d="M0 8 L10 8 L10 16 L0 16 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+  <group opacity="0">
+    <animate attributeName="opacity" action="reach">
+      <key frame="0" value="1" ease="hold"/><key frame="12" value="0"/>
+    </animate>
+    <shape>
+      <path d="M40 28 L56 28 L56 40 L40 40 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

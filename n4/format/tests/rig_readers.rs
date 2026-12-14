@@ -25,6 +25,7 @@ fn the_default_reader_validates_each_motion_chapter() {
         "springs/01-step.nothing",
         "draw-order/01-sandwich.nothing",
         "painted-meshes/01-triangles.nothing",
+        "performances/03-helpers.nothing",
     ] {
         let doc = case(name);
         doc.validate().unwrap();
@@ -50,6 +51,20 @@ fn host_fields_survive_an_unrelated_edit() -> anyhow::Result<()> {
     let rig_doc = doc.edit_attributes(&[0], &[("id", "body")])?;
     let error = rig_doc.validate().unwrap_err();
     assert!(error.to_string().contains("order"), "{error:#}");
+    Ok(())
+}
+
+#[test]
+fn performance_fields_remain_host_metadata_on_legacy_owners() -> anyhow::Result<()> {
+    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+    for (id, expected_rig) in [("", false), ("id='body'", true)] {
+        let source = format!("<scene><group {id} {fields}/></scene>");
+        let doc = NcfDocument::parse("old.nothing", source)?;
+        assert_eq!(rig::validate(&doc)?, expected_rig);
+        let edit = doc.edit_attributes(&[0], &[("opacity", "0.5")])?;
+        assert!(edit.source().contains(fields));
+        assert_eq!(rig::validate(&edit)?, expected_rig);
+    }
     Ok(())
 }
 
@@ -103,5 +118,76 @@ fn studio_payloads_cannot_activate_motion_on_the_surrounding_scene() -> anyhow::
             .is_err()
     );
     case("shape-keys/01-weights.nothing").validate_with_root_extension("urn:host", "studio")?;
+    Ok(())
+}
+
+#[test]
+fn retiming_a_play_preserves_local_keys_and_extends_the_scene() -> anyhow::Result<()> {
+    use n4_format::ncf::{Sample, frame_time, scalar_keyframes, scene_rate};
+    let original = case("performances/01-actions.nothing");
+    original.validate()?;
+    assert_eq!(original.animation_end()?, Some(frame_time(24, 24, 1)));
+    let edit = original.edit_attributes(&[0, 1], &[("begin", "1s")])?;
+    assert_eq!(edit.source(), original.source().replace("2/3s", "1s"));
+    let doc = NcfDocument::parse("retimed.nothing", edit.source().to_owned())?;
+    doc.validate()?;
+    assert_eq!(doc.animation_end()?, Some(frame_time(32, 24, 1)));
+    let xml = doc.xml();
+    let root = xml.root_element();
+    let rate = scene_rate(root)?.unwrap();
+    let mut groups = root.children().filter(|n| n.has_tag_name("group"));
+    let bar = groups.next().unwrap();
+    for (frame, x) in [(19, 19.), (24, 40.), (27, 100.), (28, 40.), (32, 120.)] {
+        let value = Sample {
+            time: Some(&frame_time(frame, 24, 1)),
+            rate: Some(&rate),
+        }
+        .scalar(bar, "translate-x", Some(0.))?;
+        assert_eq!(value, x, "frame {frame}");
+    }
+    // An unscoped key edit must not silently write scene times as action times.
+    assert!(scalar_keyframes(groups.next().unwrap(), "translate-x", &rate).is_err());
+    let legacy = NcfDocument::parse(
+        "old.nothing",
+        r#"<scene frame-rate="24"><group>
+        <animate attributeName="translate-x" action="menu">
+            <key frame="0" value="0" ease="linear"/><key frame="1" value="5"/>
+        </animate></group></scene>"#
+            .into(),
+    )?;
+    legacy.validate()?;
+    assert_eq!(legacy.animation_end()?, Some(frame_time(1, 24, 1)));
+    Ok(())
+}
+
+#[test]
+fn interrupted_properties_blend_with_the_running_lower_track() -> anyhow::Result<()> {
+    use n4_format::ncf::{Sample, frame_time, scene_rate};
+    let doc = case("performances/04-interruption.nothing");
+    doc.validate()?;
+    let xml = doc.xml();
+    let root = xml.root_element();
+    let rate = scene_rate(root)?.unwrap();
+    let mut groups = root.children().filter(|n| n.has_tag_name("group"));
+    let arm = groups.next().unwrap();
+    let fist = groups.next().unwrap();
+    for (frame, x, visible) in [
+        (3, 3., 0.),
+        (4, 4., 1.),
+        (5, 18.75, 1.),
+        (8, 60., 1.),
+        (14, 37., 1.),
+        (15, 26.25, 1.),
+        (16, 16., 0.),
+        (6, 33., 1.),
+    ] {
+        let time = frame_time(frame, 24, 1);
+        let sample = Sample {
+            time: Some(&time),
+            rate: Some(&rate),
+        };
+        assert_eq!(sample.scalar(arm, "translate-x", Some(0.))?, x);
+        assert_eq!(sample.scalar(fist, "opacity", Some(1.))?, visible);
+    }
     Ok(())
 }

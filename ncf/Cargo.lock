@@ -59,6 +59,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -392,6 +398,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5360a2fbe97f617c4f8b944356dedb36d423f7da7f13c070995cf89e59f01220"
 
 [[package]]
+name = "image"
+version = "0.25.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
+dependencies = [
+ "bytemuck",
+ "byteorder-lite",
+ "moxcms",
+ "num-traits",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "image-webp"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -504,10 +524,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "moxcms"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
+dependencies = [
+ "num-traits",
+ "pxfm",
+]
+
+[[package]]
+name = "ncf-image"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "data-url",
+ "gif",
+ "image",
+ "image-webp",
+ "moxcms",
+ "png 0.18.1",
+ "resvg",
+ "roxmltree",
+ "svgtypes",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "ncf-motion"
 version = "0.1.0"
 dependencies = [
  "kurbo 0.12.0",
+ "ncf-image",
  "num-bigint",
  "num-rational",
  "num-traits",
@@ -519,6 +569,7 @@ dependencies = [
 name = "ncf-preview"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "clap",
  "fontdb",
@@ -526,9 +577,10 @@ dependencies = [
  "image-webp",
  "kurbo 0.12.0",
  "linesweeper",
+ "ncf-image",
  "ncf-motion",
  "num-traits",
- "png 0.18.0",
+ "png 0.18.1",
  "resvg",
  "roxmltree",
  "rustybuzz",
@@ -609,9 +661,9 @@ dependencies = [
 
 [[package]]
 name = "png"
-version = "0.18.0"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97baced388464909d42d89643fe4361939af9b7ce7a31ee32a168f832a70f2a0"
+checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
 dependencies = [
  "bitflags 2.13.0",
  "crc32fast",
@@ -647,6 +699,12 @@ checksum = "02b3e5e68a3a1a02aad3ec490a98007cbc13c37cbe84a3cd7b8e406d76e7f778"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "pxfm"
+version = "0.1.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "quick-error"

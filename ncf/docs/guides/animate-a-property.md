@@ -30,3 +30,11 @@ A frame address follows the authored rate. At 24 fps, `frame="12"` and `time="0.
 [Complete .nothing scene](../../conformance/attached-drawables/01-road-arrow.nothing)
 
 <!-- /ncf-example -->
+
+## Retime one hop
+
+In [bird-hop.nothing](../../examples/performances/bird-hop.nothing), the body’s vertical movement and wing rotation each have an `animate` with `action="hop"`. Both tracks stay on their groups. One [action](../reference/action.md) directly under the scene gives them 16 local frames. The first [play](../reference/play.md) starts at frame 0. The next starts at frame 24 with `rate="2"`.
+
+At local frame 8 the bird has risen 56 units. The second play reaches that pose at scene frame 28 because eight local frames take four scene frames at double speed. Change only the second `begin` to `30f`. The second peak moves to frame 34 and the first stays at frame 8. Editing a local key instead changes both hops. To shift every hop for one bird in a pair, [direct one copy](./sequences-and-audio.md#direct-one-copy).
+
+When gestures overlap, check [which track applies last](../../spec/performances.md#priority-and-transitions). In the [interruption example](../../conformance/performances/04-interruption.nothing), a four-frame fade starts at frame 4. At frame 6, the moving bar is halfway from the underlying x = 6 to the new x = 60, giving x = 33. The lower square switches on immediately because its opacity track contains only a hold.

@@ -2,113 +2,11 @@ use super::{Element, PictureContext, elements};
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
-    AlphaType, BlendMode, Canvas, Color, ColorSpace, ColorType, Data, FilterMode, Image, ImageInfo,
-    Matrix, Paint, Path, Rect, SamplingOptions, Shader, TileMode, canvas::SaveLayerRec, gradient,
-    images,
-};
-use std::{
-    hash::{Hash, Hasher},
-    path::Path as FilePath,
+    BlendMode, Canvas, Color, Paint, Path, Rect, TileMode, canvas::SaveLayerRec, gradient,
 };
 
-mod mesh_png;
-
-pub(super) struct Picture {
-    pixels: Pixels,
-    // Only projects holding this texture keep its source available for reuse.
-    _source: Option<std::sync::Arc<mesh_png::Source>>,
-}
-
-#[derive(Clone)]
-struct Pixels {
-    size: [u32; 2],
-    accepted: Data,
-    image: Image,
-}
-
-impl Pixels {
-    fn info(size: [u32; 2]) -> ImageInfo {
-        ImageInfo::new(
-            (size[0] as i32, size[1] as i32),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            ColorSpace::new_srgb(),
-        )
-    }
-
-    fn new(size: [u32; 2], rgba: Vec<u8>) -> Result<Self> {
-        let info = Self::info(size);
-        // Equality and Skia share the immutable decoded allocation.
-        let accepted = Data::new_with_owner(rgba);
-        let image = images::raster_from_data(&info, accepted.clone(), info.min_row_bytes())
-            .context("create NCF image paint")?;
-        Ok(Self {
-            size,
-            accepted,
-            image,
-        })
-    }
-}
-
-impl Picture {
-    pub(super) fn open_mesh(path: &FilePath) -> Result<Self> {
-        mesh_png::open(path).with_context(|| format!("read mesh PNG {}", path.display()))
-    }
-
-    pub(super) fn open(path: &FilePath) -> Result<Self> {
-        crate::media::probe::check_regular_file(path)?;
-        let raster = if path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
-        {
-            super::super::svg::paint_svg(path)?
-        } else {
-            super::super::image::paint_image(path)?
-        };
-        Ok(Self {
-            pixels: Pixels::new(raster.size, raster.rgba)?,
-            _source: None,
-        })
-    }
-
-    fn cover(&self, bounds: Rect) -> Result<Shader> {
-        let [w, h] = self.pixels.size.map(|n| n as f32);
-        let scale = (bounds.width() / w).max(bounds.height() / h);
-        let [x, y] = [
-            bounds.left + (bounds.width() - w * scale) / 2.,
-            bounds.top + (bounds.height() - h * scale) / 2.,
-        ];
-        self.shader(Some(&Matrix::scale_translate((scale, scale), (x, y))))
-    }
-
-    /// Mesh texture coordinates already refer to image pixels, so they use
-    /// this same premultiplied image without the cover transform.
-    pub(super) fn shader(&self, matrix: Option<&Matrix>) -> Result<Shader> {
-        self.pixels
-            .image
-            .to_shader(
-                (TileMode::Clamp, TileMode::Clamp),
-                SamplingOptions::from(FilterMode::Linear),
-                matrix,
-            )
-            .context("create NCF image shader")
-    }
-}
-
-impl PartialEq for Picture {
-    fn eq(&self, other: &Self) -> bool {
-        self.pixels.size == other.pixels.size && self.pixels.accepted == other.pixels.accepted
-    }
-}
-
-impl Eq for Picture {}
-
-impl Hash for Picture {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.pixels.size.hash(state);
-        self.pixels.accepted.as_bytes().hash(state);
-    }
-}
+mod image;
+pub(super) use image::Picture;
 
 pub(super) fn stack(
     canvas: &Canvas,
@@ -126,8 +24,8 @@ pub(super) fn stack(
     let first = paints
         .next()
         .with_context(|| ctx.error(owner, "expected a paint child"))?;
-    let mut bottom = brush(ctx, first, paint_bounds)?;
     if paints.peek().is_none() {
+        let mut bottom = brush(canvas, ctx, first, paint_bounds)?;
         bottom.set_blend_mode(blend_mode(ctx, first)?);
         canvas.draw_path(coverage, &bottom);
         return Ok(());
@@ -191,14 +89,14 @@ fn layered(
     let first = paints
         .next()
         .with_context(|| ctx.error(owner, "expected a paint child"))?;
-    let bottom = brush(ctx, first, paint_bounds)?;
+    let bottom = brush(canvas, ctx, first, paint_bounds)?;
     let mut composite = Paint::default();
     composite.set_blend_mode(blend_mode(ctx, first)?);
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
     let result = (|| {
         canvas.draw_paint(&bottom);
         for node in paints {
-            let mut upper = brush(ctx, node, paint_bounds)?;
+            let mut upper = brush(canvas, ctx, node, paint_bounds)?;
             upper.set_blend_mode(blend_mode(ctx, node)?);
             canvas.draw_paint(&upper);
         }
@@ -213,7 +111,12 @@ fn layered(
     result
 }
 
-fn brush(ctx: &PictureContext<'_>, paint: Element<'_, '_>, bounds: Rect) -> Result<Paint> {
+fn brush(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    paint: Element<'_, '_>,
+    bounds: Rect,
+) -> Result<Paint> {
     let node = elements(paint)
         .find(|n| !n.has_tag_name("animate"))
         .with_context(|| ctx.error(paint, "expected a paint value"))?;
@@ -239,7 +142,16 @@ fn brush(ctx: &PictureContext<'_>, paint: Element<'_, '_>, bounds: Rect) -> Resu
                 .images
                 .get(href)
                 .with_context(|| ctx.error(node, "missing prepared image paint"))?;
-            brush.set_shader(picture.cover(bounds)?);
+            ensure!(
+                ctx.string(node, "preserveAspectRatio", "xMidYMid slice")? == "xMidYMid slice",
+                "{}",
+                ctx.error(node, "image requires xMidYMid slice")
+            );
+            brush.set_shader(
+                picture
+                    .cover(bounds, canvas.local_to_device_as_3x3().max_scale().max(1.))
+                    .with_context(|| ctx.error(node, format!("image {href:?}")))?,
+            );
         }
         name => bail!("{}", ctx.error(node, format!("unsupported paint {name}"))),
     }

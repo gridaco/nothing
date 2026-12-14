@@ -14,6 +14,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | [Graphics](graphics.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
+| [Still images](still-images.md) | Shared sources for image paints and mesh textures. PNG, JPEG, static WebP, single-image GIF and static SVG, including `viewBox` sizing, color and alpha |
 | [Boxed geometry](boxed-geometry.md) | Registration, contour displacement and resize behavior for rectangles, circles and ellipses |
 | [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
@@ -27,7 +28,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 
 ## Character and rig motion
 
-These eleven chapters entered Level 1 together on 2026-12-14. The standalone
+All twelve chapters entered Level 1 on 2026-12-14. The standalone
 [preview](../tools/ncf-preview/README.md) and [N4](../../n4/docs/tests.md#character-and-rig-motion)
 read the same source. Start with [Turn and blink](../docs/reference/morph.md)
 for a shape key or the [painted head](../rfcs/rig-primitives/README.md) for a rig.
@@ -39,12 +40,13 @@ for a shape key or the [painted head](../rfcs/rig-primitives/README.md) for a ri
 | [Correctives](correctives.md) | Morph weights driven by a joint angle or another weight, combined weights, the stage order and what a corrective may set |
 | [Inverse kinematics](inverse-kinematics.md) | Two-bone chains that turn toward a target group, the bend side, mixing with keys, and where chains sit in the stage order |
 | [Springs](springs.md) | Bones that lag the motion carrying them, the fixed step and its start, resets, the clock under placements, and where springs sit in the stage order |
-| [Painted meshes and warps](painted-meshes.md) | A PNG cut into triangles, skinning and deformation through nested lattices, texture sampling and masks |
+| [Painted meshes and warps](painted-meshes.md) | Still artwork cut into triangles, skinning and deformation through nested lattices, texture sampling and masks |
 | [Draw order](draw-order.md) | Paint order apart from the tree, keyable and set by targets, within scopes that composite |
 | [Poses](poses.md) | Parts that take turns showing, selected by a keyed weight and faded by time |
 | [Clips](clips.md) | Drawables shown only where named meshes have paint, each where it is at the sample |
 | [Parameters](parameters.md) | Keyed morphs with a range that a host may set over time |
 | [Physics](physics.md) | Springs that write morphs from weighted inputs, and a scale on every spring |
+| [Character performances](performances.md) | Reusable actions and transitions, saved inputs per placement, selective following and one-bone aim |
 
 ### Related chapters
 
@@ -54,7 +56,7 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece.
 [Level 2](#level-2) adds tonal PNG artwork, width profiles, protected ends,
 closing loops, progressive reveal and scattered copies. [Brush strokes](brush-strokes.md)
 
-The [scene format type model](type-model.md) describes the 45 Level 1
+The [scene format type model](type-model.md) describes the 50 Level 1
 elements and the spatial trial. The [shared inventory](vocabulary.tsv)
 lists their spellings, including the Level 2 extensions.
 
@@ -88,12 +90,17 @@ data is significant inside `text` and `span`; elsewhere only inter-element
 whitespace is permitted. See [text content](text.md) before indenting mixed
 content. A DTD, processing instruction, or unknown element requires a diagnostic. [XML 1.0](https://www.w3.org/TR/xml/)
 
-Attributes outside the vocabulary of Level 1 and [Level 2](#level-2) are permitted on any element.
-Their values are opaque to NCF evaluation and have no effect on the sampled
-picture, audio mix, or animation. Source-preserving editors retain them on
-unrelated edits. An unqualified core attribute still requires its specified
-owner and value. A namespaced attribute has a distinct expanded name even
-when its local spelling matches a core field. A host can supply a list of
+Hosts can add namespaced metadata to any element. A namespaced attribute
+has a distinct expanded name even when its local spelling matches a core
+field. On `action`, `play`, `performance`, `follow` and `aim`, every
+unqualified attribute must be defined for that element. Other elements
+also permit unqualified metadata outside the vocabulary of Level 1 and
+[Level 2](#level-2). Apply the [rig activation rules](#rig-syntax-and-host-attributes)
+and [owner-specific exceptions](performances.md#compatibility) before
+checking core attribute owners and values.
+
+Metadata has no effect on the sampled picture, audio mix or animation.
+Source-preserving editors retain it on unrelated edits. A host can supply a list of
 well-known attribute names to a spelling checker. That list affects lint
 diagnostics only. [Host vocabulary example](../examples/host-labels/README.md)
 
@@ -114,7 +121,7 @@ host data. Apply the new rig vocabulary to a document if it contains
 any of the following unqualified syntax.
 
 - A `morph`, `morph-target`, `skin`, `drive`, `combine`, `ik`, `spring`,
-  `mesh`, `warp`, `pose`, `clip` or `input` element.
+  `mesh`, `warp`, `pose`, `clip`, `input`, `action`, `play`, `follow` or `aim` element.
 - An `id` on a `group`.
 - An `animate` with `attributeName="order"`.
 
@@ -129,6 +136,12 @@ an `id` to use static [draw order](draw-order.md) by itself. When adding
 a rig, qualify any conflicting host labels first. For example, `host:order`
 with a declared namespace remains metadata in either case.
 [Compatibility case](../conformance/draw-order/03-host-fields.expect)
+
+A `performance` child records inputs for a referenced scene without
+activating the rig vocabulary in its parent. A host label named `action`
+on `animate` has meaning for playback only in a document that declares
+an action. See [performance compatibility](performances.md#compatibility)
+for the owner-specific rules, including in older rigs.
 
 ### Canvas and clock
 
@@ -155,8 +168,8 @@ with a declared namespace remains metadata in either case.
   and fades the entire picture, background included. Inline sequences and
   groups start transparent. The scene owns its background color track.
   [Color sampling](animation.md#property-types-and-exceptions)
-- A scene containing a placement or a property track declares `frame-rate`.
-  A still containing neither can omit it. Canvas dimensions
+- A scene containing a placement, an action or a property track declares `frame-rate`.
+  A still containing none of these can omit it. Canvas dimensions
   and frame rate are document settings. Moving a key and changing the rate
   have distinct meanings. [Frame and time addresses](animation.md#key-addresses)
 
@@ -165,7 +178,7 @@ with a declared namespace remains metadata in either case.
 A scene can hold shapes, groups, meshes, warps and sequence placements.
 The [paint scope](draw-order.md) determines their drawing order.
 An optional named 2D camera frames their combined scene coordinates in the
-viewport. A camera declaration consumes no paint slot. [Cameras](spatial.md#cameras)
+viewport. Camera and action declarations consume no paint slots. [Cameras](spatial.md#cameras)
 Start with the sampled scene background and silence. Resolve at Base to inspect
 authored properties, or at an explicit instant to obtain animated values.
 A nested drawable can take its position from its host’s sampled geometry. Each group passes the enclosing time to its children. For each active
@@ -276,8 +289,8 @@ it wrote the experiment should convert its progressive values to
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers | Independent strokes, contour trim and [brush artwork](brush-strokes.md), including progressive reveal and scattered copies at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md) and [further brush controls](brush-strokes.md#outside-this-chapter) |
-| Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
-| Character rigs | Shape keys, skinned contours, correctives, two-bone IK and fixed-step springs | Multi-parameter grids, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |
+| Time and exchange          | Local property tracks, [reusable actions](performances.md#actions), unit-speed nested sequences, fixed-viewport rectangle exchange | Cross-rig motion libraries, keyed time remapping and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
+| Character rigs | Shape keys, skinned contours, correctives, two-bone IK, fixed-step springs, following, aiming and per-placement performances | Multi-parameter grids, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |
 | Painted rigs | Textured meshes, nested warps, draw order, timed poses, clips, host parameters and spring outputs | Expression presets, parameter defaults, gravity, wind and screen-fixed layers |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these

@@ -2,7 +2,7 @@
 
 **Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
-A parameter is a keyed morph that declares a range. The range clamps its weight. A host, such as a face tracker, may set its value over time, and that value replaces the keys. The rest of the rig reads the weight as before: targets, drives, poses and springs. A document's parameters are the controls it offers a host.
+A parameter is a morph that accepts input from a host or a [saved performance](performances.md#saved-performances). Its range clamps the weight that targets, drives, poses and springs read.
 [Shape keys](shape-keys.md) · [Correctives](correctives.md) · [Poses](poses.md) · [Cases](../conformance/parameters/)
 
 ## A head a host turns
@@ -16,32 +16,34 @@ A parameter is a keyed morph that declares a range. The range clamps its weight.
 </group>
 ```
 
-With no keys and no host, each weight is 0. A host that sends `turn` 1 turns the head. A host that sends `mouth` 2 switches to the third mouth.
+These three controls start at 0 without input. A host that sends `turn` 1 turns the head. A host that sends `mouth` 2 switches to the third mouth.
 
 | Change or sample | Expected result |
 | --- | --- |
 | A key at 2 on a parameter with max 1 | The weight is 1. |
 | The host sets `turn` to 0.5 | The weight is 0.5 at every instant, whatever the keys say. |
 | The host sets −3 | The weight is −1. |
-| The host stops setting it | The keys apply again. |
+| The host stops setting it | The saved value, if any, or the source weight applies again. |
 | `min="1" max="-1"` | Refused. |
 
 ## The range
 
-A keyed `morph` that declares `min` and `max` is a parameter. On a [spring output](physics.md) the same bounds clamp the result without offering a host control.
+A `morph` is a parameter when it declares both `min` and `max` and no `drive`, `combine` or spring supplies its weight. **Keyframes are optional.** On a [spring output](physics.md) the same bounds clamp the result without accepting input.
 
 | Attribute | Value |
 | --- | --- |
 | `min` | The lowest weight. A finite number. Static. |
 | `max` | The highest weight. A finite number greater than `min`. Static. |
 
-A parameter has no `drive` or `combine`. An authored `weight` lies within the range. Its weight at a sample is the host's value at that instant if the host sets one, otherwise its keyed weight, clamped to [`min`, `max`].
+An authored `weight` lies within the range. At a timed sample use the host value if supplied, then the
+[placement's saved input](performances.md#saved-performances) if present,
+otherwise the source track or its base `weight` (0 if omitted). Clamp the selected value to [`min`, `max`].
 
 ## The host
 
-A skin binds to the authored [rest pose](skinning.md#rest). Host values affect timed samples and leave that binding unchanged.
+A skin binds to the authored [rest pose](skinning.md#rest). Host and saved values affect timed samples and leave that binding unchanged.
 
-A host addresses a parameter by its morph's `id`. It supplies the value as a function of the timeline's time. A value it sets replaces the keyed weight at every instant it covers, a [spring](springs.md)'s or a [pose](poses.md)'s earlier steps included. A host that sends one value per frame decides the value between frames.
+A host addresses a parameter by its morph's `id`. It supplies the value as a function of the timeline's time. A value it sets replaces the weight at every instant it covers, a [spring](springs.md)'s or a [pose](poses.md)'s earlier steps included. A host that sends one value per frame decides the value between frames.
 
 A host may set only parameters. A host value for any other morph, or for an ID the document does not declare, is an error of the host, not of the document.
 
@@ -72,7 +74,8 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | --- | --- |
 | Offer a control to a host | `min` and `max` on the morph. |
 | Animate it without a host | Keys on its weight, as for any morph. |
-| Narrow it | A smaller range. Keys and host values beyond it clamp. |
+| Direct a copy | Give its placement a `performance` with a saved parameter value or track. |
+| Narrow it | A smaller range. Keys, saved values and host values beyond it clamp. |
 
 ## Vocabulary
 
