@@ -58,3 +58,32 @@ copy checked scene sources and frame samples from `ncf/docs/media/` into the
 generated `www/public/format/` directory for delivery at `/format/`. Restart
 the dev server after regenerating the media. The deployment install command
 uses the pnpm version declared in this project's package manifest. [Deployment configuration](./vercel.json)
+
+## Publishing N4 examples
+
+The [N4 feature example standard](../n4/docs/example-standard.md) covers
+the film, teaching edit, public assets and independent authoring checks.
+The [publication list](lib/n4-examples.ts) maps source files to stable page
+URLs, timing, preview descriptions and the two values in each comparison.
+The [public gallery](../n4/examples/gallery.md) helps visitors pick and edit
+a film. Keep the [full project catalog](../n4/examples/README.md) and its
+build instructions in the repository. Teach edge cases with a minimal
+example beside the relevant specification rule.
+The pages at `/docs/n4/examples` and `/docs/n4/character-motion` use the
+same source files as the repository. The website serves their combined
+text at `/docs/n4/llms-full.txt`. Keep the short guide at `/docs/n4/llms.txt`.
+
+Run `node scripts/prepare-n4.mjs` to refresh the generated N4 tree. The
+script reads the named project folders, guides, trial submissions, rendered
+media and Arcade's shared PNGs. It writes only under generated directories
+in `www/`. It bundles the relative resources for an editable copy, checks
+the comparison value and extracts the Pip project from the guide's code
+blocks. ZIPs at `/n4/<id>.zip` contain regular files. The proof images in
+each film download live in `review/`.
+
+For each new example, update the [workflow inputs](../.github/workflows/node.yml)
+and [deployment allowlist](../.vercelignore). Run the production checks above
+and open the site at desktop and phone widths. The smoke suite covers the
+film URLs, negotiated Markdown, sitemap, search order, text exports, share
+cards, previews, source bindings and downloads. Unzip each film outside the
+checkout and compare its documented frames in a compatible N4 build.

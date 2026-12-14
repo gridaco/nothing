@@ -11,6 +11,7 @@ INVENTORY = ROOT / "docs/media.sha256"
 STARTER = ROOT / "templates/blank"
 STARTER_SKILL = STARTER / ".agents/skills/n4-film/SKILL.md"
 SHARED_FIXTURES = Path("third_party/externals/fixtures")
+ARCADE_ART = Path("ncf/rfcs/rig-primitives/art")
 FORMATS = set("""
 .3ds .aac .aif .aiff .avi .avif .blend .bmp .csv .exr .fbx .flac .gif .glb .gltf
 .hdr .heic .jpeg .jpg .m4a .m4v .mkv .mov .mp3 .mp4 .obj .ogg .otf .pdf .png
@@ -80,7 +81,13 @@ def main():
             local_target = target.is_relative_to(ROOT) and target.relative_to(ROOT).as_posix() in tracked
             shared_target = (target.is_relative_to(shared_root)
                              and target.relative_to(repository).as_posix() in shared_paths)
-            if path.readlink().is_absolute() or not (local_target or shared_target):
+            # Arcade reuses the painted NCF parts. Allow only the matching
+            # checked-in PNG at that exact path, never a different host file.
+            arcade_target = (path.parent == ROOT / "examples/arcade/art"
+                             and path.suffix == ".png"
+                             and target == repository / ARCADE_ART / path.name
+                             and (ARCADE_ART / path.name).as_posix() in public_paths)
+            if path.readlink().is_absolute() or not (local_target or shared_target or arcade_target):
                 errors.append(f"link needs a relative, tracked target: {name}")
             # The target is checked under its real path.
             continue

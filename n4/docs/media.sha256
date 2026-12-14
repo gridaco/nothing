@@ -1,4 +1,12 @@
-# Reviewed distributable files. See docs/assets.md for scope and provenance.
+# Media checksums. See docs/assets.md for provenance and pending redistribution decisions.
+84f7a17371e061393d14e5b1779ff0f03f575bedea78d77fa20ed11efa542a78  docs/media/arcade/edit.webp
+f49089155b7a811eaef24f3e0f336128c4e0b1dee4c974a6cfffb90296e1cdb6  docs/media/arcade/poster.webp
+9922c6fa381694a151929fb7e96a4029ea78cdfdc3a294a94a690f099ef481b5  docs/media/arcade/preview.mp4
+f0297d4e4e8642fe50f91f7a33245967212a1b3ff22a102f6ee3b39981c2aa8a  docs/media/pip/12.webp
+737d230ddf2c4bf8decd742d5dd0a92a6252e6ef060a4aa7aade9beb9e111c83  docs/media/pip/18.webp
+db017dbedd0e9e044ab36ec13ca7714fbcc9db38963e6dffc312a3aada8397cf  docs/media/wren/edit.webp
+2ad38dcebfd9f2483e786a742d153481b54eec4fcd054cbb8b93bb8af6bc1d0a  docs/media/wren/poster.webp
+30ab35fe5c72bd9202aaab7865b7768da307b6d4848e028fb10fbf185d91ec2b  docs/media/wren/preview.mp4
 ceca69aa7577caff0d8faec3025600ecb3bb344a9a6d913b5708213de1c26d3f  examples/aperture/studio/aperture.usda
 614c067b0e316658c9c32cabe64500654e804dca47af08a262c50937f4b2fb7b  examples/koi-pond/assets/koi-back.png
 dcda7abebc6faccf0d8cef37d29f6cd9fe0fa4b5aa790af36add43df94abb654  examples/koi-pond/assets/koi-spots-a.svg
@@ -34,3 +42,5 @@ c5441732b4b54346f2e987a02bb77fd492ffd5e9db14797e4695a5e406c5952e  fixtures/usd/s
 d1ca93a2798f3beffbc99c08c75f63dbbce52effebb37ae352b6dc27047870a6  fixtures/fonts/Aileron-Black.otf
 c9a5cc15df340038b1d401c478ca522805e2192c789cdc9508c4082c2c1b17c9  fixtures/fonts/N4GridSans.ttf
 de7450c12c5effe9aa7bbeda3fa7a81d279fec901c6c7fa628a9b3f285fd50f9  templates/blank/assets/cue.wav
+c50e090694c96e7ba1d1d7f049946cf4c0f7f523e9b4c1b01681312a03c28e34  docs/media/trials/glowtip.webp
+bc46265ebf9498ef5613971cbfd6043641f029d37818efa40cb5fdb9dc73f70d  docs/media/trials/moonrise.webp

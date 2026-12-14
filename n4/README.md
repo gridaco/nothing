@@ -29,6 +29,8 @@ target/debug/n4 export examples/route-card --out "$review/film.mp4"
 | Goal | Start here |
 | --- | --- |
 | Make a film with an agent | [Agent quickstart](llms.txt) · [Route Card](examples/route-card/README.md) · [Signal Atlas](examples/signal-atlas/README.md) |
+| Animate a character | [Retime Wren’s wave](examples/wren/README.md) · [Reverse Arcade’s head turn](examples/arcade/README.md) · [Build a robot from shapes and direct two copies](docs/character-motion.md) |
+| Paint a shape or bend an image | [Choose a still-image format](../ncf/spec/still-images.md) · [Place animated image footage](spec/image-formats.md#native-media-import) |
 | Try an NCF technique | [Shape attachments in Tide Table](examples/tide-table/README.md) · [Paint stacks and text cutouts in Night Glass](examples/night-glass/README.md) |
 | Browse and edit in a desktop window | [Electron reference app](hosts/electron/README.md) |
 | Script or embed N4 | [Python authoring SDK](python/README.md) · [TypeScript editor kit](web/editor-kit/README.md) |

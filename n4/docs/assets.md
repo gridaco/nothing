@@ -10,6 +10,12 @@ Share fixture fonts by relative symlink. Generate reproducible source media into
 
 The starter cover samples frame 0 of the base scene. The artwork and tap are original to this repository and dedicated to the public domain. A damped sine wave and seeded noise create the tap, packaged as one sixth of a second of stereo 48 kHz, 16-bit PCM WAV. [Starter film](../templates/blank/README.md) · [Sound cue](../templates/blank/assets/cue.wav) · [CC0 dedication](../LICENSES/CC0-1.0.txt)
 
+The [Pip lesson](character-motion.md) defines original shape artwork in XML. Its artwork and N4 renders at [frame 12](media/pip/12.webp) and [frame 18](media/pip/18.webp) are dedicated to the public domain under [CC0](../LICENSES/CC0-1.0.txt). From `n4/`, run `python3 tools/check-character-guide.py --previews check` with a built CLI, Metal and `dwebp` to compare the decoded frames. Use `--previews write` with `cwebp` to regenerate them losslessly.
+
+[Arcade](../examples/arcade/README.md#source) records the CC0 dedication for its painted parts. [Wren](../examples/wren/README.md#source) awaits the owner’s confirmation of a CC0 dedication for the drawing, rendered frames and film before redistribution.
+
+The [independent character trials](authoring-trials/README.md) contain original XML artwork by two agents and two derived frames, [Moonrise](media/trials/moonrise.webp) and [Glowtip](media/trials/glowtip.webp), under CC0. Use `python3 tools/check-authoring-trials.py --previews` with Metal, FFmpeg and cwebp to regenerate and verify them.
+
 The [media inventory](media.sha256) records hashes for reviewed assets. Update the entry after reviewing a changed asset's provenance. Compute the hash with `shasum -a 256 path/to/asset`. After staging, run `python3 tools/check-assets.py` from the root to check the inventory, local documentation links, and relative symlinks.
 
 Builds, public examples, and normal regression suites must work without `.local/`. For a private film, run `just inspect .local/examples/my-cut` with the path to your project.

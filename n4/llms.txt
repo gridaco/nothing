@@ -18,7 +18,7 @@ cd "$work/film"
 
 The generated film opens on a blue bead, pulls back across nine motion studies and cuts to a close-up of the type, then places an editable word on `V1`, a bouncing period on `V2`, and a muted tap on `A1`. Its cover samples frame 0 of the base scene. The generated `README.md`, `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. For a larger example, copy [Route Card](examples/route-card/README.md).
 
-A placement such as `[0,64) V1 map.nothing` plays `map.nothing` for frames 0 through 63. A placement can also name a nested composition folder. Editing a shared scene changes every use. Duplicate the scene and retarget one row to edit artwork for just that use. Asset paths are relative to the file that names them.
+A placement such as `[0,64) V1 map.nothing` plays `map.nothing` for frames 0 through 63. A placement can also name a nested composition folder. Editing a shared scene changes every use. Duplicate the scene and retarget one row to edit artwork for just that use. For character timing and expression, keep one drawing and [direct its placements](docs/character-motion.md). Asset paths are relative to the file that names them.
 
 Keep the `#timeline 0.9` signature on line one when editing a timeline that has it. A format migration is the operation that changes the signature. [Timeline format version](../timeline/spec/README.md#timeline-format-version)
 
@@ -34,6 +34,33 @@ review=$(mktemp -d)
 "$N4_BIN" render . --frames 0,24,47,65,72,88,107 --out "$review/frames"
 "$N4_BIN" export . --out "$review/film.mp4"
 ```
+
+## Animate a character
+
+[Build Pip from shapes](docs/character-motion.md) in three files. Give the robot a blink, play a tilt at two speeds and direct a second copy. The tutorial includes a complete timeline and six frames to compare.
+
+Choose which part of the performance to change.
+
+- **One gesture.** Put `action="tilt"` on the rotation and lift tracks. Keep each track on its owner. Change one `play` start to move those tracks together for that occurrence.
+- **One character in a shot.** Place the same scene twice with `sequence` in a wrapper scene. Put `<performance inputs="tilt.delay=6f blink=1"/>` inside the second sequence. This delays every play of `tilt` by six source frames and closes the second robot’s eyes. The shared scene must declare the action and a bounded blink parameter. [Actions and saved performances](../ncf/spec/performances.md)
+- **One cut.** Edit the timeline row. Check the in-point before translating a review frame to source time.
+
+Watch the [character rig and motion gallery](examples/gallery.md). Try one edit in a copy of a complete film. Run `n4 check .` and compare the same frame before and after.
+
+- [Wren](examples/wren/README.md) marches and waves twice. In `wren.nothing`, move the second wave from `begin="184f"` to `begin="190f"`. At frame 210 her fingers are still curled. Her raised shoe stays in place.
+- [Arcade](examples/arcade/README.md) turns her head. In `arcade.nothing`, change the `turn` key at frame 24 from `value="0.92"` to `value="-0.92"`. Her face turns the other way and the pixel heart stays centered.
+
+[Two independent character builds](docs/authoring-trials/README.md) show how to synchronize two owls and soften the bend of a cat’s skinned tail.
+
+## Paint a shape or bend an image
+
+Use the same [still image](../ncf/spec/still-images.md) in either role. Choose PNG, JPEG, static WebP, single-image GIF or static SVG. Match the suffix to the contents and resolve `href` from the scene that names it.
+
+- To fill a shape, write `<fill><paint><image href="art/badge.svg"/></paint></fill>` after the geometry. The image scales uniformly and crops around its center.
+- To bend the badge, use a [painted mesh](../ncf/spec/painted-meshes.md) with `href="art/badge.svg"`. Give the SVG a `viewBox` or explicit dimensions and convert text to paths. When replacing a cutout, keep the original grid and transparent margins. Lossless WebP can reduce file size while preserving the pixels.
+- For animated WebP or GIF, place a [timed sequence](../ncf/spec/sequences.md). APNG and animated SVG are outside the still-image profile.
+
+Run `n4 check .` and compare a rest frame and a bent frame. Check the edges against a contrasting background.
 
 ## Author a project cover
 

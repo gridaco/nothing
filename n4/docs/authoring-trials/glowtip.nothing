@@ -1,0 +1,126 @@
+<scene width="512" height="400" frame-rate="24" background="#242343FF">
+  <!-- A small moonlit clearing -->
+  <shape>
+    <path d="M405 51 C369 60 376 113 418 110 C394 136 347 111 357 76 Q366 44 405 51 Z"/>
+    <fill><paint><solid color="#FFE3A1FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M65 88 Q66 99 76 100 Q66 101 65 112 Q64 101 54 100 Q64 99 65 88 Z
+             M227 38 Q228 45 235 46 Q228 47 227 54 Q226 47 219 46 Q226 45 227 38 Z
+             M462 137 Q463 148 473 149 Q463 150 462 161 Q461 150 451 149 Q461 148 462 137 Z"/>
+    <fill><paint><solid color="#FFF4CDFF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="233" offset-y="338" rx="170" ry="19"/>
+    <fill><paint><solid color="#171832FF"/></paint></fill>
+  </shape>
+
+  <!-- Thirteen rows in path order, one per coordinate pair including handles. -->
+  <group id="root"/>
+  <shape>
+    <path d="M234 258 L300 258
+             Q342 258 384 254
+             C411 250 454 236 454 276
+             C454 316 411 302 384 298
+             Q342 294 300 294
+             L234 294 Z">
+      <skin bones="root tip" weights="1 0  1 0
+                                      .5 .5  0 1
+                                      0 1  0 1  0 1
+                                      0 1  0 1  0 1
+                                      .5 .5  1 0
+                                      1 0"/>
+    </path>
+    <fill><paint><solid color="#42C0B9FF"/></paint></fill>
+  </shape>
+  <group id="tip" pivot-x="342" pivot-y="276">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="12" value="-80" ease="linear"/>
+      <key frame="24" value="0"/>
+    </animate>
+    <shape>
+      <circle offset-x="426" offset-y="276" r="23"/>
+      <fill><paint><solid color="#198B98FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M426 255 Q429 273 446 276 Q429 279 426 297 Q423 279 406 276 Q423 273 426 255 Z"/>
+      <fill><paint><solid color="#FFE3A1FF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle offset-x="391" offset-y="276" r="5"/>
+      <fill><paint><solid color="#A7F5DBFF"/></paint></fill>
+    </shape>
+  </group>
+
+  <!-- Body, bib, paws -->
+  <shape>
+    <path d="M129 210 C108 245 83 326 133 336 C158 341 230 341 255 336 C305 326 280 245 259 210 Z"/>
+    <fill><paint><solid color="#28A8ACFF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="194" offset-y="287" rx="47" ry="46"/>
+    <fill><paint><solid color="#FFF4CDFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M106 329 C105 301 165 301 165 329 Q165 344 136 344 Q106 344 106 329 Z
+             M223 329 C223 301 283 301 282 329 Q282 344 252 344 Q223 344 223 329 Z"/>
+    <fill><paint><solid color="#84E9CCFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M129 342 L129 336 M142 342 L142 336 M246 342 L246 336 M259 342 L259 336"/>
+    <stroke stroke-width="4" stroke-linecap="round"><paint><solid color="#28A8ACFF"/></paint></stroke>
+  </shape>
+
+  <!-- Ears, cheeks and a small forehead star -->
+  <shape>
+    <path d="M88 150 Q83 113 92 74 Q96 58 111 67 L161 102 Q194 97 227 102 L277 67 Q292 58 296 74 Q305 113 300 150
+             C339 227 278 260 194 260 C110 260 49 227 88 150 Z"/>
+    <fill><paint><solid color="#63DECBFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M104 133 Q100 107 106 83 L140 109 Q121 117 104 133 Z
+             M284 133 Q288 107 282 83 L248 109 Q267 117 284 133 Z"/>
+    <fill><paint><solid color="#FF917EFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M194 112 Q196 130 211 132 Q196 134 194 152 Q192 134 177 132 Q192 130 194 112 Z"/>
+    <fill><paint><solid color="#FFF4CDFF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="117" offset-y="204" rx="18" ry="9"/>
+    <fill><paint><solid color="#FF917EFF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="271" offset-y="204" rx="18" ry="9"/>
+    <fill><paint><solid color="#FF917EFF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="142" offset-y="177" rx="12" ry="17"/>
+    <fill><paint><solid color="#242343FF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="246" offset-y="177" rx="12" ry="17"/>
+    <fill><paint><solid color="#242343FF"/></paint></fill>
+  </shape>
+  <shape>
+    <circle offset-x="146" offset-y="171" r="4"/>
+    <fill><paint><solid color="#FFF4CDFF"/></paint></fill>
+  </shape>
+  <shape>
+    <circle offset-x="250" offset-y="171" r="4"/>
+    <fill><paint><solid color="#FFF4CDFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M185 189 Q194 185 203 189 Q206 192 194 200 Q182 192 185 189 Z"/>
+    <fill><paint><solid color="#242343FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M162 209 Q194 244 226 209"/>
+    <stroke stroke-width="7" stroke-linecap="round"><paint><solid color="#242343FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M85 200 L53 194 M87 214 L56 220 M303 200 L335 194 M301 214 L332 220"/>
+    <stroke stroke-width="4" stroke-linecap="round"><paint><solid color="#FFF4CDFF"/></paint></stroke>
+  </shape>
+</scene>

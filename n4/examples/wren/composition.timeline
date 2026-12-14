@@ -1,0 +1,7 @@
+#timeline 0.9
+composition fps 24/1 size 720x1080 name "Wren"
+marker plant at 26f "Foot plant"
+marker quick at 94f "First wave at double speed"
+marker wave at 184f "Second wave begins"
+marker palm at 210f "Watch the palm"
+[0,288) V1 wren.nothing

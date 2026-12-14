@@ -1,0 +1,7 @@
+#timeline 0.9
+composition fps 24/1 size 960x920 name "Arcade"
+marker glance at 8f "Eyes lead the turn"
+marker turn at 24f "Head turns"
+marker blink at 38f "Eyelids close"
+marker smile at 68f "Smile"
+[0,96) V1 arcade.nothing

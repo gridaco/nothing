@@ -1,0 +1,56 @@
+<scene width="672" height="320" frame-rate="24" background="#172044FF">
+  <shape>
+    <path d="M0 206 Q45 168 101 193 Q176 153 245 202 Q330 163 401 196 Q463 172 544 189 Q645 153 672 169 L672 320 H0 Z"/>
+    <fill><paint><solid color="#243360FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M0 232 Q89 192 176 226 Q267 192 348 218 Q426 193 528 216 Q614 207 672 229 V320 H0 Z"/>
+    <fill><paint><solid color="#304878FF"/></paint></fill>
+  </shape>
+  <shape>
+    <circle offset-x="336" offset-y="69" r="48"/>
+    <fill><paint><solid color="#FFE08410"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M344 40 C303 36 298 97 338 98 Q360 98 366 77 C344 87 324 60 344 40 Z"/>
+    <fill><paint><solid color="#FFE4A2FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M61 52 Q62 64 70 65 Q62 66 61 78 Q60 66 52 65 Q60 64 61 52 Z
+             M293 101 Q294 109 301 110 Q294 111 293 119 Q292 111 285 110 Q292 109 293 101 Z
+             M605 79 Q606 91 614 92 Q606 93 605 105 Q604 93 596 92 Q604 91 605 79 Z
+             M390 38 L392 45 L398 47 L392 49 L390 56 L388 49 L382 47 L388 45 Z"/>
+    <fill><paint><solid color="#FFE4A2FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M23 150 h1 M90 102 h1 M119 22 h1 M242 50 h1 M267 84 h1 M278 26 h1 M341 139 h1 M373 65 h1 M397 121 h1 M414 75 h1 M486 20 h1 M565 38 h1 M640 135 h1 M653 28 h1"/>
+    <stroke stroke-width="3" stroke-linecap="round"><paint><solid color="#C7EDFFFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M0 248 Q65 256 99 255 H594 Q632 255 672 242 V264 Q627 276 590 276 H90 Q36 276 0 271 Z"/>
+    <fill><paint><solid color="#532F45FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M0 248 Q65 256 99 255 H594 Q632 255 672 242 V249 Q630 261 597 261 H98 Q48 262 0 256 Z"/>
+    <fill><paint><solid color="#A96058FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M22 255 Q38 231 74 229 Q55 257 22 255 Z M26 252 Q-1 240 8 211 Q36 232 26 252 Z
+             M317 261 Q305 287 276 284 Q291 263 317 261 Z M320 264 Q351 267 355 296 Q325 287 320 264 Z
+             M600 261 Q620 271 617 303 Q593 288 600 261 Z M608 260 Q641 256 655 282 Q624 282 608 260 Z"/>
+    <fill><paint><solid color="#47B7A6FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M24 254 Q40 243 57 238 M324 268 Q338 276 346 285 M612 264 L637 273 M603 267 L611 290"/>
+    <stroke stroke-width="3" stroke-linecap="round"><paint><solid color="#247A86FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M117 258 H215 M457 258 H551"/>
+    <stroke stroke-width="6" stroke-linecap="round"><paint><solid color="#391A3680"/></paint></stroke>
+  </shape>
+
+  <sequence href="acorn.nothing" begin="0f" dur="48f" source-start="0s"/>
+  <sequence href="acorn.nothing" begin="0f" dur="48f" source-start="0s" translate-x="336">
+    <performance inputs="hop.delay=4f blink=0@12f,1@14f,0@16f"/>
+  </sequence>
+</scene>

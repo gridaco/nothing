@@ -2,6 +2,7 @@
   "title": "Specification",
   "pages": [
     "graphics",
+    "still-images",
     "boxed-geometry",
     "filters",
     "animation",
@@ -26,6 +27,7 @@
     "clips",
     "parameters",
     "physics",
+    "performances",
     "..."
   ]
 }

@@ -8,11 +8,26 @@
 !n4
 /n4/*
 !/n4/llms.txt
+!/n4/docs
+/n4/docs/*
+!/n4/docs/character-motion.md
+!/n4/docs/authoring-trials
+!/n4/docs/media
+!/n4/examples
+/n4/examples/*
+!/n4/examples/gallery.md
+!/n4/examples/wren
+!/n4/examples/arcade
 !ncf
 /ncf/*
 !/ncf/AGENT_READINESS.md
 !/ncf/CHANGELOG.md
 !/ncf/llms.txt
+!/ncf/rfcs
+/ncf/rfcs/*
+!/ncf/rfcs/rig-primitives
+/ncf/rfcs/rig-primitives/*
+!/ncf/rfcs/rig-primitives/art
 # Keep the chapter list in sync with formatSpecFiles in www/lib/format-links.ts.
 !/ncf/spec
 /ncf/spec/*
@@ -33,6 +48,7 @@
 !/ncf/spec/inverse-kinematics.md
 !/ncf/spec/painted-meshes.md
 !/ncf/spec/parameters.md
+!/ncf/spec/performances.md
 !/ncf/spec/physics.md
 !/ncf/spec/poses.md
 !/ncf/spec/sequences.md
@@ -40,6 +56,7 @@
 !/ncf/spec/skinning.md
 !/ncf/spec/spatial.md
 !/ncf/spec/springs.md
+!/ncf/spec/still-images.md
 !/ncf/spec/text.md
 !/ncf/docs
 /ncf/docs/*
@@ -52,7 +69,9 @@
 /timeline/spec/*
 !/timeline/spec/README.md
 /www/public/format
-/www/content/docs/n4/index.md
+/www/content/docs/n4
+/www/public/n4
+/www/.n4-staging-*
 /www/.format-staging-*
 
 # Working copies sit beside published chapters in some local checkouts.

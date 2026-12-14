@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [NCF image paints and painted meshes](../ncf/spec/still-images.md) now share PNG, JPEG, static WebP, single-image GIF and static SVG with `viewBox` support. Both readers apply JPEG orientation and preserve transparency, including lossy and lossless WebP alpha. Match each file's suffix to its contents. Use PNG cutouts for older readers and timed sequences for animated GIF or WebP. APNG is rejected as a still.
+
 - N4 now validates and renders [Level 1 character rigs](../ncf/spec/README.md), including shape keys, bones, painted meshes, warps and springs, in every build. Older scenes keep their host metadata and document paint order. [Compatibility and rendering limits](docs/tests.md#character-and-rig-motion)
 - Level 2 adds `type="scatter"` for [scattered copies](../ncf/spec/brush-strokes.md#scattered-copies) and `type="stretch-progressive"` for [progressive reveal](../ncf/spec/brush-strokes.md#progressive-reveal). Existing `stretch` still refits. A seeded copy keeps its size and angle draws as it travels. Scatter checks both sides of a closed seam and draws each selected copy once. Check [reader support and host metadata](../ncf/spec/README.md#brush-compatibility) before exchanging files.
 - Brushed outlines now follow device magnification, and fitting visits the runs each edge reaches. A tonal margin no longer displaces real ink at crossings. NCF sampling preserves entering copies at exact spline boundaries. Brush errors identify the responsible element.

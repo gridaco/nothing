@@ -11,6 +11,8 @@ Find planned work and record follow-ups in the [working-group backlog](wg/todos/
 3. Add a regression case for a bug and update the affected contract or guide. For a format change, document the compatibility impact and test the affected saved files.
 4. Report the commands and outcomes in the pull request. Include any device or optional SDK required. For performance results, record the workload, build profile, and device. For a bug report, identify the expected and observed behavior at a specific edit, frame, or interval.
 
+For new features and examples, follow the [example and documentation standard](docs/example-standard.md). It covers the film, tutorial, gallery, independent author trial and release review.
+
 ## Check your work
 
 Set up the [fixture dependencies](fixtures/README.md#prepare-fixtures) before running the editor suite.
