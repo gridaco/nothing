@@ -47,6 +47,13 @@ struct Dispatch {
     stride: u32,
 }
 
+/// Successful binning can prove a mark is transparent, even when its
+/// bounding box covers the entire device. A rejected dispatch cannot.
+enum Coverage {
+    Empty,
+    Mask(Image),
+}
+
 pub(crate) struct BrushBatch<'a> {
     #[cfg(test)]
     layered_solids: Cell<bool>,
@@ -255,6 +262,21 @@ impl<'a> BrushBatch<'a> {
         area: IRect,
         matrix: &Matrix,
     ) -> Option<Image> {
+        // Callers applying DstIn need an actual image to clear existing
+        // paint. Keep their raster fallback when there is no texture.
+        match self.resolve(mark, passes, area, matrix)? {
+            Coverage::Empty => None,
+            Coverage::Mask(mask) => Some(mask),
+        }
+    }
+
+    fn resolve(
+        &self,
+        mark: &ToneMark<'_>,
+        passes: &[TonePass],
+        area: IRect,
+        matrix: &Matrix,
+    ) -> Option<Coverage> {
         // The rounding and edge conventions match Skia's ARM64 raster pipeline.
         if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
             || matrix.has_perspective()
@@ -304,7 +326,7 @@ impl<'a> BrushBatch<'a> {
             }
             self.source(&passes[0].image)?;
             self.reserve(charge)?;
-            return Some(image);
+            return Some(Coverage::Mask(image));
         }
         let inverse = ctm.invert()?;
         let mut bins = Bins::new(size, limit);
@@ -322,7 +344,9 @@ impl<'a> BrushBatch<'a> {
         }
         let first = &passes[0].image;
         let art = [first.width() as u32, first.height() as u32];
-        let (triangles, tiles) = bins.finish(art, stride)?;
+        let Some((triangles, tiles)) = bins.finish(art, stride) else {
+            return Some(Coverage::Empty);
+        };
         let copies = if self.recorder.is_some() { 1 } else { 2 };
         let bytes = triangles.len() * 64 + tiles.len() * 4 + copies * (stride * height) as usize;
         if bytes > self.remaining.get() {
@@ -345,7 +369,7 @@ impl<'a> BrushBatch<'a> {
                 (stride * height) as usize,
             );
         }
-        Some(image)
+        Some(Coverage::Mask(image))
     }
 
     fn record(
@@ -654,6 +678,7 @@ impl Bins {
         Some(())
     }
 
+    /// None means no triangle survived. All rejection checks happen in add.
     fn finish(mut self, [w, h]: [u32; 2], stride: u32) -> Option<(Vec<[u32; 16]>, Vec<u32>)> {
         if self.triangles.is_empty() {
             return None;
@@ -689,6 +714,66 @@ impl Bins {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn a_gap_between_contours_needs_no_solid_or_mask() -> anyhow::Result<()> {
+        use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
+        use crate::{RenderBackend, RenderPainter};
+        use skia_safe::Path;
+
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let art = test_tone(|_, _| 255);
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [0., 0.],
+        };
+        // Both centerlines span the width. Their combined bounds contain
+        // the viewport, but neither stroke reaches it, even with the fringe.
+        let path = Path::from_svg("M-24 -20H120 M-24 84H120").unwrap();
+        let mark = tone(&brush, &path, 8., 1., None, None)?.unwrap();
+        let ToneMap::Stretch(passes) = &mark.map else {
+            unreachable!()
+        };
+        let area = IRect::from_wh(96, 64);
+        let matrix = Matrix::new_identity();
+        let reference = mark.cpu_mask(passes, area, &matrix)?;
+        assert!(
+            reference
+                .peek_pixels()
+                .unwrap()
+                .bytes()
+                .unwrap()
+                .iter()
+                .all(|&v| v == 0)
+        );
+        let (texture, _) = gpu
+            .skia_for_test()
+            .paint_srgb([96, 64], [0; 2], |canvas, batch| {
+                canvas.clear(Color::BLUE);
+                assert!(matches!(
+                    batch.resolve(&mark, passes, area, &matrix),
+                    Some(Coverage::Empty)
+                ));
+                assert!(mark.draw_solid(canvas, &mut Some(batch), &Paint::default()));
+                assert!(batch.pending.borrow().is_empty());
+                assert!(batch.sources.borrow().is_empty());
+                assert_eq!(batch.remaining.get(), BATCH_BYTES);
+                // A rejected attempt still owes the caller the CPU path.
+                batch.remaining.set(0);
+                assert!(!mark.draw_solid(canvas, &mut Some(batch), &Paint::default()));
+                Ok(())
+            })?;
+        assert!(
+            gpu.read_texture(&texture)?
+                .chunks_exact(4)
+                .all(|p| p == [0, 0, 255, 255])
+        );
+        Ok(())
+    }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]

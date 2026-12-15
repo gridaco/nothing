@@ -70,7 +70,10 @@ For coverage setup, count triangles reaching texture matrix construction
 and pixels in occupied tiles. A thin diagonal can cross several columns
 without owning a pixel on any row. Check the rounded, clipped spans before
 discarding it. An empty tile has no body or fringe candidates, so its
-coverage is zero. Occupied tiles keep the N32 raster's alpha bytes.
+coverage is zero. If every triangle was checked and none survived, a
+source-over solid adds nothing. A failed check still requires the raster
+fallback. Test a gap between contours large enough to contain the viewport.
+Occupied tiles keep the N32 raster's alpha bytes.
 Drawing directly into Alpha8 can change Skia's edge rounding. Queue writes
 supply the full buffers, including alignment padding, before dispatch.
 [Triangle bounds](../../engine/src/render/ncf/brush/edges.rs) · [Coverage upload](../../engine/src/render/ncf/brush/gpu.rs)
