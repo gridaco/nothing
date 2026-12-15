@@ -24,6 +24,11 @@ repository root.
 N4 is where native `.nothing` rendering and editing will be developed.
 [Repository cutover](https://github.com/gridaco/nothing/issues/150)
 
+The [N4 films](./n4/examples/README.md) and [NCF scenes](./ncf/examples/README.md)
+show individual techniques through small, practical edits. For standalone
+projects and walkthroughs of the design choices behind them, see
+[Grida Examples](https://github.com/gridaco/examples).
+
 [Working-group documents](./docs/wg/index.md) cover rendering, formats and
 editor behavior. The [archive](./archive/README.md) records completed
 research and experiments. For repository rules and project entry points, see

@@ -19,6 +19,10 @@ published `@grida/canvas-wasm` dependency is subject to the
 [N2 freeze contract](./n2/AGENTS.md#the-freeze-contract-v1).
 [Grida product repo](https://github.com/gridaco/grida)
 
+Keep focused demonstrations here. [Grida Examples](https://github.com/gridaco/examples)
+owns standalone sample projects. When working across both repositories,
+follow each one's contributor instructions and run its checks there.
+
 ## Shared rules
 
 - **Issues and pull requests.** Read the [matching templates](./CONTRIBUTING.md#issues-and-pull-requests)

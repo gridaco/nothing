@@ -29,3 +29,4 @@
 - [Complete site documentation as plain text](https://nothing.graphics/llms-full.txt): All published documentation, including the working-group collection.
 - [Sitemap](https://nothing.graphics/sitemap.xml): Individual public page URLs.
 - [Repository](https://github.com/gridaco/nothing): Source code, contributor entry points, and shared fixtures.
+- [Grida Examples](https://github.com/gridaco/examples) collects standalone projects for Grida FX, Film, and Canvas.

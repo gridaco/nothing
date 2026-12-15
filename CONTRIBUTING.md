@@ -4,6 +4,14 @@ Start in the [project that owns the change](AGENTS.md). Each project has
 its own build and test commands. For bugs in the Grida product editor or
 services, use [gridaco/grida](https://github.com/gridaco/grida/issues).
 
+## Where examples belong
+
+Keep a focused demonstration with the engine or format it exercises. If you
+expand it into a standalone project, develop that sample in
+[Grida Examples](https://github.com/gridaco/examples) and link back to the
+original. If a sample reveals a bug, bring the smallest reproducible case
+back here with the expected result.
+
 ## Issues and pull requests
 
 [Open an issue](https://github.com/gridaco/nothing/issues/new/choose) using
