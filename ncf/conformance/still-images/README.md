@@ -18,13 +18,14 @@ Approval covers the five [listed formats](../../spec/still-images.md#resource-an
 
 | Scene | Expected result |
 | --- | --- |
-| [Postcards](01-postcards.nothing) · [82 checks](01-postcards.expect) | Rows from top to bottom use PNG, lossless WebP, progressive JPEG, GIF and SVG. Read across each row to see the full image, a centered crop and a mesh. At frame 8 only the mesh stretches. The sun moves from x = 148–164 to x = 166–190. |
+| [Postcards](01-postcards.nothing) · [85 checks](01-postcards.expect) | Rows from top to bottom use PNG, lossless WebP, progressive JPEG, GIF and SVG. Read across each row to see the full image, a centered crop and a mesh. At frame 8 only the mesh stretches. The sun moves from x = 148–164 to x = 166–190. |
 | [SVG viewport](02-viewport.nothing) · [26 checks](02-viewport.expect) | The SVG meets its own 64 × 48 viewport with 12-unit transparent bands at top and bottom. Both consumers use the same alpha as masks below. An edit removes the intrinsic aspect ratio. The image uses its paint bounds and the mesh reports the missing extent. |
 | [Format boundaries](03-boundaries.nothing) · [32 checks](03-boundaries.expect) | Both paths first display a baseline JPEG. Replace one resource at a time to test linear PNG conversion, a suffix mismatch, a missing JPEG end marker, animation, external SVG resources, scripting, size limits and invalid references. A refusal identifies the affected element. |
+| [Placed artwork](04-placed.nothing) · [4 checks](04-placed.expect) | Both crops center on the left edge of the sun. The edge stays sharp through nested 4× and 2× placements and through a single 16× placement. |
 
 The [postcard](card.svg) uses a nonzero viewBox origin and an internal reference for the sun. The JPEG stores a 48 × 64 image with EXIF orientation 6. The GIF places a 56 × 40 interlaced patch at (4, 4) in a 64 × 48 logical screen. Its local palette gives the ripple transparent pixels, while the PNG, WebP and SVG use half opacity. A loop extension on this one image is valid. The two-image GIF has no loop extension and still requires rejection. The animated PNG and WebP each contain just one frame.
 
-Two edits magnify the left edge of the sun. The PNG interpolates the two adjacent colors linearly at 96×. In the SVG at 8× the edge remains sharp. A separate [panorama](panorama.svg) fits a 1000:1 viewBox into a 64 × 48 paint. Only the middle 64 pixels of a nominal 48,000-pixel span are visible.
+Magnify the left edge of the sun. The PNG and the fixed-grid SVG mesh interpolate the two adjacent colors linearly at 96×. The SVG paint stays sharp at 8×, including through scene references. A separate [panorama](panorama.svg) fits a 1000:1 viewBox into a 64 × 48 paint. Only the middle 64 pixels of a nominal 48,000-pixel span are visible.
 
 ## Run the checks
 

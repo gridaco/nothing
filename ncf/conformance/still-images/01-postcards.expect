@@ -96,3 +96,9 @@ frame 0: ink 176 24 #FFB637
 edit: <group translate-y="192"> -> <group translate-x="-184" translate-y="-8" scale-x="8" scale-y="8">
 frame 0: ink 102 120 #A2DAF7
 frame 0: ink 106 120 #FFB637
+# Magnifying the SVG mesh instead preserves its fixed 64 × 48 texel grid.
+# Place the texel centers at x=56 and x=152, as for the PNG above.
+edit: <group translate-y="192"> -> <group translate-x="-14104" translate-y="-1416" scale-x="96" scale-y="96">
+frame 0: ink 80 120 #B9D1C7
+frame 0: ink 104 120 #D1C897
+frame 0: ink 128 120 #E8BF67

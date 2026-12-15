@@ -100,16 +100,16 @@ the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
 ### Still images
 
-The [three still-image cases](still-images/README.md) have 140 expectations
+The [four still-image cases](still-images/README.md) have 147 expectations
 independent of the rig totals below. Each reader uses the same assets for
 an image paint and a mesh. Check the centered crop, fixed texture grid,
-JPEG orientation, GIF logical canvas, SVG viewport and mask alpha. Invalid
+JPEG orientation, GIF logical canvas, SVG viewport, nested magnification and mask alpha. Invalid
 inputs exercise each consumer separately. [Still-image rules](../spec/still-images.md)
 · [Run both readers](still-images/README.md#run-the-checks)
 
 ### Character and rig motion
 
-The twelve Level 1 motion chapters share 106 cases and 1,900 expectations.
+The twelve Level 1 motion chapters share 107 cases and 1,920 expectations.
 The [standalone preview](../tools/ncf-preview/README.md#checks) and
 [N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
 default. Both use the [motion evaluator](../shared/motion/README.md).
@@ -494,6 +494,7 @@ Run `python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview`.
 | --- | --- |
 | [01-across-warps](clips/01-across-warps.nothing) | A hidden mesh in a warp clips a scaled shape in another branch. Check the cut at three positions, inversion, invalid references and duplicate clips. |
 | [02-union](clips/02-union.nothing) | Two overlapping sources give coverage a + b − ab. Invert the union before intersecting it with the owner's mask. Reject a mesh clipping itself, a source across timelines or one inside a mask. |
+| [03-pass-through](clips/03-pass-through.nothing) | Multiply and Screen read the backdrop under a clip. Check full, partial and inverted coverage, masks, group opacity and an isolated shape as a control. |
 
 ### Parameters
 

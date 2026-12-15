@@ -91,7 +91,11 @@ impl Context<'_> {
                 Still::Svg(svg) => {
                     // The shared renderer has already applied the outer fit.
                     fit = "none";
-                    let density = self.mask_scale().max(1.) as f32;
+                    // Match the native painter's maximum stretch (largest
+                    // singular value), including rotated, scaled placements.
+                    let [a, b, c, d, _, _] = self.scope_to_output().as_coeffs();
+                    let scale = ((a + d).hypot(b - c) + (a - d).hypot(b + c)) * 0.5;
+                    let density = scale.max(1.) as f32;
                     let png = svg
                         .cover(bounds, density)
                         .and_then(|r| r.png())

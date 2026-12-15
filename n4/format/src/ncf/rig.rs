@@ -27,8 +27,8 @@ fn uses_blend(node: Node, mode: &str) -> bool {
         })
 }
 
-// N4 clips an isolated layer. A backdrop replacement on the owner would
-// escape the clip, and a pass-through child would read an empty backdrop.
+// Clip coverage gates pass-through blends. Backdrop filters require
+// separate blur sampling across the clip boundary and remain unsupported.
 fn check_clip(owner: Node) -> Result<()> {
     let mut pending = vec![owner];
     while let Some(node) = pending.pop() {
@@ -36,12 +36,6 @@ fn check_clip(owner: Node) -> Result<()> {
             !node.children().any(|n| n.has_tag_name("backdrop-filter")),
             "N4 cannot clip a backdrop-filter"
         );
-        if node != owner {
-            ensure!(
-                !uses_blend(node, "multiply") && !uses_blend(node, "screen"),
-                "N4 cannot clip a pass-through layer whose children blend with the backdrop"
-            );
-        }
         let filtered = node
             .children()
             .any(|n| n.has_tag_name("filter") && n.children().any(|child| child.is_element()));
@@ -171,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn clips_cannot_isolate_a_backdrop_read() {
+    fn clipped_pass_through_groups_allow_blends_but_refuse_backdrop_filters() {
         let blur = "<backdrop-filter><blur sigma='1'/></backdrop-filter>";
         let clip = "<clip by='m'/>";
         let backdrop = format!("<shape><circle r='2'/>{blur}");
@@ -181,15 +175,15 @@ mod tests {
             error.contains("<clip>: N4 cannot clip a backdrop-filter"),
             "{error}"
         );
-        for child in [
-            format!("{backdrop}</shape>"),
-            "<shape blend-mode='screen'><circle r='1'/></shape>".into(),
-        ] {
+        let body = format!("{MESH}<group>{clip}<group>{backdrop}</shape></group></group>");
+        let error = validate(&scene(&body)).unwrap_err().to_string();
+        assert!(error.contains("<clip>: N4 cannot clip"), "{error}");
+        let isolated = body.replacen("<group>", "<group blend-mode='normal'>", 1);
+        assert!(validate(&scene(&isolated)).unwrap());
+        for mode in ["multiply", "screen"] {
+            let child = format!("<shape blend-mode='{mode}'><circle r='1'/></shape>");
             let body = format!("{MESH}<group>{clip}<group>{child}</group></group>");
-            let error = validate(&scene(&body)).unwrap_err().to_string();
-            assert!(error.contains("<clip>: N4 cannot clip"), "{error}");
-            let isolated = body.replacen("<group>", "<group blend-mode='normal'>", 1);
-            assert!(validate(&scene(&isolated)).unwrap());
+            assert!(validate(&scene(&body)).unwrap());
         }
     }
 }

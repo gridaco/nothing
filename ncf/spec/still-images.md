@@ -94,7 +94,8 @@ and below the drawing. [Viewport and mask case](../conformance/still-images/02-v
   Scale the whole picture uniformly to cover the local geometry bounds,
   center it, then apply the operation's coverage. Use the resolved paint
   viewport directly when the SVG has no intrinsic ratio. Render vector
-  detail at the paint scale. Only the visible rectangle needs a sampling
+  detail at the paint scale, including [enlargement through nested placements](../conformance/still-images/04-placed.nothing).
+  Only the visible rectangle needs a sampling
   surface, even when the source is a very wide panorama.
 - A `mesh` samples its fixed grid directly. Rasterize a vector texture
   at its resolved intrinsic size, rounding each extent to the nearest

@@ -44,7 +44,8 @@ The runner covers the twelve Level 1 rig chapters and the
 [still-image cases](#still-images). It prints totals for the selected suites.
 Run `python3 tools/check-rigs.py --headless painted-meshes` for texture,
 warp, alpha and color probes. The [Arcade qualification](arcade-webp.md)
-compares the same 30 layers and all 96 frames with different encodings.
+compares the original 30 painted layers across all 96 frames. The
+[gallery film](../examples/arcade/README.md) uses the 51-layer V3 portrait.
 Run `python3 tools/check-rigs.py --headless performances` for the
 [four performance cases](../../ncf/conformance/README.md#performances)
 and their 103 expectations. The [snapshot tests](../engine/tests/rig_drafts.rs)
@@ -75,9 +76,11 @@ cargo test --locked -p n4-engine --no-default-features --features skia-gpu --tes
 ```
 
 A mesh samples its texture at each covered pixel center. Thin silhouettes
-can differ from the preview's 4 × 4 coverage. A clip isolates its owner,
-so the reader refuses a backdrop filter on that owner or an operation
-inside a pass-through group that needs the outside backdrop. These tests
+can differ from the preview's 4 × 4 coverage. On a [clipped pass-through
+shape or group](../../ncf/conformance/clips/03-pass-through.expect),
+Multiply and Screen still read the original backdrop. Clip coverage,
+mask and opacity gate the result together. N4 refuses a backdrop filter
+on the clipped owner or a descendant that reads through to its backdrop. These tests
 cover rendering and recorded input tracks. Rig-aware picking and interactive
 rig authoring remain open. See
 [measuring a turn](performance.md#measure-a-rig) for the release build
@@ -88,7 +91,9 @@ and frame capture.
 The [still-image cases](../../ncf/conformance/still-images/README.md) put
 the same asset through an image paint, a crop and a deforming mesh. They
 cover PNG, JPEG, static WebP, single-image GIF and static SVG, including
-a nonzero `viewBox` origin. Compare the interior pixels with the authored
+a nonzero `viewBox` origin. A [placed SVG fill](../../ncf/conformance/still-images/04-placed.nothing)
+keeps its sharp detail through two nested magnifications. The same SVG
+on a mesh keeps its original texture grid. Compare the interior pixels with the authored
 expectations. Check that each invalid resource identifies its own element.
 
 From `n4/`, run the [shared decoder tests](../../ncf/shared/image/src/lib.rs),

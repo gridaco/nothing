@@ -7,7 +7,7 @@ use crate::{
     schema,
     xml::UnqualifiedAttributes,
 };
-use kurbo::Affine;
+use kurbo::{Affine, Rect};
 use num_traits::Zero;
 use resvg::usvg;
 use roxmltree::{Document, Node};
@@ -378,6 +378,9 @@ pub(crate) struct Context<'a> {
     viewport: (f64, f64),
     backdrop_viewport: (f64, f64),
     scope_to_viewport: Option<Affine>,
+    // A referenced scene clips and composites in its own viewport. Vector
+    // paint detail also needs the placement of that viewport in the output.
+    viewport_to_output: Affine,
     measuring_plane: bool,
     destination_ancestors: HashSet<roxmltree::NodeId>,
     pub(crate) fonts: &'a Fonts,
@@ -568,6 +571,9 @@ impl Context<'_> {
             .unwrap_or(Affine::IDENTITY)
             .as_coeffs();
         a.hypot(b).max(c.hypot(d))
+    }
+    fn scope_to_output(&self) -> Affine {
+        self.viewport_to_output * self.scope_to_viewport.unwrap_or(Affine::IDENTITY)
     }
     pub(crate) fn transform(&self, node: Node) -> Result<String, String> {
         let x = self.scalar(node, "translate-x", 0.)?;
@@ -1101,9 +1107,12 @@ impl Context<'_> {
         let uses_destination =
             (pass && reads) || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
         let mut destination = None;
-        // A pass-through group needs no isolated layer. In resvg, stacking
-        // large layers beyond a cropped camera can clip visible children.
-        let isolation = if pass && opacity == 1.0 {
+        // A referenced SVG supplies its own isolation via its viewport clip.
+        // Stacking redundant layers in resvg can clip a large, cropped source.
+        let reference = self.output.options.png
+            && node.has_tag_name("sequence")
+            && node.has_unqualified_attribute("href");
+        let isolation = if (pass || reference) && opacity == 1.0 {
             ""
         } else {
             r#" style="isolation:isolate""#
@@ -1304,10 +1313,28 @@ impl Context<'_> {
                 .push_str(&attachments::address(node));
             self.output.inspection_prefix.push_str("/source/");
         }
+        // Filters can bring offscreen pixels back into the parent viewport.
+        let visible = self
+            .scope_to_viewport
+            .filter(|scope| {
+                self.output.options.png
+                    && scope.determinant() != 0.
+                    && !node.ancestors().any(|n| {
+                        n.has_tag_name("plane") || n.children().any(|c| c.has_tag_name("filter"))
+                    })
+            })
+            .map(|scope| {
+                let (w, h) = self.viewport;
+                scope.inverse().transform_rect_bbox(Rect::new(0., 0., w, h))
+            });
         let inner = render_file(
             &path,
             Address::Time(source_time),
             Some(self.viewport),
+            Placement {
+                to_output: self.scope_to_output(),
+                visible,
+            },
             self.fonts,
             Sample::saved_inputs(node),
             self.output,
@@ -1323,10 +1350,18 @@ pub(crate) enum Address<'a> {
     Time(Time),
 }
 
+#[derive(Default)]
+struct Placement {
+    to_output: Affine,
+    // Bounds of the enclosing viewport in this scene's coordinates.
+    visible: Option<Rect>,
+}
+
 fn render_file(
     path: &Path,
     address: Address,
     viewport: Option<(f64, f64)>,
+    placement: Placement,
     fonts: &Fonts,
     saved: Option<&str>,
     output: &mut Output,
@@ -1398,10 +1433,15 @@ fn render_file(
         sample: sample.at(time),
         viewport: dims,
         backdrop_viewport: dims,
+        viewport_to_output: placement.to_output,
         scope_to_viewport: (!destination_ancestors.is_empty()
-            || doc
-                .descendants()
-                .any(|n| n.has_tag_name("brush") || n.has_tag_name("image")))
+            || doc.descendants().any(|n| {
+                n.has_tag_name("brush")
+                    || n.has_tag_name("image")
+                    || (output.options.png
+                        && n.has_tag_name("sequence")
+                        && n.has_unqualified_attribute("href"))
+            }))
         .then_some(Affine::IDENTITY),
         destination_ancestors,
         measuring_plane: false,
@@ -1410,9 +1450,18 @@ fn render_file(
         meshes: graphics::mesh::Meshes::default(),
         enclosing_times: HashMap::new(),
     };
+    // When the enclosing viewport clips more tightly, the nested clip
+    // is redundant unless the source needs its own isolated destination.
+    let (w, h) = dims;
+    let omit_clip = context.destination_ancestors.is_empty()
+        && placement
+            .visible
+            .is_some_and(|r| r.is_finite() && Rect::new(0., 0., w, h).contains_rect(r));
     let body = context.scene(root);
     output.sources.pop();
-    let (w, h) = dims;
+    if omit_clip {
+        return body;
+    }
     Ok(format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" overflow="hidden">{}</svg>"#,
         body?
@@ -1438,7 +1487,15 @@ pub(crate) fn preview(
         instant,
         ..Output::default()
     };
-    render_file(path, address, viewport, fonts, None, &mut output)
+    render_file(
+        path,
+        address,
+        viewport,
+        Placement::default(),
+        fonts,
+        None,
+        &mut output,
+    )
 }
 
 /// Rasterize a standalone sample at one pixel per scene unit.
@@ -1588,6 +1645,48 @@ mod tests {
     }
 
     #[test]
+    fn a_placed_scene_clips_before_its_parent_filters() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("child.nothing"),
+            r##"<scene width="32" height="32">
+              <shape><rect width="32" height="32" anchor-u="0" anchor-v="0" offset-x="16"/>
+                <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+            </scene>"##,
+        )
+        .unwrap();
+        let path = dir.path().join("parent.nothing");
+        // The half beyond the source viewport must neither show in a wider
+        // parent nor cast a shadow back into an equally wide parent.
+        let shadow =
+            r##"<filter><drop-shadow dx="-32" dy="0" sigma="0" color="#FF0000FF"/></filter>"##;
+        for (width, filter, outside) in [(64, "", 40), (32, shadow, 8)] {
+            fs::write(
+                &path,
+                format!(r#"<scene width="{width}" height="32" frame-rate="24">
+                  <group>{filter}<sequence href="child.nothing" begin="0f" dur="1f" source-start="0s"/></group>
+                </scene>"#),
+            )
+            .unwrap();
+            let svg = preview(
+                &path,
+                Address::Frame("0"),
+                None,
+                &Fonts::default(),
+                None,
+                Options {
+                    png: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let frame = Pixmap::decode_png(&raster(&svg).unwrap()).unwrap();
+            assert_eq!(frame.pixel(24, 16).unwrap().alpha(), 255);
+            assert_eq!(frame.pixel(outside, 16).unwrap().alpha(), 0);
+        }
+    }
+
+    #[test]
     fn a_cropped_reference_keeps_the_rotated_multiply_result() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(
@@ -1612,19 +1711,24 @@ mod tests {
             </scene>"##,
         )
         .unwrap();
-        let svg = preview(
-            &path,
-            Address::Frame("0"),
-            None,
-            &Fonts::default(),
-            None,
-            Options::default(),
-        )
-        .unwrap();
-        let frame = Pixmap::decode_png(&raster(&svg).unwrap()).unwrap();
-        // Blue multiplied over red at the center of the child should be black.
-        let p = frame.pixel(32, 12).unwrap();
-        assert_eq!([p.red(), p.green(), p.blue(), p.alpha()], [0, 0, 0, 255]);
+        for png in [false, true] {
+            let svg = preview(
+                &path,
+                Address::Frame("0"),
+                None,
+                &Fonts::default(),
+                None,
+                Options {
+                    png,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let frame = Pixmap::decode_png(&raster(&svg).unwrap()).unwrap();
+            // Blue multiplied over red at the center of the child should be black.
+            let p = frame.pixel(32, 12).unwrap();
+            assert_eq!([p.red(), p.green(), p.blue(), p.alpha()], [0, 0, 0, 255]);
+        }
     }
 
     #[test]

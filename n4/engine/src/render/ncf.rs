@@ -1995,10 +1995,10 @@ fn begin_owner<'a, 'input>(
     // mask needs a device extent and an inverse transform. Use an ordinary
     // isolated mask when there is no visible backdrop to replace.
     let collapsed_mask = ctx.rig.is_some()
-        && mask.is_some()
+        && (mask.is_some() || child(node, "clip").is_some())
         && (pass_through || backdrop_filter.is_some())
         && (canvas.is_clip_empty() || canvas.local_to_device_as_3x3().invert().is_none());
-    let pass_through = pass_through && child(node, "clip").is_none() && !collapsed_mask;
+    let pass_through = pass_through && !collapsed_mask;
     if blend == BlendMode::SrcOver
         && opacity == 1.
         && mask.is_none()
@@ -2083,6 +2083,7 @@ fn paint_owner<'a, 'input>(
     } = owner;
     let mask = child(node, "mask");
     let source_filter = child(node, "filter");
+    let clip = child(node, "clip");
     let has_backdrop = sigma.is_some();
     if let Some(sigma) = sigma {
         backdrop::begin(
@@ -2095,7 +2096,7 @@ fn paint_owner<'a, 'input>(
             painted,
         )?;
     } else if let Some(painted) = painted {
-        painted.apply(canvas, opacity)?;
+        painted.apply(canvas, ctx, clip, opacity)?;
     } else if pass_through {
         backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
     }
@@ -2117,7 +2118,9 @@ fn paint_owner<'a, 'input>(
         Draw::Finish {
             state,
             filter,
-            clip: child(node, "clip"),
+            // Pass-through paints have already incorporated the clip into
+            // the replacement coverage. Only isolated layers use DstIn here.
+            clip: clip.filter(|_| !pass_through),
             mask: mask.filter(|_| !has_backdrop && !pass_through),
         },
         inner.clone(),

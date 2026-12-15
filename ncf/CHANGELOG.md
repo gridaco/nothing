@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-15. Fixed two rendering differences under the existing Level 1 rules. [Clipped pass-through layers](conformance/clips/03-pass-through.expect) in N4 keep the original backdrop for Multiply and Screen. In the standalone PNG preview, [SVG image paints](conformance/still-images/04-placed.expect) keep their detail when enlarged through referenced scenes. Mesh textures keep their fixed grid.
+
 - 2026-12-14. Ratified the [shared still-image contract](spec/still-images.md) for Level 1. Image paints and mesh textures accept PNG, JPEG, static WebP, single-image GIF and static SVG. A mesh SVG needs a `viewBox` or explicit dimensions. The readers check file suffixes against contents and reject animation, including APNG. Texture coordinates and XML names stay unchanged. Both readers now use an [8,192-pixel limit per axis](spec/still-images.md#reader-limits-and-compatibility), down from 16,384 for WebP in the standalone preview. [Decision and evidence](conformance/still-images/README.md#level-1-ratification)
 
 - 2026-12-14. [Painted meshes](spec/painted-meshes.md#texture-files) accept static WebP with optional alpha and an RGB ICC profile. Both readers reject animated WebP textures. PNG artwork, coordinates and saved files keep their meaning. [Conformance case](conformance/painted-meshes/10-webp.nothing)

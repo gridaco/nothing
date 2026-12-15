@@ -53,9 +53,9 @@ pub(super) fn begin(
         None
     };
     if let Some(painted) = painted {
-        painted.apply(canvas, opacity)?;
+        painted.apply(canvas, ctx, None, opacity)?;
     } else {
-        begin_replacement(canvas, ctx, mask, opacity, None)?;
+        begin_replacement(canvas, ctx, mask, None, opacity, None)?;
     }
 
     blur_geometry(
@@ -74,8 +74,10 @@ pub(super) fn begin_group_replacement(
     mask: Option<Element<'_, '_>>,
     opacity: f32,
 ) -> Result<()> {
+    let clip = child(owner, "clip");
     if owner.has_tag_name("group")
         && mask.is_none()
+        && clip.is_none()
         && opacity < 1.
         && !owner.descendants().any(|node| {
             matches!(
@@ -87,11 +89,12 @@ pub(super) fn begin_group_replacement(
     {
         // The original backdrop changes only within the children's painted bounds.
         // Mesh vertices, including those under warps, have no such bounds here.
+        // A mask or clip still needs a viewport if every child moves offscreen.
         // A layer initialized from the backdrop can ignore its bounds hint.
         clip_device_bounds(canvas, bounds);
     }
     let coverage = mask.and_then(|mask| bounded_group_mask(canvas, ctx, owner, mask));
-    begin_replacement(canvas, ctx, mask, opacity, coverage.as_ref())
+    begin_replacement(canvas, ctx, mask, clip, opacity, coverage.as_ref())
 }
 
 fn bounded_group_mask(
@@ -143,6 +146,7 @@ fn begin_replacement(
     canvas: &Canvas,
     ctx: &PictureContext<'_>,
     mask: Option<Element<'_, '_>>,
+    clip: Option<Element<'_, '_>>,
     opacity: f32,
     coverage: Option<&MaskCoverage>,
 ) -> Result<()> {
@@ -159,7 +163,11 @@ fn begin_replacement(
             source.is_none(),
             "painted masks are scheduled by draw_owner"
         );
-        return surface.apply(canvas, opacity);
+        return surface.apply(canvas, ctx, clip, opacity);
+    } else if clip.is_some() {
+        let mut surface = MaskSurface::new(canvas, None)?;
+        surface.canvas().clear(Color::WHITE);
+        return surface.apply(canvas, ctx, clip, opacity);
     } else if opacity < 1. {
         canvas.clip_shader(with_opacity(shaders::color(Color::WHITE), opacity)?, None);
     } else {
@@ -303,8 +311,19 @@ impl MaskSurface {
         self.surface.canvas()
     }
 
-    pub(super) fn apply(mut self, canvas: &Canvas, opacity: f32) -> Result<()> {
+    pub(super) fn apply(
+        mut self,
+        canvas: &Canvas,
+        ctx: &PictureContext<'_>,
+        clip: Option<Element<'_, '_>>,
+        opacity: f32,
+    ) -> Result<()> {
         self.surface.canvas().restore_to_count(self.state);
+        // Pass-through children must blend into the original destination.
+        // Intersect clip and mask before gating that replacement once.
+        if let Some(clip) = clip {
+            super::rig::apply_clip(self.surface.canvas(), ctx, clip)?;
+        }
         let coverage = self
             .surface
             .image_snapshot()
@@ -384,7 +403,7 @@ mod tests {
                     let clip = canvas.device_clip_bounds().context("group clip is empty")?;
                     assert!(clip.width() < 32 && clip.height() < 32, "{clip:?}");
                 } else {
-                    begin_replacement(canvas, &ctx, None, 0.5, None)?;
+                    begin_replacement(canvas, &ctx, None, None, 0.5, None)?;
                 }
                 draw_children(canvas, &ctx, owner)?;
                 canvas.restore_to_count(save);
@@ -468,7 +487,7 @@ mod tests {
                     }
                     begin_group_replacement(canvas, &ctx, owner, mask, 0.6)?;
                 } else {
-                    begin_replacement(canvas, &ctx, mask, 0.6, None)?;
+                    begin_replacement(canvas, &ctx, mask, None, 0.6, None)?;
                 }
                 clip = canvas.device_clip_bounds().context("group clip is empty")?;
                 draw_children(canvas, &ctx, owner)?;

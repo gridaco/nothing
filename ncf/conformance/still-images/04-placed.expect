@@ -1,0 +1,8 @@
+# Zoom into the sun as in 01-postcards, through two scene references.
+# The 4× and 2× placements put its left edge at x=36*8-224=64.
+frame 0: ink 63 32 #A2DAF7
+frame 0: ink 65 32 #FFB637
+# Center a tighter 16× crop on the same boundary using a single placement.
+edit: href="placed/double.nothing" scale-x="4" scale-y="4" translate-x="-224" translate-y="-96" -> href="placed/card.nothing" scale-x="16" scale-y="16" translate-x="-512" translate-y="-224"
+frame 0: ink 63 32 #A2DAF7
+frame 0: ink 65 32 #FFB637

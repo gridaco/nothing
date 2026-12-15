@@ -45,6 +45,11 @@ The coverage ignores the source's `opacity`, its pose, its `blend-mode`, its `or
 
 The drawable is painted as without the clip, then multiplied by the coverage at each point, before the drawable's opacity and blend. A drawable with a `<mask>` and a clip is multiplied by both. A group with a clip [composites](draw-order.md#scopes-and-members).
 
+For example, a [pass-through shape](../conformance/clips/03-pass-through.nothing)
+with a red Multiply fill over `#3388AA` still sees that blue backdrop.
+At full clip coverage it paints `#330000`. At half coverage the result is
+`#334455`. [Compositing and coverage](spatial.md#compositing-and-coverage)
+
 ## What is reported
 
 A strict reader refuses a document with any of these conditions. Report each at the `<` of the clip, except the count, which is reported at the drawable.
