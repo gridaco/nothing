@@ -41,6 +41,12 @@ the rounding of the device transform. The plane pass reads back only Alpha8
 coverage and leaves the enclosing Graphite batch pending. It has a separate
 upload budget that also counts the staging buffer.
 
+On a premultiplied sRGB RGBA8 raster layer an exact byte color can fill the
+fresh transparent layer without reading it. With a full Alpha8 readback,
+apply both byte roundings in a 256-entry palette and write the layer once.
+Keep the layer restore for clipping, opacity and ordered blending. Check
+all coverage bytes and different row strides against the two Skia draws.
+
 Measure submission and readback together with mask generation. Below
 524,288 pixels per layer, keep the CPU path to avoid waiting on small
 dispatches. On Apple silicon, run

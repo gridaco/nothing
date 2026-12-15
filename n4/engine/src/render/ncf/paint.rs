@@ -136,17 +136,17 @@ fn layered(
             (Some(_), Some(batch)) => batch.first_solid(canvas, bottom),
             _ => bottom,
         };
-        canvas.draw_paint(&bottom);
         let mut inside = Paint::default();
         inside.set_blend_mode(BlendMode::DstIn);
         #[cfg(not(feature = "skia-gpu"))]
         let brushes = None;
         #[cfg(feature = "skia-gpu")]
         if let Some(mark) = solid
-            && mark.apply_full_mask(canvas, &mut brushes, &inside)
+            && mark.apply_full_mask(canvas, &mut brushes, &bottom, &inside)
         {
             return Ok(());
         }
+        canvas.draw_paint(&bottom);
         for node in paints {
             let (mut upper, mode) = sample(node)?;
             upper.set_blend_mode(mode);

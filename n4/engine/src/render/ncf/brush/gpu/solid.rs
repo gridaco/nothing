@@ -26,14 +26,14 @@ thread_local! {
 
 /// At a half-byte boundary an interpolated float can round differently
 /// on the drawing device. Only accept exact eight-bit components.
-fn premul(c: Color4f) -> Option<[f32; 4]> {
+fn premul(c: Color4f) -> Option<[u32; 4]> {
     let src = [c.r, c.g, c.b, c.a];
     let bytes = src.map(|v| (v * 255.).round() as u8);
     if bytes.map(|v| f32::from(v) / 255.) != src {
         return None;
     }
     let [r, g, b, a] = bytes.map(u32::from);
-    Some([r, g, b, 255].map(|v| ((v * a + 127) / 255) as f32))
+    Some([r, g, b, 255].map(|v| (v * a + 127) / 255))
 }
 
 fn rgba_layer(info: &ImageInfo) -> bool {
@@ -57,7 +57,43 @@ fn fill_layer(canvas: &Canvas, mut paint: Paint) -> Paint {
     paint
 }
 
+/// Apply the same two byte roundings as the isolated fill and DstIn.
+/// Only a complete Alpha8 image can replace both operations. Row padding
+/// on the readback and on the layer need not match.
+fn colorize(canvas: &Canvas, mask: &Image, color: Color4f) -> Option<()> {
+    let pixel = premul(color)?;
+    let map = mask.peek_pixels()?;
+    let bytes = map.bytes()?;
+    let layer = canvas.access_top_layer_pixels()?;
+    if map.color_type() != ColorType::Alpha8
+        || map.dimensions() != layer.info.dimensions()
+        || !rgba_layer(&layer.info)
+    {
+        return None;
+    }
+    let palette: [[u8; 4]; 256] =
+        std::array::from_fn(|a| pixel.map(|v| ((v * a as u32 + 127) / 255) as u8));
+    let width = map.width() as usize;
+    let rows = layer.pixels.chunks_mut(layer.row_bytes);
+    for (out, source) in rows.zip(bytes.chunks(map.row_bytes())) {
+        let (pixels, _) = out[..4 * width].as_chunks_mut::<4>();
+        for (dst, &alpha) in pixels.iter_mut().zip(&source[..width]) {
+            *dst = palette[usize::from(alpha)];
+        }
+    }
+    Some(())
+}
+
 impl BrushBatch<'_> {
+    pub(in crate::render::ncf::brush) fn paint_plane_mask(
+        &self,
+        canvas: &Canvas,
+        mask: &Image,
+        bottom: &Paint,
+    ) -> bool {
+        self.recorder.is_none() && colorize(canvas, mask, bottom.color4f()).is_some()
+    }
+
     pub(in crate::render::ncf) fn first_solid(&self, canvas: &Canvas, paint: Paint) -> Paint {
         if self.recorder.is_none() {
             fill_layer(canvas, paint)
@@ -67,7 +103,7 @@ impl BrushBatch<'_> {
     }
 }
 
-fn shader(mask: &Image, pixel: [f32; 4]) -> Option<Shader> {
+fn shader(mask: &Image, pixel: [u32; 4]) -> Option<Shader> {
     EFFECT.with(|cell| {
         let effect = cell
             .get_or_init(|| RuntimeEffect::make_for_shader(SOLID, None).ok())
@@ -77,6 +113,7 @@ fn shader(mask: &Image, pixel: [f32; 4]) -> Option<Shader> {
             FilterMode::Nearest,
             None,
         )?;
+        let pixel = pixel.map(|v| v as f32);
         effect.make_shader(
             Data::new_copy(bytemuck::cast_slice(&pixel)),
             &[child.into()],
@@ -167,8 +204,8 @@ mod tests {
         for a in 0..=255 {
             for r in 0..=255 {
                 let c = Color4f::new(r as f32 / 255., 0., 1., a as f32 / 255.);
-                let product = (f64::from(a * r) / 255.).round() as f32;
-                assert_eq!(premul(c), Some([product, 0., a as f32, a as f32]));
+                let product = (f64::from(a * r) / 255.).round() as u32;
+                assert_eq!(premul(c), Some([product, 0, a, a]));
             }
         }
         assert_eq!(premul(Color4f::new(128.5 / 255., 0., 0., 1.)), None);
@@ -217,6 +254,53 @@ mod tests {
         for row in map.bytes().unwrap().chunks(map.row_bytes()) {
             assert_eq!(&row[..16], &row[16..32]);
         }
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn raster_palette_matches_a_padded_mask_and_each_paint_alpha() {
+        use skia_safe::{ColorSpace, images, surfaces};
+        const WIDTH: i32 = 257;
+        const ROW: usize = 512;
+        let info = ImageInfo::new(
+            (WIDTH, 2),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+            ColorSpace::new_srgb(),
+        );
+        let mut paint = Paint::default();
+        let mut inside = Paint::default();
+        inside.set_blend_mode(BlendMode::DstIn);
+        let mut reference = surfaces::raster(&info, None, None).unwrap();
+        let mut actual = surfaces::raster(&info, Some(1056), None).unwrap();
+        let info = ImageInfo::new((WIDTH, 2), ColorType::Alpha8, AlphaType::Premul, None);
+        let mut bytes = [73; 2 * ROW];
+        for a in 0..=255 {
+            bytes[a] = a as u8;
+            bytes[ROW + a] = 255 - a as u8;
+        }
+        let mask = images::raster_from_data(&info, Data::new_copy(&bytes), ROW).unwrap();
+        for a in 0..=255 {
+            let y = a as f32 / 255.;
+            let color = Color4f::new(y, 91. / 255., 1., y);
+            let canvas = reference.canvas();
+            canvas.clear(skia_safe::Color::TRANSPARENT);
+            canvas.draw_paint(paint.set_anti_alias(true).set_color4f(color, None));
+            canvas.draw_image(&mask, (0., 0.), Some(&inside));
+            colorize(actual.canvas(), &mask, color).unwrap();
+            let expected = reference.peek_pixels().unwrap();
+            let map = actual.peek_pixels().unwrap();
+            let rows = map.bytes().unwrap().chunks(map.row_bytes());
+            for (row, want) in rows.zip(expected.bytes().unwrap().chunks(expected.row_bytes())) {
+                assert_eq!(&row[..WIDTH as usize * 4], want, "alpha {a}");
+            }
+        }
+        let half = Color4f::new(1., 1., 1., 0.5);
+        assert!(colorize(actual.canvas(), &mask, half).is_none());
+        let wrong =
+            images::raster_from_data(&info.with_dimensions((22, 2)), Data::new_copy(&bytes), ROW)
+                .unwrap();
+        assert!(colorize(actual.canvas(), &wrong, Color4f::new(0., 0., 0., 1.)).is_none());
     }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]

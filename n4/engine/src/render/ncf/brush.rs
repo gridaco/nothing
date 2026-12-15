@@ -1434,6 +1434,7 @@ impl ToneMark<'_> {
         &self,
         canvas: &Canvas,
         brushes: &mut Option<&gpu::BrushBatch<'_>>,
+        bottom: &Paint,
         inside: &Paint,
     ) -> bool {
         let ToneMap::Stretch(passes) = &self.map else {
@@ -1471,7 +1472,10 @@ impl ToneMark<'_> {
         };
         #[cfg(test)]
         STRETCH_MASKS.set(STRETCH_MASKS.get() + 1);
-        Self::draw_mask_image(canvas, &image, area, Some(inside));
+        if !batch.paint_plane_mask(canvas, &image, bottom) {
+            canvas.draw_paint(bottom);
+            Self::draw_mask_image(canvas, &image, area, Some(inside));
+        }
         true
     }
 
