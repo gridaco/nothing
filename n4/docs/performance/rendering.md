@@ -74,6 +74,15 @@ fresh coverage after fractional motion, clipping, a same-size source edit
 and a discarded recording. Check both memory pressure and a moving scene
 with little reuse. [Mask limits](../../engine/src/render/ncf/brush/gpu/masks.rs)
 
+A coverage hit reserves its original scratch without uploading it. On a
+dense drawing, use that unused space to align small writes in 512 KiB
+pages. Charge the whole page on creation, including gaps and unused tails.
+Give writable coverage its own pages, keep each binding at the payload
+size and finish the writes before submitting each group. Small groups,
+individual plane readbacks and draws without room for padding keep their
+own buffers. Check the original fallback limit and copy offsets across page
+boundaries. [Upload tests](../../engine/src/render/ncf/brush/gpu/uploads.rs)
+
 For coverage setup, count triangles reaching texture matrix construction
 and pixels in occupied tiles. A thin diagonal can cross several columns
 without owning a pixel on any row. Check the rounded, clipped spans before

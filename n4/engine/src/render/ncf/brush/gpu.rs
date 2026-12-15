@@ -36,6 +36,8 @@ thread_local! {
 }
 
 mod masks;
+mod uploads;
+use uploads::{Region, Uploads};
 mod solid;
 use masks::{Key, Masks};
 
@@ -49,7 +51,7 @@ pub(crate) struct BrushCache {
 
 struct Dispatch {
     group: wgpu::BindGroup,
-    mask: wgpu::Buffer,
+    mask: Region,
     texture: wgpu::Texture,
     stride: u32,
 }
@@ -70,6 +72,7 @@ pub(crate) struct BrushBatch<'a> {
     recorder: Option<&'a RefCell<graphite::Recorder>>,
     pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
     pending: RefCell<Vec<Dispatch>>,
+    uploads: Uploads,
     remaining: Cell<usize>,
     // Multiple strokes in the same drawing can sample one immutable tone.
     sources: RefCell<HashMap<u32, wgpu::Buffer>>,
@@ -92,6 +95,7 @@ impl<'a> BrushBatch<'a> {
             pipeline,
             cache,
             pending: RefCell::default(),
+            uploads: Uploads::default(),
             remaining: Cell::new(BATCH_BYTES),
             sources: RefCell::default(),
         }
@@ -140,6 +144,7 @@ impl<'a> BrushBatch<'a> {
     // Only the dispatch list drains. All groups in a drawing share the
     // original source bindings, byte limit and Graphite recording.
     fn flush(&self) {
+        self.uploads.finish();
         let pending = self.pending.take();
         if pending.is_empty() {
             return;
@@ -171,9 +176,9 @@ impl<'a> BrushBatch<'a> {
         for draw in pending {
             encoder.copy_buffer_to_texture(
                 wgpu::TexelCopyBufferInfo {
-                    buffer: &draw.mask,
+                    buffer: &draw.mask.buffer,
                     layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
+                        offset: draw.mask.offset,
                         bytes_per_row: Some(draw.stride),
                         rows_per_image: None,
                     },
@@ -324,6 +329,7 @@ impl<'a> BrushBatch<'a> {
             }
             self.source(&passes[0].image)?;
             self.reserve(charge)?;
+            self.uploads.skip(charge);
             return Some(Coverage::Mask(image));
         }
         let inverse = ctm.invert()?;
@@ -376,23 +382,27 @@ impl<'a> BrushBatch<'a> {
         stride: u32,
         triangles: &[[u32; 16]],
         tiles: &[u32],
-        mask: wgpu::Buffer,
+        mask: Region,
         sources: [&wgpu::Buffer; 2],
     ) -> Option<Image> {
         let pipeline = self.pipeline()?;
-        let triangles = self.upload("brush triangles", bytemuck::cast_slice(triangles))?;
-        let tiles = self.upload("brush tiles", bytemuck::cast_slice(tiles))?;
-        let resources = [&triangles, &tiles, &mask, sources[0], sources[1]];
+        let triangles = self.input("brush triangles", bytemuck::cast_slice(triangles))?;
+        let tiles = self.input("brush tiles", bytemuck::cast_slice(tiles))?;
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("NCF tonal coverage"),
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[0, 1, 2, 3, 4].map(|binding| wgpu::BindGroupEntry {
                 binding,
-                resource: resources[binding as usize].as_entire_binding(),
+                resource: match binding {
+                    0 => triangles.binding(),
+                    1 => tiles.binding(),
+                    2 => mask.binding(),
+                    _ => sources[binding as usize - 3].as_entire_binding(),
+                },
             }),
         });
         let Some(recorder) = self.recorder else {
-            return self.read_plane_mask([width, height], stride, &group, &mask);
+            return self.read_plane_mask([width, height], stride, &group, &mask.buffer);
         };
         let extent = wgpu::Extent3d {
             width,
@@ -491,7 +501,7 @@ impl<'a> BrushBatch<'a> {
         area: IRect,
         transform: &M44,
         tiles: &[u32],
-    ) -> Option<wgpu::Buffer> {
+    ) -> Option<Region> {
         let stride = tiles[2] as usize * 4;
         let mut surface = surfaces::raster_n32_premul(area.size())?;
         let canvas = surface.canvas();
@@ -506,21 +516,9 @@ impl<'a> BrushBatch<'a> {
         );
         let pixels = surface.peek_pixels()?;
         let bytes = pixels.bytes()?;
-        let mask = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("NCF brush coverage"),
-            size: (stride * area.height() as usize) as u64,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC
-                | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        {
-            let mut data =
-                self.queue
-                    .write_buffer_with(&mask, 0, wgpu::BufferSize::new(mask.size())?)?;
-            pack_coverage(data.slice(..), bytes, pixels.row_bytes(), tiles);
-        }
-        Some(mask)
+        self.upload_coverage(stride * area.height() as usize, |dst| {
+            pack_coverage(dst, bytes, pixels.row_bytes(), tiles)
+        })
     }
 }
 
