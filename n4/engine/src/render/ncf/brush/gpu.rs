@@ -29,6 +29,7 @@ thread_local! {
 }
 
 mod masks;
+mod solid;
 use masks::{Key, Masks};
 
 /// Both caches belong to the same painter, device and queue. Failed
@@ -47,6 +48,8 @@ struct Dispatch {
 }
 
 pub(crate) struct BrushBatch<'a> {
+    #[cfg(test)]
+    layered_solids: Cell<bool>,
     cache: &'a BrushCache,
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
@@ -67,6 +70,8 @@ impl<'a> BrushBatch<'a> {
         cache: &'a BrushCache,
     ) -> Self {
         Self {
+            #[cfg(test)]
+            layered_solids: Cell::new(false),
             device,
             queue,
             recorder,
@@ -909,37 +914,42 @@ mod tests {
               </stroke>
             </shape></group>
         </scene>"##;
-        let mut draw = |xml: &str, exhausted: bool, layers: usize| -> anyhow::Result<Vec<u8>> {
-            let scene = Scene::prepare(
-                Arc::new(NcfDocument::parse(&path, xml.to_owned())?),
-                Arc::default(),
-                &mut |path| NcfDocument::parse(path, stroke.to_owned()).map(Arc::new),
-                &mut |_| {},
-            )?;
-            let reader = RefCell::default();
-            let (size, draw) = scene.frame_drawing(
-                [96, 64].into(),
-                SampleTime::at(0, None, 0),
-                FrameRate(24, 1),
-                true,
-                &reader,
-                0..usize::MAX,
-                None,
-            )?;
-            paint::TONAL_LAYERS.set(0);
-            let (texture, _) = gpu
-                .skia_for_test()
-                .paint_srgb(size, [0; 2], |canvas, batch| {
-                    if exhausted {
-                        batch.remaining.set(0);
-                    }
-                    draw(canvas, Some(batch))?;
-                    assert_eq!(batch.pending.borrow().len(), usize::from(!exhausted));
-                    Ok(())
-                })?;
-            assert_eq!(paint::TONAL_LAYERS.get(), layers, "{xml}");
-            gpu.read_texture(&texture)
-        };
+        let mut render =
+            |xml: &str, exhausted: bool, layers: usize, layered: bool| -> anyhow::Result<Vec<u8>> {
+                let scene = Scene::prepare(
+                    Arc::new(NcfDocument::parse(&path, xml.to_owned())?),
+                    Arc::default(),
+                    &mut |path| NcfDocument::parse(path, stroke.to_owned()).map(Arc::new),
+                    &mut |_| {},
+                )?;
+                let reader = RefCell::default();
+                let (size, draw) = scene.frame_drawing(
+                    [96, 64].into(),
+                    SampleTime::at(0, None, 0),
+                    FrameRate(24, 1),
+                    true,
+                    &reader,
+                    0..usize::MAX,
+                    None,
+                )?;
+                paint::TONAL_LAYERS.set(0);
+                let (texture, _) =
+                    gpu.skia_for_test()
+                        .paint_srgb(size, [0; 2], |canvas, batch| {
+                            batch.layered_solids.set(layered);
+                            if exhausted {
+                                batch.remaining.set(0);
+                            }
+                            draw(canvas, Some(batch))?;
+                            assert_eq!(batch.pending.borrow().len(), usize::from(!exhausted));
+                            Ok(())
+                        })?;
+                assert_eq!(paint::TONAL_LAYERS.get(), layers, "{xml}");
+                gpu.read_texture(&texture)
+            };
+        // Keep exercising the original one- and two-layer paths even
+        // on devices where the solid shader can avoid both.
+        let mut draw = |xml: &str, exhausted, layers| render(xml, exhausted, layers, true);
         // A transparent second paint keeps the original two-layer path.
         let stacked = |xml: &str| {
             xml.replace(
@@ -967,6 +977,28 @@ mod tests {
             </group>
         </scene>"#;
         assert_eq!(draw(nested, false, 2)?, draw(nested, true, 2)?);
+        assert_eq!(direct, render(stroke, false, 0, false)?);
+        assert_eq!(direct, render(stroke, true, 2, false)?);
+        assert_eq!(direct, render(&stacked(stroke), false, 2, false)?);
+        assert_eq!(
+            render(nested, false, 2, false)?,
+            render(nested, true, 2, false)?
+        );
+        let overlap = stroke.replace("#FF000080", "#5984FAAD").replace(
+            r#"<group translate-x="0.25">"#,
+            r##"<group translate-x="0.25" opacity="0.73">
+                    <shape><path d="M5 1H65V51H5Z"/>
+                    <fill><paint><solid color="#FF661196"/></paint></fill></shape>"##,
+        );
+        for case in [
+            overlap.clone(),
+            overlap.replace(r#"x1="16""#, r#"x1="-16""#),
+            overlap.replace(r#"translate-x="0.25""#, r#"translate-x="0.25" rotate="12""#),
+        ] {
+            let original = render(&stacked(&case), false, 2, false)?;
+            assert_eq!(original, render(&case, false, 0, false)?);
+            assert_eq!(original, render(&case, true, 2, false)?);
+        }
         Ok(())
     }
 

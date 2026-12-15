@@ -103,12 +103,22 @@ For a discarded stretch, sample each paint and blend mode in order, then
 skip both the paint and coverage layers. Scatter still needs the device
 clip inside those layers to check its sample count.
 
-For one solid source-over paint, Graphite can apply a computed Alpha8
-mask directly to the isolated paint layer with `DstIn`. The uncut mask
+For one solid source-over paint on a premultiplied RGBA8 sRGB target,
+Graphite can draw a computed Alpha8 mask with a shader. Preserve both
+roundings. First form the premultiplied paint bytes, then multiply by the
+coverage byte and round again before blending. Tinting the mask directly
+can change translucent edges. Require exact eight-bit paint components,
+a rectangular clip and unchanged layer rounding. Interpolated colors near
+half-byte boundaries can round differently on the device. Run
+`shader_matches_both_byte_roundings_through_an_alpha_ramp` on Metal.
+[Solid shader](../../engine/src/render/ncf/brush/gpu/solid.rs)
+
+When the solid needs an isolated paint layer, Graphite can still apply
+the computed Alpha8 mask directly with `DstIn`. The uncut mask
 must exactly fill the rectangular layer clip. Otherwise, pixels outside
 the image would keep their paint. Source filters can change the sampling
 grid or precision, so they keep the separate coverage layer. If compute
 declines the mask, use the original raster fallback without a second
 batch reservation. Run `only_a_full_device_mask_can_replace_the_coverage_layer`
-on Metal to compare both paths and check the layer count.
+on Metal to compare all three paths and check the layer count.
 [Brush tests](../../engine/src/render/ncf/brush.rs) · [Tonal coverage](../../../ncf/spec/brush-strokes.md#tonal-artwork)

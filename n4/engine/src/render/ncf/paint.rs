@@ -107,6 +107,24 @@ fn layered(
     composite.set_blend_mode(blend);
     #[cfg(feature = "skia-gpu")]
     let mut brushes = ctx.brushes.filter(|batch| batch.supports_parent(canvas));
+    #[cfg(feature = "skia-gpu")]
+    let solid = match coverage {
+        Coverage::Tone(mark)
+            if !ctx.layers.filtered
+                && blend == BlendMode::SrcOver
+                && paints.peek().is_none()
+                && bottom.shader().is_none() =>
+        {
+            Some(mark)
+        }
+        _ => None,
+    };
+    #[cfg(feature = "skia-gpu")]
+    if let Some(mark) = solid
+        && mark.draw_solid(canvas, &mut brushes, &bottom)
+    {
+        return Ok(());
+    }
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
     #[cfg(test)]
     if matches!(coverage, Coverage::Tone(_)) {
@@ -119,11 +137,7 @@ fn layered(
         #[cfg(not(feature = "skia-gpu"))]
         let brushes = None;
         #[cfg(feature = "skia-gpu")]
-        if let Coverage::Tone(mark) = coverage
-            && !ctx.layers.filtered
-            && blend == BlendMode::SrcOver
-            && paints.peek().is_none()
-            && bottom.shader().is_none()
+        if let Some(mark) = solid
             && mark.apply_full_mask(canvas, &mut brushes, &inside)
         {
             return Ok(());
