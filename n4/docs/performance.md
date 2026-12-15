@@ -290,6 +290,21 @@ restoring offscreen layers dominates paint time. A single normal stroke can draw
 directly. Check opacity over overlapping strokes and antialiased edges when
 reducing the area of a layer that still needs isolation.
 
+For multiple planes, keep path antialiasing and ordered blending on the
+raster canvas. A GPU-backed drawing can use the stretch coverage kernel
+for a single solid source-over paint when the whole isolated RGBA8 layer
+is rectangular and the parent has zero origin. An offset parent can change
+the rounding of the device transform. The plane pass reads back only Alpha8
+coverage and leaves the enclosing Graphite batch pending. It has a separate
+upload budget that also counts the staging buffer.
+
+Measure submission and readback together with mask generation. Below
+524,288 pixels per layer, keep the CPU path to avoid waiting on small
+dispatches. On Apple silicon, run
+`raster_plane_matches_before_projection_and_keeps_outer_batch` and
+`large_plane_mask_preserves_every_projected_pixel` to compare texture
+and projected pixels, including fallback and overlapping planes.
+
 For plane bounds, measure scratch dimensions as finite artwork moves offscreen.
 Include glyph outlines and check that trimming preserves the original texture
 origin and the pixels produced by nested transforms.

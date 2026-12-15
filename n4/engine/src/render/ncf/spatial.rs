@@ -67,6 +67,18 @@ pub(super) fn draw(canvas: &Canvas, ctx: &PictureContext<'_>, root: Element<'_, 
     {
         return Ok(());
     }
+    // Keep CPU path antialiasing, blending and ray resolution for multiple
+    // planes. Only large stretch masks need the GPU, on a separate budget.
+    #[cfg(feature = "skia-gpu")]
+    let raster_batch = plane_ctx
+        .brushes
+        .filter(|_| artwork.len() > 1 && canvas.recorder().is_some())
+        .map(super::BrushBatch::for_raster_planes);
+    #[cfg(feature = "skia-gpu")]
+    let plane_ctx = PictureContext {
+        brushes: raster_batch.as_ref().or(plane_ctx.brushes),
+        ..plane_ctx
+    };
     let planes = artwork
         .iter()
         .map(|plane| plane.raster(&plane_ctx))
@@ -497,6 +509,73 @@ mod tests {
         ncf::{NcfDocument, Sample, frame_time},
     };
     use std::{cell::RefCell, sync::Arc};
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
+    #[test]
+    fn large_plane_mask_preserves_every_projected_pixel() -> Result<()> {
+        use super::super::brush::gpu::PLANE_MASKS;
+        use crate::{RenderBackend, RenderPainter};
+
+        // The transformed stripe crosses the plane edges. The small foreground
+        // stroke overlaps it but stays below the compute threshold.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/tonal/planes.nothing");
+        let xml = r##"<scene width="832" height="640" camera="view">
+            <camera id="view" projection="perspective" position-x="0" position-y="0"
+                    position-z="0" focal-length-mm="36" sensor-width-mm="36"/>
+            <plane translate-z="-832">
+              <shape translate-x="2.25" rotate="6">
+                <line x1="-540" y1="-300" x2="540" y2="300"/>
+                <stroke stroke-width="112"><brush type="stretch" href="./assets/steps.png"/>
+                  <paint><solid color="#FF0000C0"/></paint></stroke>
+              </shape>
+            </plane>
+            <plane translate-z="-416">
+              <shape><line x1="-60" y1="0" x2="60" y2="0"/>
+                <stroke stroke-width="16"><brush type="stretch" href="./assets/even.png"/>
+                  <paint><solid color="#0000FFFF"/></paint></stroke>
+              </shape>
+            </plane>
+        </scene>"##;
+        let scene = super::super::Scene::prepare(
+            Arc::new(NcfDocument::parse(path, xml.to_owned())?),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let mut render = |compute: bool| -> Result<Vec<u8>> {
+            let reader = RefCell::default();
+            let (size, draw) = scene.frame_drawing(
+                [832, 640].into(),
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                0..usize::MAX,
+                None,
+            )?;
+            PLANE_MASKS.set(0);
+            let (texture, _) = gpu
+                .skia_for_test()
+                .paint_srgb(size, [0; 2], |canvas, batch| {
+                    draw(canvas, compute.then_some(batch))
+                })?;
+            assert_eq!(PLANE_MASKS.get(), usize::from(compute));
+            gpu.read_texture(&texture)
+        };
+        let reference = render(false)?;
+        let actual = render(true)?;
+        let center = (320 * 832 + 416) * 4;
+        assert!(reference[center] > 0 && reference[center + 2] > 0);
+        assert_eq!(actual.len(), reference.len());
+        assert_eq!(
+            actual.iter().zip(&reference).position(|(a, b)| a != b),
+            None
+        );
+        Ok(())
+    }
 
     #[test]
     fn perspective_plane_rasters_follow_finite_ink() -> Result<()> {

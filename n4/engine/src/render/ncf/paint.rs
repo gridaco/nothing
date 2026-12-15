@@ -105,6 +105,8 @@ fn layered(
     };
     let mut composite = Paint::default();
     composite.set_blend_mode(blend);
+    #[cfg(feature = "skia-gpu")]
+    let mut brushes = ctx.brushes.filter(|batch| batch.supports_parent(canvas));
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
     #[cfg(test)]
     if matches!(coverage, Coverage::Tone(_)) {
@@ -114,8 +116,6 @@ fn layered(
         canvas.draw_paint(&bottom);
         let mut inside = Paint::default();
         inside.set_blend_mode(BlendMode::DstIn);
-        #[cfg(feature = "skia-gpu")]
-        let mut brushes = ctx.brushes;
         #[cfg(not(feature = "skia-gpu"))]
         let brushes = None;
         #[cfg(feature = "skia-gpu")]

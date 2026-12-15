@@ -1,13 +1,15 @@
-//! One compute batch per Graphite drawing. Each mark produces an immutable
-//! Alpha8 texture, consumed by the existing paint stack on the same queue.
+//! Graphite consumes batched Alpha8 textures on the same queue. Raster
+//! planes can read back large masks without flushing the enclosing batch.
 use super::{BrushLayouts, Mesh, ToneMark, TonePass, affine, edges};
 use skia_safe::{
-    AlphaType, Color, ColorType, IRect, Image, M44, Matrix, Paint, Point, RoundOut, gpu::graphite,
-    surfaces,
+    AlphaType, Canvas, Color, ColorType, Data, IRect, Image, ImageInfo, M44, Matrix, Paint, Point,
+    RoundOut, gpu::graphite, images, surfaces,
 };
 use std::{
     cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
+    sync::mpsc,
+    time::Duration,
 };
 
 const TILE: u32 = 8;
@@ -17,6 +19,14 @@ const HEADER: usize = 6;
 const BATCH_BYTES: usize = 128 << 20;
 const MAX_TILE_REFERENCES: usize = 1 << 21;
 const MAX_PER_TILE: u32 = 4096;
+// A raster consumer must wait for the result. Keep small masks on the
+// CPU, where drawing the mesh costs less than a submit and map.
+const MIN_PLANE_MASK_PIXELS: i64 = 512 * 1024;
+
+#[cfg(test)]
+thread_local! {
+    pub(in crate::render::ncf) static PLANE_MASKS: Cell<usize> = const { Cell::new(0) };
+}
 
 struct Dispatch {
     group: wgpu::BindGroup,
@@ -29,7 +39,7 @@ pub(crate) struct BrushBatch<'a> {
     pub(in crate::render::ncf) layouts: &'a BrushLayouts,
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
-    recorder: &'a RefCell<graphite::Recorder>,
+    recorder: Option<&'a RefCell<graphite::Recorder>>,
     pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
     pending: RefCell<Vec<Dispatch>>,
     remaining: Cell<usize>,
@@ -41,7 +51,7 @@ impl<'a> BrushBatch<'a> {
     pub(crate) fn new(
         device: &'a wgpu::Device,
         queue: &'a wgpu::Queue,
-        recorder: &'a RefCell<graphite::Recorder>,
+        recorder: Option<&'a RefCell<graphite::Recorder>>,
         pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
         layouts: &'a BrushLayouts,
     ) -> Self {
@@ -55,6 +65,41 @@ impl<'a> BrushBatch<'a> {
             remaining: Cell::new(BATCH_BYTES),
             sources: RefCell::default(),
         }
+    }
+
+    /// The enclosing canvas can have pending masks. Give the plane pass
+    /// its own upload budget and never snap or submit that recorder here.
+    pub(in crate::render::ncf) fn for_raster_planes(&self) -> Self {
+        Self::new(self.device, self.queue, None, self.pipeline, self.layouts)
+    }
+
+    /// Check before saveLayer. Skia subtracts each raster layer's origin
+    /// from the previous device matrix. Subtracting their sum from the
+    /// global matrix in one step can round a sample differently.
+    pub(in crate::render::ncf) fn supports_parent(&self, canvas: &Canvas) -> bool {
+        self.recorder.is_some()
+            || canvas
+                .access_top_layer_pixels()
+                .is_some_and(|layer| layer.origin.x == 0 && layer.origin.y == 0)
+    }
+
+    /// Use the actual isolated paint layer. Its origin can differ from the
+    /// rounded mark bounds after clipping and Skia's saveLayer inset.
+    pub(super) fn plane_area(&self, canvas: &Canvas) -> Option<IRect> {
+        if self.recorder.is_some() {
+            return None;
+        }
+        let clip = canvas.device_clip_bounds()?;
+        if i64::from(clip.width()) * i64::from(clip.height()) < MIN_PLANE_MASK_PIXELS {
+            return None;
+        }
+        let layer = canvas.access_top_layer_pixels()?;
+        (layer.info.color_type() == ColorType::RGBA8888
+            && layer.info.alpha_type() == AlphaType::Premul
+            && layer.info.dimensions() == clip.size()
+            && layer.origin.x == clip.left
+            && layer.origin.y == clip.top)
+            .then_some(clip)
     }
 
     pub(crate) fn submit(self) {
@@ -244,7 +289,8 @@ impl<'a> BrushBatch<'a> {
         let first = &passes[0].image;
         let art = [first.width() as u32, first.height() as u32];
         let (triangles, tiles) = bins.finish(art, stride)?;
-        let bytes = triangles.len() * 64 + tiles.len() * 4 + (stride * height) as usize;
+        let copies = if self.recorder.is_some() { 1 } else { 2 };
+        let bytes = triangles.len() * 64 + tiles.len() * 4 + copies * (stride * height) as usize;
         if bytes > self.remaining.get() {
             return None;
         }
@@ -268,6 +314,21 @@ impl<'a> BrushBatch<'a> {
         mask: wgpu::Buffer,
         sources: [&wgpu::Buffer; 2],
     ) -> Option<Image> {
+        let pipeline = self.pipeline()?;
+        let triangles = self.upload("brush triangles", bytemuck::cast_slice(triangles))?;
+        let tiles = self.upload("brush tiles", bytemuck::cast_slice(tiles))?;
+        let resources = [&triangles, &tiles, &mask, sources[0], sources[1]];
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("NCF tonal coverage"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[0, 1, 2, 3, 4].map(|binding| wgpu::BindGroupEntry {
+                binding,
+                resource: resources[binding as usize].as_entire_binding(),
+            }),
+        });
+        let Some(recorder) = self.recorder else {
+            return self.read_plane_mask([width, height], stride, &group, &mask);
+        };
         let extent = wgpu::Extent3d {
             width,
             height,
@@ -284,30 +345,75 @@ impl<'a> BrushBatch<'a> {
             view_formats: &[],
         });
         let image = graphite::wgpu::images::wrap_texture(
-            &mut self.recorder.borrow_mut(),
+            &mut recorder.borrow_mut(),
             &texture,
             ColorType::Alpha8,
             AlphaType::Premul,
             None,
         )?;
-        let pipeline = self.pipeline()?;
-        let triangles = self.upload("brush triangles", bytemuck::cast_slice(triangles))?;
-        let tiles = self.upload("brush tiles", bytemuck::cast_slice(tiles))?;
-        let resources = [&triangles, &tiles, &mask, sources[0], sources[1]];
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("NCF tonal coverage"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[0, 1, 2, 3, 4].map(|binding| wgpu::BindGroupEntry {
-                binding,
-                resource: resources[binding as usize].as_entire_binding(),
-            }),
-        });
         self.pending.borrow_mut().push(Dispatch {
             group,
             mask,
             texture,
             stride,
         });
+        Some(image)
+    }
+
+    /// Only the packed coverage crosses back to the CPU. Leave the paint
+    /// layer untouched until the entire mask is available for DstIn.
+    fn read_plane_mask(
+        &self,
+        [width, height]: [u32; 2],
+        stride: u32,
+        group: &wgpu::BindGroup,
+        mask: &wgpu::Buffer,
+    ) -> Option<Image> {
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("NCF plane coverage readback"),
+            size: mask.size(),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            pass.set_pipeline(self.pipeline()?);
+            pass.set_bind_group(0, group, &[]);
+            pass.dispatch_workgroups(width.div_ceil(TILE), height.div_ceil(TILE), 1);
+        }
+        encoder.copy_buffer_to_buffer(mask, 0, &buffer, 0, mask.size());
+        let submission = self.queue.submit([encoder.finish()]);
+        let (tx, rx) = mpsc::sync_channel(1);
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+        if self
+            .device
+            .poll(wgpu::PollType::Wait {
+                submission_index: Some(submission),
+                timeout: Some(Duration::from_secs(30)),
+            })
+            .is_err()
+            || !matches!(rx.recv_timeout(Duration::from_secs(1)), Ok(Ok(())))
+        {
+            // Avoid repeated waits on a failed device for the remaining planes.
+            self.remaining.set(0);
+            return None;
+        }
+        let data = Data::new_copy(&buffer.slice(..).get_mapped_range().ok()?);
+        buffer.unmap();
+        let info = ImageInfo::new(
+            (width as i32, height as i32),
+            ColorType::Alpha8,
+            AlphaType::Premul,
+            None,
+        );
+        let image = images::raster_from_data(&info, data, stride as usize)?;
+        #[cfg(test)]
+        PLANE_MASKS.set(PLANE_MASKS.get() + 1);
         Some(image)
     }
 
@@ -540,6 +646,104 @@ impl Bins {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn raster_plane_matches_before_projection_and_keeps_outer_batch() -> anyhow::Result<()> {
+        use crate::graphics::SampleTime;
+        use crate::project::FrameRate;
+        use crate::render::ncf::Scene;
+        use crate::{RenderBackend, RenderPainter};
+        use n4_format::ncf::NcfDocument;
+        use std::{path::Path, sync::Arc};
+
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/tonal/plane.nothing");
+        let xml = r##"<scene width="1181" height="911" background="#376AB1CE">
+          <group translate-x="11.25" translate-y="-3.125">
+            <shape><path d="M120 96L1020 811H129L981 104"/>
+              <stroke stroke-width="76"><brush type="stretch" href="./assets/bristles.png"/>
+                <paint><solid color="#D85F79AB"/></paint></stroke>
+            </shape>
+          </group>
+        </scene>"##;
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::parse(path, xml.to_owned())?),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let reader = RefCell::default();
+        let drawing = || {
+            scene.frame_drawing(
+                [1181, 911].into(),
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                0..usize::MAX,
+                None,
+            )
+        };
+        let raster = |batch: Option<&BrushBatch<'_>>, nested: bool| {
+            let (size, draw) = drawing()?;
+            crate::render::path::rasterize_in(
+                size,
+                [0; 2],
+                Some(skia_safe::ColorSpace::new_srgb()),
+                |c| {
+                    if nested {
+                        let bounds = skia_safe::Rect::from_xywh(11., 13., 1160., 887.);
+                        let state = c.save_layer(
+                            &skia_safe::canvas::SaveLayerRec::default().bounds(&bounds),
+                        );
+                        let result = draw(c, batch);
+                        c.restore_to_count(state);
+                        result
+                    } else {
+                        draw(c, batch)
+                    }
+                },
+            )
+        };
+        let reference = raster(None, false)?;
+        let nested = raster(None, true)?;
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        gpu.skia_for_test()
+            .paint_srgb(reference.size, [0; 2], |canvas, outer| {
+                let (_, draw) = drawing()?;
+                draw(canvas, Some(outer))?;
+                let remaining = outer.remaining.get();
+                assert_eq!(outer.pending.borrow().len(), 1);
+                let planes = outer.for_raster_planes();
+                for (offset, exhausted, expected) in [
+                    (false, false, &reference),
+                    (true, false, &nested),
+                    (false, true, &reference),
+                ] {
+                    if exhausted {
+                        planes.remaining.set(0);
+                    }
+                    PLANE_MASKS.set(0);
+                    let actual = raster(Some(&planes), offset)?;
+                    assert_eq!(PLANE_MASKS.get(), usize::from(!offset && !exhausted));
+                    assert_eq!(actual.rgba.len(), expected.rgba.len());
+                    assert_eq!(
+                        actual
+                            .rgba
+                            .iter()
+                            .zip(&expected.rgba)
+                            .position(|(a, b)| a != b),
+                        None
+                    );
+                    assert_eq!(outer.remaining.get(), remaining);
+                    assert_eq!(outer.pending.borrow().len(), 1);
+                }
+                Ok(())
+            })?;
+        Ok(())
+    }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]

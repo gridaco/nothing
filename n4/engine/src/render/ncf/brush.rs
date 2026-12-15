@@ -1423,8 +1423,8 @@ impl ToneMark<'_> {
     }
 
     /// Apply the computed Alpha8 mask straight to the isolated paint layer.
-    /// DstIn leaves pixels outside an image untouched, so compare its entire
-    /// device extent with the layer clip *before* intersecting the two.
+    /// DstIn leaves pixels outside an image untouched. The image must
+    /// cover every pixel in the isolated layer.
     #[cfg(feature = "skia-gpu")]
     pub(super) fn apply_full_mask(
         &self,
@@ -1435,23 +1435,34 @@ impl ToneMark<'_> {
         let ToneMap::Stretch(passes) = &self.map else {
             return false;
         };
-        if brushes.is_none() || canvas.recorder().is_none() || !canvas.is_clip_rect() {
+        let Some(batch) = *brushes else {
+            return false;
+        };
+        if !canvas.is_clip_rect() {
             return false;
         }
         let matrix = canvas.local_to_device_as_3x3();
         if !matrix.is_finite() || matrix.has_perspective() || passes.is_empty() {
             return false;
         }
-        let area: IRect = matrix.map_rect(self.bounds).0.round_out();
-        if canvas.device_clip_bounds() != Some(area) {
-            return false;
-        }
+        let area = if canvas.recorder().is_some() {
+            // Compare the uncut Graphite extent before intersecting the clip.
+            let area: IRect = matrix.map_rect(self.bounds).0.round_out();
+            if canvas.device_clip_bounds() != Some(area) {
+                return false;
+            }
+            area
+        } else {
+            // On raster planes the mask is computed for the actual layer.
+            let Some(area) = batch.plane_area(canvas) else {
+                return false;
+            };
+            area
+        };
         // A failed attempt can already have reserved batch storage. Keep
         // the ordinary mask layer and raster fallback, without retrying it.
-        let Some(image) = brushes
-            .take()
-            .and_then(|b| b.cover(self, passes, area, &matrix))
-        else {
+        *brushes = None;
+        let Some(image) = batch.cover(self, passes, area, &matrix) else {
             return false;
         };
         #[cfg(test)]

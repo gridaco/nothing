@@ -248,7 +248,7 @@ mod graphite {
             let brushes = BrushBatch::new(
                 &self.device,
                 &self.queue,
-                &self.recorder,
+                Some(&self.recorder),
                 &self.brush_pipeline,
                 &self.brush_layouts,
             );
