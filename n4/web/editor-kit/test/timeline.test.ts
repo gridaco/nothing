@@ -105,6 +105,9 @@ test('quick markers target clips by frame regardless of the skim row', async () 
   await timeline.addMarkerAtSkim();
   timeline.setEditorState({ ...state, hudVersion: 2, selection: null, selections: [] });
   await timeline.addMarkerAtPlayhead();
+  // An empty V2 row still targets V1, including its eight-frame source trim.
+  timeline.skimAt(timeline.frameToX(5), false, upperLane.top + 14);
+  await timeline.addMarkerAtSkim();
   timeline.skimAt(timeline.frameToX(20), false, lowerLane.top + 14);
   await timeline.addMarkerAtSkim();
   timeline.skimAt(timeline.frameToX(65), false, lowerLane.top + 14);
@@ -115,6 +118,7 @@ test('quick markers target clips by frame regardless of the skim row', async () 
     ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 20}}],
     ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 28}}],
     ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 2}}],
+    ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 13}}],
     ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 10}}],
     ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 55}}],
     ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 85}}],

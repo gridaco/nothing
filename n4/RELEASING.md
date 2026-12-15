@@ -47,11 +47,14 @@ Each build checks the SDK, the installed CLI and worker with their packaged
 media tools, and H.264/AAC export using the bundled helper and ffprobe. The N4
 Electron harness checks the first frame, forward and backward scrubbing,
 playback, export progress, replacement, and cancellation.
-Both candidate and registry checks open a scratch copy of [Offbeat](examples/offbeat/README.md).
-The installed CLI checks the project and the installed editor client asks the
-worker to render frames 13, 29, 123 and 174 in strict mode. The [pixel checks](tools/release/verify-offbeat.mjs)
-cover progressive reveal, refitted strokes and scattered marks. If the example
-changes, review those points in the new artwork.
+Both candidate and registry checks open scratch copies of two films. The
+installed CLI checks each project and the installed editor client asks the
+worker to render in strict mode. [Offbeat](examples/offbeat/README.md) tests
+progressive reveal, refitted strokes and scattered marks at frames 13, 29,
+123 and 174. [Wren](examples/wren/README.md) tests a reusable action by
+seeking to the open palm at frame 210 and back to the curled hand at 204.
+Review the [pixel checks](tools/release/verify-examples.mjs) when either
+film changes.
 The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,

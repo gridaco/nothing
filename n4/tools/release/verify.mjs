@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { execNpm } from './npm.mjs';
-import { verifyOffbeat } from './verify-offbeat.mjs';
+import { examples, verifyExample } from './verify-examples.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const { values: { version, artifacts, registry } } = parseArgs({
@@ -259,10 +259,12 @@ async function verifyRuntime(runtime) {
   const cli = join(directory, executableName('n4'));
   verifyCli(run, cli, ffprobe, project);
 
-  const offbeat = join(scratch, 'Offbeat');
-  cpSync(join(import.meta.dirname, '../../examples/offbeat'), offbeat, { recursive: true });
-  run(cli, ['check', offbeat], scratch);
-  await verifyOffbeat(NativeSession, host, offbeat);
+  for (const example of examples) {
+    const copy = join(scratch, example.name);
+    cpSync(join(import.meta.dirname, '../../examples', example.name), copy, { recursive: true });
+    run(cli, ['check', copy], scratch);
+    await verifyExample(NativeSession, host, copy, example);
+  }
 
   const open = () => NativeSession.open(host, project, AbortSignal.timeout(60_000),
     { editor: true, renderPolicy: 'strict' });
