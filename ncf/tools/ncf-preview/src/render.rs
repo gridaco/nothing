@@ -371,16 +371,44 @@ impl<'a, 'i> Composite<'a, 'i> {
     }
 }
 
+/// A scene keeps its own logical viewport for layout and clipping. Raster
+/// operations share the enclosing picture's pixel grid across file boundaries.
+#[derive(Clone, Copy)]
+pub(crate) struct RasterSpace {
+    pub(crate) size: (f64, f64),
+    pub(crate) from_viewport: Affine,
+}
+
+impl RasterSpace {
+    fn local(size: (f64, f64)) -> Self {
+        Self {
+            size,
+            from_viewport: Affine::IDENTITY,
+        }
+    }
+
+    /// Backdrop blur clamps at the scene edge. A source filter inside the
+    /// scene or above its placement can move offscreen paint into view.
+    /// Match N4's draw_reference scale and per-axis limit for a full surface.
+    fn full_scene(self, (w, h): (f64, f64)) -> Self {
+        const MAX_SURFACE_DIMENSION: f64 = 8192.;
+        let [a, b, c, d, _, _] = self.from_viewport.as_coeffs();
+        let extent = |length: f64| length.ceil().clamp(1., MAX_SURFACE_DIMENSION);
+        let size = (extent(w * a.hypot(b)), extent(h * c.hypot(d)));
+        Self {
+            size,
+            from_viewport: Affine::scale_non_uniform(size.0 / w, size.1 / h),
+        }
+    }
+}
+
 pub(crate) struct Context<'a> {
     path: &'a Path,
     rig: bool,
     pub(super) sample: Sample,
     viewport: (f64, f64),
-    backdrop_viewport: (f64, f64),
+    pub(crate) raster: RasterSpace,
     scope_to_viewport: Option<Affine>,
-    // A referenced scene clips and composites in its own viewport. Vector
-    // paint detail also needs the placement of that viewport in the output.
-    viewport_to_output: Affine,
     measuring_plane: bool,
     destination_ancestors: HashSet<roxmltree::NodeId>,
     pub(crate) fonts: &'a Fonts,
@@ -506,9 +534,6 @@ impl Context<'_> {
     pub(crate) fn resolve_local(&self, href: &str) -> PathBuf {
         self.path.parent().unwrap_or(Path::new(".")).join(href)
     }
-    pub(crate) fn viewport_size(&self) -> (f64, f64) {
-        self.viewport
-    }
     /// The brush reads PNG by signature, regardless of the file extension.
     pub(crate) fn read_artwork(&self, brush: Node) -> Result<Vec<u8>, String> {
         let href = brush.unqualified_attribute("href").unwrap(); // Required by the schema.
@@ -573,7 +598,7 @@ impl Context<'_> {
         a.hypot(b).max(c.hypot(d))
     }
     fn scope_to_output(&self) -> Affine {
-        self.viewport_to_output * self.scope_to_viewport.unwrap_or(Affine::IDENTITY)
+        self.raster.from_viewport * self.scope_to_viewport.unwrap_or(Affine::IDENTITY)
     }
     pub(crate) fn transform(&self, node: Node) -> Result<String, String> {
         let x = self.scalar(node, "translate-x", 0.)?;
@@ -593,6 +618,8 @@ impl Context<'_> {
         let color = self.color(root, "background")?;
         let camera = self.active_camera(root)?;
         if let Some(spatial::Camera::Spatial(camera)) = camera {
+            // Projection consumes local plane textures before the scene is placed.
+            self.raster = RasterSpace::local(self.viewport);
             return self.spatial_scene(root, camera, color);
         }
         if let Some(plane) = root.children().find(|n| n.has_tag_name("plane")) {
@@ -1119,14 +1146,14 @@ impl Context<'_> {
         };
         let mut opening =
             format!(r#"<g{inspect} transform="{transform}" opacity="{opacity}"{isolation}>"#);
-        if let (Some(parent), Some(owner)) = (parent, scope)
+        if let Some(parent) = parent.map(|p| self.raster.from_viewport * p)
             && uses_destination
             && opacity > 0.0
             && !picture.is_empty()
-            && owner.determinant() != 0.0
+            && (parent * local).determinant() != 0.0
         {
             let frame = backdrop::Frame {
-                viewport: self.backdrop_viewport,
+                viewport: self.raster.size,
                 parent,
                 local,
                 sigma,
@@ -1314,27 +1341,36 @@ impl Context<'_> {
             self.output.inspection_prefix.push_str("/source/");
         }
         // Filters can bring offscreen pixels back into the parent viewport.
+        let filtered = node
+            .ancestors()
+            .any(|n| n.children().any(|c| c.has_tag_name("filter")));
         let visible = self
             .scope_to_viewport
             .filter(|scope| {
                 self.output.options.png
                     && scope.determinant() != 0.
-                    && !node.ancestors().any(|n| {
-                        n.has_tag_name("plane") || n.children().any(|c| c.has_tag_name("filter"))
-                    })
+                    && !filtered
+                    && !node.ancestors().any(|n| n.has_tag_name("plane"))
             })
             .map(|scope| {
                 let (w, h) = self.viewport;
                 scope.inverse().transform_rect_bbox(Rect::new(0., 0., w, h))
             });
+        // While measuring a plane there is no target grid yet. Measure
+        // the complete referenced artwork in its own coordinates.
+        let placement = self.scope_to_viewport.map(|scope| Placement {
+            raster: RasterSpace {
+                from_viewport: self.raster.from_viewport * scope,
+                size: self.raster.size,
+            },
+            filtered,
+            visible,
+        });
         let inner = render_file(
             &path,
             Address::Time(source_time),
             Some(self.viewport),
-            Placement {
-                to_output: self.scope_to_output(),
-                visible,
-            },
+            placement,
             self.fonts,
             Sample::saved_inputs(node),
             self.output,
@@ -1350,9 +1386,9 @@ pub(crate) enum Address<'a> {
     Time(Time),
 }
 
-#[derive(Default)]
 struct Placement {
-    to_output: Affine,
+    raster: RasterSpace,
+    filtered: bool,
     // Bounds of the enclosing viewport in this scene's coordinates.
     visible: Option<Rect>,
 }
@@ -1361,7 +1397,7 @@ fn render_file(
     path: &Path,
     address: Address,
     viewport: Option<(f64, f64)>,
-    placement: Placement,
+    placement: Option<Placement>,
     fonts: &Fonts,
     saved: Option<&str>,
     output: &mut Output,
@@ -1419,28 +1455,35 @@ fn render_file(
     };
     // Mark each parent at most once instead of scanning every group's subtree.
     let mut destination_ancestors = HashSet::new();
-    for node in doc.descendants().filter(|&n| needs_destination(n)) {
+    let mut has_filter = false;
+    for node in doc.descendants() {
+        has_filter |= node.has_tag_name("filter") || node.has_tag_name("backdrop-filter");
+        if !needs_destination(node) {
+            continue;
+        }
         for parent in node.ancestors().skip(1) {
             if !destination_ancestors.insert(parent.id()) {
                 break;
             }
         }
     }
+    let (raster, visible) = match placement {
+        None => (RasterSpace::local(dims), None),
+        Some(p) if p.filtered || has_filter => (p.raster.full_scene(dims), None),
+        Some(p) => (p.raster, p.visible),
+    };
     output.sources.push(canonical);
     let mut context = Context {
         rig,
         path,
         sample: sample.at(time),
         viewport: dims,
-        backdrop_viewport: dims,
-        viewport_to_output: placement.to_output,
+        raster,
         scope_to_viewport: (!destination_ancestors.is_empty()
             || doc.descendants().any(|n| {
                 n.has_tag_name("brush")
                     || n.has_tag_name("image")
-                    || (output.options.png
-                        && n.has_tag_name("sequence")
-                        && n.has_unqualified_attribute("href"))
+                    || (n.has_tag_name("sequence") && n.has_unqualified_attribute("href"))
             }))
         .then_some(Affine::IDENTITY),
         destination_ancestors,
@@ -1454,9 +1497,7 @@ fn render_file(
     // is redundant unless the source needs its own isolated destination.
     let (w, h) = dims;
     let omit_clip = context.destination_ancestors.is_empty()
-        && placement
-            .visible
-            .is_some_and(|r| r.is_finite() && Rect::new(0., 0., w, h).contains_rect(r));
+        && visible.is_some_and(|r| r.is_finite() && Rect::new(0., 0., w, h).contains_rect(r));
     let body = context.scene(root);
     output.sources.pop();
     if omit_clip {
@@ -1487,15 +1528,7 @@ pub(crate) fn preview(
         instant,
         ..Output::default()
     };
-    render_file(
-        path,
-        address,
-        viewport,
-        Placement::default(),
-        fonts,
-        None,
-        &mut output,
-    )
+    render_file(path, address, viewport, None, fonts, None, &mut output)
 }
 
 /// Rasterize a standalone sample at one pixel per scene unit.
@@ -1594,13 +1627,20 @@ mod tests {
             r##"<scene width="120" height="20" background="#FFFFFFFF" frame-rate="1">{contents}</scene>"##
         );
         fs::write(&path, scene).unwrap();
+        render_frame(&path, "0", false)
+    }
+
+    fn render_frame(path: &Path, number: &str, png: bool) -> Pixmap {
         let svg = preview(
-            &path,
-            Address::Frame("0"),
+            path,
+            Address::Frame(number),
             None,
             &Fonts::default(),
             None,
-            Options::default(),
+            Options {
+                png,
+                ..Default::default()
+            },
         )
         .unwrap();
         Pixmap::decode_png(&raster(&svg).unwrap()).unwrap()
@@ -1642,6 +1682,96 @@ mod tests {
         );
         let p = frame.pixel(24, 10).unwrap();
         assert_eq!([p.red(), p.green(), p.blue(), p.alpha()], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn exported_svg_and_png_keep_placed_line_widths() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/still-images/05-lines.nothing");
+        for png in [false, true] {
+            let frame = render_frame(&path, "1", png);
+            // Inspect every pixel across mesh, clip, normal and Multiply.
+            for (column, line, step) in [(0..16, 7..9, 8), (16..48, 30..34, 16)] {
+                for row in 0..4 {
+                    let y = row * step + step / 2;
+                    for x in column.clone() {
+                        let p = frame.pixel(x, y).unwrap();
+                        let expected = if line.contains(&x) {
+                            [0, 142, 158, 255]
+                        } else {
+                            [255; 4]
+                        };
+                        assert_eq!(
+                            [p.red(), p.green(), p.blue(), p.alpha()],
+                            expected,
+                            "png={png} ({x},{y})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_filter_can_shadow_a_mesh_outside_the_parent_crop() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("parent.nothing");
+        fs::write(
+            dir.path().join("half.png"),
+            include_bytes!("../../../conformance/clips/half.png"),
+        )
+        .unwrap();
+        // x = 225 is outside the 144px shot and beyond the 64px mesh margin.
+        // A filter on either side of the reference casts a shadow at x = 81.
+        let shadow =
+            r##"<filter><drop-shadow dx="-72" dy="0" sigma="0" color="#FF0000FF"/></filter>"##;
+        for (outer, inner) in [(shadow, ""), ("", shadow)] {
+            let child = format!(
+                r#"<scene width="128" height="8"><group>{inner}
+                <mesh href="half.png" x="112.5" points="0,0 1,0 1,8 0,8" triangles="0 1 2 0 2 3"/>
+            </group></scene>"#
+            );
+            let parent = format!(
+                r#"<scene width="144" height="16" frame-rate="24">
+                <sequence href="child.nothing" begin="0f" dur="1f" source-start="0s"
+                          scale-x="2" scale-y="2">{outer}</sequence>
+            </scene>"#
+            );
+            fs::write(dir.path().join("child.nothing"), child).unwrap();
+            fs::write(&path, parent).unwrap();
+            for png in [false, true] {
+                let frame = render_frame(&path, "0", png);
+                assert_eq!(
+                    [80, 81, 82, 83].map(|x| frame.pixel(x, 8).unwrap().alpha()),
+                    [0, 255, 255, 0]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn plane_measurement_includes_distant_meshes_in_placed_artwork() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plane.nothing");
+        fs::write(
+            dir.path().join("half.png"),
+            include_bytes!("../../../conformance/clips/half.png"),
+        )
+        .unwrap();
+        let art = r#"<scene width="1024" height="100">
+            <mesh href="half.png" x="500" y="40" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+        </scene>"#;
+        let scene = r#"<scene width="200" height="100" frame-rate="24" camera="shot" meters-per-unit="0.001">
+            <camera id="shot" projection="perspective" position-x="100" position-y="50" position-z="1000"
+                    focal-length-mm="50" sensor-width-mm="36" f-stop="0" focus-distance="1000"/>
+            <plane>
+              <sequence href="art.nothing" begin="0f" dur="1f" source-start="0s" translate-x="-410"/>
+            </plane>
+        </scene>"#;
+        fs::write(dir.path().join("art.nothing"), art).unwrap();
+        fs::write(&path, scene).unwrap();
+        let frame = render_frame(&path, "0", true);
+        assert_eq!(frame.pixel(99, 50).unwrap().alpha(), 255);
     }
 
     #[test]

@@ -93,8 +93,12 @@ the same asset through an image paint, a crop and a deforming mesh. They
 cover PNG, JPEG, static WebP, single-image GIF and static SVG, including
 a nonzero `viewBox` origin. A [placed SVG fill](../../ncf/conformance/still-images/04-placed.nothing)
 keeps its sharp detail through two nested magnifications. The same SVG
-on a mesh keeps its original texture grid. Compare the interior pixels with the authored
-expectations. Check that each invalid resource identifies its own element.
+on a mesh keeps its original texture grid. At frame 1 of the
+[line test](../../ncf/conformance/still-images/05-lines.nothing), the mesh,
+mesh clip and SVG fills with Normal and Multiply should all be two pixels
+wide on the left and four on the right. Compare the interior pixels with
+the authored expectations. Check that each invalid resource identifies
+its own element.
 
 From `n4/`, run the [shared decoder tests](../../ncf/shared/image/src/lib.rs),
 the standalone preview and the native CPU painter. Use the same native

@@ -25,26 +25,6 @@ fn padded_extent(size: f64) -> Result<u32> {
     Ok(pixels as u32 + (2 * MARGIN) as u32)
 }
 
-/// A source mesh's paint in output pixels, at this sample.
-fn raster(ctx: &mut Context, mesh: Node) -> Result<Option<Raster>> {
-    let rest: Vec<Point> = mesh::rest_points(mesh.unqualified_attribute("points").unwrap_or(""))
-        .map_err(|e| ctx.error(mesh, &e))?
-        .into_iter()
-        .map(|(x, y)| Point::new(x, y))
-        .collect();
-    let tris = mesh::triangles(
-        mesh.unqualified_attribute("triangles").unwrap_or(""),
-        rest.len(),
-    )
-    .map_err(|e| ctx.error(mesh, &e))?;
-    let texture = mesh::texture(ctx, mesh)?;
-    let flat = mesh::flat_points(ctx, mesh)?;
-    let device = mesh::device(ctx, mesh)?;
-    let points: Vec<Point> = flat.iter().map(|p| device * *p).collect();
-    mesh::rasterize(&texture, &rest, &points, &tris, ctx.viewport_size(), false)
-        .map_err(|e| ctx.error(mesh, &e))
-}
-
 /// Join coverages as paint over paint: a + b - ab.
 fn join(into: &mut [f32], width: usize, height: usize, raster: &Raster) {
     for row in 0..raster.height as usize {
@@ -73,7 +53,7 @@ pub(crate) fn apply(ctx: &mut Context, node: Node, content: String) -> Result<St
     if to_pixels.determinant() == 0.0 || !to_pixels.determinant().is_finite() {
         return Ok(String::new());
     }
-    let (w, h) = ctx.viewport_size();
+    let (w, h) = ctx.raster.size;
     let width = padded_extent(w).map_err(|e| ctx.error(clip, &e))?;
     let height = padded_extent(h).map_err(|e| ctx.error(clip, &e))?;
     let too_large = || ctx.error(clip, "clip viewport exceeds preview precision");
@@ -85,7 +65,7 @@ pub(crate) fn apply(ctx: &mut Context, node: Node, content: String) -> Result<St
     alpha.resize(pixels, 0f32);
     for id in names(clip) {
         let mesh = source(clip, id).map_err(|e| ctx.error(clip, &e))?;
-        if let Some(raster) = raster(ctx, mesh)? {
+        if let Some((raster, _)) = mesh::sample(ctx, mesh, false)? {
             join(&mut alpha, width as usize, height as usize, &raster);
         }
     }

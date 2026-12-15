@@ -37,7 +37,7 @@ pub(super) fn buffer<T>(length: usize) -> Result<Vec<T>> {
 }
 
 /// A decoded texture with premultiplied, encoded-sRGB samples.
-pub(crate) struct Texture {
+struct Texture {
     width: usize,
     height: usize,
     rgba: Vec<[f32; 4]>,
@@ -50,7 +50,7 @@ pub(crate) struct Meshes {
     lattices: HashMap<NodeId, Rc<Lattice>>,
     /// Draw coverage instead of paint: a geometry mask whose source is a mesh.
     pub(crate) coverage: bool,
-    /// The active planar camera's map from scene to output pixels (identity without one).
+    /// The active planar camera's map from scene to its own viewport.
     pub(crate) camera: Affine,
 }
 
@@ -76,7 +76,7 @@ fn lattice(ctx: &mut Context, warp: Node) -> Result<Rc<Lattice>> {
 
 /// The mesh's points in the space where SVG transforms resume: the parent of its outermost
 /// warp, or its own parent when no warp encloses it.
-pub(super) fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
+fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
     let skinned = ctx.sample.points(mesh).map_err(|e| ctx.error(mesh, &e))?;
     let offset = ctx
         .sample
@@ -122,10 +122,12 @@ pub(super) fn device(ctx: &mut Context, mesh: Node) -> Result<Affine> {
             result = ctx.mesh_transform(node)? * result;
         }
     }
-    Ok(ctx.meshes.camera * result)
+    // The XML walk stops at this file. A clip source can be in a different
+    // branch from the current paint scope, but shares the camera and placement.
+    Ok(ctx.raster.from_viewport * ctx.meshes.camera * result)
 }
 
-pub(super) fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
+fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
     let href = mesh.unqualified_attribute("href").unwrap_or("");
     let key = ctx.resolve_local(href);
     if let Some(found) = ctx.meshes.textures.get(&key) {
@@ -310,7 +312,7 @@ fn raster_extent(min: i64, max: i64) -> Result<u32> {
     u32::try_from(length).map_err(|_| TOO_LARGE.into())
 }
 
-pub(super) fn rasterize(
+fn rasterize(
     texture: &Texture,
     rest: &[Point],
     device: &[Point],
@@ -332,8 +334,7 @@ pub(super) fn rasterize(
         x1 = x1.max(t.bounds.2);
         y1 = y1.max(t.bounds.3);
     }
-    // Keep a generous margin around the viewport so a parent's later transform can still
-    // reveal a little more; beyond that nothing is visible without a camera.
+    // Leave a margin for filters that reach beyond the visible output.
     let margin = MARGIN as f64;
     let x0 = x0.max(-margin).floor() as i64;
     let y0 = y0.max(-margin).floor() as i64;
@@ -469,8 +470,13 @@ pub(super) fn encode(raster: &Raster) -> Result<String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
-/// Paint one mesh into the picture of its parent space.
-pub(crate) fn paint(ctx: &mut Context, mesh: Node, picture: &mut String) -> Result<()> {
+/// Sample paint and clip sources on exactly the same grid. Only a geometry
+/// mask ignores the texture alpha and requests triangle coverage alone.
+pub(super) fn sample(
+    ctx: &mut Context,
+    mesh: Node,
+    coverage: bool,
+) -> Result<Option<(Raster, Affine)>> {
     let raw = mesh.unqualified_attribute("points").unwrap_or("");
     let rest: Vec<Point> = rest_points(raw)
         .map_err(|e| ctx.error(mesh, &e))?
@@ -485,20 +491,18 @@ pub(crate) fn paint(ctx: &mut Context, mesh: Node, picture: &mut String) -> Resu
     let texture = texture(ctx, mesh)?;
     let flat = flat_points(ctx, mesh)?;
     let device_map = device(ctx, mesh)?;
-    if device_map.determinant() == 0.0 {
-        return Ok(());
+    if device_map.determinant() == 0.0 || !device_map.determinant().is_finite() {
+        return Ok(None);
     }
     let device: Vec<Point> = flat.iter().map(|p| device_map * *p).collect();
-    let Some(raster) = rasterize(
-        &texture,
-        &rest,
-        &device,
-        &tris,
-        ctx.viewport_size(),
-        ctx.meshes.coverage,
-    )
-    .map_err(|e| ctx.error(mesh, &e))?
-    else {
+    let raster = rasterize(&texture, &rest, &device, &tris, ctx.raster.size, coverage)
+        .map_err(|e| ctx.error(mesh, &e))?;
+    Ok(raster.map(|raster| (raster, device_map)))
+}
+
+/// Paint one mesh into the picture of its parent space.
+pub(crate) fn paint(ctx: &mut Context, mesh: Node, picture: &mut String) -> Result<()> {
+    let Some((raster, device_map)) = sample(ctx, mesh, ctx.meshes.coverage)? else {
         return Ok(());
     };
     let back = device_map.inverse().as_coeffs();

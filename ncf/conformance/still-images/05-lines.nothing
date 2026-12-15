@@ -1,0 +1,6 @@
+<scene width="48" height="64" frame-rate="24" background="#FFFFFFFF">
+  <sequence href="placed/lines.nothing" begin="0f" dur="1s" source-start="0s"
+            scale-x="2" scale-y="2"/>
+  <sequence href="placed/lines.nothing" begin="0f" dur="1s" source-start="0s"
+            scale-x="4" scale-y="4" translate-x="16"/>
+</scene>

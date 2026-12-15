@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-15. When a shot enlarges a referenced scene, the standalone preview now samples mesh coverage and clipping at the shot's resolution. A one-unit line at 4× stays four pixels wide, including when drawn as an SVG fill using Multiply. [Line widths at 2× and 4×](conformance/still-images/05-lines.expect)
+
 - 2026-12-15. Fixed two rendering differences under the existing Level 1 rules. [Clipped pass-through layers](conformance/clips/03-pass-through.expect) in N4 keep the original backdrop for Multiply and Screen. In the standalone PNG preview, [SVG image paints](conformance/still-images/04-placed.expect) keep their detail when enlarged through referenced scenes. Mesh textures keep their fixed grid.
 
 - 2026-12-14. Ratified the [shared still-image contract](spec/still-images.md) for Level 1. Image paints and mesh textures accept PNG, JPEG, static WebP, single-image GIF and static SVG. A mesh SVG needs a `viewBox` or explicit dimensions. The readers check file suffixes against contents and reject animation, including APNG. Texture coordinates and XML names stay unchanged. Both readers now use an [8,192-pixel limit per axis](spec/still-images.md#reader-limits-and-compatibility), down from 16,384 for WebP in the standalone preview. [Decision and evidence](conformance/still-images/README.md#level-1-ratification)

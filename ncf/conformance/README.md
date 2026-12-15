@@ -100,10 +100,12 @@ the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
 ### Still images
 
-The [four still-image cases](still-images/README.md) have 147 expectations
+The [five still-image cases](still-images/README.md) have 179 expectations
 independent of the rig totals below. Each reader uses the same assets for
 an image paint and a mesh. Check the centered crop, fixed texture grid,
-JPEG orientation, GIF logical canvas, SVG viewport, nested magnification and mask alpha. Invalid
+JPEG orientation, GIF logical canvas, SVG viewport, nested magnification
+and mask alpha. The [line case](still-images/05-lines.nothing) checks mesh coverage, clipping and
+SVG blending as two placements enlarge the same child scene. Invalid
 inputs exercise each consumer separately. [Still-image rules](../spec/still-images.md)
 · [Run both readers](still-images/README.md#run-the-checks)
 
