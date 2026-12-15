@@ -10,6 +10,12 @@ and give the timeline frame or time to inspect.
 
 ## Make a change
 
+Apply the [engine principles](docs/engine.md#review-a-capability-as-it-grows)
+when designing a capability. Identify its most frequent operation and the
+state it can reuse. For a performance change, name the [level and policy](docs/performance.md),
+choose a [workload](docs/performance/workloads.md) and follow the
+[verification procedure](docs/performance/verification.md).
+
 1. Find the owning component in the [repository topology](wg/topology.md) and read its [public contract](spec/README.md).
 2. Reproduce the behavior through its native entry point. Use a temporary copy or `.local/` for film experiments. Follow the [fixture and provenance policy](docs/assets.md) for redistributable inputs.
 3. Add a regression case for a bug and update the affected contract or guide. For a format change, document the compatibility impact and test the affected saved files.

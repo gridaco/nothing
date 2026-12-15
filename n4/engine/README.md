@@ -2,6 +2,10 @@
 
 `n4-engine` evaluates a project at a requested frame and hosts the shared Rust editor session. The CLI, SDL player and Electron sidecar use this crate. [Engine API](src/lib.rs) · [N4 project guide](../format/spec/project-format.md) · [Timeline specification](../../timeline/spec/README.md) · [Editor contract](../spec/editor-session.md)
 
+Use the [engine principles](../docs/engine.md) when changing evaluation,
+interaction or resource ownership. [Workloads and budgets](../docs/performance/workloads.md)
+map each operation to its measurement boundary.
+
 ## Build and run
 
 The alpha target is Apple Silicon macOS with Metal. Install the Xcode Command Line Tools, rustup and Homebrew. From `n4/`, build the CLI and sidecar, render two frames and export a movie to a fresh destination.

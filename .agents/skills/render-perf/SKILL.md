@@ -13,10 +13,14 @@ timing endpoints across engines.
 
 - [render-perf-n2](../render-perf-n2/SKILL.md) for Canvas, `.grida`, and
   native or WASM rendering in N2.
-- [render-perf-n4](../render-perf-n4/SKILL.md) for video, NCF, and the
-  native or Electron hosts in N4.
+- [render-perf-n4](../render-perf-n4/SKILL.md) for the N4 editor, runtime,
+  media, 2D and 3D rendering, and native or Electron hosts.
 
 ## Classify the change
+
+The shared distinction is L0 and L1+. N4 further classifies execution
+and coordination under its [own performance standard](../../../n4/docs/performance.md).
+Use the owning project's rules for scope and permitted output.
 
 **L0 performance correctness** fixes work that violates a defensible
 invariant of the requested operation. Name the invariant and trace the

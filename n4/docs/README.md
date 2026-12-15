@@ -9,4 +9,5 @@
 - [Script an edit in Python](../python/README.md) or follow the [agent guide](../llms.txt) to validate, render, and export from the command line.
 - [Run the Electron reference app](../hosts/electron/README.md) or [embed the editor kit](../web/editor-kit/README.md).
 - [Read the public contracts](../spec/README.md) for project files, editing, and host integration.
-- [Choose tests](tests.md) for a change or [measure performance](performance.md) on the target device.
+- [Engine and runtime principles](engine.md) connect component ownership, state, lifetime and interaction.
+- [Performance engineering](performance.md) covers optimization levels and consumer policy. [Choose a workload](performance/workloads.md), [select tests](tests.md) and [verify the result](performance/verification.md) on the target device.
