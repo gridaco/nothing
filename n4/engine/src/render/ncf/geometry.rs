@@ -535,6 +535,13 @@ pub(super) fn stroke_mark<'a>(
                 format!("{error:#}"),
             )
         };
+        #[cfg(feature = "skia-gpu")]
+        if pixel.is_none()
+            && let Some(batch) = ctx.brushes
+            && let Some(footprint) = batch.layouts().local_footprint(&brush, path, width, window)
+        {
+            return Ok(Mark::Path(footprint));
+        }
         let sampled;
         let pieces = if brush.scatters() {
             sampled = scatter_path(ctx, geometry.source).map_err(at_brush)?;

@@ -25,7 +25,9 @@ The Graphite painter can reuse a plain tonal stretch's local footprint,
 corners and mesh stations across frame requests. It compares the sampled
 path after trim, fit scale, width, profile, protected ends and artwork
 dimensions exactly. Each painter retains up to 512 layouts with a 4 MiB
-budget for estimated CPU storage. A visible hit charges the outline work
+budget for estimated CPU storage. Local bounds queries can read a completed
+footprint at local fit precision. Misses follow the ordinary outline path
+without displacing layouts used for drawing. A visible hit charges the outline work
 limit and rebuilds the mesh with the current pixel margin and image.
 For a discarded stroke the painter can reuse a successful mesh validation
 at exactly the same pixel size. The work limit belongs to that stroke,

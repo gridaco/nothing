@@ -87,6 +87,28 @@ struct Recent {
 pub(crate) struct BrushLayouts(RefCell<Recent>);
 
 impl BrushLayouts {
+    /// A bounds query fits at local precision, with its own work budget.
+    /// Only a completed fit at that precision proves the same outline.
+    /// Don't admit misses or displace the layouts needed by actual draws.
+    #[cfg(any(feature = "skia-gpu", test))]
+    pub(in crate::render::ncf) fn local_footprint(
+        &self,
+        brush: &Brush<'_>,
+        path: &Path,
+        width: f32,
+        window: Option<[f64; 2]>,
+    ) -> Option<Path> {
+        let (super::Artwork::Tone(_), Kind::Stretch, None) = (brush.art, &brush.kind, window)
+        else {
+            return None;
+        };
+        let space = FitSpace::new(path.into(), width, 1.).ok()?;
+        let key = Key::new(brush, &space)?;
+        let recent = self.0.borrow();
+        let entry = recent.entries.iter().find(|entry| entry.key == key)?;
+        Some(entry.footprint.clone())
+    }
+
     pub(super) fn fit<'a>(
         &self,
         brush: &'a Brush<'_>,
@@ -191,6 +213,41 @@ mod tests {
     use super::super::{Profile, ToneMap, tests::test_tone, tone};
     use super::*;
     use skia_safe::PathBuilder;
+
+    #[test]
+    fn local_bounds_read_only_a_matching_draw_at_local_precision() -> Result<()> {
+        let layouts = BrushLayouts::default();
+        let path = Path::from_svg("M0 0Q8 8 15 0 M17 1L20 9").unwrap();
+        let art = test_tone(|_, _| 64);
+        let mut brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            ends: [0., 0.],
+            profile: None,
+        };
+        let local = |brush: &Brush<'_>| layouts.local_footprint(brush, &path, 4., None);
+        assert!(local(&brush).is_none());
+        assert!(layouts.0.borrow().entries.is_empty());
+        tone(&brush, &path, 4., 0.5, None, Some((&layouts, false)))?;
+        assert!(local(&brush).is_none());
+        tone(&brush, &path, 4., 2., None, Some((&layouts, false)))?;
+        let fresh = super::super::coverage(&brush, &path, 4., 1., None)?;
+        assert_eq!(local(&brush), Some(fresh));
+        assert!(layouts.local_footprint(&brush, &path, 5., None).is_none());
+        assert!(
+            layouts
+                .local_footprint(&brush, &path, 4., Some([0., 0.5]))
+                .is_none()
+        );
+        let other = Path::from_svg("M0 0Q8 8 15 0 M17 1L20 10").unwrap();
+        assert!(layouts.local_footprint(&brush, &other, 4., None).is_none());
+        brush.profile = Some(Profile {
+            stops: vec![[0., 1.], [1., 0.5]],
+        });
+        assert!(local(&brush).is_none());
+        assert_eq!(layouts.0.borrow().entries.len(), 2);
+        Ok(())
+    }
 
     #[test]
     fn a_discarded_mesh_needs_a_successful_check_at_the_same_margin() -> Result<()> {
