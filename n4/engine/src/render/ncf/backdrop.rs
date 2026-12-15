@@ -79,6 +79,9 @@ pub(super) fn begin_group_replacement(
         && mask.is_none()
         && clip.is_none()
         && opacity < 1.
+        // This hint can only reduce the clip. A hidden ancestor may have
+        // emptied it already. Still open the replacement and sample the group.
+        && !canvas.is_clip_empty()
         && !owner.descendants().any(|node| {
             matches!(
                 node.tag_name().name(),
