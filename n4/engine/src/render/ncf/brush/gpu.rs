@@ -2,14 +2,13 @@
 //! Alpha8 texture, consumed by the existing paint stack on the same queue.
 use super::{BrushLayouts, Mesh, ToneMark, TonePass, edges};
 use skia_safe::{
-    AlphaType, Color, ColorType, IRect, Image, Matrix, Paint, Point, RoundOut, gpu::graphite,
+    AlphaType, Color, ColorType, IRect, Image, M44, Matrix, Paint, Point, RoundOut, gpu::graphite,
     surfaces,
 };
 use std::{
     cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
 };
-use wgpu::util::DeviceExt;
 
 const TILE: u32 = 8;
 const HEADER: usize = 6;
@@ -29,6 +28,7 @@ struct Dispatch {
 pub(crate) struct BrushBatch<'a> {
     pub(in crate::render::ncf) layouts: &'a BrushLayouts,
     device: &'a wgpu::Device,
+    queue: &'a wgpu::Queue,
     recorder: &'a RefCell<graphite::Recorder>,
     pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
     pending: RefCell<Vec<Dispatch>>,
@@ -40,12 +40,14 @@ pub(crate) struct BrushBatch<'a> {
 impl<'a> BrushBatch<'a> {
     pub(crate) fn new(
         device: &'a wgpu::Device,
+        queue: &'a wgpu::Queue,
         recorder: &'a RefCell<graphite::Recorder>,
         pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
         layouts: &'a BrushLayouts,
     ) -> Self {
         Self {
             device,
+            queue,
             recorder,
             pipeline,
             layouts,
@@ -55,7 +57,7 @@ impl<'a> BrushBatch<'a> {
         }
     }
 
-    pub(crate) fn submit(self, queue: &wgpu::Queue) {
+    pub(crate) fn submit(self) {
         let pending = self.pending.into_inner();
         if pending.is_empty() {
             return;
@@ -98,7 +100,7 @@ impl<'a> BrushBatch<'a> {
                 draw.texture.size(),
             );
         }
-        queue.submit([encoder.finish()]);
+        self.queue.submit([encoder.finish()]);
     }
 
     fn pipeline(&self) -> Option<&wgpu::ComputePipeline> {
@@ -133,6 +135,30 @@ impl<'a> BrushBatch<'a> {
         Some(())
     }
 
+    // A mapped-at-creation storage buffer clears the entire staging
+    // allocation before the first write. These uploads supply every byte
+    // and are ordered before the batch on its own queue.
+    fn upload(&self, label: &str, bytes: &[u8]) -> Option<wgpu::Buffer> {
+        let size = bytes.len().next_multiple_of(4);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: size as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        if size == bytes.len() {
+            self.queue.write_buffer(&buffer, 0, bytes);
+        } else {
+            // A tone can end partway through the shader's final u32.
+            let mut view =
+                self.queue
+                    .write_buffer_with(&buffer, 0, wgpu::BufferSize::new(size as u64)?)?;
+            view.slice(..bytes.len()).copy_from_slice(bytes);
+            view.slice(bytes.len()..).fill(0);
+        }
+        Some(buffer)
+    }
+
     fn source(&self, image: &Image) -> Option<wgpu::Buffer> {
         let mut sources = self.sources.borrow_mut();
         let id = image.unique_id();
@@ -150,13 +176,7 @@ impl<'a> BrushBatch<'a> {
             return None;
         }
         self.reserve(bytes.len().next_multiple_of(4))?;
-        let buffer = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("NCF brush tone"),
-                usage: wgpu::BufferUsages::STORAGE,
-                contents: bytes,
-            });
+        let buffer = self.upload("NCF brush tone", bytes)?;
         sources.insert(id, buffer.clone());
         Some(buffer)
     }
@@ -188,11 +208,10 @@ impl<'a> BrushBatch<'a> {
         if stride as usize * height as usize > limit {
             return None;
         }
-        let mut surface = surfaces::raster_n32_premul(area.size())?;
-        let canvas = surface.canvas();
-        canvas.translate((-area.left as f32, -area.top as f32));
-        canvas.concat(matrix);
-        let ctm = canvas.local_to_device_as_3x3();
+        // Compose in SkCanvas order and precision. Defer allocating the
+        // raster scratch until we know the whole mark can use compute.
+        let transform = mask_transform(area, matrix);
+        let ctm = transform.to_m33();
         // The CPU painter uses a bounded saveLayer. Its 0.001 inset
         // before rounding can drop a row or change the local origin.
         // Preserve that path when the full scratch would differ.
@@ -236,8 +255,7 @@ impl<'a> BrushBatch<'a> {
             original.clone()
         };
         self.reserve(bytes)?;
-        let mask = footprint(self.device, &mut surface, mark, stride as usize)?;
-        drop(surface);
+        let mask = self.footprint(mark, area, &transform, &tiles)?;
         self.record(size, stride, &triangles, &tiles, mask, [&original, &reveal])
     }
 
@@ -273,16 +291,8 @@ impl<'a> BrushBatch<'a> {
             None,
         )?;
         let pipeline = self.pipeline()?;
-        let buffer = |label, contents| {
-            self.device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents,
-                    usage: wgpu::BufferUsages::STORAGE,
-                })
-        };
-        let triangles = buffer("brush triangles", bytemuck::cast_slice(triangles));
-        let tiles = buffer("brush tiles", bytemuck::cast_slice(tiles));
+        let triangles = self.upload("brush triangles", bytemuck::cast_slice(triangles))?;
+        let tiles = self.upload("brush tiles", bytemuck::cast_slice(tiles))?;
         let resources = [&triangles, &tiles, &mask, sources[0], sources[1]];
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("NCF tonal coverage"),
@@ -300,42 +310,97 @@ impl<'a> BrushBatch<'a> {
         });
         Some(image)
     }
+
+    fn footprint(
+        &self,
+        mark: &ToneMark<'_>,
+        area: IRect,
+        transform: &M44,
+        tiles: &[u32],
+    ) -> Option<wgpu::Buffer> {
+        let stride = tiles[2] as usize * 4;
+        let mut surface = surfaces::raster_n32_premul(area.size())?;
+        let canvas = surface.canvas();
+        canvas.set_matrix(transform);
+        // Keep Skia's exact antialiasing. The shader combines this one
+        // white footprint with the resolved tone just once, like DstIn.
+        canvas.draw_path(
+            &mark.footprint,
+            Paint::default()
+                .set_color(Color::WHITE)
+                .set_anti_alias(true),
+        );
+        let pixels = surface.peek_pixels()?;
+        let bytes = pixels.bytes()?;
+        let mask = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("NCF brush coverage"),
+            size: (stride * area.height() as usize) as u64,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        {
+            let mut data =
+                self.queue
+                    .write_buffer_with(&mask, 0, wgpu::BufferSize::new(mask.size())?)?;
+            pack_coverage(data.slice(..), bytes, pixels.row_bytes(), tiles);
+        }
+        Some(mask)
+    }
 }
 
-fn footprint(
-    device: &wgpu::Device,
-    surface: &mut skia_safe::Surface,
-    mark: &ToneMark<'_>,
-    stride: usize,
-) -> Option<wgpu::Buffer> {
-    let width = surface.width() as usize;
-    let height = surface.height() as usize;
-    let canvas = surface.canvas();
-    // Keep Skia's exact antialiasing. The shader combines this one
-    // white footprint with the resolved tone just once, like DstIn.
-    canvas.draw_path(
-        &mark.footprint,
-        Paint::default()
-            .set_color(Color::WHITE)
-            .set_anti_alias(true),
-    );
-    let pixels = surface.peek_pixels()?;
-    let mask = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("NCF brush coverage"),
-        size: (stride * height) as u64,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-        mapped_at_creation: true,
-    });
-    {
-        let mut data = mask.get_mapped_range_mut(..).ok()?;
-        for (y, row) in pixels.bytes()?.chunks(pixels.row_bytes()).enumerate() {
-            let x = y * stride;
-            data.slice(x..x + width)
-                .write_iter(row[..width * 4].chunks_exact(4).map(|rgba| rgba[3]));
+fn mask_transform(area: IRect, matrix: &Matrix) -> M44 {
+    let mut transform = M44::default();
+    if area.left != 0 || area.top != 0 {
+        transform.pre_translate(-area.left as f32, -area.top as f32, None);
+    }
+    if !matrix.is_identity() {
+        transform.pre_concat(&M44::from(matrix));
+    }
+    transform
+}
+
+/// Adjacent equal offsets mean this tile has neither body nor fringe.
+/// The shader resolves those pixels to zero regardless of the footprint.
+/// Copy only runs of occupied tiles, initializing gaps and stride padding once.
+fn pack_coverage(
+    mut out: wgpu::WriteOnly<'_, [u8]>,
+    pixels: &[u8],
+    row_bytes: usize,
+    tiles: &[u32],
+) {
+    let [width, height, words, columns] =
+        [tiles[0], tiles[1], tiles[2], tiles[3]].map(|n| n as usize);
+    let stride = words * 4;
+    let tile = TILE as usize;
+    for (band, top) in (0..height).step_by(tile).enumerate() {
+        let offsets = &tiles[HEADER + band * columns..][..=columns];
+        let bottom = (top + tile).min(height);
+        let mut col = 0;
+        while col < columns {
+            let start = col * tile;
+            let empty = offsets[col] == offsets[col + 1];
+            col += 1;
+            while col < columns && (offsets[col] == offsets[col + 1]) == empty {
+                col += 1;
+            }
+            let end = (col * tile).min(width);
+            for y in top..bottom {
+                let at = y * stride;
+                let mut dst = out.slice(at + start..at + end);
+                if empty {
+                    dst.fill(0);
+                } else {
+                    let row = &pixels[y * row_bytes + 4 * start..y * row_bytes + 4 * end];
+                    dst.write_iter(row.chunks_exact(4).map(|rgba| rgba[3]));
+                }
+            }
+        }
+        for y in top..bottom {
+            out.slice(y * stride + width..(y + 1) * stride).fill(0);
         }
     }
-    mask.unmap();
-    Some(mask)
 }
 
 // Triangle words are the nine fixed-point scan parameters, flags, then
@@ -361,13 +426,31 @@ impl Bins {
     }
 
     fn add(&mut self, mesh: &Mesh, ctm: &Matrix, inverse: &Matrix, flags: u32) -> Option<()> {
-        let mut device = vec![Point::default(); mesh.positions.len()];
-        ctm.map_points(&mut device, &mesh.positions);
+        // Bound the transformed copy even for a dense offscreen mesh.
+        // Keep triangles together and preserve Skia's four-point batches.
+        const GROUP: usize = 3 * 128;
+        let mut device = [Point::default(); GROUP];
+        for (pos, uv) in mesh.positions.chunks(GROUP).zip(mesh.texs.chunks(GROUP)) {
+            let mapped = &mut device[..pos.len()];
+            ctm.map_points(mapped, pos);
+            self.add_mapped(mapped, pos, uv, inverse, flags)?;
+        }
+        Some(())
+    }
+
+    fn add_mapped(
+        &mut self,
+        device: &[Point],
+        local: &[Point],
+        texs: &[Point],
+        inverse: &Matrix,
+        flags: u32,
+    ) -> Option<()> {
         let cols = self.size[0].div_ceil(TILE);
         for ((points, pos), uv) in device
             .chunks_exact(3)
-            .zip(mesh.positions.chunks_exact(3))
-            .zip(mesh.texs.chunks_exact(3))
+            .zip(local.chunks_exact(3))
+            .zip(texs.chunks_exact(3))
         {
             let edges = edges::setup([points[0], points[1], points[2]])?;
             let Some([x0, y0, x1, y1]) = edges::bounds(&edges, self.size) else {
@@ -461,6 +544,74 @@ impl Bins {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_mask_transform_matches_the_raster_canvas() {
+        let mut surface = surfaces::raster_n32_premul((13, 17)).unwrap();
+        for (x, y) in [(0, 0), (92, -31), (-4095, 8191)] {
+            let area = IRect::from_xywh(x, y, 13, 17);
+            for matrix in [
+                Matrix::new_identity(),
+                Matrix::translate((-1.25, 0.0001)),
+                Matrix::new_all(1.5, 0.13, -91.75, 0.7, 0.99, 32.3, 0., 0., 1.),
+            ] {
+                let canvas = surface.canvas();
+                canvas.reset_matrix();
+                canvas.translate((-x as f32, -y as f32));
+                canvas.concat(&matrix);
+                let reference = canvas.local_to_device_as_3x3();
+                let transform = mask_transform(area, &matrix);
+                canvas.set_matrix(&transform);
+                for actual in [transform.to_m33(), canvas.local_to_device_as_3x3()] {
+                    for i in 0..9 {
+                        assert_eq!(actual[i].to_bits(), reference[i].to_bits());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn footprint_reads_only_occupied_tiles_and_fills_all_padding() {
+        // Two bands with a gap, adjacent tiles, a partial last column
+        // and a final empty band with no backing source rows.
+        let (width, height, stride) = (27usize, 17usize, 32usize);
+        let row_bytes = 4 * width + 8;
+        let mut pixels = vec![0; 16 * row_bytes];
+        for (y, row) in pixels.chunks_exact_mut(row_bytes).enumerate() {
+            for x in 0..width {
+                row[x * 4 + 3] = (x + 2 * y + 1) as u8;
+            }
+        }
+        let tiles = [
+            27, 17, 8, 4, 1, 1, // header
+            13, 14, 14, 15, 16, 16, 17, 17, 17, 17, 17, 17, 17, // offsets
+            0, 1, 2, 3,
+        ];
+        let mut out = vec![255; height * stride];
+        pack_coverage(out.as_mut_slice().into(), &pixels, row_bytes, &tiles);
+        for (y, row) in out.chunks_exact(stride).enumerate() {
+            for (x, &alpha) in row.iter().enumerate() {
+                let hit = (y < 8 && (x < 8 || (16..width).contains(&x)))
+                    || ((8..16).contains(&y) && (8..16).contains(&x));
+                assert_eq!(alpha, if hit { (x + 2 * y + 1) as u8 } else { 0 });
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_diagonal_never_enters_the_mesh_or_tile_lists() {
+        let positions = [(0.125, 0.), (0.25, 0.), (8.125, 8.)].map(Point::from);
+        assert!(Matrix::poly_to_poly(&positions, &positions).is_some());
+        let mesh = Mesh {
+            positions: positions.to_vec(),
+            texs: positions.to_vec(),
+        };
+        let m = Matrix::new_identity();
+        let mut bins = Bins::new([8, 8], BATCH_BYTES);
+        bins.add(&mesh, &m, &m, 0).unwrap();
+        assert!(bins.triangles.is_empty() && bins.entries.is_empty());
+    }
 
     #[test]
     fn diagonal_bins_follow_the_stroke_and_keep_pass_order() {

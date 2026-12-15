@@ -241,6 +241,15 @@ per drawing. Each finished mark has its own Alpha8 texture. Perspective,
 extreme coordinates, shifted layer bounds and work beyond the compute
 limits use the original CPU coverage for the whole mark.
 
+For coverage setup, count triangles reaching texture matrix construction
+and pixels in occupied tiles. A thin diagonal can cross several columns
+without owning a pixel on any row. Check the rounded, clipped spans before
+discarding it. An empty tile has no body or fringe candidates, so its
+coverage is zero. Occupied tiles keep the N32 raster's alpha bytes.
+Drawing directly into Alpha8 can change Skia's edge rounding. Queue writes
+supply the full buffers, including alignment padding, before dispatch.
+[Triangle bounds](../engine/src/render/ncf/brush/edges.rs) · [Coverage upload](../engine/src/render/ncf/brush/gpu.rs)
+
 Run `compute_matches_stretch_mask_at_every_pixel` on Metal to compare
 the mask bytes directly. Check crossings, rotated edges, partial reveals
 and clipped strokes. A body sample of zero must still beat the fringe.

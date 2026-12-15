@@ -50,13 +50,41 @@ fn edge([x, y]: [i32; 2], end: [i32; 2], first: i32, last: i32) -> [i32; 2] {
     [(start << 10) + (1 << 15), step]
 }
 
-/// Conservative pixel bounds for binning, clipped to the mask.
-/// Right and bottom are exclusive. Each edge is monotone on its rows,
-/// so only the two visible endpoints are needed.
-pub(super) fn bounds(edges: &[i32; 9], size: [u32; 2]) -> Option<[u32; 4]> {
-    band(edges, size, 0, size[1])
+/// Rounded half-open span on a row in `top..bottom`, as in tone.wgsl.
+fn row_span(edges: &[i32; 9], row: i32) -> (i32, i32) {
+    let [top, mid, _, x, dx, u, du, v, dv] = *edges;
+    let a = (x + dx * (row - top)) >> 16;
+    let b = if row < mid {
+        (u + du * (row - top)) >> 16
+    } else {
+        (v + dv * (row - mid)) >> 16
+    };
+    (a.min(b), a.max(b))
 }
 
+/// Conservative pixel bounds for binning, clipped to the mask.
+/// Right and bottom are exclusive.
+pub(super) fn bounds(edges: &[i32; 9], size: [u32; 2]) -> Option<[u32; 4]> {
+    // A thin diagonal can move across many columns while its two edges
+    // round to the same pixel on every row. Check short spans exactly
+    // before setting up a texture matrix. Keep taller triangles O(1).
+    let clip = band(edges, size, 0, size[1])?;
+    let [_, first, _, end] = clip;
+    // The one-row bound is already exact. Stop at the first witness
+    // instead of walking the rest of a triangle that owns pixels.
+    if (2..=8).contains(&(end - first))
+        && (first..end).all(|row| {
+            let (a, b) = row_span(edges, row as i32);
+            a.max(0) >= b.min(size[0] as i32)
+        })
+    {
+        return None;
+    }
+    Some(clip)
+}
+
+/// Each edge is monotone on its rows, so the two visible endpoints
+/// suffice for conservative bounds, even on a tall triangle.
 pub(super) fn band(edges: &[i32; 9], size: [u32; 2], from: u32, to: u32) -> Option<[u32; 4]> {
     let [top, mid, bottom, x, dx, u, du, v, dv] = *edges;
     let first = top.max(from as i32);
@@ -91,6 +119,19 @@ mod tests {
     use skia_safe::{BlendMode, Color, Paint, surfaces, vertices};
 
     #[test]
+    fn short_diagonals_must_own_a_visible_pixel() {
+        let empty = setup([(0.125, 0.), (0.25, 0.), (8.125, 8.)].map(Point::from)).unwrap();
+        assert_eq!(band(&empty, [8, 8], 0, 8), Some([1, 0, 8, 8]));
+        assert_eq!(bounds(&empty, [8, 8]), None);
+
+        // Clipping the top leaves eight rows. Only the last owns a pixel.
+        let one = setup([(-0.5, -1.), (8.5, 8.), (7.9375, 8.)].map(Point::from)).unwrap();
+        assert!(bounds(&one, [8, 8]).is_some());
+        assert_eq!(bounds(&one, [7, 8]), None);
+        assert_eq!(bounds(&one, [8, 7]), None);
+    }
+
+    #[test]
     fn triangle_rows_match_cpu_vertices() {
         const SIZE: [u32; 2] = [17, 13];
         let mut surface = surfaces::raster_n32_premul((17, 13)).unwrap();
@@ -103,12 +144,14 @@ mod tests {
             [(5.6, -4.3), (-3.2, -1.2), (8.7, 17.6)],
             [(4., 2.01), (12., 2.4), (1., 2.1)],
             [(-1000., 3.49), (1200., 3.5), (5., 13.)],
+            [(0.125, 0.), (0.25, 0.), (8.125, 8.)],
+            [(-0.5, -1.), (8.5, 8.), (7.9375, 8.)],
+            [(7.5, 3.), (1.25, -2.), (-1.5, 7.)],
         ];
         for triangle in cases {
             let points = triangle.map(Point::from);
             let edges = setup(points).unwrap();
             let clip = bounds(&edges, SIZE);
-            let [top, mid, bottom, x, dx, u, du, v, dv] = edges;
             let mut mesh = vertices::Builder::new(
                 vertices::VertexMode::Triangles,
                 3,
@@ -124,19 +167,13 @@ mod tests {
             let map = surface.peek_pixels().unwrap();
             let bytes = map.bytes().unwrap();
             for row in 0..SIZE[1] as i32 {
-                let (a, b) = if !(top..bottom).contains(&row) {
-                    (0, 0)
+                let (a, b) = if (edges[0]..edges[2]).contains(&row) {
+                    row_span(&edges, row)
                 } else {
-                    let a = (x + dx * (row - top)) >> 16;
-                    let b = if row < mid {
-                        (u + du * (row - top)) >> 16
-                    } else {
-                        (v + dv * (row - mid)) >> 16
-                    };
-                    (a, b)
+                    (0, 0)
                 };
                 for col in 0..SIZE[0] as i32 {
-                    let inside = (a.min(b)..a.max(b)).contains(&col);
+                    let inside = (a..b).contains(&col);
                     let index = row as usize * map.row_bytes() + col as usize * 4;
                     assert_eq!(inside, bytes[index + 3] != 0, "{points:?} at {col},{row}");
                     if inside {

@@ -247,12 +247,13 @@ mod graphite {
         ) -> Result<()> {
             let brushes = BrushBatch::new(
                 &self.device,
+                &self.queue,
                 &self.recorder,
                 &self.brush_pipeline,
                 &self.brush_layouts,
             );
             draw(canvas, &brushes)?;
-            brushes.submit(&self.queue);
+            brushes.submit();
             Ok(())
         }
 
