@@ -3,7 +3,17 @@ mod attach;
 mod backdrop;
 mod brush;
 #[cfg(feature = "skia-gpu")]
-pub(crate) use brush::gpu::{BrushBatch, BrushCache};
+pub(crate) use brush::gpu::BrushBatch;
+
+/// Reusable NCF data belongs to this painter and its active device.
+/// Drop it as a unit on reset, failed recording or device replacement.
+#[cfg(feature = "skia-gpu")]
+#[derive(Default)]
+pub(crate) struct PainterCache {
+    brushes: brush::gpu::BrushCache,
+    outlines: text::outlines::Outlines,
+}
+
 #[cfg(not(feature = "skia-gpu"))]
 pub(crate) type BrushBatch<'a> = std::convert::Infallible;
 mod filter;

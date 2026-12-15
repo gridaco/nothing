@@ -1,5 +1,6 @@
 //! Graphite consumes batched Alpha8 textures on the same queue. Raster
 //! planes can read back large masks without flushing the enclosing batch.
+use super::super::PainterCache;
 use super::{BrushLayouts, Mesh, ToneMark, TonePass, affine, edges};
 use skia_safe::{
     AlphaType, Canvas, Color, ColorType, Data, IRect, Image, ImageInfo, M44, Matrix, Paint, Point,
@@ -44,7 +45,7 @@ use masks::{Key, Masks};
 /// Both caches belong to the same painter, device and queue. Failed
 /// recordings, a cold preview request or a new device drop both together.
 #[derive(Default)]
-pub(crate) struct BrushCache {
+pub(in crate::render::ncf) struct BrushCache {
     layouts: BrushLayouts,
     masks: RefCell<Masks>,
 }
@@ -66,7 +67,7 @@ enum Coverage {
 pub(crate) struct BrushBatch<'a> {
     #[cfg(test)]
     layered_solids: Cell<bool>,
-    cache: &'a BrushCache,
+    pub(in crate::render::ncf) cache: &'a PainterCache,
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
     recorder: Option<&'a RefCell<graphite::Recorder>>,
@@ -84,7 +85,7 @@ impl<'a> BrushBatch<'a> {
         queue: &'a wgpu::Queue,
         recorder: Option<&'a RefCell<graphite::Recorder>>,
         pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
-        cache: &'a BrushCache,
+        cache: &'a PainterCache,
     ) -> Self {
         Self {
             #[cfg(test)]
@@ -102,7 +103,7 @@ impl<'a> BrushBatch<'a> {
     }
 
     pub(in crate::render::ncf) fn layouts(&self) -> &BrushLayouts {
-        &self.cache.layouts
+        &self.cache.brushes.layouts
     }
 
     /// The enclosing canvas can have pending masks. Give the plane pass
@@ -320,7 +321,7 @@ impl<'a> BrushBatch<'a> {
         let key = Key::new(mark, &ctm, size, self.recorder.is_none());
         if let Some((image, charge)) = key
             .as_ref()
-            .and_then(|key| self.cache.masks.borrow_mut().find(key))
+            .and_then(|key| self.cache.brushes.masks.borrow_mut().find(key))
         {
             // Keep the same source and scratch reservations as a fresh
             // dispatch. A hit must not change a later mark's fallback.
@@ -366,7 +367,7 @@ impl<'a> BrushBatch<'a> {
         let mask = self.footprint(mark, area, &transform, &tiles)?;
         let image = self.record(size, stride, &triangles, &tiles, mask, [&original, &reveal])?;
         if let Some(key) = key {
-            self.cache.masks.borrow_mut().insert(
+            self.cache.brushes.masks.borrow_mut().insert(
                 key,
                 image.clone(),
                 bytes,

@@ -14,6 +14,28 @@ including explicit selection and unsupported inputs.
 
 Compare the sharp source, full blur, and moving focus band at matching scale. Measure first render, warm reuse, a new decoded frame, and a reverse visit. Backdrop blur also depends on the layers already painted behind its mask. [Source blur](../../engine/src/native_tests/source_blur.rs) · [Backdrop regressions](../../engine/tests/ncf_cutover.rs)
 
+## Text outlines
+
+For a single run with one fill the GPU painter can reuse the exact union
+of positioned glyphs. It still resolves fonts, shapes the paragraph,
+checks line positions, reports substitutions and samples the current
+paint. Compare the ordered glyph IDs, exact origins and scales, blank
+clusters and immutable face identities. Temporary copy edits, missing
+glyphs, separate span fills and layout queries use fresh outlines.
+
+Keep the original union order on misses. Reordering even disjoint paths
+can change raster coverage. A single saved outline also misses when
+several labels alternate. Each painter keeps up to eight successful
+unions, 1,024 glyphs per entry and 512 KiB of estimated storage in total.
+Weak references let the fonts go. Clearing the painter, a failed recording
+or a device change drops the entries with the brush data.
+
+Compare the same paragraph after a color change, a new font binding,
+a size or position change, an edit and a return seek. Check diagnostics
+and rendered pixels against fresh draws. Reassess retention when shaping
+or outline formation changes.
+[Outline tests](../../engine/src/render/ncf/text/outlines.rs)
+
 ## Tonal brush strokes
 
 Separate contour fitting from mask rasterization and upload. A stretch

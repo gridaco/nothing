@@ -1,3 +1,6 @@
+#[cfg(feature = "skia-gpu")]
+pub(super) mod outlines;
+
 use super::fonts::{FontEnvironment, ResolvedFace};
 use super::{Element, PictureContext, child, finite_scalar};
 use anyhow::{Context, Result, ensure};
@@ -1001,8 +1004,41 @@ pub(super) fn geometry<'a, 'input>(
     let replacement = ctx.copy(node);
     let layout = positioned(ctx, node, appearance, replacement)?;
     let paragraph = &layout.paragraph;
-    let mut path = Path::new();
     let mut ink = vec![Path::new(); paragraph.fills.len()];
+    let mut build = || outline(ctx, &layout, &mut ink, appearance, replacement.is_some());
+    #[cfg(feature = "skia-gpu")]
+    let path = if let Some(batch) = ctx.brushes.filter(|_| appearance && replacement.is_none()) {
+        batch.cache.outlines.resolve(&layout, build)?
+    } else {
+        build()?
+    };
+    #[cfg(not(feature = "skia-gpu"))]
+    let path = build()?;
+    // Without a fill override the one paint covers the complete glyph outline.
+    if appearance && let [Some(_)] = paragraph.fills.as_slice() {
+        ink[0] = path.clone();
+    }
+    let fills = ink
+        .into_iter()
+        .zip(paragraph.fills.iter().copied())
+        .filter_map(|(region, node)| node.map(|node| (region, node)))
+        .collect();
+    Ok(TextGeometry {
+        path,
+        fills,
+        bounds: layout.bounds,
+    })
+}
+
+fn outline(
+    ctx: &PictureContext<'_>,
+    layout: &PositionedText<'_, '_>,
+    ink: &mut [Path],
+    appearance: bool,
+    editing: bool,
+) -> Result<Path> {
+    let paragraph = &layout.paragraph;
+    let mut path = Path::new();
     let separate_ink = appearance && ink.len() > 1;
     for (i, line) in layout.lines.iter().enumerate() {
         let [left, baseline] = layout.line_origin(i, line.width);
@@ -1054,7 +1090,7 @@ pub(super) fn geometry<'a, 'input>(
                     source
                         .chars()
                         .all(|ch| ch.is_whitespace() || ch.is_control())
-                        || replacement.is_some(),
+                        || editing,
                     "{}",
                     ctx.error(
                         first.owner,
@@ -1079,20 +1115,7 @@ pub(super) fn geometry<'a, 'input>(
             }
         }
     }
-    // Without a fill override the one paint covers the complete glyph outline.
-    if appearance && let [Some(_)] = paragraph.fills.as_slice() {
-        ink[0] = path.clone();
-    }
-    let fills = ink
-        .into_iter()
-        .zip(paragraph.fills.iter().copied())
-        .filter_map(|(region, node)| node.map(|node| (region, node)))
-        .collect();
-    Ok(TextGeometry {
-        path,
-        fills,
-        bounds: layout.bounds,
-    })
+    Ok(path)
 }
 
 /// Use the painter's positioned glyph clusters to return source-byte editing
