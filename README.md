@@ -29,6 +29,9 @@ editor behavior. The [archive](./archive/README.md) records completed
 research and experiments. For repository rules and project entry points, see
 [AGENTS.md](./AGENTS.md).
 
+[Contributing to Nothing](./CONTRIBUTING.md) covers issue and pull request
+templates, reproducible examples and attaching visual evidence.
+
 The [plain-text documentation index](./llms.txt) links to project guides and
 complete documentation exports.
 

@@ -4,6 +4,10 @@ Start from Nothing's `main` branch. Build from `n4/` on Apple Silicon macOS. Rus
 
 Find planned work and record follow-ups in the [working-group backlog](wg/todos/README.md).
 
+Use the [repository issue and PR templates](../CONTRIBUTING.md#issues-and-pull-requests).
+For playback or editing changes, [attach the interaction](../CONTRIBUTING.md#attach-media-with-github-cli)
+and give the timeline frame or time to inspect.
+
 ## Make a change
 
 1. Find the owning component in the [repository topology](wg/topology.md) and read its [public contract](spec/README.md).
