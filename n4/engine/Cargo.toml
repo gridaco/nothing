@@ -15,7 +15,7 @@ cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles"]
 # Rectangles, paths and text are drawn by Skia on the compositor's wgpu device. Without this
 # feature, or with `N4_SKIA_GPU=0` at run time, Skia paints them on the CPU and the engine uploads
 # the pixels. The two differ slightly on antialiased edges.
-skia-gpu = ["skia-safe/wgpu-30"]
+skia-gpu = ["skia-safe/wgpu-30", "dep:bytemuck"]
 native-decode = []
 host-audio = ["dep:sdl2", "dep:getrandom", "dep:n4-editor-hud"]
 device-probe = ["host-audio", "dep:egui"]
@@ -49,6 +49,7 @@ nothing-spatial-wgpu = { path = "spatial/wgpu" }
 cycles-rs = { path = "../../libs/cycles-rs", optional = true }
 nothing-spatial-cycles = { path = "../adapters/cycles", optional = true }
 anyhow = "1"
+bytemuck = { version = "1", optional = true }
 kurbo = "0.12"
 getrandom = { version = "0.4", optional = true }
 clap = { version = "4", features = ["derive"] }

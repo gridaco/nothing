@@ -286,7 +286,7 @@ mod tests {
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
         let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
         let mut gpu = SkiaGpu::new(&device, &queue)?;
-        let (texture, _) = gpu.paint_srgb([16, 8], [0; 2], |canvas| folded(canvas, &picture))?;
+        let (texture, _) = gpu.paint_srgb([16, 8], [0; 2], |canvas, _| folded(canvas, &picture))?;
         // Only the first row is needed to distinguish all three coverages.
         let row = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,

@@ -2,6 +2,10 @@
 mod attach;
 mod backdrop;
 mod brush;
+#[cfg(feature = "skia-gpu")]
+pub(crate) use brush::gpu::BrushBatch;
+#[cfg(not(feature = "skia-gpu"))]
+pub(crate) type BrushBatch<'a> = std::convert::Infallible;
 mod filter;
 mod fonts;
 mod geometry;
@@ -542,6 +546,7 @@ impl Scene {
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
+            brushes: None,
             discarded: false,
             file,
             fonts: &self.fonts,
@@ -675,7 +680,9 @@ impl Scene {
             0..usize::MAX,
             pose,
         )?;
-        super::path::rasterize_in(size, [0; 2], Some(ColorSpace::new_srgb()), draw)
+        super::path::rasterize_in(size, [0; 2], Some(ColorSpace::new_srgb()), |canvas| {
+            draw(canvas, None)
+        })
     }
 
     pub(super) fn paint_frame_on(
@@ -699,11 +706,11 @@ impl Scene {
             start..usize::MAX,
             pose,
         )?;
-        skia.paint_srgb(size, [0; 2], |canvas| {
+        skia.paint_srgb(size, [0; 2], |canvas, brushes| {
             if let Some((_, prefix)) = prefix {
                 canvas.draw_image(prefix, (0., 0.), None);
             }
-            draw(canvas)
+            draw(canvas, Some(brushes))
         })
     }
 
@@ -719,7 +726,7 @@ impl Scene {
         let (time, fps) = held.unwrap_or((SampleTime::at(0, None, 0), FrameRate(1, 1)));
         let (size, draw) =
             self.frame_drawing(viewport, time, fps, scale_to_output, reader, 0..count, None)?;
-        skia.paint_image_srgb(size, draw)
+        skia.paint_image_srgb(size, |canvas, brushes| draw(canvas, Some(brushes)))
     }
 
     fn frame_drawing<'a>(
@@ -731,7 +738,10 @@ impl Scene {
         reader: &'a RefCell<VideoReader>,
         drawables: Range<usize>,
         pose: Option<&'a ArtworkPatch>,
-    ) -> Result<([u32; 2], impl FnOnce(&Canvas) -> Result<()> + 'a)> {
+    ) -> Result<(
+        [u32; 2],
+        impl FnOnce(&Canvas, Option<&BrushBatch<'_>>) -> Result<()> + 'a,
+    )> {
         let time = time.exact_seconds(fps);
         let inherited = viewport.authored.map(f64::from);
         let authored = self.file.viewport.unwrap_or(inherited);
@@ -758,32 +768,37 @@ impl Scene {
             );
             extent.map(|n| n as u32)
         };
-        Ok((size, move |canvas: &Canvas| {
-            if viewport.raster.fit || (scale_to_output && size != authored.map(|n| n.ceil() as u32))
-            {
-                let scale = std::array::from_fn::<_, 2, _>(|axis| {
-                    (f64::from(size[axis]) / authored[axis]) as f32
-                });
-                ensure!(
-                    scale.into_iter().all(f32::is_finite),
-                    "viewport scale exceeds the native transform range"
+        Ok((
+            size,
+            move |canvas: &Canvas, brushes: Option<&BrushBatch<'_>>| {
+                if viewport.raster.fit
+                    || (scale_to_output && size != authored.map(|n| n.ceil() as u32))
+                {
+                    let scale = std::array::from_fn::<_, 2, _>(|axis| {
+                        (f64::from(size[axis]) / authored[axis]) as f32
+                    });
+                    ensure!(
+                        scale.into_iter().all(f32::is_finite),
+                        "viewport scale exceeds the native transform range"
+                    );
+                    canvas.scale((scale[0], scale[1]));
+                }
+                let picture = draw_scene(
+                    canvas,
+                    brushes,
+                    &self.file,
+                    &self.fonts,
+                    &time,
+                    authored,
+                    reader,
+                    drawables,
+                    (&self.inputs, None),
+                    pose,
+                    false,
                 );
-                canvas.scale((scale[0], scale[1]));
-            }
-            let picture = draw_scene(
-                canvas,
-                &self.file,
-                &self.fonts,
-                &time,
-                authored,
-                reader,
-                drawables,
-                (&self.inputs, None),
-                pose,
-                false,
-            );
-            picture.and(self.fonts.check_frozen_fallbacks())
-        }))
+                picture.and(self.fonts.check_frozen_fallbacks())
+            },
+        ))
     }
 
     pub(super) fn media_profiles<'a>(&'a self, profiles: &mut Vec<&'a IndexedVideo>) {
@@ -969,6 +984,7 @@ impl Scene {
             .unwrap_or_else(|| viewport.map(f64::from));
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
+            brushes: None,
             discarded: false,
             file: &self.file,
             fonts: &self.fonts,
@@ -1370,6 +1386,7 @@ fn explicitly_muted(node: Element<'_, '_>) -> bool {
 type Element<'a, 'input> = Node<'a, 'input>;
 
 struct PictureContext<'a> {
+    brushes: Option<&'a BrushBatch<'a>>,
     /// A zero-opacity ancestor discards the picture, but sampled errors
     /// in a rig still belong to the requested frame.
     discarded: bool,
@@ -1528,6 +1545,7 @@ impl PictureContext<'_> {
     #[cfg(feature = "host-audio")]
     fn mapped<'a>(&'a self, time: &'a ExactTime) -> PictureContext<'a> {
         PictureContext {
+            brushes: self.brushes,
             discarded: self.discarded,
             sample: Sample {
                 time: Some(time),
@@ -1573,6 +1591,7 @@ fn output_scale(output: [u32; 2], viewport: [f64; 2], standalone: bool) -> Resul
 
 fn draw_scene(
     canvas: &Canvas,
+    brushes: Option<&BrushBatch<'_>>,
     file: &SceneFile,
     fonts: &fonts::FontEnvironment,
     time: &ExactTime,
@@ -1593,6 +1612,7 @@ fn draw_scene(
     let bounds = view_rect(viewport)?;
     let host = attach::Host::scene(bounds);
     let ctx = PictureContext {
+        brushes,
         discarded,
         file,
         fonts,
@@ -1658,6 +1678,7 @@ fn draw_reference(
     let draw = |canvas| {
         draw_scene(
             canvas,
+            ctx.brushes,
             file,
             ctx.fonts,
             time,
@@ -2377,6 +2398,7 @@ impl Picker {
         };
         let host = attach::Host::scene(bounds);
         let ctx = PictureContext {
+            brushes: None,
             discarded: false,
             file,
             fonts,

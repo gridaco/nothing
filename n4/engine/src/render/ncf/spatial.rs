@@ -551,6 +551,7 @@ mod tests {
         for frame in [0, 1] {
             let time = frame_time(frame, 24, 1);
             let ctx = PictureContext {
+                brushes: None,
                 discarded: false,
                 file: &scene.file,
                 fonts: &scene.fonts,

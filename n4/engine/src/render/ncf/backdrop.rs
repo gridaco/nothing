@@ -376,6 +376,7 @@ mod tests {
         let viewport = [96., 72.];
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
+            brushes: None,
             discarded: false,
             file: &scene.file,
             fonts: &scene.fonts,
@@ -452,6 +453,7 @@ mod tests {
             let viewport = [96., 72.];
             let host = attach::Host::scene(view_rect(viewport)?);
             let ctx = PictureContext {
+                brushes: None,
                 discarded: false,
                 file: &scene.file,
                 fonts: &scene.fonts,

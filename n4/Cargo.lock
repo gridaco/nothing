@@ -1023,6 +1023,7 @@ name = "n4-engine"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "cc",
  "clap",
  "cycles-rs",

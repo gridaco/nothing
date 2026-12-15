@@ -216,10 +216,22 @@ Compare the sharp source, full blur, and moving focus band at matching scale. Me
 Separate contour fitting from mask rasterization and upload. A stretch
 footprint and its mesh share the measured runs. Sample each section boundary
 once, keeping the mesh stations in contour distance even when a protected
-slice collapses. On the GPU painter, overlapping triangles still resolve
-on the CPU. The isolated grayscale result needs one coverage byte per pixel.
-Check crossings, rotated edges and a partially revealed compound path against
-the CPU painter's luminance mask.
+slice collapses.
+
+On Apple Silicon the GPU painter bins tonal stretch triangles into 8 × 8
+tiles. A compute pass resolves the sampled tone at each device pixel.
+Skia still fits the contour and antialiases the footprint on the CPU.
+Measure setup, submission and completed readback together. The temporary
+triangle lists, source bytes and coverage buffers share a 128 MiB budget
+per drawing. Each finished mark has its own Alpha8 texture. Perspective,
+extreme coordinates, shifted layer bounds and work beyond the compute
+limits use the original CPU coverage for the whole mark.
+
+Run `compute_matches_stretch_mask_at_every_pixel` on Metal to compare
+the mask bytes directly. Check crossings, rotated edges, partial reveals
+and clipped strokes. A body sample of zero must still beat the fringe.
+Compare strict renders to the previous GPU painter at the same frame
+addresses, including the first frame and cuts.
 
 A zero-opacity rig branch still evaluates sampled properties and work
 limits. Check a referenced stroke on both sides of a visibility change.

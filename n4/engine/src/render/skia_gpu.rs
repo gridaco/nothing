@@ -1,5 +1,6 @@
 //! Where a local vector drawing lands: transparent CPU pixels, or a compositor texture that Skia
 //! draws on the engine's own wgpu device. Both receive the same canvas calls.
+use super::ncf::BrushBatch;
 use crate::graphics::Raster;
 use anyhow::Result;
 use skia_safe::Canvas;
@@ -35,7 +36,7 @@ pub(crate) type Texture = (wgpu::Texture, [i32; 2]);
 
 #[cfg(feature = "skia-gpu")]
 mod graphite {
-    use super::{Painter, Texture};
+    use super::{BrushBatch, Painter, Texture};
     use anyhow::{Context as _, Result, ensure};
     use skia_safe::gpu::graphite;
     use skia_safe::{
@@ -116,7 +117,9 @@ mod graphite {
     pub(crate) struct SkiaGpu {
         device: wgpu::Device,
         context: graphite::Context,
-        recorder: graphite::Recorder,
+        recorder: RefCell<graphite::Recorder>,
+        queue: wgpu::Queue,
+        brush_pipeline: std::cell::OnceCell<Option<wgpu::ComputePipeline>>,
         raster_images: RasterImages,
     }
 
@@ -137,7 +140,9 @@ mod graphite {
             Ok(Self {
                 device: device.clone(),
                 context,
-                recorder,
+                recorder: RefCell::new(recorder),
+                queue: queue.clone(),
+                brush_pipeline: Default::default(),
                 raster_images,
             })
         }
@@ -147,7 +152,7 @@ mod graphite {
             &mut self,
             size: [u32; 2],
             origin: [i32; 2],
-            draw: impl FnOnce(&Canvas) -> Result<()>,
+            draw: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
         ) -> Result<Texture> {
             self.paint_in(size, origin, Some(ColorSpace::new_srgb()), draw)
         }
@@ -156,7 +161,7 @@ mod graphite {
         pub(crate) fn paint_image_srgb(
             &mut self,
             size: [u32; 2],
-            draw: impl FnOnce(&Canvas) -> Result<()>,
+            draw: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
         ) -> Result<Image> {
             self.validate_size(size)?;
             let info = ImageInfo::new(
@@ -167,7 +172,7 @@ mod graphite {
             );
             let painted = (|| {
                 let mut surface = graphite::surfaces::render_target(
-                    &mut self.recorder,
+                    self.recorder.get_mut(),
                     &info,
                     gpu::Mipmapped::No,
                     None,
@@ -177,7 +182,7 @@ mod graphite {
                 .map_err(crate::GpuArtworkFault)?;
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
-                draw(canvas)?;
+                self.draw(canvas, draw)?;
                 // This image shares the surface's backing. Dropping the surface freezes its
                 // contents and adds its pending work to the recorder before we snap it.
                 graphite::surfaces::as_image(&surface)
@@ -192,7 +197,7 @@ mod graphite {
             size: [u32; 2],
             origin: [i32; 2],
             color_space: Option<ColorSpace>,
-            draw: impl FnOnce(&Canvas) -> Result<()>,
+            draw: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
         ) -> Result<Texture> {
             self.validate_size(size)?;
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -214,7 +219,7 @@ mod graphite {
             });
             let painted = (|| {
                 let mut surface = graphite::wgpu::surfaces::wrap_texture(
-                    &mut self.recorder,
+                    self.recorder.get_mut(),
                     &texture,
                     ColorType::RGBA8888,
                     color_space,
@@ -225,10 +230,21 @@ mod graphite {
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
                 canvas.translate((-(origin[0] as f32), -(origin[1] as f32)));
-                draw(canvas)
+                self.draw(canvas, draw)
             })();
             self.submit(painted)?;
             Ok((texture, origin))
+        }
+
+        fn draw(
+            &self,
+            canvas: &Canvas,
+            draw: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
+        ) -> Result<()> {
+            let brushes = BrushBatch::new(&self.device, &self.recorder, &self.brush_pipeline);
+            draw(canvas, &brushes)?;
+            brushes.submit(&self.queue);
+            Ok(())
         }
 
         fn validate_size(&self, size: [u32; 2]) -> Result<()> {
@@ -244,7 +260,7 @@ mod graphite {
 
         fn submit<T>(&mut self, painted: Result<T>) -> Result<T> {
             // Discard any partial recording on failure before the recorder is reused.
-            let recording = self.recorder.snap();
+            let recording = self.recorder.get_mut().snap();
             let result = (|| {
                 let picture = painted?;
                 if let Some(id) = self.raster_images.0.borrow().failed {
@@ -289,7 +305,7 @@ mod graphite {
             origin: [i32; 2],
             draw: impl FnOnce(&Canvas) -> Result<()>,
         ) -> Result<Texture> {
-            self.paint_in(size, origin, None, draw)
+            self.paint_in(size, origin, None, |canvas, _| draw(canvas))
         }
     }
 }
@@ -315,7 +331,7 @@ impl SkiaGpu {
         &mut self,
         _: [u32; 2],
         _: [i32; 2],
-        _: impl FnOnce(&Canvas) -> Result<()>,
+        _: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
     ) -> Result<Texture> {
         match *self {}
     }
@@ -323,7 +339,7 @@ impl SkiaGpu {
     pub(crate) fn paint_image_srgb(
         &mut self,
         _: [u32; 2],
-        _: impl FnOnce(&Canvas) -> Result<()>,
+        _: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
     ) -> Result<skia_safe::Image> {
         match *self {}
     }

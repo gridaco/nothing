@@ -3,6 +3,10 @@
 //! Stretch refits each piece by default. Progressive reveal and scatter
 //! select ink or copies along the original contour before overlap.
 mod distance;
+#[cfg(feature = "skia-gpu")]
+mod edges;
+#[cfg(feature = "skia-gpu")]
+pub(crate) mod gpu;
 #[path = "../../../../../ncf/shared/scatter.rs"]
 mod placement;
 #[path = "../../../../../ncf/shared/progressive.rs"]
@@ -1377,8 +1381,8 @@ pub(super) struct ToneMark<'a> {
 
 struct TonePass {
     image: Image,
-    vertices: vertices::Vertices,
-    fringe: Option<vertices::Vertices>,
+    body: Mesh,
+    fringe: Option<Mesh>,
 }
 
 enum ToneMap {
@@ -1411,7 +1415,16 @@ impl ToneMark<'_> {
 
     /// Draw one alpha mask for the entire paint stack. Stretch takes the
     /// largest tone across folds. Scatter combines each whole copy once.
+    #[cfg(test)]
     pub(super) fn draw(&self, canvas: &Canvas) -> Result<()> {
+        self.draw_with(canvas, None)
+    }
+
+    pub(super) fn draw_with(
+        &self,
+        canvas: &Canvas,
+        _brushes: Option<&super::BrushBatch<'_>>,
+    ) -> Result<()> {
         let passes = match &self.map {
             ToneMap::Scatter { copies, overlap } => {
                 return self.draw_copies(canvas, copies, *overlap);
@@ -1423,7 +1436,7 @@ impl ToneMark<'_> {
         STRETCH_MASKS.set(STRETCH_MASKS.get() + 1);
         #[cfg(feature = "skia-gpu")]
         if canvas.recorder().is_some() {
-            return self.draw_on_cpu(canvas, passes);
+            return self.draw_mask(canvas, passes, _brushes);
         }
         let mut luma = Paint::default();
         luma.set_color_filter(luma_color_filter::new());
@@ -1509,13 +1522,16 @@ impl ToneMark<'_> {
         Ok(())
     }
 
-    /// A GPU draw reads what lies under it once, so where the triangles of
-    /// one mesh overlap, the later one replaces the earlier instead of
-    /// keeping the larger value. The CPU lays them one after another. Draw
-    /// the coverage there, on the canvas's own pixels, and lay the result
-    /// down as an image.
+    /// A single Graphite Lighten draw can lose earlier triangles at
+    /// crossings. Resolve the entire mark at device resolution before
+    /// painting it, using the original raster path for unsupported masks.
     #[cfg(feature = "skia-gpu")]
-    fn draw_on_cpu(&self, canvas: &Canvas, passes: &[TonePass]) -> Result<()> {
+    fn draw_mask(
+        &self,
+        canvas: &Canvas,
+        passes: &[TonePass],
+        brushes: Option<&gpu::BrushBatch<'_>>,
+    ) -> Result<()> {
         let matrix = canvas.local_to_device_as_3x3();
         let Some(clip) = canvas.device_clip_bounds() else {
             return Ok(());
@@ -1524,18 +1540,26 @@ impl ToneMark<'_> {
         else {
             return Ok(());
         };
-        let mut surface = surfaces::raster_n32_premul(area.size())
-            .context("allocate the coverage of tonal artwork")?;
-        let pixels = surface.canvas();
-        pixels.translate((-area.left as f32, -area.top as f32));
-        pixels.concat(&matrix);
-        self.cover(pixels, passes, &Paint::default());
-        let image = Self::tone_alpha(&mut surface)?;
+        let image = match brushes.and_then(|b| b.cover(self, passes, area, &matrix)) {
+            Some(image) => image,
+            None => self.cpu_mask(passes, area, &matrix)?,
+        };
         canvas.save();
         canvas.reset_matrix();
         canvas.draw_image(&image, (area.left as f32, area.top as f32), None);
         canvas.restore();
         Ok(())
+    }
+
+    #[cfg(feature = "skia-gpu")]
+    fn cpu_mask(&self, passes: &[TonePass], area: IRect, matrix: &Matrix) -> Result<Image> {
+        let mut surface = surfaces::raster_n32_premul(area.size())
+            .context("allocate the coverage of tonal artwork")?;
+        let pixels = surface.canvas();
+        pixels.translate((-area.left as f32, -area.top as f32));
+        pixels.concat(matrix);
+        self.cover(pixels, passes, &Paint::default());
+        Self::tone_alpha(&mut surface)
     }
 
     /// Only opaque Gray8 samples and transparent black enter the isolated
@@ -1562,7 +1586,7 @@ impl ToneMark<'_> {
 
     fn cover(&self, canvas: &Canvas, passes: &[TonePass], restore: &Paint) {
         let state = canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(restore));
-        let draw = |image: &Image, vertices: &vertices::Vertices| {
+        let draw = |image: &Image, mesh: &Mesh| {
             let mut tone = Paint::default();
             tone.set_shader(image.to_shader(
                 (TileMode::Clamp, TileMode::Clamp),
@@ -1571,10 +1595,10 @@ impl ToneMark<'_> {
             ));
             // On opaque gray, lighten keeps the larger value.
             tone.set_blend_mode(BlendMode::Lighten);
-            canvas.draw_vertices(vertices, BlendMode::Modulate, &tone);
+            canvas.draw_vertices(&mesh.vertices(), BlendMode::Modulate, &tone);
         };
         for pass in passes {
-            draw(&pass.image, &pass.vertices);
+            draw(&pass.image, &pass.body);
         }
         // A real sample, even zero tone, is opaque gray. Only a pixel
         // center missed by every part may use the extra edge samples for
@@ -1639,10 +1663,10 @@ pub(super) fn tone<'a, 'p>(
     let mut fringe = Mesh::default();
     let mut passes = Vec::new();
     let mut finish = |body: Mesh, fringe: Mesh, image: Image| -> Result<()> {
-        if let Some(vertices) = body.finish(space.unit)? {
+        if let Some(body) = body.finish(space.unit)? {
             passes.push(TonePass {
                 image,
-                vertices,
+                body,
                 fringe: fringe.finish(space.unit)?,
             });
         }
@@ -1692,7 +1716,7 @@ struct Mesh {
 }
 
 impl Mesh {
-    fn finish(mut self, unit: f32) -> Result<Option<vertices::Vertices>> {
+    fn finish(mut self, unit: f32) -> Result<Option<Self>> {
         if self.positions.is_empty() {
             return Ok(None);
         }
@@ -1705,6 +1729,10 @@ impl Mesh {
             self.positions.iter().all(|point| point.is_finite()),
             "brushed stroke exceeds native coordinates"
         );
+        Ok(Some(self))
+    }
+
+    fn vertices(&self) -> vertices::Vertices {
         let mut builder = vertices::Builder::new(
             vertices::VertexMode::Triangles,
             self.positions.len(),
@@ -1716,7 +1744,7 @@ impl Mesh {
             .tex_coords()
             .expect("texture coordinates were requested")
             .copy_from_slice(&self.texs);
-        Ok(Some(builder.detach()))
+        builder.detach()
     }
 }
 
@@ -3407,6 +3435,70 @@ mod tests {
                         .zip(mask)
                         .all(|(p, &a)| p == [0, 0, 0, a])
                 );
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
+    #[test]
+    fn compute_matches_stretch_mask_at_every_pixel() -> Result<()> {
+        use crate::render::gpu::Gpu;
+        use crate::render_runtime::{RenderBackend, RenderPainter};
+        let mut gpu = Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let art = test_tone(|x, y| {
+            if y == 0 || y == 19 {
+                0
+            } else {
+                (x * 37 + y * 61) as u8
+            }
+        });
+        let path = Path::from_svg("M10 60H110M50 10L70 120Q140 120 115 45").unwrap();
+        for kind in [Kind::Stretch, Kind::Progressive] {
+            let brush = Brush {
+                art: &art,
+                kind,
+                profile: None,
+                ends: [0., 12.],
+            };
+            let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]))?.unwrap();
+            let ToneMap::Stretch(passes) = &mark.map else {
+                unreachable!()
+            };
+            for (rotation, scale) in [(0., (1., 1.)), (17., (1., 1.)), (-28., (0.85, 1.25))] {
+                let mut reference = None;
+                let (texture, _) =
+                    gpu.skia_for_test()
+                        .paint_srgb([151, 143], [0; 2], |canvas, batch| {
+                            canvas.translate((-3.25, 1.75));
+                            canvas.scale(scale);
+                            canvas.rotate(rotation, Some(Point::new(75., 70.)));
+                            let matrix = canvas.local_to_device_as_3x3();
+                            let area = IRect::intersect(
+                                &matrix.map_rect(mark.bounds).0.round_out(),
+                                &canvas.device_clip_bounds().unwrap(),
+                            )
+                            .unwrap();
+                            reference = Some(mark.cpu_mask(passes, area, &matrix)?);
+                            let mask = batch
+                                .cover(&mark, passes, area, &matrix)
+                                .expect("this case must run the compute shader");
+                            canvas.reset_matrix();
+                            canvas.draw_image(&mask, (0., 0.), None);
+                            Ok(())
+                        })?;
+                let pixels = gpu.read_texture(&texture)?;
+                let reference = reference.unwrap();
+                let alpha = reference.peek_pixels().unwrap();
+                for (y, row) in alpha.bytes().unwrap().chunks(alpha.row_bytes()).enumerate() {
+                    for (x, &a) in row[..alpha.width() as usize].iter().enumerate() {
+                        assert_eq!(
+                            pixels[(151 * y + x) * 4 + 3],
+                            a,
+                            "rotation {rotation} at {x},{y}"
+                        );
+                    }
+                }
             }
         }
         Ok(())

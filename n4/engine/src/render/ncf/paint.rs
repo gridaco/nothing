@@ -59,7 +59,7 @@ pub(super) fn stack_toned(
         }
         // Device bounds and sample limits are known only while drawing.
         // Only the mask belongs to the brush. Paint errors retain their owner.
-        mark.draw(canvas).map_err(|error| {
+        mark.draw_with(canvas, ctx.brushes).map_err(|error| {
             ctx.error(
                 super::child(owner, "brush").unwrap_or(owner),
                 format!("{error:#}"),
