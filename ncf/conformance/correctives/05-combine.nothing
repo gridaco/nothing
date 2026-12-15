@@ -1,0 +1,49 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="p">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="1" ease="hold"/>
+        <key frame="1" value="0.5" ease="hold"/>
+        <key frame="2" value="1.5" ease="hold"/>
+        <key frame="3" value="1" ease="hold"/>
+        <key frame="4" value="0.25"/>
+      </animate>
+    </morph>
+    <morph id="q">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0.5" ease="hold"/>
+        <key frame="1" value="0.5" ease="hold"/>
+        <key frame="2" value="0.5" ease="hold"/>
+        <key frame="3" value="1" ease="hold"/>
+        <key frame="4" value="1.5"/>
+      </animate>
+    </morph>
+    <morph id="pq">
+      <combine morphs="p q" by="product"/>
+    </morph>
+    <morph id="low">
+      <combine morphs="p q" by="min"/>
+    </morph>
+    <morph id="pp">
+      <combine morphs="p p" by="product"/>
+    </morph>
+    <shape>
+      <path d="M20 5 L60 5 L60 25 L20 25 Z">
+        <morph-target morph="pq" d="M20 5 L140 5 L140 25 L20 25 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M20 40 L60 40 L60 60 L20 60 Z">
+        <morph-target morph="low" d="M20 40 L140 40 L140 60 L20 60 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M20 75 L60 75 L60 95 L20 95 Z">
+        <morph-target morph="pp" d="M20 75 L140 75 L140 95 L20 95 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

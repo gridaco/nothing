@@ -4,6 +4,8 @@ import {
   defineDocs,
 } from "fumadocs-mdx/config";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
+import { siteOrigin } from "./lib/shared";
+import { n4Pages } from "./lib/n4-examples";
 import { posix } from "node:path";
 import {
   formatResourceFiles,
@@ -133,6 +135,8 @@ export const formatReference = defineDocs({
 
 export default defineConfig({
   mdxOptions: {
+    // Preserve public image URLs in processed Markdown for standalone readers.
+    remarkImageOptions: { useImport: false },
     remarkPlugins: (plugins) => [remarkPublishedLinks, ...plugins],
     rehypeCodeOptions: {
       themes: {
@@ -168,9 +172,11 @@ function remarkPublishedLinks() {
         ? timelineSpecPath
         : undefined) ??
       /(?:^|\/)(content\/docs\/(?:format\/)?index\.mdx)$/.exec(path)?.[1] ??
-      (/(?:^|\/)content\/docs\/n4\/index\.md$/.test(path)
-        ? "n4/llms.txt"
-        : undefined);
+      n4Pages.find(
+        ({ file }) =>
+          path.endsWith(`/content/docs/n4/${file}`) ||
+          path === `content/docs/n4/${file}`
+      )?.repo;
     if (!repoPath || !publishedPagePath(repoPath)) return;
 
     const { frontmatter } = file.data as {
@@ -219,6 +225,10 @@ function remarkPublishedLinks() {
     function visit(node: MarkdownNode) {
       if (node.url && ["link", "definition", "image"].includes(node.type)) {
         node.url = resolvePublishedLink(node.url, currentPath);
+        // Measure the staged public file. A new chapter is absent on production.
+        if (node.type === "image" && node.url.startsWith(siteOrigin + "/n4/")) {
+          node.url = node.url.slice(siteOrigin.length);
+        }
       }
       node.children?.forEach(visit);
     }

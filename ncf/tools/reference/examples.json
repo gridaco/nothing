@@ -130,6 +130,143 @@
     "description": "Each M starts a subpath and each h draws a relative horizontal segment. The first length is 48 and the second is 16. Both lengths count toward the one stroke trim. The move between them does not add length.",
     "evidence": "spec/contour-trim.md#paths-with-several-subpaths"
   },
+  "skin": {
+    "source": "skinning/01-bend.nothing",
+    "firstLine": "<skin bones=\"a b\" weights=\"1 0  .5 .5  0 1  0 1  .5 .5  1 0\"/>",
+    "title": "Bend a bar at a joint",
+    "description": "Give each of the path’s six points a row of two weights, one for bone a and one for bone b. The left end follows a, the right end follows b, and the middle points follow both equally. At frame 2 b has turned 90° about (100, 30): the right end hangs from (90, 90) to (110, 90) and the top middle point is at (105, 25).",
+    "evidence": "conformance/README.md#skinning"
+  },
+  "morph": {
+    "referenceExample": "turn-and-blink",
+    "source": "shape-keys/24-turn-and-blink.nothing",
+    "firstLine": "<morph id=\"turn\">",
+    "title": "Slow the turn and keep the blink on time",
+    "description": "In the preview, the `turn` weight changes the head contour and moves the cat's nose from x = 156 to x = 204 by frame 12. Move its last key to frame 24. At frame 12 the weight now reaches only 0.5, placing the nose over the bell at x = 180. The separate `blink` weight still closes the eyes at frame 18.",
+    "evidence": "conformance/README.md#shape-keys"
+  },
+  "morph-target": {
+    "source": "shape-keys/04-inbetween.nothing",
+    "firstLine": "<morph-target morph=\"stretch\" at=\"0.5\" d=\"M20 20 L120 20 L120 80 L20 80 Z\"/>",
+    "title": "Bend a pose with an in-between",
+    "description": "Put this in-between beside the path's target at 1, which moves the right edge from x 60 to x 140. The in-between puts the edge at 120 at weight 0.5. The edge then follows a bent curve: at weight 0.25 it is at 90, at 0.75 at 130, and at 1.25 it extrapolates the last segment to 150.",
+    "evidence": "conformance/README.md#shape-keys"
+  },
+  "morph-targets": {
+    "source": "shape-keys/02-sum.nothing",
+    "firstLine": "<path d=\"M20 10 L60 10 L60 50 L20 50 Z\">",
+    "title": "Add two morphs on one path",
+    "description": "Morph targets belong to elements with continuous properties, such as `<path>`, `<rect>`, `<stroke>` and `<group>`. Here `tall`, from the inner group, moves the bottom edge from y 50 to 90, and `wide`, from the outer group, moves the right edge from x 60 to 140. Their offsets add. With both weights at 0.5 the corner they share is at (100, 70).",
+    "evidence": "conformance/README.md#shape-keys"
+  },
+  "drive": {
+    "source": "correctives/03-elbow.nothing",
+    "firstLine": "<drive from=\"upper\" to=\"fore\" angle=\"0 90\" weight=\"0 1\"/>",
+    "title": "Keep an elbow's corner with a corrective",
+    "description": "Put this drive in the morph `elbow`. The morph follows the angle from bone `upper` to bone `fore`: weight 0 when the bar is straight and 1 at 90°, clamped beyond both. In the complete scene its target lifts the skinned bar's outer middle point from (100, 20) to (100, 10), drawn at rest. At 45° the weight is 0.5 and the point skins to (105.303, 17.197). At 90° it reaches (110, 20), the outer corner, where linear blending alone would leave it at (105, 25).",
+    "evidence": "conformance/README.md#correctives"
+  },
+  "combine": {
+    "source": "correctives/05-combine.nothing",
+    "firstLine": "<combine morphs=\"p q\" by=\"product\"/>",
+    "title": "Multiply two weights",
+    "description": "Put this combine in the morph `pq`. The morph takes the product of the weights of `p` and `q`, unclamped. In the complete scene its target moves a box's right edge from x 60 to x 140. With `p` at 1.5 and `q` at 0.5 the weight is 0.75 and the edge is at 120. With `by=\"min\"` the weight would be 0.5.",
+    "evidence": "conformance/README.md#correctives"
+  },
+  "action": {
+    "referenceExample": "bird-hop",
+    "collection": "examples",
+    "source": "performances/bird-hop.nothing",
+    "firstLine": "<action id=\"hop\" dur=\"16f\">",
+    "title": "Delay the jump and the wing together",
+    "description": "The body’s `translate-y` and the wing’s `rotate` tracks both name `action=\"hop\"`. Their local frame 8 raises the bird by 56 units and turns the wing 68°. Change the first play to `begin=\"4f\"` to move both peaks to scene frame 12. The second jump still starts at frame 24.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "play": {
+    "referenceExample": "bird-hop",
+    "collection": "examples",
+    "source": "performances/bird-hop.nothing",
+    "firstLine": "<play begin=\"24f\" rate=\"2\"/>",
+    "title": "Slow down the second jump",
+    "description": "This play belongs to the 16-frame action `hop`. At double speed the bird reaches its highest point four frames after the start, at scene frame 28. Remove `rate=\"2\"` to reach the same pose at frame 32. The first jump still peaks at frame 8.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "performance": {
+    "referenceExample": "bird-pair",
+    "collection": "examples",
+    "source": "performances/bird-pair.nothing",
+    "firstLine": "<performance inputs=\"hop.delay=6f blink=1\"/>",
+    "title": "Let the second bird catch up",
+    "description": "Two sequences place the same bird side by side. Only the right placement delays `hop` and closes the eye. At frame 8 the left bird has risen 56 units and the right bird only 14. Remove `hop.delay=6f` to make them jump together while keeping the right eye closed. Save the scene and `bird-hop.nothing` in the same folder.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "follow": {
+    "referenceExample": "ball-tracker",
+    "collection": "examples",
+    "source": "performances/ball-tracker.nothing",
+    "firstLine": "<follow target=\"ball\" axis=\"x\"/>",
+    "title": "Keep the shadow on the floor",
+    "description": "Put this element in the shadow group with its pivot at (0, 206). The ball moves from (64, 78) to (160, 30) by frame 8. Following just x puts the shadow at (160, 206) on that frame. Remove `axis=\"x\"` to follow both axes. The shadow then moves up under the ball and leaves the floor.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "aim": {
+    "referenceExample": "ball-tracker",
+    "collection": "examples",
+    "source": "performances/ball-tracker.nothing",
+    "firstLine": "<aim target=\"ball\"/>",
+    "title": "Turn the pointer halfway",
+    "description": "Put this element in the arrow group. Draw the arrow pointing right from (160, 150). At frame 8 the ball is directly above that pivot, so the arrow turns −90° to point straight up. Add `mix=\"0.5\"` to `<aim>` and the arrow turns −45° instead.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "ik": {
+    "source": "ik/01-reach.nothing",
+    "firstLine": "<ik bones=\"thigh shin\" tip-x=\"60\" tip-y=\"80\" target=\"foot\" bend=\"cw\"/>",
+    "title": "Reach a foot with a two-bone leg",
+    "description": "Put this chain in the group that holds the thigh. The thigh turns about the hip (60, 20) and the shin about the knee (60, 50). The leg ends at the ankle, (60, 80) in the shin's coordinates, and reaches for the pivot of the group `foot`. When the foot is keyed to (90, 50) the knee must be 30 from both, so it is at (60, 50) or (90, 20). `bend=\"cw\"` takes (60, 50): the thigh keeps its angle and the shin turns −90°. With `bend=\"ccw\"` the thigh turns −90° and the shin 90°.",
+    "evidence": "conformance/README.md#ik"
+  },
+  "spring": {
+    "source": "springs/01-step.nothing",
+    "firstLine": "<spring bones=\"bob\" frequency=\"2\" damping=\"0.2\" reach=\"48\"/>",
+    "title": "Let a bob lag a held step",
+    "description": "Put this spring in the group that holds `bob`. The bob hangs 60 down from its pivot, and the spring treats it as a mass 48 from the pivot that swings about twice a second. When its parent jumps 24 to the right at frame 1, the bob does not turn with the jump: one step of 1/240 s later it has turned 0.5 rad, 28.648°, clockwise, its lower end trailing left. It rings back past the vertical, −4.346° at frame 4, and is down to 2.290° at frame 24. Key the parent, not the bob.",
+    "evidence": "conformance/README.md#springs"
+  },
+  "input": {
+    "source": "physics/01-step.nothing",
+    "firstLine": "<input morph=\"head\" x=\"24\"/>",
+    "title": "Reverse the swing after a step",
+    "description": "A held key moves `head` from 0 to 1 at frame 1. With `x=\"24\"` the pivot jumps 24 units right and the output `swing` turns the bar about 28.65° clockwise. Change x to −24 to reverse the turn.",
+    "evidence": "conformance/README.md#physics"
+  },
+  "mesh": {
+    "source": "painted-meshes/01-triangles.nothing",
+    "firstLine": "<mesh href=\"half.png\" x=\"10\" y=\"10\" points=\"0,0 20,0 20,20 0,20\" triangles=\"0 1 2 0 2 3\">",
+    "title": "Stretch a painting and keep its crop",
+    "description": "Keep [half.png](../../conformance/painted-meshes/half.png) beside the scene. At frame 10 the target moves the right edge from x = 30 to x = 50. Reduce both target x coordinates of 40 to 30. The right edge now reaches x = 40 and the two halves meet at x = 25. The authored points still sample the entire image.",
+    "evidence": "conformance/README.md#painted-meshes-and-warps"
+  },
+  "warp": {
+    "source": "painted-meshes/02-lattice.nothing",
+    "firstLine": "<warp x=\"10\" y=\"10\" width=\"40\" height=\"20\" columns=\"2\" rows=\"1\" points=\"10,10 30,10 50,10 10,30 30,30 70,30\">",
+    "title": "Straighten the right cell of a lattice",
+    "description": "Keep [half.png](../../conformance/painted-meshes/half.png) beside the scene. At frame 0 the last corner pulls the second square to the right, covering (45, 20). Change the final pair from `70,30` to `50,30`. Both cells are now regular and the square returns to (40, 20).",
+    "evidence": "conformance/README.md#painted-meshes-and-warps"
+  },
+  "pose": {
+    "source": "poses/01-fade.nothing",
+    "firstLine": "<pose morph=\"arm\" parts=\"a b,b-tip c\" fade=\"0.5s\"/>",
+    "title": "Switch two pieces as one part",
+    "description": "The middle selection shows both `b` and `b-tip`. At frame 30 the blue pieces are fading in over the red part. Set `fade=\"0s\"` to switch both blue pieces fully on at frame 24.",
+    "evidence": "conformance/README.md#poses"
+  },
+  "clip": {
+    "source": "clips/01-across-warps.nothing",
+    "firstLine": "<clip by=\"skin\"/>",
+    "title": "Reveal the area outside a moving mesh",
+    "description": "Keep [half.png](../../conformance/clips/half.png) beside the scene. At frame 0 the hidden mesh covers (15, 30) and the clipped shape paints it blue. Add `invert=\"true\"` to the clip. That point now shows the white background, while (35, 30) turns blue.",
+    "evidence": "conformance/README.md#clips"
+  },
   "boolean": {
     "referenceExample": "editable-cutout",
     "source": "cutout.nothing",

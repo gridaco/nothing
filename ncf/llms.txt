@@ -4,11 +4,13 @@
 
 [Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
+The preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read all twelve [Level 1 rig chapters](spec/README.md#character-and-rig-motion) by default. [Build a character in N4](../n4/docs/character-motion.md) · [Turn and blink](docs/reference/morph.md) · [Editable films](../n4/examples/gallery.md)
+
 ## Start with the owner
 
-Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. A strict reader reports malformed XML, unknown elements, unsupported operations, invalid owners or values, and unavailable resources at their source location and refuses the requested result. Extra attributes carry opaque host metadata. They survive unrelated edits and have no rendering effect. A host spelling list can recognize them during linting. A best-effort reader identifies each degradation. [Source and diagnostics](spec/README.md)
+Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. Strict readers reject malformed XML, unknown elements, unsupported operations, invalid owners or values and missing resources at their source location. Best-effort readers identify each degradation. Host metadata survives unrelated edits and has no rendering effect. Use a namespace for metadata on `action`, `play`, `performance`, `follow` and `aim`. Elsewhere, extra names outside the vocabulary can also carry metadata. A host spelling list affects lint only. [Source and diagnostics](spec/README.md)
 
-For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Set `background="#142838FF"` on the scene for a solid canvas, transparent by default. It follows the resolved viewport on resize. Animate `background` directly on the scene to change the color on its clock. Scene children draw over the background in source order.
+For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Set `background="#142838FF"` on the scene for a solid canvas, transparent by default. It follows the resolved viewport on resize. Animate `background` directly on the scene to change the color on its clock. Scene children draw over the background in source order by default.
 
 Declare a 2D view with `<camera id="close" center-x="120" center-y="64" zoom="2"/>` directly under a scene, then name it with `camera="close"` on the scene. Camera center maps to viewport center. Key the camera's numeric properties to move the view, or key `scene.camera` with `ease="hold"` to cut between named views. The view moves artwork inside the fixed viewport background. [Cameras](spec/spatial.md#cameras)
 
@@ -49,6 +51,32 @@ The arrow follows the last segment. Change the line’s last point and the arrow
 - **Vertex.** `vertex="1.5"` is halfway by length from the second authored point to the third. Lines, point lists and single-subpath paths supply vertices. Inserting a point renumbers later indices.
 
 Give each keyed locator an authored base. Use `orient="auto"` on a contour or vertex to face the path. A whole vertex bisects the corner. The offset from `translate-x` and `translate-y` turns with this frame. A mask source can use a locator. Boolean operands supply the geometry itself and cannot attach. A drawable before the geometry paints beneath its host, one after the geometry paints above it. The host’s filter, mask and opacity apply once to the assembled picture. [Placement, limits and diagnostics](spec/attached-drawables.md) · [Editable cases](conformance/attached-drawables/)
+
+## Bend a contour with bones
+
+A rig element (including `action`, `play`, `follow` or `aim`), a group `id` or an `order` track activates [rig syntax](spec/README.md#rig-syntax-and-host-attributes) for that document. A `performance` alone leaves it unchanged. Without rig syntax, static `order` stays metadata. On `animate`, `action` stays metadata until the scene declares an action. Qualify conflicting host labels first. Each referenced scene decides independently. Group, camera, morph and mesh IDs share one scope. Action IDs have their own.
+
+Give a group an `id` and name it in a `skin` inside a `path`, `polyline` or `polygon`. The named groups are bones. Draw the art straight, at rest, and key the bones.
+
+```xml
+<scene width="200" height="100" frame-rate="24">
+  <group id="upper"/>
+  <group id="lower" pivot-x="100" pivot-y="30">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="24" value="90"/>
+    </animate>
+  </group>
+  <shape>
+    <path d="M40 20 L100 20 L160 20 L160 40 L100 40 L40 40 Z">
+      <skin bones="upper lower" weights="1 0  .5 .5  0 1  0 1  .5 .5  1 0"/>
+    </path>
+    <fill><paint><solid color="#2B2F36FF"/></paint></fill>
+  </shape>
+</scene>
+```
+
+`weights` has one row per point and one column per bone. Count control points: `C` has three points and `Q` two. Each row sums to 1 within 0.001. A one-bone skin may omit `weights`; it rides that bone rigidly but keeps its own paint order. At frame 24 the right end hangs down from the joint and the middle points sit halfway. The rest pose is the authored transforms, so a bone moves points only as far as its keys differ from its own attributes. Tracks on the shape or on ancestors that are not bones move no skinned point; their opacity and masks still apply. Use absolute `M L C Q Z` only, and no `d` or `points` track on a skinned contour. A `morph-target` may still reshape it: the target blends the points at rest, then the bones move them. A bone is a group of the same document and timeline, outside every shape, with no locator on it or its ancestors. [Skinning](spec/skinning.md) · [Cases](conformance/skinning/)
 
 ## Animate one owned value
 
@@ -104,7 +132,8 @@ This fragment belongs in a timed scene. Request a family by name. The host suppl
 ## Paint a contour or its interior
 
 - Draw the fill first, then sibling strokes from bottom to top. Each stroke follows the same contour and owns its explicit `stroke-width`. Use `stroke-align` of `center`, `inside`, or `outside` on simple closed contours. Open contours use center alignment. Caps (`stroke-linecap`) are butt, round, or square. Joins (`stroke-linejoin`) are miter, round, or bevel. The defaults are butt caps, miter joins, and a `stroke-miterlimit` of 4.
-- A fill or stroke owns one or more `paint` children, bottom first. Each paint contains one `solid`, `image`, or `gradient`. Use `color="#RRGGBBAA"` on a solid and a document-relative `href` on an image. For linked SVG artwork use the same `<image href="./mark.svg"/>` paint as for a PNG. A shape can use the result as picture or mask coverage. [Example](examples/linked-artwork/scene.nothing) The specimen uses `preserveAspectRatio="xMidYMid slice"` to center and scale the image to cover the geometry bounds. Paint blend modes are `normal` (default), `multiply`, and `screen`. Upper paints blend into the lower paints in encoded sRGB. The bottom paint's mode composites the assembled stack into its destination with the stroke or fill coverage applied once.
+- A fill or stroke owns one or more `paint` children, bottom first. Each paint contains one `solid`, `image`, or `gradient`. Use `color="#RRGGBBAA"` on a solid and a document-relative `href` on an image. Paint blend modes are `normal` (default), `multiply`, and `screen`. Upper paints blend into the lower paints in encoded sRGB. The bottom paint's mode composites the assembled stack into its destination with the stroke or fill coverage applied once.
+- Both `image` and `mesh` use the [Level 1 still-image contract](spec/still-images.md). Match the suffix to PNG, JPEG, static WebP, single-image GIF or static SVG. Resolve `href` relative to the declaring scene. Outline SVG text and keep resources inside the file. APNG and other animations are invalid. The [picture and mask](examples/linked-artwork/scene.nothing) share `<image href="./mark.svg"/>`. The default `preserveAspectRatio="xMidYMid slice"` centers and crops to cover the geometry.
 - A gradient owns its ordered stops. Use a unit-interval `offset` and `stop-color="#RRGGBBAA"` on each stop. Linear gradients use two endpoints, radial gradients use `cx cy r`, sweep gradients use `cx cy`, and diamond gradients use `cx cy rx ry`. For a linear gradient supply distinct endpoints. For radial and diamond gradients supply positive radii. Linear and radial gradients in local coordinates use `gradientUnits="userSpaceOnUse"`.
 
 Across a gradient, interpolate the encoded sRGB channels and alpha separately between adjacent stops. Extend the endpoint colors beyond the first and last stops. Read stops in source order. At a sample time, an offset below its predecessor takes the predecessor's effective offset. At a shared offset the last stop supplies the color. A single stop paints uniformly and an empty gradient contributes transparent paint.
@@ -152,9 +181,9 @@ With [scattered copies](spec/brush-strokes.md#scattered-copies), use `<brush typ
 
 A drawable's local origin is (0, 0). The default rectangle is centered there, so changing only its shape's `rotate` turns it in place. A group can place its origin at a hinge and carry its children around it. Editing a child's size leaves the group's pivot in place. [Placement, registration and pivot](spec/boxed-geometry.md#what-follows-an-edit)
 
-A `group` holds ordered shapes, groups, and placements. Its children share the enclosing clock. A shape, group, or sequence can scale on local axes (`scale-x`, `scale-y`, default 1), then shear horizontally (`skew-x` in degrees, strictly between −90 and 90), then rotate clockwise in degrees (`rotate`), about an explicit local pivot (`pivot-x`, `pivot-y`), then translate along parent axes (`translate-x`, `translate-y`). Pivot, skew, rotation and translation default to zero. Key the group's `opacity` (0 to 1, default 1) to fade overlapping children together.
+A `group` can hold shapes, groups, placements, meshes and warps. Its children share the enclosing clock. A shape, group, or sequence can scale on local axes (`scale-x`, `scale-y`, default 1), then shear horizontally (`skew-x` in degrees, strictly between −90 and 90), then rotate clockwise in degrees (`rotate`), about an explicit local pivot (`pivot-x`, `pivot-y`), then translate along parent axes (`translate-x`, `translate-y`). Pivot, skew, rotation and translation default to zero. Key the group's `opacity` (0 to 1, default 1) to fade overlapping children together.
 
-A shape, group or sequence may own one `mask`. The mask's parent supplies the content. The shape directly inside the mask supplies coverage in the owner's local coordinates. Put the mask anywhere among the owner's children. Its `type` selects the source's filled interior (`geometry`), rendered alpha (`alpha`), or luminance times alpha (`luminance`). Apply mask and opacity once to the assembled picture, then map it into the parent. Put the mask on a parent group and pan its child for a stationary window. Put the mask on the moving placement to carry it along. [Spatial composition](spec/spatial.md)
+A shape, group or sequence may own one `mask`. The mask's parent supplies the content. The shape or [mesh](spec/painted-meshes.md#masks-and-clips) directly inside the mask supplies coverage in the owner's local coordinates. Put the mask anywhere among the owner's children. Its `type` selects the source's filled interior (`geometry`), rendered alpha (`alpha`), or luminance times alpha (`luminance`). Apply mask and opacity once to the assembled picture, then map it into the parent. Put the mask on a parent group and pan its child for a stationary window. Put the mask on the moving placement to carry it along. [Spatial composition](spec/spatial.md)
 
 ## Key a property
 
@@ -162,7 +191,118 @@ Put `animate` directly inside the element that owns the property. Its `attribute
 
 Give every key except the last an outgoing `ease`. Finite scalars and colors support `hold`, `linear`, and `spline` (with `keySplines="x1 y1 x2 y2"` and controls in [0,1]). Color keys interpolate straight encoded sRGB channels and alpha independently, retaining intermediate precision. Interpolate equal-length `points` lists by coordinate and matching `d` commands by parameter. To change topology, use a hold. Discrete values also use holds. Child order, resource references, placement timing, canvas dimensions, and the scene clock are outside property animation.
 
-Base evaluation uses the authored value or its specified default. Supply any required base attribute even when its owner carries a track. Before the first key a track contributes nothing. The interval from first to last key is one iteration. A positive integer `repeatCount` defaults to 1. At an interior repeat boundary the first key takes effect. After the final iteration, `fill="freeze"` on the animation holds the last value. The default `remove` releases the property. If tracks on one property overlap, the contributing track with the latest start wins. Equal starts use the later declaration.
+Base uses the authored value or default. Keep required base attributes. A track contributes nothing before its first key. One iteration spans the first to last key. A positive integer `repeatCount` defaults to 1. Each repeat starts at the first key. After the final iteration, `fill="freeze"` holds the last value. The default `remove` releases the property. Apply contributions in order of first activation, then track order, then play order for the same track. Repeats and freezes retain priority.
+
+## Blend a pose with one weight
+
+Declare a `morph` directly inside a group and key its `weight`. A `morph-target` on an [eligible owner](spec/shape-keys.md#what-a-target-may-set) in that group, including the group itself, names the morph and gives absolute values that the owner's properties reach at weight 1.
+
+In [Turn and blink](conformance/shape-keys/24-turn-and-blink.nothing), move the last `turn` key from frame 12 to 24. At frame 12 the nose is now above the bell at x = 180. The independent `blink` key still closes the eyes at frame 18.
+
+```xml
+<group>
+  <morph id="turn">
+    <animate attributeName="weight" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="12" value="1"/>
+    </animate>
+  </morph>
+  <shape translate-x="40">
+    <morph-target morph="turn" translate-x="120"/>
+    <path d="M0 0 L20 0 L20 20 L0 20 Z">
+      <morph-target morph="turn" d="M0 0 L40 0 L40 20 L0 20 Z"/>
+    </path>
+    <fill><paint><solid color="#182C38FF"/></paint></fill>
+  </shape>
+</group>
+```
+
+This fragment belongs in a timed scene. At weight w each property is its authored value plus w × (target − authored value). At frame 6 the shape's origin is at x 80 and the square is 30 wide. Retime the turn by moving its keys; no target changes. Weights below 0 or above 1 extrapolate, and the offsets of several morphs add. Add an in-between with `at="0.5"` to bend a property's path from rest to the target at 1, which must set the same property. A target sets scalars, `points` and `d` of its parent, not colors, held values or copy. A path target keeps its basis's expanded commands and arc flags. Give each property a track or targets, not both. After blending, opacity, stop offsets and nonnegative sizes clamp, while `skew-x` and strictly positive sizes that reach their bound refuse that sample. A target reaches the morph on its own group or an enclosing group, never out of an inline sequence's content. [Shape keys](spec/shape-keys.md) · [Cases](conformance/shape-keys/)
+
+## Fix a joint with a corrective
+
+Put a `drive` inside a `morph` instead of keying its weight. The drive reads the angle between two groups and maps it through a curve. Draw the corrective as a target on the art at rest.
+
+```xml
+<group>
+  <morph id="elbow">
+    <drive from="upper" to="lower" angle="0 90" weight="0 1"/>
+  </morph>
+  <shape>
+    <path d="M40 20 L100 20 L160 20 L160 40 L100 40 L40 40 Z">
+      <skin bones="upper lower" weights="1 0  .5 .5  0 1  0 1  .5 .5  1 0"/>
+      <morph-target morph="elbow" d="M40 20 L100 10 L160 20 L160 40 L100 40 L40 40 Z"/>
+    </path>
+    <fill><paint><solid color="#2B2F36FF"/></paint></fill>
+  </shape>
+</group>
+```
+
+This replaces the shape of the bones example above, with the same bones. The weight is 0 while `lower` lines up with `upper` and 1 when it has turned 90° clockwise from it. At 90° the lifted point skins to the elbow's outer corner, (110, 20). The angle is measured between the groups' x axes in the root and wraps into (−180, 180], so a key at 405° reads 45°. The curve is linear between its points and clamps beyond both ends; add points to ease it in. `<drive morph="blink" weight-at="0 .5 1" weight="0 .2 1"/>` reads another morph's weight instead. `<combine morphs="blink heavy" by="product"/>` multiplies weights, and `by="min"` takes the smallest. Give each morph one weight source. Choose keys, a drive, a combine or a spring. A corrective can set contour geometry, mesh or warp points, opacity, draw order and the transform of a helper group that no drive, IK chain or bone spring reads. Drives cannot read each other in a cycle. [Correctives](spec/correctives.md) · [Cases](conformance/correctives/)
+
+## Reach a target with a two-bone chain
+
+Name a parent group and its child in an `ik`, written in the parent group's own parent. Give the chain's end as `tip-x` and `tip-y` in the child's coordinates, and a `target` group. Key the target, not the bones.
+
+```xml
+<group id="hips">
+  <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+  <group id="thigh" pivot-x="60" pivot-y="20">
+    <group id="shin" pivot-x="60" pivot-y="50"/>
+  </group>
+</group>
+```
+
+The bones turn about their pivots: hip (60, 20) and knee (60, 50). The goal is the target group's pivot, so a `foot` group keyed to (90, 50) bends the knee there. `bend="cw"` puts the joint clockwise of the line from the hip to the goal, on screen with y down: a leg reaching down bends its knee to the left, and `ccw` is the mirror. Out of reach, the chain points straight at the goal; nothing stretches. The chain writes only the two bones' `rotate`. Their own keys are the pose at `mix="0"`; key `mix` between 0 and 1 inside the `ik` to blend, and a partial mix turns each bone the shorter way. Put the target in a group that carries it, such as an ankle inside a foot that turns on its toe, never inside a bone of its own chain. A chain inside another chain's bone comes after that chain's `ik` in the document. The first bone scales uniformly and has no skew. Drives read the solved angles and skins follow the solved bones. A driven or combined morph cannot move a chain's bones, its target or their ancestors. Base solves the chain too, so draw skinned art in the pose Base shows. Keep arms that need arcs and drag on keyed `rotate`. [Inverse kinematics](spec/inverse-kinematics.md) · [Cases](conformance/ik/)
+
+## Swing a bone behind its parent
+
+Name a group in a `spring`, written in that group's own parent. Key what carries it, not the group: the spring swings it behind the motion and lets it settle.
+
+```xml
+<group id="head">
+  <spring bones="pony-1 pony-2" frequency="2.5" damping=".45 .3" reach="60 40"/>
+  <group id="pony-1" pivot-x="200" pivot-y="40">
+    <group id="pony-2" pivot-x="200" pivot-y="100"/>
+  </group>
+</group>
+```
+
+Each bone hangs along local +y from its pivot. Draw a hanging part pointing down or rotate the bone accordingly. Pair `frequency` in hertz with a `damping` ratio within the [stability limits](spec/springs.md#limits). At damping 1, use at most 31 Hz for whole-number frequencies. `reach` measures the distance from pivot to mass in root units. Shorter reach increases swing from parent translation and leaves swing from parent rotation unchanged. Give one value for all bones or one per bone. List a chain outermost first, each bone a direct child of the preceding bone.
+
+A spring adds swing to keyed `rotate` in 1/240 s steps from time 0 of its scene or inline sequence. Seeking matches playback. Two copies can swing differently at the same source time if their input histories differ. Placement starts, repeats, fills and holds never restart the swing. A held jump gives one impulse. Write `resets="96f 10s"` to settle at a cut. Move the character inside its scene to excite swing. Camera and placement motion have no effect. IK solves first and drives read the swing. Keep spring bones out of IK chains. Driven and combined morphs cannot move spring bones or their ancestors. Base shows no swing. [Springs](spec/springs.md) · [Cases](conformance/springs/)
+
+## Bend a painting and switch parts
+
+- [Painted meshes and warps](spec/painted-meshes.md). Give a `mesh` a [still image](spec/still-images.md) `href`, pixel `points` and zero-based index triples in `triangles`. The authored points fix the crop. Use the oriented JPEG size, full GIF canvas or an SVG with a `viewBox` or explicit dimensions. Move the vertices with keys or targets, keeping the point count. To bend several meshes together, put them in a `warp`. Write its rest rectangle, `columns`, `rows` and explicit corner `points` in row order before animating the grid.
+- [Draw order](spec/draw-order.md). In a rig, set or key `order` on a shape, mesh, sequence or compositing group. Lower values paint first within each scope. The default is 0 and ties follow document order. Give a group an `id` to activate a purely static ordering.
+- [Poses](spec/poses.md). Inside a group, `<pose morph="arm" parts="down up,hand" fade="12f"/>` fades from group `down` to both `up` and `hand` when the keyed weight switches from 0 to 1. Use `fade="0s"` to cut.
+- [Clips](spec/clips.md). Put `<clip by="whites"/>` inside the iris shape, mesh or group. It follows the sampled alpha of mesh `whites` on the same timeline even at zero mesh opacity. Add `invert="true"` to keep the outside.
+
+## Drive a rig from a host
+
+Give a morph `min` and `max` to expose a [parameter](spec/parameters.md). Keys are optional. Driven, combined and spring outputs cannot take input. Host values replace the keys and clamp to that range. In `ncf-preview`, sample the [bar](conformance/parameters/01-host.nothing) at frame 5. With `--set slide=-0.5` its left edge is at x = 30. With `--set slide=0@0f,1@10f` it reaches x = 70.
+
+For [physics](spec/physics.md), use `morphs` on a spring in place of `bones`. In the [swing case](conformance/physics/01-step.nothing), `<input morph="head" x="24"/>` moves the pivot 24 units per unit of weight. The spring writes each link’s swing in degrees times `scale` to one output morph. Leave its own weight and keys absent.
+
+## Reuse and direct a performance
+
+Declare an [action](spec/performances.md#actions) directly in a 2D scene with `frame-rate`. In [the bird](examples/performances/bird-hop.nothing), the body’s `<animate attributeName="translate-y" action="hop">` and the wing’s rotation track share this clock.
+
+```xml
+<action id="hop" dur="16f">
+  <play begin="0f"/>
+  <play begin="24f" rate="2"/>
+</action>
+```
+
+Keep bound tracks on a `group`, `shape`, `morph`, `mesh`, `warp`, `ik`, `follow` or `aim` on the scene timeline. Local keys and track repeats must fit inside `dur`. Each play activates a track at its delayed start plus the first local key time divided by `rate`. The second hop reaches local frame 8 at scene frame 28. Move its `begin` to retime both tracks.
+
+Plays cut by default. Add `fade-in="2f" fade-out="2f"` on a play to blend transforms against the running pose. Held-only opacity still switches immediately. Both fades together must fit the total scene time across all repeats. To hold the final key, freeze both track and play with `fill="freeze"` and omit the exit fade. [Priority and transitions](spec/performances.md#priority-and-transitions)
+
+Save [the pair](docs/media/bird-pair/source.nothing) beside [bird-hop.nothing](docs/media/bird-pair/bird-hop.nothing). The second `sequence` has `<performance inputs="hop.delay=6f blink=1"/>`. Only this copy delays every hop and closes its eye. Set `hop.delay=0f` to [synchronize both hops](spec/performances.md#saved-performances) while keeping that eye closed. Try `blink=0@0f,1@8f` to close it over eight source frames. Use at most one such child, only on a `.nothing` reference. A matching host track overrides the saved parameter, which overrides source keys.
+
+To [track the ball](examples/performances/ball-tracker.nothing), give a group one [helper](spec/performances.md#drawing-helpers) targeting an independent group on the same timeline. `<follow target="ball" axis="x"/>` copies the pivot’s timeline x. Put offsets on child art. `<aim target="ball"/>` points local +x at the pivot. Key `mix` on the helper from 0 to 1. Half aim halves the shortest local turn before the parent transform. Match contact before releasing a prop.
 
 ## Place footage, sound, or a composition
 
@@ -186,7 +326,7 @@ To study these owners together, edit one panel and a caption in the [moving card
 
 ## References
 
-Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
+Before the first preview build, [initialize the shared fonts](tools/ncf-preview/README.md#first-build). Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
 
 The specification defines authoring behavior. Implementation support records which operations the standalone preview and N4 exercise. [Canonical specimen](examples/canonical-draft.nothing) · [Implementation support](AGENT_READINESS.md)
 
@@ -197,6 +337,7 @@ The specification defines authoring behavior. Implementation support records whi
 - [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md)
 - [Inline property animation](spec/animation.md)
 - [RFCs and open proposals](rfcs/README.md)
+- [Painted rig study](rfcs/rig-primitives/README.md)
 - [Supporting documentation](docs/README.md)
 - [Conformance](conformance/README.md)
 - [Examples](examples/README.md)

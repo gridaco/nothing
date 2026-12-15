@@ -15,6 +15,29 @@ use n4_format::{
 };
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
+impl Project {
+    /// Bind a recorded host performance to a standalone NCF scene. Existing
+    /// snapshots keep their own inputs, even when this project is rebound.
+    pub fn set_rig_inputs(&mut self, sets: &[String]) -> Result<()> {
+        let [shot] = self.shots.as_mut_slice() else {
+            anyhow::bail!("host tracks require a standalone NCF scene");
+        };
+        let [graphic] = shot.graphics.as_mut_slice() else {
+            anyhow::bail!("host tracks require a standalone NCF scene");
+        };
+        let crate::graphics::Content::Ncf {
+            scene,
+            standalone: true,
+            ..
+        } = &mut graphic.content
+        else {
+            anyhow::bail!("host tracks require a standalone NCF scene");
+        };
+        *scene = scene.with_rig_inputs(sets)?;
+        Ok(())
+    }
+}
+
 pub(crate) fn preview_duration(
     document: &n4_format::ncf::NcfDocument,
     fps: FrameRate,

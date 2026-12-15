@@ -1,0 +1,14 @@
+# The sequence plays from frame 12, so scene frame 12 is source frame 0 and 13 is source
+# frame 1. lift's keys are read at source time: 0, then −30. Points are given in scene
+# coordinates, after the sequence's translate-x of 20: the bar is x 40..80.
+# The shape's address is 0/1: the second drawable in the sequence.
+frame 12: point 0/1 1 40 50
+frame 12: point 0/1 3 80 70
+frame 13: point 0/1 1 40 20
+frame 13: point 0/1 3 80 40
+frame 0: clear 60 60            # before the sequence starts
+frame 11: clear 60 60
+frame 12: ink 60 60
+frame 12: clear 60 30
+frame 13: ink 60 30
+frame 13: clear 60 60

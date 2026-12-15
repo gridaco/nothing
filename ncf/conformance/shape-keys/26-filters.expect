@@ -1,0 +1,25 @@
+# Blur starts at the omitted sigma's default 0. At sigma 32, the 4 by 4
+# square contributes at most 16 / (2 pi 32^2) alpha, under one byte.
+frame 0: ink 20 24
+frame 2: clear 20 24
+# The red shadow has the caster's size. Its center moves with both targets.
+frame 0: ink 80 24
+frame 0: clear 120 36
+frame 1: ink 120 36 #FF0000
+frame 1: clear 120 24
+frame 1: clear 160 48
+frame 2: ink 80 24
+frame 2: clear 120 36
+frame 2: ink 160 48 #FF0000
+# Spread adds 16w to the box's half-width of 12.
+frame 0: clear 56 80
+frame 1: ink 56 80 #0000FF
+frame 1: clear 64 80
+frame 2: ink 64 80 #0000FF
+# The inner shadow darkens x = 96 to 96 + 32w and stays within the fill.
+frame 0: clear 104 80
+frame 1: ink 104 80
+frame 1: clear 120 80
+frame 2: clear 92 80
+frame 2: ink 120 80
+frame 2: clear 136 80

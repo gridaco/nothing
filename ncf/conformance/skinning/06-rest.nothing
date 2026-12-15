@@ -1,0 +1,29 @@
+<!-- Bind = rest = the authored transforms. upper is authored at rotate 30 and keyed from 30
+     to 210, so it has turned 0 at frame 0 and 180 at frame 1, about (100, 50). fore is upper's
+     child with its own authored translate and scale and no track. The bar's shape is authored
+     at translate-x 10, which places the art at rest; its own track moves no point. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="upper" pivot-x="100" pivot-y="50" rotate="30">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="30" ease="hold"/>
+      <key frame="1" value="210"/>
+    </animate>
+    <group id="fore" translate-x="20" scale-x="2"/>
+  </group>
+  <shape translate-x="10">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="10" ease="hold"/>
+      <key frame="1" value="50"/>
+    </animate>
+    <path d="M20 40 L80 40 L80 60 L20 60 Z">
+      <skin bones="upper"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <shape>
+    <polygon points="20,10 40,10 40,30 20,30">
+      <skin bones="fore"/>
+    </polygon>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+</scene>

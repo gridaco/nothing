@@ -1,0 +1,21 @@
+# Red spans x = 8..72. A sequence at frames 2 through 6 contains blue at
+# x = 24..88 and a green stripe at 68..84. Red sorts against the sequence,
+# not against its two children, even though both children have high orders.
+frame 1: clear 80 24
+frame 2: ink 40 24 #FF0000
+frame 2: ink 80 24 #0000FF
+frame 3: ink 40 24 #FF0000
+# On parent frame 4, sequence order reaches 0. Its later position wins.
+# The stripe is at source frame 3 with order 99.75, still below blue.
+frame 4: ink 40 24 #0000FF
+frame 4: ink 80 24 #0000FF
+# On parent frame 5, source frame 4, green reaches 100 and wins its tie.
+frame 5: ink 80 24 #00FF00
+frame 6: ink 40 24 #0000FF
+frame 6: ink 80 24 #00FF00
+frame 7: ink 40 24 #FF0000
+frame 7: clear 80 24
+edit: order="100" -> order="later"
+diag 11:5 invalid order "later"; order must be a finite number
+edit: <key frame="0" value="99" -> <key frame="0" value="late"
+diag 15:5 invalid order track: 17:9 <key>: order: expected a finite decimal, got "late"

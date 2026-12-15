@@ -1,0 +1,34 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="k">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="4" value="1" ease="hold"/>
+        <key frame="5" value="1.5"/>
+      </animate>
+    </morph>
+    <group>
+      <morph id="both">
+        <combine morphs="half k" by="product"/>
+      </morph>
+      <morph id="late">
+        <drive morph="both" weight-at="0 0.5" weight="0 1"/>
+      </morph>
+      <morph id="half">
+        <drive morph="k" weight-at="0 1" weight="0 0.5"/>
+      </morph>
+      <shape>
+        <path d="M20 10 L60 10 L60 40 L20 40 Z">
+          <morph-target morph="both" d="M20 10 L140 10 L140 40 L20 40 Z"/>
+        </path>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M20 60 L60 60 L60 90 L20 90 Z">
+          <morph-target morph="late" d="M20 60 L140 60 L140 90 L20 90 Z"/>
+        </path>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

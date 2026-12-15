@@ -1,0 +1,43 @@
+# As written the scene is accepted with no report and every frame renders. lean is held at
+# 0, 2 and 1 on frames 0, 1 and 2.
+# The first shape (address 0/0) skews by 30 lean: 0°, 60° and 30°. Its 40 x 40 rectangle is
+# x 20..60, y 0..40 about the shape's origin, and at y 20 it shifts right by 20 tan(skew):
+#   f 0: x 20..60    f 1: 34.64, x 54.64..94.64    f 2: 11.55, x 31.55..71.55
+# The second shape's path has two subpaths of 40 each, x 100..140 and x 150..190 at y 30,
+# with a 6-wide stroke. Trim end = 0.5 + 0.25 lean: 0.5, 1 and 0.75 of 80.
+#   f 0: the first subpath only (the end lies exactly at the pen lift)
+#   f 1: both    f 2: the first and x 150..170
+frame 0: ink 40 20
+frame 0: clear 64 20
+frame 1: ink 75 20
+frame 1: clear 50 20
+frame 1: clear 99 20
+frame 2: ink 50 20
+frame 2: clear 27 20
+frame 2: clear 76 20
+frame 0: ink 120 30
+frame 0: clear 170 30
+frame 1: ink 120 30
+frame 1: ink 170 30
+frame 2: ink 160 30
+frame 2: clear 180 30
+
+# Each variant below is accepted as a document. One sample reaches a bound and is refused;
+# a strict reader reports it at the first target that sets the property, with the frame.
+# Other samples render.
+
+# skew-x has an open range. 45 x 2 = 90 at frame 1.
+edit: skew-x="30" -> skew-x="45"
+frame 0: ink 40 20
+frame 1: diag 11:7 skew-x reaches 90 at frame 1
+frame 2: ink 60 20
+frame 2: clear 36 20
+frame 2: clear 84 20
+
+# A trim on a compound path keeps both positions in [0, 1]. end = 0.5 + 0.375 lean reaches
+# 1.25 at frame 1. It is not clamped. At frame 2 it is 0.875: ink to x 180.
+edit: end="0.75" -> end="0.875"
+frame 0: ink 120 30
+frame 1: diag 19:11 end reaches 1.25 at frame 1
+frame 2: ink 175 30
+frame 2: clear 184 30

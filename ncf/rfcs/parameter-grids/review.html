@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Editing a shared pose · RFC 198</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f3;color:#192c3a;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1180px;margin:auto;padding:0 32px 42px}
+header,.line,nav,.pair,.films,.spread,figcaption{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{padding:21px 0;border-bottom:1px solid #cdd5d9}
+header,small,.token{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.05em}
+header b{color:#5944a7}h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(33px,4.2vw,52px);line-height:1.08;letter-spacing:-.052em}
+h2{font-size:27px;letter-spacing:-.03em;margin-bottom:10px}
+h3{font-size:19px;letter-spacing:-.02em}
+p{color:#485d68;max-width:82ch;text-wrap:pretty;margin-top:8px}
+section{padding:28px 0;border-bottom:1px solid #cdd5d9}
+button,select{cursor:pointer;color:inherit;font:inherit;font-size:14px;border:none;background:transparent;border-radius:8px;padding:8px 12px;font-weight:550}
+button:hover,select:hover{background:#e3e6e7}button[aria-pressed=true]{background:#20364a;color:white}
+nav{background:#e8eae8;padding:4px;gap:0;flex-shrink:0;border-radius:10px}
+select{border:1px solid #cdd5d9;background:white}
+.space{margin:24px 0 17px}
+.films{gap:8px;justify-content:start}
+.films button{display:flex;align-items:center;gap:10px;padding:5px 13px 5px 5px;border:1px solid #cdd5d9;font-size:15px}
+.films img{width:49px;height:42px;object-fit:cover;border-radius:5px}
+.spread{align-items:stretch;gap:18px}
+aside{width:220px;flex-shrink:0;display:flex;flex-direction:column;gap:3px}
+aside button{text-align:left;padding:10px 9px;display:flex;align-items:center;gap:13px;font-weight:520}
+aside b{font:12px ui-monospace,monospace;opacity:.76}
+aside small{color:#687880;margin:0 9px 7px}
+aside p{margin:16px 6px 0;font-size:14px}
+aside strong{display:block;color:#5944a7}
+.pair{flex:1;min-width:0;align-items:start}
+figure{flex:1;min-width:0}
+figcaption{margin-bottom:9px;font-size:15px;font-weight:620}
+figcaption span{font-size:13px;color:#486170;font-weight:450}
+.frame{width:100%;display:block;border-radius:12px}
+.lens{position:relative;overflow:hidden;border-radius:9px;margin-top:10px;aspect-ratio:3.8}
+.lens img{position:absolute;display:block;transform-origin:top left;max-width:none}
+.lens span{position:absolute;left:8px;top:8px;color:white;background:#182633bd;padding:2px 7px;border-radius:4px;font-size:11px}
+.note{display:flex;align-items:center;gap:12px;margin-top:17px;color:#435564;font-size:14px;flex-wrap:wrap}
+.note strong{color:#066554;background:#e1f0ea;border-radius:6px;padding:5px 9px}
+.deck{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:20px 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:10px}
+.grid img{width:100%;display:block;border-radius:5px}
+a{color:#49408f;text-underline-offset:3px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:18px 0 8px}
+td,th{text-align:right;padding:9px;border-bottom:1px solid #dce1df}
+td:first-child,th:first-child{text-align:left}
+tr.pick{background:#e9e7f5}
+.links{display:flex;gap:18px;flex-wrap:wrap;margin-top:20px}
+@media(max-width:850px){main{padding:0 16px 32px}aside{width:100%;display:block}aside small{display:none}aside p{margin:11px 3px}aside button{display:inline-block;font-size:13px;padding:7px}aside b{display:none}.spread{display:block}.line{flex-wrap:wrap}.pair{gap:9px}figcaption{align-items:start;gap:1px;flex-direction:column}.deck{grid-template-columns:1fr}.lens{aspect-ratio:2}.lens span{display:none}th,td{font-size:13px;padding:6px}.films button{font-size:13px}header{font-size:10px}table{display:block;overflow-x:auto}}
+</style>
+<main>
+<header><b>NOTHING &nbsp; / &nbsp; RFC 198</b><span>AUTHORING STUDY &nbsp; · &nbsp; LOCAL</span></header>
+<section>
+<h1>Editing a shared pose</h1>
+<p>One artist adds an in-between drawing. A second artist edits the exported scene. Can the column move again without losing either artist’s work?</p>
+<div class="line space">
+<div class="films"><button data-film="arcade"><img src="images/arcade-base-ne-preview.png" alt="">Arcade</button><button data-film="map"><img src="images/map-base-ne-preview.png" alt="">Folding map</button></div>
+<nav aria-label="Renderer"><button data-render="preview">NCF preview</button><button data-render="n4">N4 Metal</button></nav>
+</div>
+<div class="spread">
+<aside><small>COMPARE AN EDIT</small><div id="steps"></div><p id="legend"></p></aside>
+<div class="pair">
+<figure><figcaption id="left"></figcaption><img class="frame" alt="Before the selected edit"><div class="lens"><img alt=""><span>Detail</span></div></figure>
+<figure><figcaption id="right"></figcaption><img class="frame" alt="After the selected edit"><div class="lens"><img alt=""><span>Detail</span></div></figure>
+</div>
+</div>
+<div class="note" aria-live="polite"><strong id="match"></strong><span id="count"></span></div>
+</section>
+<section><h2>Nine drawings for each property</h2>
+<p>Read across for the first input and upwards for the second. Each grid shows the original drawings. The upper-right edit leaves the other eight views pixel-identical.</p>
+<div class="deck">
+<div><h3>Arcade · Turn and pitch</h3><div class="grid" id="arcade"></div></div>
+<div><h3>Map · Left and right folds</h3><div class="grid" id="map"></div></div>
+</div></section>
+<section><h2>What changes in the source?</h2>
+<p>Each version stores the same drawings. The SDK uses ordinary NCF and adds one index mapping for each axis. The experimental table names both axes in one declaration.</p>
+<table><thead><tr><th>Representation</th><th>Initial controls</th><th>Insert a column</th><th>Move it</th><th>Scene bytes</th></tr></thead><tbody id="metrics"></tbody></table>
+<p id="scope"></p>
+<p>Each control count includes one declaration per drive, product or table. Insertion counts added and modified declarations. Byte counts include the whole 3 × 3 scene with its original media references.</p>
+<div class="links" id="files"></div>
+</section>
+<section><h2>When a drawing disappears</h2>
+<p>Removing a corner target still produces valid Level 1. The test dot falls back from (56, 24) to (40, 40). The SDK flags an incomplete rectangle and stops the edit. It cannot tell whether the omission was intentional.</p>
+<div class="links"><a href="diagnostics/report.json">13 diagnostic controls</a><a href="numeric/report.json">Coordinate errors</a><a href="pictures.json">Render comparisons</a><a href="handoff.json">Source edits</a></div>
+</section></main>
+<script>
+const report = /* RESULTS */null;
+const q=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)];
+let film='arcade', mode='preview', step=5;
+const edits=[
+ ['Corner','base-ne','corner-ne','Original','Corner edit','Lift the cheek point 8 units and move it 8 right.','Move the top-right corner of the paper by the same amount.',[540,410,265],[377,50,155]],
+ ['Halfway','base-mid','corner-mid','Original','Corner edit','The correction contributes (+2, −2) halfway along both axes.','The corner moves by (+2, −2) at the midpoint.',[539,420,260],[401,65,150]],
+ ['With blink','base-midblink','corner-midblink','Original','Corner edit','Blink and jaw remain independent of the cheek change.','The beacon still responds to its own input.',[531,420,280],[401,65,150]],
+ ['Insert at ¼','base-quarter','inserted-quarter','Three columns','Four columns','Interpolating three new drawings per owner preserves this view.','The route keeps its bends after inserting the column.',[494,337,298],[211,128,158]],
+ ['Ear correction','inserted-quarter','ear-quarter','Inserted pose','First artist','Move just the far ear rim left and up 8 units. Watch its edge near the hair.','Move one route bend right and up 12 units. The folds stay fixed.',[629,421,174],[215,139,165]],
+ ['Fringe edit','ear-quarter','hand-quarter','First artist','Second artist','The receiving agent lowered one fringe point by 10. The earlier ear edit remains in the file.','The receiving agent moved one shadow point 10 units right. The route correction survives.',[495,316,270],[399,76,135]],
+ ['Move to ⅓','hand-third','moved-third','Stop at ¼','Stop at ⅓','Both views sample one third of the turn. The right view now reaches the edited column exactly.','The same crease input now lands on the corrected drawing.',[500,320,278],[218,142,178]],
+ ['Follow the stop','hand-quarter','moved-third','Drawing at ¼','Drawing at ⅓','The grid drawings are identical. The turn also drives the body and ear groups directly, so those still move.','All three contours follow the column. The whole map is pixel-identical here.',[490,337,297],[215,140,145]]
+];
+function show(){
+ const arc=film==='arcade', e=edits[step], rec=report[film][mode];
+ const img=(s,subject=film)=>'images/'+subject+'-'+s+'-'+mode+'.png';
+ all('[data-film]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.film===film));
+ all('[data-render]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.render===mode));
+ q('#steps').replaceChildren(...edits.map((row,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<b>0'+(i+1)+'</b>'+(arc?row[0]:({2:"With beacon",4:"Route correction",5:"Shadow edit"}[i]||row[0]));
+  b.setAttribute('aria-pressed',step===i);b.onclick=()=>{step=i;show()};return b
+ }));
+ q('#legend').innerHTML='<strong>'+(step<4?'Construction':step<6?'Handoff':'Reopened scene')+'</strong>'+e[arc?5:6];
+ const [cx,cy,w]=e[arc?7:8], [width,height]=arc?[960,920]:[480,320];
+ all('figure').forEach((fig,i)=>{
+  const s=e[1+i], inputs=Object.values(rec.encodings[s].inputs);
+  const label=v=>v===1/3?'⅓':v===.25?'¼':v;
+  fig.querySelector('figcaption').innerHTML=e[i+3]+'<span>'+inputs.slice(0,2).map(label).join(' , ')+'</span>';
+  for(const im of fig.querySelectorAll('img'))im.src=img(s);
+  const lens=fig.querySelector('.lens img');
+  lens.style.width=100*width/w+'%';lens.style.left=lens.style.top='50%';
+  lens.style.transform='translate('+(-100*cx/width)+'%,'+(-100*cy/height)+'%)';
+ });
+ q('#match').textContent=rec.mismatches?'Inspect differences':'All three encodings match';
+ const diff=rec.edits[e[1]+'/'+e[2]];
+ q('#count').textContent=diff.changed_pixels.toLocaleString('en-US')+' pixels changed by this edit · '+rec.samples+' states compared in this renderer';
+ for(const subject of ['arcade','map']){
+  q('#'+subject).innerHTML=['nw','n','ne','w','c','e','sw','s','se'].map((tag,i)=>'<a href="'+img('base-'+tag,subject)+'"><img loading="lazy" alt="'+subject+' view '+(i+1)+'" src="'+img('base-'+tag,subject)+'"></a>').join('');
+ }
+ const data=report[film].source;
+ q('#metrics').innerHTML=['ordinary','sdk','table'].map((k,i)=>{
+  const r=data[k];return '<tr class="'+(i===1?'pick':'')+'"><td>'+['Ordinary NCF','SDK → NCF','Trial grid'][i]+'</td><td>'+[15,17,1][i]+'</td><td>'+r.inserted.added_or_changed_wiring+'</td><td>'+r.moved.added_or_changed_wiring+'</td><td>'+r.base.bytes.toLocaleString('en-US')+'</td></tr>'
+ }).join('');
+ q('#scope').textContent='Inserting a column needs '+data.sdk.inserted.written_drawings+' new drawings in every version. Moving the column rewrites none of them.';
+ q('#files').innerHTML=[['sdk-hand.nothing','Second artist’s scene'],['sdk-owners.json','Recovered drawings'],['sdk-hand-moved.diff','One-number patch'],['ordinary-hand-moved.diff','Ordinary patch'],['table-hand.xml','Trial syntax']].map(([f,name])=>'<a href="'+film+'/'+f+'">'+name+'</a>').join('');
+}
+all('[data-film]').forEach(b=>b.onclick=()=>{film=b.dataset.film;show()});
+all('[data-render]').forEach(b=>{if(!report.arcade[b.dataset.render])b.hidden=true;b.onclick=()=>{mode=b.dataset.render;show()}});
+show()
+</script></html>

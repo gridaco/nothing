@@ -1,0 +1,24 @@
+<!-- A target on a boolean operand carries a hole across a card. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="slide">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <boolean type="subtraction">
+        <shape>
+          <rect width="160" height="60" anchor-u="0" anchor-v="0" offset-x="20" offset-y="20"/>
+        </shape>
+        <shape>
+          <path d="M40 35 L70 35 L70 65 L40 65 Z">
+            <morph-target morph="slide" d="M120 35 L150 35 L150 65 L120 65 Z"/>
+          </path>
+        </shape>
+      </boolean>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

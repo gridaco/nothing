@@ -12,12 +12,12 @@ of a scene, shape, group, or inline sequence. Each placement has exactly one sou
 
 | Form       | Source                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Referenced | `href` identifies an audio file, movie footage, or a complete `.nothing` scene. A placement filter, mask and placement-property tracks may accompany the reference. |
-| Inline     | The element owns its content, which may include shapes, groups, and further sequences. The element omits `href`.                                        |
+| Referenced | `href` identifies an audio file, movie footage, or a complete `.nothing` scene. A placement may also carry a filter, a mask, placement-property tracks and, for a `.nothing` reference, a [saved performance](performances.md#saved-performances). |
+| Inline     | The element owns its content, which may include shapes, groups, meshes, warps and further sequences. The element omits `href`.                                        |
 
 Placing a composition inside another composition creates a **compound clip**.
 Either form admits property animations, one optional source filter, one optional backdrop filter and one optional mask on the
-placement. A placement with a backdrop filter requires that mask. The placement's properties, filter operations, and the shape inside its mask use
+placement. A placement with a backdrop filter requires that mask. The placement's properties, filter operations and the shape or mesh inside its mask use
 the enclosing composition's time and frame rate. Inline drawable children
 and a referenced scene’s contents use mapped source time. An inline sequence passes the enclosing geometry host through to its children. Those children read the host geometry at the host’s own sample. A referenced scene establishes a fresh host at its resolved viewport. [Attached drawables](attached-drawables.md#hosts) Slipping the
 source leaves an aperture keyed on the placement at its original key times.
@@ -25,6 +25,11 @@ The parent positions and trims it as one item. The child retains its editable
 contents and local timeline. Each placement of the same source has independent
 timing. An element supplying both a reference and inline source content
 requires a diagnostic on the placement.
+
+A `performance` is a control on a reference. It supplies values on the
+immediate source's clock, including the history before the in-point.
+It consumes no placement slot and leaves picture and audio timing intact.
+A delay on a named action moves just that gesture within the source.
 
 | Required attribute | Meaning                                                              |
 | ------------------ | -------------------------------------------------------------------- |
@@ -71,7 +76,7 @@ authored values.
    children with `source-time` as their parent time. Spatial groups pass
    this time to every child. Nested placements perform their own time mapping.
 4. Start each scene with its own viewport background, transparent by default. Inline compositions start transparent. Composite active children
-   in document order, later children over earlier ones. The child composition
+   in [paint order](draw-order.md#painting-a-scope), with document order breaking ties. The child composition
    contributes one composited visual result to the placement. Apply the
    placement's source filter, then its mask and opacity (using the [backdrop replacement rule](filters.md#backdrop-blur) when present) in its local coordinates, then place
    the picture using its sampled transform and layer blend mode. A placement can multiply or screen its completed source against its parent. A shape or group can contribute

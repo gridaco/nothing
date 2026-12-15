@@ -1,0 +1,36 @@
+# Red multiplied into (51,136,170) gives (51,0,0). The clip covers
+# 255/255 at x = 15, 128/255 at x = 25, and nothing at x = 35.
+frame 0: ink 15 25 #330000
+frame 0: ink 25 25 #334455
+frame 0: ink 35 25 #3388AA
+# The group's half opacity scales its clipped Screen child once.
+frame 0: ink 15 52 #9988AA
+frame 0: ink 25 52 #6688AA
+# Moving every child offscreen leaves the destination undisturbed.
+edit: translate-x="4" -> translate-x="190"
+frame 0: ink 15 52 #3388AA
+# Intersect with a geometry mask in group space at x = 16..32 on the canvas.
+edit: <clip by="edge"/> -> <clip by="edge"/><mask type="geometry"><shape><rect width="16" height="20" offset-x="20" offset-y="52"/></shape></mask>
+frame 0: ink 13 52 #3388AA
+frame 0: ink 18 52 #9988AA
+frame 0: ink 25 52 #6688AA
+# A red Screen stroke gives (255,136,170) where fully admitted.
+edit: <fill><paint blend-mode="multiply"><solid color="#FF0000FF"/></paint></fill> -> <stroke stroke-width="60"><paint blend-mode="screen"><solid color="#FF0000FF"/></paint></stroke>
+frame 0: ink 15 25 #FF88AA
+frame 0: ink 25 25 #9988AA
+frame 0: ink 35 25 #3388AA
+# Inversion swaps the two sides and leaves 127/255 coverage in the middle.
+edit: by="skin" -> by="skin" invert="true"
+frame 0: ink 15 25 #3388AA
+frame 0: ink 25 25 #334455
+frame 0: ink 35 25 #330000
+# Half opacity combined with a half-alpha mask leaves the unmasked
+# backdrop at 75% or 87.5%, including in the presence of the clip.
+edit: <clip by="skin"/> -> <clip by="skin"/><mask type="alpha"><shape opacity="0.5"><rect width="64" height="64" anchor-u="0" anchor-v="0"/><fill><paint><solid color="#FFFFFF80"/></paint></fill></shape></mask>
+frame 0: ink 15 25 #33667F
+frame 0: ink 25 25 #337795
+frame 0: ink 35 25 #3388AA
+# A normal shape isolates its fill, so Multiply sees transparent black.
+edit: blend-mode="pass-through" -> blend-mode="normal"
+frame 0: ink 15 25 #FF0000
+frame 0: ink 25 25 #994455

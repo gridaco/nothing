@@ -1,0 +1,23 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group id="arm">
+    <group id="hand">
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="40"/>
+      </animate>
+    </group>
+  </group>
+  <group id="leg"/>
+  <shape>
+    <path d="M20 20 L40 20 L40 40 L20 40 Z">
+      <skin bones="hand"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <sequence begin="0f" dur="48f" source-start="0s">
+    <group id="tail"/>
+  </sequence>
+  <sequence href="placed/arm.nothing" begin="0f" dur="48f" source-start="0s" translate-x="100"/>
+  <group><morph id="wave"/></group>
+</scene>

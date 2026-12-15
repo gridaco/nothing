@@ -1,0 +1,44 @@
+# The IK end moves (60,80) -> (100,50). In the rotated receiving parent,
+# 40 units right becomes -40 in local y. Its floor stays at y=92.
+frame 0: point 0/0/0/0/0 1 60 80
+frame 0: point 2/0/0 1 50 90
+frame 1: point 0/0/0/0/0 1 100 50
+frame 1: point 2/0/0 1 90 90
+frame 1: angle 2/0/0 0 ± 1e-6
+frame 1: ink 100 93
+frame 1: clear 60 93
+# Aim with a turning parent. At coincidence, keep its authored 30° + 90°.
+frame 0: point 4/0/0 2 160 30
+frame 1: point 4/0/0 2 140 50
+frame 1: ink 137 40
+frame 2: angle 4/0/0 120 ± 1e-6
+# The hand and cup meet exactly at frames 1 and 3. A new authored
+# translation takes effect at release, then the hand travels on alone.
+frame 0: point 6/0 1 20 124
+frame 1: point 6/0 1 20 124
+frame 2: point 6/0 1 40 104
+frame 2: ink 45 110
+frame 3: point 6/0 1 60 124
+frame 4: point 6/0 1 60 124
+frame 4: clear 75 130
+edit: id="torso" -> id="torso" scale-x="-1"
+frame 0: point 4/0/0 2 160 30
+frame 1: point 4/0/0 2 140 50
+edit: rotate="30" -> rotate="30" scale-x="-1"
+frame 1: point 4/0/0 2 140 50
+edit: <aim target="ball"/> -> <aim target="ball" mix="0.5"/>
+frame 0: angle 4/0/0 15 ± 1e-6
+edit: axis="x" -> axis="y"
+frame 1: point 2/0/0 1 50 48
+edit: axis="x" -> axis="z"
+diag 25:7 follow axis must be x, y or xy
+edit: target="ankle" -> target="shadow"
+diag 25:7 a constraint cannot depend on a constrained group
+edit: target="ball" -> target="cup"
+diag 42:7 a constraint cannot depend on a constrained group
+edit: <group id="foot" pivot-x="60" pivot-y="80"> -> <group id="foot" pivot-x="60" pivot-y="80"><aim target="ball"/>
+diag 15:46 a constraint cannot move a group read by IK
+edit: <aim target="ball"/> -> <aim target="ball" mix="1.1"/>
+diag 42:7 invalid mix
+edit: id="torso" -> id="torso" scale-x="0"
+frame 1: diag 42:7 constraint parent transform is singular

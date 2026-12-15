@@ -1,0 +1,14 @@
+# Start at [1,9]. The innermost group gives [9,17], then the inner
+# warp doubles it to [18,34]. Add 6, double and add 20, then add 5.
+# The result is [73,105]. Exchanging warps gives [93,125].
+frame 0: clear 71 20
+frame 0: ink 75 20 #FF0000
+frame 0: ink 103 20 #FF0000
+frame 0: clear 107 20
+frame 0: clear 120 20
+# Only the outer warp doubles a change between the warps.
+edit: translate-x="6" -> translate-x="11"
+frame 0: clear 81 20
+frame 0: ink 85 20 #FF0000
+frame 0: ink 113 20 #FF0000
+frame 0: clear 117 20

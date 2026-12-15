@@ -1,0 +1,38 @@
+# The world angle is the direction of a group's local x axis in the root. Each morph reads
+# a = wrap(world angle of its group - 0) through (-180, 0) (180, 1): w = (a + 180) / 360.
+# Each target moves its box's right edge from 20 to 200, so the edge is 20 + 180 w
+# = 110 + a / 2. The boxes are shapes 5/0 to 5/3; point 2 is the top-right corner.
+# a: wide has scale-x 2 at frame 0. a's axis (cos 45, sin 45) becomes (2 cos 45, sin 45):
+#    atan(0.5) = 26.5651 deg, edge 123.2825. At frame 1 wide's scale-x is 1: 45 deg, edge 132.5.
+#    Reading a's rotate alone gives 132.5 at frame 0 too.
+# b: its own skew-x and scale-y leave its x axis alone: 30 deg, edge 125.
+# c: its scale-x of -1 reverses the axis before rotate: 30 + 180 = 210, read as -150; edge 35.
+#    Reading its rotate alone gives 125.
+# d: its rotate 90 points the axis at (0, 1); the parent's skew-x 45 maps that to (1, 1):
+#    45 deg, edge 132.5. Reading the rotates alone gives 90, edge 155.
+frame 0: point 5/0 2 123.283 5
+frame 0: point 5/1 2 125 30
+frame 0: point 5/2 2 35 55
+frame 0: point 5/3 2 132.5 80
+frame 1: point 5/0 2 132.5 5
+frame 1: point 5/1 2 125 30
+frame 0: ink 118 12
+frame 0: clear 128 12
+frame 0: ink 120 38
+frame 0: clear 130 38
+frame 0: ink 30 62
+frame 0: clear 40 62
+frame 0: ink 128 88
+frame 0: clear 137 88
+frame 1: ink 128 12
+frame 1: clear 137 12
+
+# A scale of 0 on a group or an ancestor makes its world map singular, and it has no world
+# angle. The sample is refused at the first drive that reads the group. Other samples render.
+edit: <key frame="1" value="1"/> -> <key frame="1" value="0"/>
+frame 0: point 5/0 2 123.283 5
+frame 1: diag 17:7 group "a" has no world angle at frame 1: its world map is singular
+# A zero scale on the group itself, on either axis, refuses every sample.
+edit: scale-y="3" -> scale-y="0"
+frame 0: diag 20:7 group "b" has no world angle at frame 0: its world map is singular
+frame 1: diag 20:7 group "b" has no world angle at frame 1: its world map is singular

@@ -1,0 +1,22 @@
+# Feature origin x = 156 + 48 turn. The nose spans about 14 units at y=137.
+# Pupil centers are x = 120 + 56 turn and x = 184 + 56 turn.
+frame 0: ink 156 137 #FFA196
+frame 0: ink 120 121 #17152E
+frame 0: ink 184 121 #17152E
+frame 6: ink 180 137 #FFA196
+frame 6: ink 148 121 #17152E
+frame 6: ink 212 121 #17152E
+frame 12: ink 204 137 #FFA196
+frame 12: ink 176 121 #17152E
+frame 12: ink 240 121 #17152E
+# At 18 the lid arc at its midpoint is y=116. The open eye has zero height.
+frame 18: ink 172 116 #FFCD59
+frame 18: ink 176 126 #302B50
+frame 18: ink 204 137 #FFA196
+frame 21: ink 176 121 #17152E
+# Head contour starts at (89,117) and moves (17,-5). Body and bell stay put.
+frame 0: point 2/5 1 89 117
+frame 6: point 2/5 1 97.5 114.5
+frame 12: point 2/5 1 106 112
+frame 0: ink 180 199 #FFBF49
+frame 18: ink 180 199 #FFBF49

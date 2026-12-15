@@ -325,5 +325,195 @@
         ]
       }
     ]
+  },
+  {
+    "id": "turn-and-blink",
+    "description": "One weight reshapes Noon's head and moves the features across the face. A second weight closes the eyes while the head holds its pose.",
+    "source": "ncf/conformance/shape-keys/24-turn-and-blink.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 360, "height": 240},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "morph",
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Looking left",
+        "description": "The cat's nose starts at x = 156, to the left of the bell.",
+        "pixels": [
+          {"at": [156, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [120, 121], "rgba": [23, 21, 46, 255]},
+          {"at": [180, 199], "rgba": [255, 191, 73, 255]}
+        ]
+      },
+      {
+        "frame": 6,
+        "label": "Frame 6 · Halfway",
+        "description": "The ears turn and the nose lines up with the bell at x = 180.",
+        "pixels": [
+          {"at": [180, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [148, 121], "rgba": [23, 21, 46, 255]},
+          {"at": [212, 121], "rgba": [23, 21, 46, 255]}
+        ]
+      },
+      {
+        "frame": 12,
+        "label": "Frame 12 · Looking right",
+        "description": "The cat faces right with both eyes open. The nose reaches x = 204.",
+        "pixels": [
+          {"at": [204, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [176, 121], "rgba": [23, 21, 46, 255]},
+          {"at": [240, 121], "rgba": [23, 21, 46, 255]}
+        ]
+      },
+      {
+        "frame": 18,
+        "label": "Frame 18 · Eyes closed",
+        "description": "Two gold arcs replace the eyes. The nose stays at x = 204 and the bell stays centered.",
+        "pixels": [
+          {"at": [172, 116], "rgba": [255, 205, 89, 255]},
+          {"at": [176, 126], "rgba": [48, 43, 80, 255]},
+          {"at": [204, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [180, 199], "rgba": [255, 191, 73, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bird-hop",
+    "description": "The body and wing read the same 16-frame hop. The second play runs twice as fast.",
+    "source": "ncf/examples/performances/bird-hop.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 208, "height": 216},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "action",
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Ready to jump",
+        "description": "The beak is level with y = 117 and both feet rest on the ground.",
+        "pixels": [
+          {"at": [157, 117], "rgba": [249, 166, 49, 255]},
+          {"at": [132, 110], "rgba": [32, 50, 75, 255]},
+          {"at": [78, 130], "rgba": [156, 48, 72, 255]},
+          {"at": [88, 186], "rgba": [163, 76, 48, 255]}
+        ]
+      },
+      {
+        "frame": 8,
+        "label": "Frame 8 · Wings up",
+        "description": "The bird rises 56 units and lifts its wing through 68°. The floor shadow stays in place.",
+        "pixels": [
+          {"at": [157, 61], "rgba": [249, 166, 49, 255]},
+          {"at": [132, 54], "rgba": [32, 50, 75, 255]},
+          {"at": [92, 55], "rgba": [156, 48, 72, 255]},
+          {"at": [88, 130], "rgba": [163, 76, 48, 255]},
+          {"at": [104, 190], "rgba": [230, 186, 135, 255]}
+        ]
+      },
+      {
+        "frame": 26,
+        "label": "Frame 26 · Faster second hop",
+        "description": "Two frames into the second hop the bird has risen 28 units and the wing has turned 34°.",
+        "pixels": [
+          {"at": [157, 89], "rgba": [249, 166, 49, 255]},
+          {"at": [132, 82], "rgba": [32, 50, 75, 255]},
+          {"at": [82, 90], "rgba": [156, 48, 72, 255]},
+          {"at": [88, 158], "rgba": [163, 76, 48, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bird-pair",
+    "description": "Both placements use bird-hop.nothing. Only the right bird closes its eye and starts each hop six frames later.",
+    "source": "ncf/examples/performances/bird-pair.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 416, "height": 216},
+    "resources": ["ncf/examples/performances/bird-hop.nothing"],
+    "fonts": [],
+    "excerpt": "sequence",
+    "excerptOccurrence": 2,
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Side by side",
+        "description": "Both birds stand on the ground. The left eye is open and the right eye is closed.",
+        "pixels": [
+          {"at": [157, 117], "rgba": [249, 166, 49, 255]},
+          {"at": [365, 117], "rgba": [249, 166, 49, 255]},
+          {"at": [132, 110], "rgba": [32, 50, 75, 255]},
+          {"at": [337, 113], "rgba": [32, 50, 75, 255]}
+        ]
+      },
+      {
+        "frame": 8,
+        "label": "Frame 8 · Left bird leads",
+        "description": "The left bird reaches the top. The right bird has climbed 14 units with its eye closed.",
+        "pixels": [
+          {"at": [157, 61], "rgba": [249, 166, 49, 255]},
+          {"at": [365, 103], "rgba": [249, 166, 49, 255]},
+          {"at": [132, 54], "rgba": [32, 50, 75, 255]},
+          {"at": [337, 99], "rgba": [32, 50, 75, 255]}
+        ]
+      },
+      {
+        "frame": 14,
+        "label": "Frame 14 · Right bird catches up",
+        "description": "The right bird reaches the top while the left bird descends to 14 units above the ground.",
+        "pixels": [
+          {"at": [157, 103], "rgba": [249, 166, 49, 255]},
+          {"at": [365, 61], "rgba": [249, 166, 49, 255]},
+          {"at": [132, 96], "rgba": [32, 50, 75, 255]},
+          {"at": [337, 57], "rgba": [32, 50, 75, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ball-tracker",
+    "description": "The pointer turns toward the ball. The shadow follows only the horizontal component of the same motion.",
+    "source": "ncf/examples/performances/ball-tracker.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 320, "height": 224},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "group",
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Left",
+        "description": "The ball starts at (64, 78). Its shadow sits at (64, 206) and the arrow points up and left.",
+        "pixels": [
+          {"at": [64, 78], "rgba": [230, 90, 71, 255]},
+          {"at": [64, 206], "rgba": [199, 140, 95, 255]},
+          {"at": [128, 126], "rgba": [20, 120, 107, 255]},
+          {"at": [160, 150], "rgba": [249, 166, 49, 255]}
+        ]
+      },
+      {
+        "frame": 8,
+        "label": "Frame 8 · Overhead",
+        "description": "The arrow points straight up. The ball and shadow share x = 160 at heights 30 and 206.",
+        "pixels": [
+          {"at": [160, 30], "rgba": [230, 90, 71, 255]},
+          {"at": [160, 206], "rgba": [199, 140, 95, 255]},
+          {"at": [160, 110], "rgba": [20, 120, 107, 255]},
+          {"at": [160, 150], "rgba": [249, 166, 49, 255]}
+        ]
+      },
+      {
+        "frame": 16,
+        "label": "Frame 16 · Right",
+        "description": "The arrow points up and right. The ball reaches (256, 78) and its shadow reaches (256, 206).",
+        "pixels": [
+          {"at": [256, 78], "rgba": [230, 90, 71, 255]},
+          {"at": [256, 206], "rgba": [199, 140, 95, 255]},
+          {"at": [192, 126], "rgba": [20, 120, 107, 255]},
+          {"at": [160, 150], "rgba": [249, 166, 49, 255]}
+        ]
+      }
+    ]
   }
 ]

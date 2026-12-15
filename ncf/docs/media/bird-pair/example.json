@@ -1,0 +1,38 @@
+{
+  "id": "bird-pair",
+  "source": "ncf/examples/performances/bird-pair.nothing",
+  "sourceSha256": "86534325153bc106e4a59dfacfc190f603955cee2f2640145207fd89abde5191",
+  "resourceSha256": {
+    "ncf/examples/performances/bird-hop.nothing": "98bb453edf32ea3f0ef0c21e08d054196b19083a118d16a6b584ee94fc51b297"
+  },
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 416,
+    "height": 216
+  },
+  "xml": "  <sequence href=\"bird-hop.nothing\" begin=\"0f\" dur=\"48f\" source-start=\"0s\" translate-x=\"208\">\n    <performance inputs=\"hop.delay=6f blink=1\"/>\n  </sequence>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Side by side",
+      "description": "Both birds stand on the ground. The left eye is open and the right eye is closed.",
+      "src": "/format/bird-pair/0.webp"
+    },
+    {
+      "frame": 8,
+      "label": "Frame 8 · Left bird leads",
+      "description": "The left bird reaches the top. The right bird has climbed 14 units with its eye closed.",
+      "src": "/format/bird-pair/8.webp"
+    },
+    {
+      "frame": 14,
+      "label": "Frame 14 · Right bird catches up",
+      "description": "The right bird reaches the top while the left bird descends to 14 units above the ground.",
+      "src": "/format/bird-pair/14.webp"
+    }
+  ],
+  "description": "Both placements use bird-hop.nothing. Only the right bird closes its eye and starts each hop six frames later.",
+  "downloads": {
+    "ncf/examples/performances/bird-hop.nothing": "/format/bird-pair/bird-hop.nothing"
+  }
+}

@@ -1,0 +1,95 @@
+# As written the scene is accepted with no report. It shows forms that are allowed: a weight
+# drive naming a driven morph, a drive whose from and to name one group (the input is 0), a
+# drive inside an inline sequence's content naming a morph there, and, named by no drive, a
+# group with a locator, a group inside a shape and a morph out of every drive's reach.
+# bend reads fore's angle from upper: 0 at frame 0 and 45 at frame 1, so bend is 0 and .5.
+# ease = bend through (0, 0) (1, 1). The first box's right edge is 60 + 80 ease (shape 4/0).
+# still reads 0 through (-90, 1) (90, 0): .5 at every frame. The second box's right edge
+# moves from 190 toward 170: 180 (shape 4/1).
+frame 0: point 4/0 2 60 20
+frame 1: point 4/0 2 100 20
+frame 0: point 4/1 2 180 70
+frame 0: ink 55 50
+frame 0: clear 65 50
+frame 1: ink 95 50
+frame 1: clear 105 50
+frame 1: ink 175 80
+frame 1: clear 185 80
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source. "…" matches any text.
+
+# Placement and children
+edit: <group id="loc" u="0.5"/> -> <group id="loc" u="0.5"/><drive from="upper" to="fore" angle="0 90" weight="0 1"/>
+diag 11:28 a drive is a direct child of a <morph>
+edit: <group id="rig"> -> <group id="rig"><drive morph="bend" weight-at="0 1" weight="0 1"/>
+diag 18:19 a drive is a direct child of a <morph>
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="bend" weight-at="0 1" weight="0 1"><animate attributeName="weight" fill="freeze"><key frame="0" value="0 1" ease="hold"/><key frame="1" value="0 2"/></animate></drive>
+diag 23:56 a drive has no children
+
+# Form. A drive reads from and to with angle, or morph with weight-at, and always weight.
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" angle="0 90" weight="0 1"/>
+diag 20:7 a drive reads from and to with angle, or morph with weight-at
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="bend" angle="0 90" weight="0 1"/>
+diag 23:7 a drive reads from and to with angle, or morph with weight-at
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive from="upper" to="fore" morph="bend" angle="0 90" weight-at="0 1" weight="0 1"/>
+diag 23:7 a drive reads from and to with angle, or morph with weight-at
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive weight="0 1"/>
+diag 23:7 a drive reads from and to with angle, or morph with weight-at
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0 90"/>
+diag 20:7 missing required attribute weight
+
+# Curve lists
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0 90 180" weight="0 1"/>
+diag 20:7 angle has 3 values and weight 2; they pair up, at least 2
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0" weight="0"/>
+diag 20:7 angle has 1 value and weight 1; they pair up, at least 2
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="bend" weight-at="0 .5 1" weight="0 1"/>
+diag 23:7 weight-at has 3 values and weight 2; they pair up, at least 2
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="90 0" weight="0 1"/>
+diag 20:7 angle must strictly increase
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="45 45" weight="0 1"/>
+diag 20:7 angle must strictly increase
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="bend" weight-at="1 0" weight="0 1"/>
+diag 23:7 weight-at must strictly increase
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0 200" weight="0 1"/>
+diag 20:7 angle 200 is outside [-180, 180]
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="-181 90" weight="0 1"/>
+diag 20:7 angle -181 is outside [-180, 180]
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0 ninety" weight="0 1"/>
+diag 20:7 invalid angle "ninety"
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0 90" weight="0 1e999"/>
+diag 20:7 invalid weight "1e999"
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="bend" weight-at="0 one" weight="0 1"/>
+diag 23:7 invalid weight-at "one"
+
+# Groups a drive reads: of the same document and timeline, outside every shape, with no
+# locator on the group or its ancestors.
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="hand" angle="0 90" weight="0 1"/>
+diag 20:7 no group has id "hand"
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="main" to="fore" angle="0 90" weight="0 1"/>
+diag 20:7 "main" names a <camera>, not a <group>
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="far" angle="0 90" weight="0 1"/>
+diag 20:7 "far" names a <morph>, not a <group>
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="inner" angle="0 90" weight="0 1"/>
+diag 20:7 group "inner" is declared at 42:7, across a sequence boundary
+edit: <drive morph="local" weight-at="0 1" weight="0 1"/> -> <drive from="inner" to="fore" angle="0 90" weight="0 1"/>
+diag 45:11 group "fore" is declared at 4:5, across a sequence boundary
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="pin" angle="0 90" weight="0 1"/>
+diag 20:7 group "pin" is declared at 39:7 inside a <shape>; a drive reads group transforms only
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="loc" angle="0 90" weight="0 1"/>
+diag 20:7 group "loc" is placed by a locator at 11:3
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="deep" to="fore" angle="0 90" weight="0 1"/>
+diag 20:7 group "deep" is placed by a locator at 12:3
+
+# Morphs a weight drive reads, by the walk that targets use from the drive's morph's group
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="lift" weight-at="0 1" weight="0 1"/>
+diag 23:7 no enclosing group declares a morph with id "lift"
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="far" weight-at="0 1" weight="0 1"/>
+diag 23:7 morph "far" is declared at 16:5, outside this drive's enclosing groups
+edit: <drive morph="local" weight-at="0 1" weight="0 1"/> -> <drive morph="bend" weight-at="0 1" weight="0 1"/>
+diag 45:11 morph "bend" is declared at 19:5, outside the sequence that holds this drive
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="upper" weight-at="0 1" weight="0 1"/>
+diag 23:7 "upper" names a <group>, not a <morph>
+edit: <drive morph="bend" weight-at="0 1" weight="0 1"/> -> <drive morph="main" weight-at="0 1" weight="0 1"/>
+diag 23:7 "main" names a <camera>, not a <morph>

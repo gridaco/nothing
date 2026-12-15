@@ -59,6 +59,10 @@ pub(super) struct Frame {
     pub opacity: f64,
     pub blend: Blend,
     pub pass_through: bool,
+    /// Only a source filter in this scene can bring outside paint back into view.
+    /// A referenced scene clips before placement. Carrying the outside copy through
+    /// rotated groups inflates layer bounds and can clip the visible result.
+    pub keep_outside: bool,
 }
 
 impl Frame {
@@ -134,6 +138,15 @@ impl Frame {
         // Keep preceding vector paint outside the finite read viewport. An
         // enclosing source filter can still bring that paint into view.
         picture.push_str(ordinary);
+        if !self.keep_outside {
+            *picture = transformed(
+                self.parent.inverse(),
+                &format!(
+                    r#"<image width="{w}" height="{h}" preserveAspectRatio="none" href="data:image/png;base64,{href}"/>"#
+                ),
+            );
+            return Ok(());
+        }
         let viewport = Rect::new(0.0, 0.0, w, h);
         let bounds = filters::source_bounds(picture)?
             .map(|bounds| viewport.union(self.parent.transform_rect_bbox(bounds)))

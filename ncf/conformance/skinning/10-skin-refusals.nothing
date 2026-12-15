@@ -1,0 +1,59 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group id="a"/>
+  <group id="b" pivot-x="50" pivot-y="20"/>
+  <group id="flat" scale-x="0"/>
+  <group id="loc" u="0.5"/>
+  <group u="0">
+    <group id="deep"/>
+  </group>
+  <group id="spare"/>
+  <shape translate-x="0">
+    <path d="M10 10 L30 10 L30 30 L10 30 Z">
+      <skin bones="a" weights="1 1 1 1"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M40 10 L60 10 L60 30 L40 30 Z">
+      <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <shape>
+    <polygon points="70,10 90,10 90,30 70,30">
+      <skin bones="b a" weights="0,1 0.25,0.75 1,0 1,0"/>
+    </polygon>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M100 10 C110 10 120 10 130 10 Q130 30 100 30 z">
+      <skin bones="b"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <shape>
+    <polyline points="140,10 160,10 160,30">
+      <skin bones="a"/>
+    </polyline>
+    <stroke stroke-width="4"><paint><solid color="#000000FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <line x1="170" y1="10" x2="190" y2="10"/>
+    <stroke stroke-width="4"><paint><solid color="#000000FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M10 50 L30 50 L30 70 L10 70 Z"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <group id="pin"/>
+  </shape>
+  <sequence begin="0f" dur="48f" source-start="0s">
+    <group id="local"/>
+    <shape>
+      <path d="M40 50 L60 50 L60 70 L40 70 Z">
+        <skin bones="local"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </sequence>
+</scene>

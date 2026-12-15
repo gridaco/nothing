@@ -1,0 +1,38 @@
+<scene width="200" height="112" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="lift">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="2" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <rect width="4" height="4" offset-x="20" offset-y="24"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <filter><blur><morph-target morph="lift" sigma="32"/></blur></filter>
+    </shape>
+    <shape>
+      <rect width="16" height="16" offset-x="80" offset-y="24"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <filter>
+        <drop-shadow color="#FF0000FF">
+          <morph-target morph="lift" dx="80" dy="24"/>
+        </drop-shadow>
+      </filter>
+    </shape>
+    <shape>
+      <rect width="24" height="24" offset-x="40" offset-y="80"/>
+      <box-shadow color="#0000FFFF">
+        <morph-target morph="lift" spread="16"/>
+      </box-shadow>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <rect width="64" height="24" offset-x="128" offset-y="80"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      <filter><inner-shadow color="#000000FF">
+        <morph-target morph="lift" dx="32"/>
+      </inner-shadow></filter>
+    </shape>
+  </group>
+</scene>

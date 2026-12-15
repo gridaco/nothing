@@ -1,0 +1,85 @@
+<scene width="208" height="216" frame-rate="24" background="#FFF3DFFF">
+  <action id="hop" dur="16f">
+    <play begin="0f"/>
+    <play begin="24f" rate="2"/>
+  </action>
+  <shape>
+    <path d="M0 185 H208 V216 H0 Z"/>
+    <fill><paint><solid color="#FFE6BEFF"/></paint></fill>
+  </shape>
+  <shape>
+    <ellipse offset-x="104" offset-y="190" rx="53" ry="5"/>
+    <fill><paint><solid color="#E6BA87FF"/></paint></fill>
+  </shape>
+  <group>
+    <morph id="blink" min="0" max="1"/>
+    <animate attributeName="translate-y" action="hop">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="8" value="-56" ease="linear"/>
+      <key frame="16" value="0"/>
+    </animate>
+    <shape>
+      <path d="M88 165 V187 H101 M114 165 V187 H127"/>
+      <stroke stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <paint><solid color="#A34C30FF"/></paint>
+      </stroke>
+    </shape>
+    <shape>
+      <path d="M80 128 Q22 117 25 129 Q29 141 53 147 Q28 153 40 160 Q50 167 84 157 Z"/>
+      <fill><paint><solid color="#A43549FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M140 104 Q161 105 174 117 Q161 129 140 130 Z"/>
+      <fill><paint><solid color="#F9A631FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M108 89 Q78 63 96 65 Q104 66 112 78 Q111 61 121 66 Q128 70 119 87 Z"/>
+      <fill><paint><solid color="#C63F47FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M57 134 C57 104 80 82 110 82 C142 82 152 101 152 126 C152 159 133 175 104 175 C75 175 57 160 57 134 Z"/>
+      <fill><paint><solid color="#E65A47FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M95 166 Q100 135 141 135 Q145 135 150 138 Q142 175 103 175 Q95 175 95 166 Z"/>
+      <fill><paint><solid color="#FFAB74FF"/></paint></fill>
+    </shape>
+    <group pivot-x="99" pivot-y="131">
+      <animate attributeName="rotate" action="hop">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="8" value="68" ease="linear"/>
+        <key frame="16" value="0"/>
+      </animate>
+      <shape>
+        <path d="M112 142 Q98 162 63 153 Q44 147 42 133 Q53 135 66 128 Q104 107 112 142 Z"/>
+        <fill><paint><solid color="#9C3048FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M60 138 Q73 140 84 133 M74 145 Q84 145 94 139"/>
+        <stroke stroke-width="4" stroke-linecap="round"><paint><solid color="#E87464FF"/></paint></stroke>
+      </shape>
+    </group>
+    <group pivot-y="110">
+      <morph-target morph="blink" scale-y="0.08"/>
+      <shape>
+        <circle offset-x="129" offset-y="110" r="14"/>
+        <fill><paint><solid color="#FFF3DFFF"/></paint></fill>
+      </shape>
+      <shape>
+        <circle offset-x="132" offset-y="110" r="8"/>
+        <fill><paint><solid color="#20324BFF"/></paint></fill>
+      </shape>
+      <shape>
+        <circle offset-x="129" offset-y="107" r="2"/>
+        <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      </shape>
+    </group>
+    <group opacity="0">
+      <morph-target morph="blink" opacity="1"/>
+      <shape>
+        <path d="M119 108 Q129 119 139 108"/>
+        <stroke stroke-width="5" stroke-linecap="round"><paint><solid color="#20324BFF"/></paint></stroke>
+      </shape>
+    </group>
+  </group>
+</scene>

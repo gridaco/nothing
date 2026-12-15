@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["tools/ncf-preview"]
+members = ["shared/image", "shared/motion", "tools/ncf-preview"]
 
 [workspace.package]
 edition = "2024"

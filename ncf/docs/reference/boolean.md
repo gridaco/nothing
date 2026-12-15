@@ -58,7 +58,7 @@ Choose union, intersection, ordered subtraction or odd-parity exclusion.
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<shape>`](./shape.md) | Two or more | `<boolean>` | Shapes supplying the input regions. Document order. Subtraction removes all later regions from the first operand. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

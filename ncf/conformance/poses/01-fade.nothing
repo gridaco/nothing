@@ -1,0 +1,36 @@
+<scene width="120" height="60" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="arm"><!-- 0 shows a, 1 shows b, 2 shows c -->
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="24" value="1" ease="hold"/>
+        <key frame="48" value="2"/>
+      </animate>
+    </morph>
+    <pose morph="arm" parts="a b,b-tip c" fade="0.5s"/>
+    <group id="a"><!-- red, x 10..50 -->
+      <shape>
+        <rect width="40" height="40" anchor-u="0" anchor-v="0" offset-x="10" offset-y="10"/>
+        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="b"><!-- blue, x 30..70, over a -->
+      <shape>
+        <rect width="40" height="40" anchor-u="0" anchor-v="0" offset-x="30" offset-y="10"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="b-tip"><!-- blue, x 80..100: part of b -->
+      <shape>
+        <rect width="20" height="20" anchor-u="0" anchor-v="0" offset-x="80" offset-y="20"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="c"><!-- black, x 100..116 -->
+      <shape>
+        <rect width="16" height="40" anchor-u="0" anchor-v="0" offset-x="100" offset-y="10"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

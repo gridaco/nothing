@@ -1,0 +1,49 @@
+# A chain moves a skinned leg, and Base solves the chain. The leg is shape 2. Its six points
+# ride the thigh (points 1, 2), the shin (points 4, 5) or both, half and half (3 and 6).
+# A = (60, 20), J = (60, 50), T = (60, 80): l1 = l2 = 30. Both bones are authored at rotate 0.
+#
+# Rest. At Base the foot is at its authored (90, 50), so Base solves the chain as 01 does at
+# frame 1: thigh rotate 0, shin rotate -90. That solved pose is the rest. The art is drawn in
+# it: the thigh hangs from the hip and the shin points right from the knee, x 60..90, y 44..56.
+#
+# Frame 0: the foot's keys hold it at (90, 50), so every bone is at rest and no point moves.
+# If Base left the chain unsolved, the rest would be straight and the shin would have turned
+# -90 since rest: point 4 would be at (54, 20) instead.
+frame 0: point 2 1 54 20
+frame 0: point 2 3 66 44
+frame 0: point 2 4 90 44
+frame 0: point 2 5 90 56
+frame 0: point 2 6 54 56
+frame 0: ink 80 50
+frame 0: clear 60 70
+# Frame 1: the foot is keyed to (60, 80), on the tip: both rotates are 0. The thigh is at rest;
+#   the shin has turned +90 since rest about J: an offset (x, y) from J goes to (-y, x).
+#   Point 4 (90, 44): (30, -6) -> (6, 30) -> (66, 80). Point 5 (90, 56) -> (54, 80).
+#   Point 3 (66, 44): the shin moves it to (66, 56), the thigh leaves it: half and half (66, 50).
+#   Point 6 (54, 56): the shin moves it to (54, 44): half and half (54, 50). The leg is straight.
+frame 1: point 2 1 54 20
+frame 1: point 2 2 66 20
+frame 1: point 2 3 66 50
+frame 1: point 2 4 66 80
+frame 1: point 2 5 54 80
+frame 1: point 2 6 54 50
+frame 1: ink 60 65
+frame 1: clear 80 50
+# Frame 2: the foot is keyed to (60, 50). The chain solves as 04's frame 2: thigh rotate 60,
+#   shin rotate -120, J* = (34.019, 35). Since rest the thigh has turned 60 about A, and the shin
+#   has moved its knee from J to J* and turned from -90 to -60: p -> J* + R(30)(p - J).
+#   Point 1 (54, 20): R(60)(-6, 0) = (-3, -5.196) -> (57, 14.804). Point 2 -> (63, 25.196).
+#   Point 4 (90, 44): R(30)(30, -6) = (28.981, 9.804) -> (63, 44.804).
+#   Point 5 (90, 56): R(30)(30, 6) = (22.981, 20.196) -> (57, 55.196).
+#   Point 3 (66, 44): thigh R(60)(6, 24) -> (42.215, 37.196); shin R(30)(6, -6) -> (42.215, 32.804);
+#   half and half (42.215, 35). Point 6 (54, 56): thigh R(60)(-6, 36) -> (25.823, 32.804);
+#   shin R(30)(-6, 6) -> (25.823, 37.196); half and half (25.823, 35).
+frame 2: point 2 1 57 14.804
+frame 2: point 2 2 63 25.196
+frame 2: point 2 3 42.215 35
+frame 2: point 2 4 63 44.804
+frame 2: point 2 5 57 55.196
+frame 2: point 2 6 25.823 35
+frame 2: ink 47 27
+frame 2: clear 60 65
+frame 2: clear 80 50

@@ -1,0 +1,30 @@
+# Rest is Base: upper at rotate 30, fore at translate-x 20 and scale-x 2 inside it, the bar's
+# shape at translate-x 10. So the bar is drawn at x 30..90, y 40..60 at rest.
+# Frame 0: upper's sampled rotate is 30, its rest. Each bone's W(t) W0⁻¹ is the identity, so
+# every point is where its authored transforms put it. A reader that used upper's absolute
+# 30° would turn the bar about (100, 50) and clear (36, 50).
+# Frame 1: upper is at 210. W W0⁻¹ is a turn of 180 about (100, 50): (x, y) → (200 − x, 100 − y).
+# fore has no track, so its W W0⁻¹ is upper's: the same half turn.
+# The shape's track moves it to 50; that moves no point. Applied, it would put the bar at
+# x 150..210 and clear (115, 50).
+frame 0: point 1 1 30 40
+frame 0: point 1 3 90 60
+frame 0: point 2 1 20 10
+frame 1: point 1 1 170 60
+frame 1: point 1 2 110 60
+frame 1: point 1 3 110 40
+frame 1: point 1 4 170 40
+frame 1: point 2 1 180 90
+frame 1: point 2 2 160 90
+frame 1: point 2 3 160 70
+frame 1: point 2 4 180 70
+frame 0: ink 36 50
+frame 0: ink 60 50
+frame 0: clear 140 50
+frame 0: ink 30 20
+frame 0: clear 170 80
+frame 1: clear 60 50
+frame 1: ink 140 50
+frame 1: ink 115 50
+frame 1: ink 170 80
+frame 1: clear 30 20

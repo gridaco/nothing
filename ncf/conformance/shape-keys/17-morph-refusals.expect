@@ -1,0 +1,57 @@
+# As written the scene is accepted with no report. It shows forms that are allowed: a morph
+# declared after the shape whose target names it, a morph with no tracks, a morph in an
+# inline sequence's content and an unqualified host attribute (name) with no effect.
+# The skinning suite checks group IDs alongside morphs.
+# turn is 0 at frame 0 and 1 from frame 1: the right edge is 60 + 40w. spare holds 0.5 and
+# moves the bottom edge from 80 toward 90: 85. The shape is address 0/0; a camera is not a
+# drawable.
+frame 0: point 0/0 2 60 20
+frame 0: point 0/0 3 60 85
+frame 1: point 0/0 3 100 85
+frame 1: point 0/0 4 20 85
+frame 0: ink 50 50
+frame 0: clear 70 50
+frame 0: ink 50 82
+frame 0: clear 50 89
+frame 1: ink 95 50
+frame 1: clear 105 50
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source.
+
+# Placement
+edit: <camera id="main"/> -> <camera id="main"/><morph id="loose"/>
+diag 2:22 a morph is a direct child of a <group>
+edit: <shape> -> <shape><morph id="inner"/>
+diag 10:12 a morph is a direct child of a <group>
+edit: <sequence begin="0f" dur="24f" source-start="0s"> -> <sequence begin="0f" dur="24f" source-start="0s"><morph id="clip"/>
+diag 22:52 a morph is a direct child of a <group>
+
+# IDs. Cameras and morphs share one ID space per document, inline sequences
+# included. The later declaration is reported.
+edit: <morph id="lid" name="Lid"/> -> <morph name="Lid"/>
+diag 20:5 missing required attribute id
+edit: <morph id="lid" name="Lid"/> -> <morph id="left lid" name="Lid"/>
+diag 20:5 id must be nonempty and use only ASCII letters, digits, underscores or hyphens
+edit: <morph id="lid" name="Lid"/> -> <morph id="" name="Lid"/>
+diag 20:5 id must be nonempty and use only ASCII letters, digits, underscores or hyphens
+edit: <morph id="lid" name="Lid"/> -> <morph id="lé" name="Lid"/>
+diag 20:5 id must be nonempty and use only ASCII letters, digits, underscores or hyphens
+edit: <morph id="lid" name="Lid"/> -> <morph id="turn" name="Lid"/>
+diag 20:5 duplicate id "turn" (first declared at 4:5)
+edit: <morph id="lid" name="Lid"/> -> <morph id="main" name="Lid"/>
+diag 20:5 duplicate id "main" (first declared at 2:3)
+edit: <morph id="tail"/> -> <morph id="lid"/>
+diag 24:7 duplicate id "lid" (first declared at 20:5)
+
+# Weight and children
+edit: <morph id="spare" weight="0.5"/> -> <morph id="spare" weight="half"/>
+diag 17:5 invalid weight "half"
+edit: <morph id="lid" name="Lid"/> -> <morph id="lid" name="Lid"><group/></morph>
+diag 20:32 a morph's only children are weight tracks
+edit: <animate attributeName="weight" fill="freeze"> -> <animate attributeName="opacity" fill="freeze">
+diag 5:7 a morph's only keyable property is weight
+# A weight track follows the animation chapter: an invalid key value is reported on its
+# animation.
+edit: <key frame="1" value="1"/> -> <key frame="1" value="wide"/>
+diag 5:7 invalid weight track: 7:9 <key>: weight: expected a finite decimal, got "wide"

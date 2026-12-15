@@ -1,0 +1,40 @@
+# Reflections. Each bob hangs 60 down along its local +y and has the spring of 01.
+#   a: shape 0/0/0/0, under mirror-a (scale-x -1 about x 30) inside base-a, which steps 24.
+#   b: shape 1/0/0/0, under mirror-b (scale-x -1 about x 100) inside base-b, which turns
+#      +30 about (100, 20) at frame 1.
+#   c: shape 2/0/0, mirrored by its own scale-x -1 about x 150, inside base-c, which steps 24.
+# sigma is -1 when the bone's parent map reflects: a and b, not c. rho is -1 when the bone's
+# own map to the root reflects: all three. An angle line reads the world angle, wrapped.
+#
+# a at step 10: P jumps 24 right. Its x axis points left: x(theta) = (-1, 0), theta = pi.
+#   phi'' = rho (x . P'') / reach = -1 x (-24 / h^2) / 48 > 0, so phi = +0.5 rad, as in 01:
+#   the bar turns clockwise on screen and its lower end trails left. rotate = sigma phi =
+#   -28.6478898, which the mirror turns into +28.6478898 on screen. World angle 180 + 28.648.
+#   The picture is 01's, 70 to the left.
+frame 1: angle 0/0/0/0 -151.3521102 ± 1e-6
+frame 1: point 0/0/0/0 2 48.735 17.123
+frame 1: point 0/0/0/0 4 30.500 75.532
+frame 1: ink 35 55
+frame 1: clear 54 60
+frame 2: angle 0/0/0/0 -160.5312963 ± 1e-6
+frame 12: angle 0/0/0/0 -171.4820459 ± 1e-6
+# c: the same step with sigma = +1 and rho = -1. phi = +0.5 rad and rotate = +28.6478898,
+# turned after c's own mirror, so the picture is again 01's, here 50 to the right.
+frame 1: angle 2/0/0 -151.3521102 ± 1e-6
+frame 1: point 2/0/0 2 168.735 17.123
+frame 1: point 2/0/0 3 139.969 69.778
+frame 1: ink 155 55
+frame 1: clear 174 60
+frame 2: angle 2/0/0 -160.5312963 ± 1e-6
+frame 12: angle 2/0/0 -171.4820459 ± 1e-6
+# b: P stays at (100, 20), but theta turns from 180 to 210 degrees in one step:
+#   theta'' = (pi / 6) / h^2, so omega = -(pi / 6) / h and phi = -pi / 6 rad = -30 degrees.
+#   The bob keeps its world angle, 180: rotate = sigma phi = +30 under the mirror, which
+#   undoes base-b's turn. It still hangs straight down at frame 1, then swings toward 210.
+frame 1: angle 1/0/0/0 180 ± 1e-6
+frame 1: point 1/0/0/0 3 94 80
+frame 1: ink 100 70
+frame 2: angle 1/0/0/0 -170.3875789 ± 1e-6
+frame 12: angle 1/0/0/0 -158.9199807 ± 1e-6
+frame 12: point 1/0/0/0 3 72.821 73.827
+frame 48: angle 1/0/0/0 -150.1672672 ± 1e-6

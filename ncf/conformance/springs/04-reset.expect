@@ -1,0 +1,34 @@
+# A reset. As 01 until the reset at 12f, which is step 120: frame 11 is 01's response.
+frame 11: angle 0/0/0 6.3589366 ± 1e-6
+# At step 120 the run starts again: phi = 0 and omega = 0, and the inputs at steps before 120
+# are read as their values at 120, as if the bob had been still. The base does not move again
+# until frame 24, so phi stays exactly 0. Without the reset, frame 12 would be 8.5179541 and
+# frame 23 1.5651766.
+frame 12: angle 0/0/0 0 ± 1e-6
+frame 23: angle 0/0/0 0 ± 1e-6
+frame 23: ink 124 60
+# The second step of 24, at frame 24 (step 240), starts from rest: 0.5 rad again. Without the
+# reset, frames 24 and 25 would be 30.9380051 and 21.7865511.
+frame 24: angle 0/0/0 28.6478898 ± 1e-6
+frame 25: angle 0/0/0 19.4687037 ± 1e-6
+
+# A reset at 0 changes nothing: every run starts at step 0. A reset before 0 has no effect.
+edit: resets="12f" -> resets="-1s 0s"
+frame 12: angle 0/0/0 8.5179541 ± 1e-6
+frame 24: angle 0/0/0 30.9380051 ± 1e-6
+
+# A reset between steps takes the next step. At 24 fps, 0.049s is step 11.76, so the run
+# starts again at step 12, between frames 1 and 2. From step 12 on the base is still, so
+# frame 2 (step 20) is 0. Frame 1 (step 10) is before the reset and keeps 01's value.
+edit: resets="12f" -> resets="0.049s"
+frame 1: angle 0/0/0 28.6478898 ± 1e-6
+frame 2: angle 0/0/0 0 ± 1e-6
+
+# The rounding is up, not down. 0.04s is step 9.6, so the run starts again at step 10, the
+# step of the jump itself. At the start phi = 0, and the inputs at steps 8 and 9 are read as
+# their value at 10, so the jump never arrives: frame 1 is 0 and the bob hangs straight.
+# Had the reset taken step 9, step 10 would read the jump from 100 to 124: 28.6478898.
+edit: resets="12f" -> resets="0.04s"
+frame 1: angle 0/0/0 0 ± 1e-6
+frame 1: ink 124 60
+frame 2: angle 0/0/0 0 ± 1e-6

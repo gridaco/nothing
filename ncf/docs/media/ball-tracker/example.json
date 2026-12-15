@@ -1,0 +1,33 @@
+{
+  "id": "ball-tracker",
+  "source": "ncf/examples/performances/ball-tracker.nothing",
+  "sourceSha256": "ef3c715e7050a2ceb37264a0ba8f74ee7cd3cb22bbfd84dde13d61c2c9ac5614",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 320,
+    "height": 224
+  },
+  "xml": "  <group>\n    <group pivot-x=\"160\" pivot-y=\"150\">\n      <aim target=\"ball\"/>\n      <shape>\n        <path d=\"M145 142 H208 V133 L238 150 L208 167 V158 H145 Z\"/>\n        <fill><paint><solid color=\"#14786BFF\"/></paint></fill>\n      </shape>\n    </group>\n    <group pivot-y=\"206\">\n      <follow target=\"ball\" axis=\"x\"/>\n      <shape>\n        <ellipse offset-y=\"206\" rx=\"22\" ry=\"5\"/>\n        <fill><paint><solid color=\"#C78C5FFF\"/></paint></fill>\n      </shape>\n    </group>\n  </group>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Left",
+      "description": "The ball starts at (64, 78). Its shadow sits at (64, 206) and the arrow points up and left.",
+      "src": "/format/ball-tracker/0.webp"
+    },
+    {
+      "frame": 8,
+      "label": "Frame 8 · Overhead",
+      "description": "The arrow points straight up. The ball and shadow share x = 160 at heights 30 and 206.",
+      "src": "/format/ball-tracker/8.webp"
+    },
+    {
+      "frame": 16,
+      "label": "Frame 16 · Right",
+      "description": "The arrow points up and right. The ball reaches (256, 78) and its shadow reaches (256, 206).",
+      "src": "/format/ball-tracker/16.webp"
+    }
+  ],
+  "description": "The pointer turns toward the ball. The shadow follows only the horizontal component of the same motion."
+}

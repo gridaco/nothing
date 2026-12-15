@@ -1,0 +1,22 @@
+# A chain's bones and target, and their ancestors, are read groups for correctives.
+# As written the scene is accepted with no report. It shows what is allowed:
+#   - the keyed morph step (weight 1) moves the target ankle before IK: G = (90, 50);
+#   - the driven morph bend turns cuff, a helper inside the shin that no chain or drive reads;
+#   - bend sets the opacity of ankle, a read group.
+# The leg solves as 01's frame 1: the shin (shape 0/0/0/1/0) turns -90 and points right.
+frame 0: point 0/0/0/0 3 66 50
+frame 0: point 0/0/0/1/0 3 90 44
+frame 0: ink 80 50
+frame 0: clear 60 70
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source. The ik at 4:7 comes before
+# the drive at 29:7 in document order, so the reports name the ik.
+edit: <group id="shin" pivot-x="60" pivot-y="50"> -> <group id="shin" pivot-x="60" pivot-y="50"><morph-target morph="bend" rotate="5"/>
+diag 10:52 cannot set rotate on <group>: group "shin" is read by the <ik> at 4:7; a driven or combined morph moves only helper groups
+edit: <morph-target morph="bend" opacity="0.5"/> -> <morph-target morph="bend" opacity="0.5" translate-x="10"/>
+diag 24:9 cannot set translate-x on <group>: group "ankle" is read by the <ik> at 4:7; a driven or combined morph moves only helper groups
+edit: <group id="stage"> -> <group id="stage"><morph-target morph="bend" translate-y="5"/>
+diag 21:23 cannot set translate-y on <group>: it encloses group "ankle", which the <ik> at 4:7 reads; a driven or combined morph moves only helper groups
+edit: <group id="hips"> -> <group id="hips"><morph-target morph="bend" rotate="5"/>
+diag 3:22 cannot set rotate on <group>: it encloses group "thigh", which the <ik> at 4:7 reads; a driven or combined morph moves only helper groups

@@ -1,0 +1,14 @@
+<scene width="200" height="100" camera="shot" meters-per-unit="0.001" background="#FFFFFFFF">
+  <camera id="shot" projection="perspective"
+          position-x="100" position-y="50" position-z="1000"
+          focal-length-mm="50" sensor-width-mm="36" f-stop="0" focus-distance="1000"/>
+  <plane>
+    <group>
+      <ik bones="a b" tip-x="60" tip-y="80" target="t" bend="cw"/>
+      <group id="a" pivot-x="60" pivot-y="20">
+        <group id="b" pivot-x="60" pivot-y="50"/>
+      </group>
+      <group id="t" pivot-x="90" pivot-y="50"/>
+    </group>
+  </plane>
+</scene>

@@ -1,0 +1,29 @@
+<scene width="8" height="16" frame-rate="24" background="#FFFFFFFF">
+  <shape blend-mode="multiply">
+    <rect width="8" height="4" offset-x="4" offset-y="14"/>
+    <fill><paint><image href="line.svg"/></paint></fill>
+  </shape>
+  <shape>
+    <rect width="8" height="4" offset-x="4" offset-y="10"/>
+    <fill><paint><image href="line.svg"/></paint></fill>
+  </shape>
+  <mesh href="../card.png" x="-5" y="-29"
+        points="8,30 9,30 9,32 8,32" triangles="0 1 2 0 2 3">
+    <animate attributeName="x" fill="freeze">
+      <key frame="0" value="-5" ease="linear"/>
+      <key frame="2" value="-4"/>
+    </animate>
+  </mesh>
+  <mesh id="cut" href="../card.png" x="-5" y="-25" opacity="0"
+        points="8,30 9,30 9,32 8,32" triangles="0 1 2 0 2 3">
+    <animate attributeName="x" fill="freeze">
+      <key frame="0" value="-5" ease="linear"/>
+      <key frame="2" value="-4"/>
+    </animate>
+  </mesh>
+  <shape>
+    <clip by="cut"/>
+    <rect width="8" height="4" offset-x="4" offset-y="6"/>
+    <fill><paint><solid color="#008E9EFF"/></paint></fill>
+  </shape>
+</scene>

@@ -1,0 +1,30 @@
+<scene width="96" height="40" frame-rate="240" background="#FFFFFFFF">
+  <group>
+    <morph id="pick" min="-3" max="4">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="-3" ease="hold"/>
+        <key frame="1" value="0.5" ease="hold"/>
+        <key frame="3" value="4"/>
+      </animate>
+    </morph>
+    <pose morph="pick" parts="a b c" fade="4f"/>
+    <group id="a">
+      <shape>
+        <rect width="24" height="24" offset-x="16" offset-y="20"/>
+        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="b" opacity="0.5">
+      <shape>
+        <rect width="24" height="24" offset-x="48" offset-y="20"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="c">
+      <shape>
+        <rect width="24" height="24" offset-x="80" offset-y="20"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

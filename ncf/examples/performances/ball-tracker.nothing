@@ -1,0 +1,61 @@
+<scene width="320" height="224" frame-rate="24" background="#FFF3DFFF">
+  <shape>
+    <path d="M0 186 H320 V224 H0 Z"/>
+    <fill><paint><solid color="#FFE6BEFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M99 187 L121 145 Q160 115 199 145 L221 187 Z"/>
+    <fill><paint><solid color="#20324BFF"/></paint></fill>
+  </shape>
+  <shape>
+    <rect offset-x="160" offset-y="186" width="134" height="10" corner-radius="5"/>
+    <fill><paint><solid color="#14786BFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M90 143 A70 70 0 0 1 230 143 M101 144 A59 59 0 0 1 219 144"/>
+    <stroke stroke-width="3" stroke-linecap="round"><paint><solid color="#EBBE82FF"/></paint></stroke>
+  </shape>
+  <group>
+    <group pivot-x="160" pivot-y="150">
+      <aim target="ball"/>
+      <shape>
+        <path d="M145 142 H208 V133 L238 150 L208 167 V158 H145 Z"/>
+        <fill><paint><solid color="#14786BFF"/></paint></fill>
+      </shape>
+    </group>
+    <group pivot-y="206">
+      <follow target="ball" axis="x"/>
+      <shape>
+        <ellipse offset-y="206" rx="22" ry="5"/>
+        <fill><paint><solid color="#C78C5FFF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+  <shape>
+    <circle offset-x="160" offset-y="150" r="23"/>
+    <fill><paint><solid color="#20324BFF"/></paint></fill>
+  </shape>
+  <shape>
+    <circle offset-x="160" offset-y="150" r="12"/>
+    <fill><paint><solid color="#F9A631FF"/></paint></fill>
+  </shape>
+  <group id="ball">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="64" ease="linear"/>
+      <key frame="16" value="256"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="78" ease="linear"/>
+      <key frame="8" value="30" ease="linear"/>
+      <key frame="16" value="78"/>
+    </animate>
+    <shape>
+      <circle r="20"/>
+      <fill><paint><solid color="#E65A47FF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle offset-x="-6" offset-y="-8" r="5"/>
+      <fill><paint><solid color="#FFB582FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -1,0 +1,62 @@
+# Baseline JPEG, same file at different relative paths.
+frame 0: ink 40 16 #FFB637
+frame 0: ink 104 16 #FFB637
+frame 0: ink 10 24 #1C3950
+frame 0: ink 74 24 #1C3950
+# Only one consumer changes per run. Locate the authored element.
+edit: href="./card.jpg" -> href="wrong.png"
+diag 4:18 expected PNG image
+edit: href="card.jpg" -> href="wrong.png"
+diag 6:3 expected PNG image
+edit: href="./card.jpg" -> href="truncated.jpg"
+diag 4:18 truncated JPEG
+edit: href="card.jpg" -> href="truncated.jpg"
+diag 6:3 truncated JPEG
+edit: href="./card.jpg" -> href="animated.png"
+diag 4:18 animated PNG
+edit: href="card.jpg" -> href="animated.png"
+diag 6:3 animated PNG
+edit: href="./card.jpg" -> href="animated.webp"
+diag 4:18 animated WebP
+edit: href="card.jpg" -> href="animated.webp"
+diag 6:3 animated WebP
+edit: href="./card.jpg" -> href="animated.gif"
+diag 4:18 animated GIF
+edit: href="card.jpg" -> href="animated.gif"
+diag 6:3 animated GIF
+edit: href="./card.jpg" -> href="animated.svg"
+diag 4:18 animated SVG
+edit: href="card.jpg" -> href="animated.svg"
+diag 6:3 animated SVG
+edit: href="./card.jpg" -> href="external.svg"
+diag 4:18 external SVG
+edit: href="card.jpg" -> href="external.svg"
+diag 6:3 external SVG
+edit: href="./card.jpg" -> href="scripted.svg"
+diag 4:18 scripted SVG
+edit: href="card.jpg" -> href="scripted.svg"
+diag 6:3 scripted SVG
+# The linear PNG reuses the card's channel bytes with gAMA=1. Apply the
+# sRGB transfer function before multiplying by the ripple's alpha of 128.
+edit: href="./card.jpg" -> href="linear.png"
+frame 0: ink 40 16 #FFDC80
+frame 0: ink 10 24 #5D8298
+frame 0: ink 22 38 #AEC0CB
+edit: href="card.jpg" -> href="linear.png"
+frame 0: ink 104 16 #FFDC80
+frame 0: ink 74 24 #5D8298
+frame 0: ink 86 38 #AEC0CB
+# Decoded extent is above the limit despite the small file size.
+edit: href="./card.jpg" -> href="wide.png"
+diag 4:18 invalid image dimensions
+edit: href="card.jpg" -> href="wide.png"
+diag 6:3 invalid image dimensions
+# Reference syntax is independent of the file system.
+edit: href="./card.jpg" -> href="unsupported.bmp"
+diag 4:18 expected a PNG, JPEG, static WebP, single-image GIF or static SVG
+edit: href="card.jpg" -> href="unsupported.bmp"
+diag 6:3 expected a PNG, JPEG, static WebP, single-image GIF or static SVG
+edit: href="./card.jpg" -> href="file:card.png"
+diag 4:18 expected a local relative reference
+edit: href="card.jpg" -> href="file:card.png"
+diag 6:3 expected a local relative reference

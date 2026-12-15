@@ -87,7 +87,7 @@ Spatial trial. In-plane angle, clockwise in default scene coordinates.
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<plane>` | Spatial trial. Level 1 artwork on this surface. Document order over transparent black in plane-local coordinates. |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

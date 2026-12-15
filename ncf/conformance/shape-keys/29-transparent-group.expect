@@ -1,0 +1,7 @@
+# Opacity changes only the picture. Both versions reach 2 × 45° at
+# frame 1, outside the open interval for skew-x.
+frame 0: clear 32 32
+frame 1: diag 10:7 skew-x reaches 90 at frame 1
+edit: opacity="0" -> opacity="1"
+frame 0: ink 32 32
+frame 1: diag 10:7 skew-x reaches 90 at frame 1

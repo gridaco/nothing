@@ -262,7 +262,7 @@ export function resolveModel(source) {
       const slot = {
         xmlChildren: ['animate'], occurs: '0..*',
         meaning: 'A track targets one keyable property on this owner.',
-        order: 'For equal first-key times, the later track in document order wins.',
+        order: 'For equal activation times, the later track in document order applies last.',
         specLink: 'animation.md#evaluation',
       };
       addUnique(children, 'animate', slot, `${name} XML children`);
@@ -356,6 +356,9 @@ const specLabels = {
   'filters.md#outer-box-shadows': 'Outer box shadows',
   'graphics.md#mask-on-a-shape': 'Mask sources',
   'graphics.md#paint': 'Paint',
+  'still-images.md#resource-and-format': 'Still images and file formats',
+  'still-images.md#placement-and-color': 'Image placement and color',
+  'painted-meshes.md#texture-files': 'Mesh texture coordinates',
   'graphics.md#rectangle-corners': 'Rectangle corners',
   'graphics.md#shapes': 'Shapes and geometry',
   'spatial.md#compositing-and-coverage': 'Compositing and coverage',
@@ -384,7 +387,43 @@ const specLabels = {
   'filters.md#operations': 'Source filter operations',
   'sequences.md#sequence': 'Sequence placement and clock',
   'sequences.md#audio-sampling-and-mixing': 'Audio sampling and mixing',
+  'performances.md#actions': 'Actions',
+  'performances.md#saved-performances': 'Saved performances',
+  'performances.md#following': 'Following',
+  'performances.md#aiming': 'Aiming',
   'spatial.md#cameras': '2D cameras',
+  'skinning.md#group-ids': 'Group IDs',
+  'skinning.md#the-skin-element': 'Skins, bones and points',
+  'skinning.md#weights': 'Skin weights',
+  'shape-keys.md#morph-ids': 'Morph IDs',
+  'shape-keys.md#the-morph-element': 'Morphs and weights',
+  'shape-keys.md#the-morph-target-element': 'Morph targets',
+  'shape-keys.md#reaching-a-morph': 'Reaching a morph',
+  'shape-keys.md#in-betweens': 'In-betweens',
+  'shape-keys.md#evaluating': 'Blending morph targets',
+  'correctives.md#the-drive-element': 'Drives and their curves',
+  'correctives.md#drive-by-an-angle': 'Drive by an angle',
+  'correctives.md#groups-a-drive-reads': 'Groups a drive reads',
+  'correctives.md#drive-by-a-weight': 'Drive by a weight',
+  'correctives.md#the-combine-element': 'Combined weights',
+  'correctives.md#one-source': 'One source per weight',
+  'inverse-kinematics.md#the-ik-element': 'IK chains',
+  'inverse-kinematics.md#groups-an-ik-names': 'Groups an ik names',
+  'inverse-kinematics.md#solving-a-chain': 'Solving a chain',
+  'inverse-kinematics.md#what-follows': 'Bend, reach and folding',
+  'inverse-kinematics.md#mix-takes-the-shorter-way': 'Mixing keyed and solved poses',
+  'springs.md#the-spring-element': 'Springs',
+  'springs.md#groups-a-spring-names': 'Groups a spring names',
+  'springs.md#the-model': 'The swing model',
+  'springs.md#start': 'Starts and resets',
+  'painted-meshes.md#the-mesh-element': 'Textured triangles',
+  'painted-meshes.md#the-warp-element': 'Warp lattices',
+  'painted-meshes.md#masks-and-clips': 'Mesh mask sources',
+  'draw-order.md#the-order-attribute': 'Order in a paint scope',
+  'poses.md#the-pose-element': 'Part selection and fading',
+  'clips.md#the-clip-element': 'Clipping with other meshes',
+  'parameters.md#the-range': 'Parameters and ranges',
+  'physics.md#the-spring-that-writes-morphs': 'Spring inputs and outputs',
   'text.md#content-and-ownership': 'Text content and ownership',
   'text.md#typeface-and-paragraph': 'Typeface and paragraph',
   'text.md#appearance-and-editing': 'Span appearance and editing',
@@ -418,7 +457,7 @@ const tableText = (text) => String(text ?? '').replaceAll('|', '\\|');
 const tableRow = (cells) => `| ${cells.map(tableText).join(' | ')} |`;
 
 const examples = JSON.parse(readFileSync(new URL('examples.json', import.meta.url), 'utf8'));
-const vocabulary = readFileSync(new URL('vocabulary.tsv', spec), 'utf8');
+export const vocabulary = readFileSync(new URL('vocabulary.tsv', spec), 'utf8');
 const illustrations = new Map(JSON.parse(readFileSync(new URL('../../conformance/reference-examples.json', import.meta.url), 'utf8'))
   .map((example) => [example.id, example]));
 
@@ -529,16 +568,21 @@ function groupByName(entries) {
   return [...groups].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 }
 
+function statusNote(status) {
+  if (status === 'Trial') return 'Spatial trial.';
+  return '';
+}
+
 function renderElementIndex(elements, entries) {
   const lines = [
     ...header('Elements', 'Find XML tags in the .nothing scene format and see what each element does.'),
-    'Each tag links to its reference article. Trial entries identify proposed syntax.',
+    'Each tag links to its reference article. The spatial trial identifies proposed syntax.',
     '',
   ];
   for (const [name] of groupByName(entries)) {
     const article = elements.get(name);
-    const trial = article.status === 'Trial' ? 'Spatial trial. ' : '';
-    lines.push(`## ${elementName(name)}`, '', `${trial}${article.summary} [Reference article](./${article.id}.md)`, '');
+    const summary = [statusNote(article.status), article.summary].filter(Boolean).join(' ');
+    lines.push(`## ${elementName(name)}`, '', `${summary} [Reference article](./${article.id}.md)`, '');
   }
   return lines;
 }
@@ -562,6 +606,8 @@ function renderAttributeIndex({ elements, types }, attributes, properties) {
     ...header('Attributes', 'Find XML attribute spellings by element owner and look up animation-only targets.'),
     'Attribute names are case-sensitive. Each entry names the elements on which the spelling is valid. [Animation-only targets](#animation-only-targets) are listed separately.',
     '',
+    'A rig element, a group ID or a track on `order` activates the rig vocabulary for its document. Without one, new spellings such as `weight`, `at` and `order` remain [host metadata](../../spec/README.md#source-and-names).',
+    '',
   ];
   for (const [name, entries] of groupByName(attributes)) {
     lines.push(`## ${code(name)}`, '');
@@ -581,12 +627,11 @@ function renderAttributeIndex({ elements, types }, attributes, properties) {
     for (const [declaration, { declared, owners, overrides }] of modeled) {
       const facts = owners.length ? attributeFacts(declared) : '';
       const exceptionalOwners = overrides.length ? 'See the owner definitions for exceptions.' : '';
-      const trial = declared.status === 'Trial' ? 'Spatial trial. ' : '';
       const grammar = declared.grammar ? `${code(declared.grammar.replace(/\.$/, ''))}.` : '';
       const details = [declared.meaning, grammar, declared.constraint, facts, exceptionalOwners].filter(Boolean).join(' ');
       const label = owners.length ? owners.join(', ') : attributeLink(declaration, name);
       const origin = declaration.xml || !owners.length ? '' : `Declared by ${attributeLink(declaration, name)}. `;
-      lines.push(`- ${label} · ${trial}${origin}${details}`);
+      lines.push(`- ${label} · ${[statusNote(declared.status), origin + details].filter(Boolean).join(' ')}`);
       if (overrides.length) lines.push(...overrides.map((line) => `  ${line}`));
     }
     lines.push('');
@@ -623,7 +668,8 @@ function renderTypeIndex(types, mixins) {
   ];
   for (const type of types.values()) {
     if (type.xml || (type.kind === 'Trait') !== mixins) continue;
-    lines.push(`## ${type.title}`, '', `${typeLink(type)}. ${type.summary}`);
+    const summary = [statusNote(type.status), type.summary].filter(Boolean).join(' ');
+    lines.push(`## ${type.title}`, '', `${typeLink(type)}. ${summary}`);
     const owners = [...types.values()];
     if (mixins) {
       const direct = owners.filter((owner) => owner.traits.includes(type.name));
@@ -686,7 +732,8 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
   for (const element of types.values()) {
     const { id, name, kind, title, xml, meaning, summary, constraint, parents, trialParents, status, specLink, attributes, targets, slots, base, traits } = element;
     const example = examples[id];
-    const lines = [...header(xml ? `<${xml}>` : title, summary, example?.referenceExample), meaning, ''];
+    const lines = header(xml ? `<${xml}>` : title, summary, example?.referenceExample);
+    lines.push(meaning, '');
     if (example) lines.push(...exampleLines(xml ? 'Syntax' : 'Example', example));
     if (example?.referenceExample) lines.push(...previewLines(example.referenceExample), '');
     lines.push('## Usage context', '');
@@ -694,7 +741,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
       if (parents.includes('document')) lines.push('Use this element as the single document root.', '');
       else if (parents.includes('property')) {
         const owners = [...elements.values()].filter((owner) => owner.children.has(xml));
-        const levelOne = owners.filter(({ status }) => status !== 'Trial').map(({ xml }) => elementLink(xml));
+        const levelOne = owners.filter(({ status }) => !status).map(({ xml }) => elementLink(xml));
         const trial = owners.filter(({ status }) => status === 'Trial').map(({ xml }) => elementLink(xml));
         lines.push(`Use directly under a keyable property owner. The selected property must support keys in that context. Level 1 owners are ${levelOne.join(', ')}.`, '');
         if (trial.length) lines.push(`The spatial trial also allows ${trial.join(', ')} as a property owner.`, '');
@@ -721,7 +768,8 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
       lines.push(`## ${heading}`, '', '[Property animation](../../spec/animation.md#property-types-and-exceptions)', '');
       for (const attribute of members.values()) {
         const { attribute: spelling, values, unit, type, required, defaultValue, keys, specLink, meaning, grammar, constraint, status, declaredBy } = attribute;
-        const value = values.length ? codeList(values) : unit ?? (grammar ? code(grammar.replace(/\.$/, '')) : type === 'double' ? 'Scalar' : 'Text');
+        const value = values.length ? codeList(values) : grammar ? code(grammar.replace(/\.$/, ''))
+          : unit ?? (type === 'double' ? 'Scalar' : 'Text');
         const inheritedOwners = xml ? [] : [...elements.values()].filter((owner) => {
           const field = (heading === 'Attributes' ? owner.attributes : owner.targets).get(spelling);
           return field?.declaredBy === declaredBy;
@@ -735,6 +783,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
         const declaration = types.get(declaredBy);
         const facts = [
           `**Value** ${value}`,
+          grammar && unit && `**Units** ${unit}`,
           required ? '**Required**' : omitted && `**If omitted** ${omitted}`,
           `**Keys** ${keys ? keyKinds.get(keys) : 'Static'}`,
           declaredBy !== name && `**Declared by** ${attributeLink(declaration, spelling)}`,
@@ -742,7 +791,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
         governingSpecs.add(specLink);
         const exceptions = narrowed.length
           ? `See the allowed values on ${narrowed.map((owner) => attributeLink(owner, spelling)).join(', ')}.` : '';
-        const note = [status === 'Trial' ? 'Spatial trial.' : '', meaning, constraint, exceptions,
+        const note = [statusNote(status), meaning, constraint, exceptions,
           specLink !== declaration.specLink ? sourceLink(specLink) : ''].filter(Boolean).join(' ');
         lines.push(`### ${code(spelling)}`, '', facts, '', note, '');
       }
@@ -753,7 +802,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
         ...slots.filter(({ declaredBy }) => declaredBy !== name)];
       for (const { xmlChildren, occurs, order, meaning, specLink, constraint, status, declaredBy } of orderedSlots) {
         governingSpecs.add(specLink);
-        const note = [status === 'Trial' ? 'Spatial trial.' : '', meaning, order, constraint,
+        const note = [statusNote(status), meaning, order, constraint,
           specLink !== types.get(declaredBy)?.specLink ? sourceLink(specLink) : ''].filter(Boolean).join(' ');
         lines.push(tableRow([xmlChildren.map(elementLink).join(', '), occurrences.get(occurs), origin(declaredBy, element), note]));
       }

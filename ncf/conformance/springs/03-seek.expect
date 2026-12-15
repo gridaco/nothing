@@ -1,0 +1,15 @@
+# Seeking equals playing. The pendulum of 01 steps 24 right at frame 1 and back at frame 230.
+# Each frame line is a separate cold run of the reader, and each value is the recurrence
+# played from step 0. Frame 240 is 2400 steps from the start. An implementation that caches
+# states gives the same values when it samples these frames in the order 240, 2, 239, 1.
+# By frame 229 the first swing has decayed below 1e-7 degrees, so frames 230 to 240 mirror
+# 01's frames 0 to 10: frame 240 is the negative of 01's frame 11, 6.3589366.
+frame 240: angle 0/0/0 -6.3589366 ± 1e-6
+frame 2: angle 0/0/0 19.4687037 ± 1e-6
+frame 239: angle 0/0/0 -1.7731948 ± 1e-6
+frame 1: angle 0/0/0 28.6478898 ± 1e-6
+frame 229: angle 0/0/0 0 ± 1e-6
+frame 230: angle 0/0/0 -28.6478898 ± 1e-6
+frame 231: angle 0/0/0 -19.4687037 ± 1e-6
+frame 1: ink 105 55
+frame 1: clear 124 60

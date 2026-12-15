@@ -6,6 +6,7 @@ Follow the blue bead for 4.5 seconds. The camera pulls back from its rail to rev
 - **Pull focus inside one tile.** In [center.nothing](scenes/center.nothing), change the frame-30 `focus-distance` from `371` to `255`. At frame 30 the grid camera is stationary. Compare the two ends of the rail.
 - **Change the word.** Edit [main.nothing](scenes/main.nothing). Project frame 72 shows the full word. The preceding [close-up](scenes/macro.nothing) uses the same artwork and shifts focus from the period to the letter between project frames 50 and 65.
 - **Change the bounce.** In [period.nothing](scenes/period.nothing), lower the frame-23 `translate-y` key for a higher rebound. In the [timeline](composition.timeline), switch V2 off to hide the bouncing period in the wide shot, or A1 on to hear the landing at frame 88.
+- **Animate a character next.** In a new folder, [build a robot from shapes](https://nothing.graphics/docs/n4/character-motion), give it a blink and direct two performances of the same gesture. The [local skill](.agents/skills/n4-film/SKILL.md#direct-a-character) explains which file to edit.
 
 ```sh
 review=$(mktemp -d)

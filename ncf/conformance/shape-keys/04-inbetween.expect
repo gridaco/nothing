@@ -1,0 +1,52 @@
+# Path (address 0/0): the right edge's curve passes (0, 60), (0.5, 120), (1, 140). Below 0 it
+# extends the first segment (slope 120), above 1 the last (slope 40).
+# Held weights by frame: 0.25, 0.5, 0.75, 1, 1.25, -0.125.
+#   0.25: 60 + 120 x 0.25 = 90 (a single target to 140 would give 80)
+#   0.5: 120    0.75: 120 + 40 x 0.25 = 130    1: 140    1.25: 140 + 40 x 0.25 = 150
+#   -0.125: 60 - 120 x 0.125 = 45
+frame 0: point 0/0 2 90 20
+frame 1: point 0/0 2 120 20
+frame 2: point 0/0 2 130 20
+frame 3: point 0/0 2 140 20
+frame 4: point 0/0 2 150 20
+frame 5: point 0/0 2 45 20
+frame 5: point 0/0 3 45 80
+frame 0: ink 85 50
+frame 0: clear 95 50
+frame 1: ink 115 50
+frame 1: clear 125 50
+frame 2: ink 125 50
+frame 2: clear 135 50
+frame 3: ink 135 50
+frame 3: clear 145 50
+frame 4: ink 145 50
+frame 4: clear 155 50
+frame 5: ink 40 50
+frame 5: clear 50 50
+# Rectangle (address 0/1), y 86..94, left edge at offset-x. width's curve passes (0, 20),
+# (0.5, 80), (1, 100). The in-between does not set offset-x, so its curve is the straight
+# line from (0, 20) to (1, 60): offset-x = 20 + 40w.
+#   0.25: x 30..80    0.5: x 40..120    0.75: x 50..140    1: x 60..160
+#   1.25: x 70..180   -0.125: width 20 - 120 x 0.125 = 5, offset-x 15: x 15..20
+frame 0: ink 34 90
+frame 0: ink 76 90
+frame 0: clear 26 90
+frame 0: clear 84 90
+frame 1: ink 44 90
+frame 1: ink 116 90
+frame 1: clear 36 90
+frame 1: clear 124 90
+frame 2: ink 54 90
+frame 2: ink 136 90
+frame 2: clear 46 90
+frame 2: clear 144 90
+frame 3: ink 64 90
+frame 3: ink 156 90
+frame 3: clear 56 90
+frame 3: clear 164 90
+frame 4: ink 74 90
+frame 4: ink 176 90
+frame 4: clear 66 90
+frame 4: clear 184 90
+frame 5: clear 11 90
+frame 5: clear 24 90

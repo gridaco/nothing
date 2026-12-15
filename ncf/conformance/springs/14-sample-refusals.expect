@@ -1,0 +1,16 @@
+# A step a sample reads. The pendulum of 01 also has base's scale-x keyed to 0 over frames 2
+# to 3, steps 20 to 29. There the bob's map to the root is singular and it has no world
+# angle. A sample reads every step from its start to the step at or after it, so a sample at
+# frame 2 or later reads step 20 and is refused, reported at the spring (14:5). The message
+# names the first such step. Frame 1 reads steps 0 to 10 and renders.
+frame 1: angle 0/0/0 28.6478898 ± 1e-6
+frame 2: diag 14:5 bone "bob" has a singular world map at step 20, read by the sample at frame 2
+frame 4: diag 14:5 bone "bob" has a singular world map at step 20, read by the sample at frame 4
+
+# A reset at 3f (step 30) starts the run after the singular steps, so frame 4 reads only
+# steps 30 to 40. The base is still there: phi = 0. Frame 2 is before the reset and still
+# reads step 20.
+edit: reach="48"/> -> reach="48" resets="3f"/>
+frame 4: angle 0/0/0 0 ± 1e-6
+frame 4: ink 124 60
+frame 2: diag 14:5 bone "bob" has a singular world map at step 20, read by the sample at frame 2

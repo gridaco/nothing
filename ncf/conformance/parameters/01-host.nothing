@@ -1,0 +1,18 @@
+<scene width="120" height="60" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="slide" min="-1" max="1">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="2"/>
+      </animate>
+    </morph>
+    <!-- A black bar at x 50..60 that moves 40 px per unit of weight. -->
+    <group translate-x="0">
+      <morph-target morph="slide" translate-x="40"/>
+      <shape>
+        <rect width="10" height="20" anchor-u="0" anchor-v="0" offset-x="50" offset-y="20"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

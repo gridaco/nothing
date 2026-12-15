@@ -1,0 +1,24 @@
+<scene width="120" height="60" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="slide">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </morph>
+    <!-- The source: a hidden mesh, opaque on its left half and half clear on its right, that a
+         warp carries 40 px right at weight 1. -->
+    <warp x="0" y="0" width="120" height="60" columns="1" rows="1" points="0,0 120,0 0,60 120,60">
+      <morph-target morph="slide" points="40,0 160,0 40,60 160,60"/>
+      <mesh id="skin" href="half.png" x="10" y="20" opacity="0" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+    </warp>
+    <!-- The clipped shape, in another branch with its own transform: blue over x 5..115. -->
+    <group translate-x="5" scale-x="2">
+      <shape>
+        <rect width="55" height="40" anchor-u="0" anchor-v="0" offset-y="10"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+        <clip by="skin"/>
+      </shape>
+    </group>
+  </group>
+</scene>

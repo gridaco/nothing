@@ -1,0 +1,25 @@
+# The basis is the box x 20..60, y 20..80. The target moves points 2 and 3 to x 140, so they
+# lie at x = 60 + 80w. w runs linearly from 0 at frame 0 to 1 at frame 10, then holds (freeze).
+# Points 1 and 4 never move. The shape is the group's first drawable, address 0/0: a morph
+# takes no drawing slot.
+frame 0: point 0/0 1 20 20
+frame 0: point 0/0 2 60 20
+frame 0: point 0/0 3 60 80
+frame 0: point 0/0 4 20 80
+frame 5: point 0/0 2 100 20       # w = 0.5
+frame 5: point 0/0 3 100 80
+frame 10: point 0/0 1 20 20
+frame 10: point 0/0 2 140 20
+frame 10: point 0/0 3 140 80
+frame 10: point 0/0 4 20 80
+frame 0: ink 50 50
+frame 0: clear 70 50
+frame 5: ink 95 50
+frame 5: clear 105 50
+frame 10: ink 135 50
+frame 10: clear 145 50
+frame 10: clear 50 15             # top, bottom and left edges stay
+frame 10: clear 50 85
+frame 10: clear 15 50
+frame 12: ink 135 50              # frozen at w = 1
+frame 12: clear 145 50

@@ -1,0 +1,2 @@
+# Springs are not part of the spatial trial. A spring inside a plane is refused at the spring.
+diag 7:7 a spring cannot be inside a <plane>

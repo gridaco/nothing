@@ -1,0 +1,32 @@
+# The elbow (address 2) is a polyline: (40,50) and (100,50) ride a, (140,50) rides b.
+# b turns −90 about (100, 50) at frame 1: (140,50) → (100,10). The stroke follows the
+# skinned contour, so it now runs up from (100,50).
+# The red dot (address 2/0) is attached at vertex 2 of its host's contour. The host's contour
+# is the skinned one, so the dot moves from (140,50) to (100,10). It paints above the stroke.
+frame 0: point 2 3 140 50
+frame 1: point 2 1 40 50
+frame 1: point 2 2 100 50
+frame 1: point 2 3 100 10
+frame 0: ink 70 50
+frame 0: ink 120 50
+frame 0: ink 140 50 #FF0000
+frame 0: clear 100 30
+frame 0: clear 100 10
+frame 1: ink 70 50
+frame 1: ink 100 30
+frame 1: ink 100 10 #FF0000
+frame 1: clear 120 50
+frame 1: clear 140 50
+# The line (address 3/0) rides a, a still bone, inside a carrier that scales 3 times about
+# (50, 85) at frame 1. Its points stay at (20,85) and (80,85). Its stroke is drawn in the
+# shape's local coordinates and placed by the carrier, so its 6 units become 18: y 76..94.
+# A reader that let the carrier move the points would draw the line out to x 140.
+frame 0: point 3/0 1 20 85
+frame 1: point 3/0 1 20 85
+frame 1: point 3/0 2 80 85
+frame 0: ink 50 85
+frame 0: ink 70 85
+frame 0: clear 50 91
+frame 1: ink 50 85
+frame 1: ink 50 91
+frame 1: clear 100 85

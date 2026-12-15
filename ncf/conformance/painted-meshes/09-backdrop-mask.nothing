@@ -1,0 +1,12 @@
+<scene width="64" height="64" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <backdrop-filter><blur sigma="2"/></backdrop-filter>
+    <mask type="geometry">
+      <mesh href="half.png" x="20" y="20" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+    </mask>
+    <shape>
+      <rect width="48" height="48" offset-x="32" offset-y="32"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

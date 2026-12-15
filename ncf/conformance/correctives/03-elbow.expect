@@ -1,0 +1,37 @@
+# The bar of skinning case 01 with a corrective. fore turns about (100, 30) and the drive reads
+# its angle from upper: w = clamp(rotate / 90, 0, 1). The target, drawn on the straight bar,
+# lifts point 2 from (100, 20) to (100, 10), so at weight w the rest point is (100, 20 - 10 w).
+# Targets blend in rest space; then point 2 skins half with upper (still) and half with fore:
+# p' = (p + R(p)) / 2, R the turn about (100, 30). The bar is shape 1/0.
+# Frame 0: rotate 0, w 0. Every point is as authored; the target is not drawn.
+# Frame 1: rotate 45, w .5. Rest point (100, 15): R gives (110.607, 19.393), so (105.303, 17.197).
+#   Without the corrective, (100, 20) gives (103.536, 21.464), as in skinning case 01.
+#   The right end turns fully: (149.497, 65.355). Point 5, (100, 40), gives (96.464, 38.536).
+# Frame 2: rotate 90, w 1. Rest point (100, 10): R gives (120, 30), so (110, 20), the outer
+#   corner. The right end hangs at (110, 90) and (90, 90); point 5 is at (95, 35).
+#   Adding the target's offset after skinning would put point 2 at (105, 15) instead.
+# Frame 3: rotate 120, w clamps at 1. Rest point (100, 10): R gives (117.321, 40); (108.660, 25).
+# Frame 4: rotate -45, w clamps at 0. (100, 20): R gives (92.929, 22.929); (96.464, 21.464).
+#   Extrapolating would give w -.5 and lower the point instead.
+frame 0: point 1/0 2 100 20
+frame 0: point 1/0 3 160 20
+frame 1: point 1/0 2 105.303 17.197
+frame 1: point 1/0 3 149.497 65.355
+frame 1: point 1/0 5 96.464 38.536
+frame 2: point 1/0 2 110 20
+frame 2: point 1/0 3 110 90
+frame 2: point 1/0 4 90 90
+frame 2: point 1/0 5 95 35
+frame 3: point 1/0 2 108.660 25
+frame 4: point 1/0 2 96.464 21.464
+frame 0: ink 130 30
+frame 0: clear 100 15
+frame 2: ink 106 24
+frame 2: ink 100 60
+frame 2: clear 130 30
+
+# Ease the corrective in: it is full by 45 degrees. At frame 1, w is 1 and the rest point
+# (100, 10) turns by 45 to (114.142, 15.858), so point 2 is at (107.071, 12.929).
+edit: angle="0 90" weight="0 1" -> angle="0 45 90" weight="0 1 1"
+frame 1: point 1/0 2 107.071 12.929
+frame 2: point 1/0 2 110 20

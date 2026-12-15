@@ -1,0 +1,19 @@
+# Settling. Damping ratio 1, frequency 1 Hz (w0 = 2 pi), reach 100, a held step of 2 at frame 1.
+# The model is linear, so after the step at tau = t - 1/24 s the continuous answer is
+# phi = phi0 (1 - w0 tau) exp(-w0 tau), phi0 = 2 / 100 rad = 1.1459156 degrees: one dip
+# below 0, and no ringing. The recurrence on steps of 1/240 s stays within 0.017 degrees of
+# it over frames 1 to 48. These lines allow 0.02.
+frame 1: angle 0/0/0 1.1459156 ± 0.02
+frame 4: angle 0/0/0 0.1121223 ± 0.02
+frame 7: angle 0/0/0 -0.1359708 ± 0.02
+frame 13: angle 0/0/0 -0.1060506 ± 0.02
+frame 25: angle 0/0/0 -0.0113057 ± 0.02
+frame 48: angle 0/0/0 -0.0000587 ± 0.02
+# The recurrence itself, at the conformance tolerance. At frame 1 it equals phi0 exactly, as
+# in 01: step 10 gives phi = 2 / 100 rad.
+frame 1: angle 0/0/0 1.1459156 ± 1e-6
+frame 4: angle 0/0/0 0.0966067 ± 1e-6
+frame 7: angle 0/0/0 -0.1412970 ± 1e-6
+frame 13: angle 0/0/0 -0.1037104 ± 1e-6
+frame 25: angle 0/0/0 -0.0111912 ± 1e-6
+frame 48: angle 0/0/0 -0.0000741 ± 1e-6

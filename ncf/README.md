@@ -25,6 +25,11 @@ already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
+Level 1 lets you use the same [still image](spec/still-images.md) to fill
+a shape or bend the artwork with a mesh. N4 and the standalone preview read PNG, JPEG,
+static WebP, single-image GIF and static SVG. Try the [picture and mask](examples/linked-artwork/scene.nothing)
+or compare the [five formats](conformance/still-images/README.md).
+
 One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
 
 A stroke's `brush` places artwork along a contour and the stroke's paints color the ink. N4 and the standalone preview draw the Level 1 `type="stretch"` brush with opaque SVG ink. It refits the artwork to each piece that the trim keeps. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
@@ -112,6 +117,32 @@ Paths use the same `d` command strings as SVG 2, including compact syntax, relat
 Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
+**Character and rig motion.** The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion)
+read all twelve Level 1 rig chapters by default. The [character studies](rfcs/rig-primitives/studies.md)
+show which edits the rig handles and where authors still need keys.
+[Character performances](spec/performances.md) let a character repeat
+a gesture while other motion continues. Try [two hopping birds](docs/reference/performance.md)
+to direct two placements of the same drawing independently.
+Start with [Turn and blink](docs/reference/morph.md).
+Move the last `turn` key from frame 12 to frame 24 in the [cat scene](conformance/shape-keys/24-turn-and-blink.nothing).
+At frame 12 the nose now sits above the bell. The eyes still close at frame 18.
+
+- [Shape keys](spec/shape-keys.md) let one weight change several properties at once. [Skinning](spec/skinning.md) moves weighted points with groups acting as bones. [Correctives](spec/correctives.md) reshape the art as a joint bends.
+- [Inverse kinematics](spec/inverse-kinematics.md) turns two bones to reach a target. [Springs](spec/springs.md) let hair or clothing trail the movement and settle.
+- [Painted meshes and warps](spec/painted-meshes.md) bend [still artwork](spec/still-images.md). [Draw order](spec/draw-order.md) lets a lock of hair cross in front of the face. [Poses](spec/poses.md) fade between parts. [Clips](spec/clips.md) keep an iris inside the eye.
+- [Parameters](spec/parameters.md) let a host control a weight. [Physics](spec/physics.md) uses weights as spring inputs and writes the swing back to other weights. See the [painted head study](rfcs/rig-primitives/README.md).
+- [Actions](docs/reference/action.md) schedule a shared gesture with [plays](docs/reference/play.md). [Follow](docs/reference/follow.md) moves selected pivot coordinates. [Aim](docs/reference/aim.md) points a group at a moving target.
+
+A rig element, an `id` on a group or a track on `order` activates the rig
+vocabulary for that document. A static `order` alone remains host metadata.
+A saved `performance` does not activate rig syntax in the enclosing scene.
+A track's `action` label stays opaque until its scene declares an action.
+[Rig syntax and host attributes](spec/README.md#rig-syntax-and-host-attributes)
+
+The [two-axis grid study](rfcs/parameter-grids/README.md) uses Level 1
+drives, products and targets to turn a head and fold a map. Grid editing
+is deferred until a Python authoring SDK is available on PyPI.
+
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 
@@ -140,11 +171,12 @@ is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
 
 | Location | What contributors maintain there |
 | --- | --- |
-| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [vocabulary inventory](spec/vocabulary.tsv) records permitted spellings by owner. |
+| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [shared inventory](spec/vocabulary.tsv) records spellings by owner. |
 | [Format documentation](docs/README.md) | Author guides, supporting rationale, and migration notes are authored. The XML reference and keyword table are generated from format-owned inputs. |
 | [Format RFCs](rfcs/README.md) and [repository working groups](../docs/wg/index.md) | Format proposals and their decision history live in `ncf/rfcs/`. Repository-wide research and working-group records live in `docs/wg/`. Accepted format behavior belongs in the specification. |
 | [Conformance](conformance/README.md) and [format fixtures](fixtures/README.md) | Case-specific scenes and independently prescribed observations stay with their cases. Reusable format test inputs stay in `ncf/fixtures/`. Shared fonts come from the pinned [repository fixtures](../fixtures/), with the synthetic arithmetic font beside its conformance case. |
 | [Format examples](examples/README.md) and [N4 examples](../n4/examples/) | `ncf/examples/` owns canonical format authoring specimens. A documentation example may also originate in conformance. N4 owns product and engine examples under `n4/examples/`. |
+| Shared readers | The [still-image layer](shared/image/README.md) and [motion evaluator](shared/motion/README.md) serve both the standalone preview and N4. |
 | [Format tools](tools/) | `ncf/tools/` owns the reference generator, vocabulary tooling, and standalone Rust SVG preview. |
 | [Checked documentation media](docs/media/) | The generated bundle holds manifests, sampled lossless WebPs, and downloadable source copies. The format CI verifies the bundle against authored scenes and independent expectations. |
 | [Website publishing](../www/README.md) | `www/` adapts format-owned content for the public manual, search, and text exports. Development and builds stage checked media at `/format/`. |

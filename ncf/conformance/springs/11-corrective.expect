@@ -1,0 +1,17 @@
+# A drive reads the angle after springs. The pendulum of 01 (shape 0/0/0) swings; the drive
+# reads a = wrap(theta(bob) - theta(base)) = phi in degrees, and gives w = a / 30 clamped
+# to [0, 1]. The gauge is shape 1/0; its point 2 is at x 160 + 30 w. A drive that read the
+# pose before springs would read 0 at every frame.
+frame 0: point 1/0 2 160 70
+frame 1: angle 0/0/0 28.6478898 ± 1e-6
+# Frame 1: a = 28.6478898, w = 0.954930, x = 188.648.
+frame 1: point 1/0 2 188.648 70
+frame 1: ink 185 80
+# Frame 2: a = 19.4687037, w = 0.648957, x = 179.469.
+frame 2: point 1/0 2 179.469 70
+frame 2: ink 175 80
+frame 2: clear 185 80
+# Frame 3: a = 7.2891277, x = 167.289. Frame 4: a = -4.3459828, clamped to w = 0.
+frame 3: point 1/0 2 167.289 70
+frame 4: point 1/0 2 160 70
+frame 4: clear 165 80

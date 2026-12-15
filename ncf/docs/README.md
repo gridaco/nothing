@@ -8,9 +8,13 @@ rationale and migration notes. [Online manual](https://nothing.graphics/docs/for
 
 - [Guides](guides/index.md) are authored walkthroughs that explain how to make specific edits and predict what moves.
 
+- [Use one image twice](../spec/still-images.md#use-the-same-artwork-twice) as an [image paint](reference/image.md) and a [mesh texture](reference/mesh.md). Try the [linked picture and mask](guides/paints-and-strokes.md#use-an-image-as-paint-or-as-a-mask) or compare [all five formats](../conformance/still-images/README.md).
+
+- [Turn and blink](reference/morph.md) shows how to retime a head turn while keeping the blink on its own keys. The [compact guide](../llms.txt) covers the twelve Level 1 rig chapters. Try [playing a hop twice](reference/action.md), [directing two copies](reference/performance.md) and [tracking a ball](reference/follow.md).
+
 - [Implementation support](../AGENT_READINESS.md) records which hosts validate, render and edit specific operations.
 
-- [Keyword table](vocabulary.md) is generated from the [vocabulary inventory](../spec/vocabulary.tsv) and lists element and attribute spellings by owner.
+- [Keyword table](vocabulary.md) lists spellings by owner from the [shared inventory](../spec/vocabulary.tsv).
 
 - [Documentation media](media/) contains the checked output manifests, lossless images, and source downloads. Edit the original scene and the sample definitions, then regenerate the bundle. CI renders scenes with their pinned fonts and checks independent pixel observations. The website stages the checked bundle for development and builds. [Published reference examples](../conformance/README.md#published-reference-examples)
 

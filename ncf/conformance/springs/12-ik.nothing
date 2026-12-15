@@ -1,0 +1,63 @@
+<!-- Left: a leg solved by IK carries a spring tassel at its ankle. Right: an arm reaches for
+     a grip carried by a spring bob. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips"><!-- hip (40, 10), knee (40, 35), ankle (40, 60); bars 8 wide -->
+    <ik bones="thigh shin" tip-x="40" tip-y="60" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="40" pivot-y="10">
+      <shape>
+        <path d="M36 10 L44 10 L44 35 L36 35 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="shin" pivot-x="40" pivot-y="35">
+        <shape>
+          <path d="M36 35 L44 35 L44 60 L36 60 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+        <spring bones="tassel" frequency="2" damping="0.3" reach="30"/>
+        <group id="tassel" pivot-x="40" pivot-y="60"><!-- hangs 30 from the ankle, 4 wide -->
+          <shape>
+            <path d="M38 60 L42 60 L42 90 L38 90 Z"/>
+            <fill><paint><solid color="#000000FF"/></paint></fill>
+          </shape>
+        </group>
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="40" pivot-y="60"><!-- the goal rises 20 over frames 0 to 6 -->
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="6" value="-20" ease="hold"/>
+      <key frame="48" value="-20"/>
+    </animate>
+  </group>
+  <group id="base"><!-- a held step of 24 to the right at frame 1 -->
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="24" ease="hold"/>
+      <key frame="48" value="24"/>
+    </animate>
+    <spring bones="bob" frequency="2" damping="0.2" reach="48"/>
+    <group id="bob" pivot-x="120" pivot-y="10"><!-- hangs 60 down from its pivot, 8 wide -->
+      <shape>
+        <path d="M116 10 L124 10 L124 70 L116 70 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="grip" pivot-x="120" pivot-y="50"/>
+    </group>
+  </group>
+  <group><!-- shoulder (170, 5), elbow (170, 40), hand (170, 75) -->
+    <ik bones="upper fore" tip-x="170" tip-y="75" target="grip" bend="ccw"/>
+    <group id="upper" pivot-x="170" pivot-y="5">
+      <shape>
+        <path d="M166 5 L174 5 L174 40 L166 40 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="fore" pivot-x="170" pivot-y="40">
+        <shape>
+          <path d="M166 40 L174 40 L174 75 L166 75 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+</scene>

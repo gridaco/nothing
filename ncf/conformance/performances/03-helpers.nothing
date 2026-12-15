@@ -1,0 +1,66 @@
+<scene width="200" height="144" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="1" value="10"/>
+    </animate>
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="60" pivot-y="20">
+      <group id="shin" pivot-x="60" pivot-y="50">
+        <group id="ankle" pivot-x="60" pivot-y="80">
+          <shape><path d="M60 80 L68 80 L68 86 L60 86 Z"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+        </group>
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="60" pivot-y="80">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="1" value="40"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="1" value="-30"/>
+    </animate>
+  </group>
+  <group pivot-x="60" pivot-y="92" rotate="90">
+    <group id="shadow" pivot-x="60" pivot-y="92" rotate="-90">
+      <follow target="ankle" axis="x"/>
+      <shape><path d="M50 90 L70 90 L70 96 L50 96 Z"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+    </group>
+  </group>
+  <group id="ball" pivot-x="140" pivot-y="30">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="30" ease="linear"/><key frame="1" value="0"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="1" value="30" ease="linear"/><key frame="2" value="0"/>
+    </animate>
+  </group>
+  <group id="torso" pivot-x="140" pivot-y="30">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="1" value="90"/>
+    </animate>
+    <group pivot-x="140" pivot-y="30" rotate="30">
+      <aim target="ball"/>
+      <shape><path d="M140 30 L160 30 L160 36 L140 36 Z"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+    </group>
+  </group>
+  <group id="hand" pivot-x="20" pivot-y="124">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="-10" ease="linear"/><key frame="1" value="0" ease="linear"/>
+      <key frame="3" value="40" ease="linear"/><key frame="4" value="50"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="1" value="0" ease="linear"/><key frame="2" value="-20" ease="linear"/><key frame="3" value="0"/>
+    </animate>
+  </group>
+  <group id="cup" pivot-x="20" pivot-y="124">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/><key frame="3" value="40"/>
+    </animate>
+    <follow target="hand" mix="0">
+      <animate attributeName="mix" fill="freeze">
+        <key frame="1" value="1" ease="hold"/><key frame="3" value="0"/>
+      </animate>
+    </follow>
+    <shape><path d="M20 124 L32 124 L30 136 L22 136 Z"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+  </group>
+</scene>

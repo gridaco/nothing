@@ -4,9 +4,9 @@ use std::fmt::Write;
 use svgtypes::{PathParser, PathSegment};
 
 #[derive(Clone)]
-struct Command {
-    verb: char,
-    args: Vec<f64>,
+pub(crate) struct Command {
+    pub(crate) verb: char,
+    pub(crate) args: Vec<f64>,
 }
 
 impl From<PathSegment> for Command {
@@ -65,7 +65,7 @@ impl From<PathSegment> for Command {
 pub(crate) struct PathData {
     // Preserve authored spelling at Base and at a held or exact key.
     source: String,
-    commands: Vec<Command>,
+    pub(crate) commands: Vec<Command>,
 }
 
 impl PathData {
@@ -145,7 +145,7 @@ impl PathData {
 /// svgtypes expects a comma immediately after an arc flag. Move the comma
 /// ahead of any preceding XML whitespace without changing the positions of
 /// the path commands or numbers.
-pub(crate) fn svgtypes_input(data: &str) -> Cow<'_, str> {
+pub fn svgtypes_input(data: &str) -> Cow<'_, str> {
     let mut normalized = None;
     for (comma, _) in data.match_indices(',') {
         let first_separator = data[..comma]

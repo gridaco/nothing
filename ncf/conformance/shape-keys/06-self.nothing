@@ -1,0 +1,16 @@
+<!-- A target on the declaring group moves the group itself. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group translate-x="0">
+    <morph id="slide">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </morph>
+    <morph-target morph="slide" translate-x="100"/>
+    <shape>
+      <rect width="40" height="20" anchor-u="0" anchor-v="0" offset-x="20" offset-y="40"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

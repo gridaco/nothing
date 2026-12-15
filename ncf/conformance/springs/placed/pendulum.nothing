@@ -1,0 +1,17 @@
+<!-- Placed by 05-placed.nothing. The pendulum of 01 at x 40: a held step of 24 at its own frame 1. -->
+<scene width="100" height="100" frame-rate="24">
+  <group id="base">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="24" ease="hold"/>
+      <key frame="48" value="24"/>
+    </animate>
+    <spring bones="bob" frequency="2" damping="0.2" reach="48"/>
+    <group id="bob" pivot-x="40" pivot-y="20">
+      <shape>
+        <path d="M34 20 L46 20 L46 80 L34 80 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

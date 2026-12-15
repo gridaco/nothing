@@ -1,0 +1,15 @@
+<scene width="40" height="20" frame-rate="24">
+  <group>
+    <morph id="x" min="-1" max="1"/>
+    <morph id="y" min="-1" max="1"/>
+    <morph id="nx"><drive morph="x" weight-at="-1 1" weight="1 -1"/></morph>
+    <morph id="ny"><drive morph="y" weight-at="-1 1" weight="1 -1"/></morph>
+    <morph id="negative-max"><combine morphs="nx ny" by="min"/></morph>
+    <shape>
+      <rect width="20" height="20" anchor-u="0" anchor-v="0">
+        <morph-target morph="negative-max" width="10"/>
+      </rect>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

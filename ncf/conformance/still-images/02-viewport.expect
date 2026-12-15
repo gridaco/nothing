@@ -1,0 +1,36 @@
+# The 128 x 48 viewBox meets a 64 x 48 viewport with 12-unit bands.
+# Both the image and mesh map the 50%-alpha green rectangle to x=16..48.
+frame 0: clear 8 8
+frame 0: ink 8 20 #FF0000
+frame 0: ink 32 20 #7FBF7F
+frame 0: ink 56 20 #0000FF
+frame 0: clear 56 40
+frame 0: clear 72 8
+frame 0: ink 72 20 #FF0000
+frame 0: ink 96 20 #7FBF7F
+frame 0: ink 120 20 #0000FF
+frame 0: clear 120 40
+# The same alpha gates black below each example.
+frame 0: clear 8 56
+frame 0: ink 8 68
+frame 0: ink 32 68 #7F7F7F
+frame 0: clear 72 56
+frame 0: ink 72 68
+frame 0: ink 96 68 #7F7F7F
+# No intrinsic ratio. Paint bounds give the image its 64 x 48 viewport.
+edit: <image href="./fit.svg" -> <image href="boundless.svg"
+frame 0: ink 4 4 #FF0000
+frame 0: clear 12 4
+frame 0: clear 54 24
+frame 0: ink 62 24 #0000FF
+# A mesh needs an intrinsic texture grid even as its points move.
+edit: x="64" href="fit.svg" -> x="64" href="boundless.svg"
+diag 6:3 mesh SVG requires intrinsic dimensions or a viewBox
+# The 1000:1 panorama covers the 64 x 48 paint at 48 pixels per unit.
+# Its middle unit occupies x=8..56, with the red half at x=20..44.
+edit: <image href="./fit.svg" -> <image href="panorama.svg"
+frame 0: ink 4 24 #008000
+frame 0: ink 12 24 #0000FF
+frame 0: ink 32 24 #FF0000
+frame 0: ink 52 24 #0000FF
+frame 0: ink 60 24 #008000

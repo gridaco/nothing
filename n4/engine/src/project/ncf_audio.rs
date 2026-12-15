@@ -23,6 +23,17 @@ pub(crate) fn is_audio_reference(path: &Path) -> bool {
         .is_some_and(|name| name.eq_ignore_ascii_case("wav"))
 }
 
+/// The mixer and the movie mute check both require one static gain.
+pub(crate) fn gain_animation<'a, 'i>(sequence: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
+    sequence.children().find(|child| {
+        if child.has_tag_name("morph-target") && child.has_unqualified_attribute("gain") {
+            return true;
+        }
+        child.has_tag_name("animate")
+            && child.unqualified_attribute("attributeName") == Some("gain")
+    })
+}
+
 pub(crate) fn clips(
     document: &NcfDocument,
     window: Window,
@@ -141,10 +152,6 @@ impl Planner<'_> {
         if start >= stop {
             return Ok(None);
         }
-        let track = node.children().find(|child| {
-            child.has_tag_name("animate")
-                && child.unqualified_attribute("attributeName") == Some("gain")
-        });
         let clock = Clock {
             offset: &parent.offset + &cut.source_start - &cut.begin,
             start,
@@ -155,10 +162,9 @@ impl Planner<'_> {
                     .map(ncf::finite)
                     .transpose()?
                     .unwrap_or(1.),
-            animated_gain: parent
-                .animated_gain
-                .clone()
-                .or_else(|| track.map(|track| ncf::location(document.path(), track))),
+            animated_gain: parent.animated_gain.clone().or_else(|| {
+                gain_animation(node).map(|track| ncf::location(document.path(), track))
+            }),
         };
         let Some(href) = node.unqualified_attribute("href") else {
             return Ok(Some(clock));
@@ -418,6 +424,55 @@ mod tests {
             "{message}"
         );
         assert!(message.contains("animated sequence gain"), "{message}");
+        Ok(())
+    }
+
+    #[test]
+    fn rig_gain_targets_cannot_fall_back_to_a_static_audio_mix() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        wav(&root.join("silent.wav"), 4000)?;
+        for (href, child) in [
+            (r#" href="silent.wav""#, ""),
+            (
+                "",
+                r#"<sequence href="silent.wav" begin="0s" dur="1f" source-start="0s"/>"#,
+            ),
+            ("", ""),
+        ] {
+            let document = NcfDocument::parse(
+                root.join("gain.nothing"),
+                format!(
+                    r#"<scene frame-rate="24">
+  <group>
+    <morph id="fade" weight="0.5"/>
+    <sequence begin="0s" dur="1f" source-start="0s" gain="0"{href}>
+      <morph-target morph="fade" gain="1"/>
+      {child}
+    </sequence>
+  </group>
+</scene>"#
+                ),
+            )?;
+            let xml = document.xml();
+            let sequence = xml
+                .descendants()
+                .find(|n| n.has_tag_name("sequence"))
+                .unwrap();
+            let sample = ncf::motion::Sample::new(&xml, None, &[]).map_err(anyhow::Error::msg)?;
+            assert_eq!(sample.scalar(sequence, "gain", Some(1.)).unwrap(), 0.5);
+            let result = clips(&document, window(), &mut |_| unreachable!());
+            if href.is_empty() && child.is_empty() {
+                assert!(result?.is_empty());
+            } else {
+                let message = format!("{:#}", result.unwrap_err());
+                assert!(
+                    message.contains("gain.nothing:5:7 <morph-target>"),
+                    "{message}"
+                );
+                assert!(message.contains("animated sequence gain"), "{message}");
+            }
+        }
         Ok(())
     }
 

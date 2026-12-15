@@ -1,0 +1,1835 @@
+<scene width="720" height="1080" frame-rate="24" background="#FEF4EAFF" camera="cam">
+  <!-- Wren in Unimpressed, frames 0 through 287 at 24 fps.
+       Arms follow keyed rotations. Each leg solves for its ankle.
+       Springs move the ponytail, side locks and hoops. The two foot lifts,
+       their shadows and one pupil still use baked keys. See studies.md. -->
+  <camera id="cam" center-x="360" center-y="555.469" zoom="0.92">
+      <animate attributeName="center-x" fill="freeze">
+        <key frame="0" value="360" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="74" value="360" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="97" value="406.406" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="110" value="397.969" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="124" value="412.031" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="140" value="412.031" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="160" value="414.844" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="184" value="414.844" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="200" value="450" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="240" value="450" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="251" value="414.844" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="262" value="414.844" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="288" value="360"/>
+      </animate>
+      <animate attributeName="center-y" fill="freeze">
+        <key frame="0" value="555.469" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="74" value="555.469" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="97" value="233.438" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="110" value="229.219" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="124" value="234.844" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="140" value="234.844" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="160" value="379.688" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="240" value="379.688" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="251" value="232.031" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="262" value="232.031" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="288" value="555.469"/>
+      </animate>
+      <animate attributeName="zoom" fill="freeze">
+        <key frame="0" value="0.92" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="74" value="0.92" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="97" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="140" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="160" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="184" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="200" value="1.25" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="240" value="1.25" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="251" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="262" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="288" value="0.92"/>
+      </animate>
+  </camera>
+  <group id="stage" scale-x="0.703125" scale-y="0.703125"><!-- concept pixels to scene units -->
+    <morph id="knee-L-depth"><!-- the knee comes toward the camera as the joint angle drives a corrective -->
+      <drive from="thigh-L" to="shin-L" angle="-1.727 4.891 11.509 18.126 24.744 31.362 37.98 44.598" weight="0 .1429 .2857 .4286 .5714 .7143 .8571 1"/>
+    </morph>
+    <morph id="knee-L-fold"><!-- the fold inside the knee shows as it bends -->
+      <drive from="thigh-L" to="shin-L" angle="-1.727 0.203 2.133 4.063 5.994 7.924 9.854 11.784 13.715 15.645 17.575 19.505 21.435 23.366 25.296 27.226 29.156 31.087 33.017 34.947 36.877 38.807 40.738 42.668 44.598" weight=".117 .065 .006 .053 .111 .17 .23 .289 .348 .408 .468 .528 .589 .65 .711 .773 .835 .897 .96 1 1 1 1 1 .117"/>
+    </morph>
+    <morph id="knee-R-depth"><!-- the knee comes toward the camera as the joint angle drives a corrective -->
+      <drive from="thigh-R" to="shin-R" angle="-57.679 -49.12 -40.562 -32.003 -23.445 -14.887 -6.328 2.23" weight="1 .8571 .7143 .5714 .4286 .2857 .1429 0"/>
+    </morph>
+    <morph id="knee-R-fold"><!-- the fold inside the knee shows as it bends -->
+      <drive from="thigh-R" to="shin-R" angle="-57.679 -55.182 -52.686 -50.19 -47.694 -45.198 -42.701 -40.205 -37.709 -35.213 -32.717 -30.22 -27.724 -25.228 -22.732 -20.236 -17.739 -15.243 -12.747 -10.251 -7.755 -5.258 -2.762 -0.266 2.23" weight="1 1 1 1 1 1 1 1 1 1 .931 .849 .769 .689 .61 .531 .453 .375 .298 .221 .145 .068 .008 .084 .153"/>
+    </morph>
+    <shape><!-- wall --><rect anchor-u="0" anchor-v="0" offset-x="-2000" offset-y="-2000" width="5024" height="3480"/><fill><paint><solid color="#FEF4EAFF"/></paint></fill></shape>
+    <shape><!-- floor --><rect anchor-u="0" anchor-v="0" offset-x="-2000" offset-y="1480" width="5024" height="2000"/><fill><paint><solid color="#F6EADCFF"/></paint></fill></shape>
+    <shape translate-x="-25.3" blend-mode="multiply"><!-- contact shadow: soft, follows the weight -->
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="-25.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="9" value="-26.95" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="16" value="-15.4" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+          <key time="2181/2400s" value="28.154" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+          <key frame="26" value="24.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="36" value="22.55" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="42" value="20.9" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="50" value="-3.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="93" value="-3.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="104" value="4.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="114" value="4.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="124" value="-2.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="140" value="-2.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="152" value="-3.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="157" value="-3.3" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+          <key time="16339/2400s" value="11.218" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+          <key frame="168" value="9.9" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="184" value="9.9" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="190" value="12.54" ease="linear"/>
+          <key frame="195" value="15.18" ease="linear"/>
+          <key frame="199" value="16.94" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="206" value="18.7" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="232" value="17.6" ease="spline" keySplines="0.333 0 0.667 0"/>
+          <key frame="236" value="11.825" ease="linear"/>
+          <key frame="239" value="6.325" ease="linear"/>
+          <key frame="241" value="3.575" ease="linear"/>
+          <key frame="243" value="0.825" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="246" value="-3.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="252" value="-8.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="264" value="-9.9" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="271" value="3.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="279" value="23.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="288" value="23.65"/>
+        </animate>
+      <ellipse offset-x="530" offset-y="1506" rx="270" ry="22"/><fill><paint><solid color="#E2CDB8FF"/></paint></fill><filter><blur sigma="9"/></filter>
+    </shape>
+    <shape opacity="1" translate-x="0" blend-mode="multiply"><!-- under the L shoe, with opacity baked from the heel lift -->
+        <animate attributeName="opacity" fill="freeze">
+          <key frame="0" value="1" ease="linear"/>
+          <key frame="8" value="1" ease="linear"/>
+          <key frame="9" value="0.98" ease="linear"/>
+          <key frame="13" value="0.74" ease="linear"/>
+          <key frame="15" value="0.76" ease="linear"/>
+          <key frame="16" value="0.26" ease="linear"/>
+          <key frame="17" value="0.25" ease="linear"/>
+          <key frame="45" value="0.25" ease="linear"/>
+          <key frame="46" value="0.35" ease="linear"/>
+          <key frame="47" value="0.65" ease="linear"/>
+          <key frame="48" value="0.84" ease="linear"/>
+          <key frame="49" value="0.95" ease="linear"/>
+          <key frame="51" value="1" ease="linear"/>
+          <key frame="62" value="1" ease="linear"/>
+          <key frame="64" value="0.55" ease="linear"/>
+          <key frame="68" value="1" ease="linear"/>
+          <key frame="70" value="0.55" ease="linear"/>
+          <key frame="74" value="1" ease="linear"/>
+          <key frame="76" value="0.55" ease="linear"/>
+          <key frame="80" value="1" ease="linear"/>
+          <key frame="156" value="1" ease="linear"/>
+          <key frame="157" value="0.44" ease="linear"/>
+          <key frame="159" value="0.25" ease="linear"/>
+          <key frame="161" value="0.25" ease="linear"/>
+          <key frame="163" value="0.59" ease="linear"/>
+          <key frame="166" value="0.54" ease="linear"/>
+          <key frame="169" value="0.68" ease="linear"/>
+          <key frame="184" value="0.68" ease="linear"/>
+          <key frame="202" value="0.44" ease="linear"/>
+          <key frame="232" value="0.44" ease="linear"/>
+          <key frame="235" value="0.27" ease="linear"/>
+          <key frame="237" value="0.48" ease="linear"/>
+          <key frame="242" value="0.67" ease="linear"/>
+          <key frame="243" value="0.64" ease="linear"/>
+          <key frame="244" value="0.71" ease="linear"/>
+          <key frame="245" value="0.84" ease="linear"/>
+          <key frame="246" value="0.87" ease="linear"/>
+          <key frame="249" value="0.84" ease="linear"/>
+          <key frame="253" value="1" ease="linear"/>
+          <key frame="263" value="1" ease="linear"/>
+          <key frame="264" value="0.97" ease="linear"/>
+          <key frame="267" value="0.64" ease="linear"/>
+          <key frame="268" value="0.58" ease="linear"/>
+          <key frame="269" value="0.57" ease="linear"/>
+          <key frame="271" value="0.64" ease="linear"/>
+          <key frame="272" value="0.55" ease="linear"/>
+          <key frame="274" value="0.27" ease="linear"/>
+          <key frame="287" value="0.28"/>
+        </animate>
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="9" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="16" value="8.4" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+          <key time="2181/2400s" value="45.355" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+          <key frame="26" value="42" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="42" value="42" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="50" value="-22" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="157" value="-22" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+          <key time="16339/2400s" value="30.792" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+          <key frame="168" value="26" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="184" value="26" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="190" value="25.4" ease="linear"/>
+          <key frame="195" value="24.8" ease="linear"/>
+          <key frame="199" value="24.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="206" value="24" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="232" value="24" ease="spline" keySplines="0.333 0 0.667 0"/>
+          <key frame="236" value="18" ease="linear"/>
+          <key frame="239" value="13.2" ease="linear"/>
+          <key frame="241" value="10.8" ease="linear"/>
+          <key frame="243" value="8.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="246" value="4.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="252" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="264" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="271" value="13.6" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="279" value="34" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="288" value="34"/>
+        </animate>
+      <ellipse offset-x="372" offset-y="1508" rx="105" ry="9"/><fill><paint><solid color="#E2CDB8FF"/></paint></fill><filter><blur sigma="4"/></filter>
+    </shape>
+    <shape opacity="0.25" translate-x="-44" blend-mode="multiply"><!-- under the R shoe, with opacity baked from the heel lift -->
+        <animate attributeName="opacity" fill="freeze">
+          <key frame="0" value="0.25" ease="linear"/>
+          <key frame="13" value="0.25" ease="linear"/>
+          <key frame="15" value="0.42" ease="linear"/>
+          <key frame="16" value="0.25" ease="linear"/>
+          <key frame="17" value="0.25" ease="linear"/>
+          <key frame="18" value="0.3" ease="linear"/>
+          <key frame="19" value="0.45" ease="linear"/>
+          <key frame="20" value="0.72" ease="linear"/>
+          <key frame="21" value="0.89" ease="linear"/>
+          <key frame="22" value="0.99" ease="linear"/>
+          <key frame="24" value="0.9" ease="linear"/>
+          <key frame="27" value="1" ease="linear"/>
+          <key frame="41" value="1" ease="linear"/>
+          <key frame="42" value="0.68" ease="linear"/>
+          <key frame="43" value="0.44" ease="linear"/>
+          <key frame="46" value="0.81" ease="linear"/>
+          <key frame="48" value="0.95" ease="linear"/>
+          <key frame="50" value="1" ease="linear"/>
+          <key frame="156" value="1" ease="linear"/>
+          <key frame="157" value="0.44" ease="linear"/>
+          <key frame="159" value="0.44" ease="linear"/>
+          <key frame="160" value="0.47" ease="linear"/>
+          <key frame="161" value="0.67" ease="linear"/>
+          <key frame="163" value="0.96" ease="linear"/>
+          <key frame="166" value="0.91" ease="linear"/>
+          <key frame="169" value="1" ease="linear"/>
+          <key frame="183" value="1" ease="linear"/>
+          <key frame="187" value="0.91" ease="linear"/>
+          <key frame="189" value="0.95" ease="linear"/>
+          <key frame="200" value="0.92" ease="linear"/>
+          <key frame="205" value="1" ease="linear"/>
+          <key frame="232" value="1" ease="linear"/>
+          <key frame="234" value="0.91" ease="linear"/>
+          <key frame="235" value="0.79" ease="linear"/>
+          <key frame="236" value="0.75" ease="linear"/>
+          <key frame="237" value="0.79" ease="linear"/>
+          <key frame="240" value="0.76" ease="linear"/>
+          <key frame="242" value="0.73" ease="linear"/>
+          <key frame="244" value="0.64" ease="linear"/>
+          <key frame="246" value="0.73" ease="linear"/>
+          <key frame="250" value="0.63" ease="linear"/>
+          <key frame="253" value="0.68" ease="linear"/>
+          <key frame="263" value="0.68" ease="linear"/>
+          <key frame="266" value="0.6" ease="linear"/>
+          <key frame="268" value="0.63" ease="linear"/>
+          <key frame="271" value="0.77" ease="linear"/>
+          <key frame="273" value="0.71" ease="linear"/>
+          <key frame="275" value="0.73" ease="linear"/>
+          <key frame="279" value="0.98" ease="linear"/>
+          <key frame="280" value="1" ease="linear"/>
+          <key frame="287" value="1"/>
+        </animate>
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="-44" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="9" value="-44" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="16" value="-35.2" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+          <key time="2181/2400s" value="3.514" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+          <key frame="26" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="42" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="50" value="22" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="157" value="22" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+          <key time="16339/2400s" value="-17.594" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+          <key frame="168" value="-14" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="184" value="-14" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="190" value="-9.8" ease="linear"/>
+          <key frame="195" value="-5.6" ease="linear"/>
+          <key frame="199" value="-2.8" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="206" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="232" value="0" ease="spline" keySplines="0.333 0 0.667 0"/>
+          <key frame="236" value="-4.5" ease="linear"/>
+          <key frame="239" value="-8.1" ease="linear"/>
+          <key frame="241" value="-9.9" ease="linear"/>
+          <key frame="243" value="-11.7" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="246" value="-14.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="252" value="-18" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="264" value="-18" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="271" value="-10.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="279" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="288" value="0"/>
+        </animate>
+      <ellipse offset-x="672" offset-y="1508" rx="105" ry="9"/><fill><paint><solid color="#E2CDB8FF"/></paint></fill><filter><blur sigma="4"/></filter>
+    </shape>
+    <group><!-- ponytail: skinned to the head and five spring bones; its outline clips its inner tone -->
+      <mask type="geometry"><shape>
+        <path d="M354.8 205.5 C367.2 192.6 379.5 168.3 398.8 165.8 C404.7 188 400.1 214.9 399.6 237.7 C398.8 269.7 402.5 302 400 334 C372.8 347.3 356.9 369.9 372.9 399.8 C377.8 409 389.1 414.1 393 423.4 C397.8 435 397.8 453 397.4 465.4 C395.6 511.6 383.3 558.6 348 590.6 C339.3 598.5 328.1 602.9 319.5 610.7 C346.2 687 266.6 761.6 194.6 717 C174.5 704.4 161.7 680.4 158.2 657.2 C157 649.7 158.3 642.1 156.7 634.7 C117.1 638.7 105.5 609.8 101.3 576.8 C99.5 563.1 96.2 551.8 99.7 537.6 C108.8 500.8 125.4 476.5 149.2 448 C163.6 430.6 186.6 412.3 190.4 388.5 C191.7 380.1 194.1 370.7 194 362.2 C193.5 328.7 166.7 282.4 159.8 246.6 C158.4 239.5 159.7 232.7 159.2 225.6 C158.8 220.6 156.8 215.9 156.7 210.8 C156 142.9 200.1 64.2 261.2 33.6 C273.1 27.6 289.7 20.7 302.9 18.4 C331.2 13.6 376.1 20.5 397.5 41.1 C407.4 50.7 423 61.5 420 77.6 C419.8 78.5 399.9 103.4 398.8 104.3 C391.1 109.7 379 106.5 370.7 113 C362.8 119.2 355.5 128.3 354.1 138.6 C353.6 142.5 354.6 146.6 353.1 150.3 C350.7 155.8 344.2 159.3 340.7 164.2 C329.8 179.5 339.6 198.1 354.8 205.5 Z">
+          <skin bones="head pony-1 pony-2 pony-3 pony-4 pony-5" weights="1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,.807 0 0 0 .006 .187,.338 0 0 0 0 .662,.229 0 0 0 0 .771,.173 0 0 0 0 .827,.087 0 0 0 0 .913,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 .166 .834,0 0 0 0 .238 .762,0 0 0 0 .299 .701,0 0 0 0 .369 .631,0 0 0 0 .5 .5,0 0 0 0 .631 .369,0 0 0 0 .802 .198,0 0 0 0 .906 .094,0 0 0 .017 .983 0,0 0 0 .158 .842 0,0 0 0 .207 .793 0,0 0 0 .263 .737 0,0 0 0 .313 .687 0,0 0 0 .517 .483 0,0 0 0 .75 .25 0,0 0 0 .941 .059 0,0 0 0 .978 .022 0,0 0 .016 .984 0 0,0 0 .055 .945 0 0,0 0 .082 .918 0 0,0 0 .106 .894 0 0,0 0 .134 .866 0 0,0 0 .5 .5 0 0,0 0 .92 .08 0 0,0 .438 .562 0 0 0,.001 .499 .5 0 0 0,.161 .42 .419 0 0 0,.498 .251 .251 0 0 0,.996 .002 .002 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,.993 .007 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0"/>
+        </path>
+      </shape></mask>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="-600" offset-y="-600" width="2200" height="2400"/><fill><paint><solid color="#1C5430FF"/></paint></fill></shape>
+      <shape><!-- inner tone -->
+        <path d="M387.5 102.5 C382.7 106.1 377.5 107.3 372.4 110.2 C357.4 118.6 352.1 134.5 353.5 150.5 C326.4 169.3 331.4 186.3 351.5 207.7 C348.5 219.8 342.2 230.4 337.5 241.9 C328.4 264 323.5 293.4 329.5 316.9 C337.1 346.4 348.9 360.8 364.5 385.4 C367.9 390.7 368.6 397 372 402.3 C376.9 409.7 389.3 418 392 424.7 C398.7 441.2 396.6 465 395.1 482.3 C392.5 514.3 382.4 551.4 360.3 575.7 C351.2 585.7 341.2 596.3 329 602.5 C325.9 604.1 322.4 605.6 320.7 608.9 C317.3 615.5 324.2 634.3 324.1 642.6 C323.9 668.1 296.8 730.1 263.4 719 C233.2 709 220.1 666.2 222.2 637.8 C227.7 562.7 290 530.1 300.1 459.1 C314.6 356.7 219.8 274 242.1 175.3 C252.3 130.3 288.8 82.8 338.5 82.5 C354.9 82.4 378.4 87.3 387.5 102.5 Z">
+          <skin bones="head pony-1 pony-2 pony-3 pony-4 pony-5" weights="1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,.976 .024 0 0 0 0,.997 .003 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,.95 0 0 .04 .01 0,.991 0 0 .006 .003 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,.884 0 0 0 .008 .108,.567 0 0 0 0 .433,.411 0 0 0 0 .589,.258 0 0 0 0 .742,.178 0 0 0 0 .822,.157 0 0 0 0 .843,.137 0 0 0 0 .863,.104 0 0 0 0 .896,.052 0 0 0 0 .948,.001 0 0 0 0 .999,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 0 1,0 0 0 0 .136 .864,.166 0 0 0 .211 .623,.418 0 0 0 .441 .141,.804 0 0 .071 .125 0,0 0 0 .835 .165 0,0 0 .39 .61 0 0,0 0 .887 .113 0 0,.144 .297 .559 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0,1 0 0 0 0 0"/>
+        </path>
+        <fill><paint><solid color="#123B23FF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="foot-R" pivot-x="750" pivot-y="1500" translate-x="-44" rotate="22"><!-- foot R: slides on keys and lifts on its toe with the baked step speed -->
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="-44" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="9" value="-44" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="16" value="-35.2" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+          <key time="2181/2400s" value="3.514" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+          <key frame="26" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="42" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="50" value="22" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="157" value="22" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+          <key time="16339/2400s" value="-17.594" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+          <key frame="168" value="-14" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="184" value="-14" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="190" value="-9.8" ease="linear"/>
+          <key frame="195" value="-5.6" ease="linear"/>
+          <key frame="199" value="-2.8" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="206" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="232" value="0" ease="spline" keySplines="0.333 0 0.667 0"/>
+          <key frame="236" value="-4.5" ease="linear"/>
+          <key frame="239" value="-8.1" ease="linear"/>
+          <key frame="241" value="-9.9" ease="linear"/>
+          <key frame="243" value="-11.7" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="246" value="-14.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="252" value="-18" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="264" value="-18" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="271" value="-10.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="279" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="288" value="0"/>
+        </animate>
+        <animate attributeName="rotate" fill="freeze">
+          <key frame="0" value="22" ease="linear"/>
+          <key frame="8" value="22" ease="linear"/>
+          <key frame="9" value="22.54" ease="linear"/>
+          <key frame="10" value="23.37" ease="linear"/>
+          <key frame="11" value="23.29" ease="linear"/>
+          <key frame="12" value="22.02" ease="linear"/>
+          <key frame="13" value="19.89" ease="linear"/>
+          <key frame="14" value="17.26" ease="linear"/>
+          <key frame="15" value="14.47" ease="linear"/>
+          <key frame="16" value="26" ease="linear"/>
+          <key frame="17" value="21.1" ease="linear"/>
+          <key frame="18" value="17.53" ease="linear"/>
+          <key frame="19" value="13.63" ease="linear"/>
+          <key frame="20" value="6.99" ease="linear"/>
+          <key frame="21" value="2.73" ease="linear"/>
+          <key frame="22" value="0.29" ease="linear"/>
+          <key frame="23" value="2.04" ease="linear"/>
+          <key frame="24" value="2.55" ease="linear"/>
+          <key frame="25" value="1.8" ease="linear"/>
+          <key frame="26" value="0.55" ease="linear"/>
+          <key frame="27" value="0" ease="linear"/>
+          <key frame="41" value="0" ease="linear"/>
+          <key frame="42" value="7.99" ease="linear"/>
+          <key frame="43" value="13.99" ease="linear"/>
+          <key frame="44" value="10.3" ease="linear"/>
+          <key frame="45" value="7.18" ease="linear"/>
+          <key frame="46" value="4.63" ease="linear"/>
+          <key frame="47" value="2.65" ease="linear"/>
+          <key frame="48" value="1.23" ease="linear"/>
+          <key frame="49" value="0.38" ease="linear"/>
+          <key frame="50" value="0.05" ease="linear"/>
+          <key frame="51" value="0" ease="linear"/>
+          <key frame="156" value="0" ease="linear"/>
+          <key frame="157" value="14" ease="linear"/>
+          <key frame="159" value="14" ease="linear"/>
+          <key frame="160" value="13.2" ease="linear"/>
+          <key frame="161" value="8.2" ease="linear"/>
+          <key frame="162" value="4.16" ease="linear"/>
+          <key frame="163" value="1.08" ease="linear"/>
+          <key frame="164" value="1.03" ease="linear"/>
+          <key frame="165" value="2.18" ease="linear"/>
+          <key frame="166" value="2.36" ease="linear"/>
+          <key frame="167" value="1.58" ease="linear"/>
+          <key frame="168" value="0.48" ease="linear"/>
+          <key frame="169" value="0" ease="linear"/>
+          <key frame="183" value="0" ease="linear"/>
+          <key frame="184" value="0.34" ease="linear"/>
+          <key frame="185" value="1.2" ease="linear"/>
+          <key frame="186" value="1.97" ease="linear"/>
+          <key frame="187" value="2.22" ease="linear"/>
+          <key frame="188" value="1.97" ease="linear"/>
+          <key frame="189" value="1.2" ease="linear"/>
+          <key frame="190" value="1.27" ease="linear"/>
+          <key frame="191" value="1.85" ease="linear"/>
+          <key frame="194" value="1.85" ease="linear"/>
+          <key frame="196" value="1.54" ease="linear"/>
+          <key frame="198" value="1.54" ease="linear"/>
+          <key frame="199" value="1.91" ease="linear"/>
+          <key frame="200" value="1.96" ease="linear"/>
+          <key frame="201" value="1.36" ease="linear"/>
+          <key frame="202" value="0.88" ease="linear"/>
+          <key frame="203" value="0.5" ease="linear"/>
+          <key frame="204" value="0.23" ease="linear"/>
+          <key frame="205" value="0.07" ease="linear"/>
+          <key frame="206" value="0.01" ease="linear"/>
+          <key frame="231" value="0" ease="linear"/>
+          <key frame="232" value="0.08" ease="linear"/>
+          <key frame="233" value="0.65" ease="linear"/>
+          <key frame="234" value="2.26" ease="linear"/>
+          <key frame="235" value="5.18" ease="linear"/>
+          <key frame="236" value="6.18" ease="linear"/>
+          <key frame="237" value="5.17" ease="linear"/>
+          <key frame="238" value="5.71" ease="linear"/>
+          <key frame="239" value="5.91" ease="linear"/>
+          <key frame="240" value="5.98" ease="linear"/>
+          <key frame="242" value="6.78" ease="linear"/>
+          <key frame="243" value="8.28" ease="linear"/>
+          <key frame="244" value="8.9" ease="linear"/>
+          <key frame="245" value="7.24" ease="linear"/>
+          <key frame="246" value="6.8" ease="linear"/>
+          <key frame="247" value="7.55" ease="linear"/>
+          <key frame="248" value="8.5" ease="linear"/>
+          <key frame="249" value="9.11" ease="linear"/>
+          <key frame="250" value="9.27" ease="linear"/>
+          <key frame="251" value="8.91" ease="linear"/>
+          <key frame="252" value="8.29" ease="linear"/>
+          <key frame="253" value="8" ease="linear"/>
+          <key frame="263" value="8" ease="linear"/>
+          <key frame="264" value="8.44" ease="linear"/>
+          <key frame="265" value="9.39" ease="linear"/>
+          <key frame="266" value="10.04" ease="linear"/>
+          <key frame="267" value="9.97" ease="linear"/>
+          <key frame="268" value="9.29" ease="linear"/>
+          <key frame="269" value="8.11" ease="linear"/>
+          <key frame="270" value="6.55" ease="linear"/>
+          <key frame="271" value="5.75" ease="linear"/>
+          <key frame="272" value="6.45" ease="linear"/>
+          <key frame="273" value="7.3" ease="linear"/>
+          <key frame="274" value="7.37" ease="linear"/>
+          <key frame="275" value="6.76" ease="linear"/>
+          <key frame="276" value="5.6" ease="linear"/>
+          <key frame="277" value="4" ease="linear"/>
+          <key frame="278" value="2.06" ease="linear"/>
+          <key frame="279" value="0.51" ease="linear"/>
+          <key frame="280" value="0" ease="linear"/>
+          <key frame="287" value="0"/>
+        </animate>
+      <group id="ankle-R" pivot-x="610" pivot-y="1396"/><!-- the IK target -->
+      <shape><path d="M629.5 1399.5 C628.6 1405.9 621.9 1412.5 618.9 1419.1 C612.1 1419.8 583.2 1420.6 579.3 1414.7 C577 1411 578.5 1403.3 578.8 1399.2 C583.7 1398.3 625.2 1398.4 629.5 1399.5 Z"/><fill><paint><solid color="#9A8071FF"/></paint></fill><stroke stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#9A8071FF"/></paint></stroke></shape>
+      <group><!-- sneaker, its tones cut by its outline -->
+        <mask type="geometry"><shape><path d="M626 1404.6 C632.6 1401.8 642.5 1403.5 649.5 1403.5 C660 1403.5 673.1 1401.4 683.3 1404.1 C686.5 1405 688.8 1407.6 691.9 1408.7 C694.8 1409.7 698.1 1409.5 700.8 1411.1 C705.5 1413.7 705.5 1420 710.2 1422.7 C714.1 1424.9 718.8 1423.9 722.7 1426.1 C726.4 1428.3 727.8 1432.8 731.3 1435.3 C739.3 1441.1 748.7 1445 756.9 1450.8 C770.3 1460.4 787.4 1494.9 771 1508.4 C758.1 1519.1 721.7 1516.5 705.3 1516.5 C676.7 1516.5 648.1 1513 619.7 1510.5 C612.7 1509.9 593.1 1509.4 588.3 1505 C580.3 1497.6 588.1 1483.7 582.4 1475.7 C578.2 1469.7 568.1 1472.2 563.5 1466.2 C559.2 1460.4 571.2 1419.6 577.3 1415.4 C581.4 1412.5 604.2 1418.2 611.5 1417.3 C619.2 1416.2 619.5 1407.4 626 1404.6 Z"/></shape></mask>
+        <shape><rect anchor-u="0" anchor-v="0" offset-x="200" offset-y="1380" width="640" height="160"/><fill><paint><solid color="#FBF2EAFF"/></paint></fill></shape>
+        <shape><!-- sole --><path d="M774.6 1481.6 C777.3 1487 778.1 1492.1 776.7 1498.1 C772.9 1514.3 753.9 1515.4 739.9 1515.5 C725.4 1515.7 710.9 1516.9 696.3 1516.5 C675.2 1515.9 654.2 1513.5 633.2 1511.7 C618.8 1510.4 603.4 1510.2 589.4 1506.4 C587.6 1496.7 587.1 1483.7 589.8 1474.2 C602 1473.2 615.8 1477.8 627.9 1479.9 C643.8 1482.8 660.2 1484.7 676.3 1486.3 C699.3 1488.6 722.9 1489.7 746 1487.3 C755.7 1486.2 764.9 1482.6 774.6 1481.6 Z"/><fill><paint><solid color="#CBB8A6FF"/></paint></fill><stroke stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+        <shape><!-- the back, in shade --><path d="M572 1380 C562 1420 561 1470 564 1504 C574 1508 584 1510 594 1510 C590 1474 590 1440 597 1380 Z"/><fill><paint><solid color="#B9A293FF"/></paint></fill></shape>
+      </group>
+      <shape><path d="M633 1430 C646 1418 663 1410 686 1408"/><stroke stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+      <shape><path d="M633 1430 C646 1418 663 1410 686 1408"/><stroke stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#FBF2EAFF"/></paint></stroke></shape>
+      <shape><path d="M660 1442 C676 1430 692 1423 710 1421"/><stroke stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+      <shape><path d="M660 1442 C676 1430 692 1423 710 1421"/><stroke stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#FBF2EAFF"/></paint></stroke></shape>
+      <shape><path d="M680 1458 C695 1446 712 1440 730 1437"/><stroke stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+      <shape><path d="M680 1458 C695 1446 712 1440 730 1437"/><stroke stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#FBF2EAFF"/></paint></stroke></shape>
+    </group>
+    <group id="foot-L" pivot-x="300" pivot-y="1500" translate-x="0" rotate="0"><!-- foot L: slides on keys and lifts on its toe with the baked step speed -->
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="9" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="16" value="8.4" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+          <key time="2181/2400s" value="45.355" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+          <key frame="26" value="42" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="42" value="42" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="50" value="-22" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="157" value="-22" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+          <key time="16339/2400s" value="30.792" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+          <key frame="168" value="26" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="184" value="26" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="190" value="25.4" ease="linear"/>
+          <key frame="195" value="24.8" ease="linear"/>
+          <key frame="199" value="24.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="206" value="24" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="232" value="24" ease="spline" keySplines="0.333 0 0.667 0"/>
+          <key frame="236" value="18" ease="linear"/>
+          <key frame="239" value="13.2" ease="linear"/>
+          <key frame="241" value="10.8" ease="linear"/>
+          <key frame="243" value="8.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+          <key frame="246" value="4.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="252" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="264" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="271" value="13.6" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="279" value="34" ease="spline" keySplines="0.333 0 0.667 1"/>
+          <key frame="288" value="34"/>
+        </animate>
+        <animate attributeName="rotate" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="8" value="0" ease="linear"/>
+          <key frame="9" value="-0.51" ease="linear"/>
+          <key frame="10" value="-2.08" ease="linear"/>
+          <key frame="11" value="-4" ease="linear"/>
+          <key frame="12" value="-5.5" ease="linear"/>
+          <key frame="13" value="-6.44" ease="linear"/>
+          <key frame="14" value="-6.65" ease="linear"/>
+          <key frame="15" value="-5.99" ease="linear"/>
+          <key frame="16" value="-18.4" ease="linear"/>
+          <key frame="17" value="-25.59" ease="linear"/>
+          <key frame="18" value="-30.82" ease="linear"/>
+          <key frame="19" value="-32.31" ease="linear"/>
+          <key frame="20" value="-29.18" ease="linear"/>
+          <key frame="21" value="-26.14" ease="linear"/>
+          <key frame="22" value="-24.02" ease="linear"/>
+          <key frame="23" value="-25.36" ease="linear"/>
+          <key frame="24" value="-25.25" ease="linear"/>
+          <key frame="25" value="-23.97" ease="linear"/>
+          <key frame="26" value="-22.53" ease="linear"/>
+          <key frame="27" value="-22" ease="linear"/>
+          <key frame="41" value="-22" ease="linear"/>
+          <key frame="42" value="-36" ease="linear"/>
+          <key frame="43" value="-28.74" ease="linear"/>
+          <key frame="44" value="-23.28" ease="linear"/>
+          <key frame="45" value="-19.37" ease="linear"/>
+          <key frame="46" value="-16.23" ease="linear"/>
+          <key frame="47" value="-8.86" ease="linear"/>
+          <key frame="48" value="-3.92" ease="linear"/>
+          <key frame="49" value="-1.14" ease="linear"/>
+          <key frame="50" value="-0.14" ease="linear"/>
+          <key frame="51" value="0" ease="linear"/>
+          <key frame="156" value="0" ease="linear"/>
+          <key frame="157" value="-14" ease="linear"/>
+          <key frame="158" value="-17.01" ease="linear"/>
+          <key frame="159" value="-19.27" ease="linear"/>
+          <key frame="160" value="-20.88" ease="linear"/>
+          <key frame="161" value="-18.87" ease="linear"/>
+          <key frame="162" value="-14.09" ease="linear"/>
+          <key frame="163" value="-10.23" ease="linear"/>
+          <key frame="164" value="-10.13" ease="linear"/>
+          <key frame="165" value="-11.48" ease="linear"/>
+          <key frame="166" value="-11.47" ease="linear"/>
+          <key frame="167" value="-10.21" ease="linear"/>
+          <key frame="168" value="-8.63" ease="linear"/>
+          <key frame="169" value="-8" ease="linear"/>
+          <key frame="183" value="-8" ease="linear"/>
+          <key frame="184" value="-8.05" ease="linear"/>
+          <key frame="185" value="-8.3" ease="linear"/>
+          <key frame="187" value="-9.22" ease="linear"/>
+          <key frame="188" value="-9.61" ease="linear"/>
+          <key frame="189" value="-9.84" ease="linear"/>
+          <key frame="190" value="-9.98" ease="linear"/>
+          <key frame="191" value="-10.42" ease="linear"/>
+          <key frame="194" value="-11.5" ease="linear"/>
+          <key frame="198" value="-12.72" ease="linear"/>
+          <key frame="199" value="-13.07" ease="linear"/>
+          <key frame="200" value="-13.52" ease="linear"/>
+          <key frame="201" value="-13.76" ease="linear"/>
+          <key frame="202" value="-13.9" ease="linear"/>
+          <key frame="204" value="-14.01" ease="linear"/>
+          <key frame="231" value="-14" ease="linear"/>
+          <key frame="232" value="-14.1" ease="linear"/>
+          <key frame="233" value="-14.77" ease="linear"/>
+          <key frame="234" value="-16.24" ease="linear"/>
+          <key frame="235" value="-18.3" ease="linear"/>
+          <key frame="236" value="-16.08" ease="linear"/>
+          <key frame="237" value="-13.09" ease="linear"/>
+          <key frame="238" value="-12.15" ease="linear"/>
+          <key frame="239" value="-10.78" ease="linear"/>
+          <key frame="240" value="-9.64" ease="linear"/>
+          <key frame="242" value="-8.24" ease="linear"/>
+          <key frame="243" value="-9.01" ease="linear"/>
+          <key frame="244" value="-7.24" ease="linear"/>
+          <key frame="245" value="-4.05" ease="linear"/>
+          <key frame="246" value="-3.34" ease="linear"/>
+          <key frame="247" value="-3.96" ease="linear"/>
+          <key frame="248" value="-4.32" ease="linear"/>
+          <key frame="249" value="-3.94" ease="linear"/>
+          <key frame="250" value="-2.97" ease="linear"/>
+          <key frame="251" value="-1.58" ease="linear"/>
+          <key frame="252" value="-0.39" ease="linear"/>
+          <key frame="253" value="0" ease="linear"/>
+          <key frame="263" value="0" ease="linear"/>
+          <key frame="264" value="-0.83" ease="linear"/>
+          <key frame="265" value="-3.36" ease="linear"/>
+          <key frame="266" value="-6.49" ease="linear"/>
+          <key frame="267" value="-8.94" ease="linear"/>
+          <key frame="268" value="-10.47" ease="linear"/>
+          <key frame="269" value="-10.83" ease="linear"/>
+          <key frame="270" value="-9.77" ease="linear"/>
+          <key frame="271" value="-8.99" ease="linear"/>
+          <key frame="272" value="-11.17" ease="linear"/>
+          <key frame="273" value="-15.02" ease="linear"/>
+          <key frame="274" value="-18.33" ease="linear"/>
+          <key frame="275" value="-20.84" ease="linear"/>
+          <key frame="276" value="-22.3" ease="linear"/>
+          <key frame="277" value="-22.45" ease="linear"/>
+          <key frame="278" value="-21.04" ease="linear"/>
+          <key frame="279" value="-18.96" ease="linear"/>
+          <key frame="280" value="-18" ease="linear"/>
+          <key frame="287" value="-18"/>
+        </animate>
+      <group id="tap-L" pivot-x="432" pivot-y="1502" rotate="0"><!-- the toe taps, on the heel: one cycle, repeated -->
+        <animate attributeName="rotate" fill="freeze" repeatCount="3">
+          <key frame="62" value="0" ease="linear"/>
+          <key frame="64" value="15" ease="linear"/>
+          <key frame="68" value="0"/>
+        </animate>
+        <group id="ankle-L" pivot-x="402" pivot-y="1396"/><!-- the IK target -->
+        <shape><path d="M429.4 1400.4 C429.5 1404.3 429.9 1411.3 427.6 1414.6 C423.6 1420.4 405.2 1419.8 398.9 1418.9 C395.8 1413 389.9 1407.4 388.5 1401.1 C395.9 1397.6 421.1 1398.4 429.4 1400.4 Z"/><fill><paint><solid color="#9A8071FF"/></paint></fill><stroke stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#9A8071FF"/></paint></stroke></shape>
+        <group><!-- sneaker, its tones cut by its outline -->
+          <mask type="geometry"><shape><path d="M333.3 1404.8 C336.7 1402.7 387.4 1403 391.5 1404.9 C397.1 1407.4 397.9 1415.4 403.6 1417.2 C410.7 1419.4 422.3 1411.8 427.8 1416.6 C436.7 1424.4 442.1 1486.9 433.1 1496.2 C423.7 1505.9 392.1 1511.3 378.6 1513.8 C356.1 1518 287.1 1526.7 270.2 1509.7 C260.8 1500.3 265.6 1485.8 268.7 1474.9 C273.1 1459.1 284.4 1451 295.7 1440.5 C298.1 1438.2 299.5 1435 302.1 1432.8 C304.9 1430.4 308.5 1429.1 311.2 1426.5 C314.4 1423.5 315.6 1418.9 318.9 1416.1 C321.4 1413.9 325 1413.8 327.6 1411.9 C330.1 1410 330.6 1406.4 333.3 1404.8 Z"/></shape></mask>
+          <shape><rect anchor-u="0" anchor-v="0" offset-x="200" offset-y="1380" width="640" height="160"/><fill><paint><solid color="#FBF2EAFF"/></paint></fill></shape>
+          <shape><!-- sole --><path d="M437.2 1464.2 C438.9 1470.1 438.9 1476.4 438.1 1482.5 C437.6 1486.2 437.5 1490.1 435.5 1493.5 C430 1503 411.3 1506.2 401.3 1508.5 C366.6 1516.7 330.3 1523.5 294.4 1518.2 C281.3 1516.2 265.5 1513.1 264.6 1497 C264.3 1491.6 265 1487.2 267.7 1482.5 C275 1484 281.8 1487.4 289.1 1488.8 C316.1 1494.1 345.1 1492.1 371.7 1485.8 C385.9 1482.4 399.6 1477.6 413.2 1472.5 C421 1469.6 428.8 1463.7 437.2 1464.2 Z"/><fill><paint><solid color="#CBB8A6FF"/></paint></fill><stroke stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+        </group>
+        <shape><path d="M330 1411 C350 1410 370 1415 386 1426"/><stroke stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+        <shape><path d="M330 1411 C350 1410 370 1415 386 1426"/><stroke stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#FBF2EAFF"/></paint></stroke></shape>
+        <shape><path d="M313 1427 C335 1424 355 1430 373 1441"/><stroke stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+        <shape><path d="M313 1427 C335 1424 355 1430 373 1441"/><stroke stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#FBF2EAFF"/></paint></stroke></shape>
+        <shape><path d="M300 1443 C325 1441 345 1447 362 1457"/><stroke stroke-width="13" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#CBB8A6FF"/></paint></stroke></shape>
+        <shape><path d="M300 1443 C325 1441 345 1447 362 1457"/><stroke stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#FBF2EAFF"/></paint></stroke></shape>
+      </group>
+    </group>
+    <shape><!-- the trousers' inside, in shade: a one-bone skin, so it paints behind the legs -->
+      <path d="M501 758 L592 758 L594 862 C582 892 560 930 548 986 C538 930 516 890 502 862 Z">
+        <skin bones="hips"/>
+      </path>
+      <fill><paint><solid color="#4D541DFF"/></paint></fill>
+    </shape>
+    <group><!-- trouser leg R: skinned to hips, thigh and shin; its outline cuts its tones -->
+      <mask type="geometry"><shape><!-- outline -->
+        <path d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 622.31 866.81 626.1 889.61 C645.7 1008.23 663.9 1127.02 677.68 1246.35 C681.91 1283.04 686.94 1319.74 689.27 1356.64 C690.28 1371.94 689.2 1390.44 670 1393.85 C665.8 1394.66 661.4 1393.96 657 1394.56 C651.2 1395.47 645.8 1398.17 639.9 1399.08 C621.1 1401.99 567.81 1406.23 554.4 1390.84 C546.49 1381.85 546.77 1355.05 546.46 1343.15 C545.43 1305.85 541.5 1268.55 541.37 1231.25 C541.25 1207.65 539.23 1183.95 538.41 1160.35 C537.11 1122.58 537.44 1084.85 536.27 1047.15 C535.4 1016.15 533.02 984.95 534.55 953.95 C535.97 925.25 545.49 897.16 548.2 868.58 C550.6 842.8 544.1 808.3 549.8 784.2 Z">
+          <skin bones="hips thigh-R shin-R" weights="1 0 0,1 0 0,1 0 0,1 0 0,1 0 0,.626 .374 0,.228 .772 0,0 1 0,0 .657 .343,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 .078 .922,0 .738 .262,0 1 0,0 1 0,0 1 0,0 1 0,0 1 0,0 1 0,.127 .873 0,.594 .406 0,.944 .056 0,1 0 0,1 0 0"/>
+          <morph-target morph="knee-R-depth" at="0.1429" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 622.03 866.49 626.28 888.79 C651.07 1005.92 674.99 1125.8 684.15 1249.78 C686.77 1286.54 690.19 1323.34 690.91 1360.22 C691.25 1375.51 689.36 1393.9 670.03 1396.47 C665.8 1397.09 661.44 1396.2 657.02 1396.61 C651.18 1397.26 645.67 1399.72 639.74 1400.37 C620.83 1402.46 567.4 1404.36 554.67 1388.44 C547.17 1379.13 548.61 1352.43 548.82 1340.55 C549.42 1303.33 547.12 1265.98 548.62 1228.8 C549.53 1205.27 548.55 1181.56 548.86 1158.34 C547.87 1123.47 546.25 1087.02 543.44 1049.49 C541.22 1018.63 537.48 987.63 537.66 956.66 C537.83 928 546.02 899.28 547.92 869.55 C550.5 842.93 544.1 808.3 549.8 784.2 Z"/>
+          <morph-target morph="knee-R-depth" at="0.2857" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 621.77 866.19 626.45 887.96 C656.15 1002.88 686.18 1124.06 690.24 1254.07 C691.32 1290.66 693.18 1327.31 692.35 1363.94 C692.04 1379.13 689.38 1397.3 669.96 1399.02 C665.71 1399.46 661.38 1398.39 656.95 1398.61 C651.09 1399.01 645.48 1401.21 639.53 1401.6 C620.55 1402.87 567.09 1402.48 555.04 1386.14 C547.93 1376.59 550.51 1350.15 551.22 1338.38 C553.39 1301.47 552.66 1264.31 555.73 1227.48 C557.63 1204.17 557.65 1180.6 559.02 1157.67 C558.25 1123.59 554.83 1087.83 550.45 1050.72 C546.93 1020.19 541.9 989.59 540.77 958.86 C539.73 930.4 546.59 901.28 547.6 870.51 C550.38 843.05 544.1 808.3 549.8 784.2 Z"/>
+          <morph-target morph="knee-R-depth" at="0.4286" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 621.54 865.91 626.6 887.13 C660.91 999.11 697.75 1121.75 695.97 1259.21 C695.55 1295.4 695.91 1331.69 693.58 1367.83 C692.66 1382.82 689.25 1400.66 669.78 1401.54 C665.51 1401.78 661.24 1400.55 656.8 1400.57 C650.93 1400.72 645.24 1402.66 639.27 1402.79 C620.26 1403.23 566.86 1400.58 555.5 1383.93 C548.79 1374.19 552.44 1348.18 553.63 1336.58 C557.3 1300.22 558.1 1263.49 562.67 1227.23 C565.52 1204.29 566.5 1181.01 568.94 1158.31 C568.47 1122.96 563.14 1087.37 557.26 1050.9 C552.5 1020.89 546.24 990.88 543.86 960.57 C541.68 932.51 547.18 903.2 547.24 871.47 C550.26 843.17 544.1 808.3 549.8 784.2 Z"/>
+          <morph-target morph="knee-R-depth" at="0.5714" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 621.33 865.65 626.75 886.28 C665.27 994.68 709.81 1118.78 701.2 1265.14 C699.37 1300.71 698.33 1336.41 694.59 1371.85 C693.08 1386.55 688.99 1403.95 669.5 1403.98 C665.23 1404.04 661.01 1402.65 656.57 1402.49 C650.71 1402.38 644.94 1404.04 638.98 1403.92 C619.97 1403.55 566.73 1398.67 556.02 1381.81 C549.7 1371.95 554.36 1346.54 556 1335.18 C561.08 1299.57 563.31 1263.49 569.28 1228.03 C573.02 1205.59 574.91 1182.74 578.51 1160.22 C578.57 1121.54 571 1085.68 563.72 1050.06 C557.82 1020.75 550.41 991.51 546.87 961.8 C543.61 934.3 547.8 905.01 546.84 872.44 C550.12 843.29 544.1 808.3 549.8 784.2 Z"/>
+          <morph-target morph="knee-R-depth" at="0.7143" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 621.13 865.42 626.88 885.43 C669.12 989.65 722.45 1115.08 705.83 1271.76 C702.71 1306.5 700.37 1341.41 695.36 1375.95 C693.32 1390.28 688.6 1407.13 669.14 1406.34 C664.87 1406.22 660.7 1404.67 656.28 1404.33 C650.42 1403.97 644.61 1405.36 638.65 1404.98 C619.68 1403.81 566.69 1396.78 556.6 1379.82 C550.65 1369.89 556.22 1345.21 558.27 1334.16 C564.64 1299.52 568.16 1264.29 575.41 1229.83 C579.96 1208.02 582.67 1185.73 587.57 1163.41 C588.58 1119.29 578.23 1082.82 569.69 1048.26 C562.76 1019.81 554.31 991.5 549.73 962.56 C545.49 935.77 548.42 906.71 546.4 873.4 C549.98 843.4 544.1 808.3 549.8 784.2 Z"/>
+          <morph-target morph="knee-R-depth" at="0.8571" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 620.96 865.21 627 884.58 C672.38 984.12 735.78 1110.5 709.75 1278.94 C705.49 1312.68 702.02 1346.61 695.87 1380.07 C693.37 1393.95 688.11 1410.18 668.7 1408.58 C664.45 1408.29 660.33 1406.6 655.93 1406.08 C650.1 1405.48 644.24 1406.59 638.31 1405.97 C619.41 1404.02 566.73 1394.93 557.22 1377.97 C551.6 1368.04 557.97 1344.21 560.38 1333.53 C567.88 1300.03 572.56 1265.83 580.93 1232.55 C586.18 1211.48 589.62 1189.87 595.97 1167.84 C598.51 1116.11 584.66 1078.89 575.03 1045.56 C567.2 1018.12 557.86 990.88 552.35 962.86 C547.26 936.91 549.03 908.28 545.91 874.34 C549.82 843.51 544.1 808.3 549.8 784.2 Z"/>
+          <morph-target morph="knee-R-depth" d="M549.8 784.2 C558.5 783.1 585.6 780.9 592.8 785.1 C613.3 796.9 620.82 865.03 627.11 883.75 C674.98 978.21 749.91 1104.86 712.89 1286.57 C707.68 1319.14 703.23 1351.93 696.14 1384.15 C693.25 1397.52 687.53 1413.05 668.21 1410.69 C663.97 1410.22 659.92 1408.41 655.54 1407.71 C649.74 1406.89 643.86 1407.72 637.96 1406.87 C619.16 1404.19 566.86 1393.14 557.86 1376.27 C552.53 1366.4 559.57 1343.54 562.29 1333.27 C570.73 1301.07 576.38 1268.07 585.68 1236.12 C591.54 1215.89 595.59 1195.05 603.57 1173.49 C608.38 1111.9 590.14 1074.01 579.61 1042.05 C571.03 1015.74 560.96 989.68 554.68 962.71 C548.88 937.74 549.61 909.72 545.39 875.26 C549.66 843.6 544.1 808.3 549.8 784.2 Z"/>
+        </path>
+      </shape></mask>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="200" offset-y="740" width="640" height="800"/><fill><paint><solid color="#69722AFF"/></paint></fill></shape>
+      <shape><!-- its shadow -->
+        <path d="M566.9 873.89 C564 885.08 555.99 894.57 554.88 906.36 C553.67 919.26 557.16 933.87 558.25 946.77 C561.42 984.07 564.89 1021.37 568.16 1058.67 C576.1 1149.32 583.58 1240.12 592.85 1330.61 C594.46 1347.21 595.58 1364.01 597.79 1380.61 C598.59 1386.61 601.1 1392.21 601.7 1398.31 C593.3 1400.11 587.7 1397.92 579.6 1396.52 C575.8 1395.93 572.1 1397.23 568.2 1396.13 C559.3 1393.34 550.29 1380.25 549.98 1371.25 C549.78 1366.85 551.67 1362.75 550.87 1358.35 C547.76 1341.15 546.64 1324.75 546.73 1307.25 C546.82 1291.65 544.41 1276.35 543.49 1260.85 C542.38 1241.15 543.96 1221.65 543.05 1202.25 C542.74 1195.65 540.64 1189.15 540.43 1182.35 C540.13 1175.65 541.32 1168.95 541.22 1162.25 C540.8 1146.23 538.8 1129.89 538.42 1113.76 C537.06 1069.55 537.39 1025.45 535.52 981.35 C534.44 955.25 539.26 930.25 543.58 904.56 C544.89 896.36 544.6 882.17 549.5 875.38 C553 870.48 562.1 872.69 566.9 873.89 Z">
+          <skin bones="hips thigh-R shin-R" weights=".497 .503 0,.299 .701 0,.158 .842 0,.045 .955 0,.002 .998 0,0 1 0,0 1 0,0 1 0,0 1 0,0 1 0,0 .225 .775,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 .002 .998,0 .018 .982,0 .061 .939,0 .279 .721,0 .601 .399,0 .873 .127,0 1 0,0 1 0,0 1 0,0 1 0,0 1 0,.057 .943 0,.136 .864 0,.348 .652 0,.47 .53 0,.56 .44 0,.519 .481 0,.497 .503 0"/>
+          <morph-target morph="knee-R-depth" at="0.1429" d="M566.68 874.67 C564.04 886.24 556.4 896.23 555.85 908.26 C555.25 921.25 559.38 935.66 561.03 948.47 C565.82 985.52 570.91 1022.55 575.81 1059.58 C587.05 1148.87 590.4 1239.47 595.72 1330.08 C596.6 1346.69 596.98 1363.49 598.47 1380.13 C599.01 1386.14 601.27 1391.83 601.61 1397.94 C593.14 1399.37 587.64 1396.94 579.61 1395.2 C575.84 1394.44 572.08 1395.58 568.23 1394.31 C559.46 1391.14 551.03 1377.7 551.12 1368.71 C551.11 1364.32 553.18 1360.31 552.57 1355.89 C550.21 1338.62 549.81 1322.22 550.66 1304.78 C551.43 1289.24 549.69 1273.88 549.45 1258.39 C549.2 1238.71 551.63 1219.34 551.56 1199.96 C551.54 1193.37 549.72 1186.8 549.82 1180.02 C549.81 1173.33 551.33 1166.77 551.57 1160.26 C551.82 1145.15 549.82 1130.15 548.73 1115.23 C545.2 1071.78 543.61 1027.81 539.83 983.93 C537.61 957.96 541.34 932.84 544.47 906.9 C545.39 898.48 544.55 883.81 549.3 876.6 C552.74 871.44 561.86 873.53 566.68 874.67 Z"/>
+          <morph-target morph="knee-R-depth" at="0.2857" d="M566.43 875.45 C564.07 887.37 556.83 897.81 556.85 909.98 C556.86 922.97 561.58 937.09 563.77 949.73 C570.12 986.28 576.76 1022.81 583.2 1059.35 C597.75 1149.32 597.02 1239.85 598.51 1329.98 C598.7 1346.5 598.37 1363.18 599.15 1379.76 C599.44 1385.75 601.45 1391.49 601.53 1397.57 C593.01 1398.63 587.62 1395.98 579.67 1393.91 C575.93 1393 572.14 1393.96 568.34 1392.55 C559.71 1389.03 551.86 1375.33 552.32 1366.42 C552.5 1362.06 554.74 1358.17 554.31 1353.76 C552.68 1336.51 552.98 1320.23 554.56 1302.96 C555.99 1287.57 554.89 1272.26 555.31 1256.88 C555.89 1237.34 559.13 1218.22 559.88 1198.99 C560.14 1192.45 558.6 1185.86 558.98 1179.12 C559.26 1172.5 561.08 1166.07 561.63 1159.67 C562.47 1144.82 560.44 1130.09 558.69 1115.53 C553.14 1072.76 549.71 1029.2 544.08 985.82 C540.78 960.15 543.45 935.06 545.41 909.07 C545.91 900.49 544.49 885.41 549.07 877.81 C552.44 872.38 561.6 874.38 566.43 875.45 Z"/>
+          <morph-target morph="knee-R-depth" at="0.4286" d="M566.17 876.23 C564.11 888.49 557.28 899.32 557.89 911.54 C558.48 924.42 563.78 938.17 566.48 950.57 C574.29 986.4 582.41 1022.2 590.33 1058.02 C608.4 1150.68 603.42 1241.21 601.22 1330.3 C600.73 1346.63 599.72 1363.09 599.82 1379.5 C599.87 1385.43 601.65 1391.18 601.48 1397.19 C592.92 1397.87 587.64 1395.03 579.78 1392.65 C576.09 1391.58 572.25 1392.38 568.52 1390.82 C560.04 1386.97 552.76 1373.11 553.58 1364.33 C553.94 1360.03 556.33 1356.28 556.09 1351.91 C555.17 1334.81 556.13 1318.73 558.42 1301.74 C560.47 1286.6 560 1271.43 561.05 1256.26 C562.42 1236.98 566.45 1218.23 567.98 1199.27 C568.51 1192.82 567.24 1186.24 567.89 1179.61 C568.45 1173.07 570.57 1166.78 571.46 1160.41 C573.01 1145.22 570.97 1129.69 568.43 1114.72 C560.84 1072.56 555.65 1029.67 548.27 987.07 C543.93 961.85 545.57 936.95 546.39 911.08 C546.47 902.42 544.42 887.01 548.8 879.03 C552.1 873.34 561.3 875.23 566.17 876.23 Z"/>
+          <morph-target morph="knee-R-depth" at="0.5714" d="M565.88 877.03 C564.13 889.59 557.73 900.75 558.92 912.93 C560.08 925.63 565.9 938.92 569.07 950.99 C578.26 985.9 587.74 1020.75 597.03 1055.64 C619 1152.99 609.44 1243.51 603.78 1331.02 C602.66 1347.06 601.01 1363.2 600.48 1379.34 C600.29 1385.17 601.84 1390.91 601.44 1396.8 C592.87 1397.12 587.7 1394.1 579.94 1391.42 C576.29 1390.22 572.43 1390.84 568.77 1389.14 C560.45 1385 553.71 1371.06 554.87 1362.46 C555.39 1358.25 557.93 1354.67 557.86 1350.35 C557.6 1333.5 559.19 1317.73 562.14 1301.12 C564.77 1286.32 564.9 1271.38 566.53 1256.5 C568.65 1237.6 573.41 1219.34 575.68 1200.76 C576.45 1194.44 575.44 1187.92 576.35 1181.42 C577.17 1175.01 579.6 1168.86 580.9 1162.46 C583.49 1146.36 581.52 1128.94 577.86 1112.78 C568.13 1071.21 561.3 1029.26 552.29 987.67 C546.99 963.06 547.67 938.5 547.4 912.94 C547.05 904.25 544.32 888.58 548.51 880.25 C551.73 874.3 560.98 876.09 565.88 877.03 Z"/>
+          <morph-target morph="knee-R-depth" at="0.7143" d="M565.57 877.82 C564.15 890.66 558.19 902.11 559.94 914.15 C561.62 926.57 567.91 939.33 571.51 951.02 C581.93 984.8 592.64 1018.52 603.15 1052.29 C629.57 1156.31 614.96 1246.68 606.14 1332.12 C604.44 1347.77 602.21 1363.51 601.09 1379.28 C600.69 1384.99 602.04 1390.67 601.42 1396.42 C592.85 1396.37 587.8 1393.19 580.15 1390.24 C576.55 1388.91 572.67 1389.35 569.07 1387.54 C560.91 1383.13 554.68 1369.19 556.16 1360.82 C556.83 1356.72 559.5 1353.32 559.58 1349.1 C559.93 1332.58 562.09 1317.22 565.63 1301.08 C568.8 1286.7 569.47 1272.08 571.64 1257.59 C574.44 1239.17 579.85 1221.5 582.79 1203.4 C583.8 1197.25 583.02 1190.81 584.16 1184.5 C585.22 1178.25 587.99 1172.26 589.78 1165.8 C593.95 1148.32 592.2 1127.81 586.89 1109.7 C574.85 1068.78 566.53 1027.99 556.06 987.66 C549.88 963.78 549.7 939.7 548.4 914.62 C547.63 905.97 544.21 890.14 548.18 881.46 C551.32 875.25 560.64 876.95 565.57 877.82 Z"/>
+          <morph-target morph="knee-R-depth" at="0.8571" d="M565.24 878.61 C564.16 891.7 558.63 903.36 560.92 915.2 C563.06 927.25 569.76 939.42 573.72 950.66 C585.2 983.16 596.97 1015.58 608.55 1048.05 C640.07 1160.73 619.86 1250.65 608.25 1333.57 C606.03 1348.75 603.29 1364 601.66 1379.33 C601.07 1384.87 602.23 1390.47 601.42 1396.05 C592.86 1395.63 587.93 1392.32 580.39 1389.12 C576.83 1387.67 572.95 1387.94 569.41 1386.02 C561.41 1381.38 555.65 1367.53 557.4 1359.43 C558.21 1355.46 560.98 1352.26 561.2 1348.14 C562.1 1332.06 564.75 1317.17 568.82 1301.59 C572.46 1287.71 573.6 1273.49 576.25 1259.45 C579.65 1241.62 585.63 1224.62 589.16 1207.1 C590.36 1201.14 589.8 1194.84 591.15 1188.73 C592.43 1182.68 595.54 1176.87 597.96 1170.39 C604.43 1151.18 603.15 1126.23 595.41 1105.47 C580.84 1065.34 571.22 1025.93 559.48 987.06 C552.55 964.04 551.59 940.57 549.38 916.11 C548.2 907.58 544.08 891.66 547.83 882.65 C550.88 876.19 560.27 877.8 565.24 878.61 Z"/>
+          <morph-target morph="knee-R-depth" d="M564.89 879.39 C564.15 892.7 559.05 904.52 561.83 916.05 C564.37 927.67 571.39 939.21 575.65 949.95 C588.01 981.01 600.66 1011.99 613.11 1043.02 C650.46 1166.37 624.01 1255.33 610.04 1335.32 C607.4 1349.97 604.22 1364.65 602.15 1379.47 C601.41 1384.82 602.4 1390.3 601.44 1395.69 C592.91 1394.92 588.08 1391.5 580.65 1388.08 C577.15 1386.52 573.26 1386.61 569.79 1384.6 C561.94 1379.76 556.59 1366.07 558.57 1358.29 C559.48 1354.47 562.34 1351.48 562.68 1347.49 C564.04 1331.92 567.12 1317.58 571.62 1302.63 C575.65 1289.3 577.2 1275.55 580.24 1262.03 C584.15 1244.87 590.6 1228.61 594.63 1211.76 C596 1206.03 595.62 1199.89 597.14 1194.01 C598.62 1188.18 602.11 1182.61 605.27 1176.17 C614.96 1155.07 614.5 1124.11 603.3 1100.06 C585.95 1061.01 575.26 1023.15 562.46 985.9 C554.91 963.85 553.3 941.1 550.3 917.41 C548.74 909.05 543.92 893.13 547.43 883.82 C550.41 877.12 559.87 878.64 564.89 879.39 Z"/>
+        </path>
+        <fill><paint><solid color="#4D541DFF"/></paint></fill><stroke stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#4D541DFF"/></paint></stroke>
+      </shape>
+    </group>
+    <shape opacity="0" blend-mode="multiply"><!-- knee fold: a corrective, shown as the knee bends -->
+      <morph-target morph="knee-R-fold" opacity="1"/>
+      <path d="M559.82 1109.97 C571.81 1121.99 579.8 1140.01 581.81 1158.02 C573.8 1146.01 563.8 1132 553.81 1121.98 Z">
+        <skin bones="hips thigh-R shin-R" weights="0 .916 .084,0 .749 .251,0 .397 .603,0 .103 .897,0 .282 .718,0 .558 .442,0 .749 .251"/>
+        <morph-target morph="knee-R-depth" at="0.1429" d="M569.9 1110.86 C582.57 1122.17 590.97 1139.77 592.37 1157.62 C584.86 1145.58 574.9 1131.95 564.56 1122.56 Z"/>
+        <morph-target morph="knee-R-depth" at="0.2857" d="M579.67 1110.49 C593.06 1121.56 601.92 1139.88 602.65 1158.48 C595.65 1145.87 585.71 1131.71 574.97 1122.33 Z"/>
+        <morph-target morph="knee-R-depth" at="0.4286" d="M589.18 1108.91 C603.49 1120.13 612.98 1140.34 612.73 1160.57 C606.46 1146.89 596.56 1131.28 585.28 1121.31 Z"/>
+        <morph-target morph="knee-R-depth" at="0.5714" d="M598.31 1106.11 C613.88 1117.86 624.25 1141.19 622.51 1163.9 C617.32 1148.69 607.57 1130.62 595.5 1119.46 Z"/>
+        <morph-target morph="knee-R-depth" at="0.7143" d="M606.94 1102.11 C624.27 1114.68 635.86 1142.46 631.86 1168.47 C628.27 1151.32 618.87 1129.72 605.66 1116.72 Z"/>
+        <morph-target morph="knee-R-depth" at="0.8571" d="M614.92 1096.95 C634.64 1110.48 647.95 1144.23 640.65 1174.28 C639.37 1154.9 630.62 1128.54 615.75 1113 Z"/>
+        <morph-target morph="knee-R-depth" d="M622.1 1090.64 C644.99 1105.15 660.69 1146.6 648.72 1181.32 C650.64 1159.56 643.01 1127 625.78 1108.18 Z"/>
+      </path>
+      <fill><paint><solid color="#BBBCB0FF"/></paint></fill>
+    </shape>
+    <group><!-- trouser leg L: skinned to hips, thigh and shin; its outline cuts its tones -->
+      <mask type="geometry"><shape><!-- outline -->
+        <path d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.5 837.6 550.5 853.89 549.3 869.68 C547.51 893.57 542.03 918.26 537.54 941.77 C536.35 947.97 532.85 953.17 531.66 959.37 C514.83 1051.18 500.1 1143.45 486.02 1235.76 C480.6 1271.56 475.07 1307.36 469.84 1343.15 C467.83 1357.35 468.31 1378.95 459.4 1390.74 C453.1 1399.04 440.4 1399.53 430.9 1400.62 C405.99 1403.7 381.9 1400.28 357.4 1396.17 C352.5 1395.26 346.9 1396.26 342.1 1394.45 C312.91 1383.43 317.02 1365.33 321.44 1339.64 C327.87 1302.24 337.6 1264.95 347.13 1228.26 C373.19 1126.75 400.31 1025.47 426.33 923.95 C436.1 885.43 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z">
+          <skin bones="hips thigh-L shin-L" weights="1 0 0,1 0 0,1 0 0,1 0 0,.975 .025 0,.829 .171 0,.574 .426 0,.171 .829 0,.002 .998 0,0 1 0,0 1 0,0 1 0,0 1 0,0 1 0,0 .331 .669,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 .663 .337,0 1 0,0 1 0,.294 .706 0,1 0 0,1 0 0,1 0 0,1 0 0,1 0 0"/>
+          <morph-target morph="knee-L-depth" at="0.1429" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.54 837.65 550.68 854.23 549.51 870.5 C547.22 895.07 540.84 919.84 535.57 943.15 C534.16 949.3 530.49 954.37 529.09 960.52 C509.17 1051.58 491.45 1141.47 480.51 1233.25 C476.31 1269.16 472 1305.07 468 1340.97 C466.47 1355.21 467.69 1376.76 459.19 1388.83 C453.17 1397.32 440.49 1398.23 431.04 1399.64 C406.25 1403.55 382.05 1400.95 357.43 1397.66 C352.51 1396.93 346.94 1398.11 342.09 1396.47 C312.54 1386.45 316.03 1368.25 319.57 1342.45 C324.72 1304.91 333.18 1267.36 341.45 1230.42 C364.61 1124.18 395.59 1021.99 425.02 921.56 C436.07 884.03 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+          <morph-target morph="knee-L-depth" at="0.2857" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.58 837.69 550.87 854.56 549.73 871.31 C546.93 896.53 539.66 921.26 533.63 944.29 C532.03 950.36 528.2 955.29 526.6 961.36 C503.77 1051.34 483.03 1139.89 475.03 1231.45 C472.02 1267.33 468.92 1303.22 466.12 1339.09 C465.07 1353.32 467.01 1374.72 458.91 1387.01 C453.18 1395.66 440.54 1396.98 431.14 1398.69 C406.5 1403.38 382.23 1401.57 357.52 1399.09 C352.57 1398.52 347.05 1399.87 342.14 1398.4 C312.27 1389.38 315.16 1371.15 317.83 1345.35 C321.73 1307.82 328.92 1270.16 335.95 1233.12 C356.08 1121.29 391.22 1018.04 423.87 919.05 C436.05 882.64 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+          <morph-target morph="knee-L-depth" at="0.4286" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.63 837.74 551.08 854.9 549.98 872.14 C546.61 897.98 538.46 922.56 531.72 945.23 C529.93 951.2 525.95 955.96 524.17 961.94 C498.56 1050.5 474.59 1138.64 469.51 1230.32 C467.7 1266.04 465.79 1301.77 464.19 1337.47 C463.61 1351.62 466.26 1372.81 458.58 1385.27 C453.14 1394.04 440.55 1395.75 431.21 1397.74 C406.75 1403.19 382.43 1402.16 357.65 1400.49 C352.68 1400.07 347.21 1401.59 342.25 1400.29 C312.11 1392.28 314.38 1374.09 316.2 1348.39 C318.84 1311.01 324.78 1273.4 330.57 1236.4 C347.36 1118.01 387.15 1013.58 422.84 916.4 C436.03 881.25 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+          <morph-target morph="knee-L-depth" at="0.5714" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.68 837.79 551.3 855.24 550.25 872.98 C546.29 899.4 537.26 923.75 529.86 945.96 C527.89 951.82 523.78 956.4 521.81 962.25 C493.61 1049.09 466.1 1137.74 464.03 1229.86 C463.4 1265.28 462.67 1300.71 462.23 1336.1 C462.12 1350.13 465.46 1371.03 458.2 1383.6 C453.05 1392.45 440.52 1394.54 431.25 1396.81 C406.98 1402.97 382.64 1402.71 357.82 1401.83 C352.84 1401.58 347.42 1403.25 342.43 1402.11 C312.04 1395.13 313.72 1377.05 314.69 1351.56 C316.1 1314.46 320.8 1277.04 325.38 1240.23 C338.42 1114.29 383.44 1008.64 421.97 913.62 C436.02 879.84 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+          <morph-target morph="knee-L-depth" at="0.7143" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.73 837.84 551.55 855.57 550.54 873.83 C545.95 900.8 536.08 924.8 528.06 946.5 C525.94 952.22 521.7 956.6 519.58 962.31 C488.98 1047.14 457.52 1137.2 458.68 1230.06 C459.18 1265.05 459.58 1300.05 460.28 1335.01 C460.62 1348.86 464.63 1369.39 457.77 1382.03 C452.9 1390.92 440.46 1393.37 431.26 1395.9 C407.2 1402.72 382.87 1403.22 358.03 1403.12 C353.05 1403.02 347.69 1404.85 342.66 1403.88 C312.06 1397.92 313.15 1380.02 313.31 1354.82 C313.54 1318.15 317.03 1281.07 320.43 1244.58 C329.21 1110.09 380.13 1003.28 421.26 910.73 C436.01 878.42 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+          <morph-target morph="knee-L-depth" at="0.8571" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.78 837.88 551.8 855.91 550.85 874.68 C545.6 902.17 534.93 925.73 526.36 946.84 C524.09 952.4 519.75 956.57 517.48 962.13 C484.74 1044.68 448.79 1137.04 453.52 1230.91 C455.1 1265.34 456.59 1299.78 458.37 1334.18 C459.13 1347.81 463.78 1367.89 457.31 1380.54 C452.72 1389.45 440.36 1392.24 431.25 1395.01 C407.41 1402.46 383.1 1403.7 358.27 1404.35 C353.29 1404.41 347.99 1406.37 342.93 1405.56 C312.16 1400.63 312.7 1382.98 312.08 1358.16 C311.17 1322.06 313.52 1285.44 315.79 1249.42 C319.71 1105.35 377.27 997.55 420.72 907.77 C436 877.01 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+          <morph-target morph="knee-L-depth" d="M548.2 784.2 C551 796.2 549.5 809.5 549.5 821.7 C549.83 837.92 552.08 856.24 551.18 875.54 C545.25 903.51 533.83 926.53 524.77 946.99 C522.38 952.38 517.95 956.32 515.55 961.72 C480.95 1041.75 439.89 1137.28 448.63 1232.38 C451.22 1266.13 453.72 1299.9 456.52 1333.61 C457.69 1346.97 462.92 1366.55 456.83 1379.16 C452.51 1388.04 440.23 1391.16 431.2 1394.15 C407.59 1402.18 383.34 1404.12 358.54 1405.51 C353.56 1405.72 348.32 1407.8 343.24 1407.16 C312.34 1403.25 312.36 1385.9 311 1361.56 C309.03 1326.14 310.3 1290.12 311.5 1254.69 C309.87 1100.01 374.9 991.51 420.36 904.74 C436 875.6 449.3 815.2 478.6 788.6 C487.3 780.6 535.2 782.5 548.2 784.2 Z"/>
+        </path>
+      </shape></mask>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="200" offset-y="740" width="640" height="800"/><fill><paint><solid color="#69722AFF"/></paint></fill></shape>
+      <shape><!-- its shadow -->
+        <path d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C476.9 836.2 473.6 853.2 469.1 869.11 C455.82 916.13 445.16 963.94 433.9 1011.55 C417.95 1079.16 402.79 1146.92 389.24 1214.99 C381.81 1252.28 373.88 1289.58 367.55 1327.07 C363.94 1348.57 359.82 1369.17 359.9 1391.07 C355.9 1392.56 351.7 1394.46 347.3 1394.06 C338.3 1393.45 321.21 1380.94 319.82 1371.54 C316.44 1348.53 329.47 1308.44 334.69 1284.95 C346.93 1230.26 362.07 1176.17 376.19 1122.16 C393.93 1053.58 410.98 984.76 429.82 916.45 C438.1 886.53 445.6 844.5 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z">
+          <skin bones="hips thigh-L shin-L" weights="1 0 0,1 0 0,1 0 0,1 0 0,.981 .019 0,.838 .162 0,.585 .415 0,.006 .994 0,0 1 0,0 1 0,0 1 0,0 .266 .734,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 0 1,0 .001 .999,0 .747 .253,0 1 0,0 1 0,.005 .995 0,.276 .724 0,.931 .069 0,1 0 0,1 0 0,1 0 0,1 0 0"/>
+          <morph-target morph="knee-L-depth" at="0.1429" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C476.93 836.19 473.76 853.09 469.3 868.76 C454.77 914.77 442.49 962.11 429.63 1009.24 C411.41 1076.18 394.15 1146.29 383.08 1215.76 C376.93 1253.23 370.27 1290.72 365.23 1328.36 C362.34 1349.94 358.93 1370.64 359.76 1392.49 C355.81 1394.12 351.68 1396.15 347.27 1395.9 C338.25 1395.6 320.75 1383.68 319.04 1374.34 C314.87 1351.5 326.53 1311.05 330.94 1287.42 C341.32 1232.42 354.6 1177.92 367.79 1119.14 C388.27 1049.83 407.63 981.73 428.77 914.2 C438.05 885.14 445.69 844.39 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+          <morph-target morph="knee-L-depth" at="0.2857" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C476.96 836.18 473.92 852.99 469.49 868.43 C453.81 913.31 440.02 960.02 425.65 1006.5 C405.29 1072.52 385.53 1146.11 377.07 1217.19 C372.17 1254.69 366.78 1292.22 362.99 1329.85 C360.83 1351.43 358.11 1372.14 359.67 1393.87 C355.78 1395.62 351.72 1397.78 347.3 1397.67 C338.28 1397.65 320.39 1386.36 318.36 1377.12 C313.44 1354.51 323.74 1313.87 327.36 1290.2 C335.89 1235.12 347.34 1180.43 359.53 1115.65 C383.01 1045.5 404.55 978.36 427.85 911.87 C438 883.77 445.77 844.28 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+          <morph-target morph="knee-L-depth" at="0.4286" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C476.99 836.17 474.06 852.89 469.66 868.1 C452.94 911.74 437.71 957.63 421.9 1003.3 C399.51 1068.16 376.71 1146.37 371.14 1219.27 C367.49 1256.66 363.34 1294.1 360.81 1331.57 C359.37 1353.06 357.34 1373.71 359.63 1395.23 C355.8 1397.09 351.81 1399.36 347.39 1399.39 C338.37 1399.67 320.12 1389.02 317.79 1379.91 C312.11 1357.63 321.05 1316.95 323.89 1293.34 C330.58 1238.39 340.19 1183.71 351.2 1111.63 C378.09 1040.56 401.7 974.63 427.05 909.42 C437.97 882.38 445.84 844.17 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+          <morph-target morph="knee-L-depth" at="0.5714" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C477.01 836.16 474.19 852.79 469.82 867.78 C452.17 910.06 435.59 954.98 418.45 999.67 C394.16 1063.14 367.67 1147.11 365.36 1222.01 C362.94 1259.13 360.02 1296.32 358.72 1333.51 C357.99 1354.82 356.64 1375.33 359.62 1396.57 C355.86 1398.53 351.95 1400.9 347.53 1401.07 C338.53 1401.62 319.93 1391.66 317.31 1382.71 C310.91 1360.83 318.51 1320.27 320.56 1296.81 C325.44 1242.2 333.25 1187.75 342.81 1107.02 C373.59 1035.06 399.12 970.57 426.38 906.86 C437.94 880.98 445.89 844.06 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+          <morph-target morph="knee-L-depth" at="0.7143" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C477.04 836.15 474.32 852.69 469.96 867.47 C451.51 908.29 433.7 952.09 415.33 995.65 C389.3 1057.51 358.37 1148.35 359.8 1225.35 C358.57 1262.08 356.85 1298.89 356.74 1335.64 C356.69 1356.71 356 1376.99 359.67 1397.87 C355.96 1399.92 352.13 1402.39 347.72 1402.69 C338.74 1403.51 319.84 1394.25 316.93 1385.5 C309.83 1364.09 316.12 1323.82 317.43 1300.59 C320.56 1246.52 326.61 1192.52 334.33 1101.8 C369.55 1029.04 396.85 966.21 425.85 904.23 C437.91 879.57 445.94 843.95 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+          <morph-target morph="knee-L-depth" at="0.8571" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C477.06 836.14 474.43 852.6 470.08 867.17 C450.97 906.45 432.05 948.98 412.6 991.28 C385.01 1051.35 348.81 1150.14 354.54 1229.29 C354.45 1265.49 353.87 1301.77 354.9 1337.96 C355.5 1358.7 355.43 1378.69 359.74 1399.13 C356.11 1401.26 352.35 1403.81 347.96 1404.24 C339.01 1405.32 319.82 1396.78 316.64 1388.25 C308.88 1367.39 313.93 1327.56 314.52 1304.65 C315.97 1251.32 320.33 1197.96 325.79 1095.89 C366.05 1022.57 394.92 961.59 425.47 901.53 C437.9 878.16 445.98 843.85 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+          <morph-target morph="knee-L-depth" d="M498.9 792.9 C496.2 803.2 487.7 811.3 483.5 821 C477.08 836.13 474.53 852.52 470.18 866.88 C450.55 904.54 430.68 945.7 410.28 986.61 C381.34 1044.72 338.95 1152.52 349.65 1233.77 C350.63 1269.3 351.11 1304.94 353.21 1340.43 C354.42 1360.78 354.95 1380.41 359.85 1400.34 C356.28 1402.54 352.6 1405.15 348.22 1405.71 C339.31 1407.05 319.88 1399.23 316.45 1390.96 C308.08 1370.71 311.95 1331.45 311.86 1308.95 C311.75 1256.56 314.51 1204.03 317.17 1089.25 C363.12 1015.72 393.36 956.77 425.24 898.79 C437.89 876.75 446.01 843.76 459.5 817.6 C468.8 799.7 476.6 787.1 498.9 792.9 Z"/>
+        </path>
+        <fill><paint><solid color="#4D541DFF"/></paint></fill><stroke stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#4D541DFF"/></paint></stroke>
+      </shape>
+    </group>
+    <shape opacity="0" blend-mode="multiply"><!-- knee fold: a corrective, shown as the knee bends -->
+      <morph-target morph="knee-L-fold" opacity="1"/>
+      <path d="M456.18 1112.03 C468.19 1124.03 476.2 1140.04 478.19 1158.05 C470.2 1146.04 460.2 1132.03 450.19 1122.03 Z">
+        <skin bones="hips thigh-L shin-L" weights="0 .895 .105,0 .713 .287,0 .397 .603,0 .103 .897,0 .282 .718,0 .558 .442,0 .749 .251"/>
+        <morph-target morph="knee-L-depth" at="0.1429" d="M448.29 1110.33 C459.76 1122.56 467.5 1138.39 469.93 1156.06 C461.57 1144.37 451.54 1130.47 441.83 1120.27 Z"/>
+        <morph-target morph="knee-L-depth" at="0.2857" d="M440.75 1107.96 C451.62 1120.71 459 1136.99 461.79 1154.88 C453.09 1143.17 443.09 1128.81 433.73 1118.07 Z"/>
+        <morph-target morph="knee-L-depth" at="0.4286" d="M433.43 1104.89 C443.53 1118.45 450.44 1135.78 453.62 1154.46 C444.54 1142.4 434.58 1127.02 425.7 1115.37 Z"/>
+        <morph-target morph="knee-L-depth" at="0.5714" d="M426.38 1101.14 C435.48 1115.74 441.76 1134.78 445.46 1154.81 C435.88 1142.07 425.96 1125.08 417.71 1112.15 Z"/>
+        <morph-target morph="knee-L-depth" at="0.7143" d="M419.64 1096.7 C427.46 1112.56 432.91 1133.99 437.38 1155.95 C427.08 1142.21 417.17 1122.97 409.77 1108.39 Z"/>
+        <morph-target morph="knee-L-depth" at="0.8571" d="M413.27 1091.6 C419.44 1108.87 423.82 1133.41 429.43 1157.88 C418.13 1142.84 408.15 1120.65 401.88 1104.05 Z"/>
+        <morph-target morph="knee-L-depth" d="M407.33 1085.82 C411.42 1104.63 414.43 1133.07 421.67 1160.61 C408.98 1144 398.82 1118.1 394.03 1099.07 Z"/>
+      </path>
+      <fill><paint><solid color="#BBBCB0FF"/></paint></fill>
+    </shape>
+    <group id="hips" pivot-x="548" pivot-y="868" translate-x="0" translate-y="0" rotate="0"><!-- hips -->
+      <animate attributeName="translate-x" fill="freeze">
+        <key frame="0" value="-46" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="9" value="-49" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="16" value="-28" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+        <key time="2181/2400s" value="51.189" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+        <key frame="26" value="44" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="36" value="41" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="42" value="38" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="50" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="93" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="104" value="8" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="114" value="8" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="124" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="140" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="152" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="157" value="-6" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+        <key time="16339/2400s" value="20.396" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+        <key frame="168" value="18" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="184" value="18" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="190" value="22.8" ease="linear"/>
+        <key frame="195" value="27.6" ease="linear"/>
+        <key frame="199" value="30.8" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="206" value="34" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="232" value="32" ease="spline" keySplines="0.333 0 0.667 0"/>
+        <key frame="236" value="21.5" ease="linear"/>
+        <key frame="239" value="11.5" ease="linear"/>
+        <key frame="241" value="6.5" ease="linear"/>
+        <key frame="243" value="1.5" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="246" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="252" value="-16" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="264" value="-18" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="271" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="279" value="42" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="288" value="43"/>
+      </animate>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="9" value="8" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="16" value="16" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+        <key time="2181/2400s" value="5.002" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+        <key frame="26" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="36" value="7" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="42" value="13" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="50" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="58" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="84" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="93" value="4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="104" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="114" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="124" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="140" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="152" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="157" value="-2" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+        <key time="16339/2400s" value="19.997" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+        <key frame="168" value="18" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="184" value="20" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="190" value="12" ease="linear"/>
+        <key frame="195" value="9.6" ease="linear"/>
+        <key frame="199" value="6.8" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="206" value="4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="232" value="4" ease="spline" keySplines="0.333 0 0.667 0"/>
+        <key frame="236" value="3" ease="linear"/>
+        <key frame="239" value="2.2" ease="linear"/>
+        <key frame="241" value="1.8" ease="linear"/>
+        <key frame="243" value="1.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="246" value="0.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="252" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="264" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="271" value="2.8" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="279" value="4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="288" value="5"/>
+      </animate>
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="0" value="7" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="9" value="7" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="16" value="4" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+        <key time="2181/2400s" value="-8.098" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+        <key frame="26" value="-7" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="42" value="-7" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="50" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="93" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="104" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="114" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="124" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="157" value="2" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+        <key time="16339/2400s" value="-3.499" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+        <key frame="168" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="184" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="190" value="-3.6" ease="linear"/>
+        <key frame="195" value="-4.2" ease="linear"/>
+        <key frame="199" value="-4.6" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="206" value="-5" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="232" value="-5" ease="spline" keySplines="0.333 0 0.667 0"/>
+        <key frame="236" value="-3" ease="linear"/>
+        <key frame="239" value="-1.4" ease="linear"/>
+        <key frame="241" value="-0.6" ease="linear"/>
+        <key frame="243" value="0.2" ease="spline" keySplines="0.333 1 0.667 1"/>
+        <key frame="246" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="252" value="3" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="264" value="3" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="271" value="-0.6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="279" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+        <key frame="288" value="-6"/>
+      </animate>
+      <ik bones="thigh-R shin-R" tip-x="610" tip-y="1396" target="ankle-R" bend="cw"/>
+      <group id="thigh-R" pivot-x="602" pivot-y="884"><group id="shin-R" pivot-x="601" pivot-y="1140"/></group>
+      <ik bones="thigh-L shin-L" tip-x="402" tip-y="1396" target="ankle-L" bend="ccw"/>
+      <group id="thigh-L" pivot-x="494" pivot-y="884"><group id="shin-L" pivot-x="452" pivot-y="1140"/></group>
+      <group id="chest-lift" pivot-x="548" pivot-y="776"><!-- the shrug and the breath lower the chest a little -->
+        <morph id="cast-L"><!-- the fold's cast shadow keeps its offset in the picture: weight follows the forearm's world angle, -137 to -96 degrees --><drive from="stage" to="fore-L" angle="-137 -96" weight="0 1"/></morph>
+        <morph id="shrug" weight="0"><!-- the shoulders rise; the chest, neck and shirt follow -->
+          <animate attributeName="weight" fill="freeze">
+            <key frame="0" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="36" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="42" value="-0.3" ease="spline" keySplines="0.333 1 0.667 1"/>
+            <key frame="50" value="0.6" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="58" value="0.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="84" value="0.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="93" value="0.15" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="104" value="0.5" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="114" value="0.5" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="124" value="0.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="140" value="0.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="152" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="157" value="0.85" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+            <key time="16339/2400s" value="-1.1847" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+            <key frame="168" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="184" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="190" value="-0.655" ease="linear"/>
+            <key frame="195" value="-0.31" ease="linear"/>
+            <key frame="199" value="-0.08" ease="spline" keySplines="0.333 1 0.667 1"/>
+            <key frame="206" value="0.15" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="232" value="0.15" ease="spline" keySplines="0.333 0 0.667 0"/>
+            <key frame="236" value="0.1125" ease="linear"/>
+            <key frame="239" value="0.0825" ease="linear"/>
+            <key frame="241" value="0.0675" ease="linear"/>
+            <key frame="243" value="0.0525" ease="spline" keySplines="0.333 1 0.667 1"/>
+            <key frame="246" value="0.03" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="252" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="288" value="0"/>
+          </animate>
+        </morph>
+        <morph id="breathe"><!-- the breath: 3% of a shrug and a 1.2 px rise of the chest, every 70 frames -->
+          <animate attributeName="weight" fill="freeze" repeatCount="5">
+            <key frame="0" value="0" ease="spline" keySplines="0.333 0.5236 0.667 1"/>
+            <key time="35/48s" value="1" ease="spline" keySplines="0.333 0 0.667 0.4764"/>
+            <key time="70/48s" value="0" ease="spline" keySplines="0.333 0.5236 0.667 1"/>
+            <key time="105/48s" value="-1" ease="spline" keySplines="0.333 0 0.667 0.4764"/>
+            <key time="140/48s" value="0"/>
+          </animate>
+        </morph>
+        <morph-target morph="shrug" translate-y="-6"/>
+        <morph-target morph="breathe" translate-y="1.02"/>
+        <group id="chest" pivot-x="548" pivot-y="776" translate-y="0" rotate="0"><!-- chest: counters the hips -->
+          <animate attributeName="translate-y" fill="freeze">
+            <key frame="0" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="140" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="152" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="157" value="-4" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+            <key time="16339/2400s" value="24.596" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+            <key frame="168" value="22" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="184" value="22" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="190" value="15.4" ease="linear"/>
+            <key frame="195" value="8.8" ease="linear"/>
+            <key frame="199" value="4.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+            <key frame="206" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="288" value="0"/>
+          </animate>
+          <animate attributeName="rotate" fill="freeze">
+            <key frame="0" value="-11" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="9" value="-12" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="16" value="-7" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+            <key time="2181/2400s" value="12.797" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+            <key frame="26" value="11" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="36" value="10" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="42" value="8" ease="spline" keySplines="0.333 1 0.667 1"/>
+            <key frame="50" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="58" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="93" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="104" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="114" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="124" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="140" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="152" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="157" value="-2" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+            <key time="16339/2400s" value="-5.3" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+            <key frame="168" value="-5" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="184" value="-5" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="190" value="-4.7" ease="linear"/>
+            <key frame="195" value="-4.4" ease="linear"/>
+            <key frame="199" value="-4.2" ease="spline" keySplines="0.333 1 0.667 1"/>
+            <key frame="206" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="264" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="271" value="1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="279" value="9" ease="spline" keySplines="0.333 0 0.667 1"/>
+            <key frame="288" value="9"/>
+          </animate>
+          <morph id="near-R" weight="0.036"><!-- the elbow comes toward the camera: the upper arm foreshortens by this share, keyed with the arm -->
+            <animate attributeName="weight" fill="freeze">
+              <key frame="0" value="0.036" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="42" value="0.036" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="50" value="0.2996" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="157" value="0.2996" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+              <key time="16339/2400s" value="0.2068" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+              <key frame="168" value="0.2152" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="184" value="0.2152" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="190" value="0" ease="linear"/>
+              <key frame="199" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="206" value="0.2649" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="232" value="0.2649" ease="spline" keySplines="0.333 0 0.667 0"/>
+              <key frame="236" value="0.25" ease="linear"/>
+              <key frame="239" value="0.12" ease="linear"/>
+              <key frame="241" value="0.03" ease="linear"/>
+              <key frame="243" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="288" value="0"/>
+            </animate>
+          </morph>
+          <morph id="elbow-R-out"><drive from="upper-R" to="fore-R" angle="0 100 140 180" weight="0 1 1 0"/></morph>
+          <morph id="elbow-R-in"><drive from="upper-R" to="fore-R" angle="-180 -140 -100 0" weight="0 1 1 0"/></morph>
+          <morph id="cuff-R-turn"><!-- the cuff turns part of the way with the forearm, the short way round, fading to still at a full fold; weight = turn / 100 -->
+            <drive from="upper-R" to="wag-R" angle="-180 -175 -170 -165 -160 -155 -150 -145 -140 140 145 150 155 160 165 170 175 180" weight="0 -.2188 -.425 -.6188 -.8 -.9688 -1.125 -1.2688 -1.4 1.4 1.2688 1.125 .9688 .8 .6188 .425 .2188 0"/>
+          </morph>
+          <morph id="near-L"><!-- the elbow comes toward the camera: the upper arm foreshortens by this share, keyed with the arm -->
+            <animate attributeName="weight" fill="freeze">
+              <key frame="0" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="42" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="50" value="0.3727" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="157" value="0.3727" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+              <key time="16339/2400s" value="0.2966" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+              <key frame="168" value="0.3035" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="184" value="0.3035" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="190" value="0.2125" ease="linear"/>
+              <key frame="195" value="0" ease="linear"/>
+              <key frame="199" value="0.0607" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="206" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="271" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="279" value="0.0648" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="288" value="0.0648"/>
+            </animate>
+          </morph>
+          <morph id="elbow-L-out"><drive from="upper-L" to="fore-L" angle="0 100 140 180" weight="0 1 1 0"/></morph>
+          <morph id="elbow-L-in"><drive from="upper-L" to="fore-L" angle="-180 -140 -100 0" weight="0 1 1 0"/></morph>
+          <morph id="cuff-L-turn"><!-- the cuff turns part of the way with the forearm, the short way round, fading to still at a full fold; weight = turn / 100 -->
+            <drive from="upper-L" to="fore-L" angle="-180 -175 -170 -165 -160 -155 -150 -145 -140 140 145 150 155 160 165 170 175 180" weight="0 -.2188 -.425 -.6188 -.8 -.9688 -1.125 -1.2688 -1.4 1.4 1.2688 1.125 .9688 .8 .6188 .425 .2188 0"/>
+          </morph>
+          <shape><!-- neck and shoulders: skinned to shirt, neck and head -->
+            <path d="M521 436 L561 436 L561 556 C561 572 570 582 588 588 C604 592 622 596 634 606 L634 650 L460 650 L460 606 C472 596 490 592 502 588 C516 583 521 572 521 556 Z">
+              <skin bones="shirt-lift neck head" weights="0 0 1,0 0 1,0 1 0,.002 .998 0,.166 .834 0,.401 .599 0,.581 .419 0,.749 .251 0,.986 .014 0,1 0 0,1 0 0,.986 .014 0,.749 .251 0,.581 .419 0,.401 .599 0,.199 .801 0,.002 .998 0,0 1 0"/>
+            </path>
+            <fill><paint><solid color="#FEB48DFF"/></paint></fill>
+          </shape>
+          <shape><!-- the neck's turned side: skinned to shirt, neck and head -->
+            <path d="M521 448 L536 450 C534 500 533 548 534 584 C528 588 516 592 506 594 C516 584 521 572 521 556 Z">
+              <skin bones="shirt-lift neck head" weights="0 0 1,0 0 1,0 .957 .043,0 1 0,.236 .764 0,.401 .599 0,.581 .419 0,.668 .332 0,.236 .764 0,.002 .998 0,0 1 0"/>
+            </path>
+            <fill><paint><solid color="#F08C61FF"/></paint></fill>
+          </shape>
+          <shape><!-- the near shoulder in shade: skinned to shirt, neck and head -->
+            <path d="M502 588 C514 584 521 576 524 568 L536 590 L546 610 L546 634 L462 634 L462 609 C474 598 488 592 502 588 Z">
+              <skin bones="shirt-lift neck head" weights=".401 .599 0,.236 .764 0,.03 .97 0,0 1 0,.491 .509 0,1 0 0,1 0 0,1 0 0,.999 .001 0,.821 .179 0,.581 .419 0,.401 .599 0"/>
+            </path>
+            <fill><paint><solid color="#F08C61FF"/></paint></fill>
+          </shape>
+          <shape><!-- the chin's shadow: skinned to shirt, neck and head -->
+            <path d="M521 438 L561 438 L561 480 C546 478 532 470 521 456 Z">
+              <skin bones="shirt-lift neck head" weights="0 0 1,0 0 1,0 .217 .783,0 .15 .85,0 .008 .992,0 0 1"/>
+            </path>
+            <fill><paint><solid color="#D9714AFF"/></paint></fill>
+          </shape>
+          <group id="shirt-lift" pivot-x="548" pivot-y="740"><!-- shirt space: stretches with the shrug -->
+            <morph-target morph="shrug" scale-y="1.153846"/>
+            <morph-target morph="breathe" scale-y="1.004615"/>
+            <group><!-- the shirt's body, cut from the stripes by its outline -->
+              <mask type="geometry"><shape><path d="M440 612 C456 600 482 596 504 598 C522 600 536 606 548 607 C564 608 584 600 602 599 C618 598 630 603 636 612 C636 640 628 668 614 690 C602 706 590 722 588 762 L512 762 C510 726 500 708 482 690 C462 668 446 640 440 612 Z"/></shape></mask>
+              <shape><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="540" width="300" height="260"/><fill><paint><solid color="#F9E0C2FF"/></paint></fill></shape>
+              <shape><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="500" width="300" height="126"/><fill><paint><solid color="#1F2F4CFF"/></paint></fill></shape>
+              <shape><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="651" width="300" height="26"/><fill><paint><solid color="#1F2F4CFF"/></paint></fill></shape>
+              <shape><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="703" width="300" height="26"/><fill><paint><solid color="#1F2F4CFF"/></paint></fill></shape>
+              <shape><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="755" width="300" height="26"/><fill><paint><solid color="#1F2F4CFF"/></paint></fill></shape>
+              <shape><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="807" width="300" height="26"/><fill><paint><solid color="#1F2F4CFF"/></paint></fill></shape>
+              <shape blend-mode="multiply"><!-- the near flank in shade --><path d="M488 640 C500 660 514 690 522 720 C526 736 527 750 527 764 L512 764 C510 726 500 708 482 690 Z"/><fill><paint><solid color="#D3C3B7FF"/></paint></fill></shape>
+            </group>
+          </group>
+          <shape><!-- waistband: a one-bone skin on the hips -->
+            <path d="M502 740 L587 744 C591 744 593 747 593 751 L592 779 C592 782 590 784 587 784 L502 781 C499 781 497 779 497 776 L497 745 C497 742 499 740 502 740 Z">
+              <skin bones="hips"/>
+            </path>
+            <fill><paint><solid color="#69722AFF"/></paint></fill>
+          </shape>
+          <shape>
+            <path d="M502 740 L520 741 C516 752 516 770 521 782 L502 781 C499 781 497 779 497 776 L497 745 C497 742 499 740 502 740 Z">
+              <skin bones="hips"/>
+            </path>
+            <fill><paint><solid color="#5B6424FF"/></paint></fill>
+          </shape>
+          <shape>
+            <path d="M499 780 L591 783">
+              <skin bones="hips"/>
+            </path>
+            <stroke stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#4D541DFF"/></paint></stroke>
+          </shape>
+          <shape><!-- button: a one-bone skin on the hips -->
+            <path d="M572 765 C572 770.52 567.52 775 562 775 C556.48 775 552 770.52 552 765 C552 759.48 556.48 755 562 755 C567.52 755 572 759.48 572 765 Z">
+              <skin bones="hips"/>
+            </path>
+            <fill><paint><solid color="#F6C978FF"/></paint></fill>
+          </shape>
+          <group id="neck" pivot-x="548" pivot-y="604" rotate="0"><!-- neck: 2 frames behind the body -->
+            <animate attributeName="rotate" fill="freeze">
+              <key frame="0" value="3" ease="linear"/>
+              <key frame="2" value="3" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="11" value="3" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="18" value="1.8" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+              <key time="2381/2400s" value="-3.479" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+              <key frame="28" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="44" value="-3" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="52" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="60" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="86" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="95" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="106" value="-5" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="116" value="-5" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="126" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="142" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="154" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="159" value="-2" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+              <key time="16539/2400s" value="15.597" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+              <key frame="170" value="14" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="186" value="14" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="192" value="9.2" ease="linear"/>
+              <key frame="197" value="4.4" ease="linear"/>
+              <key frame="201" value="1.2" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="208" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="234" value="-2" ease="spline" keySplines="0.333 0 0.667 0"/>
+              <key frame="238" value="-1.75" ease="linear"/>
+              <key frame="241" value="-1.55" ease="linear"/>
+              <key frame="243" value="-1.45" ease="linear"/>
+              <key frame="245" value="-1.35" ease="spline" keySplines="0.333 1 0.667 1"/>
+              <key frame="248" value="-1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="254" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="266" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="273" value="-2.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="281" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+              <key frame="290" value="-4"/>
+            </animate>
+            <morph-target morph="shrug" translate-y="11"/>
+            <morph-target morph="breathe" translate-y="0.33"/>
+            <group id="head" pivot-x="548" pivot-y="466" translate-x="0" translate-y="0" rotate="0"><!-- head: 3 frames behind the body -->
+              <animate attributeName="translate-x" fill="freeze">
+                <key frame="0" value="0" ease="linear"/>
+                <key frame="3" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="160" value="0" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                <key time="16639/2400s" value="8.799" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                <key frame="171" value="8" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="187" value="8" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="193" value="5.6" ease="linear"/>
+                <key frame="198" value="3.2" ease="linear"/>
+                <key frame="202" value="1.6" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="209" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="291" value="0"/>
+              </animate>
+              <animate attributeName="translate-y" fill="freeze">
+                <key frame="0" value="0" ease="linear"/>
+                <key frame="3" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="96" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="107" value="-3" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="117" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="127" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="160" value="0" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                <key time="16639/2400s" value="26.396" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                <key frame="171" value="24" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="187" value="26" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="193" value="16.8" ease="linear"/>
+                <key frame="198" value="9.6" ease="linear"/>
+                <key frame="202" value="4.8" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="209" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="291" value="0"/>
+              </animate>
+              <animate attributeName="rotate" fill="freeze">
+                <key frame="0" value="-6" ease="linear"/>
+                <key frame="3" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="12" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="19" value="-3.6" ease="spline" keySplines="0.333 0.8276 0.667 1"/>
+                <key time="2481/2400s" value="6.958" ease="spline" keySplines="0.333 0.0036 0.667 1"/>
+                <key frame="29" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="39" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="45" value="8" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="53" value="-9" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="61" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="87" value="-5" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="96" value="3" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="107" value="-13" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="117" value="-10" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="127" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="143" value="8" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="155" value="-7" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="160" value="-4" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                <key time="16639/2400s" value="15.797" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                <key frame="171" value="14" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="187" value="15" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="193" value="8" ease="linear"/>
+                <key frame="198" value="2" ease="linear"/>
+                <key frame="202" value="-2" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="209" value="-6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="235" value="-5" ease="spline" keySplines="0.333 0 0.667 0"/>
+                <key frame="239" value="-3.5" ease="linear"/>
+                <key frame="242" value="-1.5" ease="linear"/>
+                <key frame="244" value="-0.5" ease="linear"/>
+                <key frame="246" value="0.5" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="249" value="2" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="255" value="4" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="267" value="4" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="274" value="-2" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="282" value="-11" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="291" value="-11"/>
+              </animate>
+              <spring bones="pony-1 pony-2 pony-3 pony-4 pony-5" frequency="4 3.25 2.5 1.75 1" damping="1.4" reach="600"/><!-- the ponytail chases the head -->
+              <group id="pony-1" pivot-x="404" pivot-y="150" rotate="-231.0725">
+                <group id="pony-2" pivot-x="404" pivot-y="283.686" rotate="279.8865">
+                  <group id="pony-3" pivot-x="404" pivot-y="411.248" rotate="-41.2194">
+                    <group id="pony-4" pivot-x="404" pivot-y="592.841" rotate="-6.2468">
+                      <group id="pony-5" pivot-x="404" pivot-y="762.888" rotate="-10.3205">
+                      </group>
+                    </group>
+                  </group>
+                </group>
+              </group>
+              <!-- The head holds the face weights. Each moving part has its own targets.
+                   Lid weights measure a share of the pose. -->
+              <morph id="wide"><!-- upper lids raised; 1 is the roll at its widest (the rig's lid at -42) -->
+                <animate attributeName="weight" fill="freeze">
+                  <key frame="97" value="0" ease="linear"/>
+                  <key frame="98" value="0.2381" ease="spline" keySplines="0.55 0.843 0.75 0.968"/>
+                  <key frame="101" value="0.8095" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="106" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="114" value="0.8095" ease="spline" keySplines="0.35 0.002 0.7 0.584"/>
+                  <key frame="119" value="0.1432" ease="linear"/>
+                  <key frame="120" value="0" ease="linear"/>
+                  <key frame="147" value="0" ease="linear"/>
+                  <key frame="148" value="0.0194" ease="spline" keySplines="0.45 0.735 0.55 0.835"/>
+                  <key frame="150" value="0.1429" ease="spline" keySplines="0.3 0.011 0.6 0.286"/>
+                  <key frame="153" value="0.0312" ease="linear"/>
+                  <key frame="154" value="0"/>
+                </animate>
+              </morph>
+              <morph id="heavy" weight="0.1667"><!-- upper lids lowered; 1 is half-lidded, the slump (lid at 24) -->
+                <animate attributeName="weight" fill="freeze">
+                  <key frame="0" value="0.1667" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="20" value="0.25" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="46" value="0.3333" ease="linear"/>
+                  <key frame="90" value="0.3333" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="95" value="0.5833" ease="spline" keySplines="0.3 0.014 0.7 0.414"/>
+                  <key frame="97" value="0.0648" ease="linear"/>
+                  <key frame="98" value="0" ease="linear"/>
+                  <key frame="119" value="0" ease="linear"/>
+                  <key frame="120" value="0.0648" ease="spline" keySplines="0.45 0.761 0.7 0.968"/>
+                  <key frame="123" value="0.5833" ease="linear"/>
+                  <key frame="144" value="0.5833" ease="spline" keySplines="0.25 0.033 0.45 0.156"/>
+                  <key frame="147" value="0.1667" ease="linear"/>
+                  <key frame="148" value="0" ease="linear"/>
+                  <key frame="153" value="0" ease="linear"/>
+                  <key frame="154" value="0.0741" ease="linear"/>
+                  <key frame="155" value="0.2202" ease="spline" keySplines="0.3 0.401 0.65 0.997"/>
+                  <key frame="162" value="1" ease="linear"/>
+                  <key frame="186" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="196" value="0.3333" ease="linear"/>
+                  <key frame="242" value="0.3333" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="250" value="0.4167" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="276" value="0.25"/>
+                </animate>
+              </morph>
+              <morph id="blink"><!-- both eyes shut from rest; the lower lids rise to meet the upper -->
+                <animate attributeName="weight" fill="freeze">
+                  <key frame="19" value="0" ease="linear"/>
+                  <key frame="21" value="1" ease="linear"/>
+                  <key frame="22" value="1" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="25" value="0" ease="linear"/>
+                  <key frame="87" value="0" ease="linear"/>
+                  <key frame="89" value="1" ease="linear"/>
+                  <key frame="90" value="1" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="93" value="0" ease="linear"/>
+                  <key frame="130" value="0" ease="spline" keySplines="0.509 0 0.491 1"/>
+                  <key frame="134" value="1" ease="linear"/>
+                  <key frame="136" value="1" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="142" value="0" ease="linear"/>
+                  <key frame="187" value="0" ease="linear"/>
+                  <key frame="189" value="1" ease="linear"/>
+                  <key frame="190" value="1" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="193" value="0" ease="linear"/>
+                  <key frame="259" value="0" ease="linear"/>
+                  <key frame="261" value="1" ease="linear"/>
+                  <key frame="262" value="1" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="266" value="0"/>
+                </animate>
+              </morph>
+              <morph id="blink-heavy"><!-- a corrective: a blink closes from wherever the lid is, so over a lowered lid it takes the lid's drop back -->
+                <combine morphs="blink heavy" by="product"/>
+              </morph>
+              <morph id="rise"><!-- the lower lid's rise in a blink, 1 - sqrt(1 - blink): quick at first -->
+                <drive morph="blink" weight-at="0 .0046 .0156 .037 .05 .1 .1035 .125 .15 .2 .25 .2963 .3 .35 .4 .4219 .45 .5 .55 .5787 .6 .65 .7 .75 .8 .85 .8965 .9 .95 .97 .99 .995 1" weight="0 .0023 .0078 .0187 .0253 .0513 .0532 .0646 .078 .1056 .134 .1611 .1633 .1938 .2254 .2397 .2584 .2929 .3292 .3509 .3675 .4084 .4523 .5 .5528 .6127 .6783 .6838 .7764 .8268 .9 .9293 1"/>
+              </morph>
+              <morph id="rise-open"><!-- (1 - blink)(1 - sqrt(1 - blink)): the part of the rise that the open lid's gap scales -->
+                <drive morph="blink" weight-at="0 .0046 .0156 .037 .05 .1 .1035 .125 .15 .2 .25 .2963 .3 .35 .4 .4219 .45 .5 .55 .5787 .6 .65 .7 .75 .8 .85 .8965 .9 .95 .97 .99 .995 1" weight="0 .0023 .0077 .018 .0241 .0462 .0477 .0565 .0663 .0845 .1005 .1134 .1143 .126 .1352 .1386 .1421 .1464 .1481 .1478 .147 .1429 .1357 .125 .1106 .0919 .0702 .0684 .0388 .0248 .009 .0046 0"/>
+              </morph>
+              <morph id="rise-heavy"><!-- a lowered lid leaves a smaller gap to close -->
+                <combine morphs="rise-open heavy" by="product"/>
+              </morph>
+              <morph id="hang"><!-- the locks and hoops hang at half the head's tilt: weight = the head's world angle / 180 -->
+                <drive from="stage" to="head" angle="-180 180" weight="-1 1"/>
+              </morph>
+              <morph id="hang-L"><!-- the near lock: the same, but it turns in by 3 degrees at most -->
+                <drive from="stage" to="head" angle="-180 6 180" weight="-1 0.0333 0.0333"/>
+              </morph>
+              <morph id="lock-L-stop"><!-- the near lock's swing stops where it would turn in: weight = -swing / 90 -->
+                <drive from="head" to="lock-L" angle="-90 0" weight="1 0"/>
+              </morph>
+              <morph id="squint"><!-- the half smile's squint: the lower lids rise -->
+                <animate attributeName="weight" fill="freeze">
+                  <key frame="243" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="252" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="266" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="278" value="0"/>
+                </animate>
+              </morph>
+              <morph id="look" weight="1.05"><!-- the pupils look right; 1 is 40 px on the near eye, the far eye turns 0.8 as far -->
+                <animate attributeName="weight" fill="freeze">
+                  <key frame="11" value="1.05" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="15" value="0.45" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="40" value="0.4" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="44" value="0.35" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="82" value="0.35" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="85" value="0.85" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="93" value="0.75" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="99" value="0.7" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="106" value="-0.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="114" value="-0.75" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="122" value="-0.9" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="142" value="-0.9" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="146" value="-0.15" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="152" value="-0.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="162" value="-0.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="186" value="-0.3" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="190" value="0.5" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="200" value="0.65" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="238" value="0.65" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="241" value="0.55" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="255" value="0.55" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="258" value="1.15"/>
+                </animate>
+              </morph>
+              <morph id="turn"><!-- the head turns toward picture right: the features slide over the face, the far ear slides behind it -->
+                <animate attributeName="weight" fill="freeze">
+                  <key frame="258" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="268" value="1"/>
+                </animate>
+              </morph>
+              <shape translate-x="-6" translate-y="3"><!-- the ponytail's root --><path d="M483.4 124.6 C474.9 127.2 467.9 129.5 459.9 125.1 C458.1 127.6 456.5 130.6 454 132.4 C448.9 135.9 441.9 137.5 436.2 140.1 C426.9 144.4 418 149.6 409.4 155 C397.9 162.2 385.7 171.6 376.5 181.7 C369.8 189 364.3 197.5 357.2 204.5 C331 202.6 324.8 162.2 355.3 153.7 C356.2 148.6 355.2 143.7 355.7 138.6 C357.2 123.3 368.8 111.5 383.8 108.9 C389.2 108 394.4 109.5 399.7 108.3 C405.9 93 410.5 81.6 430 80.6 C434.3 80.4 438.8 82 443 81.4 C450.2 80.3 455.8 77.8 463.4 78.8 C485.2 81.8 491 107.1 483.4 124.6 Z"/><fill><paint><solid color="#1C5430FF"/></paint></fill><stroke stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#1C5430FF"/></paint></stroke></shape>
+              <shape><!-- hair behind the face --><path d="M809.3 314.5 C799 307.1 799.9 293.1 789.4 285.5 C783.7 307 777 334 761 350.5 C747.1 343.4 756.6 328.6 764.5 321 C751.7 308.6 753.7 290.7 748.7 274.3 C743.3 256.5 735 238 723.3 223.5 C718 231.3 715.2 240.6 710.6 248.8 C697.4 272.2 674.8 289.8 649.6 298.8 C640.6 302 622.9 307.7 613.8 302.8 C608.4 299.8 606.9 291.9 604.2 286.8 C596.1 271.4 582.4 260.5 565.9 255.5 C552.6 251.4 538.7 251.6 525.6 256.2 C520.3 258 514.7 261.2 509 260.6 C491.8 258.9 477.8 241.8 463 234.5 C460.9 243.3 461.7 252.4 460.9 261.4 C459.8 272.7 456.2 284.6 456.4 296 C456.8 318.1 464.5 341.3 467.4 363.2 C469.3 378.1 467.7 401.6 472.8 414.9 C480.3 434.3 535.3 441.5 525.6 463.4 C511 461.1 481.9 460.6 479 443 C469.7 442.3 456.5 445 448.1 440.6 C443.4 438.2 440.8 433.8 435.7 431.7 C436.9 424.9 443 420.9 443.8 414.5 C445.3 403.2 440.6 348.8 432.6 342.4 C416.2 329.3 387.8 336.2 376.4 352.7 C372.1 358.9 367 381.2 356 375.4 C342.4 368.3 334.1 337.7 330.1 324 C309.3 253.7 360.5 178.6 420 145.2 C437.4 135.4 456.5 127.9 476.1 123.9 C482.9 122.5 490.1 123.8 496.7 121.5 C513.8 115.7 529.7 106.1 547.1 100.5 C614.1 78.8 687.9 84.7 750.1 118 C800.8 145.2 835.5 197 832.9 255.3 C832.1 272.7 825.7 305.2 809.3 314.5 Z"/><fill><paint><solid color="#224A21FF"/></paint></fill></shape>
+              <spring bones="lock-R" frequency="1" damping="0.4" reach="2000"/>
+              <group id="lock-R" pivot-x="716" pivot-y="340"><!-- far lock: hangs from behind the jaw: a spring -->
+                <group pivot-x="716" pivot-y="340"><!-- a helper: it hangs at half the head's tilt -->
+                  <morph-target morph="hang" rotate="-90"/>
+                  <shape><path d="M704 330 C705 400 706 460 706 518 C706 534 729 534 729 518 C729 460 728 400 727 330 Z"/><fill><paint><solid color="#2C6333FF"/></paint></fill></shape>
+                </group>
+              </group>
+              <group><!-- far ear: slides behind the face as the head turns -->
+                <morph-target morph="turn" translate-x="-6"/>
+                <shape><!-- far ear --><path d="M745 352 C762 340 781 356 779 386 C777 412 764 428 746 426 C736 427 724 428 712 430 L712 360 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                <shape><path d="M752 370 C764 364 772 376 769 392 C767 402 760 406 754 402 Z"/><fill><paint><solid color="#F08C61FF"/></paint></fill></shape>
+                <spring bones="ring-R" frequency="1.6" damping="0.25" reach="30"/>
+                <group id="ring-R" pivot-x="752" pivot-y="426"><!-- earring R: swings from the lobe: a spring -->
+                  <group pivot-x="752" pivot-y="426"><!-- a helper: it hangs at half the head's tilt -->
+                    <morph-target morph="hang" rotate="-90"/>
+                    <shape><circle offset-x="752" offset-y="439" r="11.5"/><stroke stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#DA9A13FF"/></paint></stroke></shape>
+                  </group>
+                </group>
+              </group>
+              <group><!-- near ear: stays put as the head turns -->
+                <shape><!-- near ear: runs on under the face --><path d="M454 350 C440 328 386 326 368 358 C356 386 370 418 398 426 C418 432 440 430 458 420 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                <shape><path d="M436.5 380.7 C431.2 398.2 401.6 396.1 403.8 377.2 C405.8 360.5 431.9 369.9 436.5 380.7 Z"/><fill><paint><solid color="#F08C61FF"/></paint></fill></shape>
+              </group>
+              <group><!-- face: the eyes, nose and mouth are clipped to it -->
+                <mask type="geometry"><shape><path d="M458 222 C455 290 457 368 467 410 C481 440 528 466 580 467 C640 468 704 441 738 409 C755 389 762 362 763 328 C764 292 765 258 763 226 C700 192 520 192 458 222 Z"/></shape></mask>
+                <shape><!-- skin, cut by the face --><rect anchor-u="0" anchor-v="0" offset-x="380" offset-y="160" width="460" height="360"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                <group><!-- the features: they slide across the face as it turns -->
+                  <morph-target morph="turn" translate-x="11"/>
+                  <group><!-- eye L, clipped to itself -->
+                    <mask type="geometry"><shape><circle offset-x="545" offset-y="316" r="66"/></shape></mask>
+                    <shape><circle offset-x="545" offset-y="316" r="66"/><fill><paint><solid color="#FCE7CEFF"/></paint></fill></shape>
+                    <shape translate-y="12"><!-- pupil: rides under the upper lid; `look` moves it --><circle offset-x="545" offset-y="316" r="18.5"/><fill><paint><solid color="#0B0908FF"/></paint></fill>
+                      <morph-target morph="wide" translate-y="-30"/>
+                      <morph-target morph="heavy" translate-y="36"/>
+                      <morph-target morph="look" translate-x="40"/>
+                    </shape>
+                    <shape><!-- the lower lid in a blink: rises to meet the upper --><ellipse offset-x="545" offset-y="448" rx="145.2" ry="66">
+                        <morph-target morph="rise" offset-y="414.3"/>
+                        <morph-target morph="rise-open" offset-y="417.7"/>
+                        <morph-target morph="rise-heavy" offset-y="472"/>
+                      </ellipse><fill><paint><solid color="#FEB48DFF"/></paint></fill>
+                    </shape>
+                    <group><!-- lid L, clipped at the upper edge -->
+                      <mask type="geometry">
+                        <shape><rect anchor-u="0" anchor-v="0" offset-x="475" offset-y="190" width="140" height="132"><morph-target morph="blink-heavy" offset-y="166"/></rect>
+                          <morph-target morph="wide" translate-y="-42"/>
+                          <morph-target morph="heavy" translate-y="24"/>
+                          <morph-target morph="blink" translate-y="30.3"/>
+                        </shape>
+                      </mask>
+                      <shape><!-- eyeshadow --><rect anchor-u="0" anchor-v="0" offset-x="475" offset-y="246" width="140" height="140"/><fill><paint><solid color="#B66573FF"/></paint></fill></shape>
+                      <shape translate-y="76.3"><!-- lid skin: rises behind the edge as the lid drops, leaving a crescent of eyeshadow; below the edge it is cut away --><circle offset-x="545" offset-y="316" r="66"><morph-target morph="blink-heavy" offset-y="343.6"/></circle><fill><paint><solid color="#FEB48DFF"/></paint></fill>
+                        <morph-target morph="wide" translate-y="124.6"/>
+                        <morph-target morph="heavy" translate-y="48.7"/>
+                        <morph-target morph="blink" translate-y="41.455"/>
+                      </shape>
+                    </group>
+                    <shape><!-- the lower lid: a cheek's curve, rising in a blink or a smile --><ellipse offset-x="545" offset-y="434.8" rx="82.5" ry="52.8"/><fill><paint><solid color="#FEB48DFF"/></paint></fill>
+                      <morph-target morph="blink" translate-y="-10.395"/>
+                      <morph-target morph="squint" translate-y="-16.335"/>
+                    </shape>
+                  </group>
+                  <shape><!-- lash line L: rides the lid's edge; its length follows the eye's width there -->
+                    <path d="M613.7 318.4 C555.5 316.6 486.3 315.8 468.3 316.4 C460.8 316.4 460.8 327.6 468.3 327.6 C486.3 328 555.5 326.6 613.7 325.6 C618.5 325.6 618.5 318.4 613.7 318.4 Z">
+                      <morph-target morph="wide" at="0.25" d="M613.85 307.9 C555.53 306.1 486.19 305.3 468.15 305.9 C460.64 305.9 460.64 317.1 468.15 317.1 C486.19 317.5 555.53 316.1 613.85 315.1 C618.65 315.1 618.65 307.9 613.85 307.9 Z"/>
+                      <morph-target morph="wide" at="0.55" d="M611.74 295.3 C555.11 293.5 487.78 292.7 470.26 293.3 C462.97 293.3 462.97 304.5 470.26 304.5 C487.78 304.9 555.11 303.5 611.74 302.5 C616.41 302.5 616.41 295.3 611.74 295.3 Z"/>
+                      <morph-target morph="wide" at="0.8" d="M607.96 284.8 C554.35 283 490.62 282.2 474.04 282.8 C467.14 282.8 467.14 294 474.04 294 C490.62 294.4 554.35 293 607.96 292 C612.38 292 612.38 284.8 607.96 284.8 Z"/>
+                      <morph-target morph="wide" d="M603.3 276.4 C553.43 274.6 494.12 273.8 478.7 274.4 C472.27 274.4 472.27 285.6 478.7 285.6 C494.12 286 553.43 284.6 603.3 283.6 C607.42 283.6 607.42 276.4 603.3 276.4 Z"/>
+                      <morph-target morph="heavy" at="0.35" d="M612.39 326.8 C555.24 325 487.28 324.2 469.61 324.8 C462.24 324.8 462.24 336 469.61 336 C487.28 336.4 555.24 335 612.39 334 C617.11 334 617.11 326.8 612.39 326.8 Z"/>
+                      <morph-target morph="heavy" at="0.7" d="M609.92 335.2 C554.75 333.4 489.14 332.6 472.08 333.2 C464.97 333.2 464.97 344.4 472.08 344.4 C489.14 344.8 554.75 343.4 609.92 342.4 C614.47 342.4 614.47 335.2 609.92 335.2 Z"/>
+                      <morph-target morph="heavy" d="M606.79 342.4 C554.12 340.6 491.5 339.8 475.21 340.4 C468.42 340.4 468.42 351.6 475.21 351.6 C491.5 352 554.12 350.6 606.79 349.6 C611.14 349.6 611.14 342.4 606.79 342.4 Z"/>
+                      <morph-target morph="blink" at="0.5" d="M609.56 333.55 C554.67 331.75 489.42 330.95 472.44 331.55 C465.37 331.55 465.37 342.75 472.44 342.75 C489.42 343.15 554.67 341.75 609.56 340.75 C614.08 340.75 614.08 333.55 609.56 333.55 Z"/>
+                      <morph-target morph="blink" d="M603.09 348.7 C553.38 346.9 494.29 346.1 478.91 346.7 C472.51 346.7 472.51 357.9 478.91 357.9 C494.29 358.3 553.38 356.9 603.09 355.9 C607.18 355.9 607.18 348.7 603.09 348.7 Z"/>
+                      <morph-target morph="blink-heavy" at="0.35" d="M615.01 310 C555.76 308.2 485.32 307.4 466.99 308 C459.36 308 459.36 319.2 466.99 319.2 C485.32 319.6 555.76 318.2 615.01 317.2 C619.89 317.2 619.89 310 615.01 310 Z"/>
+                      <morph-target morph="blink-heavy" at="0.7" d="M617.48 301.6 C556.25 299.8 483.46 299 464.52 299.6 C456.63 299.6 456.63 310.8 464.52 310.8 C483.46 311.2 556.25 309.8 617.48 308.8 C622.53 308.8 622.53 301.6 617.48 301.6 Z"/>
+                      <morph-target morph="blink-heavy" d="M620.61 294.4 C556.88 292.6 481.1 291.8 461.39 292.4 C453.18 292.4 453.18 303.6 461.39 303.6 C481.1 304 556.88 302.6 620.61 301.6 C625.86 301.6 625.86 294.4 620.61 294.4 Z"/>
+                    </path><fill><paint><solid color="#0B0908FF"/></paint></fill>
+                  </shape>
+                  <group><!-- eye R, clipped to itself -->
+                    <mask type="geometry"><shape><circle offset-x="697" offset-y="318" r="62"/></shape></mask>
+                    <shape><circle offset-x="697" offset-y="318" r="62"/><fill><paint><solid color="#FCE7CEFF"/></paint></fill></shape>
+                    <group translate-y="0.4"><!-- baked pupil height takes the larger of the gaze and lid values -->
+                      <animate attributeName="translate-y" fill="freeze">
+                        <key frame="0" value="0.4" ease="spline" keySplines="0.5 0.001 0.9 0.994"/>
+                        <key frame="6" value="0" ease="linear"/>
+                        <key frame="99" value="0" ease="linear"/>
+                        <key frame="101" value="3.5" ease="spline" keySplines="0.3 0.567 0.7 0.967"/>
+                        <key frame="103" value="1.18" ease="linear"/>
+                        <key frame="104" value="1.08" ease="linear"/>
+                        <key frame="106" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+                        <key frame="114" value="4.2" ease="linear"/>
+                        <key frame="115" value="3.25" ease="spline" keySplines="0.4 0.79 0.6 0.99"/>
+                        <key frame="117" value="0"/>
+                      </animate>
+                      <shape translate-y="10"><!-- pupil: rides under the upper lid; `look` moves it --><circle offset-x="697" offset-y="318" r="18.5"/><fill><paint><solid color="#0B0908FF"/></paint></fill>
+                        <morph-target morph="wide" translate-y="-32"/>
+                        <morph-target morph="heavy" translate-y="34"/>
+                        <morph-target morph="look" translate-x="32"/>
+                      </shape>
+                    </group>
+                    <shape><!-- the lower lid in a blink: rises to meet the upper --><ellipse offset-x="697" offset-y="442" rx="136.4" ry="62">
+                        <morph-target morph="rise" offset-y="410.1"/>
+                        <morph-target morph="rise-open" offset-y="411.9"/>
+                        <morph-target morph="rise-heavy" offset-y="466"/>
+                      </ellipse><fill><paint><solid color="#FEB48DFF"/></paint></fill>
+                    </shape>
+                    <group><!-- lid R, clipped at the upper edge -->
+                      <mask type="geometry">
+                        <shape><rect anchor-u="0" anchor-v="0" offset-x="631" offset-y="198" width="132" height="124"><morph-target morph="blink-heavy" offset-y="174"/></rect>
+                          <morph-target morph="wide" translate-y="-42"/>
+                          <morph-target morph="heavy" translate-y="24"/>
+                          <morph-target morph="blink" translate-y="30.1"/>
+                        </shape>
+                      </mask>
+                      <shape><!-- eyeshadow --><rect anchor-u="0" anchor-v="0" offset-x="631" offset-y="252" width="132" height="132"/><fill><paint><solid color="#B66573FF"/></paint></fill></shape>
+                      <shape translate-y="70.3"><!-- lid skin: rises behind the edge as the lid drops, leaving a crescent of eyeshadow; below the edge it is cut away --><circle offset-x="697" offset-y="318" r="62"><morph-target morph="blink-heavy" offset-y="345.6"/></circle><fill><paint><solid color="#FEB48DFF"/></paint></fill>
+                        <morph-target morph="wide" translate-y="118.6"/>
+                        <morph-target morph="heavy" translate-y="42.7"/>
+                        <morph-target morph="blink" translate-y="35.685"/>
+                      </shape>
+                    </group>
+                    <shape><!-- the lower lid: a cheek's curve, rising in a blink or a smile --><ellipse offset-x="697" offset-y="429.6" rx="77.5" ry="49.6"/><fill><paint><solid color="#FEB48DFF"/></paint></fill>
+                      <morph-target morph="blink" translate-y="-9.765"/>
+                      <morph-target morph="squint" translate-y="-15.345"/>
+                    </shape>
+                  </group>
+                  <shape><!-- lash line R: rides the lid's edge; its length follows the eye's width there -->
+                    <path d="M632.1 318.4 C687.2 316.6 751.9 315.8 769.9 316.4 C777.3 316.4 777.3 327.6 769.9 327.6 C751.9 328 687.2 326.6 632.1 325.6 C627.3 325.6 627.3 318.4 632.1 318.4 Z">
+                      <morph-target morph="wide" at="0.25" d="M632.31 307.9 C687.24 306.1 751.75 305.3 769.69 305.9 C777.07 305.9 777.07 317.1 769.69 317.1 C751.75 317.5 687.24 316.1 632.31 315.1 C627.52 315.1 627.52 307.9 632.31 307.9 Z"/>
+                      <morph-target morph="wide" at="0.55" d="M634.99 295.3 C687.78 293.5 749.76 292.7 767.01 293.3 C774.1 293.3 774.1 304.5 767.01 304.5 C749.76 304.9 687.78 303.5 634.99 302.5 C630.4 302.5 630.4 295.3 634.99 295.3 Z"/>
+                      <morph-target morph="wide" at="0.8" d="M639.47 284.8 C688.68 283 746.45 282.2 762.53 282.8 C769.14 282.8 769.14 294 762.53 294 C746.45 294.4 688.68 293 639.47 292 C635.19 292 635.19 284.8 639.47 284.8 Z"/>
+                      <morph-target morph="wide" d="M644.98 276.4 C689.78 274.6 742.38 273.8 757.02 274.4 C763.03 274.4 763.03 285.6 757.02 285.6 C742.38 286 689.78 284.6 644.98 283.6 C641.08 283.6 641.08 276.4 644.98 276.4 Z"/>
+                      <morph-target morph="heavy" at="0.35" d="M633.2 326.8 C687.42 325 751.09 324.2 768.8 324.8 C776.08 324.8 776.08 336 768.8 336 C751.09 336.4 687.42 335 633.2 334 C628.48 334 628.48 326.8 633.2 326.8 Z"/>
+                      <morph-target morph="heavy" at="0.7" d="M635.55 335.2 C687.89 333.4 749.36 332.6 766.45 333.2 C773.48 333.2 773.48 344.4 766.45 344.4 C749.36 344.8 687.89 343.4 635.55 342.4 C630.98 342.4 630.98 335.2 635.55 335.2 Z"/>
+                      <morph-target morph="heavy" d="M638.65 342.4 C688.51 340.6 747.06 339.8 763.35 340.4 C770.05 340.4 770.05 351.6 763.35 351.6 C747.06 352 688.51 350.6 638.65 349.6 C634.3 349.6 634.3 342.4 638.65 342.4 Z"/>
+                      <morph-target morph="blink" at="0.5" d="M635.96 333.45 C687.97 331.65 749.05 330.85 766.04 331.45 C773.03 331.45 773.03 342.65 766.04 342.65 C749.05 343.05 687.97 341.65 635.96 340.65 C631.43 340.65 631.43 333.45 635.96 333.45 Z"/>
+                      <morph-target morph="blink" d="M642.23 348.5 C689.23 346.7 744.42 345.9 759.77 346.5 C766.08 346.5 766.08 357.7 759.77 357.7 C744.42 358.1 689.23 356.7 642.23 355.7 C638.13 355.7 638.13 348.5 642.23 348.5 Z"/>
+                      <morph-target morph="blink-heavy" at="0.35" d="M631 310 C686.98 308.2 752.71 307.4 771 308 C778.52 308 778.52 319.2 771 319.2 C752.71 319.6 686.98 318.2 631 317.2 C626.12 317.2 626.12 310 631 310 Z"/>
+                      <morph-target morph="blink-heavy" at="0.7" d="M628.65 301.6 C686.51 299.8 754.44 299 773.35 299.6 C781.12 299.6 781.12 310.8 773.35 310.8 C754.44 311.2 686.51 309.8 628.65 308.8 C623.62 308.8 623.62 301.6 628.65 301.6 Z"/>
+                      <morph-target morph="blink-heavy" d="M625.55 294.4 C685.89 292.6 756.74 291.8 776.45 292.4 C784.55 292.4 784.55 303.6 776.45 303.6 C756.74 304 685.89 302.6 625.55 301.6 C620.3 301.6 620.3 294.4 625.55 294.4 Z"/>
+                    </path><fill><paint><solid color="#0B0908FF"/></paint></fill>
+                  </shape>
+                  <shape><!-- nose --><circle offset-x="644" offset-y="364" r="16"/><fill><paint><solid color="#F9946BFF"/></paint></fill></shape>
+                  <shape><path d="M634 371 C640 377 650 377 656 370"/><stroke stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#F08C61FF"/></paint></stroke></shape>
+                  <shape opacity="1"><!-- mouth: one drawing held per beat, swapped on held keys (drawing substitution, not morphs) -->
+                    <animate attributeName="opacity" fill="freeze">
+                      <key frame="0" value="1" ease="hold"/>
+                      <key frame="153" value="0" ease="hold"/>
+                      <key frame="159" value="1" ease="hold"/>
+                      <key frame="287" value="1"/>
+                    </animate>
+                    <path d="M594 414 C604 401 628 396 646 403">
+                      <animate attributeName="d" fill="freeze">
+                        <key frame="0" value="M594 414 C604 401 628 396 646 403" ease="hold"/>
+                        <key frame="22" value="M598 409 C612 406 628 405 642 406" ease="hold"/>
+                        <key frame="49" value="M612 407 C622 403 634 404 645 410" ease="hold"/>
+                        <key frame="99" value="M598 409 C612 406 628 405 642 406" ease="hold"/>
+                        <key frame="122" value="M612 407 C622 403 634 404 645 410" ease="hold"/>
+                        <key frame="146" value="M604 408 C614 410 628 410 638 407" ease="hold"/>
+                        <key frame="159" value="M598 409 C612 406 628 405 642 406" ease="hold"/>
+                        <key frame="246" value="M600 409 C614 413 632 410 645 399 C647 397 649 395 650 392" ease="hold"/>
+                        <key frame="274" value="M594 414 C604 401 628 396 646 403" ease="hold"/>
+                        <key frame="287" value="M594 414 C604 401 628 396 646 403"/>
+                      </animate>
+                    </path><stroke stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#B44A3BFF"/></paint></stroke>
+                  </shape>
+                  <shape opacity="0"><!-- the huff -->
+                    <animate attributeName="opacity" fill="freeze">
+                      <key frame="0" value="0" ease="hold"/>
+                      <key frame="153" value="1" ease="hold"/>
+                      <key frame="159" value="0" ease="hold"/>
+                      <key frame="287" value="0"/>
+                    </animate>
+                    <path d="M621 399 C629 399 634 404 634 410 C634 417 629 421 621 421 C613 421 608 417 608 410 C608 404 613 399 621 399 Z"/><fill><paint><solid color="#B44A3BFF"/></paint></fill>
+                  </shape>
+                </group>
+              </group>
+              <group><!-- near earring: stays with the near ear -->
+                <spring bones="ring-L" frequency="1.6" damping="0.25" reach="30"/>
+                <group id="ring-L" pivot-x="421" pivot-y="420"><!-- earring L: swings from the lobe: a spring -->
+                  <group pivot-x="421" pivot-y="420"><!-- a helper: it hangs at half the head's tilt -->
+                    <morph-target morph="hang" rotate="-90"/>
+                    <shape><circle offset-x="421" offset-y="433" r="11.5"/><stroke stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#DA9A13FF"/></paint></stroke></shape>
+                  </group>
+                </group>
+              </group>
+              <spring bones="lock-L" frequency="1" damping="0.6" reach="2000"/>
+              <group id="lock-L" pivot-x="444" pivot-y="290"><!-- near lock: hangs from under the fringe: a spring -->
+                <group pivot-x="444" pivot-y="290"><!-- a helper: it hangs at half the head's tilt, but no more than 3 degrees in, and stops short of the eye -->
+                  <morph-target morph="hang-L" rotate="-90"/>
+                  <morph-target morph="lock-L-stop" rotate="90"/>
+                  <shape><path d="M430 252 C442 250 450 262 454 280 C460 300 462 330 462 360 C462 420 463 470 463 518 C463 534 440 534 440 518 C439 470 439 420 438 360 C437 320 432 290 422 266 C420 258 424 253 430 252 Z"/><fill><paint><solid color="#2C6333FF"/></paint></fill></shape>
+                </group>
+              </group>
+              <shape><!-- the dark hair at the far temple --><path d="M716 186 C742 222 754 282 757 360 C774 340 790 322 803 306 C808 280 792 228 762 196 Z"/><fill><paint><solid color="#1D482AFF"/></paint></fill></shape>
+              <shape><!-- crown and fringe --><path d="M 810.8 310.5 C 797.6 302.8 796.8 285.9 790.3 273.4 C 777 247.7 751.8 200.4 724.6 188.4 C 723 194.5 723.8 200.7 723.2 206.9 C 722.2 216.5 718.6 226.7 714.9 235.5 C 699.3 272.4 655.8 307.2 606.8 303.1 C 593.4 275.3 575.9 254.8 541.4 240.6 C 529.1 240.4 511.8 250.7 501.8 249.5 C 486.5 251 477.3 239 461.8 231.2 C 460.9 233.5 454.1 293.2 454.3 296.8 C 454.9 307.8 457.2 318.2 458.8 329.2 C 451.4 330.9 443.9 330.5 436.4 330.4 C 431.7 320.2 424 313.2 417.4 304.2 C 401.9 282.8 395.4 255.1 399 229 C 404.3 190.2 430.4 153.9 464.7 135.2 C 475 129.6 486 127.4 496.5 122.6 C 514.8 114.3 531.6 105.3 551 99.4 C 618.1 79.2 700.4 85 760 123.8 C 793.1 145.3 818.8 175.8 828.3 214.6 C 829.3 218.6 828.7 222.5 829.4 226.5 C 830.4 232.6 833.5 237.1 833.5 243.6 C 833.4 251.3 830.7 258.3 829.5 265.8 C 826.9 281.6 824.4 299.6 810.8 310.5 Z"/><fill><paint><solid color="#306939FF"/></paint></fill></shape>
+              <shape><!-- scrunchie --><path d="M483.4 124.6 C474.9 127.2 467.9 129.5 459.9 125.1 C458.1 127.6 456.5 130.6 454 132.4 C448.9 135.9 441.9 137.5 436.2 140.1 C426.9 144.4 418 149.6 409.4 155 C397.9 162.2 385.7 171.6 376.5 181.7 C369.8 189 364.3 197.5 357.2 204.5 C331 202.6 324.8 162.2 355.3 153.7 C356.2 148.6 355.2 143.7 355.7 138.6 C357.2 123.3 368.8 111.5 383.8 108.9 C389.2 108 394.4 109.5 399.7 108.3 C405.9 93 410.5 81.6 430 80.6 C434.3 80.4 438.8 82 443 81.4 C450.2 80.3 455.8 77.8 463.4 78.8 C485.2 81.8 491 107.1 483.4 124.6 Z"/><fill><paint><solid color="#939A39FF"/></paint></fill></shape>
+            </group>
+          </group>
+          <group id="shoulder-R" pivot-x="616" pivot-y="616"><!-- shoulder R: the shrug lifts it -->
+            <morph-target morph="shrug" translate-y="-20"/>
+            <morph-target morph="breathe" translate-y="-0.6"/>
+            <group id="upper-R" pivot-x="616" pivot-y="616" rotate="0"><!-- upper arm R: FK, posed by elbow and aim in the tool -->
+              <animate attributeName="rotate" fill="freeze">
+                <key frame="0" value="-39.099" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="42" value="-39.099" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="50" value="-25.875" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="157" value="-25.875" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                <key time="16339/2400s" value="-20.902" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                <key frame="168" value="-21.353" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="184" value="-21.353" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="190" value="-29.208" ease="linear"/>
+                <key frame="195" value="-34.742" ease="linear"/>
+                <key frame="199" value="-38.356" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="206" value="-36.963" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="232" value="-36.963" ease="spline" keySplines="0.333 0 0.667 0"/>
+                <key frame="236" value="-28" ease="linear"/>
+                <key frame="239" value="-14" ease="linear"/>
+                <key frame="241" value="-5" ease="linear"/>
+                <key frame="243" value="-1" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="246" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="288" value="0"/>
+              </animate>
+              <group id="cuff-R-a" pivot-x="650" pivot-y="788"><morph-target morph="cuff-R-turn" rotate="12"/><morph-target morph="near-R" pivot-x="616" pivot-y="616"/></group><!-- cuff helper: 12% of the forearm's turn -->
+              <group id="cuff-R-b" pivot-x="650" pivot-y="788"><morph-target morph="cuff-R-turn" rotate="24"/><morph-target morph="near-R" pivot-x="616" pivot-y="616"/></group><!-- cuff helper: 24% of the forearm's turn -->
+              <group id="cuff-R-c" pivot-x="650" pivot-y="788"><morph-target morph="cuff-R-turn" rotate="35"/><morph-target morph="near-R" pivot-x="616" pivot-y="616"/></group><!-- cuff helper: 35% of the forearm's turn -->
+              <group id="fore-R" pivot-x="650" pivot-y="788" rotate="0"><!-- forearm R: 2 frames behind the shoulder -->
+                <animate attributeName="rotate" fill="freeze">
+                  <key frame="0" value="109.126" ease="linear"/>
+                  <key frame="2" value="109.126" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="44" value="109.126" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="52" value="140.186" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="159" value="140.186" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                  <key time="16539/2400s" value="134.511" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                  <key frame="170" value="135.026" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="186" value="135.026" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="192" value="130.59" ease="linear"/>
+                  <key frame="197" value="185.523" ease="linear"/>
+                  <key frame="201" value="260.337" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="208" value="262.83" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="234" value="262.83" ease="spline" keySplines="0.333 0 0.667 0"/>
+                  <key frame="238" value="270" ease="linear"/>
+                  <key frame="241" value="300" ease="linear"/>
+                  <key frame="243" value="344" ease="linear"/>
+                  <key frame="245" value="364" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="248" value="368" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="254" value="360" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="290" value="360"/>
+                </animate>
+                <morph-target morph="near-R" translate-x="-34" translate-y="-172"/>
+                <group id="wag-R" pivot-x="650" pivot-y="788" rotate="0"><!-- the wave's wag: the forearm turns about the elbow: one cycle, repeated -->
+                  <animate attributeName="rotate" fill="freeze" repeatCount="3">
+                    <key frame="208" value="0" ease="spline" keySplines="0.4 0 0.6 1"/>
+                    <key frame="210" value="12" ease="spline" keySplines="0.4 0 0.6 1"/>
+                    <key frame="214" value="-12" ease="spline" keySplines="0.4 0 0.6 1"/>
+                    <key frame="216" value="0"/>
+                  </animate>
+                  <shape><!-- forearm --><path d="M670.6 796.7 C669.9 793.9 661.7 793.8 652.4 796.4 C643.1 799.0 636.2 803.4 637.0 806.2 C642.1 831.8 655.8 873.0 672.2 930.8 C674.8 940.1 684.5 945.5 693.8 942.8 C703.1 940.2 708.5 930.5 705.8 921.2 L670.6 796.7 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                  <group id="hand-R" pivot-x="689" pivot-y="926" rotate="0"><!-- hand R: 4 frames behind the shoulder -->
+                    <animate attributeName="rotate" fill="freeze">
+                      <key frame="0" value="-34" ease="linear"/>
+                      <key frame="4" value="-34" ease="spline" keySplines="0.333 0 0.667 1"/>
+                      <key frame="46" value="-34" ease="spline" keySplines="0.333 1 0.667 1"/>
+                      <key frame="54" value="-10" ease="spline" keySplines="0.333 0 0.667 1"/>
+                      <key frame="188" value="-10" ease="spline" keySplines="0.333 0 0.667 1"/>
+                      <key frame="194" value="-15" ease="linear"/>
+                      <key frame="199" value="-30" ease="linear"/>
+                      <key frame="203" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+                      <key frame="210" value="6" ease="spline" keySplines="0.333 0 0.667 1"/>
+                      <key frame="236" value="6" ease="spline" keySplines="0.333 0 0.667 0"/>
+                      <key frame="240" value="8" ease="linear"/>
+                      <key frame="243" value="4" ease="linear"/>
+                      <key frame="245" value="0" ease="linear"/>
+                      <key frame="247" value="-2" ease="spline" keySplines="0.333 1 0.667 1"/>
+                      <key frame="250" value="-4" ease="spline" keySplines="0.333 0 0.667 1"/>
+                      <key frame="256" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                      <key frame="292" value="0"/>
+                    </animate>
+                    <group pivot-x="689" pivot-y="926" rotate="0"><!-- the hand lags the wag at the wrist: one cycle, repeated -->
+                      <animate attributeName="rotate" fill="freeze" repeatCount="3">
+                        <key frame="208" value="0" ease="spline" keySplines="0.4 0 0.6 1"/>
+                        <key frame="209" value="-6" ease="spline" keySplines="0.4 0 0.6 1"/>
+                        <key frame="210" value="0" ease="spline" keySplines="0.4 0 0.6 1"/>
+                        <key frame="212" value="6" ease="spline" keySplines="0.4 0 0.6 1"/>
+                        <key frame="214" value="0" ease="spline" keySplines="0.4 0 0.6 1"/>
+                        <key frame="215" value="-6" ease="spline" keySplines="0.4 0 0.6 1"/>
+                        <key frame="216" value="0"/>
+                      </animate>
+                      <group opacity="0"><!-- hand R: curl -->
+                        <animate attributeName="opacity" fill="freeze">
+                          <key frame="0" value="0" ease="hold"/>
+                          <key frame="189" value="1" ease="hold"/>
+                          <key frame="205" value="0" ease="hold"/>
+                          <key frame="235" value="1" ease="hold"/>
+                          <key frame="239" value="0" ease="hold"/>
+                          <key frame="287" value="0"/>
+                        </animate>
+                        <shape><path d="M683 909.8 C688.3 907.8 694.6 908.7 699.2 912.1 C704.7 916.3 704.8 922.2 708.9 925.5 C710.6 926.8 712.9 927.8 714.9 928.9 C720.2 931.9 726 935 731 938.8 C735.1 941.9 738 946.7 741.1 950.8 C743.8 954.4 748.3 958.8 747.5 963.8 C746.8 968.3 741.9 970.6 737.8 968.9 C732.5 966.7 728.8 960.4 724.8 956.5 C722.8 954.4 718.1 951.7 718.4 957.1 C718.7 963.3 724.9 981.8 728.4 987.1 C729.9 989.4 731.9 991.2 734.2 992.8 C735.7 993.9 737.4 994.8 739.3 995.2 C743.6 996.2 749.7 995.1 751.8 1000.1 C754.9 1007.1 746.4 1007.4 744.8 1010.7 C743.4 1013.7 747.2 1017 744.1 1020.9 C741.4 1024.2 737.2 1023 733.5 1023.5 C730.8 1023.8 728.5 1025.7 725.7 1025.8 C721.7 1026 717.7 1023.8 714 1022.8 C711.3 1022.1 708.6 1021.8 706 1020.7 C697.9 1017.5 694.6 1014 690.2 1006.8 C688.8 1004.2 687.1 1001.8 686.3 998.9 C685.2 995.3 685 991.6 684.4 988 C683.9 984.8 683.3 981.5 683 978.3 C682.7 974.8 684.4 971.5 683.9 968.1 C683.2 963.3 680.2 958.7 678.6 954.3 C677.2 950.4 676.8 946.3 675.9 942.4 C673.6 933.7 669.1 925.5 674.4 916.9 C676.4 913.7 679.5 911.2 683 909.8 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                        <shape><path d="M703.8 982.1 C708 993.4 713.6 1002.2 721.6 1008.2"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                        <shape><path d="M711.2 978.9 C716.2 989 722.2 995.6 729.6 999.7"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                      </group>
+                      <group opacity="0"><!-- hand R: fist -->
+                        <animate attributeName="opacity" fill="freeze">
+                          <key frame="0" value="0" ease="hold"/>
+                          <key frame="46" value="1" ease="hold"/>
+                          <key frame="189" value="0" ease="hold"/>
+                          <key frame="287" value="0"/>
+                        </animate>
+                        <shape><path d="M685.7 909.1 C678.3 910.4 672.9 916.8 671.7 924.1 C671.3 927.1 671.7 930.5 670.5 933.3 C668.6 938 663.5 938.9 662.6 944.6 C661.9 949.1 664 965.8 666.3 969.6 C668.7 973.5 672.9 975.1 674.5 979.6 C676.6 985.2 677.3 995.2 682.4 998.9 C685.8 1001.3 689.1 1000 692.8 1000.3 C694.8 1000.4 696.5 1001 698.4 1001.2 C699.7 1001.2 700.9 1001.1 702.1 1000.7 C704 1000 705.6 998.6 707.3 997.7 C709.8 996.5 712.8 996.1 714.8 994 C716.4 992.4 717 990.1 718.2 988.1 C720.1 985 723.6 983.4 724.4 979.5 C725.4 974.9 723 969.6 721.8 965.2 C720.8 961.8 720 958.3 718.9 955.1 C717.8 952.1 716.3 949.4 715.1 946.5 C713 941.5 711.2 936.2 709.3 931.2 C707.6 926.9 706.5 922 704.3 917.9 C700.6 911.3 693.1 907.7 685.7 909.1 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                        <shape><path d="M704.1 990.3 C704.9 993.2 705.7 996.1 706.2 998"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                        <shape><path d="M713.6 985.5 C714.4 988.4 715 990.4 715.5 992.3"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                        <shape><path d="M697.9 979.6 C695.7 986.5 694.9 990.9 695.5 996.9"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                      </group>
+                      <group opacity="1"><!-- hand R: hip -->
+                        <animate attributeName="opacity" fill="freeze">
+                          <key frame="0" value="1" ease="hold"/>
+                          <key frame="46" value="0" ease="hold"/>
+                          <key frame="287" value="0"/>
+                        </animate>
+                        <shape><path d="M685.7 909.1 C673.3 911.4 672.2 921.9 670.8 932.1 C669.5 941.2 668.3 950.5 669.9 959.7 C670.8 964.2 672.4 968.7 673.7 973.2 C675 977.8 675.7 984.8 680 987.7 C683.2 989.8 686.6 988.2 690.2 988.5 C692.8 988.8 695.3 990 698 989.2 C700.3 988.7 702 987.1 704 986.1 C706.4 984.8 709.4 984.5 711.4 982.3 C713.2 980.3 713.7 977.5 715.4 975.5 C717.6 972.7 720.5 971.1 720.7 967.3 C721.2 960.5 713.3 939.8 710.5 932.8 C705.7 921.3 701.9 906.1 685.7 909.1 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                        <shape><path d="M689.5 979.9 C690.6 983.8 691.4 986.6 692.2 989.5"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                        <shape><path d="M700.8 978.8 C701.9 982.6 702.7 985.5 703.5 988.4"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                        <shape><path d="M710.4 974 C711.4 977.8 712 979.8 712.5 981.7"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                      </group>
+                      <group opacity="0"><!-- hand R: relaxed_R -->
+                        <animate attributeName="opacity" fill="freeze">
+                          <key frame="0" value="0" ease="hold"/>
+                          <key frame="239" value="1" ease="hold"/>
+                          <key frame="287" value="1"/>
+                        </animate>
+                        <shape><path d="M675.9 905.6 C667 907.2 671.8 915.6 671.1 921.3 C670.6 926.6 667.4 931.4 665.8 936.6 C663.9 942.9 663.9 949.5 664 955.9 C664.1 962 664.7 968.1 663.7 974.2 C662.4 981.4 658.6 990 662.4 997 C665.1 1002.1 670.6 1002.8 675.4 1000.3 C676.7 999.5 680.7 996.2 681.3 999.2 C683.3 1009 664.2 1025.1 672.7 1037.6 C675.1 1041.2 679.5 1042.3 682.7 1044.9 C686.3 1047.8 689.5 1052 694.8 1050.8 C698.4 1050 701.2 1047.8 704.3 1046 C707.2 1044.3 710.4 1043.1 713.1 1041.1 C720.5 1035.6 723.6 1025.2 725.7 1016.6 C732.2 990.2 725.5 963.2 714.7 938.7 C711.7 931.7 708.6 924.7 705.4 917.8 C703.8 914.3 702.5 910.1 699.2 907.8 C695.2 904.9 680.8 904.8 675.9 905.6 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                        <shape><path d="M710.8 988.4 C717.6 1005.2 720.6 1023.1 719.2 1040.1"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                      </group>
+                      <group opacity="0"><!-- hand R: wave -->
+                        <animate attributeName="opacity" fill="freeze">
+                          <key frame="0" value="0" ease="hold"/>
+                          <key frame="205" value="1" ease="hold"/>
+                          <key frame="235" value="0" ease="hold"/>
+                          <key frame="287" value="0"/>
+                        </animate>
+                        <shape><path d="M683 909.8 C689.5 907.3 696.8 909.5 701.7 914.3 C704.1 916.8 705.6 920.2 708.8 921.8 C711.6 923.2 718.2 924.3 721.8 925.5 C732.5 928.9 740.9 931.8 751.1 936.7 C756.6 939.4 768 943 767.6 950.4 C767.3 955.3 762.7 958.1 758.2 957.3 C750.9 956.1 741.1 950.3 733.6 947.8 C731.1 946.9 725.4 944.6 723.5 947.4 C721.4 950.3 727.3 963.9 728.9 967.3 C735.4 980.4 742.9 993.2 750 1006 C752.2 1010.1 757.5 1017.6 756.5 1022.3 C755.7 1026.4 750.8 1028.2 747.3 1026 C743.1 1023.4 740.9 1017.3 738.2 1013.4 C737.4 1012 733.4 1007.4 734 1012.3 C734.6 1019.4 739.1 1025.8 740.3 1032.9 C741 1036.3 739.8 1040.2 736.1 1041.1 C728.2 1043.3 725 1029.2 722.8 1024 C722.3 1022.7 720.5 1017.8 718.8 1017.9 C716.9 1017.9 717.9 1023.1 718 1024.2 C718.7 1029.4 722.3 1038.9 716.6 1042.3 C707.7 1047.6 705.6 1032.3 704.4 1027.1 C704.1 1025.8 703.4 1022.3 701.9 1021.7 C700 1021 699.9 1025.1 699.7 1026.1 C698.9 1030.6 694.4 1035.8 689.5 1032.1 C686.6 1029.9 686.4 1026 686.2 1022.7 C685.7 1015.5 685.6 1008.3 685.1 1001.1 C684.6 993.3 684.8 985.1 683.5 977.3 C682.3 970.8 679.6 964.5 677.9 958 C676 950.5 674.9 942.7 673.3 935 C672.7 932.3 671.8 929.6 671.8 926.8 C671.5 919.3 676 912.5 683 909.8 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                        <shape><path d="M691.4 956.5 C702.2 961.8 712 963.2 721 958.5"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                      </group>
+                    </group>
+                  </group>
+                </group>
+              </group>
+            </group>
+          </group>
+          <group><!-- sleeve R: skinned to the shirt, the upper arm and three cuff helpers; cut from the stripes by its outline -->
+            <mask type="geometry"><shape><!-- outline -->
+              <path d="M600 601 C605 597 611 595 617 595 C629 595 637 604 637 616 C635 646 634 680 642 708 C650 740 662 770 671 800 C672 810 640 814 612 808 C606 776 600 746 598 716 C597 694 600 672 606 654 C596 640 592 622 594 608 C595 602 598 599 602 599 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights="1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,.794 .206 0 0 0,.047 .953 0 0 0,0 1 0 0 0,0 1 0 0 0,0 .255 .745 0 0,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1,0 .78 .22 0 0,0 1 0 0 0,0 1 0 0 0,.006 .994 0 0 0,.31 .69 0 0 0,.744 .256 0 0 0,.995 .005 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0"/>
+                <morph-target morph="near-R" d="M600 601 C605 597 611 595 617 595 C629 595 637 604 637 616 C633.68 639.32 621.75 618.02 623.52 614.51 C625.13 614.19 630.97 613.04 633.93 612.46 C632.99 612.64 601.43 618.88 575.62 623.98 C575.94 623.92 575.87 623.93 579.65 623.18 C582.96 622.98 593.07 636.92 604.25 645.14 C595.98 639.91 592 622 594 608 C595 602 598 599 602 599 Z"/>
+                <morph-target morph="elbow-R-out" d="M600 601 C605 597 611 595 617 595 C629 595 637 604 637 616 C635 646 634 680 642 708 C650.12 740.04 665.93 771.41 677.49 802.33 C677.74 812.06 638.29 814.34 607.09 808.97 C601.69 776.85 599.5 746.1 598 716 C597 694 600 672 606 654 C596 640 592 622 594 608 C595 602 598 599 602 599 Z"/>
+                <morph-target morph="elbow-R-in" d="M600 601 C605 597 611 595 617 595 C629 595 637 604 637 616 C635 646 634 680 642 708 C650.05 739.99 663.76 769.65 673.9 799.43 C674.56 809.49 636.99 816.72 603.35 815.83 C598.4 782.88 599.11 746.8 598 716 C597 694 600 672 606 654 C596 640 592 622 594 608 C595 602 598 599 602 599 Z"/>
+              </path>
+            </shape></mask>
+            <shape><!-- cream under the stripes: reaches every arm pose --><rect anchor-u="0" anchor-v="0" offset-x="150" offset-y="380" width="840" height="640"/><fill><paint><solid color="#F9E0C2FF"/></paint></fill></shape>
+            <shape><!-- stripe 0 -->
+              <path d="M679.0 522.0 C626.6 532.3 574.3 542.7 522.0 553.0 L536.4 626.0 C590.8 626.0 645.2 626.1 699.5 626.0 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights="1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,.996 .004 0 0 0,.92 .08 0 0 0"/>
+                <morph-target morph="near-R" d="M679 522 C626.6 532.3 574.3 542.7 522 553 L536.4 626 C590.8 626 645.19 626.05 699.1 623.95 Z"/>
+                <morph-target morph="elbow-R-out" d="M679 522 C626.6 532.3 574.3 542.7 522 553 L536.4 626 C590.8 626 645.2 626.1 699.5 626 Z"/>
+                <morph-target morph="elbow-R-in" d="M679 522 C626.6 532.3 574.3 542.7 522 553 L536.4 626 C590.8 626 645.2 626.1 699.5 626 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 1 -->
+              <path d="M703.7 647.2 C683.5 648.6 663.4 649.8 643.2 650.4 C609.3 651.4 575.3 651.0 541.4 651.0 L546.8 678.6 C601.0 677.3 653.5 671.7 707.2 664.7 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights=".421 .579 0 0 0,.49 .51 0 0 0,.564 .436 0 0 0,.653 .347 0 0 0,.788 .212 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,.186 .814 0 0 0,.102 .898 0 0 0,.055 .945 0 0 0"/>
+                <morph-target morph="near-R" d="M698.35 620.14 C679.04 626.05 659.82 631.71 640.57 637.12 C607.92 644.43 575.3 651 541.4 651 L546.8 678.6 C591.97 631.61 642.72 617.14 695.21 604.03 Z"/>
+                <morph-target morph="elbow-R-out" d="M703.7 647.2 C683.5 648.6 663.4 649.8 643.2 650.4 C609.3 651.4 575.3 651 541.4 651 L546.8 678.6 C601 677.3 653.5 671.7 707.2 664.7 Z"/>
+                <morph-target morph="elbow-R-in" d="M703.7 647.2 C683.5 648.6 663.4 649.8 643.2 650.4 C609.3 651.4 575.3 651 541.4 651 L546.8 678.6 C601 677.3 653.5 671.7 707.2 664.7 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 2 -->
+              <path d="M710.4 681.1 C657.8 690.2 605.2 699.1 552.4 706.8 L557.2 730.9 C609.5 720.7 661.8 710.4 714.2 700.1 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights="0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,.577 .423 0 0 0,.004 .996 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0"/>
+                <morph-target morph="near-R" d="M694.47 600.49 C642.11 610.84 589.8 621.18 546.1 674.92 L537.62 631.86 C589.83 621.17 642.12 610.84 694.51 600.48 Z"/>
+                <morph-target morph="elbow-R-out" d="M710.4 681.1 C657.8 690.2 605.2 699.1 552.4 706.8 L557.2 730.9 C609.5 720.7 661.8 710.4 714.2 700.1 Z"/>
+                <morph-target morph="elbow-R-in" d="M710.4 681.1 C657.8 690.2 605.2 699.1 552.4 706.8 L557.2 730.9 C609.5 720.7 661.8 710.4 714.2 700.1 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 3 -->
+              <path d="M718.7 722.8 C666.3 733.1 614.0 743.5 561.7 753.8 L566.2 776.7 C618.5 766.4 670.9 756.0 723.2 745.7 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights="0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0"/>
+                <morph-target morph="near-R" d="M694.52 600.48 C642.13 610.83 589.82 621.18 537.53 631.51 L537.5 631.52 C589.79 621.18 642.2 610.82 694.49 600.48 Z"/>
+                <morph-target morph="elbow-R-out" d="M719.87 723.22 C667.44 733.51 613.48 743.6 561.18 753.9 L562.67 777.4 C615.02 767.09 678.68 758.8 731.12 748.55 Z"/>
+                <morph-target morph="elbow-R-in" d="M719.22 722.7 C666.81 733 613.09 744.32 560.78 754.63 L559.97 782.34 C612.36 771.95 674.38 755.31 726.74 745 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 4 -->
+              <path d="M727.7 768.6 C675.4 778.9 623.1 789.2 570.7 799.6 L595.6 925.4 C647.9 915.1 700.3 904.7 752.6 894.4 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights="0 0 0 .575 .425,0 0 0 .58 .42,0 0 0 .585 .415,0 0 0 .579 .421,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1"/>
+                <morph-target morph="near-R" d="M694.47 600.49 C642.18 610.83 589.88 621.16 537.48 631.52 L537.51 631.52 C589.8 621.18 642.21 610.82 694.5 600.48 Z"/>
+                <morph-target morph="elbow-R-out" d="M738.67 772.55 C686.19 782.78 618.28 790.15 565.79 800.57 L590.69 926.37 C643.08 916.05 711.09 908.58 763.57 898.35 Z"/>
+                <morph-target morph="elbow-R-in" d="M732.61 767.63 C680.22 777.95 614.61 796.89 562.05 807.43 L586.95 933.23 C639.4 922.8 705.12 903.75 757.51 893.43 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape blend-mode="multiply"><!-- the inner side in shade -->
+              <path d="M598 640 C600 672 604 702 608 732 C612 760 616 786 620 810 L606 808 C602 780 598 752 596 724 C594 694 594 664 596 640 Z">
+                <skin bones="shirt-lift upper-R cuff-R-a cuff-R-b cuff-R-c" weights=".99 .01 0 0 0,.31 .69 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 0 .238 .762 0,0 0 0 0 1,0 0 0 0 1,0 .482 .518 0 0,0 1 0 0 0,0 1 0 0 0,.01 .99 0 0 0,.664 .336 0 0 0,.995 .005 0 0 0"/>
+                <morph-target morph="near-R" d="M597.96 639.8 C593.07 636.92 588.09 621.52 586.23 621.88 C584.76 622.18 583.66 622.39 582.94 622.53 L569.85 625.12 C571.33 624.83 572.8 624.54 576.21 623.87 C580.13 623.82 591.21 649.89 595.98 639.91 Z"/>
+                <morph-target morph="elbow-R-out" d="M598 640 C600 672 604 702 607.99 732 C609.51 760.49 611.12 786.97 615.09 810.97 L601.09 808.97 C597.44 780.9 596.95 752.21 596 724 C594 694 594 664 596 640 Z"/>
+                <morph-target morph="elbow-R-in" d="M598 640 C600 672 604 702 607.99 732.01 C607.62 763.97 607.39 793.79 611.35 817.83 L597.35 815.83 C593.97 787.27 596.15 753.68 596 724 C594 694 594 664 596 640 Z"/>
+              </path>
+              <fill><paint><solid color="#D3C3B7FF"/></paint></fill>
+            </shape>
+          </group>
+          <group id="shoulder-L" pivot-x="486" pivot-y="604"><!-- shoulder L: the shrug lifts it -->
+            <morph-target morph="shrug" translate-y="-20"/>
+            <morph-target morph="breathe" translate-y="-0.6"/>
+            <group id="upper-L" pivot-x="486" pivot-y="604" rotate="0"><!-- upper arm L: FK, posed by elbow and aim in the tool -->
+              <animate attributeName="rotate" fill="freeze">
+                <key frame="0" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="42" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="50" value="7.197" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="157" value="7.197" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                <key time="16339/2400s" value="7.105" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                <key frame="168" value="7.114" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="184" value="7.114" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="190" value="4.98" ease="linear"/>
+                <key frame="195" value="0" ease="linear"/>
+                <key frame="199" value="1.423" ease="spline" keySplines="0.333 1 0.667 1"/>
+                <key frame="206" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="264" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="271" value="10" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="279" value="28.366" ease="spline" keySplines="0.333 0 0.667 1"/>
+                <key frame="288" value="28.366"/>
+              </animate>
+              <group id="cuff-L-a" pivot-x="419" pivot-y="786"><morph-target morph="cuff-L-turn" rotate="12"/><morph-target morph="near-L" pivot-x="486" pivot-y="604"/></group><!-- cuff helper: 12% of the forearm's turn -->
+              <group id="cuff-L-b" pivot-x="419" pivot-y="786"><morph-target morph="cuff-L-turn" rotate="24"/><morph-target morph="near-L" pivot-x="486" pivot-y="604"/></group><!-- cuff helper: 24% of the forearm's turn -->
+              <group id="cuff-L-c" pivot-x="419" pivot-y="786"><morph-target morph="cuff-L-turn" rotate="35"/><morph-target morph="near-L" pivot-x="486" pivot-y="604"/></group><!-- cuff helper: 35% of the forearm's turn -->
+              <group id="fore-L" pivot-x="419" pivot-y="786" rotate="0"><!-- forearm L: 2 frames behind the shoulder -->
+                <animate attributeName="rotate" fill="freeze">
+                  <key frame="0" value="0" ease="linear"/>
+                  <key frame="2" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="44" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="52" value="-136.006" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="159" value="-136.006" ease="spline" keySplines="0.333 0.8275 0.667 1"/>
+                  <key time="16539/2400s" value="-133.878" ease="spline" keySplines="0.333 0.0031 0.667 1"/>
+                  <key frame="170" value="-134.071" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="186" value="-134.071" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="192" value="-93.85" ease="linear"/>
+                  <key frame="197" value="0" ease="linear"/>
+                  <key frame="201" value="-26.814" ease="spline" keySplines="0.333 1 0.667 1"/>
+                  <key frame="208" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="266" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="273" value="-82" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="281" value="-105.96" ease="spline" keySplines="0.333 0 0.667 1"/>
+                  <key frame="290" value="-105.96"/>
+                </animate>
+                <morph-target morph="near-L" translate-x="67" translate-y="-182"/>
+                <group opacity="0" translate-x="-7.601" translate-y="-5.218" blend-mode="multiply"><!-- cast shadow in the fold: the light comes from above, so its offset is fixed in the picture, driven by the forearm's angle -->
+                  <animate attributeName="opacity" fill="freeze">
+                    <key frame="0" value="0" ease="hold"/>
+                    <key frame="47" value="1" ease="hold"/>
+                    <key frame="190" value="0" ease="hold"/>
+                    <key frame="287" value="0"/>
+                  </animate>
+                  <morph-target morph="cast-L" at="0.1429" translate-x="-8.094" translate-y="-4.415"/>
+                  <morph-target morph="cast-L" at="0.2857" translate-x="-8.502" translate-y="-3.566"/>
+                  <morph-target morph="cast-L" at="0.4286" translate-x="-8.821" translate-y="-2.68"/>
+                  <morph-target morph="cast-L" at="0.5714" translate-x="-9.049" translate-y="-1.766"/>
+                  <morph-target morph="cast-L" at="0.7143" translate-x="-9.182" translate-y="-0.833"/>
+                  <morph-target morph="cast-L" at="0.8571" translate-x="-9.219" translate-y="0.108"/>
+                  <morph-target morph="cast-L" translate-x="-9.16" translate-y="1.048"/>
+                  <shape><path d="M402.1 869.4 C405.9 860.5 401.8 850.2 392.9 846.4 C384.1 842.6 373.8 846.6 369.9 855.5 L340.6 923.6 L372.7 937.4 Z"/><fill><paint><solid color="#DDB3A2FF"/></paint></fill></shape>
+                </group>
+                <shape><!-- forearm --><path d="M429.5 805.8 C430.7 803.1 424.4 797.9 415.5 794.0 C406.7 790.2 398.5 789.3 397.4 791.9 C385.2 815.0 366.7 863.0 342.9 918.1 C339.1 926.9 343.2 937.2 352.1 941.1 C360.9 944.9 371.2 940.8 375.1 931.9 L429.5 805.8 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                <group id="hand-L" pivot-x="359" pivot-y="925" rotate="0"><!-- hand L: 4 frames behind the shoulder -->
+                  <animate attributeName="rotate" fill="freeze">
+                    <key frame="0" value="0" ease="linear"/>
+                    <key frame="4" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="46" value="0" ease="spline" keySplines="0.333 1 0.667 1"/>
+                    <key frame="54" value="11" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="188" value="11" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="194" value="7.7" ease="linear"/>
+                    <key frame="199" value="0" ease="linear"/>
+                    <key frame="203" value="2.2" ease="spline" keySplines="0.333 1 0.667 1"/>
+                    <key frame="210" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="268" value="0" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="275" value="14" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="283" value="34" ease="spline" keySplines="0.333 0 0.667 1"/>
+                    <key frame="292" value="34"/>
+                  </animate>
+                  <group opacity="0"><!-- hand L: grip -->
+                    <animate attributeName="opacity" fill="freeze">
+                      <key frame="0" value="0" ease="hold"/>
+                      <key frame="47" value="1" ease="hold"/>
+                      <key frame="190" value="0" ease="hold"/>
+                      <key frame="287" value="0"/>
+                    </animate>
+                    <shape><path d="M364.5 908.7 C371.9 911.1 376.3 918.3 376.3 925.7 C376.3 929 375.6 932.6 376.6 935.7 C377.7 939.3 380.5 941.6 380.9 945.4 C381.2 949.2 380.1 952.9 379.4 956.6 C378.2 961.9 377.4 967.4 376 972.7 C374.9 976.7 373.3 980.6 371.9 984.6 C370.5 989 369.3 994.7 365.8 997.9 C363.6 999.7 360.7 999.7 358.2 1000.9 C355.5 1002.1 353.9 1005 351 1005.9 C348 1007 345.4 1005.5 342.3 1005.3 C340.7 1005.1 339.1 1005.4 337.5 1005.4 C336.1 1005.5 334.8 1005.4 333.5 1004.7 C331.5 1003.9 330.1 1002.2 328.4 1001 C326 999.3 323.1 998.6 321.4 996.1 C320 994 319.8 991.3 318.5 989.1 C317 986.3 314.3 984.4 314.2 980.9 C314 975.7 319.1 966.6 321.3 961.7 C323.4 956.8 326 952.3 328.2 947.6 C329 945.9 329.5 944.1 330.4 942.4 C332.5 937.9 335 933.5 337.3 929 C340 924.1 342.2 918.2 345.8 913.9 C350.4 908.6 357.8 906.5 364.5 908.7 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                    <shape><path d="M343.5 996.7 C341.9 1000.4 340.7 1003.2 339.5 1005.9"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                    <shape><path d="M332.4 994.1 C330.8 997.8 329.7 1000.6 328.5 1003.3"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                    <shape><path d="M323.6 988.1 C322 991.8 321.2 993.6 320.4 995.5"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                  </group>
+                  <group opacity="0"><!-- hand L: hip -->
+                    <animate attributeName="opacity" fill="freeze">
+                      <key frame="0" value="0" ease="hold"/>
+                      <key frame="271" value="1" ease="hold"/>
+                      <key frame="287" value="1"/>
+                    </animate>
+                    <shape><path d="M364.5 908.7 C376.4 912.6 376.2 923.2 376.3 933.4 C376.3 942.6 376.3 952 373.5 960.9 C372 965.3 369.8 969.5 368 973.9 C366.1 978.2 364.4 985.1 359.8 987.3 C356.3 989 353.2 987 349.6 986.8 C346.9 986.8 344.3 987.6 341.7 986.5 C339.6 985.7 338.1 983.8 336.2 982.6 C334 981 331.1 980.3 329.4 977.9 C327.9 975.6 327.7 972.8 326.4 970.6 C324.5 967.5 321.9 965.6 322.1 961.8 C322.5 955 333.1 935.5 336.8 928.9 C343 918.1 348.8 903.6 364.5 908.7 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                    <shape><path d="M351.4 978.4 C349.8 982 348.7 984.8 347.5 987.6"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                    <shape><path d="M340.4 975.8 C338.8 979.4 337.6 982.2 336.4 984.9"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                    <shape><path d="M331.5 969.8 C329.9 973.4 329.1 975.3 328.3 977.1"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                  </group>
+                  <group opacity="1"><!-- hand L: relaxed_L -->
+                    <animate attributeName="opacity" fill="freeze">
+                      <key frame="0" value="1" ease="hold"/>
+                      <key frame="47" value="0" ease="hold"/>
+                      <key frame="190" value="1" ease="hold"/>
+                      <key frame="271" value="0" ease="hold"/>
+                      <key frame="287" value="0"/>
+                    </animate>
+                    <shape><path d="M375.8 905.8 C384.6 908.2 377.2 919.5 377.4 925.2 C377.7 931.7 382.3 938.3 384.1 944.6 C386.6 953.2 386.1 961.6 385.8 970.4 C385.6 974.2 385.7 977.9 386.1 981.6 C386.9 989.2 390.6 1001.5 382.4 1006.5 C374.1 1011.8 369.9 1002 365.9 997 C364.8 995.7 363.2 995.7 362.6 997.5 C357.1 1011.9 376.8 1032 367.2 1045.1 C364.9 1048.2 361.1 1049.3 357.9 1051.2 C355.1 1052.9 352.6 1055.6 349.4 1056.7 C342.6 1059.1 338.6 1054.1 333.7 1050.5 C330.4 1048.3 326.5 1047.2 323.4 1044.7 C317.2 1039.6 314.4 1030.7 313 1023.1 C306.8 990.8 318.6 958 335.2 930.6 C337.4 927.2 339.6 923.8 341.6 920.2 C343.8 916.4 345.3 911.3 348.7 908.4 C350 907.3 351.5 906.5 353.2 906.2 C357.6 905.1 371.5 904.6 375.8 905.8 Z"/><fill><paint><solid color="#FEB48DFF"/></paint></fill></shape>
+                    <shape><path d="M333.5 981.5 C323.7 999.1 318.6 1018.6 317 1037.6"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                    <shape><path d="M346.4 987.1 C337.5 1005 332.3 1024.6 331.5 1041.7"/><stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><paint><solid color="#C8603CFF"/></paint></stroke></shape>
+                  </group>
+                </group>
+              </group>
+            </group>
+          </group>
+          <group><!-- sleeve L: skinned to the shirt, the upper arm and three cuff helpers; cut from the stripes by its outline -->
+            <mask type="geometry"><shape><!-- outline -->
+              <path d="M492 596 C470 594 452 598 444 610 C436 636 430 668 420 700 C410 732 396 764 384 794 C382 806 412 812 440 812 C446 790 456 754 466 724 C474 700 482 676 490 656 C500 640 506 622 506 608 C505 600 499 596 492 596 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights="1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,.988 .012 0 0 0,.553 .447 0 0 0,.01 .99 0 0 0,0 1 0 0 0,0 1 0 0 0,0 0 .691 .309 0,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1,0 0 0 .717 .283,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,.096 .904 0 0 0,.55 .45 0 0 0,.981 .019 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0"/>
+                <morph-target morph="near-L" d="M492 596 C470 594 452 598 444.08 609.77 C443.3 616.17 457.17 594.2 459 594.06 C460.57 594.64 458.61 593.92 457.77 593.61 C459.9 594.39 488.26 604.83 512.92 613.91 C511.07 613.23 508.21 612.18 507.29 611.84 C506.56 611.57 503.54 617.48 497.36 636 C500.19 639.49 506 622 506 608 C505 600 499 596 492 596 Z"/>
+                <morph-target morph="elbow-L-out" d="M492 596 C470 594 452 598 444 610 C436 636 430 668 420 700 C408.73 731.53 391.39 762.3 379.31 792.27 C377.33 804.28 412 812 447.3 821.07 C453.19 798.93 458.59 757.22 466 724 C474 700 482 676 490 656 C500 640 506 622 506 608 C505 600 499 596 492 596 Z"/>
+                <morph-target morph="elbow-L-in" d="M492 596 C470 594 452 598 444 610 C436 636 430 668 420 700 C406.9 732.59 384.74 766.14 372.54 796.18 C370.6 808.16 412 812 444.69 813.73 C450.61 791.7 457.66 754.61 466 724 C474 700 482 676 490 656 C500 640 506 622 506 608 C505 600 499 596 492 596 Z"/>
+              </path>
+            </shape></mask>
+            <shape><!-- cream under the stripes: reaches every arm pose --><rect anchor-u="0" anchor-v="0" offset-x="150" offset-y="380" width="840" height="640"/><fill><paint><solid color="#F9E0C2FF"/></paint></fill></shape>
+            <shape><!-- stripe 0 -->
+              <path d="M588.7 556.6 C538.7 538.1 488.6 519.7 438.6 501.3 L394.7 620.5 C412.7 622.9 417.4 623.9 435.6 625.0 C456.8 626.4 478.0 626.0 499.2 626.0 C520.5 626.0 541.8 626.0 563.1 626.0 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights="1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,.56 .44 0 0 0,.656 .344 0 0 0,.671 .329 0 0 0,.785 .215 0 0 0,.888 .112 0 0 0,.971 .029 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0"/>
+                <morph-target morph="near-L" d="M588.7 556.6 C538.7 538.1 488.6 519.7 438.6 501.3 L401.85 601.09 C417.82 608.98 422.21 610.84 438.36 617.5 C458 623.14 478.24 625.35 499.2 625.99 C520.5 626 541.8 626 563.1 626 Z"/>
+                <morph-target morph="elbow-L-out" d="M588.7 556.6 C538.7 538.1 488.6 519.7 438.6 501.3 L394.7 620.5 C412.7 622.9 417.4 623.9 435.6 625 C456.8 626.4 478 626 499.2 626 C520.5 626 541.8 626 563.1 626 Z"/>
+                <morph-target morph="elbow-L-in" d="M588.7 556.6 C538.7 538.1 488.6 519.7 438.6 501.3 L394.7 620.5 C412.7 622.9 417.4 623.9 435.6 625 C456.8 626.4 478 626 499.2 626 C520.5 626 541.8 626 563.1 626 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 1 -->
+              <path d="M553.9 651.0 C525.7 651.1 497.3 652.4 469.1 649.8 C442.1 647.2 415.7 641.2 389.3 635.0 L384.2 648.9 C409.8 656.8 435.4 664.6 461.3 671.1 C480.9 676.0 500.9 680.8 521.1 682.4 C528.1 683.0 535.1 682.8 542.2 683.0 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights="1 0 0 0 0,1 0 0 0 0,.805 .195 0 0 0,.516 .484 0 0 0,.348 .652 0 0 0,.269 .731 0 0 0,.201 .799 0 0 0,.019 .981 0 0 0,.027 .973 0 0 0,.038 .962 0 0 0,.065 .935 0 0 0,.091 .909 0 0 0,.597 .403 0 0 0,.999 .001 0 0 0,1 0 0 0 0,1 0 0 0 0,1 0 0 0 0"/>
+                <morph-target morph="near-L" d="M553.9 651 C525.7 651.1 500.09 644.81 477.27 627.62 C454.65 613.11 430.65 600.59 406.54 588.16 L410.41 577.71 C435.31 587.52 460.11 597.48 484.4 608.34 C502.68 616.83 510.21 655.5 521.13 682.33 C528.1 682.99 535.1 682.8 542.2 683 Z"/>
+                <morph-target morph="elbow-L-out" d="M553.9 651 C525.7 651.1 497.3 652.4 469.1 649.8 C442.1 647.2 415.7 641.2 389.3 635 L384.2 648.9 C409.8 656.8 435.4 664.6 461.3 671.1 C480.9 676 500.9 680.8 521.1 682.4 C528.1 683 535.1 682.8 542.2 683 Z"/>
+                <morph-target morph="elbow-L-in" d="M553.9 651 C525.7 651.1 497.3 652.4 469.1 649.8 C442.1 647.2 415.7 641.2 389.3 635 L384.2 648.9 C409.8 656.8 435.4 664.6 461.3 671.1 C480.9 676 500.9 680.8 521.1 682.4 C528.1 683 535.1 682.8 542.2 683 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 2 -->
+              <path d="M529.4 717.7 C478.9 700.4 428.6 682.6 378.4 664.7 L370.5 686.1 C420.6 704.5 470.6 723.0 520.7 741.4 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights=".359 .641 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0"/>
+                <morph-target morph="near-L" d="M549.7 662.56 C511 613.2 460.93 594.77 410.92 576.36 L410.9 576.35 C460.99 594.79 511.02 613.21 561.1 631.65 Z"/>
+                <morph-target morph="elbow-L-out" d="M529.4 717.7 C478.9 700.4 428.6 682.6 378.4 664.7 L370.5 686.1 C420.6 704.5 470.6 723 520.7 741.4 Z"/>
+                <morph-target morph="elbow-L-in" d="M529.4 717.7 C478.9 700.4 428.6 682.6 378.4 664.7 L370.5 686.1 C420.6 704.5 470.6 723 520.7 741.4 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 3 -->
+              <path d="M512.3 764.2 C462.2 745.8 412.2 727.4 362.1 708.9 L353.7 731.8 C403.8 750.2 453.8 768.6 503.9 787.1 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights="0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 1 0 0 0,0 .991 .009 0 0,0 .991 .009 0 0,0 .991 .009 0 0,0 .991 .009 0 0"/>
+                <morph-target morph="near-L" d="M561.1 631.65 C511.01 613.21 461.01 594.8 410.9 576.35 L410.92 576.36 C461.01 594.8 511.01 613.21 561.12 631.66 Z"/>
+                <morph-target morph="elbow-L-out" d="M513.5 765.69 C463.39 747.27 411.44 727.12 361.33 708.62 L350.11 730.48 C400.28 748.9 459.29 775.42 509.49 794.05 Z"/>
+                <morph-target morph="elbow-L-in" d="M513.07 764.48 C462.96 746.08 410.34 727.75 360.22 709.26 L344.93 733.46 C395.2 751.83 457.32 769.9 507.49 788.42 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape><!-- stripe 4 -->
+              <path d="M495.5 809.9 C445.4 791.5 395.4 773.0 345.3 754.6 L300.4 876.7 C350.4 895.1 400.5 913.5 450.5 931.9 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights="0 0 0 .532 .468,0 0 0 .528 .472,0 0 0 .537 .463,0 0 0 .533 .467,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1,0 0 0 0 1"/>
+                <morph-target morph="near-L" d="M561.12 631.65 C511.03 613.22 461 594.8 410.92 576.36 L410.96 576.38 C460.96 594.78 511.04 613.22 561.04 631.62 Z"/>
+                <morph-target morph="elbow-L-out" d="M502.81 818.99 C452.59 800.43 390.79 771.3 340.61 752.87 L295.71 874.97 C345.79 893.4 407.69 922.43 457.81 940.99 Z"/>
+                <morph-target morph="elbow-L-in" d="M500.19 811.63 C450.01 793.2 384.15 775.14 333.84 756.78 L288.94 878.88 C339.14 897.24 405.11 915.2 455.19 933.63 Z"/>
+              </path>
+              <fill><paint><solid color="#1F2F4CFF"/></paint></fill>
+            </shape>
+            <shape blend-mode="multiply"><!-- the inner side in shade -->
+              <path d="M500 630 C492 660 480 690 472 716 C462 748 452 782 444 812 L428 812 C436 780 448 744 458 712 C466 686 476 660 488 636 Z">
+                <skin bones="shirt-lift upper-L cuff-L-a cuff-L-b cuff-L-c" weights=".998 .002 0 0 0,.476 .524 0 0 0,.002 .998 0 0 0,0 1 0 0 0,0 1 0 0 0,0 .027 .973 0 0,0 0 0 0 1,0 0 0 0 1,0 0 .523 .477 0,0 1 0 0 0,0 1 0 0 0,.001 .999 0 0 0,.341 .659 0 0 0,.913 .087 0 0 0"/>
+                <morph-target morph="near-L" d="M500.01 629.97 C501.14 635.17 508.54 612.47 509.98 612.83 C511.55 613.41 513.76 614.22 516.45 615.21 L502.35 610.02 C499.03 608.8 497.92 608.39 496.35 607.81 C494.95 607.37 488.75 625.35 488.89 633.59 Z"/>
+                <morph-target morph="elbow-L-out" d="M500 630 C492 660 480 690 472 716 C463.5 749.87 459.07 790.79 451.31 821.09 L431.88 816.82 C438.05 782.55 448.36 744.45 458 712 C466 686 476 660 488 636 Z"/>
+                <morph-target morph="elbow-L-in" d="M500 630 C492 660 480 690 472 716 C462.97 748.36 456.54 783.67 448.69 813.73 L430.49 812.92 C437.32 780.48 448.23 744.08 458 712 C466 686 476 660 488 636 Z"/>
+              </path>
+              <fill><paint><solid color="#D3C3B7FF"/></paint></fill>
+            </shape>
+          </group>
+        </group>
+      </group>
+    </group>
+  </group>
+</scene>

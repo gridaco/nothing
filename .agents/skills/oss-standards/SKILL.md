@@ -130,6 +130,10 @@ true` or delete.
 
 These are public artifacts permanently linked from the diff.
 
+- **Issue and PR templates.** Choose the [matching pair](../../../CONTRIBUTING.md#issues-and-pull-requests)
+  before drafting a body. For visual changes, [attach evidence with `gh`](../../../CONTRIBUTING.md#attach-media-with-github-cli)
+  using `--attach` once per file. Use a loop or video to demonstrate timing
+  and interaction. Keep review-only recordings out of Git.
 - **Commit message** makes `git log` a useful index. `"fix"` is not a
   commit message; neither is `"updates"`.
 - **PR description** lets a future contributor reconstruct _why_ the

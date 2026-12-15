@@ -1,0 +1,32 @@
+# Without a host, the bone stays at its authored rest position. The blue
+# indicator has opacity 1 - |lean| = .75. The black bar spans x = 48..60.
+frame 0: point 0/1 1 48 8
+frame 0: ink 54 16
+frame 0: ink 48 48 #4040FF
+# A held host value still moves the skin relative to the original binding.
+# Left x = 48 + 24*(lean - .25) = 42 + 24*lean.
+args: --set lean=-0.5
+frame 0: point 0/1 1 30 8
+frame 0: ink 36 16
+frame 0: clear 54 16
+frame 0: ink 48 48 #8080FF
+# Interpolate host samples and only then clamp the result. The raw
+# values at frames 3, 4, 5 are -1, 0, 1. Clamping each endpoint first
+# would put the bar at 30 instead of 18 at frame 3.
+args: --set lean=-2@2f,2@6f
+frame 0: point 0/1 1 18 8
+frame 3: point 0/1 1 18 8
+frame 3: clear 48 48
+frame 4: point 0/1 1 42 8
+frame 4: ink 48 48 #0000FF
+frame 5: point 0/1 1 66 8
+frame 5: clear 48 48
+frame 8: point 0/1 1 66 8
+edit: min="-1" -> min="low"
+diag 3:5 invalid min "low"; a bound is a finite number
+edit: max="1" -> max="NaN"
+diag 3:5 invalid max "NaN"; a bound is a finite number
+edit: min="-1" -> min="1"
+diag 3:5 min must be less than max
+edit: <morph id="center"> -> <morph id="center" min="0" max="1">
+diag 4:5 a driven or combined morph is not a parameter

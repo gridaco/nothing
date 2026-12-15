@@ -1,0 +1,53 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="o"/>
+  <group id="wide" scale-x="2">
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="0" value="2" ease="hold"/>
+      <key frame="1" value="1"/>
+    </animate>
+    <group id="a" rotate="45"/>
+  </group>
+  <group id="b" rotate="30" skew-x="40" scale-y="3"/>
+  <group id="c" scale-x="-1" rotate="30"/>
+  <group skew-x="45">
+    <group id="d" rotate="90"/>
+  </group>
+  <group>
+    <morph id="ma">
+      <drive from="o" to="a" angle="-180 180" weight="0 1"/>
+    </morph>
+    <morph id="mb">
+      <drive from="o" to="b" angle="-180 180" weight="0 1"/>
+    </morph>
+    <morph id="mc">
+      <drive from="o" to="c" angle="-180 180" weight="0 1"/>
+    </morph>
+    <morph id="md">
+      <drive from="o" to="d" angle="-180 180" weight="0 1"/>
+    </morph>
+    <shape>
+      <path d="M10 5 L20 5 L20 20 L10 20 Z">
+        <morph-target morph="ma" d="M10 5 L200 5 L200 20 L10 20 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M10 30 L20 30 L20 45 L10 45 Z">
+        <morph-target morph="mb" d="M10 30 L200 30 L200 45 L10 45 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M10 55 L20 55 L20 70 L10 70 Z">
+        <morph-target morph="mc" d="M10 55 L200 55 L200 70 L10 70 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M10 80 L20 80 L20 95 L10 95 Z">
+        <morph-target morph="md" d="M10 80 L200 80 L200 95 L10 95 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

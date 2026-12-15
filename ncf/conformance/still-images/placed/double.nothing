@@ -1,0 +1,3 @@
+<scene width="128" height="96" frame-rate="24">
+  <sequence href="card.nothing" begin="0f" dur="1s" source-start="0s" scale-x="2" scale-y="2"/>
+</scene>

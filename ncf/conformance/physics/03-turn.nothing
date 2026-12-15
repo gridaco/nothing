@@ -1,0 +1,35 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="tilt" min="0" max="1"><!-- 0 to 1 at constant speed over frames 0 to 6 -->
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="6" value="1" ease="hold"/>
+        <key frame="48" value="1"/>
+      </animate>
+    </morph>
+    <morph id="swing"/>
+    <spring morphs="swing" frequency="2" damping="0.3" reach="30">
+      <input morph="tilt" angle="20"/>
+    </spring>
+    <!-- The written swing turns this bar alone. -->
+    <group id="bar" pivot-x="50" pivot-y="20">
+      <morph-target morph="swing" rotate="1"/>
+      <shape>
+        <path d="M46 20 L54 20 L54 80 L46 80 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+    <!-- The same pendulum as a bone, under a head that the same weight turns 20 degrees about
+         the bone's pivot. Its world angle is the head's turn plus its own swing. -->
+    <group id="head" pivot-x="150" pivot-y="20" rotate="0">
+      <morph-target morph="tilt" rotate="20"/>
+      <spring bones="bob" frequency="2" damping="0.3" reach="30"/>
+      <group id="bob" pivot-x="150" pivot-y="20">
+        <shape>
+          <path d="M146 20 L154 20 L154 80 L146 80 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+</scene>

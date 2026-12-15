@@ -51,6 +51,12 @@ When href is present, omit inline drawables. A backdrop filter requires an expli
 
 [Property animation](../../spec/animation.md#property-types-and-exceptions)
 
+### `order`
+
+**Value** Scalar · **If omitted** `0` · **Keys** Scalar · **Declared by** [Drawable](./drawable.md#order)
+
+Higher values paint later in the enclosing scope. Equal values keep document order. Only a group that composites can have its own order. A bare order stays host metadata unless the document has a rig element, group ID or track on order. [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
+
 ### `translate-x`
 
 **Value** parent units · **If omitted** `0` · **Keys** Scalar · **Declared by** [Transform](./transform.md#translate-x)
@@ -175,20 +181,29 @@ Nonnegative per-channel gain before mixing into the parent. One leaves amplitude
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<sequence>` | Inline source drawables, allowed only without href. Document paint order. Resolve these children on the mapped source clock. |
+| [`<performance>`](./performance.md) | Optional, at most one | `<sequence>` | Parameter values and action delays for this copy alone. Takes no drawing slot. Resolve on the source clock, including history before the in-point. Requires href naming a .nothing scene. [Saved performances](../../spec/performances.md#saved-performances) |
+| [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md), [`<mesh>`](./mesh.md), [`<warp>`](./warp.md) | Zero or more | `<sequence>` | Inline source drawables, allowed only without href. Increasing order within the inline scope, then document order. Resolve these children on the mapped source clock. |
+| [`<ik>`](./ik.md) | Zero or more | `<sequence>` | Two-bone chains whose first bone is an inline child group, allowed only without href. Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot. [IK chains](../../spec/inverse-kinematics.md#the-ik-element) |
+| [`<spring>`](./spring.md) | Zero or more | `<sequence>` | Springs whose first bone is an inline child group, allowed only without href. Document order of their bones' groups on the source timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot. [Springs](../../spec/springs.md#the-spring-element) |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
-| [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape or mesh. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Sequence placement and clock](../../spec/sequences.md#sequence)
+- [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
 - [Local-to-parent transforms](../../spec/spatial.md#local-to-parent)
 - [Locators](../../spec/attached-drawables.md#locators)
 - [Compositing and coverage](../../spec/spatial.md#compositing-and-coverage)
 - [Audio sampling and mixing](../../spec/sequences.md#audio-sampling-and-mixing)
+- [Saved performances](../../spec/performances.md#saved-performances)
+- [IK chains](../../spec/inverse-kinematics.md#the-ik-element)
+- [Springs](../../spec/springs.md#the-spring-element)
 - [Filters and shadows](../../spec/filters.md)
 - [Backdrop blur](../../spec/filters.md#backdrop-blur)
 - [Mask sources](../../spec/graphics.md#mask-on-a-shape)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

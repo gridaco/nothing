@@ -1,0 +1,31 @@
+# At frame 1 the inputs step together, moving the pivot 16 + 8 = 24.
+# The first swing is 24/48 radians, clamped to 10 degrees. At frame 2
+# the swing of 19.4687037 degrees (case 01) is still clamped to 10.
+# The angle drive reads that result, moving the right edge to x=60+2*10.
+frame 0: angle 0/0/0/0 0 ± 1e-6
+frame 0: point 0/1 2 60 32
+frame 1: angle 0/0/0/0 10 ± 1e-6
+frame 1: point 0/1 2 80 32
+frame 1: ink 76 40
+frame 1: clear 84 40
+frame 2: angle 0/0/0/0 10 ± 1e-6
+# Reset at frame 3 with both controls held. No further impulse occurs.
+frame 3: angle 0/0/0/0 0 ± 1e-6
+frame 3: point 0/1 2 60 32
+frame 4: clear 76 40
+# A host holding left at 1 leaves only the 8-unit impulse from right.
+# 8/48 radians = 9.549296586 degrees, below the output clamp.
+args: --set left=1
+frame 1: angle 0/0/0/0 9.549296586 ± 1e-6
+frame 1: point 0/1 2 79.098593 32
+args: --set left=1 --set right=1
+frame 1: angle 0/0/0/0 0 ± 1e-6
+frame 1: point 0/1 2 60 32
+edit: x="16" -> x="-8"
+frame 1: angle 0/0/0/0 0 ± 1e-6
+frame 2: point 0/1 2 60 32
+edit: resets="3f" -> scale="-1"
+frame 1: angle 0/0/0/0 -10 ± 1e-6
+frame 1: point 0/1 2 60 32
+frame 4: angle 0/0/0/0 4.3459828 ± 1e-6
+frame 4: point 0/1 2 68.691966 32

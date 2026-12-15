@@ -1,0 +1,24 @@
+CHARACTER RIG AND MOTION    /    14 DECEMBER 2026
+Level 1 performances for gridaco/nothing PR 197. Keep the folders together.
+Use a preview or N4 build with support for character performances.
+Readers preceding this addition reject the new elements.
+
+Start at actions/ensemble.nothing, frame 216 or 222 at 24 fps.
+The right placement delays the reach by six frames. The same source
+powers both characters, including a shadow follower and an aiming button.
+
+1   actions/cut and fade, frames 76–255. A play starts at 210. In the
+    late copies only its start changes, to 216. Controls bake the reach
+    into ordinary keys against the same underlying march and wave.
+    In march the reach is absent.
+2   performers/arcade-pair, frames 0–95. Compare the shared color change
+    at 47–48 and acting at 68 with neutral and swapped. Textures are in art/.
+    In acting/duet, watch the blink at 189 and the wave at 210.
+3   helpers/cup and cup-miss, frames 184–248. Compare release at 241.
+    Compare foot, foot-reference and foot-stale at 26, then at 42.
+4   helpers/aim, aim-mirror and fixed, frames 196–240. In pointer, compare
+    frames 8, 48 and 94. The small half scene shows y-only following and
+    half aim under a rotated parent at frame 1.
+
+Wren and Arcade come from the repository's ncf/rfcs/rig-primitives studies.
+Each .nothing file is XML. The reference list is in SHA256SUMS.

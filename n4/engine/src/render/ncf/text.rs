@@ -335,9 +335,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                 face
             }
         };
-        let size = ctx
-            .sample
-            .scalar(node, "font-size", parent.map(|s| s.size))?;
+        let size = ctx.number(node, "font-size", parent.map(|s| s.size))?;
         let mut ink = parent.map_or(0, |s| s.ink);
         if appearance && let Some(fill) = child(node, "fill") {
             ink = self.fills.len();
@@ -922,14 +920,12 @@ fn positioned<'a, 'input>(
         }
         name => anyhow::bail!("{}", ctx.error(node, format!("unknown text anchor {name}"))),
     };
-    let x = ctx.sample.scalar(node, "x", Some(0.))?;
-    let y = ctx.sample.scalar(node, "y", Some(0.))?;
-    let step = ctx
-        .sample
-        .scalar(node, "line-height", Some(1.2 * style.size))?;
+    let x = ctx.number(node, "x", Some(0.))?;
+    let y = ctx.number(node, "y", Some(0.))?;
+    let step = ctx.number(node, "line-height", Some(1.2 * style.size))?;
     let width = node
         .unqualified_attribute("inline-size")
-        .map(|_| ctx.sample.scalar(node, "inline-size", None))
+        .map(|_| ctx.number(node, "inline-size", None))
         .transpose()?;
 
     for (begin, grapheme) in paragraph.copy.grapheme_indices(true) {
@@ -1234,6 +1230,78 @@ fn union(a: &Path, b: &Path) -> Result<Path> {
     }
     a.op(b, PathOp::Union)
         .context("could not combine positioned glyphs")
+}
+
+#[test]
+fn rig_text_and_span_targets_move_and_wrap_the_same_copy() -> Result<()> {
+    use super::{FontBindings, FrameRate, Scene};
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    std::fs::write(
+        root.join("arithmetic.ttf"),
+        include_bytes!("../../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+    )?;
+    std::fs::write(
+        root.join("ncf-fonts.json"),
+        r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
+    )?;
+    let source = r##"<scene width="200" height="120" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="move">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="2" ease="hold"/>
+        <key frame="2" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <text x="10" y="30" font-family="NCF Arithmetic" font-size="20" inline-size="120" line-height="24">A<span font-size="20">B<morph-target morph="move" font-size="30"/></span> C<morph-target morph="move" x="50" y="40" font-size="24" inline-size="68" line-height="36"/></text>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>"##;
+    let prepare = |source: String| {
+        Scene::prepare(
+            Arc::new(NcfDocument::parse(root.join("caption.nothing"), source)?),
+            Arc::new(FontBindings::load(root, &mut |_| {})?),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )
+    };
+    let scene = prepare(source.into())?;
+    let paint = |scene: &Scene, frame| scene.paint_rig_cpu(frame, FrameRate(24, 1));
+    // Arithmetic advances by 0.6 em per letter and space. The span's B
+    // rises above its neighbors. At frame 1 the width shrinks to 16 and
+    // C wraps to the next baseline, y = 50 + 48 = 98.
+    let channel = |rgba: &[u8], x: usize, y: usize| rgba[4 * (y * 200 + x)];
+    let (_, rest) = paint(&scene, 0)?;
+    assert_eq!(channel(&rest, 16, 22), 0);
+    assert_eq!(channel(&rest, 39, 22), 255);
+    assert_eq!(channel(&rest, 53, 22), 0);
+    let (_, wrap) = paint(&scene, 1)?;
+    assert_eq!(channel(&wrap, 16, 22), 255);
+    assert_eq!(channel(&wrap, 100, 42), 0);
+    assert_eq!(channel(&wrap, 124, 29), 0);
+    assert_eq!(channel(&wrap, 100, 90), 0);
+    let (_, moved) = paint(&scene, 2)?;
+    assert_eq!(channel(&moved, 58, 32), 0);
+    assert_eq!(channel(&moved, 80, 24), 0);
+    assert_eq!(channel(&moved, 90, 32), 255);
+    assert_eq!(channel(&moved, 108, 32), 0);
+
+    // A positive endpoint can extrapolate to zero. Refuse just the
+    // offending sample, locating the target on the text or on its span.
+    for (size, column) in [("30", 129), ("24", 181)] {
+        let caption = source.replace(&format!(r#"font-size="{size}""#), r#"font-size="10""#);
+        let scene = prepare(caption)?;
+        let err = paint(&scene, 1).unwrap_err();
+        let expected = format!("11:{column}: <morph-target>: font-size reaches 0 at frame 1");
+        assert!(format!("{err:#}").contains(&expected), "{err:#}");
+        paint(&scene, 2)?;
+        assert!(paint(&scene, 0)?.1 == rest);
+    }
+    Ok(())
 }
 
 #[test]

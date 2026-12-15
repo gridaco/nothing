@@ -40,3 +40,10 @@ Run `python3 -B -m unittest discover -s python/tests` with the environment
 above. To use `n4` from another directory, install it in a virtual
 environment with `python3 -m pip install ./python` from `n4/`. Put the CLI on
 PATH, set `N4_BIN`, or pass `n4=` to `Project.open`.
+
+## Internal experiment
+
+[Rebind two painted points](experiments/attachment/README.md) compares an
+ordinary shared group with an explicit repair after independent drawing edits.
+The prototype uses this project's validated save path. The authoring API
+is private. Ordinary Level 1 readers play the saved result.

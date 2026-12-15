@@ -1,0 +1,32 @@
+# The texture is red, opaque on its left half and alpha 128 on its right.
+# The diagonal joins both triangles, so even there the paint counts once.
+frame 0: ink 15 15 #FF0000
+frame 0: ink 25 25 #FF7F7F
+frame 0: clear 35 20
+# Texture coordinates stay at rest. The boundary at texture x=10 moves
+# from x=20 to x=25 to x=30 as the painted width grows from 20 to 40.
+frame 5: ink 22 20 #FF0000
+frame 5: ink 28 20 #FF7F7F
+frame 5: ink 37 20 #FF7F7F
+frame 5: clear 45 20
+frame 10: ink 27 20 #FF0000
+frame 10: ink 45 20 #FF7F7F
+frame 10: clear 55 20
+# Reverse the first triangle and omit the second.
+edit: triangles="0 1 2 0 2 3" -> triangles="2 1 0"
+frame 0: ink 25 15 #FF7F7F
+frame 0: clear 15 25
+# Fold the second triangle over the first. In local coordinates (16,4)
+# is 0.6*(40,20) + 0.2*(-40,-40). The second triangle's texture x=12
+# wins. Blending it over the first triangle's x=8 would give solid red.
+edit: 40,20 0,20 -> 40,20 -40,-40
+frame 10: ink 26 14 #FF7F7F
+frame 10: clear 15 25
+edit: triangles="0 1 2 0 2 3" -> triangles="0 1 2 0 2 4"
+diag 9:5 triangle index 4 is out of range; the mesh has 4 points
+edit: triangles="0 1 2 0 2 3" -> triangles="0 1"
+diag 9:5 triangles holds 2 indices; it needs three per triangle, at least one triangle
+edit: triangles="0 1 2 0 2 3" -> triangles="0 1 -1"
+diag 9:5 invalid triangle index "-1"
+edit: 0,0 20,0 20,20 0,20 -> 0,0 20,0
+diag 9:5 a mesh needs at least three points

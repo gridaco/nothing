@@ -1,0 +1,27 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group>
+    <morph id="turn">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="turn" d="M20 20 L100 20 L100 80 L20 80 Z"/>
+        <morph-target morph="spare" d="M20 20 L60 20 L60 90 L20 90 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <morph id="spare" weight="0.5"/>
+  </group>
+  <group>
+    <morph id="lid" name="Lid"/>
+  </group>
+  <sequence begin="0f" dur="24f" source-start="0s">
+    <group>
+      <morph id="tail"/>
+    </group>
+  </sequence>
+</scene>

@@ -560,6 +560,8 @@ mod tests {
                 viewport,
                 host: &host,
                 reader: None,
+                rig: None,
+                inputs: &[],
                 pose: None,
             };
             let camera = ctx

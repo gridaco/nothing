@@ -1,0 +1,26 @@
+# The line runs from x 20 to x 60 + 120w, so its length is 40 + 120w. The trim keeps [0, 0.5]
+# of the blended length: ink from x 20 to 20 + (40 + 120w) / 2. The stroke is 10 wide,
+# y 45..55, with butt caps.
+#   w = 0: ink to 40    w = 0.5: ink to 70    w = 1: ink to 100 (measured on the basis it would stop at 40)
+frame 0: ink 30 50
+frame 0: clear 45 50
+frame 5: ink 65 50
+frame 5: clear 75 50
+frame 10: ink 95 50
+frame 10: clear 105 50
+frame 10: clear 30 60
+
+# Targets on the trim hold the end still at the keyed weights. end's curve passes
+# (0, 0.5), (0.5, 0.2), (1, 0.125):
+#   w = 0: 20 + 40 x 0.5 = 40    w = 0.5: 20 + 100 x 0.2 = 40    w = 1: 20 + 160 x 0.125 = 40
+# Between them it is not still. At frame 2, w = 0.2: end = 0.5 - 0.6 x 0.2 = 0.38 and the
+# length is 64, so ink runs to 20 + 24.32 = 44.32.
+edit: <trim start="0" end="0.5"/> -> <trim start="0" end="0.5"><morph-target morph="reach" end="0.125"/><morph-target morph="reach" at="0.5" end="0.2"/></trim>
+frame 0: ink 35 50
+frame 0: clear 45 50
+frame 2: ink 40 50
+frame 2: clear 48 50
+frame 5: ink 35 50
+frame 5: clear 45 50
+frame 10: ink 35 50
+frame 10: clear 45 50

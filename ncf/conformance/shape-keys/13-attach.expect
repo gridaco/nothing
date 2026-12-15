@@ -1,0 +1,11 @@
+# The line ends at x 60 + 120w. A 20 x 20 square rides its end (along="1"), so it covers
+# x (end - 10)..(end + 10), y 40..60. The stroke is y 48..52. The line is address 0/0.
+frame 0: point 0/0 2 60 50
+frame 5: point 0/0 2 120 50
+frame 10: point 0/0 2 180 50
+frame 0: ink 60 44
+frame 0: clear 75 44
+frame 5: ink 120 44
+frame 5: clear 60 44
+frame 10: ink 180 44
+frame 10: clear 120 44

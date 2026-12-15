@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>Character rig and motion · Ratification review</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f5ef;color:#18232b;margin:0;font:15px/1.44 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1510px;margin:auto;padding:24px 3.4vw}header,.tools,.row,footer,.transport{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}.mark,output,.small{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.055em;text-transform:uppercase;color:#33665d}
+h1{font-size:clamp(26px,3vw,42px);letter-spacing:-.045em;line-height:1.12;margin:6px 0 0}p{margin:7px 0;color:#46545c}header{margin-bottom:20px}
+button,select,.download{font:inherit;font-size:14px;font-weight:550;cursor:pointer;border-radius:6px;background:transparent;color:inherit;border:1px solid #bcc3be;padding:8px 11px;line-height:1.3;text-decoration:none}
+button:hover,select:hover,.download:hover{background:#dcece3;color:#112f28}#copy{padding:8px 12px;font-size:14px}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #da7656}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,32%);gap:28px;align-items:start}section,aside{min-width:0}.screen{border-radius:12px;overflow:hidden;background:#141b24;color:white}
+video{width:100%;display:block;cursor:pointer;aspect-ratio:1600/1080}input{accent-color:#76d9ba;flex:1;min-width:50px;cursor:pointer}
+.transport{padding:8px 18px 18px;flex-wrap:nowrap}.transport button{border-color:#425462;padding:6px 9px}.transport output{color:#e8f8f3;min-width:76px;font-size:12px;letter-spacing:0}
+#play{min-width:62px}.tools{margin-top:12px}.tools button[aria-pressed=true],#copy{background:#15584d;color:#fff;border-color:#15584d}
+h2{font-size:20px;margin:0;letter-spacing:-.02em}article{padding:13px 0;border-top:1px solid #cdd1cb}article p{font-size:14px;margin-bottom:0}
+summary{font-size:14px;font-weight:550;cursor:pointer;color:#265e54;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#e6ebe7;font-size:12.5px;border-radius:6px}
+.row button{border:0;padding:0;font-size:17px;font-weight:650;text-align:left;letter-spacing:-.02em}.row b{margin-right:8px;color:#15705d;font:600 13px ui-monospace,monospace}
+select{padding:6px 8px;color:#145748;background:#fff}.hold{color:#943c26}.answer{border-radius:8px;background:#dfede5;padding:14px}.answer p{font-size:13px}.answer output{color:#123a34;font-size:16px;letter-spacing:0;text-transform:none;user-select:all}
+footer{padding:16px 0;margin-top:24px;border-top:1px solid #cdd1cb;font-size:14px;color:#52625d}#note{font-size:13px}
+@media(max-width:945px){.grid{grid-template-columns:1fr;gap:20px}header{gap:14px}.transport{padding:8px;gap:5px}.transport button{padding:5px}main{padding:16px 3.5vw}.transport output{min-width:auto}#play{min-width:52px}}
+@media(min-width:946px){section{position:sticky;top:12px}}
+@media(min-width:946px) and (max-height:860px){
+main{padding:14px 3vw}header{margin-bottom:12px}header p{margin:2px 0}h1{font-size:30px}.grid{grid-template-columns:minmax(0,1fr) minmax(365px,35%);gap:22px}article{padding:10px 0}article p{line-height:1.32;margin-top:5px}summary{margin-top:5px}.answer{padding:10px}.answer p{margin:4px 0 0}section{max-width:calc((100vh - 188px)*1.48148);margin:auto 0;align-self:start;margin-top:0}.tools{gap:6px;margin-top:8px}.tools button{padding:6px 9px}#note{margin:4px 0}.transport{padding:6px 12px 12px}
+}
+</style>
+<main>
+<header><div><div class="mark">Nothing &nbsp; / &nbsp; PR 197 &nbsp; · &nbsp; Candidate @@PIN@@</div>
+<h1>Character rig and motion</h1></div>
+<div><strong>One visual decision</strong><p>Watch the 38-second reel. Reply GO to accept the four recommendations.</p></div></header>
+<div class="grid">
+<section>
+<div class="screen">
+<video playsinline muted preload="auto" aria-label="Captioned comparison reel" id="movie"></video>
+<div class="transport">
+<button id="play">Play</button><button id="prev" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button>
+<input type="range" id="seek" aria-label="Scrub comparison" min="0" max="907" value="0">
+<output id="time">0 / 908</output><button id="speed" aria-label="Playback speed">1×</button>
+</div></div>
+<div class="tools" id="tabs">
+<button data-id="all">Full reel</button><button data-id="1">1 · Wave</button><button data-id="2">2 · Copies</button>
+<button data-id="3">3 · Follow</button><button data-id="4">4 · Aim</button><button data-id="5">All together</button>
+</div>
+<p id="note">Select a chapter to loop it. Use the arrow keys to step through the reel.</p>
+<details><summary>Technical checks and limitations</summary>
+<p>The preview and all three N4 configurations passed 1,883 Level 1 expectations, including 103 performance checks. The cut and fade versions each matched their keyed references at both timings across 512 native frame pairs in total. Both pre-trial readers reject the four additions at their declarations.</p>
+<p>One Wren took 26.4 ms at the 95th percentile on an M2 Pro. Two took 45.8 ms and missed the 24 fps budget 6 times in 48 warm paints. These are offline renders. Wren’s remaining preview differences were confined to rasterized edges. Very large, nested translucent layers can still clip.</p>
+<p>Approval covers the listed file behavior. Publication, editing tools, switching parents and real-time playback stay out of this decision.</p>
+</details>
+</section>
+<aside>
+<article>
+<div class="row"><button data-id="1"><b>01</b>Reusable actions</button>
+<select aria-label="Reusable actions"><option value="B">B · Allow fades</option><option value="A">A · Cuts only</option><option value="HOLD">Hold</option></select></div>
+<p>Default to cuts. Optional fades soften the reach while the fist closes on cue and the wave keeps running.</p>
+<details><summary>Timing, source edit and controls</summary>
+<p>Peak hand movement fell from 184 to 67 units per frame. Shifting the reach six frames gave 176 versus 55. Change one start to retime the whole gesture.</p>
+<pre>&lt;play begin="210f" fade-in="4f" fade-out="4f"/&gt;
+              ↓
+&lt;play begin="216f" fade-in="4f" fade-out="4f"/&gt;</pre>
+<button data-id="late">Six frames later</button> <button data-id="missing">Omit the reach</button></details>
+</article>
+<article>
+<div class="row"><button data-id="2"><b>02</b>Saved performances</button>
+<select aria-label="Saved performances"><option>GO</option><option>HOLD</option></select></div>
+<p>One performer winks and the other looks over. The shared hair color changes on both.</p>
+<details><summary>Source edit and unbound control</summary>
+<p>Swap the two input lists to swap the roles. The child applies only to the referenced scene. A host can override it. Delaying a gesture also requires actions.</p>
+<pre>&lt;performance inputs="wink=0@35f,1@38f,1@39f,0@43f,0@62f,1@65f,1@70f,0@73f"/&gt;</pre>
+<button data-id="unbound">Remove both performances</button></details>
+</article>
+<article>
+<div class="row"><button data-id="3"><b>03</b>Selective following</button>
+<select aria-label="Selective following"><option>GO</option><option>HOLD</option></select></div>
+<p>Watch the cup land and the shadow stay on the floor. The artist must match the release pose.</p>
+<details><summary>Source edit and missed landing</summary>
+<p>At frame 241 the hand lets go. The control uses a resting position 64 units too far left. The shadow control keeps the old foot keys.</p>
+<pre>&lt;follow target="foot-L" axis="x"/&gt;</pre>
+<button data-id="cup">Compare landings</button> <button data-id="foot">Compare shadows</button></details>
+</article>
+<article>
+<div class="row"><button data-id="4"><b>04</b>One-bone aim</button>
+<select aria-label="One-bone aim"><option>GO</option><option>HOLD</option></select></div>
+<p>Aim through turns and reflections. Use the drawn angle when the target sits on the pivot.</p>
+<details><summary>Source edit and fixed pointer</summary>
+<p>Set mix to zero and the arrow turns only with the wrist. The clocks show the coincident pose at frame 48.</p>
+<pre>&lt;aim target="ball" mix="0"/&gt;
+             ↓
+&lt;aim target="ball"/&gt;</pre>
+<button data-id="fixed">Disable aiming</button> <button data-id="pointer">Cross the pivot</button></details>
+</article>
+<div class="answer"><div class="row"><output id="reply">GO</output><button id="copy">Copy reply</button></div>
+<p id="scope">Paste your reply in the chat. Nothing is sent from this page.</p></div>
+</aside></div>
+<footer><span>14 December 2026 &nbsp; · &nbsp; 24 fps &nbsp; · &nbsp; Silent &nbsp; · &nbsp; Review only</span>
+<a class="download" id="bundle" download="editable-scenes.zip">Download editable scenes ↓</a></footer>
+</main>
+<script>
+const data=@@DATA@@
+const $=id=>document.getElementById(id)
+const video=$('movie'), parts=@@PARTS@@
+function media(name){
+ const raw=atob(data[name]),bytes=new Uint8Array(raw.length)
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+ return URL.createObjectURL(new Blob([bytes],{type:name==='bundle'?'application/zip':'video/mp4'}))
+}
+const cache={}
+const url=key=>cache[key]??=media(key)
+const total=parts.at(-1).start+parts.at(-1).frames
+const extras={late:72,missing:72,unbound:96,fixed:45}
+let lo=0,hi=total,clip='all',speed=1
+const frame=()=>Math.max(lo,Math.min(hi-1,Math.floor(video.currentTime*24+.0001)))
+function readout(){
+  $('seek').value=frame()-lo
+  $('time').textContent=(frame()-lo+1)+' / '+(hi-lo)
+}
+function jump(f){video.currentTime=(Math.max(lo,Math.min(hi-1,f))+.01)/24;readout()}
+function choose(id,play=true){
+  clip=id
+  const isExtra=Object.hasOwn(extras,id)
+  const list=parts.filter(p=>id==='all'||p.id===id||String(p.chapter)===id)
+  lo=isExtra?0:list[0].start
+  hi=isExtra?extras[id]:list.at(-1).start+list.at(-1).frames
+  const src=url(isExtra?id:'reel')
+  if(video.src!==src) video.src=src
+  video.playbackRate=speed
+  $('seek').max=hi-lo-1
+  jump(lo)
+  if(play)video.play().catch(e=>{if(e.name!=='AbortError') $('note').textContent=e.message})
+  document.querySelectorAll('[data-id]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id))
+  $('note').textContent=id==='all'?'Select a chapter to loop it. Use the arrow keys to step through the reel.':'Looping this comparison. Choose Full reel to return.'
+}
+function tick(){
+  if(!video.paused&&clip!=='all'&&video.currentTime>=hi/24)jump(lo)
+  readout()
+  requestAnimationFrame(tick)
+}
+video.onended=()=>{if(clip!=='all'){jump(lo);video.play()}}
+video.onplay=()=>$('play').textContent='Pause'
+video.onpause=()=>$('play').textContent='Play'
+function toggle(){if(video.paused){if(video.ended)jump(lo);video.play()}else video.pause()}
+function step(n){video.pause();jump(frame()+n)}
+$('play').onclick=video.onclick=toggle
+$('prev').onclick=()=>step(-1)
+$('next').onclick=()=>step(1)
+$('seek').oninput=e=>{video.pause();jump(lo+Number(e.target.value))}
+$('speed').onclick=()=>{speed=speed===1 ? .5 : speed===.5 ? .25 : 1;video.playbackRate=speed;$('speed').textContent=speed+'×'}
+document.addEventListener('keydown',e=>{
+ if(['SELECT','INPUT','BUTTON','SUMMARY','A'].includes(e.target.tagName))return
+ if(['ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();e.key===' '?toggle():step(e.key==='ArrowRight'?1:-1)}
+})
+document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{choose(b.dataset.id);if(innerWidth<=945)video.scrollIntoView({block:'start'})})
+const picks=Array.from(document.querySelectorAll('select'))
+function answer(){
+ const values=picks.map(s=>s.value)
+ const held=values.flatMap((v,i)=>v==='HOLD'?[i+1]:[])
+ const reply=held.length===4?'HOLD':values[0]==='A'&&held.length?
+  values.map((v,i)=>i===0?'1A':(i+1)+' '+v).join(', '):
+  values[0]==='A'?'1A, GO on the rest':held.length?'GO except '+held.join(', '):'GO'
+ $('reply').textContent=reply
+ $('copy').textContent='Copy reply'
+ $('scope').textContent=held.includes(1)&&!held.includes(2)?'Saved parameter takes can stand alone. Delays stay on hold with actions.':'Paste your reply in the chat. Nothing is sent from this page.'
+ picks.forEach(s=>s.classList.toggle('hold',s.value==='HOLD'))
+}
+picks.forEach(s=>s.onchange=answer)
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('reply').textContent);$('copy').textContent='Copied'}
+ catch{const range=document.createRange();range.selectNodeContents($('reply'));getSelection().removeAllRanges();getSelection().addRange(range);$('copy').textContent='Select and copy'}
+}
+$('bundle').href=url('bundle')
+choose('all',false);tick();answer()
+</script>
+</html>

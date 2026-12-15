@@ -1,0 +1,54 @@
+# As written the scene is accepted with no report. It shows forms that are allowed: a combine
+# of a driven morph and two keyed ones, a combine that names one morph twice, and two drives
+# chained by weight.
+# bend reads fore's angle from upper: 0 at frame 0 and 90 at frame 1, so bend is 0 and 1.
+# k holds .5 and j is 1 then .5. mix = bend x k x j: 0 at frame 0 and .25 at frame 1. The box's
+# right edge is 60 + 80 mix (shape 1/0).
+frame 0: point 1/0 2 60 20
+frame 1: point 1/0 2 80 20
+frame 0: ink 55 50
+frame 0: clear 65 50
+frame 1: ink 75 50
+frame 1: clear 85 50
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source.
+
+# One source: a weight attribute and tracks, one drive or one combine
+edit: <morph id="bend"> -> <morph id="bend" weight="0.5">
+diag 18:5 a driven or combined morph takes no weight attribute or weight track
+edit: <morph id="mix"> -> <morph id="mix" weight="0">
+diag 21:5 a driven or combined morph takes no weight attribute or weight track
+edit: <combine morphs="j j" by="min"/> -> <combine morphs="j j" by="min"/><animate attributeName="weight" fill="freeze"><key frame="0" value="0" ease="hold"/><key frame="1" value="1"/></animate>
+diag 24:5 a driven or combined morph takes no weight attribute or weight track
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive from="upper" to="fore" angle="0 90" weight="0 1"/><drive morph="k" weight-at="0 1" weight="0 1"/>
+diag 18:5 a morph has at most one <drive> or <combine>
+edit: <combine morphs="bend k j" by="product"/> -> <combine morphs="bend k j" by="product"/><drive morph="k" weight-at="0 1" weight="0 1"/>
+diag 21:5 a morph has at most one <drive> or <combine>
+
+# Combines
+edit: <morph id="k" weight="0.5"/> -> <morph id="k" weight="0.5"/><combine morphs="k j" by="min"/>
+diag 11:33 a combine is a direct child of a <morph>
+edit: <combine morphs="j j" by="min"/> -> <combine morphs="j j" by="min"><animate attributeName="by" fill="freeze"><key frame="0" value="min" ease="hold"/><key frame="1" value="product"/></animate></combine>
+diag 25:38 a combine has no children
+edit: <combine morphs="j j" by="min"/> -> <combine by="min"/>
+diag 25:7 missing required attribute morphs
+edit: <combine morphs="j j" by="min"/> -> <combine morphs="j" by="min"/>
+diag 25:7 a combine names at least two morphs
+edit: <combine morphs="j j" by="min"/> -> <combine morphs="j j" by="max"/>
+diag 25:7 by must be product or min
+edit: <combine morphs="j j" by="min"/> -> <combine morphs="j j"/>
+diag 25:7 by must be product or min
+edit: <combine morphs="bend k j" by="product"/> -> <combine morphs="bend lift j" by="product"/>
+diag 22:7 no enclosing group declares a morph with id "lift"
+edit: <combine morphs="bend k j" by="product"/> -> <combine morphs="bend upper j" by="product"/>
+diag 22:7 "upper" names a <group>, not a <morph>
+
+# Cycles, reported at the first drive or combine on the cycle in document order, naming
+# its morphs from the one that holds it
+edit: <drive morph="k" weight-at="0 1" weight="0 1"/> -> <drive morph="loop-b" weight-at="0 1" weight="0 1"/>
+diag 28:7 weights depend on each other in a cycle (loop-a, loop-b)
+edit: <combine morphs="j j" by="min"/> -> <combine morphs="sq j" by="min"/>
+diag 25:7 weights depend on each other in a cycle (sq)
+edit: <drive from="upper" to="fore" angle="0 90" weight="0 1"/> -> <drive morph="mix" weight-at="0 1" weight="0 1"/>
+diag 19:7 weights depend on each other in a cycle (bend, mix)

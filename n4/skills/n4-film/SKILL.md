@@ -1,6 +1,6 @@
 ---
 name: n4-film
-description: Author or revise an N4 film by editing composition.timeline and its .nothing scenes. Use for shots, cuts, artwork, animation, or project covers in an N4 film folder.
+description: Author or revise an N4 film by editing composition.timeline and its .nothing scenes. Use for shots, cuts, artwork, character rigs, gesture timing, animation or project covers in an N4 film folder.
 ---
 
 # Author an N4 film
@@ -37,6 +37,21 @@ The shape above places its center at (400, 216). Key only the shape's `rotate` t
 For a hinged assembly, put the group origin at the hinge using `translate-x` and `translate-y`. Place each child relative to the hinge and key the group's `rotate`. Editing one child then preserves the hinge. An explicit `pivot-x` or `pivot-y` selects a different turning point in the group's local units.
 
 If the CLI is available, run `n4 check .` and render frames that prove the change. For the fade above, compare frames 0, 6, and 12. Use a new output directory for each render. Run the CLI through `n4` on PATH or the absolute executable named by `N4_BIN`. With the viewer alone, open the film and scrub to the same frames.
+
+## Paint a shape or bend an image
+
+Choose a PNG, JPEG, static WebP, single-image GIF or static SVG. Match the suffix to the file contents. In a scene under `scenes/`, replace the example rectangle’s solid fill with `<fill><paint><image href="../assets/badge.svg"/></paint></fill>` to center and crop that artwork to the rectangle.
+
+A `mesh` can link the same file and bend it. When replacing a texture, preserve its dimensions, origin and transparent margins. Use the oriented JPEG size or the full GIF canvas. Give an SVG texture a `viewBox` or explicit dimensions and convert text to paths. Use timed sequences for animated GIF or WebP. Run `n4 check .` and review the texture at rest and in motion. [Still images](https://nothing.graphics/docs/format/spec/still-images) · [Painted meshes](https://nothing.graphics/docs/format/spec/painted-meshes)
+
+## Direct a character
+
+For a complete project from scratch, follow [Animate two characters from one drawing](https://nothing.graphics/docs/n4/character-motion). It uses a robot with one blink control, one gesture, two placements and a timeline. The [film guide](https://nothing.graphics/docs/n4#animate-a-character) shows how to retime Wren’s wave or reverse Arcade’s head turn.
+
+1. Find the timeline row at the requested project frame. Account for its in-point, then follow each `sequence` into the scene it references. Identify the copy the user means before editing.
+2. For a shared gesture, keep `animate` tracks on their property owners and give them one action ID. Edit a local key to change every play. Edit a single `play` start to move one occurrence. Leave unrelated tracks alone.
+3. For one copy, edit the `performance` inside its referencing `sequence`. Add one if absent. Keep other assignments intact. A delay such as `tilt.delay=6f` shifts all plays of the named action by six source frames. A recording such as `blink=0@16f,1@18f,0@20f` closes and reopens the eyes independently. Confirm those names in the referenced scene. A controllable morph needs both bounds. [Character performances](https://nothing.graphics/docs/format/spec/performances)
+4. Run `n4 check .` and compare the same project frames before and after. Include the old and new contact frames, a return to rest and an unchanged copy. In the robot lesson, removing the delay aligns frames 12 and 32 while only the right robot blinks at 18.
 
 ## Author a project cover
 

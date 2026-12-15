@@ -1,0 +1,24 @@
+# Top ramp starts at 40w and has length 80. Red moves past blue, so both
+# effective offsets follow the first one. The cut is at 20 + 80w.
+frame 0: ink 14 16 #FF0000
+frame 0: ink 26 16 #0000FF
+frame 1: ink 54 16 #FF0000
+frame 1: ink 66 16 #0000FF
+frame 2: ink 94 16 #FF0000
+frame 2: ink 106 16 #0000FF
+# The black disc is centered at (60 + 40w, 72) with radius (32 - 16w) / 2.
+frame 0: ink 72 72
+frame 0: clear 80 72
+frame 1: ink 90 72
+frame 1: clear 96 72
+frame 2: ink 106 72
+frame 2: clear 112 72
+# Weight 2 clamps the stop to 1, but the radial gradient reaches radius 0.
+# This sample alone is refused. The last sample restores both gradients.
+frame 3: diag 27:11 r reaches 0 at frame 3
+frame 4: ink 26 16 #0000FF
+frame 4: ink 72 72
+# Hold the radius still to see frame 3. The stop clamps to 1 at x = 160.
+edit: cx="100" r="16" -> cx="100"
+frame 3: ink 152 16 #FF0000
+frame 3: ink 140 72

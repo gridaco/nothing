@@ -1,0 +1,39 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group id="t" pivot-x="100" pivot-y="90"/>
+  <group id="hips">
+    <morph id="m"/>
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="60" pivot-y="20">
+      <group id="shin" pivot-x="60" pivot-y="50">
+        <group id="toe" pivot-x="60" pivot-y="80"/>
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="60" pivot-y="80"/>
+  <group id="torso">
+    <group id="upper" pivot-x="140" pivot-y="20">
+      <group id="fore" pivot-x="140" pivot-y="50">
+        <group id="f1" pivot-x="140" pivot-y="80">
+          <group id="f2" pivot-x="140" pivot-y="90"/>
+        </group>
+        <group id="hand"/>
+      </group>
+    </group>
+    <ik bones="upper fore" tip-x="140" tip-y="80" target="t" bend="ccw">
+      <animate attributeName="mix" fill="freeze">
+        <key frame="0" value="1" ease="linear"/>
+        <key frame="1" value="0.5"/>
+      </animate>
+    </ik>
+  </group>
+  <group id="loc" u="0.5" v="0.5"/>
+  <shape>
+    <rect width="10" height="10"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <group id="pin"/>
+  </shape>
+  <sequence begin="0f" dur="24f" source-start="0s">
+    <group id="inner"/>
+  </sequence>
+</scene>

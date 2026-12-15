@@ -1,0 +1,6 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <sequence href="placed/step.nothing" begin="0f" dur="48f" source-start="0s"/>
+  <sequence href="placed/step.nothing" begin="0f" dur="48f" source-start="0s" translate-x="100">
+    <performance inputs="step.delay=6f blink=1"/>
+  </sequence>
+</scene>

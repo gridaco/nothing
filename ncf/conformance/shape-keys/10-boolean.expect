@@ -1,0 +1,13 @@
+# The card is x 20..180, y 20..80. The hole operand is 30 wide, y 35..65, and its left edge
+# moves from 40 to 120: left = 40 + 80w.
+#   w = 0: hole x 40..70    w = 0.5: x 80..110    w = 1: x 120..150
+frame 0: clear 55 50
+frame 0: ink 30 50
+frame 0: ink 135 50
+frame 5: clear 95 50
+frame 5: ink 55 50
+frame 5: ink 135 50
+frame 10: clear 135 50
+frame 10: ink 55 50
+frame 10: ink 165 50
+frame 10: ink 135 28              # above the hole

@@ -1,0 +1,41 @@
+# The first two rows use an opaque 1 × 2 crop from the postcard sea,
+# directly and as a clip. Its left edge moves from x = 8 - 5 to 8 - 4.
+# The bottom rows show a fixed SVG line, normal and Multiply over white.
+frame 0: ink 7 4 #008E9E
+frame 0: ink 7 12 #008E9E
+frame 0: ink 30 8 #008E9E
+frame 0: ink 30 24 #008E9E
+
+# Halfway, all four rows occupy [3.5,4.5) in the child.
+# At 2×, only [7,9) is covered. Each probe reads a 2 × 2 block.
+frame 1: clear 6 4
+frame 1: ink 8 4 #008E9E
+frame 1: clear 10 4
+frame 1: clear 6 12
+frame 1: ink 8 12 #008E9E
+frame 1: clear 10 12
+frame 1: clear 6 20
+frame 1: ink 8 20 #008E9E
+frame 1: clear 10 20
+frame 1: clear 6 28
+frame 1: ink 8 28 #008E9E
+frame 1: clear 10 28
+
+# At 4× with a 16-unit translation the interval is [30,34).
+frame 1: clear 29 8
+frame 1: ink 32 8 #008E9E
+frame 1: clear 35 8
+frame 1: clear 29 24
+frame 1: ink 32 24 #008E9E
+frame 1: clear 35 24
+frame 1: clear 29 40
+frame 1: ink 32 40 #008E9E
+frame 1: clear 35 40
+frame 1: clear 29 56
+frame 1: ink 32 56 #008E9E
+frame 1: clear 35 56
+
+frame 2: ink 9 4 #008E9E
+frame 2: ink 9 12 #008E9E
+frame 2: ink 34 8 #008E9E
+frame 2: ink 34 24 #008E9E

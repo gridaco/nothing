@@ -1,0 +1,70 @@
+# As written the scene is accepted with no report. It has two chains: the leg (6:5), written
+# before its bones, and the arm (23:5), written after its bones with a keyed mix. Nothing
+# draws but a small square at the origin.
+frame 0: clear 100 50
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source.
+
+# Placement and children
+edit: <group id="loc" u="0.5" v="0.5"/> -> <ik bones="f1 f2" tip-x="0" tip-y="10" target="t" bend="cw"/><group id="loc" u="0.5" v="0.5"/>
+diag 30:3 an ik is a direct child of its first bone's parent
+edit: bend="cw"/> -> bend="cw"><animate attributeName="tip-x" fill="freeze"><key frame="0" value="60" ease="hold"/><key frame="1" value="70"/></animate></ik>
+diag 6:74 an ik holds only tracks on mix
+
+# Bones
+edit: <ik bones="thigh shin" tip-x -> <ik tip-x
+diag 6:5 missing required attribute bones
+edit: bones="thigh shin" -> bones="thigh shin toe"
+diag 6:5 an ik names exactly two bones
+edit: bones="thigh shin" -> bones="thigh toe"
+diag 6:5 "toe" is not a direct child group of "thigh"
+
+# Required attributes and values
+edit: target="foot" bend="cw"/> -> target="foot"/>
+diag 6:5 missing required attribute bend
+edit: target="foot" bend="cw"/> -> bend="cw"/>
+diag 6:5 missing required attribute target
+edit: tip-x="60" tip-y="80" -> tip-x="60"
+diag 6:5 missing required attribute tip-y
+edit: tip-x="60" -> tip-x="left"
+diag 6:5 invalid tip-x "left"; a tip coordinate is a finite number
+edit: bend="cw" -> bend="left"
+diag 6:5 bend must be cw or ccw
+edit: bend="cw"/> -> bend="cw" mix="1.5"/>
+diag 6:5 invalid mix "1.5"; mix is within [0, 1]
+# A key on mix takes a value in the same range.
+edit: <key frame="1" value="0.5"/> -> <key frame="1" value="1.5"/>
+diag 26:9 invalid mix "1.5"; mix is within [0, 1]
+
+# The target: a group of the same timeline, outside every shape, placed by no locator
+edit: target="foot" -> target="nobody"
+diag 6:5 no group has id "nobody"
+edit: target="foot" -> target="main"
+diag 6:5 "main" names a <camera>, not a <group>
+edit: target="foot" -> target="m"
+diag 6:5 "m" names a <morph>, not a <group>
+edit: target="foot" -> target="inner"
+diag 6:5 group "inner" is declared at 37:5, across a sequence boundary
+edit: target="foot" -> target="pin"
+diag 6:5 group "pin" is declared at 34:5 inside a <shape>; an ik reads group transforms only
+edit: target="foot" -> target="loc"
+diag 6:5 group "loc" is placed by a locator at 30:3
+
+# The target lies inside neither bone of its own chain. A bone lies inside itself, and a
+# target inside both bones names the second.
+edit: target="foot" -> target="toe"
+diag 6:5 target "toe" lies inside bone "shin" of this chain
+edit: target="foot" -> target="thigh"
+diag 6:5 target "thigh" lies inside bone "thigh" of this chain
+
+# A bone is in one chain. The later ik is reported, and not the earlier one's forward dependency.
+edit: <group id="shin" pivot-x="60" pivot-y="50"> -> <ik bones="shin toe" tip-x="60" tip-y="90" target="t" bend="cw"/><group id="shin" pivot-x="60" pivot-y="50">
+diag 8:7 bone "shin" is already in the chain at 6:5
+
+# No forward dependency. The arm's ik comes after its bones, so a chain inside them, or a
+# target inside them, would be read before the arm turns them.
+edit: target="foot" -> target="hand"
+diag 6:5 target "hand" lies inside bone "fore" of a later chain at 23:5
+edit: <group id="f1" pivot-x="140" pivot-y="80"> -> <ik bones="f1 f2" tip-x="140" tip-y="100" target="t" bend="cw"/><group id="f1" pivot-x="140" pivot-y="80">
+diag 17:9 bone "f1" lies inside bone "fore" of a later chain at 23:5

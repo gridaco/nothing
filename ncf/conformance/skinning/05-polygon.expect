@@ -1,0 +1,22 @@
+# Six pairs, six points. s maps (x, y) to (100 + sx (x − 100), 50 + sy (y − 50)); at frame 1
+# sx = 0.5 and sy = 2:
+#   (160,40) → (130,30)   (160,60) → (130,70)
+#   (100,40) → (100,30), halfway with a's (100,40): (100,35)
+#   (100,60) → (100,70), halfway: (100,65)
+# The shape is address 2. The top edge of the left half runs from (40,40) to (100,35): y 37.5 at x 70.
+frame 0: point 2 3 160 40
+frame 1: point 2 1 40 40
+frame 1: point 2 2 100 35
+frame 1: point 2 3 130 30
+frame 1: point 2 4 130 70
+frame 1: point 2 5 100 65
+frame 1: point 2 6 40 60
+frame 0: ink 145 50
+frame 0: ink 70 50
+frame 0: clear 125 34
+frame 1: ink 120 50
+frame 1: clear 145 50          # half as wide
+frame 1: ink 125 36            # twice as tall
+frame 1: ink 125 64
+frame 1: ink 70 43
+frame 1: clear 70 33

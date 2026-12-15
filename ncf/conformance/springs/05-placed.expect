@@ -1,0 +1,29 @@
+# One simulation for one scene, however often it is placed. The placed pendulum is 01's at
+# x 40: its bob (shape 0/0/0 of placed/pendulum.nothing) hangs from (40, 20) and steps to
+# (64, 20) at its own frame 1. Its spring runs on the placed scene's own time, source time,
+# from source time 0. A placement's begin is not a start.
+#   A (0/source/0/0/0) plays source frame f at frame f.
+#   B (1/source/0/0/0) begins at frame 12 at source time 1/24 s, 100 to the right, so it
+#   plays source frame f - 11. At frame 12 it is already one step into its swing.
+frame 1: angle 0/source/0/0/0 28.6478898 ± 1e-6
+frame 1: point 0/source/0/0/0 3 40.500 75.532
+frame 1: ink 45 55
+frame 1: clear 64 60
+frame 2: angle 0/source/0/0/0 19.4687037 ± 1e-6
+frame 12: angle 0/source/0/0/0 8.5179541 ± 1e-6
+frame 12: angle 1/source/0/0/0 28.6478898 ± 1e-6
+frame 12: point 1/source/0/0/0 1 158.735 17.123
+frame 12: point 1/source/0/0/0 3 140.500 75.532
+# B's axis runs through (144.8, 55.1). Had B's begin started its spring, B would hang
+# straight at frame 12 and cover (164, 60).
+frame 12: ink 145 55
+frame 12: clear 164 60
+frame 13: angle 0/source/0/0/0 8.1862576 ± 1e-6
+frame 13: angle 1/source/0/0/0 19.4687037 ± 1e-6
+
+# The same content inline. An inline sequence's spring runs on that sequence's source time,
+# so B is unchanged. The shape is 1/0/0/0: the sequence, base, bob and the bar.
+edit: <sequence href="placed/pendulum.nothing" begin="12f" dur="36f" source-start="1/24s" translate-x="100"/> -> <sequence begin="12f" dur="36f" source-start="1/24s" translate-x="100"><group id="base"><animate attributeName="translate-x" fill="freeze"><key frame="0" value="0" ease="hold"/><key frame="1" value="24" ease="hold"/><key frame="48" value="24"/></animate><spring bones="bob" frequency="2" damping="0.2" reach="48"/><group id="bob" pivot-x="40" pivot-y="20"><shape><path d="M34 20 L46 20 L46 80 L34 80 Z"/><fill><paint><solid color="#000000FF"/></paint></fill></shape></group></group></sequence>
+frame 12: angle 1/0/0/0 28.6478898 ± 1e-6
+frame 12: point 1/0/0/0 3 140.500 75.532
+frame 13: angle 1/0/0/0 19.4687037 ± 1e-6

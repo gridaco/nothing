@@ -1,0 +1,14 @@
+# An angle input. tilt turns the first link 20 degrees per unit, over frames 0 to 6, about a
+# fixed pivot. The bone "bob" swings under a head that the same weight turns about its pivot,
+# so its world angle is the head's turn plus its own phi. The written swing is that phi: the
+# bar's angle plus the head's turn, 20 t / 6 up to frame 6, is the bob's angle.
+#   frame 1: -2.7682124 + 3.3333333 = 0.5651209
+#   frame 3: -4.1643578 + 10 = 5.8356422
+frame 1: angle 0/0/0 -2.7682124 ± 1e-6
+frame 1: angle 0/1/0/0 0.5651209 ± 1e-6
+frame 3: angle 0/0/0 -4.1643578 ± 1e-6
+frame 3: angle 0/1/0/0 5.8356422 ± 1e-6
+frame 6: angle 0/0/0 -0.3165381 ± 1e-6
+frame 6: angle 0/1/0/0 19.6834619 ± 1e-6
+frame 12: angle 0/0/0 0.5576921 ± 1e-6
+frame 12: angle 0/1/0/0 20.5576921 ± 1e-6

@@ -36,7 +36,7 @@ The camera zoom of two maps local sigma 2 to four picture pixels. At (35, 16), a
 
 Allowed parents are [`<filter>`](./filter.md), [`<backdrop-filter>`](./backdrop-filter.md).
 
-Includes [Gaussian blur](./gaussian-blur.md).
+Includes [Gaussian blur](./gaussian-blur.md), [Morph targets](./morph-targets.md).
 
 A source filter admits repeated blur steps. A backdrop filter requires exactly one. [Backdrop blur](../../spec/filters.md#backdrop-blur)
 
@@ -54,9 +54,11 @@ Nonnegative Gaussian standard deviation. Zero copies the input to the blur stage
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Source filter operations](../../spec/filters.md#operations)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

@@ -1,0 +1,20 @@
+# Both squares have side 56. Radius 28 turns each into a circle.
+# A point 4 in from each edge is over 33 units from the center.
+frame 0: ink 8 8
+frame 0: ink 72 8
+frame 2: clear 8 8
+frame 2: clear 56 8
+frame 2: clear 56 56
+frame 2: clear 8 56
+frame 2: clear 72 8
+frame 2: clear 120 8
+frame 2: clear 120 56
+frame 2: clear 72 56
+frame 2: ink 32 32
+frame 2: ink 96 32
+# Keep the top right square. The three other corners still round.
+edit: corner-top-right-radius="28" -> corner-top-right-radius="0"
+frame 2: ink 120 8
+frame 2: clear 72 8
+frame 2: clear 120 56
+frame 2: clear 72 56

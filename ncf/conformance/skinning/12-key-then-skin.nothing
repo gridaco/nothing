@@ -1,0 +1,28 @@
+<!-- Shape keys, then skinning. The bar of case 01 is skinned on a and b. A morph target,
+     drawn at rest, lifts the top middle point from (100, 20) to (100, 10). The target blends
+     the point in rest space, and the bones then move the blended point. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="a"/>
+  <group id="b" pivot-x="100" pivot-y="30">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="2" value="90"/>
+    </animate>
+  </group>
+  <group>
+    <morph id="bulge">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1" ease="hold"/>
+        <key frame="3" value="0.5"/>
+      </animate>
+    </morph>
+    <shape>
+      <path d="M40 20 L100 20 L160 20 L160 40 L100 40 L40 40 Z">
+        <morph-target morph="bulge" d="M40 20 L100 10 L160 20 L160 40 L100 40 L40 40 Z"/>
+        <skin bones="a b" weights="1 0  .5 .5  0 1  0 1  .5 .5  1 0"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

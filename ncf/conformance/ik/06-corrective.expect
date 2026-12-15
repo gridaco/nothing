@@ -1,0 +1,33 @@
+# A drive reads the solved knee. No bone has a key: only IK turns them. The drive reads
+# a = wrap(theta(shin) - theta(thigh)), which is the shin's rotate here, and gives
+# w = 1 - (a + 90) / 90 between -90 and 0, clamped to 1 below -90 and to 0 above 0.
+# The gauge is shape 2/0; its point 2 is at x 160 + 30 w. A drive that read the keyed pose
+# would read 0 at every frame.
+#
+# Frame 0: the goal is on the tip. Both rotates are 0: a = 0, w = 0.
+frame 0: point 2/0 2 160 70
+frame 0: point 0/0/1/0 3 66 80
+# Frame 1: as 01's frame 1, the shin's rotate is -90: a = -90, w = 1.
+frame 1: point 2/0 2 190 70
+frame 1: point 0/0/1/0 3 90 44
+frame 1: ink 185 80
+# Frame 2: G = (60, 71.961524), d = 51.961524 = 30 sqrt 3. u = (0, 1), e = d / 2 = 25.981,
+#   k = sqrt(900 - 675) = 15, n = (-1, 0). cw: J* = (45, 45.981), at angle(-15, 25.981) = 120:
+#   Delta a = 30. T1 = A + R(30)(0, 60) = (30, 71.962).
+#   Delta b = wrap(angle(15, 25.981) - angle(-15, 25.981)) = 60 - 120 = -60.
+#   The thigh's world angle is 30 and the shin's -30: a = -60, w = 2/3, x = 180.
+#   The shin bar's tip corners: (66, 80) and (54, 80) leave J* at -30 + 90 = 60 degrees:
+#   (6, 30) from (60, 50) -> R(-30) -> (20.196, 22.981) -> (65.196, 68.962), and
+#   (-6, 30) -> (9.804, 28.981) -> (54.804, 74.962).
+frame 2: point 2/0 2 180 70
+frame 2: point 0/0/1/0 3 65.196 68.962
+frame 2: point 0/0/1/0 4 54.804 74.962
+frame 2: ink 175 80
+frame 2: clear 185 80
+
+# ccw at frame 1: as 01, the thigh's rotate is -90 and the shin's 90. World angles -90 and 0:
+# a = 90, past the curve's last point, so w = 0. The knee bent the other way gets nothing.
+edit: bend="cw" -> bend="ccw"
+frame 1: point 2/0 2 160 70
+frame 1: point 0/0/1/0 3 96 50
+frame 1: clear 175 80

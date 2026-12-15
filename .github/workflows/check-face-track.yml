@@ -1,0 +1,23 @@
+name: Check face tracking
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bin/face-track/**"
+      - ".github/workflows/check-face-track.yml"
+  pull_request:
+    paths:
+      - "bin/face-track/**"
+      - ".github/workflows/check-face-track.yml"
+
+jobs:
+  face-track:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: bin/face-track
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: bash Tests/check-cli.sh

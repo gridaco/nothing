@@ -1,0 +1,4 @@
+#timeline 0.9
+composition fps 24/1 size 672x320
+marker first-peak at 10f "Left owl at the top"
+[0,48) V1 moonrise.nothing

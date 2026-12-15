@@ -1,0 +1,31 @@
+# The four-row crop maps (x,y) to (x/(4+f/2), 6+y/96) in texture pixels.
+# Composite RGB C with alpha A over white as 255 + (C-255)*A/255.
+# At x=80 the top changes from opaque gold to blue at A=128 and then A=64.
+frame 0: ink 40 48 #CCE0F4
+frame 0: ink 80 48 #E7B12A
+frame 0: clear 80 336
+frame 4: ink 80 48 #9AC1E9
+frame 4: ink 120 48 #E7B12A
+frame 8: ink 80 48 #CCE0F4
+frame 8: ink 160 48 #E7B12A
+# At texture (20,8) the adjacent rows have RGBA (231,177,42,255) and
+# (183,63,125,0). Only gold contributes. The two probe rows differ
+# from half coverage by 0.5/96. A straight-alpha mix would add pink.
+frame 0: ink 80 192 #F3D895
+# The lossy control preserves alpha. Its independent libwebp decode
+# gives RGB (236,168,81) on row 7, distinct from row 6's (229,178,43).
+edit: still-lossless.webp -> still-lossy.webp
+frame 0: ink 40 48 #CCE0F4
+frame 0: ink 40 336 #F3D896
+frame 0: ink 80 48 #E5B22B
+frame 0: ink 80 192 #F6D4A8
+frame 0: clear 80 336
+# The same lossless samples tagged as linear RGB. LittleCMS gives
+# sRGB (244,217,113) for the gold. Convert before alpha and filtering.
+edit: still-lossless.webp -> linear-rgb.webp
+frame 0: ink 40 48 #DFEFFA
+frame 0: ink 80 48 #F4D971
+frame 0: ink 80 192 #FAECB8
+# Even though its first frame is a valid decal, this file has two frames.
+edit: still-lossless.webp -> animated.webp
+diag 2:3 animated WebP

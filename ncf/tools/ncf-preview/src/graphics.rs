@@ -1,7 +1,6 @@
 //! Lower one sampled local geometry and its drawing operations to standalone SVG.
+use crate::Context;
 use crate::xml::UnqualifiedAttributes;
-use crate::{Context, path_data};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::BezPath;
 use roxmltree::Node;
 use std::fmt::Write;
@@ -10,6 +9,8 @@ pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
 mod brush;
+pub(crate) mod clip;
+pub(crate) mod mesh;
 #[path = "../../../shared/curve.rs"]
 pub(crate) mod path;
 mod rounded_rect;
@@ -21,8 +22,9 @@ type Result<T> = std::result::Result<T, String>;
 type Point = (f64, f64);
 
 fn elements<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
-    node.children()
-        .filter(|child| child.is_element() && child.tag_name().name() != "animate")
+    node.children().filter(|child| {
+        child.is_element() && !matches!(child.tag_name().name(), "animate" | "morph-target")
+    })
 }
 
 pub(crate) fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {
@@ -136,19 +138,27 @@ fn solid_stack(ctx: &Context, owner: Node) -> Result<[f64; 4]> {
 
 // Paint coverage is applied once. The bottom paint supplies the mode of the
 // assembled stack against earlier operations inside the drawable's isolation.
-fn stack_blend(ctx: &Context, owner: Node) -> Result<String> {
+fn stack_style(ctx: &Context, owner: Node, extra: &str) -> Result<String> {
     let bottom = elements(owner).find(|n| n.has_tag_name("paint")).unwrap();
     let mode = value(ctx, bottom, "blend-mode", "normal")?;
+    let mut style = extra.to_string();
     match mode.as_str() {
-        "normal" => Ok(String::new()),
-        "multiply" | "screen" => Ok(format!(r#" style="mix-blend-mode:{mode}""#)),
-        _ => Err(ctx.error(bottom, "unknown paint blend mode")),
+        "normal" if style.is_empty() => return Ok(String::new()),
+        "normal" => {}
+        "multiply" | "screen" => {
+            if !style.is_empty() {
+                style.push(';');
+            }
+            write!(style, "mix-blend-mode:{mode}").unwrap();
+        }
+        _ => return Err(ctx.error(bottom, "unknown paint blend mode")),
     }
+    Ok(format!(r#" style="{style}""#))
 }
 
 pub(crate) fn fill(ctx: &mut Context, node: Node) -> Result<String> {
     let color = solid_stack(ctx, node)?;
-    let blend = stack_blend(ctx, node)?;
+    let blend = stack_style(ctx, node, "")?;
     Ok(format!(
         "fill=\"{}\" fill-opacity=\"{}\"{blend}",
         color_css(color),
@@ -157,7 +167,7 @@ pub(crate) fn fill(ctx: &mut Context, node: Node) -> Result<String> {
 }
 
 fn paint(ctx: &mut Context, owner: Node, defs: &mut String, channel: &str) -> Result<String> {
-    let blend = stack_blend(ctx, owner)?;
+    let blend = stack_style(ctx, owner, "")?;
     let paints: Vec<_> = elements(owner)
         .filter(|n| n.has_tag_name("paint"))
         .collect();
@@ -382,7 +392,7 @@ impl Contour {
     }
 }
 
-fn parsed_path(ctx: &Context, node: Node) -> Result<Contour> {
+fn parsed_path(ctx: &mut Context, node: Node) -> Result<Contour> {
     let data = ctx
         .sample
         .path_data(node)
@@ -475,27 +485,35 @@ fn draw_fill(
     defs: &mut String,
 ) -> Result<String> {
     if let Some(image) = fill.descendants().find(|n| n.has_tag_name("image")) {
-        let (x, y, width, height) = match geometry.boundary {
-            Some(Boundary::RoundedRect(rect)) => rect.bounds(),
-            Some(Boundary::Rect(x, y, width, height)) => (x, y, width, height),
-            _ => return Err(ctx.error(image, "image fill preview requires rectangle geometry")),
+        let (x, y, right, bottom) = if let Some(boundary) = geometry.boundary {
+            boundary.bbox()
+        } else {
+            use kurbo::Shape;
+            let bounds = path::curve(&geometry.path)
+                .map_err(|e| ctx.error(image, &e))?
+                .bounding_box();
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1)
         };
+        let (width, height) = (right - x, bottom - y);
         if elements(fill).count() != 1 {
             return Err(ctx.error(image, "image fill preview requires one paint"));
         }
-        let blend = stack_blend(ctx, fill)?;
+        // usvg accepts smooth only as CSS. Scope linear sampling to image
+        // paints. Meshes have already filtered their textures before composition.
+        let style = stack_style(ctx, fill, "image-rendering:smooth")?;
         if value(ctx, image, "preserveAspectRatio", "xMidYMid slice")? != "xMidYMid slice" {
             return Err(ctx.error(image, "image fill preview requires xMidYMid slice"));
         }
-        let (media_type, bytes) = ctx.read_image(image)?;
+        let extent = [width, height].map(|v| if v > 0. { v as f32 } else { 1. });
+        let (media_type, data, fit) = ctx.read_image(image, extent)?;
         if geometry.path.is_empty() {
             return Ok(String::new());
         }
-        let clip = if matches!(geometry.boundary, Some(Boundary::RoundedRect(_))) {
+        let clip = if !matches!(geometry.boundary, Some(Boundary::Rect(..))) {
             let id = ctx.id();
             write!(
                 defs,
-                "<clipPath id=\"{id}\"><path d=\"{}\"/></clipPath>",
+                "<clipPath id=\"{id}\"><path clip-rule=\"{rule}\" d=\"{}\"/></clipPath>",
                 geometry.path
             )
             .unwrap();
@@ -503,9 +521,8 @@ fn draw_fill(
         } else {
             String::new()
         };
-        let data = STANDARD.encode(bytes);
         return Ok(format!(
-            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="xMidYMid slice" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}{blend}/>"#
+            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="{fit}" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}{style}/>"#
         ));
     }
     let attrs = paint(ctx, fill, defs, "fill")?;
@@ -563,6 +580,14 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         let cap = value(ctx, stroke, "stroke-linecap", "butt")?;
         let join = value(ctx, stroke, "stroke-linejoin", "miter")?;
         let limit = ctx.scalar(stroke, "stroke-miterlimit", 4.0)?;
+        // SVG needs a limit of at least one. A target extrapolated below one
+        // gives the same bevel at every corner as a limit of exactly one.
+        let limit =
+            if limit < 1.0 && crate::sample::first_target(stroke, "stroke-miterlimit").is_some() {
+                1.0
+            } else {
+                limit
+            };
         if !matches!(align.as_str(), "center" | "inside" | "outside")
             || !matches!(cap.as_str(), "butt" | "round" | "square")
             || !matches!(join.as_str(), "miter" | "round" | "bevel")
@@ -635,7 +660,12 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
 // with the enclosing host and clock, then finish its SVG mask below.
 pub(crate) enum Mask<'a, 'i> {
     Ready(String),
-    Paint { source: Node<'a, 'i>, kind: String },
+    Paint {
+        source: Node<'a, 'i>,
+        kind: String,
+        // A mesh source paints its triangles' coverage (true) or its paint (false).
+        coverage: Option<bool>,
+    },
 }
 
 pub(crate) fn painted_mask(
@@ -674,6 +704,19 @@ pub(crate) fn mask<'a, 'i>(
     host: &attachment::Host,
 ) -> Result<Mask<'a, 'i>> {
     let kind = value(ctx, node, "type", "")?;
+    if let Some(mesh) = elements(node).find(|e| e.has_tag_name("mesh")) {
+        // A mesh source: its paint's alpha or luminance, or for geometry its triangles' coverage.
+        let svg_kind = if kind == "luminance" {
+            "luminance"
+        } else {
+            "alpha"
+        };
+        return Ok(Mask::Paint {
+            source: mesh,
+            kind: svg_kind.into(),
+            coverage: Some(kind == "geometry"),
+        });
+    }
     let source = elements(node)
         .find(|e| e.has_tag_name("shape"))
         .ok_or_else(|| ctx.error(node, "mask requires a source shape"))?;
@@ -685,7 +728,11 @@ pub(crate) fn mask<'a, 'i>(
             )
         })
     {
-        return Ok(Mask::Paint { source, kind });
+        return Ok(Mask::Paint {
+            source,
+            kind,
+            coverage: None,
+        });
     }
     let source_geometry = geometry(source);
     let geometry = if kind == "geometry" && source_geometry.has_tag_name("text") {
@@ -714,7 +761,11 @@ pub(crate) fn mask<'a, 'i>(
             }
             let color = match elements(source).find(|e| e.has_tag_name("fill")) {
                 Some(fill) if fill.descendants().any(|n| n.has_tag_name("image")) => {
-                    return Ok(Mask::Paint { source, kind });
+                    return Ok(Mask::Paint {
+                        source,
+                        kind,
+                        coverage: None,
+                    });
                 }
                 Some(fill) => solid_stack(ctx, fill)?,
                 None => [0.0; 4],
