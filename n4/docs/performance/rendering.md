@@ -69,6 +69,14 @@ addresses, including the first frame and cuts.
 
 A zero-opacity rig branch still evaluates sampled properties and work
 limits. Check a referenced stroke on both sides of a visibility change.
+For a pass-through group, establish the replacement layer before clipping
+out its contents. Moving the empty clip outside that layer can change
+backdrop sampling. Follow nested references when checking whether an
+empty clip could suppress a diagnostic. Keep the original clip for
+device-dependent work such as scattered tone, masks and filters.
+Run `hidden_group_preserves_device_checks_through_nested_references`
+when changing this guard or adding a new device-dependent operation.
+
 For a discarded stretch, sample each paint and blend mode in order, then
 skip both the paint and coverage layers. Scatter still needs the device
 clip inside those layers to check its sample count.

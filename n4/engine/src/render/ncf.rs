@@ -317,6 +317,7 @@ struct SceneFile {
     brushes: BTreeMap<String, brush::Artwork>,
     media: BTreeMap<String, Arc<media::Picture>>,
     reads_backdrop: bool,
+    clip_independent: bool,
     spatial: bool,
     still: bool,
     static_prefix: usize,
@@ -1109,6 +1110,7 @@ impl Preparation<'_> {
         let rate;
         let picture_source;
         let reads_backdrop;
+        let clip_independent;
         let spatial;
         let still;
         let static_prefix;
@@ -1253,6 +1255,7 @@ impl Preparation<'_> {
                     media.insert(href.to_owned(), picture);
                 }
             }
+            clip_independent = can_sample_without_pixels(root, &references);
         }
         self.stack.remove(&key);
         let file = Arc::new(SceneFile {
@@ -1267,6 +1270,7 @@ impl Preparation<'_> {
             brushes,
             media,
             reads_backdrop,
+            clip_independent,
             spatial,
             still,
             static_prefix,
@@ -1760,6 +1764,40 @@ fn is_drawable(node: Element<'_, '_>) -> bool {
     )
 }
 
+#[cfg(test)]
+thread_local! {
+    static EMPTY_GROUP_CLIPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+// A zero-opacity group still samples every descendant. Keep its device
+// clip if a mask, effect, mesh, or scatter budget can observe it. Follow
+// references prepared for this revision and leave media on its usual path.
+fn can_sample_without_pixels(
+    root: Element<'_, '_>,
+    references: &BTreeMap<String, Arc<SceneFile>>,
+) -> bool {
+    root.descendants()
+        .filter(Node::is_element)
+        .all(|node| match node.tag_name().name() {
+            "mask" | "clip" | "filter" | "backdrop-filter" | "box-shadow" | "plane" | "mesh"
+            | "warp" | "image" | "text" => false,
+            // Only a fixed stretch. An animated brush can require a different
+            // device-dependent work check at the current sample.
+            "brush" => {
+                matches!(
+                    node.unqualified_attribute("type"),
+                    Some("stretch" | "stretch-progressive")
+                ) && elements(node).next().is_none()
+            }
+            "sequence" => node.unqualified_attribute("href").is_none_or(|href| {
+                references
+                    .get(href)
+                    .is_some_and(|file| file.clip_independent)
+            }),
+            _ => true,
+        })
+}
+
 fn time_dependent(node: Element<'_, '_>) -> bool {
     node.descendants()
         .any(|node| node.has_tag_name("animate") || node.has_tag_name("sequence"))
@@ -2142,6 +2180,18 @@ fn paint_owner<'a, 'input>(
         painted.apply(canvas, ctx, clip, opacity)?;
     } else if pass_through {
         backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
+        // Preserve the replacement layer's own clip, transform and restore.
+        // Only work inside it is invisible.
+        if opacity == 0.
+            && node.has_tag_name("group")
+            && !ctx.layers.discarded
+            && !ctx.layers.filtered
+            && (ctx.file.clip_independent || can_sample_without_pixels(node, &ctx.file.references))
+        {
+            canvas.clip_rect(Rect::default(), ClipOp::Intersect, false);
+            #[cfg(test)]
+            EMPTY_GROUP_CLIPS.set(EMPTY_GROUP_CLIPS.get() + 1);
+        }
     }
     if !pass_through {
         let source_opacity = if has_backdrop { 1. } else { opacity };
@@ -5367,6 +5417,54 @@ mod tests {
         let oversized = load(&child.replace("stroke-width=\"4\"", "stroke-width=\"1e9\""))?;
         let error = center_pixel(&oversized, 0).unwrap_err();
         assert!(format!("{error:#}").contains("too many points"));
+        Ok(())
+    }
+
+    #[test]
+    fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/gate.nothing");
+        let root = r##"<scene width="200" height="200" frame-rate="24" background="#004488FF">
+          <group id="gate" opacity="0">
+            <sequence href="middle.nothing" begin="0f" dur="1f" source-start="0s"/>
+          </group>
+        </scene>"##;
+        let middle = r#"<scene width="200" height="200" frame-rate="24">
+          <sequence href="inner.nothing" begin="0f" dur="1f" source-start="0s"/>
+        </scene>"#;
+        let draw = |kind: &str| -> Result<_> {
+            let inner = format!(
+                r##"<scene width="200" height="200">
+              <shape><line x1="90" y1="100" x2="110" y2="100"/>
+                <stroke stroke-width="240">
+                  <brush {kind} href="./tonal/assets/even.png"/>
+                  <paint><solid color="#FF0000FF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, root.to_owned())?),
+                Arc::default(),
+                &mut |p| {
+                    let source = if p.ends_with("middle.nothing") {
+                        middle
+                    } else {
+                        &inner
+                    };
+                    NcfDocument::parse(p, source.to_owned()).map(Arc::new)
+                },
+                &mut |_| {},
+            )?;
+            EMPTY_GROUP_CLIPS.set(0);
+            scene.paint_rig_cpu(0, FrameRate(24, 1))
+        };
+        let (_, rgba) = draw(r#"type="stretch""#)?;
+        assert_eq!(EMPTY_GROUP_CLIPS.get(), 1);
+        assert!(rgba.chunks_exact(4).all(|p| p == [0, 68, 136, 255]));
+        let error = draw(r#"type="scatter" spacing="0.01""#).unwrap_err();
+        assert!(format!("{error:#}").contains("scattered artwork needs too many samples"));
+        assert_eq!(EMPTY_GROUP_CLIPS.get(), 0);
         Ok(())
     }
 
