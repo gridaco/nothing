@@ -38,7 +38,7 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 
 ```sh
 pnpm install --frozen-lockfile
-version=0.9.5
+version=0.9.8
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
@@ -47,6 +47,14 @@ Each build checks the SDK, the installed CLI and worker with their packaged
 media tools, and H.264/AAC export using the bundled helper and ffprobe. The N4
 Electron harness checks the first frame, forward and backward scrubbing,
 playback, export progress, replacement, and cancellation.
+Both candidate and registry checks open scratch copies of two films. The
+installed CLI checks each project and the installed editor client asks the
+worker to render in strict mode. [Offbeat](examples/offbeat/README.md) tests
+progressive reveal, refitted strokes and scattered marks at frames 13, 29,
+123 and 174. [Wren](examples/wren/README.md) tests a reusable action by
+seeking to the open palm at frame 210 and back to the curled hand at 204.
+Review the [pixel checks](tools/release/verify-examples.mjs) when either
+film changes.
 The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,
@@ -90,8 +98,10 @@ command once the full package set is public.
 Configure trusted publishing for each npm package in the set, including
 `@nothing-sdk/n4-win32-x64`, with owner `gridaco`, repository `nothing`,
 workflow filename `release.yml`, and environment `release`. Enable the direct
-`npm publish` action. Protect the `n4-v*` tags. Set the `release` environment
-to accept only those tags and require reviewer approval.
+`npm publish` action. Restrict creation of `n4-v*` tags to repository
+maintainers and administrators. Protect those tags against updates and
+deletion. Set the `release` environment to accept only those tags and
+require reviewer approval.
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 An authorized maintainer pushes `n4-v<version>` on the reviewed `main`

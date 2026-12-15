@@ -2,16 +2,41 @@
 
 ## Unreleased
 
-- Build and direct a character with the [Pip tutorial](docs/character-motion.md). Level 1 actions reuse a gesture at different times and speeds, and each placement can save its own performance. Use `follow` and `aim` to move drawings with a joint. The [gallery](examples/gallery.md) includes Wren’s two waves and Arcade V3’s painted head turn, both editable and dedicated to CC0.
-- Clipped pass-through shapes and groups now preserve Multiply and Screen against the existing backdrop. Clip, mask and opacity apply together. [Example and checks](../ncf/conformance/clips/03-pass-through.expect)
+### N4 0.9.8 candidate
 
-- N4 implements the [ratified NCF Level 1 still-image contract](../ncf/spec/still-images.md) for image paints and mesh textures. Both accept PNG, JPEG, static WebP, single-image GIF and static SVG with `viewBox` support. Both readers apply JPEG orientation and preserve transparency, including lossy and lossless WebP alpha. Match each file's suffix to its contents. Use PNG cutouts for older readers and timed sequences for animated GIF or WebP. APNG is rejected as a still.
+This is the first N4 npm candidate with character rigs and brushed strokes.
+The NCF and timeline versions stay unchanged.
 
-- N4 now validates and renders [Level 1 character rigs](../ncf/spec/README.md), including shape keys, bones, painted meshes, warps and springs, in every build. Older scenes keep their host metadata and document paint order. [Compatibility and rendering limits](docs/tests.md#character-and-rig-motion)
-- Level 2 adds `type="scatter"` for [scattered copies](../ncf/spec/brush-strokes.md#scattered-copies) and `type="stretch-progressive"` for [progressive reveal](../ncf/spec/brush-strokes.md#progressive-reveal). Existing `stretch` still refits. A seeded copy keeps its size and angle draws as it travels. Scatter checks both sides of a closed seam and draws each selected copy once. Check [reader support and host metadata](../ncf/spec/README.md#brush-compatibility) before exchanging files.
-- Brushed outlines now follow device magnification, and fitting visits the runs each edge reaches. A tonal margin no longer displaces real ink at crossings. NCF sampling preserves entering copies at exact spline boundaries. Brush errors identify the responsible element.
+**Character rig and motion**
 
-- Deeply nested groups in a `.nothing` scene can be opened, checked and rendered without overflowing the XML parser or the group traversal. Inspection shows up to 256 layers per branch and flags omitted descendants in the last visible layer's `info`.
+- Build a character with the [Pip tutorial](docs/character-motion.md). N4 validates and renders [Level 1 rigs](../ncf/spec/README.md#character-and-rig-motion) in every build, including shape keys, skinning, two-bone IK, painted meshes, warps and springs.
+- Reuse a gesture at different speeds and save a separate performance for each placement. Use `follow` and `aim` to move drawings with a joint. Try delaying the second wave in [Wren](examples/wren/README.md) or reversing the head turn in [Arcade V3](examples/arcade/README.md). Both editable [gallery films](examples/gallery.md) are dedicated to CC0.
+- Image paints and mesh textures share the [still-image contract](../ncf/spec/still-images.md). Both accept PNG, JPEG, static WebP, single-image GIF and static SVG with `viewBox` support. Both readers honor JPEG orientation and preserve transparency, including lossy and lossless WebP alpha.
+- Clipped pass-through shapes and groups preserve Multiply and Screen against the existing backdrop. Clip, mask and opacity apply together. [Example and checks](../ncf/conformance/clips/03-pass-through.expect)
+
+**Brushed strokes**
+
+Try [Offbeat](examples/offbeat/README.md) to compare the opening write-on with a refitted stroke, or change the spacing of the final dots. [Koi Pond](examples/koi-pond/README.md) shows layered ink and washes.
+
+- `stretch` fits an SVG or PNG strip to each visible piece. The stroke supplies the paint. Level 2 supports PNG alpha, width profiles, protected ends and refitted closed spans up to 64 laps.
+- [`stretch-progressive`](../ncf/spec/brush-strokes.md#progressive-reveal) keeps the grain and width profile in place as trim reveals the mark. A protected end shapes the advancing bristles.
+- [`scatter`](../ncf/spec/brush-strokes.md#scattered-copies) places whole copies at fixed local intervals. Trim hides marks and phase moves them. Seeded size and angle stay with each traveling copy. Overlapping tips accumulate alpha by default or take the maximum. Each center counts once at a closed seam.
+- Brushed outlines follow device magnification. Fitting visits only the runs each edge reaches. Tight bends render without an internal error, and tonal margins no longer displace ink at crossings. Sampling preserves entering copies at exact spline boundaries. Brush errors identify the responsible element.
+
+**Editor and scene loading**
+
+- Deeply nested scenes open, check and render without overflowing the XML parser or group traversal. Inspection shows up to 256 layers per branch and flags omitted descendants in the last visible layer's `info`.
+- Pressing `M` or calling `timeline.addMarkerAtSkim()` uses the skim frame or parked playhead across tracks. A selected clip covering the frame takes priority, followed by the topmost enabled clip. Only a gap across eligible tracks gets a ruler marker.
+
+**Upgrading from 0.9.7**
+
+- Upgrade readers before using character rigs or brushes. Older scenes keep their host metadata and document paint order. When adding [rig syntax](../ncf/spec/README.md#rig-syntax-and-host-attributes), qualify conflicting host labels first. [Compatibility and rendering limits](docs/tests.md#character-and-rig-motion)
+- Match image suffixes to file contents and check the [still-image limits](../ncf/spec/still-images.md#reader-limits-and-compatibility), including 8,192 pixels per axis. Use PNG cutouts for older readers and timed sequences for animated GIF or WebP. APNG is rejected as a still.
+- Check brush host metadata for the [nine newly reserved names](../ncf/spec/README.md#brush-compatibility) and move collisions into a host namespace.
+- Review existing `circle` and `ellipse` animations. Trim and `along` now measure from the rightmost point, as the format specifies. Earlier N4 builds measured from the top.
+
+### Earlier changes
+
 - The project preflight command is now `n4 check`, renamed from `n4 validate`.
 - The native npm runtimes bundle an H.264/AAC MP4 export helper for macOS arm64, Linux x64 GNU, and Windows x64.
 - The `@nothing-sdk/n4` preview selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.
@@ -20,8 +45,4 @@
 - N4 builds from `n4/`. The CLI is at `target/debug/n4`, the example films are under `examples/`, and the Python package is under `python/`.
 - Editable scenes use the current NCF `.nothing` vocabulary. New projects, media drops, the native editor and Python share its source-preserving read and write path.
 - Named NCF 2D cameras support pan, zoom, roll and held cuts on the scene clock.
-- A trim or an `along` locator on an NCF `circle` or `ellipse` measures from the rightmost point, as the format specifies. It measured from the top before.
-- An NCF stroke can carry a `brush` that draws SVG artwork along its contour. A trim on the same stroke writes the mark on, and the stroke's paint colors it. [Brush strokes](../ncf/spec/brush-strokes.md)
-- An NCF brush reads the format's Level 2 rules: a PNG image as tonal artwork read by its alpha, a width profile along each piece, protected ends with `slice`, and a brushed trim of more than one lap that runs on past its start, up to 64 laps. [Level 2](../ncf/spec/README.md#level-2)
-- A brushed stroke no longer stops the render with an internal error at a bend far tighter than its width that lies far along its route.
 - Launch the Electron editor with `just editor` to open, create, or resume a recent project. Pass a project path to open it directly.

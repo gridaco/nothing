@@ -643,8 +643,8 @@ async function verify(win) {
   await hoverFrame(66, 96);
   await waitFor(`${preview}.dataset.frame === '66'`, 'The skimmer did not reach the gap in Audio 1');
   for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'M' });
-  await waitFor(() => /^marker \S+ at 66f$/m.test(readFileSync(index, 'utf8')),
-    'M in the Audio 1 gap should save an unindented ruler marker');
+  await waitFor(() => /\[24,72\) V1 white\.nothing\n(?:  marker [^\n]*\n)*  marker \S+ at 42f\n/.test(readFileSync(index, 'utf8')),
+    'M in the Audio 1 gap should save a source-relative marker on the picture clip');
 }
 
 app.once('browser-window-created', (_, win) => {

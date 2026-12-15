@@ -267,12 +267,13 @@ again.
 On an editable timeline, press M or call `timeline.addMarkerAtSkim()` to place
 a point at the active skim and move the playhead there. Hosts can read
 `canEditMarkers` and `addingMarker` for their own controls. With no skim, the
-action uses the parked frame. The clip under the skim takes the marker when
-the skim is over the clip rows. At the ruler or parked playhead, use the
-selected clip if it covers the frame, then the topmost enabled clip. A gap
-gets a ruler marker. Clip markers sit above the clip, with their names
-available on hover. Click a marker to jump to its start. Drag an
-editable marker to move it, or drag its range end to resize it. Option/Alt-drag
+action uses the parked frame. The frame determines the target across all
+tracks in the current scope, regardless of pointer row. A selected clip that
+covers the frame takes priority, followed by the topmost enabled clip at that
+frame. If no eligible clip covers it, the marker goes on the ruler. Clip
+markers sit above the clip, with their names available on hover. Click a
+marker to jump to its start. Drag an editable marker to move it, or drag its
+range end to resize it. Option/Alt-drag
 a point to extend it into a range. Double-click opens the marker's label and
 timing editor. For a projected marker, double-click opens its owning timeline.
 

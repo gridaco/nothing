@@ -1111,14 +1111,8 @@ export class TimelineController {
     return target?.kind === 'marker' ? target : undefined;
   }
 
-  private markerClip(frame: number, fromSkim: boolean) {
+  private markerClip(frame: number) {
     const contains = (placement: Placement) => placement.project[0] <= frame && frame < placement.project[1];
-    const point = fromSkim ? this.hoverPoint : null;
-    if (point?.y !== undefined && point.y >= this.bodyTop) {
-      const hit = this.hitTest(this.frameToX(point.frame), point.y);
-      const placement = hit?.kind === 'clip' || hit?.kind === 'edge' ? hit.clip.placement : undefined;
-      return placement && contains(placement) ? placement : undefined;
-    }
     const scope = this.placements.get(this.scopePath);
     const clips = (scope ? scope.children ?? [] : this.snapshot.placements).filter(contains);
     const selected = clipUnderScope(this.editorState?.selection ?? null, this.scopePath);
@@ -1130,7 +1124,7 @@ export class TimelineController {
     const [start, end] = this.scopeRange();
     const frame = clamp(position, start, end - 1);
     const scope = this.shownScope;
-    const clip = this.markerClip(frame, fromSkim);
+    const clip = this.markerClip(frame);
     const localFrame = clip ? frame - clip.project[0] + (clip.in ?? 0) : frame - this.scopeZero;
     this.clearClipClicks();
     if (fromSkim) this.seek(frame, 'exact');
