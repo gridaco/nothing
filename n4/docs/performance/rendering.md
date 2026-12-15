@@ -50,6 +50,12 @@ per drawing. Each finished mark has its own Alpha8 texture. Perspective,
 extreme coordinates, shifted layer bounds and work beyond the compute
 limits use the original CPU coverage for the whole mark.
 
+On dense drawings submit each group of 128 masks as soon as it is ready.
+This overlaps coverage with preparation of later marks. Only the pending
+dispatch list drains. The queue orders each upload and copy before
+Graphite samples the texture. Keep the same source bindings, byte limit
+and recording for the whole drawing, including on a failed draw.
+
 The painter may retain the completed Alpha8 coverage of a plain stretch.
 A hit needs the same live fit, tone samples, pixel margin, affine transform
 relative to the clipped mask and dimensions. Raster planes and Graphite

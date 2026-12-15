@@ -17,6 +17,9 @@ const HEADER: usize = 6;
 // Bound transient buffers per drawing and candidate checks per workgroup.
 // Excess work takes the existing CPU path, without changing stroke limits.
 const BATCH_BYTES: usize = 128 << 20;
+// Let the queue start on dense drawings while the CPU prepares later
+// marks. Keep small drawings in a single submission.
+const SUBMIT_MASKS: usize = 128;
 const MAX_TILE_REFERENCES: usize = 1 << 21;
 const MAX_PER_TILE: u32 = 4096;
 // A raster consumer must wait for the result. Keep small masks on the
@@ -131,7 +134,13 @@ impl<'a> BrushBatch<'a> {
     }
 
     pub(crate) fn submit(self) {
-        let pending = self.pending.into_inner();
+        self.flush();
+    }
+
+    // Only the dispatch list drains. All groups in a drawing share the
+    // original source bindings, byte limit and Graphite recording.
+    fn flush(&self) {
+        let pending = self.pending.take();
         if pending.is_empty() {
             return;
         }
@@ -413,6 +422,9 @@ impl<'a> BrushBatch<'a> {
             texture,
             stride,
         });
+        if self.pending.borrow().len() >= SUBMIT_MASKS {
+            self.flush();
+        }
         Some(image)
     }
 
@@ -878,6 +890,79 @@ mod tests {
         assert_eq!(original, draw(&mut gpu, &art, 0., 80, 1., false)?);
         gpu.clear_ncf_caches();
         assert_eq!(original, draw(&mut gpu, &art, 0., 80, 1., false)?);
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn early_dispatch_keeps_limits_and_discards_failed_drawings() -> anyhow::Result<()> {
+        use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
+        use crate::{RenderBackend, RenderPainter};
+        use skia_safe::Path;
+
+        let art = test_tone(|x, y| (x * 59 + y * 31) as u8);
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [0., 0.],
+        };
+        let path = Path::from_svg("M8 22H112").unwrap();
+        let area = IRect::from_xywh(16, 16, 24, 8);
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let shift = |i: usize| Matrix::translate((i as f32 / (2 * SUBMIT_MASKS) as f32, 0.));
+
+        // Leave a final, unsubmitted mask behind on the failed attempt.
+        // The retry must record both the submitted and pending work anew.
+        let size = [24, 8 * (SUBMIT_MASKS as u32 + 1)];
+        for abort in [true, false] {
+            let result = gpu
+                .skia_for_test()
+                .paint_srgb(size, [0; 2], |canvas, batch| {
+                    let mark = tone(&brush, &path, 20., 1., None, Some((batch.layouts(), false)))?
+                        .unwrap();
+                    let ToneMap::Stretch(passes) = &mark.map else {
+                        unreachable!()
+                    };
+                    let mut before = BATCH_BYTES;
+                    for i in 0..=SUBMIT_MASKS {
+                        let image = batch.cover(&mark, passes, area, &shift(i)).unwrap();
+                        assert_eq!(batch.pending.borrow().len(), (i + 1) % SUBMIT_MASKS);
+                        assert_eq!(batch.sources.borrow().len(), 1);
+                        assert!(batch.remaining.get() < before);
+                        before = batch.remaining.get();
+                        canvas.draw_image(&image, (0., (8 * i) as f32), None);
+                    }
+                    if abort {
+                        anyhow::bail!("discard after first submission");
+                    }
+                    // A hit against the first submission still consumes its reservation.
+                    assert!(batch.cover(&mark, passes, area, &shift(0)).is_some());
+                    assert!(batch.remaining.get() < before);
+                    assert_eq!(batch.pending.borrow().len(), 1);
+                    Ok(())
+                });
+            if abort {
+                assert!(result.is_err());
+                continue;
+            }
+            let (texture, _) = result?;
+            let rgba = gpu.read_texture(&texture)?;
+            let fresh = tone(&brush, &path, 20., 1., None, None)?.unwrap();
+            let ToneMap::Stretch(passes) = &fresh.map else {
+                unreachable!()
+            };
+            for (i, rows) in rgba.chunks_exact(24 * 8 * 4).enumerate() {
+                let expected = fresh.cpu_mask(passes, area, &shift(i))?;
+                let actual: Vec<_> = rows.chunks_exact(4).map(|p| p[3]).collect();
+                assert_eq!(
+                    actual,
+                    expected.peek_pixels().unwrap().bytes().unwrap(),
+                    "mask {i}"
+                );
+            }
+        }
         Ok(())
     }
 
