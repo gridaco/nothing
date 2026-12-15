@@ -211,6 +211,22 @@ Use `n4 render` with matching output dimensions and frame addresses. Compare `co
 
 Compare the sharp source, full blur, and moving focus band at matching scale. Measure first render, warm reuse, a new decoded frame, and a reverse visit. Backdrop blur also depends on the layers already painted behind its mask. [Source blur](../engine/src/native_tests/source_blur.rs) · Backdrop (`b95c2ded:n4/engine/tests/backdrop.rs`)
 
+### Tonal brush strokes
+
+Separate contour fitting from mask rasterization and upload. A stretch
+footprint and its mesh share the measured runs. Sample each section boundary
+once, keeping the mesh stations in contour distance even when a protected
+slice collapses. On the GPU painter, overlapping triangles still resolve
+on the CPU. The isolated grayscale result needs one coverage byte per pixel.
+Check crossings, rotated edges and a partially revealed compound path against
+the CPU painter's luminance mask.
+
+A zero-opacity rig branch still evaluates sampled properties and work
+limits. Check a referenced stroke on both sides of a visibility change.
+It can skip rasterizing a discarded stretch mask after validation. Scatter
+also checks its sample count against the device clip.
+[Brush tests](../engine/src/render/ncf/brush.rs) · [Tonal coverage](../../ncf/spec/brush-strokes.md#tonal-artwork)
+
 ### Temporal effects and spatial shots
 
 For history effects, check cold and out-of-order seeks and verify that history clears at cuts. For spatial scenes, separate import, material preparation, GPU passes, and composition. Alternate two cameras with the same model, then remove an object matte to compare coverage passes and scratch memory. [Spatial coverage](../engine/spatial/README.md)

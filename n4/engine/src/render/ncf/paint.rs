@@ -52,6 +52,11 @@ pub(super) fn stack_toned(
         return Ok(());
     }
     layered(canvas, ctx, owner, mark.bounds(), paint_bounds, |canvas| {
+        // Fitting and paint sampling have already run, even for a hidden
+        // rig. Only scatter has a further work limit at the device clip.
+        if ctx.discarded && !mark.needs_device_checks() {
+            return Ok(());
+        }
         // Device bounds and sample limits are known only while drawing.
         // Only the mask belongs to the brush. Paint errors retain their owner.
         mark.draw(canvas).map_err(|error| {

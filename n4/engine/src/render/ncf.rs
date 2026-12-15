@@ -542,6 +542,7 @@ impl Scene {
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
+            discarded: false,
             file,
             fonts: &self.fonts,
             sample: Sample {
@@ -779,6 +780,7 @@ impl Scene {
                 drawables,
                 (&self.inputs, None),
                 pose,
+                false,
             );
             picture.and(self.fonts.check_frozen_fallbacks())
         }))
@@ -967,6 +969,7 @@ impl Scene {
             .unwrap_or_else(|| viewport.map(f64::from));
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
+            discarded: false,
             file: &self.file,
             fonts: &self.fonts,
             sample: Sample {
@@ -1367,6 +1370,9 @@ fn explicitly_muted(node: Element<'_, '_>) -> bool {
 type Element<'a, 'input> = Node<'a, 'input>;
 
 struct PictureContext<'a> {
+    /// A zero-opacity ancestor discards the picture, but sampled errors
+    /// in a rig still belong to the requested frame.
+    discarded: bool,
     rig: Option<&'a rig::Frame>,
     inputs: &'a [String],
     file: &'a SceneFile,
@@ -1378,10 +1384,10 @@ struct PictureContext<'a> {
     pose: Option<&'a ArtworkPatch>,
 }
 
-/// Only inline sequences and attached drawables change the sampled context.
-/// Stack entries for siblings can share both values.
+/// Stack entries for siblings share the enclosing clock, host and visibility.
 #[derive(Clone, Default)]
 struct DrawableScope {
+    discarded: bool,
     time: Option<Rc<ExactTime>>,
     host: Option<Rc<attach::Host>>,
 }
@@ -1389,6 +1395,7 @@ struct DrawableScope {
 impl DrawableScope {
     fn context<'a>(&'a self, root: &'a PictureContext<'_>) -> PictureContext<'a> {
         PictureContext {
+            discarded: root.discarded || self.discarded,
             host: self.host.as_deref().unwrap_or(root.host),
             sample: Sample {
                 time: self.time.as_deref().or(root.sample.time),
@@ -1521,6 +1528,7 @@ impl PictureContext<'_> {
     #[cfg(feature = "host-audio")]
     fn mapped<'a>(&'a self, time: &'a ExactTime) -> PictureContext<'a> {
         PictureContext {
+            discarded: self.discarded,
             sample: Sample {
                 time: Some(time),
                 rate: self.sample.rate,
@@ -1573,6 +1581,7 @@ fn draw_scene(
     drawables: Range<usize>,
     (inputs, saved): (&[String], Option<&str>),
     pose: Option<&ArtworkPatch>,
+    discarded: bool,
 ) -> Result<()> {
     let xml = file.doc.xml();
     let frame = file
@@ -1584,6 +1593,7 @@ fn draw_scene(
     let bounds = view_rect(viewport)?;
     let host = attach::Host::scene(bounds);
     let ctx = PictureContext {
+        discarded,
         file,
         fonts,
         sample: Sample {
@@ -1656,6 +1666,7 @@ fn draw_reference(
             0..usize::MAX,
             (ctx.inputs, ncf::motion::Sample::saved_inputs(placement)),
             ctx.pose,
+            ctx.discarded,
         )
     };
     // The spatial branch already produces one isolated viewport picture.
@@ -2033,6 +2044,7 @@ fn begin_owner<'a, 'input>(
         .flatten()
         .filter(|_| !collapsed_mask);
     let mut inner = scope.clone();
+    inner.discarded |= opacity == 0.;
     if let Some(host) = &host {
         inner.host = Some(Rc::clone(host));
     }
@@ -2148,7 +2160,7 @@ fn paint_owner<'a, 'input>(
             let source = &source;
             let reader = ctx.reader.expect("picture-sampling decoder");
             if let Some(file) = ctx.file.references.get(href) {
-                draw_reference(canvas, file, node, ctx, source, reader)?;
+                draw_reference(canvas, file, node, &inner.context(ctx), source, reader)?;
             } else {
                 let picture = ctx
                     .file
@@ -2365,6 +2377,7 @@ impl Picker {
         };
         let host = attach::Host::scene(bounds);
         let ctx = PictureContext {
+            discarded: false,
             file,
             fonts,
             viewport,
@@ -5257,6 +5270,46 @@ mod tests {
     }
 
     #[test]
+    fn hidden_rig_samples_referenced_brushes_without_drawing_stretch_masks() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/outer.nothing");
+        let outer = r##"<scene width="8" height="8" frame-rate="24" background="#FFFFFFFF">
+            <group id="gate" opacity="0">
+              <animate attributeName="opacity" fill="freeze">
+                <key frame="0" value="0" ease="hold"/><key frame="1" value="1"/>
+              </animate>
+              <sequence href="child.nothing" begin="0f" dur="2f" source-start="0s"/>
+            </group>
+        </scene>"##;
+        let child = r##"<scene width="8" height="8">
+            <shape><line x1="0" y1="4" x2="8" y2="4"/>
+              <stroke stroke-width="4">
+                <brush type="stretch" href="./tonal/assets/even.png"/>
+                <paint><solid color="#FF0000FF"/></paint>
+              </stroke>
+            </shape>
+        </scene>"##;
+        let load = |child: &str| -> Result<Scene> {
+            Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, outer.to_owned())?),
+                Arc::default(),
+                &mut |path| NcfDocument::parse(path, child.to_owned()).map(Arc::new),
+                &mut |_| {},
+            )
+        };
+        let scene = load(child)?;
+        brush::STRETCH_MASKS.set(0);
+        assert_eq!(center_pixel(&scene, 0)?, [255; 4]);
+        assert_eq!(brush::STRETCH_MASKS.get(), 0);
+        assert_eq!(center_pixel(&scene, 1)?, [255, 127, 127, 255]);
+        assert_eq!(brush::STRETCH_MASKS.get(), 1);
+        let oversized = load(&child.replace("stroke-width=\"4\"", "stroke-width=\"1e9\""))?;
+        let error = center_pixel(&oversized, 0).unwrap_err();
+        assert!(format!("{error:#}").contains("too many points"));
+        Ok(())
+    }
+
+    #[test]
     fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
         // The point budget accepts the 2,001 copies. Only when drawing the
         // tone mask is the actual device clip known for the visit budget.
@@ -5270,33 +5323,39 @@ mod tests {
               </stroke>
             </shape>
         </scene>"##;
-        let scene = Scene::prepare(
-            Arc::new(NcfDocument::parse(path.clone(), xml.to_owned())?),
-            Arc::default(),
-            &mut |_| unreachable!(),
-            &mut |_| {},
-        )?;
-        let error = scene
-            .paint_frame(
-                [200, 200],
-                SampleTime::at(0, None, 0),
-                FrameRate(24, 1),
-                true,
-                &RefCell::default(),
-                None,
-            )
-            .err()
-            .context("expected dense brush to exceed the visit limit")?;
-        let message = format!("{error:#}");
-        assert!(
-            brush_diagnostic_matches(
-                &path,
-                &roxmltree::Document::parse(xml)?,
-                &message,
-                "diag <brush> scattered artwork needs too many samples",
-            ),
-            "{message}"
-        );
+        // A zero-opacity rig still owes the same device-dependent diagnostic.
+        let hidden = xml
+            .replace("<shape>", r#"<group id="gate" opacity="0"><shape>"#)
+            .replace("</shape>", "</shape></group>");
+        for xml in [xml.to_owned(), hidden] {
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(path.clone(), xml.clone())?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            let error = scene
+                .paint_frame(
+                    [200, 200],
+                    SampleTime::at(0, None, 0),
+                    FrameRate(24, 1),
+                    true,
+                    &RefCell::default(),
+                    None,
+                )
+                .err()
+                .context("expected dense brush to exceed the visit limit")?;
+            let message = format!("{error:#}");
+            assert!(
+                brush_diagnostic_matches(
+                    &path,
+                    &roxmltree::Document::parse(&xml)?,
+                    &message,
+                    "diag <brush> scattered artwork needs too many samples",
+                ),
+                "{message}"
+            );
+        }
         Ok(())
     }
 
