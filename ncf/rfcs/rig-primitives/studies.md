@@ -27,7 +27,9 @@ placement inputs, following and aiming. Portrait presets remain a recipe.
 
 Use these ranges at 24 fps to reproduce the shots. Both files contain
 keys beyond the last displayed frame. Wren is an original character
-traced from a generated concept, with additional drawn parts. Both the
+traced from a generated concept, with additional drawn parts. Nothing
+dedicates its rights in Wren’s drawing, film and rendered frames to the
+public domain under [CC0 1.0](../../../n4/LICENSES/CC0-1.0.txt). Both the
 standalone preview and N4 read the rigs directly. The preview embeds
 [shared fonts](../../tools/ncf-preview/README.md#first-build) when built.
 To see the foot plant, run these commands from the repository root.

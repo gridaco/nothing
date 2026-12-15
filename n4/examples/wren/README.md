@@ -39,5 +39,6 @@ from the [Wren scene](../../../ncf/rfcs/rig-primitives/wren.nothing).
 The drawing is part of the XML. It needs no fonts or external media.
 The [study notes](../../../ncf/rfcs/rig-primitives/studies.md#two-editable-scenes)
 describe an original character traced from a generated concept with
-additional drawn parts. The film and previews share that artwork.
-Its CC0 dedication awaits confirmation from the owner before redistribution.
+additional drawn parts. Nothing dedicates its rights in Wren’s drawing,
+film and rendered frames to the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

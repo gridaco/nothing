@@ -26,8 +26,8 @@ export const films = [
     frames: 96,
     frame: 24,
     source: "arcade.nothing",
-    original: 'value="0.92"',
-    edited: 'value="-0.92"',
+    original: 'frame="24" value="0.92"',
+    edited: 'frame="24" value="-0.92"',
     before: "Arcade turns to the viewer’s right. Her hair trails behind.",
     after:
       "She turns to the viewer’s left. The same painted layers bend with her.",

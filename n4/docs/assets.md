@@ -12,7 +12,7 @@ The starter cover samples frame 0 of the base scene. The artwork and tap are ori
 
 The [Pip lesson](character-motion.md) defines original shape artwork in XML. Its artwork and N4 renders at [frame 12](media/pip/12.webp) and [frame 18](media/pip/18.webp) are dedicated to the public domain under [CC0](../LICENSES/CC0-1.0.txt). From `n4/`, run `python3 tools/check-character-guide.py --previews check` with a built CLI, Metal and `dwebp` to compare the decoded frames. Use `--previews write` with `cwebp` to regenerate them losslessly.
 
-[Arcade](../examples/arcade/README.md#source) records the CC0 dedication for its painted parts. [Wren](../examples/wren/README.md#source) awaits the owner’s confirmation of a CC0 dedication for the drawing, rendered frames and film before redistribution.
+[Wren](../examples/wren/README.md#source) and [Arcade V3](../examples/arcade/README.md#source) are original Nothing characters. The project dedicates its rights in both drawings, the films, their painted parts and rendered previews to the public domain under [CC0 1.0](../LICENSES/CC0-1.0.txt). Wren’s artwork lives in the XML. Arcade V3 uses 51 PNGs, including eight unchanged parts shared with the [original 30-layer study](../../ncf/rfcs/rig-primitives/README.md#artwork). The [film check](../tools/character-films.py) renders both timelines and their single-value edits.
 
 The [independent character trials](authoring-trials/README.md) contain original XML artwork by two agents and two derived frames, [Moonrise](media/trials/moonrise.webp) and [Glowtip](media/trials/glowtip.webp), under CC0. Use `python3 tools/check-authoring-trials.py --previews` with Metal, FFmpeg and cwebp to regenerate and verify them.
 

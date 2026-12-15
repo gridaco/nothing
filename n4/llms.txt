@@ -48,7 +48,7 @@ Choose which part of the performance to change.
 Watch the [character rig and motion gallery](examples/gallery.md). Try one edit in a copy of a complete film. Run `n4 check .` and compare the same frame before and after.
 
 - [Wren](examples/wren/README.md) marches and waves twice. In `wren.nothing`, move the second wave from `begin="184f"` to `begin="190f"`. At frame 210 her fingers are still curled. Her raised shoe stays in place.
-- [Arcade](examples/arcade/README.md) turns her head. In `arcade.nothing`, change the `turn` key at frame 24 from `value="0.92"` to `value="-0.92"`. Her face turns the other way and the pixel heart stays centered.
+- [Arcade](examples/arcade/README.md) turns her head. Keep all 51 PNGs in `art/` beside `arcade.nothing`. On the `turn` track change `frame="24" value="0.92"` to `frame="24" value="-0.92"`. Her face turns the other way and the pixel heart stays centered.
 
 [Two independent character builds](docs/authoring-trials/README.md) show how to synchronize two owls and soften the bend of a cat’s skinned tail.
 

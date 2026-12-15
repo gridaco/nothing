@@ -147,12 +147,17 @@ def check(film, args, temp):
         compare(film, before, after, thumb)
         if args.previews:
             encode(film, before, after, temp)
+        else:
+            for name, pictures in (("poster", before), ("edit", after)):
+                still = ROOT / "docs/media" / film.slug / f"{name}.webp"
+                if not matches(rgb(pictures[film.frame], film.size), rgb(still, film.size)):
+                    raise ValueError(f"{still}: frame {film.frame} changed, review and run --previews")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/debug/n4")
-    parser.add_argument("--render", action="store_true", help="verify the edits and cover pixels")
+    parser.add_argument("--render", action="store_true", help="verify the edits, cover and gallery stills")
     parser.add_argument("--previews", action="store_true", help="verify and replace docs/media previews")
     args = parser.parse_args()
     for film in FILMS:

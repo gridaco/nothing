@@ -16,6 +16,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
+STUDY = ROOT.parent / "ncf/rfcs/rig-primitives"
+GALLERY = ROOT / "examples/arcade"
 FRAMES = range(96)
 ENCODINGS = {
     "lossless": ["-z", "6"],
@@ -32,18 +34,21 @@ def rgba(path):
 
 
 def prepare(source, work):
+    # The original 30-layer study and the V3 gallery film share a timeline.
+    # Keep the published measurement reproducible as the gallery evolves.
+    timeline = (GALLERY if source == STUDY else source) / "composition.timeline"
     xml = (source / "arcade.nothing").read_text()
     layers = sorted({m.attrib["href"] for m in ET.fromstring(xml).iter("mesh")})
-    if len(layers) != 30 or any(
+    if len(layers) not in (30, 51) or any(
         Path(p).parent != Path("art") or Path(p).suffix != ".png" for p in layers
     ):
-        raise ValueError("Expected the 30 original Arcade PNG layers under art/")
+        raise ValueError("Expected the original 30 or the V3 51 Arcade PNG layers under art/")
     work.mkdir(parents=True, exist_ok=False)
     manifest = {}
     for variant in VARIANTS:
         target = work / variant
         (target / "art").mkdir(parents=True)
-        shutil.copyfile(source / "composition.timeline", target / "composition.timeline")
+        shutil.copyfile(timeline, target / "composition.timeline")
         scene = xml
         sizes = {}
         for name in layers:
@@ -144,12 +149,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", choices=["prepare", "n4", "preview"])
     parser.add_argument("work", type=Path)
-    parser.add_argument("--source", type=Path, default=ROOT / "examples/arcade")
+    parser.add_argument("--source", type=Path, default=STUDY,
+                        help="Arcade study (default) or a complete Arcade project such as examples/arcade")
     parser.add_argument("--baseline", type=Path, help="Pre-change PNG render directory")
     parser.add_argument("--compare-only", action="store_true")
     args = parser.parse_args()
     if args.step == "prepare":
-        prepare(args.source, args.work)
+        prepare(args.source.resolve(), args.work)
     else:
         binary = (ROOT / "target/release/n4" if args.step == "n4" else
                   ROOT.parent / "ncf/target/release/ncf-preview")

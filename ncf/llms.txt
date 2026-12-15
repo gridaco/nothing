@@ -4,7 +4,7 @@
 
 [Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
-The preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read all twelve [Level 1 rig chapters](spec/README.md#character-and-rig-motion) by default. [Build a character in N4](../n4/docs/character-motion.md) · [Turn and blink](docs/reference/morph.md) · [Editable films](../n4/examples/README.md)
+The preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read all twelve [Level 1 rig chapters](spec/README.md#character-and-rig-motion) by default. [Build a character in N4](../n4/docs/character-motion.md) · [Turn and blink](docs/reference/morph.md) · [Editable films](../n4/examples/gallery.md)
 
 ## Start with the owner
 

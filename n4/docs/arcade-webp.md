@@ -1,7 +1,7 @@
 # Static WebP on Arcade’s painted meshes
 
-On 2026-12-14 both readers rendered the same [Arcade](../examples/arcade/README.md)
-film from PNG, lossless WebP and lossy WebP. **Lossless WebP saved 34.2%
+On 2026-12-14 both readers rendered the original [30-layer Arcade study](../../ncf/rfcs/rig-primitives/README.md)
+from PNG, lossless WebP and lossy WebP. **Lossless WebP saved 34.2%
 of the texture bytes and matched every PNG frame.** PNG decoded fastest.
 Keep the original PNGs for editing and for older readers. Use lossless
 WebP for a smaller copy when matching the drawing matters.
@@ -67,6 +67,15 @@ and frames. The largest frame mean squared error occurred at frame 0 in
 both readers (39.24 dB). Inspect fine color boundaries before choosing
 lossy compression. These results describe this artwork and encoder setting.
 
+## Gallery portrait
+
+On 2026-12-15 we repeated the frame comparison with the [51-layer Arcade
+V3 portrait](../examples/arcade/README.md). Lossless WebP reduced the
+textures from 1,757,094 to 1,208,412 bytes (31.2%) and matched PNG on all
+96 frames in each reader. Quality 90 reduced the textures to 376,688 bytes
+and changed RGB on every frame in both readers. The gallery keeps the original
+PNGs. The decode timings above apply to the 30-layer study.
+
 ## Reproduce
 
 The original [scene](../../ncf/rfcs/rig-primitives/arcade.nothing) SHA-256
@@ -79,9 +88,11 @@ method 6, sharp YUV and alpha quality 100. Both used `-exact -metadata icc`.
 Build `cargo build --locked --release -p ncf-preview` from the
 [NCF workspace](../../ncf/README.md). Run the following from `n4/` with
 cwebp, Pillow and NumPy available. The [qualification script](../tools/qualify-arcade-webp.py)
-copies the film, changes only the texture references and records individual
-input hashes, file sizes and frame measurements. Use `--source` on
-`prepare` to choose a saved project copy. Pass `--baseline` with the
+copies the study and its [96-frame timeline](../examples/arcade/composition.timeline),
+changes only the texture references and records individual input hashes,
+file sizes and frame measurements. To measure the [51-layer gallery portrait](../examples/arcade/README.md)
+separately, use a new directory and add `--source examples/arcade` to
+`prepare`. Pass `--baseline` with the
 appropriate earlier render directory on either render step for the PNG
 regression check.
 

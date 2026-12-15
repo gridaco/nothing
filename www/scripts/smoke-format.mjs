@@ -676,9 +676,7 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   for (const [name, content] of Object.entries(files)) {
     assert.ok(name.startsWith(id + "/") && !name.includes(".."), name);
     const relative = name.slice(id.length + 1);
-    if (!relative.startsWith("review/")) {
-      assert.deepEqual(await bytes("/n4/" + name), Buffer.from(content), name);
-    }
+    assert.deepEqual(await bytes("/n4/" + name), Buffer.from(content), name);
     if (relative.endsWith(".nothing")) {
       for (const [, ref] of Buffer.from(content)
         .toString()
@@ -692,12 +690,20 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   }
   const readme = Buffer.from(files[id + "/README.md"]).toString();
   assert.doesNotMatch(readme, /\]\(\.\.\//);
+  assert.match(readme, /CC0 1\.0/);
   if (!film) continue;
   const page = n4 + "/examples/" + id;
-  assert.ok(
-    Buffer.from(files[id + "/" + film.source]).includes(film.original),
-    id
-  );
+  const source = Buffer.from(files[id + "/" + film.source]).toString();
+  assert.equal(source.split(film.original).length, 2, id);
+  if (id === "arcade") {
+    assert.match(source, /<morph id="pitch"/);
+    assert.equal(
+      Object.keys(files).filter((name) => name.startsWith("arcade/art/"))
+        .length,
+      51,
+      "The gallery must serve the 51 painted parts of Arcade V3"
+    );
+  }
   assert.ok(
     readme.includes(film.edited) && readme.includes(String(film.frame)),
     id

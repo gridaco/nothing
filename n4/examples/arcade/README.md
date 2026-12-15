@@ -9,17 +9,23 @@ on a 960 × 920 canvas.
 ## Turn the other way
 
 Open this folder in N4. In a copy of [arcade.nothing](arcade.nothing),
-find `<morph id="turn"` near the top. At **frame 24**, change
-`value="0.92"` to `value="-0.92"`. Keep the rest of the key intact.
+find `<morph id="turn"` near the top. Change `frame="24" value="0.92"`
+to `frame="24" value="-0.92"`. Keep the rest of the key intact.
 
 | Project frame | What to compare |
 | --- | --- |
 | 8 | Watch the eyes lead the head. Their separate `look` track stays intact. |
-| 24 | The face turns from [screen right](../../docs/media/arcade/poster.webp) to [screen left](../../docs/media/arcade/edit.webp). Watch the lock of hair nearest the cheek. |
+| 24 | The face turns from [screen right](../../docs/media/arcade/poster.webp) to [screen left](../../docs/media/arcade/edit.webp). Watch the ears and the outline of the jaw. |
 | 38 | The eyelids still close on the same beat. |
 
-The turn deforms painted layers at different depths. The jacket and the
-pixel heart give you a fixed reference for the direction of the turn.
+The turn deforms painted layers at different depths. The pixel heart
+on the jacket stays put. The earrings follow the earlobes and swing
+as the head settles.
+
+To explore the other controls, try `pitch` for a nod, `tilt` for a sideways
+lean or `look` for the gaze. Each iris clips to its own eye white. The
+`mouth` control chooses a drawing, while `jaw` opens the lips and moves
+the shadow on the neck.
 
 To compare a copy with the N4 CLI on your path, run these commands from
 this folder before and after the edit.
@@ -32,12 +38,14 @@ n4 render . --frames 8,24,38,68 --out "$review/frames"
 
 ## Source
 
-This project uses the [original Arcade scene](../../../ncf/rfcs/rig-primitives/arcade.nothing)
-and its [30 painted parts](../../../ncf/rfcs/rig-primitives/art/parts.txt).
-The [artwork record](../../../ncf/rfcs/rig-primitives/README.md#artwork)
-documents the image-generated character and the project's CC0 dedication
-for the textures and original preview. The new previews render this timeline.
+Arcade V3 combines details from Nothing’s [original image-generated portrait](../../../ncf/rfcs/rig-primitives/README.md#artwork)
+with new vector drawings of the face, ears, nose, shadows, side locks
+and neck. The artist projected the head turns into ordinary 2D targets
+when building the rig. Playback needs only the scene and its 51 PNGs.
+Nothing dedicates its rights in the artwork, film and rendered frames to
+the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-Keep the `art/` folder beside the scene. In a repository checkout the PNGs
-are relative links. Run `cp -RL examples/arcade /path/to/copy` from `n4/`
-to take all 30 textures with you.
+Keep the `art/` folder beside the scene. The download includes every
+texture. In a repository checkout, eight PNGs are shared with the
+original study. Run `cp -RL examples/arcade /path/to/copy` from `n4/`
+to take a self-contained copy.

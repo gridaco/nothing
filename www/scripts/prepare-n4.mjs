@@ -66,8 +66,8 @@ async function project(film) {
         names.add(ref);
     }
   }
-  if (!files[film.source].includes(film.original))
-    throw new Error(`Stale edit for ${film.id}`);
+  if (files[film.source].toString().split(film.original).length !== 2)
+    throw new Error(`Expected one matching edit for ${film.id}`);
   // The download keeps its own source links relative. Resolve references
   // outside the checkout and include both comparison stills for offline edits.
   files["README.md"] = Buffer.from(
@@ -94,7 +94,8 @@ async function project(film) {
 async function bundle(id, files) {
   const archive = {};
   for (const [name, bytes] of Object.entries(files)) {
-    if (!name.startsWith("review/")) await put(join(assets, id, name), bytes);
+    // The standalone README and the downloaded copy share relative links.
+    await put(join(assets, id, name), bytes);
     archive[`${id}/${name}`] = bytes;
   }
   // ZIP timestamps use the local clock. A constant date makes output portable.
