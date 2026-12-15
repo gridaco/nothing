@@ -131,6 +131,11 @@ fn layered(
         TONAL_LAYERS.set(TONAL_LAYERS.get() + 1);
     }
     let result = (|| {
+        #[cfg(feature = "skia-gpu")]
+        let bottom = match (solid, brushes) {
+            (Some(_), Some(batch)) => batch.first_solid(canvas, bottom),
+            _ => bottom,
+        };
         canvas.draw_paint(&bottom);
         let mut inside = Paint::default();
         inside.set_blend_mode(BlendMode::DstIn);

@@ -3,8 +3,8 @@
 use super::super::ToneMap;
 use super::{BrushBatch, Coverage, ToneMark};
 use skia_safe::{
-    AlphaType, Canvas, Color4f, ColorType, Data, FilterMode, IRect, Image, Paint, Rect, RoundOut,
-    RuntimeEffect, Shader, TileMode,
+    AlphaType, BlendMode, Canvas, Color4f, ColorType, Data, FilterMode, IRect, Image, ImageInfo,
+    Paint, Rect, RoundOut, RuntimeEffect, Shader, TileMode,
 };
 use std::cell::OnceCell;
 
@@ -34,6 +34,37 @@ fn premul(c: Color4f) -> Option<[f32; 4]> {
     }
     let [r, g, b, a] = bytes.map(u32::from);
     Some([r, g, b, 255].map(|v| ((v * a + 127) / 255) as f32))
+}
+
+fn rgba_layer(info: &ImageInfo) -> bool {
+    info.color_type() == ColorType::RGBA8888
+        && info.alpha_type() == AlphaType::Premul
+        && info.color_space().is_some_and(|cs| cs.is_srgb())
+}
+
+/// The first paint in a fresh, isolated raster layer has a transparent
+/// destination. A flat fill can write it without reading every pixel.
+fn fill_layer(canvas: &Canvas, mut paint: Paint) -> Paint {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64"))
+        && canvas.is_clip_rect()
+        && premul(paint.color4f()).is_some()
+        && canvas
+            .access_top_layer_pixels()
+            .is_some_and(|layer| rgba_layer(&layer.info))
+    {
+        paint.set_blend_mode(BlendMode::Src);
+    }
+    paint
+}
+
+impl BrushBatch<'_> {
+    pub(in crate::render::ncf) fn first_solid(&self, canvas: &Canvas, paint: Paint) -> Paint {
+        if self.recorder.is_none() {
+            fill_layer(canvas, paint)
+        } else {
+            paint
+        }
+    }
 }
 
 fn shader(mask: &Image, pixel: [f32; 4]) -> Option<Shader> {
@@ -81,11 +112,7 @@ impl ToneMark<'_> {
         let Some(pixel) = premul(paint.color4f()) else {
             return false;
         };
-        let info = canvas.image_info();
-        if info.color_type() != ColorType::RGBA8888
-            || info.alpha_type() != AlphaType::Premul
-            || !info.color_space().is_some_and(|cs| cs.is_srgb())
-        {
+        if !rgba_layer(&canvas.image_info()) {
             return false;
         }
         let matrix = canvas.local_to_device_as_3x3();
@@ -146,6 +173,50 @@ mod tests {
         }
         assert_eq!(premul(Color4f::new(128.5 / 255., 0., 0., 1.)), None);
         assert_eq!(premul(Color4f::new(1., 1., 1., 0.5)), None);
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn isolated_raster_fill_matches_source_over_transparent() {
+        use skia_safe::{ColorSpace, canvas::SaveLayerRec, surfaces};
+        let info = ImageInfo::new(
+            (8, 256),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+            ColorSpace::new_srgb(),
+        );
+        let mut surface = surfaces::raster(&info, None, None).unwrap();
+        let canvas = surface.canvas();
+        canvas.clear(skia_safe::Color::from_argb(183, 47, 131, 99));
+        for y in 0..=255 {
+            let a = y as f32 / 255.;
+            let mut paint = Paint::default();
+            paint
+                .set_anti_alias(true)
+                .set_color4f(Color4f::new(119. / 255., a, 1., a), None);
+            for x in [0., 4.] {
+                let bounds = Rect::from_xywh(x, y as f32, 4., 1.);
+                let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds));
+                if x == 0. {
+                    canvas.draw_paint(&paint);
+                } else {
+                    let src = fill_layer(canvas, paint.clone());
+                    assert_eq!(src.as_blend_mode(), Some(BlendMode::Src));
+                    canvas.draw_paint(&src);
+                }
+                canvas.restore_to_count(state);
+            }
+        }
+        let mut fractional = Paint::default();
+        fractional.set_alpha_f(0.5);
+        assert_eq!(
+            fill_layer(canvas, fractional).as_blend_mode(),
+            Some(BlendMode::SrcOver)
+        );
+        let map = surface.peek_pixels().unwrap();
+        for row in map.bytes().unwrap().chunks(map.row_bytes()) {
+            assert_eq!(&row[..16], &row[16..32]);
+        }
     }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
