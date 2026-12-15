@@ -2,6 +2,8 @@
 //!
 //! Stretch refits each piece by default. Progressive reveal and scatter
 //! select ink or copies along the original contour before overlap.
+#[cfg(feature = "skia-gpu")]
+mod affine;
 mod distance;
 #[cfg(feature = "skia-gpu")]
 mod edges;

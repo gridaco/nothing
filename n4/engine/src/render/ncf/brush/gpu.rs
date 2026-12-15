@@ -1,6 +1,6 @@
 //! One compute batch per Graphite drawing. Each mark produces an immutable
 //! Alpha8 texture, consumed by the existing paint stack on the same queue.
-use super::{BrushLayouts, Mesh, ToneMark, TonePass, edges};
+use super::{BrushLayouts, Mesh, ToneMark, TonePass, affine, edges};
 use skia_safe::{
     AlphaType, Color, ColorType, IRect, Image, M44, Matrix, Paint, Point, RoundOut, gpu::graphite,
     surfaces,
@@ -456,21 +456,17 @@ impl Bins {
             let Some([x0, y0, x1, y1]) = edges::bounds(&edges, self.size) else {
                 continue;
             };
-            // Preserve Skia's order of matrix construction and rounding.
-            let Some(local) = Matrix::poly_to_poly(pos, uv) else {
+            let Some(map) = affine::texture_map(pos, uv, inverse) else {
                 continue;
             };
-            let map = Matrix::concat(&local, inverse);
-            if !map.is_finite() {
+            if !map.iter().all(|v| v.is_finite()) {
                 return None;
             }
             let index = self.triangles.len();
             let mut triangle = [0; 16];
             triangle[..9].copy_from_slice(bytemuck::cast_slice(&edges));
             triangle[9] = flags;
-            for i in 0..6 {
-                triangle[10 + i] = map[i].to_bits();
-            }
+            triangle[10..].copy_from_slice(&map.map(f32::to_bits));
             if (index + 1) * 64 > self.limit {
                 return None;
             }
@@ -611,6 +607,26 @@ mod tests {
         let mut bins = Bins::new([8, 8], BATCH_BYTES);
         bins.add(&mesh, &m, &m, 0).unwrap();
         assert!(bins.triangles.is_empty() && bins.entries.is_empty());
+    }
+
+    #[test]
+    fn singular_positions_skip_one_triangle_but_map_overflow_rejects_the_mark() {
+        let device = [(0., 0.), (8., 0.), (8., 8.)].map(Point::from);
+        let singular = [(0., 0.), (1., 1.), (2., 2.)].map(Point::from);
+        let uv = [(0., 0.), (0., 16.), (16., 0.)].map(Point::from);
+        let mut bins = Bins::new([8, 8], BATCH_BYTES);
+        let identity = Matrix::new_identity();
+        bins.add_mapped(&device, &singular, &uv, &identity, 0)
+            .unwrap();
+        assert!(bins.triangles.is_empty());
+        bins.add_mapped(&device, &device, &uv, &identity, 0)
+            .unwrap();
+        assert_eq!(bins.triangles.len(), 1);
+        let inverse = Matrix::scale((f32::MAX, 1.));
+        assert!(
+            bins.add_mapped(&device, &device, &uv, &inverse, 0)
+                .is_none()
+        );
     }
 
     #[test]

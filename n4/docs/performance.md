@@ -250,6 +250,14 @@ Drawing directly into Alpha8 can change Skia's edge rounding. Queue writes
 supply the full buffers, including alignment padding, before dispatch.
 [Triangle bounds](../engine/src/render/ncf/brush/edges.rs) · [Coverage upload](../engine/src/render/ncf/brush/gpu.rs)
 
+The CPU computes the six texture coefficients for each surviving triangle.
+Match Skia's intermediate rounding when changing the affine math. A failed
+position inverse skips one triangle, a collapsed texture edge can still
+supply a fringe sample, and a nonfinite final map requires CPU coverage
+for the whole mark. Compare the coefficient bits against Skia before
+measuring full frames.
+[Affine mapping and checks](../engine/src/render/ncf/brush/affine.rs)
+
 Run `compute_matches_stretch_mask_at_every_pixel` on Metal to compare
 the mask bytes directly. Check crossings, rotated edges, partial reveals
 and clipped strokes. A body sample of zero must still beat the fringe.
