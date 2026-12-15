@@ -1,0 +1,5 @@
+# The spatial trial excludes pose selection and animated draw order.
+# The pose refusal precedes name resolution.
+diag 7:7 a pose cannot be inside a <plane>
+edit: <pose morph="pick" parts="a b"/> -> <shape><animate attributeName="order"><key frame="0" value="0" ease="hold"/><key frame="1" value="1"/></animate><rect width="10" height="10"/></shape>
+diag 7:7 order is not part of the spatial trial

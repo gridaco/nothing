@@ -36,7 +36,7 @@ Allowed parents are [`<shape>`](./shape.md).
 
 Inherits from [Geometry](./geometry.md).
 
-Includes [Registration](./registration.md).
+Includes [Registration](./registration.md), [Morph targets](./morph-targets.md).
 
 ## Attributes
 
@@ -112,10 +112,12 @@ Vertical coordinate of the registered point.
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Size, registration and offset](../../spec/boxed-geometry.md#size-registration-and-offset)
 - [Rectangle corners](../../spec/graphics.md#rectangle-corners)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

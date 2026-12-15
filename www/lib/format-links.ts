@@ -1,3 +1,4 @@
+import { films, n4Pages } from "./n4-examples";
 import { posix } from "node:path";
 import {
   docsRoute,
@@ -16,14 +17,35 @@ export const formatSpecFiles: Record<string, string> = {
     "The Level 1 document contract for source, diagnostics, canvas, clocks and scene order.",
   "graphics.md":
     "Drawable geometry, paint stacks, strokes, gradients, images and coverage.",
+  "still-images.md":
+    "NCF Level 1 image paints and mesh textures share PNG, JPEG, static WebP, single-image GIF and static SVG with viewBox support.",
   "boxed-geometry.md":
     "Sizing, registration and offsets for rectangles, circles and ellipses.",
   "filters.md": "Ordered source filters, backdrop blur and rectangle shadows.",
   "animation.md":
     "Property ownership, key addresses, interpolation and fill behavior.",
   "sequences.md": "Placement timing, nested scene clocks and audio mixing.",
+  "shape-keys.md":
+    "Drive many properties with one keyed weight through absolute morph targets.",
   "attached-drawables.md":
     "Attach artwork to a shape’s bounds, contour or authored vertices.",
+  "skinning.md":
+    "Bend a path or point list by moving its weighted points with groups as bones.",
+  "correctives.md":
+    "Drive a morph's weight from a joint angle or other weights to correct a bend.",
+  "inverse-kinematics.md":
+    "Turn two bones so a chain reaches a keyed target, with a bend side and a mix.",
+  "springs.md":
+    "Let a chain of bones lag and settle behind the motion that carries them.",
+  "painted-meshes.md":
+    "Deform still artwork with shape keys, bones and nested warp lattices.",
+  "draw-order.md": "Key paint order within a compositing scope.",
+  "poses.md": "Switch parts of a rig and fade between them over time.",
+  "clips.md": "Clip a drawable to the sampled alpha of named meshes.",
+  "parameters.md": "Set bounded morph weights from keys or host input.",
+  "physics.md": "Drive morph weights with a chain of swinging links.",
+  "performances.md":
+    "Reuse a gesture, direct each placement, follow a pivot or aim at a target.",
   "spatial.md": "Local coordinates, cameras, group isolation and compositing.",
   "fonts.md":
     "Resolve font families, weights, coverage fallback and font inputs.",
@@ -59,7 +81,8 @@ export const formatResourceFiles: Record<
 export function publishedPagePath(repoPath: string) {
   if (repoPath === "content/docs/index.mdx") return docsRoute;
   if (repoPath === "content/docs/format/index.mdx") return formatRoute;
-  if (repoPath === "n4/llms.txt") return n4Route;
+  const n4 = n4Pages.find((page) => page.repo === repoPath);
+  if (n4) return n4Route + n4.path;
   if (repoPath === timelineSpecPath) return timelineRoute;
   if (repoPath === "ncf/llms.txt") return formatCompactTextRoute;
 
@@ -94,6 +117,20 @@ export function resolvePublishedLink(url: string, repoPath: string) {
   const page = publishedPagePath(target);
   if (page) return `${siteOrigin}${page}${suffix}`;
 
+  const file = /^n4\/examples\/([\w-]+)\/([\w-]+\.(?:timeline|nothing))$/.exec(
+    target
+  );
+  if (file && films.some((film) => film.id === file[1])) {
+    return `${siteOrigin}/n4/${file[1]}/${file[2]}${suffix}`;
+  }
+  if (/^n4\/docs\/media\/[\w-]+\/[\w-]+\.(webp|mp4)$/.test(target)) {
+    return `${siteOrigin}/n4/${target.slice("n4/docs/media/".length)}${suffix}`;
+  }
+  const trial =
+    /^n4\/docs\/authoring-trials\/(moonrise\/[\w.-]+|glowtip\.nothing)$/.exec(
+      target
+    );
+  if (trial) return `${siteOrigin}/n4/trials/${trial[1]}${suffix}`;
   const mediaRoot = "ncf/docs/media/";
   if (target.startsWith(mediaRoot)) {
     return new URL(

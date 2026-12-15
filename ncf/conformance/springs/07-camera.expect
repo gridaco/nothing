@@ -1,0 +1,23 @@
+# Neither a camera move nor a moved placement swings a spring. The camera's centre jumps from
+# x 100 to 130 at frame 1, and the inline sequence's placement jumps 30 to the right at frame
+# 1. A spring measures its pivot in its timeline's root, before the camera and before the
+# timeline's own placement, so nothing moves there and phi stays 0.
+# left is shape 0/0, at the scene's root. right is shape 1/0/0, inside the sequence.
+frame 1: angle 0/0 0 ± 1e-9
+frame 1: angle 1/0/0 0 ± 1e-9
+frame 2: angle 0/0 0 ± 1e-9
+frame 2: angle 1/0/0 0 ± 1e-9
+frame 12: angle 0/0 0 ± 1e-9
+frame 12: angle 1/0/0 0 ± 1e-9
+# On screen at frame 0 the bars cover x 54..66 and 114..126. From frame 1 the camera shifts
+# everything 30 left, and the placement shifts right's bar 30 right: x 24..36 and 114..126,
+# both hanging straight.
+frame 0: ink 60 50
+frame 0: ink 120 50
+frame 1: ink 30 50
+frame 1: clear 60 50
+frame 1: ink 120 70
+frame 1: point 0/0 3 36 80
+frame 1: point 1/0/0 3 126 80
+frame 12: ink 30 70
+frame 12: ink 120 70

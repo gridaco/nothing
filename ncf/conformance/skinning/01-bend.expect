@@ -1,0 +1,40 @@
+# b turns about c = (100, 30): a point p on b goes to c + R(θ)(p − c), y down, clockwise.
+# A point at .5/.5 lands halfway between p and that. a is still, so the left end never moves.
+# At 45°, cos = sin = 0.70711:
+#   (160,20) − c = (60,−10) → (70, 50) × 0.70711 = (49.497, 35.355) → (149.497, 65.355)
+#   (160,40) − c = (60, 10) → (50, 70) × 0.70711 → (135.355, 79.497)
+#   (100,20) − c = (0, −10) → (7.071, −7.071) → (107.071, 22.929); halfway (103.536, 21.464)
+#   (100,40) − c = (0,  10) → (−7.071, 7.071) → (92.929, 37.071); halfway (96.464, 38.536)
+# At 90°, (x, y) → (130 − y, x − 70):
+#   (160,20) → (110,90), (160,40) → (90,90), (100,20) → (110,30) halfway (105,25),
+#   (100,40) → (90,30) halfway (95,35).
+# The shape is the scene's third drawable: address 2.
+frame 0: point 2 1 40 20
+frame 0: point 2 2 100 20
+frame 0: point 2 3 160 20
+frame 0: point 2 4 160 40
+frame 0: point 2 5 100 40
+frame 0: point 2 6 40 40
+frame 1: point 2 1 40 20
+frame 1: point 2 2 103.536 21.464
+frame 1: point 2 3 149.497 65.355
+frame 1: point 2 4 135.355 79.497
+frame 1: point 2 5 96.464 38.536
+frame 1: point 2 6 40 40
+frame 2: point 2 1 40 20
+frame 2: point 2 2 105 25
+frame 2: point 2 3 110 90
+frame 2: point 2 4 90 90
+frame 2: point 2 5 95 35
+frame 2: point 2 6 40 40
+frame 0: ink 60 30
+frame 0: ink 140 30
+frame 0: clear 100 60
+frame 1: ink 60 30
+frame 1: ink 121 51          # inside the half-bent right end
+frame 1: clear 140 30        # the right end's old place
+frame 1: clear 100 60
+frame 2: ink 60 30
+frame 2: ink 100 60          # the right end now hangs down
+frame 2: ink 100 80
+frame 2: clear 140 30

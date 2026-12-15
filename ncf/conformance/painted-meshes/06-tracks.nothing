@@ -1,0 +1,22 @@
+<scene width="96" height="48" frame-rate="24" background="#FFFFFFFF">
+  <warp width="96" height="48" columns="1" rows="1" points="0,0 96,0 0,48 96,48">
+    <animate attributeName="points" fill="freeze">
+      <key frame="0" value="0,0 96,0 0,48 96,48" ease="linear"/>
+      <key frame="4" value="16,0 112,0 16,48 112,48"/>
+    </animate>
+    <mesh href="half.png" x="8" y="8" points="0,0 20,0 20,20 0,20" triangles="0,1,2 0,2,3">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 40,0 40,20 0,20" ease="linear"/>
+        <key frame="4" value="0,0 0,0 0,20 0,20"/>
+      </animate>
+      <animate attributeName="y" fill="freeze">
+        <key frame="0" value="8" ease="linear"/>
+        <key frame="4" value="24"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="0" value="1" ease="linear"/>
+        <key frame="4" value="0"/>
+      </animate>
+    </mesh>
+  </warp>
+</scene>

@@ -1,0 +1,15 @@
+# A frame between steps. The scene runs at 25 fps and the base steps at exactly 1/24 s, step
+# 10. Frame n is t = n / 25 s, which is 9.6 n steps.
+# Frame 1: 9.6 steps, between step 9 (phi 0) and step 10 (phi 0.5 rad, as in 01):
+#   phi = 0.4 x 0 + 0.6 x 28.6478898 = 17.1887339 degrees. The pivot has not moved yet
+#   (t < 1/24 s), but the interpolated phi already leans.
+frame 1: angle 0/0/0 17.1887339 ± 1e-6
+# Pivot (100, 20). The axis runs through (88.2, 58.2); straight down would be (100, 70).
+frame 1: point 0/0/0 3 88.001 79.093
+frame 1: ink 88 58
+frame 1: clear 100 70
+# Frame 2 is 19.2 steps: 0.8 phi(19) + 0.2 phi(20). Frame 3 is 28.8 steps.
+frame 2: angle 0/0/0 20.3600660 ± 1e-6
+frame 3: angle 0/0/0 8.7872868 ± 1e-6
+# Frame 25 is 1 s, step 240 exactly: 01's frame 24.
+frame 25: angle 0/0/0 2.2901154 ± 1e-6

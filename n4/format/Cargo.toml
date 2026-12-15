@@ -4,7 +4,13 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[features]
+# Compatibility with existing build scripts. Level 1 rigs are always available.
+rig-drafts = []
+
 [dependencies]
+ncf-image = { path = "../../ncf/shared/image", default-features = false }
+ncf-motion = { path = "../../ncf/shared/motion" }
 anyhow = "1"
 kurbo = "0.12"
 num-bigint = "0.4"

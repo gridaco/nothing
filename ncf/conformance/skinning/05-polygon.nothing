@@ -1,0 +1,22 @@
+<!-- A polygon's points are its pairs. A bone's whole transform counts: s scales about its
+     pivot (100, 50), half as wide and twice as tall at frame 1. The commas in weights carry
+     no meaning. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="a"/>
+  <group id="s" pivot-x="100" pivot-y="50">
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="1" value="0.5"/>
+    </animate>
+    <animate attributeName="scale-y" fill="freeze">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="1" value="2"/>
+    </animate>
+  </group>
+  <shape>
+    <polygon points="40,40 100,40 160,40 160,60 100,60 40,60">
+      <skin bones="a s" weights="1,0 .5,.5 0,1 0,1 .5,.5 1,0"/>
+    </polygon>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+</scene>

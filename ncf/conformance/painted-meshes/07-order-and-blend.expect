@@ -1,0 +1,31 @@
+# Through the open group and warp the mesh and plate sort together.
+# The mesh paints behind the plate until the driven order -1 + 2w
+# ties at frame 2. Being later in the document, it now paints in front.
+frame 0: ink 26 20 #0040FF
+frame 1: ink 36 20 #0040FF
+# Multiply red by (0,64,255) to get black. On the right, alpha 128/255
+# leaves 127/255 of the plate color. Neither order nor blend moves an edge.
+frame 2: ink 18 20 #0040FF
+frame 2: ink 26 20 #000000
+frame 2: ink 36 20 #00207F
+frame 2: ink 46 20 #0040FF
+frame 4: ink 26 20 #000000
+# Screen replaces only the red channel, fully on the left, partially on the right.
+frame 5: ink 26 20 #FF40FF
+frame 5: ink 36 20 #8040FF
+args: --set level=0
+frame 5: ink 26 20 #0040FF
+# Authored opacity makes the group sort as one unit over the plate. The
+# default pass-through blend still lets the mesh multiply against the plate.
+edit: <group> -> <group opacity="1">
+frame 0: ink 26 20 #000000
+frame 0: ink 36 20 #00207F
+frame 5: ink 26 20 #FF40FF
+# A normal group instead starts on transparent. The mesh paints red and
+# the group composites that paint normally over the plate.
+edit: <group> -> <group blend-mode="normal">
+frame 0: ink 26 20 #FF0000
+frame 0: ink 36 20 #80207F
+frame 5: ink 26 20 #FF0000
+edit: <warp width="64" -> <warp order="1" width="64"
+diag 14:5 a <warp> that composites nothing has no order; its drawables sort by their own

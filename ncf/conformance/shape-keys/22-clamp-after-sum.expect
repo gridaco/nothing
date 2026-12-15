@@ -1,0 +1,9 @@
+# opacity = 0.5 + 0.5 up - 0.5 down, then clamped to [0, 1] once, after the sum.
+# Clamping each morph's blended value first would give 0.5 (#808080) at frames 0 and 2.
+#   frame 0: up 2, down 1: 0.5 + 1 - 0.5 = 1 -> #000000
+#   frame 1: up 0, down 2: 0.5 - 1 = -0.5 clamps to 0 -> white
+#   frame 2: up 3, down 2: 0.5 + 1.5 - 1 = 1 -> #000000
+frame 0: ink 100 50 #000000
+frame 1: clear 100 50
+frame 2: ink 100 50 #000000
+frame 2: clear 10 50

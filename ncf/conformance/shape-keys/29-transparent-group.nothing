@@ -1,0 +1,15 @@
+<scene width="64" height="64" frame-rate="24" background="#FFFFFFFF">
+  <group opacity="0">
+    <morph id="turn">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="2"/>
+      </animate>
+    </morph>
+    <shape>
+      <morph-target morph="turn" skew-x="45"/>
+      <rect width="32" height="32" offset-x="32" offset-y="32"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

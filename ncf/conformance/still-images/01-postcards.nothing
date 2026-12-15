@@ -1,0 +1,82 @@
+<scene width="208" height="240" frame-rate="24" background="#FFFFFFFF">
+  <group translate-y="0">
+    <shape>
+      <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.png"/></paint></fill>
+    </shape>
+    <shape>
+      <rect offset-x="72" width="32" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.png"/></paint></fill>
+    </shape>
+    <mesh x="112" href="card.png" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 64,0 64,48 0,48" ease="linear"/>
+        <key frame="8" value="0,0 96,0 96,48 0,48"/>
+      </animate>
+    </mesh>
+  </group>
+  <group translate-y="48">
+    <shape>
+      <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.webp"/></paint></fill>
+    </shape>
+    <shape>
+      <rect offset-x="72" width="32" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.webp"/></paint></fill>
+    </shape>
+    <mesh x="112" href="card.webp" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 64,0 64,48 0,48" ease="linear"/>
+        <key frame="8" value="0,0 96,0 96,48 0,48"/>
+      </animate>
+    </mesh>
+  </group>
+  <group translate-y="96">
+    <shape>
+      <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="oriented.jpeg"/></paint></fill>
+    </shape>
+    <shape>
+      <rect offset-x="72" width="32" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="oriented.jpeg"/></paint></fill>
+    </shape>
+    <mesh x="112" href="oriented.jpeg" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 64,0 64,48 0,48" ease="linear"/>
+        <key frame="8" value="0,0 96,0 96,48 0,48"/>
+      </animate>
+    </mesh>
+  </group>
+  <group translate-y="144">
+    <shape>
+      <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.gif"/></paint></fill>
+    </shape>
+    <shape>
+      <rect offset-x="72" width="32" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.gif"/></paint></fill>
+    </shape>
+    <mesh x="112" href="card.gif" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 64,0 64,48 0,48" ease="linear"/>
+        <key frame="8" value="0,0 96,0 96,48 0,48"/>
+      </animate>
+    </mesh>
+  </group>
+  <group translate-y="192">
+    <shape>
+      <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.svg"/></paint></fill>
+    </shape>
+    <shape>
+      <rect offset-x="72" width="32" height="48" anchor-u="0" anchor-v="0"/>
+      <fill><paint><image href="card.svg"/></paint></fill>
+    </shape>
+    <mesh x="112" href="card.svg" points="0,0 64,0 64,48 0,48" triangles="0 1 2 0 2 3">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 64,0 64,48 0,48" ease="linear"/>
+        <key frame="8" value="0,0 96,0 96,48 0,48"/>
+      </animate>
+    </mesh>
+  </group>
+</scene>

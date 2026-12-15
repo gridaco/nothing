@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "n4/**"
+      - "ncf/rfcs/rig-primitives/art/**"
       - "timeline/conformance/**"
       - "libs/cycles-rs/**"
       - "bin/check-fixtures"
@@ -24,17 +25,35 @@ on:
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
       - "ncf/spec/vocabulary.tsv"
+      - "ncf/Cargo.toml"
+      - "ncf/shared/motion/**"
+      - "ncf/conformance/check_shape_keys.py"
+      - "ncf/conformance/shape-keys/**"
+      - "ncf/conformance/skinning/**"
+      - "ncf/conformance/correctives/**"
+      - "ncf/conformance/ik/**"
+      - "ncf/conformance/springs/**"
+      - "ncf/conformance/painted-meshes/**"
+      - "ncf/conformance/still-images/**"
+      - "ncf/conformance/draw-order/**"
+      - "ncf/conformance/poses/**"
+      - "ncf/conformance/clips/**"
+      - "ncf/conformance/parameters/**"
+      - "ncf/conformance/physics/**"
+      - "ncf/conformance/performances/**"
       - "ncf/shared/curve.rs"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
       - "ncf/shared/progressive.rs"
       - "ncf/shared/scatter.rs"
+      - "ncf/shared/image/**"
       - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   pull_request:
     paths:
       - "n4/**"
+      - "ncf/rfcs/rig-primitives/art/**"
       - "timeline/conformance/**"
       - "libs/cycles-rs/**"
       - "bin/check-fixtures"
@@ -54,11 +73,28 @@ on:
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
       - "ncf/spec/vocabulary.tsv"
+      - "ncf/Cargo.toml"
+      - "ncf/shared/motion/**"
+      - "ncf/conformance/check_shape_keys.py"
+      - "ncf/conformance/shape-keys/**"
+      - "ncf/conformance/skinning/**"
+      - "ncf/conformance/correctives/**"
+      - "ncf/conformance/ik/**"
+      - "ncf/conformance/springs/**"
+      - "ncf/conformance/painted-meshes/**"
+      - "ncf/conformance/still-images/**"
+      - "ncf/conformance/draw-order/**"
+      - "ncf/conformance/poses/**"
+      - "ncf/conformance/clips/**"
+      - "ncf/conformance/parameters/**"
+      - "ncf/conformance/physics/**"
+      - "ncf/conformance/performances/**"
       - "ncf/shared/curve.rs"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
       - "ncf/shared/progressive.rs"
       - "ncf/shared/scatter.rs"
+      - "ncf/shared/image/**"
       - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
@@ -207,7 +243,11 @@ jobs:
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |
+          PYTHONPATH=python N4_BIN="$PWD/target/debug/n4" python3 -B -m unittest discover -s python/tests
           just examples-check
+          python3 -B tools/character-films.py
+          python3 -B tools/check-character-guide.py
+          python3 -B tools/check-authoring-trials.py
           node --test web/editor-kit/test/timeline-native.ts
           node web/editor-kit/test/native-contract.mjs
           node hosts/sidecar/test/native-opening.mjs
@@ -261,6 +301,11 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check Level 1 character and rig motion with the CPU painter
+        run: |
+          cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
+          cargo build --locked -p n4-engine --no-default-features --example rig_cases
+          python3 tools/check-rigs.py --headless
       - name: Test engine project, image, and media behavior
         run: |
           cargo test --locked -p n4-engine --no-default-features --lib project::

@@ -1,0 +1,25 @@
+<scene width="128" height="64" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="round">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="2" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <rect width="56" height="56" offset-x="32" offset-y="32" corner-radius="0">
+        <morph-target morph="round" corner-radius="28"/>
+      </rect>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <rect width="56" height="56" offset-x="96" offset-y="32"
+            corner-top-left-radius="0" corner-top-right-radius="0"
+            corner-bottom-right-radius="0" corner-bottom-left-radius="0">
+        <morph-target morph="round" corner-top-left-radius="28" corner-top-right-radius="28"
+                      corner-bottom-right-radius="28" corner-bottom-left-radius="28"/>
+      </rect>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

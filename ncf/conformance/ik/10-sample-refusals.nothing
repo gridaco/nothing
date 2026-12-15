@@ -1,0 +1,43 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips" scale-x="1">
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="4" value="0" ease="hold"/>
+      <key frame="5" value="1"/>
+    </animate>
+    <group id="thigh" pivot-x="60" pivot-y="20" scale-x="1" skew-x="0">
+      <animate attributeName="scale-x" fill="freeze">
+        <key frame="0" value="1" ease="hold"/>
+        <key frame="1" value="1.5" ease="hold"/>
+        <key frame="2" value="1"/>
+      </animate>
+      <animate attributeName="skew-x" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="5" value="30" ease="hold"/>
+        <key frame="6" value="0"/>
+      </animate>
+      <shape>
+        <path d="M54 20 L66 20 L66 50 L54 50 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="shin" pivot-x="60" pivot-y="50" translate-y="0" scale-y="1">
+        <animate attributeName="translate-y" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="2" value="-30" ease="hold"/>
+          <key frame="3" value="0"/>
+        </animate>
+        <animate attributeName="scale-y" fill="freeze">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="3" value="0" ease="hold"/>
+          <key frame="4" value="1"/>
+        </animate>
+        <shape>
+          <path d="M54 50 L66 50 L66 80 L54 80 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="60" pivot-y="80" translate-x="30" translate-y="-30"/><!-- the goal: (90, 50) -->
+</scene>

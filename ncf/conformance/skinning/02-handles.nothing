@@ -1,0 +1,17 @@
+<!-- Control points are points. The top edge is one cubic: its ends ride a, its two
+     handles ride h, and h lifts 40 at frame 1. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="a"/>
+  <group id="h">
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="-40"/>
+    </animate>
+  </group>
+  <shape>
+    <path d="M40 60 C80 60 120 60 160 60 L160 80 L40 80 Z">
+      <skin bones="a h" weights="1 0  0 1  0 1  1 0  1 0  1 0"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+</scene>

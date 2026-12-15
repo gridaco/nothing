@@ -1,0 +1,138 @@
+<scene width="336" height="320" frame-rate="24">
+  <action id="hop" dur="16f">
+    <play begin="2f"/>
+    <play begin="26f" rate="2"/>
+  </action>
+  <group id="acorn">
+    <morph id="blink" min="0" max="1"/>
+    <animate action="hop" attributeName="translate-y">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="2" value="-28" ease="linear"/>
+      <key frame="4" value="-48" ease="linear"/>
+      <key frame="6" value="-60" ease="linear"/>
+      <key frame="8" value="-64" ease="linear"/>
+      <key frame="10" value="-60" ease="linear"/>
+      <key frame="12" value="-48" ease="linear"/>
+      <key frame="14" value="-28" ease="linear"/>
+      <key frame="16" value="0"/>
+    </animate>
+
+    <group id="west" pivot-x="108" pivot-y="186">
+      <animate action="hop" attributeName="rotate">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="4" value="56" ease="linear"/>
+        <key frame="8" value="96" ease="linear"/>
+        <key frame="12" value="56" ease="linear"/>
+        <key frame="16" value="0"/>
+      </animate>
+      <shape>
+        <path d="M125 183 C108 153 60 171 67 235 Q70 245 79 233 Q80 249 91 238 Q94 249 105 237 Q127 216 125 183 Z"/>
+        <fill><paint><solid color="#9C4050FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M123 181 C100 155 69 181 68 210 Q76 218 83 204 Q84 217 99 204 Q109 215 123 181 Z"/>
+        <fill><paint><solid color="#DD674DFF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M80 193 Q87 181 96 183"/>
+        <stroke stroke-width="5" stroke-linecap="round"><paint><solid color="#FFB573FF"/></paint></stroke>
+      </shape>
+    </group>
+    <group id="east" pivot-x="228" pivot-y="186">
+      <animate action="hop" attributeName="rotate">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="4" value="-56" ease="linear"/>
+        <key frame="8" value="-96" ease="linear"/>
+        <key frame="12" value="-56" ease="linear"/>
+        <key frame="16" value="0"/>
+      </animate>
+      <shape>
+        <path d="M211 183 C228 153 276 171 269 235 Q266 245 257 233 Q256 249 245 238 Q242 249 231 237 Q209 216 211 183 Z"/>
+        <fill><paint><solid color="#9C4050FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M213 181 C236 155 267 181 268 210 Q260 218 253 204 Q252 217 237 204 Q227 215 213 181 Z"/>
+        <fill><paint><solid color="#DD674DFF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M256 193 Q249 181 240 183"/>
+        <stroke stroke-width="5" stroke-linecap="round"><paint><solid color="#FFB573FF"/></paint></stroke>
+      </shape>
+    </group>
+
+    <group id="down">
+      <shape>
+        <path d="M98 160 Q93 122 93 97 Q92 87 102 92 L134 108 Q168 95 202 108 L234 92 Q244 87 243 97 Q243 122 238 160 C251 222 227 253 168 253 C109 253 85 222 98 160 Z"/>
+        <fill><paint><solid color="#E67847FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M101 102 L126 116 L105 133 Z M235 102 L210 116 L231 133 Z"/>
+        <fill><paint><solid color="#A94348FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M148 109 Q155 128 161 108 Q155 112 148 109 Z M161 105 Q168 129 175 105 Q168 109 161 105 Z M175 108 Q181 128 188 109 Q181 112 175 108 Z"/>
+        <fill><paint><solid color="#FFBF75FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M116 228 Q109 175 168 175 Q227 175 220 228 Q206 250 168 250 Q130 250 116 228 Z"/>
+        <fill><paint><solid color="#FFC27AFF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M138 209 Q144 217 150 209 M162 209 Q168 217 174 209 M186 209 Q192 217 198 209 M150 224 Q156 232 162 224 M174 224 Q180 232 186 224"/>
+        <stroke stroke-width="5" stroke-linecap="round"><paint><solid color="#D87B51FF"/></paint></stroke>
+      </shape>
+      <shape>
+        <path d="M131 257 Q131 248 135 248 M142 258 V247 M153 257 Q153 248 149 248 M183 257 Q183 248 187 248 M194 258 V247 M205 257 Q205 248 201 248"/>
+        <stroke stroke-width="9" stroke-linecap="round"><paint><solid color="#FFB33CFF"/></paint></stroke>
+      </shape>
+    </group>
+
+    <group id="face">
+      <shape>
+        <path d="M168 139 C136 101 91 129 98 166 C103 192 143 190 168 202 C193 190 233 192 238 166 C245 129 200 101 168 139 Z"/>
+        <fill><paint><solid color="#FFF1D1FF"/></paint></fill>
+      </shape>
+      <shape>
+        <ellipse offset-x="117" offset-y="177" rx="10" ry="5"/>
+        <fill><paint><solid color="#FF9D8DFF"/></paint></fill>
+      </shape>
+      <shape>
+        <ellipse offset-x="219" offset-y="177" rx="10" ry="5"/>
+        <fill><paint><solid color="#FF9D8DFF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M116 156 C116 131 154 131 154 156 C154 181 116 181 116 156 Z M182 156 C182 131 220 131 220 156 C220 181 182 181 182 156 Z">
+          <morph-target morph="blink" d="M119 154 C124 159 146 159 151 154 C151 166 119 166 119 154 Z M185 154 C190 159 212 159 217 154 C217 166 185 166 185 154 Z"/>
+        </path>
+        <fill><paint><solid color="#312236FF"/></paint></fill>
+      </shape>
+      <group id="sparkle">
+        <morph-target morph="blink" opacity="0"/>
+        <shape>
+          <circle offset-x="129" offset-y="150" r="6"/>
+          <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+        </shape>
+        <shape>
+          <circle offset-x="195" offset-y="150" r="6"/>
+          <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+        </shape>
+        <shape>
+          <circle offset-x="142" offset-y="162" r="3"/>
+          <fill><paint><solid color="#FFDBAAFF"/></paint></fill>
+        </shape>
+        <shape>
+          <circle offset-x="208" offset-y="162" r="3"/>
+          <fill><paint><solid color="#FFDBAAFF"/></paint></fill>
+        </shape>
+      </group>
+      <shape>
+        <path d="M156 173 Q168 160 180 173 L170 187 Q168 189 166 187 Z"/>
+        <fill><paint><solid color="#F28231FF"/></paint></fill>
+      </shape>
+      <shape>
+        <path d="M156 173 Q168 159 180 173 Q168 179 156 173 Z"/>
+        <fill><paint><solid color="#FFCC49FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

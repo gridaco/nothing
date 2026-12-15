@@ -1,0 +1,45 @@
+# First bar advances one unit per frame between actions.
+# Wave x = 40 + 10 * local frame. The hold at 7 wins until 9.
+frame 3: point 0/0 1 3 8
+frame 4: point 0/0 1 40 8
+frame 6: ink 66 14
+frame 7: point 0/0 1 12 8
+frame 8: ink 18 14
+frame 9: point 0/0 1 90 8
+frame 12: point 0/0 1 12 8
+frame 15: point 0/0 1 15 8
+# Second play starts at 16 and lasts two 4-frame cycles, then freezes.
+frame 16: point 0/0 1 40 8
+frame 19: point 0/0 1 100 8
+frame 20: point 0/0 1 40 8
+frame 24: point 0/0 1 120 8
+frame 32: ink 126 14
+# The second bar starts two local frames late and releases within the play.
+frame 5: point 1/0 1 0 36
+frame 6: point 1/0 1 40 36
+frame 7: point 1/0 1 50 36
+frame 8: point 1/0 1 40 36
+frame 11: ink 56 42
+frame 12: point 1/0 1 0 36
+frame 16: point 1/0 1 0 36
+frame 17: point 1/0 1 40 36
+frame 20: point 1/0 1 0 36
+frame 24: point 1/0 1 0 36
+edit: begin="4f" -> begin="10f"
+frame 4: point 0/0 1 4 8
+frame 10: point 0/0 1 40 8
+frame 12: ink 46 42
+frame 16: point 0/0 1 40 8
+edit: rate="2" -> rate="3/2"
+frame 18: point 0/0 1 70 8
+frame 22: point 0/0 1 50 8
+edit: rate="2" -> rate="0"
+diag 4:5 play rate must be positive
+edit: dur="8f" -> dur="0f"
+diag 2:3 action duration must be positive
+edit: repeatCount="3" -> repeatCount="4"
+diag 25:5 action keys and their repeats must fit inside the duration
+edit: id="wave" -> id="other"
+diag 11:5 unknown action "wave"
+edit: <play begin="4f"/> -> <play begin="4f" fill="skip"/>
+diag 3:5 fill must be remove or freeze

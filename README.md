@@ -18,6 +18,7 @@ repository root.
 | [.timeline](./timeline/README.md) | The text format for placing scenes, media, and nested compositions on tracks. |
 | [Grida FlatBuffers](./gfbs/README.md) | The schema and tooling for existing `.grida` files. |
 | [cycles-rs](./libs/cycles-rs/README.md) | Rust bindings for standalone Cycles. |
+| [Face tracking](./bin/face-track/README.md) | Standalone macOS tool that turns facial movement and voice level into character rig parameters. |
 | [Website](./www/README.md) | The nothing.graphics site and documentation build. |
 
 N4 is where native `.nothing` rendering and editing will be developed.
@@ -27,6 +28,9 @@ N4 is where native `.nothing` rendering and editing will be developed.
 editor behavior. The [archive](./archive/README.md) records completed
 research and experiments. For repository rules and project entry points, see
 [AGENTS.md](./AGENTS.md).
+
+[Contributing to Nothing](./CONTRIBUTING.md) covers issue and pull request
+templates, reproducible examples and attaching visual evidence.
 
 The [plain-text documentation index](./llms.txt) links to project guides and
 complete documentation exports.

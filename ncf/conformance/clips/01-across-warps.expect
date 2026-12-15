@@ -1,0 +1,32 @@
+# The blue shape shows only where the hidden mesh "skin" has paint, wherever the warp has
+# carried it. The mesh's left half is opaque, so the blue is full there. Its right half has
+# alpha 128, so the blue there is 128/255 over white: (127, 127, 255). Its opacity of 0 does not
+# matter.
+#
+# Frame 0: skin at x 10..30, y 20..40.
+frame 0: ink 15 30 #0000FF
+frame 0: ink 25 30 #7F7FFF
+frame 0: clear 35 30
+frame 0: clear 15 15
+frame 0: clear 60 30
+# Frame 5: the warp has carried it 20 px, to x 30..50.
+frame 5: clear 15 30
+frame 5: ink 35 30 #0000FF
+frame 5: ink 45 30 #7F7FFF
+# Frame 10: 40 px, to x 50..70.
+frame 10: ink 55 30 #0000FF
+frame 10: ink 65 30 #7F7FFF
+frame 10: clear 35 30
+# Inverted, the blue shows where the mesh has no paint: 127/255 over its right half.
+edit: <clip by="skin"/> -> <clip by="skin" invert="true"/>
+frame 0: clear 15 30
+frame 0: ink 25 30 #8080FF
+frame 0: ink 60 30 #0000FF
+frame 0: clear 60 5
+# A clip names meshes.
+edit: <clip by="skin"/> -> <clip by="slide"/>
+diag 20:9 "slide" names a <morph>, not a <mesh>
+edit: <clip by="skin"/> -> <clip by="skins"/>
+diag 20:9 no mesh has id "skins"
+edit: <clip by="skin"/> -> <clip by="skin"/><clip by="skin"/>
+diag 17:7 expected at most one clip

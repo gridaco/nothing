@@ -1,0 +1,22 @@
+<scene width="96" height="64" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="lean" weight="0.25" min="-1" max="1"/>
+    <morph id="center">
+      <drive morph="lean" weight-at="-1 0 1" weight="0 1 0"/>
+    </morph>
+    <group id="bone">
+      <morph-target morph="lean" translate-x="24"/>
+    </group>
+    <shape>
+      <path d="M48 8 L60 8 L60 28 L48 28 Z">
+        <skin bones="bone"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape opacity="0">
+      <morph-target morph="center" opacity="1"/>
+      <rect width="64" height="12" offset-x="48" offset-y="48"/>
+      <fill><paint><solid color="#0000FFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

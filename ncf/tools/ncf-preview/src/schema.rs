@@ -1,9 +1,9 @@
 //! Check source ownership before lowering so a misspelled or misplaced child cannot disappear.
+use crate::render::attachments::drawable;
+use crate::tag;
 use crate::xml::UnqualifiedAttributes;
-use crate::{location, tag};
-use roxmltree::{Document, Node};
+use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::LazyLock;
 
 type Names = HashMap<(&'static str, &'static str), &'static str>;
@@ -99,21 +99,29 @@ fn check_brush_value(owner: &str, name: &str, value: &str) -> Result<(), String>
     Ok(())
 }
 
-fn check_node(n: Node) -> Result<(), String> {
+pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
     let kind = tag(n);
     let owner = n.parent_element().map(tag).unwrap_or("document");
+    // Inside a warp, group transforms are applied to mesh points. Other
+    // drawables have no such representation, even through a child group.
+    if matches!(kind, "shape" | "sequence") && crate::graphics::mesh::in_warp(n) {
+        return Err(format!("a <{kind}> cannot be inside a <warp>"));
+    }
     if n.tag_name().namespace().is_some()
         || (kind != "animate" && !VOCAB.elements.contains_key(&(owner, kind)))
     {
         return Err(format!("unexpected element under <{owner}>"));
     }
+    if rig && matches!(kind, "shape" | "group" | "sequence" | "mesh" | "warp") {
+        crate::render::order::check(n)?;
+    }
     for a in n.attributes() {
         let name = a.name();
-        if a.namespace().is_some() {
+        if a.namespace().is_some() || (!rig && ncf_motion::rig_attribute(name)) {
             continue;
         }
         let Some(choices) = VOCAB.attributes.get(&(kind, name)) else {
-            if VOCAB.attribute_names.contains(name) {
+            if VOCAB.attribute_names.contains(name) && !ncf_motion::owner_scoped_attribute(name) {
                 return Err(format!("attribute {name:?} does not belong on <{kind}>"));
             }
             continue;
@@ -151,6 +159,7 @@ fn check_node(n: Node) -> Result<(), String> {
             Err(expectation.to_owned())
         }
     };
+    check_count(count("clip") <= 1, "expected at most one clip")?;
     match kind {
         "shape" => {
             check_count(
@@ -166,9 +175,18 @@ fn check_node(n: Node) -> Result<(), String> {
         "span" => check_count(count("fill") <= 1, "expected at most one span fill")?,
         "boolean" => check_count(count("shape") >= 2, "expected at least two operand shapes")?,
         "mask" => check_count(
-            count("shape") == 1,
-            "expected exactly one mask source shape",
+            count("shape") + count("mesh") == 1,
+            "expected exactly one mask source shape or mesh",
         )?,
+        "image" => {
+            let href = n
+                .unqualified_attribute("href")
+                .ok_or("missing required attribute href")?;
+            ncf_image::reference(href)?;
+        }
+        "mesh" => crate::graphics::mesh::check(n)?,
+        "clip" => crate::graphics::clip::check(n)?,
+        "warp" => crate::graphics::mesh::check_warp(n)?,
         "paint" => check_count(
             count("solid") + count("image") + count("gradient") == 1,
             "expected one paint value",
@@ -185,7 +203,7 @@ fn check_node(n: Node) -> Result<(), String> {
             "a scatter brush needs spacing",
         )?,
         "sequence" => {
-            let has_content = count("shape") + count("group") + count("sequence") > 0;
+            let has_content = n.children().any(drawable);
             check_count(
                 !(n.has_unqualified_attribute("href") && has_content),
                 "choose a reference or inline content",
@@ -197,12 +215,18 @@ fn check_node(n: Node) -> Result<(), String> {
                 .ok_or("missing attributeName")?;
             if (owner == "scene" && !matches!(target, "background" | "camera"))
                 || (owner == "camera" && matches!(target, "id" | "projection"))
-                || matches!(owner, "animate" | "key")
+                || (matches!(owner, "group" | "mesh") && target == "id")
+                || (owner == "mesh" && target == "triangles")
+                || (owner == "warp" && target != "points")
+                || matches!(owner, "animate" | "key" | "clip")
                 || matches!(target, "href" | "begin" | "dur" | "source-start")
                 || !(VOCAB.attributes.contains_key(&(owner, target))
                     || VOCAB.properties.contains_key(&(owner, target)))
             {
                 return Err(format!("invalid animation target {owner}.{target}"));
+            }
+            if target == "points" && matches!(owner, "mesh" | "warp") {
+                crate::graphics::mesh::check_point_track(n)?;
             }
             if target == "value"
                 && n.parent_element()
@@ -279,7 +303,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "stroke" => &["stroke-width"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
-        "image" => &["href"],
+        "image" | "mesh" => &["href"],
         "sequence" => &["begin", "dur", "source-start"],
         "camera" => &["id"],
         "key" => &["value"],
@@ -288,26 +312,6 @@ fn check_node(n: Node) -> Result<(), String> {
     for a in required {
         if !n.has_unqualified_attribute(a) {
             return Err(format!("missing required attribute {a}"));
-        }
-    }
-    Ok(())
-}
-pub(super) fn validate(doc: &Document, path: &Path) -> Result<(), String> {
-    if !doc.root_element().has_tag_name("scene") {
-        return Err(format!(
-            "{}: expected <scene> root",
-            location(path, doc.root_element())
-        ));
-    }
-    for n in doc.descendants() {
-        if n.is_pi() {
-            return Err(format!(
-                "{}: processing instructions are unsupported",
-                location(path, n)
-            ));
-        }
-        if n.is_element() {
-            check_node(n).map_err(|e| format!("{}: {e}", location(path, n)))?;
         }
     }
     Ok(())

@@ -87,7 +87,7 @@ Level 2. Maximum rotation of a scattered copy in either direction relative to it
 
 ### `slice`
 
-**Value** artwork units · **Keys** Held
+**Value** `One or two whitespace-separated nonnegative numbers` · **Units** artwork units · **Keys** Held
 
 Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. No effect while the type is scatter. [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
 
@@ -95,7 +95,7 @@ Level 2. Lengths of artwork measured in from its start and its end that keep the
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 

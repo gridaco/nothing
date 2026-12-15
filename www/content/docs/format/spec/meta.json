@@ -2,6 +2,7 @@
   "title": "Specification",
   "pages": [
     "graphics",
+    "still-images",
     "boxed-geometry",
     "filters",
     "animation",
@@ -14,6 +15,19 @@
     "brush-strokes",
     "type-model",
     "perspective-camera-optics",
+    "---Character and rig motion---",
+    "shape-keys",
+    "skinning",
+    "correctives",
+    "inverse-kinematics",
+    "springs",
+    "painted-meshes",
+    "draw-order",
+    "poses",
+    "clips",
+    "parameters",
+    "physics",
+    "performances",
     "..."
   ]
 }

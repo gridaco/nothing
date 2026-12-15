@@ -10,6 +10,7 @@ import {
 import { loader } from "fumadocs-core/source";
 import { toFumadocsSource } from "fumadocs-mdx/runtime/server";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
+import { n4Pages, films, filmAt } from "./n4-examples";
 import { posix } from "node:path";
 import { getFormatExample, getFormatExampleMarkdown } from "./format-examples";
 import { formatResourceFiles, timelineSpecPath } from "./format-links";
@@ -81,7 +82,8 @@ export function getFormatPageExample(page: DocPage) {
 }
 
 export function getPageGitHubPath(page: DocPage) {
-  if (page.url === n4Route) return "n4/llms.txt";
+  const n4 = n4Pages.find((p) => n4Route + p.path === page.url);
+  if (n4) return n4.repo;
   if (page.type === "timelineSpec") return timelineSpecPath;
   if (page.type === "formatResources") {
     const resource = Object.entries(formatResourceFiles).find(
@@ -176,8 +178,38 @@ export function getPageMarkdownUrl(page: (typeof source)["$inferPage"]) {
   };
 }
 
+function n4MediaMarkdown(url: string) {
+  if (url === `${n4Route}/character-motion`) {
+    return `[Download the Pip project](${siteOrigin}/n4/pip.zip) · [Character films](${siteOrigin}${n4Route}/examples)`;
+  }
+  if (url === `${n4Route}/authoring-trials`) {
+    return `[Download both original submissions](${siteOrigin}/n4/trials.zip)`;
+  }
+  if (url === `${n4Route}/examples`) {
+    return films
+      .map(
+        (film) =>
+          `- [${film.title}](${siteOrigin}${url}/${film.id}) · [Project ZIP](${siteOrigin}/n4/${film.id}.zip) · ${film.technique}`
+      )
+      .join("\n");
+  }
+  const film = filmAt(url);
+  if (!film) return "";
+  const base = `${siteOrigin}/n4/${film.id}`;
+  return `[Download the editable project](${base}.zip) · [Watch the silent film](${base}/preview.mp4) · [Timeline](${base}/composition.timeline) · [Edit ${film.source}](${base}/${film.source})
+
+Compare project frame ${film.frame} at 24 fps.
+
+- [Before](${base}/poster.webp) · \`${film.original}\` · ${film.before}
+- [After](${base}/edit.webp) · \`${film.edited}\` · ${film.after}`;
+}
+
 export async function getLLMText(page: DocPage) {
-  const processed = await page.data.getText("processed");
+  const text = await page.data.getText("processed");
+  const processed =
+    page.slugs[0] === "n4"
+      ? text.replaceAll("](/n4/", `](${siteOrigin}/n4/`)
+      : text;
   const example = getFormatPageExample(page);
   const { title, description } = page.data;
   const heading =
@@ -185,20 +217,24 @@ export async function getLLMText(page: DocPage) {
       ? `\`${title}\``
       : title;
   const intro =
-    isFormatPage(page) || page.slugs.length === 0 ? description : undefined;
+    isFormatPage(page) ||
+    page.slugs.length === 0 ||
+    (page.slugs[0] === "n4" && page.slugs.length > 1)
+      ? description
+      : undefined;
   const exampleMarkdown = example
     ? getFormatExampleMarkdown(example).trimEnd()
     : "";
   const sections =
     page.type === "formatGuides"
       ? [processed.trimEnd(), exampleMarkdown]
-      : [exampleMarkdown, processed.trimEnd()];
+      : [n4MediaMarkdown(page.url), exampleMarkdown, processed.trimEnd()];
   const content = sections.filter(Boolean).join("\n\n");
 
   return `# ${heading}
 
 [Canonical page](${siteOrigin}${page.url})${
-    isFormatPage(page) || page.url === n4Route || page.type === "timelineSpec"
+    isFormatPage(page) || page.slugs[0] === "n4" || page.type === "timelineSpec"
       ? ` · [Page source on GitHub](${repositoryUrl(getPageGitHubPath(page))})`
       : ""
   }

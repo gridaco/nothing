@@ -1,0 +1,6 @@
+<scene width="416" height="216" frame-rate="24">
+  <sequence href="bird-hop.nothing" begin="0f" dur="48f" source-start="0s"/>
+  <sequence href="bird-hop.nothing" begin="0f" dur="48f" source-start="0s" translate-x="208">
+    <performance inputs="hop.delay=6f blink=1"/>
+  </sequence>
+</scene>

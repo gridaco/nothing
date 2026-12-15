@@ -1,0 +1,24 @@
+# The weight runs 0 -> 1 over frames 0..4, three iterations: active [0, 12). Edge = 60 + 80w.
+#   f 2: w 0.5, edge 100    f 4: an interior repeat boundary takes the first key, w 0, edge 60
+#   f 6: q = 2, w 0.5       f 11: q = 3, w 0.75, edge 120    f 12: frozen, w 1, edge 140
+frame 2: point 0/0 2 100 20
+frame 4: point 0/0 2 60 20
+frame 11: point 0/0 2 120 20
+frame 12: point 0/0 2 140 20
+frame 2: ink 95 50
+frame 2: clear 105 50
+frame 4: ink 50 50
+frame 4: clear 70 50
+frame 6: ink 95 50
+frame 6: clear 105 50
+frame 11: ink 115 50
+frame 11: clear 125 50
+frame 12: ink 135 50
+frame 12: clear 145 50
+
+# With fill="remove" the weight returns to its base 0 at frame 12.
+edit: fill="freeze" repeatCount="3" -> fill="remove" repeatCount="3"
+frame 11: ink 115 50
+frame 12: point 0/0 2 60 20
+frame 12: ink 50 50
+frame 12: clear 70 50

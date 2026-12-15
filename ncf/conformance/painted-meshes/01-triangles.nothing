@@ -1,0 +1,13 @@
+<scene width="64" height="40" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="stretch">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </morph>
+    <mesh href="half.png" x="10" y="10" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3">
+      <morph-target morph="stretch" points="0,0 40,0 40,20 0,20"/>
+    </mesh>
+  </group>
+</scene>

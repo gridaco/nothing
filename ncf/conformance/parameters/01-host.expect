@@ -1,0 +1,28 @@
+# "slide" is a parameter: a keyed morph with min -1 and max 1. The bar sits at x 50 + 40 w.
+#
+# Keyed: 0 at frame 0, 1 at frame 5. At frame 10 the key reads 2, clamped to 1.
+frame 0: ink 55 30
+frame 0: clear 95 30
+frame 5: ink 95 30
+frame 10: ink 95 30
+frame 10: clear 55 30
+# A host value replaces the keys at every instant.
+args: --set slide=-0.5
+frame 5: ink 35 30
+frame 5: clear 95 30
+frame 10: ink 35 30
+# The range clamps a host value too.
+args: --set slide=-3
+frame 5: ink 15 30
+frame 5: clear 35 30
+# A host track is linear between its values: 0 at frame 0, 1 at frame 10.
+args: --set slide=0@0f,1@10f
+frame 5: ink 75 30
+frame 5: clear 95 30
+# Ranges are checked with the morph.
+edit: min="-1" max="1" -> min="1" max="-1"
+diag 3:5 min must be less than max
+edit: min="-1" max="1" -> min="-1"
+diag 3:5 a parameter declares both min and max
+edit: min="-1" max="1" -> min="-1" max="1" weight="3"
+diag 3:5 weight 3 is outside min -1 and max 1

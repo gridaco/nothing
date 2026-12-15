@@ -17,6 +17,8 @@ import {
 } from "fumadocs-ui/layouts/docs/page";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
+import { N4Showcase, N4StructuredData } from "@/components/n4-films";
+import { filmAt } from "@/lib/n4-examples";
 import { FormatExampleSection } from "@/components/format-example";
 import { formatExampleTitle } from "@/lib/format-examples";
 import type { Metadata } from "next";
@@ -68,6 +70,16 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
           githubUrl={repositoryUrl(getPageGitHubPath(page))}
         />
       </div>
+      {page.slugs[0] === "n4" && (
+        <>
+          <N4StructuredData
+            url={page.url}
+            title={page.data.title}
+            description={page.data.description}
+          />
+          <N4Showcase url={page.url} />
+        </>
+      )}
       <DocsBody>
         {!guide && exampleSection}
         <MDX
@@ -94,11 +106,19 @@ export async function generateMetadata(
 
   const { description } = page.data;
   const isFormat = isFormatPage(page);
-  const pageTitle = page.data.title;
-  const elementTitle = /^<[a-z][\w-]*>$/.test(pageTitle) ? `${pageTitle} element` : pageTitle;
-  const title = isFormat && page.slugs.length > 1
-    ? `${elementTitle} | .nothing scene format`
+  const film = filmAt(page.url);
+  const pageTitle = film
+    ? `${film.title} · ${film.technique} | N4`
+    : page.url === "/docs/n4/character-motion"
+      ? "Character rig and motion in N4 | 2D animation tutorial"
+      : page.data.title;
+  const elementTitle = /^<[a-z][\w-]*>$/.test(pageTitle)
+    ? `${pageTitle} element`
     : pageTitle;
+  const title =
+    isFormat && page.slugs.length > 1
+      ? `${elementTitle} | .nothing scene format`
+      : pageTitle;
   const images = getPageImage(page).url;
 
   return {

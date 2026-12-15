@@ -1,0 +1,14 @@
+# The chain of springs case 09, written into two morphs. The first link's pivot moves as base
+# does there. The second hangs from the first one's tip, 30 along it, turned by its swing, as
+# l2's pivot sits 30 below l1's. The written weights are each link's own phi in degrees, so
+# l1's angle is s1 and l2's world angle is s1 + s2: the angles of that case.
+frame 1: angle 0/0/0 6.3442755 ± 1e-6
+frame 1: angle 0/0/1/0 2.3406214 ± 1e-6
+frame 2: angle 0/0/0 9.4763161 ± 1e-6
+frame 2: angle 0/0/1/0 8.9652671 ± 1e-6
+frame 3: angle 0/0/0 9.5440050 ± 1e-6
+frame 3: angle 0/0/1/0 16.8732441 ± 1e-6
+frame 6: angle 0/0/0 0.7254519 ± 1e-6
+frame 6: angle 0/0/1/0 18.2748953 ± 1e-6
+frame 12: angle 0/0/0 -1.2781362 ± 1e-6
+frame 12: angle 0/0/1/0 -33.0823250 ± 1e-6

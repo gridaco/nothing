@@ -1,0 +1,31 @@
+<!-- An in-between at 0.5 bends each property's curve. The path's in-between is written
+     first: source order has no effect. On the rectangle the in-between sets only width,
+     so offset-x follows a straight line to the target at 1. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="stretch">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0.25" ease="hold"/>
+        <key frame="1" value="0.5" ease="hold"/>
+        <key frame="2" value="0.75" ease="hold"/>
+        <key frame="3" value="1" ease="hold"/>
+        <key frame="4" value="1.25" ease="hold"/>
+        <key frame="5" value="-0.125"/>
+      </animate>
+    </morph>
+    <shape>
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="stretch" at="0.5" d="M20 20 L120 20 L120 80 L20 80 Z"/>
+        <morph-target morph="stretch" d="M20 20 L140 20 L140 80 L20 80 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <rect width="20" height="8" anchor-u="0" anchor-v="0" offset-x="20" offset-y="86">
+        <morph-target morph="stretch" width="100" offset-x="60"/>
+        <morph-target morph="stretch" at="0.5" width="80"/>
+      </rect>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

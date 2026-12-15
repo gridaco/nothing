@@ -30,6 +30,29 @@ fn svg_output(input: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn dash_streams_one_sample_without_replacing_a_file_named_dash() {
+    let dir = tempfile::tempdir().unwrap();
+    let dash = dir.path().join("-");
+    fs::write(&dash, b"keep").unwrap();
+    let scene = specimen("conformance/rectangle.nothing");
+    for args in [vec![], vec!["--png"]] {
+        let output = cli(&scene)
+            .current_dir(dir.path())
+            .args(&args)
+            .args(["-o", "-"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(!output.stdout.is_empty());
+        assert_eq!(
+            output.stdout,
+            cli(&scene).args(&args).output().unwrap().stdout
+        );
+        assert_eq!(fs::read(&dash).unwrap(), b"keep");
+    }
+}
+
+#[test]
 fn preview_requires_nothing_sources_and_protects_existing_scene_files() {
     let dir = tempfile::tempdir().unwrap();
     let parent = dir.path().join("parent.nothing");
@@ -67,6 +90,244 @@ fn preview_requires_nothing_sources_and_protects_existing_scene_files() {
             .contains("refusing to replace an existing .nothing source")
     );
     assert_eq!(fs::read_to_string(destination).unwrap(), still);
+}
+
+#[test]
+fn a_frame_output_cannot_replace_a_bound_font() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("scene.nothing");
+    fs::write(&scene, r#"<scene width="20" height="20" frame-rate="24"/>"#).unwrap();
+    let bytes = fs::read(specimen("../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf")).unwrap();
+    let font = dir.path().join("font01.ttf");
+    fs::write(&font, &bytes).unwrap();
+    let output = cli(&scene)
+        .args(["--fonts-only", "--font"])
+        .arg(format!("PT Serif@400={}", font.display()))
+        .args(["--frames", "1..1", "-o"])
+        .arg(dir.path().join("font{frame:02}.ttf"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("output would overwrite font"));
+    assert_eq!(fs::read(font).unwrap(), bytes);
+}
+
+#[test]
+fn exports_protect_inactive_textures_before_writing_any_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("root.nothing");
+    let texture = dir.path().join("take01.png");
+    let bytes = fs::read(specimen("conformance/painted-meshes/half.png")).unwrap();
+    fs::write(&texture, &bytes).unwrap();
+    fs::write(
+        &scene,
+        r#"<scene width="32" height="32" frame-rate="24">
+      <sequence begin="2f" dur="1f" source-start="0s">
+        <mesh href="./take01.png" points="0,0 20,0 20,20" triangles="0 1 2"/>
+      </sequence>
+    </scene>"#,
+    )
+    .unwrap();
+    for (flag, value, name) in [
+        ("--frame", "0", "take01.png"),
+        ("--frames", "0..2", "take{frame:02}.png"),
+    ] {
+        let result = cli(&scene)
+            .current_dir(dir.path())
+            .args([flag, value, "--png", "-o", name])
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("overwrite PNG"));
+        assert!(!dir.path().join("take00.png").exists());
+        assert_eq!(fs::read(&texture).unwrap(), bytes);
+    }
+    assert!(
+        cli(&scene)
+            .args(["--frame", "2", "--png"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn output_protection_walks_placed_scenes_and_stops_at_cycles() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("root.nothing");
+    let art = dir.path().join("art");
+    fs::create_dir(&art).unwrap();
+    fs::write(
+        &scene,
+        r#"<scene width="32" height="32" frame-rate="24">
+      <sequence href="art/placed.nothing" begin="1f" dur="1f" source-start="0s"/>
+      <sequence href="missing.nothing" begin="2f" dur="1f" source-start="0s"/>
+    </scene>"#,
+    )
+    .unwrap();
+    fs::write(
+        art.join("placed.nothing"),
+        r#"<scene>
+      <sequence href="../root.nothing" begin="10s" dur="1s" source-start="0s"/>
+      <shape><line x1="0" y1="0" x2="32" y2="32"/>
+        <stroke stroke-width="2"><brush type="stretch" href="tip.svg"/></stroke>
+      </shape>
+    </scene>"#,
+    )
+    .unwrap();
+    let tip = art.join("tip.svg");
+    fs::write(&tip, "original").unwrap();
+    let alias = dir.path().join("alias.svg");
+    fs::hard_link(&tip, &alias).unwrap();
+    let render = |path: &Path| {
+        cli(&scene)
+            .args(["--frame", "0", "-o"])
+            .arg(path)
+            .output()
+            .unwrap()
+    };
+    assert!(!render(&tip).status.success());
+    #[cfg(unix)]
+    assert!(!render(&alias).status.success());
+    assert_eq!(fs::read_to_string(&tip).unwrap(), "original");
+    let unrelated = dir.path().join("tip.svg");
+    fs::write(&unrelated, "old review").unwrap();
+    assert!(render(&unrelated).status.success());
+    assert!(fs::read_to_string(unrelated).unwrap().contains("<svg"));
+}
+
+#[test]
+fn base_ignores_host_tracks_but_frame_zero_samples_them() {
+    let scene = specimen("conformance/parameters/02-rest-and-drive.nothing");
+    let base = svg_output(&scene, &[]);
+    assert_eq!(base, svg_output(&scene, &["--set", "lean=1"]));
+    assert!(base.contains("M 48 8L 60 8"));
+    assert!(svg_output(&scene, &["--set", "lean=1", "--frame", "0"]).contains("M 66 8L 78 8"));
+}
+
+#[test]
+fn host_inputs_move_the_bone_without_rebinding_the_skin() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("bone.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width="20" height="20" frame-rate="24">
+      <group>
+        <morph id="move" min="0" max="1"/>
+        <group id="bone"><morph-target morph="move" translate-x="8"/></group>
+        <shape>
+          <path d="M1 1 L5 1 L5 5 Z"><skin bones="bone"/></path>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </scene>"##,
+    )
+    .unwrap();
+    let sample = |input| svg_output(&scene, &["--fonts-only", "--set", input, "--frame", "2"]);
+    let held = sample("move=1");
+    assert!(held.contains("M 9 1L 13 1L 13 5Z"), "{held}");
+    assert_eq!(held, sample("move=0@0f,1@2f"));
+}
+
+#[test]
+fn painted_meshes_and_warps_keep_their_point_counts_and_timeline() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("paint.nothing");
+    fs::copy(
+        specimen("conformance/clips/half.png"),
+        dir.path().join("half.png"),
+    )
+    .unwrap();
+    let mesh =
+        r#"<mesh id="face" href="half.png" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3">"#;
+    let warp = r#"<warp width="20" height="20" columns="1" rows="1" points="0,0 20,0 0,20 20,20">"#;
+    let track = r#"<animate attributeName="points">
+        <key frame="0" value="0,0 20,0 0,20 20,20" ease="hold"/>
+        <key frame="1" value="0,0 10,0 0,10 10,10"/>
+      </animate>"#;
+    let write = |body: &str| {
+        fs::write(
+            &scene,
+            format!(r#"<scene width="20" height="20" frame-rate="24">{body}</scene>"#),
+        )
+        .unwrap();
+    };
+    let args = ["--fonts-only", "--frame", "0"];
+    let refuse = |body: String, message: &str| {
+        write(&body);
+        let output = cli(&scene).args(args).output().unwrap();
+        let report = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{body}: {report}");
+        assert!(report.contains(message), "{body}: {report}");
+    };
+    write(&format!("{warp}{track}{mesh}{track}</mesh></warp>"));
+    assert!(svg_output(&scene, &args).contains("<image"));
+    // Check even the second key when the first, held key is being sampled.
+    let short = track.replace(" 10,10", "");
+    refuse(
+        format!("{mesh}{short}</mesh>"),
+        "a <mesh> points key has 3 pairs, expected 4",
+    );
+    refuse(
+        format!("{warp}{short}{mesh}</mesh></warp>"),
+        "a <warp> points key has 3 pairs, expected 4",
+    );
+    let implicit = r#"<warp width="20" height="20" columns="1" rows="1">"#;
+    refuse(
+        format!("{implicit}{track}</warp>"),
+        "points needs an authored base on <warp>",
+    );
+    refuse(
+        format!(
+            r#"<group><morph id="m"/>{implicit}<morph-target morph="m" points="0,0 20,0 0,20 20,20"/></warp></group>"#
+        ),
+        "points needs an authored base on <warp>",
+    );
+    for (owner, start, name) in [
+        ("mesh", mesh, "triangles"),
+        ("mesh", mesh, "id"),
+        ("warp", warp, "width"),
+    ] {
+        let invalid = track.replace("points", name);
+        refuse(
+            format!("{start}{invalid}</{owner}>"),
+            &format!("invalid animation target {owner}.{name}"),
+        );
+    }
+    let clip_track = track.replace("points", "by");
+    refuse(
+        format!(r#"{mesh}</mesh><group><clip by="face">{clip_track}</clip></group>"#),
+        "invalid animation target clip.by",
+    );
+    let sequence = r#"<sequence begin="0s" dur="1s" source-start="0s">"#;
+    for content in [
+        r#"<shape><rect width="2" height="2"/></shape>"#.to_owned(),
+        format!("{sequence}</sequence>"),
+    ] {
+        refuse(
+            format!("{warp}<group>{content}</group></warp>"),
+            "cannot be inside a <warp>",
+        );
+    }
+    let inner = format!(r#"{mesh}<morph-target morph="m" opacity="0"/></mesh>"#);
+    for content in [inner.clone(), format!("{warp}{inner}</warp>")] {
+        let body = format!(r#"<group><morph id="m"/>{sequence}{content}</sequence></group>"#);
+        refuse(body.clone(), "outside the sequence that holds this target");
+        refuse(
+            body.replace("<sequence ", r#"<sequence href="other.nothing" "#),
+            "choose a reference or inline content",
+        );
+    }
+    let camera = r#"<camera id="face"/>"#;
+    refuse(
+        format!("{mesh}</mesh>{camera}"),
+        r#"<camera>: duplicate id "face""#,
+    );
+    refuse(
+        format!("{camera}{mesh}</mesh>"),
+        r#"<mesh>: duplicate id "face""#,
+    );
 }
 
 #[test]
@@ -757,6 +1018,35 @@ fn card_frame_matches_exact_time_and_resolves_source_files() {
 }
 
 #[test]
+fn performance_fields_remain_host_metadata_on_legacy_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("labels.nothing");
+    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+    for group in ["<group>", "<group id='body'>"] {
+        let scene = format!(
+            r##"<scene width="32" height="16" frame-rate="24">{group}
+              <shape><rect width="8" height="8"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+            </group></scene>"##
+        );
+        let animated = scene.replace(
+            "</group>",
+            r#"<animate attributeName="translate-x">
+              <key frame="0" value="0" ease="linear"/><key frame="2" value="4"/>
+            </animate></group>"#,
+        );
+        for source in [scene, animated] {
+            fs::write(&input, &source).unwrap();
+            let expected = svg_output(&input, &["--frame", "1"]);
+            let labeled = source
+                .replace("<shape>", &format!("<shape {fields}>"))
+                .replace("<animate ", r#"<animate action="menu" "#);
+            fs::write(&input, labeled).unwrap();
+            assert_eq!(svg_output(&input, &["--frame", "1"]), expected);
+        }
+    }
+}
+
+#[test]
 fn host_attributes_do_not_supply_core_values_or_animation_targets() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("owner.nothing");
@@ -769,6 +1059,15 @@ fn host_attributes_do_not_supply_core_values_or_animation_targets() {
         .replace("<rect ", r#"<rect h:width="2" "#);
     fs::write(&input, with_host).unwrap();
     assert_eq!(svg_output(&input, &[]), expected);
+    let morph = r#"<scene xmlns:h="urn:host" width="16" height="8">
+      <group><morph id="turn" name="Turn" h:rotate="12"/></group>
+    </scene>"#;
+    fs::write(&input, morph).unwrap();
+    assert!(svg_output(&input, &[]).contains("<svg"));
+    fs::write(&input, morph.replace("h:rotate", "rotate")).unwrap();
+    let result = cli(&input).output().unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("does not belong on <morph>"));
     for (node, message) in [
         (
             r#"<rect offset-x="0" offset-y="0" h:width="16" height="16"/>"#,
@@ -933,6 +1232,146 @@ const PNG_SCENE: &str = r#"<scene width="64" height="48">
   <shape><rect anchor-u="0.5" anchor-v="1" offset-x="27" offset-y="36" width="38" height="32"/>
     <fill><paint><image href="plate.png" preserveAspectRatio="xMidYMid slice"/></paint></fill>
   </shape></scene>"#;
+
+#[test]
+fn still_webp_paint_embeds_the_original_and_rejects_bad_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("room.nothing");
+    let art = dir.path().join("plate.webp");
+    fs::write(&scene, PNG_SCENE.replace("plate.png", "plate.webp")).unwrap();
+    let mut bytes = Vec::new();
+    image_webp::WebPEncoder::new(&mut bytes)
+        .encode(&[9, 80, 170, 128], 1, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+    fs::write(&art, &bytes).unwrap();
+    let svg = svg_output(&scene, &[]);
+    assert!(svg.contains(&format!(
+        "data:image/webp;base64,{}",
+        STANDARD.encode(&bytes)
+    )));
+    let raster = cli(&scene).arg("--png").output().unwrap();
+    assert!(raster.status.success());
+    let mut reader = png::Decoder::new(std::io::Cursor::new(raster.stdout))
+        .read_info()
+        .unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(pixels[(24 * 64 + 27) * 4 + 3], 128);
+    assert_eq!(pixels[3], 0);
+    fs::write(&art, &bytes[..bytes.len() / 2]).unwrap();
+    let output = cli(&scene).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid WebP"));
+}
+
+#[test]
+fn lossless_webp_mesh_matches_png_under_deformation_with_or_without_the_alpha_hint() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("mesh.nothing");
+    let rgba = [17, 86, 211, 191, 241, 12, 54, 0];
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, 2, 1);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&rgba)
+        .unwrap();
+    let mut webp = Vec::new();
+    image_webp::WebPEncoder::new(&mut webp)
+        .encode(&rgba, 2, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+    let sample = |href: &str, bytes: &[u8]| {
+        fs::write(dir.path().join(href), bytes).unwrap();
+        fs::write(
+            &scene,
+            format!(
+                r#"<scene width="7" height="4" frame-rate="24">
+          <mesh href="{href}" points="0,0 2,0 2,1 0,1" triangles="0 1 2 0 2 3">
+            <animate attributeName="points">
+              <key frame="0" value="0,0 7,0 7,4 0,4" ease="linear"/>
+              <key frame="2" value="0,0 6,0 7,4 0,4"/>
+            </animate>
+          </mesh>
+        </scene>"#
+            ),
+        )
+        .unwrap();
+        svg_output(&scene, &["--frame", "0", "--fonts-only"])
+    };
+    let reference = sample("layer.png", &png);
+    assert!(reference.contains("data:image/png;base64,"));
+    assert_eq!(reference, sample("layer.WeBp", &webp));
+    // VP8L alpha_is_used is only a hint. Actual pixel alpha still applies.
+    assert_eq!(&webp[12..16], b"VP8L");
+    webp[24] &= !0x10;
+    assert_eq!(reference, sample("layer.WeBp", &webp));
+}
+
+#[test]
+fn webp_texture_errors_locate_the_mesh_and_preserve_the_previous_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("mesh.nothing");
+    let destination = dir.path().join("preview.svg");
+    fs::write(&destination, "previous").unwrap();
+    let refuse = |href: &str, bytes: &[u8], reason: &str| {
+        fs::write(dir.path().join(href), bytes).unwrap();
+        fs::write(
+            &scene,
+            format!(
+                r#"<scene width="8" height="8">
+  <mesh href="{href}" points="0,0 8,0 8,8" triangles="0 1 2"/>
+</scene>"#
+            ),
+        )
+        .unwrap();
+        let output = cli(&scene)
+            .arg("--fonts-only")
+            .arg("-o")
+            .arg(&destination)
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{error}");
+        assert!(
+            error.contains("mesh.nothing:2:3")
+                && error.contains("<mesh>")
+                && error.contains(reason),
+            "{error}"
+        );
+        assert_eq!(fs::read(&destination).unwrap(), b"previous");
+    };
+    let fixture = |name: &str| fs::read(specimen("conformance/painted-meshes").join(name)).unwrap();
+    let mut animated = fixture("animated.webp");
+    // Keep exactly the first complete ANMF. Freezing it would hide an error.
+    let second = animated.windows(4).rposition(|c| c == b"ANMF").unwrap();
+    animated.truncate(second);
+    animated[4..8].copy_from_slice(&(second as u32 - 8).to_le_bytes());
+    refuse("layer.webp", &animated, "animated WebP");
+    animated[20] &= !2;
+    refuse("layer.webp", &animated, "animated WebP");
+    // Even a frame chunk without the flag or ANIM cannot be a still.
+    animated[30..34].copy_from_slice(b"JUNK");
+    refuse("layer.webp", &animated, "animated WebP");
+    let mut png = fixture("half.png");
+    refuse("layer.webp", &png, "invalid WebP");
+    *png.last_mut().unwrap() ^= 1;
+    refuse("layer.png", &png, "invalid PNG");
+    let mut invalid_icc = Vec::new();
+    let mut encoder = image_webp::WebPEncoder::new(&mut invalid_icc);
+    encoder.set_icc_profile(vec![0; 32]);
+    encoder
+        .encode(&[9, 80, 170, 128], 1, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+    refuse("layer.webp", &invalid_icc, "invalid WebP ICC profile");
+    let mut webp = fixture("still-lossless.webp");
+    refuse("layer.png", &webp, "invalid PNG");
+    refuse("layer.webp", &webp[..webp.len() - 1], "invalid WebP");
+    // A 16,384 × 16,384 VP8L canvas would exceed the preview's pixel limit.
+    assert_eq!(&webp[12..16], b"VP8L");
+    webp[21..25].copy_from_slice(&0x1fff_ffffu32.to_le_bytes());
+    refuse("layer.webp", &webp, "invalid WebP dimensions");
+}
 
 #[test]
 fn embeds_the_png_relative_to_its_declaring_scene() {
@@ -1285,6 +1724,147 @@ fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     let rejected = cli(&file).args(["--frame", "12"]).output().unwrap();
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("matching structure"));
+}
+
+fn paint_path(svg: &str, address: &str) -> BezPath {
+    let doc = Document::parse(svg).unwrap();
+    let group = doc
+        .descendants()
+        .find(|n| n.attribute("data-ncf-paint") == Some(address))
+        .unwrap_or_else(|| panic!("no paint group {address}"));
+    let path = group
+        .descendants()
+        .find(|n| n.has_tag_name((SVG_NS, "path")))
+        .unwrap();
+    BezPath::from_svg(path.attribute("d").unwrap()).unwrap()
+}
+
+#[test]
+fn skins_move_the_contour_that_masks_and_booleans_read() {
+    use kurbo::Shape;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("skin.nothing");
+    let scene = r##"<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+      <group id="b">
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="0" ease="hold"/><key frame="1" value="10"/>
+        </animate>
+      </group>
+      <group>
+        <mask type="geometry"><shape><path d="M0 0 L20 0 L20 20 L0 20 Z"><skin bones="b"/></path></shape></mask>
+        <shape><rect anchor-u="0" anchor-v="0" width="200" height="100"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+      </group>
+      <shape>
+        <boolean type="union">
+          <shape><polygon points="0,40 20,40 20,60 0,60"><skin bones="b"/></polygon></shape>
+          <shape><rect anchor-u="0" anchor-v="0" offset-x="100" offset-y="40" width="20" height="20"/></shape>
+        </boolean>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </scene>"##;
+    fs::write(&file, scene).unwrap();
+    for (frame, left) in [("0", 0.0), ("1", 10.0)] {
+        let svg = svg_output(&file, &["--frame", frame, "--inspect-attachments"]);
+        let doc = Document::parse(&svg).unwrap();
+        let clip = doc
+            .descendants()
+            .find(|n| n.has_tag_name((SVG_NS, "clipPath")))
+            .and_then(|n| n.first_element_child())
+            .unwrap();
+        let mask = BezPath::from_svg(clip.attribute("d").unwrap()).unwrap();
+        assert_eq!(mask.bounding_box().x0, left, "mask at frame {frame}");
+        let union = paint_path(&svg, "2").bounding_box();
+        assert_eq!(
+            (union.x0, union.x1),
+            (left, 120.0),
+            "boolean at frame {frame}"
+        );
+    }
+
+    // A best-effort reader reports the refused skin and draws the contour as authored.
+    fs::write(
+        &file,
+        scene.replace(
+            r#"<skin bones="b"/></polygon>"#,
+            r#"<skin bones="c"/></polygon>"#,
+        ),
+    )
+    .unwrap();
+    let output = cli(&file).args(["--frame", "1"]).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(r#":13:58: <skin>: no group has id "c""#),
+        "{stderr}"
+    );
+    let output = cli(&file)
+        .args(["--frame", "1", "--best-effort", "--inspect-attachments"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains(r#"no group has id "c""#));
+    let svg = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(paint_path(&svg, "2").bounding_box().x0, 0.0);
+}
+
+#[test]
+fn png_output_rasterizes_the_sample() {
+    let output = cli(&specimen("conformance/skinning/01-bend.nothing"))
+        .args(["--frame", "2", "--png"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let decoder = png::Decoder::new(std::io::Cursor::new(output.stdout));
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!((info.width, info.height), (200, 100));
+    let at = |x: usize, y: usize| &pixels[(y * 200 + x) * 4..][..4];
+    assert_eq!(at(100, 80), [0, 0, 0, 255], "the bent end hangs down");
+    assert_eq!(at(140, 30), [255, 255, 255, 255], "its old place is clear");
+}
+
+#[test]
+fn shape_key_refusals_are_located_at_the_target_and_name_the_instant() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("lean.nothing");
+    let source = r##"<scene width="40" height="40" frame-rate="24">
+  <group>
+    <morph id="lean"><animate attributeName="weight" fill="freeze">
+      <key frame="0" value="0" ease="hold"/><key frame="1" value="2"/>
+    </animate></morph>
+    <shape>
+      <morph-target morph="lean" skew-x="45"/>
+      <rect width="10" height="10"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>"##;
+    fs::write(&scene, source).unwrap();
+    assert!(svg_output(&scene, &["--frame", "0"]).contains("skewX(0)"));
+    let output = cli(&scene).args(["--frame", "1"]).output().unwrap();
+    assert!(!output.status.success() && output.stdout.is_empty());
+    let report = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        report.contains("lean.nothing:7:7: <morph-target>: skew-x reaches 90 at frame 1;"),
+        "{report}"
+    );
+
+    // A document refusal samples nothing at any frame.
+    fs::write(
+        &scene,
+        source.replace(
+            "<fill><paint>",
+            r#"<fill><morph-target morph="lean" opacity="1"/><paint>"#,
+        ),
+    )
+    .unwrap();
+    let output = cli(&scene).args(["--frame", "0"]).output().unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains(":9:13: <morph-target>: a morph target cannot be placed under <fill>")
+    );
 }
 
 /// The four quarters of steps.png have alpha 255, 192, 128 and 64.

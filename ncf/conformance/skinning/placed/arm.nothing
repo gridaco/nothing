@@ -1,0 +1,13 @@
+<!-- A referenced scene is another document. It reuses the IDs arm and hand of the scene that
+     places it, and its skin names its own hand. -->
+<scene width="50" height="50">
+  <group id="arm">
+    <group id="hand"/>
+  </group>
+  <shape>
+    <path d="M10 10 L30 10 L30 30 L10 30 Z">
+      <skin bones="hand"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+</scene>

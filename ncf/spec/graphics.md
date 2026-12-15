@@ -48,7 +48,7 @@ A shape under a boolean or mask contributes to its owner in the role given below
 | `stroke`   | One or more `paint` children, zero or one `trim` and zero or one `brush`             | Paints stack in authored order on the selected stroke region. The trim and the brush have no position among them.  |
 | `paint`    | One `solid`, `image`, or `gradient`                                                  | The child supplies the paint value.                                                                                |
 | `gradient` | Ordered `stop` children                                                              | Each stop owns its ramp position and color.                                                                        |
-| `mask`     | One source shape                                                                     | The source supplies coverage in the owner's local coordinates.                                                     |
+| `mask`     | One source shape or mesh                                                             | The source supplies coverage in the owner's local coordinates.                                                     |
 
 A property owner can also contain its `animate` declarations. These do not
 occupy graphics slots. Report a missing or excess required child at its
@@ -75,6 +75,7 @@ An SVG importer resolves omitted geometry values or relative lengths using
 their SVG meanings. Author point lists as ordered `x,y` pairs separated
 by whitespace. An empty list has no bounds or contour. The single-contour examples use straight segments between
 successive points. [SVG shapes](https://www.w3.org/TR/SVG2/shapes.html)
+A `skin` inside a `path`, `polyline` or `polygon` moves its points with groups used as bones. [Skinning](skinning.md)
 
 ### Path data
 
@@ -242,22 +243,25 @@ effect on a brushed stroke, which is always centered.
 [Paint, caps and alignment of a brushed stroke](brush-strokes.md#paint-caps-and-alignment)
 
 A `solid` carries a `color`. An `image` carries an `href` relative to
-the document that declares the paint. Report a missing image at that paint.
-The reference form uses `preserveAspectRatio="xMidYMid slice"`. Scale the
-intrinsic image uniformly until it covers the local geometry bounds on both
-axes, center it in those bounds, and paint through the operation's coverage.
-A referenced still SVG uses the same image paint as a raster asset. The
-shape owns the placement and the asset owns its artwork. Resolve SVG
-intrinsic proportions from its intrinsic dimensions or `viewBox` according
-to SVG image sizing. With no intrinsic aspect ratio, use the paint bounds
-as the SVG viewport. Apply the image fit once and clip through the shape.
-Treat the asset as an independent image document. Internal IDs, styles
-and fragment references resolve within that document. Use ordinary SVG
-image processing for still artwork, with scripting, interaction and external
-resource loading disabled. Embedded data and same-document references can
-supply its pixels. Preserve painted alpha, including for an image-painted
-mask source. A source-preserving edit retains the authored `href`. Replacing
-the asset affects each use on the next render. This case covers still images.
+the document that declares the paint. Apply the same [still-image source
+rules](still-images.md#resource-and-format) as for a mesh. Report a
+missing or invalid image at the `image` element. A source-preserving edit
+retains the authored `href`. Replacing the asset affects each use on
+the next render.
+
+The defined fit, `preserveAspectRatio="xMidYMid slice"`, also applies
+when omitted. Scale the intrinsic image uniformly until it covers the
+local geometry bounds on both axes, center it in those bounds and clip
+through the operation's coverage. Apply the fit once. Preserve painted
+alpha, including for an image-painted mask source.
+[Placement and color](still-images.md#placement-and-color)
+
+Resolve the intrinsic proportions of a [static SVG](still-images.md#static-svg)
+from its dimensions or `viewBox`. With no intrinsic aspect ratio, use
+the paint bounds as the SVG viewport. The asset is an independent image
+document. Internal IDs, styles and fragment references resolve within it.
+Embedded data and same-document references can supply pixels. Scripting,
+interaction and external resource loading are disabled.
 [SVG image placement](https://www.w3.org/TR/SVG2/embedded.html#ImageElement) ·
 [SVG image processing modes](https://www.w3.org/TR/SVG2/conform.html#referencing-modes)
 
@@ -311,7 +315,8 @@ the interval fraction supplied by temporal easing. [Property interpolation](anim
 ## Mask on a shape
 
 A `mask` is an optional direct child of a `shape`, `group`, or `sequence`.
-Its parent supplies the content. Its one nested `shape` supplies coverage
+Its parent supplies the content. One nested `shape` or
+[mesh](painted-meshes.md#masks-and-clips) supplies coverage
 in the parent's local coordinates. The declaration occupies no drawing slot.
 Moving it among the same parent's children preserves the result. Moving it
 to a different eligible parent changes which content receives its coverage.
@@ -344,7 +349,7 @@ remain open. [Spatial composition](spatial.md) · [Renderer precedents and remai
 1. Sample the shape, its geometry, paint, and mask properties at the owning
    composition's time. Base evaluation uses their authored values.
 2. Resolve the host geometry once. Paint attached drawables that precede its geometry element. Draw the host’s outer box shadows, fill, inset shadows and strokes, then the remaining attachments. Run its [source filter](filters.md) on the assembled image. [Attachment order](attached-drawables.md#order-and-compositing)
-3. Apply the sampled mask coverage and the shape's `opacity` to the completed
+3. Apply the sampled mask coverage, [clip](clips.md) and the shape's `opacity` to the completed
    appearance. Opacity ranges from 0 to 1 and defaults to 1. Where opaque
    fill and stroke overlap on a transparent destination, a shape opacity
    of 0.5 produces alpha 0.5 even in the overlap.

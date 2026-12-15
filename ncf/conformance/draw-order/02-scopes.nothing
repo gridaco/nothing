@@ -1,0 +1,24 @@
+<scene width="96" height="48" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <rect width="64" height="32" offset-x="40" offset-y="24"/>
+    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+  </shape>
+  <sequence begin="2f" dur="5f" source-start="1/24s">
+    <animate attributeName="order" fill="freeze">
+      <key frame="2" value="-1" ease="linear"/>
+      <key frame="6" value="1"/>
+    </animate>
+    <shape order="100">
+      <rect width="64" height="32" offset-x="56" offset-y="24"/>
+      <fill><paint><solid color="#0000FFFF"/></paint></fill>
+    </shape>
+    <shape order="99">
+      <animate attributeName="order" fill="freeze">
+        <key frame="0" value="99" ease="linear"/>
+        <key frame="8" value="101"/>
+      </animate>
+      <rect width="16" height="32" offset-x="76" offset-y="24"/>
+      <fill><paint><solid color="#00FF00FF"/></paint></fill>
+    </shape>
+  </sequence>
+</scene>

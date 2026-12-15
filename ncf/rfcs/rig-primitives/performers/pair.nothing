@@ -1,0 +1,9 @@
+<scene width="192" height="56" frame-rate="48" background="#FFFFFFFF">
+  <group><morph id="cue" min="0" max="1"/></group>
+  <sequence href="actor.nothing" begin="0f" dur="4f" source-start="1/24s">
+    <performance inputs="cue=0@0f,0@9/240s,1@1f"/>
+  </sequence>
+  <sequence href="actor.nothing" begin="0f" dur="4f" source-start="1/24s" translate-x="96">
+    <performance inputs="cue=1"/>
+  </sequence>
+</scene>

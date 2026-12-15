@@ -4,6 +4,11 @@ The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Ear
 
 Track planned editor work and open decisions here. For supported behavior and current verification, see the [editor session contract](../../spec/editor-session.md) and [regression guide](../../docs/tests.md). Milestone notes retain the implementation context and evidence from when each slice landed.
 
+## Mesh-point attachment
+
+- [x] **Test mesh-point rebinding.** The [handoff experiment](../../python/experiments/attachment/README.md) restored contact after independent drawing edits, preserved unrelated source and verified a byte-identical second save. [Discussion #200](https://github.com/gridaco/nothing/issues/200)
+- [ ] **Deferred · Adopt rebinding in the Python authoring SDK.** Replay the triangle and folding map through the documented editing API once it supports coordinated, conflict-checked edits from a clean install. [When to resume](../rfcs/0015-mesh-point-attachment.md#when-to-resume) · [Follow-up #201](https://github.com/gridaco/nothing/issues/201)
+
 ## Render and hit-test latency
 
 - [ ] **Make first visits and pointer misses responsive on text-heavy scenes.** After removing duplicate outline work, first renders at frames 72 and 240 of Hinge Study took a median 727 ms on M2 Pro Metal in debug. At frame 0, Electron pointer moves over whitespace near (640, 298) still took about 615 ms. Compare cold and warm frames, full hit lists and ordinary hover against the same artwork with the labels removed. Profile repeated glyph outline construction on a parked frame. Verify exact glyph, stroke and mask coverage after text, font, frame and revision changes. [Example](../../examples/hinge-study/README.md) · [Measurement guide](../../docs/performance.md)

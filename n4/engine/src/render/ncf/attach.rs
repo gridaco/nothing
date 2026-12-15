@@ -106,6 +106,36 @@ pub(super) fn transform(
             "{}",
             ctx.error(node, format!("animated {name} needs an authored base"))
         );
+        // Wrap or check the blended locator before narrowing to Skia's
+        // precision. A large weight can otherwise lose a fractional lap.
+        if matches!(name, "along" | "vertex")
+            && ctx.rig.is_some()
+            && let Some(path) = &ctx.host.path
+            && let Some(target) = n4_format::ncf::motion::first_target(node, name)
+        {
+            let value = ctx.number(node, name, None)?;
+            let (limit, tolerance) = if name == "vertex" {
+                // The verbs after Move count the stretches. A closing
+                // stretch makes this the period instead of the last index.
+                (path.verbs().len().saturating_sub(1) as f64, 1e-6)
+            } else {
+                (1., 0.)
+            };
+            if path.is_last_contour_closed() && limit > 0. {
+                return super::finite_scalar(value.rem_euclid(limit));
+            }
+            // Match vertex_pose's snap to a whole vertex within 1e-6.
+            if value < -tolerance || value > limit + tolerance {
+                return Err(ctx.error(
+                    target,
+                    format!(
+                        "{name} reaches {value} at {}; {name} is outside the open contour",
+                        ctx.motion_instant()
+                    ),
+                ));
+            }
+            return super::finite_scalar(value);
+        }
         ctx.required(node, name)
     };
     let (point, angle) = if u || v {

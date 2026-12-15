@@ -21,6 +21,12 @@ published `@grida/canvas-wasm` dependency is subject to the
 
 ## Shared rules
 
+- **Issues and pull requests.** Read the [matching templates](./CONTRIBUTING.md#issues-and-pull-requests)
+  before writing a body, including with `--body-file`. Show static results
+  with stills and motion with an animated WebP, GIF or short video. Prefer
+  `gh issue create`, `gh issue edit`, `gh pr create` or `gh pr edit` with
+  [`--attach` once per file](./CONTRIBUTING.md#attach-media-with-github-cli).
+  Keep review-only captures out of Git.
 - **Patrol before drop.** Before deleting, replacing, or resolving a conflict,
   triage the affected material and record what it carries. Re-home load-bearing
   constraints and name deliberate drops in the commit.

@@ -1,0 +1,26 @@
+<scene width="60" height="40" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="hide"/>
+    <pose morph="hide" parts="visible hidden"/>
+    <group id="visible"/>
+    <group id="hidden" translate-x="8">
+      <mesh id="one" href="half.png" y="10" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3">
+        <clip by="two" invert="true"/>
+      </mesh>
+    </group>
+    <mesh id="two" href="half.png" opacity="0" x="4" y="10" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+    <group>
+      <clip by="one two"/>
+      <mask type="geometry">
+        <mesh id="rim" href="half.png" x="10" y="6" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+      </mask>
+      <shape>
+        <rect width="60" height="40" anchor-u="0" anchor-v="0"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+  <sequence begin="0f" dur="2f" source-start="0s">
+    <mesh id="other" href="half.png" opacity="0" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+  </sequence>
+</scene>

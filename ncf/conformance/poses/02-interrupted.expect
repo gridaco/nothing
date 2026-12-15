@@ -1,0 +1,64 @@
+# One frame per simulation step. Values -3, 0.5, 4 select parts 0, 1, 2.
+# A four-step fade raises the selected opacity by 0.25 per step.
+frame 0: ink 16 20 #FF0000
+frame 0: clear 48 20
+frame 0: clear 80 20
+# Step 1 caps red at 1 - .15/.75 = .8. Blue takes .25 times its own .5.
+frame 1: ink 16 20 #FF3333
+frame 1: ink 48 20 #DFDFFF
+# Red is capped at .7 and blue is .5 times .5.
+frame 2: ink 16 20 #FF4D4D
+frame 2: ink 48 20 #BFBFFF
+# Black interrupts at step 3. Its .8 cap leaves red at .7 and blue at .5.
+frame 3: ink 16 20 #FF4D4D
+frame 3: ink 48 20 #BFBFFF
+frame 3: ink 80 20 #BFBFBF
+# At .75 the cap is .4, lowering both outgoing parts. Blue paints at .2.
+frame 5: ink 16 20 #FF9999
+frame 5: ink 48 20 #CCCCFF
+frame 5: ink 80 20 #404040
+frame 6: clear 16 20
+frame 6: clear 48 20
+frame 6: ink 80 20
+# A host moving from 0 to 1 over two steps selects b at step 1.
+# A host held at the same final value has b at full strength from the start.
+args: --set pick=0@0f,1@2f
+frame 2: ink 48 20 #BFBFFF
+frame 4: clear 16 20
+frame 4: ink 48 20 #8080FF
+args: --set pick=1
+frame 2: clear 16 20
+frame 2: ink 48 20 #8080FF
+# At 96 fps, frame 1 lies halfway between step 2 (red alone) and step 3
+# (blue at .1 times .5, red at .9). The opacities interpolate to .025 and .95.
+edit: frame-rate="240" -> frame-rate="96"
+frame 1: ink 16 20 #FF0D0D
+frame 1: ink 48 20 #F9F9FF
+
+# Check placement, ownership and names at the offending source location.
+edit: </scene> -> <pose morph="pick" parts="a b"/></scene>
+diag 30:1 a pose is a direct child of a <group>
+edit: fade="4f"/> -> fade="4f"><group/></pose>
+diag 10:48 a pose has no children
+edit: <pose morph="pick" -> <pose
+diag 10:5 missing required attribute morph
+edit: parts="a b c" fade="4f" -> fade="4f"
+diag 10:5 missing required attribute parts
+edit: <pose morph="pick" -> <pose morph="missing"
+diag 10:5 no enclosing group declares a morph with id "missing"
+edit: parts="a b c" -> parts="a"
+diag 10:5 a pose names at least two parts
+edit: parts="a b c" -> parts="a b, c"
+diag 10:5 a part is one or more group IDs joined by commas
+edit: parts="a b c" -> parts="a pick c"
+diag 10:5 "pick" names a <morph>, not a <group>
+edit: parts="a b c" -> parts="a arm c"
+diag 10:5 no group has id "arm"
+edit: <group id="a"> -> <pose morph="pick" parts="a b"/><group id="a">
+diag 11:5 group "a" is already in the pose at 10:5
+edit: fade="4f" -> fade="soon"
+diag 10:5 invalid fade "soon"; a fade is an integer frame count with f or exact seconds with s, at least 0
+edit: <group id="a"> -> <sequence begin="0f" source-start="0s" dur="2f"><group id="a"/></sequence><group>
+diag 10:5 group "a" is declared at 11:53, across a sequence boundary
+edit: <pose morph="pick" -> <morph id="out"/><spring morphs="out" frequency="2" damping="0.3" reach="10"><input morph="pick" x="2"/></spring><pose morph="out"
+diag 10:118 morph "out" is written by a spring; a pose reads a keyed weight

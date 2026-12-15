@@ -1,0 +1,39 @@
+<scene width="120" height="64" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="left" min="0" max="1">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1"/>
+      </animate>
+    </morph>
+    <morph id="right" min="0" max="1">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1"/>
+      </animate>
+    </morph>
+    <morph id="swing" min="-10" max="10"/>
+    <spring morphs="swing" frequency="2" damping="0.2" reach="48" resets="3f">
+      <input morph="left" x="16"/>
+      <input morph="right" x="8"/>
+    </spring>
+    <group id="anchor">
+      <group id="tip">
+        <morph-target morph="swing" rotate="1"/>
+        <shape>
+          <path d="M20 8 L40 8 L40 12 L20 12 Z"/>
+          <fill><paint><solid color="#FF0000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+    <morph id="bend">
+      <drive from="anchor" to="tip" angle="0 20" weight="0 1"/>
+    </morph>
+    <shape>
+      <path d="M20 32 L60 32 L60 56 L20 56 Z">
+        <morph-target morph="bend" d="M20 32 L100 32 L100 56 L20 56 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -1,0 +1,44 @@
+<scene width="100" height="100" frame-rate="24">
+  <action id="step" dur="48f"><play begin="0f" fill="freeze"/></action>
+  <group id="base">
+    <animate attributeName="translate-x" action="step" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="24" ease="hold"/>
+      <key frame="48" value="24"/>
+    </animate>
+    <spring bones="bob" frequency="2" damping="0.2" reach="48"/>
+    <group id="bob" pivot-x="40" pivot-y="20">
+      <shape>
+        <path d="M34 20 L46 20 L46 80 L34 80 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+  <group>
+    <morph id="blink" min="0" max="1"/>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="12" value="12"/>
+    </animate>
+    <shape>
+      <morph-target morph="blink" translate-y="8"/>
+      <path d="M2 0 L10 0 L10 6 L2 6 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+  <!-- Isolate the blend so inspectors can still read the pendulum as a vector. -->
+  <group blend-mode="normal">
+    <shape>
+      <path d="M80 84 L96 84 L96 96 L80 96 Z"/>
+      <fill><paint><solid color="#FF0000FF"/></paint></fill>
+    </shape>
+    <shape blend-mode="multiply">
+      <animate attributeName="blend-mode" action="step" fill="freeze">
+        <key frame="0" value="multiply" ease="hold"/>
+        <key frame="1" value="normal"/>
+      </animate>
+      <path d="M80 84 L96 84 L96 96 L80 96 Z"/>
+      <fill><paint><solid color="#0000FFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

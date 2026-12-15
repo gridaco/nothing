@@ -27,17 +27,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 ncf/tools/vocabulary.py --check
+      - name: Check painted rig sources and scene vocabulary
+        run: |
+          python3 ncf/rfcs/rig-primitives/build_examples.py --check
+          python3 ncf/tools/vocabulary.py ncf/rfcs/rig-primitives/*.nothing
       - run: python3 -B -m unittest discover -s ncf/migrations
       - run: python3 ncf/conformance/check_composition.py
       - name: Set up shared fixtures
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
-      - run: cargo test --locked -p ncf-preview
+      - run: cargo test --locked -p ncf-preview -p ncf-motion -p ncf-image
         working-directory: ncf
       - run: cargo build --locked -p ncf-preview
         working-directory: ncf
       - run: python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/still-images/check.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview
 
   reference-media:
     runs-on: ubuntu-latest

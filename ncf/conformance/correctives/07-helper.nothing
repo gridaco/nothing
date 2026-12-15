@@ -1,0 +1,30 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="half">
+      <drive from="upper" to="fore" angle="0 180" weight="0 1"/>
+    </morph>
+    <group id="upper">
+      <group id="fore" pivot-x="100" pivot-y="30">
+        <animate attributeName="rotate" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="1" value="90" ease="hold"/>
+          <key frame="2" value="120"/>
+        </animate>
+      </group>
+    </group>
+    <group id="share" pivot-x="100" pivot-y="30">
+      <morph-target morph="half" rotate="90"/>
+    </group>
+    <shape>
+      <path d="M40 20 L100 20 L160 20 L160 40 L100 40 L40 40 Z">
+        <skin bones="upper fore share" weights="1 0 0  0 0 1  0 1 0  0 1 0  0 0 1  1 0 0"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <morph-target morph="half" opacity="0"/>
+      <path d="M170 60 L190 60 L190 90 L170 90 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -1,0 +1,50 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group id="upper">
+    <group id="fore" pivot-x="100" pivot-y="50">
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="45"/>
+      </animate>
+    </group>
+  </group>
+  <group id="loc" u="0.5"/>
+  <group u="0">
+    <group id="deep"/>
+  </group>
+  <group>
+    <morph id="far" weight="1"/>
+  </group>
+  <group id="rig">
+    <morph id="bend">
+      <drive from="upper" to="fore" angle="0 90" weight="0 1"/>
+    </morph>
+    <morph id="ease">
+      <drive morph="bend" weight-at="0 1" weight="0 1"/>
+    </morph>
+    <morph id="still">
+      <drive from="fore" to="fore" angle="-90 90" weight="1 0"/>
+    </morph>
+    <shape>
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="ease" d="M20 20 L140 20 L140 80 L20 80 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M150 70 L190 70 L190 90 L150 90 Z">
+        <morph-target morph="still" d="M150 70 L170 70 L170 90 L150 90 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <group id="pin"/>
+    </shape>
+    <sequence begin="0f" dur="48f" source-start="0s">
+      <group id="inner">
+        <morph id="local" weight="1"/>
+        <morph id="echo">
+          <drive morph="local" weight-at="0 1" weight="0 1"/>
+        </morph>
+      </group>
+    </sequence>
+  </group>
+</scene>

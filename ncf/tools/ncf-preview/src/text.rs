@@ -911,7 +911,7 @@ mod tests {
             "PT Serif",
             copy,
             width,
-            &crate::font_environment(&[], None, false)?,
+            &crate::font_environment(&[], false)?,
         )
     }
 
@@ -999,7 +999,7 @@ mod tests {
     #[test]
     fn fallback_keeps_the_combining_sequence_in_one_face() {
         let mut fonts =
-            crate::font_environment(&[format!("PT Serif@400={REGULAR}")], None, true).unwrap();
+            crate::font_environment(&[format!("PT Serif@400={REGULAR}")], true).unwrap();
         fonts
             .insert("Arithmetic".into(), 400, ARITHMETIC.to_vec())
             .unwrap();
@@ -1033,7 +1033,6 @@ mod tests {
                 format!("PT Serif@400={REGULAR}"),
                 format!("PT Serif@700={BOLD}"),
             ],
-            None,
             true,
         )
         .unwrap();

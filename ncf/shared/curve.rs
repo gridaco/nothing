@@ -1,6 +1,6 @@
 //! Resolve sampled SVG commands to double-precision curves. Both readers
 //! use the same relative coordinates, smooth controls and arc subdivision.
-use super::path_data::svgtypes_input;
+use ncf_motion::svgtypes_input;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Vec2};

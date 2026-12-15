@@ -62,7 +62,7 @@ impl RasterTarget {
         }
     }
 
-    #[cfg(feature = "host-audio")]
+    #[cfg(any(test, feature = "host-audio"))]
     pub(crate) fn resolve(project: &Project, size: RenderSize) -> Result<Self> {
         let (viewport, standalone) = authored_viewport(project, None)?;
         Self::for_viewport(project.size, viewport, standalone, size)

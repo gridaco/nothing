@@ -14,6 +14,109 @@ post-publish jobs install from npm
 and check package integrity and the exported streams on each platform.
 [FFmpeg pin](../tools/ffmpeg.json) · [Release workflow](../../.github/workflows/release.yml) · [Runtime redistribution](runtime-redistribution.md)
 
+## Character and rig motion
+
+The [Level 1 rig chapters](../../ncf/spec/README.md) are available in
+every build. `NcfDocument::validate()`, project loading and rendering share
+[one reader](../format/src/ncf/rig.rs). A rig element, a group ID or a
+track on `order` activates motion for that document. Test that an older
+file with just an unqualified `order` still paints in document order. A
+placed file makes its own choice. [Reader tests](../format/tests/rig_readers.rs)
+
+The [native checks](../tools/check-rigs.py) use the same cases as the
+standalone preview. The two readers share [pose calculations](../../ncf/shared/motion/README.md).
+Hand-derived points, angles and refusals check those calculations. Pixel
+probes check the separate native painter. Install the [native build
+dependencies](../engine/README.md#build-and-run), including libwebp even
+with default features off. Start in the repository root to prepare the
+shared fonts, then run the CPU painter without a graphics device.
+
+```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
+cd n4
+cargo test --locked -p n4-format
+cargo build --locked -p n4-engine --no-default-features --example rig_cases
+python3 tools/check-rigs.py --headless
+```
+
+The runner covers the twelve Level 1 rig chapters and the
+[still-image cases](#still-images). It prints totals for the selected suites.
+Run `python3 tools/check-rigs.py --headless painted-meshes` for texture,
+warp, alpha and color probes. The [Arcade qualification](arcade-webp.md)
+compares the original 30 painted layers across all 96 frames. The
+[gallery film](../examples/arcade/README.md) uses the 51-layer V3 portrait.
+Run `python3 tools/check-rigs.py --headless performances` for the
+[four performance cases](../../ncf/conformance/README.md#performances)
+and their 103 expectations. The [snapshot tests](../engine/tests/rig_drafts.rs)
+also check the inferred end frame and edits to play times and saved inputs.
+
+For the engine tests below, follow [Prepare fixtures](../fixtures/README.md#prepare-fixtures)
+from `n4/` first. The soundtrack check runs FFmpeg on
+`fixtures/video/numbered-vfr.generated.mp4`, which `just fixtures` generates.
+
+```sh
+cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
+```
+
+The native tests also check text layout, span sizing and the audio profile.
+N4 requires static gain on sequences that feed the audio mix. It reports a
+gain target on the clip or any ancestor that would change the mix. A movie
+with a soundtrack requires a static mute. A zero basis with a gain target
+cannot establish that mute.
+
+On a Mac with Metal, check the complete compositor with each artwork
+painter and exercise edits, retained snapshots, host tracks and placements.
+
+```sh
+cargo build --locked -p n4-engine --no-default-features --features skia-gpu --example rig_cases
+python3 tools/check-rigs.py
+N4_SKIA_GPU=0 python3 tools/check-rigs.py
+cargo test --locked -p n4-engine --no-default-features --features skia-gpu --test rig_drafts
+```
+
+A mesh samples its texture at each covered pixel center. Thin silhouettes
+can differ from the preview's 4 × 4 coverage. On a [clipped pass-through
+shape or group](../../ncf/conformance/clips/03-pass-through.expect),
+Multiply and Screen still read the original backdrop. Clip coverage,
+mask and opacity gate the result together. N4 refuses a backdrop filter
+on the clipped owner or a descendant that reads through to its backdrop. These tests
+cover rendering and recorded input tracks. Rig-aware picking and interactive
+rig authoring remain open. See
+[measuring a turn](performance.md#measure-a-rig) for the release build
+and frame capture.
+
+## Still images
+
+The [still-image cases](../../ncf/conformance/still-images/README.md) put
+the same asset through an image paint, a crop and a deforming mesh. They
+cover PNG, JPEG, static WebP, single-image GIF and static SVG, including
+a nonzero `viewBox` origin. A [placed SVG fill](../../ncf/conformance/still-images/04-placed.nothing)
+keeps its sharp detail through two nested magnifications. The same SVG
+on a mesh keeps its original texture grid. At frame 1 of the
+[line test](../../ncf/conformance/still-images/05-lines.nothing), the mesh,
+mesh clip and SVG fills with Normal and Multiply should all be two pixels
+wide on the left and four on the right. Compare the interior pixels with
+the authored expectations. Check that each invalid resource identifies
+its own element.
+
+From `n4/`, run the [shared decoder tests](../../ncf/shared/image/src/lib.rs),
+the standalone preview and the native CPU painter. Use the same native
+dependencies as for [character motion](#character-and-rig-motion).
+
+```sh
+cargo test --locked --manifest-path ../ncf/Cargo.toml -p ncf-image
+cargo build --locked --manifest-path ../ncf/Cargo.toml -p ncf-preview
+python3 ../ncf/conformance/still-images/check.py ../ncf/target/debug/ncf-preview
+cargo build --locked -p n4-engine --no-default-features --example rig_cases
+python3 tools/check-rigs.py --headless still-images
+```
+
+For full composition on Metal, rebuild the native example with
+`--features skia-gpu` and run `python3 tools/check-rigs.py still-images`
+with each artwork painter. For native media imports, also check the
+[separate playback contract](../spec/image-formats.md#playback-contract).
+
 ## Running the current suites
 
 Run `just fixtures` before calling engine or Python tests that use shared media. The focused NCF editor tests carry or generate their own inputs. [Fixture setup](../fixtures/README.md#prepare-fixtures)

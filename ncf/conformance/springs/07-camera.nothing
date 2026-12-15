@@ -1,0 +1,32 @@
+<!-- The camera jumps 30 right at frame 1, and an inline placement jumps 30 right at frame 1.
+     Neither swings the bob it shows. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="cam">
+  <camera id="cam" center-x="100" center-y="50">
+    <animate attributeName="center-x" fill="freeze">
+      <key frame="0" value="100" ease="hold"/>
+      <key frame="1" value="130" ease="hold"/>
+      <key frame="12" value="130"/>
+    </animate>
+  </camera>
+  <spring bones="left" frequency="2" damping="0.2" reach="48"/>
+  <group id="left" pivot-x="60" pivot-y="20"><!-- hangs 60 down from (60, 20), 12 wide -->
+    <shape>
+      <path d="M54 20 L66 20 L66 80 L54 80 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+  <sequence begin="0f" dur="48f" source-start="0s">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="30" ease="hold"/>
+      <key frame="12" value="30"/>
+    </animate>
+    <spring bones="right" frequency="2" damping="0.2" reach="48"/>
+    <group id="right" pivot-x="120" pivot-y="20"><!-- hangs 60 down from (120, 20), 12 wide -->
+      <shape>
+        <path d="M114 20 L126 20 L126 80 L114 80 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </sequence>
+</scene>

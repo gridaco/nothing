@@ -1,0 +1,17 @@
+<!-- Placed by 15-placed.nothing. A bar that opens over its own frames 0 to 10. -->
+<scene width="100" height="100" frame-rate="24">
+  <group>
+    <morph id="open">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <path d="M10 45 L90 45 L90 55 L10 55 Z">
+        <morph-target morph="open" d="M10 15 L90 15 L90 85 L10 85 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

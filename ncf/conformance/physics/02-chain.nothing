@@ -1,0 +1,30 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="head" min="0" max="1"><!-- 0 to 1 at constant speed over frames 0 to 6 -->
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="6" value="1" ease="hold"/>
+        <key frame="48" value="1"/>
+      </animate>
+    </morph>
+    <morph id="s1"/>
+    <morph id="s2"/>
+    <spring morphs="s1 s2" frequency="2" damping="0.3" reach="30">
+      <input morph="head" x="24"/>
+    </spring>
+    <group id="l1" pivot-x="100" pivot-y="10">
+      <morph-target morph="s1" rotate="1"/>
+      <shape>
+        <path d="M96 10 L104 10 L104 40 L96 40 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="l2" pivot-x="100" pivot-y="40">
+        <morph-target morph="s2" rotate="1"/>
+        <shape>
+          <path d="M96 40 L104 40 L104 70 L96 70 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+</scene>

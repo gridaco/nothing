@@ -138,6 +138,22 @@ has one output frame. `n4 render` and `n4 export` accept `--fps` for a standalon
 master. Changing that rate only changes the sample instants. The standalone
 master's `<sequence>` elements own its cuts. [Canonical sequence timing](../../../ncf/spec/sequences.md)
 
+For a [still image](../../../ncf/spec/still-images.md), use a relative
+`href` ending in `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` or `.svg`.
+The suffix must match the contents. Use a single-image GIF or a static
+WebP. An `image` paint centers and crops the artwork to cover its shape.
+A [mesh](../../../ncf/spec/painted-meshes.md#texture-files) bends the same
+artwork using a fixed grid. Supply a `viewBox` or explicit dimensions for
+an SVG texture. [Examples and compatibility](../../spec/image-formats.md)
+
+The native renderer samples [Level 1 character rigs](../../../ncf/spec/README.md)
+in standalone and placed scenes. A rig element, an unqualified
+group `id` or an animation of `order` enables rig semantics across a document,
+including inline sequences. With none of these, a bare `order` retains its
+old meaning as opaque metadata. Namespace host fields before adding motion
+to a scene. A referenced `.nothing` file is a separate document.
+[Native checks and limits](../../docs/tests.md#character-and-rig-motion)
+
 A timed sequence can reference another NCF scene or picture-only footage,
 including animated GIF and WebP. Picture samples use the source's presentation
 times. The native audio profile accepts audio-only stereo 48 kHz PCM WAV with

@@ -1,0 +1,20 @@
+# The pendulum of springs case 01, written into a morph. The first link's pivot is the input's
+# weight times (24, 0), so it steps 24 right at frame 1 as base does there, and its angle is 0.
+# The written weight is phi in degrees, so the bar's rotate, and its world angle, are the bob's
+# angles in that case: 28.6478898 at frame 1 is phi = 0.5 rad after the step's impulse.
+frame 0: angle 0/0/0 0 ± 1e-6
+frame 1: angle 0/0/0 28.6478898 ± 1e-6
+frame 2: angle 0/0/0 19.4687037 ± 1e-6
+frame 3: angle 0/0/0 7.2891277 ± 1e-6
+frame 4: angle 0/0/0 -4.3459828 ± 1e-6
+frame 6: angle 0/0/0 -16.3622511 ± 1e-6
+frame 12: angle 0/0/0 8.5179541 ± 1e-6
+frame 24: angle 0/0/0 2.2901154 ± 1e-6
+frame 48: angle 0/0/0 0.1597284 ± 1e-6
+# scale multiplies the written weight.
+edit: reach="48"> -> reach="48" scale="-0.5">
+frame 1: angle 0/0/0 -14.3239449 ± 1e-6
+# A host value is an input like a key: held at 1 from the start, nothing moves.
+args: --set head=1
+frame 1: angle 0/0/0 0 ± 1e-6
+frame 12: angle 0/0/0 0 ± 1e-6

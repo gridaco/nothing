@@ -1,0 +1,4 @@
+<scene width="128" height="64" frame-rate="24" background="#FFFFFFFF">
+  <sequence begin="0f" dur="1s" source-start="0s"
+            href="placed/double.nothing" scale-x="4" scale-y="4" translate-x="-224" translate-y="-96"/>
+</scene>

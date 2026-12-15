@@ -1,0 +1,25 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="head" min="0" max="1"><!-- a held step from 0 to 1 at frame 1 -->
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1" ease="hold"/>
+        <key frame="48" value="1"/>
+      </animate>
+    </morph>
+    <morph id="swing"/>
+    <!-- One pendulum, as springs case 01's bob: a unit of head moves its pivot 24 right. -->
+    <spring morphs="swing" frequency="2" damping="0.2" reach="48">
+      <input morph="head" x="24"/>
+    </spring>
+    <!-- The bar turns by the written weight, one degree per unit. It does not move with the
+         head: the spring reads only the weight. -->
+    <group id="bob" pivot-x="100" pivot-y="20">
+      <morph-target morph="swing" rotate="1"/>
+      <shape>
+        <path d="M94 20 L106 20 L106 80 L94 80 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

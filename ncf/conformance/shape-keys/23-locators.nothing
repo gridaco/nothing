@@ -1,0 +1,30 @@
+<scene width="120" height="120" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="rest"/>
+    <morph id="move">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="2" ease="hold"/>
+        <key frame="2" value="1" ease="hold"/>
+        <key frame="3" value="-1" ease="hold"/>
+        <key frame="4" value="0"/>
+      </animate>
+    </morph>
+    <shape>
+      <polygon points="20,20 100,20 100,100 20,100"/>
+      <stroke stroke-width="2"><paint><solid color="#000000FF"/></paint></stroke>
+      <shape along="0.75">
+        <morph-target morph="rest" along="0.5"/>
+        <morph-target morph="move" along="1"/>
+        <rect width="14" height="14"/>
+        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+      </shape>
+      <shape vertex="0">
+        <morph-target morph="rest" vertex="2"/>
+        <morph-target morph="move" vertex="1"/>
+        <rect width="14" height="14"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+      </shape>
+    </shape>
+  </group>
+</scene>

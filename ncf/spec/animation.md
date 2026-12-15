@@ -2,7 +2,7 @@
 
 An inline track supplies a value for one property at a requested instant.
 This chapter specifies its source representation, clock, and evaluation in
-the Level 1 working draft.
+Level 1.
 
 ## Authoring
 
@@ -37,11 +37,13 @@ scene's rate. Each referenced timed scene declares its own rate.
 ## Key addresses
 
 A key carries a `value` in the target property's grammar, units, and range,
-and exactly one address.
+and exactly one address. Resolve it on the owning composition’s clock or,
+for a track bound to an [action](performances.md#local-time), on the
+action’s local clock. Both use the scene’s authored frame rate.
 
 | Address       | Meaning                                                                                                           | When the authored frame rate changes |
 | ------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `frame="12"`  | Integer frame index in the owning composition. At rate `R`, frame `n` occurs at `n / R` seconds.                  | Stays on frame 12.                   |
+| `frame="12"`  | Integer frame index on the track’s clock. At rate `R`, frame `n` occurs at `n / R` seconds.                      | Stays on frame 12.                   |
 | `time="0.5s"` | Exact seconds, written as an integer, decimal, or integer fraction with a positive denominator and an `s` suffix. | Stays at half a second.              |
 
 Writers preserve the choice of address. At 24 fps the two examples coincide.
@@ -56,10 +58,15 @@ after an authored rate edit, require a diagnostic identifying the keys.
 ## Evaluation
 
 Under Base evaluation each property reads its authored value or the default
-defined for that property. A track still requires a valid base. If the
+defined for that property. Evaluate static rig constraints at Base as well.
+[Driven weights](correctives.md#rest) resolve and [IK chains](inverse-kinematics.md#rest)
+are solved. [Springs](springs.md#rest) do not swing at Base. A track still requires a valid base. If the
 property requires an explicit attribute, supply it on the owner. For a sample
 at time `t`, evaluate the owning composition directly at that instant.
 Sampling preserves the authored tree and is independent of playback history.
+A [spring](springs.md#spring-history) reads its inputs at fixed steps
+since its last start. A sample replays them, so it too is independent of playback
+history.
 
 The first key starts the animation. The time from first to last key is one
 iteration. Each key except the last specifies the `ease` of its outgoing
@@ -90,16 +97,30 @@ the left key's easing function. At or after `B + N × D`, use the track's
 `fill` policy. A track keyed at frames 6 and 18 with two iterations starts
 its second iteration at frame 18 and finishes at frame 30.
 
-For simultaneous replacement effects on one property, the contributing
-animation with the latest first-key time wins. The original first-key time
-also determines priority during repeats and after a freeze. Equal starts
-use later declaration order. When a higher-priority track releases the
-property, sample the remaining tracks at the requested instant. Unknown
-properties, invalid values, and invalid segment controls require a
-diagnostic on the owning animation.
+For one property, apply contributions in order of first activation.
+An ordinary track starts at its first key. A track on an
+[action](performances.md#actions) uses local keys. For each play,
+add the first key's local time divided by the play rate to the play
+start, including any placement delay. Repeating or freezing preserves
+that priority. For equal activation times, use track order on the owner,
+then play order for the same track.
+
+Each contribution replaces the result so far unless a
+[transition](performances.md#priority-and-transitions) blends it with
+that result. When a track releases the property, sample the remaining
+tracks at the requested instant. Unknown properties, invalid values and
+invalid segment controls require a diagnostic on the owning animation.
 
 In the example, translation is 0 just before 0.5s, 40 at 0.5s, 70 at 0.75s,
 and 100 from 1s onward.
+
+### Character and rig motion
+
+A property can follow a track or morph targets. Resolve keyed [parameters](parameters.md) with any [saved performance](performances.md#saved-performances) and host input, then weights written by [spring inputs](physics.md). Their targets can move the groups used by IK and bone springs. [Driven and combined weights](correctives.md#evaluating) resolve after those constraints. Sum the offsets from the basis, apply the range rule, solve [drawing helpers](performances.md#drawing-helpers), then skin any weighted points. [Evaluation order](shape-keys.md#order)
+
+An IK chain turns the `rotate` of its two bones after the keys and keyed morphs, and before driven weights. The sampled `rotate` is then the keyed value plus the chain's turn. [Inverse kinematics](inverse-kinematics.md#evaluating)
+
+A spring turns the `rotate` of its bones after IK chains, and before driven weights. The sampled `rotate` is then the value after keys and chains plus the swing. The swing reads the motion of what carries the bone at steps of 1/240 s since the spring's last start. A `repeatCount` boundary, a `fill` and a held key do not start it again: a jump they make is an impulse. [Springs](springs.md#evaluating)
 
 ## Property types and exceptions
 
@@ -127,8 +148,8 @@ The property type supplies the interpolation rule.
   a key. Examples include a camera selector, a boolean operation, a font face request or
   weight, and the logical string `value` of a text or span with no child
   spans. Its base is the literal copy in that owner. [Text](text.md)
-- **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length.
-- **Path data.** Expand implicit repetitions, including the line segments after a move. Continuous endpoints must have the same sequence of commands and coordinate modes. Treat `Z` and `z` alike. Interpolate corresponding parameters numerically. For arc flags, interpolate 0 and 1 and treat any nonzero result as true. A hold can switch between any two valid paths. Report an incompatible continuous interval at the key. Sample the resulting geometry before resolving strokes, masks or attachments. [SVG 2 path interpolation](https://www.w3.org/TR/SVG2/paths.html#TheDProperty)
+- **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length. [Painted geometry](painted-meshes.md) requires a fixed count for meshes and warps even at held keys.
+- **Path data.** Expand implicit repetitions, including the line segments after a move. Continuous endpoints must have the same sequence of commands and coordinate modes. Treat `Z` and `z` alike. Interpolate corresponding parameters numerically. For arc flags, interpolate 0 and 1 and treat any nonzero result as true. A hold can switch between any two valid paths. Report an incompatible continuous interval at the key. Sample the resulting geometry before resolving strokes, masks or attachments. A skinned contour takes no `d` or `points` track. Morph targets may still blend it, and its bones then move the blended points. [SVG 2 path interpolation](https://www.w3.org/TR/SVG2/paths.html#TheDProperty) · [Skinning](skinning.md#static)
 - **Other structured values.** A hold can switch between valid values. A continuous segment needs a specified interpolation rule.
 
 Child insertion, removal, and reordering are edits to the document tree.
@@ -136,7 +157,7 @@ Scene dimensions (`width`, `height`) and `frame-rate` are document settings.
 Attributes of `animate` and `key` define how the track is read. These are
 outside property animation. Resource references
 and placement timing (`begin`, `dur`, `source-start`) require separate
-sampling rules and are outside this draft's animation targets. A declaration
+sampling rules and are outside the set of animation targets. A declaration
 targeting an excluded property or using an unsupported segment requires a
 diagnostic on the animation.
 
@@ -176,7 +197,8 @@ exactly 1/48000 on this ramp. A key can address that sample directly as
 `time="96001/48000s"`. A compound clip applies its gain once to its child
 mix. When the placement ends at 5s it contributes silence.
 
-External animation files and reusable animation definitions are deferred.
+Use [actions](performances.md#actions) to reuse a gesture within a scene.
+External animation files and action libraries shared across rigs are deferred.
 Further profiles can extend the property vocabulary, typed interpolation,
 event timing, and additive composition. [Existing SVG animation profiles](../../docs/wg/feat-svg/animation.md)
 

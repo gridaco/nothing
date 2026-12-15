@@ -18,6 +18,9 @@ export default function HomePage() {
           <Link href="/docs/format" className="button">
             .nothing scene format
           </Link>
+          <Link href="/docs/n4/examples" className="button">
+            N4 example films
+          </Link>
           <a
             href="https://github.com/gridaco/nothing"
             className="button"

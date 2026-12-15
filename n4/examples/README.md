@@ -1,9 +1,13 @@
 # Example films
 
+Watch [Wren and Arcade in the character gallery](gallery.md) and compare a single edit at the same frame.
+
 ## Editable projects
 
 | Example | Edit to try |
 | --- | --- |
+| [Wren](wren/README.md) | Delay the second wave by six frames. Compare the hand at frame 210 while the feet keep marching. |
+| [Arcade](arcade/README.md) | Reverse one head-turn key at frame 24. Watch the painted face, fringe and earrings move. |
 | [Route Card](route-card/README.md) | Reroute a polyline and watch its vertex waypoint and contour-following arrow update in both timeline uses. Run `just demo` to play it. |
 | [Hinge Study](hinge-study/README.md) | Scrub the animated NCF transform reference. Change a mount, spin a child on an orbiting arm, or slip one copy of a shared part. Each chapter shows the XML that drives it. |
 | [Tide Table](tide-table/README.md) | Change high water and watch the readout and buoy follow the surface. Give the buoy a different drift by editing its own bounds locator. |
@@ -21,6 +25,29 @@ generated media first. Use `cp -RL` for a self-contained copy under
 `.local/examples/` and open it with `just editor PATH`. Example scenes
 request installed fonts by family. UI Assembly uses Menlo for its route IDs.
 
+## Character performances
+
+Open `just editor examples/wren --frame=210` from `n4/` to start at the
+second wave. Each character film has an animated cover and a timeline
+marker at the comparison frame. Both project guides link to native
+renders of the original frame and the same frame after a single edit.
+See the [artwork records](../docs/assets.md) before redistribution.
+
+The [character film check](../tools/character-films.py) validates each
+project, its cover and a temporary copy with the edit applied. After
+`just host-native`, run `python3 -B tools/character-films.py` from `n4/`.
+Add `--render` on a Mac with Metal and FFmpeg to compare the two takes
+and the cover. For a full rebuild of the [preview media](../docs/media/),
+install `cwebp` and FFmpeg with `ffprobe` and `libx264`, then run
+
+```sh
+cargo build --locked --release -p n4-engine --no-default-features --features skia-gpu --bin n4
+python3 -B tools/character-films.py --binary target/release/n4 --previews
+```
+
+Review the outputs and update the [media inventory](../docs/media.sha256)
+when replacing published preview files.
+
 ## Spatial reference
 
 [Recorder](recorder/README.md) orbits an imported OpenUSD model and shows how N4 transitions from wgpu Draft to Cycles Final. [Aperture](aperture/README.md) is the small still for checking the same render path. Follow each example's instructions to verify it with the optional spatial SDKs.
@@ -31,7 +58,11 @@ animate on hover when motion is enabled. [Project cover convention](../format/sp
 
 ## What a public example is
 
+Follow the [example and documentation standard](../docs/example-standard.md) for film previews, a copyable tutorial and independent validation.
+
 A public example is short and shows one idea well. It has a subject of its own, a frame worth looking at, and a specific edit for the reader to try, with the frames to compare. A whole film belongs here only when it is a template.
+
+The action should read on first viewing, before the viewer knows how the film works. Put technical edge cases in the relevant specification with a minimal example.
 
 Maintain the editable examples with the current format and record the results of `just examples-check` after a format change.
 

@@ -72,7 +72,6 @@ pub(super) fn resolve<'a, 'input>(
         ),
         "polyline" | "polygon" => {
             let points = ctx
-                .sample
                 .points(node)?
                 .into_iter()
                 .map(|[x, y]| {
@@ -85,7 +84,7 @@ pub(super) fn resolve<'a, 'input>(
             Path::polygon(&points, kind == "polygon", None, None)
         }
         "path" => {
-            let data = ctx.sample.path_data(node)?;
+            let data = ctx.path_data(node)?;
             if data.trim().is_empty() {
                 Path::new()
             } else {
@@ -168,7 +167,7 @@ pub(super) fn boxed_geometry(
         let value = if let Some(value) = overrides[index] {
             value
         } else {
-            ctx.sample.scalar(node, name, None)?
+            ctx.number(node, name, None)?
         };
         ensure!(
             value.is_finite() && value >= 0.,
@@ -184,12 +183,12 @@ pub(super) fn boxed_geometry(
         _ => unreachable!("boxed geometry has a rectangular or elliptical geometry owner"),
     };
     let anchor = [
-        ctx.sample.scalar(node, "anchor-u", Some(0.5))?,
-        ctx.sample.scalar(node, "anchor-v", Some(0.5))?,
+        ctx.number(node, "anchor-u", Some(0.5))?,
+        ctx.number(node, "anchor-v", Some(0.5))?,
     ];
     let offset = [
-        ctx.sample.scalar(node, "offset-x", Some(0.))?,
-        ctx.sample.scalar(node, "offset-y", Some(0.))?,
+        ctx.number(node, "offset-x", Some(0.))?,
+        ctx.number(node, "offset-y", Some(0.))?,
     ];
     let left = offset[0] - anchor[0] * size[0];
     let top = offset[1] - anchor[1] * size[1];
@@ -227,7 +226,7 @@ pub(super) fn rectangle(
 
 fn corner_radii(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
     let read = |key: &str, base| {
-        let value = ctx.sample.scalar(node, key, Some(base))?;
+        let value = ctx.number(node, key, Some(base))?;
         super::finite_scalar(value)
             .with_context(|| ctx.error(node, format!("{key} exceeds native coordinates")))?;
         Ok::<_, anyhow::Error>(value)
@@ -253,17 +252,17 @@ fn scatter_path(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<BezPa
     let mut path = BezPath::new();
     match kind {
         "path" => {
-            let data = ctx.sample.path_data(node)?;
+            let data = ctx.path_data(node)?;
             return curve::curve_with_limit(&data, super::brush::POINTS as usize)
                 .map_err(anyhow::Error::msg);
         }
         "line" => {
-            let value = |key| ctx.sample.scalar(node, key, None);
+            let value = |key| ctx.number(node, key, None);
             path.move_to((value("x1")?, value("y1")?));
             path.line_to((value("x2")?, value("y2")?));
         }
         "polyline" | "polygon" => {
-            let mut points = ctx.sample.points(node)?.into_iter();
+            let mut points = ctx.points(node)?.into_iter();
             if let Some([x, y]) = points.next() {
                 path.move_to((x, y));
                 for [x, y] in points {
@@ -496,6 +495,15 @@ pub(super) fn stroke_mark<'a>(
         other => bail!("unknown stroke-linejoin {other}"),
     };
     let limit = ctx.scalar(node, "stroke-miterlimit", 4.)?;
+    // Authored values and keys require at least one. A target can extrapolate
+    // below one, where every corner bevels because a miter ratio is at least one.
+    let limit = if limit < 1.
+        && n4_format::ncf::motion::first_target(node, "stroke-miterlimit").is_some()
+    {
+        1.
+    } else {
+        limit
+    };
     ensure!(limit >= 1., "stroke-miterlimit must be at least one");
     let align = ctx.string(node, "stroke-align", "center")?;
     let aligned = align != "center" && !geometry.is_open;
@@ -615,10 +623,14 @@ fn select(
             |contour| contour.is_closed(),
         );
     let read = |name| {
+        let valid = |value| closed || (0. ..=1.).contains(&value);
+        if let Some(sample) = ctx.motion() {
+            return sample
+                .scalar_checked(node, name, None, valid)
+                .map_err(|e| ctx.motion_error(node, e));
+        }
         ctx.sample
-            .scalar_checked(node, name, None, |value| {
-                closed || (0. ..=1.).contains(&value)
-            })
+            .scalar_checked(node, name, None, valid)
             .with_context(|| {
                 let domain = if closed { "finite" } else { "in [0, 1]" };
                 ctx.error(node, format!("trim {name} must be {domain}"))

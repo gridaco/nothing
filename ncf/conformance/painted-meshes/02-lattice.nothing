@@ -1,0 +1,8 @@
+<scene width="170" height="60" frame-rate="24" background="#FFFFFFFF">
+  <warp x="10" y="10" width="40" height="20" columns="2" rows="1" points="10,10 30,10 50,10 10,30 30,30 70,30">
+    <mesh href="half.png" x="17" y="17" points="0,0 6,0 6,6 0,6" triangles="0 1 2 0 2 3"/>
+    <mesh href="half.png" x="37" y="17" points="0,0 6,0 6,6 0,6" triangles="0 1 2 0 2 3"/>
+    <mesh href="half.png" x="57" y="17" points="0,0 6,0 6,6 0,6" triangles="0 1 2 0 2 3"/>
+    <mesh href="half.png" x="67" y="47" points="0,0 6,0 6,6 0,6" triangles="0 1 2 0 2 3"/>
+  </warp>
+</scene>

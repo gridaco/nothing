@@ -1,0 +1,39 @@
+<scene width="160" height="160" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="draw">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="2" value="1" ease="linear"/>
+        <key frame="3" value="2"/>
+      </animate>
+    </morph>
+    <shape>
+      <polyline points="10,20 30,20 30,40">
+        <morph-target morph="draw" points="10,40 50,40 50,60"/>
+      </polyline>
+      <stroke stroke-width="4">
+        <morph-target morph="draw" stroke-width="12"/>
+        <paint><solid color="#000000FF"/></paint>
+      </stroke>
+    </shape>
+    <shape>
+      <polyline points="70,60 110,20 150,60"/>
+      <stroke stroke-width="20" stroke-miterlimit="2">
+        <morph-target morph="draw" stroke-miterlimit="1"/>
+        <paint><solid color="#000000FF"/></paint>
+      </stroke>
+    </shape>
+    <shape>
+      <line x1="10" y1="104" x2="44" y2="104">
+        <morph-target morph="draw" x1="30" y1="120" x2="54" y2="120"/>
+      </line>
+      <stroke stroke-width="8"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <ellipse rx="16" ry="8" offset-x="120" offset-y="120">
+        <morph-target morph="draw" rx="24" ry="12" anchor-u="1" anchor-v="0"/>
+      </ellipse>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

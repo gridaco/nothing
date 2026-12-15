@@ -37,11 +37,11 @@ Key rotation on the owning shape. The turn reaches 45° at frame 2 and 90° at f
 
 ## Usage context
 
-Use directly under a keyable property owner. The selected property must support keys in that context. Level 1 owners are [`<shape>`](./shape.md), [`<rect>`](./rect.md), [`<group>`](./group.md), [`<scene>`](./scene.md), [`<camera>`](./camera.md), [`<circle>`](./circle.md), [`<ellipse>`](./ellipse.md), [`<line>`](./line.md), [`<polyline>`](./polyline.md), [`<polygon>`](./polygon.md), [`<path>`](./path.md), [`<boolean>`](./boolean.md), [`<stroke>`](./stroke.md), [`<trim>`](./trim.md), [`<brush>`](./brush.md), [`<paint>`](./paint.md), [`<solid>`](./solid.md), [`<image>`](./image.md), [`<gradient>`](./gradient.md), [`<stop>`](./stop.md), [`<mask>`](./mask.md), [`<blur>`](./blur.md), [`<drop-shadow>`](./drop-shadow.md), [`<inner-shadow>`](./inner-shadow.md), [`<box-shadow>`](./box-shadow.md), [`<text>`](./text.md), [`<span>`](./span.md), [`<sequence>`](./sequence.md).
+Use directly under a keyable property owner. The selected property must support keys in that context. Level 1 owners are [`<shape>`](./shape.md), [`<rect>`](./rect.md), [`<group>`](./group.md), [`<scene>`](./scene.md), [`<camera>`](./camera.md), [`<circle>`](./circle.md), [`<ellipse>`](./ellipse.md), [`<line>`](./line.md), [`<polyline>`](./polyline.md), [`<polygon>`](./polygon.md), [`<path>`](./path.md), [`<boolean>`](./boolean.md), [`<stroke>`](./stroke.md), [`<trim>`](./trim.md), [`<brush>`](./brush.md), [`<paint>`](./paint.md), [`<solid>`](./solid.md), [`<image>`](./image.md), [`<gradient>`](./gradient.md), [`<stop>`](./stop.md), [`<mask>`](./mask.md), [`<blur>`](./blur.md), [`<drop-shadow>`](./drop-shadow.md), [`<inner-shadow>`](./inner-shadow.md), [`<box-shadow>`](./box-shadow.md), [`<text>`](./text.md), [`<span>`](./span.md), [`<sequence>`](./sequence.md), [`<morph>`](./morph.md), [`<ik>`](./ik.md), [`<follow>`](./follow.md), [`<aim>`](./aim.md), [`<mesh>`](./mesh.md), [`<warp>`](./warp.md).
 
 The spatial trial also allows [`<plane>`](./plane.md) as a property owner.
 
-The selected property needs a valid base. Some bases are mandatory even when the property can be omitted without a track. At a sample, the latest contributing first-key time wins, with ties resolved by later declaration order.
+The selected property needs a valid base. Some bases are mandatory even when the property can be omitted without a track. For an ordinary track, activation is its first key time. For each play, add the first local key time divided by the play rate to the delayed play start. Later activations apply last. Break ties by track order, then play order for the same track. A [fading play](../../spec/performances.md#priority-and-transitions) can reveal lower contributions.
 
 ## Attributes
 
@@ -52,6 +52,12 @@ The selected property needs a valid base. Some bases are mandatory even when the
 **Value** `Case-sensitive keyable property name on the enclosing owner` · **Required** · **Keys** Static
 
 Select the XML attribute or an animation-only target such as the literal copy value on leaf text.
+
+### `action`
+
+**Value** `Case-sensitive action ID` · **Keys** Static
+
+Read keys in local action time. Without a scene action declaration this spelling is opaque host metadata. Only on tracks owned by group, shape, morph, mesh, warp, ik, follow or aim on the scene's 2D timeline. [Actions](../../spec/performances.md#actions)
 
 ### `fill`
 
@@ -74,5 +80,6 @@ Number of iterations. An interior repeat boundary uses the first key again. [Eva
 ## Specifications
 
 - [Owning and authoring tracks](../../spec/animation.md#authoring)
+- [Actions](../../spec/performances.md#actions)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)
 - [Frame and exact-time addresses](../../spec/animation.md#key-addresses)

@@ -1,0 +1,20 @@
+# opacity = 0.5 + 0.5w, then clamped to [0, 1]. Black over white composites to grey
+# 255 x (1 - opacity) on each channel.
+#   w = 0: 0.5 -> #808080    w = 2: 1.5 clamps to 1 -> #000000
+#   w = -2: -0.5 clamps to 0 -> white    w = 0.5: 0.75 -> #404040
+frame 0: ink 100 50 #808080
+frame 1: ink 100 50 #000000
+frame 2: clear 100 50
+frame 3: ink 100 50 #404040
+frame 3: clear 10 50
+
+# skew-x has an open range (-90, 90). With a target of 45, skew-x = 45w reaches 90 at w = 2
+# (frame 1) and -90 at w = -2 (frame 2): those samples are refused. The document is
+# accepted, and frames 0 and 3 render. At frame 3 skew-x is 22.5: at y 50 the rectangle is
+# shifted right by 50 x tan 22.5 = 20.71, to x 40.71..200.71.
+edit: <morph-target morph="fade" opacity="1"/> -> <morph-target morph="fade" opacity="1" skew-x="45"/>
+frame 0: ink 100 50 #808080
+frame 1: diag 13:7 skew-x reaches 90 at frame 1
+frame 2: diag 13:7 skew-x reaches -90 at frame 2
+frame 3: ink 100 50 #404040
+frame 3: clear 36 50

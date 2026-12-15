@@ -1,0 +1,19 @@
+# As in springs/05-placed, but both scenes start at zero. Only the step
+# is delayed. The ordinary marker travels 7 units in both copies.
+frame 1: angle 0/source/0/0/0 28.6478898 ± 1e-6
+frame 1: angle 1/source/0/0/0 0 ± 1e-6
+frame 2: angle 0/source/0/0/0 19.4687037 ± 1e-6
+frame 6: angle 1/source/0/0/0 0 ± 1e-6
+frame 7: angle 1/source/0/0/0 28.6478898 ± 1e-6
+frame 7: ink 145 55
+frame 7: point 0/source/1/0 1 9 0
+frame 7: point 1/source/1/0 1 109 8
+frame 8: angle 1/source/0/0/0 19.4687037 ± 1e-6
+# The held blend mode changes with the step. Blue over red under multiply is black.
+frame 1: ink 88 90 #0000FF
+frame 1: ink 188 90
+frame 7: ink 188 90 #0000FF
+edit: step.delay=6f -> step.delay=1/8s
+frame 4: angle 1/source/0/0/0 28.6478898 ± 1e-6
+edit: blink=1 -> blink=0
+frame 7: point 1/source/1/0 1 109 0

@@ -1,0 +1,104 @@
+# Each 48-unit row shows one file three times. The 32-wide central crop
+# starts at source x=16. In the mesh, x=152 samples x=40 at frame 0,
+# then x=26.67 at frame 8. The sun stays at texture x=36..52.
+# The ripple at y=38 is #1C3950 with alpha 128 over white. GIF leaves
+# the ripple transparent. JPEG stores the composited result directly.
+# card.png
+frame 0: clear 6 6
+frame 0: ink 40 16 #FFB637
+frame 0: ink 10 24 #1C3950
+frame 0: ink 8 34 #008E9E
+frame 0: ink 22 38 #8D9CA7
+frame 0: clear 118 6
+frame 0: ink 152 16 #FFB637
+frame 0: ink 122 24 #1C3950
+frame 0: ink 120 34 #008E9E
+frame 0: ink 134 38 #8D9CA7
+frame 0: ink 96 16 #FFB637
+frame 0: clear 76 14
+frame 0: clear 174 22
+frame 8: ink 152 18 #A2DAF7
+frame 8: ink 174 22 #FFB637
+# card.webp
+frame 0: clear 6 54
+frame 0: ink 40 64 #FFB637
+frame 0: ink 10 72 #1C3950
+frame 0: ink 8 82 #008E9E
+frame 0: ink 22 86 #8D9CA7
+frame 0: clear 118 54
+frame 0: ink 152 64 #FFB637
+frame 0: ink 122 72 #1C3950
+frame 0: ink 120 82 #008E9E
+frame 0: ink 134 86 #8D9CA7
+frame 0: ink 96 64 #FFB637
+frame 0: clear 76 62
+frame 0: clear 174 70
+frame 8: ink 152 66 #A2DAF7
+frame 8: ink 174 70 #FFB637
+# oriented.jpeg
+frame 0: clear 6 102
+frame 0: ink 40 112 #FFB637
+frame 0: ink 10 120 #1C3950
+frame 0: ink 8 130 #008E9E
+frame 0: ink 22 134 #8D9CA7
+frame 0: clear 118 102
+frame 0: ink 152 112 #FFB637
+frame 0: ink 122 120 #1C3950
+frame 0: ink 120 130 #008E9E
+frame 0: ink 134 134 #8D9CA7
+frame 0: ink 96 112 #FFB637
+frame 0: clear 76 110
+frame 0: clear 174 118
+frame 8: ink 152 114 #A2DAF7
+frame 8: ink 174 118 #FFB637
+# card.gif
+frame 0: clear 6 150
+frame 0: ink 40 160 #FFB637
+frame 0: ink 10 168 #1C3950
+frame 0: ink 8 178 #008E9E
+frame 0: clear 22 182
+frame 0: clear 118 150
+frame 0: ink 152 160 #FFB637
+frame 0: ink 122 168 #1C3950
+frame 0: ink 120 178 #008E9E
+frame 0: clear 134 182
+frame 0: ink 96 160 #FFB637
+frame 0: clear 76 158
+frame 0: clear 174 166
+frame 8: ink 152 162 #A2DAF7
+frame 8: ink 174 166 #FFB637
+# card.svg
+frame 0: clear 6 198
+frame 0: ink 40 208 #FFB637
+frame 0: ink 10 216 #1C3950
+frame 0: ink 8 226 #008E9E
+frame 0: ink 22 230 #8D9CA7
+frame 0: clear 118 198
+frame 0: ink 152 208 #FFB637
+frame 0: ink 122 216 #1C3950
+frame 0: ink 120 226 #008E9E
+frame 0: ink 134 230 #8D9CA7
+frame 0: ink 96 208 #FFB637
+frame 0: clear 76 206
+frame 0: clear 174 214
+frame 8: ink 152 210 #A2DAF7
+frame 8: ink 174 214 #FFB637
+# Scale PNG by 96. The sky and sun texel centers at x=35.5 and x=36.5
+# land at x=56 and x=152. Sample the 25%, 50% and 75% linear mixtures.
+edit: <group translate-y="0"> -> <group translate-x="-3352" translate-y="-1512" scale-x="96" scale-y="96">
+frame 0: ink 32 24 #A2DAF7
+frame 0: ink 80 24 #B9D1C7
+frame 0: ink 104 24 #D1C897
+frame 0: ink 128 24 #E8BF67
+frame 0: ink 176 24 #FFB637
+# In an 8x vector paint, the same sun starts at x=36*8-184=104.
+# The two samples sit wholly on opposite sides of that sharp edge.
+edit: <group translate-y="192"> -> <group translate-x="-184" translate-y="-8" scale-x="8" scale-y="8">
+frame 0: ink 102 120 #A2DAF7
+frame 0: ink 106 120 #FFB637
+# Magnifying the SVG mesh instead preserves its fixed 64 × 48 texel grid.
+# Place the texel centers at x=56 and x=152, as for the PNG above.
+edit: <group translate-y="192"> -> <group translate-x="-14104" translate-y="-1416" scale-x="96" scale-y="96">
+frame 0: ink 80 120 #B9D1C7
+frame 0: ink 104 120 #D1C897
+frame 0: ink 128 120 #E8BF67

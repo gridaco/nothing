@@ -1,0 +1,18 @@
+<!-- A polygon's points blend coordinate by coordinate. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="stretch">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="0.5" ease="hold"/>
+        <key frame="2" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <polygon points="20,20 60,20 60,80 20,80">
+        <morph-target morph="stretch" points="20,20 140,20 140,80 20,80"/>
+      </polygon>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

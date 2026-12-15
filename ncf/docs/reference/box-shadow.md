@@ -25,7 +25,7 @@ The purple band paints at (21, 35) while (35, 35) stays transparent. At (16, 35)
 
 Allowed parents are [`<shape>`](./shape.md).
 
-Includes [Gaussian blur](./gaussian-blur.md), [Shadow style](./shadow-style.md).
+Includes [Gaussian blur](./gaussian-blur.md), [Shadow style](./shadow-style.md), [Morph targets](./morph-targets.md).
 
 Requires rectangle geometry. Outer shadows paint behind the fill. Inset shadows paint after the fill and before every stroke. Paint in document order within each kind.
 
@@ -73,11 +73,13 @@ Required shadow tint in encoded sRGB with linear alpha. The filter converts the 
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
-| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Outer box shadows](../../spec/filters.md#outer-box-shadows)
 - [Inset box shadows](../../spec/filters.md#inset-box-shadows)
 - [Source filter operations](../../spec/filters.md#operations)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

@@ -1,0 +1,25 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group id="body">
+    <morph id="d"><drive from="thigh" to="shin" angle="0 90" weight="0 1"/></morph>
+    <spring bones="a b" frequency="2" damping="0.3" reach="40"/>
+    <group id="a" pivot-x="50" pivot-y="10">
+      <group id="b" pivot-x="50" pivot-y="50">
+        <group id="c" pivot-x="50" pivot-y="90"/>
+      </group>
+    </group>
+    <ik bones="thigh shin" tip-x="150" tip-y="70" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="150" pivot-y="10">
+      <group id="shin" pivot-x="150" pivot-y="40"/>
+    </group>
+    <group id="foot" pivot-x="150" pivot-y="70"/>
+  </group>
+  <group id="loc" u="0.5" v="0.5">
+    <group id="held"/>
+  </group>
+  <shape>
+    <rect width="10" height="10"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <group id="pin"/>
+  </shape>
+</scene>

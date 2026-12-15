@@ -1,0 +1,20 @@
+<scene width="64" height="64" frame-rate="24" background="#3388AAFF">
+  <mesh id="skin" href="half.png" x="10" y="20" opacity="0"
+        points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+  <shape blend-mode="pass-through">
+    <clip by="skin"/>
+    <rect width="60" height="60" offset-x="30" offset-y="30"/>
+    <fill><paint blend-mode="multiply"><solid color="#FF0000FF"/></paint></fill>
+  </shape>
+  <mesh id="edge" href="half.png" x="10" y="42" opacity="0"
+        points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+  <group translate-x="4" opacity="0.5">
+    <clip by="edge"/>
+    <group>
+      <shape blend-mode="screen">
+        <rect width="48" height="20" offset-x="24" offset-y="52"/>
+        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

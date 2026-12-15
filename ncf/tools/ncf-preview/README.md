@@ -5,7 +5,18 @@ SVG. Open the SVG in a browser. Groups, clip paths, repeated geometry and
 positioned glyph outlines in the output serve that one picture. Make edits
 in the original NCF and run the command again.
 
-From the repository root:
+## First build
+
+The preview embeds PT Serif when it compiles, even for a scene without
+text. Use a checkout with symlinks enabled. From the repository root,
+initialize the pinned [font fixtures](../../../fixtures/) before building.
+
+```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
+```
+
+Run these examples from the same directory.
 
 ```sh
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/composition-card.nothing --frame 24 -o ncf/target/card.svg
@@ -16,7 +27,127 @@ Use `--time 1/3s` for an exact instant in seconds. `--frame` counts from
 zero at the root scene's authored rate. With neither option the command
 uses authored base values. Rendering a placement requires a sample time.
 Use `--viewport 320x200` to supply dimensions for a scene that omits them.
-Omitting `-o` writes the complete SVG to standard output.
+Omit `-o` or use `-o -` to write the complete SVG to standard output. Add `--png` to
+write the same sample as a PNG raster at one pixel per scene unit instead.
+`--frames 0..239 -o 'out/f{frame:03}.png'` renders a run of frames in one
+process. `{frame}` alone is unpadded. A run reuses the checked rig and its
+spring and pose steps while the source and host inputs stay the same.
+Before writing the first file, the preview checks every destination against
+bound fonts and local inputs, including images, meshes and brush artwork
+in inactive placements and referenced scenes.
+`--frames 0..239 --png -o -` streams the frames to standard output one
+after another, so an encoder can read them without a frame folder:
+`ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
+-framerate 30 -c:v png -i - out.mp4`.
+
+**Character and rig motion.** The preview and [N4](../../../n4/docs/tests.md#character-and-rig-motion)
+read the Level 1 rig chapters by default. They share the
+[motion evaluator](../../shared/motion/README.md) and have separate painters.
+
+A rig element such as `morph-target` or `action`, a group with an `id` or
+an animation of `order` activates rig syntax for the whole document,
+including inline sequences. A `performance` child alone leaves the
+enclosing vocabulary unchanged. Each referenced file is checked
+independently. Without rig syntax, `weight` and `order` remain host
+metadata. On `animate`, `action` stays metadata until the scene declares
+an action. Use a namespace for host attributes on `action`, `play`,
+`performance`, `follow` and `aim`.
+[Rig syntax and host attributes](../../spec/README.md#rig-syntax-and-host-attributes)
+
+A `morph-target` blends its parent's continuous properties by the weight of
+the morph it reaches, sampled on the same clock as the property. Every reader
+of that property then sees the blended value: geometry, transforms, opacity,
+paint, trim, attached drawables, masks and booleans. A skin then moves a
+blended contour's points. The preview checks every
+morph and target before it samples and refuses the document with the
+chapter's located message. A blended value that reaches an open bound, or a
+trim or locator that leaves its contour, refuses only that sample, reported at
+the first target that sets it. `--best-effort` does not relax these
+refusals. [Shape keys](../../spec/shape-keys.md) · [Shape-key cases](../../conformance/README.md#shape-keys)
+
+A `drive` or `combine` inside a morph gives its weight instead of keys. At each
+sample the preview resolves every driven and combined weight after the weights
+it reads, from the keyed pose's world angles, then blends their targets before
+skinning. At Base the same weights resolve from Base values, so a driven pose
+is part of a bone's rest. The preview checks every drive, combine and corrective
+target, and refuses reference cycles, before it samples. A group with no world
+angle refuses only that sample, reported at the first drive that reads it.
+[Correctives](../../spec/correctives.md) · [Corrective cases](../../conformance/README.md#correctives)
+
+An `ik` turns its two bone groups so the end of the chain reaches its target
+group's pivot. At each sample the preview solves the two-bone triangle exactly
+in the first bone's parent space, from the keyed pose and the chains it reads,
+and adds `mix` times each wrapped turn to the bone's keyed `rotate`. Drives,
+skins and drawing then read the solved angles. Base solves every chain too, so
+a solved pose at Base is part of a bone's rest. The preview checks every `ik`
+before it samples and refuses the document with the chapter's located message,
+including a condition of the solve that the authored values meet at Base. A
+first bone that scales unevenly or skews, a zero-length bone or a singular
+parent refuses only that sample, reported at the `ik`. `--best-effort` does not
+relax these refusals. [Inverse kinematics](../../spec/inverse-kinematics.md) · [IK cases](../../conformance/README.md#ik)
+
+A `spring` makes its bone groups lag the motion that carries them. At a sample
+the preview adds σ·φ to each spring bone's `rotate` after keys and IK chains,
+with φ from the chapter's recurrence: semi-implicit Euler in binary64 on steps
+of 1/240 s of the bone's timeline, replayed from the latest start at or before
+the step, and blended linearly between two steps. Each step reads the bone's
+pivot and world angle in the timeline's root from the keyed and solved pose at
+that step's instant, with every spring bone among its ancestors already turned,
+before the camera and before the timeline's own placement. IK chains read the
+pose before springs, and drives, skins and drawing read the swing. A cold
+sample replays from the latest start. A seek reuses the same steps when
+available. Base shows no swing. The preview checks every `spring`
+before it samples and refuses the document with the chapter's located message.
+A singular world map at a step the sample reads, or a condition of keys or IK
+at that step, refuses only that sample, reported with the step. `--best-effort`
+does not relax these refusals. [Springs](../../spec/springs.md) · [Spring cases](../../conformance/README.md#springs)
+
+A [painted mesh](../../spec/painted-meshes.md) cuts a [still image](../../spec/still-images.md)
+into triangles. The authored points stay fixed in the image grid while
+the corners follow targets, skins, groups and warp lattices. For SVG,
+supply a `viewBox` or explicit dimensions. The preview converts color to
+sRGB and premultiplies before interpolation. Keep the same grid and
+transparent margins when replacing artwork. The preview embeds the
+deformed result in the SVG.
+Mesh and clip rasters extend 64 pixels beyond the viewport. A later filter
+that draws from farther away can lose part of a shadow or blur at the edge.
+[Mesh and warp cases](../../conformance/README.md#painted-meshes-and-warps)
+
+In a rig, `order` on a shape, mesh, sequence or a group that composites sorts the members of
+its scope, lowest first, ties in document order. Open groups and warps pass their drawables to
+the scope, and each member is painted with the transforms and warps above it. A scope with no
+`order` paints in document order. [Draw order](../../spec/draw-order.md)
+
+A `pose` selects one of its parts by a keyed weight, rounded, and fades the change on
+the springs' 1/240 s steps from 0 by Live2D's pose rule. A part's opacity multiplies its groups'
+opacity. Pose states are cached per source text like spring states. [Poses](../../spec/poses.md)
+
+A `clip` names meshes. The preview rasterizes them in output pixels where they are at
+the sample, joins their alpha, and applies it as an alpha mask placed back into the clipped
+drawable's content space. [Clips](../../spec/clips.md)
+
+Use `--set ID=VALUE` for a constant host input or `--set ID=VALUE@TIME,…`
+to interpolate linearly between instants. The named morph must have `min`
+and `max`. The input replaces its keys at every instant, including earlier
+spring and pose steps. The range clamps the result. The authored rest pose
+stays fixed when the input moves a bone. [Parameters](../../spec/parameters.md)
+
+A `spring` with `morphs` steps a chain of virtual pendulums on the bone springs' steps
+and cache. Its first link is moved and turned by its `<input>` weights, each later link hangs
+from the tip of the one before, and each link's swing times `scale` is its morph's weight.
+[Physics](../../spec/physics.md)
+
+[Performances](../../spec/performances.md) let several tracks share an
+action clock. Change a play's `begin` to move them together. A `follow`
+or `aim` uses the target group's final pivot. To see one delayed action,
+sample the [paired pendulums](../../conformance/performances/02-pair.nothing)
+at frames 1 and 7. Both placements read the same source. The second one's
+`performance` delays its step by six frames while the ordinary marker
+keeps moving. Host `--set` values override saved parameter values. Save
+action delays on the placement. [Performance cases](../../conformance/README.md#performances)
+
+A track's key times and eases are parsed and checked once per document; a later sample parses
+only the keys it blends. A dense track that a spring reads at every step stays cheap to seek.
 
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
@@ -82,12 +213,24 @@ A [`type="stretch-progressive"` brush](../../spec/brush-strokes.md#progressive-r
 
 One stroke can build up to 16,777,216 points. The preview also limits each decoded PNG brush image and each output mask to 16,777,216 pixels. A stroked source under an alpha or luminance mask remains outside the preview, so a brushed mark can be masked but cannot yet be revealed through a trimmed stroke. [Brush strokes](../../spec/brush-strokes.md) · [Cases](../../conformance/README.md#brushed-strokes)
 
-A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG or UTF-8 SVG used as its fill. Set
-`preserveAspectRatio="xMidYMid slice"` on the image paint to center and
-cover the rectangle. The CLI resolves the image relative to the declaring
-scene and embeds the asset bytes as an SVG image data URL in the sample. Internal SVG IDs stay local to the image. Use still artwork for this preview. Animation authored inside the image has no defined sampling clock here. [Picture and mask example](../../examples/linked-artwork/scene.nothing)
+A rectangle can use one shared radius and individual corner radii, including
+when it supplies mask coverage. A shape's contour can clip a single image
+fill. With `preserveAspectRatio="xMidYMid slice"` or the attribute omitted,
+the artwork centers and covers the local bounds. The [linked artwork
+scene](../../examples/linked-artwork/scene.nothing) uses one SVG as a
+picture and again as an alpha mask.
 
-The preview samples ordered `blur`, `drop-shadow` and `inner-shadow` operations, and both outer and inset rectangle shadows. The raster checks use the linked-artwork alpha and distinguish a shadow from its box. [Layer filters](../../examples/layer-filters.nothing) · [Effects contract](../../spec/filters.md)
+Image fills and meshes share the [same reader](../../shared/image/README.md)
+as N4. Choose a local PNG, JPEG, static WebP, single-image GIF or
+self-contained UTF-8 SVG. Match the file suffix to the contents and
+resolve `href` relative to the scene. Animation is invalid, including APNG
+and a one-frame animated WebP. [Reader limits and compatibility](../../spec/still-images.md#reader-limits-and-compatibility)
+
+The exported SVG embeds image paints as data URLs. JPEG and GIF paints
+use resolved PNG pixels. A linked SVG keeps its own IDs and internal
+references. For pixel comparisons use `--png`, which applies the shared
+orientation, color conversion and viewport rules before the preview
+rasterizes the scene. [Still-image checks](../../conformance/still-images/README.md)
 
 For drawable-owned backdrop blur, the CLI samples the previously painted scope
 with its built-in resvg rasterizer and embeds the composited pixels in the
@@ -97,11 +240,18 @@ standalone SVG. Output detail depends on the sampled viewport dimensions.
 The text profile shapes horizontal left-to-right Unicode text in script runs.
 It supports extended grapheme clusters, held copy, nested span styles and solid
 fills, line wrapping and anchoring. Right-to-left and bidirectional layout,
-explicit variable-font instances, strokes on text, decoded audio or video, other image paint formats or
-geometries, sweep and diamond gradients, and boolean polygon operands whose winding
+explicit variable-font instances, strokes on text, decoded audio or video,
+image strokes, multi-paint image fills, sweep and diamond gradients, and boolean polygon operands whose winding
 and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
+
+A `skin` moves the points of a path, polyline, polygon or mesh with its bone groups
+before anything reads the contour: fill, stroke, trim, attached drawables,
+masks and booleans. The preview checks group IDs and every skin before it
+samples and refuses the document with the chapter's located message. With
+`--best-effort` it reports each refused skin or ID instead and draws that
+contour as authored. [Skinning](../../spec/skinning.md) · [Skinning cases](../../conformance/README.md#skinning)
 
 The preview reports a contour whose successive arc lengths exceed its numeric precision. Its host bounds can still place a drawable with `u` and `v`. An unsupported sampled operation reports its source file and XML location.
 The CLI finishes sampling before replacing an output file. The exported
@@ -110,10 +260,26 @@ defines the editable source.
 
 ## Checks
 
+Complete the [first build setup](#first-build) and run the checks from
+the repository root. The workspace tests also read `fixtures/images/`.
+
 ```sh
-cargo test --manifest-path ncf/Cargo.toml -p ncf-preview
-cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+cargo test --locked --manifest-path ncf/Cargo.toml --workspace
+cargo build --locked --manifest-path ncf/Cargo.toml -p ncf-preview
 python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/still-images/check.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview
 ```
 
 For brushed strokes and pixel probes, use the same binary with the

@@ -1,0 +1,102 @@
+# As written the scene is accepted with no report. It has a spring on the chain a, b (5:5),
+# an IK leg (11:5) and a driven morph d that reads the leg. Nothing draws but a small square
+# at the origin.
+frame 0: clear 100 50
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source.
+
+# Placement and children
+edit: <group id="foot" pivot-x="150" pivot-y="70"/> -> <spring bones="c" frequency="2" damping="0.3" reach="40"/><group id="foot" pivot-x="150" pivot-y="70"/>
+diag 15:5 a spring is a direct child of its first bone's parent
+edit: reach="40"/> -> reach="40"><animate attributeName="reach" fill="freeze"><key frame="0" value="40" ease="hold"/><key frame="1" value="50"/></animate></spring>
+diag 5:64 a spring has no children
+
+# Bones
+edit: <spring bones="a b" frequency -> <spring frequency
+diag 5:5 missing required attribute bones
+edit: bones="a b" -> bones=" "
+diag 5:5 bones must name one or more groups
+edit: bones="a b" -> bones="a a"
+diag 5:5 bone "a" is listed twice
+edit: bones="a b" -> bones="a c"
+diag 5:5 "c" is not a direct child group of "a"
+
+# The groups a spring names
+edit: bones="a b" -> bones="a nobody"
+diag 5:5 no group has id "nobody"
+edit: bones="a b" -> bones="a main"
+diag 5:5 "main" names a <camera>, not a <group>
+edit: bones="a b" -> bones="a d"
+diag 5:5 "d" names a <morph>, not a <group>
+edit: <group id="pin"/> -> <group><spring bones="pin" frequency="2" damping="0.3" reach="40"/><group id="pin"/></group>
+diag 23:12 group "pin" is declared at 23:72 inside a <shape>; a spring reads group transforms only
+edit: <group id="held"/> -> <spring bones="held" frequency="2" damping="0.3" reach="40"/><group id="held"/>
+diag 18:5 group "held" is placed by a locator at 17:3
+
+# Parameters: required, finite, greater than 0, one value or one per bone
+edit: frequency="2" damping -> damping
+diag 5:5 missing required attribute frequency
+edit: damping="0.3" reach -> reach
+diag 5:5 missing required attribute damping
+edit: reach="40"/> -> />
+diag 5:5 missing required attribute reach
+edit: frequency="2" -> frequency="fast"
+diag 5:5 invalid frequency "fast"; a spring value is a finite number
+edit: frequency="2" -> frequency="0"
+diag 5:5 frequency must be greater than 0
+edit: damping="0.3" -> damping="0.3 0"
+diag 5:5 damping must be greater than 0
+edit: reach="40" -> reach="-5"
+diag 5:5 reach must be greater than 0
+edit: damping="0.3" -> damping="0.3 0.3 0.3"
+diag 5:5 damping has 3 values; give 1 or 2
+
+# Stability: 2 pi x 40 / 240 = 1.047 is not below 1. 2 pi x 38 / 240 = 0.995 is accepted, and
+# so is one value per bone.
+edit: frequency="2" -> frequency="40"
+diag 5:5 frequency 40 is too high; 2π × frequency / 240 must be below 1
+edit: frequency="2" -> frequency="2 40"
+diag 5:5 frequency 40 is too high; 2π × frequency / 240 must be below 1
+edit: frequency="2" -> frequency="38"
+frame 0: clear 100 50
+edit: frequency="2" damping="0.3" reach="40" -> frequency="2 3" damping="0.3 1.5" reach="40 25"
+frame 0: clear 100 50
+
+# With damping 1 the stability boundary is between 31 and 32 Hz.
+# Check a common frequency, a common damping, and per-link pairs.
+edit: frequency="2" damping="0.3" -> frequency="31" damping="1"
+frame 0: clear 100 50
+edit: frequency="2" damping="0.3" -> frequency="32" damping="0.3 1"
+diag 5:5 unstable frequency and damping at link 2
+edit: frequency="2" damping="0.3" -> frequency="2 35" damping="1"
+diag 5:5 unstable frequency and damping at link 2
+edit: frequency="2" damping="0.3" -> frequency="35 2" damping="1 0.3"
+diag 5:5 unstable frequency and damping at link 1
+
+# Resets, written as begin is. Equal instants do not increase: 12f is 0.5s at 24 fps. A reset
+# at or before 0 has no effect but is accepted.
+edit: reach="40"/> -> reach="40" resets="12f 0.5s"/>
+diag 5:5 resets must strictly increase
+edit: reach="40"/> -> reach="40" resets="soon"/>
+diag 5:5 invalid reset "soon"; a reset is an integer frame count with f or exact seconds with s
+edit: reach="40"/> -> reach="40" resets=""/>
+diag 5:5 resets names no instant
+edit: reach="40"/> -> reach="40" resets="-1s 0s 12f"/>
+frame 0: clear 100 50
+
+# A bone is in one spring, and in no IK chain. The later spring is reported. An IK chain's
+# bone refuses a spring wherever the spring is written.
+edit: <group id="b" pivot-x="50" pivot-y="50"> -> <spring bones="b" frequency="2" damping="0.3" reach="40"/><group id="b" pivot-x="50" pivot-y="50">
+diag 7:7 bone "b" is already in the spring at 5:5
+edit: <group id="shin" pivot-x="150" pivot-y="40"/> -> <spring bones="shin" frequency="2" damping="0.3" reach="40"/><group id="shin" pivot-x="150" pivot-y="40"/>
+diag 13:7 bone "shin" is in the IK chain at 11:5; a spring cannot turn an IK bone
+
+# Spring bones and their ancestors are read groups: a driven or combined morph cannot move
+# them. A group inside a spring bone that no spring, drive or chain reads is a helper.
+edit: <group id="a" pivot-x="50" pivot-y="10"> -> <group id="a" pivot-x="50" pivot-y="10"><morph-target morph="d" rotate="10"/>
+diag 6:45 cannot set rotate on <group>: group "a" is read by the <spring> at 5:5; a driven or combined morph moves only helper groups
+edit: <group id="body"> -> <group id="body"><morph-target morph="d" translate-x="5"/>
+diag 3:20 cannot set translate-x on <group>: it encloses group "a", which the <spring> at 5:5 reads; a driven or combined morph moves only helper groups
+edit: <group id="c" pivot-x="50" pivot-y="90"/> -> <group id="c" pivot-x="50" pivot-y="90"><morph-target morph="d" rotate="10"/></group>
+frame 0: clear 100 50

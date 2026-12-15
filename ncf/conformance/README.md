@@ -34,6 +34,10 @@ The fonts stay in their fixture locations.
 | Caption | The [font case](fonts/README.md) gives independent font advances and baseline locations. Probe the opaque square letters, the gap between baselines and the fallback glyph ink. |
 | Camera cuts | The [camera positions](#camera-cuts) come from applying the selected camera map to the marker center. The viewport background stays fixed. |
 | Moving card | The [card observations](composition-card.md) derive the two source clocks, the sampled background colors, and the stripe positions from the authored keys and placement transforms. |
+| Turn and blink | As [Noon turns](shape-keys/24-turn-and-blink.nothing), the weight w reaches 0, 0.5 and 1 at frames 0, 6 and 12. The nose moves to x = 156 + 48w and the pupils to x = 120 + 56w and 184 + 56w. At frame 18 the eyes close while the nose and bell stay in place. |
+| Bird hop | The [hop](../examples/performances/bird-hop.nothing) takes the beak from y = 117 to 61 in eight local frames and rotates the wing 68° around (99, 131). Frame 26 is four local frames into the double-speed play, giving y = 89 and 34°. Rotate the wing sample (78, 130) before subtracting the lift. |
+| Bird pair | The [second placement](../examples/performances/bird-pair.nothing) adds 208 to x, delays the hop by six frames and closes the eye. At frame 8 the two lifts are 56 and 14, placing the beaks at y = 61 and 103. At frame 14 the lifts exchange. |
+| Ball tracker | The [shadow](../examples/performances/ball-tracker.nothing) takes x = 64, 160 and 256 from the ball at frames 0, 8 and 16 while y remains 206. Each ball position is 120 units from the pointer pivot (160, 150). Take one third of each displacement to sample the shaft at (128, 126), (160, 110) and (192, 126). |
 
 Use resvg 0.44.0 and Pillow 10.4.0. Regeneration also uses cwebp 1.6.0 from
 the [WebP CLI release](https://developers.google.com/speed/webp/docs/precompiled).
@@ -59,7 +63,7 @@ bundle during development and build and serves it at `/format/`.
 
 ## Running the wider conformance cases
 
-These cases give expected observations for implementers of the review draft.
+These cases give expected observations for Level 1 readers.
 They cover document structure, sampled values, rendering, and source patches.
 Use a transparent destination for shape samples unless a case supplies a
 backdrop. Sample interiors away from antialiased edges. A diagnostic should
@@ -93,6 +97,428 @@ reproduces the committed face with fontTools.
 The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
+
+### Still images
+
+The [five still-image cases](still-images/README.md) have 179 expectations
+independent of the rig totals below. Each reader uses the same assets for
+an image paint and a mesh. Check the centered crop, fixed texture grid,
+JPEG orientation, GIF logical canvas, SVG viewport, nested magnification
+and mask alpha. The [line case](still-images/05-lines.nothing) checks mesh coverage, clipping and
+SVG blending as two placements enlarge the same child scene. Invalid
+inputs exercise each consumer separately. [Still-image rules](../spec/still-images.md)
+· [Run both readers](still-images/README.md#run-the-checks)
+
+### Character and rig motion
+
+The twelve Level 1 motion chapters share 107 cases and 1,920 expectations.
+The [standalone preview](../tools/ncf-preview/README.md#checks) and
+[N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
+default. Both use the [motion evaluator](../shared/motion/README.md).
+Hand-derived points, angles and diagnostics check the common rules. Pixel
+probes check each painter. The [host fields case](draw-order/03-host-fields.nothing)
+checks when [rig syntax](../spec/README.md#rig-syntax-and-host-attributes)
+gives meaning to attributes that older files could use as metadata.
+
+### Performances
+
+The [performances chapter](../spec/performances.md) has four cases and 103
+expectations. The two placements share [one source](performances/placed/step.nothing).
+
+| Scene | Expectations | What to check |
+| --- | --- | --- |
+| [Actions](performances/01-actions.nothing) | [34](performances/01-actions.expect) | Repeat boundaries, overlap, release and edits to one play. |
+| [Two placements](performances/02-pair.nothing) | [14](performances/02-pair.expect) | Delaying a step shifts the spring and held blend mode. A saved parameter moves the second marker independently. |
+| [Following and aiming](performances/03-helpers.nothing) | [29](performances/03-helpers.expect) | Follow a solved joint, aim under a rotating parent, release a cup and reject feedback. |
+| [Interruption](performances/04-interruption.nothing) | [26](performances/04-interruption.expect) | Fade over a moving track while held drawings switch at exact keys. |
+
+After [building the preview](../tools/ncf-preview/README.md#first-build),
+run `python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview`
+from the repository root. For the [N4 CPU painter](../../n4/docs/tests.md#character-and-rig-motion),
+run `python3 tools/check-rigs.py --headless performances` from `n4/`.
+
+### Skinning
+
+The [skinning cases](skinning/) pair each scene with a hand-derived `.expect`
+file for the [skinning chapter](../spec/skinning.md). The expectations were
+derived from the chapter alone, and the comments in each file show the
+arithmetic. The standalone preview implements the chapter. Build it, then run
+[check_skinning.py](check_skinning.py), which reports each case and exits
+non-zero on any failure:
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
+```
+
+The runner reads points from the inspected SVG and pixels from the preview's
+`--png` raster. It runs refused variants without `--best-effort`.
+
+Every case scene is 200 × 100 on a white background, at 24 fps when it has tracks. Unless a probe names
+a color, the art is black. Probes and points are in the root scene's
+coordinates at one pixel per unit. Every camera in these scenes is the
+identity view.
+
+| Line | Meaning |
+| --- | --- |
+| `frame N: point A K X Y` | Point K, counted from 1, of the skinned contour of the shape at address A lies at (X, Y) within 0.01. |
+| `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
+| `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
+| `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. `edit: none` returns to the scene as written. |
+| `args: ARGS` | Later lines, up to the next `edit:`, sample the current scene with these preview arguments, such as `--set look=1`, as a host would set its parameters. |
+| `diag L:C TEXT` | The variant is refused. A report located at `L:C`, such as `file:L:C: <skin>: …`, contains TEXT. `…` in TEXT matches any text. |
+
+Lines before the first `edit:` apply to the scene as written. A `#` followed
+by a space, or at the end of a line, starts a comment. `#RRGGBB` after a probe
+is a color. Columns count characters from 1, at the element's `<`. Each refused
+variant has exactly one condition, so a strict reader's single report must
+match, and the reader samples nothing. A variant with no `diag` line renders
+with no report. Pixel probes sit at least 3 units from every painted edge.
+`N` is a frame on the root scene's clock.
+
+An address names a drawable as in the attached-drawable cases. `2/1` is the
+second drawable inside the third drawable of the scene. Morphs and cameras are
+not drawables. Content of a scene placed by `sequence href` adds `/source/`, as
+in `4/source/1`.
+
+A runner can read points from the preview's SVG output. Under
+`--inspect-attachments`, ncf-preview wraps each shape's own paint in
+`<g data-ncf-paint="A">`. The first `path` there is the fill or the stroke
+geometry. Its `d` is written in the shape's local coordinates. Compose the
+`transform` of every enclosing element, as
+[check_attached_drawables.py](check_attached_drawables.py) does, to reach root
+coordinates. This assumes the emitted `d` keeps one coordinate pair per point
+in source order: `M`, `L`, `C`, `Q` and `Z`, and `M` then `L` and `Z` for a
+point list.
+
+| Case | What it shows |
+| --- | --- |
+| [01-bend](skinning/01-bend.nothing) | A two-bone bar at 0°, 45° and 90°. Middle points blend half and half. |
+| [02-handles](skinning/02-handles.nothing) | A cubic's handles ride another bone than its ends. Control points count as points. |
+| [03-attach](skinning/03-attach.nothing) | A one-bone skin is a rigid attachment painted beneath other art, out of tree order. A shape inside its own bone moves once. |
+| [04-parent-space](skinning/04-parent-space.nothing) | An animated ancestor or the shape's own track never moves a skinned point twice. The ancestor's opacity still applies. |
+| [05-polygon](skinning/05-polygon.nothing) | A polygon's pairs are its points. A bone's scale about its pivot stretches what it carries. Commas in weights carry no meaning. |
+| [06-rest](skinning/06-rest.nothing) | Bind = rest: a bone authored at 30° moves nothing at 30°. A child bone's rest includes its parent's. The shape's authored transform places the art. |
+| [07-sequence](skinning/07-sequence.nothing) | A skin and its bone inside an inline sequence use source time. The placement moves the whole picture. |
+| [08-consumers](skinning/08-consumers.nothing) | A stroke and an attached drawable read the skinned contour. An ancestor's scale track widens a stroke without moving its points. |
+| [09-id-refusals](skinning/09-id-refusals.nothing) | Group IDs shared with cameras, morphs and inline sequences. A skin that names a morph and a morph target that names a group. A [placed scene](skinning/placed/arm.nothing) reuses IDs. |
+| [10-skin-refusals](skinning/10-skin-refusals.nothing) | Every skin diagnostic, and the forms that are accepted. |
+| [11-plane-refusal](skinning/11-plane-refusal.nothing) | A skin inside the spatial trial's plane. |
+| [12-key-then-skin](skinning/12-key-then-skin.nothing) | A morph target bulges a skinned point at rest, then a bone turns 90°. The target blends in rest space and the bones move the blended point. Adding the offset after skinning would put it elsewhere. |
+
+The [`<skin>` reference page](../docs/reference/skin.md) cites case 01. Its
+rendered media are not generated yet.
+
+### Shape keys
+
+The [shape-key cases](shape-keys/) pair each scene with a hand-derived
+`.expect` file for the [shape-key chapter](../spec/shape-keys.md). The
+expectations were derived from the chapter alone, and the comments in each
+file show the arithmetic. The standalone preview implements the chapter. Build
+it, then run every case, or name some:
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview 04-inbetween 20-sample-refusals
+```
+
+The [runner](check_shape_keys.py) reads points from the SVG under
+`--inspect-attachments` and pixel probes from the PNG that `--png` writes. It
+needs only the Python standard library.
+
+Use the dimensions and background in each scene. Probes and points are in
+the root scene's coordinates at one pixel per unit. An `ink` probe defaults
+to black and a `clear` probe expects white.
+
+| Line | Meaning |
+| --- | --- |
+| `frame N: point A K X Y` | Point K, counted from 1, of the contour of the shape at address A lies at (X, Y) within 0.01. |
+| `frame N: angle A D ± T` | The world angle of the shape at address A, the direction of its local x axis in the root scene's coordinates as atan2 in degrees, is D within T, after wrapping the difference into (−180, 180]. The [spring cases](#springs) use it. |
+| `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
+| `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
+| `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. Each edit starts again from the scene as written. `edit: none` restores the original. |
+| `args: ARGS` | Set the preview arguments for subsequent samples, for example `--set look=1`. A new `args:` replaces them and an `edit:` clears them. |
+| `diag L:C TEXT` | The variant is refused. A report located at `L:C`, such as `file:L:C: …`, contains TEXT. `…` in TEXT matches any text. |
+| `frame N: diag L:C TEXT` | The variant is accepted, but the sample at frame N is refused with such a report. Samples at other frames render. |
+
+Lines before the first `edit:` apply to the scene as written. A `#` followed
+by a space, or at the end of a line, starts a comment. `#RRGGBB` after a probe
+is a color. Columns count characters from 1, at the element's `<`. Each refused
+variant has exactly one condition, so a strict reader's single report must
+match, and the reader samples nothing. A variant with no `diag` line renders
+with no report. Pixel probes sit at least 3 units from every painted edge.
+`N` is a frame on the root scene's clock.
+
+An address names a drawable as in the attached-drawable cases. `0/1` is the
+second drawable inside the first drawable of the scene. Morphs and cameras are
+not drawables. Content of a scene placed by `sequence href` adds `/source/`,
+as in `0/0/source/0/0`.
+
+A point of a `path` is one coordinate pair of a command, in source order,
+after implicit repetitions are expanded. `Z` has none. A point of a `polygon`
+is one pair of its `points`. Point lines appear only for paths written with
+absolute `M`, `L` and `Z` and for point lists. A runner for the standalone
+preview can read them from its SVG output under `--inspect-attachments`, which
+wraps each shape's own paint in `<g data-ncf-paint="A">`, by composing the
+`transform` of every enclosing element, as
+[check_attached_drawables.py](check_attached_drawables.py) does.
+
+| Case | What it shows |
+| --- | --- |
+| [01-weights](shape-keys/01-weights.nothing) | One path at weights 0, 0.5 and 1. |
+| [02-sum](shape-keys/02-sum.nothing) | Two morphs from nested groups set one path. Their offsets add. |
+| [03-overshoot](shape-keys/03-overshoot.nothing) | Weights 1.5 and −0.5 extrapolate. |
+| [04-inbetween](shape-keys/04-inbetween.nothing) | An in-between at 0.5, extrapolation past 1 and below 0, and a property the in-between does not set. |
+| [05-transform](shape-keys/05-transform.nothing) | Translate and scale targets on a nested group. |
+| [06-self](shape-keys/06-self.nothing) | A target on the declaring group. |
+| [07-opacity](shape-keys/07-opacity.nothing) | Opacity clamped to [0, 1] after blending. `skew-x` reaching its open bound refuses two samples. |
+| [08-mask](shape-keys/08-mask.nothing) | A target in a geometry mask's source. |
+| [09-trim](shape-keys/09-trim.nothing) | Trim measures the blended contour. Targets on the trim hold its end still at the keyed weights. |
+| [10-boolean](shape-keys/10-boolean.nothing) | A target on a boolean operand. |
+| [11-boxed](shape-keys/11-boxed.nothing) | Circle `r` and rectangle `width`, clamped at 0. |
+| [12-points](shape-keys/12-points.nothing) | A polygon's points. |
+| [13-attach](shape-keys/13-attach.nothing) | A drawable attached at `along="1"` rides the blended end. |
+| [14-inline](shape-keys/14-inline.nothing) | An inline sequence: its content's weight runs on source time, and a target on the placement uses parent time. A target cannot reach out of the content. |
+| [15-placed](shape-keys/15-placed.nothing) | A [placed scene](shape-keys/placed/eye.nothing) reuses an ID, runs its weight on its own clock and is out of reach. |
+| [16-repeat](shape-keys/16-repeat.nothing) | `repeatCount` and `fill` on a weight track. |
+| [17-morph-refusals](shape-keys/17-morph-refusals.nothing) | Morph placement, IDs shared with cameras and inline sequences, weight tracks and accepted forms. Group IDs have [separate checks](skinning/09-id-refusals.expect). |
+| [18-reach-refusals](shape-keys/18-reach-refusals.nothing) | Target placement and every way a morph can be out of reach. |
+| [19-target-refusals](shape-keys/19-target-refusals.nothing) | `at`, in-betweens, what a target may set, bases, values, structure and ranges. |
+| [20-sample-refusals](shape-keys/20-sample-refusals.nothing) | An open bound and a contour range reached at one sample. |
+| [21-plane-refusal](shape-keys/21-plane-refusal.nothing) | A morph and a target inside the spatial trial's plane. |
+| [22-clamp-after-sum](shape-keys/22-clamp-after-sum.nothing) | Two morphs on one opacity. The range clamps the sum of the offsets and the basis. |
+| [23-locators](shape-keys/23-locators.nothing) | Closed contours wrap fractional distances and vertices. Open contours report the first target and recover on the next valid sample. |
+| [24-turn-and-blink](shape-keys/24-turn-and-blink.nothing) | A cat turns its head and blinks independently. Check the contour, pupils, nose and stationary bell. |
+| [25-gradient](shape-keys/25-gradient.nothing) | Moving linear and radial gradients, crossing stops, offset clamping and recovery after a zero radius. |
+| [26-filters](shape-keys/26-filters.nothing) | Blur from a default of zero, shadow offsets, box spread and inner shadow coverage. |
+| [27-stroke](shape-keys/27-stroke.nothing) | Polyline points, stroke width, extrapolated miter limit, line ends and ellipse anchors. |
+| [28-corner-radii](shape-keys/28-corner-radii.nothing) | A square rounds into a circle using a single radius or four independent corners. |
+| [29-transparent-group](shape-keys/29-transparent-group.nothing) | An invalid skew still requires a diagnostic when the parent is transparent. |
+
+The [shared evaluator tests](../shared/motion/tests/shape_keys.rs) check
+bases, interpolation and range rules for the original 100 owner and property
+pairs. [Painted geometry and draw order](../spec/type-model.md#painted-geometry-and-draw-order)
+add nine more for a Level 1 total of 109. These are `points` on meshes and
+warps, `x`, `y` and `opacity` on meshes, and `order` on shapes, meshes,
+sequences and compositing groups. The [painted mesh](#painted-meshes-and-warps)
+and [draw order](#draw-order) cases exercise selected extensions in both readers.
+
+The [`<morph>` reference](../docs/reference/morph.md) uses case 24, with
+four frames in the [published examples](#published-reference-examples).
+The [`<morph-target>` reference](../docs/reference/morph-target.md) uses
+the in-between from case 04.
+
+### Correctives
+
+The [corrective cases](correctives/) pair each scene with a hand-derived
+`.expect` file for the [corrective chapter](../spec/correctives.md). The
+expectations were derived from the chapter alone, and the comments in each
+file show the arithmetic. They use the [shape-key expectation
+format](#shape-keys) unchanged: the same lines, addresses, point counting and
+probe rules. No line reads a weight directly. Each case shows a weight as a
+point that moves linearly with it, so a point within 0.01 pins the weight.
+[check_correctives.py](check_correctives.py) runs them with the shape-key
+runner. The standalone preview implements the chapter and passes every case.
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview 03-elbow
+```
+
+| Case | What it shows |
+| --- | --- |
+| [01-angle](correctives/01-angle.nothing) | A drive reads the angle between two groups. The curve clamps at both ends. Keys at 405° and −180° wrap, and the probes on each side of the ±180° seam read their own side. |
+| [02-world-angle](correctives/02-world-angle.nothing) | World angles under a parent's unequal scale and skew, a group's own skew and scale, and a negative scale. A zero scale refuses the sample. |
+| [03-elbow](correctives/03-elbow.nothing) | A corrective on a skinned two-bone bar, drawn at rest, grows with the bend and keeps the elbow's corner. A third curve point eases it in. |
+| [04-weight](correctives/04-weight.nothing) | A drive by another morph's weight gives a nonlinear curve that clamps at both ends. |
+| [05-combine](correctives/05-combine.nothing) | `product` and `min` of unclamped weights, and a combine that names one morph twice. |
+| [06-chain](correctives/06-chain.nothing) | Weights resolve after the weights they read, not in document order: a combine of a driven and a keyed morph, read by another drive. |
+| [07-helper](correctives/07-helper.nothing) | A driven morph turns a helper group that a skin reads, and fades a shape. The driven pose at Base is part of the rest. |
+| [08-drive-refusals](correctives/08-drive-refusals.nothing) | Every drive diagnostic: placement, form, curve lists, the groups a drive reads and the morphs a weight drive reads. A drive whose `from` and `to` name one group is accepted. |
+| [09-source-refusals](correctives/09-source-refusals.nothing) | One source per weight, every combine diagnostic, and cycles of one, two and three morphs. |
+| [10-target-refusals](correctives/10-target-refusals.nothing) | What a driven or combined morph may set: helper groups, opacity and contour geometry, and refusals for a read group, its ancestor and other properties. A track and a driven target on one property. |
+
+The [`<drive>`](../docs/reference/drive.md) and
+[`<combine>`](../docs/reference/combine.md) reference pages cite cases 03 and
+05. Their rendered media are not generated yet.
+
+### IK
+
+The [IK cases](ik/) pair each scene with a hand-derived `.expect` file for the
+[inverse kinematics chapter](../spec/inverse-kinematics.md). The expectations
+were derived from the chapter alone, and the comments in each file show the
+arithmetic: positions, lengths, the solved joint and both turns. They use the
+[shape-key expectation format](#shape-keys) unchanged. No line reads a `rotate`
+directly. Each case draws a bar inside each bone, or a skinned leg, so its
+points pin the solved pose within 0.01. An `ik` is not a drawable and takes no
+place in an address. [check_ik.py](check_ik.py) runs the cases with the
+shape-key runner. The standalone preview implements the chapter and passes
+every case.
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview 01-reach
+```
+
+| Case | What it shows |
+| --- | --- |
+| [01-reach](ik/01-reach.nothing) | A leg reaches a moving foot. `cw` and `ccw` give the two knees, with the joint arithmetic written out. A mix of 0.5 turns each bone half way, and 0 keeps the keyed pose. |
+| [02-straight](ik/02-straight.nothing) | Out of reach, the chain points straight at the goal and stops short. A goal on the root folds a chain of equal bones a quarter turn off the keyed direction. Too close, a short shin folds back along the line. |
+| [03-mix](ik/03-mix.nothing) | A keyed mix at 0, 0.5 and 1 turns the shorter way. A goal straight up gives Δ = +180 exactly. Ten units to the right, a partial mix flips to the other side while the solved pose barely moves. A keyed morph's target on a bone's `rotate` is the pose the mix starts from. |
+| [04-target](ik/04-target.nothing) | The goal is a target's pivot carried by a foot that turns on its toe. The target's own scale and rotate leave its pivot in place. A lifted goal gives a knee at 60° and a shin at −120°. |
+| [05-skin](ik/05-skin.nothing) | A two-bone skin follows the solved bones. Base solves the chain, so the art drawn in the solved pose stays put at the frame that matches Base and straightens when the foot drops. |
+| [06-corrective](ik/06-corrective.nothing) | A drive reads the solved knee, not the keyed one: weights 0, 1 and 2/3 with no rotate keys at all. The knee bent the other way reads +90 and gets nothing. |
+| [07-two-chains](ik/07-two-chains.nothing) | An arm's target rides the shin of an earlier leg chain and follows it once the leg has solved. The leg's own bone may be the arm's target. |
+| [08-chain-refusals](ik/08-chain-refusals.nothing) | Every diagnostic of the `ik` element: placement, children, bones, required attributes and values, a mix key out of range, the groups an ik names, a target inside its own chain, a bone in two chains and both kinds of forward dependency. |
+| [09-read-groups](ik/09-read-groups.nothing) | A keyed morph may move a target before IK. A driven morph may turn a helper inside a bone and fade a target, but not move a chain's bone, its target or an ancestor of either. |
+| [10-sample-refusals](ik/10-sample-refusals.nothing) | A non-uniform or skewed first bone, a zero-length bone and a singular parent refuse one sample each. The same conditions on authored values refuse the document, because Base is solved. |
+| [11-plane-refusal](ik/11-plane-refusal.nothing) | An ik inside the spatial trial's plane. |
+
+The [`<ik>` reference page](../docs/reference/ik.md) cites case 01. Its rendered
+media are not generated yet.
+
+### Springs
+
+The [spring cases](springs/) pair each scene with an `.expect` file for the
+[springs chapter](../spec/springs.md). The expectations were derived from the
+chapter alone. The comments in each file write out the first steps of the
+recurrence by hand, and later values come from a separate stepper written from
+the chapter, cross-checked against the working-group study's values. They use
+the [shape-key expectation format](#shape-keys) with its `angle` lines: a
+shape inside a spring bone has that bone's world angle, so an angle line pins
+φ, and the swing, at the chapter's conformance tolerance of 1e-6°. Point and
+pixel lines pin the drawn pose as in the IK cases. A `spring` is not a
+drawable and takes no place in an address. [check_springs.py](check_springs.py)
+runs the cases with the shape-key runner. The standalone preview implements
+the chapter and passes every case.
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview 01-step
+```
+
+Each frame line is a separate run of the reader, so each sample is a cold
+seek. A reader that caches states between samples must give the same values in
+any order. Case 06 runs at 25 fps, and case 07 moves its camera. The other
+scenes are 200 × 100 at 24 fps with the identity view.
+
+| Case | What it shows |
+| --- | --- |
+| [01-step](springs/01-step.nothing) | A held step. The first two steps written out: the step arrives as one impulse of 0.5 rad, and the spring then rings down. Points and pixels pin the swung bar. |
+| [02-settle](springs/02-settle.nothing) | Damping 1 against the continuous answer, within 0.02°, and the recurrence itself at 1e-6°. |
+| [03-seek](springs/03-seek.nothing) | Cold seeks to frames 240, 2, 239 and 1 equal the recurrence played from step 0, 2400 steps for frame 240. |
+| [04-reset](springs/04-reset.nothing) | A reset settles the bob at once, and a later step starts from rest. Resets at or before 0 change nothing. A reset between steps takes the next step: one just before a jump hides the jump. |
+| [05-placed](springs/05-placed.nothing) | One [placed scene](springs/placed/pendulum.nothing) shown twice. A later `begin` is not a start: both placements show one simulation on source time. The same content inline runs on the sequence's source time. |
+| [06-offstep](springs/06-offstep.nothing) | At 25 fps a frame falls between steps and interpolates linearly, already leaning before the pivot moves. |
+| [07-camera](springs/07-camera.nothing) | A camera jump and a jump of an inline sequence's placement swing nothing. |
+| [08-repeat](springs/08-repeat.nothing) | A repeating wag does not reset its spring at repeat boundaries. `fill="remove"` at the end is one more impulse. |
+| [09-chain](springs/09-chain.nothing) | Two links in one step, parent first. The child keeps its world angle at the first step. |
+| [10-reflect](springs/10-reflect.nothing) | A mirrored parent writes σφ and a mirrored bone flips the push with ρ. Steps under a mirror swing as the mirror image of 01, and a turned mirrored parent leaves its bob hanging still at first. |
+| [11-corrective](springs/11-corrective.nothing) | A drive reads the swing: weights 0.955, 0.649 and 0.243, then clamped at 0. |
+| [12-ik](springs/12-ik.nothing) | A spring tassel inside a solved leg swings with the solve. An arm's chain reaches for a grip carried by a spring bone where the keys put it, not where the swing carries it. |
+| [13-refusals](springs/13-refusals.nothing) | Every diagnostic of the `spring` element, a bone in two springs or in an IK chain, and a driven morph that moves a spring bone or its ancestor. A helper inside a spring bone, 38 Hz, per-bone lists and resets at or before 0 are accepted. |
+| [14-sample-refusals](springs/14-sample-refusals.nothing) | A singular map at a step refuses every sample that reads that step. A reset after it clears later samples. |
+| [15-plane-refusal](springs/15-plane-refusal.nothing) | A spring inside the spatial trial's plane. |
+
+The [`<spring>` reference page](../docs/reference/spring.md) cites case 01. Its
+rendered media are not generated yet.
+
+### Painted meshes and warps
+
+The [ten painted mesh cases](painted-meshes/) use the shape-key runner
+for 140 expectations. Cases 01–09 use a 20 × 20 [two-opacity
+texture](painted-meshes/half.png). Run
+`python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview`.
+[Painted meshes and warps](../spec/painted-meshes.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-triangles](painted-meshes/01-triangles.nothing) | Rest texture coordinates through a stretch, shared edges, reversed winding, overlap order and invalid indices. |
+| [02-lattice](painted-meshes/02-lattice.nothing) | Two cells, extension past an edge and a corner, the default grid and malformed lattices. |
+| [03-nested](painted-meshes/03-nested.nothing) | Group translations before, between and after two warps whose order matters. |
+| [04-mask](painted-meshes/04-mask.nothing) | Geometry, alpha and luminance coverage with source opacity, owner placement and a second source refusal. |
+| [05-skinned](painted-meshes/05-skinned.nothing) | A target stretches the mesh, a skin moves the edge and a warp doubles the result. Check the texture boundary, unsupported suffixes, nonlocal references and forbidden children of a warp. |
+| [06-tracks](painted-meshes/06-tracks.nothing) | Animated mesh and lattice points preserve the original texture coordinates. Test opacity, collapsed triangles and invalid point counts. |
+| [07-order-and-blend](painted-meshes/07-order-and-blend.nothing) | A driven order moves the mesh across a blue plate. Multiply and screen reveal which groups pass the plate through and which isolate the mesh. |
+| [08-pose-fade](painted-meshes/08-pose-fade.nothing) | A vector and a separate mesh fade together. Group opacity multiplies the fade. |
+| [09-backdrop-mask](painted-meshes/09-backdrop-mask.nothing) | A mesh supplies geometry coverage for a group that blurs its backdrop. |
+| [10-webp](painted-meshes/10-webp.nothing) | Stretch a four-row crop from a WebP decal. [Seventeen checks](painted-meshes/10-webp.expect) cover rest coordinates, premultiplied interpolation over white, alpha in both encodings, conversion from linear RGB and refusal of an animation. |
+
+In [case 05](painted-meshes/05-skinned.expect), `half.bmp` tests an
+unsupported suffix now that `.jpeg` is accepted. At 14:7 the reader reports
+`expected a PNG, JPEG, static WebP, single-image GIF or static SVG`.
+The `file:half.png` edit at the same location separately requires
+`expected a local relative reference`. [Texture diagnostics](../spec/painted-meshes.md#what-is-reported)
+
+Case 10 includes copies of [N4’s CC0 WebP controls](../../n4/fixtures/images/webp/README.md)
+so the scene and its edits also run without an N4 installation. To reproduce
+the files, run the [fixture recipes](../../n4/fixtures/README.md#prepare-fixtures)
+in `n4/`. From `fixtures/images/webp/`, copy `decal.generated.webp` to
+[`still-lossless.webp`](painted-meshes/still-lossless.webp),
+`alpha-lossy.generated.webp` to [`still-lossy.webp`](painted-meshes/still-lossy.webp),
+`linear-rgb.generated.webp` to [`linear-rgb.webp`](painted-meshes/linear-rgb.webp)
+and `animated.generated.webp` to [`animated.webp`](painted-meshes/animated.webp).
+The lossy and color-managed probe values use the independent libwebp and
+LittleCMS PNG witnesses generated by the same recipes.
+
+### Draw order
+
+Run `python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview`.
+[Draw order](../spec/draw-order.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-sandwich](draw-order/01-sandwich.nothing) | A target moves a lock through four shapes in two open groups. Compare a group that sorts as one unit and a refused order. |
+| [02-scopes](draw-order/02-scopes.nothing) | A sequence ties with a sibling at parent frame 4. Its children tie one frame later on the source clock. Invalid static and animated orders report their locations. |
+| [03-host-fields](draw-order/03-host-fields.nothing) | A static `order` stays opaque until a group ID, morph or order track activates the rig. A namespaced order stays opaque throughout. |
+
+### Poses
+
+Run `python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview`.
+[Poses](../spec/poses.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-fade](poses/01-fade.nothing) | Held keys switch three parts. Check opacities during a fade and a cut with zero fade time. Reject a driven selector and a group in two parts. |
+| [02-interrupted](poses/02-interrupted.nothing) | A third part interrupts a fade. Check rounding, opacity caps, host input history, interpolation between steps and refusal of a spring output as a selector. |
+| [03-plane-refusal](poses/03-plane-refusal.nothing) | The spatial trial refuses a pose or an animated draw order inside a plane. |
+
+### Clips
+
+Run `python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview`.
+[Clips](../spec/clips.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-across-warps](clips/01-across-warps.nothing) | A hidden mesh in a warp clips a scaled shape in another branch. Check the cut at three positions, inversion, invalid references and duplicate clips. |
+| [02-union](clips/02-union.nothing) | Two overlapping sources give coverage a + b − ab. Invert the union before intersecting it with the owner's mask. Reject a mesh clipping itself, a source across timelines or one inside a mask. |
+| [03-pass-through](clips/03-pass-through.nothing) | Multiply and Screen read the backdrop under a clip. Check full, partial and inverted coverage, masks, group opacity and an isolated shape as a control. |
+
+### Parameters
+
+Run `python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview`.
+[Parameters](../spec/parameters.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-host](parameters/01-host.nothing) | Apply a parameter's range to authored keys, a constant host value passed with `--set` and a host track. Check three refusals. |
+| [02-rest-and-drive](parameters/02-rest-and-drive.nothing) | Interpolate host values before clamping. Check the skin against its original rest pose and a driven opacity against the same parameter. |
+
+### Physics
+
+Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`.
+[Physics](../spec/physics.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-step](physics/01-step.nothing) and [02-chain](physics/02-chain.nothing) | Write the swing of spring cases 01 and 09 into morphs and check the same angles, with a scale and a held host value. |
+| [03-turn](physics/03-turn.nothing) | Match an angle input against a bone under a turning parent. |
+| [04-refusals](physics/04-refusals.nothing) | Reject duplicate outputs, invalid inputs and references across timelines. |
+| [05-coupled](physics/05-coupled.nothing) | Two inputs move a pivot together. The output clamps at 10° and a drive reads the resulting turn. Check a reset and constant host inputs. |
 
 ### Brushed strokes
 
@@ -449,8 +875,11 @@ left, and the blue strip covers the rightmost eight columns.
 In Chromium, the sampled SVG and an HTML image displaying the linked file
 at the same size match pixel for pixel. At (3, 3) the pixel is red and at
 (75, 36) it is blue. On a transparent canvas (3, 14) is clear.
-The resvg 0.44.0 CLI misses the red sample for this dimensionless source.
-The automated resvg probes use the [viewBox-based artwork](../examples/linked-artwork/mark.svg)
+The resvg 0.44.0 CLI missed the red sample when given the dimensionless
+source directly. Both readers now resolve the paint viewport before
+sampling. The [viewport case](still-images/02-viewport.expect) checks
+this fallback and the missing-grid diagnostic on a mesh. The [linked artwork
+scene](../examples/linked-artwork/scene.nothing) uses a [nonzero viewBox](../examples/linked-artwork/mark.svg)
 to check aspect ratio, cropping, partial alpha and replacement.
 
 ## Layer effects

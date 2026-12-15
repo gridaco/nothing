@@ -1,0 +1,20 @@
+<scene width="64" height="64" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="arm">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="24" value="1" ease="hold"/>
+        <key frame="48" value="1"/>
+      </animate>
+    </morph>
+    <pose morph="arm" parts="a b" fade="0.5s"/>
+    <group id="a"/>
+    <group id="b">
+      <shape>
+        <rect width="12" height="12" anchor-u="0" anchor-v="0"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <mesh href="half.png" x="35" y="0" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+    </group>
+  </group>
+</scene>

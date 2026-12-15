@@ -1,0 +1,24 @@
+# A chain of two links. base moves right at 96 units/s over frames 0 to 6, then stops. l1
+# hangs from (100, 10) and l2 from (100, 40), each 30 long. 2 Hz, damping 0.3, reach 30.
+# l1's bar is shape 0/0/0 and l2's 0/0/1/0. Angle lines read world angles: l1's is its phi,
+# and l2's is l1's phi plus its own.
+#
+# Step 0 is the start. Step 1: base has moved 96 h = 0.4, with P(-1) = P(0) as if still.
+#   l1 first: a_x = (0.4 - 0 + 0) / h^2, theta'' = 0.
+#     omega = h a_x / 30 = 0.4 / (30 h) = 3.2 rad/s, phi1 = h omega = 0.013333 rad.
+#   l2 next, in the same step, after l1: its pivot is carried right by 0.4 and turned with
+#   l1 by phi1 about (100.4, 10), which moves it back by about 30 phi1 = 0.4. So it hardly
+#   accelerates. Its kinematic angle is l1's phi1, so theta'' = phi1 / h^2, and
+#     phi2 = -phi1 + (tiny) = -0.013334 rad: l2 keeps its world angle at first.
+# Later frames come from the same recurrence.
+frame 1: angle 0/0/0 6.3442755 ± 1e-6
+frame 1: angle 0/0/1/0 2.3406214 ± 1e-6
+frame 2: angle 0/0/0 9.4763161 ± 1e-6
+frame 2: angle 0/0/1/0 8.9652671 ± 1e-6
+frame 3: angle 0/0/0 9.5440050 ± 1e-6
+frame 3: angle 0/0/1/0 16.8732441 ± 1e-6
+frame 6: angle 0/0/0 0.7254519 ± 1e-6
+frame 6: angle 0/0/1/0 18.2748953 ± 1e-6
+frame 6: point 0/0/1/0 3 118.011 69.739
+frame 12: angle 0/0/0 -1.2781362 ± 1e-6
+frame 12: angle 0/0/1/0 -33.0823250 ± 1e-6

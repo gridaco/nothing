@@ -1,0 +1,24 @@
+# Mesh width is 40 - 10f. The texture still uses the authored width of 20.
+# The warp slides 4f, so left x = 8 + 4f, right x = 48 - 6f, top y = 8 + 4f.
+frame 0: ink 24 12 #FF0000
+frame 0: ink 32 12 #FF7F7F
+frame 0: clear 52 12
+# At 2, x=16..36, y=16..36. Mesh opacity .5 multiplies each texel's alpha.
+frame 2: clear 12 20
+frame 2: clear 20 12
+frame 2: ink 20 20 #FF7F7F
+frame 2: ink 32 32 #FFBFBF
+frame 2: clear 40 20
+# Collapse at frame 4 with full opacity to distinguish geometry from fading.
+edit: <key frame="4" value="0"/> -> <key frame="4" value="1"/>
+frame 4: clear 24 32
+frame 4: clear 32 32
+# A held point list must also keep its count.
+edit: value="0,0 40,0 40,20 0,20" ease="linear" -> value="0,0 40,0 40,20" ease="hold"
+diag 8:7 a <mesh> points key has 3 pairs, expected 4
+edit: value="16,0 112,0 16,48 112,48" -> value="16,0 112,0 16,48"
+diag 3:5 a <warp> points key has 3 pairs, expected 4
+edit: rows="1" points="0,0 96,0 0,48 96,48" -> rows="1"
+diag 3:5 points needs an authored base on <warp>
+edit: <animate attributeName="y" -> <animate attributeName="triangles"
+diag 12:7 invalid animation target mesh.triangles

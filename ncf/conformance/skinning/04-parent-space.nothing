@@ -1,0 +1,34 @@
+<!-- Bones carry skinned points; nothing else does. The carrier is not a bone. Its rest
+     translate-x is the authored 0 and its track gives 20, then 60. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="outside"/>
+  <group translate-x="0" opacity="0.5">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="20" ease="hold"/>
+      <key frame="1" value="60"/>
+    </animate>
+    <group id="inner"/>
+    <shape>
+      <path d="M20 10 L40 10 L40 30 L20 30 Z">
+        <skin bones="inner"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M20 40 L40 40 L40 60 L20 60 Z">
+        <skin bones="outside"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+  <shape translate-x="0">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="20" ease="hold"/>
+      <key frame="1" value="60"/>
+    </animate>
+    <path d="M20 70 L40 70 L40 90 L20 90 Z">
+      <skin bones="outside"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+</scene>

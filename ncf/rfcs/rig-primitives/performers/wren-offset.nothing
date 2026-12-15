@@ -1,0 +1,6 @@
+<scene width="1440" height="1080" frame-rate="24" background="#FEF4EAFF">
+  <!-- Control case. Both shots start six frames in. The right shot's in-point
+       retimes the entire performance, including the camera and the walk. -->
+  <sequence href="../wren.nothing" begin="6f" dur="282f" source-start="1/4s"/>
+  <sequence href="../wren.nothing" begin="6f" dur="282f" source-start="0s" translate-x="720"/>
+</scene>

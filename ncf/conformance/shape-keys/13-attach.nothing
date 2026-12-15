@@ -1,0 +1,21 @@
+<!-- A square attached at the end of the line rides the blended end. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="reach">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <path d="M20 50 L60 50">
+        <morph-target morph="reach" d="M20 50 L180 50"/>
+      </path>
+      <stroke stroke-width="4"><paint><solid color="#000000FF"/></paint></stroke>
+      <shape along="1">
+        <rect width="20" height="20"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </shape>
+  </group>
+</scene>

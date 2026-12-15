@@ -1,0 +1,13 @@
+<scene width="100" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="head" weight="0"/>
+    <morph id="swing"/>
+    <morph id="lean"><drive morph="head" weight-at="0 1" weight="0 1"/></morph>
+    <spring morphs="swing" frequency="2" damping="0.3" reach="30">
+      <input morph="head" x="10"/>
+    </spring>
+    <group id="bar">
+      <morph-target morph="swing" rotate="1"/>
+    </group>
+  </group>
+</scene>

@@ -1,0 +1,39 @@
+{
+  "id": "turn-and-blink",
+  "source": "ncf/conformance/shape-keys/24-turn-and-blink.nothing",
+  "sourceSha256": "3ad1e68d52ebe5bcd63df30518a917155d6866bf3911427f197adb0806ac4db8",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 360,
+    "height": 240
+  },
+  "xml": "    <morph id=\"turn\">\n      <animate attributeName=\"weight\" fill=\"freeze\">\n        <key frame=\"0\" value=\"0\" ease=\"linear\"/>\n        <key frame=\"12\" value=\"1\"/>\n      </animate>\n    </morph>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Looking left",
+      "description": "The cat's nose starts at x = 156, to the left of the bell.",
+      "src": "/format/turn-and-blink/0.webp"
+    },
+    {
+      "frame": 6,
+      "label": "Frame 6 · Halfway",
+      "description": "The ears turn and the nose lines up with the bell at x = 180.",
+      "src": "/format/turn-and-blink/6.webp"
+    },
+    {
+      "frame": 12,
+      "label": "Frame 12 · Looking right",
+      "description": "The cat faces right with both eyes open. The nose reaches x = 204.",
+      "src": "/format/turn-and-blink/12.webp"
+    },
+    {
+      "frame": 18,
+      "label": "Frame 18 · Eyes closed",
+      "description": "Two gold arcs replace the eyes. The nose stays at x = 204 and the bell stays centered.",
+      "src": "/format/turn-and-blink/18.webp"
+    }
+  ],
+  "description": "One weight reshapes Noon's head and moves the features across the face. A second weight closes the eyes while the head holds its pose."
+}

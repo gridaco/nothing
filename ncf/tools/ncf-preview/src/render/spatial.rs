@@ -190,11 +190,10 @@ impl Context<'_> {
         let size = pixmap_size(width, height).map_err(|e| self.error(node, &e))?;
         let (x, y) = (bounds.x0, bounds.y0);
         if uses_destination {
-            let previous =
-                std::mem::replace(&mut self.backdrop_viewport, (width as f64, height as f64));
+            let previous = std::mem::replace(&mut self.raster.size, (width as f64, height as f64));
             let local_to_pixels = Affine::scale(pixels_per_unit) * Affine::translate((-x, -y));
             let result = self.in_scope(Some(local_to_pixels), |ctx| ctx.children(node, &host));
-            self.backdrop_viewport = previous;
+            self.raster.size = previous;
             artwork = result?;
         }
         let (view_width, view_height) = (
