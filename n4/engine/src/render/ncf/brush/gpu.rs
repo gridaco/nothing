@@ -541,6 +541,90 @@ impl Bins {
 mod tests {
     use super::*;
 
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn only_a_full_device_mask_can_replace_the_coverage_layer() -> anyhow::Result<()> {
+        use crate::graphics::SampleTime;
+        use crate::project::FrameRate;
+        use crate::render::ncf::{Scene, paint};
+        use crate::{RenderBackend, RenderPainter};
+        use n4_format::ncf::NcfDocument;
+        use std::{path::Path, sync::Arc};
+
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/layers.nothing");
+        let stroke = r##"<scene width="96" height="64">
+            <group translate-x="0.25"><shape>
+              <line x1="16" y1="32" x2="80" y2="32"/>
+              <stroke stroke-width="12">
+                <brush type="stretch" href="./tonal/assets/even.png"/>
+                <paint><solid color="#FF000080"/></paint>
+              </stroke>
+            </shape></group>
+        </scene>"##;
+        let mut draw = |xml: &str, exhausted: bool, layers: usize| -> anyhow::Result<Vec<u8>> {
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml.to_owned())?),
+                Arc::default(),
+                &mut |path| NcfDocument::parse(path, stroke.to_owned()).map(Arc::new),
+                &mut |_| {},
+            )?;
+            let reader = RefCell::default();
+            let (size, draw) = scene.frame_drawing(
+                [96, 64].into(),
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                0..usize::MAX,
+                None,
+            )?;
+            paint::TONAL_LAYERS.set(0);
+            let (texture, _) = gpu
+                .skia_for_test()
+                .paint_srgb(size, [0; 2], |canvas, batch| {
+                    if exhausted {
+                        batch.remaining.set(0);
+                    }
+                    draw(canvas, Some(batch))?;
+                    assert_eq!(batch.pending.borrow().len(), usize::from(!exhausted));
+                    Ok(())
+                })?;
+            assert_eq!(paint::TONAL_LAYERS.get(), layers, "{xml}");
+            gpu.read_texture(&texture)
+        };
+        // A transparent second paint keeps the original two-layer path.
+        let stacked = |xml: &str| {
+            xml.replace(
+                "</stroke>",
+                r##"<paint><solid color="#00000000"/></paint></stroke>"##,
+            )
+        };
+        let direct = draw(stroke, false, 1)?;
+        let center = (32 * 96 + 48) * 4;
+        assert_eq!(direct[center..center + 4], [64, 0, 0, 64]);
+        assert_eq!(direct[..4], [0; 4]);
+        assert_eq!(direct, draw(&stacked(stroke), false, 2)?);
+        assert_eq!(direct, draw(stroke, true, 2)?);
+        for xml in [
+            stroke.replace(r#"x1="16""#, r#"x1="-16""#),
+            stroke.replace("</group>", r#"<filter><blur sigma="1"/></filter></group>"#),
+        ] {
+            assert_eq!(draw(&xml, false, 2)?, draw(&stacked(&xml), false, 2)?);
+        }
+        // An enclosing filter also governs a referenced picture.
+        let nested = r#"<scene width="96" height="64" frame-rate="24">
+            <group>
+              <sequence href="child.nothing" begin="0s" dur="1s" source-start="0s"/>
+              <filter><blur sigma="1"/></filter>
+            </group>
+        </scene>"#;
+        assert_eq!(draw(nested, false, 2)?, draw(nested, true, 2)?);
+        Ok(())
+    }
+
     #[test]
     fn deferred_mask_transform_matches_the_raster_canvas() {
         let mut surface = surfaces::raster_n32_premul((13, 17)).unwrap();

@@ -552,7 +552,7 @@ mod tests {
             let time = frame_time(frame, 24, 1);
             let ctx = PictureContext {
                 brushes: None,
-                discarded: false,
+                layers: Default::default(),
                 file: &scene.file,
                 fonts: &scene.fonts,
                 sample: Sample {

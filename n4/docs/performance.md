@@ -266,8 +266,18 @@ addresses, including the first frame and cuts.
 
 A zero-opacity rig branch still evaluates sampled properties and work
 limits. Check a referenced stroke on both sides of a visibility change.
-It can skip rasterizing a discarded stretch mask after validation. Scatter
-also checks its sample count against the device clip.
+For a discarded stretch, sample each paint and blend mode in order, then
+skip both the paint and coverage layers. Scatter still needs the device
+clip inside those layers to check its sample count.
+
+For one solid source-over paint, Graphite can apply a computed Alpha8
+mask directly to the isolated paint layer with `DstIn`. The uncut mask
+must exactly fill the rectangular layer clip. Otherwise, pixels outside
+the image would keep their paint. Source filters can change the sampling
+grid or precision, so they keep the separate coverage layer. If compute
+declines the mask, use the original raster fallback without a second
+batch reservation. Run `only_a_full_device_mask_can_replace_the_coverage_layer`
+on Metal to compare both paths and check the layer count.
 [Brush tests](../engine/src/render/ncf/brush.rs) · [Tonal coverage](../../ncf/spec/brush-strokes.md#tonal-artwork)
 
 ### Temporal effects and spatial shots

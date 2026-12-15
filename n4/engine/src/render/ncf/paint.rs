@@ -8,6 +8,16 @@ use skia_safe::{
 mod image;
 pub(super) use image::Picture;
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static TONAL_LAYERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+enum Coverage<'a> {
+    Path(&'a Path),
+    Tone(&'a super::brush::ToneMark<'a>),
+}
+
 pub(super) fn stack(
     canvas: &Canvas,
     ctx: &PictureContext<'_>,
@@ -30,13 +40,7 @@ pub(super) fn stack(
         canvas.draw_path(coverage, &bottom);
         return Ok(());
     }
-    let bounds = coverage.compute_tight_bounds().with_outset((1., 1.));
-    layered(canvas, ctx, owner, bounds, paint_bounds, |canvas| {
-        let mut white = Paint::default();
-        white.set_color(Color::WHITE).set_anti_alias(true);
-        canvas.draw_path(coverage, &white);
-        Ok(())
-    })
+    layered(canvas, ctx, owner, Coverage::Path(coverage), paint_bounds)
 }
 
 /// Lay the paint stack of a stroke through a brushed mark of tonal artwork.
@@ -51,21 +55,7 @@ pub(super) fn stack_toned(
     if mark.footprint().is_empty() {
         return Ok(());
     }
-    layered(canvas, ctx, owner, mark.bounds(), paint_bounds, |canvas| {
-        // Fitting and paint sampling have already run, even for a hidden
-        // rig. Only scatter has a further work limit at the device clip.
-        if ctx.discarded && !mark.needs_device_checks() {
-            return Ok(());
-        }
-        // Device bounds and sample limits are known only while drawing.
-        // Only the mask belongs to the brush. Paint errors retain their owner.
-        mark.draw_with(canvas, ctx.brushes).map_err(|error| {
-            ctx.error(
-                super::child(owner, "brush").unwrap_or(owner),
-                format!("{error:#}"),
-            )
-        })
-    })
+    layered(canvas, ctx, owner, Coverage::Tone(mark), paint_bounds)
 }
 
 fn blend_mode(ctx: &PictureContext<'_>, paint: Element<'_, '_>) -> Result<BlendMode> {
@@ -80,37 +70,91 @@ fn blend_mode(ctx: &PictureContext<'_>, paint: Element<'_, '_>) -> Result<BlendM
     })
 }
 
-/// Assemble the whole paint stack in a layer over `bounds`, then keep it
-/// where `cover` draws alpha.
+/// Assemble the paint stack once, then keep it through the coverage alpha.
 fn layered(
     canvas: &Canvas,
     ctx: &PictureContext<'_>,
     owner: Element<'_, '_>,
-    bounds: Rect,
+    coverage: Coverage<'_>,
     paint_bounds: Rect,
-    cover: impl FnOnce(&Canvas) -> Result<()>,
 ) -> Result<()> {
-    let mut paints = elements(owner).filter(|p| p.has_tag_name("paint"));
+    let mut paints = elements(owner)
+        .filter(|p| p.has_tag_name("paint"))
+        .peekable();
+    let sample = |node| -> Result<_> {
+        Ok((
+            brush(canvas, ctx, node, paint_bounds)?,
+            blend_mode(ctx, node)?,
+        ))
+    };
     let first = paints
         .next()
         .with_context(|| ctx.error(owner, "expected a paint child"))?;
-    let bottom = brush(canvas, ctx, first, paint_bounds)?;
+    let (bottom, blend) = sample(first)?;
+    let bounds = match coverage {
+        Coverage::Path(path) => path.compute_tight_bounds().with_outset((1., 1.)),
+        // A hidden rig still owes every sampled paint error. Scatter also
+        // has a work limit that needs the device clip inside the layers.
+        Coverage::Tone(mark) if ctx.layers.discarded && !mark.needs_device_checks() => {
+            for node in paints {
+                sample(node)?;
+            }
+            return Ok(());
+        }
+        Coverage::Tone(mark) => mark.bounds(),
+    };
     let mut composite = Paint::default();
-    composite.set_blend_mode(blend_mode(ctx, first)?);
+    composite.set_blend_mode(blend);
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
+    #[cfg(test)]
+    if matches!(coverage, Coverage::Tone(_)) {
+        TONAL_LAYERS.set(TONAL_LAYERS.get() + 1);
+    }
     let result = (|| {
         canvas.draw_paint(&bottom);
+        let mut inside = Paint::default();
+        inside.set_blend_mode(BlendMode::DstIn);
+        #[cfg(feature = "skia-gpu")]
+        let mut brushes = ctx.brushes;
+        #[cfg(not(feature = "skia-gpu"))]
+        let brushes = None;
+        #[cfg(feature = "skia-gpu")]
+        if let Coverage::Tone(mark) = coverage
+            && !ctx.layers.filtered
+            && blend == BlendMode::SrcOver
+            && paints.peek().is_none()
+            && bottom.shader().is_none()
+            && mark.apply_full_mask(canvas, &mut brushes, &inside)
+        {
+            return Ok(());
+        }
         for node in paints {
-            let mut upper = brush(canvas, ctx, node, paint_bounds)?;
-            upper.set_blend_mode(blend_mode(ctx, node)?);
+            let (mut upper, mode) = sample(node)?;
+            upper.set_blend_mode(mode);
             canvas.draw_paint(&upper);
         }
         // Coverage is drawn into a transparent layer once. Drawing a path
         // directly with DstIn would preserve destination outside the path.
-        let mut inside = Paint::default();
-        inside.set_blend_mode(BlendMode::DstIn);
         canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&inside));
-        cover(canvas)
+        match coverage {
+            Coverage::Path(path) => {
+                let mut white = Paint::default();
+                white.set_color(Color::WHITE).set_anti_alias(true);
+                canvas.draw_path(path, &white);
+                Ok(())
+            }
+            Coverage::Tone(mark) => {
+                #[cfg(test)]
+                TONAL_LAYERS.set(TONAL_LAYERS.get() + 1);
+                // Only mask errors belong to the brush.
+                mark.draw_with(canvas, brushes).map_err(|error| {
+                    ctx.error(
+                        super::child(owner, "brush").unwrap_or(owner),
+                        format!("{error:#}"),
+                    )
+                })
+            }
+        }
     })();
     canvas.restore_to_count(state);
     result

@@ -1422,6 +1422,44 @@ impl ToneMark<'_> {
         matches!(self.map, ToneMap::Scatter { .. })
     }
 
+    /// Apply the computed Alpha8 mask straight to the isolated paint layer.
+    /// DstIn leaves pixels outside an image untouched, so compare its entire
+    /// device extent with the layer clip *before* intersecting the two.
+    #[cfg(feature = "skia-gpu")]
+    pub(super) fn apply_full_mask(
+        &self,
+        canvas: &Canvas,
+        brushes: &mut Option<&gpu::BrushBatch<'_>>,
+        inside: &Paint,
+    ) -> bool {
+        let ToneMap::Stretch(passes) = &self.map else {
+            return false;
+        };
+        if brushes.is_none() || canvas.recorder().is_none() || !canvas.is_clip_rect() {
+            return false;
+        }
+        let matrix = canvas.local_to_device_as_3x3();
+        if !matrix.is_finite() || matrix.has_perspective() || passes.is_empty() {
+            return false;
+        }
+        let area: IRect = matrix.map_rect(self.bounds).0.round_out();
+        if canvas.device_clip_bounds() != Some(area) {
+            return false;
+        }
+        // A failed attempt can already have reserved batch storage. Keep
+        // the ordinary mask layer and raster fallback, without retrying it.
+        let Some(image) = brushes
+            .take()
+            .and_then(|b| b.cover(self, passes, area, &matrix))
+        else {
+            return false;
+        };
+        #[cfg(test)]
+        STRETCH_MASKS.set(STRETCH_MASKS.get() + 1);
+        Self::draw_mask_image(canvas, &image, area, Some(inside));
+        true
+    }
+
     /// Draw one alpha mask for the entire paint stack. Stretch takes the
     /// largest tone across folds. Scatter combines each whole copy once.
     #[cfg(test)]
@@ -1524,11 +1562,15 @@ impl ToneMark<'_> {
         let info = ImageInfo::new(area.size(), ColorType::Alpha8, AlphaType::Premul, None);
         let image = images::raster_from_data(&info, Data::new_copy(&alpha), stride)
             .context("create scattered brush coverage")?;
+        Self::draw_mask_image(canvas, &image, area, None);
+        Ok(())
+    }
+
+    fn draw_mask_image(canvas: &Canvas, image: &Image, area: IRect, paint: Option<&Paint>) {
         canvas.save();
         canvas.reset_matrix();
-        canvas.draw_image(&image, (area.left as f32, area.top as f32), None);
+        canvas.draw_image(image, (area.left as f32, area.top as f32), paint);
         canvas.restore();
-        Ok(())
     }
 
     /// A single Graphite Lighten draw can lose earlier triangles at
@@ -1553,10 +1595,7 @@ impl ToneMark<'_> {
             Some(image) => image,
             None => self.cpu_mask(passes, area, &matrix)?,
         };
-        canvas.save();
-        canvas.reset_matrix();
-        canvas.draw_image(&image, (area.left as f32, area.top as f32), None);
-        canvas.restore();
+        Self::draw_mask_image(canvas, &image, area, None);
         Ok(())
     }
 

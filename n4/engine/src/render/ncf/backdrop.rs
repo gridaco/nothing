@@ -377,7 +377,7 @@ mod tests {
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
             brushes: None,
-            discarded: false,
+            layers: Default::default(),
             file: &scene.file,
             fonts: &scene.fonts,
             sample: Sample {
@@ -454,7 +454,7 @@ mod tests {
             let host = attach::Host::scene(view_rect(viewport)?);
             let ctx = PictureContext {
                 brushes: None,
-                discarded: false,
+                layers: Default::default(),
                 file: &scene.file,
                 fonts: &scene.fonts,
                 sample: Sample {

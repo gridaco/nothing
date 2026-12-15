@@ -547,7 +547,7 @@ impl Scene {
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
             brushes: None,
-            discarded: false,
+            layers: LayerState::default(),
             file,
             fonts: &self.fonts,
             sample: Sample {
@@ -794,7 +794,7 @@ impl Scene {
                     drawables,
                     (&self.inputs, None),
                     pose,
-                    false,
+                    LayerState::default(),
                 );
                 picture.and(self.fonts.check_frozen_fallbacks())
             },
@@ -985,7 +985,7 @@ impl Scene {
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
             brushes: None,
-            discarded: false,
+            layers: LayerState::default(),
             file: &self.file,
             fonts: &self.fonts,
             sample: Sample {
@@ -1385,11 +1385,18 @@ fn explicitly_muted(node: Element<'_, '_>) -> bool {
 
 type Element<'a, 'input> = Node<'a, 'input>;
 
-struct PictureContext<'a> {
-    brushes: Option<&'a BrushBatch<'a>>,
+#[derive(Clone, Copy, Default)]
+struct LayerState {
     /// A zero-opacity ancestor discards the picture, but sampled errors
     /// in a rig still belong to the requested frame.
     discarded: bool,
+    /// Source filters can change the device grid and layer precision.
+    filtered: bool,
+}
+
+struct PictureContext<'a> {
+    brushes: Option<&'a BrushBatch<'a>>,
+    layers: LayerState,
     rig: Option<&'a rig::Frame>,
     inputs: &'a [String],
     file: &'a SceneFile,
@@ -1401,10 +1408,10 @@ struct PictureContext<'a> {
     pose: Option<&'a ArtworkPatch>,
 }
 
-/// Stack entries for siblings share the enclosing clock, host and visibility.
+/// Stack entries for siblings share the enclosing clock, host and layers.
 #[derive(Clone, Default)]
 struct DrawableScope {
-    discarded: bool,
+    layers: LayerState,
     time: Option<Rc<ExactTime>>,
     host: Option<Rc<attach::Host>>,
 }
@@ -1412,7 +1419,10 @@ struct DrawableScope {
 impl DrawableScope {
     fn context<'a>(&'a self, root: &'a PictureContext<'_>) -> PictureContext<'a> {
         PictureContext {
-            discarded: root.discarded || self.discarded,
+            layers: LayerState {
+                discarded: root.layers.discarded || self.layers.discarded,
+                filtered: root.layers.filtered || self.layers.filtered,
+            },
             host: self.host.as_deref().unwrap_or(root.host),
             sample: Sample {
                 time: self.time.as_deref().or(root.sample.time),
@@ -1546,7 +1556,7 @@ impl PictureContext<'_> {
     fn mapped<'a>(&'a self, time: &'a ExactTime) -> PictureContext<'a> {
         PictureContext {
             brushes: self.brushes,
-            discarded: self.discarded,
+            layers: self.layers,
             sample: Sample {
                 time: Some(time),
                 rate: self.sample.rate,
@@ -1600,7 +1610,7 @@ fn draw_scene(
     drawables: Range<usize>,
     (inputs, saved): (&[String], Option<&str>),
     pose: Option<&ArtworkPatch>,
-    discarded: bool,
+    layers: LayerState,
 ) -> Result<()> {
     let xml = file.doc.xml();
     let frame = file
@@ -1613,7 +1623,7 @@ fn draw_scene(
     let host = attach::Host::scene(bounds);
     let ctx = PictureContext {
         brushes,
-        discarded,
+        layers,
         file,
         fonts,
         sample: Sample {
@@ -1687,7 +1697,7 @@ fn draw_reference(
             0..usize::MAX,
             (ctx.inputs, ncf::motion::Sample::saved_inputs(placement)),
             ctx.pose,
-            ctx.discarded,
+            ctx.layers,
         )
     };
     // The spatial branch already produces one isolated viewport picture.
@@ -2065,7 +2075,7 @@ fn begin_owner<'a, 'input>(
         .flatten()
         .filter(|_| !collapsed_mask);
     let mut inner = scope.clone();
-    inner.discarded |= opacity == 0.;
+    inner.layers.discarded |= opacity == 0.;
     if let Some(host) = &host {
         inner.host = Some(Rc::clone(host));
     }
@@ -2147,6 +2157,7 @@ fn paint_owner<'a, 'input>(
         .map(|filter| filter::begin(canvas, ctx, filter))
         .transpose()?
         .flatten();
+    inner.layers.filtered |= filter.is_some();
     pending.push((
         Draw::Finish {
             state,
@@ -2399,7 +2410,7 @@ impl Picker {
         let host = attach::Host::scene(bounds);
         let ctx = PictureContext {
             brushes: None,
-            discarded: false,
+            layers: LayerState::default(),
             file,
             fonts,
             viewport,
@@ -5319,12 +5330,40 @@ mod tests {
                 &mut |_| {},
             )
         };
-        let scene = load(child)?;
-        brush::STRETCH_MASKS.set(0);
-        assert_eq!(center_pixel(&scene, 0)?, [255; 4]);
-        assert_eq!(brush::STRETCH_MASKS.get(), 0);
-        assert_eq!(center_pixel(&scene, 1)?, [255, 127, 127, 255]);
-        assert_eq!(brush::STRETCH_MASKS.get(), 1);
+        let stacked = child.replace(
+            "</stroke>",
+            r##"<paint blend-mode="screen"><solid color="#0000FFFF"/></paint></stroke>"##,
+        );
+        for (xml, visible) in [
+            (child, [255, 127, 127, 255]),
+            (stacked.as_str(), [255, 127, 255, 255]),
+        ] {
+            let scene = load(xml)?;
+            brush::STRETCH_MASKS.set(0);
+            paint::TONAL_LAYERS.set(0);
+            assert_eq!(center_pixel(&scene, 0)?, [255; 4]);
+            assert_eq!(brush::STRETCH_MASKS.get(), 0);
+            assert_eq!(paint::TONAL_LAYERS.get(), 0);
+            assert_eq!(center_pixel(&scene, 1)?, visible);
+            assert_eq!(brush::STRETCH_MASKS.get(), 1);
+            assert_eq!(paint::TONAL_LAYERS.get(), 2);
+        }
+        // The hidden frame still samples the upper paint and reports its owner.
+        let invalid = load(&stacked.replace(
+            r##"<solid color="#0000FFFF"/>"##,
+            r##"<gradient type="linear" x1="0" y1="0" x2="0" y2="0">
+                  <stop offset="0" stop-color="#0000FFFF"/>
+                  <stop offset="1" stop-color="#FFFFFFFF"/>
+                </gradient>"##,
+        ))?;
+        for frame in [0, 1] {
+            let error = center_pixel(&invalid, frame).unwrap_err();
+            let message = format!("{error:#}");
+            assert!(
+                message.contains("<gradient>: linear gradient endpoints must differ"),
+                "{message}"
+            );
+        }
         let oversized = load(&child.replace("stroke-width=\"4\"", "stroke-width=\"1e9\""))?;
         let error = center_pixel(&oversized, 0).unwrap_err();
         assert!(format!("{error:#}").contains("too many points"));
