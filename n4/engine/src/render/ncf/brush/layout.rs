@@ -57,6 +57,10 @@ impl Key {
 }
 
 struct Layout {
+    // Only a verified fit hit can share this allocation. Keeping its token
+    // never pins the path, vertices or source after eviction.
+    #[cfg(feature = "skia-gpu")]
+    id: Rc<()>,
     key: Key,
     footprint: Path,
     stations: Box<[Rc<Stations>]>,
@@ -113,6 +117,10 @@ impl BrushLayouts {
                 // Charge the same outline work before checking the mesh limit.
                 budget.spend(entry.budget.points, entry.budget.clips)?;
                 let footprint = entry.footprint.clone();
+                #[cfg(feature = "skia-gpu")]
+                {
+                    geometry.layout = Some(entry.id.clone());
+                }
                 recent.entries.push_back(entry);
                 return Ok(footprint);
             }
@@ -144,7 +152,11 @@ impl BrushLayouts {
                 recent.bytes -= recent.entries.pop_front().unwrap().bytes;
             }
             recent.bytes += bytes;
+            #[cfg(feature = "skia-gpu")]
+            let id = geometry.layout.insert(Rc::new(())).clone();
             recent.entries.push_back(Layout {
+                #[cfg(feature = "skia-gpu")]
+                id,
                 key,
                 footprint: footprint.clone(),
                 stations: geometry.pieces.iter().map(|p| p.stations.clone()).collect(),

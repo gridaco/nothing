@@ -44,6 +44,24 @@ per drawing. Each finished mark has its own Alpha8 texture. Perspective,
 extreme coordinates, shifted layer bounds and work beyond the compute
 limits use the original CPU coverage for the whole mark.
 
+The painter may retain the completed Alpha8 coverage of a plain stretch.
+A hit needs the same live fit, tone samples, pixel margin, affine transform
+relative to the clipped mask and dimensions. Raster planes and Graphite
+drawings use distinct entries. Integer motion can preserve a mask when
+its origin moves by exactly the same amount. The current paint and
+composition still run. Charge the original work against the batch so a
+later stroke keeps the same fallback.
+
+Each painter retains at most 1,024 masks and 64 MiB of estimated storage,
+including row and page padding. The entries share its queue and follow
+the image cache through resets and failed recordings. The oldest unused
+masks leave first. A dense frame can exceed a smaller pool and evict its
+own working set on every visit. If the sampling rules become selectable,
+include them in the comparison or bypass reuse. Compare a hit with
+fresh coverage after fractional motion, clipping, a same-size source edit
+and a discarded recording. Check both memory pressure and a moving scene
+with little reuse. [Mask limits](../../engine/src/render/ncf/brush/gpu/masks.rs)
+
 For coverage setup, count triangles reaching texture matrix construction
 and pixels in occupied tiles. A thin diagonal can cross several columns
 without owning a pixel on any row. Check the rounded, clipped spans before

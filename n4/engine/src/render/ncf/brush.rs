@@ -1260,6 +1260,8 @@ pub(super) fn coverage<'p>(
 /// footprint must pass its work limits and be nonempty before meshing.
 #[derive(Default)]
 struct ToneGeometry<'a> {
+    #[cfg(feature = "skia-gpu")]
+    layout: Option<Rc<()>>,
     pieces: Vec<TonePiece<'a>>,
     copies: Vec<Matrix>,
 }
@@ -1382,6 +1384,8 @@ fn coverage_in<'a>(
 
 /// A brushed mark of tonal artwork, ready to draw its coverage.
 pub(super) struct ToneMark<'a> {
+    #[cfg(feature = "skia-gpu")]
+    layout: Option<(Rc<()>, u32)>,
     tone: &'a Tone,
     footprint: Path,
     bounds: Rect,
@@ -1708,6 +1712,8 @@ pub(super) fn tone<'a, 'p>(
     };
     if let Kind::Scatter { overlap, .. } = brush.kind {
         return Ok(Some(ToneMark {
+            #[cfg(feature = "skia-gpu")]
+            layout: None,
             tone,
             bounds: footprint.compute_tight_bounds(),
             footprint,
@@ -1766,6 +1772,8 @@ pub(super) fn tone<'a, 'p>(
     }
     finish(body, fringe, image)?;
     Ok(Some(ToneMark {
+        #[cfg(feature = "skia-gpu")]
+        layout: geometry.layout.map(|id| (id, pixel.to_bits())),
         tone,
         footprint,
         bounds,

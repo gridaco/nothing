@@ -36,7 +36,7 @@ pub(crate) type Texture = (wgpu::Texture, [i32; 2]);
 
 #[cfg(feature = "skia-gpu")]
 mod graphite {
-    use super::super::ncf::BrushLayouts;
+    use super::super::ncf::BrushCache;
     use super::{BrushBatch, Painter, Texture};
     use anyhow::{Context as _, Result, ensure};
     use skia_safe::gpu::graphite;
@@ -122,13 +122,13 @@ mod graphite {
         queue: wgpu::Queue,
         brush_pipeline: std::cell::OnceCell<Option<wgpu::ComputePipeline>>,
         raster_images: RasterImages,
-        brush_layouts: BrushLayouts,
+        brushes: BrushCache,
     }
 
     impl SkiaGpu {
         pub(crate) fn clear_image_cache(&mut self) {
             *self.raster_images.0.borrow_mut() = RasterCache::default();
-            self.brush_layouts = BrushLayouts::default();
+            self.brushes = BrushCache::default();
         }
 
         pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self> {
@@ -147,7 +147,7 @@ mod graphite {
                 queue: queue.clone(),
                 brush_pipeline: Default::default(),
                 raster_images,
-                brush_layouts: BrushLayouts::default(),
+                brushes: BrushCache::default(),
             })
         }
 
@@ -250,7 +250,7 @@ mod graphite {
                 &self.queue,
                 Some(&self.recorder),
                 &self.brush_pipeline,
-                &self.brush_layouts,
+                &self.brushes,
             );
             draw(canvas, &brushes)?;
             brushes.submit();

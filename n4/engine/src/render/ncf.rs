@@ -3,7 +3,7 @@ mod attach;
 mod backdrop;
 mod brush;
 #[cfg(feature = "skia-gpu")]
-pub(crate) use brush::{BrushLayouts, gpu::BrushBatch};
+pub(crate) use brush::gpu::{BrushBatch, BrushCache};
 #[cfg(not(feature = "skia-gpu"))]
 pub(crate) type BrushBatch<'a> = std::convert::Infallible;
 mod filter;
