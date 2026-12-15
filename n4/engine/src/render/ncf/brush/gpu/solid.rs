@@ -1,6 +1,5 @@
 //! A single flat source through a device mask. Keep the two RGBA8
 //! roundings of the paint layer and DstIn before normal composition.
-use super::super::ToneMap;
 use super::{BrushBatch, Coverage, ToneMark, TonePass, covers_layer, mask_transform};
 use skia_safe::{
     AlphaType, BlendMode, Canvas, Color4f, ColorType, Data, FilterMode, IRect, Image, ImageInfo,
@@ -174,12 +173,9 @@ impl ToneMark<'_> {
         if batch.layered_solids.get() {
             return false;
         }
-        let ToneMap::Stretch(passes) = &self.map else {
-            return false;
-        };
         if batch.recorder.is_none()
             || canvas.recorder().is_none()
-            || passes.is_empty()
+            || !self.can_compute()
             || !canvas.is_clip_rect()
         {
             return false;
@@ -208,7 +204,7 @@ impl ToneMark<'_> {
         // Do not reserve scratch again if device coverage or the
         // shader is unavailable. The normal CPU mask remains exact.
         *brushes = None;
-        let mask = match batch.resolve(self, passes, area, &matrix) {
+        let mask = match batch.resolve(self, area, &matrix) {
             // No body or fringe triangle can contribute to this SrcOver.
             Some(Coverage::Empty) => return true,
             Some(Coverage::Mask(mask)) => mask,

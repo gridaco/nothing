@@ -20,7 +20,7 @@ const ENTRIES: usize = 512;
 /// Inputs to a plain stretch after trim and conversion to fit units.
 /// Compare exact bits, including signed zeros and conic weights. The PNG
 /// contributes only its dimensions. Pixel size beyond the fit precision
-/// still affects the mesh margin, which is recomputed on every draw.
+/// still affects the mesh margin and must match for deferred evaluation.
 #[derive(PartialEq, Eq)]
 struct Key(Box<[u32]>);
 
@@ -68,8 +68,8 @@ pub(super) struct FitId {
     pub(super) checked_pixel: Cell<Option<u32>>,
 }
 
-struct Layout {
-    id: Rc<FitId>,
+pub(super) struct Layout {
+    pub(super) id: Rc<FitId>,
     key: Key,
     footprint: Path,
     stations: Box<[Rc<Stations>]>,
@@ -77,9 +77,40 @@ struct Layout {
     bytes: usize,
 }
 
+impl Layout {
+    pub(super) fn restore<'a>(
+        &self,
+        brush: &'a Brush<'_>,
+        space: &FitSpace<'_>,
+        budget: &mut Budget,
+        geometry: &mut ToneGeometry<'a>,
+    ) -> Result<bool> {
+        let mut stations = self.stations.iter();
+        let mut matched = true;
+        stretch_contours(brush, space, None, |contour, fit| {
+            if let Some(stations) = stations.next() {
+                geometry.pieces.push(TonePiece {
+                    contour,
+                    fit,
+                    stations: stations.clone(),
+                });
+            } else {
+                matched = false;
+            }
+            Ok(())
+        })?;
+        let matched = matched && stations.next().is_none();
+        if matched {
+            // Charge the same outline work before checking the mesh limit.
+            budget.spend(self.budget.points, self.budget.clips)?;
+        }
+        Ok(matched)
+    }
+}
+
 #[derive(Default)]
 struct Recent {
-    entries: VecDeque<Layout>,
+    entries: VecDeque<Rc<Layout>>,
     bytes: usize,
 }
 
@@ -128,36 +159,21 @@ impl BrushLayouts {
         let mut recent = self.0.borrow_mut();
         if let Some(index) = recent.entries.iter().position(|entry| entry.key == key) {
             let entry = &recent.entries[index];
-            // A discarded stroke still needs the footprint for deciding
-            // whether to sample the paints. The budget belongs to this
-            // stroke alone, and nothing consumes the finished triangles.
+            // A discarded stroke only needs the validated footprint.
+            // A device draw can defer its mesh until after mask lookup.
+            // The work budget belongs to this stroke alone.
             if let Some(pixel) = geometry.check_only
                 && entry.id.checked_pixel.get() == Some(pixel)
             {
                 let entry = recent.entries.remove(index).unwrap();
+                geometry.verified = Some(entry.clone());
                 let footprint = entry.footprint.clone();
                 recent.entries.push_back(entry);
                 return Ok(footprint);
             }
-            let mut stations = entry.stations.iter();
-            let mut matched = true;
-            stretch_contours(brush, space, None, |contour, fit| {
-                if let Some(stations) = stations.next() {
-                    geometry.pieces.push(TonePiece {
-                        contour,
-                        fit,
-                        stations: stations.clone(),
-                    });
-                } else {
-                    matched = false;
-                }
-                Ok(())
-            })?;
-            let matched = matched && stations.next().is_none();
+            let matched = entry.restore(brush, space, budget, geometry)?;
             let entry = recent.entries.remove(index).unwrap();
             if matched {
-                // Charge the same outline work before checking the mesh limit.
-                budget.spend(entry.budget.points, entry.budget.clips)?;
                 let footprint = entry.footprint.clone();
                 geometry.layout = Some(entry.id.clone());
                 recent.entries.push_back(entry);
@@ -171,7 +187,9 @@ impl BrushLayouts {
         if footprint.is_empty() {
             return Ok(footprint);
         }
-        let mut bytes = size_of::<Layout>()
+        let mut bytes = size_of::<Rc<Layout>>()
+            + size_of::<Layout>()
+            + 2 * size_of::<usize>()
             + size_of::<FitId>()
             + 2 * size_of::<usize>()
             + size_of_val(&*key.0)
@@ -195,14 +213,14 @@ impl BrushLayouts {
             }
             recent.bytes += bytes;
             let id = geometry.layout.insert(Rc::default()).clone();
-            recent.entries.push_back(Layout {
+            recent.entries.push_back(Rc::new(Layout {
                 id,
                 key,
                 footprint: footprint.clone(),
                 stations: geometry.pieces.iter().map(|p| p.stations.clone()).collect(),
                 budget: *budget,
                 bytes,
-            });
+            }));
         }
         Ok(footprint)
     }
@@ -210,7 +228,7 @@ impl BrushLayouts {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Profile, ToneMap, tests::test_tone, tone};
+    use super::super::{MeshUse, Profile, ToneMap, tests::test_tone, tone};
     use super::*;
     use skia_safe::PathBuilder;
 
@@ -228,9 +246,23 @@ mod tests {
         let local = |brush: &Brush<'_>| layouts.local_footprint(brush, &path, 4., None);
         assert!(local(&brush).is_none());
         assert!(layouts.0.borrow().entries.is_empty());
-        tone(&brush, &path, 4., 0.5, None, Some((&layouts, false)))?;
+        tone(
+            &brush,
+            &path,
+            4.,
+            0.5,
+            None,
+            Some((&layouts, MeshUse::Required)),
+        )?;
         assert!(local(&brush).is_none());
-        tone(&brush, &path, 4., 2., None, Some((&layouts, false)))?;
+        tone(
+            &brush,
+            &path,
+            4.,
+            2.,
+            None,
+            Some((&layouts, MeshUse::Required)),
+        )?;
         let fresh = super::super::coverage(&brush, &path, 4., 1., None)?;
         assert_eq!(local(&brush), Some(fresh));
         assert!(layouts.local_footprint(&brush, &path, 5., None).is_none());
@@ -267,7 +299,14 @@ mod tests {
                 width,
                 pixel,
                 window,
-                Some((&layouts, discarded)),
+                Some((
+                    &layouts,
+                    if discarded {
+                        MeshUse::Discarded
+                    } else {
+                        MeshUse::Required
+                    },
+                )),
             )?
             .unwrap();
             let ToneMap::Stretch(passes) = mark.map else {
@@ -293,6 +332,45 @@ mod tests {
     }
 
     #[test]
+    fn a_deferred_mesh_matches_a_fresh_fit_even_after_eviction() -> Result<()> {
+        let layouts = BrushLayouts::default();
+        let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
+        let art = test_tone(|x, y| (x * 13 + y * 39) as u8);
+        let mut brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            ends: [0.25, 0.5],
+            profile: Some(Profile {
+                stops: vec![[0., 1.], [0.5, 0.8], [1., 1.]],
+            }),
+        };
+        for (pixel, weight) in [(0.5, 0.8), (0.5, 0.7), (1., 0.7), (2., 0.7)] {
+            brush.profile.as_mut().unwrap().stops[1][1] = weight;
+            let reuse = Some((&layouts, MeshUse::OnMaskMiss));
+            let first = tone(&brush, &path, 8., pixel, None, reuse)?.unwrap();
+            assert!(matches!(&first.map, ToneMap::Stretch(_)));
+            let mark = tone(&brush, &path, 8., pixel, None, reuse)?.unwrap();
+            let ToneMap::Verified(recipe) = &mark.map else {
+                panic!("identical verified fit")
+            };
+            assert!(recipe.passes.get().is_none());
+            *layouts.0.borrow_mut() = Recent::default();
+            let fresh = tone(&brush, &path, 8., pixel, None, None)?.unwrap();
+            let actual = mark.passes()?;
+            let expected = fresh.passes()?;
+            assert_eq!(actual.len(), 1);
+            assert_eq!(actual[0].body.positions, expected[0].body.positions);
+            assert_eq!(actual[0].body.texs, expected[0].body.texs);
+            let fringe = actual[0].fringe.as_ref().unwrap();
+            let other = expected[0].fringe.as_ref().unwrap();
+            assert_eq!(fringe.positions, other.positions);
+            assert_eq!(fringe.texs, other.texs);
+            assert!(std::ptr::eq(actual, mark.passes()?));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_hit_restores_outline_cost_but_uses_fresh_tone_and_margin() -> Result<()> {
         let layouts = BrushLayouts::default();
         let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
@@ -311,7 +389,15 @@ mod tests {
             profile: None,
         };
         let draw = |brush: &Brush<'_>, pixel, cache: Option<&BrushLayouts>| -> Result<_> {
-            let mark = tone(brush, &path, 8., pixel, None, cache.map(|c| (c, false)))?.unwrap();
+            let mark = tone(
+                brush,
+                &path,
+                8.,
+                pixel,
+                None,
+                cache.map(|c| (c, MeshUse::Required)),
+            )?
+            .unwrap();
             let ToneMap::Stretch(mut passes) = mark.map else {
                 unreachable!()
             };

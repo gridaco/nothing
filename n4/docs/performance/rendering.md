@@ -49,13 +49,17 @@ path after trim, fit scale, width, profile, protected ends and artwork
 dimensions exactly. Each painter retains up to 512 layouts with a 4 MiB
 budget for estimated CPU storage. Local bounds queries can read a completed
 footprint at local fit precision. Misses follow the ordinary outline path
-without displacing layouts used for drawing. A visible hit charges the outline work
-limit and rebuilds the mesh with the current pixel margin and image.
-For a discarded stroke the painter can reuse a successful mesh validation
-at exactly the same pixel size. The work limit belongs to that stroke,
-and the retained footprint still determines whether to sample its paints.
-An unsuccessful mesh never qualifies. This saves rebuilding triangles
-without storing them. Progressive and scattered marks bypass this reuse.
+without displacing layouts used for drawing. A mesh
+build charges the original outline cost before testing its own work limit.
+
+For the same fit and exact pixel margin, a successful mesh check can
+stand in for a second validation. Discarded strokes still use the footprint
+to decide whether to sample their paints. An unfiltered Graphite drawing
+can wait until mask lookup to build triangles. On a miss or CPU fallback,
+use the current image, fit inputs and original work limit, even after
+eviction. No triangles survive the draw. Compare a hit, a changed pixel
+margin and a forced fallback against fresh meshes and coverage.
+Failed checks, progressive strokes and scatter cannot supply this proof.
 
 Compare the first fit with subsequent draws under translation, a scale
 change and a return seek. Replace the PNG with another of the same size

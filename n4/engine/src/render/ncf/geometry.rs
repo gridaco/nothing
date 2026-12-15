@@ -551,9 +551,12 @@ pub(super) fn stroke_mark<'a>(
         };
         if let Some(pixel) = pixel {
             #[cfg(feature = "skia-gpu")]
-            let layouts = ctx
-                .brushes
-                .map(|batch| (batch.layouts(), ctx.layers.discarded));
+            let layouts = ctx.brushes.map(|batch| {
+                (
+                    batch.layouts(),
+                    batch.mesh_use(ctx.layers.discarded, ctx.layers.filtered),
+                )
+            });
             #[cfg(not(feature = "skia-gpu"))]
             let layouts = None;
             if let Some(mark) =

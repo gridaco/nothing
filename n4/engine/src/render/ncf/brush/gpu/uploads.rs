@@ -161,7 +161,7 @@ impl BrushBatch<'_> {
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow::Result<()> {
-    use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
+    use super::super::{Brush, Kind, MeshUse, ToneMap, tests::test_tone, tone};
     use super::BATCH_BYTES;
     use crate::{RenderBackend, RenderPainter};
     use skia_safe::{IRect, Matrix, Path};
@@ -187,14 +187,11 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
                     128.,
                     1.,
                     None,
-                    Some((batch.layouts(), false)),
+                    Some((batch.layouts(), MeshUse::Required)),
                 )?
                 .unwrap();
-                let ToneMap::Stretch(passes) = &mark.map else {
-                    unreachable!()
-                };
                 for i in 0..48 {
-                    let mask = batch.cover(&mark, passes, area, &shift(i)).unwrap();
+                    let mask = batch.cover(&mark, area, &shift(i)).unwrap();
                     canvas.draw_image(&mask, (0., (i * 96) as f32), None);
                     if i == START {
                         // No reusable mask yet. Even many misses must allocate
@@ -204,7 +201,7 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
                         assert!(batch.uploads.inputs.borrow().is_none());
                         let before = batch.remaining.get();
                         for _ in 0..48 {
-                            batch.cover(&mark, passes, area, &shift(0)).unwrap();
+                            batch.cover(&mark, area, &shift(0)).unwrap();
                         }
                         assert_eq!(batch.uploads.spare.get(), before - batch.remaining.get());
                         assert_eq!(batch.pending.borrow().len(), START + 1);
@@ -239,7 +236,7 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
                 assert!(shared && rolled_over);
                 assert!(batch.uploads.spare.get() <= BATCH_BYTES - batch.remaining.get());
                 batch.remaining.set(0);
-                assert!(batch.cover(&mark, passes, area, &shift(33)).is_none());
+                assert!(batch.cover(&mark, area, &shift(33)).is_none());
                 Ok(())
             })?;
     let fresh = tone(&brush, &path, 128., 1., None, None)?.unwrap();

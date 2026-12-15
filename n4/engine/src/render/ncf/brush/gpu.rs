@@ -1,7 +1,7 @@
 //! Graphite consumes batched Alpha8 textures on the same queue. Raster
 //! planes can read back large masks without flushing the enclosing batch.
 use super::super::PainterCache;
-use super::{BrushLayouts, Mesh, ToneMark, TonePass, affine, edges};
+use super::{BrushLayouts, Mesh, MeshUse, ToneMark, TonePass, affine, edges};
 use skia_safe::{
     AlphaType, Canvas, Color, ColorType, Data, IRect, Image, ImageInfo, M44, Matrix, Paint, Point,
     RoundOut, gpu::graphite, images, surfaces,
@@ -99,6 +99,16 @@ impl<'a> BrushBatch<'a> {
             uploads: Uploads::default(),
             remaining: Cell::new(BATCH_BYTES),
             sources: RefCell::default(),
+        }
+    }
+
+    pub(in crate::render::ncf) fn mesh_use(&self, discarded: bool, filtered: bool) -> MeshUse {
+        if discarded {
+            MeshUse::Discarded
+        } else if !filtered && self.recorder.is_some() {
+            MeshUse::OnMaskMiss
+        } else {
+            MeshUse::Required
         }
     }
 
@@ -271,32 +281,20 @@ impl<'a> BrushBatch<'a> {
 
     /// None leaves the complete mark to the raster painter. Never split a
     /// crossing between painters or composite a partially computed mark.
-    pub(super) fn cover(
-        &self,
-        mark: &ToneMark<'_>,
-        passes: &[TonePass],
-        area: IRect,
-        matrix: &Matrix,
-    ) -> Option<Image> {
+    pub(super) fn cover(&self, mark: &ToneMark<'_>, area: IRect, matrix: &Matrix) -> Option<Image> {
         // Callers applying DstIn need an actual image to clear existing
         // paint. Keep their raster fallback when there is no texture.
-        match self.resolve(mark, passes, area, matrix)? {
+        match self.resolve(mark, area, matrix)? {
             Coverage::Empty => None,
             Coverage::Mask(mask) => Some(mask),
         }
     }
 
-    fn resolve(
-        &self,
-        mark: &ToneMark<'_>,
-        passes: &[TonePass],
-        area: IRect,
-        matrix: &Matrix,
-    ) -> Option<Coverage> {
+    fn resolve(&self, mark: &ToneMark<'_>, area: IRect, matrix: &Matrix) -> Option<Coverage> {
         // The rounding and edge conventions match Skia's ARM64 raster pipeline.
         if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
             || matrix.has_perspective()
-            || !(1..=2).contains(&passes.len())
+            || !mark.can_compute()
         {
             return None;
         }
@@ -328,11 +326,14 @@ impl<'a> BrushBatch<'a> {
             if charge > self.remaining.get() {
                 return None;
             }
-            self.source(&passes[0].image)?;
+            // Only plain stretches have a layout token.
+            self.source(&mark.tone.image)?;
             self.reserve(charge)?;
             self.uploads.skip(charge);
             return Some(Coverage::Mask(image));
         }
+        let passes = mark.passes().ok()?;
+        let first = &passes.first()?.image;
         let inverse = ctm.invert()?;
         let mut bins = Bins::new(size, limit);
         // The fringe can supply a sample only if *every* body missed.
@@ -347,7 +348,6 @@ impl<'a> BrushBatch<'a> {
                 bins.add(mesh, &ctm, &inverse, index as u32 | ((fringe as u32) << 1))?;
             }
         }
-        let first = &passes[0].image;
         let art = [first.width() as u32, first.height() as u32];
         let Some((triangles, tiles)) = bins.finish(art, stride) else {
             return Some(Coverage::Empty);
@@ -770,7 +770,7 @@ mod tests {
             .paint_srgb([96, 64], [0; 2], |canvas, batch| {
                 canvas.clear(Color::BLUE);
                 assert!(matches!(
-                    batch.resolve(&mark, passes, area, &matrix),
+                    batch.resolve(&mark, area, &matrix),
                     Some(Coverage::Empty)
                 ));
                 assert!(mark.draw_solid(canvas, &mut Some(batch), &Paint::default()));
@@ -787,6 +787,75 @@ mod tests {
                 .chunks_exact(4)
                 .all(|p| p == [0, 0, 255, 255])
         );
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn a_verified_mesh_is_only_built_for_a_miss_or_fallback() -> anyhow::Result<()> {
+        use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
+        use crate::{RenderBackend, RenderPainter};
+        use skia_safe::Path;
+
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let art = test_tone(|x, y| (x * 7 + y * 13) as u8);
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [0., 0.],
+        };
+        let path = Path::from_svg("M-16 8H128").unwrap();
+        let area = IRect::from_wh(80, 16);
+        let matrix = Matrix::new_identity();
+        let reference = tone(&brush, &path, 20., 1., None, None)?.unwrap();
+        let ToneMap::Stretch(raw) = &reference.map else {
+            unreachable!()
+        };
+        let mask = reference.cpu_mask(raw, area, &matrix)?;
+        let expected = mask.peek_pixels().unwrap();
+        let render =
+            |gpu: &mut crate::render::gpu::Gpu, first: bool, limited: bool| -> anyhow::Result<_> {
+                let (texture, _) =
+                    gpu.skia_for_test()
+                        .paint_srgb([80, 16], [0; 2], |canvas, batch| {
+                            let mark = tone(
+                                &brush,
+                                &path,
+                                20.,
+                                1.,
+                                None,
+                                Some((batch.layouts(), MeshUse::OnMaskMiss)),
+                            )?
+                            .unwrap();
+                            assert_eq!(matches!(&mark.map, ToneMap::Stretch(_)), first);
+                            if limited {
+                                batch.remaining.set(0);
+                            }
+                            mark.draw_with(canvas, Some(batch))?;
+                            if let ToneMap::Verified(v) = &mark.map {
+                                assert_eq!(v.passes.get().is_some(), limited);
+                            }
+                            assert_eq!(batch.pending.borrow().len(), usize::from(first));
+                            Ok(())
+                        })?;
+                let pixels = gpu.read_texture(&texture)?;
+                assert!(
+                    pixels.chunks_exact(4).map(|p| p[3]).eq(expected
+                        .bytes()
+                        .unwrap()
+                        .iter()
+                        .copied())
+                );
+                Ok(())
+            };
+        render(&mut gpu, true, false)?;
+        render(&mut gpu, false, false)?;
+        render(&mut gpu, false, true)?;
+        render(&mut gpu, false, false)?;
+        gpu.clear_ncf_caches();
+        render(&mut gpu, true, false)?;
         Ok(())
     }
 
@@ -827,20 +896,17 @@ mod tests {
                             20.,
                             pixel,
                             None,
-                            Some((batch.layouts(), false)),
+                            Some((batch.layouts(), MeshUse::Required)),
                         )?
                         .unwrap();
-                        let ToneMap::Stretch(passes) = &mark.map else {
-                            unreachable!()
-                        };
                         let image = batch
-                            .cover(&mark, passes, area, &matrix)
+                            .cover(&mark, area, &matrix)
                             .expect("eligible coverage");
                         assert_eq!(batch.pending.borrow().len(), usize::from(!hit));
                         remaining = batch.remaining.get();
                         assert!(remaining < BATCH_BYTES);
                         batch.remaining.set(0);
-                        assert!(batch.cover(&mark, passes, area, &matrix).is_none());
+                        assert!(batch.cover(&mark, area, &matrix).is_none());
                         canvas.draw_image(&image, (0., 0.), None);
                         Ok(())
                     })?;
@@ -873,14 +939,18 @@ mod tests {
                     profile: None,
                     ends: [0., 0.],
                 };
-                let mark =
-                    tone(&brush, &path, 20., 1., None, Some((batch.layouts(), false)))?.unwrap();
-                let ToneMap::Stretch(passes) = &mark.map else {
-                    unreachable!()
-                };
+                let mark = tone(
+                    &brush,
+                    &path,
+                    20.,
+                    1.,
+                    None,
+                    Some((batch.layouts(), MeshUse::Required)),
+                )?
+                .unwrap();
                 let area = IRect::from_xywh(16, 16, 80, 12);
                 let matrix = Matrix::translate((0.25, 0.));
-                assert!(batch.cover(&mark, passes, area, &matrix).is_some());
+                assert!(batch.cover(&mark, area, &matrix).is_some());
                 assert_eq!(batch.pending.borrow().len(), 1);
                 anyhow::bail!("discard an unsubmitted mask")
             });
@@ -919,14 +989,18 @@ mod tests {
             let result = gpu
                 .skia_for_test()
                 .paint_srgb(size, [0; 2], |canvas, batch| {
-                    let mark = tone(&brush, &path, 20., 1., None, Some((batch.layouts(), false)))?
-                        .unwrap();
-                    let ToneMap::Stretch(passes) = &mark.map else {
-                        unreachable!()
-                    };
+                    let mark = tone(
+                        &brush,
+                        &path,
+                        20.,
+                        1.,
+                        None,
+                        Some((batch.layouts(), MeshUse::Required)),
+                    )?
+                    .unwrap();
                     let mut before = BATCH_BYTES;
                     for i in 0..=SUBMIT_MASKS {
-                        let image = batch.cover(&mark, passes, area, &shift(i)).unwrap();
+                        let image = batch.cover(&mark, area, &shift(i)).unwrap();
                         assert_eq!(batch.pending.borrow().len(), (i + 1) % SUBMIT_MASKS);
                         assert_eq!(batch.sources.borrow().len(), 1);
                         assert!(batch.remaining.get() < before);
@@ -937,7 +1011,7 @@ mod tests {
                         anyhow::bail!("discard after first submission");
                     }
                     // A hit against the first submission still consumes its reservation.
-                    assert!(batch.cover(&mark, passes, area, &shift(0)).is_some());
+                    assert!(batch.cover(&mark, area, &shift(0)).is_some());
                     assert!(batch.remaining.get() < before);
                     assert_eq!(batch.pending.borrow().len(), 1);
                     Ok(())
