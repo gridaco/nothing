@@ -49,7 +49,9 @@ all coverage bytes and different row strides against the two Skia draws.
 
 Measure submission and readback together with mask generation. Below
 524,288 pixels per layer, keep the CPU path to avoid waiting on small
-dispatches. On Apple silicon, run
+dispatches. When the nested mask would use the same grid, the raster
+painter can resolve gray coverage into the clear layer and apply the
+palette in place. On Apple silicon, run
 `raster_plane_matches_before_projection_and_keeps_outer_batch` and
 `large_plane_mask_preserves_every_projected_pixel` to compare texture
 and projected pixels, including fallback and overlapping planes.

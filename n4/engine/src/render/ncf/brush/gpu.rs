@@ -23,6 +23,10 @@ const MAX_PER_TILE: u32 = 4096;
 // CPU, where drawing the mesh costs less than a submit and map.
 const MIN_PLANE_MASK_PIXELS: i64 = 512 * 1024;
 
+pub(super) fn compute_plane_mask(area: IRect) -> bool {
+    i64::from(area.width()) * i64::from(area.height()) >= MIN_PLANE_MASK_PIXELS
+}
+
 #[cfg(test)]
 thread_local! {
     pub(in crate::render::ncf) static PLANE_MASKS: Cell<usize> = const { Cell::new(0) };
@@ -117,9 +121,6 @@ impl<'a> BrushBatch<'a> {
             return None;
         }
         let clip = canvas.device_clip_bounds()?;
-        if i64::from(clip.width()) * i64::from(clip.height()) < MIN_PLANE_MASK_PIXELS {
-            return None;
-        }
         let layer = canvas.access_top_layer_pixels()?;
         (layer.info.color_type() == ColorType::RGBA8888
             && layer.info.alpha_type() == AlphaType::Premul
@@ -299,19 +300,7 @@ impl<'a> BrushBatch<'a> {
         // raster scratch until we know the whole mark can use compute.
         let transform = mask_transform(area, matrix);
         let ctm = transform.to_m33();
-        // The CPU painter uses a bounded saveLayer. Its 0.001 inset
-        // before rounding can drop a row or change the local origin.
-        // Preserve that path when the full scratch would differ.
-        let layer: IRect = ctm
-            .map_rect(mark.bounds)
-            .0
-            .with_inset((0.001, 0.001))
-            .round_out();
-        if layer.left > 0
-            || layer.top > 0
-            || layer.right < area.width()
-            || layer.bottom < area.height()
-        {
+        if !covers_layer(mark, &ctm, area) {
             return None;
         }
         let key = Key::new(mark, &ctm, size, self.recorder.is_none());
@@ -521,6 +510,21 @@ impl<'a> BrushBatch<'a> {
         }
         Some(mask)
     }
+}
+
+// The CPU painter uses a bounded saveLayer. Its 0.001 inset before
+// rounding can drop a row or change the local origin. Keep that path
+// when drawing in the full scratch would change the mask's grid.
+fn covers_layer(mark: &ToneMark<'_>, ctm: &Matrix, area: IRect) -> bool {
+    let layer: IRect = ctm
+        .map_rect(mark.bounds)
+        .0
+        .with_inset((0.001, 0.001))
+        .round_out();
+    layer.left <= 0
+        && layer.top <= 0
+        && layer.right >= area.width()
+        && layer.bottom >= area.height()
 }
 
 fn mask_transform(area: IRect, matrix: &Matrix) -> M44 {
@@ -874,6 +878,78 @@ mod tests {
         assert_eq!(original, draw(&mut gpu, &art, 0., 80, 1., false)?);
         gpu.clear_ncf_caches();
         assert_eq!(original, draw(&mut gpu, &art, 0., 80, 1., false)?);
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn small_plane_reuses_the_clear_layer_without_changing_luma() -> anyhow::Result<()> {
+        use super::super::{Brush, Kind, tests::test_tone, tone};
+        use crate::{RenderBackend, RenderPainter};
+        use skia_safe::{BlendMode, Color4f, ColorSpace, Path, canvas::SaveLayerRec};
+
+        let art = test_tone(|x, y| (x * 37 + y * 19) as u8);
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [0., 0.],
+        };
+        let path = Path::from_svg("M-23 12L77 60H14L62 11 M41 8Q21 32 73 43").unwrap();
+        let mark = tone(&brush, &path, 13., 1., None, None)?.unwrap();
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        gpu.skia_for_test()
+            .paint_srgb([96, 72], [0; 2], |_, outer| {
+                let batch = outer.for_raster_planes();
+                for offset in [(0., 0.), (18.25, -3.125), (39.5, 12.)] {
+                    let draw = |direct| {
+                        crate::render::path::rasterize_in(
+                            [96, 72],
+                            [0; 2],
+                            Some(ColorSpace::new_srgb()),
+                            |c| {
+                                c.clear(Color::from_argb(173, 49, 157, 211));
+                                c.translate(offset);
+                                let mut bottom = Paint::default();
+                                bottom.set_color4f(
+                                    Color4f::new(83. / 255., 1., 29. / 255., 171. / 255.),
+                                    None,
+                                );
+                                let mut inside = Paint::default();
+                                inside.set_blend_mode(BlendMode::DstIn);
+                                let state =
+                                    c.save_layer(&SaveLayerRec::default().bounds(&mark.bounds));
+                                if direct {
+                                    let src = batch.first_solid(c, bottom);
+                                    assert!(mark.apply_full_mask(
+                                        c,
+                                        &mut Some(&batch),
+                                        &src,
+                                        &inside
+                                    ));
+                                } else {
+                                    c.draw_paint(&bottom);
+                                    c.save_layer(
+                                        &SaveLayerRec::default()
+                                            .bounds(&mark.bounds)
+                                            .paint(&inside),
+                                    );
+                                    mark.draw(c)?;
+                                }
+                                c.restore_to_count(state);
+                                Ok(())
+                            },
+                        )
+                    };
+                    let reference = draw(false)?;
+                    let actual = draw(true)?;
+                    assert!(actual.rgba == reference.rgba, "shift {offset:?}");
+                }
+                assert_eq!(batch.remaining.get(), BATCH_BYTES);
+                assert!(batch.pending.borrow().is_empty());
+                Ok(())
+            })?;
         Ok(())
     }
 

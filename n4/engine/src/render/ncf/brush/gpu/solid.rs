@@ -1,10 +1,10 @@
 //! A single flat source through a device mask. Keep the two RGBA8
 //! roundings of the paint layer and DstIn before normal composition.
 use super::super::ToneMap;
-use super::{BrushBatch, Coverage, ToneMark};
+use super::{BrushBatch, Coverage, ToneMark, TonePass, covers_layer, mask_transform};
 use skia_safe::{
     AlphaType, BlendMode, Canvas, Color4f, ColorType, Data, FilterMode, IRect, Image, ImageInfo,
-    Paint, Rect, RoundOut, RuntimeEffect, Shader, TileMode,
+    Matrix, Paint, Rect, RoundOut, RuntimeEffect, Shader, TileMode,
 };
 use std::cell::OnceCell;
 
@@ -57,6 +57,10 @@ fn fill_layer(canvas: &Canvas, mut paint: Paint) -> Paint {
     paint
 }
 
+fn palette(pixel: [u32; 4]) -> [[u8; 4]; 256] {
+    std::array::from_fn(|a| pixel.map(|v| ((v * a as u32 + 127) / 255) as u8))
+}
+
 /// Apply the same two byte roundings as the isolated fill and DstIn.
 /// Only a complete Alpha8 image can replace both operations. Row padding
 /// on the readback and on the layer need not match.
@@ -71,8 +75,7 @@ fn colorize(canvas: &Canvas, mask: &Image, color: Color4f) -> Option<()> {
     {
         return None;
     }
-    let palette: [[u8; 4]; 256] =
-        std::array::from_fn(|a| pixel.map(|v| ((v * a as u32 + 127) / 255) as u8));
+    let palette = palette(pixel);
     let width = map.width() as usize;
     let rows = layer.pixels.chunks_mut(layer.row_bytes);
     for (out, source) in rows.zip(bytes.chunks(map.row_bytes())) {
@@ -123,6 +126,41 @@ fn shader(mask: &Image, pixel: [u32; 4]) -> Option<Shader> {
 }
 
 impl ToneMark<'_> {
+    /// Keep small marks on the CPU. The isolated layer starts clear,
+    /// so it can hold the gray coverage itself. As in tone_alpha, the
+    /// first channel already contains the antialiased luminance byte.
+    pub(in crate::render::ncf::brush) fn paint_small_plane(
+        &self,
+        canvas: &Canvas,
+        passes: &[TonePass],
+        bottom: &Paint,
+        area: IRect,
+        matrix: &Matrix,
+    ) -> bool {
+        // Only first_solid selects Src on a byte-exact sRGB raster layer.
+        // It also overwrites the whole layer if pixel access fails below.
+        if bottom.as_blend_mode() != Some(BlendMode::Src)
+            || !covers_layer(self, &mask_transform(area, matrix).to_m33(), area)
+        {
+            return false;
+        }
+        let Some(pixel) = premul(bottom.color4f()) else {
+            return false;
+        };
+        self.cover(canvas, passes, &Paint::default());
+        let Some(layer) = canvas.access_top_layer_pixels() else {
+            return false;
+        };
+        let palette = palette(pixel);
+        for row in layer.pixels.chunks_mut(layer.row_bytes) {
+            let (pixels, _) = row[..area.width() as usize * 4].as_chunks_mut::<4>();
+            for pixel in pixels {
+                *pixel = palette[usize::from(pixel[0])];
+            }
+        }
+        true
+    }
+
     /// The caller has sampled exactly one solid, normal paint outside
     /// any filter. Draw only the same mask rectangle as the raster path.
     pub(in crate::render::ncf) fn draw_solid(

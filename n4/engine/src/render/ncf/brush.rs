@@ -1426,7 +1426,7 @@ impl ToneMark<'_> {
         matches!(self.map, ToneMap::Scatter { .. })
     }
 
-    /// Apply the computed Alpha8 mask straight to the isolated paint layer.
+    /// Apply the coverage straight to the isolated paint layer.
     /// DstIn leaves pixels outside an image untouched. The image must
     /// cover every pixel in the isolated layer.
     #[cfg(feature = "skia-gpu")]
@@ -1462,6 +1462,9 @@ impl ToneMark<'_> {
             let Some(area) = batch.plane_area(canvas) else {
                 return false;
             };
+            if !gpu::compute_plane_mask(area) {
+                return self.paint_small_plane(canvas, passes, bottom, area, &matrix);
+            }
             area
         };
         // A failed attempt can already have reserved batch storage. Keep
