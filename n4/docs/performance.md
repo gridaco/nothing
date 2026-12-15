@@ -218,6 +218,20 @@ footprint and its mesh share the measured runs. Sample each section boundary
 once, keeping the mesh stations in contour distance even when a protected
 slice collapses.
 
+The Graphite painter can reuse a plain tonal stretch's local footprint,
+corners and mesh stations across frame requests. It compares the sampled
+path after trim, fit scale, width, profile, protected ends and artwork
+dimensions exactly. Each painter retains up to 512 layouts with a 4 MiB
+budget for estimated CPU storage. A hit still charges the outline work
+limit and rebuilds the mesh with the current pixel margin and image.
+Progressive and scattered marks bypass this reuse.
+
+Compare the first fit with subsequent draws under translation, a scale
+change and a return seek. Replace the PNG with another of the same size
+to check that only geometry survives. Check a changed profile and a
+changed conic weight against fresh renders.
+[Layout tests](../engine/src/render/ncf/brush/layout.rs)
+
 On Apple Silicon the GPU painter bins tonal stretch triangles into 8 × 8
 tiles. A compute pass resolves the sampled tone at each device pixel.
 Skia still fits the contour and antialiases the footprint on the CPU.

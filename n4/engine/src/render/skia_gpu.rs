@@ -36,6 +36,7 @@ pub(crate) type Texture = (wgpu::Texture, [i32; 2]);
 
 #[cfg(feature = "skia-gpu")]
 mod graphite {
+    use super::super::ncf::BrushLayouts;
     use super::{BrushBatch, Painter, Texture};
     use anyhow::{Context as _, Result, ensure};
     use skia_safe::gpu::graphite;
@@ -121,11 +122,13 @@ mod graphite {
         queue: wgpu::Queue,
         brush_pipeline: std::cell::OnceCell<Option<wgpu::ComputePipeline>>,
         raster_images: RasterImages,
+        brush_layouts: BrushLayouts,
     }
 
     impl SkiaGpu {
         pub(crate) fn clear_image_cache(&mut self) {
             *self.raster_images.0.borrow_mut() = RasterCache::default();
+            self.brush_layouts = BrushLayouts::default();
         }
 
         pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self> {
@@ -144,6 +147,7 @@ mod graphite {
                 queue: queue.clone(),
                 brush_pipeline: Default::default(),
                 raster_images,
+                brush_layouts: BrushLayouts::default(),
             })
         }
 
@@ -241,7 +245,12 @@ mod graphite {
             canvas: &Canvas,
             draw: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
         ) -> Result<()> {
-            let brushes = BrushBatch::new(&self.device, &self.recorder, &self.brush_pipeline);
+            let brushes = BrushBatch::new(
+                &self.device,
+                &self.recorder,
+                &self.brush_pipeline,
+                &self.brush_layouts,
+            );
             draw(canvas, &brushes)?;
             brushes.submit(&self.queue);
             Ok(())
@@ -291,7 +300,7 @@ mod graphite {
             })();
             if result.is_err() {
                 // The cache may refer to textures that the discarded recording never filled.
-                self.raster_images.0.take();
+                self.clear_image_cache();
             }
             result
         }

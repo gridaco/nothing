@@ -1,0 +1,289 @@
+//! Reuse local stretch geometry when the sampled stroke is unchanged.
+//! No image, device coordinates, paint, or measured contour survives the draw.
+use super::{
+    Brush, Budget, Corner, FitSpace, Kind, Pieces, Stations, ToneGeometry, TonePiece, coverage_in,
+    stretch_contours,
+};
+use anyhow::Result;
+use skia_safe::Path;
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+
+// Bound retained CPU data per painter. Count allocated vector capacities
+// and Skia's estimate for the path, and cap even the smallest entries.
+const BYTES: usize = 4 << 20;
+const ENTRIES: usize = 512;
+
+/// Inputs to a plain stretch after trim and conversion to fit units.
+/// Compare exact bits, including signed zeros and conic weights. The PNG
+/// contributes only its dimensions. Pixel size beyond the fit precision
+/// still affects the mesh margin, which is recomputed on every draw.
+#[derive(PartialEq, Eq)]
+struct Key(Box<[u32]>);
+
+impl Key {
+    fn new(brush: &Brush<'_>, space: &FitSpace<'_>) -> Option<Self> {
+        let Pieces::Fit(path) = &space.pieces else {
+            return None;
+        };
+        let stops = brush
+            .profile
+            .as_ref()
+            .map(|p| p.stops.as_slice())
+            .unwrap_or_default();
+        let verbs = path.verbs();
+        let points = path.points();
+        let weights = path.conic_weights();
+        let words = 10 + stops.len() * 2 + verbs.len() + points.len() * 2 + weights.len();
+        if words > BYTES / size_of::<u32>() {
+            return None;
+        }
+        // Lengths delimit every variable part except the final weights.
+        let mut key = Vec::with_capacity(words);
+        key.extend([space.width.to_bits(), space.unit.to_bits()]);
+        key.extend(brush.art.size().map(f32::to_bits));
+        key.extend(brush.ends.map(f32::to_bits));
+        key.extend([
+            brush.profile.is_some() as u32,
+            stops.len() as u32,
+            verbs.len() as u32,
+            points.len() as u32,
+        ]);
+        key.extend(stops.iter().flatten().map(|v| v.to_bits()));
+        key.extend(verbs.iter().map(|v| *v as u32));
+        key.extend(points.iter().flat_map(|p| [p.x.to_bits(), p.y.to_bits()]));
+        key.extend(weights.iter().map(|v| v.to_bits()));
+        Some(Self(key.into_boxed_slice()))
+    }
+}
+
+struct Layout {
+    key: Key,
+    footprint: Path,
+    stations: Box<[Rc<Stations>]>,
+    budget: Budget,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct Recent {
+    entries: VecDeque<Layout>,
+    bytes: usize,
+}
+
+#[derive(Default)]
+pub(crate) struct BrushLayouts(RefCell<Recent>);
+
+impl BrushLayouts {
+    pub(super) fn fit<'a>(
+        &self,
+        brush: &'a Brush<'_>,
+        space: &FitSpace<'_>,
+        window: Option<[f64; 2]>,
+        budget: &mut Budget,
+        geometry: &mut ToneGeometry<'a>,
+    ) -> Result<Path> {
+        // Refit trims are already reflected in the path. Progressive
+        // windows and scattered placements have different inputs.
+        let (Kind::Stretch, None) = (&brush.kind, window) else {
+            return coverage_in(brush, space, window, budget, Some(geometry));
+        };
+        let Some(key) = Key::new(brush, space) else {
+            return coverage_in(brush, space, window, budget, Some(geometry));
+        };
+        let mut recent = self.0.borrow_mut();
+        if let Some(index) = recent.entries.iter().position(|entry| entry.key == key) {
+            let entry = &recent.entries[index];
+            let mut stations = entry.stations.iter();
+            let mut matched = true;
+            stretch_contours(brush, space, None, |contour, fit| {
+                if let Some(stations) = stations.next() {
+                    geometry.pieces.push(TonePiece {
+                        contour,
+                        fit,
+                        stations: stations.clone(),
+                    });
+                } else {
+                    matched = false;
+                }
+                Ok(())
+            })?;
+            let matched = matched && stations.next().is_none();
+            let entry = recent.entries.remove(index).unwrap();
+            if matched {
+                // Charge the same outline work before checking the mesh limit.
+                budget.spend(entry.budget.points, entry.budget.clips)?;
+                let footprint = entry.footprint.clone();
+                recent.entries.push_back(entry);
+                return Ok(footprint);
+            }
+            recent.bytes -= entry.bytes;
+            geometry.pieces.clear();
+        }
+
+        let footprint = coverage_in(brush, space, None, budget, Some(geometry))?;
+        if footprint.is_empty() {
+            return Ok(footprint);
+        }
+        let mut bytes =
+            size_of::<Layout>() + size_of_val(&*key.0) + footprint.approximate_bytes_used();
+        for piece in &geometry.pieces {
+            let stations = &piece.stations;
+            bytes += size_of::<Rc<Stations>>()
+                + 2 * size_of::<usize>()
+                + size_of::<Stations>()
+                + stations.corners.capacity() * size_of::<Corner>()
+                + stations.runs.capacity() * size_of::<Vec<f32>>()
+                + stations
+                    .runs
+                    .iter()
+                    .map(|run| run.capacity() * size_of::<f32>())
+                    .sum::<usize>();
+        }
+        if bytes <= BYTES {
+            while recent.entries.len() >= ENTRIES || recent.bytes + bytes > BYTES {
+                recent.bytes -= recent.entries.pop_front().unwrap().bytes;
+            }
+            recent.bytes += bytes;
+            recent.entries.push_back(Layout {
+                key,
+                footprint: footprint.clone(),
+                stations: geometry.pieces.iter().map(|p| p.stations.clone()).collect(),
+                budget: *budget,
+                bytes,
+            });
+        }
+        Ok(footprint)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Profile, ToneMap, tests::test_tone, tone};
+    use super::*;
+    use skia_safe::PathBuilder;
+
+    #[test]
+    fn a_hit_restores_outline_cost_but_uses_fresh_tone_and_margin() -> Result<()> {
+        let layouts = BrushLayouts::default();
+        let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
+        let a = test_tone(|_, _| 64);
+        let b = test_tone(|_, _| 200);
+        let first = Brush {
+            art: &a,
+            kind: Kind::Stretch,
+            ends: [0., 0.],
+            profile: None,
+        };
+        let second = Brush {
+            art: &b,
+            kind: Kind::Stretch,
+            ends: first.ends,
+            profile: None,
+        };
+        let draw = |brush: &Brush<'_>, pixel, cache| -> Result<_> {
+            let mark = tone(brush, &path, 8., pixel, None, cache)?.unwrap();
+            let ToneMap::Stretch(mut passes) = mark.map else {
+                unreachable!()
+            };
+            let pass = passes.pop().unwrap();
+            Ok((
+                mark.bounds,
+                pass.image.unique_id(),
+                pass.fringe.unwrap().positions,
+            ))
+        };
+        let before = draw(&first, 1., Some(&layouts))?;
+        let stations = Rc::clone(&layouts.0.borrow().entries[0].stations[0]);
+        let after = draw(&second, 2., Some(&layouts))?;
+        assert_ne!(before.1, after.1);
+        assert_ne!(before.2, after.2);
+        assert_eq!(after, draw(&second, 2., None)?);
+        let space = FitSpace::new((&path).into(), 8., 2.)?;
+        let mut budget = Budget::default();
+        let mut geometry = ToneGeometry::default();
+        layouts.fit(&second, &space, None, &mut budget, &mut geometry)?;
+        assert_eq!(geometry.pieces.len(), 2);
+        assert!(Rc::ptr_eq(&stations, &geometry.pieces[0].stations));
+        let charged = layouts.0.borrow().entries[0].budget;
+        assert!(charged.points > 0.);
+        assert_eq!(
+            (budget.points, budget.clips),
+            (charged.points, charged.clips)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn changes_to_measured_inputs_miss_and_returning_to_a_fit_hits() -> Result<()> {
+        let layouts = BrushLayouts::default();
+        let art = test_tone(|_, _| 128);
+        let mut brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            ends: [0., 0.],
+            profile: None,
+        };
+        let fit = |brush: &Brush<'_>, weight, width, pixel| -> Result<_> {
+            let path = PathBuilder::new()
+                .move_to((0., 0.))
+                .conic_to((8., 1.), (32., 8.), weight)
+                .detach();
+            let space = FitSpace::new((&path).into(), width, pixel)?;
+            let mut geometry = ToneGeometry::default();
+            layouts.fit(brush, &space, None, &mut Budget::default(), &mut geometry)?;
+            Ok(geometry.pieces.pop().unwrap().stations)
+        };
+        let original = fit(&brush, 0.5, 4., 1.)?;
+        fit(&brush, 0.5f32.next_up(), 4., 1.)?;
+        fit(&brush, 0.5, 4.1, 1.)?;
+        fit(&brush, 0.5, 4., 0.75)?;
+        brush.ends[0] = 2.;
+        fit(&brush, 0.5, 4., 1.)?;
+        brush.profile = Some(Profile {
+            stops: vec![[0., 0.5], [1., 1.]],
+        });
+        fit(&brush, 0.5, 4., 1.)?;
+        brush.ends[0] = 0.;
+        brush.profile = None;
+        assert!(Rc::ptr_eq(&original, &fit(&brush, 0.5, 4., 1.)?));
+        assert_eq!(layouts.0.borrow().entries.len(), 6);
+        Ok(())
+    }
+
+    #[test]
+    fn retention_is_bounded_and_evicted_geometry_can_be_fitted_again() -> Result<()> {
+        let layouts = BrushLayouts::default();
+        let art = test_tone(|_, _| 128);
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            ends: [0., 0.],
+            profile: None,
+        };
+        let path = Path::from_svg("M1 2H7").unwrap();
+        let fit = |width| -> Result<_> {
+            let space = FitSpace::new((&path).into(), width, 1.)?;
+            layouts.fit(
+                &brush,
+                &space,
+                None,
+                &mut Budget::default(),
+                &mut ToneGeometry::default(),
+            )
+        };
+        let first = fit(2.)?;
+        let original = Rc::downgrade(&layouts.0.borrow().entries[0].stations[0]);
+        for index in 1..=ENTRIES {
+            fit(2. + index as f32 / 100.)?;
+        }
+        assert!(original.upgrade().is_none());
+        assert_eq!(fit(2.)?, first);
+        let recent = layouts.0.borrow();
+        assert!(recent.bytes <= BYTES && recent.entries.len() <= ENTRIES);
+        assert_eq!(
+            recent.bytes,
+            recent.entries.iter().map(|e| e.bytes).sum::<usize>()
+        );
+        Ok(())
+    }
+}

@@ -1,6 +1,6 @@
 //! One compute batch per Graphite drawing. Each mark produces an immutable
 //! Alpha8 texture, consumed by the existing paint stack on the same queue.
-use super::{Mesh, ToneMark, TonePass, edges};
+use super::{BrushLayouts, Mesh, ToneMark, TonePass, edges};
 use skia_safe::{
     AlphaType, Color, ColorType, IRect, Image, Matrix, Paint, Point, RoundOut, gpu::graphite,
     surfaces,
@@ -27,6 +27,7 @@ struct Dispatch {
 }
 
 pub(crate) struct BrushBatch<'a> {
+    pub(in crate::render::ncf) layouts: &'a BrushLayouts,
     device: &'a wgpu::Device,
     recorder: &'a RefCell<graphite::Recorder>,
     pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
@@ -41,11 +42,13 @@ impl<'a> BrushBatch<'a> {
         device: &'a wgpu::Device,
         recorder: &'a RefCell<graphite::Recorder>,
         pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
+        layouts: &'a BrushLayouts,
     ) -> Self {
         Self {
             device,
             recorder,
             pipeline,
+            layouts,
             pending: RefCell::default(),
             remaining: Cell::new(BATCH_BYTES),
             sources: RefCell::default(),

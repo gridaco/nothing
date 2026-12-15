@@ -7,6 +7,8 @@ mod distance;
 mod edges;
 #[cfg(feature = "skia-gpu")]
 pub(crate) mod gpu;
+mod layout;
+pub(crate) use layout::BrushLayouts;
 #[path = "../../../../../ncf/shared/scatter.rs"]
 mod placement;
 #[path = "../../../../../ncf/shared/progressive.rs"]
@@ -32,6 +34,7 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::Path as FilePath,
+    rc::Rc,
     sync::Arc,
 };
 
@@ -1262,6 +1265,10 @@ struct ToneGeometry<'a> {
 struct TonePiece<'a> {
     contour: ContourMeasure,
     fit: Fit<'a>,
+    stations: Rc<Stations>,
+}
+
+struct Stations {
     corners: Vec<Corner>,
     /// Mesh stations in contour distance. A hidden run has none.
     runs: Vec<Vec<f32>>,
@@ -1634,6 +1641,7 @@ pub(super) fn tone<'a, 'p>(
     width: f32,
     pixel: f32,
     window: Option<[f64; 2]>,
+    layouts: Option<&BrushLayouts>,
 ) -> Result<Option<ToneMark<'a>>> {
     let Artwork::Tone(tone) = brush.art else {
         return Ok(None);
@@ -1641,7 +1649,11 @@ pub(super) fn tone<'a, 'p>(
     let mut budget = Budget::default();
     let space = FitSpace::new(pieces.into(), width, pixel)?;
     let mut geometry = ToneGeometry::default();
-    let footprint = coverage_in(brush, &space, window, &mut budget, Some(&mut geometry))?;
+    let footprint = if let Some(layouts) = layouts {
+        layouts.fit(brush, &space, window, &mut budget, &mut geometry)?
+    } else {
+        coverage_in(brush, &space, window, &mut budget, Some(&mut geometry))?
+    };
     if let Kind::Scatter { overlap, .. } = brush.kind {
         return Ok(Some(ToneMark {
             tone,
@@ -1762,9 +1774,9 @@ fn tone_piece(
     let TonePiece {
         contour,
         fit,
-        corners,
-        runs,
+        stations,
     } = piece;
+    let Stations { corners, runs } = &*stations;
     let art_height = fit.size[1];
     let length = contour.length();
     // Each row band is mapped by two flat triangles, which miss the bend
@@ -1814,7 +1826,7 @@ fn tone_piece(
 
     let open = !contour.is_closed();
     let [start, end] = fit.visible;
-    for (run, stations) in runs.into_iter().enumerate() {
+    for (run, stations) in runs.iter().enumerate() {
         if stations.is_empty() {
             continue;
         }
@@ -1865,7 +1877,7 @@ fn tone_piece(
         }
     }
     // At a corner the artwork column turns about the vertex.
-    for corner in &corners {
+    for corner in corners {
         if !corner.sweep {
             continue;
         }
@@ -2407,6 +2419,8 @@ fn stretch<'a>(
                 return Ok(());
             }
             let mut mapped = Vec::with_capacity(points.len());
+            // A vertical edge lays many offsets on the same contour frame.
+            let mut previous = None;
             for (index, point) in points.iter().enumerate() {
                 // The corner whose column this vertex lies on, and the
                 // shares of its turn at this run's side and at the other.
@@ -2425,7 +2439,15 @@ fn stretch<'a>(
                         (corner, 0., 1.)
                     }
                     _ => {
-                        if let Some((at, tangent)) = contour.pos_tan(distance) {
+                        let frame = match previous {
+                            Some((d, frame)) if d == distance.to_bits() => frame,
+                            _ => {
+                                let frame = contour.pos_tan(distance);
+                                previous = Some((distance.to_bits(), frame));
+                                frame
+                            }
+                        };
+                        if let Some((at, tangent)) = frame {
                             mapped.push(place(at, tangent, fit.offset(distance, point.y)));
                         }
                         continue;
@@ -2565,8 +2587,10 @@ fn stretch<'a>(
         tone.pieces.push(TonePiece {
             contour,
             fit,
-            corners,
-            runs: mesh_runs,
+            stations: Rc::new(Stations {
+                corners,
+                runs: mesh_runs,
+            }),
         });
     }
     Ok(())
@@ -2617,7 +2641,7 @@ fn scatter(
 
 /// The points and clips one brushed stroke has spent, against `POINTS` and
 /// `CLIPS`.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Budget {
     points: f64,
     clips: f64,
@@ -2671,9 +2695,21 @@ fn polygons(outline: &Path, stride: f32, split_lines: bool) -> Vec<Vec<Point>> {
             } else {
                 ((to - from) / stride).ceil().max(1.) as usize
             };
+            // A measured line consists of one segment. Its interior needs
+            // neither another segment search nor a normalized tangent.
+            // At a join (even by rounding) the preceding verb owns the point.
+            let line = match verb.points() {
+                &[a, b] if verb.verb() == PathVerb::Line => Some((a, b - a)),
+                _ => None,
+            };
             for piece in 0..pieces {
                 let distance = from + (to - from) * piece as f32 / pieces as f32;
-                if let Some((point, _)) = contour.pos_tan(distance) {
+                if let Some((a, delta)) = line
+                    && distance > from
+                    && distance <= to
+                {
+                    points.push(a + delta * ((distance - from) / (to - from)));
+                } else if let Some((point, _)) = contour.pos_tan(distance) {
                     points.push(point);
                 }
             }
@@ -2802,6 +2838,31 @@ fn cut_runs(
     Ok(slabs)
 }
 
+/// Last maximum by rounded SkPoint length. Walk backwards so equal lengths
+/// never win, including unequal squares that round to the same square root.
+fn farthest(span: std::ops::Range<usize>, offset: impl Fn(usize) -> Point) -> Option<(f32, usize)> {
+    let mut largest = -1.;
+    let mut best = None;
+    for index in span.rev() {
+        let v = offset(index);
+        let square = v.dot(v);
+        if square <= largest {
+            continue;
+        }
+        let length = if square.is_finite() {
+            largest = square;
+            square.sqrt()
+        } else {
+            // Skia widens overflowing products before taking the root.
+            v.length()
+        };
+        if best.is_none_or(|(max, _)| length.total_cmp(&max).is_gt()) {
+            best = Some((length, index));
+        }
+    }
+    best
+}
+
 /// Drop the vertices of a closed polygon that stray less than half of `CHORD`
 /// from the line between the vertices kept around them. A fit places many
 /// vertices on a straight stretch, and an outline of many short edges fills
@@ -2811,29 +2872,24 @@ fn straighten(polygon: &[Point]) -> Vec<Point> {
     if count < 4 {
         return polygon.to_vec();
     }
-    let stray = |point: Point, from: Point, to: Point| {
-        let along = to - from;
-        let reach = along.dot(along);
-        let share = if reach > 0. {
-            ((point - from).dot(along) / reach).clamp(0., 1.)
-        } else {
-            0.
-        };
-        (point - from - along * share).length()
-    };
     // Open the ring at its first vertex and at the one farthest from it.
-    let far = (1..count)
-        .map(|i| ((polygon[i] - polygon[0]).length(), i))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map_or(1, |(_, i)| i);
+    let (_, far) = farthest(1..count, |i| polygon[i] - polygon[0]).unwrap();
     let mut kept = vec![false; count];
     (kept[0], kept[far]) = (true, true);
     let mut spans = vec![(0, far), (far, count)];
     while let Some((from, to)) = spans.pop() {
         let (first, last) = (polygon[from], polygon[to % count]);
-        let worst = (from + 1..to)
-            .map(|index| (stray(polygon[index], first, last), index))
-            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let along = last - first;
+        let reach = along.dot(along);
+        let worst = farthest(from + 1..to, |index| {
+            let delta = polygon[index] - first;
+            let share = if reach > 0. {
+                (delta.dot(along) / reach).clamp(0., 1.)
+            } else {
+                0.
+            };
+            delta - along * share
+        });
         if let Some((distance, index)) = worst
             && distance > CHORD / 2.
         {
@@ -2851,18 +2907,31 @@ fn straighten(polygon: &[Point]) -> Vec<Point> {
 /// Give a closed polygon a vertex wherever an edge crosses one of the lines
 /// of constant x, listed in rising order.
 fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Result<Vec<Point>> {
+    if polygon.is_empty() || lines.is_empty() {
+        return Ok(polygon.to_vec());
+    }
     let mut out = Vec::with_capacity(polygon.len());
-    for (index, a) in polygon.iter().enumerate() {
-        let b = polygon[(index + 1) % polygon.len()];
+    // Adjacent edges share an endpoint. Keep its lower bound and walk
+    // only the lines encountered along the next edge, in either direction.
+    let mut at = lines.partition_point(|line| *line < polygon[0].x);
+    for (a, b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
         out.push(*a);
-        // An upright edge crosses no line. It may lie on one, and then the
-        // two counts below would not bound a range.
-        if a.x == b.x {
+        let start = at;
+        while at < lines.len() && lines[at] < b.x {
+            at += 1;
+        }
+        while at > 0 && lines[at - 1] >= b.x {
+            at -= 1;
+        }
+        let (mut low, high) = (start.min(at), start.max(at));
+        // Both endpoints are already in the polygon.
+        while low < high && lines[low] == a.x.min(b.x) {
+            low += 1;
+        }
+        if low == high {
             continue;
         }
-        let (low, high) = (a.x.min(b.x), a.x.max(b.x));
-        let crossed = &lines[lines.partition_point(|line| *line <= low)
-            ..lines.partition_point(|line| *line < high)];
+        let crossed = &lines[low..high];
         budget.spend(crossed.len() as f64, 0.)?;
         let cut = |line: &f32| Point::new(*line, a.y + (b.y - a.y) * (*line - a.x) / (b.x - a.x));
         if a.x < b.x {
@@ -3214,6 +3283,75 @@ mod tests {
     }
 
     #[test]
+    fn line_samples_match_measured_positions_including_joins() {
+        let path =
+            Path::from_svg("M0 0H127V19H0Z M4.3 2.1L37.2 9.4Q30 0 42 22L0.2 0.7Z M0 0H4096V0.003")
+                .unwrap();
+        let bits = |p: Point| [p.x.to_bits(), p.y.to_bits()];
+        for stride in [0.37, 1.25, 13.] {
+            let rings = polygons(&path, stride, true);
+            for (ring, contour) in rings
+                .iter()
+                .zip(ContourMeasureIter::new(&path, true, Some(4.)))
+            {
+                let mut expected = Vec::new();
+                let mut from = 0.;
+                for verb in contour.verbs() {
+                    let to = verb.distance();
+                    let pieces = ((to - from) / stride).ceil().max(1.) as usize;
+                    for i in 0..pieces {
+                        let distance = from + (to - from) * i as f32 / pieces as f32;
+                        expected.push(bits(contour.pos_tan(distance).unwrap().0));
+                    }
+                    from = to;
+                }
+                assert!(ring.iter().copied().map(bits).eq(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn farthest_keeps_the_last_rounded_tie_and_handles_overflow() {
+        let first = Point::new(1., f32::EPSILON.sqrt());
+        let second = Point::new(1., 0.);
+        assert!(first.dot(first) > second.dot(second));
+        assert_eq!(first.length(), second.length());
+        let offsets = [first, second, Point::new(2e20, 0.), Point::new(1e20, 0.)];
+        for end in 0..=offsets.len() {
+            let expected = (0..end)
+                .map(|i| (offsets[i].length(), i))
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            assert_eq!(farthest(0..end, |i| offsets[i]), expected);
+        }
+    }
+
+    #[test]
+    fn seam_crossings_follow_reversals_and_exclude_both_endpoints() -> Result<()> {
+        let polygon = [(2., 0.), (-1., 3.), (3., 7.), (3., 8.), (1., 10.)].map(Point::from);
+        let mut budget = Budget::default();
+        let result = split(&polygon, &[0., 1., 2., 3.], &mut budget)?;
+        assert_eq!(
+            result,
+            [
+                (2., 0.),
+                (1., 1.),
+                (0., 2.),
+                (-1., 3.),
+                (0., 4.),
+                (1., 5.),
+                (2., 6.),
+                (3., 7.),
+                (3., 8.),
+                (2., 9.),
+                (1., 10.)
+            ]
+            .map(Point::from)
+        );
+        assert_eq!(budget.points, 6.);
+        Ok(())
+    }
+
+    #[test]
     fn an_upright_edge_on_a_line_crosses_no_line() -> Result<()> {
         let square = [
             Point::new(0., 0.),
@@ -3378,11 +3516,11 @@ mod tests {
             ends,
         };
         let path = Path::from_svg(route).unwrap();
-        let mark = tone(&brush, &path, 40., 1., None).unwrap().unwrap();
+        let mark = tone(&brush, &path, 40., 1., None, None).unwrap().unwrap();
         sampled(1, &|canvas| mark.draw(canvas).unwrap())
     }
 
-    fn test_tone(alpha: impl Fn(usize, usize) -> u8) -> Artwork {
+    pub(super) fn test_tone(alpha: impl Fn(usize, usize) -> u8) -> Artwork {
         let mut bytes = Vec::with_capacity(2000);
         for y in 0..20 {
             for x in 0..100 {
@@ -3407,7 +3545,7 @@ mod tests {
             ends: [0., 12.],
         };
         let path = Path::from_svg("M10 60H110M50 10L70 120Q140 120 115 45").unwrap();
-        let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]))?.unwrap();
+        let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]), None)?.unwrap();
         let ToneMap::Stretch(passes) = &mark.map else {
             unreachable!()
         };
@@ -3461,7 +3599,7 @@ mod tests {
                 profile: None,
                 ends: [0., 12.],
             };
-            let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]))?.unwrap();
+            let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]), None)?.unwrap();
             let ToneMap::Stretch(passes) = &mark.map else {
                 unreachable!()
             };
@@ -3517,7 +3655,7 @@ mod tests {
         };
         let path = Path::from_svg("M20 50H120M20 140H120").unwrap();
         let render = |range| -> Result<Vec<f32>> {
-            let mark = tone(&brush, &path, 20., 1., range)?.unwrap();
+            let mark = tone(&brush, &path, 20., 1., range, None)?.unwrap();
             Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
         };
         let partial = render(Some([0.10, 0.75]))?;
@@ -3551,7 +3689,7 @@ mod tests {
         };
         let path = Path::from_svg("M60 100H100V140").unwrap();
         let corner = |window| -> Result<f32> {
-            let mark = tone(&brush, &path, 40., 1., Some(window))?.unwrap();
+            let mark = tone(&brush, &path, 40., 1., Some(window), None)?.unwrap();
             Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap())[92 * 200 + 108])
         };
         assert_eq!(corner([0., 0.5])?, 0.);
@@ -3571,7 +3709,7 @@ mod tests {
         };
         let path = Path::from_svg("M20 100H180V20H100V180").unwrap();
         let render = |end| -> Result<Vec<f32>> {
-            let mark = tone(&brush, &path, 40., 1., Some([0., end]))?.unwrap();
+            let mark = tone(&brush, &path, 40., 1., Some([0., end]), None)?.unwrap();
             Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
         };
         let first = render(0.30)?;
@@ -3604,7 +3742,7 @@ mod tests {
                 profile: None,
                 ends: [0.; 2],
             };
-            let mark = tone(&brush, &path, 20. * pixel, pixel, Some([0.25, 0.5]))?.unwrap();
+            let mark = tone(&brush, &path, 20. * pixel, pixel, Some([0.25, 0.5]), None)?.unwrap();
             Ok(sampled(1, &|canvas| {
                 canvas.translate((5., 2.));
                 canvas.scale((scale, scale));
@@ -3646,7 +3784,7 @@ mod tests {
                 profile: None,
                 ends: [0.; 2],
             };
-            let mark = tone(&brush, &route, 20., 1., None)?.unwrap();
+            let mark = tone(&brush, &route, 20., 1., None, None)?.unwrap();
             let alpha = sampled(1, &|canvas| mark.draw(canvas).unwrap());
             // Half of this pixel belongs to both copies. The other half
             // belongs to neither. Combining averages would give 75%.
@@ -3676,7 +3814,7 @@ mod tests {
             ends: [0.; 2],
         };
         let route = curve("M90 100H110").unwrap();
-        let mark = tone(&brush, &route, 240., 1., None)?.unwrap();
+        let mark = tone(&brush, &route, 240., 1., None, None)?.unwrap();
         let mut surface = skia_safe::surfaces::raster_n32_premul((200, 200)).unwrap();
         let canvas = surface.canvas();
         let error = mark.draw(canvas).unwrap_err();
@@ -3705,7 +3843,7 @@ mod tests {
             ends: [0., 0.],
         };
         let route = Path::from_svg("M20 100H180M60 20V180").unwrap();
-        let mark = tone(&brush, &route, 40., 1., None)?.unwrap();
+        let mark = tone(&brush, &route, 40., 1., None, None)?.unwrap();
         let alpha = sampled(1, &|canvas| mark.draw(canvas).unwrap());
         for x in [30, 60] {
             assert!((alpha[119 * 200 + x] - 160.).abs() <= 1.);
@@ -4046,7 +4184,7 @@ mod tests {
                 ends: [0.; 2],
             };
             let window = [(d - 20.) / 512., (d + 20.) / 512.];
-            let mark = tone(&brush, &route, 20., 1., Some(window))?.unwrap();
+            let mark = tone(&brush, &route, 20., 1., Some(window), None)?.unwrap();
             Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
         };
         let reference = at(0., 96., "1701")?;
@@ -4144,7 +4282,7 @@ mod tests {
             assert!(!covers(&shape, 106., 20.));
             brush.art = &gray;
             let alpha = |range| -> Result<_> {
-                let mark = tone(&brush, &path, 8., pixel, Some(range))?.unwrap();
+                let mark = tone(&brush, &path, 8., pixel, Some(range), None)?.unwrap();
                 Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
             };
             let half = alpha([0., 0.5])?;
@@ -4160,7 +4298,7 @@ mod tests {
                 phase: quarter * 0.5,
                 orient: true,
             };
-            let shifted = tone(&brush, &path, 8., pixel, Some([0., 0.125]))?.unwrap();
+            let shifted = tone(&brush, &path, 8., pixel, Some([0., 0.125]), None)?.unwrap();
             let alpha = sampled(1, &|canvas| shifted.draw(canvas).unwrap());
             assert_eq!(alpha[156 * 200 + 156], 128.);
             assert_eq!(alpha[100 * 200 + 180], 0.);

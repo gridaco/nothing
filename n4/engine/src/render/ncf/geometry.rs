@@ -543,8 +543,13 @@ pub(super) fn stroke_mark<'a>(
             Pieces::from(path)
         };
         if let Some(pixel) = pixel {
-            if let Some(mark) = super::brush::tone(&brush, pieces.clone(), width, pixel, window)
-                .map_err(at_brush)?
+            #[cfg(feature = "skia-gpu")]
+            let layouts = ctx.brushes.map(|batch| batch.layouts);
+            #[cfg(not(feature = "skia-gpu"))]
+            let layouts = None;
+            if let Some(mark) =
+                super::brush::tone(&brush, pieces.clone(), width, pixel, window, layouts)
+                    .map_err(at_brush)?
             {
                 return Ok(Mark::Tone(mark));
             }
