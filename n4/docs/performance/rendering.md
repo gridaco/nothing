@@ -25,9 +25,13 @@ The Graphite painter can reuse a plain tonal stretch's local footprint,
 corners and mesh stations across frame requests. It compares the sampled
 path after trim, fit scale, width, profile, protected ends and artwork
 dimensions exactly. Each painter retains up to 512 layouts with a 4 MiB
-budget for estimated CPU storage. A hit still charges the outline work
+budget for estimated CPU storage. A visible hit charges the outline work
 limit and rebuilds the mesh with the current pixel margin and image.
-Progressive and scattered marks bypass this reuse.
+For a discarded stroke the painter can reuse a successful mesh validation
+at exactly the same pixel size. The work limit belongs to that stroke,
+and the retained footprint still determines whether to sample its paints.
+An unsuccessful mesh never qualifies. This saves rebuilding triangles
+without storing them. Progressive and scattered marks bypass this reuse.
 
 Compare the first fit with subsequent draws under translation, a scale
 change and a return seek. Replace the PNG with another of the same size

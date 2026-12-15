@@ -6,7 +6,11 @@ use super::{
 };
 use anyhow::Result;
 use skia_safe::Path;
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    rc::Rc,
+};
 
 // Bound retained CPU data per painter. Count allocated vector capacities
 // and Skia's estimate for the path, and cap even the smallest entries.
@@ -56,11 +60,16 @@ impl Key {
     }
 }
 
+/// Only a verified fit hit can share this allocation. Remember the exact
+/// pixel size at which the mesh most recently passed its work and finite
+/// coordinate checks. No path, vertices or source survive through the ID.
+#[derive(Default)]
+pub(super) struct FitId {
+    pub(super) checked_pixel: Cell<Option<u32>>,
+}
+
 struct Layout {
-    // Only a verified fit hit can share this allocation. Keeping its token
-    // never pins the path, vertices or source after eviction.
-    #[cfg(feature = "skia-gpu")]
-    id: Rc<()>,
+    id: Rc<FitId>,
     key: Key,
     footprint: Path,
     stations: Box<[Rc<Stations>]>,
@@ -97,6 +106,17 @@ impl BrushLayouts {
         let mut recent = self.0.borrow_mut();
         if let Some(index) = recent.entries.iter().position(|entry| entry.key == key) {
             let entry = &recent.entries[index];
+            // A discarded stroke still needs the footprint for deciding
+            // whether to sample the paints. The budget belongs to this
+            // stroke alone, and nothing consumes the finished triangles.
+            if let Some(pixel) = geometry.check_only
+                && entry.id.checked_pixel.get() == Some(pixel)
+            {
+                let entry = recent.entries.remove(index).unwrap();
+                let footprint = entry.footprint.clone();
+                recent.entries.push_back(entry);
+                return Ok(footprint);
+            }
             let mut stations = entry.stations.iter();
             let mut matched = true;
             stretch_contours(brush, space, None, |contour, fit| {
@@ -117,10 +137,7 @@ impl BrushLayouts {
                 // Charge the same outline work before checking the mesh limit.
                 budget.spend(entry.budget.points, entry.budget.clips)?;
                 let footprint = entry.footprint.clone();
-                #[cfg(feature = "skia-gpu")]
-                {
-                    geometry.layout = Some(entry.id.clone());
-                }
+                geometry.layout = Some(entry.id.clone());
                 recent.entries.push_back(entry);
                 return Ok(footprint);
             }
@@ -132,8 +149,11 @@ impl BrushLayouts {
         if footprint.is_empty() {
             return Ok(footprint);
         }
-        let mut bytes =
-            size_of::<Layout>() + size_of_val(&*key.0) + footprint.approximate_bytes_used();
+        let mut bytes = size_of::<Layout>()
+            + size_of::<FitId>()
+            + 2 * size_of::<usize>()
+            + size_of_val(&*key.0)
+            + footprint.approximate_bytes_used();
         for piece in &geometry.pieces {
             let stations = &piece.stations;
             bytes += size_of::<Rc<Stations>>()
@@ -152,10 +172,8 @@ impl BrushLayouts {
                 recent.bytes -= recent.entries.pop_front().unwrap().bytes;
             }
             recent.bytes += bytes;
-            #[cfg(feature = "skia-gpu")]
-            let id = geometry.layout.insert(Rc::new(())).clone();
+            let id = geometry.layout.insert(Rc::default()).clone();
             recent.entries.push_back(Layout {
-                #[cfg(feature = "skia-gpu")]
                 id,
                 key,
                 footprint: footprint.clone(),
@@ -175,6 +193,49 @@ mod tests {
     use skia_safe::PathBuilder;
 
     #[test]
+    fn a_discarded_mesh_needs_a_successful_check_at_the_same_margin() -> Result<()> {
+        let layouts = BrushLayouts::default();
+        let path = Path::from_svg("M2 4H25").unwrap();
+        let art = test_tone(|_, _| 127);
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            ends: [0., 0.],
+            profile: None,
+        };
+        let draw = |width, pixel, discarded, window| -> Result<_> {
+            let mark = tone(
+                &brush,
+                &path,
+                width,
+                pixel,
+                window,
+                Some((&layouts, discarded)),
+            )?
+            .unwrap();
+            let ToneMap::Stretch(passes) = mark.map else {
+                unreachable!()
+            };
+            Ok((mark.footprint, passes.len()))
+        };
+        let first = draw(8., 1., true, None)?;
+        assert_eq!(first.1, 1);
+        assert_eq!(draw(8., 1., true, None)?, (first.0.clone(), 0));
+        assert_eq!(draw(8., 1., false, None)?, first);
+        assert_eq!(draw(8., 2., true, None)?.1, 1);
+        assert_eq!(draw(9., 2., true, None)?.1, 1);
+        assert_eq!(draw(8., 2., true, Some([0., 1.]))?.1, 1);
+        // The outline can fit even when the mesh margin overflows. A
+        // failed finish must never turn the next attempt into a hit.
+        for _ in 0..2 {
+            let err = draw(8., f32::MAX, true, None).unwrap_err();
+            assert!(err.to_string().contains("exceeds native coordinates"));
+        }
+        assert_eq!(draw(8., 2., true, None)?.1, 0);
+        Ok(())
+    }
+
+    #[test]
     fn a_hit_restores_outline_cost_but_uses_fresh_tone_and_margin() -> Result<()> {
         let layouts = BrushLayouts::default();
         let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
@@ -192,8 +253,8 @@ mod tests {
             ends: first.ends,
             profile: None,
         };
-        let draw = |brush: &Brush<'_>, pixel, cache| -> Result<_> {
-            let mark = tone(brush, &path, 8., pixel, None, cache)?.unwrap();
+        let draw = |brush: &Brush<'_>, pixel, cache: Option<&BrushLayouts>| -> Result<_> {
+            let mark = tone(brush, &path, 8., pixel, None, cache.map(|c| (c, false)))?.unwrap();
             let ToneMap::Stretch(mut passes) = mark.map else {
                 unreachable!()
             };

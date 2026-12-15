@@ -1,5 +1,6 @@
 //! Immutable device-space coverage for an unchanged stretch. The caller
 //! still evaluates the stroke, all paints and the original coverage limits.
+use super::super::layout::FitId;
 use super::{Image, Matrix, ToneMark};
 use std::{
     collections::VecDeque,
@@ -15,7 +16,7 @@ const ENTRIES: usize = 1024;
 /// The mesh margin also depends on pixel size. Keep only a weak identity
 /// for the actual tone samples so an edit cannot pin superseded artwork.
 pub(super) struct Key {
-    layout: Rc<()>,
+    layout: Rc<FitId>,
     tone: Weak<Vec<u8>>,
     pixel: u32,
     matrix: [u32; 6],
@@ -105,7 +106,7 @@ mod tests {
     fn both_limits_evict_without_pinning_a_source() {
         let alpha = Arc::new(vec![255u8]);
         let key = |n| Key {
-            layout: Rc::new(()),
+            layout: Rc::default(),
             tone: Arc::downgrade(&alpha),
             pixel: n,
             matrix: [0; 6],

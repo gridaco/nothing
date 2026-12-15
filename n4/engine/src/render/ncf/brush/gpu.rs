@@ -716,8 +716,15 @@ mod tests {
             let (texture, _) =
                 gpu.skia_for_test()
                     .paint_srgb([width as u32, 12], [0; 2], |canvas, batch| {
-                        let mark =
-                            tone(&brush, &path, 20., pixel, None, Some(batch.layouts()))?.unwrap();
+                        let mark = tone(
+                            &brush,
+                            &path,
+                            20.,
+                            pixel,
+                            None,
+                            Some((batch.layouts(), false)),
+                        )?
+                        .unwrap();
                         let ToneMap::Stretch(passes) = &mark.map else {
                             unreachable!()
                         };
@@ -761,7 +768,8 @@ mod tests {
                     profile: None,
                     ends: [0., 0.],
                 };
-                let mark = tone(&brush, &path, 20., 1., None, Some(batch.layouts()))?.unwrap();
+                let mark =
+                    tone(&brush, &path, 20., 1., None, Some((batch.layouts(), false)))?.unwrap();
                 let ToneMap::Stretch(passes) = &mark.map else {
                     unreachable!()
                 };

@@ -1260,8 +1260,8 @@ pub(super) fn coverage<'p>(
 /// footprint must pass its work limits and be nonempty before meshing.
 #[derive(Default)]
 struct ToneGeometry<'a> {
-    #[cfg(feature = "skia-gpu")]
-    layout: Option<Rc<()>>,
+    layout: Option<Rc<layout::FitId>>,
+    check_only: Option<u32>,
     pieces: Vec<TonePiece<'a>>,
     copies: Vec<Matrix>,
 }
@@ -1385,7 +1385,7 @@ fn coverage_in<'a>(
 /// A brushed mark of tonal artwork, ready to draw its coverage.
 pub(super) struct ToneMark<'a> {
     #[cfg(feature = "skia-gpu")]
-    layout: Option<(Rc<()>, u32)>,
+    layout: Option<(Rc<layout::FitId>, u32)>,
     tone: &'a Tone,
     footprint: Path,
     bounds: Rect,
@@ -1691,13 +1691,14 @@ impl ToneMark<'_> {
 
 /// The mark of a brushed stroke whose artwork is tone, or nothing for ink.
 /// `pixel` is the length of one device pixel in local units.
+/// A discarded draw may validate the mesh without returning triangles.
 pub(super) fn tone<'a, 'p>(
     brush: &Brush<'a>,
     pieces: impl Into<Pieces<'p>>,
     width: f32,
     pixel: f32,
     window: Option<[f64; 2]>,
-    layouts: Option<&BrushLayouts>,
+    reuse: Option<(&BrushLayouts, bool)>,
 ) -> Result<Option<ToneMark<'a>>> {
     let Artwork::Tone(tone) = brush.art else {
         return Ok(None);
@@ -1705,7 +1706,8 @@ pub(super) fn tone<'a, 'p>(
     let mut budget = Budget::default();
     let space = FitSpace::new(pieces.into(), width, pixel)?;
     let mut geometry = ToneGeometry::default();
-    let footprint = if let Some(layouts) = layouts {
+    let footprint = if let Some((layouts, discarded)) = reuse {
+        geometry.check_only = discarded.then_some(pixel.to_bits());
         layouts.fit(brush, &space, window, &mut budget, &mut geometry)?
     } else {
         coverage_in(brush, &space, window, &mut budget, Some(&mut geometry))?
@@ -1771,6 +1773,9 @@ pub(super) fn tone<'a, 'p>(
         }
     }
     finish(body, fringe, image)?;
+    if let Some(id) = &geometry.layout {
+        id.checked_pixel.set(Some(pixel.to_bits()));
+    }
     Ok(Some(ToneMark {
         #[cfg(feature = "skia-gpu")]
         layout: geometry.layout.map(|id| (id, pixel.to_bits())),
