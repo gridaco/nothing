@@ -1,0 +1,26 @@
+# One row transcribed from n4/docs/performance/scheduling.md.
+# Hardware matches mac-01. The original run recorded no physical machine ID.
+schema = 1
+project = "n4"
+status = "historical-unverified"
+machine = "unknown"
+matching_profile = "mac-01"
+profile_revision = 1
+engine_revision = "unknown"
+workload = "render_runtime_probe/shared/idle-viewer-seek"
+workload_revision = "unknown"
+protocol_revision = "unknown"
+
+[environment]
+os = "macOS 27.0"
+backend = "Metal"
+build = "release"
+toolchain = "unknown"
+power_mode = "unknown"
+
+[measurement]
+boundary = "viewer seek through RGBA readback"
+unit = "ms"
+runs = 1
+p50 = 2.7
+p95 = 6.6

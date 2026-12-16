@@ -18,6 +18,13 @@ jobs. Separate an intended contention workload from accidental benchmark
 interference. Extra workers can improve latency while retaining duplicate
 resources. Account for both [memory and cleanup](resources.md).
 
+In an ordered playback experiment, giving each in-flight frame a separate
+engine improved average throughput but multiplied resident memory and left
+long presentation gaps. Revisit frame concurrency if workers can share
+expensive assets within a total budget. Include cold preparation, ordered
+delivery across a slow cut, interruption and release. Compare one engine
+with each proposed concurrency limit and count actual presentations.
+
 ## Measure render-request contention
 
 Build the release probe from `n4/` on a Mac with Metal access. It renders
@@ -41,8 +48,10 @@ same Metal device. The Metal counter is sampled between requests and may miss
 an allocation that is created and released during a single render. macOS
 reports the peak process footprint and maximum resident set size separately.
 
-One release run on a 32 GB Apple M2 Pro MacBook Pro (Mac14,10, macOS 27.0)
-produced the following timings in milliseconds.
+One historical release run on a 32 GB Apple M2 Pro MacBook Pro (Mac14,10,
+macOS 27.0) produced the following timings in milliseconds. The original
+device and revisions are [unverified](../../../performance/baselines/n4/viewer-idle-historical.toml).
+Use a fresh matched pair for regression decisions.
 
 | Workload | Shared instance p50 / p95 | Separate instances p50 / p95 |
 | --- | ---: | ---: |

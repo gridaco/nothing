@@ -32,11 +32,14 @@ and the portion spent submitting and reading back the GPU work.
 cargo run --locked --release -p n4-engine --example render_runtime_probe -- sizes
 ```
 
-The measurements below compare release sidecars on the same Apple M2 Pro
+The historical measurements below compare release sidecars on the same Apple M2 Pro
 with Metal and GPU Skia on macOS 27.0. Each entry gives p50 / p95 in
 milliseconds, taking the median of three runs per build. Cover timing starts
 at a frame request and includes receipt of the last RGBA byte in the host.
 Route Card and Night Glass used 100 moving-frame requests per size per run.
+The original revisions and physical machine ID are unverified. Establish a
+[fresh comparison](../../../performance/README.md#compare-a-series) before
+using the measurements to judge a change.
 
 | Cover and requested raster | Before (native composition) | After (requested raster) |
 | --- | ---: | ---: |

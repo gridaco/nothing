@@ -48,11 +48,15 @@ to admit a candidate.
 
 ## Compare builds
 
-1. Record the command, exact revisions and local changes, input identity,
-   request sequence, build profile, OS, device, optional SDKs, backend,
-   quality, dimensions, codec, timeline rate, refresh rate and background
-   jobs as applicable. Record setup, warm-up and cache state. A fresh
-   process can still have warm disk or driver caches.
+Use the [shared machine and comparison rules](../../../performance/README.md).
+Pin the reference, benefit and control limits before the experiment. Keep
+the trigger and instrumentation identical. If a trial needs a new probe,
+verify it on a known case and apply the same probe to both revisions.
+
+1. Alongside the shared run record include the command, quality, dimensions,
+   codec, timeline rate and pending background jobs as applicable. Record
+   setup and warm-up. A fresh process can still have warm disk or driver
+   caches.
 2. Profile to locate cost. Quantify each separable change in matched
    release builds with tracing overhead removed or held equal. Run
    sequentially on one device. Balance order, for example A B B A.
@@ -77,8 +81,22 @@ experiment notes private under `.local/`. Leave source projects intact.
 Isolate the mechanism in a small independent repository-owned regression.
 Prefer a work invariant in tests to a timing threshold from one machine.
 
-Update the owning guide with the invariant, alternatives, applicability,
-limits, evidence and conditions for replacement. Consolidate superseded
-guidance. Preserve the evidence behind a decision. Keep open work in the
-[backlog](../../wg/todos/README.md) and significant proposals in the
-[working group](../../wg/README.md). A run log belongs with the experiment.
+Update the owning guide in place. Explain the repeated cost, the chosen
+mechanism, its validity and failure boundaries, the evidence and the
+condition for replacement. Link tests and definitions of tuning constants.
+Explain how to reassess a cutoff when a backend or workload changes.
+Split a guide by durable responsibilities when navigation warrants it.
+
+Preserve a rejected or deferred approach when knowing the counterexample
+would change the next investigation. State what failed, under which
+conditions, what could reopen the decision and which control would catch
+the failure. See [plane preparation](spatial.md#alternatives-for-multiple-planes).
+An interrupted comparison establishes uncertainty. Leave it in the
+[private handoff](../../../performance/campaigns.md#leave-a-private-handoff).
+
+When a dependency changes, [review retirement](../../../performance/campaigns.md#reconsider-an-optimization).
+Check a simpler path with the original stress case, current ordinary case
+and affected consumers. Recheck errors, fallback and state transitions
+even if the old optimization no longer saves time. Preserve the evidence
+behind a decision. Keep open work in the [backlog](../../wg/todos/README.md)
+and significant proposals in the [working group](../../wg/README.md).

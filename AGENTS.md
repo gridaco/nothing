@@ -50,6 +50,8 @@ follow each one's contributor instructions and run its checks there.
 - `third_party/` holds vendored references and pinned submodules.
 - `bin/` holds shared tools and existing engine checks. Declare each script
   as a dependency of the projects that run it.
+- [Performance measurements](performance/README.md) share reference machine
+  identities and comparison rules. Projects own workloads and acceptance.
 - `.agents/skills/` holds contributor skills. Apply the project instructions
   and keep skill references current.
 - Keep working plans in ignored `*.plan.md` files. File work items in issues

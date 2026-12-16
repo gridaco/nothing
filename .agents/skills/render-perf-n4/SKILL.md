@@ -1,6 +1,6 @@
 ---
 name: render-perf-n4
-description: Diagnose, optimize and verify N4 editor, engine and host performance. Use for input and HUD latency, drag or text previews, evaluation, 2D and 3D rendering, audio, media, playback, skimming, memory, scheduling and export across Rust, CLI, SDL, sidecar and Electron.
+description: Diagnose, optimize, independently qualify or consolidate N4 editor, engine and host performance. Use for input and HUD latency, gestures, text previews, evaluation, 2D and 3D rendering, audio, media, playback, skimming, memory, scheduling and export across Rust, CLI, SDL, sidecar and Electron.
 ---
 
 # N4 performance
@@ -16,7 +16,8 @@ Keep component-specific constraints with that owner.
 1. Choose a [workload and completion event](../../../n4/docs/performance/workloads.md).
    Reproduce it through its actual consumer. Identify the accepted inputs,
    repeated operation, target, allowed intermediate states and required
-   settled result. Pin the ordinary case and a stressful case.
+   settled result. Pin ordinary, stress and control cases. Use canonical
+   examples, frozen external inputs or generated fixtures as appropriate.
 2. Trace the excess work. Start at [L0](../../../n4/docs/performance.md#l0-performance-correctness).
    For each candidate record the principle, optimization level, workload
    and [consumer policy](../../../n4/docs/performance.md#execution-and-fidelity-policy).
@@ -26,7 +27,8 @@ Keep component-specific constraints with that owner.
 3. Compare alternatives against a measured baseline. For L2, apply the
    [coordination checks](../../../n4/docs/performance.md#l2-runtime-coordination)
    before retaining the change. Isolate unresolved design decisions
-   and continue with other authorized candidates.
+   and continue with other authorized candidates. For a qualification
+   assignment, replay the fixed pair before consulting earlier conclusions.
 
 ## Exercise the right boundary
 
@@ -41,7 +43,10 @@ Keep component-specific constraints with that owner.
 - For [media and playback](../../../n4/docs/performance/media.md),
   distinguish first visits, repeats, source samples and actual presentations
   against audio. Use `n4-host` for sidecar behavior and the native player
-  for SDL results.
+  for SDL results. For cold Play run the [release trial](../../../n4/hosts/native/README.md#measure-cold-play)
+  with `--playback-start first-usable`. The default waits for the filmstrip.
+  Check actual trigger, pending thumbnails, distinct presentations, audio
+  slots, wall deadlines, holds and starvation independently.
 - For [resource pressure](../../../n4/docs/performance/resources.md) or
   [scheduling](../../../n4/docs/performance/scheduling.md), measure the
   consumer under load, an isolated control and capacity after cleanup.
@@ -58,5 +63,8 @@ uncertainty. Keep diagnosis separate from publication.
 Leave supplied films intact. Keep inputs, paths, derivatives, measurements
 and raw traces private under `.local/`. Use a private copy for authorized
 experiments. Carry the isolated mechanism into a small independent
-[repository-owned case](../../../n4/docs/assets.md). Consolidate durable
-findings in the relevant guide, keeping run logs private.
+[repository-owned case](../../../n4/docs/assets.md). Follow the
+[decision and retirement guidance](../../../n4/docs/performance/verification.md#keep-the-evidence-useful).
+For a campaign, leave a [private handoff](../../../performance/campaigns.md#leave-a-private-handoff)
+including any unqualified controls. Retiring reuse or coordination still
+requires checking invalidation, pressure, cancellation and fresh results.

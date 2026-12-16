@@ -34,6 +34,14 @@ native player and Electron for the desktop interaction.
 
 ## Add a workload
 
+Choose from [project examples](../../examples/README.md), a pinned
+external project or a small generated case. Version the actual inputs.
+An evolving example needs a frozen copy and a content manifest for
+comparison. Follow the [asset rules](../assets.md) and preserve originals.
+Reduce costly or private inputs to independent regressions that distinguish
+the proposed mechanism from its fallback. Keep an ordinary project and
+an unrelated control even when a synthetic case isolates the cost.
+
 Give a new operation a reproducible input, an ordinary case, a stressful
 case and a control that should stay unaffected. Include the transition
 where it can fail. Define the observed event precisely, such as the

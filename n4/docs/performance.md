@@ -140,7 +140,7 @@ when testing reuse.
 
 ### Tonal brush strokes
 
-[Check fitting, coverage and composition](performance/rendering.md#tonal-brush-strokes)
+[Check fitting, coverage and composition](performance/rendering/tonal-brushes.md)
 including edge rounding, work limits and fallback.
 
 ### Temporal effects and spatial shots
@@ -152,5 +152,6 @@ across cuts, camera changes and refinement.
 
 Follow the [verification procedure](performance/verification.md) for
 independent references, matched release comparisons and acceptance.
-Update the owning guide in place. Keep this page for shared rules and
-navigation. Add a domain guide when a mechanism needs its own explanation.
+For repeated work follow [the campaign procedure](../../performance/campaigns.md)
+and [consolidate decisions](performance/verification.md#keep-the-evidence-useful)
+in the owning guide. Keep this page for shared rules and navigation.

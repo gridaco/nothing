@@ -1,6 +1,6 @@
 ---
 name: render-perf
-description: Diagnose rendering performance and qualify changes in Nothing. Use for profiling, benchmark design, and performance regressions. Pair with the N2 Canvas or N4 video skill for project-specific workflows.
+description: Diagnose rendering performance and qualify changes in Nothing. Use for profiling, benchmark design, regressions and optimization retirement. Pair with the N2 Canvas or N4 video skill for project-specific workflows.
 ---
 
 # Rendering performance
@@ -15,6 +15,12 @@ timing endpoints across engines.
   native or WASM rendering in N2.
 - [render-perf-n4](../render-perf-n4/SKILL.md) for the N4 editor, runtime,
   media, 2D and 3D rendering, and native or Electron hosts.
+
+For repeated experiments or a fresh review, use the
+[campaign procedure](../../../performance/campaigns.md). Match the assignment
+to the user's authority. Qualification keeps the candidate fixed. Discovery
+and consolidation may change it only within the requested scope. Read
+earlier counterexamples and identify what changed before retrying an idea.
 
 ## Classify the change
 
@@ -52,11 +58,11 @@ and scheduling model. Measure each increment that can be evaluated on its own.
    where they matter. Distinguish queued GPU work from completed work.
    Use profiles to attribute costs and uninstrumented runs to quantify
    them. Sample timing inside hot loops sparingly.
-3. Establish a matched baseline before changing the path. Run comparisons
-   sequentially on the same device to avoid contention. Use a release
-   build to make claims about shipped performance. Measure the delivered
-   platform and backend. CPU microbenchmarks isolate algorithmic work,
-   and a renderer-only trace ends before the host presents a frame.
+3. Establish a matched baseline before changing the path. Apply the
+   [reference machine and run rules](../../../performance/README.md)
+   to quantitative claims. Compare releases sequentially in balanced
+   order on the delivered platform and backend. CPU microbenchmarks
+   isolate algorithmic work. A renderer trace ends before host presentation.
 4. Repeat the same workload. Report a median, tail or individual slow
    cases, and the conditions that produced them. Compare an ordinary
    workload and the suspected worst case. Include relevant neighboring
@@ -93,3 +99,17 @@ when the host changes policy during or after a gesture.
   in a small, repo-owned case. Use [fixtures](../fixtures/SKILL.md) for
   fixture design and the oracle guidance in
   [render-reftest](../render-reftest/SKILL.md).
+
+## Carry decisions forward
+
+Reprofile after a retained change. Compare the combined result against
+the starting revision at checkpoints and close. Distinguish local wins,
+independent correctness and cumulative qualification. Preserve failures
+and inconclusive runs in the private evidence. Leave replay instructions
+for work that crosses sessions.
+
+Consolidate the owning guide when a finding changes a future decision.
+Include consequential failed alternatives, their counterexamples and the
+condition for another attempt. When assumptions change, compare bypass
+or removal against the current path. Preserve behavioral and work
+invariants and follow the project's contract and retirement rules.

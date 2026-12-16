@@ -47,9 +47,12 @@ apply both byte roundings in a 256-entry palette and write the layer once.
 Keep the layer restore for clipping, opacity and ordered blending. Check
 all coverage bytes and different row strides against the two Skia draws.
 
-Measure submission and readback together with mask generation. Below
-524,288 pixels per layer, keep the CPU path to avoid waiting on small
-dispatches. When the nested mask would use the same grid, the raster
+Measure submission and readback together with mask generation. The
+[plane cutoff](../../engine/src/render/ncf/brush/gpu.rs) keeps small
+dispatches on the CPU when a device round trip costs more than drawing
+the mesh. Remeasure both paths across sizes after changing transfers or
+[coverage reuse](rendering/tonal-brushes.md#coverage-reuse).
+When the nested mask would use the same grid, the raster
 painter can resolve gray coverage into the clear layer and apply the
 palette in place. On Apple silicon, run
 `raster_plane_matches_before_projection_and_keeps_outer_batch` and
@@ -62,3 +65,18 @@ origin and the pixels produced by nested transforms.
 
 The CPU perspective resolver validates planes with a zero texture dimension,
 then skips them before tracing rays because they cannot contribute a hit.
+
+### Alternatives for multiple planes
+
+Moving a complete plane to a GPU canvas changed raster coverage. Recording
+and replaying the plane also encountered operations that require the actual
+destination. Reconsider either route when those operations support it.
+Compare every unprojected texture before comparing the projected picture.
+
+Independent workers improved a moving plane but regressed a control with
+repeated large masks. A fresh worker lost coverage retained by the painter.
+Revisit parallel preparation when it preserves that reuse, the shared work
+limit, diagnostic order and cleanup. Pair independent moving artwork with
+a stationary plane containing repeated eligible masks. Verify the worker
+actually ran and count hits, submissions and readbacks on both. Empty
+worker counts once gave exact pixels by exercising only the serial path.
