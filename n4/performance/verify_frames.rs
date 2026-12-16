@@ -27,7 +27,8 @@ fn main() -> Result<()> {
     let size = project.size;
     let rate = project.fps;
     let mut engine = Engine::new_with_policy(project, RenderPolicy::Strict)?;
-    let allocated = engine.gpu_allocation_probe();
+    let mut allocated = engine.gpu_allocation_probe();
+    let mut generation = 0u32;
     let mut out = io::stdout().lock();
     writeln!(
         out,
@@ -45,6 +46,16 @@ fn main() -> Result<()> {
     for address in frames {
         ensure!(address < duration, "out of range: {address}");
         let frame = engine.render(address)?;
+        // The probe owns a clone of its device. Rebind on a recovery notice
+        // so subsequent samples describe the replacement device.
+        if frame
+            .diagnostics
+            .iter()
+            .any(|d| d.recovery.as_deref() == Some("device_recreated"))
+        {
+            generation += 1;
+            allocated = engine.gpu_allocation_probe();
+        }
         let g = &frame.trace.graphics;
         ensure!(
             frame.trace.request.timeline_frame == address,
@@ -65,7 +76,8 @@ fn main() -> Result<()> {
                 "address": address, "pitch": g.readback_row_pitch,
                 "render": frame.render, "diagnostics": frame.diagnostics,
                 "gpu_paints": g.ncf_gpu_paints, "draft": g.path_traced_draft,
-                "preview": g.path_traced_preview, "device_bytes": allocated()
+                "preview": g.path_traced_preview, "device_bytes": allocated(),
+                "generation": generation
             })
         )?;
         out.write_all(&frame.rgba)?;

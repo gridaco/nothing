@@ -12,7 +12,8 @@ import tomllib
 
 from build_pair import HERE, ROOT, PROBE, output, require, save, sha
 from frames import capture, compare
-from native import compile_conditions, play
+from native import FLAGS, compile_conditions, play
+from playback import score
 
 BLOCKS = ("linear", "walk", "fresh", "ABBA", "BAAB")
 
@@ -49,7 +50,7 @@ def input_id(project, manifest=None):
 def check_pair(pair):
     receipt = load(pair / "pair.json")
     profile = ROOT / "performance/machines" / (receipt["machine"] + ".toml")
-    require(receipt["schema"] == 1 and sha(profile) == receipt["profile_sha256"],
+    require(receipt["schema"] == 2 and sha(profile) == receipt["profile_sha256"],
             "incompatible pair or profile")
     require(sha(HERE / "build_pair.py") == receipt["builder_sha256"], "different builder")
     hw = tomllib.loads(profile.read_text())["hardware"]
@@ -80,7 +81,7 @@ def init(args):
     require(min(walk) >= 0 and args.timeout > 0, "invalid walk or timeout")
     case.mkdir(mode=0o700)
     compile_conditions(case / "conditions")
-    plan = {"schema": 1, "pair": str(pair), "project": str(project), "walk": walk,
+    plan = {"schema": 2, "pair": str(pair), "project": str(project), "walk": walk,
             "painter": args.painter, "power": args.power, "timeout": args.timeout,
             "manifest_sha256": sha(args.manifest) if args.manifest else None,
             "identity": identity(case, pair, project, args.manifest)}
@@ -95,7 +96,7 @@ def init(args):
 def read_plan(case):
     require(sha(case / "plan.json") == (case / "plan.sha256").read_text(), "changed protocol")
     plan = load(case / "plan.json")
-    require(plan["schema"] == 1, "unsupported protocol")
+    require(plan["schema"] == 2, "unsupported protocol")
     if "protocol_sha256" in plan:
         require(sha(case / "protocol.md") == plan["protocol_sha256"], "changed criteria")
     return plan
@@ -109,8 +110,51 @@ def confirm(case, plan):
         require(not name.startswith(("N4_", "WGPU_", "SDL_", "DYLD_")), f"unset {name}")
 
 
+def sequence(plan, block):
+    """Ordered process names and requests. None means the entire timeline."""
+    require(block in BLOCKS, "unknown block")
+    if block in ("ABBA", "BAAB"):
+        return [[f"{i}{side}", None] for i, side in enumerate(block, 1)]
+    walk = plan["walk"]
+    requests = [[f] for f in dict.fromkeys(walk)] if block == "fresh" else [
+        None if block == "linear" else walk]
+    order = "ABBA" if block == "walk" else "AB"
+    return [[f"{i}{side}-{j}", frames] for i, side in enumerate(order, 1)
+            for j, frames in enumerate(requests)]
+
+
+def validate_block(raw, record, plan):
+    timing = record["block"] in ("ABBA", "BAAB")
+    extensions = ("json", "err", "argv", "jsonl") if timing else ("json", "err")
+    expected = {f"{tag}.{suffix}" for tag, _ in record["sequence"] for suffix in extensions}
+    if timing:
+        expected.add("before.json")
+    require(set(record["files"]) == expected, "wrong receipt inventory")
+    summaries = record["summary"]
+    if timing:
+        require([x["run"] for x in summaries] == [tag for tag, _ in record["sequence"]],
+                "wrong timing order")
+    for i, (tag, frames) in enumerate(record["sequence"]):
+        path = raw / (tag + ".json")
+        report = load(path)
+        if timing:
+            player = Path(plan["pair"]) / tag[1] / "n4-player"
+            args = ["/usr/bin/time", "-l", str(player), plan["project"], *FLAGS, "--report", str(path)]
+            require(load(raw / (tag + ".argv")) == args, "wrong playback command")
+            verified = score(report)
+            require(not verified["delivery_issues"] and
+                    all(summaries[i][k] == v for k, v in verified.items()), "wrong playback score")
+        else:
+            expected_frames = frames if frames is not None else list(range(report["project"]["duration"]))
+            require([r["address"] for r in report["rows"]] == expected_frames,
+                    "wrong frame history")
+
+
 def history(case, block):
-    for folder in sorted(case.glob(block + "-*")):
+    plan = read_plan(case)
+    for number, folder in enumerate(sorted(case.glob(block + "-*")), 1):
+        require(folder.name == f"{block}-{number:03d}" and not folder.is_symlink(),
+                "missing or moved attempt")
         path = folder / "result.json"
         if not (folder / "result.sha256").exists():
             yield folder, {"state": "incomplete"}
@@ -118,7 +162,11 @@ def history(case, block):
         require(sha(path) == (folder / "result.sha256").read_text(), "changed checkpoint")
         result = load(path)
         require(result["plan"] == sha(case / "plan.json"), "result from another plan")
+        require(result["block"] == block and result["attempt"] == number
+                and result["sequence"] == sequence(plan, block), "wrong checkpoint identity")
         require(result["files"] == inventory(folder / "raw", allow_empty=True), f"evidence changed: {folder.name}")
+        if result["state"] == "complete":
+            validate_block(folder / "raw", result, plan)
         yield folder, result
 
 
@@ -129,16 +177,22 @@ def attempt(case, block, action):
     folder.mkdir()
     raw = folder / "raw"
     raw.mkdir()
-    result = {"plan": sha(case / "plan.json"), "start": time.time(), "state": "incomplete"}
+    plan = read_plan(case)
+    result = {"plan": sha(case / "plan.json"), "start": time.time(), "state": "incomplete",
+              "block": block, "attempt": len(previous) + 1, "sequence": sequence(plan, block)}
     try:
         result["summary"] = action(raw)
+        result["files"] = inventory(raw)
+        validate_block(raw, result, plan)
         result["state"] = "complete"
     except BaseException as exc:
         result["reason"] = f"{type(exc).__name__}: {exc}"
         raise
     finally:
         result["end"] = time.time()
-        result["files"] = inventory(raw, allow_empty=True)
+        if result["state"] != "complete":
+            result.pop("summary", None)
+            result["files"] = inventory(raw, allow_empty=True)
         save(folder / "result.json", result)
         digest = folder / "result.tmp"
         digest.write_text(sha(folder / "result.json"))
@@ -147,17 +201,12 @@ def attempt(case, block, action):
 
 
 def pictures(raw, pair, project, plan, block):
-    requests = plan["walk"]
-    order = "ABBA" if block == "walk" else "AB"
-    sequences = [[f] for f in dict.fromkeys(requests)] if block == "fresh" else [
-        None if block == "linear" else requests]
     reports = []
-    for i, side in enumerate(order, 1):
-        for j, sequence in enumerate(sequences):
-            name = f"{i}{side}-{j}.json"
-            report = capture(pair / side / "verify_frames", project, sequence, plan["painter"],
-                             raw / name)
-            reports.append((side, name, report))
+    for tag, requests in sequence(plan, block):
+        side, name = tag[1], tag + ".json"
+        report = capture(pair / side / "verify_frames", project, requests, plan["painter"],
+                         raw / name)
+        reports.append((side, name, report))
     return compare(reports)
 
 
@@ -193,8 +242,20 @@ def status(case):
             result[block][folder.name] = {k: record[k] for k in ("state", "reason", "summary")
                                           if k in record}
             if block in ("linear", "walk", "fresh") and record["state"] == "complete":
-                for path in sorted((folder / "raw").glob("*.json")):
-                    reports.append((path.name[1], str(path.relative_to(case)), load(path)))
+                for tag, _ in record["sequence"]:
+                    path = folder / "raw" / (tag + ".json")
+                    report = load(path)
+                    reports.append((tag[1], str(path.relative_to(case)), report))
+                    rows = report["rows"]
+                    # The probe holds a device clone through engine destruction.
+                    result[block][folder.name].setdefault("device_samples", {})[tag] = {
+                        "open_bytes": report["project"]["open_bytes"],
+                        "first_bytes": rows[0]["device_bytes"], "last_bytes": rows[-1]["device_bytes"],
+                        "sampled_max_bytes": report["sampled_max_bytes"],
+                        "generation_changes": [i for i, row in enumerate(rows)
+                                               if row["generation"] != (rows[i-1]["generation"] if i else 0)],
+                        **report["release"],
+                    }
     if reports:
         result["all_histories"] = compare(reports)
     return result

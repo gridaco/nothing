@@ -223,6 +223,17 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check native playback instrumentation and the qualification reader
+        if: runner.os == 'macOS'
+        run: |
+          export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+          cargo test --locked -p n4-engine --features device-probe,native-decode --bin n4-player
+          cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- playback_probe_
+          # Match the standalone example installed into each historical archive.
+          test ! -e engine/examples/verify_frames.rs
+          cp performance/verify_frames.rs engine/examples/verify_frames.rs
+          trap 'rm -f engine/examples/verify_frames.rs' EXIT
+          cargo build --locked -p n4-engine --features device-probe,native-decode --example verify_frames
       - name: Check for a Metal device
         if: runner.os == 'macOS'
         id: metal
@@ -234,12 +245,15 @@ jobs:
           else
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Read back brushed strokes on Metal
+      - name: Check brush paths, outline reuse and aborted recordings on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
-          LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
-            cargo test --locked -p n4-engine --features skia-gpu,host-audio,native-decode --lib \
-              -- gpu_brush_ crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter
+          export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+          cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- \
+            render::ncf::brush:: render::ncf::text::outlines:: hidden_rig_ hidden_group_ \
+            gpu_brush_ crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter
+          cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- \
+            aborted_upload_pages_release_without_a_later_drawing --ignored --test-threads=1
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |

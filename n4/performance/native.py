@@ -20,19 +20,32 @@ def compile_conditions(destination):
                     "-o", destination], check=True)
 
 
-def observe(helper, parent=None):
-    busy = 0
-    player = None
-    for line in output("ps", "-axo", "pid=,ppid=,%cpu=,comm=").splitlines():
+def activity(snapshot, parent):
+    jobs = []
+    for line in snapshot.splitlines():
         pid, ppid, usage, command = line.split(None, 3)
-        name = Path(command).name
-        if name == "n4-player" and int(ppid) == parent:
-            player = pid
+        jobs.append((int(pid), int(ppid), float(usage), Path(command).name))
+    player = next((pid for pid, ppid, _, name in jobs
+                   if name == "n4-player" and ppid == parent), None)
+    busy = decoders = 0
+    for pid, ppid, usage, name in jobs:
+        if pid == player:
+            continue
+        # PCM preparation spawns FFmpeg from the observed player. It is
+        # measured work. Other players' decoders still invalidate the block.
+        if name == "ffmpeg" and ppid == player:
+            decoders += 1
         elif name in ("cargo", "clang", "rustc", "ninja", "ffmpeg", "verify_frames",
                       "frame_cost", "render_runtime_probe") or (
-                name in ("n4-player", "n4-host", "n4") and float(usage) > 20):
+                name in ("n4-player", "n4-host", "n4") and usage > 20):
             busy += 1
-    state = json.loads(output(helper, *([player] if player else [])))
+    return player, busy, decoders
+
+
+def observe(helper, parent=None):
+    player, busy, decoders = activity(output("ps", "-axo", "pid=,ppid=,%cpu=,comm="), parent)
+    state = json.loads(output(helper, *([str(player)] if player else [])))
+    state["player_decoders"] = decoders
     power = output("pmset", "-g", "batt").splitlines()[0]
     state.update(at=time.time(), competing_jobs=busy,
                  power="ac" if "AC Power" in power else "battery" if "Battery Power" in power else None)
@@ -52,6 +65,7 @@ def play(folder, helper, pair, project, order, power, timeout):
     save(folder / "before.json", baseline)
     eligible(baseline, power, baseline)
     scores = []
+    window = None
     for index, side in enumerate(order, 1):
         tag = f"{index}{side}"
         report = folder / (tag + ".json")
@@ -78,7 +92,15 @@ def play(folder, helper, pair, project, order, power, timeout):
                             child.wait(timeout=5 if visible else 1)
                         except subprocess.TimeoutExpired:
                             require(time.monotonic() < deadline, "playback timeout")
-                            visible |= "window" in sample(child.pid)
+                            state = sample(child.pid)
+                            if child.poll() is None:
+                                observed = state.get("window")
+                                if visible:
+                                    require(observed, "player window disappeared")
+                                if observed:
+                                    window = window or observed
+                                    require(window == observed, "player window resized")
+                                    visible = True
                     require(child.returncode == 0, f"{tag} player failed")
                 except BaseException:
                     if child.poll() is None:
@@ -90,10 +112,12 @@ def play(folder, helper, pair, project, order, power, timeout):
             sample()
             require(visible, "no visible player window observed")
         result = score(json.loads(report.read_text()))
+        require(not result["delivery_issues"], f"{tag} delivery changed: {result['delivery_issues']}")
         for field, label in [("footprint_bytes", "peak memory footprint"),
                              ("max_rss_bytes", "maximum resident set size")]:
             match = re.search(r"(\d+)\s+" + label, log.read_text())
             result[field] = int(match[1]) if match else None
         scores.append({"run": tag, **result})
-    require(len({(r["frames"], *r["fps"]) for r in scores}) == 1, "different timelines")
+    for key in ("frames", "fps", "size", "drawable", "silent_mix", "diagnostic_codes"):
+        require(all(r[key] == scores[0][key] for r in scores), f"unmatched {key}")
     return scores

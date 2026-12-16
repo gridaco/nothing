@@ -9,11 +9,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build_pair import save, sha
+from build_pair import artifacts, save, sha
 from frames import compare, read_frames
-from native import eligible, play
+from native import FLAGS, activity, eligible, play
 from playback import score
-from qualify import attempt, history, input_id, read_plan
+from qualify import attempt, history, input_id, read_plan, sequence, status
 
 
 def receipt():
@@ -24,9 +24,15 @@ def receipt():
         "project_frames": 3, "fps": [30000, 1001], "project_open_to_first_picture_ms": 10,
         "last_requested_frame": 2, "last_displayed_frame": 2,
         "playback_trace": {
+            "schema": 2, "opening_pictures": 1, "drawable_sizes": [[1600, 900]],
+            "project_size": [16, 16],
+            "pictures": [{"frame": f, "size": [16, 16], "cached": False,
+                          "target": [16, 16], "readback": [16, 16], "diagnostics": [],
+                          "render": {"painter": "gpu", "fidelity": "raster"}}
+                         for f in [0, 0, 0, 1, 2]],
             "trigger": "first-usable", "thumbnails_at_play": 2, "thumbnails_expected": 3,
             "project_open_to_play_ms": 12, "picture_hold_audio_samples": 100,
-            "audio": {"monitor_muted": True, "delivered_sample_frames": 4805,
+            "audio": {"monitor_muted": True, "silent_mix": False, "delivered_sample_frames": 4805,
                       "starved_sample_frames": 24},
             "space_to_first_play_picture_us": 9000, "space_to_parked_end_us": 120000,
             "final_picture_arrived_while_parked": True,
@@ -35,7 +41,7 @@ def receipt():
                 [75734, 1, 1, 1601, True], [117000, 2, 2, 4805, False]],
             "shots": [
                 {"span": [0, 1], "presented_during_play": 1, "within_audio_slot": 1,
-                 "by_wall_deadline": 1, "longest_picture_hold_us": 10000},
+                 "by_wall_deadline": 1, "longest_picture_hold_us": 66734},
                 {"span": [1, 3], "presented_during_play": 1, "within_audio_slot": 0,
                  "by_wall_deadline": 0, "longest_picture_hold_us": 41266}],
         },
@@ -49,13 +55,62 @@ class Playback(unittest.TestCase):
         self.assertEqual((r["in_slot"], r["on_wall"], r["expected_samples"]), (1, 1, 4805))
         self.assertEqual((r["starved"], r["hold_samples"]), (24, 100))
         self.assertTrue(r["parked_eof"])
+        self.assertEqual(r["max_hold_us"], 66734)
+        self.assertEqual(r["delivery_delta_samples"], 0)
 
     def test_half_open_boundaries(self):
         d = receipt()
         t = d["playback_trace"]
         t["presents_us_frame_cursor_audio_sample_wants_play"][2] = [75733, 1, 1, 1602, True]
+        t["shots"][0]["longest_picture_hold_us"] = 66733
         t["shots"][1].update(within_audio_slot=1, by_wall_deadline=1, longest_picture_hold_us=41267)
         self.assertEqual(score(d)["in_slot"], 2)
+
+    def test_player_fallback_and_recovery(self):
+        for i in (0, 3):
+            d = receipt()
+            pic = d["playback_trace"]["pictures"][i]
+            pic["render"]["painter"] = "cpu"
+            pic["diagnostics"] = [{"code": "gpu_artwork_failed", "recovery": "cpu_artwork"}]
+            issues = score(d)["delivery_issues"]
+            self.assertEqual(issues["unexpected painter or fidelity"], i)
+            self.assertEqual(issues["render recovery"], i)
+        d = receipt()
+        t = d["playback_trace"]
+        t["pictures"][1].update(cached=True, target=None, readback=None)
+        self.assertFalse(score(d)["delivery_issues"])
+        t["drawable_sizes"].append([1200, 750])
+        self.assertIn("drawable changed", score(d)["delivery_issues"])
+        t["pictures"].pop()
+        with self.assertRaises(ValueError):
+            score(d)
+
+    def test_cached_and_new_target_must_be_native(self):
+        d = receipt()
+        t = d["playback_trace"]
+        t["pictures"][1].update(cached=True, target=None, readback=None, size=[8, 8])
+        self.assertIn("unexpected target", score(d)["delivery_issues"])
+        t["pictures"][1]["size"] = [16, 16]
+        t["pictures"][2]["target"] = [8, 8]
+        self.assertIn("unexpected target", score(d)["delivery_issues"])
+        t["pictures"][2]["target"] = [16, 16]
+        t["pictures"][3]["render"]["fidelity"] = "draft"
+        self.assertIn("unexpected painter or fidelity", score(d)["delivery_issues"])
+
+    def test_audio_domains_and_origin(self):
+        for field, bad in (("starved_sample_frames", -1), ("delivered_sample_frames", 0),
+                           ("delivered_sample_frames", 4804.5), ("silent_mix", True)):
+            d = receipt()
+            d["playback_trace"]["audio"][field] = bad
+            with self.assertRaises(ValueError):
+                score(d)
+        d = receipt()
+        t = d["playback_trace"]
+        t["audio"].update(silent_mix=True, starved_sample_frames=0)
+        self.assertTrue(score(d)["silent_mix"])
+        t["presents_us_frame_cursor_audio_sample_wants_play"][0][3] = 1
+        with self.assertRaises(ValueError):
+            score(d)
 
     def test_inconsistent_reports(self):
         for key, value in [("trigger", "filmstrip"), ("space_to_parked_end_us", 7000),
@@ -73,6 +128,13 @@ class Playback(unittest.TestCase):
                 thermal=0, competing_jobs=0, display=1, width=800, height=450,
                 refresh=60, output=2, physical_hz=48000)
 
+    def test_only_the_measured_players_own_audio_decode_is_internal(self):
+        snapshot = "11 10 80 /bin/ffmpeg\n10 9 50 /bin/n4-player"
+        self.assertEqual(activity(snapshot, 9), (10, 0, 1))
+        self.assertEqual(activity(snapshot, None), (None, 2, 0))
+        self.assertEqual(activity(snapshot + "\n12 99 0 /bin/ffmpeg", 9), (10, 1, 1))
+        self.assertEqual(activity(snapshot + "\n13 10 40 /bin/rustc", 9), (10, 1, 1))
+
     def test_conditions(self):
         base = self.base
         eligible(base, "ac", base)
@@ -87,7 +149,7 @@ class Playback(unittest.TestCase):
     def test_block_order_and_receipts(self, launch, observe):
         observe.return_value = {**self.base, "window": [800, 450]}
         child = launch.return_value.__enter__.return_value
-        child.poll.side_effect = [None, None, 0] * 4
+        child.poll.side_effect = [None, None, None, 0] * 4
         child.wait.side_effect = [subprocess.TimeoutExpired("player", 1), 0] * 4
         child.returncode = 0
         with tempfile.TemporaryDirectory() as temp:
@@ -106,6 +168,20 @@ class Playback(unittest.TestCase):
 
     @patch("native.observe")
     @patch("native.subprocess.Popen")
+    def test_window_loss_or_resize_after_first_observation(self, launch, observe):
+        child = launch.return_value.__enter__.return_value
+        for change in ({}, {"window": [700, 400]}):
+            observe.side_effect = [self.base, self.base, {**self.base, "window": [800, 450]},
+                                   {**self.base, **change}]
+            child.poll.side_effect = [None, None, None, None, 0]
+            child.wait.side_effect = subprocess.TimeoutExpired("player", 1)
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                with self.assertRaisesRegex(ValueError, "window"):
+                    play(root, root / "conditions", root, root / "input", "ABBA", "ac", 60)
+
+    @patch("native.observe")
+    @patch("native.subprocess.Popen")
     def test_blocked_before_launch(self, launch, observe):
         observe.return_value = {**self.base, "competing_jobs": 1}
         with tempfile.TemporaryDirectory() as temp:
@@ -118,7 +194,7 @@ class Playback(unittest.TestCase):
 def stream(rgba=b"abcd"):
     header = dict(size=[1, 1], duration=1, fps=[15, 1], adapter="test", open_bytes=None)
     frame = dict(address=0, render={"painter": "gpu", "fidelity": "raster"}, diagnostics=[],
-                 draft=0, preview=0, pitch=256, gpu_paints=1, device_bytes=None)
+                 draft=0, preview=0, pitch=256, gpu_paints=1, device_bytes=None, generation=0)
     return BytesIO((json.dumps(header) + "\n" + json.dumps(frame) + "\n").encode()
                    + rgba + b'{"idle_250ms":null,"closed_250ms":null,"closed_1000ms":null}\n')
 
@@ -156,8 +232,81 @@ class Evidence(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        save(self.root / "plan.json", {"schema": 1})
+        save(self.root / "plan.json", {"schema": 2, "walk": [0], "pair": "/pair", "project": "/input"})
         (self.root / "plan.sha256").write_text(sha(self.root / "plan.json"))
+
+    def timing(self, raw):
+        save(raw / "before.json", {})
+        summaries = []
+        for tag, _ in sequence(read_plan(self.root), "ABBA"):
+            path = raw / (tag + ".json")
+            save(path, receipt())
+            save(path.with_suffix(".argv"), ["/usr/bin/time", "-l", f"/pair/{tag[1]}/n4-player",
+                                            "/input", *FLAGS, "--report", str(path)])
+            for suffix in (".err", ".jsonl"):
+                path.with_suffix(suffix).touch()
+            summaries.append({"run": tag, **score(receipt())})
+        return summaries
+
+    def walk(self, raw):
+        for tag, _ in sequence(read_plan(self.root), "walk"):
+            report = read_frames(stream(), [0], "gpu")
+            save(raw / (tag + ".json"), report)
+            (raw / (tag + ".err")).touch()
+        return {}
+
+    def test_swapped_orders_and_request_histories(self):
+        for original, substitute, action in (("ABBA", "BAAB", self.timing),
+                                             ("walk", "fresh", self.walk)):
+            attempt(self.root, original, action)
+            path = self.root / (original + "-001")
+            swapped = self.root / (substitute + "-001")
+            path.rename(swapped)
+            with self.assertRaisesRegex(ValueError, "identity"):
+                list(history(self.root, substitute))
+            swapped.rename(path)
+        self.assertIn("device_samples", status(self.root)["walk"]["walk-001"])
+
+    def test_reject_wrong_inventory_and_order(self):
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            attempt(self.root, "fresh", self.walk)
+        def reversed_order(raw):
+            return self.timing(raw)[::-1]
+        with self.assertRaisesRegex(ValueError, "order"):
+            attempt(self.root, "ABBA", reversed_order)
+
+    def test_wrong_visit_order_and_attempt_are_rejected(self):
+        def wrong_address(raw):
+            self.walk(raw)
+            path = raw / "1A-0.json"
+            data = json.loads(path.read_text())
+            data["rows"][0]["address"] = 1
+            save(path, data)
+            return {}
+        with self.assertRaisesRegex(ValueError, "frame history"):
+            attempt(self.root, "walk", wrong_address)
+        (self.root / "walk-001").rename(self.root / "walk-002")
+        with self.assertRaisesRegex(ValueError, "moved attempt"):
+            list(history(self.root, "walk"))
+
+    def test_cargo_selects_reported_executable(self):
+        workspace = self.root.resolve()
+        target = workspace / "target"
+        stale = target / "release/n4-player"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"unused")
+        messages = []
+        for name, kind in (("n4-player", "bin"), ("verify_frames", "example")):
+            path = target / "aarch64-apple-darwin/release" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"current")
+            messages.append(json.dumps(dict(reason="compiler-artifact",
+                target=dict(name=name, kind=[kind]), executable=str(path),
+                manifest_path=str(workspace / "engine/Cargo.toml"))))
+        self.assertEqual(artifacts(messages, target, workspace)["n4-player"].read_bytes(), b"current")
+        for bad in (messages[1:], messages * 2):
+            with self.assertRaises(ValueError):
+                artifacts(bad, target, workspace)
 
     def test_frozen_input(self):
         project = self.root / "input"
@@ -187,10 +336,10 @@ class Evidence(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             attempt(self.root, "ABBA", interrupted)
         (self.root / "ABBA-002").mkdir()  # no final checkpoint after process termination
-        attempt(self.root, "ABBA", lambda raw: [1, 2, 3, 4])
+        attempt(self.root, "ABBA", self.timing)
         results = [r for _, r in history(self.root, "ABBA")]
         self.assertEqual([r["state"] for r in results], ["incomplete", "incomplete", "complete"])
-        self.assertEqual(results[2]["summary"], [1, 2, 3, 4])
+        self.assertEqual([r["run"] for r in results[2]["summary"]], ["1A", "2B", "3B", "4A"])
         with self.assertRaises(ValueError):
             attempt(self.root, "ABBA", interrupted)
         (self.root / "ABBA-001/raw/1A.json").write_text("changed")
@@ -198,7 +347,7 @@ class Evidence(unittest.TestCase):
             list(history(self.root, "ABBA"))
 
     def test_plan_changed(self):
-        self.assertEqual(read_plan(self.root)["schema"], 1)
+        self.assertEqual(read_plan(self.root)["schema"], 2)
         save(self.root / "plan.json", {"schema": 1, "walk": [9]})
         with self.assertRaises(ValueError):
             read_plan(self.root)

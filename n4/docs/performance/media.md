@@ -46,7 +46,12 @@ picture respectively. A parked last picture cannot earn presentation credit.
 For a timed range count the authored frames due, distinct movie pictures
 presented while playing, late and missed frames, longest hold and gaps
 between presentations. Measure audio starvation, drift and holds for
-picture separately. Compare `audio.delivered_sample_frames` to the authored
+picture separately. A repeat upload of the same address continues its
+hold until the next distinct address or trial end. Use the player's own
+delivery records to check for recovery or fidelity changes, including
+during opening. A separate Strict run only describes its own renderer.
+When `audio.silent_mix` is true, permitted silence advances the clock
+without reading PCM. Compare `audio.delivered_sample_frames` to the authored
 48 kHz duration. `audio.starved_sample_frames` counts permitted mix frames
 missing at the callback. `picture_hold_audio_samples` counts intentional
 waits for picture. Neither counts padding past the end. Include a cut

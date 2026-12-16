@@ -34,5 +34,11 @@ audio settings on both builds. Optional `--mute-monitor` silences this
 trial's output after mixing and metering. The device callback still runs.
 The trial rejects a project reload, another transport action or an early
 pause. Keep failed attempts with their logs and repeat the entire pair.
+The schema 2 trace includes the opening uploads, each subsequent movie
+picture's actual painter, fidelity, image dimensions, target, readback
+and diagnostics, plus changes to drawable size. A cached picture has no
+new target or readback. Inspect these fields before comparing trials.
+The [qualification runner](../../performance/README.md) checks the native
+GPU raster profile and preserves interrupted blocks.
 See [playback measurements](../../docs/performance/media.md#playback-against-the-audio-clock)
 for the report boundaries and comparison procedure.

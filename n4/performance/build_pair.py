@@ -108,6 +108,34 @@ def prepare(dest, commit, overlay):
             "lock": sha(dest / "n4/Cargo.lock"), "probe": sha(example)}
 
 
+def artifacts(messages, target, workspace):
+    """Only use executables emitted for these targets by this Cargo invocation."""
+    found = {}
+    expected = {"n4-player": ["bin"], "verify_frames": ["example"]}
+    for line in messages:
+        message = json.loads(line)
+        if message.get("reason") != "compiler-artifact" or not message.get("executable"):
+            continue
+        crate = message["target"]
+        name = crate["name"]
+        if name not in expected or crate["kind"] != expected[name]:
+            continue
+        require(Path(message["manifest_path"]).resolve() == workspace / "engine/Cargo.toml",
+                "unexpected artifact owner")
+        path = Path(message["executable"]).resolve(strict=True)
+        require(path.is_relative_to(target) and path.is_file() and name not in found,
+                f"ambiguous or unexpected executable: {name}")
+        found[name] = path
+    require(found.keys() == expected.keys(), "missing Cargo executable")
+    return found
+
+
+def toolchain(workspace):
+    compiler = os.getenv("RUSTC") or os.getenv("CARGO_BUILD_RUSTC") or "rustc"
+    return {label: subprocess.check_output([program, "-Vv"], cwd=workspace, text=True).strip()
+            for label, program in (("rustc", compiler), ("cargo", "cargo"))}
+
+
 def build(args):
     pair = args.pair.resolve()
     pair.mkdir(mode=0o700)
@@ -122,31 +150,39 @@ def build(args):
     machine = tomllib.loads(profile.read_text())
     require(machine["id"] == args.machine and machine["schema"] == 1, "invalid machine profile")
     target = (args.target_dir or pair / "target").resolve()
-    command = ["cargo", "build", "--locked", "--release", "--target-dir", str(target),
+    command = ["cargo", "build", "--locked", "--release", "--message-format=json-render-diagnostics",
+               "--target-dir", str(target),
                "-p", "n4-engine", "--features", "device-probe,native-decode",
                "--bin", "n4-player", "--example", "verify_frames"]
     receipt = {
-        "schema": 1, "machine": args.machine, "profile_revision": machine["profile_revision"],
+        "schema": 2, "machine": args.machine, "profile_revision": machine["profile_revision"],
         "profile_sha256": sha(profile), "shared": deps, "overlay": overlay,
         "overlay_files": entries(overlay, *OVERLAY) if overlay else {},
-        "rustc": output("rustc", "-Vv"), "cargo": output("cargo", "-V"),
         "sdk": output("xcrun", "--show-sdk-version"), "sdl": output("sdl2-config", "--version"),
         "build": command, "builder_sha256": sha(Path(__file__)),
         "environment": {k: os.getenv(k) for k in ("OPENUSD_DIR", "RUSTFLAGS", "LIBRARY_PATH",
-                                                   "SDKROOT", "MACOSX_DEPLOYMENT_TARGET")},
+                                                   "SDKROOT", "MACOSX_DEPLOYMENT_TARGET",
+                                                   "RUSTC", "CARGO_BUILD_RUSTC", "CARGO_BUILD_TARGET")},
     }
     for side, commit in zip("AB", commits):
         receipt[side] = prepare(pair / side, commit, overlay)
     require(receipt["A"]["probe"] == receipt["B"]["probe"] == sha(PROBE), "probe changed")
     for side in "AB":
         dest = pair / side
-        with (dest / "build.log").open("x") as log:
-            subprocess.run(command, cwd=dest / "n4", stdout=log, stderr=subprocess.STDOUT, check=True)
+        workspace = dest / "n4"
+        receipt[side]["toolchain"] = toolchain(workspace)
+        require(receipt[side]["toolchain"] == receipt["A"]["toolchain"], "different toolchains")
+        messages = dest / "cargo.jsonl"
+        with (dest / "build.log").open("x") as log, messages.open("x") as stream:
+            subprocess.run(command, cwd=workspace, stdout=stream, stderr=log, check=True)
+        with messages.open() as stream:
+            outputs = artifacts(stream, target, workspace)
+        receipt[side]["artifacts"] = {k: str(v.relative_to(target)) for k, v in outputs.items()}
         require(sha(dest / "n4/engine/examples" / PROBE.name) == receipt[side]["probe"],
                 "frame reader changed during build")
-        for name in ("n4-player", "examples/verify_frames"):
-            binary = dest / Path(name).name
-            shutil.copy(target / "release" / name, binary)
+        for name, path in outputs.items():
+            binary = dest / name
+            shutil.copy(path, binary)
             binary.chmod(0o500)
             receipt[side][binary.name] = sha(binary)
         print(side, receipt[side]["commit"], "built", flush=True)
