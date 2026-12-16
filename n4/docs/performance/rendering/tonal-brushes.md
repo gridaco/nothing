@@ -73,6 +73,12 @@ Reassess retention if the general painter can supply the same coverage.
 
 ## Upload and submission
 
+When changing N32 alpha packing, inspect the Apple arm64 release code.
+The byte iterator can vectorize wide occupied spans. A fixed-size array
+gather can compile to scalar byte transfers. Check packed bytes, including
+empty runs, tails and padding, and compare the cost on wide and sparse
+spans before keeping a replacement.
+
 Charge a hit the original scratch cost so later strokes keep the same
 fallback. Triangle lists, source bytes and coverage buffers share one
 [drawing budget](../../../engine/src/render/ncf/brush/gpu.rs). On dense
