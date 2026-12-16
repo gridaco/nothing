@@ -28,6 +28,35 @@ impl Trigger {
     }
 }
 
+/// One record per movie texture upload, including the opening picture.
+/// Serialize after the trial, away from the presentation clock.
+#[derive(serde::Serialize)]
+pub struct Picture {
+    frame: u32,
+    size: [u32; 2],
+    cached: bool,
+    target: Option<[u32; 2]>,
+    readback: Option<[u32; 2]>,
+    render: n4_engine::render_policy::RenderMetadata,
+    diagnostics: Vec<n4_engine::render_policy::RenderDiagnostic>,
+}
+
+impl From<n4_engine::Frame> for Picture {
+    fn from(frame: n4_engine::Frame) -> Self {
+        Self {
+            frame: frame.trace.request.timeline_frame,
+            size: frame.size,
+            // A cache hit has actual image dimensions but no new render or readback.
+            cached: frame.trace.reused_composite,
+            target: (!frame.trace.reused_composite)
+                .then_some(frame.trace.graphics.final_target_size),
+            readback: (!frame.trace.reused_composite).then_some(frame.trace.graphics.readback_size),
+            render: frame.render,
+            diagnostics: frame.diagnostics,
+        }
+    }
+}
+
 pub struct PlaybackTrial {
     start: Instant,
     trigger: Trigger,
@@ -123,7 +152,11 @@ impl PlaybackTrial {
                     elapsed * u128::from(project.fps.0)
                         < u128::from(next) * u128::from(project.fps.1) * 1_000_000,
                 );
-                let next_us = self.presents.get(first + i + 1).map_or(end_us, |p| p.0);
+                // Re-uploading the same address does not end the visible hold.
+                let next_us = self.presents[first + i + 1..]
+                    .iter()
+                    .find(|p| p.1 != frame)
+                    .map_or(end_us, |p| p.0);
                 longest_hold = longest_hold.max(next_us.saturating_sub(us));
             }
             shots.push(json!({
@@ -184,6 +217,29 @@ mod tests {
         assert!(!trial.finished(8, Some(0), true)?);
         assert!(trial.finished(8, Some(0), false).is_err());
         assert!(trial.finished(8, Some(7), false)?);
+        Ok(())
+    }
+
+    #[test]
+    fn duplicate_uploads_do_not_shorten_holds_across_cuts_or_at_eof() -> Result<()> {
+        let shot = |name| json!({"name":name,"duration":1,"background":{"color":[0,0,0]}});
+        let project: Project = serde_json::from_value(json!({"fps":[20,1],"size":[16,16],
+            "shots":[shot("Before"),shot("After")]}))?;
+        let trial = PlaybackTrial {
+            presents: vec![
+                (0, 0, 0, 0, true),
+                (1_000, 0, 0, 0, true),
+                (50_000, 1, 1, 2400, true),
+                (51_000, 1, 1, 2400, true),
+                (80_000, 1, 1, 4800, false),
+            ],
+            ..PlaybackTrial::new(Trigger::FirstUsable, Instant::now(), 2, 0)
+        };
+        let result = trial.report(&project, 100_000, 0)?;
+        for shot in result["shots"].as_array().unwrap() {
+            assert_eq!(shot["longest_picture_hold_us"], 50_000);
+            assert_eq!(shot["presented_during_play"], 1);
+        }
         Ok(())
     }
 

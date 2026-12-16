@@ -426,6 +426,9 @@ fn run(args: Args) -> Result<()> {
     let mut exercise = args.exercise.then(Exercise::new);
     let mut scrub: Option<scrub::ScrubTrial> = None;
     let mut playback: Option<playback_trial::PlaybackTrial> = None;
+    let mut pictures = Vec::<playback_trial::Picture>::new();
+    let mut drawable_sizes = Vec::new();
+    let mut opening_pictures = 0;
     let mut release: Option<release_trial::ReleaseTrial> = None;
     let mut scrub_failure = None;
     let mut timings = Timings::new();
@@ -463,6 +466,9 @@ fn run(args: Args) -> Result<()> {
         // Snapshot the pending input burst before handling it. A drag never waits for the decoder.
         let first = events.wait_event_timeout(timeout);
         let coords = Coordinates::sync(&mut canvas)?;
+        if args.playback_trial && drawable_sizes.last() != Some(&coords.pixels) {
+            drawable_sizes.push(coords.pixels);
+        }
         let layout = Layout::new(coords.points, duration);
         let mut should_reopen = watch.take_changed();
         for event in first.into_iter().chain(events.poll_iter()) {
@@ -745,6 +751,9 @@ fn run(args: Args) -> Result<()> {
             }
             movie.update(None, &frame.rgba, frame.size[0] as usize * 4)?;
             control.receiving(frame.trace.request.timeline_frame);
+            if args.playback_trial {
+                pictures.push(frame.into());
+            }
             dirty = true;
         }
         if was_playing != control.wants_play() {
@@ -846,6 +855,7 @@ fn run(args: Args) -> Result<()> {
                     control.displayed == Some(0) && control.cursor == 0,
                     "playback trial starts on frame 0"
                 );
+                opening_pictures = pictures.len();
                 playback = Some(playback_trial::PlaybackTrial::new(
                     trigger,
                     open_started,
@@ -1015,11 +1025,20 @@ fn run(args: Args) -> Result<()> {
                 trial.elapsed_us(),
                 control.picture_hold_samples(),
             )?;
-            let (delivered, starved) = control
+            let mut sound = control
                 .take_sound()
-                .and_then(|mut sound| sound.playback_probe_counts())
+                .context("playback trial lost its sound")?;
+            let (delivered, starved) = sound
+                .playback_probe_counts()
                 .context("playback trial lost its audio probe")?;
-            result["playback_trace"]["audio"] = serde_json::json!({
+            let trace = &mut result["playback_trace"];
+            trace["schema"] = 2.into();
+            trace["project_size"] = serde_json::json!(snapshot.document.project.size);
+            trace["drawable_sizes"] = serde_json::json!(drawable_sizes);
+            trace["opening_pictures"] = opening_pictures.into();
+            trace["pictures"] = serde_json::to_value(pictures)?;
+            trace["audio"] = serde_json::json!({
+                "silent_mix": sound.playback_uses_silence(),
                 "delivered_sample_frames": delivered, "starved_sample_frames": starved,
                 "monitor_muted": args.mute_monitor,
             });

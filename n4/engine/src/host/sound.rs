@@ -468,6 +468,12 @@ impl Sound {
         });
     }
 
+    /// True when the callback advances the clock without reading a PCM mix.
+    #[cfg(feature = "device-probe")]
+    pub fn playback_uses_silence(&mut self) -> bool {
+        self.device.lock().silent
+    }
+
     /// Delivered and starved stereo sample frames since the probe began.
     #[cfg(feature = "device-probe")]
     pub fn playback_probe_counts(&mut self) -> Option<(u64, u64)> {
