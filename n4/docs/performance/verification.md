@@ -9,6 +9,7 @@ benefit, acceptable costs and evidence of failure before selecting a winner.
 | Question | Evidence |
 | --- | --- |
 | What should happen? | Applicable specification, independently derived value, trusted reference or reviewed conformance case |
+| Is the reference stable? | Repeated independent executions of each build under the same conditions |
 | Did behavior change? | Same operation on the previous accepted implementation, including intermediate states |
 | Is reuse valid? | Fresh evaluation of the same accepted inputs after each relevant transition |
 | Did work disappear? | Deterministic work counts, extents, allocation or execution traces |
@@ -22,6 +23,13 @@ Rebaseline before measuring the optimization. For ambiguous semantics,
 preserve the evidence and take the decision to the owner. Continue
 independent work. Never regenerate an expectation or expand a tolerance
 to admit a candidate.
+
+If an exact comparison fails, repeat A/A and B/B under the same history.
+Reduce the first divergent address, intermediate or diagnostic. If the
+reference varies, keep the exactness claim open and isolate the source
+before assigning a regression. A distributional comparison needs its own
+independently justified rule. Keep different painters, Draft and Final,
+and different targets in separate comparisons.
 
 ## Check equivalent operations
 
@@ -52,6 +60,13 @@ Use the [shared machine and comparison rules](../../../performance/README.md).
 Pin the reference, benefit and control limits before the experiment. Keep
 the trigger and instrumentation identical. If a trial needs a new probe,
 verify it on a known case and apply the same probe to both revisions.
+
+For matched native raster builds use the [qualification tools](../../performance/README.md).
+Record each [claim](../../../performance/campaigns.md#qualify-each-claim)
+against its [history](workloads.md#choose-a-request-history). Compare
+repeated visits to fresh results as well as to the other build. Score the
+native trace independently. State which outcomes remain unmeasured if a
+host, renderer, SDK or eligible timing window is unavailable.
 
 1. Alongside the shared run record include the command, quality, dimensions,
    codec, timeline rate and pending background jobs as applicable. Record

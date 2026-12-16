@@ -269,6 +269,10 @@ jobs:
           cargo fmt --all --check
           git -C .. submodule update --init --checkout third_party/externals/fixtures
           python3 tools/check-assets.py
+      - name: Check qualification protocols without device timings
+        run: |
+          rustfmt --edition 2024 --check performance/verify_frames.rs
+          python3 -B -m unittest discover -s performance
       - name: Test the format, HUD, and SDK-free USD adapter
         run: cargo test --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0

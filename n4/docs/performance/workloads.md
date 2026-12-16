@@ -32,6 +32,16 @@ PNG encoding or a presentation clock. A sidecar response or completed
 RGBA buffer cannot establish what a window presented. Use SDL for the
 native player and Electron for the desktop interaction.
 
+## Choose a request history
+
+Vary history independently of input complexity. For reuse, check first
+use, exact repeat, changing inputs and return after eviction or invalidation.
+For playback, compare a continuous traversal with fresh requests and an
+ordered walk across cuts in both directions. Preserve duplicates and
+record which visits share a process. For a gesture or trace, include
+interruption, late completion, settlement and close. Select transitions
+that exercise the proposed change and a neighboring control.
+
 ## Add a workload
 
 Choose from [project examples](../../examples/README.md), a pinned

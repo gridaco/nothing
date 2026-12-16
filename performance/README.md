@@ -32,7 +32,8 @@ can pair it with `n4 / native Play / first-usable`. The same N4 trial with
    Identify both source revisions, any patches, build recipe, toolchain,
    SDKs, backend and binary hashes. Record OS, power source and mode,
    display, refresh rate and background work where relevant.
-2. Decide in advance what would invalidate a run. Check machine conditions
+2. Decide in advance what would invalidate a run, how many blocks to
+   attempt and how to interpret order effects. Check machine conditions
    before and during each block. Keep deliberate competing work identical.
    Separate builds, tracing and hashing from timing. If variability matters,
    repeat the same build first to estimate noise.
@@ -40,7 +41,8 @@ can pair it with `n4 / native Play / first-usable`. The same N4 trial with
    counts, median and tails or stalls, resource costs, checks and failures.
    Preserve failed blocks. Repeat a whole block after independent evidence
    of interference. A slow result, starvation or allocation spike alone
-   cannot disqualify a run. Leave unexplained differences inconclusive.
+   cannot disqualify a run. Compare adjacent A/B and B/A differences with
+   same-side variation. Leave conflicting directions inconclusive.
 4. Change series when device, environment, workload or protocol changes
    materially. Where possible run a fixed revision on both sides of a
    transition. A baseline describes an observation. A project defines

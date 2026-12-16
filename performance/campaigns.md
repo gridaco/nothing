@@ -25,11 +25,33 @@ path ran. Matching output with zero uses of a new path tells you about
 the fallback. Check independent correctness, work, resource lifetime and
 neighboring workloads before measuring the release pair.
 
-Classify the result against the last accepted implementation. **Accepted**
-requires demonstrated benefit with justified costs. **Rejected** records a
-counterexample. **Deferred** names a prerequisite for reconsideration.
-**Inconclusive** identifies missing or compromised evidence. A campaign
-can close with no code changes.
+## Qualify each claim
+
+Define an operation, history, consumer, completion event and comparison
+for each claim. Select the transitions that could falsify it. A fresh
+request, uninterrupted replay, reversal, return after change, interrupted
+operation and release can expose different costs at the same address.
+Keep these questions separate.
+
+| Claim | Minimum evidence |
+| --- | --- |
+| The reference is reproducible | Repeat the same build and history where determinism matters. Investigate variation on both sides before attributing differences. |
+| The result is correct | Check the contract with an independent expectation. Preserve unresolved reference defects separately. |
+| The candidate preserves behavior | Compare matched outputs, errors and transitions. State the exact coverage and any unsupported cases. |
+| A mechanism saves work | Prove it ran and compare its work against the simpler path, including misses. |
+| The consumer benefits | Measure through delivery. Compare both orders against same-build spread, tails and controls. |
+| Resource costs are bounded | Check accounting, observed usage over time, overlapping owners and recovery separately. |
+
+Mark each claim **supported**, **contradicted**, **inconclusive** (conflicting
+or compromised evidence) or **unmeasured**. Include the observation, its
+limits and the smallest check that would resolve a gap. Report absolute
+targets separately from relative gains. A completed run is evidence for
+only the boundary it reached.
+
+Decide whether to retain the change against the last accepted implementation.
+**Accepted** requires demonstrated benefit with justified costs. **Rejected**
+records a counterexample. **Deferred** names a prerequisite for reconsideration.
+Qualification alone can close with open claims and no implementation decision.
 
 After a retained change, profile again. When the bottleneck moves or
 interacting changes accumulate, compare the combined result against the
@@ -40,10 +62,19 @@ comparison for the next session.
 
 ## Leave a private handoff
 
-Keep a short machine-readable summary with the private evidence. Update it
-at checkpoints. A new session should be able to replay a decision without
-the conversation. This illustrative TOML shows a deferred experiment.
-Use actual identities and relative evidence paths within the private study.
+Keep a versioned machine-readable summary with the private evidence.
+Pin identities, criteria, eligibility, order and retry limits before trials.
+Checkpoint independent operations as they finish. Validate the input,
+protocol, binaries and completed evidence on resume. Preserve incomplete
+attempts and restart the affected comparison as a whole. Never combine
+partial blocks. A blocked measurement can close inconclusive with the
+missing condition and exact replay command. A different series gets a
+new record.
+
+Use the project's existing records where possible, such as the
+[N4 pair and case receipts](../n4/performance/README.md). A small decision
+record can refer to them. For example, a deferred experiment might carry
+the following fields.
 
 ```toml
 schema = 1
@@ -54,7 +85,12 @@ original = "original revision"
 accepted = "last accepted revision"
 protocol = "workload, input digest, trigger and procedure revision"
 evidence = "manifest.toml"
-combined = "inconclusive"
+
+[[claims]]
+operation = "continuous playback from first usable picture"
+claim = "combined changes improve delivery against audio"
+status = "inconclusive"
+reason = "interrupted comparison"
 next = "Repeat the complete player comparison on an eligible machine."
 
 [[experiments]]
@@ -71,6 +107,12 @@ controls, path counts, reference results, individual runs including failures,
 costs and rollback boundaries in the referenced evidence. Keep private inputs
 and results out of guides. Carry forward only conclusions that change a
 future decision, with an independent case where possible.
+
+At close, review recurring measurement code. Promote a check when a second
+use demonstrates the same need and an existing tool cannot answer it.
+Give it an owner, a small public case and deterministic failure tests.
+Keep workload selection, local automation, thresholds and raw evidence
+with the study. Revisit the tool when its contract changes.
 
 ## Reconsider an optimization
 

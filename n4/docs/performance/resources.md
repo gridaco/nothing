@@ -18,6 +18,15 @@ reopen. Include in-flight surfaces, decoder caches, thumbnails, staging
 buffers and GPU allocations where observable. Record the limits of each
 counter. Test a miss under pressure and check that cleanup restores capacity.
 
+State the unit and scope of each bound. A per-painter accounting limit
+can coexist with several painters and in-flight batches. Measure a single
+owner and overlapping owners when claiming a process bound. Keep process
+peak footprint, maximum resident size and device allocation samples
+separate. Sample after opening, first use, changing inputs, returns, idle
+and close. Record elapsed time after close and whether the device remains
+alive. A sampled maximum can miss transients. A fixed wait alone proves
+neither settlement nor a leak. Report unavailable counters as unknown.
+
 ## Measure fitted rendering
 
 From `n4/`, run the release probe with Metal access. It opens Route Card and

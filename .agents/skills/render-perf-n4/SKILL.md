@@ -29,6 +29,9 @@ Keep component-specific constraints with that owner.
    before retaining the change. Isolate unresolved design decisions
    and continue with other authorized candidates. For a qualification
    assignment, replay the fixed pair before consulting earlier conclusions.
+   For native raster qualification use the [matched-pair workflow](../../../n4/performance/README.md).
+   Pin the protocol and select [request histories](../../../n4/docs/performance/workloads.md#choose-a-request-history).
+   Check the probe on an ordinary project before a private workload.
 
 ## Exercise the right boundary
 
@@ -50,6 +53,8 @@ Keep component-specific constraints with that owner.
 - For [resource pressure](../../../n4/docs/performance/resources.md) or
   [scheduling](../../../n4/docs/performance/scheduling.md), measure the
   consumer under load, an isolated control and capacity after cleanup.
+  Distinguish accounting limits, per-owner costs, sampled device usage,
+  process peaks and delayed release.
 
 ## Decide what to keep
 
@@ -58,7 +63,9 @@ Check correctness independently of the old implementation. Test the work
 invariant where possible. Run release comparisons sequentially, including
 unaffected controls. Recheck the combined result at the original boundary.
 Report commands, build, device, SDKs, variability, costs and remaining
-uncertainty. Keep diagnosis separate from publication.
+uncertainty. Mark unsupported boundaries explicitly. Check both measurement
+orders and same-side variation. An interrupted block leaves its timing
+claim open even when strict pictures agree. Keep diagnosis separate from publication.
 
 Leave supplied films intact. Keep inputs, paths, derivatives, measurements
 and raw traces private under `.local/`. Use a private copy for authorized

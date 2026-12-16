@@ -70,7 +70,7 @@ and scheduling model. Measure each increment that can be evaluated on its own.
 
 ## Design a benchmark that exercises the intended work
 
-Define one operation per sample and state how many frames it includes.
+Define one operation per sample, its request history and frame count.
 Keep setup and warm-up outside the timed range when measuring steady
 state. Measure startup separately when that is the symptom. Consume
 results so the compiler retains the work.
@@ -84,6 +84,11 @@ when the host changes policy during or after a gesture.
 
 ## Qualify correctness
 
+- Separate [claims and decisions](../../../performance/campaigns.md#qualify-each-claim).
+  Check same-build repeatability where exactness matters. When the reference
+  varies, isolate the cause on both builds before attributing a difference.
+  Keep work counts, realized resource costs, relative gains and absolute
+  delivery targets independent.
 - Check the result at the same sample, revision, and requested fidelity.
   Measure differences against the applicable contract and report their
   scope. A before/after comparison checks preservation. Use an independent
@@ -106,7 +111,9 @@ Reprofile after a retained change. Compare the combined result against
 the starting revision at checkpoints and close. Distinguish local wins,
 independent correctness and cumulative qualification. Preserve failures
 and inconclusive runs in the private evidence. Leave replay instructions
-for work that crosses sessions.
+for work that crosses sessions. Validate pinned inputs, tools and completed
+evidence before resuming. Repeat a disrupted comparison as a whole. At
+close, check whether a recurring verifier belongs with its owning project.
 
 Consolidate the owning guide when a finding changes a future decision.
 Include consequential failed alternatives, their counterexamples and the

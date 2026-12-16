@@ -95,6 +95,12 @@ Use the [workload table](performance/workloads.md) to select a reproducible
 operation, completion event, budget and neighboring control. Run commands
 from `n4/`. Use the [regression guide](tests.md) for prerequisites.
 
+For each claim, specify the request history and evidence at the owning
+boundary. Apply the [shared qualification rules](../../performance/campaigns.md#qualify-each-claim)
+at every level. A work reduction, a delivery gain and an absolute budget
+each require their own evidence. [Verify the fixed pair](performance/verification.md)
+before drawing a combined conclusion.
+
 ## Measure the interaction
 
 Measure opening, motion, reversals, settled results and interruption at
