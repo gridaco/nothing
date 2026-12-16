@@ -252,7 +252,14 @@ mod graphite {
                 &self.brush_pipeline,
                 &self.artwork,
             );
-            draw(canvas, &brushes)?;
+            if let Err(error) = draw(canvas, &brushes) {
+                // Dropping open upload views schedules queue writes. Submit
+                // those writes without dispatching abandoned masks. Otherwise
+                // each failed drawing pins its staging until a successful one.
+                drop(brushes);
+                self.queue.submit([]);
+                return Err(error);
+            }
             brushes.submit();
             Ok(())
         }

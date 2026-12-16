@@ -259,3 +259,109 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
     }
     Ok(())
 }
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[test]
+#[ignore = "samples Metal allocations, run in isolation"]
+fn aborted_upload_pages_release_without_a_later_drawing() -> anyhow::Result<()> {
+    use super::super::{Brush, Kind, MeshUse, ToneMap, tests::test_tone, tone};
+    use super::SUBMIT_MASKS;
+    use crate::{RenderBackend, RenderPainter};
+    use skia_safe::{IRect, Matrix, Path};
+
+    let art = test_tone(|x, y| (x * 37 + y * 23) as u8);
+    let brush = Brush {
+        art: &art,
+        kind: Kind::Stretch,
+        profile: None,
+        ends: [0., 0.],
+    };
+    let path = Path::from_svg("M-10 48H160").unwrap();
+    let area = IRect::from_wh(128, 96);
+    let shift = |i: usize| Matrix::translate((i as f32 / 256., 0.));
+    for dispatched in [0, SUBMIT_MASKS] {
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let allocated = gpu.allocation_probe();
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let mut device = None;
+            let result = gpu
+                .skia_for_test()
+                .paint_srgb([128, 96], [0; 2], |canvas, batch| {
+                    device = Some(batch.device.clone());
+                    let mark = tone(
+                        &brush,
+                        &path,
+                        128.,
+                        1.,
+                        None,
+                        Some((batch.layouts(), MeshUse::Required)),
+                    )?
+                    .unwrap();
+                    for i in 0..dispatched + START + 2 {
+                        let mask = batch.cover(&mark, area, &shift(i)).unwrap();
+                        canvas.draw_image(&mask, (0., 0.), None);
+                        if i == dispatched + START {
+                            for _ in 0..48 {
+                                batch.cover(&mark, area, &shift(dispatched)).unwrap();
+                            }
+                        }
+                    }
+                    assert_eq!(batch.pending.borrow().len(), START + 2);
+                    assert!(batch.uploads.inputs.borrow().is_some());
+                    assert!(batch.uploads.coverage.borrow().is_some());
+                    anyhow::bail!("abort with open upload pages")
+                });
+            assert_eq!(
+                result.err().unwrap().to_string(),
+                "abort with open upload pages"
+            );
+            // Wait for submitted work only. Do not submit a sentinel that
+            // would accidentally flush forgotten queue writes.
+            device.unwrap().poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(30)),
+            })?;
+            samples.push(allocated().expect("Metal allocation counter"));
+        }
+        eprintln!("after {dispatched} early dispatches: {samples:?}");
+        // Each abort leaves two distinct pages open. After warm-up, retaining
+        // even one page per abort would grow by at least this much.
+        let leaked_page_per_abort = (samples.len() - 2) * PAGE;
+        assert!(
+            samples.last().unwrap().saturating_sub(samples[1]) < leaked_page_per_abort as u64,
+            "upload pages accumulated across aborted drawings: {samples:?}",
+        );
+
+        let (texture, _) = gpu
+            .skia_for_test()
+            .paint_srgb([128, 96], [0; 2], |canvas, batch| {
+                let mark = tone(
+                    &brush,
+                    &path,
+                    128.,
+                    1.,
+                    None,
+                    Some((batch.layouts(), MeshUse::Required)),
+                )?
+                .unwrap();
+                let mask = batch.cover(&mark, area, &shift(0)).unwrap();
+                assert_eq!(batch.pending.borrow().len(), 1);
+                canvas.draw_image(&mask, (0., 0.), None);
+                Ok(())
+            })?;
+        let fresh = tone(&brush, &path, 128., 1., None, None)?.unwrap();
+        let ToneMap::Stretch(passes) = &fresh.map else {
+            unreachable!()
+        };
+        let expected = fresh.cpu_mask(passes, area, &shift(0))?;
+        let actual: Vec<_> = gpu
+            .read_texture(&texture)?
+            .chunks_exact(4)
+            .map(|p| p[3])
+            .collect();
+        assert_eq!(actual, expected.peek_pixels().unwrap().bytes().unwrap());
+    }
+    Ok(())
+}

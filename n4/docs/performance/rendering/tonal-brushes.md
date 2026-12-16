@@ -89,6 +89,15 @@ Small groups, individual plane readbacks and insufficient padding space
 use individual buffers. Recheck grouping against individual writes when
 device alignment, submission cost or reuse changes.
 
+On drawing failure, dropping open page views schedules writes on the
+device queue. The [painter](../../../engine/src/render/skia_gpu.rs) drops
+the abandoned batch and submits an empty command list to drain those
+writes without dispatching pending masks. Exercise repeated failures
+before and after early submission with
+`aborted_upload_pages_release_without_a_later_drawing` in isolation.
+Wait for submitted work without issuing another submission during the
+allocation check. Verify a subsequent retry against fresh CPU coverage.
+
 ## Composition
 
 Direct tinting changed translucent edges. For a single source-over solid
