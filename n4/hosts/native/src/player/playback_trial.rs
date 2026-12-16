@@ -7,16 +7,49 @@ use std::time::{Duration, Instant};
 // Time since Space was sent, picture frame, painted cursor, callback sample, Play intent.
 type Present = (u64, u32, u32, u64, bool);
 
+#[derive(Clone, Copy, Default, clap::ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Trigger {
+    #[default]
+    Filmstrip,
+    FirstUsable,
+}
+
+impl Trigger {
+    pub fn ready(
+        self,
+        transport_ready: bool,
+        picture_presented: bool,
+        loading_strip: bool,
+    ) -> bool {
+        transport_ready
+            && picture_presented
+            && (!loading_strip || matches!(self, Self::FirstUsable))
+    }
+}
+
 pub struct PlaybackTrial {
     start: Instant,
+    trigger: Trigger,
+    open_to_play: Duration,
+    thumbnails_at_play: u32,
     initial_hold_samples: u64,
     presents: Vec<Present>,
 }
 
 impl PlaybackTrial {
-    pub fn new(initial_hold_samples: u64) -> Self {
+    pub fn new(
+        trigger: Trigger,
+        opened: Instant,
+        thumbnails_at_play: u32,
+        initial_hold_samples: u64,
+    ) -> Self {
+        let start = Instant::now();
         Self {
-            start: Instant::now(),
+            start,
+            trigger,
+            open_to_play: start.duration_since(opened),
+            thumbnails_at_play,
             initial_hold_samples,
             presents: vec![],
         }
@@ -38,6 +71,10 @@ impl PlaybackTrial {
         wants_play: bool,
     ) -> Result<bool> {
         let last_us = self.presents.last().map_or(0, |p| p.0);
+        ensure!(
+            self.presents.is_empty() || wants_play || displayed == Some(duration - 1),
+            "playback trial stopped before EOF at {displayed:?}"
+        );
         ensure!(
             Duration::from_micros(self.elapsed_us() - last_us) < Duration::from_secs(60),
             "playback trial stalled after {:?} (playing={wants_play})",
@@ -100,6 +137,10 @@ impl PlaybackTrial {
             first = until;
         }
         Ok(json!({
+            "trigger": self.trigger,
+            "project_open_to_play_ms": self.open_to_play.as_secs_f64() * 1000.,
+            "thumbnails_at_play": self.thumbnails_at_play,
+            "thumbnails_expected": project.duration()?.min(20),
             "space_to_first_play_picture_us":origin, "space_to_parked_end_us":end_us,
             "picture_hold_audio_samples":hold_samples - self.initial_hold_samples,
             "largest_visible_frame_step":self.presents.windows(2).map(|w| w[1].1.abs_diff(w[0].1)).max(),
@@ -113,21 +154,56 @@ impl PlaybackTrial {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn only_first_usable_can_overlap_thumbnail_loading() {
+        let args =
+            super::super::Args::try_parse_from(["player", "--playback-trial", "--report", "out"])
+                .unwrap();
+        let default = args.playback_start.unwrap_or_default();
+        assert!(!default.ready(true, true, true));
+        assert!(default.ready(true, true, false));
+        let early = Trigger::FirstUsable;
+        assert!(!early.ready(false, true, true));
+        assert!(!early.ready(true, false, true));
+        assert!(early.ready(true, true, true));
+        assert!(early.ready(true, true, false));
+        assert!(
+            super::super::Args::try_parse_from(["player", "--playback-start", "first-usable"])
+                .is_err()
+        );
+        assert!(super::super::Args::try_parse_from(["player", "--mute-monitor"]).is_err());
+    }
+
+    #[test]
+    fn a_pause_after_play_begins_invalidates_the_trial() -> Result<()> {
+        let mut trial = PlaybackTrial::new(Trigger::FirstUsable, Instant::now(), 0, 0);
+        assert!(!trial.finished(8, Some(0), false)?);
+        trial.presented(0, 0, 0, true);
+        assert!(!trial.finished(8, Some(0), true)?);
+        assert!(trial.finished(8, Some(0), false).is_err());
+        assert!(trial.finished(8, Some(7), false)?);
+        Ok(())
+    }
+
     #[test]
     fn an_eof_park_cannot_count_as_playing_the_last_shot() -> Result<()> {
         let shot = |name| json!({"name":name,"duration":3,"background":{"color":[0,0,0]}});
         let project: Project = serde_json::from_value(json!({"fps":[10,1],"size":[16,16],
             "shots":[shot("Before"),shot("After")]}))?;
         let trial = PlaybackTrial {
-            start: Instant::now(),
-            initial_hold_samples: 480,
             presents: vec![
                 (50_000, 0, 0, 0, true),
                 (170_000, 1, 1, 4_800, true),
                 (650_000, 5, 5, 28_800, false),
             ],
+            ..PlaybackTrial::new(Trigger::FirstUsable, Instant::now(), 2, 480)
         };
         let result = trial.report(&project, 650_000, 960)?;
+        assert_eq!(result["trigger"], "first-usable");
+        assert_eq!(result["thumbnails_at_play"], 2);
+        assert_eq!(result["thumbnails_expected"], 6);
         assert_eq!(result["picture_hold_audio_samples"], 480);
         assert_eq!(result["largest_visible_frame_step"], 4);
         assert_eq!(result["final_picture_arrived_while_parked"], true);

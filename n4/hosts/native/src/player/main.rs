@@ -86,6 +86,12 @@ struct Args {
     /// Play the complete cut and report movie presentations per shot.
     #[arg(long, conflicts_with_all = ["exercise", "scrub_trial"], requires = "report")]
     playback_trial: bool,
+    /// Press Space at first usable input or after the filmstrip loads (default).
+    #[arg(long, value_enum, requires = "playback_trial")]
+    playback_start: Option<playback_trial::Trigger>,
+    /// Silence the playback trial's monitor after the real mix and level meters.
+    #[arg(long, requires = "playback_trial")]
+    mute_monitor: bool,
     /// Land on an unvisited frame, then revisit it through the same SDL drag.
     #[arg(long, value_name = "FRAME", conflicts_with_all = ["exercise", "scrub_trial", "playback_trial"], requires = "report")]
     release_trial: Option<u32>,
@@ -486,6 +492,15 @@ fn run(args: Args) -> Result<()> {
                 }
             }
             let op = action(event, coords, &layout, &control, duration - 1);
+            if args.playback_trial {
+                ensure!(
+                    matches!(op, Action::Quit | Action::Repaint | Action::Ignore)
+                        || (matches!(op, Action::Toggle)
+                            && playback.is_some()
+                            && !control.wants_play()),
+                    "unexpected input interrupted playback trial"
+                );
+            }
             if args.scrub_trial && scrub.is_none() && !matches!(op, Action::Quit | Action::Repaint)
             {
                 continue;
@@ -555,6 +570,10 @@ fn run(args: Args) -> Result<()> {
             break;
         }
         if should_reopen {
+            ensure!(
+                !args.playback_trial,
+                "project reload interrupted playback trial"
+            );
             let parked = if control.wants_play() {
                 control.displayed.unwrap_or(control.cursor)
             } else {
@@ -681,7 +700,11 @@ fn run(args: Args) -> Result<()> {
                     Loaded::Picture(worker) => control.attach_transport(worker)?,
                     Loaded::Audio(data) => {
                         timeline.set_waveform(data.peaks.clone());
-                        control.attach_sound(Sound::open(&audio, &data)?);
+                        let mut sound = Sound::open(&audio, &data)?;
+                        if args.playback_trial {
+                            sound.begin_playback_probe(args.mute_monitor);
+                        }
+                        control.attach_sound(sound);
                         prepared_sound = Some(data);
                     }
                 }
@@ -700,6 +723,9 @@ fn run(args: Args) -> Result<()> {
                     dirty = true;
                 }
                 Ok(Err(error)) => {
+                    if args.playback_trial {
+                        bail!("playback trial thumbnails: {error:#}");
+                    }
                     eprintln!("Timeline thumbnails: {error:#}");
                     strip = None;
                 }
@@ -763,6 +789,10 @@ fn run(args: Args) -> Result<()> {
             control.after_present(new_picture)?;
             dirty = panel_action.is_some();
             if let Some(op) = panel_action {
+                ensure!(
+                    !args.playback_trial,
+                    "inspector action interrupted playback trial"
+                );
                 timings.input();
                 match op {
                     InspectorAction::Seek(n) | InspectorAction::Land(n) => {
@@ -806,9 +836,10 @@ fn run(args: Args) -> Result<()> {
                 timings.opened.elapsed().as_secs() < 120,
                 "playback trial timed out preparing the player"
             );
-            if ready && thumb_started && strip.is_none() {
+            let trigger = args.playback_start.unwrap_or_default();
+            if trigger.ready(ready, thumb_started, strip.is_some()) {
                 ensure!(
-                    thumb_count == duration.min(20),
+                    strip.is_some() || thumb_count == duration.min(20),
                     "playback trial requires a loaded filmstrip"
                 );
                 ensure!(
@@ -816,6 +847,9 @@ fn run(args: Args) -> Result<()> {
                     "playback trial starts on frame 0"
                 );
                 playback = Some(playback_trial::PlaybackTrial::new(
+                    trigger,
+                    open_started,
+                    thumb_count,
                     control.picture_hold_samples(),
                 ));
                 exercise::press_space(&event_sender, window_id)?;
@@ -981,6 +1015,14 @@ fn run(args: Args) -> Result<()> {
                 trial.elapsed_us(),
                 control.picture_hold_samples(),
             )?;
+            let (delivered, starved) = control
+                .take_sound()
+                .and_then(|mut sound| sound.playback_probe_counts())
+                .context("playback trial lost its audio probe")?;
+            result["playback_trace"]["audio"] = serde_json::json!({
+                "delivered_sample_frames": delivered, "starved_sample_frames": starved,
+                "monitor_muted": args.mute_monitor,
+            });
         }
         if args.release_trial.is_some() {
             result["release_trial"] = release

@@ -12,3 +12,27 @@ hosts/native/Play\ Timeline.command examples/route-card --exercise --report "$re
 ```
 
 For playback, seeks and memory under load, use `n4-device` and the [device workloads](../../engine/fixtures/playback/README.md). The [player input loop](src/player/main.rs) owns SDL event handling.
+
+## Measure cold Play
+
+Build once from `n4/` on a Mac with Metal, SDL2 and audio output. Run the
+release player in a fresh process with the window visible and leave input
+alone until it exits. Use a new report path for every run.
+
+```sh
+export LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+cargo build --locked --release -p n4-engine --features device-probe,native-decode --bin n4-player
+review=$(mktemp -d)
+target/release/n4-player examples/route-card --inspector --playback-trial \
+  --playback-start first-usable --mute-monitor --report "$review/play.json"
+```
+
+`first-usable` presses Space once frame zero has been presented, the
+filmstrip has started and both transport and audio are ready. The default
+`filmstrip` waits for all thumbnails. Use the same trigger, inspector and
+audio settings on both builds. Optional `--mute-monitor` silences this
+trial's output after mixing and metering. The device callback still runs.
+The trial rejects a project reload, another transport action or an early
+pause. Keep failed attempts with their logs and repeat the entire pair.
+See [playback measurements](../../docs/performance/media.md#playback-against-the-audio-clock)
+for the report boundaries and comparison procedure.

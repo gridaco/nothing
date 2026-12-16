@@ -249,6 +249,17 @@ struct Mixer {
     silent: bool,
     last_audition: [f32; CHANNELS],
     release: AuditionRelease,
+    #[cfg(feature = "device-probe")]
+    probe: Option<PlaybackProbe>,
+}
+
+// Only the SDL callback writes these counters. Read them once after parking.
+#[cfg(feature = "device-probe")]
+#[derive(Default)]
+struct PlaybackProbe {
+    delivered: u64,
+    starved: u64,
+    mute_monitor: bool,
 }
 
 #[derive(Default)]
@@ -297,6 +308,8 @@ impl Mixer {
             silent,
             last_audition: [0.0; CHANNELS],
             release: AuditionRelease::default(),
+            #[cfg(feature = "device-probe")]
+            probe: None,
         }
     }
 
@@ -405,6 +418,18 @@ impl AudioCallback for Mixer {
         if !self.silent {
             self.clock.levels.publish(out);
         }
+        #[cfg(feature = "device-probe")]
+        if let Some(probe) = &mut self.probe {
+            if self.cue.audition.is_none() {
+                probe.delivered += written as u64;
+                // Only count permitted frames missing from the feeder. The
+                // picture limit and the final callback can both pad a block.
+                probe.starved += (available - written) as u64;
+            }
+            if probe.mute_monitor {
+                out.fill(0.);
+            }
+        }
     }
 }
 
@@ -434,6 +459,25 @@ pub struct Sound {
 }
 
 impl Sound {
+    /// Enable measurement on a freshly opened device, before starting Play.
+    #[cfg(feature = "device-probe")]
+    pub fn begin_playback_probe(&mut self, mute_monitor: bool) {
+        self.device.lock().probe = Some(PlaybackProbe {
+            mute_monitor,
+            ..Default::default()
+        });
+    }
+
+    /// Delivered and starved stereo sample frames since the probe began.
+    #[cfg(feature = "device-probe")]
+    pub fn playback_probe_counts(&mut self) -> Option<(u64, u64)> {
+        self.device
+            .lock()
+            .probe
+            .as_ref()
+            .map(|p| (p.delivered, p.starved))
+    }
+
     pub fn open(audio: &AudioSubsystem, prepared: &PreparedSound) -> Result<Self> {
         let total = prepared.frames;
         let file = prepared.mix_path().map(File::open).transpose()?;
@@ -651,6 +695,37 @@ mod tests {
         assert_eq!(out, [0.; 8]);
         assert_eq!(clock.levels.take(), [0.4, 0.8]);
         assert_eq!(clock.levels.take(), [0.0; CHANNELS]);
+        Ok(())
+    }
+
+    #[cfg(feature = "device-probe")]
+    #[test]
+    fn playback_probe_distinguishes_starvation_holds_and_end_padding() -> Result<()> {
+        let (tx, input) = mpsc::sync_channel(1);
+        let clock = Arc::new(Clock::default());
+        let mut mixer = Mixer::new(input, 3, Arc::clone(&clock), false);
+        mixer.probe = Some(PlaybackProbe {
+            mute_monitor: true,
+            ..Default::default()
+        });
+        let mut out = [0.; 4 * CHANNELS];
+        clock.picture_limit.store(2, Ordering::Relaxed);
+        mixer.callback(&mut out); // No PCM for the two permitted frames.
+        let mut block = Block {
+            generation: 0,
+            bytes: [0; BLOCK_FRAMES * FRAME_BYTES],
+            frames: 3,
+        };
+        block.bytes[..4].copy_from_slice(&0.5f32.to_le_bytes());
+        tx.send(block)?;
+        mixer.callback(&mut out); // Two played, two held for picture.
+        assert_eq!(clock.levels.take(), [0.5, 0.]);
+        assert_eq!(out, [0.; 4 * CHANNELS]);
+        clock.picture_limit.store(3, Ordering::Relaxed);
+        mixer.callback(&mut out); // One played, three past EOF.
+        let probe = mixer.probe.unwrap();
+        assert_eq!((probe.delivered, probe.starved), (3, 2));
+        assert_eq!(clock.held_samples.load(Ordering::Relaxed), 2);
         Ok(())
     }
 
