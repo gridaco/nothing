@@ -4,7 +4,7 @@
 
 ## Decision
 
-The [authoring experiment](../../python/experiments/attachment/README.md)
+The [authoring experiment](../../../sdk/python/experiments/attachment/README.md)
 is complete. Keep the prototype internal. Use a shared group or warp when
 the drawings always move together. When an artist can reshape either
 painting independently, offer an explicit rebind in a future SDK. Ordinary
@@ -27,9 +27,9 @@ use the documented SDK to inspect a scene, preview a coordinated edit,
 validate it in its project and save it atomically with stale-write protection.
 
 Start [#201](https://github.com/gridaco/nothing/issues/201) by replaying
-the [source-only handoff](../../python/experiments/attachment/handoff.py)
-through that interface. Keep the [refusal cases](../../python/tests/test_attachment.py)
-and the [independent contact checks](../../python/experiments/attachment/contact.py).
+the [source-only handoff](../../../sdk/python/experiments/attachment/handoff.py)
+through that interface. Keep the [refusal cases](../../../sdk/python/tests/test_attachment.py)
+and the [independent contact checks](../../../sdk/python/experiments/attachment/contact.py).
 Review the metadata and API names before making compatibility promises.
 
 ## The second edit

@@ -6,7 +6,7 @@
 - [Paint a shape or bend an image](../llms.txt#paint-a-shape-or-bend-an-image) with PNG, JPEG, static WebP, single-image GIF or static SVG. [Animated image footage](../spec/image-formats.md#native-media-import) has a separate clock.
 - [Compare PNG and WebP on Arcade](arcade-webp.md) for texture size, decode time and fidelity.
 - [Replay the two independent authoring trials](authoring-trials/README.md) or use the [example publishing standard](example-standard.md) for a new feature.
-- [Script an edit in Python](../python/README.md) or follow the [agent guide](../llms.txt) to validate, render, and export from the command line.
+- [Script an edit in Python](../../sdk/python/README.md) or follow the [agent guide](../llms.txt) to validate, render, and export from the command line.
 - [Run the Electron reference app](../hosts/electron/README.md) or [embed the editor kit](../web/editor-kit/README.md).
 - [Read the public contracts](../spec/README.md) for project files, editing, and host integration.
 - [Engine and runtime principles](engine.md) connect component ownership, state, lifetime and interaction.

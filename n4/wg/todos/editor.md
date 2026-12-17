@@ -6,7 +6,7 @@ Track planned editor work and open decisions here. For supported behavior and cu
 
 ## Mesh-point attachment
 
-- [x] **Test mesh-point rebinding.** The [handoff experiment](../../python/experiments/attachment/README.md) restored contact after independent drawing edits, preserved unrelated source and verified a byte-identical second save. [Discussion #200](https://github.com/gridaco/nothing/issues/200)
+- [x] **Test mesh-point rebinding.** The [handoff experiment](../../../sdk/python/experiments/attachment/README.md) restored contact after independent drawing edits, preserved unrelated source and verified a byte-identical second save. [Discussion #200](https://github.com/gridaco/nothing/issues/200)
 - [ ] **Deferred · Adopt rebinding in the Python authoring SDK.** Replay the triangle and folding map through the documented editing API once it supports coordinated, conflict-checked edits from a clean install. [When to resume](../rfcs/0015-mesh-point-attachment.md#when-to-resume) · [Follow-up #201](https://github.com/gridaco/nothing/issues/201)
 
 ## Render and hit-test latency

@@ -84,7 +84,7 @@ async function verifySdk() {
   }
   const types = imports.map(specifier => 'import ' + JSON.stringify(specifier) + ';').join('\n');
   const check = join(scratch, 'check.ts');
-  writeFileSync(check, types + "\nimport { resolveRuntime, type NativeRuntime } from '@nothing-sdk/n4';\n" +
+  writeFileSync(check, types + `\nimport { resolveRuntime, type NativeRuntime } from '${selector}';\n` +
     "import type { BindingOptions } from '@nothing-sdk/n4-editor/electron-main';\n" +
     "import type { Editor } from '@nothing-sdk/n4-editor/viewer';\n" +
     "export const runtime: NativeRuntime = resolveRuntime();\n" +

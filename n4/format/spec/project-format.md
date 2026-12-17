@@ -216,7 +216,7 @@ error. [Render policy](../../spec/render-requests.md#render-policy-and-diagnosti
 
 Run `just host-native`, then `target/debug/n4 inspect examples/route-card`
 to see the occurrences and shared definitions. Use `inspect --placement` to
-inspect a particular use. The [Python SDK](../../python/README.md) edits
+inspect a particular use. The [Python SDK](../../../sdk/python/README.md) edits
 authored scene elements and validates every use of the candidate before
 publication. Scene identifiers are project-relative paths such as
 `intro.nothing` or `reprise/close.nothing`. [Manual migration](../migrations/ncf.md)

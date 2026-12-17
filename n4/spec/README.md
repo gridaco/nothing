@@ -5,7 +5,7 @@ Follow these contracts when changing the format, engine or a host.
 | Current contract | What it owns | Executable evidence |
 | --- | --- | --- |
 | [.timeline composition index](../../timeline/spec/README.md) | Composition settings and names, placement identity, clocks, tracks, source references, and markers | [Format tests](../format/tests/index.rs), [index tests](../engine/tests/index.rs) |
-| [NCF 2D scenes](../../ncf/spec/README.md) | Artwork, scene time, and asset references | [NCF tests](../format/tests/ncf.rs), [SDK edits](../python/tests/test_authoring.py) |
+| [NCF 2D scenes](../../ncf/spec/README.md) | Artwork, scene time, and asset references | [NCF tests](../format/tests/ncf.rs), [SDK edits](../../sdk/python/tests/test_authoring.py) |
 | [N4 project guide](../format/spec/project-format.md) | Project display conventions, covers, font bindings, and media profiles | [Project initialization](../engine/tests/project_init.rs) |
 | [Perspective camera optics](../../ncf/spec/perspective-camera-optics.md) | Spatial trial for projected 2D planes, camera selection, clip depths and circular-aperture focus | [UI Assembly](../examples/ui-assembly/README.md), [focus fixture](../../ncf/conformance/cameras/perspective-focus.nothing), [optical measurements](../format/tests/perspective_optics.rs) |
 | [Still images and animated image footage](image-formats.md) | [NCF paints and mesh textures](../../ncf/spec/still-images.md) accept PNG, JPEG, static WebP, single-image GIF and static SVG. N4 also plays animated WebP and GIF. | [Shared still-image cases](../../ncf/conformance/still-images/README.md), [media tests](../engine/src/media/tests.rs), [image renderer tests](../engine/src/render/image/tests.rs) |

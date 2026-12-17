@@ -9,8 +9,8 @@ from unittest.mock import patch
 from n4 import ConcurrentEditError, NativeError, Project
 
 
-ROOT = Path(__file__).resolve().parents[2]
-BINARY = os.getenv("N4_BIN", str(ROOT / "target/debug/n4"))
+ROOT = Path(__file__).resolve().parents[3]
+BINARY = os.getenv("N4_BIN", str(ROOT / "n4/target/debug/n4"))
 SCENE = (
     "<scene width='64' height='64' xmlns:host='urn:host'>\r\n"
     "  <!-- keep these bytes -->\r\n"

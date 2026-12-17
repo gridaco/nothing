@@ -2,7 +2,18 @@
 
 ## Unreleased
 
-### N4 0.9.8 candidate
+## 0.9.9
+
+This is the first coordinated release of N4 as `libnothing` on npm and PyPI.
+
+- The native runtime selector now publishes as `libnothing`. Switch the
+  `@nothing-sdk/n4` dependency and imports to `libnothing`. The runtime still
+  includes the `n4` CLI. For the earlier timestamp helpers, use
+  `libnothing@0.1.1`.
+- The Python authoring SDK installs as `libnothing` from PyPI. Import it with
+  `from n4 import Project` and point it at a native `n4` CLI.
+
+## N4 0.9.8 candidate
 
 This is the first N4 npm candidate with character rigs and brushed strokes.
 The NCF and timeline versions stay unchanged.

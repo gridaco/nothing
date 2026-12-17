@@ -6,7 +6,7 @@ Apply the [engine and runtime principles](docs/engine.md) when adding or changin
 
 For performance work across the editor, engine and hosts, load [`render-perf-n4`](../.agents/skills/render-perf-n4/SKILL.md). Start at [L0](docs/performance.md#l0-performance-correctness), follow the task's [scope](docs/performance.md#scope-and-authority) for L1 and L2, and verify the consumer's [delivery and fidelity policy](docs/performance.md#execution-and-fidelity-policy) independently.
 
-Find the owning component in the [repository topology](wg/topology.md). Start in [format/](format/), [engine/](engine/), [adapters/](adapters/), [cli/](cli/), [hosts/](hosts/), [web/editor-kit/](web/editor-kit/), or [python/](python/).
+Find the owning component in the [repository topology](wg/topology.md). Start in [format/](format/), [engine/](engine/), [adapters/](adapters/), [cli/](cli/), [hosts/](hosts/), [web/editor-kit/](web/editor-kit/), [sdk/js/](../sdk/js/), or [sdk/python/](../sdk/python/).
 
 Track planned work and follow-ups in the [working-group backlog](wg/todos/README.md).
 

@@ -9,12 +9,18 @@ graphics and playback checks.
 2. Run the [contributor checks](CONTRIBUTING.md#check-your-work). Build the CLI with `just host-native` and validate the bundled NCF films with `just examples-check`. Use the [OpenUSD reader checks](adapters/openusd/PROFILE.md#local-sdk-and-tests) and the [N4 Cycles integration checks](adapters/cycles/README.md#qualify-the-integration) when those adapters change.
 3. For a macOS viewer bundle, follow the [packaging check](hosts/electron/README.md#what-to-run-when-changing-the-host). Open an example in the bundle and exercise playback and export.
 
-## N4 npm packages
+## Nothing npm packages
 
 The npm release builds the macOS arm64, Linux x64 GNU, and Windows x64
-runtimes, selector, and editor SDK from one revision and publishes matching
-versions under `latest`. The selector pins each native runtime as an exact
-optional dependency.
+`@nothing-sdk/n4-*` runtimes, the `libnothing` selector, and the
+`@nothing-sdk/n4-editor` SDK from one revision and publishes matching
+versions under `latest`. `libnothing` pins each native runtime as an exact
+optional dependency. When upgrading from `@nothing-sdk/n4`, use `libnothing`
+in your dependencies and imports. The runtime directory still contains the
+`n4` CLI and `n4-host` worker.
+Edit the [libnothing manifest template](../sdk/js/package.json)
+to change its npm metadata. Packaging adds the release version and pins each
+optional platform package to that version.
 The npm version follows the NCF major and minor format version. The patch
 version advances as needed for N4 package releases on the same format line.
 Before making native tarballs public, confirm the distribution terms for their
@@ -38,7 +44,7 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 
 ```sh
 pnpm install --frozen-lockfile
-version=0.9.8
+version=0.9.9
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
@@ -96,18 +102,19 @@ command once the full package set is public.
 ### Publish with GitHub Actions
 
 Configure trusted publishing for each npm package in the set, including
-`@nothing-sdk/n4-win32-x64`, with owner `gridaco`, repository `nothing`,
+`libnothing` and `@nothing-sdk/n4-win32-x64`, with owner `gridaco`, repository `nothing`,
 workflow filename `release.yml`, and environment `release`. Enable the direct
-`npm publish` action. Restrict creation of `n4-v*` tags to repository
-maintainers and administrators. Protect those tags against updates and
-deletion. Set the `release` environment to accept only those tags and
-require reviewer approval.
+`npm publish` action. Add `refs/tags/v[0-9]*` to the tag rulesets that restrict
+creation and prevent updates and deletion. Keep their `refs/tags/n4-v*` entries
+to protect historical tags. Set the `release` environment to accept the
+`v[0-9]*` tag pattern and require reviewer approval.
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
-An authorized maintainer pushes `n4-v<version>` on the reviewed `main`
-revision. The [release workflow](../.github/workflows/release.yml) builds and
-verifies the candidate before approval. The approved job publishes the exact
-tarballs in dependency order. A separate job installs the selector and editor
+An authorized maintainer pushes `v<version>`, such as `v0.9.9`, on the reviewed
+`main` revision. The [release workflow](../.github/workflows/release.yml) takes
+the npm version from that tag and builds and verifies the candidate from `n4/`
+before approval. The approved job publishes the exact tarballs in dependency
+order. A separate job installs the selector and editor
 SDK by package name and checks that the default install resolves the release
 version, matches the verified tarball contents, and exports MP4 with the
 registry-installed worker and tools on all three platforms. The publish job
@@ -116,3 +123,17 @@ tag. Publish one increasing version at a time. After a partial upload, rerun the
 failed jobs to reuse the original candidate. The publisher skips an existing
 package when its integrity matches and its `latest` tag points to the release
 version.
+
+### Python distribution
+
+The [Python SDK](../sdk/python/README.md) builds a wheel and source distribution
+for `libnothing` on PyPI. Use a stable release tag such as `v0.9.9` or a numbered
+prerelease such as `v0.9.9-rc.1`. The latter becomes `0.9.9rc1` on PyPI. The
+workflow also accepts numbered `alpha` and `beta` prereleases.
+
+Add a GitHub Actions Trusted Publisher to the existing `libnothing` project on
+PyPI. Use owner `gridaco`, repository `nothing`, workflow filename `release.yml`,
+and environment `release`. The PyPI job uploads the verified Python artifacts
+after the npm and Python candidates pass and the deployment is approved.
+Manual workflow runs can build and test the artifacts for both registries.
+[PyPI trusted publishing](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)

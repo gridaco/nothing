@@ -7,8 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import selectorManifest from '../../../sdk/js/package.json' with { type: 'json' };
 import { execNpm } from './npm.mjs';
-import { executableName, sdk as sdkName, selector as selectorName, selectorDependencies, targets } from './targets.mjs';
+import { sdk as sdkName, selector as selectorName, selectorDependencies } from './targets.mjs';
 
 const { values: { version, output } } = parseArgs({
   options: { version: { type: 'string' }, output: { type: 'string' } },
@@ -28,20 +29,7 @@ function readText(path) {
   return readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
 }
 
-function writeManifest(directory, name, description, repositoryDirectory, fields) {
-  const manifest = {
-    name,
-    version,
-    description,
-    homepage,
-    bugs: { url: repository + '/issues' },
-    license: 'Apache-2.0',
-    type: 'module',
-    repository: { type: 'git', url: 'git+' + repository + '.git', directory: repositoryDirectory },
-    engines: workspace.engines,
-    publishConfig: { access: 'public', tag: 'latest' },
-    ...fields,
-  };
+function writeManifest(directory, manifest) {
   writeFileSync(join(directory, 'LICENSE'), readText(join(n4, 'LICENSE')));
   writeFileSync(join(directory, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 }
@@ -119,7 +107,17 @@ function stageSdk(directory, staging) {
       return '](' + repository + '/blob/main/' + target + (anchor ? '#' + anchor : '') + ')';
     });
   writeFileSync(join(directory, 'README.md'), readme);
-  writeManifest(directory, sdkName, sourceManifest.description, 'n4/web/editor-kit', {
+  writeManifest(directory, {
+    name: sdkName,
+    version,
+    description: sourceManifest.description,
+    homepage,
+    bugs: { url: repository + '/issues' },
+    license: 'Apache-2.0',
+    type: 'module',
+    repository: { type: 'git', url: 'git+' + repository + '.git', directory: 'n4/web/editor-kit' },
+    engines: workspace.engines,
+    publishConfig: { access: 'public', tag: 'latest' },
     keywords: keywords.editor,
     files: ['dist'],
     exports,
@@ -130,81 +128,18 @@ function stageSdk(directory, staging) {
 }
 
 function stageSelector(directory) {
+  const source = join(n4, '..', 'sdk', 'js');
+  const files = ['./index.js', './index.d.ts', './native-targets.js'];
   mkdirSync(directory);
-  const nativePackages = Object.fromEntries(Object.values(targets).map(({ os, cpu, name }) => [
-    os + '-' + cpu, { name, executable: executableName('n4-host', os) },
-  ]));
-  writeFileSync(join(directory, 'index.js'), `import { accessSync, constants } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-
-const require = createRequire(import.meta.url);
-const { optionalDependencies } = require('./package.json');
-const nativePackages = ${JSON.stringify(nativePackages)};
-
-export function resolveRuntime() {
-  const platform = process.platform + '-' + process.arch;
-  const target = nativePackages[platform];
-  if (!target || (process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime)) {
-    throw new Error('This N4 preview supports Apple Silicon macOS, Linux x64 with glibc, and Windows x64.');
+  for (const file of [...files, './README.md']) {
+    writeFileSync(join(directory, file), readText(join(source, file)));
   }
-
-  const nativePackage = target.name;
-  let manifestPath;
-  try {
-    manifestPath = require.resolve(nativePackage + '/package.json');
-  } catch (error) {
-    if (error.code !== 'MODULE_NOT_FOUND') throw error;
-    throw new Error('The N4 runtime is missing. Install @nothing-sdk/n4 with optional dependencies.', { cause: error });
-  }
-
-  const { name, version } = require(manifestPath);
-  if (name !== nativePackage || version !== optionalDependencies[nativePackage]) {
-    throw new Error('The installed N4 runtime does not match the selector version.');
-  }
-
-  const directory = join(dirname(manifestPath), 'native');
-  accessSync(join(directory, 'n4-runtime.json'), constants.R_OK);
-  const executable = join(directory, target.executable);
-  accessSync(executable, constants.X_OK);
-  return { directory, executable, version };
-}
-`);
-  writeFileSync(join(directory, 'index.d.ts'), `export interface NativeRuntime {
-  /** Directory containing the worker, N4 CLI, media tools, and runtime metadata. */
-  readonly directory: string;
-  readonly executable: string;
-  readonly version: string;
-}
-
-export function resolveRuntime(): NativeRuntime;
-`);
-  writeFileSync(join(directory, 'README.md'), `# N4 runtime selector
-
-This package selects the N4 editor runtime for Apple Silicon macOS, Linux
-x64 with glibc, and Windows x64. Install it with the matching N4 editor SDK.
-The selector pins each optional native package to the same version.
-
-The Windows runtime requires Direct3D 12 and the Microsoft Visual C++ v14 x64
-Redistributable on a supported x64 edition of Windows 10 or 11.
-
-Import \`resolveRuntime\` from \`@nothing-sdk/n4\`. Pass the returned absolute
-\`executable\` path to the editor SDK's Main binding. The selector throws if the
-platform or runtime is unavailable.
-
-The same runtime directory contains the \`n4\` CLI (\`n4.exe\` on Windows).
-
-[N4 source and host contract](${repository}/tree/main/n4)
-
-[Runtime redistribution and corresponding source](${repository}/blob/main/n4/docs/runtime-redistribution.md)
-`);
-  writeManifest(directory, selectorName, 'Selects the platform-specific N4 runtime package with the native editor sidecar, CLI, and media tools.', 'n4', {
-    keywords: keywords.selector,
-    exports: { '.': { types: './index.d.ts', default: './index.js' }, './package.json': './package.json' },
-    files: ['index.js', 'index.d.ts'],
+  writeManifest(directory, {
+    ...selectorManifest,
+    version,
     optionalDependencies: selectorDependencies(version),
   });
-  return ['./index.js', './index.d.ts'];
+  return files;
 }
 
 function pack(staging, directory, name, entryPoints) {

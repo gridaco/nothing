@@ -13,7 +13,7 @@ repository root.
 | --- | --- |
 | [N2](./n2/README.md) | The existing 2D and Web rendering work, including the native renderer, Grida WASM and reftest tooling. |
 | [N3](https://github.com/gridaco/n3) | The 3D mesh editor for hard-surface modeling, developed in a separate repository. |
-| [N4](./n4/README.md) | The active native video editing engine, with CLI, SDL and Electron hosts. |
+| [N4](./n4/README.md) | The active native video editing engine, with CLI, SDL and Electron hosts, the [libnothing npm runtime selector](./sdk/js/package.json), and the [Python authoring SDK](./sdk/python/README.md). |
 | [NCF](./ncf/README.md) | The text scene format for editable graphics, animation and video. [The .nothing scene format manual](https://nothing.graphics/docs/format) covers authoring, reference and the Level 1 specification. |
 | [.timeline](./timeline/README.md) | The text format for placing scenes, media, and nested compositions on tracks. |
 | [Grida FlatBuffers](./gfbs/README.md) | The schema and tooling for existing `.grida` files. |
@@ -42,6 +42,6 @@ complete documentation exports.
 
 Unless otherwise noted, project-authored code is available under
 [MIT](./LICENSE-MIT) or [Apache-2.0](./LICENSE-APACHE), at your option.
-[N4 code and documentation](./n4/LICENSE) use Apache-2.0. N4 example films and
-test media use [CC0](./n4/LICENSES/CC0-1.0.txt). Third-party material follows
-its accompanying notices and licenses.
+N4 code and documentation in `n4/` and `sdk/` use [Apache-2.0](./n4/LICENSE).
+N4 example films and test media use [CC0](./n4/LICENSES/CC0-1.0.txt).
+Third-party material follows its accompanying notices and licenses.

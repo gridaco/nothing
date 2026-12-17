@@ -21,7 +21,7 @@ prototype moved a column by changing one number. Within each renderer the
 three approaches matched in [all 140 comparisons](study.md#comparing-the-results).
 The evidence supports automating the setup in an authoring tool.
 
-The [N4 Python package](../../../n4/python/README.md) currently installs
+The [N4 Python package](../../../sdk/python/README.md) currently installs
 from a checkout and calls a separate native CLI. The study used independent
 scripts. Building a distribution and a general document editor solely for
 this feature would commit us to an SDK design before other tools have

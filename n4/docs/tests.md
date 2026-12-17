@@ -129,7 +129,7 @@ Run `just fixtures` before calling engine or Python tests that use shared media.
 | Wire protocol, reload, timeline, or kit behavior | `just host-test`. Uses the native sidecar and Node. Run `just electron-editor-test` for the windowed transform and HUD regressions. |
 | Native player inspector and reopen | `LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features device-probe,native-decode --bin n4-player`. Uses Metal without opening a window. [SDL playback exercise](../hosts/native/README.md) |
 | Cache reuse and selective reload | `just test-invalidation`. Compares frames, thumbnails, and waveforms with a fresh session. |
-| Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=python python3 -B -m unittest discover -s python/tests`. |
+| Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=../sdk/python python3 -B -m unittest discover -s ../sdk/python/tests`. |
 | USD import or spatial rendering | Run the CPU reader tests with the OpenUSD SDK and the spatial renderer tests on Metal. [OpenUSD setup and checks](../adapters/openusd/PROFILE.md#local-sdk-and-tests) · [Spatial coverage](../engine/spatial/README.md) |
 | Path-traced Final | Run the [N4 integration checks](../adapters/cycles/README.md#qualify-the-integration) and [standalone bridge checks](../../libs/cycles-rs/README.md#build-and-render) with the optional bundle. The original project integration witness (`b95c2ded:n4/engine/tests/path_trace.rs`) records the 3D authoring case. |
 

@@ -1,0 +1,31 @@
+{
+  "name": "libnothing",
+  "description": "Selects the platform-specific N4 runtime package with the native editor sidecar, CLI, and media tools.",
+  "homepage": "https://nothing.graphics/docs/n4",
+  "bugs": {
+    "url": "https://github.com/gridaco/nothing/issues"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gridaco/nothing.git",
+    "directory": "sdk/js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "keywords": ["n4", "video-editing", "video-rendering", "native-runtime"],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "index.d.ts", "native-targets.js"]
+}
