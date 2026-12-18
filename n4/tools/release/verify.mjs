@@ -69,7 +69,9 @@ function install() {
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, version);
   }
-  assert.deepEqual(installedManifest(selector).optionalDependencies, selectorDependencies(version));
+  const authoring = installedManifest(selector);
+  assert.deepEqual(authoring.optionalDependencies, selectorDependencies(version));
+  for (const field of ['private', 'scripts', 'devDependencies']) assert(!Object.hasOwn(authoring, field), field);
   if (registry) assert.equal(packages['node_modules/' + native].optional, true);
 }
 
@@ -84,9 +86,11 @@ async function verifySdk() {
   }
   const types = imports.map(specifier => 'import ' + JSON.stringify(specifier) + ';').join('\n');
   const check = join(scratch, 'check.ts');
-  writeFileSync(check, types + `\nimport { resolveRuntime, type NativeRuntime } from '${selector}';\n` +
+  writeFileSync(check, types + `\nimport { Scene } from '${selector}';\n` +
+    `import { resolveRuntime, type NativeRuntime } from '${selector}/runtime';\n` +
     "import type { BindingOptions } from '@nothing-sdk/n4-editor/electron-main';\n" +
     "import type { Editor } from '@nothing-sdk/n4-editor/viewer';\n" +
+    "export const drawing: Uint8Array = new Scene(160, 90, { fps: 24 }).freeze().ncf();\n" +
     "export const runtime: NativeRuntime = resolveRuntime();\n" +
     "export type Binding = BindingOptions;\n" +
     "export async function setLoopPlayback(editor: Editor, enabled: boolean): Promise<boolean | undefined> {\n" +
@@ -103,7 +107,7 @@ async function verifySdk() {
   for (const [platform, source] of [
     ['node', 'export {bindViewer} from "' + sdk + '/electron-main";'],
     ['node', 'export {exposeViewer} from "' + sdk + '/electron-preload";'],
-    ['browser', 'export {Editor} from "' + sdk + '/viewer";\n' +
+    ['browser', 'export {Scene} from "' + selector + '";\nexport {Editor} from "' + sdk + '/viewer";\n' +
       imports.filter(specifier => specifier.endsWith('.css'))
         .map(specifier => 'import ' + JSON.stringify(specifier) + ';').join('\n')],
   ]) {
@@ -116,7 +120,12 @@ async function verifySdk() {
 }
 
 async function verifySelector() {
-  const { resolveRuntime } = await importInstalled(selector);
+  const { Scene, controls } = await importInstalled(selector);
+  const scene = new Scene(160, 90, { fps: 24 });
+  scene.action('hop', { duration: 12 }).play({ start: 0 });
+  assert.deepEqual(controls(scene.freeze().ncf()).actions, ['hop']);
+
+  const { resolveRuntime } = await importInstalled(selector + '/runtime');
   const runtime = resolveRuntime();
   assert.equal(runtime.version, version);
   assert.equal(runtime.executable, join(runtime.directory, executableName('n4-host')));
@@ -353,7 +362,7 @@ async function verifyRuntime(runtime) {
 try {
   install();
   const runtime = await verifySelector();
-  console.log('Verified installed package integrity and native runtime selection');
+  console.log('Verified installed package integrity, scene authoring and native runtime selection');
   if (!registry) {
     await verifySdk();
     console.log('Verified SDK declarations and Electron bundles');

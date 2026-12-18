@@ -140,6 +140,7 @@ jobs:
         run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
+          npm ci --ignore-scripts --prefix ../sdk/js
       - name: Build, pack, and test the installed runtime and editor SDK
         if: runner.os != 'Windows'
         env:
