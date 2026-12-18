@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".gitattributes"
+      - ".github/workflows/release.yml"
       - "n4/**"
       - "sdk/docs/examples/**"
       - "sdk/tools/**"
@@ -67,6 +68,7 @@ on:
   pull_request:
     paths:
       - ".gitattributes"
+      - ".github/workflows/release.yml"
       - "n4/**"
       - "sdk/docs/examples/**"
       - "sdk/tools/**"
@@ -163,6 +165,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check package channels, candidate receipts and installed runtime inventories
+        shell: bash
+        run: node --test tools/release/*.test.mjs
       - name: Install pinned pnpm
         run: npm install --global "$(node -p 'require("./package.json").packageManager')"
       - name: Build the Electron harness and smoke-test host transport

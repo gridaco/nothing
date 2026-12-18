@@ -1,6 +1,6 @@
 {
   "name": "libnothing",
-  "version": "0.9.10-dev.34",
+  "version": "0.9.10-dev.35",
   "private": true,
   "description": "Author animated .nothing scenes in JavaScript and TypeScript and locate the native N4 runtime.",
   "homepage": "https://nothing.graphics/docs/n4",
@@ -16,10 +16,6 @@
   },
   "engines": {
     "node": ">=24"
-  },
-  "publishConfig": {
-    "access": "public",
-    "tag": "latest"
   },
   "keywords": ["n4", "ncf", "animation", "video-editing", "video-rendering", "native-runtime"],
   "scripts": {

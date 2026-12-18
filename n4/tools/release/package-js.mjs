@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  constants, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
+  chmodSync, constants, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   rmSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,6 +10,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import selectorManifest from '../../../sdk/js/package.json' with { type: 'json' };
+import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
 import { sdk as sdkName, selector as selectorName, selectorDependencies } from './targets.mjs';
 
@@ -17,6 +18,11 @@ const { values: { version, output } } = parseArgs({
   options: { version: { type: 'string' }, output: { type: 'string' } },
 });
 if (!version || !output) throw new Error('Usage: node package-js.mjs --version VERSION --output DIR');
+
+// A checkout-only rehearsal can still pack the private development version.
+const publication = version === selectorManifest.version && selectorManifest.private
+  ? { private: true }
+  : { publishConfig: { access: 'public', tag: releaseChannel(version) } };
 
 const n4 = fileURLToPath(new URL('../../', import.meta.url));
 const { homepage, repository, keywords } = readJson(join(import.meta.dirname, 'npm-metadata.json'));
@@ -121,7 +127,7 @@ function stageSdk(directory, staging) {
     type: 'module',
     repository: { type: 'git', url: 'git+' + repository + '.git', directory: 'n4/web/editor-kit' },
     engines: workspace.engines,
-    publishConfig: { access: 'public', tag: 'latest' },
+    ...publication,
     keywords: keywords.editor,
     files: ['dist'],
     exports,
@@ -166,6 +172,7 @@ function stageSelector(directory) {
     'https://github.com/lddubeau/saxes/blob/211fa0ebec9b628affc09219199639887174bfc3/LICENSE\n', { flag: 'wx' });
   writeManifest(directory, {
     ...manifest,
+    ...publication,
     version,
     bundleDependencies: Object.keys(manifest.dependencies),
     optionalDependencies: selectorDependencies(version),
@@ -179,6 +186,10 @@ function stageSelector(directory) {
 }
 
 function pack(staging, directory, name, entryPoints) {
+  // npm includes permissions in the archive. These two packages contain no executables.
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) chmodSync(join(entry.parentPath, entry.name), 0o644);
+  }
   const [packed] = JSON.parse(execNpm([
     'pack', directory, '--json', '--ignore-scripts', '--logs-max=0',
     '--cache', join(staging, 'npm-cache'), '--pack-destination', staging,

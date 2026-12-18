@@ -1,8 +1,11 @@
-"""Check Nothing release tags and historical N4 inputs against Python versions."""
+"""Check Nothing release tags, private builds and local candidate staging."""
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import tomllib
 from unittest import TestCase
 
-from check_libnothing import expected_version
+from check_libnothing import PRIVATE, SDK, candidate, candidate_manifest, expected_version
 
 
 class VersionTests(TestCase):
@@ -35,3 +38,46 @@ class VersionTests(TestCase):
         ):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 expected_version(tag)
+
+
+class CandidateTests(TestCase):
+    def setUp(self):
+        self.manifest = (SDK / "pyproject.toml").read_text(encoding="utf-8")
+
+    def test_only_version_and_private_classifier_change(self):
+        for release, pep440 in {
+            "1.2.3": "1.2.3", "1.2.3-alpha.0": "1.2.3a0",
+            "0.10.11-beta.23": "0.10.11b23", "1.2.3-rc.4": "1.2.3rc4",
+        }.items():
+            with self.subTest(release=release):
+                expected = tomllib.loads(self.manifest)
+                expected["project"]["version"] = pep440
+                expected["project"]["classifiers"].remove(PRIVATE)
+                self.assertEqual(tomllib.loads(candidate_manifest(self.manifest, release)), expected)
+
+    def test_requires_bare_canonical_release_input(self):
+        for release in (
+            "v1.2.3", "n4-v1.2.3", "01.2.3", "1.02.3", "1.2.03", "1.2.3-alpha.00",
+            "1.2.3rc1", "1.2.3-rc", "1.2.3-preview.1", "1.2.3+build", "1.2.3\n",
+        ):
+            with self.subTest(release=release), self.assertRaises(ValueError):
+                candidate_manifest(self.manifest, release)
+
+    def test_requires_a_private_development_checkout(self):
+        for text in (
+            self.manifest.replace(PRIVATE, "public"),
+            self.manifest.replace(".dev", ".post"),
+            self.manifest + f'    "{PRIVATE}",\n',
+        ):
+            with self.assertRaisesRegex(ValueError, "private development"):
+                candidate_manifest(text, "1.2.3")
+
+    def test_does_not_write_inside_checkout_or_replace_an_existing_candidate(self):
+        with TemporaryDirectory() as folder:
+            target = Path(folder)
+            prior = target / "prior.whl"
+            prior.write_bytes(b"keep")
+            for path in (SDK / "candidate", target):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "outside the checkout"):
+                    candidate(path, "1.2.3")
+            self.assertEqual(prior.read_bytes(), b"keep")

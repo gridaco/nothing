@@ -39,7 +39,7 @@ case "$host" in
       "--extra-ldflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET")
     ;;
   Linux-x86_64)
-    export CC=clang
+    export CC="${CC:-clang}"
     ffmpeg_configure+=(--arch=x86_64 --target-os=linux --cc="$CC")
     ;;
   MSYS_NT-*-x86_64|MINGW64_NT-*-x86_64)

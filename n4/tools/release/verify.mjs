@@ -9,8 +9,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { inflateSync } from 'node:zlib';
+import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
 import { examples, verifyExample } from './verify-examples.mjs';
+import { verifyNative } from './verify-native.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const { values: { version, artifacts, registry } } = parseArgs({
@@ -19,6 +21,7 @@ const { values: { version, artifacts, registry } } = parseArgs({
   },
 });
 assert(version && artifacts, 'Usage: node verify.mjs --version VERSION --artifacts DIR [--registry]');
+const channel = releaseChannel(version);
 const target = hostTarget();
 assert(Object.hasOwn(targets, target), 'Unsupported N4 verification target: ' + target);
 const { name: native } = targets[target];
@@ -39,15 +42,13 @@ function install() {
   const globalConfig = join(scratch, 'global.npmrc');
   writeFileSync(userConfig, '');
   writeFileSync(globalConfig, '');
-  const sources = registry ? [selector, sdk] :
-    [native, selector, sdk].map(tarball);
-  execNpm([
+  const installInto = (cwd, sources) => execNpm([
     'install', ...(registry ? [] : ['--offline']),
     '--registry', npmRegistry, '--userconfig', userConfig, '--globalconfig', globalConfig,
     '--cache', join(scratch, 'npm-cache'), '--ignore-scripts', '--legacy-peer-deps',
-    '--no-audit', '--no-fund', ...sources,
+    '--no-audit', '--no-fund', '--save-exact', ...sources,
   ], {
-    cwd: scratch,
+    cwd,
     env: {
       HOME: scratch, PATH: process.env.PATH,
       ...(windows && {
@@ -59,6 +60,20 @@ function install() {
     stdio: 'inherit', timeout: 120_000,
   });
 
+  const consumers = [selector, sdk];
+  if (registry && channel !== 'latest') {
+    const stable = join(scratch, 'stable');
+    mkdirSync(stable);
+    writeFileSync(join(stable, 'package.json'), '{"private":true}\n');
+    installInto(stable, ['--package-lock-only', ...consumers]);
+    const { packages } = json(join(stable, 'package-lock.json'));
+    const baseline = packages['node_modules/' + selector].version;
+    assert.equal(releaseChannel(baseline), 'latest', 'A default install must resolve a stable release');
+    for (const name of [native, sdk]) assert.equal(packages['node_modules/' + name]?.version, baseline);
+    console.log('Verified default dependency resolution remains on stable ' + baseline);
+  }
+  const requested = channel === 'latest' ? consumers : consumers.map(name => name + '@' + channel);
+  installInto(scratch, registry ? requested : [native, selector, sdk].map(tarball));
   const { packages } = json(join(scratch, 'package-lock.json'));
   for (const name of [native, selector, sdk]) {
     const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball(name))).digest('base64');
@@ -68,6 +83,7 @@ function install() {
     const manifest = installedManifest(name);
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, version);
+    assert.equal(manifest.publishConfig?.tag, channel);
   }
   const authoring = installedManifest(selector);
   assert.deepEqual(authoring.optionalDependencies, selectorDependencies(version));
@@ -127,19 +143,11 @@ async function verifySelector() {
 
   const { resolveRuntime } = await importInstalled(selector + '/runtime');
   const runtime = resolveRuntime();
-  assert.equal(runtime.version, version);
-  assert.equal(runtime.executable, join(runtime.directory, executableName('n4-host')));
-  const closure = json(join(dirname(runtime.directory), 'native-closure.json'));
-  for (const name of ['n4', 'n4-host', 'ffmpeg', 'ffprobe', 'ffmpeg-n4-export']) {
-    assert(closure.some(({ path }) => path === 'native/' + executableName(name)), `Missing ${name} from the native closure`);
-  }
-  const manifest = json(join(runtime.directory, 'n4-runtime.json'));
-  assert.equal(manifest.version, version);
-  assert.equal(manifest.target, target);
-  assert.equal(manifest.platform, process.platform);
-  assert.equal(manifest.arch, process.arch);
-  assert.equal(manifest.ffmpeg, ffmpegVersion, 'The package must declare the pinned FFmpeg version');
-  assert.equal(manifest.mpeg4Export, true, 'The release must include MP4 export');
+  verifyNative(runtime, {
+    packageDirectory: join(scratch, 'node_modules', native), target, version, ffmpegVersion,
+    cargoLockSha256: createHash('sha256').update(readFileSync(join(import.meta.dirname, '../../Cargo.lock'))).digest('hex'),
+    commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim(),
+  });
   return runtime;
 }
 

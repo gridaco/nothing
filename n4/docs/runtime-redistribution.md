@@ -84,8 +84,9 @@ depend on applicable terms and the distribution in question.
 
 The release workflow accepts `verification_only: true` for a build-only run.
 It builds and verifies the npm tarballs on each native runner and leaves the
-tarballs on the runners. A normal build-only run also assembles downloadable
-tarballs. The tagged workflow rebuilds and verifies the packages before its npm
+tarballs on the runners. The workflow compares the three manifests,
+including both shared package hashes. A normal build-only run transfers,
+rehashes and assembles downloadable tarballs. The tagged workflow rebuilds and verifies the packages before its npm
 publish job. [N4 release workflow](../../.github/workflows/release.yml)
 
 The selector reads its release metadata from the

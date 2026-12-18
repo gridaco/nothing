@@ -15,18 +15,18 @@ The [release workflow](../.github/workflows/release.yml) builds the
 [Python](../sdk/python/README.md) and [JavaScript](../sdk/js/README.md)
 authoring packages from one version. N4 takes its major and minor from
 [NCF](../ncf/spec/README.md) and advances its patch for releases on that line.
-Both checkouts are private development builds. Only the candidate workflow
-stages release metadata. See [Python distribution](#python-distribution).
+Both checkouts are private development builds. Candidate builds stage release metadata in
+scratch directories. See [Python distribution](#python-distribution).
 Use `nothing.editor` to edit a saved source and `libnothing/runtime` to
 locate the optional native runtime.
 
-| N4 input | Python version | Use |
+| N4 input | Python version | npm channel |
 | --- | --- | --- |
-| After `n4-v0.9.8` | `0.9.9.dev1` | First private build for the next patch. Increment the development number for another trial. |
-| `vX.Y.Z-alpha.1` | `X.Y.Za1` | Alpha |
-| `vX.Y.Z-beta.2` | `X.Y.Zb2` | Beta |
-| `vX.Y.Z-rc.3` | `X.Y.Zrc3` | Release candidate |
-| `vX.Y.Z` | `X.Y.Z` | Final |
+| After `n4-v0.9.8` | `0.9.9.dev1` | Private build, no channel |
+| `vX.Y.Z-alpha.1` | `X.Y.Za1` | `alpha` |
+| `vX.Y.Z-beta.2` | `X.Y.Zb2` | `beta` |
+| `vX.Y.Z-rc.3` | `X.Y.Zrc3` | `rc` |
+| `vX.Y.Z` | `X.Y.Z` | `latest` |
 
 Use the exact reviewed tag for a public version. The
 [Python version specification](https://packaging.python.org/en/latest/specifications/version-specifiers/#pre-releases)
@@ -71,7 +71,7 @@ retrying missing files. Stop on a mismatched hash.
 The npm release builds the macOS arm64, Linux x64 GNU, and Windows x64
 `@nothing-sdk/n4-*` runtimes, the `libnothing` authoring SDK, and the
 `@nothing-sdk/n4-editor` SDK from one revision and publishes matching
-versions under `latest`. `libnothing` pins each native runtime as an exact
+versions on [one channel](#libnothing-and-the-n4-version). `libnothing` pins each native runtime as an exact
 optional dependency. Import `resolveRuntime` from `libnothing/runtime`.
 The runtime directory contains the
 `n4` CLI and `n4-host` worker.
@@ -102,12 +102,22 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 ```sh
 pnpm install --frozen-lockfile
 npm ci --ignore-scripts --prefix ../sdk/js
-version=0.9.9
+version=0.9.10-alpha.1
+node --test tools/release/*.test.mjs
 release_dir="$(mktemp -d)"
+python3 -IB tools/release/check_libnothing.py --candidate "$version" "$release_dir/python"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
 
-Each build checks the SDK, the installed CLI and worker with their packaged
+Use a fresh output directory outside the checkout. The Python command
+needs uv 0.9.26 on PATH and Twine 7.0.0 in the calling interpreter. It
+stages a source copy, checks both archives, installs the wheel offline
+and runs its tests without changing the private checkout. Use the same
+version and clean commit on all native builders.
+
+The npm verifier checks the installed [native inventory](tools/release/verify-native.mjs)
+against the checkout revision, Rust lockfile, target, toolchain metadata
+and per-file digests. It exercises the SDK, the installed CLI and worker with their packaged
 media tools, and H.264/AAC export using the bundled helper and ffprobe. The N4
 Electron harness checks the first frame, forward and backward scrubbing,
 playback, export progress, replacement, and cancellation.
@@ -124,22 +134,46 @@ the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,
 licenses, and corresponding third-party notices and source.
 
-On GitHub Actions, use manual dispatch to build and verify the three native
-candidates. Use `verification_only` to run those checks without uploading
-tarballs while redistribution is under review.
+On GitHub Actions, use a manual dispatch on a reviewed branch.
+With `verification_only`, each native runner sends its manifest as a job
+output. The [receipt comparison](tools/release/receipts.mjs) requires one
+clean build per target at this commit, version and channel. Both shared
+npm packages must have identical SHA-256 and SHA-512 digests on all three.
+The Python candidate must also pass. No job uploads archives in this mode.
+Only run a workflow on a remote revision when authorized.
 
 ```sh
 branch=$(git branch --show-current)
 gh workflow run release.yml --ref "$branch" -f version="$version" -f verification_only=true
 ```
 
-A normal manual dispatch uploads the assembled release as the `n4-npm`
-artifact. To assemble the candidates from the same clean revision, run:
+A normal manual dispatch transfers the archives, repeats the comparisons,
+rehashes the actual tarballs and uploads `n4-npm` and `nothing-python`.
+Both manual modes stop before publication. To assemble downloaded npm
+candidates locally, use a fresh output directory.
 
 ```sh
-node tools/release/release.mjs assemble --version "$version" --output "$release_dir/npm" \
+node tools/release/release.mjs assemble --version "$version" --output "$release_dir/assembled" \
   /path/to/macos-candidate /path/to/linux-candidate /path/to/windows-candidate
 ```
+
+### Channel selection and retries
+
+The [version parser](tools/release/channels.mjs) derives the npm channel
+from the version. Once the alpha is available, install it with
+`npm install --save-exact libnothing@alpha @nothing-sdk/n4-editor@alpha`.
+Keep the lockfile. A saved caret range can resolve a later final release
+if a consumer regenerates the lockfile. A plain
+install must continue to resolve the matching stable packages. Only final
+versions can advance `latest`. Do not move a tag by hand to retry a job.
+
+Before the first npm upload, the publisher checks all five packages.
+A prerelease requires one matching stable default on all five and a
+newer base version. Each release must advance its own channel or resume
+a partial upload with the same version, integrity and channel tag.
+Stop on a mismatch and preserve the original verified archives.
+After each prerelease upload, check that `latest` still names the same
+stable version. The publisher cannot roll back a partial upload.
 
 ### Publish locally
 
@@ -147,12 +181,13 @@ Sign in to npm as a maintainer and keep 2FA enabled. Publish an assembled
 release from the source revision that built it.
 
 ```sh
-node tools/release/release.mjs publish --version "$version" --output "$release_dir/npm"
-node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/npm" --registry
+node tools/release/release.mjs publish --version "$version" --output "$release_dir/assembled"
+node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/assembled" --registry
 ```
 
-With npm 11.15 or newer, stage the same tarballs with
-`npm stage publish <tarball> --tag latest --access public`. Check the staged
+With npm 11.15 or newer, use `channel="$(node tools/release/channels.mjs "$version")"`
+and stage each verified tarball with
+`npm stage publish <tarball> --tag "$channel" --access public`. Check the staged
 integrity against the manifest before approving all native payloads first,
 the selector second, and the editor SDK last. Run the registry verification
 command once the full package set is public.
@@ -172,15 +207,12 @@ An authorized maintainer pushes `v<version>`, such as `v0.9.9`, on the reviewed
 `main` revision. The [release workflow](../.github/workflows/release.yml) takes
 the npm version from that tag and builds and verifies the candidate from `n4/`
 before approval. The approved job publishes the exact tarballs in dependency
-order. A separate job installs the selector and editor
-SDK by package name and checks that the default install resolves the release
-version, matches the verified tarball contents, and exports MP4 with the
-registry-installed worker and tools on all three platforms. The publish job
-allows up to 30 minutes per upload for npm to serve the expected integrity and `latest`
-tag. Publish one increasing version at a time. After a partial upload, rerun the
-failed jobs to reuse the original candidate. The publisher skips an existing
-package when its integrity matches and its `latest` tag points to the release
-version.
+order. Allow up to 30 minutes per upload for registry visibility.
+A separate job resolves the unqualified stable dependency set and installs
+the requested channel on each platform. It checks the installed packages
+against the assembled tarballs and runs MP4 export with the registry
+worker and media tools. Follow the [retry checks](#channel-selection-and-retries)
+before rerunning a failed job with the original candidate.
 
 ### Python distribution
 

@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "libnothing"
-version = "0.9.10.dev34"
+version = "0.9.10.dev35"
 description = "Import nothing as n. Run python -m nothing for an editable two-shot film."
 requires-python = ">=3.11"
 readme = "README.md"

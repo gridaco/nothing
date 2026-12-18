@@ -57,7 +57,7 @@ case "$host" in
     )
     ;;
   Linux-x86_64)
-    export CC=clang CXX=clang++
+    export CC="${CC:-clang}" CXX="${CXX:-clang++}"
     ffmpeg_args+=(--arch=x86_64 --target-os=linux --cc="$CC")
     # Load the distribution's ALSA and PulseAudio backends at runtime.
     sdl_args+=(

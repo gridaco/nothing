@@ -1,11 +1,15 @@
-"""Verify one local libnothing wheel and sdist against N4. Never publish."""
+"""Build or verify one local libnothing wheel and sdist against N4. Never publish."""
 
 import argparse
 from email.parser import BytesParser
 from hashlib import sha256
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import sys
 import tarfile
+from tempfile import TemporaryDirectory
 import tomllib
 from zipfile import BadZipFile, ZipFile
 
@@ -14,6 +18,7 @@ SDK = N4.parent / "sdk/python"
 NUMBER = r"(?:0|[1-9][0-9]*)"
 TAG = re.compile(rf"(?:n4-)?v({NUMBER}\.{NUMBER})\.({NUMBER})(?:-(alpha|beta|rc)\.({NUMBER}))?")
 PHASE = {"alpha": "a", "beta": "b", "rc": "rc"}
+PRIVATE = "Private :: Do Not Upload"
 
 
 def expected_version(tag: str, *, development: str | None = None) -> str:
@@ -29,8 +34,28 @@ def expected_version(tag: str, *, development: str | None = None) -> str:
     return f"{line}.{patch}{suffix}"
 
 
-def verify(dist: Path, tag: str, *, private: bool) -> None:
-    project = tomllib.loads((SDK / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+def candidate_manifest(text: str, version: str) -> str:
+    public = expected_version(f"v{version}")
+    text, count = re.subn(rf'^version = "{NUMBER}\.{NUMBER}\.{NUMBER}\.dev{NUMBER}"$',
+                          f'version = "{public}"', text, flags=re.MULTILINE)
+    marker = f'    "{PRIVATE}",\n'
+    if count != 1 or text.count(marker) != 1:
+        raise ValueError("expected one private development version and classifier in pyproject.toml")
+    return text.replace(marker, "")
+
+
+def payloads(sdk: Path) -> tuple[dict[str, Path], dict[str, Path]]:
+    files = {f"nothing/{p.name}": p for p in (sdk / "src/nothing").glob("*.py")}
+    files["nothing/py.typed"] = sdk / "src/nothing/py.typed"
+    sources = {name: sdk / name for name in ("LICENSE", "pyproject.toml", "README.md", "RENDER.md")}
+    for folder in ("examples", "tests"):
+        sources.update({f"{folder}/{p.name}": p for p in (sdk / folder).glob("*.py")})
+    sources.update({f"src/{name}": p for name, p in files.items()})
+    return files, sources
+
+
+def verify(dist: Path, tag: str, *, private: bool, sdk: Path = SDK) -> None:
+    project = tomllib.loads((sdk / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     version = project["version"]
     serial = version.partition(".dev")[2] if private else None
     expected = expected_version(tag, development=serial)
@@ -44,16 +69,7 @@ def verify(dist: Path, tag: str, *, private: bool) -> None:
         raise ValueError(f"expected only {wheel.name} and {source.name} in {dist}")
 
     info = f"{base}.dist-info"
-    files = {f"nothing/{p.name}": p for p in (SDK / "src/nothing").glob("*.py")}
-    files["nothing/py.typed"] = SDK / "src/nothing/py.typed"
-    extras = {
-        "LICENSE": SDK / "LICENSE",
-        "pyproject.toml": SDK / "pyproject.toml",
-        "README.md": SDK / "README.md",
-        "RENDER.md": SDK / "RENDER.md",
-    }
-    for folder in ("examples", "tests"):
-        extras.update({f"{folder}/{p.name}": p for p in (SDK / folder).glob("*.py")})
+    files, sources = payloads(sdk)
 
     with ZipFile(wheel) as binary, tarfile.open(source, "r:gz") as archive:
         installed = [p.filename for p in binary.infolist() if not p.is_dir()]
@@ -61,7 +77,6 @@ def verify(dist: Path, tag: str, *, private: bool) -> None:
         expected_files = set(files) | {f"{info}/{name}" for name in metadata_files}
         if sorted(installed) != sorted(expected_files):
             raise ValueError("unexpected wheel contents")
-        sources = {**extras, **{f"src/{name}": p for name, p in files.items()}}
         members = [p for p in archive if not p.isdir()]
         names = {f"{base}/{name}" for name in sources} | {f"{base}/PKG-INFO"}
         if any(not p.isfile() for p in members) or sorted(p.name for p in members) != sorted(names):
@@ -69,7 +84,7 @@ def verify(dist: Path, tag: str, *, private: bool) -> None:
         for name, path in sources.items():
             if archive.extractfile(f"{base}/{name}").read() != path.read_bytes():
                 raise ValueError(f"source archive differs from checkout at {name}")
-        for name, path in {**files, f"{info}/licenses/LICENSE": SDK / "LICENSE"}.items():
+        for name, path in {**files, f"{info}/licenses/LICENSE": sdk / "LICENSE"}.items():
             if binary.read(name) != path.read_bytes():
                 raise ValueError(f"wheel differs from checkout at {name}")
 
@@ -86,7 +101,9 @@ def verify(dist: Path, tag: str, *, private: bool) -> None:
         for key, value in fields.items():
             if metadata.get_all(key) != [value]:
                 raise ValueError(f"expected {key} {value}")
-        marked = "Private :: Do Not Upload" in metadata.get_all("Classifier", [])
+        if "Requires-Dist" in metadata:
+            raise ValueError("libnothing must install without runtime dependencies")
+        marked = PRIVATE in metadata.get_all("Classifier", [])
         if marked != private:
             raise ValueError("wrong publication status for this build")
 
@@ -94,15 +111,60 @@ def verify(dist: Path, tag: str, *, private: bool) -> None:
         print(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}")
 
 
+def candidate(dist: Path, version: str) -> None:
+    """Qualify the staged release before copying either archive to the output."""
+    dist = dist.resolve()
+    if dist.is_relative_to(N4.parent) or (dist.exists() and any(dist.iterdir())):
+        raise ValueError("choose a new or empty output directory outside the checkout")
+    manifest = candidate_manifest((SDK / "pyproject.toml").read_text(encoding="utf-8"), version)
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        sdk = root / "source"
+        artifacts = root / "dist"
+        _, sources = payloads(SDK)
+        for name, path in sources.items():
+            dest = sdk / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if name == "pyproject.toml":
+                dest.write_text(manifest, encoding="utf-8", newline="\n")
+            else:
+                shutil.copyfile(path, dest)
+
+        # The pinned uv backend builds the wheel from the sdist without network access.
+        subprocess.run(["uv", "build", "--offline", "--no-create-gitignore", "--python",
+                        sys.executable, "--out-dir", artifacts, sdk], cwd=root, check=True)
+        verify(artifacts, f"v{version}", private=False, sdk=sdk)
+        subprocess.run([sys.executable, "-IB", "-m", "twine", "check", "--strict",
+                        *artifacts.iterdir()], cwd=root, check=True)
+
+        python = root / ("env/Scripts/python.exe" if sys.platform == "win32" else "env/bin/python")
+        subprocess.run(["uv", "venv", "--offline", "--python", sys.executable, "env"],
+                       cwd=root, check=True)
+        subprocess.run(["uv", "pip", "install", "--offline", "--no-index", "--no-deps",
+                        "--python", python, *artifacts.glob("*.whl")], cwd=root, check=True)
+        probe = "from importlib.metadata import version; from nothing.editor import Project; print(version('libnothing'))"
+        actual = subprocess.check_output([python, "-IB", "-c", probe], cwd=root, text=True).strip()
+        if actual != expected_version(f"v{version}"):
+            raise ValueError(f"installed libnothing {actual} does not match {version}")
+        # Includes the installed starter film, an editorial revision and overwrite protection.
+        subprocess.run([python, "-IB", "-m", "unittest", "discover", "-s", sdk / "tests"],
+                       cwd=root, check=True)
+        shutil.copytree(artifacts, dist, dirs_exist_ok=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--after", help="last final N4 tag for a private next-patch build")
     mode.add_argument("--tag", help="exact N4 tag for a release build")
+    mode.add_argument("--candidate", help="build and test X.Y.Z or X.Y.Z-{alpha,beta,rc}.N with uv and Twine")
     parser.add_argument("dist", type=Path)
     args = parser.parse_args()
     try:
-        private = args.after is not None
-        verify(args.dist, args.after if private else args.tag, private=private)
-    except (ValueError, OSError, BadZipFile, tarfile.TarError) as error:
+        if args.candidate is not None:
+            candidate(args.dist, args.candidate)
+        else:
+            private = args.after is not None
+            verify(args.dist, args.after if private else args.tag, private=private)
+    except (ValueError, OSError, BadZipFile, tarfile.TarError, subprocess.CalledProcessError) as error:
         parser.error(str(error))

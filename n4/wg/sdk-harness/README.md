@@ -8,9 +8,8 @@ checks with their owners.
 
 **M15 · [Public alpha readiness](alpha-readiness.md) · Hold distribution.**
 The private dev34 packages passed installation, documentation, native
-revision checks and the previous entry point migration. Resolve npm
-prerelease selection and verify the complete platform packages before
-seeking release approval.
+revision checks and the previous entry point migration. Use the [opt-in npm channel](../../RELEASING.md#channel-selection-and-retries)
+and verify the complete platform packages before seeking release approval.
 
 **M14F · [Promotion review](promotion-review.md) · Internal decisions.**
 The audit and three productions support 14 promotions, nine redesigns,

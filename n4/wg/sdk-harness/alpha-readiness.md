@@ -4,10 +4,10 @@
 
 **Continue internal use. Hold public distribution.** An author can install
 the packages, find the right handle, make a first cut and revise it.
-The current [publisher](../../tools/release/release.mjs) would put the
-alpha on npm's `latest` channel. That would change the default import for
-existing runtime consumers. The full native packages also need verification
-on the exact revision selected for release.
+The original review found that the publisher would advance npm’s `latest`
+on an alpha. The [channel policy](../../RELEASING.md#channel-selection-and-retries)
+now gives the prerelease its own tag. All three native packages still need
+verification on the same approved revision.
 
 ## Proposed support boundary
 
@@ -114,11 +114,12 @@ rehearsal. A public candidate must have its own provenance and hashes.
 
 ## Release gates
 
-1. **Decide the channel.** Recommend an explicit npm `alpha` tag for the
-   coordinated five packages, keeping `latest` on the stable line. Change
-   manifest checks, publication, retry verification and consumer smoke
-   tests together after approval. Verify that default installs still get
-   stable and opt-in installs resolve the matching runtime and editor.
+1. **Protect stable installs.** The five packages use `alpha` for a
+   numbered alpha. Private dev35 changes the npm staging metadata and
+   preserves the dev34 evidence above. Confirm that unqualified installs
+   still resolve stable, opt-in installs select matching packages and
+   retries use the original bytes. The [local checks](../../RELEASING.md#channel-selection-and-retries)
+   cover the policy. Registry smoke checks follow authorized publication.
 2. **Qualify one revision.** Subject to a fresh tag, ancestry and registry
    check, propose `v0.9.10-alpha.1` and Python `0.9.10a1`. Run the
    [build-only workflow](../../../.github/workflows/release.yml) on the

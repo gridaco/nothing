@@ -8,9 +8,9 @@ The private dev34 builds passed the installed manual, native examples,
 Python 3.11 minimum, strict TypeScript and [0.9.9 migration and rollback](../sdk-harness/alpha-readiness.md#upgrade-and-rollback).
 The SDK primarily serves agents.
 
-**Next · Decide the npm prerelease channel and qualify the package set.**
-The [publisher](../../tools/release/release.mjs) currently requires `latest`.
-Recommend opt-in `alpha` for all five packages. Confirm stable defaults,
+**Next · Qualify the complete package set.**
+The [publisher](../../tools/release/release.mjs) selects opt-in `alpha`
+for all five packages from the version. Confirm stable defaults,
 matching optional runtimes and retry after a partial upload together.
 Recheck version, ancestry and registry state before selecting a revision
 for the [build-only workflow](../../../.github/workflows/release.yml).
