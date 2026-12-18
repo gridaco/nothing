@@ -32,20 +32,20 @@ vocabulary introduced by this RFD is valid Draft 0 syntax.
 
 “Static” is deliberate: Version 1 links and repeats exact component definitions.
 Typed scalar props are proposed separately as a Version 2 delta in [n0 XML
-component parameters](./n0-xml-component-parameters.md). Named direct render
+component parameters](./n2-xml-component-parameters.md). Named direct render
 projection is proposed separately as a Version 3 delta in [n0 XML component
-slots](./n0-xml-component-slots.md). Deep overrides require still-later design.
+slots](./n2-xml-component-slots.md). Deep overrides require still-later design.
 None of that later syntax is silently extensible Version 1 syntax.
 
-[n0 XML durable addressing](./n0-xml-addressing.md) accepts the next exact
+[n0 XML durable addressing](./n2-xml-addressing.md) accepts the next exact
 delta: Version 4 requires IDs on render members and uses and turns the retained
 use chain into a durable occurrence path. It leaves this Version 1 grammar and
 its span-based diagnostic provenance unchanged.
 
-**Companion specifications:** [n0 XML](./n0-xml.md), [n0 XML component
-parameters](./n0-xml-component-parameters.md), [n0 XML component
-slots](./n0-xml-component-slots.md), and [n0 XML durable
-addressing](./n0-xml-addressing.md).
+**Companion specifications:** [n0 XML](./n2-xml.md), [n0 XML component
+parameters](./n2-xml-component-parameters.md), [n0 XML component
+slots](./n2-xml-component-slots.md), and [n0 XML durable
+addressing](./n2-xml-addressing.md).
 
 ## Decision summary
 
@@ -163,12 +163,12 @@ multi-file loading and static reuse can become correct without prematurely
 choosing their identity, typing, or evaluation models.
 
 The scalar subset now has a focused proposal in [n0 XML component
-parameters](./n0-xml-component-parameters.md). That proposal does not alter
+parameters](./n2-xml-component-parameters.md). That proposal does not alter
 this Version 1 boundary. The [component-slot
-RFD](./n0-xml-component-slots.md) separately proposes exact Version 3 named
+RFD](./n2-xml-component-slots.md) separately proposes exact Version 3 named
 direct projection. It likewise does not alter Version 1.
 
-The [durable-addressing RFD](./n0-xml-addressing.md) separately defines exact
+The [durable-addressing RFD](./n2-xml-addressing.md) separately defines exact
 Version 4 owner/member identity and use-occurrence paths. Version 1 provenance
 remains diagnostic and does not become a generated durable identity.
 
@@ -537,9 +537,9 @@ cause resource I/O during the painter's execution.
 
 Version 2 property arguments retain the origin of their supplying literal,
 while definition-authored defaults retain the definition's origin, as defined
-by the [component-parameter RFD](./n0-xml-component-parameters.md). Version 3
+by the [component-parameter RFD](./n2-xml-component-parameters.md). Version 3
 assignment roots retain their caller source origin as defined by the
-[component-slot RFD](./n0-xml-component-slots.md). Substitution and projection
+[component-slot RFD](./n2-xml-component-slots.md). Substitution and projection
 must never make a relative resource silently change bases.
 
 ## Cycles and finite expansion
@@ -713,7 +713,7 @@ Static reuse is intentionally the complete Version 1 language boundary.
 Strict exact-version parsing means parameterization cannot be added silently
 to `version="1"`.
 
-The [n0 XML component parameters](./n0-xml-component-parameters.md) RFD
+The [n0 XML component parameters](./n2-xml-component-parameters.md) RFD
 proposes the Version 2 delta: leading typed `prop` declarations, explicit
 `arg` children, exact scalar bindings, literal defaults, forwarding, lexical
 resource origins, and source-preserving materialization. Version 1 continues
@@ -727,7 +727,7 @@ operations.
 
 ### Version 3 named slot projection
 
-The [n0 XML component slots](./n0-xml-component-slots.md) RFD proposes the
+The [n0 XML component slots](./n2-xml-component-slots.md) RFD proposes the
 Version 3 delta: empty inline `<slot name="…"/>` declarations and direct render
 roots under `use` carrying the contextual `slot="…"` assignment relationship.
 Zero roots erase the marker; one or more roots splice directly in caller order.
@@ -808,7 +808,7 @@ Letting every component property appear on `use` couples callers to definition
 internals and creates replacement-versus-composition questions for paint,
 opacity, transforms, clipping, and layout. The core keeps only the caller
 relationship on `use`; the [component-parameter
-RFD](./n0-xml-component-parameters.md) proposes intentional customization
+RFD](./n2-xml-component-parameters.md) proposes intentional customization
 through declared props and explicit arguments in Version 2.
 
 ## Proposed conformance requirements

@@ -19,7 +19,7 @@ engine. The first frontend is the cumulative [SVG Animation Profile
 [Profile 6](../../../docs/wg/feat-svg/animation-path-geometry.md) adds
 typed path geometry and the first bounded discrete effect family.
 Native N2 XML animation is
-[deferred](../../../docs/wg/format/n0-xml-animation.md).
+[deferred](../../../docs/wg/format/n2-xml-animation.md).
 
 The binding is subordinate to the [engine contracts](../../../archive/model-v2/anchor/ENGINE.md), the
 [measurement doctrine](./MEASURE.md), and the implemented

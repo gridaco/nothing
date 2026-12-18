@@ -6,7 +6,7 @@
 //! private drawlist and painter. Formerly `crates/rframe/tests/n0_canary.rs`,
 //! where the same facts rendered through rframe's temporary proving painter;
 //! that duplicate downstream retired when the vector join was taken
-//! (docs/wg/consolidation/n0-join-point.md).
+//! (docs/wg/consolidation/n2-join-point.md).
 //!
 //! It is an invariant probe, not an n2 product milestone, and it adds no
 //! n0 XML features (see the Web-First Amendment).

@@ -59,12 +59,12 @@ flat attributed runs, unit-space paths, free bindings, and flex layout. Later
 drafts can add effects, vector geometry, resource declarations, advanced
 typography, and reuse facilities without changing the central tree model. The
 selected multi-file direction is developed separately in the [n0 XML
-modules and static component reuse](./n0-xml-modules.md) RFD; none of that
+modules and static component reuse](./n2-xml-modules.md) RFD; none of that
 proposal is Draft 0 syntax. The proposed typed scalar API for those components
 is a further Version 2 delta in [n0 XML component
-parameters](./n0-xml-component-parameters.md). Exact named render projection is
+parameters](./n2-xml-component-parameters.md). Exact named render projection is
 a Version 3 delta in [n0 XML component
-slots](./n0-xml-component-slots.md).
+slots](./n2-xml-component-slots.md).
 
 ## Design requirements
 
@@ -212,7 +212,7 @@ shape-with-text node exists or is implied.
 
 ## Property registry
 
-The [n0 XML property registry](./n0-xml-properties.md) is the canonical
+The [n0 XML property registry](./n2-xml-properties.md) is the canonical
 cross-draft inventory of element and property names, their valid targets, and
 production-backed placeholders. This RFD remains the normative Draft 0
 grammar. A property marked Placeholder or Design in the registry is therefore
@@ -1677,7 +1677,7 @@ rectangles, variable-width strokes, dash offset, endpoint markers, effects,
 scene image nodes, resource declaration or packaging syntax, advanced image
 placement, image filters, rich color spaces, advanced typography, per-run
 strokes, semantic text annotations, grid layout, animation, or durable node
-identity. The later [durable-addressing RFD](./n0-xml-addressing.md) accepts
+identity. The later [durable-addressing RFD](./n2-xml-addressing.md) accepts
 required render/use identity for exact Version 4 while leaving Draft 0
 unchanged. Every other eventual addition must preserve the one-tree,
 local-space, intent-only model established here.
@@ -1688,14 +1688,14 @@ identity, scope, failure behavior, and override semantics without creating a
 second canonical spelling for the same inline value.
 
 Reusable author-defined widgets/components are a required future capability.
-The [n0 XML modules and static component reuse](./n0-xml-modules.md) RFD
+The [n0 XML modules and static component reuse](./n2-xml-modules.md) RFD
 proposes top-level boxed definitions and self-contained
 `<use href="…#…">` references, with source linking and materialization kept
 above ordinary scene resolution. It also records identity, lexical resource
 origin, cycles, and source-writing requirements. The [n0 XML component
-parameters](./n0-xml-component-parameters.md) RFD separately proposes typed
+parameters](./n2-xml-component-parameters.md) RFD separately proposes typed
 scalar `prop` declarations, explicit `arg` children, and exact bindings for
-Version 2. The [n0 XML component slots](./n0-xml-component-slots.md) RFD
+Version 2. The [n0 XML component slots](./n2-xml-component-slots.md) RFD
 proposes Version 3 empty named `<slot>` declarations and direct render roots
 under `use` carrying the contextual `slot` assignment relationship.
 

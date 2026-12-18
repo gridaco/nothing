@@ -41,7 +41,7 @@
 //! This crate is the *Web family's* producer, not an engine-wide text
 //! service — by decision, not by accident of youth: the D-M shaped-text
 //! stage was taken **low** on the two-producer spike
-//! ([`docs/wg/consolidation/n0-join-point.md`]), so the n2 family keeps its
+//! ([`docs/wg/consolidation/n2-join-point.md`]), so the n2 family keeps its
 //! own text artifact and font registry, and this crate never becomes the
 //! anointed shared resolver. The Web producer depends on this crate; nothing
 //! here depends back (n2 consumes it as a dev-dependency for the spike's
@@ -61,7 +61,7 @@
 //!   so no such guess exists here.
 //!
 //! [`docs/wg/feat-paragraph/text-layout.md`]: ../../../../docs/wg/feat-paragraph/text-layout.md
-//! [`docs/wg/consolidation/n0-join-point.md`]: ../../../../docs/wg/consolidation/n0-join-point.md
+//! [`docs/wg/consolidation/n2-join-point.md`]: ../../../../docs/wg/consolidation/n2-join-point.md
 
 mod artifact;
 mod environment;

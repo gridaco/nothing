@@ -18,7 +18,7 @@ rationale and migration notes. [Online manual](https://nothing.graphics/docs/for
 
 - [Documentation media](media/) contains the checked output manifests, lossless images, and source downloads. Edit the original scene and the sample definitions, then regenerate the bundle. CI renders scenes with their pinned fonts and checks independent pixel observations. The website stages the checked bundle for development and builds. [Published reference examples](../conformance/README.md#published-reference-examples)
 
-- [From .n2.xml to .nothing](n0-xml-migration.md) identifies the legacy readers and the source and layout behavior a migration needs to account for.
+- [From .n2.xml to .nothing](n2-xml-migration.md) identifies the legacy readers and the source and layout behavior a migration needs to account for.
 
 - [SVG ↔ .nothing crosswalk](svg-crosswalk.md) maps SVG elements and property families in both conversion directions.
 

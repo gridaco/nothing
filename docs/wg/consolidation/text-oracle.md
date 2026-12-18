@@ -15,7 +15,7 @@ format: md
 **Status: ratified 2026-08-04** ([gridaco/nothing#68](https://github.com/gridaco/nothing/pull/68)).
 Its decisions bind the text arc's rungs; the D-M shaped-text stage it left
 open was later closed **low** by text-2, the two-producer spike
-([the text-stage evidence](./n0-join-point.md#the-text-stage-evidence)).
+([the text-stage evidence](./n2-join-point.md#the-text-stage-evidence)).
 This brief is the text-0 milestone: it puts the *method*
 for gating text on the SVG engine of record (`websem → rframe → n0`) before
 the owner, with the Chromium probe record that grounds it. It decides no code
@@ -245,7 +245,7 @@ Ratifying this brief decides:
    away before the fact enters the contract, so the path fact carries
    geometry only. The shaped-text *fact* enters `rframe` only if the D-M
    deciding spike says the join is high — that spike, per
-   [the join point](./n0-join-point.md), runs once the Web family's producer
+   [the join point](./n2-join-point.md), runs once the Web family's producer
    exists, i.e. after text-1.
 7. **The resolver's home**: a new backend-free workspace crate implementing
    the RFD's minimal profile (proposed name `textlayout`; shaping via

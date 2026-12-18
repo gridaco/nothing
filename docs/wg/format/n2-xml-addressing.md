@@ -645,7 +645,7 @@ A conforming Version 4 reader and materializer:
 ## Deferred work
 
 Native animation grammar is explicitly deferred by the [n0 XML animation
-RFD](./n0-xml-animation.md). Any future proposal must state its time model,
+RFD](./n2-xml-animation.md). Any future proposal must state its time model,
 source placement, target-reference spelling, keyframes, interpolation, easing,
 composition, event posture, static processing, resource behavior, and playback
 boundary.

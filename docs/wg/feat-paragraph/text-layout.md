@@ -593,7 +593,7 @@ A conforming geometry-sensitive consumer:
 This RFD owns shaped text resolution. An authored format owns its source
 syntax, defaulting rules, and mapping into the inputs above.
 
-[n0 XML](../format/n0-xml.md) stores Unicode content, flat attributed
+[n0 XML](../format/n2-xml.md) stores Unicode content, flat attributed
 `tspan` runs, and text-box intent. Its format defaults and supported or future
 paragraph attributes project into paragraph intent. It does not serialize
 glyph identifiers, fallback choices, line breaks chosen by the oracle,

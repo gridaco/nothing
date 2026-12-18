@@ -28,4 +28,4 @@ For the Level 2 brush types, compare the [three fronts](brush-strokes/progressiv
 
 The `assets/` symlink points to shared images in the repository's `fixtures/`
 directory. The original Draft 0 and Version 3 XML examples remain in the
-legacy fixture corpus. [Migration and fixture provenance](../docs/n0-xml-migration.md)
+legacy fixture corpus. [Migration and fixture provenance](../docs/n2-xml-migration.md)

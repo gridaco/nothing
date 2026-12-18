@@ -89,7 +89,7 @@ silently omit root state, serialize a forest, or emit source the strict parser
 rejects.
 
 The reader and writer implement the current
-[n0 XML Draft 0 RFD](../../../docs/wg/format/n0-xml.md) vocabulary.
+[n0 XML Draft 0 RFD](../../../docs/wg/format/n2-xml.md) vocabulary.
 Parsing is strict: retired experiment spellings, unknown properties, invalid
 target/property combinations, and model states that cannot round-trip fail
 with contextual errors instead of being ignored or repaired.

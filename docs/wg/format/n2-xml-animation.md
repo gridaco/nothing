@@ -63,7 +63,7 @@ Animation syntax commits the language to more than values changing over time:
 - layout, paint, query, damage, and resource consequences; and
 - static fallback, seeking, export, and trust policy.
 
-The [durable-addressing RFD](./n0-xml-addressing.md) already supplies stable
+The [durable-addressing RFD](./n2-xml-addressing.md) already supplies stable
 owner/member identities, typed property targets, and the immutable sparse
 effective-value boundary. It deliberately does not decide timing,
 interpolation, or composition.
@@ -135,8 +135,8 @@ second canonical form.
   frontend baseline.
 - [SVG Animation Profile 6](../feat-svg/animation-path-geometry.md) — current
   cumulative source contract.
-- [n0 XML durable addressing](./n0-xml-addressing.md) — source identities,
+- [n0 XML durable addressing](./n2-xml-addressing.md) — source identities,
   typed property targets, and effective values.
-- [n0 XML](./n0-xml.md) — static authored-language contract.
+- [n0 XML](./n2-xml.md) — static authored-language contract.
 - [Chromium SVG animation research](../research/chromium/svg/animation-and-smil.md)
   — browser implementation precedent, not Grida semantics.

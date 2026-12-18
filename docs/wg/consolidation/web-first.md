@@ -144,7 +144,7 @@ This amendment originally left three questions to later evidence:
 
 > **Subsequent status (2026-08-05):** the D-M shaped-text stage is taken
 > **low** on the two-producer spike
-> ([the text-stage evidence](./n0-join-point.md#the-text-stage-evidence)):
+> ([the text-stage evidence](./n2-join-point.md#the-text-stage-evidence)):
 > shaped text stays below the join in each engine's private tier, and the
 > shared contract gains no text fact and no resource reference. The generic
 > frontend trait remains deferred.
@@ -157,7 +157,7 @@ This amendment originally left three questions to later evidence:
   milestone, and n0 XML
   capability work stays parked (kept building and tested, not expanded).
   A gap analysis against n0's real downstream facts — the
-  [n0-join-point finding](./n0-join-point.md) — reframes this as a
+  [n0-join-point finding](./n2-join-point.md) — reframes this as a
   staged, *per-fact* boundary. The vector-input equivalence and
   mixed-composition spike established the high join for glyphless visual
   primitives and proved that the shaped-text stage could stay open until its

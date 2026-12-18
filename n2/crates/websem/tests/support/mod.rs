@@ -4,7 +4,7 @@
 //! own decoding of the committed Chromium oracle PNGs. There is no second
 //! painter to compare against — rframe's temporary proving downstream retired
 //! when the vector join was taken
-//! (docs/wg/consolidation/n0-join-point.md).
+//! (docs/wg/consolidation/n2-join-point.md).
 
 use n2::paint::PaintCtx;
 use skia_safe::image::CachingHint;

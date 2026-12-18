@@ -24,7 +24,7 @@ the sibling wg clusters and are only referenced, never restated.
 > stands as the substance being consolidated.
 
 > **Amended (2026-08-05).** The D-M text stage joined **low**
-> ([the text-stage evidence](./n0-join-point.md#the-text-stage-evidence)):
+> ([the text-stage evidence](./n2-join-point.md#the-text-stage-evidence)):
 > no shaped-text artifact enters the shared resolved contract, and each
 > engine keeps its own text artifact, font registry, and glyph replay
 > policy. Where this doc names the
@@ -125,7 +125,7 @@ authored frontend is a strict SVG animation subset (the cumulative
 profiles under [feat-svg](../feat-svg/animation.md)); native n0 XML
 animation syntax is deliberately deferred until a second, materially
 different producer exercises the program
-([n0 XML animation RFD](../format/n0-xml-animation.md)). Playback is a
+([n0 XML animation RFD](../format/n2-xml-animation.md)). Playback is a
 caller-owned clock mapping host time to sample time; frame scheduling
 is forever a host concern — the core never owns a wall clock.
 
@@ -284,7 +284,7 @@ Until then, no new capability accretes to the v1 package.
 
 The canonical engine contract is the in-memory model and its operation
 vocabulary. `.n0.xml` is the authored source form (the
-[n0 XML RFD family](../format/n0-xml.md); root-element identity is
+[n0 XML RFD family](../format/n2-xml.md); root-element identity is
 still open in its ratification pass). The v1 binary (`.grida` /
 FlatBuffers) is legacy input through an explicit converter —
 converter-shaped forever, never a native dialect. What replaces it as

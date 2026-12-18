@@ -98,7 +98,7 @@ fn assert_source_free_of(needles: &[&str], provenance: &str) {
 }
 
 /// The D-M text-stage decision (taken low, 2026-08-05 — see
-/// docs/wg/consolidation/n0-join-point.md#the-text-stage-evidence): the
+/// docs/wg/consolidation/n2-join-point.md#the-text-stage-evidence): the
 /// contract gains no shaped-text fact. Web text enters as resolved outline
 /// geometry; n2 text stays in its private tier. Deleting this lock is
 /// re-opening that decision.
@@ -107,7 +107,7 @@ fn the_contract_carries_no_shaped_text_fact() {
     assert_source_free_of(
         &["Glyph", "FontKey", "ShapedText", "Typeface"],
         "the D-M text stage joined low, so the resolved contract admits no shaped-text \
-         fact (docs/wg/consolidation/n0-join-point.md#the-text-stage-evidence)",
+         fact (docs/wg/consolidation/n2-join-point.md#the-text-stage-evidence)",
     );
 }
 

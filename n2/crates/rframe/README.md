@@ -196,4 +196,4 @@ A producer that meets one of those boundaries must refuse or declare it rather
 than lower it into something this contract cannot hold.
 
 Why this shape is chosen, and where the renderer joins it, is recorded in
-[docs/wg/consolidation/n0-join-point.md](../../../docs/wg/consolidation/n0-join-point.md).
+[docs/wg/consolidation/n2-join-point.md](../../../docs/wg/consolidation/n2-join-point.md).

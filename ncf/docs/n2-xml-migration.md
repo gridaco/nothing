@@ -4,7 +4,7 @@ New authored scenes use the Level 1 `.nothing` vocabulary and a `scene` root.
 The earlier dialect now uses the suffix `.n2.xml` and retains its versioned
 `grida` root. The native XML proof opens the supplied path, so existing
 `.n0.xml` files still load with their original relative references and media
-in place. [Level 1 specification](../spec/README.md) · [Draft 0 XML contract](../../docs/wg/format/n0-xml.md)
+in place. [Level 1 specification](../spec/README.md) · [Draft 0 XML contract](../../docs/wg/format/n2-xml.md)
 
 ## Existing consumers
 
@@ -33,4 +33,4 @@ component and its caller-owned media. An earlier format rename dropped 15
 duplicate copies from the example set. Each copy differed only in relative
 asset paths or reference suffixes and pointed to the same assets.
 
-A compatibility port can materialize component instances, parameters and slots to explicit Level 1 content at a chosen viewport. The original linkage, override ownership, durable per-instance addresses and responsive layout need their own migration decisions. A converted sample needs an explicit account of unsupported render features and any lost editing behavior. [Flattening doctrine](../DOCTRINE.md) · [Legacy source identities](../../docs/wg/format/n0-xml-addressing.md)
+A compatibility port can materialize component instances, parameters and slots to explicit Level 1 content at a chosen viewport. The original linkage, override ownership, durable per-instance addresses and responsive layout need their own migration decisions. A converted sample needs an explicit account of unsupported render features and any lost editing behavior. [Flattening doctrine](../DOCTRINE.md) · [Legacy source identities](../../docs/wg/format/n2-xml-addressing.md)

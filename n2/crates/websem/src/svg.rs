@@ -12179,7 +12179,7 @@ fn compile_tspan_text(
 /// left the D-M shaped-text join undecided, this is now what the taken low
 /// join mandates: the contract carries no text fact and no resource
 /// reference, and promoting one is a registered re-opening (see
-/// [the text-stage evidence](../../../../docs/wg/consolidation/n0-join-point.md#the-text-stage-evidence)).
+/// [the text-stage evidence](../../../../docs/wg/consolidation/n2-join-point.md#the-text-stage-evidence)).
 /// The run is admitted only inside the
 /// ratified numeric domain, so a construct Chromium would snap refuses by
 /// name here instead.

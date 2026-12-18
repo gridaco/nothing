@@ -28,14 +28,14 @@ local-file rendering. Canonical source writers and complete-library validation
 remain unimplemented. None of the slot vocabulary introduced by this RFD is
 valid Version 0, Version 1, or Version 2 syntax.
 
-**Companion specifications:** [n0 XML](./n0-xml.md) owns ordinary authored
+**Companion specifications:** [n0 XML](./n2-xml.md) owns ordinary authored
 scene values. [n0 XML modules and static component
-reuse](./n0-xml-modules.md) owns source units, boxed component definitions,
+reuse](./n2-xml-modules.md) owns source units, boxed component definitions,
 `use`, linking, materialization, and component provenance. [n0 XML component
-parameters](./n0-xml-component-parameters.md) owns Version 2 scalar props,
+parameters](./n2-xml-component-parameters.md) owns Version 2 scalar props,
 arguments, bindings, and lexical scalar scope. This RFD specifies only the
 Version 3 render-slot delta. [n0 XML durable
-addressing](./n0-xml-addressing.md) owns the later Version 4 member/use
+addressing](./n2-xml-addressing.md) owns the later Version 4 member/use
 identity and occurrence-path delta.
 
 ## Decision summary
@@ -415,7 +415,7 @@ Version 4 subsequently requires explicit render-member and use IDs. During
 slot projection it retains the assignment root's caller owner and appends the
 receiving use to its durable occurrence path; it does not promote a Version 3
 source location or child index into identity. See [n0 XML durable
-addressing](./n0-xml-addressing.md).
+addressing](./n2-xml-addressing.md).
 
 ## Source preservation and canonical writing
 

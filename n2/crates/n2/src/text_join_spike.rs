@@ -1,7 +1,7 @@
 //! The D-M text-stage deciding spike: two real shaped-text producers pushed
 //! at one candidate neutral shaped-text + font-key contract.
 //!
-//! The [join-point finding](../../../../docs/wg/consolidation/n0-join-point.md)
+//! The [join-point finding](../../../../docs/wg/consolidation/n2-join-point.md)
 //! gated the text stage on this exact experiment: when the Web family gains a
 //! real shaped-text producer, push a text run from *both* it and n2 toward a
 //! candidate neutral contract and observe whether a neutral font-key boundary

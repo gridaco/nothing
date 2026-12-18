@@ -70,7 +70,7 @@ the same bytes.
   — where dropped frames are structurally impossible, because every
   frame is an accurate render at its declared time.
 - **n0 XML rendering.** The engine's own authored source language
-  (`.n0.xml`, the [n0 XML RFD family](../format/n0-xml.md)):
+  (`.n0.xml`, the [n0 XML RFD family](../format/n2-xml.md)):
   inspectable, diffable, responsive documents rendered natively.
 
 The CLI is always a thin host: source and asset I/O, surface setup,
