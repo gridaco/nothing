@@ -11,7 +11,7 @@ mod support;
 use math2::Rectangle;
 use math2::transform::AffineTransform;
 use rframe::{Frame, FrameItem, Geometry, MaskMode, ScopeEffect};
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{DegradationAction, InitialViewport, SvgFrameSource};
 
 fn viewport() -> InitialViewport {
@@ -119,7 +119,7 @@ fn a_mask_resolves_to_one_two_phase_source_neutral_contract() {
         &Geometry::Rect(Rectangle::from_xywh(8.0, 8.0, 48.0, 48.0))
     );
 
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 16, 32), [127, 127, 127, 255]);
     assert_eq!(at(&pixels, 40, 32), [255, 255, 255, 255]);
 }
@@ -146,7 +146,7 @@ fn default_luminance_and_default_object_box_region_are_exact_facts() {
         region.geometry(),
         &Geometry::Rect(Rectangle::from_xywh(12.8, 12.8, 38.4, 38.4))
     );
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 32, 32), [201, 201, 201, 255]);
 }
 
@@ -194,7 +194,7 @@ fn same_element_order_is_clip_then_opacity_then_mask() {
             "scope-end",
         ]
     );
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 16, 16), [126, 126, 126, 255]);
     assert_eq!(at(&pixels, 40, 16), [255, 255, 255, 255]);
 }
@@ -212,13 +212,13 @@ fn the_mask_resources_own_clip_path_is_inert_in_both_ingresses() {
   <rect x="8" y="8" width="48" height="48" fill="black" mask="url(#m)"/>"##,
         ))
     };
-    let baseline = render_through_n0(&admit_both(&source("")), 64, 64);
+    let baseline = render_through_n2(&admit_both(&source("")), 64, 64);
     for extra in [
         r##"clip-path="url(#c)""##,
         r##"style="clip-path: url(#c)""##,
     ] {
         assert_eq!(
-            render_through_n0(&admit_both(&source(extra)), 64, 64),
+            render_through_n2(&admit_both(&source(extra)), 64, 64),
             baseline
         );
     }
@@ -240,9 +240,9 @@ fn the_mask_resources_own_css_filter_is_inert() {
   <rect x="8" y="8" width="48" height="48" fill="black" mask="url(#m)"/>"##,
         ))
     };
-    let baseline = render_through_n0(&admit_both(&source("")), 64, 64);
+    let baseline = render_through_n2(&admit_both(&source("")), 64, 64);
     assert_eq!(
-        render_through_n0(&admit_both(&source(r##"style="filter: url(#f)""##)), 64, 64,),
+        render_through_n2(&admit_both(&source(r##"style="filter: url(#f)""##)), 64, 64,),
         baseline
     );
 }
@@ -259,7 +259,7 @@ fn a_pattern_is_an_admitted_mask_source_paint() {
   </mask>
   <rect x="8" y="8" width="48" height="48" fill="black" mask="url(#m)"/>"##,
     ));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 10, 32), [0, 0, 0, 255]);
     assert_eq!(at(&pixels, 14, 32), [255, 255, 255, 255]);
 }

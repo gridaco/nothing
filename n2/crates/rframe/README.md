@@ -14,7 +14,7 @@ no source syntax and no element — those belong to whoever produced the frame.
 ```text
 producer (e.g. websem, from SVG)
     -> rframe::Frame          <- this crate: resolved facts, backend-free
-    -> n0                     <- the one consumer: private drawlist and painter
+    -> n2                     <- the one consumer: private drawlist and painter
 ```
 
 ## What it holds
@@ -155,7 +155,7 @@ helper never understates the mathematical bound.
   host views, device grids, and allocation hints cannot stand in for that fact.
 - **Not a second engine's contract.** It has exactly one consumer. The
   source-neutrality claim is checked by a canary that feeds the kernel from a
-  second, independent producer (`crates/n0/tests/glyphless_canary.rs`) — the
+  second, independent producer (`crates/n2/tests/glyphless_canary.rs`) — the
   contract is neutral because two producers prove it, not because it says so.
 
 ## Boundaries

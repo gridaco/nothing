@@ -10,12 +10,12 @@
 //! is dropped while retaining all complete pairs. Every lexical or numeric
 //! parse error clears the whole list, including one after an unmatched x.
 
-// This binary consumes only the n0 render half of the shared plumbing.
+// This binary consumes only the n2 render half of the shared plumbing.
 #[allow(dead_code)]
 mod support;
 
 use rframe::{Geometry, PathCommand};
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{InitialViewport, SvgFrameSource};
 
 fn viewport() -> InitialViewport {
@@ -102,8 +102,8 @@ fn a_polygon_equals_its_equivalent_path() {
         "one geometry, two grammars"
     );
     assert_eq!(
-        render_through_n0(&polygon, 64, 64),
-        render_through_n0(&path, 64, 64),
+        render_through_n2(&polygon, 64, 64),
+        render_through_n2(&path, 64, 64),
         "and one raster"
     );
 }
@@ -150,8 +150,8 @@ fn a_filled_polyline_paints_as_if_closed_and_strokes_stay_open() {
         r##"  <polygon points="8,8 56,8 32,56" fill="#16a34a"/>"##,
     ));
     assert_eq!(
-        render_through_n0(&filled_polyline, 64, 64),
-        render_through_n0(&filled_polygon, 64, 64),
+        render_through_n2(&filled_polyline, 64, 64),
+        render_through_n2(&filled_polygon, 64, 64),
         "fill sees a closed contour either way"
     );
 
@@ -162,8 +162,8 @@ fn a_filled_polyline_paints_as_if_closed_and_strokes_stay_open() {
         r##"  <polygon points="16,12 48,12 48,44" fill="none" stroke="#2563eb" stroke-width="4"/>"##,
     ));
     assert_ne!(
-        render_through_n0(&stroked_polyline, 64, 64),
-        render_through_n0(&stroked_polygon, 64, 64),
+        render_through_n2(&stroked_polyline, 64, 64),
+        render_through_n2(&stroked_polygon, 64, 64),
         "the closing segment is the polygon's stroke alone"
     );
 }

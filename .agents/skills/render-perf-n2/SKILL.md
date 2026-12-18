@@ -1,6 +1,6 @@
 ---
 name: render-perf-n2
-description: Benchmark, profile, or debug N2 renderer performance. Use for Grida Canvas camera motion, edit invalidation, scene loading, caching, culling, and the frozen v1 canvas WASM runtime. Routes N2-native tools and preserves the distinction between legacy Grida and the current n0 renderer.
+description: Benchmark, profile, or debug N2 renderer performance. Covers the N2 Web renderer and the legacy Grida Canvas runtime, including camera motion, edit invalidation, scene loading, caching, culling, and frozen v1 WASM.
 ---
 
 # N2 render performance
@@ -17,25 +17,25 @@ before selecting a renderer or making a change.
   [optimization catalog](../../../docs/wg/feat-2d/optimization.md). Follow the
   [v1 freeze contract](../../../n2/AGENTS.md#the-freeze-contract-v1) for work
   affecting the shipped package.
-- **Current n0 Web rendering.** Start with the [current renderer CLI
-  contract](../../../n2/crates/n0_cli/README.md) and [n0 engine
-  guide](../../../n2/crates/n0/README.md). Follow the N2 rules for realtime
+- **N2 Web rendering.** Start with the [renderer CLI
+  contract](../../../n2/crates/n2_cli/README.md) and [renderer crate
+  guide](../../../n2/crates/n2/README.md). Follow the N2 rules for realtime
   policy, cache correctness, and external pixel evidence. N2 conformance
   scoring remains subject to the N2 contributor rules. The legacy benchmark
   commands below exercise a different renderer.
 
-### Current n0 probes
+### N2 probes
 
-From the repository root, run the [raster probe](../../../n2/crates/n0/src/bin/probe.rs)
+From the repository root, run the [raster probe](../../../n2/crates/n2/src/bin/probe.rs)
 for per-stage distributions across view-only motion, mutation, and animation.
-Use [the headless GL probe](../../../n2/crates/n0/src/bin/probe_gpu.rs) for
+Use [the headless GL probe](../../../n2/crates/n2/src/bin/probe_gpu.rs) for
 pan and scene raster cache comparisons on macOS or Linux.
 
 ```sh
-cargo run --manifest-path n2/Cargo.toml -p n0 --release --bin probe -- --quick
-cargo run --manifest-path n2/Cargo.toml -p n0 --release --bin probe -- --bless baseline.json
-cargo run --manifest-path n2/Cargo.toml -p n0 --release --bin probe -- --baseline baseline.json
-cargo run --manifest-path n2/Cargo.toml -p n0 --release --features native-gl-context --bin probe_gpu
+cargo run --manifest-path n2/Cargo.toml -p n2 --release --bin probe -- --quick
+cargo run --manifest-path n2/Cargo.toml -p n2 --release --bin probe -- --bless baseline.json
+cargo run --manifest-path n2/Cargo.toml -p n2 --release --bin probe -- --baseline baseline.json
+cargo run --manifest-path n2/Cargo.toml -p n2 --release --features native-gl-context --bin probe_gpu
 ```
 
 Use a new local path for the raster baseline. Reuse the same matrix before

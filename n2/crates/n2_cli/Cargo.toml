@@ -1,0 +1,37 @@
+[package]
+name = "n2_cli"
+version = "0.0.0"
+edition = "2024"
+description = "The n2 Web render command. Renders standalone SVG and inline-HTML SVG through websem -> rframe -> n2 as Base or exact-time Sample frames to CPU PNGs."
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "n2"
+path = "src/main.rs"
+
+[dependencies]
+# Exact time enters the host as explicit data.
+animation-sampling = { path = "../animation-sampling" }
+# The Web semantic compiler lowers source semantics to the shared frame,
+# which the n2 engine compiles and paints.
+websem = { path = "../websem" }
+n2 = { path = "../n2" }
+math2 = { path = "../math2" }
+rframe = { path = "../rframe" }
+# The host declares the fonts text resolves against, and verifies their
+# bytes against the declared digest before any pixel exists.
+textlayout = { path = "../textlayout" }
+sha2 = "0.10"
+skia-safe = { version = "=0.158.0", features = [
+  "ganesh",
+  "gl",
+  "textlayout",
+  "pdf",
+  "svg",
+  "webp",
+] }
+
+[lints]
+workspace = true

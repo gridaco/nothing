@@ -101,12 +101,12 @@ pnpm -C n2/packages/grida-reftest exec tsx \
 See it, statically and at an exact time:
 
 ```sh
-cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n2_cli --bin n2 -- \
   fixtures/web-first/animation/svg-scene-cub-animation.svg /tmp/cub.png 96x96 --strict
 ```
 
 ```sh
-cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n2_cli --bin n2 -- \
   fixtures/web-first/animation/svg-scene-cub-animation.svg /tmp/cub-1s.png 96x96 \
   --strict --time-ns 1000000000
 ```

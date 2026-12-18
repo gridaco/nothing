@@ -201,7 +201,7 @@ fn validate_with_preflight_policy(
                 detail: error,
             },
         };
-        let chassis = match n0::svg_animation_frame::compile_latest(fixture.source.clone(), source)
+        let chassis = match n2::svg_animation_frame::compile_latest(fixture.source.clone(), source)
         {
             Ok(compiled) => {
                 let (width, height) = compiled.viewport();

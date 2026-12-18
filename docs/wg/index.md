@@ -16,7 +16,7 @@ independently of any one implementation.
 ## Programs
 
 - [The Consolidation Program](./consolidation/index.md) — the active
-  post-landing program consolidating the legacy engine and `n0` into one
+  post-landing program consolidating the legacy engine and `n2` into one
   engine: the destination ([goal](./consolidation/goal.md),
   [topology](./consolidation/topology.md)), the
   [method](./consolidation/method.md), the

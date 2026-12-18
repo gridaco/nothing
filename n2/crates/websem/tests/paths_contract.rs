@@ -10,13 +10,13 @@
 //! evaluation, complete-segment prefix finalization after an error, and the
 //! pinned Skia conics used for elliptical arcs.
 
-// This binary consumes only the n0 render half of the shared plumbing.
+// This binary consumes only the n2 render half of the shared plumbing.
 #[allow(dead_code)]
 mod support;
 
 use math2::transform::AffineTransform;
 use rframe::{FillRule, Geometry, PathCommand};
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{CompileError, DegradationAction, InitialViewport, SvgFrameSource};
 
 fn viewport(width: f32, height: f32) -> InitialViewport {
@@ -162,8 +162,8 @@ fn an_unclosed_contour_keeps_its_open_fact_and_fills_the_same() {
     assert!(!path_of(&open, 0).all_contours_closed());
     assert!(path_of(&closed, 0).all_contours_closed());
     assert_eq!(
-        render_through_n0(&open, 64, 64),
-        render_through_n0(&closed, 64, 64),
+        render_through_n2(&open, 64, 64),
+        render_through_n2(&closed, 64, 64),
         "a fill closes an open contour implicitly"
     );
 }
@@ -411,8 +411,8 @@ fn the_fill_rule_decides_the_interior() {
         let offset = (y * 64 + x) * 4;
         pixels[offset..offset + 4].try_into().expect("pixel")
     };
-    let nonzero = render_through_n0(&nonzero, 64, 64);
-    let evenodd = render_through_n0(&evenodd, 64, 64);
+    let nonzero = render_through_n2(&nonzero, 64, 64);
+    let evenodd = render_through_n2(&evenodd, 64, 64);
     assert_eq!(at(&nonzero, 32, 30), [0x16, 0xa3, 0x4a, 255], "core filled");
     assert_eq!(at(&evenodd, 32, 30), [0, 0, 0, 0], "core hollow");
     assert_eq!(

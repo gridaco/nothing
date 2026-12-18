@@ -157,21 +157,21 @@ fn split_channels_have_unique_identities_and_common_source_provenance() {
         owners.len()
     );
 
-    let first = n0::glyphless::compile(frame.clone()).expect("split frame compiles");
-    let fresh = n0::glyphless::compile(frame).expect("fresh split frame compiles");
+    let first = n2::glyphless::compile(frame.clone()).expect("split frame compiles");
+    let fresh = n2::glyphless::compile(frame).expect("fresh split frame compiles");
     assert!(
-        n0::glyphless::diff_frame(&first, &fresh).is_empty(),
+        n2::glyphless::diff_frame(&first, &fresh).is_empty(),
         "fresh projection preserves every ordered fact"
     );
 }
 
 #[test]
 fn painter_order_changes_are_attributed_with_bounded_damage() {
-    let before = n0::glyphless::compile(admit_both(&three_operations("fill markers")))
+    let before = n2::glyphless::compile(admit_both(&three_operations("fill markers")))
         .expect("first order compiles");
-    let after = n0::glyphless::compile(admit_both(&three_operations("markers stroke")))
+    let after = n2::glyphless::compile(admit_both(&three_operations("markers stroke")))
         .expect("second order compiles");
-    let damage = n0::glyphless::diff_frame(&before, &after);
+    let damage = n2::glyphless::diff_frame(&before, &after);
     assert!(
         !damage.is_empty(),
         "reordered visual facts are attributable"
@@ -179,10 +179,10 @@ fn painter_order_changes_are_attributed_with_bounded_damage() {
     let union = damage.union_frame.expect("reordered ink has coverage");
     assert!(union.width > 0.0 && union.height > 0.0);
 
-    let fresh = n0::glyphless::compile(admit_both(&three_operations("markers stroke")))
+    let fresh = n2::glyphless::compile(admit_both(&three_operations("markers stroke")))
         .expect("fresh equivalent compiles");
     assert!(
-        n0::glyphless::diff_frame(&after, &fresh).is_empty(),
+        n2::glyphless::diff_frame(&after, &fresh).is_empty(),
         "equivalent fresh products carry no damage"
     );
 }

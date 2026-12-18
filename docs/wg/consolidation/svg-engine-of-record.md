@@ -118,7 +118,8 @@ from the dated addenda below:
   `<animate attributeName="x">` on a top-level `<rect>`, including a client
   carrying admitted repeating-pattern paint and admitted source/target filter
   composition.
-  `n2/crates/n0_cli/README.md` is the statement of record.
+  [The `n2` command guide](../../../n2/crates/n2_cli/README.md) is the
+  statement of record.
 - **The corpus** is 1,575 Chromium-baked primitive cells plus 16 sampled frames,
   with a separate sixteen-cell exact text suite whose current cells select
   hash-pinned Ahem and Ahem-derived bytes from explicit family/face
@@ -5589,7 +5590,7 @@ or baseline changed.
 ## Radial-circle split — 2026-09-07
 
 This rung replaces the broad focal-radial refusal with the bounded admission
-recorded in [the command's statement of record](../../../n2/crates/n0_cli/README.md).
+recorded in [the command's statement of record](../../../n2/crates/n2_cli/README.md).
 It closes no checklist row. The complete listed length grammar includes
 Chromium-honored source aliases and CSS comments still refused here, with no
 independent row to carry those gaps: the gridaco/nothing#81/#89/#90 split
@@ -5692,7 +5693,7 @@ second matcher, presentation hint or cascade-pin change is involved.
 `background-blend-mode` is untouched. All three CSS checklist rows remain open
 under gridaco/nothing#81/#89/#90: the remaining honored operations and source
 profiles do not acquire a tick merely because this slice is useful. The
-[command README](../../../n2/crates/n0_cli/README.md) remains the admitted-slice
+[command README](../../../n2/crates/n2_cli/README.md) remains the admitted-slice
 statement of record.
 
 ### Resolved meaning and the existing tree
@@ -6121,7 +6122,7 @@ B1 records that cost and leaves the optimization unshipped.
 
 B2a repairs a silent pixel defect found while preparing B1's bounds work.
 It is correctness work, not general layer-bounds optimization or a completed
-blending grammar. The [admitted-slice record](../../../n2/crates/n0_cli/README.md)
+blending grammar. The [admitted-slice record](../../../n2/crates/n2_cli/README.md)
 owns the resulting profile; all three CSS compositing rows remain unchecked.
 The audience for this evidence is a maintainer extending that profile.
 
@@ -6266,7 +6267,7 @@ improvement is claimed.
 This rung preserves the missing source fact before relaxing a B2a refusal.
 It does not add a blend mode, widen transformed/nested source composition,
 or tick `mix-blend-mode`, `isolation` or `background-blend-mode`.
-The [command's admitted slice](../../../n2/crates/n0_cli/README.md) remains the
+The [command's admitted slice](../../../n2/crates/n2_cli/README.md) remains the
 statement of record.
 
 The necessity test holds the **entire prior Frame** equal, not merely its
@@ -6407,7 +6408,7 @@ Post-root full Web compiler/CLI tests, trace pixels and strict Clippy pass.
 The same complete-domain contract now distinguishes non-painted rectangle
 siblings that select a paint from those that have no paint. This is a bounded
 source-membership extension, not a new blend mode or a checklist closure.
-The [admitted-slice record](../../../n2/crates/n0_cli/README.md) owns its boundaries.
+The [admitted-slice record](../../../n2/crates/n2_cli/README.md) owns its boundaries.
 
 Pinned Chromium distinguishes a live fractional linear ramp alone from the
 same ramp with a transparent-fill sibling at `(3.2,5.7)`, size `(13.4,17.2)`:
@@ -6648,7 +6649,7 @@ an enclosing geometric clip, a same-document instance, transparent root
 opacity and HTML-ancestor opacity, plus disabled-box source membership.
 Root and host opacity use the same source helper.
 The [corpus table](../../../fixtures/web-first/README.md) names each cell's role;
-the [CLI record](../../../n2/crates/n0_cli/README.md) alone defines admission.
+the [CLI record](../../../n2/crates/n2_cli/README.md) alone defines admission.
 
 **Remaining combinations refuse, and both opacity rows reopen.** Seventeen
 new registered witnesses guard incomplete/omitted or nested contributors,

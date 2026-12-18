@@ -3,7 +3,7 @@
 //!
 //! A family name, file path, or OS handle is not a font identity — the same
 //! name may resolve to different bytes. Identity here is a caller-supplied
-//! content digest: the *host* (n0_cli, a test, a bake) verifies the bytes it
+//! content digest: the *host* (n2_cli, a test, a bake) verifies the bytes it
 //! loads against the digest it was given and refuses before constructing an
 //! environment, so a [`FontKey`] inside this crate is already-verified
 //! identity, propagated opaquely into every artifact. There is no silent

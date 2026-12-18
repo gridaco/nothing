@@ -1,6 +1,6 @@
 ---
 name: fixtures
-description: Author and organize engine-owned fixtures in gridaco/nothing. Use for renderer probes and reftests, Grida format cases, N0 replays, or tests that consume local or shared fixture data.
+description: Author and organize engine-owned fixtures in gridaco/nothing. Use for renderer probes and reftests, Grida format cases, N2 replays, or tests that consume local or shared fixture data.
 ---
 
 # Engine fixtures
@@ -10,7 +10,7 @@ Keep inputs and expectations with the engine or contract that owns them. Use
 product repo takes deliberate snapshots when its own tests need these cases.
 `fixtures/web-first/` keeps its sources, Chromium references, manifests, refusal
 cases and bake tools together. `fixtures/test-html/` and `fixtures/test-svg/`
-hold legacy renderer suites. `fixtures/n0-replay/` belongs with the N0 replay
+hold legacy renderer suites. `fixtures/n2-replay/` belongs with the N2 replay
 gate. Product agent prompts belong with the workflows they exercise.
 
 ## Author a case

@@ -13,7 +13,7 @@ grida = { path = "../grida", features = [
   "native-clock-tick",
   "native-gl-context",
 ] }
-n0 = { path = "../n0" }
+n2 = { path = "../n2" }
 fonts = { path = "../fonts", features = ["webfonts"] }
 math2 = { path = "../math2" }
 anyhow = "1.0"

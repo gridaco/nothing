@@ -183,8 +183,8 @@ fn nested_context_coordinates_accumulate_every_use_translation() {
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="104" height="96"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="78" y2="0"><stop offset="0" stop-color="#e11d48"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect x="34" y="32" width="24" height="20" fill="url(#g)"/></svg>"##,
     );
     assert_eq!(
-        support::render_through_n0(&context, 104, 96),
-        support::render_through_n0(&control, 104, 96),
+        support::render_through_n2(&context, 104, 96),
+        support::render_through_n2(&control, 104, 96),
         "the ultimate outer owner persists while outer and intermediate x/y both accumulate"
     );
 }
@@ -201,8 +201,8 @@ fn immediate_inner_url_owner_does_not_double_its_own_translation() {
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="104" height="96"><defs><linearGradient id="g"><stop offset="0" stop-color="#e11d48"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><rect x="34" y="32" width="24" height="20" fill="url(#g)"/></svg>"##,
     );
     assert_eq!(
-        support::render_through_n0(&context, 104, 96),
-        support::render_through_n0(&control, 104, 96),
+        support::render_through_n2(&context, 104, 96),
+        support::render_through_n2(&control, 104, 96),
         "the immediate owner's box is pre-x/y while both use translations move the resolved paint"
     );
 }
@@ -254,8 +254,8 @@ fn obb_and_userspace_gradients_rebase_from_the_context_owner() {
         r##"<defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="32" cy="32" r="32"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient></defs><rect x="4" y="8" width="20" height="20" fill="url(#g)"/><rect x="36" y="36" width="20" height="20" fill="url(#g)"/>"##,
     ));
     assert_eq!(
-        support::render_through_n0(&user, 64, 64),
-        support::render_through_n0(&user_control, 64, 64),
+        support::render_through_n2(&user, 64, 64),
+        support::render_through_n2(&user_control, 64, 64),
         "context userSpace gradient paints in the use host's coordinates"
     );
 }

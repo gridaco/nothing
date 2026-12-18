@@ -12,12 +12,12 @@
 //! them (`fixtures/web-first/svg-stroke-*.svg`, 114 of 115 byte-exact — only
 //! `svg-stroke-path-closed` carries the declared conic tolerance).
 
-// This binary consumes only the n0 render half of the shared plumbing.
+// This binary consumes only the n2 render half of the shared plumbing.
 #[allow(dead_code)]
 mod support;
 
 use rframe::{Geometry, PathCommand, StrokeCap, StrokeJoin, StrokeSpace};
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{CompileError, DegradationAction, InitialViewport, SvgFrameSource};
 
 fn viewport(width: f32, height: f32) -> InitialViewport {
@@ -150,7 +150,7 @@ fn a_stroke_is_centred_on_its_geometry() {
     let frame = admit_both(&stroked_rect(r##"stroke-width="8""##));
     assert_eq!(frame.nodes().len(), 1, "the stroke is not a second node");
     assert_eq!(stroke_of(&frame, 0).width(), 8.0);
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 12, 32), [0, 0, 0, 255], "the outer half paints");
     assert_eq!(at(&pixels, 19, 32), [0, 0, 0, 255], "the inner half paints");
     assert_eq!(at(&pixels, 11, 32), [0, 0, 0, 0], "and no further out");
@@ -164,7 +164,7 @@ fn a_stroke_paints_over_the_fill() {
     let frame = admit_both(&document(
         r##"  <rect x="16" y="16" width="32" height="32" fill="#16a34a" stroke="#000000" stroke-width="8"/>"##,
     ));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 18, 32), [0, 0, 0, 255], "stroke over fill");
     assert_eq!(at(&pixels, 22, 32), [0x16, 0xa3, 0x4a, 255], "fill inside");
 }
@@ -595,7 +595,7 @@ fn the_cap_decides_where_a_stroke_ends() {
         let frame = admit_both(&document(&format!(
             r##"  <path d="M16 32 L48 32" fill="none" stroke="#000000" stroke-width="16" stroke-linecap="{cap}"/>"##
         )));
-        render_through_n0(&frame, 64, 64)
+        render_through_n2(&frame, 64, 64)
     };
     let butt = ink("butt");
     assert_eq!(
@@ -647,7 +647,7 @@ fn a_cap_cannot_change_a_closed_contour() {
                 let frame = admit_both(&document(&format!(
                     r##"  {head} stroke="#000000" stroke-width="{width}" stroke-linecap="{cap}"/>"##
                 )));
-                render_through_n0(&frame, 64, 64)
+                render_through_n2(&frame, 64, 64)
             };
             let butt = ink("butt");
             assert_eq!(
@@ -699,7 +699,7 @@ fn a_zero_extent_box_primitive_disables_its_stroke_too() {
             "rendering is disabled, stroke included: {body}"
         );
         assert!(
-            render_through_n0(&frame, 64, 64)
+            render_through_n2(&frame, 64, 64)
                 .iter()
                 .all(|byte| *byte == 0),
             "nothing paints at all: {body}"
@@ -712,7 +712,7 @@ fn a_zero_extent_box_primitive_disables_its_stroke_too() {
     ));
     assert!(dot.nodes()[0].stroke.is_some());
     assert_eq!(
-        at(&render_through_n0(&dot, 64, 64), 32, 32),
+        at(&render_through_n2(&dot, 64, 64), 32, 32),
         [0, 0, 0, 255],
         "a zero-length segment with a round cap is a dot"
     );
@@ -741,8 +741,8 @@ fn a_line_is_a_two_point_path() {
     );
     assert!(!path.all_contours_closed());
     assert_eq!(
-        render_through_n0(&frame, 64, 64),
-        render_through_n0(
+        render_through_n2(&frame, 64, 64),
+        render_through_n2(
             &admit_both(&document(
                 r##"  <path d="M8 32 L56 32" fill="none" stroke="#000000" stroke-width="8"/>"##,
             )),
@@ -762,7 +762,7 @@ fn a_lines_fill_never_paints_and_its_endpoints_default_to_zero() {
         r##"  <line x1="8" y1="8" x2="56" y2="56" fill="#16a34a"/>"##,
     ));
     assert!(
-        render_through_n0(&filled, 64, 64)
+        render_through_n2(&filled, 64, 64)
             .iter()
             .all(|byte| *byte == 0),
         "a filled line with no stroke paints nothing"
@@ -783,7 +783,7 @@ fn a_lines_fill_never_paints_and_its_endpoints_default_to_zero() {
         "every endpoint defaults to zero"
     );
     assert!(
-        render_through_n0(&bare, 64, 64)
+        render_through_n2(&bare, 64, 64)
             .iter()
             .all(|byte| *byte == 0),
         "zero length under a butt cap paints nothing"
@@ -792,7 +792,7 @@ fn a_lines_fill_never_paints_and_its_endpoints_default_to_zero() {
         r##"  <line stroke="#000000" stroke-width="16" stroke-linecap="round"/>"##,
     ));
     assert_eq!(
-        at(&render_through_n0(&capped, 64, 64), 2, 2),
+        at(&render_through_n2(&capped, 64, 64), 2, 2),
         [0, 0, 0, 255],
         "and a dot under a round one"
     );
@@ -1033,7 +1033,7 @@ fn vector_effect_functions_are_inert_without_a_drawable_stroke() {
     let frame = admit_both(&source);
     assert_eq!(frame.nodes().len(), 2);
     assert!(frame.nodes().iter().all(|node| node.stroke.is_none()));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 16, 32), [0x16, 0xa3, 0x4a, 255]);
     assert_eq!(at(&pixels, 24, 16), [0x25, 0x63, 0xeb, 255]);
 
@@ -2451,7 +2451,7 @@ fn a_negative_box_extent_disables_one_element_not_the_document() {
     ));
     assert_eq!(frame.nodes().len(), 2, "both elements are admitted");
     assert!(frame.nodes()[0].stroke.is_none(), "rendering is disabled");
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(
         at(&pixels, 6, 6),
         [0x25, 0x63, 0xeb, 255],

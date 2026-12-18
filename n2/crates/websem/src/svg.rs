@@ -277,7 +277,7 @@ impl std::fmt::Display for Degradation {
 }
 
 /// The initial viewport (SVG2 §8.2) the embedding environment establishes
-/// for a standalone SVG document — the n0 host's requested raster size, the
+/// for a standalone SVG document — the n2 host's requested raster size, the
 /// oracle harness's declared fixture dimensions. A missing root
 /// `width`/`height` is `auto`, and `auto` resolves to 100% of this viewport,
 /// exactly as Chromium sizes a standalone SVG document to its window
@@ -9598,7 +9598,7 @@ mod filter_resource {
     }
 
     /// P2 proves filtered pattern source images only for one direct,
-    /// sharp-cornered `<rect>` channel. Chromium/n0 probes found separate
+    /// sharp-cornered `<rect>` channel. Chromium/n2 probes found separate
     /// picture-shader coverage splits on cubic paths (color matrix, component
     /// transfer, offset, and merge) and rounded rectangles (blur, morphology,
     /// and drop shadow). Keep that operation-independent source profile here
@@ -13164,7 +13164,7 @@ mod paint_order_parser_tests {
 /// The shared tail of every shape compile: resolve the typed fill and
 /// stroke, apply element opacity by the measured one-pass/scope rule, and emit
 /// the resolved node. The node's `bounds` is the frame-space transform of
-/// its local geometry box — the exact-bounds law the n0 downstream
+/// its local geometry box — the exact-bounds law the n2 downstream
 /// re-checks on admission.
 ///
 /// `own_opacity` is the element's own computed opacity; `replay_opacity` is an

@@ -19,7 +19,7 @@ use math2::Rectangle;
 use rframe::{Frame, Geometry};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use support::{decode_png, render_through_n0};
+use support::{decode_png, render_through_n2};
 use websem::{InitialViewport, SvgFrameSource};
 
 /// The host-established initial viewport for this file's *inline* laws — the
@@ -200,7 +200,7 @@ fn probe_x(frame: &Frame, fixture: &Fixture) -> f32 {
 }
 
 fn assert_exact_oracle(frame: Frame, oracle: &Path, width: i32, height: i32, label: &str) {
-    let actual = render_through_n0(&frame, width, height);
+    let actual = render_through_n2(&frame, width, height);
     let expected = decode_png(
         &fs::read(oracle).unwrap_or_else(|error| panic!("read {}: {error}", oracle.display())),
     )
@@ -497,16 +497,16 @@ fn chassis_damage_observes_the_same_stable_animated_visual() {
             midpoint.nodes()[animated].bounds,
         ]);
 
-        let before = n0::glyphless::compile(base).expect("compile Base product");
-        let after = n0::glyphless::compile(midpoint).expect("compile sample product");
-        let damage = n0::glyphless::diff_frame(&before, &after);
+        let before = n2::glyphless::compile(base).expect("compile Base product");
+        let after = n2::glyphless::compile(midpoint).expect("compile sample product");
+        let damage = n2::glyphless::diff_frame(&before, &after);
         assert_eq!(damage.changed, vec![owner], "{id} changed exactly one node");
         assert_eq!(
             damage.union_frame,
             Some(expected_union),
             "{id} damage covers both positions"
         );
-        assert!(n0::glyphless::diff_frame(&after, &after).is_empty());
+        assert!(n2::glyphless::diff_frame(&after, &after).is_empty());
 
         // The rect-x fixture's damage rectangle is also pinned by hand: the
         // union above is derived from the same frames the diff came from, so a

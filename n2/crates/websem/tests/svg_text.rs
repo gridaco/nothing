@@ -1,7 +1,7 @@
 //! The `<text>` slice, against the Chromium oracle and its own refusals.
 //!
 //! Every admitted cell here renders through the one downstream
-//! (`websem → rframe → n0`) and is compared byte-for-byte against the
+//! (`websem → rframe → n2`) and is compared byte-for-byte against the
 //! committed Chromium capture, inside the numeric domain the ratified
 //! [text-oracle method](../../../../docs/wg/consolidation/text-oracle.md)
 //! admits. The refusal cases are the other half of the same law: a
@@ -940,7 +940,7 @@ fn admitted_runs_match_the_chromium_oracle() {
     for case in &suite.cases {
         let source = std::fs::read_to_string(root.join(&case.source)).expect("fixture source");
         let frame = compile(&source).expect("admitted cell");
-        let rendered = support::render_through_n0(&frame, case.width, case.height);
+        let rendered = support::render_through_n2(&frame, case.width, case.height);
         let best = compile_best(&source).expect("best effort admits the same text cell");
         let substantive: Vec<_> = best
             .degradations()
@@ -954,12 +954,12 @@ fn admitted_runs_match_the_chromium_oracle() {
             ));
             continue;
         }
-        let best_rendered = support::render_through_n0(&best.base_frame(), case.width, case.height);
+        let best_rendered = support::render_through_n2(&best.base_frame(), case.width, case.height);
         if best_rendered != rendered {
             divergences.push(format!("{}: strict and best-effort pixels differ", case.id));
             continue;
         }
-        let again = support::render_through_n0(&frame, case.width, case.height);
+        let again = support::render_through_n2(&frame, case.width, case.height);
         if rendered != again {
             divergences.push(format!("{}: render is not deterministic", case.id));
             continue;

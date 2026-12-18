@@ -2265,7 +2265,7 @@ dependencies = [
  "image",
  "indicatif",
  "math2",
- "n0",
+ "n2",
  "quick-xml",
  "raw-window-handle",
  "reqwest",
@@ -3292,14 +3292,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "n0"
+name = "n2"
 version = "0.0.0"
 dependencies = [
  "cg",
  "gl",
  "glutin",
  "math2",
- "n0-model",
+ "n2-model",
  "raw-window-handle",
  "rframe",
  "serde_json",
@@ -3309,7 +3309,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "n0-model"
+name = "n2-model"
 version = "0.0.0"
 dependencies = [
  "animation-sampling",
@@ -3326,12 +3326,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "n0_cli"
+name = "n2_cli"
 version = "0.0.0"
 dependencies = [
  "animation-sampling",
  "math2",
- "n0",
+ "n2",
  "rframe",
  "sha2",
  "skia-safe",
@@ -3340,7 +3340,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "n0_dev"
+name = "n2_dev"
 version = "0.0.0"
 dependencies = [
  "egui",
@@ -3350,8 +3350,8 @@ dependencies = [
  "glow",
  "glutin",
  "glutin-winit",
- "n0",
- "n0-model",
+ "n2",
+ "n2-model",
  "raw-window-handle",
  "skia-safe",
  "winit",
@@ -6551,7 +6551,7 @@ dependencies = [
  "csscascade",
  "cssparser",
  "math2",
- "n0",
+ "n2",
  "rframe",
  "rustybuzz",
  "serde",

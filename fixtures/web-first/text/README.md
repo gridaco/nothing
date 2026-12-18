@@ -1,7 +1,7 @@
 # The text cell suite
 
 Chromium-baked evidence for the `<text>` slice on the SVG engine of record
-(`websem → rframe → n0`). Sixteen exact text cells are gated byte-exact by
+(`websem → rframe → n2`). Sixteen exact text cells are gated byte-exact by
 [`n2/crates/websem/tests/svg_text.rs`](../../../n2/crates/websem/tests/svg_text.rs);
 eight real-font artifact witnesses are gated numerically, before rasterization, by
 [`n2/crates/websem/tests/svg_text_geometry.rs`](../../../n2/crates/websem/tests/svg_text_geometry.rs).

@@ -8,7 +8,7 @@
 The Chromium-baked oracle corpus for the SVG engine of record — the path an
 `.svg` or `.html` source takes through one document, one cascade
 (`n2/crates/csscascade`), one compiler (`n2/crates/websem`), one resolved contract
-(`n2/crates/rframe`) and one kernel (`n2/crates/n0`).
+(`n2/crates/rframe`) and one kernel (`n2/crates/n2`).
 
 *Web-first* names the ratified amendment that path implements, not a phase of
 work: [docs/wg/consolidation/web-first.md](../../docs/wg/consolidation/web-first.md)
@@ -435,18 +435,18 @@ filter's layer restore. Each of those abbreviated names has the same
 adjacent numeric controls remain exact. Every other gradient cell — ramps, seams, hard stops, the
 dither itself, the ramp *under* the fold — is byte-exact.
 
-Render a primitive through the `n0` product command — since
-[the engine of record](../../docs/wg/consolidation/svg-engine-of-record.md) it routes through
-the same `websem → rframe → n0` pipeline the oracle gate proves, so this is a
-manual host check of the one engine, not a second renderer. Arbitrary SVG
-outside the closed suite is not capability coverage; beyond-slice *subtree*
+Render a primitive through the `n2` Web command to check the
+`websem → rframe → n2` pipeline used by the oracle gate.
+[SVG engine of record](../../docs/wg/consolidation/svg-engine-of-record.md)
+
+The closed suite defines capability coverage. Beyond-slice *subtree*
 constructs render best-effort by default with each skip declared on stderr
 (`--strict` refuses them by name), while document-level contracts — the
 malformed-grammar and not-yet-consumed sizing class collected in
 `unsupported/` — refuse in both admissions:
 
 ```sh
-cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n2_cli --bin n2 -- \
   fixtures/web-first/svg-currentcolor-rect.svg /tmp/out.png 64x64
 ```
 

@@ -17,9 +17,9 @@ drift.
 
 ## The program
 
-- **the chassis** — the v2 engine family (`n2/crates/n0`,
-  `n2/crates/n0-model`, `n2/crates/n0_dev`): the adopted topology. The end
-  state is built *on* it. The charter names it concretely: "n0".
+- **the chassis** — the v2 engine family (`n2/crates/n2`,
+  `n2/crates/n2-model`, `n2/crates/n2_dev`). The end state is built on this
+  topology.
 - **the know-how** — the legacy family's accumulated substance
   (per-node paint specs, optimizations, import/export stacks,
   paragraph depth, editor vocabulary): adopted *through contracts*,

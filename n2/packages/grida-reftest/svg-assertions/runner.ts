@@ -32,6 +32,7 @@ const reftestDir = dirname(toolDir);
 const engineDir = resolve(reftestDir, "../..");
 export const repoDir = dirname(engineDir);
 const capturePath = join(repoDir, "fixtures/web-first/chromium_capture.ts");
+const webCliTarget = "n2";
 const env = {
   ...process.env,
   PATH: `${process.env.HOME}/.cargo/bin:${process.env.PATH}`,
@@ -304,9 +305,9 @@ export async function run(options: Options): Promise<Report> {
       "--locked",
       "--message-format=json",
       "-p",
-      "n0_cli",
+      "n2_cli",
       "--bin",
-      "n0",
+      webCliTarget,
     ],
     // The pinned Linux GL/SVG/WebP combination has no prebuilt Skia archive;
     // cold source compilation exceeds ten minutes on hosted CI. This build
@@ -314,27 +315,28 @@ export async function run(options: Options): Promise<Report> {
     20 * 60000,
     engineDir
   );
+  // Keep the report schema v2 provenance keys and integrity code stable.
   tools.n0_build = build;
-  let n0Path: string | null = null;
+  let n2Path: string | null = null;
   if (successful(build)) {
     for (const line of build.stdout.split("\n")) {
       try {
         const artifact = JSON.parse(line);
         if (
           artifact.reason === "compiler-artifact" &&
-          artifact.target?.name === "n0" &&
+          artifact.target?.name === webCliTarget &&
           typeof artifact.executable === "string"
         )
-          n0Path = artifact.executable;
+          n2Path = artifact.executable;
       } catch {
         /* Cargo may emit non-artifact lines. */
       }
     }
   }
-  if (!n0Path) integrity.push("n0-build-unavailable");
+  if (!n2Path) integrity.push("n0-build-unavailable");
   else {
-    const hash = sha256(await readFile(n0Path));
-    watched.set(n0Path, hash);
+    const hash = sha256(await readFile(n2Path));
+    watched.set(n2Path, hash);
     tools.n0_binary_sha256 = hash;
   }
   let resvgProblem = "fresh resvg not requested";
@@ -469,8 +471,8 @@ export async function run(options: Options): Promise<Report> {
     for (const admission of ["strict", "best"] as const) {
       const observation: Observation = { samples: [], problem: null };
       observations[admission] = observation;
-      if (!sourceReady || !n0Path) {
-        observation.problem = "source or n0 unavailable";
+      if (!sourceReady || !n2Path) {
+        observation.problem = "source or n2 unavailable";
         continue;
       }
       for (let i = 0; i < 2; i++) {
@@ -482,9 +484,9 @@ export async function run(options: Options): Promise<Report> {
             "--locked",
             "--quiet",
             "-p",
-            "n0_cli",
+            "n2_cli",
             "--bin",
-            "n0",
+            webCliTarget,
             "--",
             sourcePath,
             output,

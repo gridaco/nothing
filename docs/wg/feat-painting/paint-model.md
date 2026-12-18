@@ -611,5 +611,5 @@ in-tree with gridaco/nothing#5).
   [gridaco/nothing#9](https://github.com/gridaco/nothing/issues/9)):
   the packed color, paint variants, paint stack, and unified stroke
   application in
-  [`n2/crates/n0-model/src/model.rs`](../../../n2/crates/n0-model/src/model.rs)
+  [`n2/crates/n0-model/src/model.rs`](../../../n2/crates/n2-model/src/model.rs)
   (promoted from the `model-v2-anchor` branch's `archive/model-v2/anchor/lab`).

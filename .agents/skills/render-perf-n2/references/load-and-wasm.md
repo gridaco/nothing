@@ -40,7 +40,7 @@ the actual picture. The timed and comparison modes are defined by
 Use the [N2 freeze contract](../../../../n2/AGENTS.md#the-freeze-contract-v1)
 and [WASM package instructions](../../../../n2/crates/grida-canvas-wasm/AGENTS.md)
 for build and publishing boundaries. The WASM package binds legacy
-`grida`. The current `n0` renderer has no WASM target in this tree.
+`grida`. The current `n2` renderer has no WASM target in this tree.
 
 | Host | Measurement boundary |
 | --- | --- |

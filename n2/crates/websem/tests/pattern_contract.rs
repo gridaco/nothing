@@ -10,7 +10,7 @@ mod support;
 
 use cg::{CGColor, Paint};
 use rframe::{Frame, FrameItem, PatternPaint, ScopeEffect};
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{DegradationAction, InitialViewport, SvgFrameSource};
 
 fn viewport() -> InitialViewport {
@@ -104,13 +104,13 @@ fn a_same_document_pattern_becomes_one_repeating_local_program() {
     assert_eq!(pattern.transform().matrix[1][2], 3.0);
     assert_eq!(pattern.items().nodes().count(), 2);
 
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 2, 4), [0xef, 0x44, 0x44, 0xff]);
     assert_eq!(at(&pixels, 6, 4), [0x22, 0xc5, 0x5e, 0xff]);
     assert_eq!(at(&pixels, 10, 4), [0xef, 0x44, 0x44, 0xff]);
     assert_eq!(
         pixels,
-        render_through_n0(&frame, 64, 64),
+        render_through_n2(&frame, 64, 64),
         "fresh pattern replay is byte-identical"
     );
 }

@@ -13,7 +13,7 @@ source bytes
     -> one Stylo cascade                 (csscascade)
     -> effective values: Base | Sample t (this crate)
     -> rframe::Frame                     (this crate)
-    -> n0
+    -> n2
 ```
 
 Two entries, both retained. `from_standalone_svg` compiles an `.svg` document.
@@ -51,7 +51,7 @@ the one cascade as the transform property's hint on gradient elements.
 Root sizing per SVG2 §8.2 with the full `preserveAspectRatio` grammar. One
 exact-time `<animate attributeName="x">` on a top-level `<rect>`.
 
-`crates/n0_cli/README.md` is the single statement of record for that slice and
+`crates/n2_cli/README.md` is the single statement of record for that slice and
 what it refuses; this table is the compiler's map, not a second copy of it.
 
 ## Two admissions, one compiler

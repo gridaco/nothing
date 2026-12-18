@@ -180,7 +180,7 @@ cross-frame replacement identity, or authorize parallel policies.
 ## The text-stage evidence
 
 The two-producer spike this finding required ran on 2026-08-05 as
-[`n2/crates/n0/src/text_join_spike.rs`](../../../n2/crates/n0/src/text_join_spike.rs)
+[`n2/crates/n0/src/text_join_spike.rs`](../../../n2/crates/n2/src/text_join_spike.rs)
 — in-tree and unit-test-only, like the vector spike, surviving as the witness
 behind the decision rather than as a proposal. The Web family's producer is
 [`n2/crates/textlayout`](../../../n2/crates/textlayout/src/lib.rs) at oracle v0

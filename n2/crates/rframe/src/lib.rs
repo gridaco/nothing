@@ -2,13 +2,13 @@
 //!
 //! PROVISIONAL · INTERNAL · BREAKABLE. Contract-only: [`Frame`] carries the
 //! derived visual facts a producer emits after resolving its own source, and
-//! nothing in this crate paints. The one downstream is the n0 engine kernel,
+//! nothing in this crate paints. The one downstream is the n2 engine kernel,
 //! which compiles the contract into its private drawlist and painter — the
 //! taken vector join (see
 //! [n0-join-point](../../../../docs/wg/consolidation/n0-join-point.md)). The
 //! temporary proving drawlist and painter that once lived here retired with
 //! that decision. `websem` is the current producer; the source-neutrality
-//! canary lives with the engine (`crates/n0/tests/glyphless_canary.rs`).
+//! canary lives with the engine (`crates/n2/tests/glyphless_canary.rs`).
 //!
 //! The whole crate is backend-free (locked by `tests/architecture.rs`).
 

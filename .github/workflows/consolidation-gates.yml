@@ -179,15 +179,15 @@ jobs:
           cargo test --locked -p htmlcss \
             --test architecture \
             --test svg_architecture
-          cargo test --locked -p n0_cli --test architecture
+          cargo test --locked -p n2_cli --test architecture
 
-      - name: Run the n0-path architecture locks
+      - name: Run the n2-path architecture locks
         env:
           FORCE_SKIA_BINARIES_DOWNLOAD: "1"
         run: |
           cargo test --locked -p websem --test architecture
           cargo test --locked -p rframe --test architecture
-          cargo test --locked -p n0 --test architecture
+          cargo test --locked -p n2 --test architecture
 
       - name: Setup pnpm for the SVG assertion pilot
         uses: pnpm/action-setup@v4
@@ -206,7 +206,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm -C packages/grida-reftest exec playwright install --with-deps chromium
 
-      - name: Verify assertion contracts and the actual n0 CLI suites
+      - name: Verify assertion contracts and the n2 CLI suites
         # The registry crate uses its packaged VCS identity for binary downloads.
         # FORCE_SKIA_BINARIES_DOWNLOAD selects an upstream-checkout test path
         # which instead builds Skia from source when no Git checkout exists.
@@ -350,20 +350,20 @@ jobs:
           python3 bin/check-legacy-pixel-sweep
           "${{ needs.scope.outputs.base }}"
 
-  n0_gate:
-    name: n0 host gate
+  n2_gate:
+    name: n2 host gate
     needs: scope
     if: needs.scope.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       FORCE_SKIA_BINARIES_DOWNLOAD: "1"
-      N0_GATE_HOST_ID: github-actions-ubuntu-24.04-x86_64
-      N0_GATE_REQUIRE_HOST_BASELINES: "1"
-      N0_GATE_SOURCE_SHA: ${{ needs.scope.outputs.head }}
-      N0_GATE_CI_RUN_ID: ${{ github.run_id }}
-      N0_GATE_RUST_TOOLCHAIN: "1.92.0"
-      N0_GATE_SKIA_SAFE: "0.158.0"
+      N2_GATE_HOST_ID: github-actions-ubuntu-24.04-x86_64
+      N2_GATE_REQUIRE_HOST_BASELINES: "1"
+      N2_GATE_SOURCE_SHA: ${{ needs.scope.outputs.head }}
+      N2_GATE_CI_RUN_ID: ${{ github.run_id }}
+      N2_GATE_RUST_TOOLCHAIN: "1.92.0"
+      N2_GATE_SKIA_SAFE: "0.158.0"
     steps:
       - name: Checkout head revision
         uses: actions/checkout@v4
@@ -415,7 +415,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: n2 -> target
-          shared-key: consolidation-n0-release
+          shared-key: consolidation-n2-release
           cache-all-crates: true
           cache-workspace-crates: true
           cache-on-failure: true
@@ -423,10 +423,10 @@ jobs:
       - name: Build the shot host and gate together
         run: >-
           cargo build --locked --release
-          -p n0_dev -p n0
-          --bin n0_dev --bin gate
+          -p n2_dev -p n2
+          --bin n2_dev --bin gate
 
-      - name: Run the n0 gate
+      - name: Run the n2 gate
         id: gate
         continue-on-error: true
         run: target/release/gate
@@ -443,10 +443,10 @@ jobs:
           steps.candidate.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: n0-gate-baseline-candidate-${{ github.run_id }}
+          name: n2-gate-baseline-candidate-${{ github.run_id }}
           path: |
-            n2/crates/n0/rig/baselines.json
-            n2/crates/n0_dev/shots/*.png
+            n2/crates/n2/rig/baselines.json
+            n2/crates/n2_dev/shots/*.png
           if-no-files-found: error
           retention-days: 7
 
@@ -532,7 +532,7 @@ jobs:
       - seam_architecture
       - svg_reference
       - legacy_pixel_sweep
-      - n0_gate
+      - n2_gate
       - scoreboard_shape
     if: always()
     runs-on: ubuntu-24.04
@@ -547,7 +547,7 @@ jobs:
           SEAM_RESULT: ${{ needs.seam_architecture.result }}
           REFERENCE_RESULT: ${{ needs.svg_reference.result }}
           PIXEL_RESULT: ${{ needs.legacy_pixel_sweep.result }}
-          N0_RESULT: ${{ needs.n0_gate.result }}
+          N2_RESULT: ${{ needs.n2_gate.result }}
           SCOREBOARD_RESULT: ${{ needs.scoreboard_shape.result }}
         run: |
           if [[ "$SCOPE_RESULT" != success ]]; then
@@ -558,7 +558,7 @@ jobs:
                 "$SEAM_RESULT" != success || \
                 "$REFERENCE_RESULT" != success || \
                 "$PIXEL_RESULT" != success || \
-                "$N0_RESULT" != success || \
+                "$N2_RESULT" != success || \
                 "$SCOREBOARD_RESULT" != success ]]; then
             exit 1
           fi

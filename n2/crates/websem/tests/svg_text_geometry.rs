@@ -1124,9 +1124,9 @@ fn real_font_pixels_obey_only_the_engine_laws() {
                 case.id
             );
         }
-        let first = support::render_through_n0(&strict, case.width, case.height);
-        let again = support::render_through_n0(&strict, case.width, case.height);
-        let best_pixels = support::render_through_n0(&best.base_frame(), case.width, case.height);
+        let first = support::render_through_n2(&strict, case.width, case.height);
+        let again = support::render_through_n2(&strict, case.width, case.height);
+        let best_pixels = support::render_through_n2(&best.base_frame(), case.width, case.height);
         assert_eq!(first, again, "{}: fresh renders differ", case.id);
         assert_eq!(first, best_pixels, "{}: admissions differ", case.id);
         assert!(

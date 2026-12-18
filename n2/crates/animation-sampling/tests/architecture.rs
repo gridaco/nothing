@@ -27,7 +27,7 @@ fn dependency_perimeter_is_exact_math_only() {
 fn source_has_no_producer_backend_clock_or_io_dependency() {
     let source = include_str!("../src/lib.rs");
     for forbidden in [
-        "n0_model",
+        "n2_model",
         "websem",
         "rframe",
         "csscascade",

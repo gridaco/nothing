@@ -16,7 +16,7 @@
 //! apart. The bounds are measured values rather than headroom. Every other
 //! row is byte-exact with no tolerance at all.
 //!
-//! Every pixel renders through n0's one downstream — the proving painter
+//! Every pixel renders through n2's one downstream — the proving painter
 //! retired when the vector join was taken. No similarity score is computed and
 //! the sealed scoreboard is never invoked.
 
@@ -27,12 +27,12 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use n0::paint::PaintCtx;
+use n2::paint::PaintCtx;
 use rframe::{Frame, FrameNode, Geometry, Identity, PaintStack, Provenance, VisualRef};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use skia_safe::{Color, surfaces};
-use support::{decode_png, render_through_n0};
+use support::{decode_png, render_through_n2};
 use websem::{InitialViewport, compile_html_inline_svg, compile_standalone_svg};
 
 #[derive(Debug, Deserialize)]
@@ -149,11 +149,11 @@ fn sha256_file(path: &Path) -> String {
     sha256(&bytes)
 }
 
-/// Render the frame through n0 and encode PNG bytes — the downstream plus
+/// Render the frame through n2 and encode PNG bytes — the downstream plus
 /// encoding, mirroring the host's output path.
-fn render_png_through_n0(frame: &Frame, width: i32, height: i32) -> Vec<u8> {
+fn render_png_through_n2(frame: &Frame, width: i32, height: i32) -> Vec<u8> {
     let context = PaintCtx::new(None);
-    let product = n0::glyphless::compile(frame.clone()).expect("compile admitted Web frame");
+    let product = n2::glyphless::compile(frame.clone()).expect("compile admitted Web frame");
     let mut surface = surfaces::raster_n32_premul((width, height)).expect("CPU raster surface");
     surface.canvas().clear(Color::TRANSPARENT);
     product
@@ -162,7 +162,7 @@ fn render_png_through_n0(frame: &Frame, width: i32, height: i32) -> Vec<u8> {
             &math2::transform::AffineTransform::identity(),
             &context,
         )
-        .expect("execute admitted Web frame through n0");
+        .expect("execute admitted Web frame through n2");
     let image = surface.image_snapshot();
     skia_safe::encode::image(None, &image, skia_safe::EncodedImageFormat::PNG, None)
         .expect("encode PNG")
@@ -288,7 +288,7 @@ fn every_primitive_is_pixel_exact_to_chromium_and_deterministic() {
     let root = fixture_root();
     // Opt-in CI diagnostics. A fresh directory and create_new files preserve
     // earlier failures; diagnostics never replace or relax an oracle.
-    let artifacts = std::env::var_os("N0_REFTEST_ARTIFACTS").map(PathBuf::from);
+    let artifacts = std::env::var_os("N2_REFTEST_ARTIFACTS").map(PathBuf::from);
     if let Some(path) = &artifacts {
         fs::create_dir(path).expect("create new reftest artifact directory");
     }
@@ -319,7 +319,7 @@ fn every_primitive_is_pixel_exact_to_chromium_and_deterministic() {
             fixture.id
         );
 
-        let actual = render_through_n0(&frame, fixture.width, fixture.height);
+        let actual = render_through_n2(&frame, fixture.width, fixture.height);
         let oracle_bytes = fs::read(root.join(&fixture.oracle))
             .unwrap_or_else(|e| panic!("read {}: {e}", fixture.oracle));
         let oracle = decode_png(&oracle_bytes)
@@ -413,13 +413,13 @@ fn every_primitive_is_pixel_exact_to_chromium_and_deterministic() {
             }
         }
 
-        let second = render_through_n0(&frame, fixture.width, fixture.height);
+        let second = render_through_n2(&frame, fixture.width, fixture.height);
         assert_eq!(
             actual, second,
-            "{} n0 CPU raster must be byte-deterministic",
+            "{} n2 CPU raster must be byte-deterministic",
             fixture.id
         );
-        let first_png = render_png_through_n0(&frame, fixture.width, fixture.height);
+        let first_png = render_png_through_n2(&frame, fixture.width, fixture.height);
         if differing_pixels != 0
             && fixture.tolerance.is_none()
             && let Some(path) = &artifacts
@@ -437,7 +437,7 @@ fn every_primitive_is_pixel_exact_to_chromium_and_deterministic() {
                     .expect("preserve failed-case artifact without overwriting");
             }
         }
-        let second_png = render_png_through_n0(&frame, fixture.width, fixture.height);
+        let second_png = render_png_through_n2(&frame, fixture.width, fixture.height);
         assert!(
             first_png == second_png,
             "{} encoded PNG must be byte-deterministic",
@@ -454,9 +454,9 @@ fn every_primitive_is_pixel_exact_to_chromium_and_deterministic() {
 /// Formerly the both-downstreams byte-identity gate. Its replacement purpose
 /// completed when the vector join was taken: the proving downstream is gone, and
 /// the surviving laws are contract admission, geometry/clip coverage, and
-/// byte determinism through the one n0 downstream.
+/// byte determinism through the one n2 downstream.
 #[test]
-fn admitted_frame_contract_shapes_raster_deterministically_through_n0() {
+fn admitted_frame_contract_shapes_raster_deterministically_through_n2() {
     use cg::{CGColor, Paint, Paints, SolidPaint};
     use math2::transform::AffineTransform;
 
@@ -501,11 +501,11 @@ fn admitted_frame_contract_shapes_raster_deterministically_through_n0() {
             Some(((10, 10), (5, 5))),
         ),
     ] {
-        let first = render_through_n0(&frame, 32, 24);
-        let second = render_through_n0(&frame, 32, 24);
+        let first = render_through_n2(&frame, 32, 24);
+        let second = render_through_n2(&frame, 32, 24);
         assert_eq!(
             first, second,
-            "{name} must raster byte-deterministically through n0"
+            "{name} must raster byte-deterministically through n2"
         );
         match coverage {
             None => assert!(

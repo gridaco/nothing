@@ -106,7 +106,7 @@ source-semantic consumers
 ```
 
 `csscascade` must remain independent of the legacy node model, `.grida`
-serialization, layout engines, `rframe`, `n0`, and graphics backends. HTML and
+serialization, layout engines, `rframe`, `n2`, and graphics backends. HTML and
 inline SVG share this document and cascade; standalone SVG still needs its
 conforming XML grammar entry before joining the same semantic machinery.
 

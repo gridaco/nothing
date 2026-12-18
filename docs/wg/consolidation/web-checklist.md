@@ -1,6 +1,6 @@
 ---
 title: "Web checklist"
-description: "The master rung tracker: the HTML, CSS, and SVG surface as bare spec-vocabulary items, each checked when a Chromium-gated rung lands it on the n0 path."
+description: "The tracker for HTML, CSS, and SVG constructs admitted to the N2 render path through Chromium-gated checks."
 tags:
   - internal
   - wg
@@ -11,8 +11,8 @@ format: md
 
 # Web checklist
 
-One master tracker for the Web surface of the n0 path
-(`websem → rframe → n0`) — the SVG engine of record, with the HTML and CSS
+One master tracker for the Web surface of the N2 render path
+(`websem → rframe → n2`) — the SVG engine of record, with the HTML and CSS
 surface ahead of it — HTML, CSS, and SVG in one document, because the three
 share one cascade and half a vocabulary. Items only, in the platform's
 own words, enumerated from the external spec indexes linked at each section
@@ -26,7 +26,7 @@ not). A row ticks only for its own section's index entry: an attribute
 spelling and its CSS property twin are separate rows, each ticked on its own
 docs-commit evidence. A rung's docs commit ticks its rows. **To *see* what is done, open
 [the visual corpus](../../../fixtures/web-first/STATUS.md)** — semantics live
-in [the statement of record](../../../n2/crates/n0_cli/README.md), rung history
+in [the statement of record](../../../n2/crates/n2_cli/README.md), rung history
 in [the D-N register](./svg-engine-of-record.md), and no score is computed
 from this list (FLIP is unratified).
 
@@ -697,7 +697,7 @@ excluded.
 > attributes. All three rows remain open: the other live blend values,
 > source/effect precision profiles, resource programs, animation and HTML
 > exterior-backdrop composition are not complete; `background-blend-mode` is
-> untouched. The [admitted slice](../../../n2/crates/n0_cli/README.md) names the
+> untouched. The [admitted slice](../../../n2/crates/n2_cli/README.md) names the
 > boundaries, and the [B1 evidence](./svg-engine-of-record.md#b1-svg-group-blending)
 > records the measured split. Partial coverage is not a tick under
 > gridaco/nothing#81/#89/#90.

@@ -98,18 +98,18 @@ fn generate() -> String {
     out.push_str("# Web-first capability status\n\n");
     out.push_str(
         "<!-- GENERATED FILE - do not edit. Regenerate:\n\
-         UPDATE_CAPABILITY_STATUS=1 cargo test -p websem --test capability_status -->\n\n",
+         UPDATE_CAPABILITY_STATUS=1 cargo test --manifest-path n2/Cargo.toml -p websem --test capability_status -->\n\n",
     );
     out.push_str(
         "A generated, freshness-gated view of the two corpora that track the\n\
          SVG engine of record's capability: what renders (the Chromium-baked\n\
          cells) and what departs by name (the refusal register). Every refusal\n\
          line is the compiler's actual departure, recompiled by the gate\n\
-         (`crates/websem/tests/capability_status.rs`), so this file cannot\n\
+         (`n2/crates/websem/tests/capability_status.rs`), so this file cannot\n\
          drift from behavior. The prose statement of record is\n\
-         [crates/n0_cli/README.md](../../crates/n0_cli/README.md); the rung\n\
+         [n2/crates/n2_cli/README.md](../../n2/crates/n2_cli/README.md); the rung\n\
          history is the\n\
-         [D-N register](../../../docs/wg/consolidation/svg-engine-of-record.md);\n\
+         [D-N register](../../docs/wg/consolidation/svg-engine-of-record.md);\n\
          the per-fixture rationale is\n\
          [unsupported/README.md](./unsupported/README.md).\n\n\
          Not a conformance claim: no score is computed or implied (FLIP is\n\

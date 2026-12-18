@@ -1,5 +1,5 @@
 use anyhow::{anyhow, bail, Context, Result};
-use n0::paint::PaintCtx;
+use n2::paint::PaintCtx;
 use skia_safe::{surfaces, Color, EncodedImageFormat};
 use std::fs;
 use std::path::Path;
@@ -250,7 +250,7 @@ fn compile_and_render_chassis_png(
     width: u32,
     height: u32,
 ) -> Result<()> {
-    let compiled = n0::svg_animation_frame::compile_latest(source_identity, source)
+    let compiled = n2::svg_animation_frame::compile_latest(source_identity, source)
         .map_err(|error| anyhow!("compile chassis source: {error}"))?;
     let paint = PaintCtx::default();
     let width_i32 = i32::try_from(width).context("chassis width exceeds i32")?;
@@ -258,7 +258,7 @@ fn compile_and_render_chassis_png(
     let mut surface = surfaces::raster_n32_premul((width_i32, height_i32))
         .ok_or_else(|| anyhow!("could not allocate chassis raster surface"))?;
     surface.canvas().clear(Color::TRANSPARENT);
-    n0::svg_animation_frame::render_base(surface.canvas(), &compiled, &paint)
+    n2::svg_animation_frame::render_base(surface.canvas(), &compiled, &paint)
         .map_err(|error| anyhow!("render chassis Base frame: {error}"))?;
     let data = surface
         .image_snapshot()

@@ -181,7 +181,7 @@ jobs:
       - name: Run cargo tests
         env:
           FORCE_SKIA_BINARIES_DOWNLOAD: "1"
-          N0_REFTEST_ARTIFACTS: ${{ runner.temp }}/n0-reftest-${{ github.run_id }}-${{ github.run_attempt }}
+          N2_REFTEST_ARTIFACTS: ${{ runner.temp }}/n2-reftest-${{ github.run_id }}-${{ github.run_attempt }}
         run: cargo test --workspace --exclude grida-canvas-wasm
 
       - name: Test vendored usvg
@@ -191,7 +191,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: n0-reftest-failures-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/n0-reftest-${{ github.run_id }}-${{ github.run_attempt }}
+          name: n2-reftest-failures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/n2-reftest-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: ignore
           retention-days: 14

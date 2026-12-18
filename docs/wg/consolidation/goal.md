@@ -1,5 +1,5 @@
 ---
-title: The Goal of n0
+title: The Goal of N2
 description: "What the consolidated engine becomes — the render ecosystem, the engine ecosystem, the dev editor, the render modes, the format posture — and its non-goals."
 tags:
   - internal
@@ -8,14 +8,15 @@ tags:
 format: md
 ---
 
-# The Goal of n0
+# The Goal of N2
 
 **Genre:** doctrine — the destination the consolidation program drives
 toward. The direction is stable; details are expected to change, and
 every open detail is owned by a row in the
 [charter's decision registry](./charter.md), not by prose here.
 
-n0 ("nothing") is Grida's 2D graphics engine. The end state is **one
+N2 is the workspace for Web rendering and Grida engine consolidation.
+The end state is **one
 engine, one model, many hosts**: a single pure core — document model,
 resolution, display-list build, paint — that every product surface
 hosts thinly.

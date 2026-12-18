@@ -515,7 +515,7 @@ export function evaluate(
     }
   } else {
     if (!rendered(e.strict, c) || !rendered(e.best, c))
-      reasons.push("n0 did not render repeatably without degradation");
+      reasons.push("n2 did not render repeatably without degradation");
     for (const pair of [
       "strict-baked",
       "best-baked",

@@ -9,7 +9,7 @@ cells) and what departs by name (the refusal register). Every refusal
 line is the compiler's actual departure, recompiled by the gate
 (`n2/crates/websem/tests/capability_status.rs`), so this file cannot
 drift from behavior. The prose statement of record is
-[n2/crates/n0_cli/README.md](../../n2/crates/n0_cli/README.md); the rung
+[n2/crates/n2_cli/README.md](../../n2/crates/n2_cli/README.md); the rung
 history is the
 [D-N register](../../docs/wg/consolidation/svg-engine-of-record.md);
 the per-fixture rationale is

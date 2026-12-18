@@ -14,7 +14,7 @@ network I/O.
 
 - Not the source-neutral resolved render contract, private drawlist, or engine
   kernel.
-- Not an n0 model adapter and not a legacy node/import/format package.
+- Not an n2 model adapter and not a legacy node/import/format package.
 - Not permission to promote the temporary SVG-only matcher as the cascade of
   record.
 - Not a cleanup of the known global Stylo slot, inline-SVG serialize/reparse,

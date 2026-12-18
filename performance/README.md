@@ -23,7 +23,7 @@ run. If only the model matches, the device identity is unknown.
 
 Record the machine ID and profile revision with every reference run.
 For example, [N2](../.agents/skills/render-perf-n2/SKILL.md) can pair
-`mac-01@1` with `n2 / n0 probe --quick`. [N4](../n4/docs/performance/workloads.md)
+`mac-01@1` with `n2 / n2 probe --quick`. [N4](../n4/docs/performance/workloads.md)
 can pair it with `n4 / native Play / first-usable`. The same N4 trial with
 `filmstrip` starts a different series.
 

@@ -12,16 +12,16 @@ members = [
   "crates/grida_wpt",
   "crates/csscascade",
   "crates/math2",
-  "crates/n0",
-  "crates/n0-model",
-  "crates/n0_cli",
-  "crates/n0_dev",
+  "crates/n2",
+  "crates/n2-model",
+  "crates/n2_cli",
+  "crates/n2_dev",
   "crates/rframe",
   "crates/textlayout",
   "crates/websem",
 ]
 
-# Inherited only by crates that opt in via `.workspace = true` (currently n0).
+# Inherited only by crates that opt in via `.workspace = true` (currently n2).
 # The migrated engine crates keep their explicit per-crate metadata.
 [workspace.package]
 edition = "2024"

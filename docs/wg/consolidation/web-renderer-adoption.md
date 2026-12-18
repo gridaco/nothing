@@ -55,7 +55,7 @@ Capability claims must name the path they describe.
    [HTML importer](../../../n2/crates/grida/src/import/html/mod.rs).
 2. The chassis is the n0 document/effective-values → resolve → private
    drawlist → paint path, with an immutable
-   [frame product](../../../n2/crates/n0/src/frame.rs). It is a real engine, but
+   [frame product](../../../n2/crates/n2/src/frame.rs). It is a real engine, but
    it is not an HTML/CSS semantic model or a general SVG renderer.
 3. The Web-first proving shell is
    [`websem`](../../../n2/crates/websem/src/lib.rs) →

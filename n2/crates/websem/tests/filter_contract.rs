@@ -14,7 +14,7 @@ use rframe::{
     Filter, FilterBlend, FilterColorSpace, FilterComposite, FilterDisplacementChannel, FilterInput,
     FilterMorphology, FilterPrimitive, FilterTurbulenceKind, Frame, FrameItem, ScopeEffect,
 };
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{DegradationAction, InitialViewport, SvgFrameSource};
 
 fn viewport() -> InitialViewport {
@@ -155,7 +155,7 @@ fn gaussian_blur_resolves_to_one_source_neutral_checked_graph() {
         }
     );
 
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_ne!(at(&pixels, 17, 32), [255, 255, 255, 255]);
     assert_eq!(at(&pixels, 16, 32), [255, 255, 255, 255]);
 }
@@ -217,7 +217,7 @@ fn hard_shadow_graph_resolves_zero_one_two_and_n_input_operations() {
             .all(|node| node.color_space() == FilterColorSpace::Srgb)
     );
 
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 24, 24), [14, 165, 233, 255]);
     assert_ne!(at(&pixels, 47, 32), [255, 255, 255, 255]);
 }
@@ -261,7 +261,7 @@ fn drop_shadow_resolves_to_one_native_checked_operation() {
     assert_eq!((dx, dy, sigma_x, sigma_y), (5.0, -4.0, 2.0, 3.0));
     assert_eq!(color.to_rgba8(), cg::CGColor::from_rgba(124, 58, 237, 166));
 
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 24, 24), [14, 165, 233, 255]);
     assert_ne!(at(&pixels, 47, 32), [255, 255, 255, 255]);
 }
@@ -500,7 +500,7 @@ fn morphology_resolves_complete_parser_fallback_and_axis_semantics() {
     );
     assert_eq!(operator, FilterMorphology::Dilate);
     assert_eq!((radius_x, radius_y), (2.0, 3.0));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(at(&pixels, 18, 25), [14, 165, 233, 255]);
     assert_eq!(at(&pixels, 17, 25), [255, 255, 255, 255]);
 
@@ -790,13 +790,13 @@ fn generated_turbulence_can_paint_a_declared_empty_user_space_source() {
     for frame in [&user, &object] {
         let filter = resolved_filter(frame);
         assert!(filter.source_is_transparent());
-        let pixels = render_through_n0(frame, 64, 64);
+        let pixels = render_through_n2(frame, 64, 64);
         assert_ne!(at(&pixels, 24, 24), [255, 255, 255, 255]);
         assert_eq!(at(&pixels, 4, 4), [255, 255, 255, 255]);
     }
     assert_eq!(
-        render_through_n0(&user, 64, 64),
-        render_through_n0(&object, 64, 64),
+        render_through_n2(&user, 64, 64),
+        render_through_n2(&object, 64, 64),
         "base frequency itself is not primitiveUnits-scaled"
     );
 }
@@ -985,7 +985,7 @@ fn color_matrix_can_cross_channels_and_create_alpha_inside_its_hard_region() {
   </filter>
   <rect x="24" y="24" width="16" height="16" fill="#0ea5e9" filter="url(#f)"/>"##,
     ));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_ne!(at(&pixels, 16, 16), [255, 255, 255, 255]);
     assert_eq!(
         at(&pixels, 9, 9),
@@ -1443,14 +1443,14 @@ fn offset_only_graphs_can_exceed_the_old_two_operation_boundary() {
   <rect x="20" y="20" width="24" height="24" fill="#0ea5e9" filter="url(#f)"/>"##
         ))
     };
-    let chained = render_through_n0(
+    let chained = render_through_n2(
         &admit_both(&source(
             r##"<feOffset dx="1" result="a"/><feOffset in="a" dx="1" result="b"/><feOffset in="b" dx="1"/>"##,
         )),
         64,
         64,
     );
-    let direct = render_through_n0(&admit_both(&source(r##"<feOffset dx="3"/>"##)), 64, 64);
+    let direct = render_through_n2(&admit_both(&source(r##"<feOffset dx="3"/>"##)), 64, 64);
     assert_eq!(chained, direct);
 }
 
@@ -1464,14 +1464,14 @@ fn safe_sigma_blur_graphs_can_exceed_the_retired_depth_boundary() {
   <rect x="20" y="20" width="24" height="24" fill="#16a34a" filter="url(#f)"/>"##
         ))
     };
-    let direct = render_through_n0(
+    let direct = render_through_n2(
         &admit_both(&source(
             r##"<feGaussianBlur stdDeviation="2" result="a"/><feGaussianBlur in="a" stdDeviation="2" result="b"/><feGaussianBlur in="b" stdDeviation="2"/>"##,
         )),
         64,
         64,
     );
-    let through_merges = render_through_n0(
+    let through_merges = render_through_n2(
         &admit_both(&source(
             r##"<feGaussianBlur stdDeviation="2" result="a"/><feMerge result="m1"><feMergeNode in="a"/></feMerge><feGaussianBlur in="m1" stdDeviation="2" result="b"/><feMerge result="m2"><feMergeNode in="b"/></feMerge><feGaussianBlur in="m2" stdDeviation="2"/>"##,
         )),
@@ -1500,7 +1500,7 @@ fn graph_inputs_names_units_and_color_spaces_follow_the_measured_blink_fallbacks
   <rect x="20" y="20" width="24" height="24" fill="#16a34a" filter="url(#f)"/>"##
         ))
     };
-    let previous = render_through_n0(
+    let previous = render_through_n2(
         &admit_both(&source(
             r##"<feGaussianBlur stdDeviation="2" result="a"/><feGaussianBlur stdDeviation="2"/>"##,
             "",
@@ -1509,7 +1509,7 @@ fn graph_inputs_names_units_and_color_spaces_follow_the_measured_blink_fallbacks
         64,
     );
     for second in [r##"in="a""##, r##"in="missing""##] {
-        let pixels = render_through_n0(
+        let pixels = render_through_n2(
             &admit_both(&source(
                 &format!(
                     r##"<feGaussianBlur stdDeviation="2" result="a"/><feGaussianBlur {second} stdDeviation="2"/>"##
@@ -1522,7 +1522,7 @@ fn graph_inputs_names_units_and_color_spaces_follow_the_measured_blink_fallbacks
         assert_eq!(pixels, previous, "{second} selects the previous result");
     }
 
-    let user = render_through_n0(
+    let user = render_through_n2(
         &admit_both(&source(
             r##"<feGaussianBlur stdDeviation="3"/>"##,
             r##"primitiveUnits="userSpaceOnUse""##,
@@ -1530,7 +1530,7 @@ fn graph_inputs_names_units_and_color_spaces_follow_the_measured_blink_fallbacks
         64,
         64,
     );
-    let object = render_through_n0(
+    let object = render_through_n2(
         &admit_both(&source(
             r##"<feGaussianBlur stdDeviation=".125"/>"##,
             r##"primitiveUnits="objectBoundingBox""##,
@@ -1540,12 +1540,12 @@ fn graph_inputs_names_units_and_color_spaces_follow_the_measured_blink_fallbacks
     );
     assert_eq!(user, object, "object-box sigma resolves per target axis");
 
-    let linear = render_through_n0(
+    let linear = render_through_n2(
         &admit_both(&source(r##"<feGaussianBlur stdDeviation="3"/>"##, "")),
         64,
         64,
     );
-    let auto = render_through_n0(
+    let auto = render_through_n2(
         &admit_both(&source(
             r##"<feGaussianBlur stdDeviation="3" color-interpolation-filters="auto"/>"##,
             "",
@@ -1568,7 +1568,7 @@ fn empty_invalid_and_wrong_kind_references_are_measured_nothings() {
   <rect x="20" y="20" width="24" height="24" fill="#16a34a" {filter}/>"##
         ))
     };
-    let plain = render_through_n0(&admit_both(&source("", "")), 64, 64);
+    let plain = render_through_n2(&admit_both(&source("", "")), 64, 64);
     for document in [
         source(
             r##"<filter id="f"><feGaussianBlur stdDeviation="3"/></filter>"##,
@@ -1584,10 +1584,10 @@ fn empty_invalid_and_wrong_kind_references_are_measured_nothings() {
             r##"filter="url(/**/#f/**/)""##,
         ),
     ] {
-        assert_eq!(render_through_n0(&admit_both(&document), 64, 64), plain);
+        assert_eq!(render_through_n2(&admit_both(&document), 64, 64), plain);
     }
 
-    let hidden = render_through_n0(
+    let hidden = render_through_n2(
         &admit_both(&source(r##"<filter id="f"/>"##, r##"filter="url(#f)""##)),
         64,
         64,
@@ -1619,8 +1619,8 @@ fn quoted_urls_share_the_url_branch_and_lists_refuse_by_name() {
         assert_target_skip(&source(filter), "multiple filter operations");
     }
 
-    let plain = render_through_n0(&admit_both(&source("none")), 64, 64);
-    let invalid = render_through_n0(&admit_both(&source("url('#f') trailing")), 64, 64);
+    let plain = render_through_n2(&admit_both(&source("none")), 64, 64);
+    let invalid = render_through_n2(&admit_both(&source("url('#f') trailing")), 64, 64);
     assert_eq!(
         invalid, plain,
         "an invalid trailing ident drops the whole hint"

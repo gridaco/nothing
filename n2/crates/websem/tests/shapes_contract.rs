@@ -9,14 +9,14 @@
 //! viewport transform, exact bounds); the pixel claims are Chromium-baked in
 //! `reftest_oracle.rs` once the corpus step of this rung lands its fixtures.
 
-// This binary consumes only the n0 render half of the shared plumbing.
+// This binary consumes only the n2 render half of the shared plumbing.
 #[allow(dead_code)]
 mod support;
 
 use math2::Rectangle;
 use math2::transform::AffineTransform;
 use rframe::Geometry;
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{CompileError, InitialViewport, SvgFrameSource, compile_standalone_svg};
 
 fn viewport(width: f32, height: f32) -> InitialViewport {
@@ -169,7 +169,7 @@ fn degenerate_circle_radius_is_an_admitted_nothing() {
             1,
             "{label}: only the white backdrop materializes"
         );
-        let pixels = render_through_n0(&frame, 64, 64);
+        let pixels = render_through_n2(&frame, 64, 64);
         assert!(
             pixels.chunks_exact(4).all(|p| p == [255, 255, 255, 255]),
             "{label}: every pixel stays the white background"
@@ -267,7 +267,7 @@ fn degenerate_ellipse_radii_are_an_admitted_nothing() {
     ] {
         let frame = admit_both(&on_canvas(shape));
         assert_eq!(ellipse_box(&frame, 1), expected, "{label}");
-        let pixels = render_through_n0(&frame, 64, 64);
+        let pixels = render_through_n2(&frame, 64, 64);
         assert!(
             pixels.chunks_exact(4).all(|p| p == [255, 255, 255, 255]),
             "{label}: a zero-extent oval paints nothing"
@@ -525,7 +525,7 @@ fn extreme_negative_box_extents_remain_admitted_nothings() {
         ),
     ] {
         let frame = admit_both(&on_canvas(shape));
-        let pixels = render_through_n0(&frame, 64, 64);
+        let pixels = render_through_n2(&frame, 64, 64);
         assert!(
             pixels
                 .chunks_exact(4)
@@ -704,7 +704,7 @@ fn foreign_namespaced_geometry_attributes_are_not_consumed() {
         1,
         "the prefixed attribute is not `r`; only the backdrop materializes"
     );
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert!(
         pixels.chunks_exact(4).all(|p| p == [255, 255, 255, 255]),
         "nothing paints, exactly as in Chromium"
@@ -1027,8 +1027,8 @@ fn inert_css_sizing_on_the_new_shapes_admits() {
         assert_eq!(styled_frame, best.base_frame());
         let plain_frame = admit_both(&on_canvas(shape));
         assert_eq!(
-            render_through_n0(&styled_frame, 64, 64),
-            render_through_n0(&plain_frame, 64, 64),
+            render_through_n2(&styled_frame, 64, 64),
+            render_through_n2(&plain_frame, 64, 64),
             "{element}: the inert rule changes no pixel"
         );
     }

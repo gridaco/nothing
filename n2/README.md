@@ -1,33 +1,26 @@
-<p align="center">
-  <img src="../.github/assets/logo.svg" alt="Nothing" width="474">
-</p>
-
 # N2
 
-N2 carries the Web and 2D engine project that the Nothing repository
-originally described. Its earlier roadmap and existing implementations
-moved here together for later review. [Repository move](https://github.com/gridaco/nothing/pull/151)
+N2 is the Rust workspace for Web rendering, 2D engine development, and Grida
+Canvas WASM compatibility. It carries the repository's original Web rendering
+work. [Repository move](https://github.com/gridaco/nothing/pull/151)
 
-## n0
+The unpublished `n2` command renders standalone SVG or the first inline SVG
+in HTML to PNG. The `n2` Rust crate paints the resolved frames. Nothing's
+native engine lives in the [N4 workspace](../n4/README.md).
 
-**Nothing but drawing.** A 2D graphics engine that speaks the Web — browser-grade
-rendering, without a browser.
+The renderer and its tools previously used the `n0` name. The `.n0.xml`
+extension still identifies the same authored format.
 
-`n0` (pronounced "nothing") turns SVG and HTML/CSS into exact pixels: from a
-command line, from a library, and eventually onto an editable realtime canvas.
-No scripting, no navigation, no network, no user agent.
+## The Web renderer
 
-## The claim
+The Web renderer is embeddable, deterministic, and designed for editing.
 
-n0 is the renderer half of a browser — embeddable, deterministic, and
-eventually editable. There is no agent half:
-
-| n0 refuses             | which buys                                                         |
-| ---------------------- | ------------------------------------------------------------------ |
-| scripting              | determinism — same input, same declared time, same bytes           |
-| navigation & network   | one binary, no sandbox, no headless flags, no 200MB download       |
-| the user-agent surface | a small attack surface and a core you can embed                    |
-| an ambient clock       | frame-exact animation — dropped frames are structurally impossible |
+| Excluded browser features | What the renderer gains                                            |
+| ------------------------- | ------------------------------------------------------------------ |
+| scripting                 | determinism — same input, same declared time, same bytes           |
+| navigation & network      | one binary, no sandbox, no headless flags, no 200MB download       |
+| the user-agent surface    | a small attack surface and a core you can embed                    |
+| an ambient clock          | frame-exact animation — dropped frames are structurally impossible |
 
 ## What it's for
 
@@ -53,19 +46,19 @@ source bytes  (.svg | .html)
     → one Stylo cascade                   csscascade
     → effective values: Base | Sample t   websem
     → rframe::Frame                       websem
-    → resolve → drawlist → paint          n0
+    → resolve → drawlist → paint          n2
 ```
 
 Each stage owns one decision. `csscascade` resolves values and decides no
 meaning; `websem` decides what will and will not render, and never touches a
-canvas; `rframe` is a vocabulary whose value is what it _cannot_ express; `n0`
+canvas; `rframe` is a vocabulary whose value is what it _cannot_ express; `n2`
 decides how to get pixels, never what they mean.
 
 Two pieces are borrowed on purpose. The cascade is **Stylo** — Firefox's style
 engine, pinned to an upstream revision, not a CSS subset written here. The
 rasterizer is **Skia** — the same one Chromium rasterizes with, which is much of
 why byte-exact comparison against a Chromium bake is a reasonable bar at all.
-n0 is the architecture between them: it owns resolution, the drawlist, damage,
+n2 is the architecture between them: it owns resolution, the drawlist, damage,
 caching, and time. It owns no cascade and no rasterizer.
 
 ## Declared holes, never guessed pixels
@@ -74,15 +67,14 @@ Run these examples from the repository root.
 
 The engine refuses loudly, or it names the hole. It never guesses.
 
-```console
-$ # best-effort (the default): render what is admitted, declare the rest by name
-$ cargo run --manifest-path n2/Cargo.toml -q -p n0_cli --bin n0 -- fixtures/test-svg/probe/polygon-fill-probe.svg out.png 64x64
-degraded: skipped svg/polygon[1]: unsupported element <polygon>
-rendered fixtures/test-svg/probe/polygon-fill-probe.svg -> out.png (64x64, base-shared-frame, 1 degraded, 223 bytes)
+```sh
+# Best effort writes the PNG and reports each skipped circle.
+cargo run --manifest-path n2/Cargo.toml -q -p n2_cli --bin n2 -- \
+  fixtures/web-first/unsupported/svg-geometry-unit-values.svg out.png 64x64
 
-$ # --strict: refuse on the first construct outside the slice
-$ cargo run --manifest-path n2/Cargo.toml -q -p n0_cli --bin n0 -- fixtures/test-svg/probe/polygon-fill-probe.svg out.png 64x64 --strict
-error: render failed: unsupported element <polygon>
+# Strict mode exits with an error at the first unsupported geometry unit.
+cargo run --manifest-path n2/Cargo.toml -q -p n2_cli --bin n2 -- \
+  fixtures/web-first/unsupported/svg-geometry-unit-values.svg out.png 64x64 --strict
 ```
 
 Where nothing degrades, the two admissions are frame-identical, and a law
@@ -91,33 +83,27 @@ checks that across the whole corpus.
 ```sh
 # a whole composition — containers, curves, strokes, one animated rect —
 # rendered at its authored state, and at exactly one second
-cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n2_cli --bin n2 -- \
   fixtures/web-first/animation/svg-scene-cub-animation.svg cub.png 96x96
-cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n2_cli --bin n2 -- \
   fixtures/web-first/animation/svg-scene-cub-animation.svg cub-1s.png 96x96 \
   --time-ns 1000000000
 ```
 
-## Where it is today
+## Renderer support
 
-The Web path renders a standalone SVG, or an HTML document's first inline SVG:
-`<rect>`, `<circle>`, `<ellipse>`, `<path>` and `<line>` — filled and stroked —
-nested in `<g>` with the whole `transform` grammar; root sizing per SVG2 §8.2
-with the full `preserveAspectRatio` grammar; and one exact-time `<animate>`.
-[`crates/n0_cli/README.md`](./crates/n0_cli/README.md) is the statement of
-record for that slice and what it refuses.
+The [command guide](./crates/n2_cli/README.md) defines the admitted Web
+features and refusal behavior. [Fixture status](../fixtures/web-first/STATUS.md)
+lists the current Chromium-baked cells and named refusals.
 
-Its corpus is 77 Chromium-baked cells and 10 sampled frames, byte-exact except
-six curved cells carrying a declared tolerance confined to the weighted
-rational conic. That describes one enumerated corpus — **it is not a
-conformance claim**, and no conformance score exists.
+An early oracle snapshot contained 77 Chromium-baked cells and 10 sampled
+frames. Six curved cells carried declared tolerances confined to the weighted
+rational conic. The other cells were byte-exact. The fixture counts describe
+individual cases, and FLIP remains unratified.
 
-Not admitted yet: text, gradients, clips, masks, filters, and opacity. Not built
-yet: any layout engine, any editor host, any WebAssembly target.
-
-**Nothing here is published.** There are no releases, and the only shipped
-artifact in the tree is the frozen v1 wasm package. Run it from a clone —
-[setup](../docs/contributing/setup.md).
+Run `n2` from a clone. The Grida Canvas WASM compatibility package is subject
+to the [v1 freeze](./AGENTS.md#the-freeze-contract-v1).
+[Contributor setup](../docs/contributing/setup.md)
 
 ## One pipeline
 
@@ -131,7 +117,7 @@ no previous frame, no dirty set. Realtime is the same pipeline allowed to reuse.
 
 The architecture that makes realtime possible ships from day one; the
 optimizations it needs ship only once measured. So the sockets ship empty:
-`DirtyClass` classifies every operation's invalidation in `n0-model`, and the
+`DirtyClass` classifies every operation's invalidation in `n2-model`, and the
 engine references it exactly zero times. It full-resolves every frame until
 correctness has earned the right to reuse.
 
@@ -140,7 +126,7 @@ correctness has earned the right to reuse.
 - **Never a silent wrong pixel.** Refuse, or name the hole.
 - **A module's identity is what it refuses**, and the refusal has a guarding
   test. `rframe` cannot express a gradient. `animation-sampling` owns no clock.
-  `n0_cli` is architecturally forbidden from calling the renderer it replaced.
+  `n2_cli` is architecturally forbidden from calling the renderer it replaced.
 - **Reuse ≡ fresh.** Any frame produced with reuse is byte-identical to the same
   frame produced from scratch.
 - **The oracle is external.** Chromium, or declared consensus. Never this
@@ -149,7 +135,7 @@ correctness has earned the right to reuse.
 
 ## Why the Web first
 
-The destination is n0's own source language — SVG with layout, reimagined. It
+The destination is n2's own source language — SVG with layout, reimagined. It
 is deliberately not being built yet.
 
 The Web is the only 2D graphics specification that is frozen, adversarially
@@ -166,7 +152,7 @@ The format is not deprioritized. It is waiting for a bar that can grade it.
 v1: 19 node types, gradients, image filters, shadows, masks, PDF and SVG export,
 and a realtime estate benchmarked to 135K-node documents. It ships
 as `@grida/canvas-wasm` and is frozen there. It is being succeeded, not
-extended — its know-how migrates into n0 through contracts, never by copying,
+extended — its know-how migrates into n2 through contracts, never by copying,
 and the measurements in
 [`docs/wg/feat-2d/optimization.md`](../docs/wg/feat-2d/optimization.md) are the
 best existing description of what a realtime 2D engine actually needs.
@@ -181,7 +167,7 @@ review. Its Level 1 specification has a standalone SVG previewer.
 
 ## Workspace
 
-The Web path — `csscascade` → `websem` → `rframe` → `n0`:
+The Web path — `csscascade` → `websem` → `rframe` → `n2`:
 
 | crate                                                                     |                                                              |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -189,8 +175,8 @@ The Web path — `csscascade` → `websem` → `rframe` → `n0`:
 | [`websem`](./crates/websem/README.md)                                     | the Web semantic compiler — what will and will not render    |
 | [`rframe`](./crates/rframe/README.md)                                     | the resolved render contract — backend-free, provisional     |
 | [`animation-sampling`](./crates/animation-sampling/README.md)             | the time axis — no ambient clock                             |
-| [`n0`](./crates/n0/README.md) · [`n0-model`](./crates/n0-model/README.md) | the engine, and its skia-free model                          |
-| [`n0_cli`](./crates/n0_cli/README.md)                                     | the `n0` binary                                              |
+| [`n2`](./crates/n2/README.md) · [`n2-model`](./crates/n2-model/README.md) | the engine, and its skia-free model                          |
+| [`n2_cli`](./crates/n2_cli/README.md)                                     | the `n2` Web command                                         |
 
 The v1 engine and its satellites: `grida`, `htmlcss`, `cg`, `grida_editor`,
 `grida-canvas-wasm`, `grida_dev`, `grida_wpt`. Foundations: `math2`, `fonts`.

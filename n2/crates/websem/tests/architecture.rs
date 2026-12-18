@@ -20,8 +20,8 @@ const FORBIDDEN: &[&str] = &[
     "io_grida",
     "grida_generated",
     // No authored-model coupling: Web semantics lower directly to rframe.
-    "n0_model",
-    "n0-model",
+    "n2_model",
+    "n2-model",
     // No I/O or network policy in the front-end.
     "std::fs",
     "std::net",

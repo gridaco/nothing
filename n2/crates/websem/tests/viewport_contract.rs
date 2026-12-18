@@ -9,13 +9,13 @@
 //! unequal-aspect, `preserveAspectRatio`, and auto-sized cells gain their
 //! committed bakes with the corpus step of this rung.
 
-// This binary consumes only the n0 render half of the shared plumbing.
+// This binary consumes only the n2 render half of the shared plumbing.
 #[allow(dead_code)]
 mod support;
 
 use math2::Rectangle;
 use math2::transform::AffineTransform;
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{CompileError, InitialViewport, SvgFrameSource, compile_standalone_svg};
 
 const INVALID_TOKEN: &str = include_str!(concat!(
@@ -418,7 +418,7 @@ fn zero_root_extent_renders_nothing() {
         "identical in both admissions"
     );
     assert_eq!(frame.bounds, Rectangle::from_xywh(0.0, 0.0, 0.0, 16.0));
-    let pixels = render_through_n0(&frame, 16, 16);
+    let pixels = render_through_n2(&frame, 16, 16);
     assert!(
         pixels.chunks_exact(4).all(|pixel| pixel == [0, 0, 0, 0]),
         "every pixel stays transparent"

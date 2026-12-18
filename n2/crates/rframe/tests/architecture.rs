@@ -16,7 +16,7 @@ const FORBIDDEN: &[&str] = &[
     "skia_safe",  // no backend objects in the shared boundary
     "csscascade", // no Web front-end coupling
     "stylo",      // no cascade-engine coupling
-    "n0_model",   // no producer coupling (the contract is source-neutral)
+    "n2_model",   // no producer coupling (the contract is source-neutral)
     "Serialize",
     "Deserialize",
     "serde", // no serialization / round-trip promise
@@ -100,7 +100,7 @@ fn assert_source_free_of(needles: &[&str], provenance: &str) {
 /// The D-M text-stage decision (taken low, 2026-08-05 — see
 /// docs/wg/consolidation/n0-join-point.md#the-text-stage-evidence): the
 /// contract gains no shaped-text fact. Web text enters as resolved outline
-/// geometry; n0 text stays in its private tier. Deleting this lock is
+/// geometry; n2 text stays in its private tier. Deleting this lock is
 /// re-opening that decision.
 #[test]
 fn the_contract_carries_no_shaped_text_fact() {

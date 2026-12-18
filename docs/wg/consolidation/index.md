@@ -10,8 +10,8 @@ format: md
 
 # The Consolidation Program
 
-One engine. The v2 family (`n2/crates/n0`, `n2/crates/n0-model`,
-`n2/crates/n0_dev`) is the **chassis**; the legacy family (`n2/crates/grida`
+One engine. The v2 family (`n2/crates/n2`, `n2/crates/n2-model`,
+`n2/crates/n2_dev`) is the **chassis**; the legacy family (`n2/crates/grida`
 and its satellites) is the **know-how**. The program ends when the
 chassis carries all the know-how, the conformance bar has flipped, and
 the legacy engine has contracted to nothing.
@@ -33,7 +33,7 @@ file, never something to paper over here.
 A zero-context session becomes a working session by reading four short
 docs, in order:
 
-1. **[The goal of n0](./goal.md)** — what the consolidated engine
+1. **[The goal of N2](./goal.md)** — what the consolidated engine
    becomes, and what it refuses to be.
 2. **[End-state topology](./topology.md)** — chassis vs know-how: who
    absorbs whom, per domain, and the render-mode taxonomy.
@@ -83,7 +83,7 @@ records the *route*; the current *position* (active phase, landed PRs,
 taken decisions) is tracked on
 [gridaco/nothing#43](https://github.com/gridaco/nothing/issues/43),
 which a session reads before starting work. The per-construct position
-of the n0 path is [the Web checklist](./web-checklist.md) — the
+of the N2 render path is [the Web checklist](./web-checklist.md) — the
 HTML, CSS, and SVG surface as one box-per-construct tracker in the
 platform's own vocabulary, ticked by each rung's docs commit. The other three docs are
 direction: stable in shape, expected to gain detail as decisions in the

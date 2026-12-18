@@ -7,10 +7,9 @@ geometry branches, to review the principles as the draft evolves.
 
 ## What a document represents
 
-`.nothing` is the ASCII (textual) representation of instructions for the n0
-(“nothing”) graphics engine. It describes the geometry, paint, layout,
-composition, sound, and timing of an editable scene. A still illustration
-uses the same model as a video shot, with no inputs changing over time.
+A `.nothing` document describes the geometry, paint, layout, composition,
+sound, and timing of an editable scene. A still illustration uses the same
+model as a video shot, with no inputs changing over time.
 
 Level 1 is designed for direct control over a particular asset. Its styling
 and component instances are **already flattened**. A producer resolves

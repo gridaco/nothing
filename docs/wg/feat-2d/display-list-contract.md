@@ -168,5 +168,5 @@ in-tree with gridaco/nothing#5).
   [gridaco/nothing#9](https://github.com/gridaco/nothing/issues/9)):
   the flat item stream, paired scope commands, and per-item world
   transforms in
-  [`n2/crates/n0/src/drawlist.rs`](../../../n2/crates/n0/src/drawlist.rs)
+  [`n2/crates/n0/src/drawlist.rs`](../../../n2/crates/n2/src/drawlist.rs)
   (promoted from the `model-v2-anchor` branch's `archive/model-v2/engine`).

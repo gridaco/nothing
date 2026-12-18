@@ -9,14 +9,14 @@
 //! inherited paint), the transform grammar's admitted set and its refusals,
 //! and the boundary that keeps both routes honest.
 
-// This binary consumes only the n0 render half of the shared plumbing.
+// This binary consumes only the n2 render half of the shared plumbing.
 #[allow(dead_code)]
 mod support;
 
 use math2::Rectangle;
 use math2::transform::AffineTransform;
 use rframe::{FrameItem, ScopeEffect};
-use support::render_through_n0;
+use support::render_through_n2;
 use websem::{CompileError, DegradationAction, InitialViewport, SvgFrameSource};
 
 fn viewport(width: f32, height: f32) -> InitialViewport {
@@ -177,7 +177,7 @@ fn flattening_preserves_painter_order_across_containers() {
   </g>"##,
     ));
     assert_eq!(frame.nodes().len(), 3);
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     let at = |x: i32, y: i32| -> [u8; 4] {
         let offset = ((y * 64 + x) * 4) as usize;
         pixels[offset..offset + 4].try_into().expect("pixel")
@@ -196,7 +196,7 @@ fn paint_inherits_through_a_container() {
     <rect width="8" height="8"/>
   </g>"##,
     ));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(&pixels[0..4], &[0x16, 0xa3, 0x4a, 255]);
 }
 
@@ -745,7 +745,7 @@ fn container_transforms_are_user_units_under_a_viewbox() {
         frame.nodes()[0].bounds,
         Rectangle::from_xywh(8.0, 4.0, 16.0, 16.0)
     );
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     let at = |x: i32, y: i32| -> [u8; 4] {
         let offset = ((y * 64 + x) * 4) as usize;
         pixels[offset..offset + 4].try_into().expect("pixel")
@@ -978,7 +978,7 @@ fn display_contents_refuses_on_containers_and_shapes() {
 }
 
 /// A rotated shape reaches the painter, not just the matrix: the frame
-/// compiles through the n0 downstream and the pixels land where the
+/// compiles through the n2 downstream and the pixels land where the
 /// rotation puts them. (`rotate(90)` about a pivot keeps every edge
 /// pixel-aligned, so this is an exact pixel claim without a tolerance.)
 #[test]
@@ -989,7 +989,7 @@ fn a_rotated_shape_paints_through_the_downstream() {
     <rect x="32" y="0" width="16" height="16" fill="#16a34a"/>
   </g>"##,
     ));
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     let at = |x: i32, y: i32| -> [u8; 4] {
         let offset = ((y * 64 + x) * 4) as usize;
         pixels[offset..offset + 4].try_into().expect("pixel")
@@ -1025,7 +1025,7 @@ fn a_style_element_contributes_cascade_but_no_hole() {
         .base_frame();
     assert_eq!(frame, best.base_frame());
     assert_eq!(frame.nodes().len(), 1, "only the rect materializes");
-    let pixels = render_through_n0(&frame, 64, 64);
+    let pixels = render_through_n2(&frame, 64, 64);
     assert_eq!(
         &pixels[0..4],
         &[0x16, 0xa3, 0x4a, 255],

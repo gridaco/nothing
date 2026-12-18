@@ -28,7 +28,7 @@ Neither implementation is the oracle.
 ## Evidence boundary
 
 The executable evidence is the test-local `PaintVocabulary` trait in
-[`paint_rfd_conformance.rs`](../../../n2/crates/n0-model/tests/paint_rfd_conformance.rs).
+[`paint_rfd_conformance.rs`](../../../n2/crates/n2-model/tests/paint_rfd_conformance.rs).
 Each binding is checked independently against RFD observations. Native enum
 matches and struct destructures are exhaustive, so a variant or field-set
 change is compile-visible. Default and non-default sentinels exercise value
@@ -205,11 +205,11 @@ a silent capability drop.
 The report is current only while all of these hold:
 
 ```sh
-cargo test --locked -p n0-model --test paint_rfd_conformance
-cargo test --locked -p cg -p n0-model
-cargo test --locked -p grida -p n0
-cargo check --locked -p grida -p grida-canvas-wasm -p grida_dev -p n0 -p n0-model
-cargo clippy --locked -p cg -p n0-model --no-deps -- -D warnings
+cargo test --locked -p n2-model --test paint_rfd_conformance
+cargo test --locked -p cg -p n2-model
+cargo test --locked -p grida -p n2
+cargo check --locked -p grida -p grida-canvas-wasm -p grida_dev -p n2 -p n2-model
+cargo clippy --locked -p cg -p n2-model --no-deps -- -D warnings
 cargo fmt --all -- --check
 ```
 

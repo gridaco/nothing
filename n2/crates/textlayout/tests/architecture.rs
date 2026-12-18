@@ -66,7 +66,7 @@ fn source_refuses_ambient_and_backend_reach() {
         // Render contracts and backends stay out of the resolver.
         "rframe",
         "websem",
-        "n0_model",
+        "n2_model",
         "csscascade",
         "stylo",
         "skia",

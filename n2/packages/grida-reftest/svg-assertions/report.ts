@@ -14,8 +14,8 @@ export function renderReport(report: Report): string {
   const labels: Record<string, string> = {
     baked: "Baked Chromium reference",
     chromium: "Fresh Chromium",
-    strict: "n0 strict",
-    best: "n0 best effort",
+    strict: "n2 strict",
+    best: "n2 best effort",
     stored: "Upstream stored PNG",
     resvg: "Fresh resvg",
   };

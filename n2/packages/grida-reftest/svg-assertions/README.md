@@ -1,7 +1,7 @@
 # SVG assertions
 
 A developer harness for **one described claim, one discrete verdict**. It runs
-the actual n0 CLI in strict and best-effort modes, captures pinned Chromium,
+the `n2` command in strict and best-effort modes, captures pinned Chromium,
 and preserves separately named image comparisons and diagnostics. No image
 similarity score, pass-rate percentage, or SVG completeness estimate exists in
 this tool. The reviewed proposal is
@@ -83,7 +83,7 @@ There are two obligations, never two references:
 - **Engine and reference (default):** additionally, fresh repeated Chromium
   captures in the declared environment reproduce those pixels and the active
   control. A different Chromium environment is an observation, not an alternate
-  oracle or a reason to change n0 pixels.
+  oracle or a reason to change n2 pixels.
 
 Reports always retain both verdicts. `engine_ready` describes the first;
 `gate_ready` always describes the combined obligation, regardless of the
@@ -102,7 +102,7 @@ a new explicit attestation; matching pictures alone never select the profile.
 Other-host local runs should use `--obligation engine` through the CLI, or expect
 the default combined obligation to report an environment mismatch.
 
-For the full Rust primitive gate, `N0_REFTEST_ARTIFACTS` may name a new directory
+For the full Rust primitive gate, `N2_REFTEST_ARTIFACTS` may name a new directory
 whose parent exists. Exact-cell divergences retain source, resolved frame,
 actual PNG and reference PNG there. Existing output directories/files refuse
 overwrites. CI uploads these diagnostics even when the test fails.
@@ -227,9 +227,10 @@ from the assertion's chosen reference. Initial viewport and export scaling are
 not interchangeable: the manifest review must establish alignment before
 interpreting this additional comparison.
 
-The runner builds `n0_cli` once and then uses `cargo run -p n0_cli --bin n0` from `n2/`
-for every actual render. Execution is sequential and bounded: twenty minutes for
-the build, one minute per render/capture process, and bounded captured output.
+The runner builds the `n2` binary from the `n2_cli` package once and then uses
+`cargo run -p n2_cli --bin n2` from `n2/` for every render. It runs processes
+sequentially, limits captured output, and allows twenty minutes for the build
+and one minute per render or capture.
 Timeouts terminate the process group. Chromium runs through
 [the sole capture module](../../../../fixtures/web-first/chromium_capture.ts)
 in a bounded worker; no capture posture is duplicated here.
