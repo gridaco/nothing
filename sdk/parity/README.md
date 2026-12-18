@@ -1,0 +1,116 @@
+# Authoring parity
+
+The [capability matrix](capabilities.md) defines each writer's scope,
+shared revision requirements and the limits of native evidence.
+The [semantic audit](semantics.md) records the selected edits, picture
+controls and gaps for each family.
+
+From the repository root, use a fresh Python 3.11+ environment and Node 24+.
+Install the wheel built from this checkout or install the Python package
+directly with the first command.
+
+```sh
+python -m pip install ./sdk/python
+npm --prefix sdk/js ci
+npm --prefix sdk/js test
+python -IB sdk/parity/check.py -v
+```
+
+This keeps four small cases from the [authoring review](../../n4/wg/sdk-harness/authoring-review.md)
+executable through the public Python and JavaScript imports.
+
+- **Bird pair.** Direct only the right link, save a blink key 10⁻³⁰ seconds
+  past half a second, reject duplicate keys and release each override.
+  The link stays unresolved so the writers must preserve both time units.
+- **Two hops.** Read an unfinished group's exact clock. Reuse the key
+  list with a bad final time. Identify that key before suggesting a second
+  track and preserve the first animation. Refuse to edit an
+  action through the property or use its track as a target. Change both
+  peaks through the saved track and move only the second play.
+- **[Station](../../n4/wg/sdk-harness/placement-time.md#one-use-at-a-time).** Crop,
+  move and slip the first use. Refuse a bad replacement and retry. Protect
+  the return on both a link and a checked shot. Cut a link between frames
+  and check the exact excluded end.
+- **Parade.** Fit two passes of a wave and both fades into 16 frames.
+  Place the same shot in 15 seats across three windows. For each of the
+  45 placements, revise its delay and a retained key, then restore the edit.
+
+The check compares XML structure across writers and verifies the intended
+changes independently. Each writer must preserve its own bytes after refusal
+and restore them after undo. The cases need no private artwork, renderer or
+native CLI. Native playback and pixel comparisons are separate checks.
+
+## Check the capability matrix
+
+After the setup above, install the NCF reference tool's locked dependency
+and run the audit from the root.
+
+```sh
+npm ci --ignore-scripts --prefix ncf/tools/reference
+python -IB -m unittest discover -s sdk/parity
+python -IB sdk/parity/matrix.py
+python -IB sdk/parity/matrix.py --rows
+```
+
+The [portable workflow](../../.github/workflows/check-libnothing-parity.yml)
+checks the [Python inventory](../python/parity/README.md), type-checks the
+[TypeScript consumer](../js/test/profile.ts) and runs both writers. The
+audit uses the same resolved NCF rules and observation code for both.
+It compares exact addresses against the reviewed targets in
+[capabilities.md](capabilities.md). It also checks family assignments and
+the counts derived from those targets. A review must explain any addition,
+loss or narrowing. Keep the declaration, JS runtime and paired tests
+alongside the structural checks.
+
+The TSV output lists one row per resolved operation. For example,
+`rect.height` has separate field, track and morph rows. Only the field
+has a TypeScript witness today. Each file name belongs to its own
+writer's delivery. An excluded trial field earns no credit on either side.
+
+To include reader acceptance, use the [N4 build](../../n4/README.md#run-the-first-film)
+for this checkout. The [macOS workflow](../../.github/workflows/n4-ci.yml)
+also runs this step against its debug CLI.
+
+```sh
+python -IB sdk/parity/matrix.py --n4 n4/target/release/n4 --rows
+```
+
+The audit materializes each writer's files in a separate temporary
+directory and runs `n4 check` on every drawing. A single failure stops the
+report. Without `--n4` the reader column stays `unchecked`. An `opened`
+row means N4 accepted every example listed there. Consult the
+[native evidence](capabilities.md#authoring-and-native-evidence) for
+actual samples, mixes and playback. Run the [development harness](../python/harness/README.md)
+and [picture comparisons](../python/parity/README.md) separately.
+
+## Check semantic edits
+
+Use the same installed wheel, reference dependency and compiled JS package
+as above. Run the Python type check in that environment and the strict TS
+check through `npm test`. The portable discovery command also checks that
+the [review](semantics.md#family-results) still covers the matrix and tests.
+
+```sh
+python -m pip install mypy==1.18.2
+python -m mypy --strict sdk/parity/semantic_case.py sdk/parity/test_direction.py \
+  sdk/parity/test_ink.py sdk/parity/test_rigs.py sdk/parity/test_scenes.py
+npm test --prefix sdk/js
+python -IB -m unittest discover -s sdk/parity
+```
+
+With the macOS CLI, first check native admission and diagnostics. On a
+Metal host enable the additional picture comparisons. The latter command
+includes admission. Each run stages files in temporary directories.
+
+```sh
+N4_BIN="$PWD/n4/target/release/n4" python -IB -m unittest discover -s sdk/parity
+N4_BIN="$PWD/n4/target/release/n4" SDK_PICTURES=1 python -IB -m unittest discover -s sdk/parity
+```
+
+The test count stays the same. Without the environment flags a pass covers
+only portable checks. With pictures, compare against explicitly retimed,
+static or separately authored controls using the [strict batch reader](../python/harness/playback.py).
+The [dev31 regressions](semantics.md#regression-results) require cross-unit play
+edits to type-check and literal tabs to survive in TS text and spans.
+Run the [native checks](../../n4/docs/tests.md) separately for gradient
+painters, clip coverage, PCM gain and seeking through a cut.

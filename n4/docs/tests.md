@@ -48,7 +48,7 @@ compares the original 30 painted layers across all 96 frames. The
 [gallery film](../examples/arcade/README.md) uses the 51-layer V3 portrait.
 Run `python3 tools/check-rigs.py --headless performances` for the
 [four performance cases](../../ncf/conformance/README.md#performances)
-and their 103 expectations. The [snapshot tests](../engine/tests/rig_drafts.rs)
+and their 109 expectations. The [snapshot tests](../engine/tests/rig_drafts.rs)
 also check the inferred end frame and edits to play times and saved inputs.
 
 For the engine tests below, follow [Prepare fixtures](../fixtures/README.md#prepare-fixtures)
@@ -60,10 +60,11 @@ cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mes
 ```
 
 The native tests also check text layout, span sizing and the audio profile.
-N4 requires static gain on sequences that feed the audio mix. It reports a
-gain target on the clip or any ancestor that would change the mix. A movie
-with a soundtrack requires a static mute. A zero basis with a gain target
-cannot establish that mute.
+The [PCM tests](../engine/src/project/ncf_audio.rs) compare both channels
+and peak envelopes for gain tracks on nested WAV placements. N4 reports
+a gain morph target on the clip or any ancestor that would change the mix.
+A movie with a soundtrack requires a static mute. A zero basis with a gain
+target or keys cannot establish that mute.
 
 On a Mac with Metal, check the complete compositor with each artwork
 painter and exercise edits, retained snapshots, host tracks and placements.
@@ -79,9 +80,37 @@ A mesh samples its texture at each covered pixel center. Thin silhouettes
 can differ from the preview's 4 × 4 coverage. On a [clipped pass-through
 shape or group](../../ncf/conformance/clips/03-pass-through.expect),
 Multiply and Screen still read the original backdrop. Clip coverage,
-mask and opacity gate the result together. N4 refuses a backdrop filter
-on the clipped owner or a descendant that reads through to its backdrop. These tests
-cover rendering and recorded input tracks. Rig-aware picking and interactive
+mask and opacity gate the result together. Blur can sample outside the
+clip. The [glass tests](../engine/src/render/ncf/backdrop.rs) move a
+stripe past the clip and check the replacement at half coverage,
+directly and through a pass-through group.
+
+The [cutover tests](../engine/tests/ncf_cutover.rs) render gradient stops
+in isolated CPU and GPU processes. Include endpoint padding when testing
+the transition past eight stops. Compare ordered colors, straight alpha,
+sweep direction and the sampled diamond radii. A separate test compares
+the solved arm tip with a cold seek and playback across a cut.
+
+Run the focused checks from `n4/` on macOS with Metal and SDL2.
+
+```sh
+export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+cargo test --locked -p n4-engine --no-default-features --features skia-gpu,host-audio,native-decode \
+  --lib -- render::ncf:: project::ncf_audio native_tests::export_audio
+cargo test --locked -p n4-engine --no-default-features --features skia-gpu,host-audio,native-decode \
+  --test ncf_cutover
+```
+
+The [compound stroke trial](../engine/src/render/ncf/geometry.rs) takes
+the twice-width band on selected curves and intersects it with the full
+sampled interior for inside alignment, or subtracts that interior for
+outside alignment. This preserves authored trim lengths. Same-winding
+nested contours under nonzero fill keep both sides of the inner band
+inside. Even-odd fill gives a hole. Wholly open subpaths stay centered
+and mixed open and closed subpaths require center alignment. This is
+an N4 trial pending a [format decision](../../ncf/spec/graphics.md#paint).
+
+These tests cover rendering and recorded input tracks. Rig-aware picking and interactive
 rig authoring remain open. See
 [measuring a turn](performance.md#measure-a-rig) for the release build
 and frame capture.
@@ -129,7 +158,10 @@ Run `just fixtures` before calling engine or Python tests that use shared media.
 | Wire protocol, reload, timeline, or kit behavior | `just host-test`. Uses the native sidecar and Node. Run `just electron-editor-test` for the windowed transform and HUD regressions. |
 | Native player inspector and reopen | `LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features device-probe,native-decode --bin n4-player`. Uses Metal without opening a window. [SDL playback exercise](../hosts/native/README.md) |
 | Cache reuse and selective reload | `just test-invalidation`. Compares frames, thumbnails, and waveforms with a fresh session. |
-| Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=../sdk/python python3 -B -m unittest discover -s ../sdk/python/tests`. |
+| Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=../sdk/python/src N4_BIN="$PWD/target/debug/n4" python3 -B -m unittest discover -s ../sdk/python/parity -p test_authoring.py`. |
+| Cross-language authoring | [Run the same edits through both writers](../../sdk/parity/README.md). |
+| Python authoring | [Install libnothing and run its examples](../../sdk/python/examples/README.md). The package and recipe tests run without N4. The native handoff tests use the CLI and Metal. |
+| SDK consumer revisions | With the wheel installed, run [`python -IB ../sdk/python/harness/check.py`](../../sdk/python/harness/README.md). Add `--motion` for the Rust evaluator, `--pictures` with `N4_BIN` on Metal or `--preview` with `NCF_PREVIEW_BIN` for standalone NCF samples. |
 | USD import or spatial rendering | Run the CPU reader tests with the OpenUSD SDK and the spatial renderer tests on Metal. [OpenUSD setup and checks](../adapters/openusd/PROFILE.md#local-sdk-and-tests) · [Spatial coverage](../engine/spatial/README.md) |
 | Path-traced Final | Run the [N4 integration checks](../adapters/cycles/README.md#qualify-the-integration) and [standalone bridge checks](../../libs/cycles-rs/README.md#build-and-render) with the optional bundle. The original project integration witness (`b95c2ded:n4/engine/tests/path_trace.rs`) records the 3D authoring case. |
 

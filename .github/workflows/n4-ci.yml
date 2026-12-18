@@ -6,7 +6,12 @@ on:
     paths:
       - "n4/**"
       - "sdk/js/**"
+      - "sdk/parity/**"
       - "sdk/python/**"
+      - "ncf/spec/scene.webidl"
+      - "ncf/tools/reference/**"
+      - "ncf/conformance/reference-examples.json"
+      - "ncf/rfcs/parameter-grids/*.py"
       - "ncf/rfcs/rig-primitives/art/**"
       - "timeline/conformance/**"
       - "libs/cycles-rs/**"
@@ -14,14 +19,18 @@ on:
       - "fixtures/fonts"
       - "ncf/conformance/attached-drawables/01-road-arrow.nothing"
       - "ncf/conformance/attached-drawables/12-vertices.nothing"
+      - "ncf/conformance/attached-drawables/17-sequence.nothing"
+      - "ncf/conformance/attached-drawables/19-nested-hosts.nothing"
       - "ncf/conformance/attached-drawables/arithmetic.ttf"
       - "ncf/conformance/backdrop/**"
       - "ncf/conformance/blending/**"
       - "ncf/conformance/boxed-geometry/**"
       - "ncf/conformance/brush-strokes/**"
+      - "ncf/docs/media/bird-pair/bird-hop.nothing"
       - "ncf/conformance/cameras/**"
       - "ncf/conformance/fonts/**"
       - "ncf/conformance/compound-path.nothing"
+      - "ncf/conformance/gradient-paint-stack.nothing"
       - "ncf/conformance/compound-trim.nothing"
       - "ncf/conformance/cutout.nothing"
       - "ncf/conformance/rectangle.nothing"
@@ -56,7 +65,12 @@ on:
     paths:
       - "n4/**"
       - "sdk/js/**"
+      - "sdk/parity/**"
       - "sdk/python/**"
+      - "ncf/spec/scene.webidl"
+      - "ncf/tools/reference/**"
+      - "ncf/conformance/reference-examples.json"
+      - "ncf/rfcs/parameter-grids/*.py"
       - "ncf/rfcs/rig-primitives/art/**"
       - "timeline/conformance/**"
       - "libs/cycles-rs/**"
@@ -64,14 +78,18 @@ on:
       - "fixtures/fonts"
       - "ncf/conformance/attached-drawables/01-road-arrow.nothing"
       - "ncf/conformance/attached-drawables/12-vertices.nothing"
+      - "ncf/conformance/attached-drawables/17-sequence.nothing"
+      - "ncf/conformance/attached-drawables/19-nested-hosts.nothing"
       - "ncf/conformance/attached-drawables/arithmetic.ttf"
       - "ncf/conformance/backdrop/**"
       - "ncf/conformance/blending/**"
       - "ncf/conformance/boxed-geometry/**"
       - "ncf/conformance/brush-strokes/**"
+      - "ncf/docs/media/bird-pair/bird-hop.nothing"
       - "ncf/conformance/cameras/**"
       - "ncf/conformance/fonts/**"
       - "ncf/conformance/compound-path.nothing"
+      - "ncf/conformance/gradient-paint-stack.nothing"
       - "ncf/conformance/compound-trim.nothing"
       - "ncf/conformance/cutout.nothing"
       - "ncf/conformance/rectangle.nothing"
@@ -227,10 +245,28 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check the libnothing authoring handoff with the native reader
+        if: runner.os == 'macOS'
+        env:
+          PYTHONPATH: ../sdk/python/src
+        run: |
+          npm ci --ignore-scripts --prefix ../ncf/tools/reference
+          npm ci --ignore-scripts --prefix ../sdk/js
+          npm run build --prefix ../sdk/js
+          python3.12 -B ../sdk/parity/matrix.py --n4 "$PWD/target/debug/n4"
+          N4_BIN="$PWD/target/debug/n4" python3.12 -B -m unittest discover -s ../sdk/parity
+          N4_BIN="$PWD/target/debug/n4" python3.12 -B -m unittest discover -s ../sdk/python/parity -k Handoff -k Delivery
+      - name: Check received mesh repairs with the private checkout solver
+        if: runner.os == 'macOS'
+        env:
+          PYTHONPATH: ../sdk/python/src:../sdk/python
+        run: |
+          N4_BIN="$PWD/target/debug/n4" python3.12 -B -m unittest discover -s ../sdk/python/experiments/rig -p test_mesh.py
       - name: Check native playback instrumentation and the qualification reader
         if: runner.os == 'macOS'
         run: |
-          export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+          LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+          export LIBRARY_PATH
           cargo test --locked -p n4-engine --features device-probe,native-decode --bin n4-player
           cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- playback_probe_
           # Match the standalone example installed into each historical archive.
@@ -252,12 +288,29 @@ jobs:
       - name: Check brush paths, outline reuse and aborted recordings on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
-          export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+          LIBRARY_PATH="$(sdl2-config --prefix)/lib"
+          export LIBRARY_PATH
           cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- \
             render::ncf::brush:: render::ncf::text::outlines:: hidden_rig_ hidden_group_ \
             gpu_brush_ crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter
           cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- \
             aborted_upload_pages_release_without_a_later_drawing --ignored --test-threads=1
+      - name: Reopen the archived libnothing examples in the native renderer and editor
+        if: steps.metal.outputs.available == 'true'
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          kit="$RUNNER_TEMP/libnothing-native"
+          python3.12 -m venv "$kit"
+          "$kit/bin/python" -m pip install --no-deps uv==0.9.26
+          "$kit/bin/uv" build --out-dir "$kit/dist" ../sdk/python
+          "$kit/bin/python" -m pip install --no-index --no-deps "$kit/dist/"*.whl
+          tar -xzf "$kit/dist/"*.tar.gz -C "$kit"
+          export N4_BIN="$PWD/target/debug/n4"
+          SDK_PICTURES=1 "$kit/bin/python" -IB -m unittest discover -s ../sdk/parity
+          "$kit/bin/python" -IB -m unittest discover -s "$kit"/libnothing-*/examples -p test_native.py
+          "$kit/bin/python" -IB -m unittest discover -s ../sdk/python/parity -p test_pictures.py
+          "$kit/bin/python" -IB ../sdk/python/harness/check.py --pictures
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |
@@ -320,6 +373,18 @@ jobs:
           python3.12 -m venv .venv
           .venv/bin/python -m pip install -r fixtures/requirements.txt
           .venv/bin/python -B fixtures/prepare.py
+      - name: Test the installed libnothing package and its example consumers
+        run: |
+          .venv/bin/python -IB -m unittest discover -s tools/release -p test_check_libnothing.py
+          .venv/bin/python -m pip install --no-deps uv==0.9.26
+          .venv/bin/uv build --out-dir "$RUNNER_TEMP/libnothing-dist" ../sdk/python
+          .venv/bin/python -IB tools/release/check_libnothing.py --after n4-v0.9.8 "$RUNNER_TEMP/libnothing-dist"
+          .venv/bin/python -m pip install --no-index --no-deps "$RUNNER_TEMP/libnothing-dist/"*.whl
+          .venv/bin/python -I -B -m unittest discover -s ../sdk/python/tests
+          .venv/bin/python -I -B -m unittest discover -s ../sdk/python/examples -p test_distribution.py
+          .venv/bin/python -I -B -m unittest discover -s ../sdk/python/examples -p test_recipes.py
+          .venv/bin/python -I -B -m unittest discover -s ../sdk/python/experiments/station
+          PYTHONPATH=../sdk/python/examples .venv/bin/python -B -m unittest discover -s ../sdk/python/experiments/replacement
       - name: Prepare the pinned NCF font fixtures
         working-directory: .
         run: |
