@@ -144,18 +144,24 @@ impl PreparedAnimations {
                     e.insert(index)
                 }
             };
+            let end = start
+                .checked_add(duration)
+                .context("source range overflow")?;
             ensure!(
-                start
-                    .checked_add(duration)
-                    .is_some_and(|end| end <= index.frame_count()),
-                "trim exceeds available frames in {}",
-                path.display()
+                end <= index.frame_count(),
+                "trim exceeds available frames in {}: requested [{start},{end}), available [0,{})",
+                path.display(),
+                index.frame_count()
             );
             Ok(())
         };
         for shot in &project.shots {
             if let Some(source) = &shot.source {
-                add(source, project.size, shot.source_in, shot.duration)?;
+                let start = shot
+                    .source_in
+                    .checked_add(shot.inpoint)
+                    .context("source range overflow")?;
+                add(source, project.size, start, shot.duration)?;
             }
         }
         if include_layers {
@@ -172,6 +178,36 @@ mod tests {
     use super::*;
     use crate::{graphics::PreparedRasterAssets, media::Backend};
     use std::fs;
+
+    #[test]
+    fn preflight_checks_the_inpoint_of_each_use_of_a_movie() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        // The 140 ms movie has seven frames on this 50 fps clock.
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../fixtures/images/webp/patches.generated.webp"),
+            root.join("clip.webp"),
+        )?;
+        let check = |start: u32| -> Result<()> {
+            fs::write(
+                root.join("composition.timeline"),
+                format!(
+                    "composition fps 50/1 size 4x2\n[0,2) V1 clip.webp\n[2,4) V1 clip.webp in {start}\n"
+                ),
+            )?;
+            crate::AuthoringDocument::load(root, None)?.validate_assets()
+        };
+        check(5)?;
+        let error = check(6).expect_err("the second use needs a frame beyond the movie");
+        assert!(
+            error
+                .to_string()
+                .contains("requested [6,8), available [0,7)"),
+            "{error:#}"
+        );
+        Ok(())
+    }
 
     #[test]
     fn a_prepared_animation_index_shares_its_encoded_source() -> Result<()> {

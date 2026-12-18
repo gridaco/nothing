@@ -58,6 +58,14 @@ pub(crate) fn stamp(path: &Path) -> Option<FileStamp> {
 }
 
 impl ProjectInputs {
+    /// Existing inputs observed on this load, by absolute authored path.
+    /// Absent optional files still participate in change detection.
+    pub fn paths(&self) -> impl Iterator<Item = &Path> {
+        self.files
+            .iter()
+            .filter_map(|(path, stamp)| stamp.as_ref().map(|_| path.as_path()))
+    }
+
     /// A rejected candidate carries its partial input set in the error chain.
     pub fn load(path: &Path) -> Result<(AuthoringDocument, Self)> {
         Self::load_candidate(path, None, None)
@@ -380,15 +388,18 @@ mod tests {
             "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path d='M0 0H8V8H0Z'/></svg>",
         )?;
         let (_, inputs) = ProjectInputs::load(root)?;
-        for relative in [
+        let expected = [
             "composition.timeline",
             "part/composition.timeline",
             "part/parent.nothing",
             "part/child.nothing",
             "part/picture.svg",
-        ] {
-            assert!(inputs.files[&root.join(relative)].is_some(), "{relative}");
-        }
+        ]
+        .map(|relative| root.join(relative));
+        assert_eq!(
+            inputs.paths().map(Path::to_owned).collect::<BTreeSet<_>>(),
+            BTreeSet::from(expected)
+        );
         inputs.check()
     }
 

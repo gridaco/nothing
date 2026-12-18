@@ -1,3 +1,4 @@
+pub(super) mod measure;
 #[cfg(feature = "skia-gpu")]
 pub(super) mod outlines;
 

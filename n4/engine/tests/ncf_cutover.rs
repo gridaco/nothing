@@ -394,6 +394,97 @@ fn render_caption(project: &Path, output: &Path) -> Result<(Vec<u8>, String)> {
 }
 
 #[test]
+fn measurement_uses_the_opened_entry_fonts_even_with_offline_media() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let edit = root.join("edit");
+    fs::create_dir(&edit)?;
+    fs::write(
+        edit.join("composition.timeline"),
+        "composition fps 24/1 size 480x96\n[0,1) V1 offline.mp4\n",
+    )?;
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts");
+    for (folder, face) in [
+        (root, "N4GridSans.ttf"),
+        (edit.as_path(), "Aileron-Black.otf"),
+    ] {
+        fs::write(
+            folder.join("master.nothing"),
+            r#"<scene width="480" height="96"/>"#,
+        )?;
+        fs::copy(fixture.join(face), folder.join("face"))?;
+        fs::write(
+            folder.join("ncf-fonts.json"),
+            r#"[{"family":"Arial","weight":900,"path":"face"}]"#,
+        )?;
+    }
+    let query = |entry: Option<&str>, family: &str| -> Result<Value> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_n4"));
+        command.current_dir(root).arg("measure-text");
+        if let Some(path) = entry {
+            command.args(["--entry", path]);
+        }
+        let mut child = command
+            .args(["--font-family", family])
+            .args(["--font-size", "42", "--font-weight", "900"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().unwrap().write_all(b"Double Cherry")?;
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            assert!(output.stdout.is_empty());
+            anyhow::bail!("{}", String::from_utf8_lossy(&output.stderr));
+        }
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let measure = |entry: &str, family: &str| query(Some(entry), family);
+    let line = measure("edit", "Arial")?;
+    assert_eq!(line, measure("edit/composition.timeline", "Arial")?);
+    assert_eq!(line, measure("edit/master.nothing", "Arial")?);
+    assert_eq!(line["clusters"][0]["start"], 0);
+    assert_eq!(line["clusters"][12]["end"], 13);
+    let grid = measure("master.nothing", "Arial")?;
+    assert!((line["advance"].as_f64().unwrap() - 301.938).abs() < 1e-6);
+    assert!((grid["advance"].as_f64().unwrap() - 291.270).abs() < 1e-6);
+
+    let moved = root.join("moved");
+    fs::rename(&edit, &moved)?;
+    assert_eq!(line, measure("moved", "Arial")?);
+    for bad in ["edit/master.nothing", "face", "."] {
+        assert!(
+            measure(bad, "Arial")
+                .unwrap_err()
+                .to_string()
+                .contains("entry")
+        );
+    }
+    let missing = measure("moved", "Unbound").unwrap_err();
+    assert!(
+        missing.to_string().contains("missing font family"),
+        "{missing}"
+    );
+    fs::rename(moved.join("face"), moved.join("offline"))?;
+    let missing = measure("moved", "Arial").unwrap_err();
+    assert!(missing.to_string().contains("read font"), "{missing}");
+
+    // Even an empty manifest is authoritative. A host face becomes eligible
+    // only after removing the manifest altogether.
+    let manifest = moved.join("ncf-fonts.json");
+    fs::write(&manifest, "[]")?;
+    let empty = measure("moved", "Arial").unwrap_err();
+    assert!(empty.to_string().contains("missing font family"), "{empty}");
+    #[cfg(target_os = "macos")]
+    {
+        fs::rename(&manifest, moved.join("saved.json"))?;
+        let installed = query(None, "Helvetica Neue")?;
+        assert_eq!(measure("moved", "Helvetica Neue")?, installed);
+    }
+    Ok(())
+}
+
+#[test]
 fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()> {
     const INDEX: &str = "composition fps 24/1 size 48x40\n[0,1) V1 nested\n[1,2) V1 nested\n";
     const NESTED: &str = "composition fps 24/1 size 48x40\ntrack V2 off\n[0,1) V1 wrapper.nothing\n[0,1) V2 caption.nothing\n";
