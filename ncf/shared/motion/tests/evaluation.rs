@@ -59,6 +59,45 @@ fn host_inputs_move_bones_and_contours_without_rebinding_the_skin() {
 }
 
 #[test]
+fn parameter_tracks_preserve_sub_float_times_on_both_input_paths() {
+    let doc = Document::parse(
+        r#"<scene frame-rate="24"><group>
+          <morph id="p" min="0" max="1" weight="0.25"/>
+          <group><morph-target morph="p" translate-x="1"/></group>
+        </group></scene>"#,
+    )
+    .unwrap();
+    let group = doc
+        .descendants()
+        .rfind(|n| n.has_tag_name("group"))
+        .unwrap();
+    let prepare = |input: &str, saved: bool| {
+        if saved {
+            let sets = Sample::placement_inputs(&doc, Some(input), &[])?;
+            Sample::prepare(&doc, &sets, false, |_| Ok(()), Err)
+        } else {
+            Sample::new(&doc, None, &[input.into()])
+        }
+    };
+    // These instants all round to 0.5 in binary64, including the query between keys.
+    let before = "0.499999999999999999999999999999s";
+    let after = "0.500000000000000000000000000001s";
+    let middle = "0.5000000000000000000000000000005s";
+    for saved in [false, true] {
+        for invalid in [before, "1/2s"] {
+            let error = prepare(&format!("p=0@12f,1@{invalid}"), saved).unwrap_err();
+            assert!(error.contains("strictly increase"), "{error}");
+        }
+        let sample = prepare(&format!("p=0@12f,1@{after}"), saved).unwrap();
+        let x = |sample: &Sample| sample.scalar(group, "translate-x", Some(0.)).unwrap();
+        assert_eq!(x(&sample), 0.25);
+        for (t, expected) in [(middle, 0.5), ("1/2s", 0.), (after, 1.), (middle, 0.5)] {
+            assert_eq!(x(&sample.at(Some(seconds(t).unwrap()))), expected, "{t}");
+        }
+    }
+}
+
+#[test]
 fn nested_spring_outputs_ignore_a_root_host_assignment() {
     let doc = Document::parse(
         r#"<scene frame-rate="24"><group>

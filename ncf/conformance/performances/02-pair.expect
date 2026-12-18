@@ -17,3 +17,15 @@ edit: step.delay=6f -> step.delay=1/8s
 frame 4: angle 1/source/0/0/0 28.6478898 ± 1e-6
 edit: blink=1 -> blink=0
 frame 7: point 1/source/1/0 1 109 0
+# Only the second marker moves down. Frame 12 lies exactly halfway
+# between the keys, giving y = 8 * 1/2 = 4 despite the delayed step.
+edit: blink=1 -> blink=0@0.499999999999999999999999999999s,1@0.500000000000000000000000000001s
+frame 11: point 1/source/1/0 1 113 0
+frame 12: point 0/source/1/0 1 14 0
+frame 12: point 1/source/1/0 1 114 4
+frame 13: point 1/source/1/0 1 114 8
+# At the source's 24 fps, the second key coincides with or precedes 12f.
+edit: blink=1 -> blink=0@12f,1@1/2s
+diag 3:3 times must strictly increase
+edit: blink=1 -> blink=0@12f,1@0.499999999999999999999999999999s
+diag 3:3 times must strictly increase

@@ -6,7 +6,7 @@
 use super::morph::{character_data, is};
 use super::{Result, Sample, Time};
 use crate::xml::UnqualifiedAttributes;
-use num_traits::ToPrimitive;
+use num_traits::Zero;
 use roxmltree::{Document, Node};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -96,7 +96,7 @@ impl Sample {
 
 /// A host's values for one parameter: (seconds, value) in increasing time, linear between,
 /// held before the first and after the last.
-pub(crate) type Track = Vec<(f64, f64)>;
+pub(crate) type Track = Vec<(Time, f64)>;
 
 /// The host's values for parameters, by morph ID.
 pub(crate) type Inputs = HashMap<String, Track>;
@@ -185,15 +185,9 @@ pub(crate) fn host_values(
         for item in values.split(',') {
             let (value, at) = match item.split_once('@') {
                 Some((value, at)) => {
-                    let t = clock
-                        .placement_time(at)
-                        .ok()
-                        .and_then(|t| t.to_f64())
-                        .ok_or_else(|| {
-                            format!(
-                                "parameter input {set:?}: invalid time \"{at}\"; write 12f or 0.5s"
-                            )
-                        })?;
+                    let t = clock.placement_time(at).map_err(|_| {
+                        format!("parameter input {set:?}: invalid time \"{at}\"; write 12f or 0.5s")
+                    })?;
                     (value, t)
                 }
                 None if values.contains(',') => {
@@ -201,7 +195,7 @@ pub(crate) fn host_values(
                         "parameter input {set:?}: each of several values needs @TIME"
                     ));
                 }
-                None => (item, 0.0),
+                None => (item, Time::zero()),
             };
             let value = finite(value)
                 .ok_or_else(|| format!("parameter input {set:?}: invalid value \"{value}\""))?;
@@ -219,18 +213,21 @@ pub(crate) fn host_values(
     Ok(inputs)
 }
 
-/// A host track's value at `t` seconds.
-fn value_at(track: &Track, t: f64) -> f64 {
-    let (first, last) = (track[0], track[track.len() - 1]);
-    if t <= first.0 {
-        return first.1;
+/// Distinct keys can round to the same floating-point second. Only the
+/// fraction within the selected interval may lose precision.
+fn value_at(track: &Track, t: &Time) -> Result<f64> {
+    let right = track.partition_point(|(at, _)| at <= t);
+    if right == 0 {
+        return Ok(track[0].1);
     }
-    if t >= last.0 {
-        return last.1;
+    let (start, from) = &track[right - 1];
+    if right == track.len() || t == start {
+        return Ok(*from);
     }
-    let i = track.iter().position(|(at, _)| *at > t).unwrap();
-    let ((t0, v0), (t1, v1)) = (track[i - 1], track[i]);
-    v0 + (v1 - v0) * (t - t0) / (t1 - t0)
+    let (end, to) = &track[right];
+    let u = super::interval_fraction(t, start, end)
+        .ok_or("parameter interval fraction cannot be represented")?;
+    Ok(super::lerp(*from, *to, u))
 }
 
 impl Sample {
@@ -272,7 +269,7 @@ impl Sample {
         // Base reads the authored weight. A host can override it at time
         // zero, which is a distinct, timed sample.
         let weight = match (&self.time, host) {
-            (Some(time), Some(track)) => value_at(track, time.to_f64().unwrap_or(0.0)),
+            (Some(time), Some(track)) => value_at(track, time)?,
             _ => self.scalar(morph, "weight", Some(0.0))?,
         };
         Ok(match range(morph) {
@@ -285,15 +282,22 @@ impl Sample {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::seconds;
 
     #[test]
     fn a_host_track_is_linear_between_values_and_held_outside() {
-        let track = vec![(0.0, 0.0), (1.0, 1.0), (2.0, -1.0)];
-        assert_eq!(value_at(&track, -1.0), 0.0);
-        assert_eq!(value_at(&track, 0.5), 0.5);
-        assert_eq!(value_at(&track, 1.5), 0.0);
-        assert_eq!(value_at(&track, 9.0), -1.0);
-        assert_eq!(value_at(&vec![(0.0, 0.3)], 5.0), 0.3);
+        let t = |s| seconds(s).unwrap();
+        let track = vec![(t("0s"), 0.0), (t("1s"), 1.0), (t("2s"), -1.0)];
+        for (at, expected) in [
+            ("-1s", 0.),
+            ("0.5s", 0.5),
+            ("1s", 1.),
+            ("1.5s", 0.),
+            ("9s", -1.),
+        ] {
+            assert_eq!(value_at(&track, &t(at)).unwrap(), expected);
+        }
+        assert_eq!(value_at(&vec![(t("0s"), 0.3)], &t("5s")).unwrap(), 0.3);
     }
 
     #[test]
@@ -359,8 +363,11 @@ mod tests {
         .unwrap();
         let rate = Some(Time::from_integer(24.into()));
         let set = |s: &str| host_values(&doc, &[s.to_owned()], rate.clone(), true);
-        assert_eq!(set("p=0.5").unwrap()["p"], [(0.0, 0.5)]);
-        assert_eq!(set("p=0@0f,1@12f").unwrap()["p"], [(0.0, 0.0), (0.5, 1.0)]);
+        assert_eq!(set("p=0.5").unwrap()["p"], [(Time::zero(), 0.5)]);
+        assert_eq!(
+            set("p=0@0f,1@12f").unwrap()["p"],
+            [(Time::zero(), 0.0), (seconds("1/2s").unwrap(), 1.0)]
+        );
         assert!(
             set("k=1")
                 .unwrap_err()
