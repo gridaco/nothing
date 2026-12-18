@@ -1,0 +1,9 @@
+[
+  { "Frame": 0,  "First": "Sending", "Width": 528, "Late": "Sending", "Late width": 528 },
+  { "Frame": 48, "First": "Sent",    "Width": 528, "Late": "Sending", "Late width": 528 },
+  { "Frame": 54, "First": "Sent",    "Width": 375, "Late": "Sending", "Late width": 528 },
+  { "Frame": 60, "First": "Sent",    "Width": 402, "Late": "Sending", "Late width": 528 },
+  { "Frame": 72, "First": "Sent",    "Width": 402, "Late": "Sent",    "Late width": 528 },
+  { "Frame": 78, "First": "Sent",    "Width": 402, "Late": "Sent",    "Late width": 375 },
+  { "Frame": 84, "First": "Sent",    "Width": 402, "Late": "Sent",    "Late width": 402 }
+]

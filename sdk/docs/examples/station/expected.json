@@ -1,0 +1,11 @@
+[
+  { "Film frame": 1,  "Short cut": "—", "Long cut": "—" },
+  { "Film frame": 2,  "Short cut": "—", "Long cut": 6 },
+  { "Film frame": 8,  "Short cut": "—", "Long cut": 12 },
+  { "Film frame": 9,  "Short cut": 24,  "Long cut": 13 },
+  { "Film frame": 26, "Short cut": 41,  "Long cut": 30 },
+  { "Film frame": 27, "Short cut": "—", "Long cut": 31 },
+  { "Film frame": 28, "Short cut": "—", "Long cut": "—" },
+  { "Film frame": 32, "Short cut": 0,   "Long cut": 0 },
+  { "Film frame": 39, "Short cut": 7,   "Long cut": 7 }
+]

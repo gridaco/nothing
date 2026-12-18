@@ -1,0 +1,8 @@
+[
+  { "Film frame": 0,  "Source frame": 0,   "Ending frame": "–" },
+  { "Film frame": 11, "Source frame": 11,  "Ending frame": "–" },
+  { "Film frame": 12, "Source frame": "–", "Ending frame": "–" },
+  { "Film frame": 15, "Source frame": "–", "Ending frame": "–" },
+  { "Film frame": 16, "Source frame": 24,  "Ending frame": 0 },
+  { "Film frame": 27, "Source frame": 35,  "Ending frame": 11 }
+]

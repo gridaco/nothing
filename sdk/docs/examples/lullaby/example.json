@@ -1,0 +1,5 @@
+{
+  "source": "python/examples/lullaby.py",
+  "companions": ["_short.py"],
+  "runs": [["first"], ["dense", "--dense"]]
+}

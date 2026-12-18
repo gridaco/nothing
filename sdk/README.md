@@ -20,6 +20,8 @@ From a fresh environment at the repository root, run
 `python -m pip install ./sdk/python`. For a complete short film,
 `python -m nothing` prints a runnable script.
 
+<!-- first-cut python -->
+
 ```python
 from pathlib import Path
 
@@ -37,21 +39,27 @@ Path("first.nothing").write_bytes(first.ncf())
 Path("revised.nothing").write_bytes(revised.ncf())
 ```
 
-### [JavaScript and TypeScript](js/README.md)
+<!-- /first-cut python -->
+
+### [TypeScript](js/README.md)
 
 In `sdk/js` with Node 24+, run `npm ci` and `npm test`. Create an empty
-directory inside `sdk/js`, save the following as `light.mjs` there and
-run `node light.mjs` from that directory. Node can then resolve the
+directory inside `sdk/js`, save the following as `main.ts` there and
+run `node main.ts` from that directory. Node can then resolve the
 checkout's own package by name.
 
-```js
+<!-- first-cut typescript -->
+
+```typescript
 import { writeFileSync } from 'node:fs';
-import { Scene } from 'libnothing';
+import { Scene, type Track } from 'libnothing';
 
 const scene = new Scene(160, 90, { fps: 24 });
 const light = scene.group({ at: [24, 45] });
 light.circle({ at: [0, 0], r: 6, fill: '#FF8054FF' });
-const travel = light.x.linear([[0, 24], [12, 136]], { fill: 'freeze' });
+const travel: Track<number> = light.x.linear(
+  [[0, 24], [12, 136]], { fill: 'freeze' },
+);
 const first = scene.freeze();
 travel.setKey({ frame: 12, value: 96 });
 const revised = scene.freeze();
@@ -60,11 +68,22 @@ writeFileSync('first.nothing', first.ncf());
 writeFileSync('revised.nothing', revised.ncf());
 ```
 
+<!-- /first-cut typescript -->
+
 Run `n4 check first.nothing` and `n4 check revised.nothing` with a matching
-CLI. At frame 6, the centre of the light should be at x = 80 in the first
-take and x = 60 in the revision. The track's `fill` keeps the light at
-its destination on frame 12. The scene's `freeze()` captures the authored
-drawing so the first take still ends at x = 136.
+CLI. Compare the center of the light in both takes. The track's `fill`
+keeps the light at its destination on frame 12. The scene's `freeze()`
+preserves the first take through the edit.
+
+<!-- first-cut results -->
+
+| Frame | First take · x | Revised take · x |
+| ---: | ---: | ---: |
+| 0 | 24 | 24 |
+| 6 | 80 | 60 |
+| 12 | 136 | 96 |
+
+<!-- /first-cut results -->
 
 ## What each package covers
 
@@ -90,14 +109,21 @@ can require a particular reader, fonts or assets.
 For an existing [N4 0.9.9](../n4/CHANGELOG.md#099) integration, use
 `from nothing.editor import Project` in place of `from n4 import Project`.
 The minimum Python version is now 3.11. In JavaScript move
-`resolveRuntime` to `import { resolveRuntime } from 'libnothing/runtime'`.
+`resolveRuntime` and the TypeScript type `NativeRuntime` to
+`import { resolveRuntime, type NativeRuntime } from 'libnothing/runtime'`.
 The root export is for authoring. These import changes require no edits
 to a saved film.
+
+Keep the original environment, lockfile, CLI and a copy of the film.
+Try the new packages in a separate directory. To roll back, reopen the
+original with its previous script and matching tools. Older readers may
+reject features introduced by a new script.
 
 ## Where to make a change
 
 | Change | Owner and first check |
 | --- | --- |
+| Documentation and runnable examples | Follow the [documentation doctrine](DOCUMENTATION.md) and [preview the manual](tools/README.md). Run `node sdk/tools/docs.mjs check` at the root for example checks and [API coverage](tools/README.md#review-api-coverage). |
 | Python authoring, helpers or editing | [Source](python/src/nothing/) and [unit tests](python/tests/). Test the installed package to catch missing files or imports. |
 | JavaScript behavior or TypeScript signatures | [Source](js/src/) and [consumer tests](js/test/). Run `npm test` in `sdk/js` to build, type-check and exercise the runtime calls. |
 | NCF coverage or a shared edit | [Python inventory](python/parity/README.md) and [shared parity](parity/README.md). Check each writer against an independent expected result. |

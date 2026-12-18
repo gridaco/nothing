@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
     paths:
+      - ".gitattributes"
+      - "sdk/docs/**"
+      - "sdk/python/README.md"
+      - "sdk/python/examples/*.py"
+      - "sdk/tools/docs/manual.mjs"
       - ".github/workflows/node.yml"
       - ".vercelignore"
       - "docs/wg/**"
@@ -29,6 +34,11 @@ on:
       - "www/**"
   pull_request:
     paths:
+      - ".gitattributes"
+      - "sdk/docs/**"
+      - "sdk/python/README.md"
+      - "sdk/python/examples/*.py"
+      - "sdk/tools/docs/manual.mjs"
       - ".github/workflows/node.yml"
       - ".vercelignore"
       - "docs/wg/**"
@@ -98,6 +108,19 @@ jobs:
       - name: Test format media preparation and links
         run: pnpm test:format
 
+      - name: Verify the private SDK manual before building the public site
+        env:
+          SDK_DOCS_PREVIEW: "1"
+        run: |
+          pnpm test:sdk
+          pnpm build
+          node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3419 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
+            --max-time 5 --output /dev/null http://127.0.0.1:3419/docs/sdk
+          pnpm smoke:sdk
+
       - name: Build website
         run: pnpm build
 
@@ -109,6 +132,7 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
             --max-time 5 --output /dev/null http://127.0.0.1:3419/docs/format/reference
           pnpm smoke:format
+          pnpm smoke:sdk
 
   edge-smoke:
     if: >-

@@ -17,6 +17,40 @@ const indexedHeadings = ["elements", "attributes"].map((index) => {
   );
 });
 
+// Keep the owner in each hit even when the reader types only the method.
+const sdkMembers = source
+  .getPages()
+  .flatMap((page) => {
+    if (page.slugs[0] !== "sdk" || page.slugs[1] !== "reference") return [];
+    const data = page.data.structuredData;
+    const headings = (data?.headings ?? []).flatMap(({ id, content }) => {
+      const name = /^`([^`]+)`$/.exec(content)?.[1];
+      return name
+        ? [{ name, url: `${page.url}#${id}`, title: page.data.title }]
+        : [];
+    });
+    // One inherited definition can be reached through several public handles.
+    const aliases = (data?.contents ?? []).flatMap(({ content, heading }) => {
+      if (!heading || !content.startsWith("Also available as ")) return [];
+      return [...content.matchAll(/`(\w+\.\w+)`/g)].map(([, name]) => ({
+        name,
+        url: `${page.url}#${heading}`,
+        title: page.data.title,
+      }));
+    });
+    return [...headings, ...aliases];
+  })
+  .sort((a, b) => {
+    // A bare spelling such as set_key should lead to the introductory
+    // track edit. Keep the channel shortcut and every other owner visible.
+    const priority = (url: string) =>
+      Number(!/\/reference\/(js|python)#/.test(url));
+    return priority(a.url) - priority(b.url);
+  });
+const sdkGuides = source
+  .getPages()
+  .filter((page) => page.slugs[0] === "sdk" && page.slugs[1] === "guides");
+
 // A named project or learning task should open its own guide even when
 // the catalog and the engine design notes use the same words more often.
 const tutorials = new Map(
@@ -64,6 +98,20 @@ export async function GET(request: Request) {
   if (!explicitTag) {
     const kind = query.includes(".") ? "Animation target" : "Attribute";
     add(attributes.get(`\`${query}\``), query, kind);
+    const member = query.replace(/\(\)$/, "");
+    for (const { name, url, title } of sdkMembers) {
+      if (
+        (name === member || name.endsWith(`.${member}`)) &&
+        !exact.some((hit) => hit.url === url)
+      )
+        add(url, name, title);
+    }
+    const term = query.toLowerCase();
+    for (const { url, slugs, data } of sdkGuides) {
+      if (term === slugs[2] || term === data.title.toLowerCase()) {
+        exact.push({ id: url, url, type: "page", content: data.title });
+      }
+    }
   }
   const tutorial = tutorials.get(query.toLowerCase().replace(/\s+/g, " "));
   if (tutorial !== undefined) {

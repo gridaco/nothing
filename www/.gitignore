@@ -6,6 +6,9 @@
 /public/format/
 /content/docs/n4/
 /public/n4/
+/content/docs/sdk/
+/public/sdk/
+/.sdk-staging-*/
 /.n4-staging-*/
 /.format-staging-*/
 

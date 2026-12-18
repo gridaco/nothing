@@ -1,0 +1,10 @@
+# The manual compares generated text and runnable downloads byte for byte.
+/sdk/docs/** text eol=lf
+/sdk/README.md text eol=lf
+/sdk/js/README.md text eol=lf
+/sdk/python/README.md text eol=lf
+/sdk/python/examples/*.py text eol=lf
+/ncf/docs/media/bird-pair/bird-hop.nothing text eol=lf
+
+# MSYS runs these scripts directly in Windows native builds.
+/n4/tools/release/*.sh text eol=lf

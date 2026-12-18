@@ -1,0 +1,3932 @@
+{
+  "python": {
+    "version": "0.9.10.dev34",
+    "chapters": {
+      "drawing": "Scenes and shapes",
+      "transform": "Transforms and effects",
+      "paint": "Paint, strokes and brushes",
+      "animation": "Animation and timing",
+      "lettering": "Text and choreography",
+      "performance": "Rigs and performance",
+      "composition": "Sequences and composition",
+      "timeline": "Projects and sources",
+      "delivery": "Inspection, delivery and editing"
+    },
+    "handles": {
+      "Drawing": "scene.freeze()",
+      "Scene": "nothing.Scene(…)",
+      "Action": "scene.action(…)",
+      "Track": "group.x.linear(…)",
+      "Play": "scene.action(…).play(…)",
+      "Channel": "scene.background",
+      "Boolean": "scene.boolean(…)",
+      "Attachment": "scene.rect(…).attached(…)",
+      "Stroke": "scene.path(…).stroke(…)",
+      "Brush": "scene.path(…).stroke(…).brush(…)",
+      "Camera": "scene.camera(…)",
+      "Circle": "scene.circle(…)",
+      "Ellipse": "scene.ellipse(…)",
+      "Constraint": "scene.ik(…)",
+      "Line": "scene.line(…)",
+      "Mesh": "scene.mesh(…)",
+      "Skin": "scene.mesh(…).skin(…)",
+      "Path": "scene.path(…)",
+      "PointList": "scene.polygon(…)",
+      "Rect": "scene.rect(…)",
+      "BoxShadow": "scene.rect(…).box_shadow(…)",
+      "InlineSequence": "scene.sequence(…)",
+      "InlineContent": "scene.sequence(…).content",
+      "LinkedSequence": "scene.sequence(\"shot.nothing\", …)",
+      "Text": "scene.text(…)",
+      "HeldChannel": "scene.view",
+      "Warp": "scene.warp(…)",
+      "Source": "nothing.Source(…)",
+      "Spline": "nothing.animation.Spline(…)",
+      "Seconds": "nothing.animation.seconds(…)",
+      "Receipt": "nothing.delivery.deliver(…)",
+      "Inspection": "nothing.delivery.inspect(…)",
+      "Occurrence": "nothing.delivery.inspect(…).placements[i]",
+      "Composition": "nothing.edit.Composition(…)",
+      "MaskedStack": "composition.masked(…)",
+      "PathMask": "composition.masked(…).mask",
+      "Placement": "composition.place(…)",
+      "Shot": "nothing.edit.Shot(…)",
+      "Controls": "nothing.edit.controls(…)",
+      "Parameter": "nothing.edit.controls(…).parameters[name]",
+      "Project": "nothing.editor.Project.open(…)",
+      "PendingScene": "project.scene(…)",
+      "Sheet": "nothing.exposure.Sheet(…)",
+      "Word": "nothing.recipes.Word(…)",
+      "Span": "scene.text(…).span(…)",
+      "Layer": "shape.add_paint(…)",
+      "Stop": "layer.stops[i]",
+      "Group": "scene.group(…)",
+      "TargetableChannel": "group.x",
+      "MorphTarget": "group.x.target(…)",
+      "Blur": "group.backdrop_blur(…)",
+      "Shadow": "group.drop_shadow(…)",
+      "Mask": "group.mask(…)",
+      "Morph": "group.morph(…)",
+      "Pose": "group.pose(…)",
+      "Timeline": "nothing.timeline.Timeline(…)",
+      "TimelineRow": "timeline.place(…)",
+      "Plan": "nothing.timing.beat(…)",
+      "Interval": "plan.at(…)[name]",
+      "MeasuredLine": "nothing.typography.measure(…)",
+      "TextPiece": "line.draw(…)[i]",
+      "TextFollower": "line.follow(…)[i]"
+    },
+    "entries": [
+      {
+        "name": "Scene.freeze",
+        "signature": "scene.freeze() -> Drawing",
+        "help": "Capture the current revision without sealing the working drawing.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Track.set_key",
+        "signature": "track.set_key(*, frame: int, value: T) -> None\ntrack.set_key(*, at: int | Seconds, value: T) -> None",
+        "help": "Replace one existing value at its original frame= or at=seconds(...) address.\n\nKeep the track returned by linear or hold. T is the property's value\ntype. Both frame=6 and at=6 select a frame key. For a time key, pass\nthe Seconds value returned by seconds(...) even when the key falls\non a whole frame. An unknown address leaves the track intact.\n\n    from nothing.animation import seconds\n    track.set_key(at=seconds(1, 2), value=new_value)",
+        "source": "sdk/python/src/nothing/_properties.py"
+      },
+      {
+        "name": "Drawing.ncf",
+        "signature": "drawing.ncf() -> bytes",
+        "help": "Return the captured UTF-8 NCF document.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Sequence.slip",
+        "signature": "sequence.slip(*, source_start: Seconds) -> None",
+        "help": "Use the handle from `Scene.sequence`. Set the absolute source in-point without moving or resizing the cut.\n\nPass seconds(...) from nothing.animation, even at a whole frame.\nA plain frame number raises TypeError and leaves the selection intact.",
+        "source": "sdk/python/src/nothing/_sequences.py"
+      },
+      {
+        "name": "Sequence.replace_window",
+        "signature": "sequence.replace_window(*, start: int | Seconds, duration: int | Seconds, source_start: Seconds) -> None",
+        "help": "Use the handle from `Scene.sequence`. Replace the whole selection, including when extending it.\n\nUse parent frames or seconds(...) for start and positive duration.\nThe source_start always takes seconds(...). On failure the old\nselection stays in place, ready for a retry on this handle.",
+        "source": "sdk/python/src/nothing/_sequences.py"
+      },
+      {
+        "name": "Sequence.source_time",
+        "signature": "sequence.source_time(at: int | Seconds) -> Seconds",
+        "help": "Use the handle from `Scene.sequence`. Map a parent frame or seconds(...) to exact source seconds.\n\nThe start maps to source_start. A time outside the window, including\nthe exclusive end, raises ValueError.",
+        "source": "sdk/python/src/nothing/_sequences.py"
+      },
+      {
+        "name": "Placement.slip",
+        "signature": "placement.slip(*, source_start: int) -> None",
+        "help": "Use the handle from `Composition.place`. Set the absolute shot in-point in integer frames, keeping the parent window.\n\nThe selection must fit the shot. Remove adjoining dissolves first.\nA rejected edit preserves this placement and all other uses.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Placement.replace_window",
+        "signature": "placement.replace_window(*, start: int, duration: int, source_start: int) -> None",
+        "help": "Use the handle from `Composition.place`. Replace the whole selection in integer frames.\n\nSet the composition start, positive duration and shot in-point together.\nIf source_start + duration exceeds the shot length, ValueError leaves\nthe old selection intact. Retry on the same handle. Remove adjoining\ndissolves before editing.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Placement.source_time",
+        "signature": "placement.source_time(at: int | Seconds) -> Seconds",
+        "help": "Use the handle from `Composition.place`. Map a composition frame or seconds(...) to exact source seconds.\n\nThe active window includes dissolve handles. A time outside it,\nincluding the exclusive end, raises ValueError.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "nothing.Drawing",
+        "topic": "drawing",
+        "kind": "class",
+        "signature": "nothing.Drawing(scene: nothing.Scene)",
+        "help": "An immutable revision from scene.freeze(). Start and edit with Scene.\n\nReferenced image and brush files stay external.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "nothing.Scene",
+        "topic": "drawing",
+        "kind": "class",
+        "signature": "nothing.Scene(width: float | None = None, height: float | None = None, *, fps: int | fractions.Fraction | None = None, background: str | None = None)",
+        "help": "A mutable drawing with independent shapes and handles.\n\nGive both dimensions in scene units, or omit both to inherit the enclosing\nviewport on placement. A standalone render needs a fixed canvas.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Scene.action",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "action(name: str, *, duration: int | Seconds) -> Action",
+        "help": "Declare a gesture in local frames or exact seconds (experimental).\n\nBind properties with action.linear, action.hold or action.animate. Schedule\nat least one action.play(start=...) before freezing the drawing.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Action.animate",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "animate(prop: Channel[T], keys: collections.abc.Sequence[tuple[int | Seconds, T] | list[Union[int, T]] | list[Union[int, Seconds, T]]], *, ease: Union[Literal['hold', 'linear'], nothing.animation.Spline, collections.abc.Sequence[Union[Literal['hold', 'linear'], nothing.animation.Spline]]], fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, overlap: bool = False) -> Track[T]",
+        "help": "Ease a list or tuple of at least two (frame or seconds, value) pairs.\n\nEach pair is a list or tuple, in strictly increasing local time order.\nChoose \"hold\", \"linear\" or Spline for all intervals or give a list\nor tuple with one ease per interval. Keep the track for set_key.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Action.hold",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "hold(prop: HeldChannel[T], keys: collections.abc.Sequence[tuple[int | Seconds, T] | list[Union[int, T]] | list[Union[int, Seconds, T]]], *, fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, overlap: bool = False) -> Track[T]",
+        "help": "Switch a drawing property on the local clock.\n\nPass a list or tuple of at least two (frame or seconds, value) pairs\nin strictly increasing time order. Each pair is a list or tuple.\nKeep the returned track for set_key.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Action.linear",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "linear(prop: Channel[T], keys: collections.abc.Sequence[tuple[int | Seconds, T] | list[Union[int, T]] | list[Union[int, Seconds, T]]], *, fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, overlap: bool = False) -> Track[T]",
+        "help": "Interpolate a drawing property on the action clock.\n\nPass a list or tuple of at least two (frame or seconds, value) pairs\nin strictly increasing time order. Each pair is a list or tuple.\nUse fill=\"freeze\" to keep the final value. Keep the track for set_key.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Action.play",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "play(*, start: int | Seconds, rate: int | fractions.Fraction = 1, fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, fade_in: int | Seconds | None = None, fade_out: int | Seconds | None = None) -> Play",
+        "help": "Schedule this action in scene time. Use frames or seconds for start and fades.\n\nA positive int or Fraction rate scales the action. Fades span all passes.\nCall retime on the returned play to revise just this occurrence.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Play.retime",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "retime(*, start: int | Seconds | None = None, rate: int | fractions.Fraction | None = None, repeat: int | None = None, fade_in: int | Seconds | None = None, fade_out: int | Seconds | None = None, fill: Optional[Literal['remove', 'freeze']] = None) -> None",
+        "help": "Change this play only. Validate the whole transition before writing.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Play.start",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "start: int | Seconds",
+        "help": "Read the current start in its authored unit. An edit can switch units.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Scene.background",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "background: Channel[str]",
+        "help": "Key the viewport color. The omitted base is transparent black.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Channel.animate",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "animate(keys: collections.abc.Sequence[tuple[int | Seconds, T] | list[Union[int, T]] | list[Union[int, Seconds, T]]], *, ease: Union[Literal['hold', 'linear'], nothing.animation.Spline, collections.abc.Sequence[Union[Literal['hold', 'linear'], nothing.animation.Spline]]], fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, overlap: bool = False) -> Track[T]",
+        "help": "Pass a list or tuple of at least two (frame or seconds, value) pairs.\n\nEach pair is a list or tuple, in strictly increasing time order.\nThe Sequence hints are broader than accepted inputs. Copy a UserList\nwith list(keys) or list(ease). Use [(t, v) for t, v in keys] for iterator rows.\nChoose \"hold\", \"linear\" or Spline as one ease for all intervals or\nsupply a list or tuple with one ease per interval. Keep the track for set_key.",
+        "source": "sdk/python/src/nothing/_properties.py",
+        "aliases": [
+          "TargetableChannel.animate"
+        ]
+      },
+      {
+        "name": "Channel.hold",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "hold(keys: collections.abc.Sequence[tuple[int | Seconds, T] | list[Union[int, T]] | list[Union[int, Seconds, T]]], *, fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, overlap: bool = False) -> Track[T]",
+        "help": "Hold each value until the next key.\n\nPass a list or tuple of at least two (frame or seconds, value) pairs\nin strictly increasing time order. Each pair is a list or tuple.\nUse fill=\"freeze\" to keep the final value. Keep the track for set_key.",
+        "source": "sdk/python/src/nothing/_properties.py",
+        "aliases": [
+          "HeldChannel.hold",
+          "TargetableChannel.hold"
+        ]
+      },
+      {
+        "name": "Channel.linear",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "linear(keys: collections.abc.Sequence[tuple[int | Seconds, T] | list[Union[int, T]] | list[Union[int, Seconds, T]]], *, fill: Literal['remove', 'freeze'] = 'remove', repeat: int | None = None, overlap: bool = False) -> Track[T]",
+        "help": "Interpolate a list or tuple of at least two (frame or seconds, value) pairs.\n\nEach pair is a list or tuple, in strictly increasing time order.\nThe Sequence hint is broader than accepted inputs. Copy a UserList\nwith list(keys), or use [(t, v) for t, v in keys] for iterator rows.\nThe underlying value resumes at the last key unless you use fill=\"freeze\".\nKeep the returned track for set_key.",
+        "source": "sdk/python/src/nothing/_properties.py",
+        "aliases": [
+          "TargetableChannel.linear"
+        ]
+      },
+      {
+        "name": "Channel.set_key",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "set_key(*, at: int | Seconds, value: T) -> None\nset_key(*, frame: int, value: T) -> None",
+        "help": "Edit the sole ordinary track. For actions or overlaps use the returned track.\n\nKeep each track when you create it, e.g. track = prop.hold(keys).\nIf you lost it, rebuild from your script and use the new track's set_key.",
+        "source": "sdk/python/src/nothing/_properties.py",
+        "aliases": [
+          "HeldChannel.set_key",
+          "TargetableChannel.set_key"
+        ]
+      },
+      {
+        "name": "Scene.boolean",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "boolean(operation: Literal['union', 'intersection', 'subtraction', 'exclusion'], *, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None) -> Boolean",
+        "help": "Combine regions. Add at least two closed shapes to the returned handle.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.boolean",
+          "Attachment.boolean",
+          "Boolean.boolean",
+          "InlineContent.boolean",
+          "Mask.boolean"
+        ]
+      },
+      {
+        "name": "Path.add_paint",
+        "topic": "paint",
+        "kind": "method",
+        "signature": "add_paint(value: str | PaintValue) -> Layer",
+        "help": "Add one fill layer. Create the fill on the first call if omitted.",
+        "source": "sdk/python/src/nothing/paint.py",
+        "aliases": [
+          "Rect.add_paint",
+          "Text.add_paint",
+          "Boolean.add_paint",
+          "Circle.add_paint",
+          "Ellipse.add_paint",
+          "Line.add_paint",
+          "PointList.add_paint"
+        ]
+      },
+      {
+        "name": "Group.along",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "along: TargetableChannel[float]",
+        "help": "Distance as a fraction of host contour length. Closed contours wrap.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.along",
+          "Path.along",
+          "Rect.along",
+          "Text.along",
+          "Boolean.along",
+          "Circle.along",
+          "Ellipse.along",
+          "Line.along",
+          "PointList.along",
+          "InlineSequence.along",
+          "LinkedSequence.along"
+        ]
+      },
+      {
+        "name": "Path.attached",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "attached(*, u: float | None = None, v: float | None = None, along: float | None = None, vertex: float | None = None, orient: Optional[Literal['none', 'auto']] = None, behind: bool = False) -> Attachment",
+        "help": "Add shapes, groups or sequences here. Choose bounds, along or vertex.\n\nUse behind=True to paint beneath the host. The host stays editable.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Rect.attached",
+          "Text.attached",
+          "Boolean.attached",
+          "Circle.attached",
+          "Ellipse.attached",
+          "Line.attached",
+          "PointList.attached"
+        ]
+      },
+      {
+        "name": "Scene.circle",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "circle(*, r: float, at: tuple[float, float] | list[float] | list[int], fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None, anchor: tuple[float, float] | list[float] | list[int] = (0.5, 0.5), offset: tuple[float, float] | list[float] | list[int] = (0, 0)) -> Circle",
+        "help": "Place a circle at its anchor. Animate r to resize it.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.circle",
+          "Attachment.circle",
+          "Boolean.circle",
+          "InlineContent.circle",
+          "Mask.circle"
+        ]
+      },
+      {
+        "name": "Scene.ellipse",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "ellipse(*, at: tuple[float, float] | list[float] | list[int], rx: float, ry: float, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None, anchor: tuple[float, float] | list[float] | list[int] = (0.5, 0.5), offset: tuple[float, float] | list[float] | list[int] = (0, 0)) -> Ellipse",
+        "help": "Place an ellipse and key its horizontal and vertical radii separately.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.ellipse",
+          "Attachment.ellipse",
+          "Boolean.ellipse",
+          "InlineContent.ellipse",
+          "Mask.ellipse"
+        ]
+      },
+      {
+        "name": "Scene.group",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "group(*, at: tuple[float, float] | list[float] | list[int] = (0, 0), scale: tuple[float, float] | list[float] | list[int] = (1, 1), rotation: float = 0, opacity: float | None = 1, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen', 'pass-through']] = None, name: str | None = None, order: float | None = None) -> Group",
+        "help": "Add a local coordinate system. Rotation is clockwise in degrees.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.group",
+          "Attachment.group",
+          "InlineContent.group",
+          "Warp.group"
+        ]
+      },
+      {
+        "name": "Scene.line",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "line(start: tuple[float, float] | list[float] | list[int], end: tuple[float, float] | list[float] | list[int], *, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None) -> Line",
+        "help": "Make a straight segment. Add a stroke to paint it.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.line",
+          "Attachment.line",
+          "Boolean.line",
+          "InlineContent.line",
+          "Mask.line"
+        ]
+      },
+      {
+        "name": "Scene.path",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "path(d: str, *, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None, fill_rule: Literal['nonzero', 'evenodd'] = 'nonzero') -> Path",
+        "help": "Keep SVG path data editable. Use evenodd to cut holes by nesting.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.path",
+          "Attachment.path",
+          "Boolean.path",
+          "InlineContent.path",
+          "Mask.path"
+        ]
+      },
+      {
+        "name": "Scene.polygon",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "polygon(points: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]], *, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None) -> PointList",
+        "help": "Close a list or tuple of (x, y) pairs by joining the last point to the first.\n\nEach pair is a list or tuple of two numbers. Keep the handle for set_points.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.polygon",
+          "Attachment.polygon",
+          "Boolean.polygon",
+          "InlineContent.polygon",
+          "Mask.polygon"
+        ]
+      },
+      {
+        "name": "Scene.polyline",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "polyline(points: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]], *, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None) -> PointList",
+        "help": "Make an open contour through a list or tuple of (x, y) pairs.\n\nEach pair is a list or tuple of two numbers. Call stroke on the\nreturned contour to paint the line. Revise its vertices with set_points.\nThe Sequence hint is broader than accepted inputs. Copy a UserList\nwith list(points), or use [(x, y) for x, y in points] for iterator rows.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.polyline",
+          "Attachment.polyline",
+          "Boolean.polyline",
+          "InlineContent.polyline",
+          "Mask.polyline"
+        ]
+      },
+      {
+        "name": "Scene.rect",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "rect(*, at: tuple[float, float] | list[float] | list[int], width: float, height: float, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None, anchor: tuple[float, float] | list[float] | list[int] = (0.5, 0.5), offset: tuple[float, float] | list[float] | list[int] = (0, 0), radius: float = 0, corners: tuple[float | None, float | None, float | None, float | None] | list[float] | list[int] | list[float | None] | list[int | None] = (None, None, None, None)) -> Rect",
+        "help": "Round corners clockwise from top left. None follows the shared radius.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.rect",
+          "Attachment.rect",
+          "Boolean.rect",
+          "InlineContent.rect",
+          "Mask.rect"
+        ]
+      },
+      {
+        "name": "Scene.sequence",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "sequence(href: None = None, *, start: int | Seconds, duration: int | Seconds, source_start: Seconds = seconds(0), gain: float | None = None, order: float | None = None, at: tuple[float, float] | list[float] | list[int] | None = None, scale: tuple[float, float] | list[float] | list[int] | None = None, rotation: float | None = None, opacity: float | None = None, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen']] = None) -> InlineSequence\nsequence(href: str, *, start: int | Seconds, duration: int | Seconds, source_start: Seconds = seconds(0), gain: float | None = None, order: float | None = None, at: tuple[float, float] | list[float] | list[int] | None = None, scale: tuple[float, float] | list[float] | list[int] | None = None, rotation: float | None = None, opacity: float | None = None, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen']] = None) -> LinkedSequence",
+        "help": "Place a relative scene, movie or audio file, or omit href and draw on .content.\n\nUse frames or seconds(...) for start and duration. The source in-point\nalways takes seconds(...). Animate the placement on the parent's clock.",
+        "source": "sdk/python/src/nothing/_sequences.py",
+        "aliases": [
+          "Group.sequence",
+          "Attachment.sequence",
+          "InlineContent.sequence"
+        ]
+      },
+      {
+        "name": "Scene.text",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "text(copy: str, *, at: tuple[float, float] | list[float] | list[int] | tuple[float | None, float | None] | None = None, font: str, size: float, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None, weight: int | None = 400, anchor: Optional[Literal['start', 'middle', 'end']] = 'start', direction: Optional[Literal['ltr', 'rtl']] = None, inline_size: float | None = None, line_height: float | None = None) -> Text",
+        "help": "Place editable text at its first baseline. Copy preserves whitespace.\n\nUse inline_size for wrapping. Animate baseline_x and baseline_y in the\ntext geometry or x and y on its shape. Add styled runs with span().",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Group.text",
+          "Attachment.text",
+          "Boolean.text",
+          "InlineContent.text",
+          "Mask.text"
+        ]
+      },
+      {
+        "name": "Group.backdrop_blur",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "backdrop_blur(sigma: float) -> Blur",
+        "help": "Blur earlier painting under this shape or an explicit owner mask.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Placement.backdrop_blur",
+          "Path.backdrop_blur",
+          "Rect.backdrop_blur",
+          "Text.backdrop_blur",
+          "Boolean.backdrop_blur",
+          "Circle.backdrop_blur",
+          "Ellipse.backdrop_blur",
+          "Line.backdrop_blur",
+          "PointList.backdrop_blur",
+          "InlineSequence.backdrop_blur",
+          "LinkedSequence.backdrop_blur"
+        ]
+      },
+      {
+        "name": "Group.blend_mode",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "blend_mode: HeldChannel[Literal['normal', 'multiply', 'screen', 'pass-through']]",
+        "help": "Switch how this drawable blends over the preceding artwork.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Path.blend_mode",
+          "Rect.blend_mode",
+          "Text.blend_mode",
+          "Boolean.blend_mode",
+          "Circle.blend_mode",
+          "Ellipse.blend_mode",
+          "Line.blend_mode",
+          "PointList.blend_mode"
+        ]
+      },
+      {
+        "name": "Group.blur",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "blur(sigma: float) -> Blur",
+        "help": "Blur the result so far. Even a zero blur isolates the source.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Placement.blur",
+          "Path.blur",
+          "Rect.blur",
+          "Text.blur",
+          "Boolean.blur",
+          "Circle.blur",
+          "Ellipse.blur",
+          "Line.blur",
+          "PointList.blur",
+          "InlineSequence.blur",
+          "LinkedSequence.blur"
+        ]
+      },
+      {
+        "name": "Group.clip",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "clip(*meshes: Mesh, invert: bool | None = None) -> None",
+        "help": "Keep the union of named meshes' paint, or its complement with invert=True.\n\nThe source textures and point tracks remain live even at zero opacity.",
+        "source": "sdk/python/src/nothing/_mesh.py",
+        "aliases": [
+          "Path.clip",
+          "Rect.clip",
+          "Text.clip",
+          "Boolean.clip",
+          "Circle.clip",
+          "Ellipse.clip",
+          "Line.clip",
+          "Mesh.clip",
+          "PointList.clip"
+        ]
+      },
+      {
+        "name": "Group.drop_shadow",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "drop_shadow(color: str, *, dx: float = 0, dy: float = 0, sigma: float = 0) -> Shadow",
+        "help": "Cast the current image's alpha onto a shadow behind it.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Placement.drop_shadow",
+          "Path.drop_shadow",
+          "Rect.drop_shadow",
+          "Text.drop_shadow",
+          "Boolean.drop_shadow",
+          "Circle.drop_shadow",
+          "Ellipse.drop_shadow",
+          "Line.drop_shadow",
+          "PointList.drop_shadow",
+          "InlineSequence.drop_shadow",
+          "LinkedSequence.drop_shadow"
+        ]
+      },
+      {
+        "name": "Group.inner_shadow",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "inner_shadow(color: str, *, dx: float = 0, dy: float = 0, sigma: float = 0) -> Shadow",
+        "help": "Shade the inside of the current image, preserving its alpha.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Placement.inner_shadow",
+          "Path.inner_shadow",
+          "Rect.inner_shadow",
+          "Text.inner_shadow",
+          "Boolean.inner_shadow",
+          "Circle.inner_shadow",
+          "Ellipse.inner_shadow",
+          "Line.inner_shadow",
+          "PointList.inner_shadow",
+          "InlineSequence.inner_shadow",
+          "LinkedSequence.inner_shadow"
+        ]
+      },
+      {
+        "name": "Group.locate",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "locate(*, u: float | None = None, v: float | None = None, along: float | None = None, vertex: float | None = None, orient: Optional[Literal['none', 'auto']] = None) -> Self",
+        "help": "Set bases on the enclosing shape or scene. Choose bounds, along or vertex.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.locate",
+          "Path.locate",
+          "Rect.locate",
+          "Text.locate",
+          "Boolean.locate",
+          "Circle.locate",
+          "Ellipse.locate",
+          "Line.locate",
+          "PointList.locate",
+          "InlineSequence.locate",
+          "LinkedSequence.locate"
+        ]
+      },
+      {
+        "name": "Group.mask",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "mask(*, mode: Literal['geometry', 'alpha', 'luminance'] = 'geometry') -> Mask",
+        "help": "Add one local source, for example mask().circle(at=(0, 0), r=20).",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.mask",
+          "Path.mask",
+          "Rect.mask",
+          "Text.mask",
+          "Boolean.mask",
+          "Circle.mask",
+          "Ellipse.mask",
+          "Line.mask",
+          "PointList.mask",
+          "InlineSequence.mask",
+          "LinkedSequence.mask"
+        ]
+      },
+      {
+        "name": "Group.opacity",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "opacity: TargetableChannel[float]",
+        "help": "Opacity from 0 to 1. For a path mask, use alpha or luminance mode.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.opacity",
+          "Path.opacity",
+          "Rect.opacity",
+          "Text.opacity",
+          "Boolean.opacity",
+          "Circle.opacity",
+          "Ellipse.opacity",
+          "Line.opacity",
+          "PointList.opacity",
+          "InlineSequence.opacity",
+          "LinkedSequence.opacity",
+          "PathMask.opacity"
+        ]
+      },
+      {
+        "name": "Boolean.operation",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "operation: HeldChannel[Literal['union', 'intersection', 'subtraction', 'exclusion']]",
+        "help": "Switch how the same operands combine, keeping subtraction order.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Group.order",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "order: TargetableChannel[float]",
+        "help": "Sort by sampled order in the paint scope. Higher values paint later.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.order",
+          "Path.order",
+          "Rect.order",
+          "Text.order",
+          "Boolean.order",
+          "Circle.order",
+          "Ellipse.order",
+          "Line.order",
+          "Mesh.order",
+          "PointList.order",
+          "InlineSequence.order",
+          "LinkedSequence.order"
+        ]
+      },
+      {
+        "name": "Group.orient",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "orient: HeldChannel[Literal['none', 'auto']]",
+        "help": "Switch between no facing and the host contour's direction.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.orient",
+          "Path.orient",
+          "Rect.orient",
+          "Text.orient",
+          "Boolean.orient",
+          "Circle.orient",
+          "Ellipse.orient",
+          "Line.orient",
+          "PointList.orient",
+          "InlineSequence.orient",
+          "LinkedSequence.orient"
+        ]
+      },
+      {
+        "name": "Path.paints",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "paints: tuple[Layer, ...]",
+        "help": "Fill layers in drawing order, bottom first.",
+        "source": "sdk/python/src/nothing/paint.py",
+        "aliases": [
+          "Rect.paints",
+          "Text.paints",
+          "Boolean.paints",
+          "Circle.paints",
+          "Ellipse.paints",
+          "Line.paints",
+          "PointList.paints"
+        ]
+      },
+      {
+        "name": "Group.pivot_x",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "pivot_x: TargetableChannel[float]",
+        "help": "Horizontal coordinate of the transform origin in local units.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.pivot_x",
+          "Path.pivot_x",
+          "Rect.pivot_x",
+          "Text.pivot_x",
+          "Boolean.pivot_x",
+          "Circle.pivot_x",
+          "Ellipse.pivot_x",
+          "Line.pivot_x",
+          "PointList.pivot_x",
+          "InlineSequence.pivot_x",
+          "LinkedSequence.pivot_x",
+          "PathMask.pivot_x"
+        ]
+      },
+      {
+        "name": "Group.pivot_y",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "pivot_y: TargetableChannel[float]",
+        "help": "Vertical coordinate of the transform origin in local units.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.pivot_y",
+          "Path.pivot_y",
+          "Rect.pivot_y",
+          "Text.pivot_y",
+          "Boolean.pivot_y",
+          "Circle.pivot_y",
+          "Ellipse.pivot_y",
+          "Line.pivot_y",
+          "PointList.pivot_y",
+          "InlineSequence.pivot_y",
+          "LinkedSequence.pivot_y",
+          "PathMask.pivot_y"
+        ]
+      },
+      {
+        "name": "Group.rotation",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "rotation: TargetableChannel[float]",
+        "help": "Rotation about the pivot in clockwise degrees.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.rotation",
+          "Path.rotation",
+          "Rect.rotation",
+          "Text.rotation",
+          "Boolean.rotation",
+          "Circle.rotation",
+          "Ellipse.rotation",
+          "Line.rotation",
+          "PointList.rotation",
+          "InlineSequence.rotation",
+          "LinkedSequence.rotation",
+          "PathMask.rotation"
+        ]
+      },
+      {
+        "name": "Group.scale_x",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "scale_x: TargetableChannel[float]",
+        "help": "Horizontal scale factor about the pivot. A negative value mirrors the artwork.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.scale_x",
+          "Path.scale_x",
+          "Rect.scale_x",
+          "Text.scale_x",
+          "Boolean.scale_x",
+          "Circle.scale_x",
+          "Ellipse.scale_x",
+          "Line.scale_x",
+          "PointList.scale_x",
+          "InlineSequence.scale_x",
+          "LinkedSequence.scale_x",
+          "PathMask.scale_x"
+        ]
+      },
+      {
+        "name": "Group.scale_y",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "scale_y: TargetableChannel[float]",
+        "help": "Vertical scale factor about the pivot. A negative value flips the artwork.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.scale_y",
+          "Path.scale_y",
+          "Rect.scale_y",
+          "Text.scale_y",
+          "Boolean.scale_y",
+          "Circle.scale_y",
+          "Ellipse.scale_y",
+          "Line.scale_y",
+          "PointList.scale_y",
+          "InlineSequence.scale_y",
+          "LinkedSequence.scale_y",
+          "PathMask.scale_y"
+        ]
+      },
+      {
+        "name": "Group.skew_x",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "skew_x: TargetableChannel[float]",
+        "help": "Horizontal skew in degrees, strictly between −90 and 90.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.skew_x",
+          "Path.skew_x",
+          "Rect.skew_x",
+          "Text.skew_x",
+          "Boolean.skew_x",
+          "Circle.skew_x",
+          "Ellipse.skew_x",
+          "Line.skew_x",
+          "PointList.skew_x",
+          "InlineSequence.skew_x",
+          "LinkedSequence.skew_x",
+          "PathMask.skew_x"
+        ]
+      },
+      {
+        "name": "Path.stroke",
+        "topic": "paint",
+        "kind": "method",
+        "signature": "stroke(color: str | PaintValue | collections.abc.Sequence[str | PaintValue], *, width: float, cap: Literal['butt', 'round', 'square'] = 'butt', join: Literal['miter', 'round', 'bevel'] = 'miter', align: Literal['center', 'inside', 'outside'] = 'center', miter_limit: float | None = None, start: float | None = None, end: float | None = None) -> Stroke",
+        "help": "Layer a stroke. Start and end measure local arc length from 0 to 1.\n\nPass a color string, one paint, or a nonempty list or tuple of either,\nbottom layer first.",
+        "source": "sdk/python/src/nothing/paint.py",
+        "aliases": [
+          "Rect.stroke",
+          "Text.stroke",
+          "Boolean.stroke",
+          "Circle.stroke",
+          "Ellipse.stroke",
+          "Line.stroke",
+          "PointList.stroke"
+        ]
+      },
+      {
+        "name": "Stroke.add_paint",
+        "topic": "paint",
+        "kind": "method",
+        "signature": "add_paint(value: str | PaintValue) -> Layer",
+        "help": "Add one paint over this stroke's existing layers.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.align",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "align: HeldChannel[Literal['center', 'inside', 'outside']]",
+        "help": "Stroke position relative to the contour. A brush requires center alignment.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.brush",
+        "topic": "paint",
+        "kind": "method",
+        "signature": "brush(href: str, *, type: Literal['stretch', 'stretch-progressive', 'scatter'] = 'stretch', spacing: float | None = None, phase: float | None = None, orient: Optional[Literal['none', 'auto']] = None, overlap: Optional[Literal['accumulate', 'max']] = None, seed: int | None = None, size_variation: float | None = None, angle_variation: float | None = None, slice: float | tuple[float] | tuple[float, float] | list[float] | list[int] | None = None, widths: collections.abc.Sequence[float] | None = None, positions: collections.abc.Sequence[float] | None = None) -> Brush",
+        "help": "Fit SVG ink or PNG alpha. Scatter needs spacing, stretch allows a width profile.\n\nStretch refits the visible trim. Stretch-progressive reveals the finished\nmark. Supply spacing up front to switch into scatter on a held type key.\nChange the base distance between centers in local contour units by\nrerunning with a new spacing=. Animate with brush.spacing.linear or hold.\n\nPass widths as a nonempty list or tuple of nonnegative multipliers.\nOptional positions take a list or tuple with one nondecreasing value\nin [0, 1] per width. For slice use one length or a list or tuple of\none or two lengths.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.angle_variation",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "angle_variation: Channel[float]",
+        "help": "Maximum turn either way from each copy's orientation, in degrees.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.orient",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "orient: HeldChannel[Literal['none', 'auto']]",
+        "help": "Hold \"auto\" to follow the tangent or \"none\" to keep copies upright.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.overlap",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "overlap: HeldChannel[Literal['accumulate', 'max']]",
+        "help": "Where copies overlap, accumulate coverage or keep the maximum.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.phase",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "phase: Channel[float]",
+        "help": "Shift copies along the contour by a signed distance in local units.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.positions",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "positions: HeldChannel[collections.abc.Sequence[float]]",
+        "help": "Hold a nonempty list or tuple of nondecreasing positions in [0, 1].",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.seed",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "seed: HeldChannel[int]",
+        "help": "Unsigned 32-bit seed for repeatable size and angle variation.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.size_variation",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "size_variation: Channel[float]",
+        "help": "Maximum relative size change per copy, from 0 to 1 in either direction.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.slice",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "slice: HeldChannel[float | tuple[float] | tuple[float, float] | list[float] | list[int]]",
+        "help": "Hold one length, or a list or tuple of one or two lengths.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.spacing",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "spacing: Channel[float]",
+        "help": "Scatter distance between centers in local contour units.\n\nTo change the base, rerun the drawing with a new spacing= argument.\nTo animate it, try brush.spacing.hold([(0, 60), (12, 30)], fill=\"freeze\").",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.type",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "type: HeldChannel[Literal['stretch', 'stretch-progressive', 'scatter']]",
+        "help": "Hold a fitting mode. Switching to scatter requires spacing at creation.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Brush.widths",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "widths: HeldChannel[collections.abc.Sequence[float]]",
+        "help": "Hold a nonempty list or tuple of nonnegative width multipliers.",
+        "source": "sdk/python/src/nothing/_brush.py"
+      },
+      {
+        "name": "Stroke.cap",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "cap: HeldChannel[Literal['butt', 'round', 'square']]",
+        "help": "Use held keys to switch the ends of an open stroke.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.color",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "color: Channel[str]",
+        "help": "The bottom layer's solid color.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.end",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "end: TargetableChannel[float]",
+        "help": "Trim end as a fraction of contour length. Closed contours can pass one lap.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.join",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "join: HeldChannel[Literal['miter', 'round', 'bevel']]",
+        "help": "Use held keys to switch how adjacent stroke segments meet.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.miter_limit",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "miter_limit: TargetableChannel[float]",
+        "help": "Miter cutoff ratio for sharp joins. Must be at least 1.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.paints",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "paints: tuple[Layer, ...]",
+        "help": "Stroke paint layers in drawing order, bottom first.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.start",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "start: TargetableChannel[float]",
+        "help": "Trim start as a fraction of contour length. Open contours require [0, 1].",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stroke.width",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "width: TargetableChannel[float]",
+        "help": "Stroke width in local units, zero or greater. Also scales brush artwork.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Group.transform",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "transform(*, at: tuple[float, float] | list[float] | list[int] | None = None, scale: tuple[float, float] | list[float] | list[int] | None = None, rotation: float | None = None, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, opacity: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen', 'pass-through']] = None, order: float | None = None) -> Self",
+        "help": "Set just these base values, keeping all tracks. Angles are in degrees.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Path.transform",
+          "Rect.transform",
+          "Text.transform",
+          "Boolean.transform",
+          "Circle.transform",
+          "Ellipse.transform",
+          "Line.transform",
+          "PointList.transform"
+        ]
+      },
+      {
+        "name": "Group.u",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "u: TargetableChannel[float]",
+        "help": "Horizontal share of host bounds, measured from the left.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.u",
+          "Path.u",
+          "Rect.u",
+          "Text.u",
+          "Boolean.u",
+          "Circle.u",
+          "Ellipse.u",
+          "Line.u",
+          "PointList.u",
+          "InlineSequence.u",
+          "LinkedSequence.u"
+        ]
+      },
+      {
+        "name": "Group.v",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "v: TargetableChannel[float]",
+        "help": "Vertical share of host bounds, measured from the top.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.v",
+          "Path.v",
+          "Rect.v",
+          "Text.v",
+          "Boolean.v",
+          "Circle.v",
+          "Ellipse.v",
+          "Line.v",
+          "PointList.v",
+          "InlineSequence.v",
+          "LinkedSequence.v"
+        ]
+      },
+      {
+        "name": "Group.vertex",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "vertex: TargetableChannel[float]",
+        "help": "Vertex index plus the fraction of the stretch to the next vertex.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.vertex",
+          "Path.vertex",
+          "Rect.vertex",
+          "Text.vertex",
+          "Boolean.vertex",
+          "Circle.vertex",
+          "Ellipse.vertex",
+          "Line.vertex",
+          "PointList.vertex",
+          "InlineSequence.vertex",
+          "LinkedSequence.vertex"
+        ]
+      },
+      {
+        "name": "Group.x",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "x: TargetableChannel[float]",
+        "help": "Horizontal translation in parent units. Key the position with x.linear or x.hold.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.x",
+          "Path.x",
+          "Rect.x",
+          "Text.x",
+          "Boolean.x",
+          "Circle.x",
+          "Ellipse.x",
+          "Line.x",
+          "PointList.x",
+          "InlineSequence.x",
+          "LinkedSequence.x",
+          "PathMask.x"
+        ]
+      },
+      {
+        "name": "Group.y",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "y: TargetableChannel[float]",
+        "help": "Vertical translation in parent units. Positive values move down.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "Placement.y",
+          "Path.y",
+          "Rect.y",
+          "Text.y",
+          "Boolean.y",
+          "Circle.y",
+          "Ellipse.y",
+          "Line.y",
+          "PointList.y",
+          "InlineSequence.y",
+          "LinkedSequence.y",
+          "PathMask.y"
+        ]
+      },
+      {
+        "name": "Scene.camera",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "camera(name: str, *, center: tuple[float | None, float | None] | list[float] | list[int] | list[float | None] | None = None, zoom: float = 1, roll: float = 0) -> Camera",
+        "help": "Declare a 2D camera (experimental). The first is the initial view.\n\nOmit center or use None on either axis to follow the viewport center\non that axis, e.g. center=(20, None). Positive roll turns the camera\nclockwise in degrees. Animate center_x, center_y, zoom or roll with\nlinear or hold. Use the returned handle with scene.cut.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Camera.center_x",
+        "topic": "drawing",
+        "kind": "field",
+        "signature": "center_x: Channel[float]",
+        "help": "Horizontal coordinate of the camera center in scene units.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Camera.center_y",
+        "topic": "drawing",
+        "kind": "field",
+        "signature": "center_y: Channel[float]",
+        "help": "Vertical coordinate of the camera center in scene units.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Camera.roll",
+        "topic": "drawing",
+        "kind": "field",
+        "signature": "roll: Channel[float]",
+        "help": "Clockwise rotation of the camera in degrees.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Camera.zoom",
+        "topic": "drawing",
+        "kind": "field",
+        "signature": "zoom: Channel[float]",
+        "help": "Positive magnification factor. A value of 1 keeps the original scale.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Rect.anchor_u",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "anchor_u: TargetableChannel[float]",
+        "help": "Horizontal anchor as a fraction of width. Left is 0, center 0.5.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Circle.anchor_u",
+          "Ellipse.anchor_u"
+        ]
+      },
+      {
+        "name": "Rect.anchor_v",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "anchor_v: TargetableChannel[float]",
+        "help": "Vertical anchor as a fraction of height. Top is 0, center 0.5.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Circle.anchor_v",
+          "Ellipse.anchor_v"
+        ]
+      },
+      {
+        "name": "Path.attach",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "attach(*, along: float = 0, orient: Literal['none', 'auto'] = 'none') -> Group",
+        "help": "Attach a group by arc length. Use orient=\"auto\" to face the tangent.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Rect.attach",
+          "Circle.attach",
+          "Ellipse.attach",
+          "Line.attach",
+          "PointList.attach"
+        ]
+      },
+      {
+        "name": "Rect.offset_x",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "offset_x: TargetableChannel[float]",
+        "help": "Local x of the selected anchor. Defaults to zero.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Circle.offset_x",
+          "Ellipse.offset_x"
+        ]
+      },
+      {
+        "name": "Rect.offset_y",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "offset_y: TargetableChannel[float]",
+        "help": "Local y of the selected anchor. Defaults to zero.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Circle.offset_y",
+          "Ellipse.offset_y"
+        ]
+      },
+      {
+        "name": "Circle.r",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "r: TargetableChannel[float]",
+        "help": "Circle radius in local units, zero or greater.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Scene.cut",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "cut(*, to: Camera, at: int | Seconds) -> None",
+        "help": "Select a camera from this scene starting at a frame or exact seconds.\n\nSupply fps on the scene. Add cuts in strictly increasing order after\nframe zero. The last view stays selected. All tracks keep scene time.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "Ellipse.rx",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "rx: TargetableChannel[float]",
+        "help": "Horizontal radius in local units, zero or greater.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Ellipse.ry",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "ry: TargetableChannel[float]",
+        "help": "Vertical radius in local units, zero or greater.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Scene.ik",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "ik(bones: collections.abc.Sequence[Group], *, tip: tuple[float, float] | list[float] | list[int], target: Group, bend: Literal['cw', 'ccw'], mix: float = 1) -> Constraint",
+        "help": "Turn two nested groups to reach a pivot.\n\nPass a list or tuple of two named group handles, parent first.\nSet tip to an (x, y) list or tuple in the second group's space.",
+        "source": "sdk/python/src/nothing/_constraints.py",
+        "aliases": [
+          "Group.ik",
+          "InlineContent.ik"
+        ]
+      },
+      {
+        "name": "Constraint.mix",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "mix: Channel[float]",
+        "help": "Key the share of the turn or displacement, from 0 to 1.",
+        "source": "sdk/python/src/nothing/_constraints.py"
+      },
+      {
+        "name": "Constraint.set_mix",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "set_mix(value: float) -> None",
+        "help": "Revise the base share without changing the keys.",
+        "source": "sdk/python/src/nothing/_constraints.py"
+      },
+      {
+        "name": "Path.at_vertex",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "at_vertex(index: int, *, orient: Literal['none', 'auto'] = 'none') -> Group",
+        "help": "Attach a group to one authored vertex, counting from zero.",
+        "source": "sdk/python/src/nothing/_geometry.py",
+        "aliases": [
+          "Line.at_vertex",
+          "PointList.at_vertex"
+        ]
+      },
+      {
+        "name": "Line.x1",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "x1: TargetableChannel[float]",
+        "help": "Local x of the first endpoint.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Line.x2",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "x2: TargetableChannel[float]",
+        "help": "Local x of the second endpoint.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Line.y1",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "y1: TargetableChannel[float]",
+        "help": "Local y of the first endpoint.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Line.y2",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "y2: TargetableChannel[float]",
+        "help": "Local y of the second endpoint.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Scene.mesh",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "mesh(href: str, *, points: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]], triangles: collections.abc.Sequence[tuple[int, int, int] | list[int]], name: str | None = None, at: tuple[float, float] | list[float] | list[int] | None = None, opacity: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen']] = None, order: float | None = None) -> Mesh",
+        "help": "Cut a still image into triangles. Each triple indexes points from zero.\n\nGive (x, y) pairs for points and index triples for triangles.\nBoth inputs and their rows must be lists or tuples. Use name= to\nlet another drawable clip by this mesh on the same timeline.",
+        "source": "sdk/python/src/nothing/_mesh.py",
+        "aliases": [
+          "Group.mesh",
+          "InlineContent.mesh",
+          "Warp.mesh",
+          "Mask.mesh"
+        ]
+      },
+      {
+        "name": "Mesh.blend_mode",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "blend_mode: HeldChannel[Literal['normal', 'multiply', 'screen']]",
+        "help": "Use held keys to switch how the mesh blends over earlier artwork.",
+        "source": "sdk/python/src/nothing/_mesh.py"
+      },
+      {
+        "name": "Mesh.opacity",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "opacity: TargetableChannel[float]",
+        "help": "Opacity of the textured mesh from 0 to 1.",
+        "source": "sdk/python/src/nothing/_mesh.py"
+      },
+      {
+        "name": "Mesh.points",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "points: TargetableChannel[collections.abc.Sequence[tuple[float, float] | list[float] | list[int]]]",
+        "help": "Move the corners while keeping the original point count and order.",
+        "source": "sdk/python/src/nothing/_mesh.py",
+        "aliases": [
+          "Warp.points"
+        ]
+      },
+      {
+        "name": "Path.skin",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "skin(*bones: Group, weights: collections.abc.Sequence[collections.abc.Sequence[float]] | None = None) -> Skin",
+        "help": "Bind each point to named groups, including curve handles in source order.\n\nSupply a list or tuple of weight rows, one per point. Each row is\na list or tuple of nonnegative numbers in bone order, summing to 1.\nOmit weights for one bone. Keep the return value to rebind.\nMorph targets apply before skinning.",
+        "source": "sdk/python/src/nothing/_skin.py",
+        "aliases": [
+          "Mesh.skin",
+          "PointList.skin"
+        ]
+      },
+      {
+        "name": "Skin.rebind",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "rebind(*bones: Group, weights: collections.abc.Sequence[collections.abc.Sequence[float]] | None = None) -> None",
+        "help": "Replace the whole bind atomically. Omit weights for one rigid bone.\n\nSupply a list or tuple of weight rows, one per point. Each row is\na list or tuple of nonnegative numbers in bone order, summing to 1.",
+        "source": "sdk/python/src/nothing/_skin.py"
+      },
+      {
+        "name": "Mesh.x",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "x: TargetableChannel[float]",
+        "help": "Move the whole mesh horizontally without editing its points.",
+        "source": "sdk/python/src/nothing/_mesh.py"
+      },
+      {
+        "name": "Mesh.y",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "y: TargetableChannel[float]",
+        "help": "Move the whole mesh vertically without editing its points.",
+        "source": "sdk/python/src/nothing/_mesh.py"
+      },
+      {
+        "name": "Path.d",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "d: TargetableChannel[str]",
+        "help": "Use linear for matching path commands or hold for different paths.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Path.fill_rule",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "fill_rule: HeldChannel[Literal['nonzero', 'evenodd']]",
+        "help": "Switch between nonzero and evenodd interiors on a held key.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "PointList.points",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "points: TargetableChannel[collections.abc.Sequence[tuple[float, float] | list[float] | list[int]]]",
+        "help": "Interpolate equal-length lists. A hold may change the point count.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "PointList.set_points",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "set_points(points: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]]) -> None",
+        "help": "Move the same number of vertices. Attachments keep their vertex indices.\n\nPass a list or tuple of (x, y) pairs. Each pair is a list or tuple\nof two numbers. Existing point tracks stay unchanged.\nThe Sequence hint is broader than accepted inputs. Copy a UserList\nwith list(points), or use [(x, y) for x, y in points] for iterator rows.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.bottom_left_radius",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "bottom_left_radius: TargetableChannel[float]",
+        "help": "Bottom left radius in local units.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.bottom_right_radius",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "bottom_right_radius: TargetableChannel[float]",
+        "help": "Bottom right radius in local units.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.box_shadow",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "box_shadow(color: str, *, dx: float = 0, dy: float = 0, sigma: float = 0, spread: float = 0, inset: bool = False) -> BoxShadow",
+        "help": "Shadow this rectangle's geometry, including when it has no fill.",
+        "source": "sdk/python/src/nothing/_effects.py"
+      },
+      {
+        "name": "BoxShadow.color",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "color: Channel[str]",
+        "help": "Shadow color including its alpha.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Shadow.color"
+        ]
+      },
+      {
+        "name": "BoxShadow.dx",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "dx: TargetableChannel[float]",
+        "help": "Horizontal shadow offset in local units.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Shadow.dx"
+        ]
+      },
+      {
+        "name": "BoxShadow.dy",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "dy: TargetableChannel[float]",
+        "help": "Vertical shadow offset in local units.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Shadow.dy"
+        ]
+      },
+      {
+        "name": "BoxShadow.inset",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "inset: HeldChannel[bool]",
+        "help": "Hold True to draw the shadow inside the box.",
+        "source": "sdk/python/src/nothing/_effects.py"
+      },
+      {
+        "name": "BoxShadow.sigma",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "sigma: TargetableChannel[float]",
+        "help": "Gaussian standard deviation in local units, zero or greater.",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Blur.sigma",
+          "Shadow.sigma"
+        ]
+      },
+      {
+        "name": "BoxShadow.spread",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "spread: TargetableChannel[float]",
+        "help": "Signed expansion of the shadow in local units before blur.",
+        "source": "sdk/python/src/nothing/_effects.py"
+      },
+      {
+        "name": "Rect.circle",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "circle(*, r: float, uv: tuple[float, float] | list[float] | list[int], fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None) -> Circle",
+        "help": "Attach a circle to a point on this rectangle's sampled bounds.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.height",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "height: TargetableChannel[float]",
+        "help": "Unpainted height in local units, zero or greater.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.radius",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "radius: TargetableChannel[float]",
+        "help": "Radius for corners without an override, in local units.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.top_left_radius",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "top_left_radius: TargetableChannel[float]",
+        "help": "Top left radius in local units.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.top_right_radius",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "top_right_radius: TargetableChannel[float]",
+        "help": "Top right radius in local units.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Rect.width",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "width: TargetableChannel[float]",
+        "help": "Unpainted width in local units, zero or greater.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Placement.blend_mode",
+        "topic": "transform",
+        "kind": "property",
+        "signature": "blend_mode: HeldChannel[Literal['normal', 'multiply', 'screen']]",
+        "help": "Switch how this drawable blends over the preceding artwork.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "InlineSequence.blend_mode",
+          "LinkedSequence.blend_mode"
+        ]
+      },
+      {
+        "name": "InlineSequence.content",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "content: InlineContent",
+        "help": "Draw in source time. The enclosing geometry still supplies the host.",
+        "source": "sdk/python/src/nothing/_sequences.py"
+      },
+      {
+        "name": "Scene.spring",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "spring(bones: collections.abc.Sequence[Group], *, frequency: float | tuple[float, ...] | list[float] | list[int], damping: float | tuple[float, ...] | list[float] | list[int], reach: float | tuple[float, ...] | list[float] | list[int], scale: float | tuple[float, ...] | list[float] | list[int] = 1, resets: collections.abc.Sequence[int | Seconds] | None = None) -> None",
+        "help": "Swing a nonempty list or tuple of nested named groups, parent first.\n\nGive frequency in Hz, damping ratio, reach in root units and scale.\nFor each, pass a number or a list or tuple with one value or one\nper link. For resets use a nonempty list or tuple of increasing\nframes or seconds(...).",
+        "source": "sdk/python/src/nothing/_constraints.py",
+        "aliases": [
+          "Group.spring",
+          "InlineContent.spring"
+        ]
+      },
+      {
+        "name": "Scene.warp",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "warp(*, width: float, height: float, columns: int, rows: int, at: tuple[float, float] | list[float] | list[int] | None = None, points: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]] | None = None) -> Warp",
+        "help": "Bend meshes, groups of meshes and nested warps together.\n\nCount cells, then give corner points in parent coordinates row by row\nfrom the top left. Give a list or tuple of (x, y) pairs, each a list\nor tuple. Supply points explicitly to use keys or morphs.",
+        "source": "sdk/python/src/nothing/_mesh.py",
+        "aliases": [
+          "Group.warp",
+          "InlineContent.warp",
+          "Warp.warp"
+        ]
+      },
+      {
+        "name": "InlineSequence.crop",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "crop(*, end: int | Seconds) -> None\ncrop(*, start: int | Seconds, end: int | Seconds = ...) -> None",
+        "help": "Keep [start, end) on the parent clock. Supply either edge or both.",
+        "source": "sdk/python/src/nothing/_sequences.py",
+        "aliases": [
+          "LinkedSequence.crop"
+        ]
+      },
+      {
+        "name": "Placement.delay",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "delay(action: str, *, frames: int) -> None\ndelay(action: str, *, seconds: Seconds) -> None",
+        "help": "Shift all plays of a source action on this copy only. Zero clears the delay.",
+        "source": "sdk/python/src/nothing/_sequences.py",
+        "aliases": [
+          "InlineSequence.delay",
+          "LinkedSequence.delay"
+        ]
+      },
+      {
+        "name": "Placement.gain",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "gain: TargetableChannel[float]",
+        "help": "Linear amplitude in parent time. Zero mutes, one leaves it unchanged.",
+        "source": "sdk/python/src/nothing/_sequences.py",
+        "aliases": [
+          "InlineSequence.gain",
+          "LinkedSequence.gain"
+        ]
+      },
+      {
+        "name": "InlineSequence.move",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "move(*, start: int | Seconds) -> None",
+        "help": "Set the absolute parent start, keeping duration and source selection.",
+        "source": "sdk/python/src/nothing/_sequences.py",
+        "aliases": [
+          "LinkedSequence.move"
+        ]
+      },
+      {
+        "name": "Placement.parameter",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "parameter(name: str, value: float | collections.abc.Sequence[tuple[int | Seconds, float] | list[Union[int, float]] | list[Union[int, Seconds, float]]] | None) -> None",
+        "help": "Direct a copy of a .nothing source. Pass None to restore the source weight.\n\nGive one number or a list or tuple of one or more (source frame\nor seconds, value) pairs. Each pair is a list or tuple. Times must\nstrictly increase. The reader interpolates linearly, holds both ends\nand clamps to the source range.",
+        "source": "sdk/python/src/nothing/_sequences.py",
+        "aliases": [
+          "InlineSequence.parameter",
+          "LinkedSequence.parameter"
+        ]
+      },
+      {
+        "name": "Placement.transform",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "transform(*, at: tuple[float, float] | list[float] | list[int] | None = None, scale: tuple[float, float] | list[float] | list[int] | None = None, rotation: float | None = None, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, opacity: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen']] = None, order: float | None = None) -> Self",
+        "help": "Set just these base values, keeping all tracks. Angles are in degrees.",
+        "source": "sdk/python/src/nothing/_transform.py",
+        "aliases": [
+          "InlineSequence.transform",
+          "LinkedSequence.transform"
+        ]
+      },
+      {
+        "name": "Text.anchor",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "anchor: HeldChannel[Literal['start', 'middle', 'end']]",
+        "help": "Align each line by start, middle or end.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Text.append",
+        "topic": "lettering",
+        "kind": "method",
+        "signature": "append(copy: str) -> None",
+        "help": "Add plain copy after the last span in this run, with no separator.",
+        "source": "sdk/python/src/nothing/_text.py",
+        "aliases": [
+          "Span.append"
+        ]
+      },
+      {
+        "name": "Text.baseline_x",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "baseline_x: TargetableChannel[float]",
+        "help": "Horizontal anchor of each line in text geometry coordinates.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Text.baseline_y",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "baseline_y: TargetableChannel[float]",
+        "help": "First baseline in text geometry coordinates.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Text.direction",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "direction: HeldChannel[Literal['ltr', 'rtl']]",
+        "help": "Set the base direction for bidirectional layout.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Text.font",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "font: HeldChannel[str]",
+        "help": "Switch the requested family. Spans inherit each idle, omitted field.",
+        "source": "sdk/python/src/nothing/_text.py",
+        "aliases": [
+          "Span.font"
+        ]
+      },
+      {
+        "name": "Text.inline_size",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "inline_size: TargetableChannel[float]",
+        "help": "Animate the soft wrapping width supplied as inline_size=.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Text.line_height",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "line_height: TargetableChannel[float]",
+        "help": "Distance between baselines. The default follows sampled text size.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Text.size",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "size: TargetableChannel[float]",
+        "help": "Animate font size in local units.",
+        "source": "sdk/python/src/nothing/_text.py",
+        "aliases": [
+          "Span.size"
+        ]
+      },
+      {
+        "name": "Text.span",
+        "topic": "lettering",
+        "kind": "method",
+        "signature": "span(copy: str, *, font: str | None = None, size: float | None = None, weight: int | None = None, fill: str | PaintValue | collections.abc.Sequence[str | PaintValue] | None = None) -> Span",
+        "help": "Append a run. Each omitted field follows the nearest enclosing style.",
+        "source": "sdk/python/src/nothing/_text.py",
+        "aliases": [
+          "Span.span"
+        ]
+      },
+      {
+        "name": "Text.value",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "value: HeldChannel[str]",
+        "help": "Replace the literal copy of a text or span without child spans.",
+        "source": "sdk/python/src/nothing/_text.py",
+        "aliases": [
+          "Span.value"
+        ]
+      },
+      {
+        "name": "Text.weight",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "weight: HeldChannel[int]",
+        "help": "Switch the requested face weight between integers from 1 to 1000.",
+        "source": "sdk/python/src/nothing/_text.py",
+        "aliases": [
+          "Span.weight"
+        ]
+      },
+      {
+        "name": "Scene.view",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "view: HeldChannel[Camera]",
+        "help": "Select camera handles with held keys. Use repeat to replay a set of cuts.",
+        "source": "sdk/python/src/nothing/_scene.py"
+      },
+      {
+        "name": "nothing.Source",
+        "topic": "timeline",
+        "kind": "class",
+        "signature": "nothing.Source(*, duration: int | fractions.Fraction, fps: int | fractions.Fraction, sample: collections.abc.Callable[[fractions.Fraction], T]) -> None",
+        "help": "Local source with a half-open duration in seconds and exact frames per second.\n\nduration — Positive length in seconds. Sample times must stay below this value.\nfps — Exact source frames per second.\nsample — Callback receiving exact local seconds as a Fraction for each requested frame.",
+        "source": "sdk/python/src/nothing/_source.py"
+      },
+      {
+        "name": "Source.duration",
+        "topic": "timeline",
+        "kind": "field",
+        "signature": "duration: int | fractions.Fraction",
+        "help": "Positive length in seconds. Sample times must stay below this value.",
+        "source": "sdk/python/src/nothing/_source.py"
+      },
+      {
+        "name": "Source.fps",
+        "topic": "timeline",
+        "kind": "field",
+        "signature": "fps: int | fractions.Fraction",
+        "help": "Exact source frames per second.",
+        "source": "sdk/python/src/nothing/_source.py"
+      },
+      {
+        "name": "Source.request",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "request(*, frames: collections.abc.Sequence[int]) -> tuple[T, ...]",
+        "help": "Pass a nonempty ordered sequence of integer frames, such as range or UserList.\n\nSave a finite iterator as a list first. The whole request is checked before\ncalling sample once per frame, including repeats, in the requested order.",
+        "source": "sdk/python/src/nothing/_source.py"
+      },
+      {
+        "name": "Source.sample",
+        "topic": "timeline",
+        "kind": "field",
+        "signature": "sample: collections.abc.Callable[[fractions.Fraction], T]",
+        "help": "Callback receiving exact local seconds as a Fraction for each requested frame.",
+        "source": "sdk/python/src/nothing/_source.py"
+      },
+      {
+        "name": "nothing.animation.Spline",
+        "topic": "animation",
+        "kind": "class",
+        "signature": "nothing.animation.Spline(x1: float, y1: float, x2: float, y2: float) -> None",
+        "help": "One outgoing cubic Bézier curve. All four coordinates must be in [0, 1].\n\nx1 — Time fraction of the first control point.\ny1 — Progress fraction of the first control point.\nx2 — Time fraction of the second control point.\ny2 — Progress fraction of the second control point.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "Spline.x1",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "x1: float",
+        "help": "Time fraction of the first control point.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "Spline.x2",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "x2: float",
+        "help": "Time fraction of the second control point.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "Spline.y1",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "y1: float",
+        "help": "Progress fraction of the first control point.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "Spline.y2",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "y2: float",
+        "help": "Progress fraction of the second control point.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "nothing.animation.seconds",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "nothing.animation.seconds(value: int | fractions.Fraction, denominator: int = 1) -> Seconds",
+        "help": "Mark a nonnegative duration or instant in seconds, e.g. seconds(1001, 30000).",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "Seconds.frame",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "frame(*, fps: int | fractions.Fraction) -> int",
+        "help": "Return an exact frame address. Keep seconds for a cue between frames.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "Seconds.value",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "value: fractions.Fraction",
+        "help": "Nonnegative number of seconds as a Fraction.",
+        "source": "sdk/python/src/nothing/animation.py"
+      },
+      {
+        "name": "nothing.delivery.deliver",
+        "topic": "delivery",
+        "kind": "function",
+        "signature": "nothing.delivery.deliver(destination: str | os.PathLike[str], files: collections.abc.Mapping[str, bytes], *, assets: collections.abc.Mapping[str, str | os.PathLike[str]] | None = None, also: collections.abc.Sequence[str] = (), executable: str | os.PathLike[str] = 'n4') -> Receipt",
+        "help": "Write a new, checked project folder. Never update an existing edit.\n\nPass a mapping of project paths to bytes from Timeline.files() and\noptional assets mapping additional paths to local files, including\nlicenses and bound fonts. N4 checks every supplied composition.timeline,\nthen any standalone drawings in also, preserving order and repeats.\nUse a reusable sequence such as also=(\"cover.nothing\",) or a UserList.\nSave a finite iterator as a tuple before the first attempt.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Receipt.entries",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "entries: tuple[str, ...]",
+        "help": "Relative entry point paths to reopen after moving the delivery.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Receipt.sha256",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "sha256: collections.abc.Mapping[str, str]",
+        "help": "Map from relative file paths to expected hexadecimal SHA-256 digests.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Receipt.verify",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "verify(folder: str | os.PathLike[str], *, executable: str | os.PathLike[str] = 'n4') -> None",
+        "help": "Recheck contents, asset resolution and fonts at a recipient's location.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "nothing.delivery.inspect",
+        "topic": "delivery",
+        "kind": "function",
+        "signature": "nothing.delivery.inspect(project: str | os.PathLike[str], *, executable: str | os.PathLike[str] = 'n4') -> Inspection",
+        "help": "Check an edit or standalone drawing. Requires N4 with inspect --check-inputs.\n\nThe frozen definition_ids set holds the exact keys from this read, even\nfor rows cropped out of every placement. Inputs are absolute file paths\nand can include artwork dependencies with no definition. Placements are\nstructural uses in project frames, including children inside their parent's\nwindow. Missing installed fonts are reported here and fail delivery.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.definition_ids",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "definition_ids: frozenset[str]",
+        "help": "Known definition keys, including sources with no active placement.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.duration",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "duration: int",
+        "help": "Total project length in frames.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.fps",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "fps: fractions.Fraction",
+        "help": "Exact project frames per second.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.inputs",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "inputs: tuple[pathlib.Path, ...]",
+        "help": "Absolute input paths, including dependencies without their own definition.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.missing_families",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "missing_families: tuple[str, ...]",
+        "help": "Names of required fonts N4 could not resolve.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.placements",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "placements: tuple[Occurrence, ...]",
+        "help": "Occurrences in native order, including nested and disabled rows.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.enabled",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "enabled: bool",
+        "help": "Whether this occurrence is enabled in the inspected edit.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.end",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "end: int",
+        "help": "Exclusive project frame at the end of the window.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.path",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "path: str",
+        "help": "Native path identifying this occurrence through the placement hierarchy.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.source",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "source: str",
+        "help": "Definition ID accepted by the inspection's uses() method.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.source_start",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "source_start: int",
+        "help": "Source in-point measured in project frames.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.source_time",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "source_time(at: int | Seconds) -> Seconds",
+        "help": "Map a project address to exact source seconds inside this window.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.start",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "start: int",
+        "help": "First project frame in this window.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Occurrence.track",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "track: str",
+        "help": "Picture or sound track of the placement.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "Inspection.uses",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "uses(source: str) -> tuple[Occurrence, ...]",
+        "help": "Find occurrences in native order, including nested and disabled rows.\n\nMatch an exact N4 definition ID. For an empty result, membership in\ndefinition_ids distinguishes a known definition from an unknown ID.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "nothing.delivery.verify",
+        "topic": "delivery",
+        "kind": "function",
+        "signature": "nothing.delivery.verify(folder: str | os.PathLike[str], *, entries: collections.abc.Sequence[str], sha256: collections.abc.Mapping[str, str], executable: str | os.PathLike[str] = 'n4') -> None",
+        "help": "Recheck a local delivery using both trusted fields from an earlier receipt.\n\nPass the ordered entries, including repeated covers, and the filename\nmapping of 64 lowercase hex digits per file. Each composition.timeline,\nincluding the root, must appear once. Checks the recorded files and\nreopens every entry with N4. Returns None on success.\n\nKeep the original fields separately and exclude concurrent writes. This\ncheck cannot authenticate the sender or choose which covers to request.",
+        "source": "sdk/python/src/nothing/delivery.py"
+      },
+      {
+        "name": "nothing.edit.Composition",
+        "topic": "composition",
+        "kind": "class",
+        "signature": "nothing.edit.Composition(width: int, height: int, *, fps: int | fractions.Fraction)",
+        "help": "Layer shots on a transparent canvas in call order by default.\n\nAnimate a placement's order to sort the parent. Rig syntax inside a\nlinked shot affects only that shot.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Composition.dissolve",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "dissolve(outgoing: Placement, incoming: Placement, *, frames: int) -> None",
+        "help": "Set an even, centered dissolve at a cut. Use zero to restore the cut.\n\nThe placements must be consecutive in paint order and meet in time.\nBoth need opaque scene backgrounds, matching canvases and untouched\nplacement properties. A dissolve of N frames needs N/2 usable source\nframes after the outgoing window and N/2 before the incoming window.\nThe cut frame and total length stay fixed. If this raises ValueError,\nthe previous edit stays intact.",
+        "source": "sdk/python/src/nothing/edit.py",
+        "aliases": [
+          "MaskedStack.dissolve"
+        ]
+      },
+      {
+        "name": "Composition.files",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "files() -> dict[str, bytes]",
+        "help": "Return a fresh snapshot of main.nothing and its sibling shot files.\n\nThe caller supplies the optional composition.timeline separately.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Composition.masked",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "masked(path: str, *, at: tuple[float, float] | list[float] | list[int] = (0, 0), scale: tuple[float, float] | list[float] | list[int] = (1, 1), rotation: float = 0, mode: Literal['geometry', 'alpha', 'luminance'] = 'geometry', fill: str | None = None) -> MaskedStack[PathMask]",
+        "help": "Add an isolated group here in paint order. Close each drawn subpath.\n\nPlace shots with group.place and move the opening with group.mask.x,\ny, scale_x, scale_y or rotation. Both use film coordinates and frames.\nGeometry uses the interior. Alpha and luminance require a solid fill\nand also support group.mask.opacity. Coverage applies once to the group.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "MaskedStack.mask",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "mask: PathMask | Placement",
+        "help": "Editable opening from masked() or the independent matte placement from matte().",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Composition.place",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "place(shot: nothing.edit.Shot, *, start: int, duration: int, source_start: int = 0, at: tuple[float, float] | list[float] | list[int] = (0, 0), scale: tuple[float, float] | list[float] | list[int] = (1, 1), rotation: float = 0, opacity: float = 1, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen']] = None, gain: float | None = None, order: float | None = None) -> Placement",
+        "help": "Place duration frames at start, beginning at source_start in the shot.\n\nThe origin is the source's top left. Animate x, y, scale_x, scale_y,\nrotation, opacity, gain and order on the parent clock.",
+        "source": "sdk/python/src/nothing/edit.py",
+        "aliases": [
+          "MaskedStack.place"
+        ]
+      },
+      {
+        "name": "Composition.matte",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "matte(shot: nothing.edit.Shot, *, mode: Literal['alpha', 'luminance'], start: int, duration: int, source_start: int = 0, at: tuple[float, float] | list[float] | list[int] = (0, 0), scale: tuple[float, float] | list[float] | list[int] = (1, 1), rotation: float = 0, opacity: float = 1, pivot: tuple[float, float] | list[float] | list[int] | None = None, skew_x: float | None = None, blend_mode: Optional[Literal['normal', 'multiply', 'screen']] = None) -> MaskedStack[Placement]",
+        "help": "Reveal a group through another shot's alpha or luminance.\n\nThe matte placement supplies coverage only during its own window.\nUse group.mask to animate that placement and group.place for content.\nOnly place accepts gain and order at construction.\nReuse one Shot to share the drawing with independent placement clocks.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Placement.crop",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "crop(*, end: int) -> None\ncrop(*, start: int, end: int = ...) -> None",
+        "help": "Keep the same samples inside one or both absolute composition frame edges.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Placement.move",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "move(*, start: int) -> None",
+        "help": "Move to an absolute composition frame, keeping the selected source frames.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "nothing.edit.Shot",
+        "topic": "composition",
+        "kind": "class",
+        "signature": "nothing.edit.Shot(name: str, drawing: nothing.Drawing, *, frames: int) -> None",
+        "help": "One timed Drawing named by a lowercase file stem, usable on [0, frames).\n\nThe author declares the available span independently of the last key.\nReuse the same Shot to share a file across placements.\n\nname — Lowercase file stem without an extension.\ndrawing — Frozen artwork shared by every use of this shot.\nframes — Positive number of available source frames.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Shot.drawing",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "drawing: nothing.Drawing",
+        "help": "Frozen artwork shared by every use of this shot.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Shot.frames",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "frames: int",
+        "help": "Positive number of available source frames.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "Shot.name",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "name: str",
+        "help": "Lowercase file stem without an extension.",
+        "source": "sdk/python/src/nothing/edit.py"
+      },
+      {
+        "name": "nothing.edit.controls",
+        "topic": "composition",
+        "kind": "function",
+        "signature": "nothing.edit.controls(source: nothing.Drawing | str | os.PathLike[str]) -> Controls",
+        "help": "List the controls of a frozen Drawing or saved .nothing file (experimental).\n\nRead .parameters[name] for name, min, max, base and keyed. Read .actions\nfor names accepted by delay, and .fps for the source clock if declared.\nThe result is an immutable snapshot. No links are followed or frames\nevaluated. Use n4 check on the final edit for full validation.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Controls.actions",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "actions: tuple[str, ...]",
+        "help": "Declared action names for placement delays.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Controls.fps",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "fps: fractions.Fraction | None",
+        "help": "Exact source frame rate, or None if the drawing omits it.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Controls.parameters",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "parameters: collections.abc.Mapping[str, Parameter]",
+        "help": "Read-only mapping from names to controllable, bounded morphs.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Parameter.base",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "base: float",
+        "help": "Rest weight in the declared range, before animation or overrides.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Parameter.keyed",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "keyed: bool",
+        "help": "Whether the source declares a weight animation for this morph.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Parameter.max",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "max: float",
+        "help": "Inclusive upper weight bound.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Parameter.min",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "min: float",
+        "help": "Inclusive lower weight bound.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "Parameter.name",
+        "topic": "composition",
+        "kind": "field",
+        "signature": "name: str",
+        "help": "Morph identifier to use when directing an individual placement.",
+        "source": "sdk/python/src/nothing/_controls.py"
+      },
+      {
+        "name": "nothing.editor.ConcurrentEditError",
+        "topic": "delivery",
+        "kind": "exception",
+        "signature": "class nothing.editor.ConcurrentEditError(RuntimeError)",
+        "help": "The scene on disk changed after this editor read it.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "nothing.editor.NativeError",
+        "topic": "delivery",
+        "kind": "exception",
+        "signature": "class nothing.editor.NativeError(ValueError)",
+        "help": "The native project or NCF reader rejected an operation.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "nothing.editor.Project",
+        "topic": "delivery",
+        "kind": "class",
+        "signature": "nothing.editor.Project(entry: pathlib.Path, binary: str | os.PathLike[str]) -> None",
+        "help": "An indexed timeline or standalone NCF master. Use Project.open() to read it.\n\nentry — Path to the composition index or standalone drawing.\nscenes — Project-relative scene identifiers accepted by scene().",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "Project.entry",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "entry: pathlib.Path",
+        "help": "Path to the composition index or standalone drawing.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "Project.open",
+        "topic": "delivery",
+        "kind": "classmethod",
+        "signature": "open(path: str | os.PathLike[str], *, n4: str | os.PathLike[str] | None = None) -> nothing.editor.Project",
+        "help": "Read a saved film or standalone scene through N4.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "Project.scene",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "scene(scene_id: str) -> PendingScene",
+        "help": "Open the authored scene with this project-relative identifier.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.id",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "id: str",
+        "help": "Scene identifier passed to project.scene().",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.path",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "path: pathlib.Path",
+        "help": "File that write() will check against the original bytes before saving.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.project",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "project: nothing.editor.Project",
+        "help": "Project used for validation and native edits.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.set_attribute",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "set_attribute(elements: collections.abc.Iterable[int], name: str, value: str | int | float) -> None",
+        "help": "Patch one authored attribute by its zero-based element-child path.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.source",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "source: str",
+        "help": "Editable NCF text. Changes stay in memory until write() succeeds.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.validate",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "validate() -> dict[str, Any]",
+        "help": "Validate the pending scene in the project that uses it.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "PendingScene.write",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "write() -> bool",
+        "help": "Validate and atomically save the source. Return whether bytes changed.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "Project.scenes",
+        "topic": "delivery",
+        "kind": "field",
+        "signature": "scenes: tuple[str, ...]",
+        "help": "Project-relative scene identifiers accepted by scene().",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "Project.validate",
+        "topic": "delivery",
+        "kind": "method",
+        "signature": "validate() -> dict[str, Any]",
+        "help": "Validate the saved project and return the native scene index.",
+        "source": "sdk/python/src/nothing/editor.py"
+      },
+      {
+        "name": "nothing.exposure.Sheet",
+        "topic": "animation",
+        "kind": "class",
+        "signature": "nothing.exposure.Sheet(exposures: collections.abc.Iterable[tuple[Cel, int]])",
+        "help": "Build a sheet of ordered (cel, positive integer frame count) pairs from frame zero.\n\nGive each pair as a list or tuple. The sheet reads an ordered stream\nonce, stopping at the first invalid pair. Save the rows first for retries.\nRepeated entries stay separate. The sheet keeps each original cel\nreference without sampling or freezing it.",
+        "source": "sdk/python/src/nothing/exposure.py"
+      },
+      {
+        "name": "Sheet.at",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "at(frame: int) -> Cel",
+        "help": "Return the cel at an integer sheet frame in [0, duration). Seek in any order.",
+        "source": "sdk/python/src/nothing/exposure.py"
+      },
+      {
+        "name": "Sheet.duration",
+        "topic": "animation",
+        "kind": "property",
+        "signature": "duration: int",
+        "help": "Total frame count, also the exclusive end of the sheet.",
+        "source": "sdk/python/src/nothing/exposure.py"
+      },
+      {
+        "name": "Sheet.spans",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "spans(*, start: int = 0, end: int | None = None) -> tuple[tuple[int, int, Cel], ...]",
+        "help": "Return a tuple of (start, duration, cel) triples clipped to [start, end).\n\nStarts stay in sheet frames. Omit end to use the rest of the sheet.\nThe window must contain at least one frame and fit within the sheet.",
+        "source": "sdk/python/src/nothing/exposure.py"
+      },
+      {
+        "name": "nothing.paint.Fill",
+        "topic": "paint",
+        "kind": "type",
+        "signature": "nothing.paint.Fill = str | PaintValue | collections.abc.Sequence[str | PaintValue]",
+        "help": "One Paint or a nonempty list or tuple of paints in bottom-to-top order.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.Paint",
+        "topic": "paint",
+        "kind": "type",
+        "signature": "nothing.paint.Paint = str | PaintValue",
+        "help": "One color string or the value returned by a paint factory.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.diamond",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.diamond(center: tuple[float, float] | list[float] | list[int], radii: tuple[float, float] | list[float] | list[int], stops: collections.abc.Sequence[tuple[float, str]], *, blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "Use radii (rx, ry) and a list or tuple of (offset, color) pairs.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.gradient",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.gradient(kind: Literal['linear', 'radial', 'sweep', 'diamond'], stops: collections.abc.Sequence[tuple[float, str]], *, start: tuple[float, float] | list[float] | list[int] | None = None, end: tuple[float, float] | list[float] | list[int] | None = None, center: tuple[float, float] | list[float] | list[int] | None = None, r: float | None = None, radii: tuple[float, float] | list[float] | list[int] | None = None, blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "Supply geometry for every type a held key will use. Stops keep their order.\n\nPass a list or tuple of (offset, color) pairs. Each pair is a list or\ntuple with an offset in [0, 1] and a color string. An empty ramp is valid.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.image",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.image(href: str, *, fit: Literal['xMidYMid slice'] = 'xMidYMid slice', blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "Cover the local bounds with a still image relative to the .nothing file.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.linear",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.linear(start: tuple[float, float] | list[float] | list[int], end: tuple[float, float] | list[float] | list[int], stops: collections.abc.Sequence[tuple[float, str]], *, blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "Run a local ramp from start to end. Pass a list or tuple of (offset, color) pairs.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.radial",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.radial(center: tuple[float, float] | list[float] | list[int], r: float, stops: collections.abc.Sequence[tuple[float, str]], *, blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "Run a ramp out to radius r. Pass a list or tuple of (offset, color) pairs.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.solid",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.solid(color: str, *, blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "A solid color. A plain color string uses normal blending.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.paint.sweep",
+        "topic": "paint",
+        "kind": "function",
+        "signature": "nothing.paint.sweep(center: tuple[float, float] | list[float] | list[int], stops: collections.abc.Sequence[tuple[float, str]], *, blend_mode: Literal['normal', 'multiply', 'screen'] = 'normal') -> PaintValue",
+        "help": "Turn clockwise from +x. Pass a list or tuple of (offset, color) pairs.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "nothing.recipes.Word",
+        "topic": "lettering",
+        "kind": "class",
+        "signature": "nothing.recipes.Word(id: str, text: str, start: int, end: int)",
+        "help": "A literal word on scene frames [start, end). Give each use a stable ID.\n\nid — Unique transcript identifier used to place page breaks.\ntext — Literal copy, including its punctuation.\nstart — First scene frame of this word.\nend — Exclusive scene frame at which this word finishes.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "Word.end",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "end: int",
+        "help": "Exclusive scene frame at which this word finishes.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "Word.id",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "id: str",
+        "help": "Unique transcript identifier used to place page breaks.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "Word.start",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "start: int",
+        "help": "First scene frame of this word.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "Word.text",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "text: str",
+        "help": "Literal copy, including its punctuation.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "nothing.recipes.cue",
+        "topic": "lettering",
+        "kind": "function",
+        "signature": "nothing.recipes.cue(line: Text, text: str, *, start: int, end: int | None = None, active: str, idle: str) -> Span",
+        "help": "Append and return a literal span colored active on scene frames [start, end).\n\nThe fill is idle otherwise. Omit end to keep the active fill. Supply\nseparators yourself. For a separately editable highlight on a known\ntimed line, append a span directly and keep the track returned by\nspan.fill.hold before sharing the span.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "Span.add_paint",
+        "topic": "lettering",
+        "kind": "method",
+        "signature": "add_paint(value: str | PaintValue) -> Layer",
+        "help": "Start a local fill or add a paint over this span's existing fill.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Layer.blend_mode",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "blend_mode: HeldChannel[Literal['normal', 'multiply', 'screen']]",
+        "help": "Hold the blend mode for this layer independently of the drawable.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.color",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "color: Channel[str]",
+        "help": "Solid paint color. For a gradient, key the colors on its stops.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.cx",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "cx: TargetableChannel[float]",
+        "help": "Local x of the gradient center. Supply center when creating the ramp.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.cy",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "cy: TargetableChannel[float]",
+        "help": "Local y of the gradient center. Supply center when creating the ramp.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.fit",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "fit: HeldChannel[Literal['xMidYMid slice']]",
+        "help": "Image fit. The supported value \"xMidYMid slice\" centers and covers the bounds.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.r",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "r: TargetableChannel[float]",
+        "help": "Positive radial gradient radius in local units.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.rx",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "rx: TargetableChannel[float]",
+        "help": "Positive horizontal radius of the diamond gradient in local units.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.ry",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "ry: TargetableChannel[float]",
+        "help": "Positive vertical radius of the diamond gradient in local units.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.stops",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "stops: tuple[Stop, ...]",
+        "help": "Gradient stop handles in authored order, even if their offsets cross.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stop.color",
+        "topic": "paint",
+        "kind": "field",
+        "signature": "color: Channel[str]",
+        "help": "Color channel at this stop, including its alpha.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Stop.offset",
+        "topic": "paint",
+        "kind": "field",
+        "signature": "offset: TargetableChannel[float]",
+        "help": "Ramp position from 0 to 1.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.type",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "type: HeldChannel[Literal['linear', 'radial', 'sweep', 'diamond']]",
+        "help": "Hold a gradient kind. Supply its coordinates when creating the gradient.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.units",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "units: HeldChannel[Literal['userSpaceOnUse']]",
+        "help": "Gradient coordinate space. The supported value is \"userSpaceOnUse\".",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.x1",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "x1: TargetableChannel[float]",
+        "help": "Local x of the gradient start. Supply start when creating the ramp.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.x2",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "x2: TargetableChannel[float]",
+        "help": "Local x of the gradient end. Supply end when creating the ramp.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.y1",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "y1: TargetableChannel[float]",
+        "help": "Local y of the gradient start. Supply start when creating the ramp.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Layer.y2",
+        "topic": "paint",
+        "kind": "property",
+        "signature": "y2: TargetableChannel[float]",
+        "help": "Local y of the gradient end. Supply end when creating the ramp.",
+        "source": "sdk/python/src/nothing/paint.py"
+      },
+      {
+        "name": "Span.fill",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "fill: Channel[str]",
+        "help": "Animate paints[0].color. The bottom local layer must be solid.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "Span.paints",
+        "topic": "lettering",
+        "kind": "property",
+        "signature": "paints: tuple[Layer, ...]",
+        "help": "Only this span's own fill layers, in paint order.",
+        "source": "sdk/python/src/nothing/_text.py"
+      },
+      {
+        "name": "nothing.recipes.during",
+        "topic": "lettering",
+        "kind": "function",
+        "signature": "nothing.recipes.during(parent: InlineContent, *, start: int = 0, end: int | None = None, at: tuple[float, float] | list[float] | list[int] = (0, 0)) -> Group",
+        "help": "Add and return a group visible on scene frames [start, end).\n\nOmit end to keep it visible. Children stay on the scene clock.\nUse a child for a separate fade.\nFor a separately editable window, create the group directly and keep\nthe track returned by group.opacity.hold before sharing the group.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "Group.aim",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "aim(target: Group, *, mix: float = 1) -> Constraint",
+        "help": "Turn the positive x axis toward a named group's pivot.",
+        "source": "sdk/python/src/nothing/_constraints.py"
+      },
+      {
+        "name": "TargetableChannel.target",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "target(morph: Morph, value: T, *, at: float = 1) -> MorphTarget[T]",
+        "help": "Set an absolute target at weight 1, then add stops between 0 and 1.\n\nKeep the returned handle and call set(value) to revise only that stop.",
+        "source": "sdk/python/src/nothing/_properties.py"
+      },
+      {
+        "name": "MorphTarget.set",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "set(value: T) -> None",
+        "help": "Revise only this value. Keep all other stops, targets, bases and keys.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Group.follow",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "follow(target: Group, *, axis: Literal['x', 'y', 'xy'] = 'xy', mix: float = 1) -> Constraint",
+        "help": "Follow the target pivot along the chosen timeline axes.",
+        "source": "sdk/python/src/nothing/_constraints.py"
+      },
+      {
+        "name": "Group.fps",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "fps: fractions.Fraction | None",
+        "help": "Exact local frames per second, or None for an untimed group.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Mask.mode",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "mode: HeldChannel[Literal['geometry', 'alpha', 'luminance']]",
+        "help": "Switch between geometry, painted alpha and painted luminance.",
+        "source": "sdk/python/src/nothing/_geometry.py"
+      },
+      {
+        "name": "Group.morph",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "morph(name: str, *, weight: float | None = None, min: float | None = None, max: float | None = None) -> Morph",
+        "help": "Declare one control here. Both bounds together expose a host parameter.\n\nOmit weight for a drive, combine or spring. Bounds on a spring output\nclamp its result and keep it under the spring's control.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.combine",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "combine(morphs: collections.abc.Sequence[Morph], *, by: Literal['product', 'min']) -> None",
+        "help": "Take the min or product of a list or tuple of two or more morph handles.\n\nRepeating one is allowed.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.drive_angle",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "drive_angle(start: Group, end: Group, curve: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]]) -> None",
+        "help": "Map the angle from start to end through at least two (degrees, weight) pairs.\n\nUse a list or tuple for the curve and each pair. Angles must increase\nstrictly within [-180, 180] degrees.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.drive_weight",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "drive_weight(source: Morph, curve: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]]) -> None",
+        "help": "Map another control through at least two (input weight, output weight) pairs.\n\nUse a list or tuple for the curve and each pair. Input weights must\nincrease strictly.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.input",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "input(*, x: float = 0, y: float = 0, angle: float = 0) -> SpringInput",
+        "help": "Supply movement in root units and rotation in degrees per unit of weight.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.name",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "name: str",
+        "help": "Identifier of this morph within its scene.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.set_weight",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "set_weight(value: float) -> None",
+        "help": "Replace just the base weight. Keep all keys and targets.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Morph.weight",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "weight: Channel[float]",
+        "help": "Animate this control. Bounds clamp sampled keys without changing their values.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Group.morph_spring",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "morph_spring(morphs: collections.abc.Sequence[Morph], *, inputs: collections.abc.Sequence[SpringInput], frequency: float | tuple[float, ...] | list[float] | list[int], damping: float | tuple[float, ...] | list[float] | list[int], reach: float | tuple[float, ...] | list[float] | list[int], scale: float | tuple[float, ...] | list[float] | list[int] = 1, resets: collections.abc.Sequence[int | Seconds] | None = None) -> None",
+        "help": "Write one morph weight per swinging link from keyed inputs on this clock.\n\nPass nonempty lists or tuples of output morphs and morph.input(...)\nvalues. For each spring setting pass a number or a list or tuple with\none value or one per link. Use a nonempty list or tuple of increasing\nframes or seconds(...) for resets.",
+        "source": "sdk/python/src/nothing/_constraints.py"
+      },
+      {
+        "name": "Group.name",
+        "topic": "performance",
+        "kind": "property",
+        "signature": "name: str | None",
+        "help": "This group's static scene ID, if given at creation.",
+        "source": "sdk/python/src/nothing/_constraints.py"
+      },
+      {
+        "name": "Group.pose",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "pose(morph: Morph, *, parts: collections.abc.Sequence[Group | collections.abc.Sequence[Group]], fade: int | Seconds = seconds(1, 2)) -> Pose",
+        "help": "Cross-fade named groups by keyed weight, counting from zero.\n\nPass a list or tuple of at least two parts. A part is a named group\nhandle or a nonempty, reusable sequence of them. Use parts=[a, (b, c)]\nto show b and c together at weight 1.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Pose.set_fade",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "set_fade(duration: int | Seconds) -> None",
+        "help": "Set the fade in frames or exact seconds. Zero cuts immediately.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "Pose.set_parts",
+        "topic": "performance",
+        "kind": "method",
+        "signature": "set_parts(parts: collections.abc.Sequence[Group | collections.abc.Sequence[Group]]) -> None",
+        "help": "Relink a list or tuple of at least two parts.\n\nEach part is a named group handle or a nonempty, reusable sequence\nof group handles that fade together.",
+        "source": "sdk/python/src/nothing/_morph.py"
+      },
+      {
+        "name": "nothing.recipes.pages",
+        "topic": "lettering",
+        "kind": "function",
+        "signature": "nothing.recipes.pages(words: collections.abc.Iterable[nothing.recipes.Word], *, break_before: collections.abc.Sequence[str] = ()) -> tuple[tuple[nothing.recipes.Word, ...], ...]",
+        "help": "Return a tuple of pages, each a tuple of the supplied Word objects.\n\nSupply break_before as a reusable sequence of distinct nonblank string\nIDs, such as a list or tuple. Each ID starts a page in transcript order\nand must follow the first word. Save a finite stream of IDs as a tuple\nbefore the first attempt.\n\nAfter copying and checking the IDs, pages reads the entire ordered word\nstream before checking for overlap and locating breaks. Save the words\nfirst for retries. You choose how long pages stay visible during pauses.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "nothing.recipes.vertex_progress",
+        "topic": "lettering",
+        "kind": "function",
+        "signature": "nothing.recipes.vertex_progress(points: collections.abc.Sequence[tuple[float, float] | list[float] | list[int]]) -> tuple[float, ...]",
+        "help": "Return the fraction of local distance at each vertex of an open polyline.\n\nSupply a list or tuple of (x, y) pairs as for Scene.polyline. Each pair\nis a list or tuple of numbers. At least two positions must differ.\nConsecutive repeats keep the same fraction.\nPair these values with your own times for stroke.end and tip.along.\nRecompute after edits. This measures only the supplied straight segments.",
+        "source": "sdk/python/src/nothing/recipes.py"
+      },
+      {
+        "name": "nothing.render",
+        "topic": "delivery",
+        "kind": "function",
+        "signature": "nothing.render(drawing: nothing.Drawing, *, frames: collections.abc.Sequence[int], executable: str | os.PathLike[str] = 'n4') -> tuple[bytes, ...]",
+        "help": "Render scene frames in request order, including repeats, as owned PNGs.\n\nPass a nonempty ordered sequence of unsigned 32-bit integer frames,\nsuch as a range or UserList. Save a finite iterator as a list first.\nThe batch is checked before N4 starts. N4 checks the drawing's duration.\n\nA standalone drawing runs from frame zero up to the exclusive end\nof its last placement. Without placements, the preview includes the\nlast track boundary after repeats, or last play end for action tracks,\nrounded up to a frame. A still has only frame zero. An out-of-range\nrequest fails the whole batch. fill=\"freeze\" holds a property's value\nwithout adding frames. For external assets or a longer hold, save\nthe drawing alongside its assets and render the project with the N4 CLI.",
+        "source": "sdk/python/src/nothing/_render.py"
+      },
+      {
+        "name": "nothing.timeline.Timeline",
+        "topic": "timeline",
+        "kind": "class",
+        "signature": "nothing.timeline.Timeline(width: int, height: int, *, fps: int | fractions.Fraction, name: str | None = None)",
+        "help": "A new editable project index. No files are read or written.\n\nUse place() for each picture or sound, marker() for ruler cues, and\nfiles() to collect a project. Build an independent edit with excerpt()\nor replace_source(). Hand it off with nothing.delivery.deliver().",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.duration",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "duration: int",
+        "help": "Greatest exclusive end across all placements, including disabled tracks.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.excerpt",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "excerpt(*, start: int, duration: int) -> nothing.timeline.Timeline",
+        "help": "Take a new cut, rebasing ruler cues and preserving placement source clocks.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.files",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "files(*, drawings: collections.abc.Mapping[str, nothing.Drawing] | None = None, timelines: collections.abc.Mapping[str, nothing.timeline.Timeline] | None = None) -> dict[str, bytes]",
+        "help": "Bundle drawings by filename and additional timelines by folder, all root-relative.\n\nPass a mapping for each table or None to omit it. Each mapping is read\nonce. Child timelines can also be standalone alternate edits. Other\nresources stay external. Only supplied child windows can be checked here.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.fps",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "fps: fractions.Fraction",
+        "help": "Exact timeline frames per second, including for row in-points.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.index",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "index() -> bytes",
+        "help": "Return the UTF-8 bytes of composition.timeline, without opening any sources.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.marker",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "marker(name: str, *, at: int | Seconds, end: int | Seconds | None = None, label: str | None = None) -> None",
+        "help": "Add a ruler cue, in frames or seconds(...). End is exclusive for a range.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.place",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "place(source: str, *, start: int, duration: int, track: str = 'V1', source_start: int = 0) -> TimelineRow",
+        "help": "Use a project-relative path. All three times count integer timeline frames.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.crop",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "crop(*, end: int) -> None\ncrop(*, start: int, end: int = ...) -> None",
+        "help": "Crop to absolute timeline frames [start, end). Retained samples stay put.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.duration",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "duration: int",
+        "help": "Number of active timeline frames in this window.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.end",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "end: int",
+        "help": "Exclusive timeline end, equal to start plus duration.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.marker",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "marker(name: str, *, at: int | Seconds, end: int | Seconds | None = None, label: str | None = None) -> None",
+        "help": "Attach a source-time point or range. A trim can hide it without deleting it.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.move",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "move(*, start: int) -> None",
+        "help": "Change the timeline start, preserving source time and duration.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.replace_window",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "replace_window(*, start: int, duration: int, source_start: int) -> None",
+        "help": "Set all three times in timeline frames, including when extending this row.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.slip",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "slip(*, source_start: int) -> None",
+        "help": "Change just the in-point, in timeline frames.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.source",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "source: str",
+        "help": "Project-relative source path shared by any other rows using this source.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.source_start",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "source_start: int",
+        "help": "Source in-point measured in timeline frames, even if the source rate differs.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.source_time",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "source_time(at: int | Seconds) -> Seconds",
+        "help": "Map an active parent frame or seconds(...) to exact seconds in this source.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.start",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "start: int",
+        "help": "First active frame on the timeline.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.track",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "track: str",
+        "help": "Track name, such as V1 for picture or A1 for sound.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "TimelineRow.trim",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "trim(*, start: int | None = None, end: int | None = None) -> None",
+        "help": "Compatibility spelling of crop. Missing or None edges stay fixed.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.placements",
+        "topic": "timeline",
+        "kind": "property",
+        "signature": "placements: tuple[TimelineRow, ...]",
+        "help": "Current handles in timeline order, picture before sound at the same start.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.replace_source",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "replace_source(source: str, replacement: str) -> nothing.timeline.Timeline",
+        "help": "Return a new edit with every direct use of this exact path replaced.\n\nRetain tracks, source windows and markers. Rebuild any excerpts from\nthis edit. Delivery checks the new files with N4 before handoff.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.track",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "track(track: str, *, enabled: bool) -> None",
+        "help": "Turn an overlay or sound track on or off without removing its rows.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "Timeline.with_gap",
+        "topic": "timeline",
+        "kind": "method",
+        "signature": "with_gap(*, at: int, duration: int) -> nothing.timeline.Timeline",
+        "help": "Make room at a cut in a new edit. Resume each crossing source at the same instant.\n\nRuler positions at or after the cut move with the edit. A range ending\nat the cut stays put. Split a straddling placement marker explicitly\nbefore calling this method, since it would need a second identity.",
+        "source": "sdk/python/src/nothing/timeline.py"
+      },
+      {
+        "name": "nothing.timing.beat",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "nothing.timing.beat(name: str, frames: int) -> Plan",
+        "help": "Return a plan for one beat of positive integer length in scene frames.\n\nNames must be unique within the combined plan.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "Plan.at",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "at(start: int = 0, *, by: int | None = None) -> dict[str, Interval]",
+        "help": "Return a fresh dict mapping beat names to (start, end) frame pairs.\n\nSupply start and by in integer scene frames. The .end key of one\nbeat can be the .start of another. A finish later than the deadline\nraises ValueError. Trailing waits count.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "Interval.end",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "end: int",
+        "help": "Scene frame where the next sequential beat can begin.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "Interval.start",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "start: int",
+        "help": "Scene frame where the beat begins.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "Plan.duration",
+        "topic": "animation",
+        "kind": "field",
+        "signature": "duration: int",
+        "help": "Total length in scene frames, including any trailing wait.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "nothing.timing.parallel",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "nothing.timing.parallel(*parts: Plan) -> Plan",
+        "help": "Return a plan starting all parts together and ending with the longest part.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "nothing.timing.sequence",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "nothing.timing.sequence(*parts: Plan) -> Plan",
+        "help": "Return a plan starting each part at the previous part's end. Durations add.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "nothing.timing.wait",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "nothing.timing.wait(frames: int) -> Plan",
+        "help": "Return a plan reserving a nonnegative integer number of frames without a named beat.",
+        "source": "sdk/python/src/nothing/timing.py"
+      },
+      {
+        "name": "nothing.typography.measure",
+        "topic": "lettering",
+        "kind": "function",
+        "signature": "nothing.typography.measure(copy: str, *, font: str, size: float, weight: int = 400, entry: str | os.PathLike[str] | None = None, executable: str | os.PathLike[str] = 'n4') -> MeasuredLine",
+        "help": "Measure one nonempty Latin line with N4 before placing it.\n\nPass the project folder, composition.timeline or standalone .nothing\nentry to use its font bindings. Omit entry for installed fonts. Remeasure\nafter changing the copy, style or bindings. No project media is opened.\n\nRead line.advance including spaces. Use line.draw(scene, at=..., fill=...)\nor line.follow(contour, fill=...) to add independently movable clusters.\nBoth accept by=\"word\". Only measure starts a process. A native refusal or\nmalformed reply raises RuntimeError. Missing executables raise FileNotFoundError.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "MeasuredLine.advance",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "advance: float",
+        "help": "Total horizontal advance in scene units, including whitespace.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "MeasuredLine.draw",
+        "topic": "lettering",
+        "kind": "method",
+        "signature": "draw(parent: InlineContent, *, at: tuple[float, float] | list[float] | list[int], fill: str, anchor: Literal['start', 'middle', 'end'] = 'start', by: Literal['cluster', 'word'] = 'cluster') -> tuple[TextPiece, ...]",
+        "help": "Add groups on a baseline. Each result holds text, group and rest x, y.\n\nPass a scene, a group or the .content of an inline sequence.\nDrawing visible text in a group inside a warp raises ValueError\nbefore insertion. Spaces alone return an empty tuple.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "TextPiece.group",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "group: Group",
+        "help": "Live group to animate independently of the other pieces.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "TextPiece.text",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "text: str",
+        "help": "Literal cluster or word in this piece.",
+        "source": "sdk/python/src/nothing/typography.py",
+        "aliases": [
+          "TextFollower.text"
+        ]
+      },
+      {
+        "name": "TextPiece.x",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "x: float",
+        "help": "Original horizontal position of the group in parent units.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "TextPiece.y",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "y: float",
+        "help": "Original baseline position of the group in parent units.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "MeasuredLine.follow",
+        "topic": "lettering",
+        "kind": "method",
+        "signature": "follow(contour: Contour, *, fill: str, start: float = 0, end: float = 1, by: Literal['cluster', 'word'] = 'cluster') -> tuple[TextFollower, ...]",
+        "help": "Map pivots onto a contour interval. Return text, group and rest along.\n\nUse a contour that accepts attach(), such as a circle or a polyline.\nEach group faces the tangent. The interval sets spacing at the\noriginal size. A line of spaces adds no followers.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "TextFollower.along",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "along: float",
+        "help": "Original position as a fraction of contour length.",
+        "source": "sdk/python/src/nothing/typography.py"
+      },
+      {
+        "name": "TextFollower.group",
+        "topic": "lettering",
+        "kind": "field",
+        "signature": "group: Group",
+        "help": "Live group attached to the contour and oriented along its tangent.",
+        "source": "sdk/python/src/nothing/typography.py"
+      }
+    ]
+  },
+  "js": {
+    "version": "0.9.10-dev.34",
+    "chapters": {
+      "drawing": "Scenes and drawing",
+      "animation": "Tracks and time",
+      "composition": "Controls and composition",
+      "runtime": "Native runtime"
+    },
+    "handles": {
+      "Channel": "group.x",
+      "Drawing": "scene.freeze()",
+      "Group": "scene.group(…)",
+      "Text": "group.text(…)",
+      "Span": "group.text(…).span(…)",
+      "Placement": "film.place(…)",
+      "Ratio": "ratio(…)",
+      "Action": "scene.action(…)",
+      "Play": "scene.action(…).play(…)",
+      "Sequence": "scene.sequence(…)",
+      "Track": "group.x.linear(…)",
+      "Controls": "controls(…)",
+      "Seconds": "seconds(…)",
+      "NativeRuntime": "resolveRuntime()"
+    },
+    "entries": [
+      {
+        "name": "Scene.freeze",
+        "signature": "scene.freeze(): Drawing",
+        "help": "Capture this revision. Calling ncf() always returns a fresh copy of its UTF-8 bytes.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Track.setKey",
+        "signature": "track.setKey(edit: { value: T; } & ({ frame: number; at?: never; } | { at: Address; frame?: never; })): void",
+        "help": "Replace a key on the track returned by linear or hold. T is the property's\nvalue type. Use frame for an integer frame, or at for either kind of\nAddress (a frame or seconds(...)). Match the original unit. An unknown\naddress leaves the track intact.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "Drawing.ncf",
+        "signature": "drawing.ncf(): Uint8Array<ArrayBufferLike>",
+        "help": "Get a fresh copy of the UTF-8 document captured by scene.freeze(). Save it as a .nothing file.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Sequence.slip",
+        "signature": "sequence.slip(options: { sourceStart: ReturnType<typeof seconds>; }): void",
+        "help": "Set the absolute source in-point without moving or resizing the cut.\nPass seconds(...) for a linked sequence or an integer source frame for\na shot placement. The selection must fit the shot. A rejected edit keeps\nthe prior selection intact.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Sequence.replaceWindow",
+        "signature": "sequence.replaceWindow(options: { start: Address; duration: Address; sourceStart: ReturnType<typeof seconds>; }): void",
+        "help": "Replace the whole selection, including when extending it.\nA link accepts parent frames or seconds(...) for start and positive\nduration, and requires seconds(...) for sourceStart. A shot placement\ntakes integer frames for all three. If sourceStart + duration exceeds\nthe shot length, RangeError leaves the old cut intact. Retry on this handle.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Sequence.sourceTime",
+        "signature": "sequence.sourceTime(at: Address): ReturnType<typeof seconds>",
+        "help": "Map a parent frame or seconds(...) to exact source seconds.\nThe start maps to sourceStart. A time outside the cut, including\nthe exclusive end, throws RangeError.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Placement.slip",
+        "signature": "placement.slip(options: { sourceStart: number; }): void",
+        "help": "Set the absolute source in-point without moving or resizing the cut.\nPass seconds(...) for a linked sequence or an integer source frame for\na shot placement. The selection must fit the shot. A rejected edit keeps\nthe prior selection intact.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Placement.replaceWindow",
+        "signature": "placement.replaceWindow(options: { start: number; duration: number; sourceStart: number; }): void",
+        "help": "Replace the whole selection, including when extending it.\nA link accepts parent frames or seconds(...) for start and positive\nduration, and requires seconds(...) for sourceStart. A shot placement\ntakes integer frames for all three. If sourceStart + duration exceeds\nthe shot length, RangeError leaves the old cut intact. Retry on this handle.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Placement.sourceTime",
+        "signature": "placement.sourceTime(at: Address): ReturnType<typeof seconds>",
+        "help": "Map a parent frame or seconds(...) to exact source seconds.\nThe start maps to sourceStart. A time outside the cut, including\nthe exclusive end, throws RangeError.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Address",
+        "topic": "animation",
+        "kind": "type",
+        "signature": "type Address = number | ReturnType<typeof seconds>",
+        "help": "A nonnegative integer frame on the owner's clock or an exact time made with seconds(n, d).",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Channel",
+        "topic": "animation",
+        "kind": "type",
+        "signature": "type Channel<T> = {\n  setKey(edit: { value: T; } & ({ frame: number; at?: never; } | { at: Address; frame?: never; })): void;\n  linear(keys: Keys<T>, options?: { fill?: \"freeze\" | \"remove\"; repeat?: number; overlap?: boolean; }): Track<T>;\n  hold(keys: Keys<T>, options?: { fill?: \"freeze\" | \"remove\"; repeat?: number; overlap?: boolean; }): Track<T>;\n}",
+        "help": "Animate a property with linear or hold. Both play once and release the\nproperty at the last key by default. Use a positive repeat count for more\npasses. To add a second track, opt in with overlap and keep each track.\nDirect setKey requires a single ordinary track on the property's own clock.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "Channel.hold",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "hold(keys: Keys<T>, options?: { fill?: \"freeze\" | \"remove\"; repeat?: number; overlap?: boolean; }): Track<T>",
+        "help": "Step through an array of at least two [time, value] pairs. Keep the track for setKey.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "Channel.linear",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "linear(keys: Keys<T>, options?: { fill?: \"freeze\" | \"remove\"; repeat?: number; overlap?: boolean; }): Track<T>",
+        "help": "Interpolate at least two [time, value] pairs. Use fill: 'freeze' to hold the final value.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "Channel.setKey",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "setKey(edit: { value: T; } & ({ frame: number; at?: never; } | { at: Address; frame?: never; })): void",
+        "help": "Replace a key on the track returned by linear or hold. T is the property's\nvalue type. Use frame for an integer frame, or at for either kind of\nAddress (a frame or seconds(...)). Match the original unit. An unknown\naddress leaves the track intact.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "Composition",
+        "topic": "composition",
+        "kind": "class",
+        "signature": "new Composition(width: number, height: number, options: { fps: Rate; })",
+        "help": "Layer shots in placement order on a canvas of positive width and height. Every shot must match fps.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Composition.files",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "files(): Map<string, Uint8Array<ArrayBufferLike>>",
+        "help": "Return fresh copies of main.nothing and the source files it references.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Composition.place",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "place(shot: Shot, options: { start: number; duration: number; sourceStart?: number; }): Placement",
+        "help": "Place a positive number of frames at start. sourceStart defaults to frame 0. Reuse the same Shot to share its file.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Drawing",
+        "topic": "composition",
+        "kind": "type",
+        "signature": "type Drawing = {\n  ncf(): Uint8Array<ArrayBufferLike>;\n}",
+        "help": "An immutable capture from scene.freeze(). Relative links still need their source files.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Group",
+        "topic": "drawing",
+        "kind": "type",
+        "signature": "type Group = {\n  readonly fps: Ratio;\n  x: Channel<number>;\n  y: Channel<number>;\n  scaleX: Channel<number>;\n  scaleY: Channel<number>;\n  opacity: Channel<number>;\n  group(options?: { at?: readonly [number, number]; opacity?: number; }): Group;\n  circle(options: { at: readonly [number, number]; r: number; fill: string; }): void;\n  rect(options: { at: readonly [number, number]; width: number; height: number; radius: number; fill: string; }): void;\n  text(copy: string, options: { at: readonly [number, number]; font: string; size: number; weight: number; anchor: 'middle'; fill: string; }): {\n    span(copy: string, options: { fill: string; }): {\n      fill: Channel<string>;\n    };\n  };\n}",
+        "help": "A live container from scene.group() or group.group(). Its transforms affect every child.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.circle",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "circle(options: { at: readonly [number, number]; r: number; fill: string; }): void",
+        "help": "Append a circle centered at [x, y]. Give a positive radius and a #RRGGBBAA fill.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.fps",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "readonly fps: Ratio",
+        "help": "Exact local frame rate. Read it before adding a child with mixed frame and seconds keys.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.group",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "group(options?: { at?: readonly [number, number]; opacity?: number; }): Group",
+        "help": "Append a child at local [0, 0] with opacity 1 unless specified. Keep it to animate the children together.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.opacity",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "opacity: Channel<number>",
+        "help": "Animate group opacity from 0 (invisible) to 1 (opaque).",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.rect",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "rect(options: { at: readonly [number, number]; width: number; height: number; radius: number; fill: string; }): void",
+        "help": "Append a centered rectangle with positive dimensions and a #RRGGBBAA fill. Use radius 0 for square corners.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.scaleX",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "scaleX: Channel<number>",
+        "help": "Animate horizontal scale about the local origin. A value of 1 preserves width.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.scaleY",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "scaleY: Channel<number>",
+        "help": "Animate vertical scale about the local origin. A value of 1 preserves height.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.text",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "text(copy: string, options: { at: readonly [number, number]; font: string; size: number; weight: number; anchor: 'middle'; fill: string; }): {\n  span(copy: string, options: { fill: string; }): {\n    fill: Channel<string>;\n  };\n}",
+        "help": "Add one centered line using a font available to the reader, a positive\nsize and an integer weight from 1 to 1000. Keep the result to append spans.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Text.span",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "span(copy: string, options: { fill: string; }): {\n  fill: Channel<string>;\n}",
+        "help": "Append single-line copy with its own #RRGGBBAA fill. Include any separating space in the copy.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Span.fill",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "fill: Channel<string>",
+        "help": "Animate just this span's color using #RRGGBBAA keys.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.x",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "x: Channel<number>",
+        "help": "Animate horizontal translation in the parent's coordinates.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Group.y",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "y: Channel<number>",
+        "help": "Animate vertical translation in the parent's coordinates. Positive values move down.",
+        "source": "sdk/js/src/groups.ts"
+      },
+      {
+        "name": "Keys",
+        "topic": "animation",
+        "kind": "type",
+        "signature": "type Keys<T = number> = readonly (readonly [Address, T])[]",
+        "help": "An array of [integer frame or seconds(...), value] pairs in strictly increasing time order.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "Placement",
+        "topic": "composition",
+        "kind": "type",
+        "signature": "type Placement = {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  crop(options: { start: number; end?: number; } | { start?: number; end: number; }): void;\n  move(options: { start: number; }): void;\n  slip(options: { sourceStart: number; }): void;\n  replaceWindow(options: { start: number; duration: number; sourceStart: number; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n  x: Channel<number>;\n  y: Channel<number>;\n  scaleX: Channel<number>;\n  scaleY: Channel<number>;\n}",
+        "help": "One use returned by composition.place(). Its cut, motion and performance are independent of other uses.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Placement.crop",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "crop(options: { start: number; end?: number; } | { start?: number; end: number; }): void",
+        "help": "Keep the source samples between these parent edges. The end is exclusive.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Placement.delay",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "delay(action: string, options: { frames: number; }): void",
+        "help": "Delay every play of this action on this use by a nonnegative number of source frames. Zero clears it.",
+        "source": "sdk/js/src/composition.ts",
+        "aliases": [
+          "Sequence.delay"
+        ]
+      },
+      {
+        "name": "Placement.move",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "move(options: { start: number; }): void",
+        "help": "Place the existing selection at an absolute parent address.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Placement.parameter",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "parameter(name: string, value: number | Keys | null): void",
+        "help": "Override a bounded morph on this use. Hold a scalar or interpolate one or\nmore [source time, value] pairs. Pass null to restore the source animation.\nA checked placement refuses unknown names. Use N4 to check a relative link.",
+        "source": "sdk/js/src/composition.ts",
+        "aliases": [
+          "Sequence.parameter"
+        ]
+      },
+      {
+        "name": "Placement.scaleX",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "scaleX: Channel<number>",
+        "help": "Animate horizontal scale on the parent clock. The initial value is 1.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Placement.scaleY",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "scaleY: Channel<number>",
+        "help": "Animate vertical scale on the parent clock. The initial value is 1.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Placement.x",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "x: Channel<number>",
+        "help": "Animate horizontal translation on the parent clock. The initial value is 0.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Placement.y",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "y: Channel<number>",
+        "help": "Animate vertical translation on the parent clock. Positive values move down.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Rate",
+        "topic": "animation",
+        "kind": "type",
+        "signature": "type Rate = number | Ratio",
+        "help": "A positive integer or ratio(n, d) for a frame rate or playback speed.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio",
+        "topic": "animation",
+        "kind": "type",
+        "signature": "type Ratio = {\n  readonly numerator: bigint;\n  readonly denominator: bigint;\n  toString(): string;\n  plus(other: Ratio): Ratio;\n  scaled(n: bigint, d: bigint): Ratio;\n  compare(other: Ratio): bigint;\n}",
+        "help": "An immutable reduced fraction. Use ratio(n, d) to create a positive rate.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio.compare",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "compare(other: Ratio): bigint",
+        "help": "Return a negative, zero or positive bigint for less than, equal to or greater than.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio.denominator",
+        "topic": "animation",
+        "kind": "property",
+        "signature": "readonly denominator: bigint",
+        "help": "Positive denominator of the reduced fraction. An integer has denominator 1n.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio.numerator",
+        "topic": "animation",
+        "kind": "property",
+        "signature": "readonly numerator: bigint",
+        "help": "Nonnegative numerator of the reduced fraction.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio.plus",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "plus(other: Ratio): Ratio",
+        "help": "Add another ratio of the same unit and return a new exact value.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio.scaled",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "scaled(n: bigint, d: bigint): Ratio",
+        "help": "Multiply by n/d using bigint arithmetic. The result must be nonnegative and d positive.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Ratio.toString",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "toString(): string",
+        "help": "Write a reduced number without a unit, such as 24 or 30000/1001.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Scene",
+        "topic": "drawing",
+        "kind": "class",
+        "signature": "new Scene(width: number, height: number, options: { fps: Rate; background?: string; })",
+        "help": "Create a drawing with positive dimensions and a frame rate. Omit background for transparency or supply #RRGGBBAA.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Scene.action",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "action(name: string, options: { duration: Address; }): {\n  linear(target: Channel<number>, keys: Keys): Track<number>;\n  play(options: { start: Address; rate?: Rate; repeat?: number; fadeIn?: Address; fadeOut?: Address; fill?: \"freeze\" | \"remove\"; }): {\n    readonly start: Address;\n    retime(change: Partial<{ start: Address; rate?: Rate; repeat?: number; fadeIn?: Address; fadeOut?: Address; fill?: \"freeze\" | \"remove\"; }>): void;\n  };\n}",
+        "help": "Define a uniquely named gesture with positive duration on this scene's clock. Schedule at least one play before freezing.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Action.linear",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "linear(target: Channel<number>, keys: Keys): Track<number>",
+        "help": "Bind an unused numeric group channel in this scene. Keep the track to revise every play. Keys must fit the action.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Action.play",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "play(options: { start: Address; rate?: Rate; repeat?: number; fadeIn?: Address; fadeOut?: Address; fill?: \"freeze\" | \"remove\"; }): {\n  readonly start: Address;\n  retime(change: Partial<{ start: Address; rate?: Rate; repeat?: number; fadeIn?: Address; fadeOut?: Address; fill?: \"freeze\" | \"remove\"; }>): void;\n}",
+        "help": "Start on the scene clock. Defaults to one pass at normal speed,\nno fades and release at the end. Fades must fit the total duration\nafter speed and repeat. Use 'freeze' to hold the last pose without a fade-out.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Play.retime",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "retime(change: Partial<{ start: Address; rate?: Rate; repeat?: number; fadeIn?: Address; fadeOut?: Address; fill?: \"freeze\" | \"remove\"; }>): void",
+        "help": "Replace only the supplied options on this play. A rejected edit leaves its previous timing intact.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Play.start",
+        "topic": "drawing",
+        "kind": "property",
+        "signature": "readonly start: Address",
+        "help": "Current start in the frame or seconds unit supplied to play or retime.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Scene.group",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "group(options?: { at?: readonly [number, number]; opacity?: number; }): Group",
+        "help": "Append a group at [x, y] with opacity between 0 and 1. Defaults to [0, 0] and 1.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Scene.sequence",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "sequence(href: string, options: { start: Address; duration: Address; sourceStart?: ReturnType<typeof seconds>; at?: readonly [number, number]; }): {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  crop(options: { start: Address; end?: Address; } | { start?: Address; end: Address; }): void;\n  move(options: { start: Address; }): void;\n  slip(options: { sourceStart: ReturnType<typeof seconds>; }): void;\n  replaceWindow(options: { start: Address; duration: Address; sourceStart: ReturnType<typeof seconds>; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n}",
+        "help": "Link a relative .nothing path for a positive duration. Use parent frames\nor seconds for start and duration. The source starts at seconds(0) and\nthe translation at [0, 0] by default. N4 checks the link and its controls.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
+        "name": "Sequence.crop",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "crop(options: { start: Address; end?: Address; } | { start?: Address; end: Address; }): void",
+        "help": "Keep the source samples between these parent edges. The end is exclusive.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Sequence.move",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "move(options: { start: Address; }): void",
+        "help": "Place the existing selection at an absolute parent address.",
+        "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Shot",
+        "topic": "composition",
+        "kind": "class",
+        "signature": "new Shot(name: string, source: Drawing | Uint8Array<ArrayBufferLike>, options: { frames: number; })",
+        "help": "Capture bytes or a frozen drawing with a frame rate. Supply a positive frame\ncount and a lowercase file stem such as 'train' (reserved names include 'main').\nLater edits to an input Buffer leave the captured shot intact.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Shot.fps",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly fps: Ratio",
+        "help": "Exact frame rate read from the captured source.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Shot.frames",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly frames: number",
+        "help": "Declared source length. Frame selections must end at or before this exclusive limit.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Shot.info",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly info: Readonly<{ fps: Ratio | null; parameters: ReadonlyMap<string, Readonly<{ name: string; min: number; max: number; base: number; keyed: boolean; }>>; actions: readonly string[]; }>",
+        "help": "Local controls discovered when the shot was captured. Child links remain unresolved.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Shot.name",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly name: string",
+        "help": "File stem used by composition.files(), without the .nothing extension.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Shot.ncf",
+        "topic": "composition",
+        "kind": "method",
+        "signature": "ncf(): Uint8Array<ArrayBuffer>",
+        "help": "Copy the captured source bytes without applying any placement's edits.",
+        "source": "sdk/js/src/composition.ts"
+      },
+      {
+        "name": "Track",
+        "topic": "animation",
+        "kind": "type",
+        "signature": "type Track<T> = {\n  setKey(edit: { value: T; } & ({ frame: number; at?: never; } | { at: Address; frame?: never; })): void;\n}",
+        "help": "The track returned by a binding edits existing keys on that contribution only.",
+        "source": "sdk/js/src/tracks.ts"
+      },
+      {
+        "name": "libnothing.controls",
+        "topic": "composition",
+        "kind": "function",
+        "signature": "function controls(source: Uint8Array<ArrayBufferLike> | { ncf(): Uint8Array; }): {\n  readonly fps: Ratio | null;\n  readonly parameters: ReadonlyMap<string, Readonly<{ name: string; min: number; max: number; base: number; keyed: boolean; }>>;\n  readonly actions: readonly string[];\n}",
+        "help": "Inspect the declared clock, actions and controllable morphs of one drawing without following links.",
+        "source": "sdk/js/src/controls.ts"
+      },
+      {
+        "name": "Controls.actions",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly actions: readonly string[]",
+        "help": "Local action names in declaration order. Pass one to delay() on the chosen use.",
+        "source": "sdk/js/src/controls.ts"
+      },
+      {
+        "name": "Controls.fps",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly fps: Ratio | null",
+        "help": "Declared frame rate or null for a scene without a clock. A Shot needs a clock.",
+        "source": "sdk/js/src/controls.ts"
+      },
+      {
+        "name": "Controls.parameters",
+        "topic": "composition",
+        "kind": "property",
+        "signature": "readonly parameters: ReadonlyMap<string, Readonly<{ name: string; min: number; max: number; base: number; keyed: boolean; }>>",
+        "help": "Map bounded morph names to their limits, base weights and keyed state. Excludes spring outputs.",
+        "source": "sdk/js/src/controls.ts"
+      },
+      {
+        "name": "libnothing.ratio",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "function ratio(n: number | bigint, d: number | bigint): Ratio",
+        "help": "A positive exact rate, for example ratio(30000, 1001) frames per second.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "libnothing.seconds",
+        "topic": "animation",
+        "kind": "function",
+        "signature": "function seconds(n: number | bigint, d?: number | bigint): {\n  readonly value: Ratio;\n  toString(): string;\n}",
+        "help": "Make a nonnegative exact time in seconds. Use safe integers or bigint. The denominator defaults to 1.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Seconds.toString",
+        "topic": "animation",
+        "kind": "method",
+        "signature": "toString(): string",
+        "help": "Write the exact time with its unit, such as 1/2s.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "Seconds.value",
+        "topic": "animation",
+        "kind": "property",
+        "signature": "readonly value: Ratio",
+        "help": "Exact reduced seconds. Read value.numerator and value.denominator as bigint.",
+        "source": "sdk/js/src/time.ts"
+      },
+      {
+        "name": "NativeRuntime",
+        "topic": "runtime",
+        "kind": "type",
+        "signature": "type NativeRuntime = {\n  readonly directory: string;\n  readonly executable: string;\n  readonly version: string;\n}",
+        "help": "The matching optional N4 installation selected by resolveRuntime().",
+        "source": "sdk/js/runtime.d.ts"
+      },
+      {
+        "name": "NativeRuntime.directory",
+        "topic": "runtime",
+        "kind": "property",
+        "signature": "readonly directory: string",
+        "help": "Directory containing the worker, N4 CLI, media tools, and runtime metadata.",
+        "source": "sdk/js/runtime.d.ts"
+      },
+      {
+        "name": "NativeRuntime.executable",
+        "topic": "runtime",
+        "kind": "property",
+        "signature": "readonly executable: string",
+        "help": "Absolute path of n4-host for the editor binding. The separate n4 CLI lives beside it.",
+        "source": "sdk/js/runtime.d.ts"
+      },
+      {
+        "name": "NativeRuntime.version",
+        "topic": "runtime",
+        "kind": "property",
+        "signature": "readonly version: string",
+        "help": "Exact installed version of the native package for this platform.",
+        "source": "sdk/js/runtime.d.ts"
+      },
+      {
+        "name": "resolveRuntime",
+        "topic": "runtime",
+        "kind": "function",
+        "signature": "function resolveRuntime(): NativeRuntime",
+        "help": "Locate the optional native host for the current machine without launching it.\nThrows for unsupported platforms, missing files or a mismatched package.\nScene authoring works without a native installation.",
+        "source": "sdk/js/runtime.d.ts"
+      }
+    ]
+  }
+}

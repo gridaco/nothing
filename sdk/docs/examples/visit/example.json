@@ -1,0 +1,5 @@
+{
+  "source": "python/examples/visit.py",
+  "companions": ["_visit_art.py"],
+  "runs": [["first"], ["gentle", "--gentle"]]
+}

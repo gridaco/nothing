@@ -59,6 +59,30 @@ generated `www/public/format/` directory for delivery at `/format/`. Restart
 the dev server after regenerating the media. The deployment install command
 uses the pnpm version declared in this project's package manifest. [Deployment configuration](./vercel.json)
 
+## Preview the SDK manual
+
+Use the [SDK contributor commands](../sdk/tools/README.md) for live editing.
+The site consumes the checked-in [API extract](../sdk/docs/generated/api.json),
+guides and runnable files with Node alone. The website never runs SDK code.
+The [Python package guide](../sdk/python/README.md) supplies the cookbook.
+Multi-file Python examples name their scripts and helpers in an
+[example manifest](../sdk/docs/examples/peach/example.json). Each script
+is available separately and in a reproducible ZIP. Both language variants
+of the [bird guide](../sdk/docs/guides/bird-pair.md) use a separate copy
+of the [original drawing](../ncf/docs/media/bird-pair/bird-hop.nothing).
+
+From this directory run `pnpm test:sdk`, then
+`SDK_DOCS_PREVIEW=1 pnpm build`. Start the local server on port 3419
+as above and run `SDK_DOCS_PREVIEW=1 pnpm smoke:sdk`. This checks
+the pages at `/docs/sdk`, paired and Python-only examples in Markdown,
+downloads, ZIP contents, search by member or alias, reference links,
+the sitemap and the cookbook code in the full text export.
+
+Stop the server, run `pnpm build` and start it again. Run `pnpm smoke:sdk`
+without the preview variable to verify that SDK pages and downloads
+are absent. Ordinary site builds and Vercel deployments clear any local
+SDK preview before collecting pages.
+
 ## Publishing N4 examples
 
 The [N4 feature example standard](../n4/docs/example-standard.md) covers

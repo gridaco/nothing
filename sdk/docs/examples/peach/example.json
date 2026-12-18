@@ -1,0 +1,5 @@
+{
+  "source": "python/examples/peach.py",
+  "companions": ["_short.py"],
+  "runs": [["first"], ["revised", "--wink"]]
+}

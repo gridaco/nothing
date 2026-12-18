@@ -40,6 +40,22 @@ changes independently. Each writer must preserve its own bytes after refusal
 and restore them after undo. The cases need no private artwork, renderer or
 native CLI. Native playback and pixel comparisons are separate checks.
 
+## Verify a manual example
+
+Run `node sdk/tools/docs.mjs check` from the root to install both packages
+and exercise the programs readers download. The [shared runner](verify_example.py)
+checks each take against independently authored observations.
+
+| Writer | Edits with portable and native controls |
+| --- | --- |
+| Python and TypeScript | Shorten [one move](first_cut.py), direct [one bird](bird_pair.py), retime [one play](two_hops.py) and recut [one arrival](station.py). |
+| Python | Revise [a wink](peach.py), [brush spacing](lullaby.py), [a rigged landing](visit.py), [a text cue](sent.py) and [two uses of one source](handoff.py). |
+
+Follow the
+[contributor workflow](../tools/README.md#reuse-a-check) to reuse a check
+or add an observation. [API coverage](../tools/README.md#review-api-coverage)
+tracks declaration and help changes separately from these behavior checks.
+
 ## Check the capability matrix
 
 After the setup above, install the NCF reference tool's locked dependency

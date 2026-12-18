@@ -6,13 +6,19 @@ Run the [development harness](../../../sdk/python/harness/README.md) for the
 selected consumer edits. Keep the study records here and the reusable
 checks with their owners.
 
+**M15 · [Public alpha readiness](alpha-readiness.md) · Hold distribution.**
+The private dev34 packages passed installation, documentation, native
+revision checks and the previous entry point migration. Resolve npm
+prerelease selection and verify the complete platform packages before
+seeking release approval.
+
 **M14F · [Promotion review](promotion-review.md) · Internal decisions.**
 The audit and three productions support 14 promotions, nine redesigns,
 37 local decisions and four retirements. Keep the [checked fractions](promotion-review.md#a-calculation-that-earns-its-place)
 for a route. A [second edit](promotion-review.md#one-frame-changes-the-meaning)
 showed how identical pictures can hide a change of marker ownership.
 The [artist handoff](artist-handoff.md#artist-session) is optional.
-[Public support](../todos/sdk.md) is the next decision.
+See the [open release decisions](../todos/sdk.md).
 
 **M14E · [Afterglow](afterglow.md) · Independent production.**
 The author added a lobby loop after the first delivery. A new recipient

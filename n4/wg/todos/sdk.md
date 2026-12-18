@@ -1,25 +1,21 @@
 # SDK support review and open questions
 
-**M14F reviewed internally · 18 December 2026** · [Milestones](../sdk-harness/milestones.md#next-decisions)
+**M15 reviewed · 19 December 2026** · [Milestones](../sdk-harness/milestones.md#next-decisions)
 · [M9 evidence](../sdk-harness/completeness.md) · [Decision ledger](../sdk-harness/domain-ledger.md)
 
-**Next · Public alpha scope.** Name the supported operations in each
-[writer profile](../../../sdk/parity/capabilities.md), the reader builds and
-platforms they require, and the experimental features. Check a clean
-installation, documentation, regression coverage, migration and rollback.
-Keep the go or hold decision separate from publication.
+**[Public alpha readiness](../sdk-harness/alpha-readiness.md) · Hold distribution.**
+The private dev34 builds passed the installed manual, native examples,
+Python 3.11 minimum, strict TypeScript and [0.9.9 migration and rollback](../sdk-harness/alpha-readiness.md#upgrade-and-rollback).
+The SDK primarily serves agents.
 
-- Compare the [previous entry points](../../CHANGELOG.md) at `v0.9.9` with
-  [today's imports](../../../sdk/README.md). Verify the Python 3.11 minimum
-  and test the guides from the actual wheel and npm archive.
-- Choose a version beyond the existing N4 `v0.9.9` tag. The private dev33
-  artifacts are comparison builds. Verify the exact tag and ancestry,
-  [distribution controls](../../RELEASING.md#libnothing-and-the-n4-version)
-  and registry state before publication.
-- Decide which npm channel should receive prereleases. The
-  [workflow](../../../.github/workflows/release.yml) accepts alpha tags and the
-  [publisher](../../tools/release/release.mjs) currently requires `latest`
-  across the set. A prerelease would become the default install.
+**Next · Decide the npm prerelease channel and qualify the package set.**
+The [publisher](../../tools/release/release.mjs) currently requires `latest`.
+Recommend opt-in `alpha` for all five packages. Confirm stable defaults,
+matching optional runtimes and retry after a partial upload together.
+Recheck version, ancestry and registry state before selecting a revision
+for the [build-only workflow](../../../.github/workflows/release.yml).
+The [release gates](../sdk-harness/alpha-readiness.md#release-gates)
+include all three native targets and separate publication approval.
 
 **Optional reminder before release.** Personally direct a fresh agent
 through one creative brief, review the first delivery, then ask for a

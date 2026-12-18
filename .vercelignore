@@ -71,6 +71,9 @@
 /www/public/format
 /www/content/docs/n4
 /www/public/n4
+/www/content/docs/sdk
+/www/public/sdk
+/www/.sdk-staging-*
 /www/.n4-staging-*
 /www/.format-staging-*
 

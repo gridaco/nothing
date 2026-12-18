@@ -8,9 +8,10 @@ boundaries, shared tools and public support each need a separate decision.
 Keep the [five study stages](study.md#five-stages) for comparing designs
 within a milestone.
 
-**Next · Public alpha scope.** The SDK primarily serves agents.
-The [artist session](artist-handoff.md#artist-session) is optional.
-The support review can proceed. Publication needs separate approval.
+**M15 · [Public alpha readiness](alpha-readiness.md) · 19 December 2026.**
+Continue internal use of dev34 and hold public distribution. The next
+decision is the npm prerelease channel. Qualify the complete package set
+on the reviewed revision. Publication needs separate approval.
 
 **Internal results · 18 December 2026.** [M12G](api-review.md)
 closes internal API review against dev21. The [index](../../../sdk/python/harness/surface.md)
@@ -93,9 +94,9 @@ The order below grants no release approval.
 
 ## Next decisions
 
-**M15 can proceed.** Start with the [promoted contracts](promotion-review.md)
-and [open release questions](../todos/sdk.md). The optional artist
-handoff and personal trial do not gate public support or distribution.
+The [release gates](alpha-readiness.md#release-gates) follow the
+[support review](../todos/sdk.md). The SDK primarily serves agents.
+The artist handoff and personal trial remain optional.
 
 | Milestone | Work | Evidence to advance |
 | --- | --- | --- |
@@ -111,7 +112,7 @@ handoff and personal trial do not gate public support or distribution.
 | M14D · Production regression | Rebuild and revise Stellar Parallax and PIP! using the [controls](#controls-carried-forward). | Compare with previous deliveries. Verify protected cuts, timing, media, typography and reopening. Preserve the differences from dev20. |
 | M14E · Independent production | Give a fresh brief to an independent author using the installed SDK. Withhold a consequential revision until the first delivery. | Record predictions, help, first failure, recovery and what survives the next edit. Separate creative judgment from technical results. |
 | [M14F · Promotion review](promotion-review.md) | Revisit the [six questions](design.md#six-decisions-for-every-proposal) against the audit, both controls and fresh work. | Decide each candidate's disposition, owner and cost of removal. Require [independent uses](domains.md#separate-reuse-ownership-and-release) for a reusable library. |
-| M15 · Public alpha decision | Review support, compatibility, installation, documentation and distribution for the selected operations. | Name supported readers, platforms and versions. Confirm regressions, migration, rollback and release controls. Record go or hold. [Publication](../../RELEASING.md#libnothing-and-the-n4-version) requires separate authorization. |
+| [M15 · Public alpha decision](alpha-readiness.md) · Reviewed | Private dev34 passed the guide, installation, regression, migration and rollback checks on the tested Mac. | Hold distribution. Decide the prerelease channel and verify the assembled candidates across platforms. [Publication](../../RELEASING.md#libnothing-and-the-n4-version) requires separate authorization. |
 
 A failed revision returns to its owning decision. An experiment can end
 with a recipe, a better example or a refusal. The inventory is broader

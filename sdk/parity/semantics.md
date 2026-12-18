@@ -1,5 +1,14 @@
 # SDK semantic audit
 
+**[Manual and installation checks](../../n4/wg/sdk-harness/alpha-readiness.md#local-verification) · Internal dev34.**
+The [nine guide cases](README.md#verify-a-manual-example) extend this register.
+The [bird](test_bird_pair.py) rejects a changed source or a cue on the
+wrong use. The [second play](test_two_hops.py) protects the original
+capture and landing. The [Python retakes](test_retakes.py) detect changes
+to brush spacing, rig targets, label attachments and source windows.
+Each guide also checks the delivered programs against its own expected
+values and selected native frames.
+
 **[Regression results](#regression-results) · Internal dev31.** The two
 writer discrepancies and four defined native cases pass. Compound
 alignment has an N4 trial and still needs a format decision. The audit
@@ -91,18 +100,18 @@ remain accounted for when either list changes.
 | Scene | scenes.scene | scenes.board | Move a nested lamp in an unsized child at 30000/1001. Direct open needs dimensions. The sized parent matches a lamp at (18, 24). TS retries invalid nested opacity. |
 | Geometry | scenes.geometry | scenes.board | Refuse a point list that would strand a vertex. The attached dot follows the detour to (80, 60). TS rejects a negative corner radius and draws the rounded sign. |
 | Paint | ink.paint | scenes.board | Move only the rim's second stop to .75 at 8. Compare a literal stop with the face still moving. TS refuses short hex and retains the paper RGBA. |
-| Ink | ink.tonal ink.width_profile ink.protected_ends ink.extra_lap ink.progressive ink.scatter | Outside | Check all six rules below. |
-| Lettering | scenes.lettering | scenes.board | Revise only the 6f color key. Python literal tabs match four spaces per tab. The repaired TS sign uses spaces. |
+| Ink | ink.tonal ink.width_profile ink.protected_ends ink.extra_lap ink.progressive ink.scatter retakes.brush_spacing | Outside | Check all six rules below. |
+| Lettering | scenes.lettering retakes.sent_edges | scenes.board | Revise only the 6f color key. Python literal tabs match four spaces per tab. The repaired TS sign uses spaces. |
 | View | scenes.view | Outside | Refuse a camera from another drawing with the same ID. Frame 12 matches the opening wide shot. |
 | Effects | ink.effects | Outside | Hold backdrop sigma at zero at 8. Compare literal zero with the source blur and shadow intact. |
 | Coverage | ink.coverage | Outside | Reject a duplicate clip. Hold luminance at 8 against a literal luminance mask while retaining the inverted mesh clip. |
-| Tracks | scenes.tracks | scenes.board | Preserve explicit repeat one and omitted repeat. Reject ambiguous and wrong-unit edits. Revise the retained ¼ s key. The train reaches x = 60 and the TS sign x = 156 at 6. |
-| Actions | scenes.actions scenes.actions_cross_unit_start | scenes.board | Repair a frozen second play with explicit zero fade. Frame 36 matches the first pulse at 6. Retime a separate departure to 5/4 s then ½ s and compare both midpoints. See the type failure below. |
-| Placement | scenes.placement | scenes.board | Refuse an empty crop. Parent 6 maps to child 7 at 48 fps. Exclude 18 and preserve the return. In the TS cut frame 8 matches board 6 at 24 fps. |
-| Direction | direction.discovery direction.known_clock direction.saved_inputs | direction.saved_inputs | Local controls, independent overrides and precise time ordering. |
-| Morphs | rigs.morphs | Outside | Change only the halfway horizontal radius. At 6 the eye matches a plain ellipse with radii 7 and 11. |
+| Tracks | scenes.tracks first_cut.midpoint first_cut.protected_capture first_cut.another_revision first_cut.incomplete_evidence | scenes.board | Preserve explicit repeat one and omitted repeat. Reject ambiguous and wrong-unit edits. Revise the retained ¼ s key. The train reaches x = 60 and the TS sign x = 156 at 6. Check both [moving-light takes](first_cut.py) against the [guide observations](../docs/examples/first-cut/expected.json). The [shared verifier](verify_example.py) requires both writers and the right frame addresses for each revision. |
+| Actions | scenes.actions scenes.actions_cross_unit_start two_hops.timing two_hops.protected_take | scenes.board | Repair a frozen second play with explicit zero fade. Frame 36 matches the first pulse at 6. Retime a separate departure to 5/4 s then ½ s and compare both midpoints. See the type failure below. |
+| Placement | scenes.placement station.return_trip station.cut_points retakes.handoff_source_windows | scenes.board | Refuse an empty crop. Parent 6 maps to child 7 at 48 fps. Exclude 18 and preserve the return. In the TS cut frame 8 matches board 6 at 24 fps. Both [Station cuts](station.py) preserve the return at frame 32 after a rejected replacement and retry. |
+| Direction | direction.discovery direction.known_clock direction.saved_inputs bird_pair.independent_uses bird_pair.source_preserved | direction.saved_inputs | Local controls, independent overrides and precise time ordering. |
+| Morphs | rigs.morphs peach.each_eye_pose_matters peach.same_mistimed_blink_in_both_projects peach.eyes_match_but_smile_lost_its_target | Outside | Change only the halfway horizontal radius. At 6 the eye matches a plain ellipse with radii 7 and 11. [Peach](peach.py) preserves the blink at 14 and recovery at 66. Compare both eyes against static controls at 55. |
 | Deformation | rigs.deformation | Outside | Reject a foreign bone and bad final weights. At 6 the handle moves up two and the tip four. A morph can collapse the rest map after freezing. N4 names the bone. Restoring .5 scale recovers the same curve. |
-| Constraints | rigs.constraints | Outside | Edit the catch's local mix at 8. Compare scene frame 20 with constant .75 IK and the same angle correction. |
+| Constraints | rigs.constraints retakes.gentle_target | Outside | Edit the catch's local mix at 8. Compare scene frame 20 with constant .75 IK and the same angle correction. |
 | Response | rigs.response | Outside | Reject duplicate reset times across units. Only the spring output leaves discovery. At reset 12 the dot returns to its resting position. |
 | Poses | rigs.poses | Outside | Keep an ordered highlight in the composite after a failed relink. With zero fade, frame 12 matches the lid plus the highlight drawn directly. |
 

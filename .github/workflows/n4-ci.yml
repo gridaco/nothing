@@ -4,7 +4,10 @@ on:
   push:
     branches: [main]
     paths:
+      - ".gitattributes"
       - "n4/**"
+      - "sdk/docs/examples/**"
+      - "sdk/tools/**"
       - "sdk/js/**"
       - "sdk/parity/**"
       - "sdk/python/**"
@@ -63,7 +66,10 @@ on:
       - ".github/workflows/n4-ci.yml"
   pull_request:
     paths:
+      - ".gitattributes"
       - "n4/**"
+      - "sdk/docs/examples/**"
+      - "sdk/tools/**"
       - "sdk/js/**"
       - "sdk/parity/**"
       - "sdk/python/**"
@@ -250,15 +256,20 @@ jobs:
         run: python3.12 -IB wg/sdk-harness/check_ledger.py
       - name: Check the libnothing authoring handoff with the native reader
         if: runner.os == 'macOS'
-        env:
-          PYTHONPATH: ../sdk/python/src
         run: |
           npm ci --ignore-scripts --prefix ../ncf/tools/reference
           npm ci --ignore-scripts --prefix ../sdk/js
           npm run build --prefix ../sdk/js
-          python3.12 -B ../sdk/parity/matrix.py --n4 "$PWD/target/debug/n4"
-          N4_BIN="$PWD/target/debug/n4" python3.12 -B -m unittest discover -s ../sdk/parity
-          N4_BIN="$PWD/target/debug/n4" python3.12 -B -m unittest discover -s ../sdk/python/parity -k Handoff -k Delivery
+          # Example subprocesses run in fresh folders with PYTHONPATH ignored.
+          kit="$RUNNER_TEMP/libnothing-native"
+          python3.12 -m venv "$kit"
+          "$kit/bin/python" -m pip install --no-deps uv==0.9.26
+          "$kit/bin/uv" build --out-dir "$kit/dist" ../sdk/python
+          "$kit/bin/python" -m pip install --no-index --no-deps "$kit/dist/"*.whl
+          "$kit/bin/python" -IB ../sdk/parity/matrix.py --n4 "$PWD/target/debug/n4"
+          export N4_BIN="$PWD/target/debug/n4"
+          "$kit/bin/python" -IB -m unittest discover -s ../sdk/parity
+          "$kit/bin/python" -IB -m unittest discover -s ../sdk/python/parity -k Handoff -k Delivery
       - name: Check received mesh repairs with the private checkout solver
         if: runner.os == 'macOS'
         env:
@@ -288,6 +299,17 @@ jobs:
           else
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Open the documented SDK takes and compare rendered frames when Metal is available
+        if: runner.os == 'macOS'
+        run: |
+          export PATH="$RUNNER_TEMP/libnothing-native/bin:$PATH"
+          export N4_BIN="$PWD/target/debug/n4"
+          if [[ "${{ steps.metal.outputs.available }}" == true ]]; then
+            export SDK_PICTURES=1
+          else
+            echo "SDK guide checked for opening only. Rendered frames unverified." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          node ../sdk/tools/docs.mjs check
       - name: Check brush paths, outline reuse and aborted recordings on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
@@ -304,10 +326,6 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: |
           kit="$RUNNER_TEMP/libnothing-native"
-          python3.12 -m venv "$kit"
-          "$kit/bin/python" -m pip install --no-deps uv==0.9.26
-          "$kit/bin/uv" build --out-dir "$kit/dist" ../sdk/python
-          "$kit/bin/python" -m pip install --no-index --no-deps "$kit/dist/"*.whl
           tar -xzf "$kit/dist/"*.tar.gz -C "$kit"
           export N4_BIN="$PWD/target/debug/n4"
           SDK_PICTURES=1 "$kit/bin/python" -IB -m unittest discover -s ../sdk/parity

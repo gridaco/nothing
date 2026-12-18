@@ -82,6 +82,12 @@ export function getFormatPageExample(page: DocPage) {
 }
 
 export function getPageGitHubPath(page: DocPage) {
+  if (page.slugs[0] === "sdk") {
+    if (page.slugs[1] === "recipes") return "sdk/python/README.md";
+    return page.slugs[1] === "reference"
+      ? "sdk/docs/generated/api.json"
+      : page.path.replace(/^sdk\//, "sdk/docs/");
+  }
   const n4 = n4Pages.find((p) => n4Route + p.path === page.url);
   if (n4) return n4.repo;
   if (page.type === "timelineSpec") return timelineSpecPath;
@@ -218,6 +224,7 @@ export async function getLLMText(page: DocPage) {
       : title;
   const intro =
     isFormatPage(page) ||
+    page.slugs[0] === "sdk" ||
     page.slugs.length === 0 ||
     (page.slugs[0] === "n4" && page.slugs.length > 1)
       ? description
@@ -234,7 +241,10 @@ export async function getLLMText(page: DocPage) {
   return `# ${heading}
 
 [Canonical page](${siteOrigin}${page.url})${
-    isFormatPage(page) || page.slugs[0] === "n4" || page.type === "timelineSpec"
+    isFormatPage(page) ||
+    page.slugs[0] === "n4" ||
+    page.slugs[0] === "sdk" ||
+    page.type === "timelineSpec"
       ? ` · [Page source on GitHub](${repositoryUrl(getPageGitHubPath(page))})`
       : ""
   }
