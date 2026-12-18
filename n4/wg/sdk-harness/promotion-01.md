@@ -26,8 +26,8 @@ The last two test whether a short, familiar animation operation prevents
 enough errors to repay a shared contract. Keep either as a recipe if the
 control proves as clear on the second edit.
 
-The counts below are inspections at `0b5736c0` plus the previously
-recorded [wheel trial](trial-01.md) and [author experiments](domain-trial-01.md).
+The counts below combine inspection of the private `0.0.0.dev1` sources
+with the [wheel trial](trial-01.md) and [author experiments](domain-trial-01.md).
 Different films demonstrate different constraints. Their existence does
 not establish that separate authors have adopted any proposed helper.
 

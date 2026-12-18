@@ -450,8 +450,9 @@ portable checks and two Rust tests. All 73 parity and 88 example checks
 passed. The original [18 cases](authoring-review.md) and the additional
 precision regression passed on Apple M4 Pro with Metal. Each writer
 reproduced its 61 prior inputs. Keep production media and scratch
-callers local. Restore `f005351a` with its dev25 callers in a separate
-checkout to compare the old errors. Rebuild damaged drafts from the
+callers local. To reproduce the old errors, use [private dev25](placement-time.md#m13b-results)
+with its matching callers. The [batch tests](../../../sdk/python/tests/test_batches.py)
+check current diagnostics and recovery. Rebuild damaged drafts from the
 last valid recipe. Keep dev21 for M12 and dev20 for the artist handoff.
 
 | Private artifact | SHA-256 |

@@ -431,8 +431,10 @@ and `_controls.py`, down from nine errors on the same check against dev24.
 | Python source archive | `ea8ec10e9328bd75baa89e0c9d2f7acb61ec2dcb022b44b2ff5d17b5109ce0de` |
 | Staged JS authoring package | `5e1099b01f02a386fa18fbe9021c0a7bde51647f7a6c7006f28b0f7d633bd18c` |
 
-**Rollback.** Restore `abd0d57e` and its matching dev24 callers in a
-separate checkout for the last sequence patch behavior. Use `64616851`
-for the original dev21 comparison. Replayed the earlier Station and
-window tests with their original packages. Leave the dev20 artist kit
-alone. Independent artist review remains pending.
+**Rollback.** The earlier Station and window tests ran with their original
+packages. To reproduce the last sequence patch behavior, use the saved
+[dev24 build](authoring-handles.md#m13a-results) and its matching callers,
+separate from the [dev21 control](api-review.md#comparison-and-rollback).
+Check current edits with the [Station recut](../../../sdk/python/experiments/station_recut/test_cut.py)
+and [window tests](../../../sdk/python/harness/test_windows.py).
+Leave the dev20 artist kit alone. Independent artist review remains pending.

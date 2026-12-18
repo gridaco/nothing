@@ -2,7 +2,7 @@
 
 **M10C · 17 December 2026 · Private libnothing 0.9.9.dev20**
 · [Run Night Line](../../../sdk/python/experiments/swing_pair/README.md)
-· [Brief](../todos/sdk.md#two-readings-from-one-drawing)
+· [Brief](comparison-briefs.md#two-readings-from-one-drawing)
 · [Earlier single cut](runtime.md#the-cold-cut)
 
 **Keep the narrow native measurement in trial.** Python can tell us

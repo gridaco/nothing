@@ -95,14 +95,15 @@ The order below grants no release approval.
 ## Next decisions
 
 The [release gates](alpha-readiness.md#release-gates) follow the
-[support review](../todos/sdk.md). The SDK primarily serves agents.
-The artist handoff and personal trial remain optional.
+[SDK backlog](../../../sdk/TODO.md#active). The SDK primarily serves agents.
+The artist handoff and personal trial remain optional. The table preserves
+the review criteria for each milestone, including completed work.
 
 | Milestone | Work | Evidence to advance |
 | --- | --- | --- |
 | M8 · Optional handoff | Keep the private rehearsal and artist result separate. | If run, record recipient setup, creative judgment and preservation through a further edit on another machine. |
 | M9 · Completeness audit | Reconcile the proposed, built and demonstrated work, including older trials outside the package. | Trace each job, decision, primitive and exposed family to evidence, an unresolved test or an explicit reason to leave it elsewhere. |
-| M10 · Remaining experiments | Run the [selected comparisons](../todos/sdk.md) against today's best ordinary solution. | Record the revision, failure and recovery for each. Stop when an existing route suffices. Identify the smallest unresolved obligation and its owner. |
+| M10 · Authoring experiments | Run the [selected comparisons](comparison-briefs.md) against today's best ordinary solution. | Record the revision, failure and recovery for each. Stop when an existing route suffices. Identify the smallest unresolved obligation and its owner. |
 | M11 · Foundation reconciliation | Recheck [Ring 0](../ring-0.md) and [Ring 1](../ring-1.md) across the full inventory. | Derive each needed operation from existing ones or record the counterexample, authority, alternative and independent check for a change. |
 | M12 · API ratification | Review every proposed and exposed operation, including returned handles, with the [six questions](design.md#six-decisions-for-every-proposal). | Record what to promote, combine, rename, redesign, keep local, defer or drop. Resolve the consumer contract, ownership, names, package boundaries and migration cost before consolidation. |
 | M13 · Redesign and consolidation · Verified internally | Apply the decisions to the private SDK, examples, discovery and tests. | Compare old and new calls, results, refusals and recovery. Document any deliberate losses and how to return to the prior build. Preserve saved files and test native edits through `nothing.editor`. |

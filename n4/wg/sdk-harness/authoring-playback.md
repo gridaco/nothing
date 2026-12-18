@@ -1,7 +1,7 @@
 # What will play after a successful freeze?
 
 **M10F · 17 December 2026 · Private libnothing 0.9.9.dev20 and dev21**
-· [Brief](../todos/sdk.md#where-should-a-bad-combination-fail)
+· [Brief](comparison-briefs.md#where-should-a-bad-combination-fail)
 · [Repeat the cases](../../../sdk/python/harness/README.md)
 
 **Keep the writer independent of the renderer.** Freezing answers whether

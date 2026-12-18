@@ -185,10 +185,11 @@ single inventory row.
 
 On 18 December 2026, the structural audit used Node 24.14, TypeScript
 7.0.2 and the [dev30 wheel](semantics.md#reproduction-record).
-The source baseline for the writers and NCF was `695dd55f`. Both debug
-and release N4 opened 21 Python and two TypeScript drawings. Removing a
-sequence scale track left its static field in place and [failed the
-audit](test_matrix.py) as intended.
+Both debug and release N4 opened 21 Python and two TypeScript drawings
+from that private build. Removing a sequence scale track left its static
+field in place and [failed the audit](test_matrix.py) as intended.
+[Run the matrix](README.md#check-the-capability-matrix) to check the
+current writers and reader.
 
 On an Apple M4 Pro with Metal, release N4 sampled the TypeScript board's
 `main.nothing` in order at 0, 6, 24, 46, 47 and 0 with `render --strict`.

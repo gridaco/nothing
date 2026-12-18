@@ -156,8 +156,8 @@ Both required the local WebP dependency. Only picture tests needed Metal.
 
 The measured probe linked the release CLI's Rust libraries on Apple
 M4 Pro, macOS 26.6, Rust 1.98.1, `skia-gpu`, with no OpenUSD or Cycles.
-The checkout was at `7c878f6b`. The offline Skia source build needed
-access to its dependencies. A subsequent Cargo release build and all
+On the private checkout, the offline Skia source build needed access
+to its dependencies. A subsequent Cargo release build and all
 three Rust tests passed on the same machine. That build reproduced the
 same angles and all 624 picture comparisons.
 

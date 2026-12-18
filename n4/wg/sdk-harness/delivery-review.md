@@ -446,8 +446,10 @@ checks. Strict mypy passed for the installed caller and package. The
 staged JS package passed strict TypeScript and 27 tests. The
 [18 authoring cases](authoring-review.md) and the precision regression
 passed. Each writer reproduced its own 61 dev28 inputs.
-Use `09da6c39` and its matching dev28 callers to compare. On rollback,
-keep cover tuples and recheck each requested entry against the brief.
+The comparison used [private dev28](measurement.md#m13d-results) and its
+matching callers. The [delivery tests](../../../sdk/python/tests/test_delivery.py)
+exercise cover retries and recipient checks. On rollback, keep cover
+tuples and recheck each requested entry against the brief.
 Retain dev20 separately for the artist handoff.
 
 | Private artifact | SHA-256 |

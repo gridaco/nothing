@@ -3,8 +3,9 @@
 **M14D · 18 December 2026 · Private Python SDK 0.9.9.dev31**
 · [Controls](milestones.md#controls-carried-forward) · [Dev20 baseline](artist-handoff.md#what-the-build-proved)
 
-**Both productions passed. Proceed to [M14E](../todos/sdk.md).** The
-authoring scripts ran unchanged. The PIP! checker that edits a saved
+**Both productions passed.** The [independent production](afterglow.md)
+followed this regression. The authoring scripts ran unchanged.
+The PIP! checker that edits a saved
 drawing needed one import change, from `n4.Project` to
 `nothing.editor.Project`. The Stellar review still accepted `trim`.
 Switching that call to `crop` reproduced all 58 review files.

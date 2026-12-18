@@ -2,7 +2,7 @@
 
 **M10B · 17 December 2026 · Private libnothing 0.9.9.dev20**
 · [Run the comparison](../../../sdk/python/experiments/producer_handoff/README.md)
-· [Brief](../todos/sdk.md#a-replacement-from-outside-the-film)
+· [Brief](comparison-briefs.md#a-replacement-from-outside-the-film)
 · [Timed source proposal](../rfcs/0015-scripted-sources.md#the-timed-source-contract)
 
 **Yes, for a complete delivered take.** The artist handed off ten pictures

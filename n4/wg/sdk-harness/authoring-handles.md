@@ -13,7 +13,7 @@ even if the receiving language spells the calls differently.
 This first pass covers the live authoring rules shared by the
 [returned handles](completeness.md#returned-handles-and-primitives).
 It does not ratify each paint, rig or placement operation. The
-[remaining review](../todos/sdk.md) includes the other exported families.
+[closing review](api-review.md) covered the other exported families.
 
 | Decision for the private SDK | Scope |
 | --- | --- |
@@ -352,11 +352,12 @@ owner. A warp can still forbid a child.
 **Comparison.** The bare action edit, sibling creation on a track and
 write through a stale mode track all succeeded in dev21 and dev22.
 All three failed on dev24. The starter script was byte-identical.
-Use `64616851` for dev21 and `2a4317c7` for the dev22 package layout.
-Restore each build's matching callers in a separate environment. Leave
-the dev20 artist kit alone. The original `n4` Python import and root JS
-runtime export were deliberately retired in dev22. The new
-[package guide](../../../sdk/README.md) names both entry points.
+To compare [dev21](api-review.md#comparison-and-rollback) and dev22,
+use each private build with its matching callers in a separate environment.
+Run the [handle checks](../../../sdk/python/harness/test_handles.py) on
+the current wheel. Leave the dev20 artist kit alone. The original `n4`
+Python import and root JS runtime export were deliberately retired in
+dev22. The [package guide](../../../sdk/README.md) names both entry points.
 
 **Checks.** Each CPython 3.11–3.15 passed 252 package tests, 37 portable
 cases and three cross-language cases on Node 24. The installed npm

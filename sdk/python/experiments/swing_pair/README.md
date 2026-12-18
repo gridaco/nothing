@@ -5,7 +5,7 @@ angles of the same simulated joint at two different points in its
 swing. Then remove the earlier jolt and make both hang straight.
 
 **Private dev20 experiment.** [Findings](../../../../n4/wg/sdk-harness/native-evaluation.md)
-· [Brief](../../../../n4/wg/todos/sdk.md#two-readings-from-one-drawing)
+· [Brief](../../../../n4/wg/sdk-harness/comparison-briefs.md#two-readings-from-one-drawing)
 · [Single placement](../../../../n4/wg/sdk-harness/runtime.md)
 
 [The history comparison](../../../../n4/wg/sdk-harness/foundation.md#which-answer-can-be-reused)

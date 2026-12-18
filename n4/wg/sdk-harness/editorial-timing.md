@@ -2,7 +2,7 @@
 
 **M10A · Station · 17 December 2026 · Private libnothing 0.9.9.dev20**
 · [Run the comparison](../../../sdk/python/experiments/station_recut/README.md)
-· [Brief](../todos/sdk.md#one-shorter-shot) · [Ledger](domain-ledger.md#register)
+· [Brief](comparison-briefs.md#one-shorter-shot) · [Ledger](domain-ledger.md#register)
 
 **Keep the shot list.** It was the simplest way to change the length,
 move selected cues and protect the old cut. Both authoring routes

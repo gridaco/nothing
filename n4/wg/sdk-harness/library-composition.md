@@ -1,7 +1,7 @@
 # Can an outside author build the animation helper?
 
 **M10D · 17 December 2026 · Private libnothing 0.9.9.dev20**
-· [Brief](../todos/sdk.md#can-an-outside-author-build-the-same-tool)
+· [Brief](comparison-briefs.md#can-an-outside-author-build-the-same-tool)
 · [Run the development harness](../../../sdk/python/harness/README.md)
 · [Previous failure](completeness.md#where-the-author-gets-an-answer)
 

@@ -371,9 +371,11 @@ Metal, 3.13 passed 78 combined cases including the portable set,
 73 parity checks and 88 example checks. Both Rust motion tests and
 both native measurement tests passed. The [18 authoring cases](authoring-review.md)
 and precision regression passed again. Each writer reproduced its own
-61 dev27 inputs. Compare against `f8a30996` for the prior diagnostics
-and partial write. Rebuild a previously damaged draft from its last
-good recipe. Retain dev20 for the artist handoff.
+61 dev27 inputs. The prior diagnostics and partial write occurred on
+[private dev27](discovery-inputs.md#m13c-results).
+The [typography tests](../../../sdk/python/tests/test_typography.py)
+check that repeated refusals preserve the draft. Rebuild a previously
+damaged draft from its last good recipe. Retain dev20 for the artist handoff.
 
 | Private artifact | SHA-256 |
 | --- | --- |

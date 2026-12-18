@@ -8,11 +8,10 @@ the approved take. Python uses named arguments and TypeScript offers
 options objects. Both designs below work with either a language-native
 builder or a shared Rust builder.
 
-Python follows the private [dev19 authoring surface](../../../sdk/python/README.md).
-The JS examples use the private trial's calls. The
+The examples preserve the private dev19 Python calls and the JS trial.
+Use the [package guide](../../../sdk/README.md) for current imports. The
 [existing TypeScript kit](../../web/editor-kit/README.md)
-controls an editor session. It supplies none of these builders. Names,
-imports and packaging remain open. The [private spike](paired-spike.md)
+controls an editor session. It supplies none of these builders. The [private spike](paired-spike.md)
 exercised the bird and slide on Node. [Station and Lucky Cats](paired-films.md)
 then exercised track and placement ownership on the same runtime.
 
@@ -214,7 +213,7 @@ remains open in both languages.
 A marker slides along a strip over twelve frames. Play it again at 1½ speed for two passes,
 fading in over ten frames and out over a quarter second. Then make
 only that second occurrence faster. The dot makes the translation in
-the [Python retime case](../../../sdk/python/tests/test_animation.py#L203)
+the [Python test for fades across play repeats](../../../sdk/python/tests/test_animation.py)
 visible. The fades blend the position toward the underlying pose.
 
 ```python

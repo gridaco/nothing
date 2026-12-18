@@ -137,9 +137,9 @@ drawing would lose the track handle in the caller's scene.
 
 ## What ran
 
-All three blocks ran against the installed `libnothing 0.0.0.dev1` wheel
-on Python 3.13, checkout `0b5736c0`. Additional checks used the following
-controls.
+All three blocks ran on Python 3.13 with the installed
+[`libnothing 0.0.0.dev1` trial wheel](trial-01.md#what-ran).
+Additional checks used the following controls.
 
 | Check | Result |
 | --- | --- |

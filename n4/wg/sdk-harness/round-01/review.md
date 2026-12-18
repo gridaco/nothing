@@ -2,8 +2,8 @@
 
 [First attempts](README.md) · [Revealed briefs](../reserve.md) · [How we judge a route](../doctrine.md#compare-fairly)
 
-The five designs were recorded together at `f95ac823` before the two
-reserved briefs were disclosed. A separate reviewer tried both jobs
+The five designs were recorded together on 15 December 2026 before
+the two reserved briefs were disclosed. A separate reviewer tried both jobs
 against the facilities described in that snapshot. This is an internal
 design review. The baseline experiments below used ordinary tools.
 Neither constitutes use of an installed new SDK.

@@ -1,7 +1,7 @@
 # What can a libnothing author actually do?
 
 **M9 · Completeness audit · 17 December 2026 · Private 0.9.9.dev20**
-· [Milestones](milestones.md#next-decisions) · [Next comparisons](../todos/sdk.md)
+· [Milestones](milestones.md#next-decisions) · [Comparison briefs](comparison-briefs.md)
 · [Installed guide](../../../sdk/python/README.md)
 
 **Continue experiments. Hold public support decisions.** An author can build
@@ -11,10 +11,9 @@ a Python function answering a request and a film keeping an outside shot
 current. The author still has to stage that shot, decide when to regenerate
 it and retain the accepted result.
 
-Start M10 with [one shorter shot](../todos/sdk.md#one-shorter-shot). It
-tests how an edit maps time across independent clocks.
-Then test [what a replacement must preserve](../todos/sdk.md#a-replacement-from-outside-the-film)
-using the same distinction between a placement and its source.
+The first two comparisons tested [one shorter shot](comparison-briefs.md#one-shorter-shot)
+and [what a replacement must preserve](comparison-briefs.md#a-replacement-from-outside-the-film).
+Both distinguish a placement from its source.
 
 ## What was counted
 
@@ -231,7 +230,7 @@ less complete than drawing construction.
 | Jobs | What we learned | What would still count as new evidence |
 | --- | --- | --- |
 | J01–02 · Chart | The transparent still and editable construction had separate controls. | Another designer changes one count and checks the reopened chart against the still. Defer a chart library. |
-| J03–05 · Wave, title and pointer | Ordered sampling, editable copy, held exit and edge attachments work. [Station](../../../sdk/python/experiments/station/README.md) and [the five edits](five-edits.md) test related revisions. | Try the [unrelated author's helper](../todos/sdk.md#can-an-outside-author-build-the-same-tool) and the saved-button comparison. |
+| J03–05 · Wave, title and pointer | Ordered sampling, editable copy, held exit and edge attachments work. [Station](../../../sdk/python/experiments/station/README.md) and [the five edits](five-edits.md) test related revisions. | Try the [unrelated author's helper](comparison-briefs.md#can-an-outside-author-build-the-same-tool) and the saved-button comparison. |
 | J06–07 · Two arrows | A shared paint edit works. An isolated reference can be prepared. The [retail revision](pip.md#change-the-label-again) had generator access. | Localize one received occurrence and preserve intervening work. Verify the next geometry edit and undo separately. |
 | J08–09 · Batch and badges | [Station controls](station.md#what-ran) distinguished 100 IDs and missing roles. | No 100-movie recovery run. Defer until an independent batch producer needs the guarantee. |
 | J10–11 · Pose grid and contact | [Checkout repairs](rig-trial.md) proved more than the original arithmetic. | A second tool must recognize incomplete or altered art without relying on knowledge of the fixture. |

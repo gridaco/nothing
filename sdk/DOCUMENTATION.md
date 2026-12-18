@@ -2,7 +2,7 @@
 
 **Ratified for SDK contributors.** These rules govern what we write, derive
 and verify. They describe the standard for the documentation. The
-[support review](../n4/wg/todos/sdk.md) decides which operations and builds
+[support review](TODO.md#active) decides which operations and builds
 we can recommend publicly.
 
 An author should be able to find an operation by intent or spelling,

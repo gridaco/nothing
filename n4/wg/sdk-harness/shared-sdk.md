@@ -1,10 +1,10 @@
 # SDK design discussions
 
 **17 December 2026 · Internal discussion record following M5J and M7E.**
-The [design doctrine](design.md) and [milestones](milestones.md#next-decisions)
-still govern the alpha. M8 remains an artist handoff and release review.
-The questions below have no delivery dates. Each row links to the
-evidence or the group that owns the decision.
+The [design doctrine](design.md) guided these comparisons. See the
+[SDK backlog](../../../sdk/TODO.md) for current decisions and the
+[milestone record](milestones.md#next-decisions) for review criteria.
+The artist handoff is optional.
 
 | Question | Current standing | What would change the answer? |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ evidence or the group that owns the decision.
 | Can an author inspect a drawing before delivery? | [Partial](#which-document-is-being-inspected). The [label trial](inspection.md#will-the-label-fit) uses the chosen film's fonts before placement. | An author needs a value they cannot reliably keep in Python or recover from the delivered scene. |
 | Does Python need a cursor into a live editor? | [RFC 0017](../rfcs/0017-scripted-edits.md) accepts the question. No interface selected. | A snapshot and a change applied by the artist fail to preserve the intended revision or history. |
 | What should Python and JavaScript share? | [Paired examples](paired-authoring.md) and [two builder designs](authoring-core.md). Start with common behavior and language-native construction. | Repeated divergence or measured costs favor sharing one calculation or the state of a draft. |
-| What would a parity claim mean? | Both writers passed the [18 cases](authoring-review.md) and the additional timing check with the corrected reader. [Structural coverage](#what-parity-can-guarantee) remains Python-only. | Both installed authoring SDKs meet independent expectations for the claimed profile, including failure and repair. |
+| What would a parity claim mean? | Both writers passed the [18 cases](authoring-review.md) and the additional timing check with the corrected reader. Both writers now have [structural checks](../../../sdk/parity/capabilities.md) for different profiles. | Both installed authoring SDKs meet independent expectations for the claimed profile, including failure and repair. |
 | Should a placement accept new text or other typed values? | [Placement inputs RFC](../../../ncf/rfcs/placement-inputs/README.md) accepts the problem and defers format design. | A recipient needs new copy to survive future shared edits without the generator. |
 | Would optional JSX help Python authors? | [Trial on dev19](ergonomics.md). Keep direct calls, allow local nesting and defer SDK support for tags. | Repeated revisions favor tags over both ordinary Python controls with usable source locations, predictable ordering and recovery. |
 
@@ -66,8 +66,9 @@ is a precedent for distinguishing authored and evaluated data.
 ## One authoring design in two languages
 
 The [JavaScript host kit](../../web/editor-kit/README.md) connects a UI
-to a native editor. A [private TypeScript spike](paired-spike.md)
-authors linked birds, a retimed slide, the Station drawing and
+to a native editor. The [JS authoring package](../../../sdk/js/README.md)
+builds scenes in memory. The [original TypeScript trial](paired-spike.md)
+authored linked birds, a retimed slide, the Station drawing and
 [all 45 cat placements](paired-films.md) independently of the
 [Python SDK](../../../sdk/python/README.md). The
 [paired scripts](paired-authoring.md) place a drawing twice, direct
@@ -96,12 +97,17 @@ access to a running editor.
 
 ## What parity can guarantee
 
+The [current matrix](../../../sdk/parity/capabilities.md) covers 747
+Level 1 and 26 Level 2 observations in Python and 104 Level 1 observations
+in TypeScript. Compare [behavior](../../../sdk/parity/semantics.md)
+separately. A structural count cannot establish edit or playback parity.
+
 The [inventory test](../../../sdk/python/parity/test_parity.py#L47)
 observed 773 of 773 structural rows on the dev18 Python wheel. Automatic
 output counts. [Three authoring gaps](release-profile.md#what-escaped-the-count)
 had survived an earlier full structural count.
 
-The [retiming case](../../../sdk/python/tests/test_animation.py#L203)
+The [test for fades across play repeats](../../../sdk/python/tests/test_animation.py)
 illustrates the risk. Two passes of 12 frames at 24 fps and 1.5× speed
 last exactly 16 frames. Fades of 10 frames and ¼ second fit exactly.
 A direct Node calculation reported `10/24 + 1/4 > (12/24)*2/(3/2)`

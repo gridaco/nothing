@@ -588,7 +588,7 @@ parent frames for source 36 are 72, 126, 186 and 234. The excluded
 window starts at source 48. A misspelled name returned an empty tuple.
 The result carries no independent catalog of definitions. Compare the
 [earlier supplied report](reconciliation-01.md#what-was-checked)
-to the [shortened shot](../todos/sdk.md#one-shorter-shot) before
+to the [shortened shot](comparison-briefs.md#one-shorter-shot) before
 promoting an inverse query.
 
 **2026-12-17 · Local · Inverse calculation.** [Station, Mist Cuts and Route Card](editorial-timing.md#find-the-affected-pictures)

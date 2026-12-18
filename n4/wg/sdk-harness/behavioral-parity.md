@@ -72,7 +72,7 @@ holds the eye closed throughout.
 | B2 · Place twice | Two links to the same unchanged drawing, both [0, 48) with a zero source in-point. Right x = 208. The left has no performance. Approval gives only the right `hop.delay=6f`. |
 | B3 · Reject and repair | Duplicate blink instants fail locally. The next snapshot matches approval. The same placement accepts values 0, 1, 0 at source frames 0, 8, 12. Repeat the bad edit and verify that the valid keys survive. Clearing that parameter alone restores approval. Clearing the delay too removes the empty performance. |
 | B4 · Resolve a typo | Missing `wink` in a lookup cannot mutate the drawing. A known frozen shot with only `blink` rejects `wink` at the call. A raw link accepts the identifier and the native link check refuses it. Clear that exact spelling, check again and preserve `hop.delay`. |
-| B5 · Check the right clock | On a raw file link in a 24 fps parent, key a parameter at 20f followed by 1/2s. Defer the comparison until the source rate is known. A 48 fps source accepts, 40 rejects equality, 24 rejects reversal. Repeat with a frozen shot in a composition matching each source rate. Those calls can settle the order immediately. [Shot rate requirement](../../../sdk/python/src/nothing/edit.py#L206) |
+| B5 · Check the right clock | On a raw file link in a 24 fps parent, key a parameter at 20f followed by 1/2s. Defer the comparison until the source rate is known. A 48 fps source accepts, 40 rejects equality, 24 rejects reversal. Repeat with a frozen shot in a composition matching each source rate. Those calls can settle the order immediately. [External reference tests](../../../sdk/python/tests/test_performance.py) and [shot clock](../../../sdk/python/src/nothing/edit.py) |
 | B6 · Distinguish controls | Give an action and a parameter the same name. Setting and clearing either preserves the other. On a keyed source, holding the parameter at zero suppresses the keys. Clearing restores them. |
 
 **Sample the change.** In the delay-only take, right frames 6 through
@@ -89,7 +89,7 @@ from the delayed take. Compare frame 8 again after seeking to 0.
 | --- | --- | --- |
 | S1 · Shorter trip | Miss at 95f. Reject an edit addressed at 4s and point to 96f on the selected track. Set 96f to 300, then back to 400. | Only that key changes. At 96f the train and 07 move from screen x 1080 to 970. Restoring 400 reproduces the original within each writer. |
 | S2 · Pin the ticket | Rebuild the shorter trip with both parts of 07 at route-local x 200. Leaving it fixed to the screen fails. | At frames 24 and 96 the ticket moves 840 → 860 under the zoom. The train travels 240 → 970. Title and captions stay put. |
-| S3 · Same address twice | Add two overlapping tracks on one property with the same keys. Reject an ambiguous property edit. Revise each returned track at frame 6 independently to 3 and 4. | The first track keeps its explicit repeat of one, the other its omission. No edit crosses scene owners. [Track control](../../../sdk/python/tests/test_animation.py#L144) |
+| S3 · Same address twice | Add two overlapping tracks on one property with the same keys. Reject an ambiguous property edit. Revise each returned track at frame 6 independently to 3 and 4. | The first track keeps its explicit repeat of one, the other its omission. No edit crosses scene owners. [Equal-start track test](../../../sdk/python/tests/test_animation.py) |
 | C1 · One wave | Preserve the 45 placements. Clear the 15 middle delays. As a separate targeting check, put a one-frame delay on one opening placement and ensure the same revision leaves it in place. | Fourteen nonzero wave delays disappear from `main.nothing`. Keep blinks, twitches, windows, in-points, paint order and all shot bytes. Check 39, 40, 54, 95, 96 and 54 again. Frame 54 changes, the opening and finale do not. |
 
 At the project boundary also retain the timeline, markers and thumbnail
@@ -140,11 +140,11 @@ uses an empty group whose render alone cannot expose this error.
 
 | Case | Acceptance test |
 | --- | --- |
-| V1 · Exact instants | At 30000/1001 fps reject adjacent keys at frame 1 and 1001/30000 s as coincident. Accept the second instant plus 10⁻³⁰ s. Preserve that rational on disk. Accept 2/4s as the address of a 1/2s key. [Precision case](../../../sdk/python/tests/test_animation.py#L79) |
+| V1 · Exact instants | At 30000/1001 fps reject adjacent keys at frame 1 and 1001/30000 s as coincident. Accept the second instant plus 10⁻³⁰ s. Preserve that rational on disk. Accept 2/4s as the address of a 1/2s key. [Nested property precision test](../../../sdk/python/tests/test_animation.py) |
 | V2 · Conversion | Reject a boolean frame, 0.5f, 2³²f, a nonpositive denominator and a nonfinite coordinate before narrowing. A JS unsafe integer supplied as a number must fail. Accept the exact large ratio through integer pairs. Python rejects a float frame even if integral. JS cannot distinguish 1 from 1.0. |
 | V3 · Omission | Omitting a retime field preserves it. Clearing a delay with zero removes the assignment. Writing `fadeOut: 0` records an explicit zero. A missing JS parameter value cannot erase the previous take. |
 | V4 · Ownership | Change the caller's key list after assignment. Overwrite a returned JS byte buffer or clear a file map. Read the same snapshot again and capture another. Neither the earlier take nor the working scene changes. A foreign scene handle must be refused. |
-| V5 · Incomplete draft | Declare an action without a play. Declaration succeeds, capture fails and names the action. Add its first play on the retained handle and capture successfully. The previous approved drawing is unchanged. [Freeze control](../../../sdk/python/tests/test_actions.py#L71) |
+| V5 · Incomplete draft | Declare an action without a play. Declaration succeeds, capture fails and names the action. Add its first play on the retained handle and capture successfully. The previous approved drawing is unchanged. [Action declaration test](../../../sdk/python/tests/test_actions.py) |
 
 ## What blocks a claim
 

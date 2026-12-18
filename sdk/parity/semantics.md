@@ -198,8 +198,8 @@ failure remains with N4 media replacement. Keep distinct staged paths.
 
 ## Reproduction record
 
-[Run the checks](README.md#check-semantic-edits) with the writers and
-NCF at `bafe3b05`. This run used NCF 0.9.0, CPython 3.13.11 with the
+[Run the checks](README.md#check-semantic-edits) against the current
+checkout. The original private run used NCF 0.9.0, CPython 3.13.11 with the
 0.9.9.dev30 wheel (SHA-256 prefix `4b93bdec5554`), mypy 1.18.2,
 Node 24.14.0, TypeScript 7.0.2, libnothing 0.9.9-dev.30 and release
 N4 (`ed1675bc03c3`) on Apple M4 Pro with Metal.

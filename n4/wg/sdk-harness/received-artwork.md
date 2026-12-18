@@ -1,7 +1,7 @@
 # What survives an edit to received artwork?
 
 **M10E · 17 December 2026 · Private libnothing 0.9.9.dev20**
-· [Brief](../todos/sdk.md#keep-the-next-edit-possible)
+· [Brief](comparison-briefs.md#keep-the-next-edit-possible)
 · [Development harness](../../../sdk/python/harness/README.md)
 · [Which cut is the script editing?](../rfcs/0017-scripted-edits.md)
 

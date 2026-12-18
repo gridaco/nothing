@@ -363,5 +363,5 @@ agent. This review used supplied source, the same machine and newly
 authored retakes. The targeted native checks above supplement the
 original production reviews. They do not repeat every frame of both
 masters or establish artist preference, cross-machine equivalence or
-public support. [M8](milestones.md#next-decisions) still needs an
-independent artist, another machine and a fresh withheld revision.
+public support. The [optional artist handoff](../../../sdk/TODO.md#active)
+would use another machine and a fresh withheld revision.

@@ -378,7 +378,7 @@ references. A moving shot still plays.
 4. **Keep the current wheel as control.** Compare unmodified scripts,
    saved bytes, strict pictures and corrected retries. Reinstall
    dev21 to reproduce the earlier behavior. Keep the separate editor
-   import working. Continue with the [closing API review](../todos/sdk.md)
+   import working. Continue with the [closing API review](api-review.md)
    before changing the private build.
 
 ## Repeat the checks
@@ -460,8 +460,8 @@ The wrong resume still passed the deadline and changed only frames 58,
 reproduced all 50 saved drawings and indexes from dev29, including
 47 from dev21. All seven writer comparisons and three Station caption
 checks passed after accounting for the dev27 numeric errors. Boolean
-frames still raise `TypeError`. Roll back to `0d128370` with its dev29
-callers and review index. Keep the reusable breaks even on that build.
+frames still raise `TypeError`. A rollback requires [private dev29](delivery-review.md#m13e-results),
+its callers and its review index. Keep the reusable breaks even on that build.
 For migration, materialize a finite ordered break stream once before
 retrying. Choose explicit order for sets or mappings. No file migration
 is needed. See the [consolidated checks](api-review.md#m13-results).

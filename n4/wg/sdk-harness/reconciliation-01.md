@@ -63,8 +63,8 @@ second Python implementation of project resolution.
 
 ## What was checked
 
-**Controls only**, at checkout `0b5736c0` using Python 3.13, local
-`libnothing` sources and the existing release CLI. The five before blocks
+**Controls only**, using Python 3.13, the private `libnothing 0.0.0.dev1`
+sources and the existing release CLI. The five before blocks
 ran with a scratch staging directory. The after blocks were checked for
 syntax only. No GPU rendering, new library, independent author handoff or
 public adoption was tested.

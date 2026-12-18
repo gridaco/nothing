@@ -135,8 +135,8 @@ the query would also fail.
 | What should revision feel like? | Preserve the approved take, identify the bad input and allow repair on the same handle. Independent artist discovery remains unmeasured. |
 | What else should change? | Make zero, release and omission visible together in examples. Keep timing regressions in the shared evaluator. Revisit shared draft state only for repeated writer disagreements or measured maintenance costs. |
 
-Keep language-native builders as the comparison baseline. Defer a general
-JS SDK, a shared Rust draft, PyO3 or WASM bindings, JSX and a mutable
-editor cursor. These cases establish neither complete NCF coverage nor
-browser compatibility. The [M8 artist handoff](milestones.md#next-decisions)
-remains the next release review.
+The comparison favored language-native builders and deferred broader JS
+coverage, a shared Rust draft, PyO3 or WASM bindings, JSX and a mutable
+editor cursor. See the [current writer profiles](../../../sdk/parity/capabilities.md).
+The cases establish neither complete NCF coverage nor browser compatibility.
+The [artist handoff](../../../sdk/TODO.md#active) is optional.

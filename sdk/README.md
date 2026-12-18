@@ -6,6 +6,7 @@ a `.nothing` file and use [N4](../n4/README.md) to validate or render it.
 
 [Choose an operation](#what-each-package-covers) · [Python guide](python/README.md)
 · [JavaScript and TypeScript guide](js/README.md) · [Contributor checks](#where-to-make-a-change)
+· [Decisions and backlog](TODO.md)
 
 ## Make a first cut and a revision
 
@@ -129,7 +130,7 @@ reject features introduced by a new script.
 | NCF coverage or a shared edit | [Python inventory](python/parity/README.md) and [shared parity](parity/README.md). Check each writer against an independent expected result. |
 | A consumer regression | Keep the smallest repeatable edit, refusal and retry in the [development harness](python/harness/README.md). Use [experiments](python/experiments/) for larger comparisons. |
 | Native evaluation or playback | Follow [N4 test selection](../n4/docs/tests.md). Check the affected frame, sound or seek separately from file validation. |
-| A support decision | Update the [review record](../n4/wg/sdk-harness/domain-ledger.md#how-to-update-this-file). Keep [open questions](../n4/wg/todos/sdk.md) and [release policy](../n4/RELEASING.md#libnothing-and-the-n4-version) with N4. |
+| A support decision | Update the [review record](../n4/wg/sdk-harness/domain-ledger.md#how-to-update-this-file). Track [open decisions](TODO.md) here. N4 owns [release policy](../n4/RELEASING.md#libnothing-and-the-n4-version). |
 
 For a portable pass, use a fresh Python 3.11+ environment and Node 24+
 at the repository root. Leave `N4_BIN` and `SDK_PICTURES` unset.

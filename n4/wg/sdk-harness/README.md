@@ -2,6 +2,7 @@
 
 **[SDK doctrine v1.1](design.md) · [Milestones](milestones.md) · Ratified for internal alpha reviews · 16 December 2026**
 
+Choose an edit from the [comparison briefs](comparison-briefs.md).
 Run the [development harness](../../../sdk/python/harness/README.md) for the
 selected consumer edits. Keep the study records here and the reusable
 checks with their owners.
@@ -17,7 +18,7 @@ The audit and three productions support 14 promotions, nine redesigns,
 for a route. A [second edit](promotion-review.md#one-frame-changes-the-meaning)
 showed how identical pictures can hide a change of marker ownership.
 The [artist handoff](artist-handoff.md#artist-session) is optional.
-See the [open release decisions](../todos/sdk.md).
+See the [SDK decisions and backlog](../../../sdk/TODO.md).
 
 **M14E · [Afterglow](afterglow.md) · Independent production.**
 The author added a lobby loop after the first delivery. A new recipient
@@ -159,7 +160,7 @@ the installed tools, separate prototypes and missing comparisons. The
 [revised milestones](milestones.md#next-decisions) put experiments,
 foundation review and API ratification before consolidation and release.
 
-**M8 · [Artist handoff and release review](artist-handoff.md) · dev20.**
+**M8 · [Optional artist handoff](artist-handoff.md) · dev20.**
 The private package passed migration, rollback and a same-Mac rehearsal.
 [Midnight Cherry](artist-handoff.md#midnight-cherry-rehearsal) adds a
 five-second store cut while preserving all 43 approved files. The artist's

@@ -6,13 +6,14 @@
 replaces the two checkout packages. From dev22 the sole Python import root
 is `nothing`, with native project editing under `nothing.editor`. JavaScript
 uses `libnothing` and `libnothing/runtime`. There are no old import aliases.
-The historical comparisons below apply to the named wheels. Reproduce
-dev21 at `64616851` with its own callers and the
-[historical version base](../../RELEASING.md#libnothing-and-the-n4-version).
+The historical comparisons below apply to the named wheels. Replaying
+[private dev21](api-review.md#comparison-and-rollback) requires the saved
+wheel, its callers and the [historical version base](../../RELEASING.md#libnothing-and-the-n4-version).
+For the current packages, use the [migration guide](../../../sdk/README.md#moving-from-the-earlier-packages).
 
 The [M8 review](artist-handoff.md#what-the-build-proved) records the
 dev20 artifacts, same-version upgrade hazard, rollback and native
-checks. The [artist session](artist-handoff.md#artist-session) is pending.
+checks. The [artist session](artist-handoff.md#artist-session) is optional.
 The [M10F dev21 trial](authoring-playback.md#fix-the-answer-at-the-point-of-use)
 corrects duration guidance and raises `TypeError` for unsupported key
 containers. A short list or tuple still raises `ValueError`. Accepted
@@ -127,9 +128,9 @@ library can offer the same guarantee.
 ## Verification
 
 Built at `2026-12-16T01:05:09+09:00` on macOS 26.6, Apple M4 Pro, with
-uv 0.9.26. The local working tree was based on `7c878f6b`. Native checks
-used an editor-enabled release build of N4 with Metal and Arial. The N4
-tag is a numbering reference. This checkout includes uncommitted work.
+uv 0.9.26 from a private working tree with uncommitted changes. Native
+checks used an editor-enabled release build of N4 with Metal and Arial.
+The N4 tag is a numbering reference.
 
 | Python on this Mac | Observations outside the checkout |
 | --- | --- |

@@ -1,6 +1,6 @@
 # libnothing public alpha readiness
 
-**M15 · 19 December 2026 · Private dev34** · [Support decisions](../todos/sdk.md) · [Release policy](../../RELEASING.md)
+**M15 · 19 December 2026 · Private dev34** · [Support decisions](../../../sdk/TODO.md#active) · [Release policy](../../RELEASING.md)
 
 **Continue internal use. Hold public distribution.** An author can install
 the packages, find the right handle, make a first cut and revise it.
@@ -112,6 +112,22 @@ rehearsal. A public candidate must have its own provenance and hashes.
   staged Python rehearsal verified the alpha version mapping, classifier
   removal and installed guide. No tag or upload was involved.
 
+## Prerelease rehearsal
+
+A later [candidate build](../../RELEASING.md#build-a-candidate) started
+at `2026-12-19T01:30:04+09:00` from a clean checkout. Python
+`0.9.10a1` passed 302 installed tests on each of CPython 3.11 and 3.12.
+The npm `0.9.10-alpha.1` archives installed offline with the real macOS
+arm64 payload. The installed packages passed the nine manual edits.
+On an Apple M4 Pro with macOS 26.6 and Metal, the CLI, worker, playback,
+replacement, cancellation and export checks passed. Electron logged
+seven rejected calls after disposal during shutdown. No assertion failed.
+
+Linux x64 glibc and Windows x64 used placeholders to check package
+selection. The stable package in the local registry was simulated.
+No hosted job ran. The three real native builds still need a common
+revision and a joint archive check.
+
 ## Release gates
 
 1. **Protect stable installs.** The five packages use `alpha` for a
@@ -125,12 +141,12 @@ rehearsal. A public candidate must have its own provenance and hashes.
    [build-only workflow](../../../.github/workflows/release.yml) on the
    reviewed revision. Verify the actual macOS arm64, Linux x64 GNU and
    Windows x64 payloads, CLI, worker, playback, export, redistribution
-   obligations and archive integrity. Hosted jobs and these assembled
-   platform checks remain unverified here.
+   obligations and archive integrity. Verify the combined receipts
+   and rehearse recovery from a partial upload with the original bytes.
 3. **Approve distribution.** Review the support statement, import changes
    and versioned install instructions together. Enable the public manual
    deliberately. Require [release authorization](../../RELEASING.md#publish-with-github-actions)
    and the configured registry protections. On a partial upload, keep the
    verified archives, compare remote hashes and stop on mismatch.
 
-The [personal trial and artist session](../todos/sdk.md) remain optional.
+The [personal trial and artist session](../../../sdk/TODO.md#active) remain optional.

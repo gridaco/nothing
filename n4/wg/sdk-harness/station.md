@@ -328,9 +328,9 @@ selector into a general delivery engine.
 
 ## What ran
 
-**Control evidence · 15 December 2026.** Python 3.13, source checkout
-`0b5736c0`, the existing local `libnothing` trial and the prebuilt release
-N4 CLI. All 21 before blocks ran with fixture or synthetic inputs. The
+**Control evidence · 15 December 2026.** Python 3.13, the private
+[`libnothing 0.0.0.dev1` trial](trial-01.md#what-ran) and the prebuilt
+release N4 CLI. All 21 before blocks ran with fixture or synthetic inputs. The
 21 after blocks and this walkthrough are design sketches. Syntax checks
 do not establish their behavior. No renderer, GPU, external application,
 artist handoff or proposed SDK implementation was exercised in this pass.

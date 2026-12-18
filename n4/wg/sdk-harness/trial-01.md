@@ -63,11 +63,13 @@ replacement need evidence beyond the two simple drawings.
 
 ## What ran
 
-We fixed the comparison at `42801ec4` before implementing the
-[package](../../../sdk/python/README.md) at `e9b6f25c`. We used the
-development wheel as installed, outside the checkout. The corrected
-wheel at `709dc2bc` replayed all 28 drawings from the comparison
-byte for byte. The existing editor package did not participate.
+We fixed the [comparison](#comparison-fixed-before-the-runs) before
+implementing the first private `libnothing 0.0.0.dev1` wheel. We tested
+the installed wheel outside the checkout. A second build under the same
+version corrected callback error handling and replayed all 28 drawings
+byte for byte. The existing editor package did not participate. The
+[current sampling tests](../../../sdk/python/tests/test_source.py)
+check how a callback failure stops a batch.
 
 ### Two authors and two ways to describe a drawing
 

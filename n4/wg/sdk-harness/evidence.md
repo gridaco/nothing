@@ -173,7 +173,7 @@ No display or sound is involved. This includes drawing, readback, copying
 and transport. The PNG route adds file and codec work. A revisit time
 cannot establish a cache hit. No process was retained across trials.
 
-**Environment.** Nothing `57c2f888`, Apple M4 Pro, 48 GB, macOS 26.6,
+**Environment.** Private build from 15 December 2026, Apple M4 Pro, 48 GB, macOS 26.6,
 Metal, Python 3.9.6 with Pillow 11.3.0 for rendering and Python 3.13
 for the grid trial. Rebuilt together in `n4/` using the cached Skia archive
 and local SDL libraries. Background OS activity was uncontrolled.
