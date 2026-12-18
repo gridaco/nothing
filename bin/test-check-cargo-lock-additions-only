@@ -35,6 +35,10 @@ CRATE_CUT = 'workspace = { members = ["crates/a", "crates/b"] }\n'
 
 REGISTRY = "registry+https://example.invalid/index"
 FORK = "git+https://fork.invalid/widget.git?rev=deadbeef#deadbeef"
+STYLO = "git+https://github.com/servo/stylo.git?rev=a64923b#a64923b"
+
+OLD_N2 = ("n0", "n0-model", "n0_cli", "n0_dev")
+NEW_N2 = ("n2", "n2-model", "n2_cli", "n2_dev")
 
 LEDGER = """
 [[change]]
@@ -81,11 +85,14 @@ def lock(*packages: tuple[str, ...]) -> str:
     for entry in packages:
         name, version = entry[0], entry[1]
         source = entry[2] if len(entry) > 2 else REGISTRY
-        checksum = entry[3] if len(entry) > 3 else f"sha-{name}-{version}"
-        out.append(
-            f'[[package]]\nname = "{name}"\nversion = "{version}"\n'
-            f'source = "{source}"\nchecksum = "{checksum}"\n\n'
-        )
+        package = f'[[package]]\nname = "{name}"\nversion = "{version}"\n'
+        if source:
+            package += f'source = "{source}"\n'
+        if len(entry) > 3:
+            package += f'checksum = "{entry[3]}"\n'
+        elif source.startswith("registry+"):
+            package += f'checksum = "sha-{name}-{version}"\n'
+        out.append(package + "\n")
     return "".join(out)
 
 
@@ -99,12 +106,16 @@ def verdict(
     *,
     base_workspace: str = "",
     head_workspace: str = "",
+    base_toml: str = NO_CUT,
+    base_lock: str = BASE_LOCK,
+    member_manifests: dict[tuple[str, str], str] | None = None,
 ) -> tuple[int, str]:
     files = {
-        ("BASE", f"{base_workspace}Cargo.toml"): NO_CUT,
+        ("BASE", f"{base_workspace}Cargo.toml"): base_toml,
         ("HEAD", f"{head_workspace}Cargo.toml"): head_toml,
-        ("BASE", f"{base_workspace}Cargo.lock"): BASE_LOCK,
+        ("BASE", f"{base_workspace}Cargo.lock"): base_lock,
         ("HEAD", f"{head_workspace}Cargo.lock"): head_lock,
+        **(member_manifests or {}),
     }
     if ledger is not None:
         files[("HEAD", gate.LEDGER_PATH)] = ledger
@@ -214,40 +225,157 @@ CASES: list[tuple[str, int, str, str, str | None]] = [
 ]
 
 
+def workspace(*names: str) -> str:
+    members = ", ".join(f'"crates/{name}"' for name in names)
+    return f"workspace = {{ members = [{members}] }}\n"
+
+
+def member_manifest(name: str, version: str = "0.0.0") -> str:
+    return f'[package]\nname = "{name}"\nversion = "{version}"\n'
+
+
+def local_packages(names: tuple[str, ...]) -> list[tuple[str, ...]]:
+    return [(name, "0.0.0", "") for name in names]
+
+
+def member_move_verdict(
+    head_members: tuple[str, ...],
+    head_packages: list[tuple[str, ...]],
+    *,
+    base_packages: list[tuple[str, ...]],
+    new_manifest: str = member_manifest("n2"),
+) -> tuple[int, str]:
+    members = {
+        (ref, f"n2/crates/{name}/Cargo.toml"): member_manifest(name)
+        for ref, names in (("BASE", OLD_N2), ("HEAD", NEW_N2))
+        for name in names
+    }
+    members[("HEAD", "n2/crates/n2/Cargo.toml")] = new_manifest
+    return verdict(
+        workspace(*head_members),
+        lock(*head_packages),
+        None,
+        base_workspace="n2/",
+        head_workspace="n2/",
+        base_toml=workspace(*OLD_N2),
+        base_lock=lock(*base_packages),
+        member_manifests=members,
+    )
+
+
 def main() -> int:
     failures = 0
-    for name, expected, head_toml, head_lock, ledger in CASES:
-        code, output = verdict(head_toml, head_lock, ledger)
-        ok = code == expected
+
+    def check(
+        name: str, expected: int, result: tuple[int, str], detail: str = ""
+    ) -> None:
+        nonlocal failures
+        code, output = result
+        ok = code == expected and detail in output
         failures += not ok
         print(f"  {'ok  ' if ok else 'FAIL'} {name}")
         if not ok:
             print(f"       expected exit {expected}, got {code}")
+            if detail:
+                print(f"       expected detail {detail!r}")
             for line in output.splitlines():
                 print(f"       {line}")
+
+    for name, expected, head_toml, head_lock, ledger in CASES:
+        check(name, expected, verdict(head_toml, head_lock, ledger))
 
     relocation_cases = [
-        ("relocating the workspace does not add its existing crates again", 0, "", NO_CUT),
-        ("relocating does not hide a new crate or its dependency changes", 1, "", CRATE_CUT),
-        ("the gate still enforces dependency changes after relocation", 1, "n2/", CRATE_CUT),
+        (
+            "relocating the workspace does not add its existing crates again",
+            0, "", NO_CUT,
+        ),
+        (
+            "relocating does not hide a new crate or its dependency changes",
+            1, "", CRATE_CUT,
+        ),
+        (
+            "the gate still enforces dependency changes after relocation",
+            1, "n2/", CRATE_CUT,
+        ),
     ]
     for name, expected, base_workspace, head_toml in relocation_cases:
-        code, output = verdict(
-            head_toml,
-            lock(("widget", "9.9.9")),
-            None,
-            base_workspace=base_workspace,
-            head_workspace="n2/",
+        check(
+            name,
+            expected,
+            verdict(
+                head_toml,
+                lock(("widget", "9.9.9")),
+                None,
+                base_workspace=base_workspace,
+                head_workspace="n2/",
+            ),
         )
-        ok = code == expected
-        failures += not ok
-        print(f"  {'ok  ' if ok else 'FAIL'} {name}")
-        if not ok:
-            print(f"       expected exit {expected}, got {code}")
-            for line in output.splitlines():
-                print(f"       {line}")
 
-    total = len(CASES) + len(relocation_cases)
+    widget = ("widget", "1.0.0")
+    stylo = ("stylo", "0.19.0", STYLO)
+    old_local, new_local = local_packages(OLD_N2), local_packages(NEW_N2)
+    base_packages = [*old_local, widget, stylo]
+    head_packages = [*new_local, widget, stylo]
+    member_move_cases = [
+        (
+            "all four unchanged local member moves pass",
+            0, head_packages, "4 local member move(s)",
+        ),
+        (
+            "a member move does not permit dropping a registry dependency",
+            1, [*new_local, stylo], "  widget",
+        ),
+        (
+            "a member move does not permit changing a registry checksum",
+            1, [*new_local, (*widget, REGISTRY, "tampered"), stylo],
+            "widget 1.0.0 kept its source and changed checksum",
+        ),
+        (
+            "a member move does not permit repointing a Git dependency",
+            1, [*new_local, widget, ("stylo", "0.19.0", FORK)],
+            "stylo 0.19.0 withdrawn",
+        ),
+        (
+            "a registry coordinate cannot stand in for a moved local crate",
+            1, [("n2", "0.0.0"), *head_packages[1:]], "  n0",
+        ),
+        (
+            "a version bump is outside the recorded move",
+            1, [("n2", "0.1.0", ""), *head_packages[1:]], "  n0",
+        ),
+    ]
+    for name, expected, packages, detail in member_move_cases:
+        check(
+            name,
+            expected,
+            member_move_verdict(NEW_N2, packages, base_packages=base_packages),
+            detail,
+        )
+    check(
+        "a source-less lock coordinate alone does not prove a member moved",
+        1,
+        member_move_verdict(NEW_N2[1:], head_packages, base_packages=base_packages),
+        "  n0",
+    )
+    check(
+        "the destination member manifest must declare the expected package name",
+        1,
+        member_move_verdict(
+            NEW_N2, head_packages, base_packages=base_packages,
+            new_manifest=member_manifest("unrelated"),
+        ),
+        "  n0",
+    )
+    check(
+        "an already locked destination name cannot absorb a dropped package",
+        1,
+        member_move_verdict(
+            NEW_N2, head_packages, base_packages=[*base_packages, ("n2", "0.0.0")],
+        ),
+        "  n0",
+    )
+
+    total = len(CASES) + len(relocation_cases) + len(member_move_cases) + 3
     print(
         f"Cargo.lock gate controls: {'PASS' if not failures else 'FAIL'} "
         f"({total - failures}/{total})"

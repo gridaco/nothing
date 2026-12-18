@@ -10,8 +10,9 @@ A crate cut is a refactor, so it must not quietly change what the workspace
 depends on.  The gate reads the two lockfiles as package graphs rather than as
 text, which lets it say *what* moved instead of only that a line vanished:
 
-  * a package name present at the base and absent at the head fails, always —
-    a crate cut may not drop a dependency, and no ledger can authorise it;
+  * a package name present at the base and absent at the head fails. The four
+    recorded N2 member moves count as the same local package when the member
+    manifests and unchanged local lock coordinates establish the move;
   * a package re-published under an unchanged version and source — same
     coordinate, different checksum — fails, always: the bytes behind something
     immutable moved, and no decision makes that legitimate;
@@ -44,6 +45,12 @@ import sys
 import tomllib
 
 LEDGER_PATH = "docs/wg/consolidation/lock-graph-changes.toml"
+N2_MEMBER_MOVES = (
+    ("n0", "n2"),
+    ("n0-model", "n2-model"),
+    ("n0_cli", "n2_cli"),
+    ("n0_dev", "n2_dev"),
+)
 
 
 def git_text(ref: str, path: str) -> str:
@@ -73,6 +80,15 @@ def workspace_members(ref: str, cargo_toml: dict) -> set[str]:
     ):
         raise ValueError(f"{ref}: Cargo.toml has no string workspace.members list")
     return set(members)
+
+
+def member_version(ref: str, prefix: str, name: str) -> str | None:
+    member = tomllib.loads(git_text(ref, f"{prefix}crates/{name}/Cargo.toml"))
+    package = member.get("package")
+    if not isinstance(package, dict) or package.get("name") != name:
+        return None
+    version = package.get("version")
+    return version if isinstance(version, str) else None
 
 
 WORKSPACE = "<workspace>"
@@ -155,13 +171,29 @@ def main() -> int:
         base_prefix, base_manifest = workspace_manifest(args.base)
         head_prefix, head_manifest = workspace_manifest(args.head)
         # Each manifest's paths are already relative to its workspace root.
-        added_members = sorted(
-            workspace_members(args.head, head_manifest)
-            - workspace_members(args.base, base_manifest)
-        )
+        base_members = workspace_members(args.base, base_manifest)
+        head_members = workspace_members(args.head, head_manifest)
+        added_members = sorted(head_members - base_members)
+        removed_members = base_members - head_members
         base = locked_coordinates(args.base, base_prefix)
         head = locked_coordinates(args.head, head_prefix)
         ledger = authorised_moves(args.head)
+        local_moves = []
+        for old, new in N2_MEMBER_MOVES:
+            if (
+                f"crates/{old}" not in removed_members
+                or f"crates/{new}" not in added_members
+                or old in head
+                or new in base
+            ):
+                continue
+            version = member_version(args.base, base_prefix, old)
+            if (
+                version is not None
+                and version == member_version(args.head, head_prefix, new)
+                and base.get(old) == head.get(new) == {(version, WORKSPACE, "")}
+            ):
+                local_moves.append((old, new))
     except (subprocess.CalledProcessError, tomllib.TOMLDecodeError, ValueError) as error:
         print(
             f"Cargo.lock additions-only gate could not inspect the revisions: {error}",
@@ -175,7 +207,7 @@ def main() -> int:
         print("Cargo.lock additions-only: NOT APPLICABLE (no workspace crate added)")
         return 0
 
-    dropped = sorted(set(base) - set(head))
+    dropped = sorted(set(base) - set(head) - {old for old, _ in local_moves})
     republished: list[str] = []
     unauthorised: list[str] = []
     authorised: list[str] = []
@@ -262,12 +294,15 @@ def main() -> int:
                 print(f"  {line}", file=sys.stderr)
         return 1
 
-    added_packages = sorted(set(head) - set(base))
+    added_packages = set(head) - set(base) - {new for _, new in local_moves}
     print(
         "Cargo.lock additions-only: PASS "
         f"({', '.join(added_members)}; {len(added_packages)} package(s) added, "
-        f"0 dropped, {len(authorised)} version move(s) authorised)"
+        f"0 dropped, {len(local_moves)} local member move(s), "
+        f"{len(authorised)} version move(s) authorised)"
     )
+    for old, new in local_moves:
+        print(f"  crates/{old} ({old}) -> crates/{new} ({new})")
     for line in authorised:
         print(f"  {line}")
     return 0
