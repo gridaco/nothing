@@ -28,6 +28,14 @@ class _Cluster(NamedTuple):
 
 
 class _Placed(NamedTuple):
+    """One piece of a measured line placed on a baseline.
+
+    text — Literal cluster or word in this piece.
+    group — Live group to animate independently of the other pieces.
+    x — Original horizontal position of the group in parent units.
+    y — Original baseline position of the group in parent units.
+    """
+
     text: str
     group: _Group
     x: float
@@ -35,6 +43,13 @@ class _Placed(NamedTuple):
 
 
 class _Attached(NamedTuple):
+    """One piece of a measured line following a contour.
+
+    text — Literal cluster or word in this piece.
+    group — Live group attached to the contour and oriented along its tangent.
+    along — Original position as a fraction of contour length.
+    """
+
     text: str
     group: _Follower
     along: float
@@ -51,7 +66,10 @@ class _Run(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class _Line:
-    """A snapshot of one shaped line, including the advance of every space."""
+    """A snapshot of one shaped line, including the advance of every space.
+
+    advance — Total horizontal advance in scene units, including whitespace.
+    """
 
     advance: float
     _clusters: tuple[_Cluster, ...]

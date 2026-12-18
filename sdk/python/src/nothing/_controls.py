@@ -17,7 +17,14 @@ from ._scene import Drawing
 
 @dataclass(frozen=True, slots=True)
 class _Parameter:
-    """Base is the clamped rest weight, independent of keys and host inputs."""
+    """Base is the clamped rest weight, independent of keys and host inputs.
+
+    name — Morph identifier to use when directing an individual placement.
+    min — Inclusive lower weight bound.
+    max — Inclusive upper weight bound.
+    base — Rest weight in the declared range, before animation or overrides.
+    keyed — Whether the source declares a weight animation for this morph.
+    """
 
     name: str
     min: float
@@ -28,6 +35,13 @@ class _Parameter:
 
 @dataclass(frozen=True, slots=True)
 class _Controls:
+    """Declarations on the inspected drawing only.
+
+    fps — Exact source frame rate, or None if the drawing omits it.
+    parameters — Read-only mapping from names to controllable, bounded morphs.
+    actions — Declared action names for placement delays.
+    """
+
     fps: Fraction | None
     parameters: Mapping[str, _Parameter]
     actions: tuple[str, ...]

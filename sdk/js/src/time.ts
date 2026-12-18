@@ -17,7 +17,9 @@ export function frames(n: number, min = 0, field?: string): number {
 }
 
 class Fraction {
+  /** Nonnegative numerator of the reduced fraction. */
   readonly numerator: bigint;
+  /** Positive denominator of the reduced fraction. An integer has denominator 1n. */
   readonly denominator: bigint;
   constructor(n: bigint, d: bigint) {
     if (n < 0n || d <= 0n) throw new RangeError('Use a nonnegative numerator and positive denominator');
@@ -27,24 +29,30 @@ class Fraction {
     this.denominator = d / a;
     Object.freeze(this);
   }
+  /** Write a reduced number without a unit, such as 24 or 30000/1001. */
   toString() {
     return this.denominator === 1n ? String(this.numerator) : `${this.numerator}/${this.denominator}`;
   }
+  /** Add another ratio of the same unit and return a new exact value. */
   plus(other: Fraction) {
     return new Fraction(
       this.numerator * other.denominator + other.numerator * this.denominator,
       this.denominator * other.denominator,
     );
   }
+  /** Multiply by n/d using bigint arithmetic. The result must be nonnegative and d positive. */
   scaled(n: bigint, d: bigint) {
     return new Fraction(this.numerator * n, this.denominator * d);
   }
+  /** Return a negative, zero or positive bigint for less than, equal to or greater than. */
   compare(other: Fraction) {
     return this.numerator * other.denominator - other.numerator * this.denominator;
   }
 }
 
+/** An immutable reduced fraction. Use ratio(n, d) to create a positive rate. */
 export type Ratio = Fraction;
+/** A positive integer or ratio(n, d) for a frame rate or playback speed. */
 export type Rate = number | Ratio;
 
 /** A positive exact rate, for example ratio(30000, 1001) frames per second. */
@@ -61,19 +69,22 @@ export function rate(value: Rate): Ratio {
 }
 
 export class Seconds {
+  /** Exact reduced seconds. Read value.numerator and value.denominator as bigint. */
   readonly value: Fraction;
   constructor(n: Integer, d: Integer) {
     this.value = new Fraction(integer(n), integer(d));
     Object.freeze(this);
   }
+  /** Write the exact time with its unit, such as 1/2s. */
   toString() {
     return this.value + 's';
   }
 }
 
+/** A nonnegative integer frame on the owner's clock or an exact time made with seconds(n, d). */
 export type Address = number | Seconds;
 
-/** An exact time in seconds. Plain numeric addresses are always frames. */
+/** Make a nonnegative exact time in seconds. Use safe integers or bigint. The denominator defaults to 1. */
 export function seconds(n: Integer, d: Integer = 1): Seconds {
   return new Seconds(n, d);
 }

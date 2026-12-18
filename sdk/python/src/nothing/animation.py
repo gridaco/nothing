@@ -18,6 +18,11 @@ __all__ = ["seconds", "Spline"]
 
 @dataclass(frozen=True, slots=True)
 class _Seconds:
+    """Exact time created by seconds().
+
+    value — Nonnegative number of seconds as a Fraction.
+    """
+
     value: Fraction
 
     def __post_init__(self) -> None:
@@ -49,7 +54,13 @@ def seconds(value: int | Fraction, denominator: int = 1) -> _Seconds:
 
 @dataclass(frozen=True, slots=True)
 class Spline:
-    """One outgoing cubic Bézier curve. All four coordinates must be in [0, 1]."""
+    """One outgoing cubic Bézier curve. All four coordinates must be in [0, 1].
+
+    x1 — Time fraction of the first control point.
+    y1 — Progress fraction of the first control point.
+    x2 — Time fraction of the second control point.
+    y2 — Progress fraction of the second control point.
+    """
 
     x1: float
     y1: float

@@ -124,18 +124,22 @@ class _Mesh(_FixedPoints, _Skinnable, _Clippable, _Ordered):
 
     @property
     def x(self) -> _Property[float]:
+        """Move the whole mesh horizontally without editing its points."""
         return _Property(self._root, self._timed, "x", partial(_number, "x"))
 
     @property
     def y(self) -> _Property[float]:
+        """Move the whole mesh vertically without editing its points."""
         return _Property(self._root, self._timed, "y", partial(_number, "y"))
 
     @property
     def opacity(self) -> _Property[float]:
+        """Opacity of the textured mesh from 0 to 1."""
         return _Property(self._root, self._timed, "opacity", _opacity)
 
     @property
     def blend_mode(self) -> _HeldProperty[MeshBlend]:
+        """Use held keys to switch how the mesh blends over earlier artwork."""
         return _HeldProperty(self._root, self._timed, "blend-mode", _blend)
 
 

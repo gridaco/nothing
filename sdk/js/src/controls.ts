@@ -1,10 +1,24 @@
 import { SaxesParser } from 'saxes';
 import { type Ratio, ratio } from './time.js';
 
-type Parameter = Readonly<{ name: string; min: number; max: number; base: number; keyed: boolean }>;
+type Parameter = Readonly<{
+  /** Local name accepted by a placement's parameter method. */
+  name: string;
+  /** Lower bound declared by the source drawing. */
+  min: number;
+  /** Upper bound declared by the source drawing. */
+  max: number;
+  /** Rest weight before animation or overrides. */
+  base: number;
+  /** True if the source already animates the weight. Clear a placement override to restore it. */
+  keyed: boolean;
+}>;
 type Info = Readonly<{
+  /** Declared frame rate or null for a scene without a clock. A Shot needs a clock. */
   fps: Ratio | null;
+  /** Map bounded morph names to their limits, base weights and keyed state. Excludes spring outputs. */
   parameters: ReadonlyMap<string, Parameter>;
+  /** Local action names in declaration order. Pass one to delay() on the chosen use. */
   actions: readonly string[];
 }>;
 

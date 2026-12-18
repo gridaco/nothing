@@ -102,9 +102,10 @@ class _Shape(_Drawable[_Blend], _Painted, _Clippable):
 
 @dataclass(frozen=True, slots=True)
 class _Scalar:
-    """Resolve a scalar track on this handle's geometry, never on its shape."""
-
+    # Resolve a scalar track on the underlying geometry. Keep the unit and
+    # meaning visible to help(type(shape).width) without accessing an instance.
     name: str
+    __doc__: str
     length: bool = False
 
     @overload
@@ -136,35 +137,35 @@ class _Contour(_Shape):
 class _Box(_Contour):
     __slots__ = ()
 
-    anchor_u = _Scalar("anchor-u")
-    anchor_v = _Scalar("anchor-v")
-    offset_x = _Scalar("offset-x")
-    offset_y = _Scalar("offset-y")
+    anchor_u = _Scalar("anchor-u", "Horizontal anchor as a fraction of width. Left is 0, center 0.5.")
+    anchor_v = _Scalar("anchor-v", "Vertical anchor as a fraction of height. Top is 0, center 0.5.")
+    offset_x = _Scalar("offset-x", "Local x of the selected anchor. Defaults to zero.")
+    offset_y = _Scalar("offset-y", "Local y of the selected anchor. Defaults to zero.")
 
 
 class _Circle(_Box):
     __slots__ = ()
 
-    r = _Scalar("r", length=True)
+    r = _Scalar("r", "Circle radius in local units, zero or greater.", length=True)
 
 
 class _Ellipse(_Box):
     __slots__ = ()
 
-    rx = _Scalar("rx", length=True)
-    ry = _Scalar("ry", length=True)
+    rx = _Scalar("rx", "Horizontal radius in local units, zero or greater.", length=True)
+    ry = _Scalar("ry", "Vertical radius in local units, zero or greater.", length=True)
 
 
 class _Rect(_Box, _RectEffects):
     __slots__ = ()
 
-    width = _Scalar("width", length=True)
-    height = _Scalar("height", length=True)
-    radius = _Scalar("corner-radius", length=True)
-    top_left_radius = _Scalar("corner-top-left-radius", length=True)
-    top_right_radius = _Scalar("corner-top-right-radius", length=True)
-    bottom_right_radius = _Scalar("corner-bottom-right-radius", length=True)
-    bottom_left_radius = _Scalar("corner-bottom-left-radius", length=True)
+    width = _Scalar("width", "Unpainted width in local units, zero or greater.", length=True)
+    height = _Scalar("height", "Unpainted height in local units, zero or greater.", length=True)
+    radius = _Scalar("corner-radius", "Radius for corners without an override, in local units.", length=True)
+    top_left_radius = _Scalar("corner-top-left-radius", "Top left radius in local units.", length=True)
+    top_right_radius = _Scalar("corner-top-right-radius", "Top right radius in local units.", length=True)
+    bottom_right_radius = _Scalar("corner-bottom-right-radius", "Bottom right radius in local units.", length=True)
+    bottom_left_radius = _Scalar("corner-bottom-left-radius", "Bottom left radius in local units.", length=True)
 
     def circle(self, *, r: float, uv: _Point, fill: Fill | None = None) -> _Circle:
         """Attach a circle to a point on this rectangle's sampled bounds."""
@@ -199,10 +200,10 @@ class _Line(_Vertices):
     def _vertices(self) -> int:
         return 2
 
-    x1 = _Scalar("x1")
-    y1 = _Scalar("y1")
-    x2 = _Scalar("x2")
-    y2 = _Scalar("y2")
+    x1 = _Scalar("x1", "Local x of the first endpoint.")
+    y1 = _Scalar("y1", "Local y of the first endpoint.")
+    x2 = _Scalar("x2", "Local x of the second endpoint.")
+    y2 = _Scalar("y2", "Local y of the second endpoint.")
 
 
 class _PointList(_Vertices, _Skinnable):

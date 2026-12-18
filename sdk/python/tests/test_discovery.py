@@ -15,6 +15,16 @@ import nothing
 
 
 class DiscoveryTests(TestCase):
+    def test_property_help_is_specific_to_the_declaring_handle(self):
+        scene = nothing.Scene(160, 90, fps=24)
+        oval = scene.ellipse(at=(30, 40), rx=10, ry=6)
+        self.assertIn("Horizontal radius", type(oval).rx.__doc__)
+        self.assertIn("Vertical radius", type(oval).ry.__doc__)
+        self.assertIn("fraction of height", type(oval).anchor_v.__doc__)
+        self.assertIn("translation", type(oval).x.__doc__)
+        oval.ry.linear([(0, 6), (4, 12)])
+        self.assertIn(b'attributeName="ry"', scene.freeze().ncf())
+
     def test_import_and_printed_guide_show_where_to_start_and_how_to_revise_spacing(self):
         intro = nothing.__doc__
         self.assertIn('metadata("libnothing")["Description"]', intro)

@@ -142,7 +142,11 @@ class _Sequence(_Picture):
     _context: _Context
 
     def source_time(self, at: _Address) -> _Seconds:
-        """Map a parent frame or seconds(...) to exact source seconds in the current window."""
+        """Map a parent frame or seconds(...) to exact source seconds.
+
+        The start maps to source_start. A time outside the window, including
+        the exclusive end, raises ValueError.
+        """
         assert self._timed is not None
         attrs = self._root.attrib
         return _source_time(at, self._timed, _read_span(attrs["begin"]),
@@ -192,11 +196,20 @@ class _Sequence(_Picture):
         self._root.set("begin", _span("sequence start", start))
 
     def slip(self, *, source_start: _Seconds) -> None:
-        """Set the absolute source head in seconds(...), keeping the parent window."""
+        """Set the absolute source in-point without moving or resizing the cut.
+
+        Pass seconds(...) from nothing.animation, even at a whole frame.
+        A plain frame number raises TypeError and leaves the selection intact.
+        """
         self._root.set("source-start", _in_point(source_start))
 
     def replace_window(self, *, start: _Address, duration: _Address, source_start: _Seconds) -> None:
-        """Set the parent start and duration in frames or seconds, and the head in seconds."""
+        """Replace the whole selection, including when extending it.
+
+        Use parent frames or seconds(...) for start and positive duration.
+        The source_start always takes seconds(...). On failure the old
+        selection stays in place, ready for a retry on this handle.
+        """
         self._root.attrib.update(_window(start, duration, source_start))
 
     def trim(self, *args: object, **kwargs: object) -> Never:

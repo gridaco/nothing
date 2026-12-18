@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   constants, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   rmSync, writeFileSync,
@@ -142,6 +143,14 @@ function stageSelector(directory) {
   // The native consumer installs these tarballs offline with an empty npm cache.
   // Retain the packages' own notices and metadata, including transitive dependencies.
   const { packages } = readJson(join(source, 'package-lock.json'));
+  // The npm archive omits LICENSE. Preserve the entire upstream file from
+  // the gitHead recorded at https://registry.npmjs.org/saxes/6.0.0.
+  const saxes = packages['node_modules/saxes'];
+  if (saxes?.version !== '6.0.0' || saxes.license !== 'ISC')
+    throw new Error('Review the bundled saxes notice against the new locked release');
+  const notice = readText(join(import.meta.dirname, 'saxes-6.0.0.LICENSE'));
+  if (createHash('sha256').update(notice).digest('hex') !== '0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e')
+    throw new Error('The saxes 6.0.0 notice differs from its upstream LICENSE');
   for (const [path, entry] of Object.entries(packages)) {
     if (!path || entry.dev) continue;
     const dependency = join(source, path);
@@ -151,6 +160,10 @@ function stageSelector(directory) {
       recursive: true, filter: file => basename(file) !== 'node_modules',
     });
   }
+  const license = join(directory, 'node_modules/saxes/LICENSE');
+  writeFileSync(license, notice, { flag: 'wx' });
+  writeFileSync(license + '.source',
+    'https://github.com/lddubeau/saxes/blob/211fa0ebec9b628affc09219199639887174bfc3/LICENSE\n', { flag: 'wx' });
   writeManifest(directory, {
     ...manifest,
     version,
@@ -160,6 +173,7 @@ function stageSelector(directory) {
   return [
     ...Object.values(manifest.exports).flatMap(target => typeof target === 'string' ? [target] : Object.values(target)),
     './native-targets.js', './node_modules/saxes/README.md', './node_modules/saxes/package.json',
+    './node_modules/saxes/LICENSE', './node_modules/saxes/LICENSE.source',
     './node_modules/xmlchars/LICENSE', './node_modules/xmlchars/package.json',
   ];
 }

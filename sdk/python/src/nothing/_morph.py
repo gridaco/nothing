@@ -123,6 +123,7 @@ class _Morph:
 
     @property
     def name(self) -> str:
+        """Identifier of this morph within its scene."""
         return self._node.attrib["id"]
 
     def _encode_weight(self, value: float) -> str:

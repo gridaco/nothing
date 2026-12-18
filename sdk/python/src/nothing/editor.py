@@ -26,7 +26,11 @@ class ConcurrentEditError(RuntimeError):
 
 
 class Project:
-    """An indexed timeline or standalone NCF master."""
+    """An indexed timeline or standalone NCF master. Use Project.open() to read it.
+
+    entry — Path to the composition index or standalone drawing.
+    scenes — Project-relative scene identifiers accepted by scene().
+    """
 
     entry: Path
     scenes: tuple[str, ...]
@@ -75,7 +79,13 @@ class Project:
 
 
 class Scene:
-    """Pending NCF source with a saved baseline for concurrent write detection."""
+    """Pending NCF source with a saved baseline for concurrent write detection.
+
+    project — Project used for validation and native edits.
+    id — Scene identifier passed to project.scene().
+    path — File that write() will check against the original bytes before saving.
+    source — Editable NCF text. Changes stay in memory until write() succeeds.
+    """
 
     project: Project
     id: str

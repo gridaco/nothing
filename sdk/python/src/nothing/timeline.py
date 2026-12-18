@@ -114,26 +114,32 @@ class _Placement:
 
     @property
     def source(self) -> str:
+        """Project-relative source path shared by any other rows using this source."""
         return self._row.source
 
     @property
     def track(self) -> str:
+        """Track name, such as V1 for picture or A1 for sound."""
         return self._row.track
 
     @property
     def start(self) -> int:
+        """First active frame on the timeline."""
         return self._row.start
 
     @property
     def end(self) -> int:
+        """Exclusive timeline end, equal to start plus duration."""
         return self._row.end
 
     @property
     def duration(self) -> int:
+        """Number of active timeline frames in this window."""
         return self._row.duration
 
     @property
     def source_start(self) -> int:
+        """Source in-point measured in timeline frames, even if the source rate differs."""
         return self._row.source_start
 
     def source_time(self, at: _Address) -> _Seconds:
@@ -211,6 +217,7 @@ class Timeline:
 
     @property
     def fps(self) -> Fraction:
+        """Exact timeline frames per second, including for row in-points."""
         return self._fps
 
     @property

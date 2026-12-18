@@ -217,8 +217,10 @@ class _Track(Generic[_T]):
     ) -> None:
         """Replace one existing value at its original frame= or at=seconds(...) address.
 
-        Both frame=6 and at=6 select a frame key. Use at=seconds(...) for a
-        seconds key even when it falls on a whole frame.
+        Keep the track returned by linear or hold. T is the property's value
+        type. Both frame=6 and at=6 select a frame key. For a time key, pass
+        the Seconds value returned by seconds(...) even when the key falls
+        on a whole frame. An unknown address leaves the track intact.
 
             from nothing.animation import seconds
             track.set_key(at=seconds(1, 2), value=new_value)

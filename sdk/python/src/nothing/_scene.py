@@ -157,7 +157,13 @@ class _Action:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class _Camera:
-    """A named 2D view. Its tracks run on the scene clock throughout a cut."""
+    """A named 2D view. Its tracks run on the scene clock throughout a cut.
+
+    center_x — Horizontal coordinate of the camera center in scene units.
+    center_y — Vertical coordinate of the camera center in scene units.
+    zoom — Positive magnification factor. A value of 1 keeps the original scale.
+    roll — Clockwise rotation of the camera in degrees.
+    """
 
     _node: ET.Element
     center_x: _Keyable[float]

@@ -62,38 +62,47 @@ class _Transform:
 
     @property
     def x(self) -> _Property[float]:
+        """Horizontal translation in parent units. Key the position with x.linear or x.hold."""
         return self._transform("translate-x")
 
     @property
     def y(self) -> _Property[float]:
+        """Vertical translation in parent units. Positive values move down."""
         return self._transform("translate-y")
 
     @property
     def scale_x(self) -> _Property[float]:
+        """Horizontal scale factor about the pivot. A negative value mirrors the artwork."""
         return self._transform("scale-x")
 
     @property
     def scale_y(self) -> _Property[float]:
+        """Vertical scale factor about the pivot. A negative value flips the artwork."""
         return self._transform("scale-y")
 
     @property
     def rotation(self) -> _Property[float]:
+        """Rotation about the pivot in clockwise degrees."""
         return self._transform("rotate")
 
     @property
     def opacity(self) -> _Property[float]:
+        """Opacity from 0 to 1. For a path mask, use alpha or luminance mode."""
         return self._transform("opacity")
 
     @property
     def pivot_x(self) -> _Property[float]:
+        """Horizontal coordinate of the transform origin in local units."""
         return self._transform("pivot-x")
 
     @property
     def pivot_y(self) -> _Property[float]:
+        """Vertical coordinate of the transform origin in local units."""
         return self._transform("pivot-y")
 
     @property
     def skew_x(self) -> _Property[float]:
+        """Horizontal skew in degrees, strictly between −90 and 90."""
         return self._transform("skew-x")
 
 

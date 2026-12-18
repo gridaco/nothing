@@ -90,6 +90,7 @@ class Brush:
 
     @property
     def type(self) -> _HeldProperty[_Mode]:
+        """Hold a fitting mode. Switching to scatter requires spacing at creation."""
         return _HeldProperty(self._node, self._timed, "type", self._mode)
 
     @property
@@ -103,26 +104,32 @@ class Brush:
 
     @property
     def phase(self) -> _Keyable[float]:
+        """Shift copies along the contour by a signed distance in local units."""
         return _Keyable(self._node, self._timed, "phase", _phase)
 
     @property
     def orient(self) -> _HeldProperty[_Orient]:
+        """Hold "auto" to follow the tangent or "none" to keep copies upright."""
         return _HeldProperty(self._node, self._timed, "orient", _orient)
 
     @property
     def overlap(self) -> _HeldProperty[_Overlap]:
+        """Where copies overlap, accumulate coverage or keep the maximum."""
         return _HeldProperty(self._node, self._timed, "overlap", _overlap)
 
     @property
     def seed(self) -> _HeldProperty[int]:
+        """Unsigned 32-bit seed for repeatable size and angle variation."""
         return _HeldProperty(self._node, self._timed, "seed", _seed)
 
     @property
     def size_variation(self) -> _Keyable[float]:
+        """Maximum relative size change per copy, from 0 to 1 in either direction."""
         return _Keyable(self._node, self._timed, "size-variation", _size_variation)
 
     @property
     def angle_variation(self) -> _Keyable[float]:
+        """Maximum turn either way from each copy's orientation, in degrees."""
         return _Keyable(self._node, self._timed, "angle-variation", _angle_variation)
 
     @property

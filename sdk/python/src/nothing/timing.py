@@ -28,12 +28,23 @@ def _frames(label: str, value: int, minimum: int = 0) -> int:
 
 
 class _Span(NamedTuple):
+    """One beat placed by plan.at().
+
+    start — Scene frame where the beat begins.
+    end — Scene frame where the next sequential beat can begin.
+    """
+
     start: int
     end: int
 
 
 @dataclass(frozen=True, slots=True)
 class _Plan:
+    """Relative timing of named beats and waits.
+
+    duration — Total length in scene frames, including any trailing wait.
+    """
+
     duration: int
     _spans: tuple[tuple[str, _Span], ...]
 

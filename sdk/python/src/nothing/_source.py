@@ -33,7 +33,12 @@ def _frames(frames: Sequence[int]) -> tuple[int, ...]:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Source(Generic[_T]):
-    """Local source with a half-open duration in seconds and exact frames per second."""
+    """Local source with a half-open duration in seconds and exact frames per second.
+
+    duration — Positive length in seconds. Sample times must stay below this value.
+    fps — Exact source frames per second.
+    sample — Callback receiving exact local seconds as a Fraction for each requested frame.
+    """
 
     duration: int | Fraction
     fps: int | Fraction

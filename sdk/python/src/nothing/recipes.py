@@ -75,7 +75,13 @@ def during(
 
 
 class Word(NamedTuple):
-    """A literal word on scene frames [start, end). Give each use a stable ID."""
+    """A literal word on scene frames [start, end). Give each use a stable ID.
+
+    id — Unique transcript identifier used to place page breaks.
+    text — Literal copy, including its punctuation.
+    start — First scene frame of this word.
+    end — Exclusive scene frame at which this word finishes.
+    """
 
     id: str
     text: str

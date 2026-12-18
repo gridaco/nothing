@@ -1,11 +1,11 @@
 # libnothing
 
-**Internal alpha · Python 3.11+**. Install the supplied
+**Python 3.11+ · Authoring preview**. Install the supplied
 `libnothing` wheel and use `import nothing as n`. Drawing, animation
 authoring and sampling Python functions need only the standard library.
-This private build follows the N4 release line. Check the installed
-version with `python -m pip show libnothing`. For repeatable native
-work, use a CLI built from the same revision.
+Package versions follow the N4 release line. A dev build is private.
+Check the installed version with `python -m pip show libnothing`.
+For repeatable native work, use a CLI built from the same revision.
 
 ## Choose a setup
 
@@ -17,7 +17,7 @@ work, use a CLI built from the same revision.
 | Render a frozen drawing | A compatible N4 CLI and Metal on an Apple Silicon Mac. The renderer uses installed fonts for a standalone drawing. |
 | Edit saved projects with `from nothing.editor import Project` | A compatible N4 CLI and POSIX file locking. |
 
-The private build was checked on macOS. Python support on a machine
+The native examples were checked on macOS. Python support on a machine
 does not establish native playback there. Keep the exact wheel and its
 SHA-256 with each production. Install into a fresh environment when
 changing builds. To roll back, reopen your saved work in the previous
@@ -1091,8 +1091,8 @@ background moving every frame, place it first in the composition.
   hold needs only one entry.
 - `spans()` returns a tuple of `(start, duration, cel)` triples. Clip with
   `start=` and `end=` using `0 <= start < end <= sheet.duration`. The
-  defaults are zero and the sheet duration. **Starts stay in sheet
-  frames.** Subtract the cut frame when placing the result elsewhere.
+  defaults are zero and the sheet duration. Each start is still a frame
+  on the original sheet. Subtract the cut frame to place it in the excerpt.
 - For twos, try `pairs = Sheet((i, 2) for i in range(4))`. Starting at
   sheet frame 3 gives indices 1, 2, 2. To start a fresh pair at the cut,
   count from zero on a new sheet such as `Sheet([(1, 2), (2, 2)])`,

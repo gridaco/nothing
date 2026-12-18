@@ -15,24 +15,46 @@ import {
   transform,
 } from './xml.js';
 
-export type Drawing = { ncf(): Uint8Array };
+/** An immutable capture from scene.freeze(). Relative links still need their source files. */
+export type Drawing = {
+  /** Get a fresh copy of the UTF-8 document captured by scene.freeze(). Save it as a .nothing file. */
+  ncf(): Uint8Array;
+};
 type Performance = {
-  /** Supply a scalar, an array of one or more [time, value] pairs, or null to clear. */
+  /**
+   * Override a bounded morph on this use. Hold a scalar or interpolate one or
+   * more [source time, value] pairs. Pass null to restore the source animation.
+   * A checked placement refuses unknown names. Use N4 to check a relative link.
+   */
   parameter(name: string, value: number | Keys | null): void;
+  /** Delay every play of this action on this use by a nonnegative number of source frames. Zero clears it. */
   delay(action: string, options: { frames: number }): void;
 };
+/** One use returned by composition.place(). Its cut, motion and performance are independent of other uses. */
 export type Placement = Performance & Timing<number, number> & {
+  /** Animate horizontal translation on the parent clock. The initial value is 0. */
   x: Channel<number>;
+  /** Animate vertical translation on the parent clock. Positive values move down. */
   y: Channel<number>;
+  /** Animate horizontal scale on the parent clock. The initial value is 1. */
   scaleX: Channel<number>;
+  /** Animate vertical scale on the parent clock. The initial value is 1. */
   scaleY: Channel<number>;
 };
 
-/** Capture one timed source under a portable file stem, even if the input is a mutable Buffer. */
+/**
+ * Capture bytes or a frozen drawing with a frame rate. Supply a positive frame
+ * count and a lowercase file stem such as 'train' (reserved names include 'main').
+ * Later edits to an input Buffer leave the captured shot intact.
+ */
 export class Shot {
+  /** File stem used by composition.files(), without the .nothing extension. */
   readonly name: string;
+  /** Declared source length. Frame selections must end at or before this exclusive limit. */
   readonly frames: number;
+  /** Exact frame rate read from the captured source. */
   readonly fps: Ratio;
+  /** Local controls discovered when the shot was captured. Child links remain unresolved. */
   readonly info: ReturnType<typeof controls>;
   #bytes: Uint8Array;
 
@@ -54,6 +76,7 @@ export class Shot {
     this.fps = this.info.fps;
     Object.freeze(this);
   }
+  /** Copy the captured source bytes without applying any placement's edits. */
   ncf() {
     return this.#bytes.slice();
   }
@@ -115,7 +138,7 @@ export function sequence(
   return { handle, draw };
 }
 
-/** Place multiple shots on a shared frame clock, keeping separate controls per placement. */
+/** Layer shots in placement order on a canvas of positive width and height. Every shot must match fps. */
 export class Composition {
   #attrs: Attributes;
   #fps: Ratio;
@@ -128,7 +151,7 @@ export class Composition {
     this.#attrs = canvas(width, height, this.#fps);
   }
 
-  /** Place a window of source frames. Reuse the Shot to share its file across placements. */
+  /** Place a positive number of frames at start. sourceStart defaults to frame 0. Reuse the same Shot to share its file. */
   place(shot: Shot, options: { start: number; duration: number; sourceStart?: number }): Placement {
     fields(options, 'start', 'duration', 'sourceStart');
     if (!(shot instanceof Shot)) throw new TypeError('Expected a Shot');

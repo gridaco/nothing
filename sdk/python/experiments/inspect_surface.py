@@ -6,10 +6,11 @@ No constructors, properties or drawing operations are called.
 Paths identify one annotation route to a result, not executable expressions.
 """
 
-from collections import deque
+from collections import Counter, deque
 from importlib import import_module
 from importlib.metadata import version
 from inspect import getattr_static, isclass, isfunction, signature
+from pathlib import Path
 from pkgutil import iter_modules
 from typing import get_args, get_origin, get_overloads, get_type_hints
 
@@ -26,8 +27,8 @@ def exports():
             yield f"{module.__name__}.{name}", getattr(module, name)
 
 
-def results(roots, *, calls=None, include_empty=False):
-    """Follow declared return types, optionally including opaque SDK values."""
+def receivers(roots, *, calls=None):
+    """Yield each receiver class with its annotation route and static member names."""
     pending = deque(roots)
     seen = set()
     while pending:
@@ -72,8 +73,39 @@ def results(roots, *, calls=None, include_empty=False):
                     raise ValueError(f"Review how to inspect {route} → {name}")
                 names.append(name)
                 pending.append((f"{route} → {name}", value))
-            if names or include_empty:
-                yield route, names
+            yield route, obj, names
+
+
+def results(roots, *, calls=None, include_empty=False):
+    """Follow declared return types, optionally including opaque SDK values."""
+    for route, _, names in receivers(roots, calls=calls):
+        if names or include_empty:
+            yield route, names
+
+
+def reviewed():
+    """Read the index. Expand shared contracts once per named receiver."""
+    receivers = {}
+    expected = Counter()
+    index = Path(__file__).resolve().parents[1] / "harness/surface.md"
+    for line in index.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("| ") or line.startswith(("| Label |", "| Owners |", "| ---")):
+            continue
+        fields = [part.strip() for part in line.strip("|").split("|")]
+        if len(fields) == 2:
+            label, route = fields
+            if not label or not route or label in receivers or route in receivers.values():
+                raise ValueError(f"Missing or duplicate receiver in {line}")
+            receivers[label] = route
+        else:
+            owners, names, review = fields
+            if not owners or not names or "](" not in review:
+                raise ValueError(f"Missing review in {line}")
+            for owner in owners.split():
+                module = owner == "nothing" or owner.startswith("nothing.")
+                route = owner if module else receivers[owner]
+                expected.update((route, name) for name in names.split())
+    return receivers, expected
 
 
 def constructors(roots):

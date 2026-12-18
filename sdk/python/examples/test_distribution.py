@@ -1,4 +1,4 @@
-"""Run outside the source package with the private wheel installed."""
+"""Run outside the source package with the candidate wheel installed."""
 
 from importlib.metadata import distribution
 import os
@@ -14,9 +14,9 @@ from nothing import editor
 
 
 class InstalledAlpha(TestCase):
-    def test_one_private_distribution_with_explicit_editor(self):
+    def test_distribution_matches_its_release_stage_and_includes_editor(self):
         dist = distribution("libnothing")
-        self.assertIn("Private :: Do Not Upload", dist.metadata.get_all("Classifier"))
+        self.assertEqual("Private :: Do Not Upload" in dist.metadata.get_all("Classifier"), ".dev" in dist.version)
         self.assertIn("python -m nothing", dist.metadata["Summary"])
         self.assertIn("import nothing", dist.metadata["Summary"].lower())
         self.assertEqual(dist.metadata["License-Expression"], "Apache-2.0")

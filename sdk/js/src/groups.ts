@@ -13,28 +13,56 @@ import {
 } from './xml.js';
 import type { Ratio } from './time.js';
 
-type GroupOptions = { at?: Point; opacity?: number };
+type GroupOptions = {
+  /** Local translation [x, y], initially [0, 0]. */
+  at?: Point;
+  /** Initial opacity from 0 to 1, default 1. */
+  opacity?: number;
+};
 type TextOptions = {
+  /** Local position [x, y] of the anchor. */
   at: Point;
+  /** A nonempty font family available to the reader. */
   font: string;
+  /** Positive font size in scene units. */
   size: number;
+  /** Integer weight from 1 to 1000. */
   weight: number;
+  /** Center the text horizontally at the anchor. */
   anchor: 'middle';
+  /** Base color in #RRGGBBAA. */
   fill: string;
 };
+/** A live container from scene.group() or group.group(). Its transforms affect every child. */
 export type Group = {
   /** Exact local frame rate. Read it before adding a child with mixed frame and seconds keys. */
   readonly fps: Ratio;
+  /** Animate horizontal translation in the parent's coordinates. */
   x: Channel<number>;
+  /** Animate vertical translation in the parent's coordinates. Positive values move down. */
   y: Channel<number>;
+  /** Animate horizontal scale about the local origin. A value of 1 preserves width. */
   scaleX: Channel<number>;
+  /** Animate vertical scale about the local origin. A value of 1 preserves height. */
   scaleY: Channel<number>;
+  /** Animate group opacity from 0 (invisible) to 1 (opaque). */
   opacity: Channel<number>;
+  /** Append a child at local [0, 0] with opacity 1 unless specified. Keep it to animate the children together. */
   group(options?: GroupOptions): Group;
+  /** Append a circle centered at [x, y]. Give a positive radius and a #RRGGBBAA fill. */
   circle(options: { at: Point; r: number; fill: string }): void;
+  /** Append a centered rectangle with positive dimensions and a #RRGGBBAA fill. Use radius 0 for square corners. */
   rect(options: { at: Point; width: number; height: number; radius: number; fill: string }): void;
+  /**
+   * Add one centered line using a font available to the reader, a positive
+   * size and an integer weight from 1 to 1000. Keep the result to append spans.
+   */
   text(copy: string, options: TextOptions): {
-    span(copy: string, options: { fill: string }): { fill: Channel<string> };
+    /** Append single-line copy with its own #RRGGBBAA fill. Include any separating space in the copy. */
+    span(copy: string, options: { fill: string }): {
+      /** Animate just this span's color using #RRGGBBAA keys. */
+      fill: Channel<string>;
+    };
   };
 };
 

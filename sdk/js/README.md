@@ -5,6 +5,13 @@ in memory with Node.js 24 or later. The JavaScript API is experimental and
 covers a subset of the [Python SDK](https://github.com/gridaco/nothing/tree/main/sdk/python).
 Authoring runs without a native runtime. ESM imports include TypeScript declarations.
 
+With a supplied archive, run `npm install ./libnothing-VERSION.tgz` in
+a fresh project, substituting the archive filename. Save the example as
+`dot.mjs` in that project and run `node dot.mjs`. Keep the lockfile with
+your script. If you upgrade from 0.9.9, move both `resolveRuntime` and
+the `NativeRuntime` type to `libnothing/runtime`. The root entry point
+now exports the authoring tools.
+
 In a source checkout, run `npm ci` and `npm test` in `sdk/js`. This builds
 the package, type-checks a consumer and runs the plain JavaScript tests.
 Save the example as `dot.mjs` in that directory and run `node dot.mjs`.

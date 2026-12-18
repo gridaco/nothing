@@ -381,7 +381,7 @@ jobs:
           .venv/bin/python -IB -m unittest discover -s tools/release -p test_check_libnothing.py
           .venv/bin/python -m pip install --no-deps uv==0.9.26
           .venv/bin/uv build --out-dir "$RUNNER_TEMP/libnothing-dist" ../sdk/python
-          .venv/bin/python -IB tools/release/check_libnothing.py --after n4-v0.9.8 "$RUNNER_TEMP/libnothing-dist"
+          .venv/bin/python -IB tools/release/check_libnothing.py --after v0.9.9 "$RUNNER_TEMP/libnothing-dist"
           .venv/bin/python -m pip install --no-index --no-deps "$RUNNER_TEMP/libnothing-dist/"*.whl
           .venv/bin/python -I -B -m unittest discover -s ../sdk/python/tests
           .venv/bin/python -I -B -m unittest discover -s ../sdk/python/examples -p test_distribution.py

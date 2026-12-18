@@ -33,7 +33,16 @@ _Path = str | os.PathLike[str]
 
 @dataclass(frozen=True, slots=True)
 class _Use:
-    """One occurrence on the opened project clock, including its selected source head."""
+    """One occurrence on the opened project clock, including its selected source head.
+
+    path — Native path identifying this occurrence through the placement hierarchy.
+    source — Definition ID accepted by the inspection's uses() method.
+    track — Picture or sound track of the placement.
+    enabled — Whether this occurrence is enabled in the inspected edit.
+    start — First project frame in this window.
+    end — Exclusive project frame at the end of the window.
+    source_start — Source in-point measured in project frames.
+    """
 
     path: str
     source: str
@@ -51,6 +60,16 @@ class _Use:
 
 @dataclass(frozen=True, slots=True)
 class _Inspection:
+    """Structural snapshot returned by inspect().
+
+    fps — Exact project frames per second.
+    duration — Total project length in frames.
+    placements — Occurrences in native order, including nested and disabled rows.
+    inputs — Absolute input paths, including dependencies without their own definition.
+    missing_families — Names of required fonts N4 could not resolve.
+    definition_ids — Known definition keys, including sources with no active placement.
+    """
+
     fps: Fraction
     duration: int
     placements: tuple[_Use, ...]
@@ -164,7 +183,11 @@ def _digest(file: Path) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _Receipt:
-    """A record of delivered bytes and independently checked entry points."""
+    """A record of delivered bytes and independently checked entry points.
+
+    entries — Relative entry point paths to reopen after moving the delivery.
+    sha256 — Map from relative file paths to expected hexadecimal SHA-256 digests.
+    """
 
     sha256: Mapping[str, str]
     entries: tuple[str, ...]

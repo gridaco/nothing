@@ -1,4 +1,8 @@
-"""Reusable fill and stroke paints. Edit each application through its own layers."""
+"""Reusable fill and stroke paints. Edit each application through its own layers.
+
+Paint — One color string or the value returned by a paint factory.
+Fill — One Paint or a nonempty list or tuple of paints in bottom-to-top order.
+"""
 
 from __future__ import annotations
 
@@ -159,7 +163,11 @@ def diamond(
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Stop:
-    """One gradient stop, addressed in authored order even when offsets cross."""
+    """One gradient stop, addressed in authored order even when offsets cross.
+
+    offset — Ramp position from 0 to 1.
+    color — Color channel at this stop, including its alpha.
+    """
 
     offset: _Property[float]
     color: _Keyable[str]
@@ -180,27 +188,33 @@ class Layer:
 
     @property
     def blend_mode(self) -> _HeldProperty[_Blend]:
+        """Hold the blend mode for this layer independently of the drawable."""
         return _HeldProperty(self._node, self._timed, "blend-mode", _blend)
 
     @property
     def color(self) -> _Keyable[str]:
+        """Solid paint color. For a gradient, key the colors on its stops."""
         return _Keyable(self._value("solid"), self._timed, "color", _color)
 
     @property
     def fit(self) -> _HeldProperty[_Fit]:
+        """Image fit. The supported value "xMidYMid slice" centers and covers the bounds."""
         return _HeldProperty(self._value("image"), self._timed, "preserveAspectRatio", _fit)
 
     @property
     def type(self) -> _HeldProperty[_Kind]:
+        """Hold a gradient kind. Supply its coordinates when creating the gradient."""
         node = self._value("gradient")
         return _HeldProperty(node, self._timed, "type", partial(_kind, node))
 
     @property
     def units(self) -> _HeldProperty[_Units]:
+        """Gradient coordinate space. The supported value is "userSpaceOnUse"."""
         return _HeldProperty(self._value("gradient"), self._timed, "gradientUnits", _units)
 
     @property
     def stops(self) -> tuple[Stop, ...]:
+        """Gradient stop handles in authored order, even if their offsets cross."""
         return tuple(
             Stop(_Property(s, self._timed, "offset", _offset),
                  _Keyable(s, self._timed, "stop-color", _color))
@@ -216,38 +230,47 @@ class Layer:
 
     @property
     def x1(self) -> _Property[float]:
+        """Local x of the gradient start. Supply start when creating the ramp."""
         return self._coordinate("x1")
 
     @property
     def y1(self) -> _Property[float]:
+        """Local y of the gradient start. Supply start when creating the ramp."""
         return self._coordinate("y1")
 
     @property
     def x2(self) -> _Property[float]:
+        """Local x of the gradient end. Supply end when creating the ramp."""
         return self._coordinate("x2")
 
     @property
     def y2(self) -> _Property[float]:
+        """Local y of the gradient end. Supply end when creating the ramp."""
         return self._coordinate("y2")
 
     @property
     def cx(self) -> _Property[float]:
+        """Local x of the gradient center. Supply center when creating the ramp."""
         return self._coordinate("cx")
 
     @property
     def cy(self) -> _Property[float]:
+        """Local y of the gradient center. Supply center when creating the ramp."""
         return self._coordinate("cy")
 
     @property
     def r(self) -> _Property[float]:
+        """Positive radial gradient radius in local units."""
         return self._coordinate("r")
 
     @property
     def rx(self) -> _Property[float]:
+        """Positive horizontal radius of the diamond gradient in local units."""
         return self._coordinate("rx")
 
     @property
     def ry(self) -> _Property[float]:
+        """Positive vertical radius of the diamond gradient in local units."""
         return self._coordinate("ry")
 
 
@@ -319,6 +342,7 @@ class Stroke(_Brushable):
 
     @property
     def paints(self) -> tuple[Layer, ...]:
+        """Stroke paint layers in drawing order, bottom first."""
         return tuple(Layer(p, self._timed) for p in self._stroke.iterfind("paint"))
 
     def add_paint(self, value: Paint) -> Layer:
@@ -334,24 +358,29 @@ class Stroke(_Brushable):
 
     @property
     def width(self) -> _Property[float]:
+        """Stroke width in local units, zero or greater. Also scales brush artwork."""
         return _Property(self._stroke, self._timed, "stroke-width", _width)
 
     @property
     def align(self) -> _HeldProperty[_Align]:
+        """Stroke position relative to the contour. A brush requires center alignment."""
         return _HeldProperty(
             self._stroke, self._timed, "stroke-align", partial(_align, self._stroke)
         )
 
     @property
     def cap(self) -> _HeldProperty[_Cap]:
+        """Use held keys to switch the ends of an open stroke."""
         return _HeldProperty(self._stroke, self._timed, "stroke-linecap", _cap)
 
     @property
     def join(self) -> _HeldProperty[_Join]:
+        """Use held keys to switch how adjacent stroke segments meet."""
         return _HeldProperty(self._stroke, self._timed, "stroke-linejoin", _join)
 
     @property
     def miter_limit(self) -> _Property[float]:
+        """Miter cutoff ratio for sharp joins. Must be at least 1."""
         return _Property(self._stroke, self._timed, "stroke-miterlimit", _miter_limit)
 
     def _trim(self, name: str) -> _Property[float]:
@@ -362,10 +391,12 @@ class Stroke(_Brushable):
 
     @property
     def start(self) -> _Property[float]:
+        """Trim start as a fraction of contour length. Open contours require [0, 1]."""
         return self._trim("start")
 
     @property
     def end(self) -> _Property[float]:
+        """Trim end as a fraction of contour length. Closed contours can pass one lap."""
         return self._trim("end")
 
 

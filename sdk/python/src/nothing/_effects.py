@@ -33,14 +33,17 @@ class _Shadow(_Blur):
 
     @property
     def color(self) -> _Keyable[str]:
+        """Shadow color including its alpha."""
         return _Keyable(self._root, self._timed, "color", _color)
 
     @property
     def dx(self) -> _Property[float]:
+        """Horizontal shadow offset in local units."""
         return _Property(self._root, self._timed, "dx", partial(_number, "dx"))
 
     @property
     def dy(self) -> _Property[float]:
+        """Vertical shadow offset in local units."""
         return _Property(self._root, self._timed, "dy", partial(_number, "dy"))
 
 
@@ -49,10 +52,12 @@ class _BoxShadow(_Shadow):
 
     @property
     def spread(self) -> _Property[float]:
+        """Signed expansion of the shadow in local units before blur."""
         return _Property(self._root, self._timed, "spread", partial(_number, "spread"))
 
     @property
     def inset(self) -> _HeldProperty[bool]:
+        """Hold True to draw the shadow inside the box."""
         return _HeldProperty(self._root, self._timed, "inset", _inset)
 
 

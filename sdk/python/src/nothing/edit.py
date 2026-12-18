@@ -38,6 +38,10 @@ class Shot:
 
     The author declares the available span independently of the last key.
     Reuse the same Shot to share a file across placements.
+
+    name — Lowercase file stem without an extension.
+    drawing — Frozen artwork shared by every use of this shot.
+    frames — Positive number of available source frames.
     """
 
     name: str
@@ -147,7 +151,11 @@ class _Placement(_Picture):
                 self._source_start - self._head)
 
     def source_time(self, at: _Address) -> _Seconds:
-        """Map an active composition frame or seconds(...) including dissolve handles."""
+        """Map a composition frame or seconds(...) to exact source seconds.
+
+        The active window includes dissolve handles. A time outside it,
+        including the exclusive end, raises ValueError.
+        """
         return _source_time(at, self._shot._fps, *self._window())
 
     def _check_timing(self, **fields: int) -> None:
@@ -161,7 +169,13 @@ class _Placement(_Picture):
                 self._check_effect()
 
     def replace_window(self, *, start: int, duration: int, source_start: int) -> None:
-        """Choose the complete parent and source window in frames. Remove adjoining dissolves first."""
+        """Replace the whole selection in integer frames.
+
+        Set the composition start, positive duration and shot in-point together.
+        If source_start + duration exceeds the shot length, ValueError leaves
+        the old selection intact. Retry on the same handle. Remove adjoining
+        dissolves before editing.
+        """
         self._check_timing(start=start, duration=duration, source_start=source_start)
         self._shot._check_window(start, duration, source_start)
         self._start, self._duration, self._source_start = start, duration, source_start
@@ -185,7 +199,11 @@ class _Placement(_Picture):
         self.replace_window(start=start, duration=self._duration, source_start=self._source_start)
 
     def slip(self, *, source_start: int) -> None:
-        """Set the absolute shot in-point in frames without moving the placement."""
+        """Set the absolute shot in-point in integer frames, keeping the parent window.
+
+        The selection must fit the shot. Remove adjoining dissolves first.
+        A rejected edit preserves this placement and all other uses.
+        """
         self.replace_window(start=self._start, duration=self._duration, source_start=source_start)
 
     def _element(self) -> ET.Element:
@@ -338,6 +356,7 @@ class _Masked(_Layers, Generic[_Mask]):
 
     @property
     def mask(self) -> _Mask:
+        """Editable opening from masked() or the independent matte placement from matte()."""
         return self._mask
 
     def _element(self) -> ET.Element:

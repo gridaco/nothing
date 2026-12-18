@@ -6,11 +6,26 @@ export type Timing<P, S> = {
   crop(options: { start: P; end?: P } | { start?: P; end: P }): void;
   /** Place the existing selection at an absolute parent address. */
   move(options: { start: P }): void;
-  /** Set the absolute source in-point while keeping the parent interval. */
+  /**
+   * Set the absolute source in-point without moving or resizing the cut.
+   * Pass seconds(...) for a linked sequence or an integer source frame for
+   * a shot placement. The selection must fit the shot. A rejected edit keeps
+   * the prior selection intact.
+   */
   slip(options: { sourceStart: S }): void;
-  /** Set the complete selection in one edit. The interval may grow. */
+  /**
+   * Replace the whole selection, including when extending it.
+   * A link accepts parent frames or seconds(...) for start and positive
+   * duration, and requires seconds(...) for sourceStart. A shot placement
+   * takes integer frames for all three. If sourceStart + duration exceeds
+   * the shot length, RangeError leaves the old cut intact. Retry on this handle.
+   */
   replaceWindow(options: { start: P; duration: P; sourceStart: S }): void;
-  /** Map an active parent frame or seconds(...) to exact source seconds. */
+  /**
+   * Map a parent frame or seconds(...) to exact source seconds.
+   * The start maps to sourceStart. A time outside the cut, including
+   * the exclusive end, throws RangeError.
+   */
   sourceTime(at: Address): Seconds;
 };
 

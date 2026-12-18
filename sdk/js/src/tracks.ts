@@ -7,11 +7,31 @@ export type Fill = 'remove' | 'freeze';
 export type Keys<T = number> = readonly (readonly [Address, T])[];
 type Key<T> = { unit: 'frame' | 'time'; at: Address; instant: Ratio; value: T };
 type KeyEdit<T> = { value: T } & ({ frame: number; at?: never } | { at: Address; frame?: never });
-type Options = { fill?: Fill; repeat?: number; overlap?: boolean };
+type Options = {
+  /** By default the track stops contributing at its end. Use 'freeze' to keep the last value. */
+  fill?: Fill;
+  /** Total passes, a positive integer. Omit for a single pass. */
+  repeat?: number;
+  /** Allow another track on the same channel. Defaults to false. Save each returned track for edits. */
+  overlap?: boolean;
+};
 type Action = { name: string; duration: Ratio };
 /** The track returned by a binding edits existing keys on that contribution only. */
-export type Track<T> = { setKey(edit: KeyEdit<T>): void };
-/** Direct setKey is available only for a single ordinary track on the property's own clock. */
+export type Track<T> = {
+  /**
+   * Replace a key on the track returned by linear or hold. T is the property's
+   * value type. Use frame for an integer frame, or at for either kind of
+   * Address (a frame or seconds(...)). Match the original unit. An unknown
+   * address leaves the track intact.
+   */
+  setKey(edit: KeyEdit<T>): void;
+};
+/**
+ * Animate a property with linear or hold. Both play once and release the
+ * property at the last key by default. Use a positive repeat count for more
+ * passes. To add a second track, opt in with overlap and keep each track.
+ * Direct setKey requires a single ordinary track on the property's own clock.
+ */
 export type Channel<T> = Track<T> & {
   /** Interpolate at least two [time, value] pairs. Use fill: 'freeze' to hold the final value. */
   linear(keys: Keys<T>, options?: Options): Track<T>;

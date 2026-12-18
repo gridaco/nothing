@@ -12,11 +12,17 @@ export type { Group } from './groups.js';
 export type { Channel, Keys, Track } from './tracks.js';
 
 type Play = {
+  /** Absolute start on the scene clock. */
   start: Address;
+  /** Playback speed as a positive integer or ratio, default 1. */
   rate?: Rate;
+  /** Total passes as a positive integer, default 1. */
   repeat?: number;
+  /** Fade-in duration on the scene clock, default 0. */
   fadeIn?: Address;
+  /** Fade-out duration on the scene clock, default 0. A frozen play cannot fade out. */
   fadeOut?: Address;
+  /** Release the action after playback by default. Use 'freeze' to hold the final pose. */
   fill?: Fill;
 };
 
@@ -47,9 +53,11 @@ function occurrence(options: Play, fps: Ratio, duration: Ratio) {
   let current = { ...options };
   let xml = checked(current);
   const handle = {
+    /** Current start in the frame or seconds unit supplied to play or retime. */
     get start() {
       return current.start;
     },
+    /** Replace only the supplied options on this play. A rejected edit leaves its previous timing intact. */
     retime(change: Partial<Play>) {
       if (!change || typeof change !== 'object' || Array.isArray(change)) {
         throw new TypeError('Expected play options');
@@ -62,7 +70,7 @@ function occurrence(options: Play, fps: Ratio, duration: Ratio) {
   return { handle, draw: () => xml };
 }
 
-/** Author one .nothing scene. Frame addresses use this scene's clock. */
+/** Create a drawing with positive dimensions and a frame rate. Omit background for transparency or supply #RRGGBBAA. */
 export class Scene {
   #parts: Part[] = [];
   #actions = new Set<string>();
@@ -76,18 +84,25 @@ export class Scene {
     this.#attrs = canvas(width, height, this.#fps, options.background);
   }
 
-  /** Link an external drawing. N4 resolves its inputs and source clock at validation. */
-  sequence(href: string, options: { start: Address; duration: Address; sourceStart?: Seconds; at?: Point }) {
+  /**
+   * Link a relative .nothing path for a positive duration. Use parent frames
+   * or seconds for start and duration. The source starts at seconds(0) and
+   * the translation at [0, 0] by default. N4 checks the link and its controls.
+   */
+  sequence(
+    href: string, options: { start: Address; duration: Address; sourceStart?: Seconds; at?: Point },
+  ): ReturnType<typeof sequence>['handle'] {
     const { handle, draw } = sequence(href, this.#fps, options);
     this.#parts.push(draw);
     return handle;
   }
 
+  /** Append a group at [x, y] with opacity between 0 and 1. Defaults to [0, 0] and 1. */
   group(options?: { at?: Point; opacity?: number }) {
     return group(this.#parts, this.#fps, this.#tracks, options);
   }
 
-  /** Bind local tracks to a gesture. Schedule at least one play before freezing. */
+  /** Define a uniquely named gesture with positive duration on this scene's clock. Schedule at least one play before freezing. */
   action(name: string, options: { duration: Address }) {
     fields(options, 'duration');
     const { duration } = options;
@@ -102,6 +117,7 @@ export class Scene {
     });
     const tracks = this.#tracks;
     return {
+      /** Bind an unused numeric group channel in this scene. Keep the track to revise every play. Keys must fit the action. */
       linear(target: Channel<number>, keys: Keys) {
         if (arguments.length > 2) throw new TypeError('action.linear accepts only a target and keys');
         if (typeof target?.linear !== 'function') {
@@ -113,6 +129,11 @@ export class Scene {
         if (!add) throw new Error('Target must belong to this scene');
         return add(keys, { name, duration: length });
       },
+      /**
+       * Start on the scene clock. Defaults to one pass at normal speed,
+       * no fades and release at the end. Fades must fit the total duration
+       * after speed and repeat. Use 'freeze' to hold the last pose without a fade-out.
+       */
       play: (options: Play) => {
         const { handle, draw } = occurrence(options, this.#fps, length);
         plays.push(draw);
