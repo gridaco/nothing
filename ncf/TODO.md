@@ -48,6 +48,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Composition
 
+- [ ] **Placement inputs (deferred).** When must a new value supplied by a recipient survive both reopening and a later edit to shared artwork? [Station signs and alternatives](rfcs/placement-inputs/README.md) · [Precedents](rfcs/placement-inputs/precedents.md)
 - [ ] Responsive viewport sizing, view boxes, and fitting across unequal viewports. The review draft covers a fixed canvas or a caller-supplied viewport.
 - [ ] Compound mask sources and explicit mask regions.
 - [x] Drawable blend modes and pass-through groups and shapes. [Compositing contract](spec/spatial.md#compositing-and-coverage)

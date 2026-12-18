@@ -25,6 +25,11 @@ already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
+Two uses of one scene can still carry different [saved performances](spec/performances.md#saved-performances).
+The [station signs](rfcs/placement-inputs/README.md) demonstrate a choice
+between prepared names. Supplying new copy through a placement remains
+a deferred question.
+
 Level 1 lets you use the same [still image](spec/still-images.md) to fill
 a shape or bend the artwork with a mesh. N4 and the standalone preview read PNG, JPEG,
 static WebP, single-image GIF and static SVG. Try the [picture and mask](examples/linked-artwork/scene.nothing)

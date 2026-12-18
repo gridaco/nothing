@@ -28,7 +28,7 @@ validate it in its project and save it atomically with stale-write protection.
 
 Start [#201](https://github.com/gridaco/nothing/issues/201) by replaying
 the [source-only handoff](../../../sdk/python/experiments/attachment/handoff.py)
-through that interface. Keep the [refusal cases](../../../sdk/python/tests/test_attachment.py)
+through that interface. Keep the [refusal cases](../../../sdk/python/experiments/attachment/test_attachment.py)
 and the [independent contact checks](../../../sdk/python/experiments/attachment/contact.py).
 Review the metadata and API names before making compatibility promises.
 

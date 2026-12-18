@@ -1,0 +1,36 @@
+<scene width="464" height="144" frame-rate="24">
+  <shape>
+    <rect width="464" height="144" offset-x="232" offset-y="72" corner-radius="12"/>
+    <fill><paint><solid color="#142D37FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M42 36 H422 M414 28 L422 36 L414 44"/>
+    <stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <paint><solid color="#FFBA61FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <circle offset-x="44" offset-y="36" r="7"/>
+    <fill><paint><solid color="#FFBA61FF"/></paint></fill>
+  </shape>
+  <group>
+    <morph id="destination" min="0" max="1"/>
+    <pose morph="destination" parts="harbor quay" fade="0s"/>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="16" ease="linear"/>
+      <key frame="8" value="0"/>
+    </animate>
+    <group id="harbor">
+      <shape>
+        <text x="232" y="101" text-anchor="middle" font-family="PT Serif" font-size="36" font-weight="700">EAST <span>HARBOR<fill><paint><solid color="#89E4CBFF"/></paint></fill></span></text>
+        <fill><paint><solid color="#FFF9E8FF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="quay">
+      <shape>
+        <text x="232" y="101" text-anchor="middle" font-family="PT Serif" font-size="36" font-weight="700">EAST <span>QUAY<fill><paint><solid color="#89E4CBFF"/></paint></fill></span></text>
+        <fill><paint><solid color="#FFF9E8FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>
