@@ -427,6 +427,7 @@ mod tests {
     fn input_and_output_contract_is_strict() {
         assert_eq!(source_kind(Path::new("page.HTML")), Ok(SourceKind::Html));
         assert_eq!(source_kind(Path::new("icon.svg")), Ok(SourceKind::Svg));
+        assert!(source_kind(Path::new("scene.n2.xml")).is_err());
         assert!(source_kind(Path::new("scene.n0.xml")).is_err());
         assert!(has_extension(Path::new("out.PNG"), "png"));
         assert_eq!(parse_size("320x200"), Some((320, 200)));

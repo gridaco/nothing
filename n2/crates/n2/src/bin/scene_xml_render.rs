@@ -1,4 +1,4 @@
-//! Thin local-file host for the versioned `.n0.xml` proof.
+//! Thin local-file host for the versioned `.n2.xml` proof.
 //!
 //! The source linker remains pure behind a host-supplied [`SourceProvider`].
 //! This binary owns source and image path I/O, a platform typeface, the raster
@@ -18,7 +18,7 @@ use skia_safe::{surfaces, Color, EncodedImageFormat, FontMgr, FontStyle};
 
 const DEFAULT_WIDTH: i32 = 1280;
 const DEFAULT_HEIGHT: i32 = 720;
-const USAGE: &str = "usage: scene_xml_render <input.n0.xml> <output.png> [width height]";
+const USAGE: &str = "usage: scene_xml_render <input.n2.xml> <output.png> [width height]";
 
 struct LocalFileSourceProvider;
 
@@ -353,7 +353,7 @@ mod tests {
 
     fn fixture_input() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../fixtures/test-n0-xml/cases/nested-rects.n0.xml")
+            .join("../../../fixtures/test-n0-xml/cases/nested-rects.n2.xml")
     }
 
     fn image_fixture(name: &str) -> PathBuf {
@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn probe_fixture_resolves_without_errors() {
         let program = materialize_at_fixture(include_str!(
-            "../../../../../fixtures/test-n0-xml/cases/nested-rects.n0.xml"
+            "../../../../../fixtures/test-n0-xml/cases/nested-rects.n2.xml"
         ));
         let resolved = resolve(&program.document, &ResolveOptions::default());
         assert_eq!(ensure_resolved_without_errors(&program, &resolved), Ok(()));
@@ -510,11 +510,11 @@ mod tests {
         assert!(error.contains("test-n0-xml/cases/./missing.png"), "{error}");
 
         let corrupt = materialize_at_fixture(
-            r#"<grida version="0"><container><rect name="corrupt" width="1" height="1"><fill><image src="./nested-rects.n0.xml"/></fill></rect></container></grida>"#,
+            r#"<grida version="0"><container><rect name="corrupt" width="1" height="1"><fill><image src="./nested-rects.n2.xml"/></fill></rect></container></grida>"#,
         );
         let error = load_image_resources(&corrupt, &mut ctx).unwrap_err();
         assert!(
-            error.contains("`corrupt` image `./nested-rects.n0.xml`"),
+            error.contains("`corrupt` image `./nested-rects.n2.xml`"),
             "{error}"
         );
         assert!(error.contains("could not decode"), "{error}");
@@ -533,11 +533,11 @@ mod tests {
     fn external_component_sources_and_resources_resolve_from_their_own_canonical_base() {
         let temp = TestDir::new();
         let entry = temp.write(
-            "entry.n0.xml",
-            br#"<grida version="1"><container width="40" height="40"><use href="./components/card.n0.xml#card"/></container></grida>"#,
+            "entry.n2.xml",
+            br#"<grida version="1"><container width="40" height="40"><use href="./components/card.n2.xml#card"/></container></grida>"#,
         );
         let component = temp.write(
-            "components/card.n0.xml",
+            "components/card.n2.xml",
             br#"<grida version="1"><component id="card" width="20" height="20"><rect name="texture" width="20" height="20"><fill><image src="./texture.png"/></fill></rect></component></grida>"#,
         );
         temp.write(
@@ -566,12 +566,12 @@ mod tests {
     fn equal_relative_resources_from_two_sources_load_under_distinct_runtime_keys() {
         let temp = TestDir::new();
         let entry = temp.write(
-            "entry.n0.xml",
-            br#"<grida version="1"><container width="50" height="20"><use href="./a/card.n0.xml#card"/><use href="./b/card.n0.xml#card" x="25"/></container></grida>"#,
+            "entry.n2.xml",
+            br#"<grida version="1"><container width="50" height="20"><use href="./a/card.n2.xml#card"/><use href="./b/card.n2.xml#card" x="25"/></container></grida>"#,
         );
         let component = br#"<grida version="1"><component id="card" width="20" height="20"><rect width="20" height="20"><fill><image src="./texture.png"/></fill></rect></component></grida>"#;
-        temp.write("a/card.n0.xml", component);
-        temp.write("b/card.n0.xml", component);
+        temp.write("a/card.n2.xml", component);
+        temp.write("b/card.n2.xml", component);
         let a_image = temp.write(
             "a/texture.png",
             &std::fs::read(image_fixture("border-diamonds.png")).unwrap(),
@@ -634,11 +634,11 @@ mod tests {
     fn version2_resource_argument_keeps_the_callers_file_base() {
         let temp = TestDir::new();
         let entry = temp.write(
-            "entry.n0.xml",
-            br##"<grida version="2"><container width="20" height="20"><use href="./components/card.n0.xml#card"><arg name="texture" value="./texture.png"/></use></container></grida>"##,
+            "entry.n2.xml",
+            br##"<grida version="2"><container width="20" height="20"><use href="./components/card.n2.xml#card"><arg name="texture" value="./texture.png"/></use></container></grida>"##,
         );
         temp.write(
-            "components/card.n0.xml",
+            "components/card.n2.xml",
             br##"<grida version="2"><component id="card" width="20" height="20"><prop name="texture" type="resource"/><rect width="20" height="20"><fill><image src="{texture}"/></fill></rect></component></grida>"##,
         );
         temp.write(

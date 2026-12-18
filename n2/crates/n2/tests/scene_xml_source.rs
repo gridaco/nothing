@@ -22,11 +22,11 @@ use n2_model::scene_xml_source::{
 use skia_safe::{surfaces, Color};
 
 const ENTRY_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/cases/component-program/entry.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/cases/component-program/entry.n2.xml");
 const COMPONENT_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/cases/component-program/swatch.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/cases/component-program/swatch.n2.xml");
 const DURABLE_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/cases/durable-addressing.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/cases/durable-addressing.n2.xml");
 const ENTRY_ID: &str = "fixture:component-program/entry";
 const COMPONENT_ID: &str = "fixture:component-program/swatch";
 const SOURCE_BASE: &str = "fixture:/component-program/";
@@ -45,7 +45,7 @@ impl SourceProvider for FixtureSources {
         location: &str,
     ) -> Result<SourceSnapshot, String> {
         self.requests += 1;
-        if containing.identity() != ENTRY_ID || location != "./swatch.n0.xml" {
+        if containing.identity() != ENTRY_ID || location != "./swatch.n2.xml" {
             return Err(format!(
                 "unexpected fixture reference from {} to {location}",
                 containing.identity()

@@ -8,8 +8,7 @@ The unpublished `n2` command renders standalone SVG or the first inline SVG
 in HTML to PNG. The `n2` Rust crate paints the resolved frames. Nothing's
 native engine lives in the [N4 workspace](../n4/README.md).
 
-The renderer and its tools previously used the `n0` name. The `.n0.xml`
-extension still identifies the same authored format.
+The renderer and its tools previously used the `n0` name.
 
 ## The Web renderer
 
@@ -158,7 +157,7 @@ and the measurements in
 best existing description of what a realtime 2D engine actually needs.
 
 **Two custom formats, parked.** `.grida` (the v1 FlatBuffers binary) is frozen
-and read-only. `.n0.xml` (the authored source language) builds and is tested,
+and read-only. `.n2.xml` (the authored source language) builds and is tested,
 and is deliberately not being expanded. Both are waiting on the same thing: a
 foundation proven against an oracle that can grade it.
 

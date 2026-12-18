@@ -1,4 +1,4 @@
-//! Producer contract for ordered typed paints in Draft 0 `.n0.xml`.
+//! Producer contract for ordered typed paints in Draft 0 `.n2.xml`.
 
 use n2_model::model::*;
 use n2_model::scene_xml::{self, PrintError};

@@ -333,10 +333,10 @@ fn unknown_assignments_are_link_errors_and_only_version3_targets_receive_them() 
     assert!(error.message.contains("unknown slot assignment `missing`"));
     assert!(error.message.contains("available: body"));
 
-    let entry = r##"<grida version="3"><container><use href="./v2.n0.xml#card"><rect slot="body" width="1" height="1"/></use></container></grida>"##;
+    let entry = r##"<grida version="3"><container><use href="./v2.n2.xml#card"><rect slot="body" width="1" height="1"/></use></container></grida>"##;
     let v2 = r##"<grida version="2"><component id="card"/></grida>"##;
     let mut provider = MemoryProvider::default();
-    provider.insert("entry", "./v2.n0.xml", snapshot("v2", "memory:/v2/", v2));
+    provider.insert("entry", "./v2.n2.xml", snapshot("v2", "memory:/v2/", v2));
     let error =
         scene_xml_source::materialize(snapshot("entry", "memory:/entry/", entry), &mut provider)
             .unwrap_err();
@@ -494,7 +494,7 @@ fn bound_flow_projection_errors_keep_the_causal_scalar_site() {
 #[test]
 fn caller_authored_resources_keep_the_caller_base_across_files() {
     let entry = r##"
-<grida version="3"><container><use href="./library.n0.xml#card">
+<grida version="3"><container><use href="./library.n2.xml#card">
   <rect slot="media" width="10" height="10"><fill><image src="./texture.png"/></fill></rect>
 </use></container></grida>
 "##;
@@ -507,7 +507,7 @@ fn caller_authored_resources_keep_the_caller_base_across_files() {
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./library.n0.xml",
+        "./library.n2.xml",
         snapshot("library", "memory:/library/", library),
     );
     let output =
@@ -583,8 +583,8 @@ fn assigned_content_uses_the_caller_prop_environment_not_the_callees_same_name()
 #[test]
 fn nested_uses_in_assignments_resolve_from_the_callers_source() {
     let entry = r##"
-<grida version="3"><container><use href="./shell.n0.xml#shell">
-  <use slot="body" href="./parts.n0.xml#badge"/>
+<grida version="3"><container><use href="./shell.n2.xml#shell">
+  <use slot="body" href="./parts.n2.xml#badge"/>
 </use></container></grida>
 "##;
     let shell =
@@ -593,12 +593,12 @@ fn nested_uses_in_assignments_resolve_from_the_callers_source() {
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./shell.n0.xml",
+        "./shell.n2.xml",
         snapshot("shell", "memory:/shell/", shell),
     );
     provider.insert(
         "entry",
-        "./parts.n0.xml",
+        "./parts.n2.xml",
         snapshot("parts", "memory:/parts/", parts),
     );
     let output =
@@ -607,8 +607,8 @@ fn nested_uses_in_assignments_resolve_from_the_callers_source() {
     assert_eq!(
         provider.requests,
         [
-            ("entry".into(), "./shell.n0.xml".into()),
-            ("entry".into(), "./parts.n0.xml".into()),
+            ("entry".into(), "./shell.n2.xml".into()),
+            ("entry".into(), "./parts.n2.xml".into()),
         ]
     );
     let shell_node = output.document.get(authored_scene(&output)).children[0];
@@ -774,9 +774,9 @@ fn projected_content_drops_only_the_current_callee_from_cycle_detection() {
 fn version3_links_versions_one_two_and_three_without_backporting_version3() {
     let entry = r##"
 <grida version="3"><container>
-  <use href="./v1.n0.xml#static"/>
-  <use href="./v2.n0.xml#scalar"><arg name="label" value="V2"/></use>
-  <use href="./v3.n0.xml#slotted"><rect slot="body" width="4" height="4"/></use>
+  <use href="./v1.n2.xml#static"/>
+  <use href="./v2.n2.xml#scalar"><arg name="label" value="V2"/></use>
+  <use href="./v3.n2.xml#slotted"><rect slot="body" width="4" height="4"/></use>
 </container></grida>
 "##;
     let v1 = r##"<grida version="1"><component id="static" width="10" height="10"/></grida>"##;
@@ -784,9 +784,9 @@ fn version3_links_versions_one_two_and_three_without_backporting_version3() {
     let v3 =
         r##"<grida version="3"><component id="slotted"><slot name="body"/></component></grida>"##;
     let mut provider = MemoryProvider::default();
-    provider.insert("entry", "./v1.n0.xml", snapshot("v1", "memory:/v1/", v1));
-    provider.insert("entry", "./v2.n0.xml", snapshot("v2", "memory:/v2/", v2));
-    provider.insert("entry", "./v3.n0.xml", snapshot("v3", "memory:/v3/", v3));
+    provider.insert("entry", "./v1.n2.xml", snapshot("v1", "memory:/v1/", v1));
+    provider.insert("entry", "./v2.n2.xml", snapshot("v2", "memory:/v2/", v2));
+    provider.insert("entry", "./v3.n2.xml", snapshot("v3", "memory:/v3/", v3));
     let output =
         scene_xml_source::materialize(snapshot("entry", "memory:/entry/", entry), &mut provider)
             .unwrap();
@@ -799,10 +799,10 @@ fn version3_links_versions_one_two_and_three_without_backporting_version3() {
 
     for old_version in ["1", "2"] {
         let old_entry = format!(
-            r##"<grida version="{old_version}"><container><use href="./v3.n0.xml#slotted"/></container></grida>"##
+            r##"<grida version="{old_version}"><container><use href="./v3.n2.xml#slotted"/></container></grida>"##
         );
         let mut provider = MemoryProvider::default();
-        provider.insert("old", "./v3.n0.xml", snapshot("v3", "memory:/v3/", v3));
+        provider.insert("old", "./v3.n2.xml", snapshot("v3", "memory:/v3/", v3));
         let error = scene_xml_source::materialize(
             snapshot("old", "memory:/old/", &old_entry),
             &mut provider,

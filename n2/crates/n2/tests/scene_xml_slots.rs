@@ -17,9 +17,9 @@ use n2_model::scene_xml_source::{self, SourceProvider, SourceSnapshot};
 use skia_safe::{surfaces, Color};
 
 const ENTRY_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/cases/slot-program/entry.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/cases/slot-program/entry.n2.xml");
 const COMPONENT_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/cases/slot-program/post-shell.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/cases/slot-program/post-shell.n2.xml");
 const ENTRY_ID: &str = "fixture:slot-program/entry";
 const COMPONENT_ID: &str = "fixture:slot-program/post-shell";
 const SOURCE_BASE: &str = "fixture:/slot-program/";
@@ -38,7 +38,7 @@ impl SourceProvider for FixtureSources {
         location: &str,
     ) -> Result<SourceSnapshot, String> {
         self.requests += 1;
-        if containing.identity() != ENTRY_ID || location != "./post-shell.n0.xml" {
+        if containing.identity() != ENTRY_ID || location != "./post-shell.n2.xml" {
             return Err(format!(
                 "unexpected fixture reference from {} to {location}",
                 containing.identity()

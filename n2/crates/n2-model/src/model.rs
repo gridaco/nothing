@@ -613,7 +613,7 @@ impl Color {
         Some(Color(0xFF00_0000 | rgb))
     }
 
-    /// Parse the Draft 0 `.n0.xml` color spelling: `#rgb` or `#rrggbb`,
+    /// Parse the Draft 0 `.n2.xml` color spelling: `#rgb` or `#rrggbb`,
     /// both opaque. Alpha is authored separately and folded into this RGBA8
     /// value by the XML boundary.
     pub fn from_grida_hex(s: &str) -> Option<Color> {
@@ -659,7 +659,7 @@ impl Color {
 
 /// Frozen historical-TextIr-compatible ergonomic authoring: `"#4A90D9".into()` or
 /// `"4A90D9".into()`. A malformed literal falls back to opaque black. Draft 0
-/// `.n0.xml` deliberately parses through [`Color::from_grida_hex`] instead.
+/// `.n2.xml` deliberately parses through [`Color::from_grida_hex`] instead.
 impl From<&str> for Color {
     fn from(s: &str) -> Color {
         Color::from_hex(s).unwrap_or(Color::BLACK)

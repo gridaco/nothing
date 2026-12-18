@@ -225,10 +225,10 @@ fn nested_forwarding_preserves_the_ultimate_resource_literal_origin() {
     let entry = r##"
 <grida version="2">
   <container width="100" height="80">
-    <use href="./library.n0.xml#wrapper">
+    <use href="./library.n2.xml#wrapper">
       <arg name="asset" value="./caller.png"/>
     </use>
-    <use href="./library.n0.xml#wrapper" x="40"/>
+    <use href="./library.n2.xml#wrapper" x="40"/>
   </container>
 </grida>
 "##;
@@ -247,7 +247,7 @@ fn nested_forwarding_preserves_the_ultimate_resource_literal_origin() {
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./library.n0.xml",
+        "./library.n2.xml",
         snapshot("library", "memory:/library/", library),
     );
     let output =
@@ -334,10 +334,10 @@ fn brace_scanning_is_source_local_and_substituted_strings_are_single_pass() {
 #[test]
 fn version2_accepts_version1_static_components_without_reinterpreting_braces() {
     let entry =
-        r##"<grida version="2"><container><use href="./v1.n0.xml#literal"/></container></grida>"##;
+        r##"<grida version="2"><container><use href="./v1.n2.xml#literal"/></container></grida>"##;
     let v1 = r##"<grida version="1"><component id="literal" width="100" height="20"><text>{price} {{price}}</text></component></grida>"##;
     let mut provider = MemoryProvider::default();
-    provider.insert("entry", "./v1.n0.xml", snapshot("v1", "memory:/v1/", v1));
+    provider.insert("entry", "./v1.n2.xml", snapshot("v1", "memory:/v1/", v1));
     let output =
         scene_xml_source::materialize(snapshot("entry", "memory:/entry/", entry), &mut provider)
             .unwrap();
@@ -351,10 +351,10 @@ fn version2_accepts_version1_static_components_without_reinterpreting_braces() {
     assert!(output.specializations.is_empty());
 
     let v1_entry =
-        r##"<grida version="1"><container><use href="./v2.n0.xml#item"/></container></grida>"##;
+        r##"<grida version="1"><container><use href="./v2.n2.xml#item"/></container></grida>"##;
     let v2 = r##"<grida version="2"><component id="item" width="10" height="10"/></grida>"##;
     let mut provider = MemoryProvider::default();
-    provider.insert("v1-entry", "./v2.n0.xml", snapshot("v2", "memory:/v2/", v2));
+    provider.insert("v1-entry", "./v2.n2.xml", snapshot("v2", "memory:/v2/", v2));
     let error = scene_xml_source::materialize(
         snapshot("v1-entry", "memory:/entry/", v1_entry),
         &mut provider,
@@ -537,11 +537,11 @@ fn specialized_values_run_the_existing_target_specific_validation() {
 #[test]
 fn version2_use_cannot_send_arguments_to_a_version1_component() {
     let entry = r##"
-<grida version="2"><container><use href="./v1.n0.xml#item"><arg name="label" value="x"/></use></container></grida>
+<grida version="2"><container><use href="./v1.n2.xml#item"><arg name="label" value="x"/></use></container></grida>
 "##;
     let v1 = r##"<grida version="1"><component id="item" width="10" height="10"/></grida>"##;
     let mut provider = MemoryProvider::default();
-    provider.insert("entry", "./v1.n0.xml", snapshot("v1", "memory:/v1/", v1));
+    provider.insert("entry", "./v1.n2.xml", snapshot("v1", "memory:/v1/", v1));
     let error =
         scene_xml_source::materialize(snapshot("entry", "memory:/entry/", entry), &mut provider)
             .unwrap_err();

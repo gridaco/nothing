@@ -1,4 +1,4 @@
-//! Consumer contract for Draft 0 `.n0.xml`: the public parser's document
+//! Consumer contract for Draft 0 `.n2.xml`: the public parser's document
 //! reaches the existing pure stages and the one frame entry without an
 //! XML-specific engine API. The fixture is deliberately probe-friendly.
 
@@ -11,7 +11,7 @@ use n2_model::model::{Color as ModelColor, CornerSmoothing, Paints, RectangularC
 use n2_model::resolve::{resolve, ResolveOptions};
 use n2_model::scene_xml;
 
-const SOURCE: &str = include_str!("../../../../fixtures/test-n0-xml/cases/nested-rects.n0.xml");
+const SOURCE: &str = include_str!("../../../../fixtures/test-n0-xml/cases/nested-rects.n2.xml");
 const WIDTH: i32 = 96;
 const HEIGHT: i32 = 80;
 

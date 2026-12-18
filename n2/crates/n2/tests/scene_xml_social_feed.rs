@@ -15,9 +15,9 @@ use skia_safe::{surfaces, Color};
 use std::collections::BTreeSet;
 
 const ENTRY_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/examples/social-feed/entry.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/examples/social-feed/entry.n2.xml");
 const COMPONENT_SOURCE: &str =
-    include_str!("../../../../fixtures/test-n0-xml/examples/social-feed/post-card.n0.xml");
+    include_str!("../../../../fixtures/test-n0-xml/examples/social-feed/post-card.n2.xml");
 const ENTRY_ID: &str = "example:social-feed/entry";
 const COMPONENT_ID: &str = "example:social-feed/post-card";
 const SOURCE_BASE: &str = "example:/social-feed/";
@@ -42,7 +42,7 @@ impl SourceProvider for SocialFeedSources {
         location: &str,
     ) -> Result<SourceSnapshot, String> {
         self.requests += 1;
-        if containing.identity() != ENTRY_ID || location != "./post-card.n0.xml" {
+        if containing.identity() != ENTRY_ID || location != "./post-card.n2.xml" {
             return Err(format!(
                 "unexpected social-feed reference from {} to {location}",
                 containing.identity()

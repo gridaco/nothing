@@ -1359,9 +1359,9 @@ isolate` have a bounded static SVG group profile. One Stylo computed value
 
 The retired mature `htmlcss` route must not return silently (locked by this
 crate's architecture test). The binary name does not imply that Web sources
-are converted into the n2 authored model. n0 XML, directory input, resource
-loading, and additional encoders enter only when their actual contracts are
-implemented.
+are converted into the n2 authored model. The authored XML dialect, directory
+input, resource loading, and additional encoders enter only when their actual
+contracts are implemented.
 
 The governing topology is the
 [Web-First Amendment](../../../docs/wg/consolidation/web-first.md); the

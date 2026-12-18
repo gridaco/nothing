@@ -20,7 +20,7 @@ use n2_model::scene_xml_source::{
 use skia_safe::{surfaces, EncodedImageFormat, Font, Paint as SkPaint};
 
 const SOURCE: &str =
-    include_str!("../../../../../fixtures/test-n0-xml/cases/durable-addressing.n0.xml");
+    include_str!("../../../../../fixtures/test-n0-xml/cases/durable-addressing.n2.xml");
 const INTER: &[u8] =
     include_bytes!("../../../../../fixtures/fonts/Inter/Inter-VariableFont_opsz,wght.ttf");
 const SCENE_WIDTH: f32 = 352.0;

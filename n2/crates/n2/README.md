@@ -374,7 +374,7 @@ storage but calls `notifyPixelsChanged`; use an untimed trace-enabled frame,
 not these instrumented observations as default-build allocation or performance
 claims. No layer-bounds optimization is applied.
 
-## Versioned `.n0.xml` ingestion
+## Versioned `.n2.xml` ingestion
 
 There is deliberately no XML-specific engine API. Draft 0 still has the
 model crate's pure `n2_model::scene_xml::parse(&str)` boundary. The retained
@@ -497,40 +497,40 @@ complete. Current limits are:
 
 Checked-in Draft 0 files use the canonical grammar; Version 1–4 fixtures use
 the selected proving grammar of their open RFDs. The minimal consumer fixture
-and pixel probes live at `fixtures/test-n0-xml/cases/nested-rects.n0.xml` and
-`tests/scene_xml.rs`. `../../../fixtures/test-n0-xml/examples/dynamic-slide.n0.xml` demonstrates flex,
+and pixel probes live at `fixtures/test-n0-xml/cases/nested-rects.n2.xml` and
+`tests/scene_xml.rs`. `../../../fixtures/test-n0-xml/examples/dynamic-slide.n2.xml` demonstrates flex,
 a direct ellipse used as a circle, and primitive/text composition.
-`../../../fixtures/test-n0-xml/examples/rich-fills.n0.xml` demonstrates ordered paint stacks, while
-`../../../fixtures/test-n0-xml/examples/rich-strokes.n0.xml` demonstrates independent repeated stroke
-geometry. `../../../fixtures/test-n0-xml/examples/source-becomes-surface.n0.xml` is the complete
+`../../../fixtures/test-n0-xml/examples/rich-fills.n2.xml` demonstrates ordered paint stacks, while
+`../../../fixtures/test-n0-xml/examples/rich-strokes.n2.xml` demonstrates independent repeated stroke
+geometry. `../../../fixtures/test-n0-xml/examples/source-becomes-surface.n2.xml` is the complete
 editorial showcase: every Draft 0 element and property family, all four
 gradient variants, image paints, clipping, responsive bindings, and native
 multi-stroke composition in one scene.
-`../../../fixtures/test-n0-xml/examples/rounded-surfaces.n0.xml` concentrates the rounded-box slice:
+`../../../fixtures/test-n0-xml/examples/rounded-surfaces.n2.xml` concentrates the rounded-box slice:
 asymmetric circular corners, elliptical axes, continuous smoothing, clipped
 descendants, rich fills, and repeated strokes.
-`../../../fixtures/test-n0-xml/examples/per-side-strokes.n0.xml` demonstrates asymmetric and zero
+`../../../fixtures/test-n0-xml/examples/per-side-strokes.n2.xml` demonstrates asymmetric and zero
 side widths, ordinary elliptical corners, continuous dashes, repeated rings,
 and rich paints without duplicating scene geometry.
-`../../../fixtures/test-n0-xml/examples/rich-text.n0.xml` is the attributed-text specimen: mixed
+`../../../fixtures/test-n0-xml/examples/rich-text.n2.xml` is the attributed-text specimen: mixed
 sizes, weights, italic style, solid and gradient run fills, exact whitespace,
 and derived UTF-8 ranges in one inspectable string.
-`fixtures/test-n0-xml/cases/unit-path.n0.xml` is the focused path oracle: an even-odd unit
+`fixtures/test-n0-xml/cases/unit-path.n2.xml` is the focused path oracle: an even-odd unit
 path with ordered fills and repeated strokes. The complete editorial showcase
 also includes a nested, rich-painted path specimen.
-`fixtures/test-n0-xml/cases/component-program/entry.n0.xml` and its sibling component
+`fixtures/test-n0-xml/cases/component-program/entry.n2.xml` and its sibling component
 library are the focused Version 2 source-program oracle: one external boxed
 component, two independently specialized uses, ordinary-scene lowering, and
 component-blind pixel output.
-`fixtures/test-n0-xml/cases/slot-program/entry.n0.xml` and its sibling Version 3 component
+`fixtures/test-n0-xml/cases/slot-program/entry.n2.xml` and its sibling Version 3 component
 library are the focused named-slot oracle: definition-owned header/footer
 order, caller-owned projected roots, one empty projection, ordinary-scene
 lowering, and component-blind interior pixel probes.
-`fixtures/test-n0-xml/cases/durable-addressing.n0.xml` is the Version 4 identity oracle:
+`fixtures/test-n0-xml/cases/durable-addressing.n2.xml` is the Version 4 identity oracle:
 every authored ordinary node has one owner/member/use-occurrence address, and
 the engine integration compiles one occurrence to an arena-scoped typed
 property target before evaluating it through the ordinary frame pipeline.
-`fixtures/test-n0-xml/examples/social-feed/entry.n0.xml` and `post-card.n0.xml` form the
+`fixtures/test-n0-xml/examples/social-feed/entry.n2.xml` and `post-card.n2.xml` form the
 real-world Version 3 showcase: one viewport-spanning, breakpoint-free scene
 uses center/end/span bindings for its rail, stories, timeline, suggestions,
 and message dock. Reusable stories and suggestions plus two post instances
@@ -544,46 +544,46 @@ pass explicit positive dimensions for responsive inputs:
 
 ```sh
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/dynamic-slide.n0.xml target/scene-xml-dynamic-slide.png
+  ../../../fixtures/test-n0-xml/examples/dynamic-slide.n2.xml target/scene-xml-dynamic-slide.png
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/rich-fills.n0.xml target/scene-xml-rich-fills.png 720 300
+  ../../../fixtures/test-n0-xml/examples/rich-fills.n2.xml target/scene-xml-rich-fills.png 720 300
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/rich-strokes.n0.xml target/scene-xml-rich-strokes.png 720 320
+  ../../../fixtures/test-n0-xml/examples/rich-strokes.n2.xml target/scene-xml-rich-strokes.png 720 320
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/source-becomes-surface.n0.xml \
+  ../../../fixtures/test-n0-xml/examples/source-becomes-surface.n2.xml \
   target/scene-xml-source-becomes-surface.png 1600 1000
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/rounded-surfaces.n0.xml \
+  ../../../fixtures/test-n0-xml/examples/rounded-surfaces.n2.xml \
   target/scene-xml-rounded-surfaces.png 1440 900
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/per-side-strokes.n0.xml \
+  ../../../fixtures/test-n0-xml/examples/per-side-strokes.n2.xml \
   target/scene-xml-per-side-strokes.png 1200 760
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/rich-text.n0.xml \
+  ../../../fixtures/test-n0-xml/examples/rich-text.n2.xml \
   target/scene-xml-rich-text.png 1280 800
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/cases/nested-rects.n0.xml target/scene-xml-nested-rects.png 96 80
+  ../../../fixtures/test-n0-xml/cases/nested-rects.n2.xml target/scene-xml-nested-rects.png 96 80
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/cases/unit-path.n0.xml target/scene-xml-unit-path.png 96 80
+  ../../../fixtures/test-n0-xml/cases/unit-path.n2.xml target/scene-xml-unit-path.png 96 80
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/cases/component-program/entry.n0.xml \
+  ../../../fixtures/test-n0-xml/cases/component-program/entry.n2.xml \
   target/scene-xml-component-program.png 96 40
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/cases/slot-program/entry.n0.xml \
+  ../../../fixtures/test-n0-xml/cases/slot-program/entry.n2.xml \
   target/scene-xml-slot-program.png 112 48
 
 cargo run --bin scene_xml_render -- \
-  ../../../fixtures/test-n0-xml/examples/social-feed/entry.n0.xml \
+  ../../../fixtures/test-n0-xml/examples/social-feed/entry.n2.xml \
   target/scene-xml-social-feed-desktop.png 1920 1080
 
 # Diagnostic viewport sweep (these renders are not reftest or golden oracles).
@@ -592,7 +592,7 @@ for size in 1920x1080 1440x900 1280x800 1024x768 768x1024 390x844; do
   width=${size%x*}
   height=${size#*x}
   cargo run --quiet --bin scene_xml_render -- \
-    ../../../fixtures/test-n0-xml/examples/social-feed/entry.n0.xml \
+    ../../../fixtures/test-n0-xml/examples/social-feed/entry.n2.xml \
     "target/social-feed-responsive/social-feed@${size}.png" \
     "$width" "$height"
 done

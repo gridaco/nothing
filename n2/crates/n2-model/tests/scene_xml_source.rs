@@ -82,7 +82,7 @@ fn draft1_source_grammar_is_strict_before_linking() {
             "cannot declare x",
         ),
         (
-            r##"<grida version="1"><container><use href="./library.n0.xml"/></container></grida>"##,
+            r##"<grida version="1"><container><use href="./library.n2.xml"/></container></grida>"##,
             "requires an ID fragment",
         ),
         (
@@ -184,8 +184,8 @@ fn external_uses_load_one_retained_immutable_source_unit() {
     let entry = r##"
 <grida version="1">
   <container width="80" height="60">
-    <use href="./library.n0.xml#badge"/>
-    <use href="./library.n0.xml#badge" x="20"/>
+    <use href="./library.n2.xml#badge"/>
+    <use href="./library.n2.xml#badge" x="20"/>
   </container>
 </grida>
 "##;
@@ -199,7 +199,7 @@ fn external_uses_load_one_retained_immutable_source_unit() {
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./library.n0.xml",
+        "./library.n2.xml",
         snapshot("library", "memory:/library/", library),
     );
 
@@ -241,8 +241,8 @@ fn equal_relative_image_strings_from_distinct_origins_get_distinct_runtime_rids(
     let entry = r##"
 <grida version="1">
   <container width="80" height="40">
-    <use href="./a.n0.xml#card"/>
-    <use href="./b.n0.xml#card" x="30"/>
+    <use href="./a.n2.xml#card"/>
+    <use href="./b.n2.xml#card" x="30"/>
   </container>
 </grida>
 "##;
@@ -256,12 +256,12 @@ fn equal_relative_image_strings_from_distinct_origins_get_distinct_runtime_rids(
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./a.n0.xml",
+        "./a.n2.xml",
         snapshot("a", "memory:/a/", a.as_str()),
     );
     provider.insert(
         "entry",
-        "./b.n0.xml",
+        "./b.n2.xml",
         snapshot("b", "memory:/b/", b.as_str()),
     );
 
@@ -307,16 +307,16 @@ fn equal_relative_image_strings_from_distinct_origins_get_distinct_runtime_rids(
 #[test]
 fn failures_keep_parse_resolution_and_link_phases_distinct() {
     let entry =
-        r##"<grida version="1"><container><use href="./missing.n0.xml#x"/></container></grida>"##;
+        r##"<grida version="1"><container><use href="./missing.n2.xml#x"/></container></grida>"##;
     let mut provider = MemoryProvider::default();
     let resolution =
         scene_xml_source::materialize(snapshot("entry", "memory:/", entry), &mut provider)
             .unwrap_err();
     assert_eq!(resolution.phase, ErrorPhase::Resolve);
-    assert!(resolution.message.contains("./missing.n0.xml"));
+    assert!(resolution.message.contains("./missing.n2.xml"));
     assert_eq!(
         resolution.authored_use.as_ref().unwrap().href,
-        "./missing.n0.xml#x"
+        "./missing.n2.xml#x"
     );
 
     let unknown = r##"<grida version="1"><container><use href="#missing"/></container></grida>"##;
@@ -331,11 +331,11 @@ fn failures_keep_parse_resolution_and_link_phases_distinct() {
     assert_eq!(direct.phase, ErrorPhase::Parse);
 
     let future_entry =
-        r##"<grida version="1"><container><use href="./future.n0.xml#x"/></container></grida>"##;
+        r##"<grida version="1"><container><use href="./future.n2.xml#x"/></container></grida>"##;
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./future.n0.xml",
+        "./future.n2.xml",
         snapshot("future", "memory:/future/", future),
     );
     let dependency =
@@ -344,13 +344,13 @@ fn failures_keep_parse_resolution_and_link_phases_distinct() {
     assert_eq!(dependency.phase, ErrorPhase::Resolve);
     assert_eq!(
         dependency.authored_use.as_ref().unwrap().href,
-        "./future.n0.xml#x"
+        "./future.n2.xml#x"
     );
 
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./invalid.n0.xml",
+        "./invalid.n2.xml",
         snapshot(
             "",
             "memory:/invalid/",
@@ -358,7 +358,7 @@ fn failures_keep_parse_resolution_and_link_phases_distinct() {
         ),
     );
     let invalid_snapshot =
-        r##"<grida version="1"><container><use href="./invalid.n0.xml#x"/></container></grida>"##;
+        r##"<grida version="1"><container><use href="./invalid.n2.xml#x"/></container></grida>"##;
     let invalid = scene_xml_source::materialize(
         snapshot("entry", "memory:/", invalid_snapshot),
         &mut provider,
@@ -372,15 +372,15 @@ fn failures_keep_parse_resolution_and_link_phases_distinct() {
 fn canonical_identity_aliases_share_one_unit_and_inconsistent_snapshots_fail() {
     let entry = r##"
 <grida version="1"><container>
-  <use href="./library.n0.xml#card"/>
-  <use href="./alias.n0.xml#card" x="20"/>
+  <use href="./library.n2.xml#card"/>
+  <use href="./alias.n2.xml#card" x="20"/>
 </container></grida>
 "##;
     let library = r##"<grida version="1"><component id="card" width="10" height="10"/></grida>"##;
     let mut provider = MemoryProvider::default();
     let canonical = snapshot("library", "memory:/library/", library);
-    provider.insert("entry", "./library.n0.xml", canonical.clone());
-    provider.insert("entry", "./alias.n0.xml", canonical);
+    provider.insert("entry", "./library.n2.xml", canonical.clone());
+    provider.insert("entry", "./alias.n2.xml", canonical);
     let output =
         scene_xml_source::materialize(snapshot("entry", "memory:/entry/", entry), &mut provider)
             .unwrap();
@@ -392,12 +392,12 @@ fn canonical_identity_aliases_share_one_unit_and_inconsistent_snapshots_fail() {
     let mut provider = MemoryProvider::default();
     provider.insert(
         "entry",
-        "./library.n0.xml",
+        "./library.n2.xml",
         snapshot("library", "memory:/library/", library),
     );
     provider.insert(
         "entry",
-        "./alias.n0.xml",
+        "./alias.n2.xml",
         snapshot(
             "library",
             "memory:/different/",
@@ -411,7 +411,7 @@ fn canonical_identity_aliases_share_one_unit_and_inconsistent_snapshots_fail() {
     assert!(error.message.contains("inconsistent bytes or base"));
     assert_eq!(
         error.authored_use.as_ref().unwrap().href,
-        "./alias.n0.xml#card"
+        "./alias.n2.xml#card"
     );
 }
 

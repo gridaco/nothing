@@ -1,4 +1,4 @@
-//! Checked-in `.n0.xml` examples are executable canonical source, not
+//! Checked-in `.n2.xml` examples are executable canonical source, not
 //! illustrative pseudocode. Keeping them at the writer fixpoint prevents the
 //! documentation corpus from drifting back to retired spellings. Each source
 //! is also resolved and painted once with its checked-in resources.
@@ -17,50 +17,50 @@ type Example = (&'static str, &'static str, &'static str, (i32, i32));
 const CANONICAL_EXAMPLES: [Example; 8] = [
     (
         "nested-rects",
-        "../../../fixtures/test-n0-xml/cases/nested-rects.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/cases/nested-rects.n0.xml"),
+        "../../../fixtures/test-n0-xml/cases/nested-rects.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/cases/nested-rects.n2.xml"),
         (96, 80),
     ),
     (
         "unit-path",
-        "../../../fixtures/test-n0-xml/cases/unit-path.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/cases/unit-path.n0.xml"),
+        "../../../fixtures/test-n0-xml/cases/unit-path.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/cases/unit-path.n2.xml"),
         (96, 80),
     ),
     (
         "dynamic-slide",
-        "../../../fixtures/test-n0-xml/examples/dynamic-slide.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/dynamic-slide.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/dynamic-slide.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/dynamic-slide.n2.xml"),
         (1280, 720),
     ),
     (
         "rich-fills",
-        "../../../fixtures/test-n0-xml/examples/rich-fills.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rich-fills.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rich-fills.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rich-fills.n2.xml"),
         (720, 300),
     ),
     (
         "rich-strokes",
-        "../../../fixtures/test-n0-xml/examples/rich-strokes.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rich-strokes.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rich-strokes.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rich-strokes.n2.xml"),
         (720, 320),
     ),
     (
         "source-becomes-surface",
-        "../../../fixtures/test-n0-xml/examples/source-becomes-surface.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/source-becomes-surface.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/source-becomes-surface.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/source-becomes-surface.n2.xml"),
         (1600, 1000),
     ),
     (
         "rounded-surfaces",
-        "../../../fixtures/test-n0-xml/examples/rounded-surfaces.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rounded-surfaces.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rounded-surfaces.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rounded-surfaces.n2.xml"),
         (1440, 900),
     ),
     (
         "per-side-strokes",
-        "../../../fixtures/test-n0-xml/examples/per-side-strokes.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/per-side-strokes.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/per-side-strokes.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/per-side-strokes.n2.xml"),
         (1200, 760),
     ),
 ];
@@ -75,44 +75,44 @@ const CANONICAL_EXAMPLES: [Example; 8] = [
 const AUTHORED_SHOWCASES: [Example; 7] = [
     (
         "rich-text",
-        "../../../fixtures/test-n0-xml/examples/rich-text.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rich-text.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rich-text.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rich-text.n2.xml"),
         (1280, 800),
     ),
     (
         "prism-launch",
-        "../../../fixtures/test-n0-xml/examples/prism-launch.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/prism-launch.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/prism-launch.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/prism-launch.n2.xml"),
         (1440, 900),
     ),
     (
         "pulse-analytics",
-        "../../../fixtures/test-n0-xml/examples/pulse-analytics.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/pulse-analytics.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/pulse-analytics.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/pulse-analytics.n2.xml"),
         (1440, 960),
     ),
     (
         "nocturne-transit",
-        "../../../fixtures/test-n0-xml/examples/nocturne-transit.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/nocturne-transit.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/nocturne-transit.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/nocturne-transit.n2.xml"),
         (1400, 900),
     ),
     (
         "rfc-only-keynote",
-        "../../../fixtures/test-n0-xml/examples/rfc-only-keynote.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rfc-only-keynote.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rfc-only-keynote.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rfc-only-keynote.n2.xml"),
         (960, 540),
     ),
     (
         "rfc-only-dashboard",
-        "../../../fixtures/test-n0-xml/examples/rfc-only-dashboard.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rfc-only-dashboard.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rfc-only-dashboard.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rfc-only-dashboard.n2.xml"),
         (960, 640),
     ),
     (
         "rfc-only-transit",
-        "../../../fixtures/test-n0-xml/examples/rfc-only-transit.n0.xml",
-        include_str!("../../../../fixtures/test-n0-xml/examples/rfc-only-transit.n0.xml"),
+        "../../../fixtures/test-n0-xml/examples/rfc-only-transit.n2.xml",
+        include_str!("../../../../fixtures/test-n0-xml/examples/rfc-only-transit.n2.xml"),
         (1000, 620),
     ),
 ];

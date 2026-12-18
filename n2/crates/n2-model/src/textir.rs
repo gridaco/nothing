@@ -1117,7 +1117,7 @@ pub fn parse(input: &str) -> Result<Document, ParseError> {
     parse_with_dialect(input, Dialect::TextIr)
 }
 
-/// Shared parser core for the first-class `.n0.xml` surface. Kept
+/// Shared parser core for the first-class `.n2.xml` surface. Kept
 /// crate-private so the historical [`parse`] contract remains exactly the
 /// experiment grammar while `scene_xml` owns its public error vocabulary.
 pub(crate) fn parse_scene_xml(input: &str) -> Result<Document, ParseError> {
@@ -1142,7 +1142,7 @@ fn parse_with_dialect(input: &str, dialect: Dialect) -> Result<Document, ParseEr
     let mut pre_declaration_content = false;
 
     if scene_xml {
-        // `.n0.xml`'s envelope is structural, while the model's root is
+        // `.n2.xml`'s envelope is structural, while the model's root is
         // the canonical viewport-spanning frame. The one authored render
         // root is attached beneath it rather than replacing it.
         let root_doc = DocBuilder::new().build();

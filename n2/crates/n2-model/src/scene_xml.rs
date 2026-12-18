@@ -1,4 +1,4 @@
-//! Draft 0 `.n0.xml` source contract.
+//! Draft 0 `.n2.xml` source contract.
 //!
 //! The format envelope is structural and never becomes a paint node. Parsing
 //! preserves the model's implicit viewport-spanning document root and attaches

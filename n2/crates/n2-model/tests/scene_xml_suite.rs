@@ -1,4 +1,4 @@
-//! Draft 0 `.n0.xml` producer contract: structural envelope, canonical
+//! Draft 0 `.n2.xml` producer contract: structural envelope, canonical
 //! vocabulary, primitive-local composition, strict roots, and historical-TextIr compatibility.
 
 use n2_model::model::*;

@@ -14,7 +14,7 @@ use n2_model::resolve::{resolve, ResolveOptions};
 use n2_model::scene_xml;
 use skia_safe::{surfaces, Color as SkColor, Paint as SkPaint, Rect};
 
-const SOURCE: &str = include_str!("../../../../fixtures/test-n0-xml/cases/unit-path.n0.xml");
+const SOURCE: &str = include_str!("../../../../fixtures/test-n0-xml/cases/unit-path.n2.xml");
 const WIDTH: i32 = 96;
 const HEIGHT: i32 = 80;
 

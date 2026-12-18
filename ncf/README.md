@@ -164,7 +164,7 @@ portable host-defined effects. [Milestone checklist](TODO.md#planned-milestones)
 ## File names
 
 `.nothing` names the Level 1 text form. Naming for binary and packaged forms
-is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
+is deferred. The legacy `.n2.xml` dialect has its own tools and fixtures.
 [Dated NCF migrations](migrations/README.md) · [Earlier fixture provenance](docs/n0-xml-migration.md)
 
 ## Layout

@@ -33,7 +33,7 @@ Map:
   resolved box-mapped path artifact
 - `src/ops.rs` — gesture ops with typed errors + write-count doctrine
 - `src/textir.rs` — the agent text IR parser + canonical printer
-- `src/scene_xml.rs` — strict Draft 0 `.n0.xml` parser/writer boundary
+- `src/scene_xml.rs` — strict Draft 0 `.n2.xml` parser/writer boundary
 - `src/scene_xml_source.rs` — pure retained Version 1/2/3/4 source-program
   linker, typed scalar specializer, named static slot projector, durable
   authored-address index, and ordinary-scene materializer; hosts supply
@@ -78,7 +78,7 @@ bind to one live document arena and generation-stamped targets; stale,
 incompatible, or invalid combined values fail atomically. Playback, filesystem
 I/O, rasterization, and video assembly remain host concerns.
 
-## Draft 0 `.n0.xml`
+## Draft 0 `.n2.xml`
 
 `scene_xml::parse(&str)` is a pure source boundary. It requires
 `<grida version="0">` with exactly one authored `<container>` render root. The
@@ -104,7 +104,7 @@ primitive tags are not accepted there.
 The proof parser also requires non-negative `grow`, `gap`, and `padding`;
 historical `textir` retains its experiment-era numeric behavior.
 
-n0 XML text uses canonical `font-size`, numeric `font-weight`, and
+N2 XML text uses canonical `font-size`, numeric `font-weight`, and
 `font-style="normal|italic"`; historical TextIr alone keeps `size`. Direct,
 flat `<tspan>` children lower to the production-shaped UTF-8
 `AttributedString` model and never become scene nodes. Omitted run fills fall
