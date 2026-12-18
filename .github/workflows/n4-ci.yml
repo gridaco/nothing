@@ -245,6 +245,9 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check SDK decisions, evidence links and generated inventory
+        if: runner.os == 'macOS'
+        run: python3.12 -IB wg/sdk-harness/check_ledger.py
       - name: Check the libnothing authoring handoff with the native reader
         if: runner.os == 'macOS'
         env:

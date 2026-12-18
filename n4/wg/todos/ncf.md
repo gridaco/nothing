@@ -47,12 +47,27 @@ On 2026-12-14 the format owner approved two more Level 2 brush types. [Progressi
 
 ## Work after the authoring cutover
 
+- Settle [trim over changing contour closure](../sdk-harness/api-review.md#when-the-contour-closes)
+  with the format and reader owners. An open sample at end 1 fails
+  on a future 1.25 key used only after the path closes. Decide whether
+  the [range](../../../ncf/spec/contour-trim.md#coverage) applies to
+  every authored key or the effective sample. Check both directions
+  of the switch, an attached marker, backward seeks and both readers
+  before changing what the writer admits.
+- [x] Verify the [nine-stop Metal repair](../../../sdk/parity/semantics.md#start-with-the-crash).
+  Keep a separate process for each painter. Check the original plateau
+  and a visible ninth stop. The [native tests](../../docs/tests.md) also
+  cover diamond keys, clipped backdrop coverage and ordinary gain tracks.
+- Settle [multi-contour stroke alignment](../../../ncf/spec/graphics.md#paint)
+  with the format owner. Compare the [N4 trial](../../docs/tests.md)
+  on holes, same-winding contours, trims and mixed open and closed paths
+  before adding a rule or cross-reader conformance fixture.
 - [x] Document rotation, geometry registration and a fixed group hinge in the
   [NCF guide](../../../ncf/llms.txt) and
   [N4 authoring skill](../../skills/n4-film/SKILL.md#place-and-turn-artwork).
   The [ratified defaults](../../../ncf/rfcs/centered-rectangles.md) apply to source edits.
   Bounds-relative pivots remain under [format review](https://github.com/gridaco/nothing/issues/161).
-- Qualify remaining paint and geometry cases, including diamond gradients,
+- Qualify remaining paint and geometry cases, including
   structured path and point interpolation, elliptic arc vertices and SVG
   image sizing. Qualify bidirectional text, non-Latin shaping and variable
   font instances. [Graphics](../../../ncf/spec/graphics.md) · [Text](../../../ncf/spec/text.md)
@@ -60,7 +75,7 @@ On 2026-12-14 the format owner approved two more Level 2 brush types. [Progressi
   key and copy editing, and editing artwork through referenced-scene
   occurrences. Expose a standalone master's nested cuts in the editor
   timeline with their authored units. [Editor session](../../spec/editor-session.md)
-- Qualify movie soundtrack offsets, animated gain, off-grid audio resampling
+- Qualify movie soundtrack offsets, rig-driven gain, off-grid audio resampling
   and exact audition seeks at fractional sample boundaries. Extend independent
   export sampling to indexed compositions. [Canonical audio timing](../../../ncf/spec/sequences.md#audio-sampling-and-mixing)
 - Compare representative internal examples after their manual migration,

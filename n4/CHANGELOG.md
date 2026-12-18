@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Introduce [libnothing](../sdk/README.md) for Python and JavaScript.
+  Python uses `import nothing` for authoring and `nothing.editor` for native
+  project edits. JavaScript exports authoring from `libnothing` and native
+  runtime lookup from `libnothing/runtime`. The TypeScript editor kit
+  remains a separate package.
+
 ## 0.9.9
 
 This is the first coordinated release of N4 as `libnothing` on npm and PyPI.

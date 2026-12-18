@@ -33,7 +33,7 @@ target/debug/n4 export examples/route-card --out "$review/film.mp4"
 | Paint a shape or bend an image | [Choose a still-image format](../ncf/spec/still-images.md) · [Place animated image footage](spec/image-formats.md#native-media-import) |
 | Try an NCF technique | [Shape attachments in Tide Table](examples/tide-table/README.md) · [Paint stacks and text cutouts in Night Glass](examples/night-glass/README.md) |
 | Browse and edit in a desktop window | [Electron reference app](hosts/electron/README.md) |
-| Script or embed N4 | [Python authoring SDK](../sdk/python/README.md) · [TypeScript editor kit](web/editor-kit/README.md) |
+| Script or embed N4 | [Python and JavaScript authoring SDKs](../sdk/README.md) · [TypeScript editor kit](web/editor-kit/README.md) |
 | Find projects or read the format | [Example catalog](examples/README.md) · [N4 project guide](format/spec/project-format.md) · [Timeline format](../timeline/spec/README.md) |
 | Contribute to N4 | [Contributor guide](CONTRIBUTING.md) · [Public contracts](spec/README.md) |
 
