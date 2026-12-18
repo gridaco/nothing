@@ -1,18 +1,18 @@
 [build-system]
-requires = ["uv_build>=0.9.26,<0.10"]
+requires = ["uv_build==0.9.26"]
 build-backend = "uv_build"
 
 [project]
 name = "libnothing"
-version = "0.0.0"
-description = "Author native N4 project documents in Python"
-requires-python = ">=3.9"
-readme = "README.pypi.md"
+version = "0.9.9.dev33"
+description = "Import nothing as n. Run python -m nothing for an editable two-shot film."
+requires-python = ">=3.11"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 classifiers = [
+    "Private :: Do Not Upload",
     "Development Status :: 3 - Alpha",
-    "Operating System :: MacOS :: MacOS X",
     "Programming Language :: Python :: 3",
     "Topic :: Multimedia :: Video",
 ]
@@ -23,6 +23,5 @@ Source = "https://github.com/gridaco/nothing/tree/main/sdk/python"
 Issues = "https://github.com/gridaco/nothing/issues"
 
 [tool.uv.build-backend]
-module-name = "n4"
-module-root = ""
-source-include = ["tests/**"]
+module-name = "nothing"
+source-include = ["RENDER.md", "tests/*.py", "examples/*.py"]

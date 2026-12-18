@@ -9,14 +9,71 @@ graphics and playback checks.
 2. Run the [contributor checks](CONTRIBUTING.md#check-your-work). Build the CLI with `just host-native` and validate the bundled NCF films with `just examples-check`. Use the [OpenUSD reader checks](adapters/openusd/PROFILE.md#local-sdk-and-tests) and the [N4 Cycles integration checks](adapters/cycles/README.md#qualify-the-integration) when those adapters change.
 3. For a macOS viewer bundle, follow the [packaging check](hosts/electron/README.md#what-to-run-when-changing-the-host). Open an example in the bundle and exercise playback and export.
 
+## libnothing and the N4 version
+
+The [release workflow](../.github/workflows/release.yml) builds the
+[Python](../sdk/python/README.md) and [JavaScript](../sdk/js/README.md)
+authoring packages from one version. N4 takes its major and minor from
+[NCF](../ncf/spec/README.md) and advances its patch for releases on that line.
+Both checkouts are private development builds. Only the candidate workflow
+stages release metadata. See [Python distribution](#python-distribution).
+Use `nothing.editor` to edit a saved source and `libnothing/runtime` to
+locate the optional native runtime.
+
+| N4 input | Python version | Use |
+| --- | --- | --- |
+| After `n4-v0.9.8` | `0.9.9.dev1` | First private build for the next patch. Increment the development number for another trial. |
+| `vX.Y.Z-alpha.1` | `X.Y.Za1` | Alpha |
+| `vX.Y.Z-beta.2` | `X.Y.Zb2` | Beta |
+| `vX.Y.Z-rc.3` | `X.Y.Zrc3` | Release candidate |
+| `vX.Y.Z` | `X.Y.Z` | Final |
+
+Use the exact reviewed tag for a public version. The
+[Python version specification](https://packaging.python.org/en/latest/specifications/version-specifiers/#pre-releases)
+defines the suffixes. The [package checker](tools/release/check_libnothing.py)
+rejects unknown labels, leading zeroes and build metadata. It compares
+the expected version with [project metadata](../sdk/python/pyproject.toml),
+both archive names and the metadata inside them. It checks the installed
+payload against the source files, including the canonical editor and
+license, and prints both SHA-256 digests.
+
+From `n4/`, with Python 3.11+, uv 0.9.26 and Twine, check the current
+private build in a fresh directory.
+
+```sh
+out="$(mktemp -d)"
+uv build --out-dir "$out" ../sdk/python
+twine check --strict "$out"/*.whl "$out"/*.tar.gz
+python3 -IB tools/release/check_libnothing.py --after n4-v0.9.8 "$out"
+python3 -IB -m unittest discover -s tools/release -p test_check_libnothing.py
+```
+
+Keep the historical `n4-v0.9.8` base for the dev21 comparison. Use the
+new `v` prefix for future bases here and in
+[contributor checks](../.github/workflows/n4-ci.yml). The private package
+carries `Private :: Do Not Upload`. The checker's separate `--tag` mode
+requires the exact release version and rejects private packages. A tag
+string verifies numbering only. It establishes no release authority.
+
+Give each changed trial a fresh development number and retain both
+archive hashes. Two dev19 builds carried different guides. A successful
+same-version upgrade left the earlier guide installed.
+
+**The development builds remain private.** The [handoff review](wg/sdk-harness/artist-handoff.md#release-scope)
+keeps dev20 private. The [dev21 trial](wg/sdk-harness/authoring-playback.md#private-build-and-repeatability)
+is separate from the artist kit. [Issue 199](https://github.com/gridaco/nothing/issues/199)
+records the earlier publication requirements. Never push a tag to test
+packaging. Preserve verified artifacts and check registry hashes before
+retrying missing files. Stop on a mismatched hash.
+
 ## Nothing npm packages
 
 The npm release builds the macOS arm64, Linux x64 GNU, and Windows x64
-`@nothing-sdk/n4-*` runtimes, the `libnothing` selector, and the
+`@nothing-sdk/n4-*` runtimes, the `libnothing` authoring SDK, and the
 `@nothing-sdk/n4-editor` SDK from one revision and publishes matching
 versions under `latest`. `libnothing` pins each native runtime as an exact
-optional dependency. When upgrading from `@nothing-sdk/n4`, use `libnothing`
-in your dependencies and imports. The runtime directory still contains the
+optional dependency. Import `resolveRuntime` from `libnothing/runtime`.
+The runtime directory contains the
 `n4` CLI and `n4-host` worker.
 Edit the [libnothing manifest template](../sdk/js/package.json)
 to change its npm metadata. Packaging adds the release version and pins each
@@ -44,6 +101,7 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 
 ```sh
 pnpm install --frozen-lockfile
+npm ci --ignore-scripts --prefix ../sdk/js
 version=0.9.9
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"

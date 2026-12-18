@@ -6,7 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from n4 import ConcurrentEditError, NativeError, Project
+from nothing.editor import ConcurrentEditError, NativeError, Project
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -21,6 +21,7 @@ SCENE = (
 ).encode()
 
 
+@unittest.skipUnless(os.getenv("N4_BIN"), "set N4_BIN to check editing with the native CLI")
 class AuthoringTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

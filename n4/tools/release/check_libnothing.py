@@ -1,0 +1,108 @@
+"""Verify one local libnothing wheel and sdist against N4. Never publish."""
+
+import argparse
+from email.parser import BytesParser
+from hashlib import sha256
+from pathlib import Path
+import re
+import tarfile
+import tomllib
+from zipfile import BadZipFile, ZipFile
+
+N4 = Path(__file__).resolve().parents[2]
+SDK = N4.parent / "sdk/python"
+NUMBER = r"(?:0|[1-9][0-9]*)"
+TAG = re.compile(rf"(?:n4-)?v({NUMBER}\.{NUMBER})\.({NUMBER})(?:-(alpha|beta|rc)\.({NUMBER}))?")
+PHASE = {"alpha": "a", "beta": "b", "rc": "rc"}
+
+
+def expected_version(tag: str, *, development: str | None = None) -> str:
+    match = TAG.fullmatch(tag)
+    if not match:
+        raise ValueError(f"unsupported N4 tag {tag!r}")
+    line, patch, phase, serial = match.groups()
+    if development is not None:
+        if phase or not re.fullmatch(NUMBER, development):
+            raise ValueError("a private build needs a final base tag and a development number")
+        return f"{line}.{int(patch) + 1}.dev{development}"
+    suffix = f"{PHASE[phase]}{serial}" if phase else ""
+    return f"{line}.{patch}{suffix}"
+
+
+def verify(dist: Path, tag: str, *, private: bool) -> None:
+    project = tomllib.loads((SDK / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    version = project["version"]
+    serial = version.partition(".dev")[2] if private else None
+    expected = expected_version(tag, development=serial)
+    if version != expected:
+        raise ValueError(f"expected libnothing {expected} for {tag}, found {version}")
+
+    base = f"libnothing-{version}"
+    wheel = dist / f"{base}-py3-none-any.whl"
+    source = dist / f"{base}.tar.gz"
+    if {p for p in dist.iterdir() if p.name != ".gitignore"} != {wheel, source}:
+        raise ValueError(f"expected only {wheel.name} and {source.name} in {dist}")
+
+    info = f"{base}.dist-info"
+    files = {f"nothing/{p.name}": p for p in (SDK / "src/nothing").glob("*.py")}
+    files["nothing/py.typed"] = SDK / "src/nothing/py.typed"
+    extras = {
+        "LICENSE": SDK / "LICENSE",
+        "pyproject.toml": SDK / "pyproject.toml",
+        "README.md": SDK / "README.md",
+        "RENDER.md": SDK / "RENDER.md",
+    }
+    for folder in ("examples", "tests"):
+        extras.update({f"{folder}/{p.name}": p for p in (SDK / folder).glob("*.py")})
+
+    with ZipFile(wheel) as binary, tarfile.open(source, "r:gz") as archive:
+        installed = [p.filename for p in binary.infolist() if not p.is_dir()]
+        metadata_files = ("METADATA", "RECORD", "WHEEL", "licenses/LICENSE")
+        expected_files = set(files) | {f"{info}/{name}" for name in metadata_files}
+        if sorted(installed) != sorted(expected_files):
+            raise ValueError("unexpected wheel contents")
+        sources = {**extras, **{f"src/{name}": p for name, p in files.items()}}
+        members = [p for p in archive if not p.isdir()]
+        names = {f"{base}/{name}" for name in sources} | {f"{base}/PKG-INFO"}
+        if any(not p.isfile() for p in members) or sorted(p.name for p in members) != sorted(names):
+            raise ValueError("unexpected source archive contents")
+        for name, path in sources.items():
+            if archive.extractfile(f"{base}/{name}").read() != path.read_bytes():
+                raise ValueError(f"source archive differs from checkout at {name}")
+        for name, path in {**files, f"{info}/licenses/LICENSE": SDK / "LICENSE"}.items():
+            if binary.read(name) != path.read_bytes():
+                raise ValueError(f"wheel differs from checkout at {name}")
+
+        raw = binary.read(f"{info}/METADATA")
+        if raw != archive.extractfile(f"{base}/PKG-INFO").read():
+            raise ValueError("wheel and source metadata differ")
+        metadata = BytesParser().parsebytes(raw)
+        fields = {
+            "Name": "libnothing",
+            "Version": expected,
+            "Requires-Python": ">=3.11",
+            "License-Expression": "Apache-2.0",
+        }
+        for key, value in fields.items():
+            if metadata.get_all(key) != [value]:
+                raise ValueError(f"expected {key} {value}")
+        marked = "Private :: Do Not Upload" in metadata.get_all("Classifier", [])
+        if marked != private:
+            raise ValueError("wrong publication status for this build")
+
+    for path in (wheel, source):
+        print(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--after", help="last final N4 tag for a private next-patch build")
+    mode.add_argument("--tag", help="exact N4 tag for a release build")
+    parser.add_argument("dist", type=Path)
+    args = parser.parse_args()
+    try:
+        private = args.after is not None
+        verify(args.dist, args.after if private else args.tag, private=private)
+    except (ValueError, OSError, BadZipFile, tarfile.TarError) as error:
+        parser.error(str(error))

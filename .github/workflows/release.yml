@@ -56,19 +56,22 @@ jobs:
               raise SystemExit('Use a stable X.Y.Z version or a prerelease such as X.Y.Z-rc.1 for a joint npm and PyPI release.')
 
           manifest = Path('pyproject.toml')
-          source, count = re.subn(r'^version = "0\.0\.0"$', f'version = "{Version(version)}"',
+          source, count = re.subn(r'^version = "[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+"$',
+                                  f'version = "{Version(version)}"',
                                   manifest.read_text(encoding='utf-8'), flags=re.MULTILINE)
-          if count != 1:
-              raise SystemExit('Expected one Python release version placeholder in pyproject.toml.')
-          manifest.write_text(source, encoding='utf-8')
+          marker = '    "Private :: Do Not Upload",\n'
+          if count != 1 or source.count(marker) != 1:
+              raise SystemExit('Expected one private development version and classifier in pyproject.toml.')
+          manifest.write_text(source.replace(marker, ''), encoding='utf-8')
           PY
           python -m build --outdir "$RUNNER_TEMP/nothing-python"
+          python -IB ../../n4/tools/release/check_libnothing.py --tag "v$VERSION" "$RUNNER_TEMP/nothing-python"
       - name: Verify the installed wheel
         run: |
           python -m venv "$RUNNER_TEMP/python-smoke"
           python_bin="$RUNNER_TEMP/python-smoke/bin/python"
           "$python_bin" -m pip install --no-deps --no-index "$RUNNER_TEMP"/nothing-python/*.whl
-          "$python_bin" -I -c 'from importlib.metadata import version; from n4 import Project; print(version("libnothing"))'
+          "$python_bin" -I -c 'from importlib.metadata import version; from nothing import Scene; from nothing.editor import Project; print(version("libnothing"))'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:

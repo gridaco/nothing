@@ -9,7 +9,7 @@ from math import isfinite
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-from . import ConcurrentEditError, Scene
+from nothing.editor import ConcurrentEditError, Scene
 from ._pin_math import AttachmentError, Motion, difference, locate, plus, solve
 from ._source import Source
 

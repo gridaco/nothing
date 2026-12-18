@@ -9,12 +9,12 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from experiments.attachment import map_case, triangle
-from n4 import ConcurrentEditError, NativeError, Project
-from n4._attachment import AttachmentError, bind, bindings, rebind
-from n4._pin_math import Motion, locate, solve
+from nothing.editor import ConcurrentEditError, NativeError, Project
+from experiments.attachment._attachment import AttachmentError, bind, bindings, rebind
+from experiments.attachment._pin_math import Motion, locate, solve
 
 
-BINARY = os.getenv("N4_BIN", str(Path(__file__).resolve().parents[3] / "n4/target/debug/n4"))
+BINARY = os.getenv("N4_BIN", str(Path(__file__).resolve().parents[4] / "n4/target/debug/n4"))
 
 
 class GeometryTests(unittest.TestCase):
@@ -98,7 +98,7 @@ class HandoffTests(unittest.TestCase):
             self.assertIn("Keep this key brighter", changed)
             self.assertIn('value="1"', changed)
             same = self.open()
-            with patch("n4.os.replace") as replace:
+            with patch("nothing.editor.os.replace") as replace:
                 self.assertFalse(rebind(same).save(same))
                 replace.assert_not_called()
             self.assertEqual(self.file.read_bytes(), changed.encode())
