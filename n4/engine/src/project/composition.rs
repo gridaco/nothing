@@ -563,6 +563,7 @@ impl Film<'_> {
                         source_in_sample: sample_boundary(fps, inpoint)?,
                         samples: to - from,
                         gain: 1.,
+                        gain_curves: vec![],
                         enabled,
                     });
                 }

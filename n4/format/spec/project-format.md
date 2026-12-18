@@ -157,8 +157,10 @@ to a scene. A referenced `.nothing` file is a separate document.
 A timed sequence can reference another NCF scene or picture-only footage,
 including animated GIF and WebP. Picture samples use the source's presentation
 times. The native audio profile accepts audio-only stereo 48 kHz PCM WAV with
-static sequence gain and a source phase aligned to the project sample grid.
-The same mapped cut contributes to playback and export. Place movies with
+a source phase aligned to the project sample grid. For playback and export,
+each sample uses the gain keys of every enclosing sequence on that
+placement's parent clock. A gain morph target on an active audio path
+is unsupported. Place movies with
 soundtracks directly on timeline picture and sound rows while NCF soundtrack
 sampling is pending. [Canonical audio and video timing](../../../ncf/spec/sequences.md)
 

@@ -56,6 +56,7 @@ fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> R
             source_in_sample: 1,
             samples: 3,
             gain: 0.5,
+            gain_curves: vec![],
             enabled: true,
         },
         AudioClip {
@@ -64,6 +65,7 @@ fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> R
             source_in_sample: 3,
             samples: 1,
             gain: 1.0,
+            gain_curves: vec![],
             enabled: true,
         },
     ];
@@ -139,6 +141,7 @@ fn session_rejects_broken_audio_and_checks_exact_resampled_bounds_before_accepti
         source_in_sample: 0,
         samples,
         gain: 1.0,
+        gain_curves: vec![],
         enabled: true,
     });
     let project_path = tmp.path().join("session.json");

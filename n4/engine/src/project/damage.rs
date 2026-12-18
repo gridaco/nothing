@@ -470,6 +470,7 @@ mod tests {
             source_in_sample: 0,
             samples: 2,
             gain: 1.0,
+            gain_curves: vec![],
             enabled: true,
         };
         assert_eq!(audio_span(&clip, rate, 300), [256, 258]);
