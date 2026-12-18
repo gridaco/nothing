@@ -1,11 +1,10 @@
 use super::{Element, PictureContext, elements};
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::ncf::UnqualifiedAttributes;
-use skia_safe::{
-    BlendMode, Canvas, Color, Paint, Path, Rect, TileMode, canvas::SaveLayerRec, gradient,
-};
+use skia_safe::{BlendMode, Canvas, Color, Paint, Path, Rect, canvas::SaveLayerRec};
 
 mod image;
+mod ramp;
 pub(super) use image::Picture;
 
 #[cfg(test)]
@@ -195,7 +194,7 @@ fn brush(
             brush.set_color4f(ctx.color(node, "color")?, None);
         }
         "gradient" => {
-            gradient(ctx, node, &mut brush)
+            gradient(canvas, ctx, node, &mut brush)
                 .with_context(|| super::ncf::location(ctx.file.doc.path(), node))?;
         }
         "image" if bounds.is_empty() => {
@@ -226,7 +225,12 @@ fn brush(
     Ok(brush)
 }
 
-fn gradient(ctx: &PictureContext<'_>, node: Element<'_, '_>, brush: &mut Paint) -> Result<()> {
+fn gradient(
+    _canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+    brush: &mut Paint,
+) -> Result<()> {
     let mut offsets = Vec::new();
     let mut colors = Vec::new();
     for stop in elements(node).filter(|n| n.has_tag_name("stop")) {
@@ -238,26 +242,29 @@ fn gradient(ctx: &PictureContext<'_>, node: Element<'_, '_>, brush: &mut Paint) 
         offsets.push(offset.max(*offsets.last().unwrap_or(&0.)));
         colors.push(ctx.color(stop, "stop-color")?);
     }
-    let stops = gradient::Colors::new(&colors, Some(&offsets), TileMode::Clamp, None);
-    let gradient = gradient::Gradient::new(stops, gradient::Interpolation::default());
     let point =
         |x, y| -> Result<(f32, f32)> { Ok((ctx.required(node, x)?, ctx.required(node, y)?)) };
     let kind = ctx.string(node, "type", "")?;
-    let shader = match kind.as_str() {
+    let geometry = match kind.as_str() {
         "linear" => {
             let (a, b) = (point("x1", "y1")?, point("x2", "y2")?);
             ensure!(a != b, "linear gradient endpoints must differ");
-            gradient::shaders::linear_gradient((a, b), &gradient, None)
+            ramp::Geometry::Linear(a, b)
         }
         "radial" => {
             let radius = ctx.required(node, "r")?;
             ensure!(radius > 0., "radial gradient radius must be positive");
-            gradient::shaders::radial_gradient((point("cx", "cy")?, radius), &gradient, None)
+            ramp::Geometry::Radial(point("cx", "cy")?, radius)
         }
-        "sweep" => {
-            gradient::shaders::sweep_gradient(point("cx", "cy")?, (0., 360.), &gradient, None)
+        "sweep" => ramp::Geometry::Sweep(point("cx", "cy")?),
+        "diamond" => {
+            let radii = point("rx", "ry")?;
+            ensure!(
+                radii.0 > 0. && radii.1 > 0.,
+                "diamond gradient radii must be positive"
+            );
+            ramp::Geometry::Diamond(point("cx", "cy")?, radii)
         }
-        "diamond" => bail!("diamond gradients are outside the first N4 NCF profile"),
         _ => bail!("unknown gradient type {kind}"),
     };
     match colors.as_slice() {
@@ -268,7 +275,11 @@ fn gradient(ctx: &PictureContext<'_>, node: Element<'_, '_>, brush: &mut Paint) 
             brush.set_color4f(single, None);
         }
         _ => {
-            brush.set_shader(shader.context("could not form gradient")?);
+            #[cfg(feature = "skia-gpu")]
+            let graphite = _canvas.recorder().is_some();
+            #[cfg(not(feature = "skia-gpu"))]
+            let graphite = false;
+            brush.set_shader(ramp::shader(geometry, &colors, &offsets, graphite)?);
         }
     }
     Ok(())

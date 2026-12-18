@@ -2184,7 +2184,7 @@ fn paint_owner<'a, 'input>(
             ctx,
             sigma,
             geometry.as_ref().map(|(_, g)| &g.path),
-            mask,
+            node,
             opacity,
             painted,
         )?;
@@ -2224,9 +2224,9 @@ fn paint_owner<'a, 'input>(
         Draw::Finish {
             state,
             filter,
-            // Pass-through paints have already incorporated the clip into
-            // the replacement coverage. Only isolated layers use DstIn here.
-            clip: clip.filter(|_| !pass_through),
+            // Backdrop and pass-through replacements apply both coverages
+            // once on restore, including for an isolated source over a blur.
+            clip: clip.filter(|_| !has_backdrop && !pass_through),
             mask: mask.filter(|_| !has_backdrop && !pass_through),
         },
         inner.clone(),
