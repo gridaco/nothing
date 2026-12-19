@@ -4,6 +4,10 @@ The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Ear
 
 Track planned editor work and open decisions here. For supported behavior and current verification, see the [editor session contract](../../spec/editor-session.md) and [regression guide](../../docs/tests.md). Milestone notes retain the implementation context and evidence from when each slice landed.
 
+## Scripts and the working edit
+
+**Open question.** When would a saved cut or a suggestion applied by the artist fail to preserve the intended edit and its history? [RFC 0017](../rfcs/0017-scripted-edits.md) records the question. [Route Card](../sdk-harness/received-edits.md) demonstrates the difference between two writers. No SDK feature is scheduled.
+
 ## Mesh-point attachment
 
 - [x] **Test mesh-point rebinding.** The [handoff experiment](../../../sdk/python/experiments/attachment/README.md) restored contact after independent drawing edits, preserved unrelated source and verified a byte-identical second save. [Discussion #200](https://github.com/gridaco/nothing/issues/200)
@@ -496,4 +500,4 @@ The deferred customer demo uses the shared Signal Atlas survey and a one-frame c
 - [x] **Show which timeline occurrences an external edit affected.** Report affected occurrence intervals and isolated thumbnail damage from Rust. Keep the unchanged gap, sibling tracks and warm tiles visible. [Signal Atlas regression and scope](../research/video-editor/live-edit-demo.md)
 - [x] **Reuse clean preview frames and the prepared mix after a save.** The headless Signal Atlas regression checks two uses of the same grade, a reprise-only gain edit and a one-frame camera cut against cold opens. Run `just test-invalidation` for real reuse counters. Measure save-to-presentation latency separately when qualifying the editor experience. [Selective reload](../research/video-editor/live-edit-demo.md)
 - [ ] **Watch resolved OpenUSD dependencies.** A change to a nested layer or texture currently needs manual reload. Observe the dependencies of each loaded stage and prove that editing a texture alone refreshes the affected placements. [Current behavior](../research/video-editor/live-edit-demo.md#what-the-engine-reports)
-- [ ] **Keep linked video available to the accepted revision.** A decoder may reopen a video by path for an uncached frame. If the file was overwritten or deleted and reload was rejected, that seek can change or fail. Prove that a cold seek still returns the previous pixels after a rejected replacement. [Current behavior](../../hosts/electron/README.md#live-project-reload)
+- [ ] **[Keep linked video available to the accepted revision #205](https://github.com/gridaco/nothing/issues/205).** After a [rejected overwrite](../sdk-harness/producer-handoff.md#after-a-rejected-reload), cached frame 12 survived but frame 371 failed once the decoder closed. Keeping the original movie intact preserved both. Make the [cold seek](../../../sdk/python/experiments/producer_handoff/cold_seek.py) match the accepted pixels without weakening the changed-file check. Keep the fresh-open and repair controls. [Current behavior](../../hosts/electron/README.md#live-project-reload)

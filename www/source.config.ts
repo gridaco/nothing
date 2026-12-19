@@ -144,7 +144,27 @@ export default defineConfig({
         dark: "github-dark",
       },
       defaultColor: false,
-      langs: ["xml", "proto", "typescript", "bash"],
+      // Only the live editor needs this. React's development server records
+      // a stack per syntax token, which can exhaust the heap on long examples.
+      transformers: process.env.SDK_DOCS_API
+        ? [
+            {
+              name: "sdk-live-code",
+              code(node) {
+                if (!["python", "py", "typescript"].includes(this.options.lang))
+                  return;
+                node.tagName = "LiveCode";
+                node.properties.lines = JSON.stringify(
+                  this.tokens.map((line) =>
+                    line.map(({ content, htmlStyle }) => [content, htmlStyle])
+                  )
+                );
+                node.children = [];
+              },
+            },
+          ]
+        : [],
+      langs: ["xml", "proto", "typescript", "python", "bash"],
       langAlias: {
         svg: "xml",
         sh: "bash",
@@ -160,12 +180,53 @@ type MarkdownNode = {
   depth?: number;
   value?: string;
   url?: string;
+  lang?: string;
+  name?: string;
+  data?: { _stringify?: "children-only" };
+  attributes?: { type: string; name: string; value: string }[];
   children?: MarkdownNode[];
 };
+
+// Group only the runnable pair. Markdown exports keep both original fences.
+function groupExampleTabs(nodes: MarkdownNode[]) {
+  let pair = 0;
+  for (let i = 0; i + 1 < nodes.length; i++) {
+    const python = nodes[i];
+    const typescript = nodes[i + 1];
+    if (python.lang !== "python" || typescript.lang !== "typescript") continue;
+    pair++;
+    nodes.splice(i, 2, {
+      type: "mdxJsxFlowElement",
+      name: "SdkCodeTabs",
+      data: { _stringify: "children-only" },
+      attributes: [
+        {
+          type: "mdxJsxAttribute",
+          name: "suffix",
+          value: pair === 1 ? "" : `-${pair}`,
+        },
+      ],
+      children: [python, typescript],
+    });
+  }
+}
 
 function remarkPublishedLinks() {
   return (tree: MarkdownNode, file: { path: string; data: object }) => {
     const path = file.path.replaceAll("\\", "/");
+    if (/(?:^|\/)content\/docs\/sdk\//.test(path)) {
+      if (path.includes("/sdk/guides/") && tree.children) {
+        groupExampleTabs(tree.children);
+      }
+      function standaloneLinks(node: MarkdownNode) {
+        if (node.url?.startsWith("/") && !node.url.startsWith("//")) {
+          node.url = siteOrigin + node.url;
+        }
+        node.children?.forEach(standaloneLinks);
+      }
+      standaloneLinks(tree);
+      return;
+    }
     const repoPath =
       /(?:^|\/)(ncf\/.+)$/.exec(path)?.[1] ??
       (path.endsWith(`/${timelineSpecPath}`) || path === timelineSpecPath

@@ -394,6 +394,97 @@ fn render_caption(project: &Path, output: &Path) -> Result<(Vec<u8>, String)> {
 }
 
 #[test]
+fn measurement_uses_the_opened_entry_fonts_even_with_offline_media() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let edit = root.join("edit");
+    fs::create_dir(&edit)?;
+    fs::write(
+        edit.join("composition.timeline"),
+        "composition fps 24/1 size 480x96\n[0,1) V1 offline.mp4\n",
+    )?;
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts");
+    for (folder, face) in [
+        (root, "N4GridSans.ttf"),
+        (edit.as_path(), "Aileron-Black.otf"),
+    ] {
+        fs::write(
+            folder.join("master.nothing"),
+            r#"<scene width="480" height="96"/>"#,
+        )?;
+        fs::copy(fixture.join(face), folder.join("face"))?;
+        fs::write(
+            folder.join("ncf-fonts.json"),
+            r#"[{"family":"Arial","weight":900,"path":"face"}]"#,
+        )?;
+    }
+    let query = |entry: Option<&str>, family: &str| -> Result<Value> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_n4"));
+        command.current_dir(root).arg("measure-text");
+        if let Some(path) = entry {
+            command.args(["--entry", path]);
+        }
+        let mut child = command
+            .args(["--font-family", family])
+            .args(["--font-size", "42", "--font-weight", "900"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().unwrap().write_all(b"Double Cherry")?;
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            assert!(output.stdout.is_empty());
+            anyhow::bail!("{}", String::from_utf8_lossy(&output.stderr));
+        }
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let measure = |entry: &str, family: &str| query(Some(entry), family);
+    let line = measure("edit", "Arial")?;
+    assert_eq!(line, measure("edit/composition.timeline", "Arial")?);
+    assert_eq!(line, measure("edit/master.nothing", "Arial")?);
+    assert_eq!(line["clusters"][0]["start"], 0);
+    assert_eq!(line["clusters"][12]["end"], 13);
+    let grid = measure("master.nothing", "Arial")?;
+    assert!((line["advance"].as_f64().unwrap() - 301.938).abs() < 1e-6);
+    assert!((grid["advance"].as_f64().unwrap() - 291.270).abs() < 1e-6);
+
+    let moved = root.join("moved");
+    fs::rename(&edit, &moved)?;
+    assert_eq!(line, measure("moved", "Arial")?);
+    for bad in ["edit/master.nothing", "face", "."] {
+        assert!(
+            measure(bad, "Arial")
+                .unwrap_err()
+                .to_string()
+                .contains("entry")
+        );
+    }
+    let missing = measure("moved", "Unbound").unwrap_err();
+    assert!(
+        missing.to_string().contains("missing font family"),
+        "{missing}"
+    );
+    fs::rename(moved.join("face"), moved.join("offline"))?;
+    let missing = measure("moved", "Arial").unwrap_err();
+    assert!(missing.to_string().contains("read font"), "{missing}");
+
+    // Even an empty manifest is authoritative. A host face becomes eligible
+    // only after removing the manifest altogether.
+    let manifest = moved.join("ncf-fonts.json");
+    fs::write(&manifest, "[]")?;
+    let empty = measure("moved", "Arial").unwrap_err();
+    assert!(empty.to_string().contains("missing font family"), "{empty}");
+    #[cfg(target_os = "macos")]
+    {
+        fs::rename(&manifest, moved.join("saved.json"))?;
+        let installed = query(None, "Helvetica Neue")?;
+        assert_eq!(measure("moved", "Helvetica Neue")?, installed);
+    }
+    Ok(())
+}
+
+#[test]
 fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()> {
     const INDEX: &str = "composition fps 24/1 size 48x40\n[0,1) V1 nested\n[1,2) V1 nested\n";
     const NESTED: &str = "composition fps 24/1 size 48x40\ntrack V2 off\n[0,1) V1 wrapper.nothing\n[0,1) V2 caption.nothing\n";
@@ -751,6 +842,114 @@ fn render_receipt(source: &Path, output: &Path, frames: &str, graphite: bool) ->
     Ok(serde_json::from_slice(&fs::read(
         output.join("receipt.json"),
     )?)?)
+}
+
+#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+#[test]
+fn strict_gradient_painters_keep_all_stops_and_local_coordinates() -> Result<()> {
+    use std::fmt::Write as _;
+
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("ramps.nothing");
+    let mut xml = String::from("<scene width='80' height='240' frame-rate='24'>");
+    // Pixel centers land exactly on the eight intervals. The final two
+    // colors have different alpha, so premultiplying before mixing is visible.
+    let colors: [u32; 9] = [
+        0xFF0000FF, 0x00FF00FF, 0x0000FFFF, 0xFFFF00FF, 0xFF00FFFF, 0x00FFFFFF, 0xFFFFFFFF,
+        0xFF000040, 0x0000FFC0,
+    ];
+    for (row, (geometry, stops)) in [
+        ("type='linear' x1='8.5' y1='0' x2='72.5' y2='0'", 0..9),
+        // Endpoint padding takes seven and eight authored stops to nine.
+        ("type='radial' cx='40.5' cy='24.5' r='40'", 1..8),
+        ("type='sweep' cx='40.5' cy='24.5'", 0..8),
+        ("type='diamond' cx='40.5' cy='24.5' rx='32' ry='16'", 0..9),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        write!(
+            xml,
+            "<shape translate-y='{}'><rect anchor-u='0' anchor-v='0' width='80' height='48'/>
+             <fill><paint><gradient gradientUnits='userSpaceOnUse' {geometry}>",
+            row * 48
+        )?;
+        for i in stops {
+            // On the diamond, cyan crosses magenta and is clamped to .5.
+            let offset = if row == 3 && i == 5 {
+                0.25
+            } else {
+                i as f32 / 8.
+            };
+            let color = colors[i];
+            write!(xml, "<stop offset='{offset}' stop-color='#{color:08X}'/>")?;
+        }
+        xml.push_str("</gradient></paint></fill></shape>");
+    }
+    // The red and blue stops straddle the table's first row boundary.
+    // They are only 1/4096 apart. A pixel halfway between needs both.
+    xml.push_str(
+        "<shape translate-y='192'><rect anchor-u='0' anchor-v='0' width='80' height='48'/>
+         <fill><paint><gradient type='linear' gradientUnits='userSpaceOnUse'
+          x1='-2008' y1='0' x2='2088' y2='0'>",
+    );
+    for i in 0..1023 {
+        write!(
+            xml,
+            "<stop offset='{}' stop-color='#000000FF'/>",
+            i as f32 / 4096.
+        )?;
+    }
+    xml.push_str(
+        "<stop offset='0.5' stop-color='#FF0000FF'/>
+         <stop offset='0.500244140625' stop-color='#0000FFFF'/>
+         <stop offset='1' stop-color='#0000FFFF'/></gradient></paint></fill></shape>",
+    );
+    xml.push_str("</scene>");
+    fs::write(&scene, xml)?;
+
+    // Isolate each painter. A pipeline crash or silent fallback must fail the test.
+    for (painter, gpu) in [("cpu", "0"), ("gpu", "1")] {
+        let output = dir.path().join(painter);
+        run(Command::new(env!("CARGO_BIN_EXE_n4"))
+            .env("N4_SKIA_GPU", gpu)
+            .arg("render")
+            .arg(&scene)
+            .args(["--strict", "--frames", "0", "--out"])
+            .arg(&output))?;
+        let receipt: Value = serde_json::from_slice(&fs::read(output.join("receipt.json"))?)?;
+        assert_eq!(receipt["frames"][0]["render"]["painter"], painter);
+        let rgba = read_png_at_size(&output.join("000-f0000.png"), [80, 240])?;
+        let check = |row: usize, x: usize, y: usize, color: u32| {
+            let actual = pixel_at_width(&rgba, 80, [x, row * 48 + y]);
+            let expected = color.to_be_bytes();
+            assert!(
+                actual
+                    .into_iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.abs_diff(b) <= 2),
+                "{painter} row {row} ({x}, {y}): {actual:?}, expected {expected:?}"
+            );
+        };
+        for (i, color) in colors.into_iter().enumerate() {
+            check(0, 8 + 8 * i, 24, color);
+        }
+        check(0, 68, 24, 0x80008080); // Straight RGBA halfway to the ninth stop.
+        check(1, 40, 24, colors[1]); // Before the first radial stop.
+        check(1, 46, 32, colors[2]); // Distance 10 over radius 40.
+        check(1, 2, 24, colors[7]); // Beyond the last radial stop.
+        check(2, 40, 24, colors[0]); // Sweep origin.
+        check(2, 40, 34, colors[2]); // Clockwise quarter turn.
+        check(2, 40, 14, colors[6]);
+        // Approach the diamond's .5 with magenta, then leave with cyan.
+        check(3, 34, 28, 0xFF8080FF);
+        check(3, 32, 28, colors[5]);
+        check(3, 28, 28, 0x80FFFFFF);
+        check(4, 39, 24, 0xFF0000FF);
+        check(4, 40, 24, 0x800080FF);
+        check(4, 41, 24, 0x0000FFFF);
+    }
+    Ok(())
 }
 
 #[cfg(all(feature = "skia-gpu", target_os = "macos"))]
@@ -1178,6 +1377,83 @@ fn next_picture(transport: &Transport) -> Result<n4_engine::Frame> {
         thread::sleep(Duration::from_millis(2));
     }
     anyhow::bail!("timed out waiting for the native transport")
+}
+
+#[test]
+fn revised_catch_reaches_the_same_tip_on_a_cut_and_a_cold_seek() -> Result<()> {
+    use n4_format::ncf::motion::{Sample, frame_time, rate};
+
+    let dir = tempfile::tempdir()?;
+    let parent = dir.path().join("cut.nothing");
+    fs::write(
+        &parent,
+        r#"<scene width="128" height="100" frame-rate="24">
+          <sequence href="arm.nothing" begin="0f" dur="1f" source-start="0s"/>
+          <sequence href="arm.nothing" begin="1f" dur="2f" source-start="5/6s"/>
+        </scene>"#,
+    )?;
+    // Reuse the same arm, cutting from rest to action frame 8 at source frame 20.
+    for mix in [0.5_f64, 0.75] {
+        let child = format!(
+            r##"<scene width="128" height="100" frame-rate="24">
+          <group>
+            <ik bones="upper fore" tip-x="0" tip-y="30" target="goal" bend="cw" mix="0">
+              <animate attributeName="mix" action="catch">
+                <key frame="0" value="0" ease="linear"/>
+                <key frame="8" value="{mix}" ease="linear"/>
+                <key frame="16" value="1"/>
+              </animate>
+            </ik>
+            <group id="upper" translate-x="36" translate-y="20">
+              <group id="fore" translate-y="30">
+                <shape translate-y="30"><circle r="4"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </group>
+            </group>
+            <group id="goal" translate-x="66" translate-y="50"/>
+          </group>
+          <action id="catch" dur="16f"><play begin="12f"/></action>
+        </scene>"##
+        );
+        fs::write(dir.path().join("arm.nothing"), &child)?;
+        let doc = roxmltree::Document::parse(&child)?;
+        let sample = Sample::new(&doc, None, &[])
+            .unwrap()
+            .at(Some(frame_time("20", &rate("24").unwrap()).unwrap()));
+        let arm = doc.descendants().find(|n| n.has_tag_name("ik")).unwrap();
+        assert_eq!(sample.scalar(arm, "mix", None).unwrap(), mix);
+        // The upper arm stays vertical. The forearm turns a fraction of 90 degrees.
+        let angle = mix * std::f64::consts::FRAC_PI_2;
+        let x = 36. + 30. * angle.sin();
+        let y = 50. + 30. * angle.cos();
+        let local = |id| {
+            let bone = doc
+                .descendants()
+                .find(|n| n.attribute("id") == Some(id))
+                .unwrap();
+            sample.transform(bone).unwrap()
+        };
+        let tip = local("upper") * local("fore") * kurbo::Point::new(0., 30.);
+        assert!((tip.x - x).abs() < 1e-6 && (tip.y - y).abs() < 1e-6);
+
+        let cold = Transport::open(Project::load(&parent)?)?;
+        cold.seek(1)?;
+        let target = next_picture(&cold)?;
+        assert_eq!(
+            pixel_at_width(&target.rgba, 128, [x as usize, y as usize]),
+            [255, 0, 0, 255]
+        );
+        drop(cold);
+        let advancing = Transport::open(Project::load(&parent)?)?;
+        advancing.play_from(0)?;
+        let first = next_picture(&advancing)?;
+        assert_eq!(pixel_at_width(&first.rgba, 128, [36, 80]), [255, 0, 0, 255]);
+        let second = next_picture(&advancing)?;
+        assert_eq!(second.trace.request.timeline_frame, 1);
+        assert!(second.rgba == target.rgba);
+    }
+    Ok(())
 }
 
 #[test]

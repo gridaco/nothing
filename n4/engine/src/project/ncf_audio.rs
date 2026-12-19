@@ -23,15 +23,20 @@ pub(crate) fn is_audio_reference(path: &Path) -> bool {
         .is_some_and(|name| name.eq_ignore_ascii_case("wav"))
 }
 
-/// The mixer and the movie mute check both require one static gain.
+/// A movie soundtrack still needs a static mute, including when the base is zero.
 pub(crate) fn gain_animation<'a, 'i>(sequence: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
-    sequence.children().find(|child| {
+    let mut track = None;
+    for child in sequence.children() {
         if child.has_tag_name("morph-target") && child.has_unqualified_attribute("gain") {
-            return true;
+            return Some(child);
         }
-        child.has_tag_name("animate")
+        if child.has_tag_name("animate")
             && child.unqualified_attribute("attributeName") == Some("gain")
-    })
+        {
+            track = Some(child);
+        }
+    }
+    track
 }
 
 pub(crate) fn clips(
@@ -47,12 +52,14 @@ pub(crate) fn clips(
         start,
         stop,
         gain: 1.,
-        animated_gain: None,
+        curves: 0,
+        rig_gain: None,
     };
     let mut planner = Planner {
         load,
         active: BTreeSet::new(),
         lengths: HashMap::new(),
+        curves: Vec::new(),
         clips: Vec::new(),
         end,
         enabled: window.enabled,
@@ -67,13 +74,16 @@ struct Clock {
     start: ExactTime,
     stop: ExactTime,
     gain: f64,
-    animated_gain: Option<String>,
+    /// Number of active gain curves down to and including this placement.
+    curves: usize,
+    rig_gain: Option<String>,
 }
 
 struct Planner<'a> {
     load: &'a mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
     active: BTreeSet<PathBuf>,
     lengths: HashMap<PathBuf, u64>,
+    curves: Vec<Arc<ncf::SequenceGain>>,
     clips: Vec<AudioClip>,
     end: u64,
     enabled: bool,
@@ -152,19 +162,32 @@ impl Planner<'_> {
         if start >= stop {
             return Ok(None);
         }
+        // A placement's own gain runs on its parent's clock. Only its
+        // contents see the new source offset. Pop finished sibling paths.
+        self.curves.truncate(parent.curves);
+        let mut gain = parent.gain;
+        let mut rig_gain = parent.rig_gain.clone();
+        if let Some(track) = gain_animation(node) {
+            if track.has_tag_name("morph-target") {
+                rig_gain.get_or_insert_with(|| ncf::location(document.path(), track));
+            } else {
+                let curve = ncf::SequenceGain::prepare(node, rate, &parent.offset, SAMPLE_RATE)?;
+                self.curves.push(Arc::new(curve));
+            }
+        } else {
+            gain *= node
+                .unqualified_attribute("gain")
+                .map(ncf::finite)
+                .transpose()?
+                .unwrap_or(1.);
+        }
         let clock = Clock {
             offset: &parent.offset + &cut.source_start - &cut.begin,
             start,
             stop,
-            gain: parent.gain
-                * node
-                    .unqualified_attribute("gain")
-                    .map(ncf::finite)
-                    .transpose()?
-                    .unwrap_or(1.),
-            animated_gain: parent.animated_gain.clone().or_else(|| {
-                gain_animation(node).map(|track| ncf::location(document.path(), track))
-            }),
+            gain,
+            curves: self.curves.len(),
+            rig_gain,
         };
         let Some(href) = node.unqualified_attribute("href") else {
             return Ok(Some(clock));
@@ -185,8 +208,8 @@ impl Planner<'_> {
     }
 
     fn wav(&mut self, path: PathBuf, cut: &ncf::Placement, clock: &Clock) -> Result<()> {
-        if let Some(track) = &clock.animated_gain {
-            anyhow::bail!("{track}: animated sequence gain is outside the N4 NCF audio profile");
+        if let Some(track) = &clock.rig_gain {
+            anyhow::bail!("{track}: rig-driven gain is outside the N4 NCF audio profile");
         }
         let rate = ExactTime::from_integer(SAMPLE_RATE.into());
         let phase = &clock.offset * &rate;
@@ -231,6 +254,7 @@ impl Planner<'_> {
             source_in_sample: sample_number(&(first + phase))?,
             samples: stop_sample - start_sample,
             gain,
+            gain_curves: self.curves.clone(),
             enabled: self.enabled,
         });
         Ok(())
@@ -314,6 +338,7 @@ mod tests {
                 source_in_sample: 4,
                 samples: 3,
                 gain: 0.125,
+                gain_curves: vec![],
                 enabled: false,
             }]
         );
@@ -368,6 +393,7 @@ mod tests {
                 source_in_sample: 0,
                 samples: 2000,
                 gain: 1.,
+                gain_curves: vec![],
                 enabled: false,
             }]
         );
@@ -395,9 +421,12 @@ mod tests {
     }
 
     #[test]
-    fn animated_gain_on_a_referenced_composition_is_located_on_the_track() -> Result<()> {
+    fn animated_gain_on_a_referenced_composition_uses_the_parent_clock() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        wav(&root.join("tone.wav"), 1000)?;
         let document = NcfDocument::parse(
-            "master.nothing",
+            root.join("master.nothing"),
             r#"
 <scene frame-rate="24">
   <sequence href="child.nothing" begin="0s" dur="1f" source-start="0s">
@@ -410,20 +439,122 @@ mod tests {
                 .into(),
         )?;
         let child = Arc::new(NcfDocument::parse(
-            "child.nothing",
+            root.join("child.nothing"),
             r#"
 <scene frame-rate="48">
   <sequence href="tone.wav" begin="0s" dur="1f" source-start="0s"/>
 </scene>"#
                 .into(),
         )?);
-        let error = clips(&document, window(), &mut |_| Ok(Arc::clone(&child))).unwrap_err();
-        let message = format!("{error:#}");
-        assert!(
-            message.contains("master.nothing:4:5 <animate>"),
-            "{message}"
-        );
-        assert!(message.contains("animated sequence gain"), "{message}");
+        let plan = clips(&document, window(), &mut |_| Ok(Arc::clone(&child)))?;
+        assert_eq!(plan.len(), 1);
+        let clip = &plan[0];
+        assert_eq!((clip.start_sample, clip.samples), (4000, 1000));
+        assert_eq!(clip.gain_curves.len(), 1);
+        let gain = &clip.gain_curves[0];
+        assert_eq!(gain.at_sample(4000), 0.);
+        assert_eq!(gain.at_sample(4001), 1. / 2000.);
+        assert_eq!(gain.at_sample(4999), 999. / 2000.);
+        assert!(!clip.enabled);
+        Ok(())
+    }
+
+    #[test]
+    fn mixed_pcm_and_waveforms_use_each_placements_gain_at_every_sample() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let src = root.join("source.wav");
+        wav(&src, 6000)?;
+        let mut wav = std::fs::read(&src)?;
+        for frame in wav[44..].as_chunks_mut::<4>().0 {
+            frame[..2].copy_from_slice(&8192_i16.to_le_bytes());
+            frame[2..].copy_from_slice(&(-4096_i16).to_le_bytes());
+        }
+        std::fs::write(src, wav)?;
+        std::fs::write(
+            root.join("child.nothing"),
+            r#"
+<scene frame-rate="48">
+  <sequence href="source.wav" begin="2f" dur="6f" source-start="0s" gain="0.25">
+    <animate attributeName="gain">
+      <key frame="2" value="1" ease="linear"/>
+      <key time="1/8s" value="0.5"/>
+    </animate>
+  </sequence>
+</scene>"#,
+        )?;
+        let master = root.join("master.nothing");
+        let source = r#"
+<scene width="48" height="40" frame-rate="24">
+  <sequence begin="1f" dur="4f" source-start="1/48s" gain="0">
+    <animate attributeName="gain" fill="freeze">
+      <key frame="1" value="0" ease="linear"/>
+      <key frame="5" value="1"/>
+    </animate>
+    <sequence href="child.nothing" begin="0f" dur="5f" source-start="0s" gain="0.5"/>
+  </sequence>
+  <sequence href="source.wav" begin="4f" dur="1f" source-start="0s" gain="0.25"/>
+</scene>"#;
+        std::fs::write(&master, source)?;
+        let index = root.join("composition.timeline");
+        std::fs::write(
+            &index,
+            "composition fps 32/1 size 48x40\n[0,8) V1 master.nothing\n[8,16) V1 master.nothing in 2\n",
+        )?;
+        let accepted = crate::Project::load(&index)?;
+        // A revision changes only the two takes with an animated ancestor.
+        std::fs::write(
+            &master,
+            source.replace(r#"frame="5" value="1""#, r#"frame="5" value="0.5""#),
+        )?;
+        let revision = crate::Project::load(&index)?;
+        assert_eq!(accepted.audio.len(), 4);
+        assert_ne!(accepted.audio[0], revision.audio[0]);
+        assert_eq!(accepted.audio[1], revision.audio[1]);
+        assert_ne!(accepted.audio[2], revision.audio[2]);
+        assert_eq!(accepted.audio[3], revision.audio[3]);
+        for (project, scale) in [(&accepted, 1.), (&revision, 0.5)] {
+            let out = root.join(format!("mix-{scale}.pcm"));
+            let mixed = crate::export::write_pcm(project, &out)?;
+            let pcm = std::fs::read(out)?;
+            assert_eq!(pcm.len(), 24_000 * 8);
+            let mut peak = 0_f32;
+            for (sample, frame) in pcm.as_chunks::<8>().0.iter().enumerate() {
+                // The second use starts at sample 12000 and skips 3000.
+                let parent = if sample < 12000 {
+                    sample
+                } else {
+                    sample - 9000
+                };
+                let take = if (3000..9000).contains(&parent) {
+                    let ramp = (parent - 2000) as f64 / 8000. * scale;
+                    // Child time is parent time minus 1000. At child
+                    // sample 6000 the gain releases to its base of .25.
+                    let local = if parent < 7000 {
+                        1. - (parent - 3000) as f64 / 8000.
+                    } else {
+                        0.25
+                    };
+                    ramp * 0.5 * local
+                } else {
+                    0.
+                };
+                peak = peak.max((take * 0.25) as f32);
+                let other = if (8000..10000).contains(&parent) {
+                    0.25
+                } else {
+                    0.
+                };
+                let expected = [0.25, -0.125].map(|v| (v * (take + other)) as f32);
+                let actual =
+                    [0, 4].map(|at| f32::from_le_bytes(frame[at..at + 4].try_into().unwrap()));
+                assert_eq!(actual, expected, "at sample {sample}");
+            }
+            for (index, waveform) in mixed.waveforms.iter().enumerate() {
+                let expected = if index % 2 == 0 { peak } else { 0.0625 };
+                assert_eq!(waveform.iter().copied().fold(0., f32::max), expected);
+            }
+        }
         Ok(())
     }
 
@@ -470,7 +601,7 @@ mod tests {
                     message.contains("gain.nothing:5:7 <morph-target>"),
                     "{message}"
                 );
-                assert!(message.contains("animated sequence gain"), "{message}");
+                assert!(message.contains("rig-driven gain"), "{message}");
             }
         }
         Ok(())

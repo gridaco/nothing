@@ -31,6 +31,12 @@ Actions and these constraints activate rig syntax. A `performance` child
 supplies [saved inputs](../../spec/performances.md#saved-performances)
 without changing the parent's rig profile.
 
+For [host](../../conformance/parameters/01-host.expect) and
+[saved](../../conformance/performances/02-pair.expect) parameter tracks,
+keep key times and the sample time rational through ordering and interval
+selection. Convert only the fraction within that interval to floating point.
+Two distinct instants can round to the same floating-point second.
+
 Keep names identified by `owner_scoped_attribute(name)` opaque outside
 their declared owners, even in rigs. A track's `action` attribute stays
 opaque until the scene declares an action.

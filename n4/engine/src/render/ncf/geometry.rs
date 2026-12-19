@@ -512,10 +512,18 @@ pub(super) fn stroke_mark<'a>(
             matches!(align.as_str(), "inside" | "outside"),
             "unknown stroke-align {align}"
         );
+        // Wholly open contours stay centered. A mixed path would need
+        // different bands on either side of a pen lift, even after trimming.
+        let mixed = geometry.is_open
+            && geometry.is_compound
+            && ContourMeasureIter::new(&geometry.path, false, None).any(|c| c.is_closed());
         ensure!(
-            !matches!(geometry.kind, "text" | "boolean")
-                && ContourMeasureIter::new(&geometry.path, false, None).count() <= 1,
-            "inside and outside stroke alignment require one simple closed contour"
+            !mixed,
+            "mixed open and closed subpaths require center stroke alignment"
+        );
+        ensure!(
+            !matches!(geometry.kind, "text" | "boolean"),
+            "text and boolean outlines require center stroke alignment"
         );
     }
     let (path, window) = match trimmed.as_ref() {
@@ -584,6 +592,9 @@ pub(super) fn stroke_mark<'a>(
     );
     let outline = outline.detach();
     if aligned {
+        // N4 trial for all-closed paths. Stroke the authored curves, then
+        // choose the side using the full sampled interior. Simplifying the
+        // path first would lose internal strokes and change trim distances.
         outline
             .op(
                 &geometry.path,
@@ -773,5 +784,93 @@ fn covers_full_turn(start: f64, end: f64) -> bool {
         inner <= outer - 1.
     } else {
         outer >= inner + 1.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::project::FrameRate;
+    use crate::render::ncf::Scene;
+    use anyhow::Result;
+    use n4_format::ncf::NcfDocument;
+    use std::sync::Arc;
+
+    fn stroke(path: &str, align: &str, trim: &str) -> Result<Scene> {
+        let xml = format!(
+            r##"<scene width="64" height="64" frame-rate="24">
+              <shape>
+                <path d="{path}">
+                  <animate attributeName="fill-rule" fill="freeze">
+                    <key frame="0" value="nonzero" ease="hold"/>
+                    <key frame="1" value="evenodd"/>
+                  </animate>
+                </path>
+                <stroke stroke-width="4" stroke-align="{align}">
+                  {trim}
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##
+        );
+        Scene::prepare(
+            Arc::new(NcfDocument::parse("align.nothing", xml)?),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )
+    }
+
+    #[test]
+    fn closed_compound_alignment_uses_the_full_sampled_interior_even_after_trim() -> Result<()> {
+        let rings = "M8 8H56V56H8Z M24 24H40V40H24Z";
+        // The two perimeters measure 192 and 64. Select only the inner
+        // square's top edge. The outer still determines which side is in.
+        let top = "<trim start='0.75' end='0.8125'/>";
+        for align in ["inside", "outside"] {
+            let inside = align == "inside";
+            for trim in ["", top] {
+                let scene = stroke(rings, align, trim)?;
+                for frame in [0, 1] {
+                    let (_, rgba) = scene.paint_rig_cpu(frame, FrameRate(24, 1))?;
+                    // The same winding fills both sides of the inner contour.
+                    // Even-odd removes the center, turning it into a hole.
+                    let hole = frame == 1;
+                    for (y, covered) in [
+                        (5, trim.is_empty() && !inside),
+                        (10, trim.is_empty() && inside),
+                        (21, inside),
+                        (26, inside != hole),
+                        (32, false),
+                        (37, trim.is_empty() && inside != hole),
+                        (42, trim.is_empty() && inside),
+                    ] {
+                        assert_eq!(
+                            rgba[4 * (y * 64 + 32) + 3],
+                            if covered { 255 } else { 0 },
+                            "{align}, {trim}, frame {frame}, y={y}"
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn open_subpaths_center_and_mixed_alignment_still_requires_a_choice() -> Result<()> {
+        let open = "M8 8H56 M24 24H40";
+        let mixed = "M8 8H56V56H8Z M24 24H40";
+        let draw = |path, align| stroke(path, align, "")?.paint_rig_cpu(0, FrameRate(24, 1));
+        let center = draw(open, "center")?;
+        draw(mixed, "center")?;
+        for align in ["inside", "outside"] {
+            assert!(draw(open, align)? == center);
+            let error = draw(mixed, align).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("mixed open and closed"),
+                "{error:#}"
+            );
+        }
+        Ok(())
     }
 }

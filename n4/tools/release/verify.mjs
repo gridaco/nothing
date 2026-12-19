@@ -9,8 +9,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { inflateSync } from 'node:zlib';
+import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
 import { examples, verifyExample } from './verify-examples.mjs';
+import { smokeFilm, verifyMovie } from './verify-movie.mjs';
+import { verifyNative } from './verify-native.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const { values: { version, artifacts, registry } } = parseArgs({
@@ -19,6 +22,7 @@ const { values: { version, artifacts, registry } } = parseArgs({
   },
 });
 assert(version && artifacts, 'Usage: node verify.mjs --version VERSION --artifacts DIR [--registry]');
+const channel = releaseChannel(version);
 const target = hostTarget();
 assert(Object.hasOwn(targets, target), 'Unsupported N4 verification target: ' + target);
 const { name: native } = targets[target];
@@ -39,15 +43,13 @@ function install() {
   const globalConfig = join(scratch, 'global.npmrc');
   writeFileSync(userConfig, '');
   writeFileSync(globalConfig, '');
-  const sources = registry ? [selector, sdk] :
-    [native, selector, sdk].map(tarball);
-  execNpm([
+  const installInto = (cwd, sources) => execNpm([
     'install', ...(registry ? [] : ['--offline']),
     '--registry', npmRegistry, '--userconfig', userConfig, '--globalconfig', globalConfig,
     '--cache', join(scratch, 'npm-cache'), '--ignore-scripts', '--legacy-peer-deps',
-    '--no-audit', '--no-fund', ...sources,
+    '--no-audit', '--no-fund', '--save-exact', ...sources,
   ], {
-    cwd: scratch,
+    cwd,
     env: {
       HOME: scratch, PATH: process.env.PATH,
       ...(windows && {
@@ -59,6 +61,20 @@ function install() {
     stdio: 'inherit', timeout: 120_000,
   });
 
+  const consumers = [selector, sdk];
+  if (registry && channel !== 'latest') {
+    const stable = join(scratch, 'stable');
+    mkdirSync(stable);
+    writeFileSync(join(stable, 'package.json'), '{"private":true}\n');
+    installInto(stable, ['--package-lock-only', ...consumers]);
+    const { packages } = json(join(stable, 'package-lock.json'));
+    const baseline = packages['node_modules/' + selector].version;
+    assert.equal(releaseChannel(baseline), 'latest', 'A default install must resolve a stable release');
+    for (const name of [native, sdk]) assert.equal(packages['node_modules/' + name]?.version, baseline);
+    console.log('Verified default dependency resolution remains on stable ' + baseline);
+  }
+  const requested = channel === 'latest' ? consumers : consumers.map(name => name + '@' + channel);
+  installInto(scratch, registry ? requested : [native, selector, sdk].map(tarball));
   const { packages } = json(join(scratch, 'package-lock.json'));
   for (const name of [native, selector, sdk]) {
     const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball(name))).digest('base64');
@@ -68,8 +84,11 @@ function install() {
     const manifest = installedManifest(name);
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, version);
+    assert.equal(manifest.publishConfig?.tag, channel);
   }
-  assert.deepEqual(installedManifest(selector).optionalDependencies, selectorDependencies(version));
+  const authoring = installedManifest(selector);
+  assert.deepEqual(authoring.optionalDependencies, selectorDependencies(version));
+  for (const field of ['private', 'scripts', 'devDependencies']) assert(!Object.hasOwn(authoring, field), field);
   if (registry) assert.equal(packages['node_modules/' + native].optional, true);
 }
 
@@ -84,9 +103,11 @@ async function verifySdk() {
   }
   const types = imports.map(specifier => 'import ' + JSON.stringify(specifier) + ';').join('\n');
   const check = join(scratch, 'check.ts');
-  writeFileSync(check, types + `\nimport { resolveRuntime, type NativeRuntime } from '${selector}';\n` +
+  writeFileSync(check, types + `\nimport { Scene } from '${selector}';\n` +
+    `import { resolveRuntime, type NativeRuntime } from '${selector}/runtime';\n` +
     "import type { BindingOptions } from '@nothing-sdk/n4-editor/electron-main';\n" +
     "import type { Editor } from '@nothing-sdk/n4-editor/viewer';\n" +
+    "export const drawing: Uint8Array = new Scene(160, 90, { fps: 24 }).freeze().ncf();\n" +
     "export const runtime: NativeRuntime = resolveRuntime();\n" +
     "export type Binding = BindingOptions;\n" +
     "export async function setLoopPlayback(editor: Editor, enabled: boolean): Promise<boolean | undefined> {\n" +
@@ -103,7 +124,7 @@ async function verifySdk() {
   for (const [platform, source] of [
     ['node', 'export {bindViewer} from "' + sdk + '/electron-main";'],
     ['node', 'export {exposeViewer} from "' + sdk + '/electron-preload";'],
-    ['browser', 'export {Editor} from "' + sdk + '/viewer";\n' +
+    ['browser', 'export {Scene} from "' + selector + '";\nexport {Editor} from "' + sdk + '/viewer";\n' +
       imports.filter(specifier => specifier.endsWith('.css'))
         .map(specifier => 'import ' + JSON.stringify(specifier) + ';').join('\n')],
   ]) {
@@ -116,49 +137,19 @@ async function verifySdk() {
 }
 
 async function verifySelector() {
-  const { resolveRuntime } = await importInstalled(selector);
+  const { Scene, controls } = await importInstalled(selector);
+  const scene = new Scene(160, 90, { fps: 24 });
+  scene.action('hop', { duration: 12 }).play({ start: 0 });
+  assert.deepEqual(controls(scene.freeze().ncf()).actions, ['hop']);
+
+  const { resolveRuntime } = await importInstalled(selector + '/runtime');
   const runtime = resolveRuntime();
-  assert.equal(runtime.version, version);
-  assert.equal(runtime.executable, join(runtime.directory, executableName('n4-host')));
-  const closure = json(join(dirname(runtime.directory), 'native-closure.json'));
-  for (const name of ['n4', 'n4-host', 'ffmpeg', 'ffprobe', 'ffmpeg-n4-export']) {
-    assert(closure.some(({ path }) => path === 'native/' + executableName(name)), `Missing ${name} from the native closure`);
-  }
-  const manifest = json(join(runtime.directory, 'n4-runtime.json'));
-  assert.equal(manifest.version, version);
-  assert.equal(manifest.target, target);
-  assert.equal(manifest.platform, process.platform);
-  assert.equal(manifest.arch, process.arch);
-  assert.equal(manifest.ffmpeg, ffmpegVersion, 'The package must declare the pinned FFmpeg version');
-  assert.equal(manifest.mpeg4Export, true, 'The release must include MP4 export');
+  verifyNative(runtime, {
+    packageDirectory: join(scratch, 'node_modules', native), target, version, ffmpegVersion,
+    cargoLockSha256: createHash('sha256').update(readFileSync(join(import.meta.dirname, '../../Cargo.lock'))).digest('hex'),
+    commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim(),
+  });
   return runtime;
-}
-
-const smokeFilm = { width: 160, height: 90, frames: 48, fps: 24 };
-
-function verifyMovie(run, ffprobe, file) {
-  const { streams, format } = JSON.parse(run(ffprobe, [
-    '-v', 'error', '-count_frames', '-show_entries',
-    'stream=codec_name,codec_type,width,height,nb_read_frames,duration,sample_rate,channels:format=duration,format_name',
-    '-of', 'json', '-i', file,
-  ]));
-  assert.equal(streams.length, 2, JSON.stringify(streams));
-  const video = streams.find(stream => stream.codec_type === 'video');
-  const audio = streams.find(stream => stream.codec_type === 'audio');
-  const { width, height, frames, fps } = smokeFilm;
-  assert.deepEqual(
-    [video?.codec_name, video?.width, video?.height, Number(video?.nb_read_frames)],
-    ['h264', width, height, frames],
-    JSON.stringify(video),
-  );
-  assert.deepEqual([audio?.codec_name, audio?.sample_rate, audio?.channels], ['aac', '48000', 2], JSON.stringify(audio));
-  assert(format.format_name.split(',').includes('mp4'), JSON.stringify(format));
-  const seconds = frames / fps;
-  for (const stream of [video, audio, format]) {
-    // Allow one AAC packet for encoder padding and MP4 timescale rounding.
-    assert(Math.abs(Number(stream.duration) - seconds) <= 1024 / 48000, JSON.stringify(stream));
-  }
-  console.log(`Verified H.264 / AAC, ${width}x${height}, ${frames} decoded frames, ${format.duration}s (${file})`);
 }
 
 async function verifyExport(session, destination) {
@@ -191,7 +182,7 @@ function firstPngRed(path) {
   return scanlines[1];
 }
 
-function verifyCli(run, cli, ffprobe, project) {
+function verifyCli(run, cli, checkExport, project) {
   // The caller has no tools on PATH. The installed CLI resolves its own siblings.
   const command = (...args) => run(cli, args, scratch);
   assert.match(command('--help').toString(), /Usage: n4(?:\.exe)? <COMMAND>/);
@@ -210,7 +201,7 @@ function verifyCli(run, cli, ffprobe, project) {
 
   const movie = join(scratch, 'CLI Film.mp4');
   command('export', '--strict', project, '--out', movie);
-  verifyMovie(run, ffprobe, movie);
+  checkExport(movie);
 }
 
 async function verifyRuntime(runtime) {
@@ -240,6 +231,18 @@ async function verifyRuntime(runtime) {
   run(host, ['--init', project]);
   const ffmpeg = join(directory, executableName('ffmpeg'));
   const ffprobe = join(directory, executableName('ffprobe'));
+  const checkExport = file => {
+    const probe = JSON.parse(run(ffprobe, [
+      '-v', 'error', '-show_frames', '-show_entries',
+      'stream=codec_name,codec_type,width,height,time_base,duration,sample_rate,channels:format=duration,format_name:frame=media_type,pts',
+      '-of', 'json', '-i', file,
+    ]));
+    const pcm = run(ffmpeg, [
+      '-v', 'error', '-nostdin', '-xerror', '-i', file, '-map', '0:a:0', '-f', 's16le', 'pipe:1',
+    ]);
+    verifyMovie(probe, pcm, file);
+    console.log(`Verified H.264 frame timestamps and decoded stereo AAC (${file})`);
+  };
   assert.doesNotMatch(run(ffmpeg, ['-hide_banner', '-encoders']).toString(), /\blibx264\b/,
     'The playback FFmpeg must remain separate from the delivery encoder');
   const { width, height, frames, fps } = smokeFilm;
@@ -257,7 +260,7 @@ async function verifyRuntime(runtime) {
   const index = join(project, 'composition.timeline');
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
   const cli = join(directory, executableName('n4'));
-  verifyCli(run, cli, ffprobe, project);
+  verifyCli(run, cli, checkExport, project);
 
   for (const example of examples) {
     const copy = join(scratch, example.name);
@@ -273,7 +276,7 @@ async function verifyRuntime(runtime) {
   try {
     session = await open();
     await verifyExport(session, exported);
-    verifyMovie(run, ffprobe, exported);
+    checkExport(exported);
     if (registry) return;
 
     assert.equal(session.document.editable, true);
@@ -332,7 +335,7 @@ async function verifyRuntime(runtime) {
   execFileSync(electron, [harness, project, replacement, 'replace'], electronOptions);
   const replaced = readFileSync(replacement);
   assert(!replaced.equals(original), 'Electron left the original destination in place');
-  verifyMovie(run, ffprobe, replacement);
+  checkExport(replacement);
 
   const cancelProject = join(scratch, 'Cancellation Film');
   mkdirSync(cancelProject);
@@ -353,7 +356,7 @@ async function verifyRuntime(runtime) {
 try {
   install();
   const runtime = await verifySelector();
-  console.log('Verified installed package integrity and native runtime selection');
+  console.log('Verified installed package integrity, scene authoring and native runtime selection');
   if (!registry) {
     await verifySdk();
     console.log('Verified SDK declarations and Electron bundles');

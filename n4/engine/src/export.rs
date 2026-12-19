@@ -33,6 +33,10 @@ pub struct AudioClip {
     pub samples: u64,
     #[serde(default = "unity")]
     pub gain: f32,
+    /// Animated placements on the path to this source. The scalar above
+    /// contains only the other, constant multipliers. NCF owns these keys.
+    #[serde(skip)]
+    pub gain_curves: Vec<Arc<n4_format::ncf::SequenceGain>>,
     /// The reader clears it for a sound on a track that is switched off. The
     /// sound keeps its place in the edit and is left out of the mix.
     #[serde(
@@ -257,13 +261,24 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<Mix> {
             let offset = (first - start) as usize * 2;
             let bins = peaks.len() as u64;
             let into_clip = first - clip.start_sample;
-            for (i, sample) in slice.as_chunks::<4>().0.iter().enumerate() {
-                let value = f32::from_le_bytes(*sample) * clip.gain;
-                let bin = ((into_clip + i as u64 / 2) * bins / clip.samples) as usize;
-                peaks[bin] = peaks[bin].max(value.abs());
-                if clip.enabled {
-                    mix[offset + i] +=
-                        f64::from(f32::from_le_bytes(*sample)) * f64::from(clip.gain);
+            for (i, frame) in slice.as_chunks::<8>().0.iter().enumerate() {
+                let sample = first + i as u64;
+                let mut gain = f64::from(clip.gain);
+                for curve in &clip.gain_curves {
+                    gain *= curve.at_sample(sample);
+                }
+                ensure!(
+                    (gain as f32).is_finite() && (gain == 0. || gain as f32 > 0.),
+                    "{}: combined gain at sample {sample} does not fit the native mix",
+                    clip.source.display()
+                );
+                let bin = ((into_clip + i as u64) * bins / clip.samples) as usize;
+                for (channel, bytes) in frame.as_chunks::<4>().0.iter().enumerate() {
+                    let value = f64::from(f32::from_le_bytes(*bytes)) * gain;
+                    peaks[bin] = peaks[bin].max(value.abs() as f32);
+                    if clip.enabled {
+                        mix[offset + 2 * i + channel] += value;
+                    }
                 }
             }
         }

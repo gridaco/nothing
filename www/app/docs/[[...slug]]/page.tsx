@@ -46,12 +46,11 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
   const exampleSection = example && <FormatExampleSection example={example} />;
 
   function PageLink({ href, ...linkProps }: ComponentProps<"a">) {
-    return (
-      <RelativeLink
-        href={href ? resolvePageHref(currentPage, href) : href}
-        {...linkProps}
-      />
-    );
+    const target = href ? resolvePageHref(currentPage, href) : href;
+    if (currentPage.slugs[0] === "sdk" && target?.startsWith("/sdk/examples/")) {
+      return <a {...linkProps} href={target} download />;
+    }
+    return <RelativeLink href={target} {...linkProps} />;
   }
 
   return (

@@ -111,7 +111,7 @@ inputs exercise each consumer separately. [Still-image rules](../spec/still-imag
 
 ### Character and rig motion
 
-The twelve Level 1 motion chapters share 107 cases and 1,920 expectations.
+The twelve Level 1 motion chapters share 107 cases and 1,929 expectations.
 The [standalone preview](../tools/ncf-preview/README.md#checks) and
 [N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
 default. Both use the [motion evaluator](../shared/motion/README.md).
@@ -122,13 +122,13 @@ gives meaning to attributes that older files could use as metadata.
 
 ### Performances
 
-The [performances chapter](../spec/performances.md) has four cases and 103
+The [performances chapter](../spec/performances.md) has four cases and 109
 expectations. The two placements share [one source](performances/placed/step.nothing).
 
 | Scene | Expectations | What to check |
 | --- | --- | --- |
 | [Actions](performances/01-actions.nothing) | [34](performances/01-actions.expect) | Repeat boundaries, overlap, release and edits to one play. |
-| [Two placements](performances/02-pair.nothing) | [14](performances/02-pair.expect) | Delaying a step shifts the spring and held blend mode. A saved parameter moves the second marker independently. |
+| [Two placements](performances/02-pair.nothing) | [20](performances/02-pair.expect) | Delaying a step shifts the spring and held blend mode. A saved parameter moves only the second marker. Check a narrow interval at frame 12 and reject coincident or reversed keys. |
 | [Following and aiming](performances/03-helpers.nothing) | [29](performances/03-helpers.expect) | Follow a solved joint, aim under a rotating parent, release a cup and reject feedback. |
 | [Interruption](performances/04-interruption.nothing) | [26](performances/04-interruption.expect) | Fade over a moving track while held drawings switch at exact keys. |
 
@@ -505,7 +505,7 @@ Run `python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview`.
 
 | Case | What it checks |
 | --- | --- |
-| [01-host](parameters/01-host.nothing) | Apply a parameter's range to authored keys, a constant host value passed with `--set` and a host track. Check three refusals. |
+| [01-host](parameters/01-host.nothing) | Apply a parameter's range to authored keys, a constant host value passed with `--set` and a host track. Sample halfway between keys 10⁻³⁰ seconds either side of frame 12. Check three refusals. |
 | [02-rest-and-drive](parameters/02-rest-and-drive.nothing) | Interpolate host values before clamping. Check the skin against its original rest pose and a driven opacity against the same parameter. |
 
 ### Physics

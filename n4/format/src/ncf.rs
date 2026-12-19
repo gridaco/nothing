@@ -27,7 +27,7 @@ pub use xml::UnqualifiedAttributes;
 
 pub use animation::{ScalarAnimationEdit, ScalarKeyframe, scalar_keyframes};
 pub use author::{checkerboard, image_scene, image_scene_at_center, movie_scene};
-pub use sample::{CameraView, Sample};
+pub use sample::{CameraView, Sample, SequenceGain};
 pub use time::{
     ExactTime, FrameRate, Placement, frame_time, frames_covering, placement, rate_parts,
     scene_rate, seconds,

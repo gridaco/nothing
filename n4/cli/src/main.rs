@@ -48,9 +48,26 @@ enum Command {
         /// Limit output to one occurrence path from the full inspection document.
         #[arg(long)]
         placement: Option<String>,
+        /// Preflight this edit and include observed input files as absolute paths.
+        #[arg(long, conflicts_with = "placement")]
+        check_inputs: bool,
     },
     /// Report missing font families used by the authored project.
     Fonts { project: PathBuf },
+    /// Measure one plain Latin line from UTF-8 stdin, without a newline (experimental).
+    MeasureText {
+        /// Use the font bindings beside this project folder's index or .nothing entry.
+        #[arg(long)]
+        entry: Option<PathBuf>,
+        /// Family name in the selected font collection. No substitution or fallback.
+        #[arg(long)]
+        font_family: String,
+        /// Positive em size in scene units.
+        #[arg(long)]
+        font_size: f64,
+        #[arg(long, default_value_t = 400)]
+        font_weight: u16,
+    },
     /// Check an authored document and its referenced assets.
     Check {
         project: PathBuf,
@@ -218,10 +235,29 @@ fn save_png(path: &Path, size: [u32; 2], rgba: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn inspect_document(project: &Path, path: Option<&str>) -> Result<()> {
+fn inspect_document(project: &Path, path: Option<&str>, check_inputs: bool) -> Result<()> {
     use serde_json::json;
-    let model = authoring(project, None)?.inspection()?;
     let mut out = BufWriter::new(std::io::stdout().lock());
+    if check_inputs {
+        #[derive(serde::Serialize)]
+        struct Checked<T> {
+            #[serde(flatten)]
+            inspection: T,
+            inputs: Vec<PathBuf>,
+        }
+        let (doc, inputs) = n4_engine::project_watch::ProjectInputs::load(project)?;
+        doc.validate_assets()?;
+        let inspection = doc.inspection()?;
+        inputs.check()?;
+        let response = Checked {
+            inspection,
+            inputs: inputs.paths().map(Path::to_owned).collect(),
+        };
+        serde_json::to_writer_pretty(&mut out, &response)?;
+        writeln!(out)?;
+        return Ok(out.flush()?);
+    }
+    let model = authoring(project, None)?.inspection()?;
     if let Some(path) = path {
         let item = model
             .placement(path)
@@ -309,10 +345,34 @@ fn run() -> Result<()> {
             println!("Created N4 project at {}", directory.display());
             Ok(())
         }
-        Command::Inspect { project, placement } => inspect_document(&project, placement.as_deref()),
+        Command::Inspect {
+            project,
+            placement,
+            check_inputs,
+        } => inspect_document(&project, placement.as_deref(), check_inputs),
         Command::Fonts { project } => {
             let report = FontReport::load(&project)?;
             println!("{}", serde_json::to_string(&report)?);
+            Ok(())
+        }
+        Command::MeasureText {
+            entry,
+            font_family,
+            font_size,
+            font_weight,
+        } => {
+            let copy = std::io::read_to_string(std::io::stdin().lock())?;
+            let line = match entry {
+                Some(path) => n4_engine::measure_text_for_entry(
+                    &path,
+                    &copy,
+                    &font_family,
+                    font_size,
+                    font_weight,
+                )?,
+                None => n4_engine::measure_text(&copy, &font_family, font_size, font_weight)?,
+            };
+            println!("{}", serde_json::to_string(&line)?);
             Ok(())
         }
         Command::Check { project, detail } => {

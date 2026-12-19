@@ -7,8 +7,8 @@ import subprocess
 import sys
 import tempfile
 
-from n4 import Project
-from n4._attachment import AttachmentError, bind, bindings, rebind
+from nothing.editor import Project
+from experiments.attachment._attachment import AttachmentError, bind, bindings, rebind
 
 
 def read(path):

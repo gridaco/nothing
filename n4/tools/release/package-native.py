@@ -279,7 +279,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         "bugs": {"url": f"{repository}/issues"},
         "os": [system], "cpu": [arch], "exports": {"./package.json": "./package.json"},
         "files": ["native", "native-closure.json", "third-party", "THIRD_PARTY_NOTICES.md", "native-build.json"],
-        "publishConfig": {"access": "public", "tag": "latest"},
+        "publishConfig": {"access": "public", "tag": output("node", TOOLS / "channels.mjs", version)},
         "repository": {"type": "git", "url": f"git+{repository}.git", "directory": "n4"},
     }
     if system == "linux":
@@ -287,7 +287,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
     dump(package / "package.json", manifest)
     if system == "win32":
         node = Path(shutil.which("node"))
-        npm = [node, node.parent / "node_modules/npm/bin/npm-cli.js"]
+        npm = [node, os.environ.get("N4_NPM_CLI", node.parent / "node_modules/npm/bin/npm-cli.js")]
     else:
         npm = ["npm"]
     packed, = json.loads(output(
@@ -368,6 +368,7 @@ def package_native(source, version, out, build):
     else:
         platform_requirements = {"minimumGlibc": GLIBC_FLOOR}
         build_sdk = output("getconf", "GNU_LIBC_VERSION")
+        build_env.update(CC=f"clang-{LINUX_LLVM}", CXX=f"clang++-{LINUX_LLVM}")
         compiler = output(f"clang-{LINUX_LLVM}", "--version").splitlines()[0]
     downloads = build / "downloads"
     build.mkdir(parents=True, exist_ok=True)

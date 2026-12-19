@@ -23,7 +23,9 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 ## Fill and stroke
 
 - [ ] Dash lengths and offset, and joins beyond miter, round and bevel.
-- [ ] Multi-contour alignment, per-side widths and variable-width profiles.
+- [ ] Decide which [trim values apply when a path closes or opens #206](https://github.com/gridaco/nothing/issues/206).
+- [ ] Define [inside and outside alignment on multi-contour paths #207](https://github.com/gridaco/nothing/issues/207).
+- [ ] Per-side widths and variable-width profiles.
 - [x] Compound and self-intersecting paths use `nonzero` or `evenodd` for fill, mask and boolean coverage. [Path contract](spec/graphics.md#path-data)
 - [x] Stroke trim follows total drawn length across disconnected subpaths in authored order. [Contour trim](spec/contour-trim.md)
 - [x] **Brushed strokes.** A stroke can lay artwork along each piece of contour its trim keeps, colored by its own paint. Both readers implement the stretch rules, and the format owner approved them for Level 1 on 2026-12-12 for opaque ink artwork. [Brush strokes](spec/brush-strokes.md) · [Decision record](rfcs/artistic-strokes/README.md) · [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167)
@@ -48,6 +50,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Composition
 
+- [ ] **Placement inputs (deferred).** When must a new value supplied by a recipient survive both reopening and a later edit to shared artwork? [Station signs and alternatives](rfcs/placement-inputs/README.md) · [Precedents](rfcs/placement-inputs/precedents.md)
 - [ ] Responsive viewport sizing, view boxes, and fitting across unequal viewports. The review draft covers a fixed canvas or a caller-supplied viewport.
 - [ ] Compound mask sources and explicit mask regions.
 - [x] Drawable blend modes and pass-through groups and shapes. [Compositing contract](spec/spatial.md#compositing-and-coverage)

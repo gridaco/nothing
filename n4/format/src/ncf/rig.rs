@@ -11,41 +11,6 @@ pub fn validate(doc: &NcfDocument) -> Result<bool> {
     validation::validate(&doc.xml(), doc.path(), None)
 }
 
-fn uses_blend(node: Node, mode: &str) -> bool {
-    let default = if node.has_tag_name("group") {
-        "pass-through"
-    } else {
-        "normal"
-    };
-    node.unqualified_attribute("blend-mode").unwrap_or(default) == mode
-        || node.children().any(|track| {
-            track.has_tag_name("animate")
-                && track.unqualified_attribute("attributeName") == Some("blend-mode")
-                && track
-                    .children()
-                    .any(|key| key.unqualified_attribute("value") == Some(mode))
-        })
-}
-
-// Clip coverage gates pass-through blends. Backdrop filters require
-// separate blur sampling across the clip boundary and remain unsupported.
-fn check_clip(owner: Node) -> Result<()> {
-    let mut pending = vec![owner];
-    while let Some(node) = pending.pop() {
-        ensure!(
-            !node.children().any(|n| n.has_tag_name("backdrop-filter")),
-            "N4 cannot clip a backdrop-filter"
-        );
-        let filtered = node
-            .children()
-            .any(|n| n.has_tag_name("filter") && n.children().any(|child| child.is_element()));
-        if !filtered && uses_blend(node, "pass-through") {
-            pending.extend(order::members(node));
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn validate_node(node: Node) -> Result<()> {
     let kind = node.tag_name().name();
     if matches!(kind, "shape" | "group" | "sequence" | "mesh" | "warp") {
@@ -59,10 +24,7 @@ pub(super) fn validate_node(node: Node) -> Result<()> {
         "shape" | "sequence" if painted::in_warp(node) => {
             bail!("a <{kind}> cannot be inside a <warp>")
         }
-        "clip" => {
-            clip::check(node).map_err(anyhow::Error::msg)?;
-            check_clip(node.parent_element().unwrap())?;
-        }
+        "clip" => clip::check(node).map_err(anyhow::Error::msg)?,
         "mesh" => painted::check(node).map_err(anyhow::Error::msg)?,
         "warp" => painted::check_warp(node).map_err(anyhow::Error::msg)?,
         "animate" => {
@@ -165,19 +127,20 @@ mod tests {
     }
 
     #[test]
-    fn clipped_pass_through_groups_allow_blends_but_refuse_backdrop_filters() {
+    fn clips_allow_backdrops_and_blends_in_each_paint_scope() {
         let blur = "<backdrop-filter><blur sigma='1'/></backdrop-filter>";
         let clip = "<clip by='m'/>";
         let backdrop = format!("<shape><circle r='2'/>{blur}");
         let direct = scene(&format!("{MESH}{backdrop}{clip}</shape>"));
-        let error = validate(&direct).unwrap_err().to_string();
+        assert!(validate(&direct).unwrap());
+        let body = format!("{MESH}<group>{clip}<group>{backdrop}</shape></group></group>");
+        assert!(validate(&scene(&body)).unwrap());
+        let invalid = body.replace("by='m'", "by='missing'");
+        let error = validate(&scene(&invalid)).unwrap_err().to_string();
         assert!(
-            error.contains("<clip>: N4 cannot clip a backdrop-filter"),
+            error.contains("<clip>: no mesh has id \"missing\""),
             "{error}"
         );
-        let body = format!("{MESH}<group>{clip}<group>{backdrop}</shape></group></group>");
-        let error = validate(&scene(&body)).unwrap_err().to_string();
-        assert!(error.contains("<clip>: N4 cannot clip"), "{error}");
         let isolated = body.replacen("<group>", "<group blend-mode='normal'>", 1);
         assert!(validate(&scene(&isolated)).unwrap());
         for mode in ["multiply", "screen"] {

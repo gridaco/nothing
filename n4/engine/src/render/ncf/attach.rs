@@ -1,5 +1,5 @@
 use super::{Element, PictureContext, geometry};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     ContourMeasure, ContourMeasureIter, Matrix, Path, PathBuilder, PathVerb, Point, Rect,
@@ -100,12 +100,13 @@ pub(super) fn transform(
     if kinds == 0 {
         return Ok(local);
     }
-    let located = |name: &str| {
+    let locator = |name: &str| {
         ensure!(
             node.unqualified_attribute(name).is_some(),
             "{}",
             ctx.error(node, format!("animated {name} needs an authored base"))
         );
+        let value = ctx.number(node, name, None)?;
         // Wrap or check the blended locator before narrowing to Skia's
         // precision. A large weight can otherwise lose a fractional lap.
         if matches!(name, "along" | "vertex")
@@ -113,7 +114,6 @@ pub(super) fn transform(
             && let Some(path) = &ctx.host.path
             && let Some(target) = n4_format::ncf::motion::first_target(node, name)
         {
-            let value = ctx.number(node, name, None)?;
             let (limit, tolerance) = if name == "vertex" {
                 // The verbs after Move count the stretches. A closing
                 // stretch makes this the period instead of the last index.
@@ -122,7 +122,7 @@ pub(super) fn transform(
                 (1., 0.)
             };
             if path.is_last_contour_closed() && limit > 0. {
-                return super::finite_scalar(value.rem_euclid(limit));
+                return Ok(value.rem_euclid(limit));
             }
             // Match vertex_pose's snap to a whole vertex within 1e-6.
             if value < -tolerance || value > limit + tolerance {
@@ -134,21 +134,24 @@ pub(super) fn transform(
                     ),
                 ));
             }
-            return super::finite_scalar(value);
         }
-        ctx.required(node, name)
+        Ok(value)
+    };
+    let scalar_locator = |name| {
+        super::finite_scalar(locator(name)?)
+            .with_context(|| ctx.error(node, format!("{name} exceeds native coordinates")))
     };
     let (point, angle) = if u || v {
         match ctx.host.bounds {
             Some(bounds) => (
                 Point::new(
                     if u {
-                        bounds.left + bounds.width() * located("u")?
+                        bounds.left + bounds.width() * scalar_locator("u")?
                     } else {
                         0.
                     },
                     if v {
-                        bounds.top + bounds.height() * located("v")?
+                        bounds.top + bounds.height() * scalar_locator("v")?
                     } else {
                         0.
                     },
@@ -171,9 +174,9 @@ pub(super) fn transform(
                 "{}",
                 ctx.error(node, "host does not supply vertices")
             );
-            vertex_pose(path, located("vertex")?).map_err(|error| ctx.error(node, error))?
+            vertex_pose(path, scalar_locator("vertex")?).map_err(|error| ctx.error(node, error))?
         } else {
-            along_pose(path, ctx.host.bounds, located("along")?)
+            along_pose(path, ctx.host.bounds, locator("along")?)
                 .map_err(|error| ctx.error(node, error))?
         }
     };
@@ -188,7 +191,7 @@ pub(super) fn transform(
     Ok(matrix)
 }
 
-fn along_pose(path: &Path, bounds: Option<Rect>, fraction: f32) -> Result<(Point, f32)> {
+fn along_pose(path: &Path, bounds: Option<Rect>, fraction: f64) -> Result<(Point, f32)> {
     let mut contours = ContourMeasureIter::new(path, false, Some(4.));
     let Some(contour) = contours.next() else {
         let fallback = || bounds.map_or_else(Point::default, |r| Point::new(r.left, r.top));
@@ -203,7 +206,9 @@ fn along_pose(path: &Path, bounds: Option<Rect>, fraction: f32) -> Result<(Point
         );
         fraction
     };
-    let distance = fraction * contour.length();
+    // Match stroke trim. Rounding the share first can put the distance
+    // one step before a corner and give the incoming tangent instead.
+    let distance = super::finite_scalar(fraction * f64::from(contour.length()))?;
     let (point, direction) = contour.pos_tan(distance).unwrap_or_default();
     // At a corner read the outgoing tangent. Only the direction address is
     // advanced, so the origin remains on the authored distance.

@@ -8,6 +8,8 @@ import {
   formatFullTextRoute,
   n4TextRoute,
   n4FullTextRoute,
+  sdkTextRoute,
+  sdkFullTextRoute,
 } from "@/lib/shared";
 
 const { rewrite: rewriteDocs } = rewritePath(
@@ -28,7 +30,9 @@ export function proxy(request: NextRequest) {
     pathname === formatCompactTextRoute ||
     pathname === formatFullTextRoute ||
     pathname === n4TextRoute ||
-    pathname === n4FullTextRoute
+    pathname === n4FullTextRoute ||
+    pathname === sdkTextRoute ||
+    pathname === sdkFullTextRoute
   ) {
     return NextResponse.next();
   }

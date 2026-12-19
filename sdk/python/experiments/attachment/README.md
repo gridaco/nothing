@@ -23,10 +23,10 @@ choose a fresh output directory.
 ```sh
 cargo build --locked --release --bin n4 --no-default-features --features skia-gpu
 (cd ../ncf && cargo build --locked --release -p ncf-preview)
-export PYTHONPATH="$PWD/../sdk/python"
+export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python"
 export N4_BIN="$PWD/target/release/n4"
 export NCF_PREVIEW_BIN="$PWD/../ncf/target/release/ncf-preview"
-python3 -B -m unittest discover -s ../sdk/python/tests -v
+python3 -B -m unittest discover -s ../sdk/python/experiments/attachment -v
 trial=../sdk/python/experiments/attachment
 out=target/attachment-review
 python3 -B "$trial/handoff.py" "$out"
@@ -48,8 +48,8 @@ Use a copy of the triangle's `start.nothing` and `half.png`. The following
 example selects the two points in **original image pixels**.
 
 ```python
-from n4 import Project
-from n4._attachment import bind
+from nothing.editor import Project
+from experiments.attachment._attachment import bind
 
 scene = Project.open("start.nothing").scene("start.nothing")
 preview = bind(scene, ("fabric", (3, 6)), ("charm", (1, 1)))
@@ -62,8 +62,8 @@ In a text editor, change the fabric's **lean target** from
 Give the file and texture to another process.
 
 ```python
-from n4 import Project
-from n4._attachment import bindings, rebind
+from nothing.editor import Project
+from experiments.attachment._attachment import bindings, rebind
 
 scene = Project.open("start.nothing").scene("start.nothing")
 print(bindings(scene))
@@ -86,7 +86,7 @@ these two values and the generated output checksum. The original
 
 ## What the tool owns
 
-- [Geometry](../../n4/_pin_math.py) locates a unique triangle on each
+- [Geometry](_pin_math.py) locates a unique triangle on each
   texture. Its barycentric weights stay fixed as the vertices move. Add
   each mesh's static `x,y` placement to its rest pin. The wrapper's base
   translation is host rest minus follower rest plus the chosen offset.
@@ -95,7 +95,7 @@ these two values and the generated output checksum. The original
   shared with the host once. Common parent motion cancels. This follows
   [mesh evaluation](../../../../ncf/spec/painted-meshes.md#evaluating-the-mesh)
   and [additive shape keys](../../../../ncf/spec/shape-keys.md#evaluating).
-- [Registration](../../n4/_attachment.py) wraps the follower in an
+- [Registration](_attachment.py) wraps the follower in an
   [open group](../../../../ncf/spec/draw-order.md#scopes-and-members)
   at its original drawing position. To move a shadow with it, select an
   existing sibling group via `content="pin"` containing the follower and
@@ -110,10 +110,10 @@ these two values and the generated output checksum. The original
   detect repainting an image at the same path. Reselect if the feature
   moves within the bitmap. Stripping metadata preserves playback and
   removes the ability to rebind. No external database or generator is read.
-- [Source editing](../../n4/_source.py) inserts the wrapper around the
+- [Source editing](_source.py) inserts the wrapper around the
   original bytes. On rebind it replaces only changed quoted values.
   Preview validates the complete candidate. Saving uses
-  [Scene.write](../../n4/__init__.py) for validation, revision checks
+  [Scene.write](../../src/nothing/editor.py) for validation, revision checks
   and atomic replacement. Save independent pending edits before previewing.
   An unchanged repair writes nothing.
 
@@ -147,7 +147,7 @@ of the strongest ordinary encoding.
 The [independent checker](contact.py) uses hand-derived vertex weights and
 reads the saved artwork and translations. It has no SDK import. The run
 used Python 3.12 for authoring, Pillow 10.4 for comparisons and the native
-release binaries on Apple M2 Pro with Metal. Geometry tolerance was 10⁻⁹
+release binaries on Apple silicon. Geometry tolerance was 10⁻⁹
 local units. Pixel comparisons required exact RGBA for both public cases.
 
 | Test | Stale gap | After repair | After second edit and repair |
@@ -166,7 +166,7 @@ local units. Pixel comparisons required exact RGBA for both public cases.
   crease, reshaped the ticket, advanced the lift onset from frame 10 to 7,
   added a comment and changed line wrapping. Its predicted translations
   (−23, +17) and (−8.5, +9.5) matched exactly. Only those pairs and the
-  checksum changed. [Regression tests](../../tests/test_attachment.py)
+  checksum changed. [Regression tests](test_attachment.py)
 - **Pictures.** Seven versions × (6 triangle requests + 8 map requests)
   gave 98 samples per reader. The shared group matched the stale attachment.
   Both repairs matched their respective references. Removing metadata left

@@ -12,8 +12,9 @@ N4 builds from `n4/`. This layout defines the ownership of each layer.
 | `hosts/electron/` | The desktop reference app for interaction and presentation quality. Own windows, file dialogs, and app packaging. |
 | `hosts/sidecar/` | The persistent `n4-host` process and its wire protocol for Electron and windowless clients. |
 | `web/editor-kit/` | The reusable TypeScript package. Own the session client, timeline, preview, media picker, properties pane, drag-and-drop presentation, and Electron bindings. |
-| [`sdk/js/`](../../sdk/js/) | The npm `libnothing` runtime selector at the repository root. |
-| [`sdk/python/`](../../sdk/python/) | The installable Python authoring SDK and its tests at the repository root. Preserve the `n4` import. |
+| [`sdk/js/`](../../sdk/js/) | JavaScript and TypeScript authoring. Native runtime lookup lives under `libnothing/runtime`. |
+| [`sdk/python/`](../../sdk/python/) | Python authoring with `import nothing`. Edit saved projects with `nothing.editor`. |
+| [`sdk/parity/`](../../sdk/parity/) | Shared authoring and revision cases, the capability matrix and semantic checks for both writers. See [SDK ownership and test selection](../../sdk/README.md#where-to-make-a-change). |
 | `templates/` | The blank film and project instructions bundled by `n4 init`. |
 | `skills/` | The source of project-local authoring skills included in new films. |
 | `examples/` | Copyable films with documented asset provenance. |

@@ -8,7 +8,7 @@ For performance work across the editor, engine and hosts, load [`render-perf-n4`
 
 Find the owning component in the [repository topology](wg/topology.md). Start in [format/](format/), [engine/](engine/), [adapters/](adapters/), [cli/](cli/), [hosts/](hosts/), [web/editor-kit/](web/editor-kit/), [sdk/js/](../sdk/js/), or [sdk/python/](../sdk/python/).
 
-Track planned work and follow-ups in the [working-group backlog](wg/todos/README.md).
+Track engine and host work in the [N4 backlog](wg/todos/README.md) and authoring decisions in the [SDK backlog](../sdk/TODO.md).
 
 Use [shared fixtures](fixtures/README.md) for reusable test media. Document CC0 provenance for public examples and test media. Keep private studies under `.local/`.
 

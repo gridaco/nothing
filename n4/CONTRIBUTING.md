@@ -2,7 +2,7 @@
 
 Start from Nothing's `main` branch. Build from `n4/` on Apple Silicon macOS. Rustup uses the toolchain pinned in `n4/`. Follow the [first-film setup](README.md#run-the-first-film) for native dependencies.
 
-Find planned work and record follow-ups in the [working-group backlog](wg/todos/README.md).
+Record engine and host follow-ups in the [N4 backlog](wg/todos/README.md). Use the [SDK backlog](../sdk/TODO.md) for Python and TypeScript authoring decisions.
 
 Use the [repository issue and PR templates](../CONTRIBUTING.md#issues-and-pull-requests).
 For playback or editing changes, [attach the interaction](../CONTRIBUTING.md#attach-media-with-github-cli)

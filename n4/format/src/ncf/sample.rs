@@ -8,6 +8,9 @@ use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
 use std::borrow::Cow;
 
+mod gain;
+pub use gain::SequenceGain;
+
 /// Sample an owner's properties without changing the authored tree. Pass
 /// the timeline of the owner, which is the parent clock for a placement.
 #[derive(Clone, Copy, Debug)]
@@ -24,31 +27,35 @@ pub struct CameraView {
     pub roll: f64,
 }
 
-struct Key<'a> {
-    node: Node<'a, 'a>,
-    time: ExactTime,
+#[derive(Clone, Debug, PartialEq)]
+struct Key<T, Time = ExactTime> {
+    value: T,
+    time: Time,
     easing: Easing,
 }
 
-struct Track<'a> {
-    keys: Vec<Key<'a>>,
-    end: ExactTime,
+#[derive(Clone, Debug, PartialEq)]
+struct Track<T, Time = ExactTime> {
+    keys: Vec<Key<T, Time>>,
+    end: Time,
     freeze: bool,
-    action: Option<ncf_motion::Action>,
 }
 
-impl<'a> Track<'a> {
-    fn from_node(node: Node<'a, 'a>, rate: &FrameRate) -> Result<Self> {
-        let mut track = Self::local_keys(node, rate)?;
-        track.action = ncf_motion::Action::for_track(node, rate).map_err(anyhow::Error::msg)?;
-        Ok(track)
+impl<'a> Track<Node<'a, 'a>> {
+    fn from_node(
+        node: Node<'a, 'a>,
+        rate: &FrameRate,
+    ) -> Result<(Self, Option<ncf_motion::Action>)> {
+        let track = Self::local_keys(node, rate)?;
+        let action = ncf_motion::Action::for_track(node, rate).map_err(anyhow::Error::msg)?;
+        Ok((track, action))
     }
 
     fn local_keys(node: Node<'a, 'a>, rate: &FrameRate) -> Result<Self> {
         let repeat = integer(node.unqualified_attribute("repeatCount").unwrap_or("1"))?;
         ensure!(repeat.is_positive(), "repeatCount must be positive");
         let freeze = node.unqualified_attribute("fill") == Some("freeze");
-        let mut keys: Vec<Key<'_>> = Vec::new();
+        let mut keys: Vec<Key<Node>> = Vec::new();
         let mut children = node.children().filter(Node::is_element).peekable();
         while let Some(key) = children.next() {
             let parse = || {
@@ -66,7 +73,7 @@ impl<'a> Track<'a> {
                     "a key needs a value"
                 );
                 Ok(Key {
-                    node: key,
+                    value: key,
                     time,
                     easing,
                 })
@@ -77,20 +84,16 @@ impl<'a> Track<'a> {
         let first = &keys[0].time;
         let final_key = &keys.last().unwrap().time;
         let end = first + (final_key - first) * repeat;
-        Ok(Self {
-            keys,
-            end,
-            freeze,
-            action: None,
-        })
+        Ok(Self { keys, end, freeze })
     }
 
     fn clock<'b>(
         &'b self,
         time: &'b ExactTime,
+        action: Option<&ncf_motion::Action>,
     ) -> Option<(Cow<'b, ExactTime>, Cow<'b, ExactTime>)> {
         let first = &self.keys[0].time;
-        match &self.action {
+        match action {
             Some(action) => action
                 .samples(time, first, &self.end, self.freeze, false)
                 .max_by(|a, b| a.1.cmp(&b.1))
@@ -98,8 +101,28 @@ impl<'a> Track<'a> {
             None => Some((Cow::Borrowed(time), Cow::Borrowed(first))),
         }
     }
+}
 
-    fn select(&self, time: &ExactTime) -> Option<(usize, Option<f64>)> {
+// Both the document reader and the PCM mix use this selection rule. The
+// mixer can keep whole-sample keys in integers without rounding other keys.
+trait TrackTime: Ord {
+    fn repeat(&self, start: &Self, last: &Self) -> Self;
+    fn fraction(&self, left: &Self, right: &Self) -> f64;
+}
+
+impl TrackTime for ExactTime {
+    fn repeat(&self, start: &Self, last: &Self) -> Self {
+        start + ((self - start) % (last - start))
+    }
+
+    fn fraction(&self, left: &Self, right: &Self) -> f64 {
+        // A finite nonnegative ratio below one always fits in an f64.
+        ((self - left) / (right - left)).to_f64().unwrap()
+    }
+}
+
+impl<T, Time: TrackTime> Track<T, Time> {
+    fn select(&self, time: &Time) -> Option<(usize, Option<f64>)> {
         let start = &self.keys[0].time;
         if time < start {
             return None;
@@ -107,17 +130,21 @@ impl<'a> Track<'a> {
         if time >= &self.end {
             return self.freeze.then(|| (self.keys.len() - 1, None));
         }
-        let cycle = &self.keys.last().unwrap().time - start;
-        let position = start + ((time - start) % &cycle);
-        let index = self.keys.partition_point(|key| key.time <= position) - 1;
+        let last = &self.keys.last().unwrap().time;
+        let repeated;
+        let position = if time < last {
+            time
+        } else {
+            repeated = time.repeat(start, last);
+            &repeated
+        };
+        let index = self.keys.partition_point(|key| &key.time <= position) - 1;
         let left = &self.keys[index];
-        let progress = if matches!(left.easing, Easing::Hold) || position == left.time {
+        let progress = if matches!(left.easing, Easing::Hold) || position == &left.time {
             None
         } else {
             let right = &self.keys[index + 1];
-            let fraction = (position - &left.time) / (&right.time - &left.time);
-            // A finite nonnegative ratio below one always fits in an f64.
-            let elapsed = fraction.to_f64().unwrap();
+            let elapsed = position.fraction(&left.time, &right.time);
             // Matching x/y controls give the identity exactly. Inverting
             // and re-evaluating it can skip a whole entering scatter copy
             // when a signed phase crosses zero.
@@ -167,8 +194,8 @@ pub(super) fn parse_easing(key: Node, last: bool) -> Result<Easing> {
 }
 
 pub(super) fn track_extent(node: Node, rate: &FrameRate) -> Result<ExactTime> {
-    let track = Track::from_node(node, rate)?;
-    Ok(match track.action {
+    let (track, action) = Track::from_node(node, rate)?;
+    Ok(match action {
         Some(action) => action.end().clone(),
         None => track.end,
     })
@@ -199,15 +226,15 @@ pub(super) fn validate_animation(node: Node, rate: &FrameRate) -> Result<()> {
         );
     }
     if node.unqualified_attribute("attributeName") == Some("d") {
-        let mut previous: Option<(&Key<'_>, PathData)> = None;
+        let mut previous: Option<(&Key<Node>, PathData)> = None;
         for key in &track.keys {
-            let data = located(key.node, || {
-                parse_path(key.node.unqualified_attribute("value").unwrap())
+            let data = located(key.value, || {
+                parse_path(key.value.unqualified_attribute("value").unwrap())
             })?;
             if let Some((left, left_data)) = previous
                 && !matches!(left.easing, Easing::Hold)
             {
-                located(left.node, || compatible_paths(&left_data, &data))?;
+                located(left.value, || compatible_paths(&left_data, &data))?;
             }
             previous = Some((key, data));
         }
@@ -353,10 +380,10 @@ impl Sample<'_> {
             return Ok(None);
         };
         ensure!(tracks.next().is_none(), "multiple tracks own {name}");
-        let track = located(node, || {
+        let (track, action) = located(node, || {
             Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
         })?;
-        let Some((local, _)) = track.clock(time) else {
+        let Some((local, _)) = track.clock(time, action.as_ref()) else {
             return Ok(None);
         };
         Ok(track.select(&local).and_then(|(index, _)| {
@@ -492,19 +519,19 @@ impl Sample<'_> {
             node.has_tag_name("animate")
                 && node.unqualified_attribute("attributeName") == Some(name)
         }) {
-            let track = located(node, || {
+            let (track, action) = located(node, || {
                 Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
             })?;
             let values = track
                 .keys
                 .iter()
                 .map(|key| {
-                    located(key.node, || {
+                    located(key.value, || {
                         ensure!(
                             interpolate.is_some() || matches!(key.easing, Easing::Hold),
                             "discrete {name} requires hold easing"
                         );
-                        parse(key.node.unqualified_attribute("value").unwrap())
+                        parse(key.value.unqualified_attribute("value").unwrap())
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;
@@ -517,7 +544,7 @@ impl Sample<'_> {
                 if let Some((index, progress)) = track.select(local) {
                     let value = match progress {
                         None => values[index].clone(),
-                        Some(progress) => located(track.keys[index + 1].node, || {
+                        Some(progress) => located(track.keys[index + 1].value, || {
                             interpolate.unwrap()(&values[index], &values[index + 1], progress)
                         })?,
                     };
@@ -525,7 +552,7 @@ impl Sample<'_> {
                 }
                 Ok(())
             };
-            if let Some(action) = &track.action {
+            if let Some(action) = &action {
                 let fade = ncf_motion::Action::fades(node);
                 for (local, start, weight) in
                     action.samples(time, first, &track.end, track.freeze, fade)

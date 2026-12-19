@@ -1,0 +1,8 @@
+[
+  { "Frame": 8,  "Left rise": 56, "Right rise": 14, "Right eye": "Open" },
+  { "Frame": 14, "Left rise": 14, "Right rise": 56, "Right eye": "Closed" },
+  { "Frame": 18, "Left rise": 0,  "Right rise": 28, "Right eye": "Open" },
+  { "Frame": 28, "Left rise": 56, "Right rise": 0,  "Right eye": "Open" },
+  { "Frame": 34, "Left rise": 0,  "Right rise": 56, "Right eye": "Open" },
+  { "Frame": 38, "Left rise": 0,  "Right rise": 0,  "Right eye": "Open" }
+]

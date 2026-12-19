@@ -1,0 +1,8 @@
+<scene width="968" height="176" frame-rate="24" background="#F5EFDDFF">
+  <sequence href="sign.nothing" begin="0f" dur="48f" source-start="0s" translate-x="16" translate-y="16">
+    <performance inputs="destination=0"/>
+  </sequence>
+  <sequence href="sign.nothing" begin="0f" dur="48f" source-start="0s" translate-x="488" translate-y="16">
+    <performance inputs="destination=1"/>
+  </sequence>
+</scene>

@@ -59,12 +59,12 @@ Four independent authors used the compact attachment rules to build a progress b
 
 **Still images.** The [Level 1 decision](conformance/still-images/README.md#level-1-ratification) covers image paints and mesh textures. The [five cases](conformance/still-images/README.md#what-to-look-for) add 179 checks outside the motion suites. Both readers exercise PNG, JPEG, static WebP, single-image GIF and static SVG. Compare the oriented photo, the offset GIF and the nonzero `viewBox` at rest and after the mesh stretches. The [line widths](conformance/still-images/05-lines.expect) check mesh coverage, clipping and SVG detail under magnification. Other checks cover mask alpha, source locations for invalid files and the [SVG viewport fallback](spec/still-images.md#static-svg).
 
-**Character and rig motion.** The standalone preview and N4 read all twelve Level 1 rig chapters by default. Both use the [motion evaluator](shared/motion/README.md) and the same [activation rule](spec/README.md#rig-syntax-and-host-attributes). The [native checks](../n4/docs/tests.md#character-and-rig-motion) and preview check the same 107 cases with 1,920 expectations. Points, angles and diagnostics test the shared calculations. Pixel probes exercise separate painters. N4 uses Skia and samples a mesh at pixel centers. The preview uses 4 × 4 coverage, so their silhouettes can differ at triangle edges. Rig-aware picking and interactive authoring in N4 remain open.
+**Character and rig motion.** The standalone preview and N4 read all twelve Level 1 rig chapters by default. Both use the [motion evaluator](shared/motion/README.md) and the same [activation rule](spec/README.md#rig-syntax-and-host-attributes). The [native checks](../n4/docs/tests.md#character-and-rig-motion) and preview check the same 107 cases with 1,929 expectations. Points, angles and diagnostics test the shared calculations. Pixel probes exercise separate painters. N4 uses Skia and samples a mesh at pixel centers. The preview uses 4 × 4 coverage, so their silhouettes can differ at triangle edges. Rig-aware picking and interactive authoring in N4 remain open.
 
 The [skinning cases](conformance/README.md#skinning) give hand-derived points, pixel probes and diagnostics. Reproduce all twelve with `python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview` after building the preview. [Skinning](spec/skinning.md)
 
 The [performance cases](conformance/README.md#performances) contribute
-four scenes and 103 expectations to that count. The [visual review](rfcs/rig-primitives/review/README.md)
+four scenes and 109 expectations to that count. The [visual review](rfcs/rig-primitives/review/README.md)
 established reusable actions, explicit fades, saved source inputs,
 selective following and one-bone aim. On the M2 Pro the two-Wren sample
 missed the 24 fps budget on 6 of 48 warm paints. Real-time playback

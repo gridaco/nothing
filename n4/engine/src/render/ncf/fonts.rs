@@ -176,7 +176,7 @@ impl FontEnvironment {
         Ok(())
     }
 
-    fn matched_face(&self, family: &str, weight: u16) -> Option<Arc<ResolvedFace>> {
+    pub(super) fn matched_face(&self, family: &str, weight: u16) -> Option<Arc<ResolvedFace>> {
         match &self.sources {
             Sources::Pinned(faces) => faces
                 .iter()

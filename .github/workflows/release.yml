@@ -28,7 +28,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: sdk/python
+        working-directory: n4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -36,39 +36,15 @@ jobs:
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: '3.12'
-      - name: Build the wheel and source distribution
+      - name: Build and test the wheel and source distribution
         env:
           VERSION: ${{ inputs.version }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             export VERSION="${GITHUB_REF_NAME#v}"
           fi
-          python -m pip install build==1.6.1
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          import re
-
-          from packaging.version import Version
-
-          version = os.environ['VERSION']
-          if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?', version):
-              raise SystemExit('Use a stable X.Y.Z version or a prerelease such as X.Y.Z-rc.1 for a joint npm and PyPI release.')
-
-          manifest = Path('pyproject.toml')
-          source, count = re.subn(r'^version = "0\.0\.0"$', f'version = "{Version(version)}"',
-                                  manifest.read_text(encoding='utf-8'), flags=re.MULTILINE)
-          if count != 1:
-              raise SystemExit('Expected one Python release version placeholder in pyproject.toml.')
-          manifest.write_text(source, encoding='utf-8')
-          PY
-          python -m build --outdir "$RUNNER_TEMP/nothing-python"
-      - name: Verify the installed wheel
-        run: |
-          python -m venv "$RUNNER_TEMP/python-smoke"
-          python_bin="$RUNNER_TEMP/python-smoke/bin/python"
-          "$python_bin" -m pip install --no-deps --no-index "$RUNNER_TEMP"/nothing-python/*.whl
-          "$python_bin" -I -c 'from importlib.metadata import version; from n4 import Project; print(version("libnothing"))'
+          python -m pip install uv==0.9.26 twine==7.0.0
+          python -IB tools/release/check_libnothing.py --candidate "$VERSION" "$RUNNER_TEMP/nothing-python"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:
@@ -90,6 +66,11 @@ jobs:
           - target: win32-x64
             runner: windows-2025
     runs-on: ${{ matrix.runner }}
+    # Each matrix worker sets just its own output. Verification transfers no packages.
+    outputs:
+      macos: ${{ steps.receipt.outputs.darwin-arm64 }}
+      linux: ${{ steps.receipt.outputs.linux-x64-gnu }}
+      windows: ${{ steps.receipt.outputs.win32-x64 }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -107,11 +88,14 @@ jobs:
         run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24'
+          node-version: '24.14.0'
           package-manager-cache: false
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: '3.12'
+      - name: Check release policy and package verification
+        shell: bash
+        run: node --test tools/release/*.test.mjs
       - name: Prepare macOS native build tools
         if: runner.os == 'macOS'
         run: |
@@ -140,6 +124,7 @@ jobs:
         run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
+          npm ci --ignore-scripts --prefix ../sdk/js
       - name: Build, pack, and test the installed runtime and editor SDK
         if: runner.os != 'Windows'
         env:
@@ -193,6 +178,17 @@ jobs:
           $env:Path = "$llvmBin;$env:Path"
           & $env:CLANG_PATH --version
           node tools/release/release.mjs build --version $env:VERSION --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
+      - id: receipt
+        if: github.event_name == 'workflow_dispatch' && inputs.verification_only
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const file = join(process.env.RUNNER_TEMP, 'n4-npm', 'release-manifest.json');
+          const result = JSON.parse(readFileSync(file, 'utf8'));
+          appendFileSync(process.env.GITHUB_OUTPUT, result.target + '=' + JSON.stringify(result) + '\n');
+          JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:
@@ -204,9 +200,8 @@ jobs:
           compression-level: 0
 
   assemble:
-    name: Assemble the verified package set
-    if: github.event_name == 'push' || !inputs.verification_only
-    needs: candidate
+    name: Compare platform results and assemble requested packages
+    needs: [candidate, python-candidate]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -221,11 +216,19 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Compare release receipts without transferring archives
+        if: github.event_name == 'workflow_dispatch' && inputs.verification_only
+        env:
+          VERSION: ${{ inputs.version }}
+          N4_RECEIPTS: ${{ toJSON(needs.candidate.outputs) }}
+        run: node n4/tools/release/release.mjs qualify --version "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'push' || !inputs.verification_only
         with:
           pattern: n4-candidate-*
           path: ${{ runner.temp }}/n4-candidates
       - id: assemble
+        if: github.event_name == 'push' || !inputs.verification_only
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -236,6 +239,7 @@ jobs:
             "$RUNNER_TEMP"/n4-candidates/n4-candidate-*
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' || !inputs.verification_only
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm/
@@ -271,7 +275,7 @@ jobs:
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
-      - name: Publish native payloads, selector, and SDK to latest
+      - name: Publish native payloads, selector, and SDK to the version’s channel
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
         run: node n4/tools/release/release.mjs publish --version "$VERSION" --output "$RUNNER_TEMP/n4-npm"
@@ -328,7 +332,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends \
             libvulkan1 mesa-vulkan-drivers libfontconfig1 libfreetype6
-      - name: Install the default npm packages and verify the matched release
+      - name: Verify the release channel and default npm resolution
         shell: bash
         env:
           VERSION: ${{ needs.assemble.outputs.version }}

@@ -36,12 +36,14 @@ pub(super) fn begin(
     ctx: &PictureContext<'_>,
     sigma: f32,
     geometry: Option<&Path>,
-    mask: Option<Element<'_, '_>>,
+    owner: Element<'_, '_>,
     opacity: f32,
     painted: Option<MaskSurface>,
 ) -> Result<()> {
     let mut replace = Paint::default();
     replace.set_blend_mode(BlendMode::Src);
+    let mask = child(owner, "mask");
+    let clip = child(owner, "clip");
     // Only a shape supplies a path for the optional blur bounds. A mesh
     // supplies coverage through begin_replacement just like any other mask.
     let mask_geometry = if let Some(mask) = mask.filter(|_| geometry.is_none())
@@ -52,10 +54,12 @@ pub(super) fn begin(
     } else {
         None
     };
+    // The blur can read past the clip's edge. Gate only the replacement
+    // containing the adjusted backdrop and the owner's painted source.
     if let Some(painted) = painted {
-        painted.apply(canvas, ctx, None, opacity)?;
+        painted.apply(canvas, ctx, clip, opacity)?;
     } else {
-        begin_replacement(canvas, ctx, mask, None, opacity, None)?;
+        begin_replacement(canvas, ctx, mask, clip, opacity, None)?;
     }
 
     blur_geometry(
@@ -345,12 +349,87 @@ impl MaskSurface {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::project::FrameRate;
     use crate::render::{
         ncf::{Scene, attach, draw_children, view_rect},
         path::rasterize_in,
     };
     use n4_format::ncf::{NcfDocument, Sample};
     use std::{path::PathBuf, sync::Arc};
+
+    #[test]
+    fn clipped_backdrop_reads_beyond_the_mesh_and_gates_blur_and_fill_once() -> Result<()> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/clips/window.nothing");
+        let render = |owner: &str, frame| -> Result<Vec<u8>> {
+            let xml = format!(
+                r##"<scene width="40" height="24" frame-rate="24" background="#000000FF">
+                    <shape>
+                      <animate attributeName="translate-x" fill="freeze">
+                        <key frame="0" value="30" ease="hold"/><key frame="1" value="18"/>
+                      </animate>
+                      <rect width="2" height="24" anchor-u="0" anchor-v="0"/>
+                      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                    </shape>
+                    <mesh id="pane" opacity="0" href="half.png" x="10" y="2"
+                      points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+                    {owner}
+                </scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            Ok(scene.paint_rig_cpu(frame, FrameRate(24, 1))?.1)
+        };
+        let lens = r##"<rect width="40" height="24" anchor-u="0" anchor-v="0"/>
+            <backdrop-filter><blur sigma="2"/></backdrop-filter>
+            <fill><paint><solid color="#FF000080"/></paint></fill>"##;
+        let clip = "<clip by='pane'/>";
+        let mask = r##"<mask type="alpha"><shape>
+            <rect width="40" height="24" anchor-u="0" anchor-v="0"/>
+            <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+        </shape></mask>"##;
+        let direct = format!("<shape>{clip}{lens}</shape>");
+        let through = format!("<group>{clip}<shape>{lens}</shape></group>");
+        let masked = format!("<shape opacity='0.5'>{clip}{mask}{lens}</shape>");
+        for frame in [0, 1] {
+            let plain = render("", frame)?;
+            let all = render(&format!("<shape>{lens}</shape>"), frame)?;
+            let pane = render(&direct, frame)?;
+            let faded = render(&masked, frame)?;
+            assert!(pane == render(&through, frame)?);
+            // At frame 0 the white stripe lies entirely outside the pane.
+            // The green at x=29 can only come from the blur sampling across it.
+            let offset = |x: usize| 4 * (12 * 40 + x);
+            if frame == 0 {
+                assert!(pane[offset(29) + 1] > 0);
+            }
+            for (x, alpha) in [
+                (8, 0.),
+                (15, 1.),
+                (18, 1.),
+                (25, 128. / 255.),
+                (29, 128. / 255.),
+                (31, 0.),
+            ] {
+                for (actual, weight) in [(&pane, alpha), (&faded, alpha * 0.5 * 128. / 255.)] {
+                    for i in offset(x)..offset(x) + 4 {
+                        let expected =
+                            f64::from(plain[i]) * (1. - weight) + f64::from(all[i]) * weight;
+                        assert!(
+                            (f64::from(actual[i]) - expected).abs() <= 2.,
+                            "frame {frame}, x={x}, weight={weight}, expected {expected}, got {}",
+                            actual[i]
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn pass_through_group_clips_its_layer_without_changing_pixels() -> Result<()> {

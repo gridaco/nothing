@@ -31,6 +31,8 @@ mod spatial_gpu;
 mod spatial_pick;
 mod text;
 
+pub use text::measure::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
+
 use crate::render_snapshot::RenderViewport;
 use crate::{
     MAX_SURFACE_DIMENSION,
@@ -2182,7 +2184,7 @@ fn paint_owner<'a, 'input>(
             ctx,
             sigma,
             geometry.as_ref().map(|(_, g)| &g.path),
-            mask,
+            node,
             opacity,
             painted,
         )?;
@@ -2222,9 +2224,9 @@ fn paint_owner<'a, 'input>(
         Draw::Finish {
             state,
             filter,
-            // Pass-through paints have already incorporated the clip into
-            // the replacement coverage. Only isolated layers use DstIn here.
-            clip: clip.filter(|_| !pass_through),
+            // Backdrop and pass-through replacements apply both coverages
+            // once on restore, including for an isolated source over a blur.
+            clip: clip.filter(|_| !has_backdrop && !pass_through),
             mask: mask.filter(|_| !has_backdrop && !pass_through),
         },
         inner.clone(),
@@ -5037,6 +5039,81 @@ mod tests {
             )?;
             assert_eq!(pixel(&raster, x, y), yellow, "frame {frame}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn attachment_turns_at_the_exact_trim_corner() -> Result<()> {
+        let scene = source(
+            r##"<scene width="80" height="64" frame-rate="24">
+              <shape>
+                <polyline points="10,10 63,10 63,57"/>
+                <stroke stroke-width="2">
+                  <trim start="0" end="0">
+                    <animate attributeName="end" fill="freeze">
+                      <key frame="0" value="0" ease="linear"/>
+                      <key frame="100" value="1"/>
+                    </animate>
+                  </trim>
+                  <paint><solid color="#0000FFFF"/></paint>
+                </stroke>
+                <group along="0" orient="auto">
+                  <animate attributeName="along" fill="freeze">
+                    <key frame="0" value="0" ease="linear"/>
+                    <key frame="100" value="1"/>
+                  </animate>
+                  <shape>
+                    <rect width="14" height="6" offset-x="7"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                  </shape>
+                </group>
+              </shape>
+            </scene>"##,
+        )?;
+        // One unit per frame. The preceding f32 distance is 53 - 2^-18.
+        let before = SampleTime::at(52, None, 0).with_fraction(Some((262_143, 262_144)));
+        let corner = SampleTime::at(53, None, 0);
+        for (time, right, down) in [(before, RED, [0; 4]), (corner, [0; 4], RED)] {
+            let raster = scene.paint_frame(
+                [80, 64],
+                time,
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, 56, 10), BLUE);
+            assert_eq!(pixel(&raster, 70, 10), right, "frame {}", time.frame);
+            assert_eq!(pixel(&raster, 63, 17), down, "frame {}", time.frame);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn attachment_keeps_its_origin_before_a_closed_contour_seam() -> Result<()> {
+        // The final 1/32 lap is eight units on this square. Narrowing the
+        // unwrapped locator first would round it up to the seam at (10, 10).
+        let scene = source(
+            r##"<scene width="84" height="84" frame-rate="24">
+              <shape>
+                <polygon points="10,10 74,10 74,74 10,74"/>
+                <shape along="1048576.96875">
+                  <rect width="4" height="4"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </shape>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [84, 84],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 10, 18), RED);
+        assert_eq!(pixel(&raster, 10, 10), [0; 4]);
         Ok(())
     }
 
