@@ -4,8 +4,7 @@
 retains the experimental observations here. All API choices are open.
 
 **Design review and local experiments, 15 December 2026.** These results
-inform [scripted sources](rfcs/0015-scripted-sources.md) and
-[programmable rendering](rfcs/0016-programmable-rendering.md). The
+inform [scripted sources](rfcs/0015-scripted-sources.md). The
 [precedent survey](research/video-editor/scripted-graphics-precedents.md)
 links to the upstream systems. The sketches below illustrate the proposed
 experience. Only the explicitly marked current operations exist today.
@@ -17,19 +16,12 @@ scene and a revision-scoped document API to repair one. Make a linked
 source publish a normal scene or movie that the editor can play with
 the producing tool closed.
 
-| Criterion | Authoring and linked shots | Rendering and shaders |
-| --- | --- | --- |
-| First useful change | An artist can create a rig, hand it off and keep editing. A director can replace a placeholder without recutting. | An artist can author a finish inside the scene's paint order. |
-| Evidence already available | Two grid subjects, an existing patcher and the timed media trial below | Private WGSL effects, existing NCF blend and filter cases and a proposed painter migration |
-| Main uncertainty | What remains editable after regeneration and how to detect conflicts | Keeping coverage, coordinates, colors and cost correct as work crosses the painter boundary |
-| Cost of a wrong commitment | A public API that loses edits or duplicates the timing model | A saved shader contract that depends on today's renderer or changes old pictures |
-
-Split the extension milestone in [RFC 0005](rfcs/0005-video-editor-v1.md).
-The source half can stand on its own. Define the shader test pictures
-in parallel. Start the renderer migration earlier if an isolated owner
-cannot reach a user filter at acceptable cost, or if the next production
-needs live procedural paint inside editable shapes. A generator that
-renders the whole shot cannot deliver that edit.
+The two grid subjects, existing patcher and timed media trial below
+exercise two parts of the [release goal](rfcs/0005-video-editor-v1.md).
+An artist needs to hand off a rig and keep editing it. A director needs
+to replace a placeholder without recutting. Both depend on knowing
+which edits survive regeneration and how the writer detects a conflict.
+These jobs can use existing scene and movie playback.
 
 ## Sketch A — build and hand off
 
@@ -189,7 +181,7 @@ shot.write()
 
 This verifies placement mapping and offline seeking for one movie.
 It does not demonstrate a generator cache, interruption recovery, a live
-Blender connection, export during refresh or an NCF shader interface.
+Blender connection or export during refresh.
 
 ## Where to draw the Python boundary
 

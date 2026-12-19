@@ -312,8 +312,8 @@ across transports. No per-property process launches in the proposed builder.
   a movie, then interrupt the next refresh. Reopen with the producer
   absent, seek in both directions and export a pinned generation during a
   later refresh. Record actual reuse separately from pixel agreement.
-  This exercises the [original release criterion](0005-video-editor-v1.md)
-  independently of [custom shading](0016-programmable-rendering.md).
+  This tests the source refresh portion of the [original release criterion](0005-video-editor-v1.md)
+  using an ordinary movie as the handoff.
 
 The first decision is ownership and observable behavior. A public callback
 ABI, live execution inside playback, a new grid element and a persistent

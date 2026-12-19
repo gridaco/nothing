@@ -151,9 +151,7 @@ For deterministic claims, cold seek, continuous playback and range
 partitioning must agree under the owner's stated tolerance. If necessary
 inputs cannot be supplied, report the missing capability. An arbitrary
 callback may make weaker promises. Avoid imposing advance declarations
-on every Python function. [RFC 0016](rfcs/0016-programmable-rendering.md#initial-execution-profile)
-proposes a restricted point operation first. General neighbor and history
-access are separate questions.
+on every Python function.
 
 **Combination and scope.** Given named contributions, coverage, order,
 group boundaries and a mixing rule, determine which inputs can interact
@@ -168,7 +166,7 @@ boundary needed to remove the seam.
   [NCF paint](../../ncf/spec/graphics.md#paint) and [filter operations](../../ncf/spec/filters.md#operations)
   have distinct rules. With opaque components of 0.5 in one working
   space, Screen gives 0.75 and Add gives 1. Support for one establishes
-  nothing about the other. See the [color compatibility proposal](rfcs/0016-programmable-rendering.md#color-compatibility).
+  nothing about the other.
 - The aligned audio case has a parallel failure. Two 0.75 contributions
   in a child mix with parent gain 0.5 yield 0.75. Clamping the child
   first yields 0.5. A finished sum cannot recover separate stems. A

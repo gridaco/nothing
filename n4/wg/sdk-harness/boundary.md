@@ -229,7 +229,6 @@ authority for these answers.
    workload or installation advantage.
 
 These are proposed ratification tests. The [job audit](routes.md) records
-which promises would still be premature. Programmable paint remains a
-[separate rendering decision](../rfcs/0016-programmable-rendering.md).
-An outside producer can supply pictures today without resolving how
-user-authored paint participates inside a native shape.
+which promises would still be premature. An outside producer can supply
+a finished picture. The SDK cannot expose the individual paint operations
+that produced its pixels.

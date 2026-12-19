@@ -440,7 +440,7 @@ is separate from changes proposed afterward.
 | --- | --- | --- |
 | More chart types, wave formulas and character poses | Keep as variations of J01–03 and J10 | A different required edit or delivery |
 | Sustained pixel transfers and long simulations | [J12](runtime.md#cost-of-asking) covers six 1080p pictures and 49 source frames | A production with resource limits and an actual deadline |
-| Editor-authored shader paint | [Separate rendering proposal](../rfcs/0016-programmable-rendering.md) | A consumer operation requiring control of paint inside an editable shape |
+| Custom paint inside an editable shape | An external producer can supply a finished picture | A revision that must keep the underlying shape editable |
 | Unclear automatic recovery of changed mesh topology | J11 preserves the file and asks for a new contact | A handoff showing what information remains unambiguous |
 | Audio, variable-rate footage and cross-machine packaging | Left untested by this picture-focused set | A concrete production with its own acceptance checks |
 

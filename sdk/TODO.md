@@ -80,7 +80,6 @@ when one is filed. Only a change to the SDK's own obligations needs an SDK task.
 | NCF | Keep [typed placement inputs](../ncf/rfcs/placement-inputs/README.md) deferred until a recipient needs new copy without the generator **and** future changes from the shared drawing. |
 | NCF text | Revisit [layout-driven animation](../ncf/rfcs/text-animator.md) if motion must survive edits to the copy or line width. Establish how graphemes map to shaped glyphs. |
 | NCF and evaluator | A [live track matte](../n4/wg/sdk-harness/domain-ledger.md#d23) needs ownership, clock and cycle rules. A [reflected performance](https://github.com/gridaco/nothing/issues/202) first needs a comparison with ordinary shared actions. |
-| Renderer | Compare [paint and an isolated filter #208](https://github.com/gridaco/nothing/issues/208) before proposing SDK calls. The [broader proposal](../n4/wg/rfcs/0016-programmable-rendering.md) and [rasterizer migration #154](https://github.com/gridaco/nothing/issues/154) remain separate decisions. |
 
 ## Out of scope
 

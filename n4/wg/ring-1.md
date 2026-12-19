@@ -490,7 +490,7 @@ set. Each needs a case its smaller control cannot answer.
 | --- | --- |
 | [A missing rig part](sdk-harness/evidence.md#what-disappears-with-the-last-target) leaves no targets to inspect | Author supplies expected roles and correspondence with the revision. Return unmatched roles explicitly. Try a companion record first. |
 | The [local angle](#p15) cannot locate a contact point on a deformed mesh | Evaluator would need the requested geometry, stage, space, occurrence and time on one capture. Check against the painted contact after changing the parent transform. |
-| A tile misses nearby bloom or display persistence crosses a cut. [Native footage history](../engine/src/plan.rs) stops at that cut | [Renderer](rfcs/0016-programmable-rendering.md#what-the-host-and-author-exchange) declares spatial and temporal reads, extent, edge behavior and reset rule per profile. Refuse unsupported inputs. |
+| A tile misses nearby bloom or display persistence crosses a cut. [Native footage history](../engine/src/plan.rs) stops at that cut | Only the renderer can establish which neighboring pixels and previous frames are available and when history resets. |
 | The final mix cannot recover a muted bus | Mixer names routing and capture points for synchronized stems. External measurement of supplied PCM needs no new mixer primitive. |
 | A late success races a newer approval | [Producer and host](rfcs/0015-scripted-sources.md#refresh-without-losing-the-cut) retain identified contents while in use and check the expected predecessor before selecting a complete candidate. A stale result leaves the selection intact. |
 

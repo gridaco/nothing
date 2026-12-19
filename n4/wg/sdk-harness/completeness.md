@@ -202,7 +202,7 @@ choice about responsibility.
 | Cancel a replacement, range render | One operator canceled a job. Range accounting per admitted request is partial. A synchronous PNG batch has a different contract. |
 | Ripple trim | No demonstration of moving **only selected** downstream rows. Native ripple already moves all starts at or beyond the old end. Compare with explicit scheduling in M10A. |
 | Match cut | No demonstration of the director's judgment. [Footage inspection](../research/video-editor/source-footage-inspection.md) can supply evidence for it. |
-| Backdrop refraction, coalescence | Both were undemonstrated at M9. [M11](foundation.md#when-two-windows-touch) joined two glass rims in N4. Refraction stays with the [renderer proposal](../rfcs/0016-programmable-rendering.md). |
+| Backdrop refraction, coalescence | Both were undemonstrated at M9. [M11](foundation.md#when-two-windows-touch) joined two glass rims in N4. Refraction still requires renderer access to the backdrop. |
 
 The last three rows account for all four missing demonstrations.
 [Production-only terms](inventory.md) also need an owner. Lower thirds,
@@ -266,11 +266,9 @@ of the domain decisions.
   must beat direct calls and local nesting while preserving diagnostics.
   The [JAnim and Motion Canvas study](direction/README.md) remains a
   comparison of authoring models.
-- **Spatial and shader work.** Preserve the [lost spatial relationship](stellar-parallax.md#what-the-reader-could-miss)
-  as a test for trial syntax. Keep programmable paint and effects with the
-  [rendering effort](../rfcs/0016-programmable-rendering.md). Neither a
-  projection helper nor a new source callback grants a shader access to
-  the surrounding picture.
+- **Spatial authoring.** Preserve the [lost spatial relationship](stellar-parallax.md#what-the-reader-could-miss)
+  as a test for trial syntax. A projection helper can bake offsets, but
+  the recipient still needs the relationship to revise eye separation.
 
 ## Recheck the audit
 

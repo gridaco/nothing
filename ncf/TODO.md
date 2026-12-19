@@ -46,7 +46,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [ ] **A rough edge on a shape.** A filled shape whose edge wobbles, dries or tears at a small scale, the same in every reader, and varies from step to step without a new outline. Four of five passages of brush-heavy animation needed it, and a stand-in took three elements for each shape. [gridaco/nothing#186](https://github.com/gridaco/nothing/issues/186) · [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 - [ ] Tiled pattern paint.
 - [ ] **Texture placement.** Place a texture picture inside a shape at its own scale and position, so a shape whose outline is keyed uncovers more of the texture instead of stretching it. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
-- [ ] User-authored shader paint across primitives. The [N4 comparison #208](https://github.com/gridaco/nothing/issues/208) tests the renderer question before a format proposal.
+- [ ] User-authored shader paint across primitives.
 
 ## Composition
 

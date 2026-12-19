@@ -147,6 +147,5 @@ first [retake](stellar-parallax.md#the-retake).
   an update. Compare the split overlay with its original source clock,
   check both joins and keep the earlier entries fixed through a further edit.
 
-The unified renderer and user-authored shader contract remain a parallel
-engine effort. File authoring, successful interpretation and playback
-must each carry their own evidence.
+File authoring, successful interpretation and playback must each carry
+their own evidence.

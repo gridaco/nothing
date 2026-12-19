@@ -2,7 +2,7 @@
 
 This survey follows a drawing from construction to playback. It asks
 which relationships remain editable, what determines a sample after a
-seek, and how a host can run a user effect. Each link points to the
+seek, and where Python hands work to native code. Each link points to the
 upstream specification, manual or implementation for that mechanism.
 
 The companion [study of Blender and scene authoring models](scene-authoring-models.md)
@@ -88,13 +88,3 @@ guide](https://pyo3.rs/main/building-and-distribution.html) describes how
 the limited Python API reduces the number of interpreter-specific builds.
 Operating system and architecture still matter. [Blender's Python API](https://docs.blender.org/api/5.0/info_overview.html)
 runs in an embedded interpreter with its own application modules.
-
-## Shading within a larger renderer
-
-| Boundary | Precedent |
-| --- | --- |
-| Function inside a pipeline | [Skia runtime effects](https://skia.org/docs/user/sksl/) contribute functions to a larger program. Shader, color filter and blender have distinct roles. The pipeline also handles geometry, clipping and color management. Shader coordinates are local. |
-| Discoverable properties | [Interactive Shader Format](https://docs.isf.video/ref_json.html) describes typed inputs, ranges, defaults, passes and persistent targets. Its [frame variables](https://docs.isf.video/ref_variables.html) include elapsed time since the preceding render and a counter. Both can depend on invocation history. |
-| Dependencies | [OpenFX image effect actions](https://openfx.readthedocs.io/en/latest/Reference/ofxImageEffectActions.html) distinguish output bounds, input regions of interest, required frames and identity. A tile may require a larger input than the area it writes. |
-| Validation | [WGSL](https://www.w3.org/TR/WGSL/) distinguishes shader creation, pipeline creation and dynamic errors. Module validity alone cannot establish that a program works in a particular pipeline. |
-| Geometry | [Vello architecture](https://github.com/linebender/vello/blob/main/ARCHITECTURE.md) describes a shared path preprocessing stage for its sparse strip renderers. Flattening and binning prepare coverage. CPU and GPU implementations consume that work differently. |

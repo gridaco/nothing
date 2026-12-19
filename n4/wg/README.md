@@ -44,7 +44,8 @@ timed text, interruptions and recovery. The [received artwork comparison](sdk-ha
 separates edits to a drawing, one placement and one performance.
 The [authoring and playback comparison](sdk-harness/authoring-playback.md)
 traces the same edit through Python, NCF, reader checks and actual
-samples. The nine-stop Metal failure remains open.
+samples. The [playback regressions](../../sdk/parity/semantics.md#regression-results)
+cover the repair for the nine-stop Metal failure.
 Run the [development harness](../../sdk/python/harness/README.md)
 to repeat the selected consumer edits against an installed wheel.
 The [original SDK discussions](sdk-harness/shared-sdk.md)
@@ -92,23 +93,16 @@ Compare the
 [approaches in other libraries](research/video-editor/domain-apis.md)
 and [editorial and timing precedents](research/video-editor/operation-precedents.md).
 
-Two proposals extend the [v1 release proposal](rfcs/0005-video-editor-v1.md).
-They share a test. Can an artist change the production method for one shot,
-keep both cuts of it and reproduce the chosen picture on a fresh open?
-
-1. [Scripted shots and editable scenes](rfcs/0015-scripted-sources.md)
-   proposed Python authoring and an exact-time contract for other tools.
-   The [authoring SDKs](../../sdk/README.md) now build scenes in memory.
-   The [producer comparison](sdk-harness/producer-handoff.md) keeps
-   replacement and acceptance separate from authoring.
-   Start with [the handoff and Blender trials](scripted-sources-study.md)
-   for the evidence and an example of the proposed Python experience.
-2. [Programmable paint and effects](rfcs/0016-programmable-rendering.md)
-   proposes a common rendering contract. Define its color and coverage
-   cases alongside the SDK work. A geometry migration can then be judged
-   independently of the first user effect.
+[Scripted shots and editable scenes](rfcs/0015-scripted-sources.md) asks
+whether an artist can change how one shot is made, keep both cuts and
+reproduce the chosen picture on a fresh open. The [handoff and Blender
+trials](scripted-sources-study.md) test that goal from the
+[v1 release proposal](rfcs/0005-video-editor-v1.md). The
+[authoring SDKs](../../sdk/README.md) now build scenes in memory. The
+[producer comparison](sdk-harness/producer-handoff.md) covers replacement
+and acceptance of a take made in another tool.
 
 Read [When a script changes a scene](research/video-editor/scene-authoring-models.md)
 for the Blender Python experiment and the comparison with Houdini,
 Rhombus Pict and other authoring models. The [wider survey](research/video-editor/scripted-graphics-precedents.md)
-covers animation, publication and shading. The [current contracts](../spec/README.md) still govern files and hosts.
+covers animation, publication and native bindings. The [current contracts](../spec/README.md) still govern files and hosts.
