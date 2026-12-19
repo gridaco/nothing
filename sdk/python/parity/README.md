@@ -33,8 +33,9 @@ python -IB -m unittest discover -s ../sdk/python/parity
 ```
 
 This checks the installed package. The last command prints a unified
-diff on drift. To include native validation, set `N4_BIN` to the matching
-CLI. The [N4 setup](../../../n4/README.md#run-the-first-film) covers native builds.
+diff on drift. To include native validation, follow the
+[native setup](../../README.md#build-n4-for-sdk-checks) at the repository
+root, then return to `n4/` in the same shell.
 
 ```sh
 N4_BIN="$PWD/target/release/n4" python -IB -m unittest discover -s ../sdk/python/parity -v

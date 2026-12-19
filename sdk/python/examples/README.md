@@ -4,6 +4,10 @@ These are consumers of the [internal alpha](../README.md). They use
 only its public Python interface. Start in `n4/` with Python 3.11 or later.
 The distribution is called `libnothing`. The import is `nothing`.
 
+For commands that call `n4`, follow the [native setup](../../README.md#build-n4-for-sdk-checks)
+at the repository root first. Return to `n4/` in the same shell so the
+examples and tests use the matching CLI.
+
 With only the wheel installed, try `python -m nothing > short.py`
 in a new folder, then `python short.py`. It builds a two-shot edit.
 The source archive includes the examples below. Keep each script beside
@@ -954,11 +958,9 @@ keep. The clock alone cannot tell if a file was mislabeled.
 
 ## Render and check
 
-Construction and local sampling work without N4. With a
-[native build](../../../n4/README.md#run-the-first-film) on a Mac with Metal,
-point `N4_BIN` at the CLI for the integration tests. To render through
-Python, pass that path explicitly to [nothing.render](../RENDER.md)
-or put `n4` on your shell path.
+Construction and local sampling work without N4. The [native setup](../../README.md#build-n4-for-sdk-checks)
+sets `N4_BIN` for the integration tests and puts `n4` on your shell path.
+You can also pass the CLI path explicitly to [nothing.render](../RENDER.md).
 
 ```sh
 # From n4/ with the trial environment active
@@ -966,7 +968,6 @@ python -I -B -m unittest discover -s ../sdk/python/tests
 python -I -B -m unittest discover -s ../sdk/python/examples -p test_recipes.py
 
 # Native checks and movie exports
-export N4_BIN="$PWD/target/debug/n4"
 SDL_AUDIODRIVER=dummy python -I -B -m unittest discover -s ../sdk/python/examples -p test_native.py
 "$N4_BIN" render --strict .local/delivery --frames 8,38,68,80 --out .local/delivery-review
 "$N4_BIN" export --strict .local/delivery --out .local/delivery.mp4

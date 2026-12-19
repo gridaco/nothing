@@ -83,13 +83,12 @@ The TSV output lists one row per resolved operation. For example,
 has a TypeScript witness today. Each file name belongs to its own
 writer's delivery. An excluded trial field earns no credit on either side.
 
-To include reader acceptance, install the [macOS prerequisites](../../n4/README.md#run-the-first-film)
-and build the release CLI from this checkout. The
+To include reader acceptance, follow the [native setup](../README.md#build-n4-for-sdk-checks)
+in this checkout. The
 [macOS workflow](../../.github/workflows/n4-ci.yml) runs this check with its debug CLI.
 
 ```sh
-(cd n4 && just host-bin release)
-python -IB sdk/parity/matrix.py --n4 n4/target/release/n4 --rows
+python -IB sdk/parity/matrix.py --n4 "$N4_BIN" --rows
 ```
 
 The audit materializes each writer's files in a separate temporary

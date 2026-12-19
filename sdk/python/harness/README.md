@@ -57,8 +57,10 @@ python -m pip install --no-deps ../sdk/python
 | `--pictures` and `--preview` · [Brush switch](graphics_limits.py) | Turn a taper into separate marks, catch a one-frame conflict, correct the switch and reverse just the taper. |
 
 Each option adds to the default set. The [Rust comparison](../experiments/swing_pair/README.md)
-builds a private CPU probe using Cargo. The [strict picture checks](../RENDER.md)
-use the matching N4 CLI with Metal and Avenir Next. The [standalone preview](graphics_preview.py)
+builds a private CPU probe using Cargo. For the [strict picture checks](../RENDER.md),
+follow the [native setup](../../README.md#build-n4-for-sdk-checks) at the
+repository root, then return to `n4/`. The pictures need Avenir Next.
+The [standalone preview](graphics_preview.py)
 can run separately. Each reader gets its own reference pictures. An explicitly requested
 check must run. Missing suites, empty selections and skips fail the run.
 

@@ -29,8 +29,10 @@ pictures, playback and the live editor.
 - [ ] **Release maintainers** qualify one clean revision on Apple Silicon macOS,
   Linux x64 glibc and Windows x64. Compare [installed packages and receipts](../n4/RELEASING.md#build-a-candidate)
   across all three hosts. Verify the [opt-in alpha policy](../n4/RELEASING.md#channel-selection-and-retries)
-  keeps stable installs on `latest`. Check the [earlier Python requirements](https://github.com/gridaco/nothing/issues/199)
-  against the [release workflow](../.github/workflows/release.yml).
+  keeps stable installs on `latest`. The [release workflow](../.github/workflows/release.yml)
+  already includes the Python publish job requested in [#199](https://github.com/gridaco/nothing/issues/199).
+  Verify its approval and [current tag protections](../n4/RELEASING.md#publish-with-github-actions).
+  Use the [current imports](README.md#moving-from-the-earlier-packages) when testing migration.
   Simulate retrying a partial upload with the original archives.
   The [local rehearsal](../n4/wg/sdk-harness/alpha-readiness.md#prerelease-rehearsal)
   used a real native package only on macOS. Publication needs separate authorization.

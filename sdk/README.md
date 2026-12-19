@@ -5,7 +5,8 @@ with `scene.freeze()`. Each capture owns its bytes. Save `drawing.ncf()` as
 a `.nothing` file and use [N4](../n4/README.md) to validate or render it.
 
 [Choose an operation](#what-each-package-covers) · [Python guide](python/README.md)
-· [JavaScript and TypeScript guide](js/README.md) · [Contributor checks](#where-to-make-a-change)
+· [JavaScript and TypeScript guide](js/README.md) · [Verify a checkout](#verify-a-checkout)
+· [Where to make a change](#where-to-make-a-change)
 · [Decisions and backlog](TODO.md)
 
 ## Make a first cut and a revision
@@ -150,23 +151,37 @@ python -IB sdk/parity/matrix.py
 python -IB sdk/parity/check.py
 ```
 
-These checks need no private film or historical wheel. The [four paired
-edits](parity/README.md) have independent expectations. The matrix counts
-structure. Python skips native cases when the reader is unavailable.
+These checks need no private film, historical wheel or native build.
+The [four paired edits](parity/README.md) have independent expectations.
+With `N4_BIN` unset, Python skips native cases and the matrix reports
+`N4 reader: unchecked`. This is the expected portable result.
 
 For the [manual](tools/README.md), install uv 0.9.26 and Python 3.12,
 then run `node sdk/tools/docs.mjs check`. The default checks the examples
 against freshly installed packages.
 
-For native checks on Apple Silicon, follow the [N4 setup](../n4/README.md#run-the-first-film).
-The first-film guide builds a debug CLI. To use the release paths below,
-run these commands from the repository root.
+### Build N4 for SDK checks
+
+On a Mac with Apple silicon, install the [N4 prerequisites](../n4/README.md#run-the-first-film).
+Stay in this checkout. From its root, initialize the pinned shared fixtures
+and build the release CLI. The first-film demo uses a debug build.
 
 ```sh
+git submodule update --init --checkout third_party/externals/fixtures
 bin/check-fixtures
 (cd n4 && just host-bin release)
 export N4_BIN="$PWD/n4/target/release/n4"
+export PATH="$PWD/n4/target/release:$PATH"
+```
+
+The tests use `N4_BIN`. The [film examples](python/examples/README.md)
+also call `n4` by name. In the same shell, after the portable setup above,
+check reader acceptance, then compare rendered frames in both writers
+and the manual.
+
+```sh
 python -IB sdk/parity/matrix.py --n4 "$N4_BIN"
+SDK_PICTURES=1 python -IB -m unittest discover -s sdk/parity
 SDK_PICTURES=1 node sdk/tools/docs.mjs check
 ```
 
