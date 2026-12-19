@@ -1,5 +1,10 @@
 # SDK semantic audit
 
+**[Paired film edits](test_films.py) · Internal dev35.** Move a ticket
+with its train or pin it to the route. Change one wave across fifteen
+seats while preserving the opening, ending and independent blink cues.
+Both writers passed these edits and the selected Metal comparisons.
+
 **[Manual and installation checks](../../n4/wg/sdk-harness/alpha-readiness.md#local-verification) · Internal dev34.**
 The [nine guide cases](README.md#verify-a-manual-example) extend this register.
 The [bird](test_bird_pair.py) rejects a changed source or a cue on the

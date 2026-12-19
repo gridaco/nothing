@@ -67,6 +67,14 @@ test("SDK preview uses reviewed files only and cannot carry into a normal build"
   );
   stage();
   const staged = join(website, "content/docs/sdk");
+  // The SDK section opens the landing page without a duplicate sidebar item.
+  const navigation = JSON.parse(await readFile(join(staged, "meta.json"), "utf8"));
+  assert.deepEqual(navigation, {
+    title: "SDK",
+    pages: ["guides", "reference", "recipes"],
+  });
+  const landing = await readFile(join(staged, "index.md"), "utf8");
+  assert.match(landing, /Start with a shot/);
   const book = join(root, "sdk/python/README.md");
   const originalBook = await readFile(book, "utf8");
   await writeFile(book, originalBook + "\n[Broken](#missing-section)\n");

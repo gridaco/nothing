@@ -8,8 +8,9 @@ selected consumer edits. Keep the study records here and the reusable
 checks with their owners.
 
 **M15 · [Public alpha readiness](alpha-readiness.md) · Hold distribution.**
-The private dev34 packages passed installation, documentation, native
-revision checks and the previous entry point migration. Use the [opt-in npm channel](../../RELEASING.md#channel-selection-and-retries)
+The [private dev35 checks](alpha-readiness.md#local-verification) cover a
+clean source install, both writers and native edits. The dev34 record
+includes the previous entry point migration. Use the [opt-in npm channel](../../RELEASING.md#channel-selection-and-retries)
 and verify the complete platform packages before seeking release approval.
 
 **M14F · [Promotion review](promotion-review.md) · Internal decisions.**

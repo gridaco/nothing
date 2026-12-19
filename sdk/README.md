@@ -132,6 +132,8 @@ reject features introduced by a new script.
 | Native evaluation or playback | Follow [N4 test selection](../n4/docs/tests.md). Check the affected frame, sound or seek separately from file validation. |
 | A support decision | Update the [review record](../n4/wg/sdk-harness/domain-ledger.md#how-to-update-this-file). Track [open decisions](TODO.md) here. N4 owns [release policy](../n4/RELEASING.md#libnothing-and-the-n4-version). |
 
+## Verify a checkout
+
 For a portable pass, use a fresh Python 3.11+ environment and Node 24+
 at the repository root. Leave `N4_BIN` and `SDK_PICTURES` unset.
 
@@ -148,5 +150,26 @@ python -IB sdk/parity/matrix.py
 python -IB sdk/parity/check.py
 ```
 
-The [harness options](python/harness/README.md) add native motion, Metal
-and preview comparisons. No private film or historical wheel is required.
+These checks need no private film or historical wheel. The [four paired
+edits](parity/README.md) have independent expectations. The matrix counts
+structure. Python skips native cases when the reader is unavailable.
+
+For the [manual](tools/README.md), install uv 0.9.26 and Python 3.12,
+then run `node sdk/tools/docs.mjs check`. The default checks the examples
+against freshly installed packages.
+
+For native checks on Apple Silicon, follow the [N4 setup](../n4/README.md#run-the-first-film).
+The first-film guide builds a debug CLI. To use the release paths below,
+run these commands from the repository root.
+
+```sh
+bin/check-fixtures
+(cd n4 && just host-bin release)
+export N4_BIN="$PWD/n4/target/release/n4"
+python -IB sdk/parity/matrix.py --n4 "$N4_BIN"
+SDK_PICTURES=1 node sdk/tools/docs.mjs check
+```
+
+See the [development harness](python/harness/README.md) for motion, Metal
+and standalone preview comparisons. The [SDK backlog](TODO.md#active)
+records the remaining platform and distribution checks.

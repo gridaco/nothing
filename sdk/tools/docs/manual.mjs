@@ -296,7 +296,7 @@ export function manual(root, api = JSON.parse(read(root, 'generated/api.json')))
     .replace(/^\[[^\]\n]+\]\(guides\/\)$/m, () => links.join('\n'));
   docs.set('index.md', index + '\n## Reference for this build\n\n' + refs.join('\n') +
     '\n\n## Python cookbook\n\n' + cookbook(root, docs) + '\n');
-  docs.set('meta.json', JSON.stringify({ title: 'libnothing', pages: ['index', 'guides', 'reference', 'recipes'] }));
+  docs.set('meta.json', JSON.stringify({ title: 'SDK', pages: ['guides', 'reference', 'recipes'] }));
   docs.set('guides/meta.json', JSON.stringify({ title: 'Guides', pages: [...examples.keys()] }));
   docs.set('reference/meta.json', JSON.stringify({ pages: chapters }));
   return { docs, downloads, examples };

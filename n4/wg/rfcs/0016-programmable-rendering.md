@@ -4,6 +4,7 @@
 needed for a future NCF proposal. It authorizes no syntax or changes to
 existing pictures. [Rendering research](../research/video-editor/rendering-pipeline.md#shader-contract)
 · [Precedents](../research/video-editor/scripted-graphics-precedents.md)
+· [First comparison #208](https://github.com/gridaco/nothing/issues/208)
 · [Renderer proposal #154](https://github.com/gridaco/nothing/issues/154)
 
 ## The promise

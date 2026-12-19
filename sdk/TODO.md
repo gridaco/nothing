@@ -10,10 +10,17 @@ lands, update the evidence and remove the resolved item from this list.
 
 ## Active
 
-**Hold public distribution.** The [authoring PR](https://github.com/gridaco/nothing/pull/204)
-introduces both writers. The [support review](../n4/wg/sdk-harness/alpha-readiness.md)
-proposes a broader Python profile and a smaller TypeScript profile. Both
-use language-native builders and share behavioral checks.
+**Internal alpha ratified. Hold public distribution.** The
+[authoring PR](https://github.com/gridaco/nothing/pull/204) introduces
+both writers. Start with the [checkout checks](README.md#verify-a-checkout)
+and [support boundary](../n4/wg/sdk-harness/alpha-readiness.md#internal-alpha-contract).
+
+Keep language-native builders. Authors revise live handles on their owning
+scene and freeze independent takes. Preserve exact clocks, reject an invalid
+edit without losing the last good state and allow a retry. Test shared edits
+against independent expectations in both languages. Python covers the wider
+authoring profile. TypeScript covers the declared subset. N4 owns evaluated
+pictures, playback and the live editor.
 
 - [ ] **SDK maintainers** agree on the public operations, experimental labels,
   reader builds and installation instructions for each platform. Recheck the
@@ -21,8 +28,8 @@ use language-native builders and share behavioral checks.
   exact candidate. Keep the public manual gated until that scope is approved.
 - [ ] **Release maintainers** qualify one clean revision on Apple Silicon macOS,
   Linux x64 glibc and Windows x64. Compare [installed packages and receipts](../n4/RELEASING.md#build-a-candidate)
-  across all three hosts. Verify that opting into `alpha` leaves stable installs
-  on `latest`. Check the [earlier Python requirements](https://github.com/gridaco/nothing/issues/199)
+  across all three hosts. Verify the [opt-in alpha policy](../n4/RELEASING.md#channel-selection-and-retries)
+  keeps stable installs on `latest`. Check the [earlier Python requirements](https://github.com/gridaco/nothing/issues/199)
   against the [release workflow](../.github/workflows/release.yml).
   Simulate retrying a partial upload with the original archives.
   The [local rehearsal](../n4/wg/sdk-harness/alpha-readiness.md#prerelease-rehearsal)
@@ -35,12 +42,15 @@ This and the [artist handoff](../n4/wg/sdk-harness/artist-handoff.md) are option
 
 ## Open decisions
 
+Each question below has a working answer for the alpha. Require the
+stated evidence before expanding the API. None blocks qualification.
+
 | Question | Who decides and what would settle it |
 | --- | --- |
-| Which operation should TypeScript gain next? | SDK maintainers need a second caller with a concrete edit outside the [shared profile](parity/README.md). Check both writers against the intended result, including refusal and retry. |
-| Can a recipient isolate one use of a shared drawing? | Editor and SDK maintainers should compare a sibling copy with a reviewed edit while both parent and child change. Preserve other uses and detect stale edits. [Received artwork](../n4/wg/sdk-harness/received-artwork.md) |
-| Does another production need a numerical pose? | N4 has a [two-placement test](../n4/wg/sdk-harness/native-evaluation.md#six-decisions) for different histories and cold seeks. A second production must identify the occurrence and stage, and show why checking the picture is insufficient. |
-| Can a loop keep another editor's cues? | The editor must distinguish a source cue from a ruler cue after a split, slip and crop. Compare the next edit even when the first pictures match. [Lobby loop](../n4/wg/sdk-harness/promotion-review.md#one-frame-changes-the-meaning) |
+| Which operation should TypeScript gain next? | Keep the [shared profile](parity/README.md) fixed until a second caller needs a concrete edit outside it. Check both writers against the intended result, including refusal and retry. |
+| Can a recipient isolate one use of a shared drawing? | Use a sibling copy when the recipient owns the edit. Compare a reviewed edit while both parent and child change. Preserve other uses and detect stale edits. [Received artwork](../n4/wg/sdk-harness/received-artwork.md) |
+| Does another production need a numerical pose? | Compare pictures for now. N4 has a [two-placement test](../n4/wg/sdk-harness/native-evaluation.md#six-decisions) for different histories and cold seeks. A second production must identify the occurrence and stage, and show why checking the picture is insufficient. |
+| Can a loop keep another editor's cues? | Keep loop assembly local. The editor must distinguish a source cue from a ruler cue after a split, slip and crop. Compare the next edit even when the first pictures match. [Lobby loop](../n4/wg/sdk-harness/promotion-review.md#one-frame-changes-the-meaning) |
 
 ## Deferred
 
@@ -62,13 +72,13 @@ when one is filed. Only a change to the SDK's own obligations needs an SDK task.
 
 | Owner | Decision or regression |
 | --- | --- |
-| N4 host | [Retain accepted media](../n4/wg/todos/editor.md#live-project-reload-and-damage-tracking) after a rejected replacement. Check an uncached frame as well as the parked one. Test [cancellation racing acceptance](../n4/wg/sdk-harness/domain-ledger.md#d64) and [range retries across revisions](../n4/wg/sdk-harness/domain-ledger.md#d63) separately. |
-| NCF and readers | Settle [trim when a contour closes](../n4/wg/sdk-harness/api-review.md#when-the-contour-closes) and [compound stroke alignment](../n4/wg/todos/ncf.md#work-after-the-authoring-cutover) before tightening either writer. |
-| N4 audio | Decide whether [rig-driven gain](parity/capabilities.md#native-limits-and-obligations) can be evaluated at every sample. Ordinary gain keys already work within the audio profile. |
+| N4 host | [Retain accepted movies #205](https://github.com/gridaco/nothing/issues/205). Stage a replacement at a new path until an uncached seek survives a rejected overwrite. Test [cancellation racing acceptance](../n4/wg/sdk-harness/domain-ledger.md#d64) and [range retries across revisions](../n4/wg/sdk-harness/domain-ledger.md#d63) separately. |
+| NCF and readers | Keep [trim across a closure change #206](https://github.com/gridaco/nothing/issues/206) and [compound stroke alignment #207](https://github.com/gridaco/nothing/issues/207) open. Run the [reader comparisons](python/harness/test_contour_edits.py) before changing either writer. |
+| N4 audio | Use ordinary gain keys. Keep [rig-driven gain](parity/capabilities.md#native-limits-and-obligations) with [audio qualification](../n4/wg/todos/ncf.md#work-after-the-authoring-cutover) until a received rig needs the gain to follow per-placement input changes. |
 | NCF | Keep [typed placement inputs](../ncf/rfcs/placement-inputs/README.md) deferred until a recipient needs new copy without the generator **and** future changes from the shared drawing. |
 | NCF text | Revisit [layout-driven animation](../ncf/rfcs/text-animator.md) if motion must survive edits to the copy or line width. Establish how graphemes map to shaped glyphs. |
 | NCF and evaluator | A [live track matte](../n4/wg/sdk-harness/domain-ledger.md#d23) needs ownership, clock and cycle rules. A [reflected performance](https://github.com/gridaco/nothing/issues/202) first needs a comparison with ordinary shared actions. |
-| Renderer | [Programmable paint and effects](../n4/wg/rfcs/0016-programmable-rendering.md) must define sampling, coverage and scoped backdrop reads. [Rasterizer migration #154](https://github.com/gridaco/nothing/issues/154) is a separate decision. |
+| Renderer | Compare [paint and an isolated filter #208](https://github.com/gridaco/nothing/issues/208) before proposing SDK calls. The [broader proposal](../n4/wg/rfcs/0016-programmable-rendering.md) and [rasterizer migration #154](https://github.com/gridaco/nothing/issues/154) remain separate decisions. |
 
 ## Out of scope
 

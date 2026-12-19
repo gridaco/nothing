@@ -1,6 +1,6 @@
 # libnothing public alpha readiness
 
-**M15 · 19 December 2026 · Private dev34** · [Support decisions](../../../sdk/TODO.md#active) · [Release policy](../../RELEASING.md)
+**Private dev35** · [Support decisions](../../../sdk/TODO.md#active) · [Release policy](../../RELEASING.md)
 
 **Continue internal use. Hold public distribution.** An author can install
 the packages, find the right handle, make a first cut and revise it.
@@ -9,15 +9,16 @@ on an alpha. The [channel policy](../../RELEASING.md#channel-selection-and-retri
 now gives the prerelease its own tag. All three native packages still need
 verification on the same approved revision.
 
-## Proposed support boundary
+## Internal alpha contract
 
-Carry forward the [14 internal promotions](promotion-review.md#decisions-by-job).
+**Ratified for the private SDK.** Carry forward the
+[14 internal promotions](promotion-review.md#decisions-by-job).
 Use the [capability matrix](../../../sdk/parity/capabilities.md) for the
 membership of each writer and the [semantic checks](../../../sdk/parity/semantics.md)
 for the edits actually verified. The file profile remains NCF 0.9.0 with
 the decisions in this checkout.
 
-| Reader or writer | Recommend for the first alpha | Conditions and limits |
+| Reader or writer | What an internal caller can rely on | Conditions and limits |
 | --- | --- | --- |
 | Both writers | Build a scene, retain tracks, freeze independent takes, save NCF, repeat and retime actions, place shots, discover controls and direct one use. | Test the expected edit, refusal and retry in each language. A link can pass writing and fail on native open. A checked shot has a known clock and length. |
 | Python 3.11+ | Use the wider drawing profile, editable text, contour attachment, camera cuts, exact source requests and project edits. | The structural target includes all ratified Level 1 and six Level 2 brush rules. Keep advanced rigging, brush treatments, masks, typography and film helpers under their individual experimental labels. Of the optional helpers, only `vertex_progress` earned promotion. |
@@ -25,8 +26,9 @@ the decisions in this checkout.
 | Matching N4 CLI | Measure with the entry's own fonts, inspect the saved project, verify each delivered entry and validate a bounded saved edit with `nothing.editor`. | Require the matching CLI and assets. Writes require POSIX locking. Reopen stale work. A receipt cannot establish artistic approval, playback through every cut or safe in-place media replacement. |
 | Native pictures | Recommend the cases verified with N4 on Apple Silicon macOS and Metal. | Standalone NCF preview comparisons cover selected frames. Keep [reader limits](../../../sdk/parity/capabilities.md#native-limits-and-obligations), including compound stroke alignment and rig-driven gain, explicit. |
 
-Keep the [experimental labels in the installed guide](../../../sdk/python/README.md#pick-a-tool)
-until a public support statement is approved. The [three productions](promotion-review.md#migration-and-verification)
+Keep the [experimental labels in the installed guide](../../../sdk/python/README.md#pick-a-tool).
+Public support still requires approval for the exact packages and hosts.
+The [three productions](promotion-review.md#migration-and-verification)
 remain dev31 evidence. This review repeated the maintained controls for
 their edits. It did not rebuild the full productions.
 
@@ -81,6 +83,19 @@ Rollback restores the previous environment and original project together.
 Older readers may reject features authored later.
 
 ## Local verification
+
+**Private dev35.** The [checkout checks](../../../sdk/README.md#verify-a-checkout)
+passed from tracked sources using cached dependencies, Python 3.12 and Node 24.
+On Apple Silicon with Metal, both writers passed the
+[Station and Lucky Cats edits](../../../sdk/parity/README.md), all nine guides passed picture checks,
+and the [contour comparisons](../../../sdk/python/harness/test_contour_edits.py)
+preserved the reader differences. The movie probe reproduced the
+[uncached seek failure](https://github.com/gridaco/nothing/issues/205).
+The stronger [export checks](../../tools/release/verify-movie.mjs) passed
+against the earlier macOS candidate. A replay of those archives cannot
+qualify a new build.
+
+### Original dev34 review on 19 December 2026
 
 Apple M4 Pro, macOS 26.6, release N4 with `device-probe,native-decode`
 and Metal, debug NCF preview, CPython 3.11.14 and 3.12.12, uv 0.9.26,
@@ -141,8 +156,9 @@ revision and a joint archive check.
    [build-only workflow](../../../.github/workflows/release.yml) on the
    reviewed revision. Verify the actual macOS arm64, Linux x64 GNU and
    Windows x64 payloads, CLI, worker, playback, export, redistribution
-   obligations and archive integrity. Verify the combined receipts
-   and rehearse recovery from a partial upload with the original bytes.
+   obligations and archive integrity. A [verification-only run](../../RELEASING.md#build-a-candidate)
+   compares receipts. Joint archive verification needs the actual tarballs.
+   Rehearse recovery from a partial upload with the original bytes.
 3. **Approve distribution.** Review the support statement, import changes
    and versioned install instructions together. Enable the public manual
    deliberately. Require [release authorization](../../RELEASING.md#publish-with-github-actions)
