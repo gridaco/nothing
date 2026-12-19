@@ -96,7 +96,7 @@ jobs:
           python -m pip install mypy==1.18.2
           python -m mypy --strict ../sdk/python/src/nothing
           python -m mypy --strict ../sdk/python/harness/test_route.py
-          python -m mypy --strict ../sdk/parity/{semantic_case,test_direction,test_ink,test_rigs,test_scenes}.py
+          python -m mypy --strict ../sdk/parity/{semantic_case,test_direction,test_films,test_ink,test_rigs,test_scenes}.py
       - run: python -IB -m unittest discover -s ../sdk/python/parity
       - run: npm test --prefix ../sdk/js
       - name: Check the SDK capability matrix and semantic edits

@@ -83,11 +83,12 @@ The TSV output lists one row per resolved operation. For example,
 has a TypeScript witness today. Each file name belongs to its own
 writer's delivery. An excluded trial field earns no credit on either side.
 
-To include reader acceptance, use the [N4 build](../../n4/README.md#run-the-first-film)
-for this checkout. The [macOS workflow](../../.github/workflows/n4-ci.yml)
-also runs this step against its debug CLI.
+To include reader acceptance, install the [macOS prerequisites](../../n4/README.md#run-the-first-film)
+and build the release CLI from this checkout. The
+[macOS workflow](../../.github/workflows/n4-ci.yml) runs this check with its debug CLI.
 
 ```sh
+(cd n4 && just host-bin release)
 python -IB sdk/parity/matrix.py --n4 n4/target/release/n4 --rows
 ```
 
@@ -109,12 +110,17 @@ the [review](semantics.md#family-results) still covers the matrix and tests.
 ```sh
 python -m pip install mypy==1.18.2
 python -m mypy --strict sdk/parity/semantic_case.py sdk/parity/test_direction.py \
-  sdk/parity/test_ink.py sdk/parity/test_rigs.py sdk/parity/test_scenes.py
+  sdk/parity/test_films.py sdk/parity/test_ink.py sdk/parity/test_rigs.py sdk/parity/test_scenes.py
 npm test --prefix sdk/js
 python -IB -m unittest discover -s sdk/parity
 ```
 
-With the macOS CLI, first check native admission and diagnostics. On a
+The [paired film tests](test_films.py) run the [TypeScript takes](../js/test/films.ts)
+beside Python. Station compares a ticket riding the train with one pinned
+to the map. Lucky Cats synchronizes only the middle wave across 15 seats.
+Both cases use simple shapes and require no production files.
+
+With the release CLI built above, first check native admission and diagnostics. On a
 Metal host enable the additional picture comparisons. The latter command
 includes admission. Each run stages files in temporary directories.
 

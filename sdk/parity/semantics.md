@@ -90,14 +90,16 @@ results by stage. A frame match covers the selected picture only.
 
 Case names identify `test_<module>.py` and `test_<method>` in
 [scenes](test_scenes.py), [ink](test_ink.py), [rigs](test_rigs.py) and
-[direction](test_direction.py). The [board](../js/test/board.ts) covers
+[direction](test_direction.py). [Station and Lucky Cats](test_films.py)
+run both writers against [the same film revisions](../js/test/films.ts).
+The [board](../js/test/board.ts) covers
 the narrower TS operations described below. Outside follows the [writer profiles](capabilities.md).
 [The registry check](test_matrix.py) requires every family and case to
 remain accounted for when either list changes.
 
 | Family | Python cases | TypeScript case | Selected edit and picture control |
 | --- | --- | --- | --- |
-| Scene | scenes.scene | scenes.board | Move a nested lamp in an unsized child at 30000/1001. Direct open needs dimensions. The sized parent matches a lamp at (18, 24). TS retries invalid nested opacity. |
+| Scene | scenes.scene films.ticket | scenes.board films.ticket | Move a nested lamp in an unsized child at 30000/1001. Direct open needs dimensions. The sized parent matches a lamp at (18, 24). TS retries invalid nested opacity. After shortening the train trip, the ticket follows it to x = 970 or moves with the map from x = 840 to 860. |
 | Geometry | scenes.geometry | scenes.board | Refuse a point list that would strand a vertex. The attached dot follows the detour to (80, 60). TS rejects a negative corner radius and draws the rounded sign. |
 | Paint | ink.paint | scenes.board | Move only the rim's second stop to .75 at 8. Compare a literal stop with the face still moving. TS refuses short hex and retains the paper RGBA. |
 | Ink | ink.tonal ink.width_profile ink.protected_ends ink.extra_lap ink.progressive ink.scatter retakes.brush_spacing | Outside | Check all six rules below. |
@@ -108,7 +110,7 @@ remain accounted for when either list changes.
 | Tracks | scenes.tracks first_cut.midpoint first_cut.protected_capture first_cut.another_revision first_cut.incomplete_evidence | scenes.board | Preserve explicit repeat one and omitted repeat. Reject ambiguous and wrong-unit edits. Revise the retained ¼ s key. The train reaches x = 60 and the TS sign x = 156 at 6. Check both [moving-light takes](first_cut.py) against the [guide observations](../docs/examples/first-cut/expected.json). The [shared verifier](verify_example.py) requires both writers and the right frame addresses for each revision. |
 | Actions | scenes.actions scenes.actions_cross_unit_start two_hops.timing two_hops.protected_take | scenes.board | Repair a frozen second play with explicit zero fade. Frame 36 matches the first pulse at 6. Retime a separate departure to 5/4 s then ½ s and compare both midpoints. See the type failure below. |
 | Placement | scenes.placement station.return_trip station.cut_points retakes.handoff_source_windows | scenes.board | Refuse an empty crop. Parent 6 maps to child 7 at 48 fps. Exclude 18 and preserve the return. In the TS cut frame 8 matches board 6 at 24 fps. Both [Station cuts](station.py) preserve the return at frame 32 after a rejected replacement and retry. |
-| Direction | direction.discovery direction.known_clock direction.saved_inputs bird_pair.independent_uses bird_pair.source_preserved | direction.saved_inputs | Local controls, independent overrides and precise time ordering. |
+| Direction | direction.discovery direction.known_clock direction.saved_inputs bird_pair.independent_uses bird_pair.source_preserved films.wave | direction.saved_inputs films.wave | Local controls, independent overrides and precise time ordering. Remove 14 nonzero delays across 15 middle placements. All paws rise at frame 54. Preserve frames 6, 39, 40, 95, 96 and 110. |
 | Morphs | rigs.morphs peach.each_eye_pose_matters peach.same_mistimed_blink_in_both_projects peach.eyes_match_but_smile_lost_its_target | Outside | Change only the halfway horizontal radius. At 6 the eye matches a plain ellipse with radii 7 and 11. [Peach](peach.py) preserves the blink at 14 and recovery at 66. Compare both eyes against static controls at 55. |
 | Deformation | rigs.deformation | Outside | Reject a foreign bone and bad final weights. At 6 the handle moves up two and the tip four. A morph can collapse the rest map after freezing. N4 names the bone. Restoring .5 scale recovers the same curve. |
 | Constraints | rigs.constraints retakes.gentle_target | Outside | Edit the catch's local mix at 8. Compare scene frame 20 with constant .75 IK and the same angle correction. |

@@ -20,7 +20,7 @@
   "keywords": ["n4", "ncf", "animation", "video-editing", "video-rendering", "native-runtime"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && tsc --ignoreConfig --noEmit --strict --exactOptionalPropertyTypes --target es2022 --module nodenext test/types.test.ts test/profile.ts test/board.ts test/direction.ts && node --test test/consumer.test.mjs",
+    "test": "npm run build && tsc --ignoreConfig --noEmit --strict --exactOptionalPropertyTypes --target es2022 --module nodenext test/types.test.ts test/profile.ts test/board.ts test/direction.ts test/films.ts && node --test test/consumer.test.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {

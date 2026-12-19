@@ -8,6 +8,7 @@ from nothing import Scene, paint
 
 from glass import compare_glass, panes
 from playback import check, sample
+from test_contour_edits import compare_closure, compare_rim
 
 INK = "#392235FF"
 GOLD = "#FFB62AFF"
@@ -202,6 +203,12 @@ class GraphicsLimits(unittest.TestCase):
                 sample(path, [frame])
 
         compare_brush_change(self, self.checked_pictures, refused)
+
+    def test_cross_the_seam_only_after_the_path_closes(self):
+        compare_closure(self, self.checked_pictures)
+
+    def test_trim_one_edge_before_and_after_a_hole_opens(self):
+        compare_rim(self, self.checked_pictures)
 
     def test_glass_accepts_both_clips_and_the_mask(self):
         compare_glass(self, self.checked_pictures)

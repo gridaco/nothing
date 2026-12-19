@@ -7,13 +7,14 @@ import unittest
 from glass import compare_glass, panes
 from graphics_limits import compare_brush_change, compare_tiles, rectangle, stripes
 from playback import preview
+from test_contour_edits import compare_closure, compare_rim
 from test_windows import compare_half_frame
 
 
 def picture(path, frame):
     result = preview(path, frame)
     if result.returncode:
-        raise AssertionError(result.stderr.decode())
+        raise RuntimeError(result.stderr.decode())
     if not result.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
         raise AssertionError("Expected a PNG from the standalone preview")
     return result.stdout
@@ -24,6 +25,12 @@ def pictures(path, frames):
 
 
 class GraphicsPreview(unittest.TestCase):
+    def test_cross_the_seam_only_after_the_path_closes(self):
+        compare_closure(self, pictures)
+
+    def test_trim_one_edge_before_and_after_a_hole_opens(self):
+        compare_rim(self, pictures, preview=True)
+
     def test_change_from_taper_to_marks(self):
         def refused(path, frame):
             failure = preview(path, frame)

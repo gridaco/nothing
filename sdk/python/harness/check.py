@@ -60,6 +60,7 @@ def main():
         HERE / "test_composition.py",
         HERE / "test_handles.py",
         HERE / "test_route.py",
+        HERE / "test_contour_edits.py",
         HERE / "test_received.py",
         TRIALS / "rig/test_repair.py",
     ]

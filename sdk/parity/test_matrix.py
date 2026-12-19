@@ -58,7 +58,7 @@ class Contract(unittest.TestCase):
             self.assertNotEqual(python, "Outside")
             listed.update(python.split())
             if ts != "Outside":
-                listed.add(ts)
+                listed.update(ts.split())
 
         # New or renamed tests need an evidence entry. Results still require review.
         methods = set()

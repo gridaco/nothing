@@ -33,6 +33,7 @@ python -m pip install --no-deps ../sdk/python
 | Default · [Station announcement](test_composition.py) | Refuse an iterator without reading either input, then preserve both breaks through a missing word and a corrected transcript. Stream the exposures, change one of two identical holds, recover a missed deadline and resume after a head trim and alert. |
 | Default · [Recording light](test_handles.py) | Revise both peaks and delay only the second hop. Retry a pending mask and edit its mode after a competing builder fails. |
 | Default · [Route inputs](test_route.py) | Keep the last vertex attachment after a bad detour. Reuse one set of points for drawing and measurement. Preserve repeated requests and reject an invalid batch before sampling. |
+| Default · [Closing route](test_contour_edits.py) | Install and revise the same late trim key on two paths with identical holds and different bases. Recover from a refusal on the same handle. |
 | Default · [Return trip](test_received.py) | Isolate the second direct row on a copy. Detect stale source and index bytes, a new reader of the proposed copy and an occupied destination. |
 | Default · [Repair evidence](../experiments/rig/test_repair.py) | Recover a missing grid part and a reviewed coordinate from known evidence. Preserve a later route or timing change. Refuse new conflicts. |
 | `--motion` · [Swing pair](../experiments/swing_pair/verify.py) | Check both occurrences against fresh readings after a backward seek or a change before the cut. Keep [old readers and different performances](../experiments/swing_pair/tests.rs) separate at the same instant. |
@@ -52,6 +53,7 @@ python -m pip install --no-deps ../sdk/python
 | `--pictures` and `--preview` · [Glass](glass.py) | Keep a moving stripe frosted inside the window. Check two clip placements, isolation and a local mask. [Join and separate two panes](../../../n4/wg/sdk-harness/foundation.md#when-two-windows-touch) and identify the previewer's stroke limit. |
 | `--pictures` and `--preview` · [Half frame](test_windows.py) | Crop a 24 fps lamp to 18½ frames. A 48 fps parent must show the difference from rounding up on frame 49, including a backward seek. |
 | `--pictures` and `--preview` · [Paint](graphics_limits.py) | Switch the right tile to a diamond or an aligned compound stroke. Preserve the left move. Verify the previewer's diagnostic separately. Move and recolor a ninth stop. |
+| `--pictures` and `--preview` · [Contour comparisons](test_contour_edits.py) | Separate a future trim key from an invalid active value. Seek through the [two-path workaround](../../../n4/wg/sdk-harness/api-review.md#when-the-contour-closes). Compare the inner edge of a compound path with fixed bands as a hole opens. |
 | `--pictures` and `--preview` · [Brush switch](graphics_limits.py) | Turn a taper into separate marks, catch a one-frame conflict, correct the switch and reverse just the taper. |
 
 Each option adds to the default set. The [Rust comparison](../experiments/swing_pair/README.md)
@@ -59,6 +61,14 @@ builds a private CPU probe using Cargo. The [strict picture checks](../RENDER.md
 use the matching N4 CLI with Metal and Avenir Next. The [standalone preview](graphics_preview.py)
 can run separately. Each reader gets its own reference pictures. An explicitly requested
 check must run. Missing suites, empty selections and skips fail the run.
+
+Two contour rules are still open. At an open frame, a future key past
+the seam can produce either a specific diagnostic or the open control
+picture. An active value past the open end must fail. For compound paths,
+the bands describe N4's current handling of the fill rule. The previewer
+may report its alignment limit or match those bands. Revisit the controls
+when NCF settles [trim coverage](../../../ncf/spec/contour-trim.md#coverage)
+and [stroke alignment](../../../ncf/spec/graphics.md#paint).
 
 ```sh
 python -IB ../sdk/python/harness/check.py --motion
