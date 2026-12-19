@@ -118,7 +118,10 @@ version and clean commit on all native builders.
 The npm verifier checks the installed [native inventory](tools/release/verify-native.mjs)
 against the checkout revision, Rust lockfile, target, toolchain metadata
 and per-file digests. It exercises the SDK, the installed CLI and worker with their packaged
-media tools, and H.264/AAC export using the bundled helper and ffprobe. The N4
+media tools, and H.264/AAC export using the bundled helper, ffprobe and
+FFmpeg. For the two-second smoke film, [check every decoded picture timestamp](tools/release/verify-movie.mjs)
+against the 24 fps grid and verify audio in both channels before and after
+the cut. Allow one AAC packet of padding. The N4
 Electron harness checks the first frame, forward and backward scrubbing,
 playback, export progress, replacement, and cancellation.
 Both candidate and registry checks open scratch copies of two films. The

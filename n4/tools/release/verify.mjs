@@ -12,6 +12,7 @@ import { inflateSync } from 'node:zlib';
 import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
 import { examples, verifyExample } from './verify-examples.mjs';
+import { smokeFilm, verifyMovie } from './verify-movie.mjs';
 import { verifyNative } from './verify-native.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
@@ -151,33 +152,6 @@ async function verifySelector() {
   return runtime;
 }
 
-const smokeFilm = { width: 160, height: 90, frames: 48, fps: 24 };
-
-function verifyMovie(run, ffprobe, file) {
-  const { streams, format } = JSON.parse(run(ffprobe, [
-    '-v', 'error', '-count_frames', '-show_entries',
-    'stream=codec_name,codec_type,width,height,nb_read_frames,duration,sample_rate,channels:format=duration,format_name',
-    '-of', 'json', '-i', file,
-  ]));
-  assert.equal(streams.length, 2, JSON.stringify(streams));
-  const video = streams.find(stream => stream.codec_type === 'video');
-  const audio = streams.find(stream => stream.codec_type === 'audio');
-  const { width, height, frames, fps } = smokeFilm;
-  assert.deepEqual(
-    [video?.codec_name, video?.width, video?.height, Number(video?.nb_read_frames)],
-    ['h264', width, height, frames],
-    JSON.stringify(video),
-  );
-  assert.deepEqual([audio?.codec_name, audio?.sample_rate, audio?.channels], ['aac', '48000', 2], JSON.stringify(audio));
-  assert(format.format_name.split(',').includes('mp4'), JSON.stringify(format));
-  const seconds = frames / fps;
-  for (const stream of [video, audio, format]) {
-    // Allow one AAC packet for encoder padding and MP4 timescale rounding.
-    assert(Math.abs(Number(stream.duration) - seconds) <= 1024 / 48000, JSON.stringify(stream));
-  }
-  console.log(`Verified H.264 / AAC, ${width}x${height}, ${frames} decoded frames, ${format.duration}s (${file})`);
-}
-
 async function verifyExport(session, destination) {
   let status = await session.startExport(destination, session.document.revision, 'strict');
   const deadline = Date.now() + 60_000;
@@ -208,7 +182,7 @@ function firstPngRed(path) {
   return scanlines[1];
 }
 
-function verifyCli(run, cli, ffprobe, project) {
+function verifyCli(run, cli, checkExport, project) {
   // The caller has no tools on PATH. The installed CLI resolves its own siblings.
   const command = (...args) => run(cli, args, scratch);
   assert.match(command('--help').toString(), /Usage: n4(?:\.exe)? <COMMAND>/);
@@ -227,7 +201,7 @@ function verifyCli(run, cli, ffprobe, project) {
 
   const movie = join(scratch, 'CLI Film.mp4');
   command('export', '--strict', project, '--out', movie);
-  verifyMovie(run, ffprobe, movie);
+  checkExport(movie);
 }
 
 async function verifyRuntime(runtime) {
@@ -257,6 +231,18 @@ async function verifyRuntime(runtime) {
   run(host, ['--init', project]);
   const ffmpeg = join(directory, executableName('ffmpeg'));
   const ffprobe = join(directory, executableName('ffprobe'));
+  const checkExport = file => {
+    const probe = JSON.parse(run(ffprobe, [
+      '-v', 'error', '-show_frames', '-show_entries',
+      'stream=codec_name,codec_type,width,height,time_base,duration,sample_rate,channels:format=duration,format_name:frame=media_type,pts',
+      '-of', 'json', '-i', file,
+    ]));
+    const pcm = run(ffmpeg, [
+      '-v', 'error', '-nostdin', '-xerror', '-i', file, '-map', '0:a:0', '-f', 's16le', 'pipe:1',
+    ]);
+    verifyMovie(probe, pcm, file);
+    console.log(`Verified H.264 frame timestamps and decoded stereo AAC (${file})`);
+  };
   assert.doesNotMatch(run(ffmpeg, ['-hide_banner', '-encoders']).toString(), /\blibx264\b/,
     'The playback FFmpeg must remain separate from the delivery encoder');
   const { width, height, frames, fps } = smokeFilm;
@@ -274,7 +260,7 @@ async function verifyRuntime(runtime) {
   const index = join(project, 'composition.timeline');
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
   const cli = join(directory, executableName('n4'));
-  verifyCli(run, cli, ffprobe, project);
+  verifyCli(run, cli, checkExport, project);
 
   for (const example of examples) {
     const copy = join(scratch, example.name);
@@ -290,7 +276,7 @@ async function verifyRuntime(runtime) {
   try {
     session = await open();
     await verifyExport(session, exported);
-    verifyMovie(run, ffprobe, exported);
+    checkExport(exported);
     if (registry) return;
 
     assert.equal(session.document.editable, true);
@@ -349,7 +335,7 @@ async function verifyRuntime(runtime) {
   execFileSync(electron, [harness, project, replacement, 'replace'], electronOptions);
   const replaced = readFileSync(replacement);
   assert(!replaced.equals(original), 'Electron left the original destination in place');
-  verifyMovie(run, ffprobe, replacement);
+  checkExport(replacement);
 
   const cancelProject = join(scratch, 'Cancellation Film');
   mkdirSync(cancelProject);
