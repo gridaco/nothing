@@ -152,14 +152,12 @@ and generated the film from recorded samples. A new measurement required
 native code. The worker used a small executable plus a private dynamic
 library. The binding loaded that same library through `ctypes`, which
 places native failures and thread ownership inside the Python process.
-Both required the local WebP dependency. Only picture tests needed Metal.
+Both required WebP. Only picture tests needed the GPU.
 
-The measured probe linked the release CLI's Rust libraries on Apple
-M4 Pro, macOS 26.6, Rust 1.98.1, `skia-gpu`, with no OpenUSD or Cycles.
-On the private checkout, the offline Skia source build needed access
-to its dependencies. A subsequent Cargo release build and all
-three Rust tests passed on the same machine. That build reproduced the
-same angles and all 624 picture comparisons.
+The probe linked the release CLI's Rust libraries on a Mac with Apple
+silicon. The build enabled `skia-gpu` and excluded OpenUSD and Cycles.
+All three Rust tests passed. The build reproduced the same angles and
+all 624 picture comparisons.
 
 These results cover a short single-shot simulation. Nested placements,
 other rates, concurrent editor changes, long simulations, clean-machine

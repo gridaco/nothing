@@ -154,8 +154,8 @@ select frames from variable-rate media.
 ### Current operation tested
 
 Blender 5.3 rendered ten silent test pictures numbered 1001–1010.
-FFmpeg 9.0.1 encoded 160 × 96 H.264 video at 30 fps. The host was an
-Apple M4 Pro on macOS 26.6. The working checkout was `a2757198`.
+FFmpeg 9.0.1 encoded 160 × 96 H.264 video at 30 fps. The trial ran
+on a Mac with Apple silicon at `a2757198`.
 These tests used existing local N4 binaries without rebuilding them.
 
 The [two placements](rfcs/0015-scripted-sources.md#the-timed-source-contract)

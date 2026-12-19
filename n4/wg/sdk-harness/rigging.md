@@ -103,7 +103,7 @@ transforms or rebuild an unrelated part of the scene.
   film tests. The 30 installed guide programs ran and passed Pyright.
   A clean offline installation reproduced five editable project folders
   and the side-by-side composition byte for byte. All six silent exports
-  completed with no diagnostics on Apple M4 Pro Metal.
+  completed with no diagnostics on Apple silicon.
 
 ## What the counts prove
 

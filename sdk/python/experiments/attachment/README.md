@@ -147,7 +147,7 @@ of the strongest ordinary encoding.
 The [independent checker](contact.py) uses hand-derived vertex weights and
 reads the saved artwork and translations. It has no SDK import. The run
 used Python 3.12 for authoring, Pillow 10.4 for comparisons and the native
-release binaries on Apple M2 Pro with Metal. Geometry tolerance was 10⁻⁹
+release binaries on Apple silicon. Geometry tolerance was 10⁻⁹
 local units. Pixel comparisons required exact RGBA for both public cases.
 
 | Test | Stale gap | After repair | After second edit and repair |

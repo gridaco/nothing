@@ -209,7 +209,7 @@ failure remains with N4 media replacement. Keep distinct staged paths.
 checkout. The original private run used NCF 0.9.0, CPython 3.13.11 with the
 0.9.9.dev30 wheel (SHA-256 prefix `4b93bdec5554`), mypy 1.18.2,
 Node 24.14.0, TypeScript 7.0.2, libnothing 0.9.9-dev.30 and release
-N4 (`ed1675bc03c3`) on Apple M4 Pro with Metal.
+N4 (`ed1675bc03c3`) on Apple silicon.
 
 The 31 shared tests passed portably on CPython 3.11–3.15 and with
 admission and strict pictures on 3.13 using both release and debug
@@ -236,7 +236,7 @@ retains its own limits.
 ### Start with the crash
 
 We reran the [original input](../../n4/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp)
-in a separate release process on Apple M4 Pro. CPU nine and GPU eight
+in a separate release process on Apple silicon. CPU nine and GPU eight
 passed. Metal nine logged a shader validation error and exited on SIGSEGV
 without a receipt. Skia counts implicit end stops before choosing its
 Graphite storage-buffer path above eight stops. The pinned validator

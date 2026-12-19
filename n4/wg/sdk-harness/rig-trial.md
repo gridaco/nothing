@@ -182,7 +182,7 @@ evidence used in these fixtures. The solver still lives in the checkout.
 ## Reproduction record
 
 The 15 December 2026 run used a private checkout with this experiment,
-Python 3.13, Pillow 12.3.0, the release N4 CLI and `rig_frame` on Apple M4 Pro
-Metal, and release `ncf-preview`. Each painter is compared to itself.
+Python 3.13, Pillow 12.3.0, the release N4 CLI and `rig_frame` on Apple
+silicon, and release `ncf-preview`. Each painter is compared to itself.
 Negative controls exercise specific poses. Sample agreement makes no
 promise about every frame. See the [commands and limits](../../../sdk/python/experiments/rig/README.md).

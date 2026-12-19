@@ -88,7 +88,7 @@ before delivery. The repaired mix kept both tails.
 ## Repeating the checks
 
 This run used CPython 3.13.11, the [M14C wheel and release CLI](../../../sdk/parity/semantics.md#regression-results),
-Apple M4 Pro with Metal, FFmpeg and ffprobe. Fifteen strict N4 exports
+Apple silicon, FFmpeg and ffprobe. Fifteen strict N4 exports
 covered 10,488 frames including repeated material. All decoded video
 timestamps, stream lengths and stereo 48 kHz profiles passed. The
 side-by-side review is an additional composite. Historical picture

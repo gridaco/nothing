@@ -124,7 +124,7 @@ paint work or persistence across captures.
   The reader reported the occurrence, source time and upstream failure
   and returned no partial pair. A missing bone also failed explicitly.
 - **Different pictures.** [Strict Metal renders](../../../sdk/python/experiments/swing_pair/pictures.py)
-  checked 286 frames on an Apple M4 Pro. Isolating each layer matched
+  checked 286 frames on Apple silicon. Isolating each layer matched
   its uninterrupted RGBA frames. Removing the impulse changed 231 pixels
   at the cut on V1 and 356 on V2. The full composite matched opaque V2.
   In three editor sessions, 54 renders matched the expected 64 pixels

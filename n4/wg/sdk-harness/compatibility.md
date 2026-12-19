@@ -127,9 +127,9 @@ library can offer the same guarantee.
 
 ## Verification
 
-Built at `2026-12-16T01:05:09+09:00` on macOS 26.6, Apple M4 Pro, with
+Built at `2026-12-15T16:05:09Z` on Apple silicon with
 uv 0.9.26 from a private working tree with uncommitted changes. Native
-checks used an editor-enabled release build of N4 with Metal and Arial.
+checks used an editor-enabled release build of N4 with Arial.
 The N4 tag is a numbering reference.
 
 | Python on this Mac | Observations outside the checkout |

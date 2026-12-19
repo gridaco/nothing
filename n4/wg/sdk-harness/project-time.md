@@ -176,8 +176,8 @@ on macOS. Those include 228 producer tests, 58 parity checks and 41
 native film tests. Six additional editor checks passed per interpreter
 and five replacement checks on 3.13. All 34 installed guide programs
 ran. Pyright checked the SDK, guide and film authoring code. The separate
-format and editor suites passed 77 and 132 tests on Apple M4 Pro with
-Metal available. Rebuilding the wheel offline from the source archive
+format and editor suites passed 77 and 132 tests on Apple silicon.
+Rebuilding the wheel offline from the source archive
 reproduced its bytes. Six editor checks passed at each step of a 3.13
 upgrade from dev15 to dev16 and a rollback to dev15.
 

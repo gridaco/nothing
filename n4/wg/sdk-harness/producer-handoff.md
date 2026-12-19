@@ -156,7 +156,7 @@ remains open for destructive overwrites. No editor code changed.
 ## Verification
 
 CPython 3.13.11, dev20, Blender 5.3 Cycles CPU, Pillow 13, FFmpeg 9.0.1
-and release N4 on Apple M4 Pro with Metal. Six handoff tests, five
+and release N4 on Apple silicon. Six handoff tests, five
 replacement tests and 246 existing SDK tests passed. The replay made
 252 strict frame requests and four exports. Each export matched its
 ordered native RGBA digest. A separate reopen of the recipient's own

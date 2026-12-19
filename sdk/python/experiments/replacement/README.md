@@ -79,9 +79,8 @@ encode the source number, least significant bit on the left.
    A deliveries by that digest too. Compressed file equality is optional.
 
 `result.json` summarizes the observations. `offline-producer/producer.jsonl`
-keeps the process records and actual approvals in order. On the trial
-machine with an Apple M4 Pro, Metal, Python 3.13, Pillow 13 and FFmpeg 9,
-the editor advanced from revision 1 to 2 after C. A, B and C each painted
+keeps the process records and actual approvals in order. On a Mac with
+Apple silicon, the editor advanced from revision 1 to 2 after C. A, B and C each painted
 ten frames. D painted five. The label edit launched no worker. Both A
 deliveries produced the same pre-encode RGBA digest.
 

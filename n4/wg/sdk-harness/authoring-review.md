@@ -90,7 +90,7 @@ and guarded cat take have structural evidence only.
 **Replay after the reader fix.** We installed the private dev19 wheel
 and rebuilt the TypeScript spike from the archived kit. All 122 files
 matched their respective original hashes. The rebuilt N4 CLI on Apple
-M4 Pro with Metal rendered every request again. All 1,033 pairs matched
+silicon rendered every request again. All 1,033 pairs matched
 across languages. All 2,267 PNGs, including 201 reference requests,
 matched the previous renders byte for byte.
 

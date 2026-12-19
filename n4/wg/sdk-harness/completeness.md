@@ -294,7 +294,7 @@ PYTHONPATH="$PWD/../sdk/python" python -B -m unittest discover -s ../sdk/python/
 PYTHONPATH="$PWD/../sdk/python/examples" python -B -m unittest discover -s ../sdk/python/experiments/replacement
 ```
 
-On CPython 3.13.11 and macOS with Apple Silicon and Metal, 246 unit,
+On CPython 3.13.11 and Apple silicon, 246 unit,
 12 Station, 88 example and 65 parity checks passed. The 16 checkout
 rig checks also passed using their separate [research dependencies](../../../sdk/python/experiments/rig/README.md).
 They do not establish wheel access to the repair tools. Five

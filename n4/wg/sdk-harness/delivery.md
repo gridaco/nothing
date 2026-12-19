@@ -153,7 +153,7 @@ freshness and approval. Concurrent writers and crash recovery remain open.
   no diagnostics. FFmpeg decoded identical signed 16-bit train audio from
   the old and new endings. The complete film was checked and sampled.
   The export comparison covers the ending.
-- On Apple Silicon with Metal, the private wheel passed 394 checks per
+- On Apple silicon, the private wheel passed 394 checks per
   CPython 3.11–3.15, including 235 producer, 64 parity and 41 native film
   tests. Six additional editor checks passed per version and five operator
   checks on 3.13. The guide ran 35 programs. Pyright checked the package,

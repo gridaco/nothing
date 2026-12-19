@@ -78,8 +78,8 @@ untyped calls and previously populated drafts in any future comparison.
 the pinned JS build, the Python wheel, the original bird and independent
 structure and native checks. A clean unpacked build reproduced the tested
 drawing bytes. Node 24.14.0, TypeScript 7.0.2, saxes 6.0.0, Python 3.13
-and Pillow 13.0.0 were used. The debug N4 CLI ran on Apple M4 Pro with
-Metal. Per writer, nine valid and five intentionally invalid inputs
+and Pillow 13.0.0 were used. The debug N4 CLI ran on Apple silicon.
+Per writer, nine valid and five intentionally invalid inputs
 received the expected native check result. **331 strict frame requests**
 covered 165 per writer plus one static reference strip. Repeated visits
 matched. This evidence is local to those builds and the two briefs.

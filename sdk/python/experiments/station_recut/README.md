@@ -50,7 +50,7 @@ Recompute from the original keys to avoid rounding the same time twice.
 
 From `n4/`, use a virtual environment with Python 3.11+ and the
 [private SDK from this checkout](../../README.md) installed. Use the [release CLI](../../../../n4/README.md#run-the-first-film)
-on Apple Silicon with Metal, Avenir Next, FFmpeg, Pillow and the
+on a Mac with Apple silicon. Install Avenir Next, FFmpeg and Pillow. Use the
 [pinned Mist Cuts footage](../../../../n4/examples/mist-cuts/README.md).
 Only the verifier imports Pillow. Use fresh output folders.
 

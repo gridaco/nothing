@@ -352,7 +352,7 @@ each receiver and retain the return from 32 to 40. Use the five valid
 states in the return trip plus the original, without the marker or fade.
 Compare every frame 0–39, then 24, 6, 27, 0, 32, 14 and 6 against the
 standalone source on a timeline and a common empty picture for gaps.
-All 846 strict N4 samples matched on Apple M4 Pro. The first 42 source
+All 846 strict N4 samples matched on Apple silicon. The first 42 source
 frames were distinct. Larger drafts, captures and comparison scripts
 stay local. These results test dev21 routes and the requested outcomes.
 

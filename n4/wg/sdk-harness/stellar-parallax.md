@@ -66,7 +66,7 @@ The authors converted source offsets with `seconds(offset, 24)` while
 placing [sequences](../../../ncf/spec/sequences.md#resolving-a-composition-at-time-t)
 in frames. Forgetting the 96 leaves valid keys four seconds adrift.
 
-Strict [N4 renders](../ring-1.md#p09) on Apple M4 Pro Metal matched
+Strict [N4 renders](../ring-1.md#p09) on Apple silicon matched
 the excerpt byte for byte at film frames 3888, 3684, 3360, 3888, 3963
 and 4026, requested in that order. The earlier crossing changed 3888
 and 3963 and preserved 3684 and 4026. The author checked audio

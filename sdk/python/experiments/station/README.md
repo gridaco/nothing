@@ -115,7 +115,7 @@ At project frame 88 it reads source frame 80 and shows the pause.
 
 ## Verification results
 
-On Apple M4 Pro Metal, [the independent check](verify.py) inspected the
+On Apple silicon, [the independent check](verify.py) inspected the
 timeline bounds and all 288 frames, including the cut at 143/144 and the
 return of captions at 192. Maximum marker and badge center errors were
 0.462 and 0.466 pixels. Peak green in the title regions tracked expected

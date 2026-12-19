@@ -72,8 +72,8 @@ these five films cannot settle an editing API.
 
 All ten scripts reproduced their saved drawings byte for byte using the
 installed wheel. An independent reader reviewed the code. N4 exported
-all takes with strict checks on Apple M4 Pro with Metal and the installed
-macOS fonts. The first review found the early checkmark in the revised
+all takes with strict checks on a Mac with Apple silicon.
+The first review found the early checkmark in the revised
 walkthrough. The author supplied a separate corrected script after seeing
 the symptom. Only frames 102–108 changed, within the checkmark area.
 

@@ -85,7 +85,7 @@ neither reserves a version nor establishes release ancestry.
 | Discovery and typing | All 31 installed guide programs ran. Pyright checked the producer, those programs and the production scripts. The [M6E handoff](usability.md) remains the independent discovery evidence. |
 | Upgrade and rollback on 3.13 | Installed `0.0.1a1` → dev14 → dev15 → dev14 → `0.0.1a1`. Six editor tests passed at each step. Only the earlier editor remained at the final step. |
 | Older interpreters | On 3.9.6 and 3.10.19 pip refused the new wheel. The installed `0.0.1a1` editor retained all six passing checks. |
-| Native checks | 77 format and 132 editor tests passed. The 52 parity checks include 32 picture tests. Native rendering used Apple M4 Pro Metal. Other devices and operating systems remain unverified here. |
+| Native checks | 77 format and 132 editor tests passed. The 52 parity checks include 32 picture tests. Native rendering ran on Apple silicon. Other devices and operating systems remain unverified here. |
 | Production replay | Both 57-file projects matched dev14 byte for byte. Sixteen strict picture requests checked the original, excerpt and isolated crossing revision. Sound offsets were checked in the rows. This replay did not re-export the full film or establish audio sample equivalence. |
 
 Wheel SHA-256 `28f3ef5130ba7062cdfcba40306e642eaee60167a859edb6ce507fadd7a2f851`

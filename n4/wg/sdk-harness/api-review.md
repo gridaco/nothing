@@ -280,8 +280,8 @@ On dev21 the [portable suite](../../../sdk/python/harness/README.md)
 passed 36 cases, 247 package tests and the survey per CPython 3.11–3.15.
 On 3.13 the combined harness passed 73 Python cases including the portable
 set, plus two Rust motion tests. Separately, 67 parity, 88 example and
-27 editor tests passed. Counts overlap. Strict N4 used Metal on Apple M4
-Pro. Standalone NCF preview used independent references. The
+27 editor tests passed. Counts overlap. Strict N4 checks ran on Apple
+silicon. Standalone NCF preview used independent references. The
 [nine-stop Metal crash](authoring-playback.md#the-nine-stop-ramp)
 remains open. Only the previewer rendered the nine-stop control here.
 
@@ -316,7 +316,7 @@ modules since dev27.
   39 portable cases and four paired checks. Strict mypy passed on
   the package, the installed route and a caller of all nine library
   helpers reviewed in M12F.
-- On Apple M4 Pro with Metal, CPython 3.13 passed 79 combined cases
+- On Apple silicon, CPython 3.13 passed 79 combined cases
   including the portable set, two Rust motion tests, 73 parity checks
   and 88 example checks. The run included standalone preview and
   [native edits through `nothing.editor`](../../../sdk/python/parity/test_authoring.py).

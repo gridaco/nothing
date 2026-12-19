@@ -54,7 +54,7 @@ openings. Both use `cue`. The retained case matched the independent
 author's three drawings byte for byte. [Strict picture checks](../../../sdk/python/harness/pictures.py)
 compared them against a separate calculation of color and opacity,
 with no grouping or interpolation in the reference. All 108 comparisons
-passed on Apple M4 Pro Metal, including the backward and repeated seeks.
+passed on Apple silicon, including the backward and repeated seeks.
 
 Moving the end of the fade from 8 to 20 required rebuilding the track.
 `set_key` changes a value at an existing address. The author also

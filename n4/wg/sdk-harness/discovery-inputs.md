@@ -361,8 +361,8 @@ code. Preserve the intentional iterable consumers.
 
 On dev21 the [survey](../../../sdk/python/experiments/inspect_surface.py),
 33 portable cases and 247 package tests passed on each CPython 3.11–3.15.
-The combined 3.13 run passed 61 Python cases, including N4 on Apple M4
-Pro with Metal and standalone NCF preview, plus two Rust tests. Only the
+The combined 3.13 run passed 61 Python cases, including N4 and standalone
+NCF preview on Apple silicon, plus two Rust tests. Only the
 representative caller, picture checks and signature survey stay in the
 development harness. The alternative stubs, larger matrices, rendered
 pictures and author workspaces stay local.
@@ -448,7 +448,7 @@ The installed npm archive passed strict TypeScript and 27 tests.
 On 3.13 the combined harness passed 76 Python cases including the
 portable checks and two Rust tests. All 73 parity and 88 example checks
 passed. The original [18 cases](authoring-review.md) and the additional
-precision regression passed on Apple M4 Pro with Metal. Each writer
+precision regression passed on Apple silicon. Each writer
 reproduced its 61 prior inputs. Keep production media and scratch
 callers local. To reproduce the old errors, use [private dev25](placement-time.md#m13b-results)
 with its matching callers. The [batch tests](../../../sdk/python/tests/test_batches.py)

@@ -134,7 +134,7 @@ passed on each installation. Both installed examples exported the same
 72 frames. The controls and all 12 author projects rebuilt byte for byte.
 Checks covered the authored visibility and fill tracks, the cuts, silence,
 the original file hashes and the unchanged parcel motion and end cards.
-Repeating all 12 strict exports on Apple M4 Pro with Metal gave identical
+Repeating all 12 strict exports on Apple silicon gave identical
 decoded video across 2,016 frames. The repeat check compares each export
 with its own rebuild. Native export requires graphics access and fonts.
 The trial did not test another machine or a published distribution.

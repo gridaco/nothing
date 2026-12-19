@@ -120,7 +120,7 @@ saved changes and recovery. [Native tests](../../../sdk/python/examples/test_nat
 open fresh projects, seek out of order and repeat comparison frames.
 For this review, strict renders of the independent originals and
 retakes matched the final six projects frame for frame across **576 PNGs**
-on Apple M4 Pro Metal. All six native exports had empty diagnostics.
+on Apple silicon. All six native exports had empty diagnostics.
 
 The private wheel passed 349 checks on each Python from 3.11 through
 3.15, plus five replacement checks on 3.13. This includes 210 producer

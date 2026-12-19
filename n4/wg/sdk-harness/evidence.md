@@ -173,10 +173,9 @@ No display or sound is involved. This includes drawing, readback, copying
 and transport. The PNG route adds file and codec work. A revisit time
 cannot establish a cache hit. No process was retained across trials.
 
-**Environment.** Private build from 15 December 2026, Apple M4 Pro, 48 GB, macOS 26.6,
-Metal, Python 3.9.6 with Pillow 11.3.0 for rendering and Python 3.13
-for the grid trial. Rebuilt together in `n4/` using the cached Skia archive
-and local SDL libraries. Background OS activity was uncontrolled.
+**Measurement conditions.** Private build from 15 December 2026 on a Mac
+with Apple silicon. Rebuild the CLI, host and probe together in `n4/`.
+Background activity was uncontrolled.
 
 ```sh
 cargo build --locked --offline --release -p n4-engine \
@@ -184,8 +183,8 @@ cargo build --locked --offline --release -p n4-engine \
 export N4_SKIA_GPU=1 SDL_AUDIODRIVER=dummy
 ```
 
-**Installation evidence.** The local release `n4-host` alone was
-41,416,736 bytes and linked Homebrew FFmpeg and SDL libraries. This
+**Installation evidence.** The release `n4-host` alone was
+41,416,736 bytes and linked FFmpeg and SDL libraries. This
 describes a development binary. A Python-only authoring install should
 avoid those dependencies for J02 and J13. A runtime distribution would
 still need to resolve them or choose a smaller build. We measured no

@@ -366,8 +366,8 @@ track changed frames 60 and 71 and left 59 and 72 unchanged.
 **Verification and rollback.** Each CPython 3.11–3.15 passed 281
 package tests, 39 portable cases and four paired cases with Node 24.
 Strict mypy passed for the writer and installed caller. The staged JS
-package passed strict TypeScript and 27 tests. On Apple M4 Pro with
-Metal, 3.13 passed 78 combined cases including the portable set,
+package passed strict TypeScript and 27 tests. On Apple silicon,
+3.13 passed 78 combined cases including the portable set,
 73 parity checks and 88 example checks. Both Rust motion tests and
 both native measurement tests passed. The [18 authoring cases](authoring-review.md)
 and precision regression passed again. Each writer reproduced its own

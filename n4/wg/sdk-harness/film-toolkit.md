@@ -351,8 +351,8 @@ version change, new primitive or saved syntax is proposed here.
 ## Checks and limits
 
 The private dev18 wheel passed 241 package checks, 40 recipe checks,
-three distribution checks and 44 native example checks on CPython
-3.13.11, Apple M4 Pro and Metal. The original production controls ran
+three distribution checks and 44 native example checks on a Mac
+with Apple silicon. The original production controls ran
 again. A clean offline install from the extracted review kit reproduced
 the 43-file retail and 57-file Parallax baselines and both comparison
 movies byte for byte. The four-second lake export carried 192,000 audio

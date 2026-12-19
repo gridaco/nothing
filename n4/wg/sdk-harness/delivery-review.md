@@ -363,8 +363,8 @@ cases and two Rust motion tests. Seven delivery parity checks and
 five replacement controls passed. The six handoff controls already
 count in the portable suite. The Blender replay made 252 strict
 requests and four exports. The separate gap comparison made 129
-requests using the retained red take. Native work used macOS on
-Apple M4 Pro with Metal, release N4, standalone NCF preview, Blender
+requests using the retained red take. Native work used a Mac with
+Apple silicon, release N4, standalone NCF preview, Blender
 5.3.0, FFmpeg 9.0.1 and Pillow 13. These checks establish technical
 behavior on that machine.
 
@@ -439,8 +439,8 @@ media retention with their existing owners.
 
 **Verification and rollback.** CPython 3.11–3.15 each passed 294
 package tests, 39 portable cases and four paired cases. The survey
-found 36 exports and 149 distinct callables. On 3.13 with Apple M4 Pro
-and Metal the combined harness passed 79 cases including the portable
+found 36 exports and 149 distinct callables. On 3.13 with Apple silicon,
+the combined harness passed 79 cases including the portable
 set, two Rust motion tests, 73 native parity checks and 88 example
 checks. Strict mypy passed for the installed caller and package. The
 staged JS package passed strict TypeScript and 27 tests. The

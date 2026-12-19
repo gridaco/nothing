@@ -191,7 +191,7 @@ field in place and [failed the audit](test_matrix.py) as intended.
 [Run the matrix](README.md#check-the-capability-matrix) to check the
 current writers and reader.
 
-On an Apple M4 Pro with Metal, release N4 sampled the TypeScript board's
+On Apple silicon, release N4 sampled the TypeScript board's
 `main.nothing` in order at 0, 6, 24, 46, 47 and 0 with `render --strict`.
 There were five distinct PNGs, no diagnostics and identical first and last
 bytes. This checks repeatability. It leaves the correctness of the

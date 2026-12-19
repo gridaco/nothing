@@ -200,7 +200,7 @@ conditions intact.
 
 Run the [development harness](../../../sdk/python/harness/README.md).
 The portable suite ran on CPython 3.11–3.15. Native comparisons used
-Apple M4 Pro with Metal. Keep the full productions, alternate builds
+Apple silicon. Keep the full productions, alternate builds
 and review pictures outside the project.
 
 Two picture differences deserve separate attention when comparing

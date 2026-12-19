@@ -149,8 +149,8 @@ source archive ran against the installed wheel outside the checkout.
 
 * **[Perfect toast](../../../sdk/python/examples/toast.py).** All three
   versions matched the six rows. Applying the same drawing code gave
-  byte-identical opening drawings for each legal take. N4 on Apple M4
-  Pro with Metal and Georgia passed strict rendering of 110 ordered
+  byte-identical opening drawings for each legal take. N4 on Apple silicon
+  with Georgia passed strict rendering of 110 ordered
   requests and 70 seeks. Each seek returned the same PNG. The title
   crop had nine distinct states across its eight-frame fade, held
   through 60 and cleared at 68. The cut and punchline stayed identical.
@@ -360,7 +360,7 @@ single view can change without touching the artwork.
 | Redesign | Keep target choice, lead room and acceleration local. Reopen tracking if an independent edit to the subject must move the saved view. Test a framing helper when changing aspect ratio requires repeated corrections to subject bounds or margins. |
 
 All six strict exports reproduced from the extracted kit on the same
-Apple M4 Pro with Metal. Each Python version from 3.11 to 3.15 passed
+Mac. Each Python version from 3.11 to 3.15 passed
 79 SDK checks including 14 native tests. N4 passed 77 format, 132
 editor and 67 renderer tests. The trial addresses 2D framing. Optical
 focus, motion blur and artist usability remain untested here.
@@ -461,7 +461,7 @@ Edit a nested drawing by opening the child separately.
 | Redesign | Keeping the timeline separate cost the reader an extra step. Revisit a shared writer if a second project needs the same agreement on tracks, markers and duration. Revisit blending when partially transparent moving shots must preserve coverage. |
 
 The extracted kit rebuilt all six projects byte for byte. The six
-strict exports reproduced their frame hashes on Apple M4 Pro with Metal.
+strict exports reproduced their frame hashes on Apple silicon.
 Python 3.11 through 3.15 each passed 94 SDK checks including 17 native
 tests. N4 passed 77 format, 132 editor and 67 renderer tests.
 The trial covers picture editing with frozen drawings. It leaves
@@ -586,7 +586,7 @@ membership as well as [all four cue intervals](../../../sdk/python/examples/test
 
 All 576 strict frames were compared in pairs. Each project rebuilt
 byte for byte from the extracted kit and reproduced its export hashes
-on Apple M4 Pro with Metal. Python 3.11 through 3.15 each passed 107
+on Apple silicon. Python 3.11 through 3.15 each passed 107
 checks including 20 native cases. N4 passed 77 format, 132 editor,
 67 renderer and two additional text tests. Host fonts and scripted
 captions limit the evidence to these inputs. No speech alignment,
@@ -625,8 +625,8 @@ from the project with asking the reader for shaped runs.
 Keep this composition as an [example](../../../sdk/python/experiments/rally/rally.py).
 The evidence supports no new text preset or general glyph selector.
 
-The installed wheel rebuilt both projects byte for byte on Apple M4
-Pro. Each strict Metal export delivered 720 frames and 576,000 stereo
+The installed wheel rebuilt both projects byte for byte on Apple silicon.
+Each strict export delivered 720 frames and 576,000 stereo
 sample frames of effects at 48 kHz. The orientation-specific cover
 references the same title seen at 630. The vertical cover was exact.
 In the wide cover 42 edge pixels differed by one 8-bit channel step
@@ -718,7 +718,7 @@ the author. BLOOM narrows the stamp letters to keep their serifs apart.
 | Ergonomics | The agent kept the arc and timing on the first attempt. Drawing the circle took four cubic segments. In BLOOM a constant baseline offset took two identical keys. Check both costs in another production. |
 | Redesign | Keep the four core exports and the file format. A new spelling or face requires measuring again. Live reflow of movable parts, mixed fonts, other scripts and line breaking remain open. |
 
-Both 480-frame timelines passed strict Metal review on Apple M4 Pro.
+Both 480-frame timelines passed strict review on Apple silicon.
 Frames 131 through 280 matched across edits, including the full
 138-frame middle shot. Both covers reference 420. Each differed by one
 channel step at 25 pixels through the additional sequence. Rebuilding
@@ -849,7 +849,7 @@ uses them to direct a single reply. A second approach preserves one
 gesture by giving each play its own placement window.
 
 The extracted kit rebuilt all three projects and reproduced their
-export hashes on Apple M4 Pro with Metal. Python 3.11 through 3.15
+export hashes on Apple silicon. Python 3.11 through 3.15
 each passed 132 checks, including 26 native cases. N4 passed 77 format,
 132 editor, 67 renderer and four text tests. The authoring trial and
 pixel checks leave artist usability open.
@@ -1009,8 +1009,8 @@ The [consumer checks](../../../sdk/python/examples/test_recipes.py) and
 [native checks](../../../sdk/python/examples/test_native.py) run against
 the installed wheel. Each Python from 3.11 through 3.15 passed 145
 checks including 28 native cases. The extracted kit rebuilt both
-projects identically and reproduced both export hashes on Apple M4
-Pro with Metal. The N4 format and editor suites passed 77 and 132
+projects identically and reproduced both export hashes on Apple silicon.
+The N4 format and editor suites passed 77 and 132
 checks respectively.
 
 ## Compositing and mattes
@@ -1125,7 +1125,7 @@ continuous weight. An arbitrary brightness threshold remains untested.
 The installed wheel passed 159 checks including 32 native cases on
 each Python from 3.11 through 3.15. An offline install from the
 extracted kit recreated all five folders byte for byte and reproduced
-the five 144-frame RGBA hashes on Apple M4 Pro with Metal. The N4 format
+the five 144-frame RGBA hashes on Apple silicon. The N4 format
 and editor suites passed 77 and 132 checks respectively.
 
 ## Stable procedural variation
@@ -1255,7 +1255,7 @@ recipe checks passed and reversed input rebuilt the same birthday files
 including sound. On Python 3.13 the 241 package checks, three distribution
 checks and 44 native examples passed. A clean offline install reproduced
 the birthday export and the comparison video byte for byte on the same
-Apple M4 Pro with Metal. The other authors were coding agents. Artist
+Mac. The other authors were coding agents. Artist
 handoff remains open.
 
 ## Where to go next

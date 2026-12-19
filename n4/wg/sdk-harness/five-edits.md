@@ -215,7 +215,7 @@ only disproves the claim that shared Python coordinates survive alone.
 ## Evidence and limits
 
 This was a removal comparison against the five revised M2A productions
-on Python 3.13 with the installed private wheel, Apple M4 Pro and Metal.
+using the private wheel on a Mac with Apple silicon.
 All 960 corresponding PNG frames matched byte for byte. A second set
 of six eight-second cases exercised timing changes, source edits and
 opacity. The host and raster checks used two Arial templates.

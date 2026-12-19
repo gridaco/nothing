@@ -67,9 +67,9 @@ receipt passed. This small repeat checks discovery on one host.
 The original exports passed timing and silence checks. The producer
 reviewed the pictures, checked the 33 distinct sampled positions per
 screen and rebuilt the ten project files byte for byte. The frozen copy
-includes the original studio, kit and both movies. The local record puts
-the order digest at 19:33:15 KST, the frozen first delivery at 19:43:59
-and the copy of the order into the author's new directory at 19:44:09.
+includes the original studio, kit and both movies. The record puts
+the order digest at 10:33:15 UTC, the frozen first delivery at 10:43:59
+and the copy of the order into the author's new directory at 10:44:09.
 The subsequent full frame comparison used the same project bytes.
 
 The first screening sold out. A third screen in the queue must open on
@@ -177,7 +177,7 @@ cannot count as independent demand for a new helper.
 All three strict exports had 384 H.264 pictures at exact 1/24-second
 intervals and 768,000 decoded silent stereo sample frames at 48 kHz.
 Independent strict PNG batches decoded to the same RGBA hashes as the
-export receipts. These hashes identify this Apple M4 Pro Metal run.
+export receipts. These hashes identify this run on Apple silicon.
 Keep full artwork, private briefs, source kits and review media outside Git.
 
 | Film | SHA-256 of pre-encode RGBA |

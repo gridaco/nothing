@@ -82,7 +82,7 @@ preference nor time saved. It is a further revision of one production.
 | [Stellar Parallax](coordinated-motion.md) | Both 57-file edits reproduced. Two illegal landings left no delivery. The repair matched the approved edit. Each 720-frame excerpt matched 2,521 active source addresses. All 76 strict picture requests passed. Avenir Next was installed here. Rebinding the family changed the measured width. |
 | [PIP!](pip.md#what-transfers-across-productions) | Both the 34-file first cut and 43-file retail project reproduced. All 120 effect placements matched their windows. The booked mix stayed intact. The original overlap refusal, stale receipt, missing alternate font and follow-up label edit all reproduced. The project supplies its own face. |
 
-Native checks used macOS 26.6 on Apple M4 Pro with Metal. The rehearsal
+Native checks used a Mac with Apple silicon. The rehearsal
 used debug and optimized builds from the local working tree. There was no
 second machine, Windows or Linux qualification, physical display check
 or human screening. An isolated font rebinding leaves the installed font

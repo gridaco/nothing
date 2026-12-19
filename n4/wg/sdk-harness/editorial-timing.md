@@ -148,8 +148,8 @@ the native catalog independently on an unchanged folder.
 
 ## What ran
 
-CPython 3.13.11, the unchanged dev20 wheel, release N4 on Apple M4 Pro
-with Metal, Avenir Next, Pillow 13 and FFmpeg. Nine experiment tests,
+CPython 3.13.11, the unchanged dev20 wheel, release N4 on Apple silicon,
+Avenir Next, Pillow 13 and FFmpeg. Nine experiment tests,
 246 existing SDK tests and three editor cases passed. All six deliveries
 reopened. Four sound editions each
 passed 504 strict renders and eight repeat seeks. The [verifier](../../../sdk/python/experiments/station_recut/verify.py)

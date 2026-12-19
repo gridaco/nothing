@@ -72,7 +72,7 @@ frame number above a second binary pattern. Comparing decoded bodies found
 [30, 90) and [120, 165) in the 180 pictures. For the first cut the source
 spans were [0, 30), [90, 120), [165, 180). Restoring only [120, 165)
 produced [0, 30), [90, 180). N4 accepted both index files. We rendered
-every frame with the release CLI in strict mode on an M4 Pro using Metal
+every frame with the release CLI in strict mode on Apple silicon
 and checked the visible clock and body in every output. Output 60 showed
 165 in the 75-frame cut and 120 in the 120-frame cut. The original movie's
 digest was unchanged.
@@ -147,7 +147,7 @@ assessment for every job.
   fragments and plain input containers. Both passed native `n4 check`.
   We did not verify recipient edits or visual parity. Small calculations
   and failure branches were exercised separately from the proposed APIs.
-- On macOS 26.6 with FFmpeg 9.0.1, the Objects J14 encoding of ten
+- On a Mac, the Objects J14 encoding of ten
   160 × 96 RGB test inputs passed the fragment's size and time checks.
   The existing release CLI rejected the staged movie with
   `incomplete_source_color`. Transfer and primaries were absent. That

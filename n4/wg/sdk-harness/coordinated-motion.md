@@ -161,7 +161,7 @@ the control byte for byte.
   also compare a traveller paused at a corner against a static drawing.
   The [author tests](../../../sdk/python/tests/test_vertex_progress.py)
   cover stationary, malformed, repeated and returning points.
-- On Apple Silicon with Metal, the installed wheel passed 403 checks
+- On Apple silicon, the installed wheel passed 403 checks
   per CPython 3.11–3.15, including 241 producer tests, 64 parity tests
   and 43 native film tests. Six additional editor tests passed per
   interpreter and five operator tests on 3.13. The 36 guide programs

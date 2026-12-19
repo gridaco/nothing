@@ -93,7 +93,7 @@ handles, swapped identical camera tracks and clearing all three windows.
   tests and a consumer of the compiled declarations with thirteen
   expected errors passed. The private kit uses Node 24.14.0, TypeScript
   7.0.2, saxes 6.0.0, Python 3.13.11 and the dev19 wheel. The N4 debug
-  CLI ran on an Apple M4 Pro with Metal and Arial. Pillow 13.0.0
+  CLI ran on Apple silicon with Arial. Pillow 13.0.0
   measured the decoded pictures.
 
 The JS shot accepts supplied drawing bytes. Python uses a frozen

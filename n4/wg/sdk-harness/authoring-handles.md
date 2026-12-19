@@ -315,8 +315,8 @@ From `n4/`, use the [installed wheel commands](../../../sdk/python/harness/READM
 and run `python -IB -m unittest discover -s ../sdk/python/tests`. On
 0.9.9.dev21, 247 package tests and 28 portable harness cases passed on
 each CPython 3.11–3.15. The combined harness on 3.13 passed 53 Python
-cases including the portable set and two Rust tests, using the N4 Metal
-renderer on Apple M4 Pro and the standalone NCF previewer.
+cases including the portable set and two Rust tests, using the N4
+renderer on Apple silicon and the standalone NCF previewer.
 
 The existing private TypeScript spike and dev21 replayed the
 [18 paired cases and the precision regression](authoring-review.md)
@@ -366,8 +366,8 @@ Strict mypy checked the [typed caller](../../../sdk/python/harness/test_route.py
 including two deliberate misuses. The [index](../../../sdk/python/harness/surface.md)
 now covers 35 Python exports and 62 result types with public members.
 On 3.13 the combined harness passed 74 Python cases, including the
-portable set, and two Rust tests. Native and standalone checks used
-Metal on an Apple M4 Pro. The 73 parity and 88 example checks also
+portable set, and two Rust tests. Native and standalone checks ran
+on Apple silicon. The 73 parity and 88 example checks also
 passed. Counts overlap. The [18-case comparison](authoring-review.md)
 and the separate precision regression passed. The installed dev24 packages reproduced the rendered
 inputs byte for byte for each writer, including the Station and Lucky Cats

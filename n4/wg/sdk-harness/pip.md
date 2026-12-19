@@ -221,7 +221,7 @@ delivery without writing the destination.
   frames matched with their reconstructed stereo source mixes. The extra
   12 frames were distinct. The first 96 display frames matched the
   revised source mix at [156, 252).
-- Five strict N4 exports on Apple M4 Pro with Metal decoded at 24 fps
+- Five strict N4 exports on Apple silicon decoded at 24 fps
   with 48 kHz stereo. The 144-frame booked MP4 was byte-identical.
   Both channels aligned with their source mix. AAC is lossy. The tests
   used exact sample equality before encoding and correlation afterwards.

@@ -394,7 +394,7 @@ reviewed in M12D. Three earlier Station caption cases and seven writer
 comparisons also passed. The larger schedules, supplied transcripts
 and disposable edits remain local.
 
-Native checks used release N4 on Apple M4 Pro with Metal, Avenir Next
+Native checks used release N4 on Apple silicon with Avenir Next
 and Arial. The combined run also used the standalone NCF previewer.
 The independent authors were coding agents on this Mac. The
 [M8 artist handoff](artist-handoff.md#artist-session) remains open.

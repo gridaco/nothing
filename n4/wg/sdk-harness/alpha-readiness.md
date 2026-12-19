@@ -24,7 +24,7 @@ the decisions in this checkout.
 | Python 3.11+ | Use the wider drawing profile, editable text, contour attachment, camera cuts, exact source requests and project edits. | The structural target includes all ratified Level 1 and six Level 2 brush rules. Keep advanced rigging, brush treatments, masks, typography and film helpers under their individual experimental labels. Of the optional helpers, only `vertex_progress` earned promotion. |
 | TypeScript with Node 24+ | Offer the [eight-family subset](../../../sdk/js/README.md#choose-an-operation) as an experimental authoring API. Ship declarations and runnable ESM together. | A received rig can expose controls to TypeScript. Authoring that rig, timeline projects and delivery remain Python tasks. The runtime locator and the editor kit have separate entry points. |
 | Matching N4 CLI | Measure with the entry's own fonts, inspect the saved project, verify each delivered entry and validate a bounded saved edit with `nothing.editor`. | Require the matching CLI and assets. Writes require POSIX locking. Reopen stale work. A receipt cannot establish artistic approval, playback through every cut or safe in-place media replacement. |
-| Native pictures | Recommend the cases verified with N4 on Apple Silicon macOS and Metal. | Standalone NCF preview comparisons cover selected frames. Keep [reader limits](../../../sdk/parity/capabilities.md#native-limits-and-obligations), including compound stroke alignment and rig-driven gain, explicit. |
+| Native pictures | Recommend the cases verified with N4 on a Mac with Apple silicon. | Standalone NCF preview comparisons cover selected frames. Keep [reader limits](../../../sdk/parity/capabilities.md#native-limits-and-obligations), including compound stroke alignment and rig-driven gain, explicit. |
 
 Keep the [experimental labels in the installed guide](../../../sdk/python/README.md#pick-a-tool).
 Public support still requires approval for the exact packages and hosts.
@@ -86,7 +86,7 @@ Older readers may reject features authored later.
 
 **Private dev35.** The [checkout checks](../../../sdk/README.md#verify-a-checkout)
 passed from tracked sources using cached dependencies, Python 3.12 and Node 24.
-On Apple Silicon with Metal, both writers passed the
+On Apple silicon, both writers passed the
 [Station and Lucky Cats edits](../../../sdk/parity/README.md), all nine guides passed picture checks,
 and the [contour comparisons](../../../sdk/python/harness/test_contour_edits.py)
 preserved the reader differences. The movie probe reproduced the
@@ -95,19 +95,17 @@ The stronger [export checks](../../tools/release/verify-movie.mjs) passed
 against the earlier macOS candidate. A replay of those archives cannot
 qualify a new build.
 
-### Original dev34 review on 19 December 2026
+### Original dev34 review
 
-Apple M4 Pro, macOS 26.6, release N4 with `device-probe,native-decode`
-and Metal, debug NCF preview, CPython 3.11.14 and 3.12.12, uv 0.9.26,
-Node 24.14.0 and TypeScript 7.0.2. These hashes identify the local
-rehearsal. A public candidate must have its own provenance and hashes.
+The rehearsal used a Mac with Apple silicon. These hashes identify the
+artifacts tested. A public candidate must have its own provenance and hashes.
 
 | Artifact | Built | SHA-256 |
 | --- | --- | --- |
-| `libnothing-0.9.10.dev34-py3-none-any.whl` | 2026-12-19T00:18:41+09:00 | `122ef6c6d248db58915f9765add517551ccc6986cb8985b1127f36db0be7fb4e` |
-| `libnothing-0.9.10.dev34.tar.gz` | 2026-12-19T00:18:41+09:00 | `5e398c221c9bbf39dff87180c5256a8a98e2beed78973f9b4f1f9ca2e0a3846d` |
-| `libnothing-0.9.10-dev.34.tgz` from the N4 packager | 2026-12-19T00:13:57+09:00 | `cbeca3b26e3d29efff9b5c79dc6c8e420721ca4aa69bac158df97eb370bc5636` |
-| `n4` | 2026-12-19T00:06:31+09:00 | `8a2f697aa735afeef0aceb6ae3ceeff5095412135c4c464d07a4177290f1f404` |
+| `libnothing-0.9.10.dev34-py3-none-any.whl` | 2026-12-18T15:18:41Z | `122ef6c6d248db58915f9765add517551ccc6986cb8985b1127f36db0be7fb4e` |
+| `libnothing-0.9.10.dev34.tar.gz` | 2026-12-18T15:18:41Z | `5e398c221c9bbf39dff87180c5256a8a98e2beed78973f9b4f1f9ca2e0a3846d` |
+| `libnothing-0.9.10-dev.34.tgz` from the N4 packager | 2026-12-18T15:13:57Z | `cbeca3b26e3d29efff9b5c79dc6c8e420721ca4aa69bac158df97eb370bc5636` |
+| `n4` | 2026-12-18T15:06:31Z | `8a2f697aa735afeef0aceb6ae3ceeff5095412135c4c464d07a4177290f1f404` |
 
 - Both fresh Python environments passed 302 package tests, the installed
   metadata, starter and guide checks, 40 portable example tests, 39 portable
@@ -130,11 +128,11 @@ rehearsal. A public candidate must have its own provenance and hashes.
 ## Prerelease rehearsal
 
 A later [candidate build](../../RELEASING.md#build-a-candidate) started
-at `2026-12-19T01:30:04+09:00` from a clean checkout. Python
+at `2026-12-18T16:30:04Z` from a clean checkout. Python
 `0.9.10a1` passed 302 installed tests on each of CPython 3.11 and 3.12.
 The npm `0.9.10-alpha.1` archives installed offline with the real macOS
 arm64 payload. The installed packages passed the nine manual edits.
-On an Apple M4 Pro with macOS 26.6 and Metal, the CLI, worker, playback,
+On Apple silicon, the CLI, worker, playback,
 replacement, cancellation and export checks passed. Electron logged
 seven rejected calls after disposal during shutdown. No assertion failed.
 

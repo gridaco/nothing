@@ -169,8 +169,8 @@ We built a source distribution and wheel offline with uv 0.9.26. All
 21 package tests passed on installed Python 3.11, 3.12, 3.13 and 3.15
 environments. Two consumer tests and two native tests passed together
 on Python 3.13. Native runs used the release CLI from the
-[matched build](evidence.md#six-requests-four-paths) on macOS 26.6,
-Apple M4 Pro and Metal. They exercised the headless editor. No windowed
+[matched build](evidence.md#six-requests-four-paths) on Apple silicon.
+They exercised the headless editor. No windowed
 UI or runtime binding comparison was performed.
 
 ## Decision after the trial

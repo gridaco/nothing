@@ -113,7 +113,7 @@ SDL_AUDIODRIVER=dummy "$py" -IB -m unittest discover -s "$src/examples" -p test_
 
 The 32 package, two installed-distribution and two example tests passed
 outside the checkout on Python 3.11.14, 3.12.12, 3.13.11 and 3.15.2.
-The three native tests passed on 3.13.11 with Apple M4 Pro and Metal.
+The three native tests passed on 3.13.11 with Apple silicon.
 Strict exports of the starter, recut, gauge and wave succeeded. All 12
 [discovery projects](discovery.md) and the [shop signs](runtime.md)
 rebuilt byte for byte. A deliberately absent font appeared in

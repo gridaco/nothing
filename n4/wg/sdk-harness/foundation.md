@@ -289,7 +289,7 @@ and the exclusion check. It cannot judge the evidence or derivations.
 
 The [development harness](../../../sdk/python/harness/README.md) on
 private dev21 passed 26 portable cases per CPython 3.11–3.15. The
-combined run on CPython 3.13 and Apple M4 Pro with Metal passed 50
+combined run on CPython 3.13 and Apple silicon passed 50
 Python cases and two Rust tests, including the default cases, the
 standalone preview comparisons and the swing recurrence. All nine
 [Station cases](../../../sdk/python/experiments/station_recut/README.md)

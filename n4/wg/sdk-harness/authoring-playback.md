@@ -124,7 +124,7 @@ another. The two halves and 128 independently calculated RGBA values
 across the ramp also matched on preview nine, N4 CPU nine and N4 GPU
 eight.
 
-With nine on the GPU painter, N4 release on Apple M4 Pro logged a shader validation error
+With nine on the GPU painter, N4 release on Apple silicon logged a shader validation error
 about a storage pointer passed to a function, followed by Skia dropping
 the draw. The isolated process exited on SIGSEGV (−11) at frame 0.
 There was no usable receipt or paint location. The log identifies the
