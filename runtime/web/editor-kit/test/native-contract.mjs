@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -692,7 +692,13 @@ async function checkLoopPlayback() {
 try {
   const missingPipe = spawnSync(bin, ['--home-preview'], {encoding: 'utf8', timeout: 5000});
   assert.equal(missingPipe.status, 1, missingPipe.error?.message ?? missingPipe.stderr);
-  assert.match(missingPipe.stderr, /n4-host expects an inherited binary pipe on descriptor 3/);
+  const workerName = basename(bin).replace(/\.exe$/i, '').toLowerCase();
+  const requiresFramePipe = 'expects an inherited binary pipe on descriptor 3';
+  // A caller-supplied wrapper can forward either worker's diagnostic.
+  const expectedNames = workerName === 'nothing-host' || workerName === 'n4-host'
+    ? [workerName] : ['nothing-host', 'n4-host'];
+  const diagnosticLines = missingPipe.stderr.split(/\r?\n/);
+  assert(expectedNames.some(name => diagnosticLines.includes(`Error: ${name} ${requiresFramePipe}`)), missingPipe.stderr);
 
   writeFileSync(join(temp, 'composition.timeline'),
     'composition fps 24/1 size 640x360\n[0,96) V1 survey.nothing\n[0,96) A1 bed.wav\n');
