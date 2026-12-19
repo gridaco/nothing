@@ -13,3 +13,4 @@ This directory holds ideas under discussion. Accepted behavior belongs in the [s
 - [Rig primitives](rig-primitives/README.md) shows [Level 1 character and rig motion](../spec/README.md#character-and-rig-motion) on a small painted head.
 - [Two-axis pose grids](parameter-grids/README.md) records the Arcade and folding map handoff. Implementation is [deferred until the Python authoring SDK is distributed](parameter-grids/README.md#when-to-resume). Both scenes use ordinary Level 1. [RFC #198](https://github.com/gridaco/nothing/issues/198)
 - [Performing a shared character](rig-primitives/performance.md) compares action timing, placement inputs, one-way constraints and existing portrait controls. The [approval record](rig-primitives/review/README.md) identifies the Level 1 rules.
+- [Authored shader sketches](authored-shaders/README.md) compares thirteen editing tasks and the inputs a renderer might need. The trial syntax is provisional.
