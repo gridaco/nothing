@@ -181,7 +181,7 @@ pub fn starter() -> (Document, NodeId) {
     let l1 = b.add(lens, named(card(80.0, 80.0), "lens.child"), rect());
     b.node_mut(l1).fills = Paints::solid("#4A90D9".into());
 
-    // Free text.
+    // Keep the painted title stable for the exact-shot baselines.
     let t = b.add(
         artboard,
         named(
@@ -189,7 +189,7 @@ pub fn starter() -> (Document, NodeId) {
             "title",
         ),
         Payload::Text {
-            content: "n2_dev — anchor spike".into(),
+            content: "n0_dev — anchor spike".into(),
             font_size: 24.0,
         },
     );
