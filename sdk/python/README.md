@@ -3,7 +3,7 @@
 **Python 3.11+ · Authoring preview**. Install the supplied
 `libnothing` wheel and use `import nothing as n`. Drawing, animation
 authoring and sampling Python functions need only the standard library.
-Package versions follow the N4 release line. A dev build is private.
+Package versions follow the Nothing release line. A dev build is private.
 Check the installed version with `python -m pip show libnothing`.
 For repeatable native work, use a CLI built from the same revision.
 
@@ -12,10 +12,10 @@ For repeatable native work, use a CLI built from the same revision.
 | Job | What you need for this trial |
 | --- | --- |
 | Write NCF, freeze drawings, assemble timelines or sample a Python producer | The wheel alone. Keep the source script for revisions. |
-| Inspect and deliver projects | A separate N4 CLI with `inspect --check-inputs`. Check every entry, including alternate cuts and covers. |
-| Measure type against a project | N4 with `measure-text --entry` and that entry's font files. Substituting installed fonts can change the layout. |
-| Render a frozen drawing | A compatible N4 CLI and Metal on an Apple Silicon Mac. The renderer uses installed fonts for a standalone drawing. |
-| Edit saved projects with `from nothing.editor import Project` | A compatible N4 CLI and POSIX file locking. |
+| Inspect and deliver projects | A separate Nothing CLI with `inspect --check-inputs`. Check every entry, including alternate cuts and covers. |
+| Measure type against a project | Nothing with `measure-text --entry` and that entry's font files. Substituting installed fonts can change the layout. |
+| Render a frozen drawing | A compatible Nothing CLI and Metal on an Apple Silicon Mac. The renderer uses installed fonts for a standalone drawing. |
+| Edit saved projects with `from nothing.editor import Project` | A compatible Nothing CLI and POSIX file locking. |
 
 The native examples were checked on macOS. Python support on a machine
 does not establish native playback there. Keep the exact wheel and its
@@ -54,14 +54,14 @@ Change `cut = 48` to `cut = 36` and pick a new folder in the script.
 Both placements change while the drawings and 72-frame duration stay
 the same. The script refuses an existing destination.
 
-For review and export, use a compatible N4 CLI on macOS with Metal,
+For review and export, use a compatible Nothing CLI on macOS with Metal,
 Arial and FFmpeg. Use fresh output paths. Check `missingFamilies` in
 the check result. A successful check can still report missing fonts.
 
 ```sh
-n4 check on-my-way
-n4 render --strict on-my-way --frames 0,47,48,71 --out review
-n4 export --strict on-my-way --out short.mp4
+nothing check on-my-way
+nothing render --strict on-my-way --frames 0,47,48,71 --out review
+nothing export --strict on-my-way --out short.mp4
 ```
 
 ## Pick a tool
@@ -98,12 +98,12 @@ n4 export --strict on-my-way --out short.mp4
 | Change the color of a word | `word = line.span("Go", fill="white")` then `word.fill.hold` |
 | Replace text or resize a word | [Try `value.hold` and `size.linear`](#change-a-word-in-place-experimental) (experimental). |
 | Check whether a line fits in a particular edit | [Measure it with `entry=`](#move-the-letters-experimental) to include that edit's font bindings. |
-| Move letters independently or along a path | [Measure a line with N4](#move-the-letters-experimental) using `nothing.typography` (experimental). |
+| Move letters independently or along a path | [Measure a line with Nothing](#move-the-letters-experimental) using `nothing.typography` (experimental). |
 | Draw a line with a moving tip | [Try `polyline`, `path`, `stroke` and `attach`](#follow-a-contour-experimental) (experimental). |
 | Reach a polyline vertex at a chosen time | [Try `nothing.recipes.vertex_progress`](#reach-a-bend-on-cue-experimental). |
 | Preserve a revision | `scene.freeze()` returns a `Drawing`. Save its `ncf()` bytes. |
 | Use a computed or external source | `n.Source` calls your function with exact local seconds. You supply the producer, data and any cache. |
-| Render PNGs of a drawing | `n.render` runs a separate N4 executable. |
+| Render PNGs of a drawing | `n.render` runs a separate Nothing executable. |
 | Show a layer, highlight a word or split captions into pages | [Try `during`, `cue` and `pages`](#try-the-experimental-recipes). |
 | Revise a highlight after another author adds a flash | [Keep both animation tracks](#share-a-highlight-and-a-fade). |
 | Start after several actions finish | [Plan frames with `nothing.timing`](#follow-the-last-action-to-finish). |
@@ -152,7 +152,7 @@ def save(root, files):
 Call `save(Path("night-train"), files)` in a fresh directory.
 The second pass moves from frame 48 to 60. Its source marker moves
 from film frame 60 to 72 and appears at 12 in the trailer. Check
-`n4 inspect night-train` and `n4 inspect night-train/trailer`.
+`nothing inspect night-train` and `nothing inspect night-train/trailer`.
 
 - Use `track="V1"` (default) for a scene, movie or composition folder.
   Put a second scene such as `"captions.nothing"` on `"V2"` or higher.
@@ -194,7 +194,7 @@ from film frame 60 to 72 and appears at 12 in the trailer. Check
   To place a nested edit, use its folder as the source on V1. Included
   child edits must match the parent's size and rate and cover the
   requested window. Other resources stay external. Supply them beside
-  the output and run `n4 check` for actual availability and media limits.
+  the output and run `nothing check` for actual availability and media limits.
 
 ## Edit one placement
 
@@ -268,7 +268,7 @@ Use a compatible five-second 24 fps movie with
 `receipt = handoff(Path("sky.mp4"), Path("review"))`. A two-second
 movie fits the first use and fails the second. After moving the
 folder call `receipt.verify(new_folder)` to check the bytes and reopen
-the edits. These calls require a local N4 with `inspect --check-inputs`.
+the edits. These calls require a local Nothing with `inspect --check-inputs`.
 Pass `executable=` to select the binary.
 
 - `replace_source` changes all direct placements of an exact authored
@@ -278,7 +278,7 @@ Pass `executable=` to select the binary.
   for `files` and `assets`. Supply each file by its destination name,
   including brush tips, sound,
   font bindings and licenses. Preserve paths relative to each drawing.
-  N4 checks all supplied indexes in filename order, then any standalone
+  Nothing checks all supplied indexes in filename order, then any standalone
   drawings in `also=("cover.nothing",)` in order, including repeats.
   Pass a reusable sequence. For a finite iterator, save
   `covers = tuple(incoming)` **before** the first attempt and reuse
@@ -286,7 +286,7 @@ Pass `executable=` to select the binary.
   The receipt records `entries` and a read-only `sha256` map.
 - `inspect(folder)` reports `fps`, `duration`, absolute `inputs`,
   `missing_families` and `placements`. Look up the exact definition ID
-  as N4 sees it, such as `"../takes/sky.mp4"` in the ending. Uses carry
+  as Nothing sees it, such as `"../takes/sky.mp4"` in the ending. Uses carry
   the occurrence `path`, `source`, `track`, `enabled`, `start`, `end`,
   `source_start` and `source_time` on the opened project's clock.
   Disabled rows count. This reports structure, including nested uses.
@@ -294,7 +294,7 @@ Pass `executable=` to select the binary.
   definition cropped out of every placement. Check `id in report.definition_ids`
   on the same read. A file used inside artwork can be in `inputs` without
   having a definition in this edit.
-- Use trusted inputs. N4 reads references during preflight. Delivery
+- Use trusted inputs. Nothing reads references during preflight. Delivery
   rejects missing families and observed dependencies outside the supplied
   files. Installed fonts, other readers and device-specific rendering
   still need a recipient check. Use strict renders to review pictures.
@@ -326,7 +326,7 @@ def receive(folder: Path, record: str):
 
 `receive(new_folder, record)` returns the sky's appearances in the ending.
 Both forms of `verify` check recorded files, including notices, reject
-linked members and reopen the entries with N4. Supply every recorded
+linked members and reopen the entries with Nothing. Supply every recorded
 `composition.timeline` exactly once, including the root, and preserve
 the standalone checks. Keep the original 64 lowercase hex digits per file.
 Verification returns `None` on success. Repair a failed copy and retry
@@ -364,11 +364,14 @@ exclusive. For a cue between frames, keep the seconds value as a key.
 in seconds. This maps placement windows. The native reader resolves
 media, action repeats and evaluated motion.
 
-## Edit a saved shot with N4
+## Edit a saved shot with Nothing
+
+<a id="edit-a-saved-shot-with-n4"></a>
 
 Open a saved source with `from nothing.editor import Project`. On macOS this uses
-POSIX file locking and a separate N4 CLI with `check` and `patch-detail`.
-Put it on PATH, set `N4_BIN` or pass `n4=` to `Project.open`. After making
+POSIX file locking and a separate Nothing CLI with `check` and `patch-detail`.
+Put `nothing` on PATH or set `NOTHING_BIN`. An explicit `n4=` argument
+to `Project.open` takes precedence. After making
 the starter above, change the first shot's background and reopen it.
 
 ```py
@@ -446,12 +449,12 @@ keys with the attachment intact. No authoring step writes a file.
 See [Revise a route](#revise-a-route) for key and point inputs,
 including wrappers and iterators.
 
-To render a frozen drawing with the N4 CLI on your path, call
+To render a frozen drawing with the Nothing CLI on your path, call
 `n.render(second, frames=[14, 8, 14])`. It returns one PNG byte string
-per frame in order. Pass `executable="/path/to/n4"` to select a binary.
+per frame in order. Pass `executable="/path/to/nothing"` to select a binary.
 The drawing is rendered alone, using host fonts. For a drawing that
 references external assets, save it beside those files and use
-`n4 render` on disk. A missing executable
+`nothing render` on disk. A missing executable
 raises `FileNotFoundError`. An unsuccessful render raises `RuntimeError`.
 
 In a standalone drawing, the latest end of a placement on the scene
@@ -465,7 +468,7 @@ property's final value without extending the drawing's preview range.
 
 For a longer hold, save `second.ncf()` as `bar.nothing` and place it
 on a 24 fps timeline with `[0,24) V1 bar.nothing`. Render the project
-with `n4 render`. The placement supplies frames 0 through 23 and the
+with `nothing render`. The placement supplies frames 0 through 23 and the
 bar stays 140 units wide from frame 16 through frame 23.
 
 ## Revise a route
@@ -827,7 +830,7 @@ one. Zero mutes without hiding the picture.
 
 The caller supplies all files. Python writes the paths without opening
 them. The reader checks resource availability, duration and format.
-N4 samples each sequence's gain keys at audio rate on its parent clock,
+Nothing samples each sequence's gain keys at audio rate on its parent clock,
 including gain on an enclosing sequence. A morph target driving gain on
 an audio path remains unsupported. For audio-only NCF references use
 stereo 48 kHz PCM WAV and keep audio cuts on whole samples. A slip of
@@ -910,7 +913,7 @@ Write the three entries from `blend` to a new folder. The parent
 `main.nothing` places `day.nothing` and `night.nothing` by reference.
 Use a project timeline to place the composite. Save the returned
 index as `composition.timeline` beside the drawings and render the
-folder with N4. Compare frames 42, 48 and 54.
+folder with Nothing. Compare frames 42, 48 and 54.
 
 ```python
 from nothing.timeline import Timeline
@@ -1283,7 +1286,7 @@ second = scene.freeze()
 - Driven and combined weights can change contour geometry, mesh or
   warp points, opacity, order and helper group transforms. Keep those
   transforms off groups read by an angle drive, IK or bone spring and
-  their ancestors. N4 evaluates the resulting pose at each sample.
+  their ancestors. Nothing evaluates the resulting pose at each sample.
 - A pose reads a keyed control or parameter. The nearest part wins,
   counting from zero, with ties rounded up. Each group can appear
   once across all poses. Relink parts with `pose.set_parts(...)`.
@@ -1345,7 +1348,7 @@ assert first.ncf() != second.ncf()
   timeline root units and an optional signed scale. Supply one number or
   one per link. Reset instants must increase, even when mixing frames
   and `seconds(...)`. A bone may belong to one IK chain or one spring.
-  N4 checks sampled transforms and lengths that depend on morph weights.
+  Nothing checks sampled transforms and lengths that depend on morph weights.
 
 For a response to a turn parameter, use a group spring that writes
 weights. This one moves a line's tip as the turn changes. The input translates
@@ -1404,7 +1407,7 @@ assert bent != rigid
   can take morph targets. Animate the bones or morph weights to move it.
 - Keep bones outside shapes. Keep locators off the bones, skinned artwork
   and their ancestors on this timeline. The SDK checks for zero base
-  scales. N4 checks the resolved rest transforms, including morphs.
+  scales. Nothing checks the resolved rest transforms, including morphs.
 
 Put two painted triangles under the same grids. A key lifts the right
 side and a morph folds the left side. Each grid moves only mesh vertices.
@@ -1468,7 +1471,7 @@ Path("pair.nothing").write_bytes(page.freeze().ncf())
 
 - `controls(scene.freeze())` reads the same declarations in memory.
   The snapshot lists just this drawing's inputs. Inspect a linked child
-  separately. The reader never opens other files or starts N4.
+  separately. The reader never opens other files or starts Nothing.
 - `parameters` is a read-only mapping in declaration order. Each value
   has a `name`, `min`, `max`, `base` and `keyed` flag. The base is the
   declared weight or zero, clamped to the range. A keyed track can
@@ -1478,13 +1481,13 @@ Path("pair.nothing").write_bytes(page.freeze().ncf())
   name. `fps` is an exact fraction or `None` for an untimed scene.
 - A miss in `parameters` raises `KeyError` before changing the page.
   A file-backed placement accepts names without opening the source.
-  If you already assigned `"wink"` and N4 rejected it, clear that exact
+  If you already assigned `"wink"` and Nothing rejected it, clear that exact
   spelling with `right.parameter("wink", None)` before setting `"blink"`.
   Clear a misspelled delay with `frames=0`.
 - Read errors propagate as `OSError`. Malformed XML and
   conflicting control declarations raise `ValueError`. This reads
   declarations from a valid source. Reread after the file changes and
-  run `n4 check pair.nothing` to validate the edit and its dependencies.
+  run `nothing check pair.nothing` to validate the edit and its dependencies.
 
 ## Direct two copies of one drawing (experimental)
 
@@ -1524,7 +1527,7 @@ files = film.files()
   On a miss, `parameter` and `delay` report available names for that
   operation when known. Retry on the same placement.
   A placement from `scene.sequence("tile.nothing", start=0, duration=24)`
-  takes the same calls without opening the file. N4 checks external
+  takes the same calls without opening the file. Nothing checks external
   names, source rates and the order of mixed frame and second addresses.
   Inline content, audio and footage cannot take saved performances.
 
@@ -1626,7 +1629,7 @@ each sample, keeping it centered on x = 320 as the word changes width.
 
 ## Move the letters (experimental)
 
-Measure once with a matching N4 CLI. Draw the title twice and rotate
+Measure once with a matching Nothing CLI. Draw the title twice and rotate
 just the first piece of the upper copy. Change `SPIN` to `SWIRL` and
 rerun. The upper title still fits a 192-unit advance.
 
@@ -1693,7 +1696,7 @@ drawing = card.freeze()
 appends another child. For copy changes without independent word motion,
 keep one [editable line or span](#change-a-word-in-place-experimental).
 
-- `measure` runs `n4 measure-text` once. Use `executable="/path/to/n4"`
+- `measure` runs `nothing measure-text` once. Use `executable="/path/to/nothing"`
   to choose a build. Give one nonempty left-to-right line of printable
   ASCII, Latin letters or combining accents (U+0300–036F except U+034F).
   Use one family, positive size and integer weight from 1 through 1000
@@ -1703,17 +1706,17 @@ keep one [editable line or span](#change-a-word-in-place-experimental).
   standalone `.nothing` file. For linked artwork pass the film entry.
   Its adjacent `ncf-fonts.json` supplies the entire font collection.
   A broken binding fails the query. Without a manifest, or with `entry`
-  omitted, N4 uses installed fonts. The query reads fonts without
+  omitted, Nothing uses installed fonts. The query reads fonts without
   validating the film. Use a CLI with `measure-text --entry` and the
   same entry for playback. Standalone `n.render(drawing, ...)` uses
   installed fonts. It can fail on the alias or silently use another
   face with the same name.
 - A missing executable raises `FileNotFoundError`. Invalid arguments
   such as empty copy raise `TypeError` or `ValueError`. A native refusal
-  or invalid measurement raises `RuntimeError`. N4 refuses fallback and
+  or invalid measurement raises `RuntimeError`. Nothing refuses fallback and
   clusters that would change shape when drawn alone. Where glyphs
   overlap, separately painted pieces can still blend differently.
-- Each `draw` or `follow` adds fresh editable groups without running N4.
+- Each `draw` or `follow` adds fresh editable groups without running Nothing.
   Both return a tuple in reading order. Each record has `text`, `group`
   and the group's initial position. A group pivots at the midpoint of
   its advance on the baseline. Space advances count without adding
@@ -1886,7 +1889,7 @@ drawing = scene.freeze()
   `paint.gradient("sweep", stops, center=(0, 0), r=86)` for a switch to radial.
 - Each stroke has a `width` and `miter_limit` (at least 1), plus held
   `cap`, `join` and `align` settings. For portable work use `"inside"` or
-  `"outside"` on one simple closed contour. The N4 trial also aligns
+  `"outside"` on one simple closed contour. The Nothing trial also aligns
   closed compound paths against their whole filled region, including
   holes. Use `"center"` for mixed open and closed paths, brushes, text
   and Boolean outlines. Text and Boolean outlines take plain strokes
@@ -1936,7 +1939,7 @@ between centers along the contour in local units. To switch into scatter
 with a held type key, supply `spacing` at creation and omit static
 `widths`. A taper can use `widths.hold(..., fill="remove")` ending
 at the switch. If the switch comes one frame early, the width profile
-and scatter conflict on that frame. `n4 check` can pass. Render both
+and scatter conflict on that frame. `nothing check` can pass. Render both
 sides of the switch and the switch itself. Choose `overlap="max"`
 to keep the strongest alpha where copies meet. The default accumulates it.
 
@@ -1960,7 +1963,7 @@ second = scene.freeze()
 Brushes use filled SVG paths or PNG alpha. For the picture's own colors
 use `paint.image("dot.png")` as a layer. Both write a relative reference.
 Save the artwork beside the declaring file and check the project with
-`n4 check`. The SDK leaves asset loading and sampled combinations to N4.
+`nothing check`. The SDK leaves asset loading and sampled combinations to Nothing.
 
 ## Morph a wave behind glass (experimental)
 
@@ -2170,12 +2173,12 @@ Opening the saved artwork executes no Python.
 ## Test locally
 
 From `sdk/python/`, run `PYTHONPATH=src python -m unittest discover -s tests`
-with Python 3.11 or later. The tests need neither N4 nor a GPU.
+with Python 3.11 or later. The tests need neither Nothing nor a GPU.
 
 From an unpacked source archive with its wheel installed, use
 `python -IB -m unittest discover -s tests`. The separate native examples
-need the N4 CLI, macOS fonts and Metal. Run them with
-`N4_BIN=/path/to/n4 python -IB -m unittest discover -s examples -p test_native.py`.
+need the Nothing CLI, macOS fonts and Metal. Run them with
+`NOTHING_BIN=/path/to/nothing python -IB -m unittest discover -s examples -p test_native.py`.
 Keep each example beside its artwork modules. The example scripts draw
 the artwork and generate their effects locally. Original assets marked
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/) in these

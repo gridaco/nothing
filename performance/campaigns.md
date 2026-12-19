@@ -72,7 +72,7 @@ missing condition and exact replay command. A different series gets a
 new record.
 
 Use the project's existing records where possible, such as the
-[N4 pair and case receipts](../n4/performance/README.md). A small decision
+[N4 pair and case receipts](../runtime/performance/README.md). A small decision
 record can refer to them. For example, a deferred experiment might carry
 the following fields.
 

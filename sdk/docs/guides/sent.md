@@ -10,7 +10,7 @@ transfer one extra second. The bounce should feel just as quick.
 
 **Python only.** The button uses editable text keys and attachments
 to a shape’s bounds. Those operations are experimental in the Python
-writer. A matching N4 renderer needs Arial Bold for this example.
+writer. A matching Nothing renderer needs Arial Bold for this example.
 
 ## Move one cue
 
@@ -36,8 +36,8 @@ follows the middle of the left edge. Changing `u` to 1 gives the
 right edge. The button’s width drives both positions.
 
 ```sh
-n4 render --strict first --frames 48,54,60 --out first-frames
-n4 render --strict late --frames 72,78,84 --out late-frames
+nothing render --strict first --frames 48,54,60 --out first-frames
+nothing render --strict late --frames 72,78,84 --out late-frames
 ```
 
 The corresponding pictures should match. At frame 60 in the late take

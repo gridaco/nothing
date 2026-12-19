@@ -5,8 +5,8 @@ Canvas WASM compatibility. It carries the repository's original Web rendering
 work. [Repository move](https://github.com/gridaco/nothing/pull/151)
 
 The unpublished `n2` command renders standalone SVG or the first inline SVG
-in HTML to PNG. The `n2` Rust crate paints the resolved frames. Nothing's
-native engine lives in the [N4 workspace](../n4/README.md).
+in HTML to PNG. The `n2` Rust crate paints the resolved frames.
+Nothing's [native runtime](../runtime/README.md) lives in `runtime/`.
 
 The renderer and its tools previously used the `n0` name.
 

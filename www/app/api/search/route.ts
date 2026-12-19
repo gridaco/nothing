@@ -1,5 +1,5 @@
-import { films, n4Pages } from "@/lib/n4-examples";
-import { n4Route, formatRoute } from "@/lib/shared";
+import { films, filmPages } from "@/lib/film-examples";
+import { filmDocsRoute, formatRoute } from "@/lib/shared";
 import { source } from "@/lib/source";
 import type { SortedResult } from "fumadocs-core/search";
 import { createFromSource } from "fumadocs-core/search/server";
@@ -54,7 +54,7 @@ const sdkGuides = source
 // A named project or learning task should open its own guide even when
 // the catalog and the engine design notes use the same words more often.
 const tutorials = new Map(
-  n4Pages.map((page) => [page.title.toLowerCase(), page.path])
+  filmPages.map((page) => [page.title.toLowerCase(), page.path])
 );
 for (const film of films) tutorials.set(film.id, `/examples/${film.id}`);
 for (const name of [
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
   }
   const tutorial = tutorials.get(query.toLowerCase().replace(/\s+/g, " "));
   if (tutorial !== undefined) {
-    const url = n4Route + tutorial;
+    const url = filmDocsRoute + tutorial;
     const page = source.getPage(url.split("/").slice(2));
     if (page)
       exact.push({ id: url, url, type: "page", content: page.data.title });

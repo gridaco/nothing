@@ -14,7 +14,7 @@ from experiments.attachment._attachment import AttachmentError, bind, bindings, 
 from experiments.attachment._pin_math import Motion, locate, solve
 
 
-BINARY = os.getenv("N4_BIN", str(Path(__file__).resolve().parents[4] / "n4/target/debug/n4"))
+BINARY = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or str(Path(__file__).resolve().parents[4] / "runtime/target/debug/nothing")
 
 
 class GeometryTests(unittest.TestCase):

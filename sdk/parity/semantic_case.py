@@ -1,4 +1,4 @@
-"""Portable edit checks. Set N4_BIN to also open each repaired drawing."""
+"""Portable edit checks. Set NOTHING_BIN to also open each repaired drawing."""
 
 from collections.abc import Callable, Mapping
 import os
@@ -11,12 +11,13 @@ from xml.etree import ElementTree as ET
 
 from nothing import Drawing
 
+playback = run_path(str(Path(__file__).resolve().parents[1] / "python/harness/playback.py"))
+sample: Callable[[Path, list[int]], tuple[bytes, ...]] = playback["sample"]
+native_override: Callable[[], str | None] = playback["native_override"]
+native_cli: Callable[[], str] = playback["native_cli"]
 PICTURES = os.environ.get("SDK_PICTURES") == "1"
-if PICTURES and not os.environ.get("N4_BIN"):
-    raise RuntimeError("SDK_PICTURES=1 requires N4_BIN")
-sample: Callable[[Path, list[int]], tuple[bytes, ...]] = run_path(
-    str(Path(__file__).resolve().parents[1] / "python/harness/playback.py")
-)["sample"]
+if PICTURES and not native_override():
+    raise RuntimeError("SDK_PICTURES=1 requires NOTHING_BIN")
 Control = tuple[bytes, int]
 
 
@@ -27,7 +28,7 @@ class SemanticCase(unittest.TestCase):
     ) -> None:
         """The caller checks the edit. Admission is a distinct, optional stage."""
         self.assertEqual(ET.fromstring(drawing.ncf()).tag, "scene")
-        if "N4_BIN" in os.environ:
+        if native_override() is not None:
             self.check_files(drawing.ncf(), assets or {}, frame=frame, control=control)
 
     def check_files(
@@ -43,7 +44,7 @@ class SemanticCase(unittest.TestCase):
                 path.write_bytes(data)
             entry = root / "main.nothing"
             entry.write_bytes(main)
-            result = subprocess.run([os.environ["N4_BIN"], "check", entry], capture_output=True, text=True)
+            result = subprocess.run([native_cli(), "check", entry], capture_output=True, text=True)
             if refusal is None:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 if PICTURES and control is not None:

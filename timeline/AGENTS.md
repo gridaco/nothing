@@ -7,6 +7,6 @@ results separately from implementation test results.
 
 The timeline owns placements, tracks and timing. Follow the
 [NCF instructions](../ncf/AGENTS.md) for scene syntax and the
-[N4 instructions](../n4/AGENTS.md) for the reference reader, writer and film
+[Nothing instructions](../runtime/AGENTS.md) for the reference reader, writer and film
 folder conventions. Keep sample inputs small and record their provenance
 with the case.

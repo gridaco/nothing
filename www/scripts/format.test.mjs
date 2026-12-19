@@ -75,7 +75,7 @@ async function loadFormatLinks() {
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       return next(
-        ["./shared", "./n4-examples"].includes(specifier)
+        ["./shared", "./film-examples"].includes(specifier)
           ? `${specifier}.ts`
           : specifier,
         context
@@ -130,13 +130,13 @@ test("Markdown links resolve published guides, format media, and repository sour
     "https://nothing.graphics/docs/format/guides/first-scene#render"
   );
   assert.equal(
-    resolvePublishedLink("../ncf/spec/README.md", "n4/llms.txt"),
+    resolvePublishedLink("../ncf/spec/README.md", "runtime/llms.txt"),
     "https://nothing.graphics/docs/format/spec"
   );
   assert.equal(
     resolvePublishedLink(
       "../timeline/spec/README.md#timeline-markers",
-      "n4/llms.txt"
+      "runtime/llms.txt"
     ),
     "https://nothing.graphics/docs/timeline#timeline-markers"
   );
@@ -150,24 +150,24 @@ test("Markdown links resolve published guides, format media, and repository sour
   assert.equal(
     resolvePublishedLink(
       "examples/route-card/thumbnail.nothing",
-      "n4/llms.txt"
+      "runtime/llms.txt"
     ),
-    "https://github.com/gridaco/nothing/blob/main/n4/examples/route-card/thumbnail.nothing"
+    "https://github.com/gridaco/nothing/blob/main/runtime/examples/route-card/thumbnail.nothing"
   );
   assert.equal(
-    resolvePublishedLink("templates/blank/", "n4/llms.txt"),
-    "https://github.com/gridaco/nothing/tree/main/n4/templates/blank/"
+    resolvePublishedLink("templates/blank/", "runtime/llms.txt"),
+    "https://github.com/gridaco/nothing/tree/main/runtime/templates/blank/"
   );
 });
 
-test("N4 publishing paths resolve from the files authors actually edit", async () => {
+test("Film publishing paths resolve from the files authors actually edit", async () => {
   const { resolvePublishedLink, publishedPagePath } = await loadFormatLinks();
-  const { n4Pages, films } = await import("../lib/n4-examples.ts");
+  const { filmPages, films } = await import("../lib/film-examples.ts");
   const ignore = await readFile(
     new URL("../../.vercelignore", import.meta.url),
     "utf8"
   );
-  for (const page of n4Pages) {
+  for (const page of filmPages) {
     assert.equal(publishedPagePath(page.repo), "/docs/n4" + page.path);
     assert.ok(
       ignore.split("\n").includes("!/" + page.repo.replace(/\/README\.md$/, ""))
@@ -175,13 +175,13 @@ test("N4 publishing paths resolve from the files authors actually edit", async (
   }
   assert.equal(
     resolvePublishedLink(
-      "../../n4/docs/character-motion.md",
+      "../../runtime/docs/character-motion.md",
       "ncf/spec/README.md"
     ),
     "https://nothing.graphics/docs/n4/character-motion"
   );
   for (const { id, source } of films) {
-    const repo = `n4/examples/${id}/README.md`;
+    const repo = `runtime/examples/${id}/README.md`;
     assert.equal(
       resolvePublishedLink(source, repo),
       `https://nothing.graphics/n4/${id}/${source}`
@@ -191,7 +191,10 @@ test("N4 publishing paths resolve from the files authors actually edit", async (
       `https://nothing.graphics/n4/${id}/poster.webp`
     );
   }
-  assert.equal(publishedPagePath("n4/examples/working.plan.md"), undefined);
-  assert.equal(publishedPagePath("n4/examples/av/README.md"), undefined);
-  assert.equal(publishedPagePath("n4/examples/README.md"), undefined);
+  assert.equal(
+    publishedPagePath("runtime/examples/working.plan.md"),
+    undefined
+  );
+  assert.equal(publishedPagePath("runtime/examples/av/README.md"), undefined);
+  assert.equal(publishedPagePath("runtime/examples/README.md"), undefined);
 });

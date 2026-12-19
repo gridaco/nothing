@@ -29,7 +29,7 @@ Use these ranges at 24 fps to reproduce the shots. Both files contain
 keys beyond the last displayed frame. Wren is an original character
 traced from a generated concept, with additional drawn parts. Nothing
 dedicates its rights in Wren’s drawing, film and rendered frames to the
-public domain under [CC0 1.0](../../../n4/LICENSES/CC0-1.0.txt). Both the
+public domain under [CC0 1.0](../../../runtime/LICENSES/CC0-1.0.txt). Both the
 standalone preview and N4 read the rigs directly. The preview embeds
 [shared fonts](../../tools/ncf-preview/README.md#first-build) when built.
 To see the foot plant, run these commands from the repository root.
@@ -122,7 +122,7 @@ changes. The full pilot and source footage are outside this collection.
 | Question | Result |
 | --- | --- |
 | Can two controls share a drawing? | **Tested combination.** The pilot split horizontal and vertical turns into positive and negative weights. Four [products](../../conformance/correctives/05-combine.expect) corrected the corners of a 3 × 3 turn. Level 1 adds offsets and correctives. Arbitrary grids across two or three parameters remain open. |
-| How does a folded mesh paint? | **Decided.** [Deformation and camera placement](../../spec/painted-meshes.md#evaluating-the-mesh) precede rasterization. At an overlap the [last covering triangle wins](../../conformance/painted-meshes/01-triangles.expect). Output sizing is a [renderer option](../../../n4/docs/performance.md#measure-a-rig). |
+| How does a folded mesh paint? | **Decided.** [Deformation and camera placement](../../spec/painted-meshes.md#evaluating-the-mesh) precede rasterization. At an overlap the [last covering triangle wins](../../conformance/painted-meshes/01-triangles.expect). Output sizing is a [renderer option](../../../runtime/docs/performance.md#measure-a-rig). |
 | What drives hair and jewelry? | **Partly covered.** Weighted inputs and signed per-link [output scales](../../spec/physics.md#design-evidence) are supported. Head and body controls drive the bangs’ shared warp through a spring. Inputs read those weights in authored units. They never sample the deformed vertices. Automatic range normalization, gravity and wind are absent. A counter-turn keeps the pilot's charm upright. |
 | What can a host set? | **Decided.** A [host](../../spec/parameters.md#the-host) can override a bounded keyed morph at sample time. The rest pose stays fixed. Bounds on spring outputs only clamp them. The authored weight gives the base, zero when omitted. A separate reset value is undefined. A static weight works without a track. An inverse can use a [drive curve](../../spec/correctives.md#the-drive-element). |
 | Can expressions be mixed by name? | **Workaround.** The pilot keyed blush, tears, eye swaps and other overlays. Level 1 has no named preset mixer or additive host layer. Neither was tested here. The pose switch selects parts and fades them over time. |
@@ -155,7 +155,7 @@ interactive state machines and live broadcasting are outside this work.
 
 ## What the playback checks establish
 
-The preview and [N4](../../../n4/docs/tests.md#character-and-rig-motion)
+The preview and [N4](../../../runtime/docs/tests.md#character-and-rig-motion)
 share the [motion evaluator](../../shared/motion/README.md) and paint
 separately. The [conformance cases](../../conformance/README.md) use
 hand-derived points, colors and errors. Matching renders alone would
@@ -166,7 +166,7 @@ In separate M4 Pro runs, N4 with Metal and GPU artwork took a median
 pilot at 2520 × 2016. Both include readback and exclude PNG encoding.
 The larger rig exceeded the 33.3 ms budget for 30 fps. A long jump from
 frame 2053 to 3421 took 942 ms at 1260 × 1008. Independent workers still
-replay spring history. [Measurement method](../../../n4/docs/performance.md#measure-a-rig)
+replay spring history. [Measurement method](../../../runtime/docs/performance.md#measure-a-rig)
 
 The [standalone tracker](../../../bin/face-track/README.md) supplied
 recorded controls in a pilot trial. Live device capture and delivery to

@@ -29,7 +29,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 ## Character and rig motion
 
 All twelve chapters entered Level 1 on 2026-12-14. The standalone
-[preview](../tools/ncf-preview/README.md) and [N4](../../n4/docs/tests.md#character-and-rig-motion)
+[preview](../tools/ncf-preview/README.md) and [Nothing](../../runtime/docs/tests.md#character-and-rig-motion)
 read the same source. Start with [Turn and blink](../docs/reference/morph.md)
 for a shape key or the [painted head](../rfcs/rig-primitives/README.md) for a rig.
 
@@ -249,7 +249,7 @@ On 2026-12-14 the format owner approved two more brush types for Level 2.
 fixed as trim moves. [Scatter](brush-strokes.md#scattered-copies) selects
 whole copies, with [overlap](brush-strokes.md#overlap-of-scattered-copies)
 and reproducible [seeded variation](brush-strokes.md#seeded-variation).
-N4 and the standalone preview implement the six rules.
+Nothing and the standalone preview implement the six rules.
 [Conformance cases](../conformance/README.md#brushed-strokes)
 
 ### Brush compatibility

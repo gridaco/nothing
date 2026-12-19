@@ -36,10 +36,12 @@ def verify(name: str, expected: Path, *folders: Path) -> None:
     if len(folders) != len(writers):
         raise ValueError(f"{name}: expected output folders for {', '.join(writers)}")
     rows = observations(expected, case["FRAMES"], case["COLUMNS"])
-    playback = run_path(str(HERE.parent / "python/harness/playback.py")) if os.getenv("N4_BIN") else None
+    playback = None
+    if os.getenv("NOTHING_BIN") or os.getenv("N4_BIN"):
+        playback = run_path(str(HERE.parent / "python/harness/playback.py"))
     pictures = os.getenv("SDK_PICTURES") == "1"
     if pictures and not playback:
-        raise ValueError("SDK_PICTURES=1 requires N4_BIN")
+        raise ValueError("SDK_PICTURES=1 requires NOTHING_BIN")
 
     def sample(entry, frames, *, seek=None):
         if seek is None:

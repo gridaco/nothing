@@ -2,14 +2,13 @@
 
 from fractions import Fraction
 import json
-import os
 from pathlib import Path
 import subprocess
 from xml.etree import ElementTree as ET
 
 from nothing import Drawing, Scene
 from nothing.animation import seconds
-from semantic_case import Control, SemanticCase
+from semantic_case import Control, SemanticCase, native_override
 
 
 class Stations(SemanticCase):
@@ -40,7 +39,7 @@ class Stations(SemanticCase):
         opening, closing = ET.fromstring(files["main"])
         self.assertEqual(opening.attrib, {"begin": "6f", "dur": "12f", "source-start": "1/6s", "href": "board.nothing"})
         self.assertEqual(closing.attrib, {"begin": "24f", "dur": "12f", "source-start": "0s", "href": "board.nothing"})
-        if "N4_BIN" in os.environ:
+        if native_override() is not None:
             reference = Scene(320, 180, fps=24)
             panel = reference.group(at=(156, 90)).group(opacity=.7)
             panel.rect(at=(0, 0), width=260, height=72, radius=12, fill="#FFF4D9FF")
@@ -76,7 +75,7 @@ class Stations(SemanticCase):
         revised = page.freeze().ncf()
         self.assertEqual(before.count(b'translate-x="12"'), 1)
         self.assertEqual(revised, before.replace(b'translate-x="12"', b'translate-x="18"'))
-        if "N4_BIN" in os.environ:
+        if native_override() is not None:
             self.check_files(revised, {}, refusal="needs width and height")
         board = Scene(160, 90, fps=24)
         board.sequence("lamp.nothing", start=0, duration=24)

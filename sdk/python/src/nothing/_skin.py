@@ -39,7 +39,7 @@ def _check_rest(
             raise ValueError(f"{label} cannot be placed by a locator")
         for axis in ("scale-x", "scale-y"):
             # Only a known collapse is local. A morph can change the rest
-            # scale at Base. N4 evaluates that pose and the final matrix.
+            # scale at Base. Nothing evaluates that pose and the final matrix.
             if float(node.get(axis, "1")) == 0 and node.find(f"morph-target[@{axis}]") is None:
                 raise ValueError(f"{label} has a singular rest map (zero {axis})")
 

@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 __all__ = ["beat", "wait", "parallel", "sequence"]
 
-# Leave room for the final key in N4's unsigned 32-bit frame count.
+# Leave room for the final key in Nothing's unsigned 32-bit frame count.
 _LAST_KEY = 2**32 - 2
 
 

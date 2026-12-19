@@ -1,8 +1,8 @@
-"""Run from n4 with the wheel installed. Set N4_BIN to include reader checks."""
+"""Run from runtime/ with the wheel installed. Set NOTHING_BIN to include reader checks."""
 
+import os
 from copy import deepcopy
 from difflib import unified_diff
-import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -16,6 +16,8 @@ from nothing.animation import seconds
 import choices
 from examples import examples
 from report import REPORT, observations, read_model, report, rules
+
+CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
 
 
 class Inventory(unittest.TestCase):
@@ -229,14 +231,14 @@ class Handoff(unittest.TestCase):
         self.assertEqual(changed, before.ncf().replace(b'value="65"', b'value="72"'))
         self.assertEqual(ET.fromstring(changed).find("shape/rect").get("height"), "20")
 
-    @unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN to check the delivered documents")
+    @unittest.skipUnless(CLI, "set NOTHING_BIN to check the delivered documents")
     def test_reader_accepts_the_whole_edit_and_rejects_a_duplicate_instant(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
             files = examples()
             for name, data in files.items():
                 (folder / name).write_bytes(data)
-            command = [os.environ["N4_BIN"], "check", folder / "main.nothing"]
+            command = [CLI, "check", folder / "main.nothing"]
             for name in files:
                 if name.endswith(".nothing"):
                     with self.subTest(name=name):

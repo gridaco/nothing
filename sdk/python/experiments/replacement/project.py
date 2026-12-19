@@ -1,7 +1,8 @@
-"""N4 project, editor commands and independent frame checks for this shoot."""
+"""Nothing project, editor commands and independent frame checks for this shoot."""
 
-import json
 import os
+from shutil import which
+import json
 import subprocess
 from contextlib import contextmanager
 from hashlib import sha256
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-N4 = os.environ.get("N4_BIN", "n4")
+CLI = (os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or which("n4") or "nothing")
 TIMELINE = """#timeline 0.9
 composition fps 24/1 size 640x360
 [0,48) V1 title.nothing
@@ -91,7 +92,7 @@ def shot(movie):
 def editor(film):
     """One real headless editor remains open through replacement."""
     with subprocess.Popen(
-        [N4, "editor", film], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        [CLI, "editor", film], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
     ) as child:
         serial = 0
 
@@ -115,11 +116,11 @@ def editor(film):
                 if reply.get("id") != serial or "error" in reply:
                     raise RuntimeError(reply)
                 return reply["result"]
-            raise RuntimeError("N4 editor exited. Build the CLI with host-audio.")
+            raise RuntimeError("Nothing editor exited. Build the CLI with host-audio.")
 
         yield request
     if child.returncode:
-        raise RuntimeError(f"N4 editor exited with {child.returncode}")
+        raise RuntimeError(f"Nothing editor exited with {child.returncode}")
 
 
 def correct_label(request):
@@ -144,7 +145,7 @@ def sample_editor(request, revision, pattern):
 
 
 def cli(*args):
-    return subprocess.run([N4, *args], stdout=subprocess.PIPE, check=True).stdout
+    return subprocess.run([CLI, *args], stdout=subprocess.PIPE, check=True).stdout
 
 
 def pictures(film, output, pattern, frames):

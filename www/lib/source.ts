@@ -10,7 +10,7 @@ import {
 import { loader } from "fumadocs-core/source";
 import { toFumadocsSource } from "fumadocs-mdx/runtime/server";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
-import { n4Pages, films, filmAt } from "./n4-examples";
+import { filmPages, films, filmAt } from "./film-examples";
 import { posix } from "node:path";
 import { getFormatExample, getFormatExampleMarkdown } from "./format-examples";
 import { formatResourceFiles, timelineSpecPath } from "./format-links";
@@ -20,7 +20,7 @@ import {
   docsRoute,
   formatRoute,
   gitConfig,
-  n4Route,
+  filmDocsRoute,
   repositoryUrl,
   siteOrigin,
 } from "./shared";
@@ -88,8 +88,8 @@ export function getPageGitHubPath(page: DocPage) {
       ? "sdk/docs/generated/api.json"
       : page.path.replace(/^sdk\//, "sdk/docs/");
   }
-  const n4 = n4Pages.find((p) => n4Route + p.path === page.url);
-  if (n4) return n4.repo;
+  const filmPage = filmPages.find((p) => filmDocsRoute + p.path === page.url);
+  if (filmPage) return filmPage.repo;
   if (page.type === "timelineSpec") return timelineSpecPath;
   if (page.type === "formatResources") {
     const resource = Object.entries(formatResourceFiles).find(
@@ -184,14 +184,14 @@ export function getPageMarkdownUrl(page: (typeof source)["$inferPage"]) {
   };
 }
 
-function n4MediaMarkdown(url: string) {
-  if (url === `${n4Route}/character-motion`) {
-    return `[Download the Pip project](${siteOrigin}/n4/pip.zip) · [Character films](${siteOrigin}${n4Route}/examples)`;
+function filmMediaMarkdown(url: string) {
+  if (url === `${filmDocsRoute}/character-motion`) {
+    return `[Download the Pip project](${siteOrigin}/n4/pip.zip) · [Character films](${siteOrigin}${filmDocsRoute}/examples)`;
   }
-  if (url === `${n4Route}/authoring-trials`) {
+  if (url === `${filmDocsRoute}/authoring-trials`) {
     return `[Download both original submissions](${siteOrigin}/n4/trials.zip)`;
   }
-  if (url === `${n4Route}/examples`) {
+  if (url === `${filmDocsRoute}/examples`) {
     return films
       .map(
         (film) =>
@@ -235,7 +235,7 @@ export async function getLLMText(page: DocPage) {
   const sections =
     page.type === "formatGuides"
       ? [processed.trimEnd(), exampleMarkdown]
-      : [n4MediaMarkdown(page.url), exampleMarkdown, processed.trimEnd()];
+      : [filmMediaMarkdown(page.url), exampleMarkdown, processed.trimEnd()];
   const content = sections.filter(Boolean).join("\n\n");
 
   return `# ${heading}

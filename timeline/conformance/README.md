@@ -1,6 +1,6 @@
 # Timeline conformance cases
 
-These cases give expected results for readers of the [timeline specification](../spec/README.md). Use each listed `composition.timeline` as the entry point. N4 runs the cases in the table through its project loader in the [index integration tests](../../n4/engine/tests/index.rs).
+These cases give expected results for readers of the [timeline specification](../spec/README.md). Use each listed `composition.timeline` as the entry point. Nothing runs the cases in the table through its project loader in the [index integration tests](../../runtime/engine/tests/index.rs).
 
 | Case | Expected observation |
 | --- | --- |
@@ -12,7 +12,7 @@ These cases give expected results for readers of the [timeline specification](..
 
 ## Composition names
 
-The [index integration tests](../../n4/engine/tests/index.rs) also cover the
+The [index integration tests](../../runtime/engine/tests/index.rs) also cover the
 composition header's `name` field.
 
 - Open the [parent timeline](composition-name/composition.timeline). The
@@ -25,4 +25,4 @@ composition header's `name` field.
   Its project name is `unnamed`, the name of its folder. It places the same
   named child.
 
-All fixture timelines and the two solid-color NCF scenes were authored for these cases by Nothing contributors and are dedicated to the public domain under CC0 1.0. [CC0 dedication](../../n4/LICENSES/CC0-1.0.txt)
+All fixture timelines and the two solid-color NCF scenes were authored for these cases by Nothing contributors and are dedicated to the public domain under CC0 1.0. [CC0 dedication](../../runtime/LICENSES/CC0-1.0.txt)

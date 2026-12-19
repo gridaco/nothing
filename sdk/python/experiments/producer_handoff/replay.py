@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from shutil import copyfile, copytree
+from shutil import copyfile, copytree, which
 from subprocess import check_output, run
 
 from PIL import Image, ImageChops, ImageStat
@@ -22,10 +22,12 @@ SLIPPED = [1002, 1003, 1004, 1006, 1007, 1008]
 SEEKS = [11, 2, 6, 0, 5, 9, 2]
 INDEX = "composition.timeline"
 
+CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
+
 
 def render(project, out, frames):
     run(
-        ["n4", "render", project, "--strict", "--frames", ",".join(map(str, frames)), "--out", out],
+        [CLI, "render", project, "--strict", "--frames", ",".join(map(str, frames)), "--out", out],
         check=True,
     )
     report = json.loads((out / "receipt.json").read_bytes())
@@ -255,7 +257,7 @@ def replay(root):
             output = root / f"repeat-{name}-{kind}"
             assert check(project, output, range(12), FIRST + RETURN, refs[name][kind]) == old
             movie = root / f"{name}-{kind}.mp4"
-            report = json.loads(check_output(["n4", "export", project, "--strict", "--out", movie]))
+            report = json.loads(check_output([CLI, "export", project, "--strict", "--out", movie]))
             rgba = sha256()
             for frame in sorted(output.glob("*.png")):
                 with Image.open(frame) as picture:

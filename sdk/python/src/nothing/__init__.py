@@ -9,10 +9,10 @@ Save drawing.ncf() for this immutable Drawing. Keep editing the Scene.
 Use linear or hold to animate a property. Pass lists or tuples for
 keys and polyline points, including each pair. Source samples a Python
 function on its own clock. Source.request and render accept other ordered
-frame sequences too, such as range. Use render with the N4 CLI.
+frame sequences too, such as range. Use render with the Nothing CLI.
 Keep the track returned by an action to edit its keys with set_key.
 Read group.fps before adding keys in mixed units to a borrowed group.
-Use nothing.editor.Project with the N4 CLI to edit a saved source.
+Use nothing.editor.Project with the Nothing CLI to edit a saved source.
 
 Read the full guide and examples offline after installing the wheel.
     from importlib.metadata import metadata
@@ -33,12 +33,12 @@ place picture or sound, mark cues and take an excerpt. Map a parent
 frame with clip.source_time(frame). Try film.replace_source for a new
 cut. Use nothing.delivery (experimental) to deliver a fresh folder.
 Save the receipt's entries and sha256 for nothing.delivery.verify.
-Use inspect with N4 for definition_ids, inputs and placements.
+Use inspect with Nothing for definition_ids, inputs and placements.
 Use nothing.edit (experimental)
 to layer and dissolve between shots inside one drawing.
 Use Composition.masked for a moving opening or Composition.matte to
 reveal pictures through a shared shot's alpha or luminance.
-Use nothing.typography.measure (experimental) with the N4 CLI to position
+Use nothing.typography.measure (experimental) with the Nothing CLI to position
 letters or words as independent groups, on a baseline or along a contour.
 Pass entry= to measure with a specific edit's font bindings.
 On text and nested spans, try value.hold to switch copy and size.linear

@@ -58,7 +58,7 @@ the keyed controls.
 
 ```sh
 python3 -B rfcs/rig-primitives/acting/interruption.py target/ratification/actions \
-  --n4 ../n4/target/release/examples/rig_cases --preview target/release/ncf-preview
+  --n4 ../runtime/target/release/examples/rig_cases --preview target/release/ncf-preview
 ```
 
 Compare `cut.nothing` and `fade.nothing` at frames 209–223, then

@@ -1,6 +1,7 @@
+import { siteTitle } from "@/lib/shared";
 import { ImageResponse } from "next/og";
 
-export const alt = "Nothing — the Grida graphics engine";
+export const alt = siteTitle;
 export const size = {
   width: 1200,
   height: 630,
@@ -24,30 +25,12 @@ export default function Image() {
     >
       <div
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 20,
           fontSize: 34,
           fontWeight: 700,
           letterSpacing: "-0.04em",
         }}
       >
-        <div
-          style={{
-            width: 44,
-            height: 44,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            border: "3px solid #0a0a0a",
-            borderRadius: 8,
-            color: "#0a0a0a",
-            fontSize: 24,
-          }}
-        >
-          n0
-        </div>
-        nothing
+        Nothing
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
         <div
@@ -59,10 +42,10 @@ export default function Image() {
             letterSpacing: "-0.065em",
           }}
         >
-          A graphics engine with nothing in the way.
+          Create graphics, animation, and film.
         </div>
         <div style={{ color: "#666666", fontSize: 28 }}>
-          Rust · WebAssembly · WebGL · the .grida format
+          Editable .nothing scenes and .timeline film compositions
         </div>
       </div>
     </div>,

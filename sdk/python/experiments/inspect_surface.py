@@ -1,6 +1,6 @@
 """List a wheel's declared exports and check signatures on the routes to their results.
 
-Run with python -IB ../sdk/python/experiments/inspect_surface.py from n4.
+Run with python -IB ../sdk/python/experiments/inspect_surface.py from runtime/.
 The development harness compares this inventory with its review index.
 No constructors, properties or drawing operations are called.
 Paths identify one annotation route to a result, not executable expressions.

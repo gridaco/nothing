@@ -24,7 +24,7 @@ type Performance = {
   /**
    * Override a bounded morph on this use. Hold a scalar or interpolate one or
    * more [source time, value] pairs. Pass null to restore the source animation.
-   * A checked placement refuses unknown names. Use N4 to check a relative link.
+   * A checked placement refuses unknown names. Use Nothing to check a relative link.
    */
   parameter(name: string, value: number | Keys | null): void;
   /** Delay every play of this action on this use by a nonnegative number of source frames. Zero clears it. */

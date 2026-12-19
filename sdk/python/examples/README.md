@@ -1,11 +1,11 @@
 # Try libnothing
 
 These are consumers of the [internal alpha](../README.md). They use
-only its public Python interface. Start in `n4/` with Python 3.11 or later.
+only its public Python interface. Start in `runtime/` with Python 3.11 or later.
 The distribution is called `libnothing`. The import is `nothing`.
 
-For commands that call `n4`, follow the [native setup](../../README.md#build-n4-for-sdk-checks)
-at the repository root first. Return to `n4/` in the same shell so the
+For commands that call `nothing`, follow the [native setup](../../README.md#build-the-native-runtime-for-sdk-checks)
+at the repository root first. Return to `runtime/` in the same shell so the
 examples and tests use the matching CLI.
 
 With only the wheel installed, try `python -m nothing > short.py`
@@ -40,7 +40,7 @@ For character performance, [direct fifteen lucky cats](#direct-fifteen-lucky-cat
 or [catch a blink](#catch-a-blink) in a photo booth.
 
 For kinetic typography, [spin a label or launch a flower market](#move-type-along-a-curve).
-These two scripts also use a matching N4 CLI to measure the letters.
+These two scripts also use a matching Nothing CLI to measure the letters.
 
 For longer trials, [direct a club launch in two aspect ratios](../experiments/rally/README.md),
 [build a moving train with timed captions](../experiments/station/README.md)
@@ -71,13 +71,13 @@ python ../sdk/python/examples/wave_loop.py .local/wave
 
 Each script creates a new directory. Pick another destination to keep
 earlier results. The folders contain ordinary NCF files and a timeline.
-Open a folder with N4 on another machine without installing Python.
+Open a folder with Nothing on another machine without installing Python.
 
 ## Make a retake
 
 Watch both versions at frame 48. Each lasts four seconds at 24 fps.
 Keep [_short.py](_short.py) next to the scripts. The films are silent,
-need no fonts and use original [CC0 artwork](../../../n4/LICENSES/CC0-1.0.txt).
+need no fonts and use original [CC0 artwork](../../../runtime/LICENSES/CC0-1.0.txt).
 
 | Brief | First take | Revision | What to look for |
 | --- | --- | --- | --- |
@@ -128,7 +128,7 @@ ValueError: shot 'pip' has no parameter 'awake'...
 Only the second placement in `main.nothing` changes. The drawing in
 `pip.nothing` still supplies both robots. The SDK can check names on a
 [frozen shot](../README.md#direct-two-copies-of-one-drawing-experimental).
-For an external file, check the saved project with N4.
+For an external file, check the saved project with Nothing.
 
 For a steady row of stars, change the [brush](lullaby.py) argument from
 `spacing=59` to `spacing=29.5`. Zero spacing fails. If the spacing
@@ -142,13 +142,13 @@ should change **during** the shot, keep the handle instead.
 ```
 
 ```sh
-# Back in n4/
-n4 check .local/late
-n4 render --strict .local/late --frames 48,0,80,48 --out .local/robot-review
-n4 export --strict .local/late --out .local/late.mp4
+# Back in runtime/
+nothing check .local/late
+nothing render --strict .local/late --frames 48,0,80,48 --out .local/robot-review
+nothing export --strict .local/late --out .local/late.mp4
 ```
 
-[How new authors found these edits](../../../n4/wg/sdk-harness/usability.md)
+[How new authors found these edits](../../../runtime/wg/sdk-harness/usability.md)
 
 ## Turn a blink into a wink
 
@@ -159,8 +159,8 @@ The second expression changes one eye in the retake.
 ```sh
 python ../sdk/python/examples/peach.py .local/peach
 python ../sdk/python/examples/peach.py .local/wink --wink
-n4 render --strict .local/wink --frames 14,55,66 --out .local/reaction
-n4 export --strict .local/wink --out .local/wink.mp4
+nothing render --strict .local/wink --frames 14,55,66 --out .local/reaction
+nothing export --strict .local/wink --out .local/wink.mp4
 ```
 
 Both eyes listen to the first blink. For a wink, give just the right
@@ -188,8 +188,8 @@ watches the bee arrive and bends under its weight. Keep the
 ```sh
 python ../sdk/python/examples/visit.py .local/visit
 python ../sdk/python/examples/visit.py .local/gentle --gentle
-n4 export --strict .local/visit --out .local/visit.mp4
-n4 render --strict .local/gentle --frames 74,48,116,74 --out .local/landing
+nothing export --strict .local/visit --out .local/visit.mp4
+nothing render --strict .local/gentle --frames 74,48,116,74 --out .local/landing
 ```
 
 The bee's landing changes three height keys on one goal. The two stem
@@ -208,8 +208,8 @@ lets the petals swing as the flower rises again. The two takes agree at
 frame 48. Compare their covers at frame 74 by opening each
 `thumbnail.nothing` at frame 0.
 
-Both films are silent and use original [CC0 artwork](../../../n4/LICENSES/CC0-1.0.txt).
-Neither needs fonts. [Read the rigging review](../../../n4/wg/sdk-harness/rigging.md).
+Both films are silent and use original [CC0 artwork](../../../runtime/LICENSES/CC0-1.0.txt).
+Neither needs fonts. [Read the rigging review](../../../runtime/wg/sdk-harness/rigging.md).
 
 ## Add a foil heart
 
@@ -222,8 +222,8 @@ beside the script.
 python ../sdk/python/examples/surprise.py .local/birthday --sound
 python ../sdk/python/examples/surprise.py .local/extra --heart --sound
 python ../sdk/python/examples/surprise.py .local/backwards --heart --reverse --sound
-n4 render --strict .local/extra --frames 0,24,48,68,95,48 --out .local/peek
-n4 export --strict .local/extra --out .local/birthday.mp4
+nothing render --strict .local/extra --frames 0,24,48,68,95,48 --out .local/peek
+nothing export --strict .local/extra --out .local/birthday.mp4
 ```
 
 Each piece keeps a number for its whole life. In `../sdk/python/examples/`
@@ -255,7 +255,7 @@ files = film(revised, sound=True)
 
 Save the resolved flights or the generated files before changing the
 recipe. A seed alone cannot preserve an edit through a new algorithm.
-[See what survived the three revisions](../../../n4/wg/sdk-harness/film-animation.md#stable-procedural-variation).
+[See what survived the three revisions](../../../runtime/wg/sdk-harness/film-animation.md#stable-procedural-variation).
 
 ## Fly a paper plane
 
@@ -266,7 +266,7 @@ letter. Keep [the desk and stationery](_by_air_art.py) beside the script.
 python ../sdk/python/examples/by_air.py .local/letter
 python ../sdk/python/examples/by_air.py .local/loop --detour
 python ../sdk/python/examples/by_air.py .local/late --detour --late
-n4 export --strict .local/late --out .local/letter.mp4
+nothing export --strict .local/late --out .local/letter.mp4
 ```
 
 The plane visits the same ink star twice, at frames 36 and 63. The
@@ -291,7 +291,7 @@ the script. The renderer needs Arial Bold.
 ```sh
 python ../sdk/python/examples/sent.py .local/sent
 python ../sdk/python/examples/sent.py .local/late --late
-n4 export --strict .local/sent --out .local/sent.mp4
+nothing export --strict .local/sent --out .local/sent.mp4
 ```
 
 Change the completion cue from two to three seconds. The label stays
@@ -318,8 +318,8 @@ The passenger lives in a second drawing. Keep the
 ```sh
 python ../sdk/python/examples/lift.py .local/lift
 python ../sdk/python/examples/lift.py .local/early --early
-n4 render --strict .local/lift --frames 72,30,132 --out .local/lift-frames
-n4 export --strict .local/lift --out .local/lift.mp4
+nothing render --strict .local/lift --frames 72,30,132 --out .local/lift-frames
+nothing export --strict .local/lift --out .local/lift.mp4
 ```
 
 The retake starts one second into the passenger drawing. The wave,
@@ -357,8 +357,8 @@ for x, title, film in [(42, "Original", "lift"), (978, "One second earlier", "ea
 Path(".local/compare.nothing").write_bytes(page.freeze().ncf())
 ```
 
-Both shorts use original [CC0 artwork](../../../n4/LICENSES/CC0-1.0.txt).
-Last Lift needs no fonts. [Read the timing and composition review](../../../n4/wg/sdk-harness/timing-composition.md).
+Both shorts use original [CC0 artwork](../../../runtime/LICENSES/CC0-1.0.txt).
+Last Lift needs no fonts. [Read the timing and composition review](../../../runtime/wg/sdk-harness/timing-composition.md).
 
 ## Raise a skyline
 
@@ -368,7 +368,7 @@ sun. Keep [the timeline helper](_short.py) beside the script.
 ```sh
 python ../sdk/python/examples/dawn.py .local/skyline
 python ../sdk/python/examples/dawn.py .local/lower --peak 180
-n4 export --strict .local/skyline --out .local/skyline.mp4
+nothing export --strict .local/skyline --out .local/skyline.mp4
 ```
 
 The eighth bar grows from its bottom center. Change its peak from 320
@@ -393,9 +393,9 @@ The [artwork](_pop_art.py) owns the packaging, lettering and fruit.
 python ../sdk/python/examples/pop.py .local/yuzu
 python ../sdk/python/examples/pop.py .local/lime --lime
 python ../sdk/python/examples/pop.py .local/fizz --spacing 48
-n4 check .local/yuzu
-n4 render --strict .local/yuzu --frames 0,48,61,82 --out .local/yuzu-frames
-n4 export --strict .local/yuzu --out .local/yuzu.mp4
+nothing check .local/yuzu
+nothing render --strict .local/yuzu --frames 0,48,61,82 --out .local/yuzu-frames
+nothing export --strict .local/yuzu --out .local/yuzu.mp4
 ```
 
 The shine is a second linear gradient on the body. Follow
@@ -418,7 +418,7 @@ third command above. More stars appear at frame 48. Frames 0 and 82
 stay the same because the trim hides the marks. Frame 48 is also the
 project thumbnail. At frame 61 the right eye closes.
 
-Both films use original [CC0 artwork](../../../n4/LICENSES/CC0-1.0.txt),
+Both films use original [CC0 artwork](../../../runtime/LICENSES/CC0-1.0.txt),
 including the lettering and brush tip. They need no fonts or downloads.
 
 ## Peek through a keyhole
@@ -430,8 +430,8 @@ fountain of stars. Switch from moonlight to sunrise mid-review.
 python ../sdk/python/examples/keyhole.py .local/moon --sound
 python ../sdk/python/examples/keyhole.py .local/dawn --dawn --sound
 python ../sdk/python/examples/keyhole.py .local/fixed --still --sound
-n4 check .local/moon
-n4 export --strict .local/moon --out .local/moon.mp4
+nothing check .local/moon
+nothing export --strict .local/moon --out .local/moon.mp4
 ```
 
 [The edit](keyhole.py) puts the [sky](_keyhole_art.py) and
@@ -451,7 +451,7 @@ from Dawn. The whale still sprays stars on cue. To keep the keyhole
 centered, use `--still`. Only `main.nothing` changes.
 
 The artwork and optional [surf and spray](_keyhole_sound.py) are
-original and [CC0](../../../n4/LICENSES/CC0-1.0.txt). No fonts are needed.
+original and [CC0](../../../runtime/LICENSES/CC0-1.0.txt). No fonts are needed.
 
 ## Perforate two stamps
 
@@ -462,7 +462,7 @@ Use the same drawing of black dots on a white square twice.
 python ../sdk/python/examples/stamps.py .local/post
 python ../sdk/python/examples/stamps.py .local/tabs --tabs
 python ../sdk/python/examples/stamps.py .local/fine --fine
-n4 export --strict .local/post --out .local/post.mp4
+nothing export --strict .local/post --out .local/post.mp4
 ```
 
 [The left stamp](stamps.py) starts 16 frames into the punch animation.
@@ -484,7 +484,7 @@ stamp.place(whale, start=0, duration=144, at=(-40, 146), scale=(.75, .75))
 
 These silent loops reuse the whale and skies above. The
 [envelope and postmark](_stationery.py) are original and
-[CC0](../../../n4/LICENSES/CC0-1.0.txt).
+[CC0](../../../runtime/LICENSES/CC0-1.0.txt).
 
 ## Time a rabbit hop
 
@@ -495,8 +495,8 @@ after the paws touch down. Play the same 24 drawings three ways.
 python ../sdk/python/examples/hop.py .local/ones --timing ones
 python ../sdk/python/examples/hop.py .local/twos --timing twos
 python ../sdk/python/examples/hop.py .local/mochi
-n4 check .local/mochi
-n4 export --strict .local/mochi --out .local/mochi.mp4
+nothing check .local/mochi
+nothing export --strict .local/mochi --out .local/mochi.mp4
 ```
 
 The [drawings](_hop_cels.py) include the poses between crouch and
@@ -525,7 +525,7 @@ counts in `DIRECTED` from `6, 3, 2, 2, 2, 1` to `3, 3, 2, 2, 5, 1`.
 Build a fresh folder. Drawing 05 now starts at frame 10. The launch
 still starts at 15. The meadow and all 24 cels stay identical.
 
-The artwork is original and [CC0](../../../n4/LICENSES/CC0-1.0.txt).
+The artwork is original and [CC0](../../../runtime/LICENSES/CC0-1.0.txt).
 The three takes are silent and require no fonts.
 
 ## Ride the night train
@@ -536,9 +536,9 @@ without changing when the cat lands on the star.
 ```sh
 python ../sdk/python/examples/sleeper.py .local/train --sound
 python ../sdk/python/examples/sleeper.py .local/sleepy --sound --yawn 20
-n4 check .local/train
-n4 export --strict .local/train --out .local/train.mp4
-n4 export --strict .local/sleepy --out .local/sleepy.mp4
+nothing check .local/train
+nothing export --strict .local/train --out .local/train.mp4
+nothing export --strict .local/sleepy --out .local/sleepy.mp4
 ```
 
 The [director](sleeper.py) gives each drawing a frame count. The yawn
@@ -577,7 +577,7 @@ still plays during its placement.
 Both takes run eight seconds at 24 fps. Choose `--yawn` from 1 to 24.
 The longer the yawn, the shorter the droop. Omit `--sound` for a silent
 ride. The artwork and [train sounds](_sleeper_sound.py) are original
-and [CC0](../../../n4/LICENSES/CC0-1.0.txt). No fonts are required.
+and [CC0](../../../runtime/LICENSES/CC0-1.0.txt). No fonts are required.
 
 ## Direct fifteen lucky cats
 
@@ -587,9 +587,9 @@ through all fifteen seats and bring everyone together for the finale.
 ```sh
 python ../sdk/python/examples/lucky.py .local/wave-cats --sound
 python ../sdk/python/examples/lucky.py .local/together --sound --together
-n4 check .local/wave-cats
-n4 export --strict .local/wave-cats --out .local/wave-cats.mp4
-n4 export --strict .local/together --out .local/together.mp4
+nothing check .local/wave-cats
+nothing export --strict .local/wave-cats --out .local/wave-cats.mp4
+nothing export --strict .local/together --out .local/together.mp4
 ```
 
 The [director](lucky.py) numbers seats down each column. The top
@@ -612,7 +612,7 @@ One [character drawing](_lucky_cat.py) makes six coats. Try changing
 Bean’s ribbon and rebuilding to change all three black cats. The
 [shop](_lucky_stage.py) owns the lens move and the burst of confetti.
 Omit `--sound` for a silent loop. The drawings and [effects](_lucky_foley.py)
-are original and [CC0](../../../n4/LICENSES/CC0-1.0.txt). Both projects run
+are original and [CC0](../../../runtime/LICENSES/CC0-1.0.txt). Both projects run
 seven seconds at 24 fps without any fonts.
 
 ## Catch a blink
@@ -624,10 +624,10 @@ Delay it a quarter of a second to get a photo with open eyes.
 python ../sdk/python/examples/booth.py .local/miso --sound
 python ../sdk/python/examples/booth.py .local/retake --sound --delay 6
 python ../sdk/python/examples/twins.py .local/twins
-n4 check .local/miso
-n4 export --strict .local/miso --out .local/miso.mp4
-n4 export --strict .local/retake --out .local/retake.mp4
-n4 export --strict .local/twins --out .local/twins.mp4
+nothing check .local/miso
+nothing export --strict .local/miso --out .local/miso.mp4
+nothing export --strict .local/retake --out .local/retake.mp4
+nothing export --strict .local/twins --out .local/twins.mp4
 ```
 
 Start with [booth.py](booth.py). Six tracks share one 12-frame
@@ -647,7 +647,7 @@ Use the authored 24 fps. Each frame of the moving print uses a one-frame
 placement that still advances between frame boundaries. The booth uses
 Avenir Next and Bradley Hand. Omit `--sound` for a silent film.
 The [drawing](_booth_art.py) and [sound effects](_booth_foley.py)
-are original and [CC0](../../../n4/LICENSES/CC0-1.0.txt).
+are original and [CC0](../../../runtime/LICENSES/CC0-1.0.txt).
 
 In [twins.py](twins.py), `right.delay("blink", frames=6)` shifts **both**
 blinks on the right cat. The cats share one source and keep waving
@@ -656,7 +656,7 @@ together. Set the delay to zero to bring the eyes back into sync.
 ### Retime a saved performance
 
 Try this on a fresh copy of the first project. Start Python in
-`../sdk/python/examples/` with N4 on your path. [retime.py](retime.py)
+`../sdk/python/examples/` with Nothing on your path. [retime.py](retime.py)
 checks the action name and both expected starts in source order.
 The [editor](../README.md#edit-a-saved-shot-with-n4) checks the
 revision before writing.
@@ -670,10 +670,10 @@ retime_second(shot, "blink", expected=(18, 66), start=72)
 shot.write()
 ```
 
-For a copy of [Wren](../../../n4/examples/wren/README.md#delay-the-second-wave),
+For a copy of [Wren](../../../runtime/examples/wren/README.md#delay-the-second-wave),
 select `wren.nothing` and use `retime_second(shot, "wave", expected=(80, 184), start=190)`.
 The existing timeline marker still points to 184. A timing note on the
-timeline is a separate edit. [Trial results and scope](../../../n4/wg/sdk-harness/film-animation.md#character-performance)
+timeline is a separate edit. [Trial results and scope](../../../runtime/wg/sdk-harness/film-animation.md#character-performance)
 
 ## Move type along a curve
 
@@ -682,20 +682,20 @@ centered at noon. Change `SPIN` to `SWIRL`. Five letters now share the
 same arc. Check the right edge at frame 12 and the seam at 48. The label
 in the middle stays upright. A loop uses frames 0 through 47.
 
-Use a local N4 build with [measure-text](../../../n4/cli/README.md#measure-one-line-experimental)
-on your path, or supply `--n4 /path/to/n4` to either Python script.
+Use a local Nothing build with [measure-text](../../../runtime/cli/README.md#measure-one-line-experimental)
+on your path, or supply `--nothing /path/to/nothing` to either Python script.
 Use Arial for Vinyl, Georgia and Helvetica Neue for the market.
 Keep these fonts available on the rendering machine. Check the
 `missingFamilies` list before rendering.
 
 ```sh
 python ../sdk/python/examples/vinyl.py .local/swirl.nothing --name SWIRL
-n4 render --strict .local/swirl.nothing --frames 0,12,48 --out .local/label
+nothing render --strict .local/swirl.nothing --frames 0,12,48 --out .local/label
 python ../sdk/python/examples/bloom.py .local/bloom
 python ../sdk/python/examples/bloom.py .local/blossom --name BLOSSOM
-n4 check .local/blossom
-n4 render --strict .local/blossom --frames 80,196,420 --out .local/market
-n4 export --strict .local/bloom --out .local/bloom.mp4
+nothing check .local/blossom
+nothing render --strict .local/blossom --frames 80,196,420 --out .local/market
+nothing export --strict .local/bloom --out .local/bloom.mp4
 ```
 
 **[BLOOM](bloom.py)** is an eight-second invitation for a fictional
@@ -717,8 +717,8 @@ the venue alone, edit `SEONGSU, SEOUL` in `poster.nothing`. To keep the
 change through a rebuild, edit `invitation` in [the artwork](_bloom_art.py).
 
 The original vector artwork and layouts in these two examples are
-[CC0](../../../n4/LICENSES/CC0-1.0.txt). No fonts or recordings are included.
-[Read the comparison and limits](../../../n4/wg/sdk-harness/film-animation.md#kinetic-typography).
+[CC0](../../../runtime/LICENSES/CC0-1.0.txt). No fonts or recordings are included.
+[Read the comparison and limits](../../../runtime/wg/sdk-harness/film-animation.md#kinetic-typography).
 
 ## Animate a greeting, change a stop and time a caption
 
@@ -728,15 +728,15 @@ spin around a steady center.
 
 The three shorts below run for four seconds each at 24 fps. The illustrations are
 original CC0 vector artwork. Use Avenir Next for the lettering and
-Apple SD Gothic Neo for the station names. N4 resolves installed
+Apple SD Gothic Neo for the station names. Nothing resolves installed
 fonts at render time. The projects keep every word editable.
 
 ```sh
 python ../sdk/python/examples/morning.py .local/sunshine --word sunshine --at 32
 python ../sdk/python/examples/express.py .local/daegu --via daegu
 python ../sdk/python/examples/blink.py .local/together --together
-n4 render --strict .local/daegu --frames 31,32,63,64 --out .local/stops
-n4 export --strict .local/together --out .local/together.mp4
+nothing render --strict .local/daegu --frames 31,32,63,64 --out .local/stops
+nothing export --strict .local/together --out .local/together.mp4
 ```
 
 **[Good morning!](morning.py)** gives the second word a little bounce.
@@ -773,8 +773,8 @@ edit of each film without changing any drawings.
 python ../sdk/python/examples/camp.py .local/cut --fade 0
 python ../sdk/python/examples/call.py .local/later-call --swap 60
 python ../sdk/python/examples/pool.py .local/slide --slide
-n4 export --strict .local/camp --out .local/camp.mp4
-n4 export --strict .local/cut --out .local/cut.mp4
+nothing export --strict .local/camp --out .local/camp.mp4
+nothing export --strict .local/cut --out .local/cut.mp4
 ```
 
 **[Camp](camp.py)** turns sunset into night. Each shot lasts 48 frames
@@ -792,7 +792,7 @@ python ../sdk/python/examples/camp.py .local/shorter --daylight 53 --fade 10
 takes over. At the swap, `source_start=start` keeps both waves moving.
 Change the first `#BDABF9FF` to `#8069BFFF` in `.local/call/fox.nothing`.
 Render frames 15 and 76 again. The backdrop changes on the big screen
-and in the inset. Open that child file directly to edit it with N4.
+and in the inset. Open that child file directly to edit it with Nothing.
 
 **[Pool](pool.py)** lines up a spinning doughnut and a pool float.
 The cut skips the first 12 frames of the pool. The slide starts the
@@ -824,9 +824,9 @@ cut shows a close-up at frame 42. The later one still shows the road.
 At frame 48 both see the same puppy mid-ride. Both return wide at 78.
 
 ```sh
-n4 check .local/later
-n4 render --strict .local/later --frames 35,36,42,48,77,78 --out .local/later-frames
-n4 export --strict .local/later --out .local/later.mp4
+nothing check .local/later
+nothing render --strict .local/later --frames 35,36,42,48,77,78 --out .local/later-frames
+nothing export --strict .local/later --out .local/later.mp4
 ```
 
 **[Shelf](shelf.py)** pushes in on [a bookcase](_shelf_art.py).
@@ -912,7 +912,7 @@ file is included.
 
 The [timing experiment](../README.md#follow-the-last-action-to-finish)
 resolves local frame numbers before drawing. A plain `max` works well
-for one join. See the [comparisons](../../../n4/wg/sdk-harness/film-animation.md#timing-trial)
+for one join. See the [comparisons](../../../runtime/wg/sdk-harness/film-animation.md#timing-trial)
 for the same edit three ways.
 
 ## What should move?
@@ -958,29 +958,29 @@ keep. The clock alone cannot tell if a file was mislabeled.
 
 ## Render and check
 
-Construction and local sampling work without N4. The [native setup](../../README.md#build-n4-for-sdk-checks)
-sets `N4_BIN` for the integration tests and puts `n4` on your shell path.
+Construction and local sampling work without Nothing. The [native setup](../../README.md#build-the-native-runtime-for-sdk-checks)
+sets `NOTHING_BIN` for the integration tests and puts `nothing` on your shell path.
 You can also pass the CLI path explicitly to [nothing.render](../RENDER.md).
 
 ```sh
-# From n4/ with the trial environment active
+# From runtime/ with the trial environment active
 python -I -B -m unittest discover -s ../sdk/python/tests
 python -I -B -m unittest discover -s ../sdk/python/examples -p test_recipes.py
 
 # Native checks and movie exports
 SDL_AUDIODRIVER=dummy python -I -B -m unittest discover -s ../sdk/python/examples -p test_native.py
-"$N4_BIN" render --strict .local/delivery --frames 8,38,68,80 --out .local/delivery-review
-"$N4_BIN" export --strict .local/delivery --out .local/delivery.mp4
-"$N4_BIN" export --strict .local/hello --out .local/hello.mp4
-"$N4_BIN" export --strict .local/orbit --out .local/orbit.mp4
-"$N4_BIN" export --strict .local/gauge --out .local/gauge.mp4
-"$N4_BIN" export --strict .local/wave --out .local/wave.mp4
-"$N4_BIN" export --strict .local/twist --out .local/twist.mp4
-"$N4_BIN" export --strict .local/garden --out .local/garden.mp4
-"$N4_BIN" export --strict .local/toast --out .local/toast.mp4
+"$NOTHING_BIN" render --strict .local/delivery --frames 8,38,68,80 --out .local/delivery-review
+"$NOTHING_BIN" export --strict .local/delivery --out .local/delivery.mp4
+"$NOTHING_BIN" export --strict .local/hello --out .local/hello.mp4
+"$NOTHING_BIN" export --strict .local/orbit --out .local/orbit.mp4
+"$NOTHING_BIN" export --strict .local/gauge --out .local/gauge.mp4
+"$NOTHING_BIN" export --strict .local/wave --out .local/wave.mp4
+"$NOTHING_BIN" export --strict .local/twist --out .local/twist.mp4
+"$NOTHING_BIN" export --strict .local/garden --out .local/garden.mp4
+"$NOTHING_BIN" export --strict .local/toast --out .local/toast.mp4
 ```
 
 The [native test](test_native.py) opens a fresh copy, changes a width
 key through the real editor, undoes and redoes the change, then compares
 reopened frames with a separate rendering of the Python revision.
-[Trial record and limits](../../../n4/wg/sdk-harness/trial-01.md)
+[Trial record and limits](../../../runtime/wg/sdk-harness/trial-01.md)

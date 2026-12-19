@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import { generate as DefaultImage } from "fumadocs-ui/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { filmAt, films } from "@/lib/n4-examples";
+import { filmAt, films } from "@/lib/film-examples";
 import { appName } from "@/lib/shared";
 
 export const revalidate = false;
@@ -47,7 +47,7 @@ export async function GET(
             paddingLeft: 60,
           }}
         >
-          <div style={{ fontSize: 28 }}>NOTHING · N4</div>
+          <div style={{ fontSize: 28 }}>Nothing</div>
           <div
             style={{
               fontSize: 80,

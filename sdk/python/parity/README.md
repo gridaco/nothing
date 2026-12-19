@@ -1,6 +1,6 @@
 # Checking NCF authoring coverage
 
-[Current ledger](coverage.txt) · [Release profile](../../../n4/wg/sdk-harness/release-profile.md) · [Engineering decision](../../../n4/wg/sdk-harness/parity.md) · [NCF model](../../../ncf/spec/type-model.md)
+[Current ledger](coverage.txt) · [Release profile](../../../runtime/wg/sdk-harness/release-profile.md) · [Engineering decision](../../../runtime/wg/sdk-harness/parity.md) · [NCF model](../../../ncf/spec/type-model.md)
 
 The [shared capability matrix](../../parity/capabilities.md) uses this
 same inventory for both writers. Its [expanded rows](../../parity/README.md#check-the-capability-matrix)
@@ -12,13 +12,15 @@ and which structures the [edit](examples.py), [graphics](graphics.py),
 An entry with `+` appeared at least once. An entry with `-` still needs
 an example. A missing example can mean a missing feature or a gap in
 these probes. No count here certifies author control or playback.
-The [playback comparison](../../../n4/wg/sdk-harness/authoring-playback.md)
+The [playback comparison](../../../runtime/wg/sdk-harness/authoring-playback.md)
 follows individual revisions from Python to strict pictures and sound.
 Repeat selected cases in the [development harness](../harness/README.md).
 The final `~ trial` section lists excluded syntax, including trial
 fields on otherwise supported elements. These rows earn no credit.
 
-## Run from n4
+<a id="run-from-n4"></a>
+
+## Run from the runtime workspace
 
 Use Python 3.11 or later and Node 24. Install the reference tool's locked
 dependency once. Use a fresh environment so that the reader sees the same
@@ -34,19 +36,19 @@ python -IB -m unittest discover -s ../sdk/python/parity
 
 This checks the installed package. The last command prints a unified
 diff on drift. To include native validation, follow the
-[native setup](../../README.md#build-n4-for-sdk-checks) at the repository
-root, then return to `n4/` in the same shell.
+[native setup](../../README.md#build-the-native-runtime-for-sdk-checks) at the repository
+root, then return to `runtime/` in the same shell.
 
 ```sh
-N4_BIN="$PWD/target/release/n4" python -IB -m unittest discover -s ../sdk/python/parity -v
+NOTHING_BIN="$PWD/target/release/nothing" python -IB -m unittest discover -s ../sdk/python/parity -v
 ```
 
-With `N4_BIN` set, the full suite needs Metal. To use just the reader,
+With `NOTHING_BIN` set, the full suite needs Metal. To use just the reader,
 append `-k Handoff`. To include the [delivery tests](test_delivery.py),
 append `-k Handoff -k Delivery` with a CLI supporting `inspect --check-inputs`.
 These tests relocate edits, check nested crops and reject incomplete
 deliveries and missing fonts. The [two-face label check](test_delivery.py)
-uses the [repository fonts](../../../n4/fixtures/fonts/README.md). Keep it here
+uses the [repository fonts](../../../runtime/fixtures/fonts/README.md). Keep it here
 so the native examples in the source archive need no checkout.
 [Picture comparisons](test_pictures.py) rebuild
 selected [format cases](../../../ncf/conformance/README.md) from public
@@ -54,13 +56,13 @@ Python calls, copy only the necessary artwork into a fresh folder and
 compare strict renders at the same frames. The diamond cases in
 [graphics.py](graphics.py) and [rig.py](rig.py) exercise writing and
 reading only. The [paint harness](../harness/graphics_limits.py) compares
-a keyed diamond with a static reference on N4. The standalone previewer
+a keyed diamond with a static reference on Nothing. The standalone previewer
 still diagnoses that sample.
-The [motion review](../../../n4/wg/sdk-harness/timing-composition.md) covers
+The [motion review](../../../runtime/wg/sdk-harness/timing-composition.md) covers
 separate clocks, mask modes, attached pictures and text inheritance.
-The [rigging review](../../../n4/wg/sdk-harness/rigging.md) covers targets,
+The [rigging review](../../../runtime/wg/sdk-harness/rigging.md) covers targets,
 rest poses, solved joints, painted meshes, springs and saved performances.
-The [independent retakes](../../../n4/wg/sdk-harness/usability.md) check
+The [independent retakes](../../../runtime/wg/sdk-harness/usability.md) check
 discovery and recovery separately from structural coverage.
 The [audio handoff](test_audio.py) changes gain, the sample boundary
 and the resource independently. The [route handoff](test_locator.py)
@@ -68,7 +70,7 @@ exercises a held change of geometry. The picture tests move its marker
 one frame early to exercise a sample failure. They also compare one
 inherited drawing across two viewports with independent controls.
 The [project checks](test_timeline.py) open the timeline and compare
-N4's placement windows and marker occurrences. A strict render of a
+Nothing's placement windows and marker occurrences. A strict render of a
 flash between two scene frames checks fractional mapping independently.
 These cases use the [timeline contract](../../../timeline/spec/README.md)
 and carry no NCF structural coverage credit.

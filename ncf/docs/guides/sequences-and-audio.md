@@ -38,7 +38,7 @@ Consider a compound clip beginning at shot time 4s with `dur="6s"` and `source-s
 
 On aligned sample grids with matching channel layouts, sum active source samples per channel after applying each placement’s gain. Two coincident samples of 0.75 at gain 1 yield 1.5 inside a compound clip. The clip’s own gain of 0.5 then contributes 0.75 to its parent. Picture transforms, masks and opacity leave audio unchanged. [Audio sampling and mixing](../../spec/sequences.md#audio-sampling-and-mixing)
 
-A picture request with a placement needs an explicit time, including at the opening. The SVG preview can sample inline and linked `.nothing` pictures. Use a media-capable host such as N4 for footage and audio. [Preview coverage](../../tools/ncf-preview/README.md#preview-coverage) · [N4 CLI](../../../n4/cli/README.md)
+A picture request with a placement needs an explicit time, including at the opening. The SVG preview can sample inline and linked `.nothing` pictures. Use a media-capable host such as Nothing for footage and audio. [Preview coverage](../../tools/ncf-preview/README.md#preview-coverage) · [Nothing CLI](../../../runtime/cli/README.md)
 
 <!-- ncf-example -->
 

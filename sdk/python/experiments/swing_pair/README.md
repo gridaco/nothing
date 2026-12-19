@@ -4,11 +4,11 @@ Two straps hang in a train. Which one has almost settled? Bake the
 angles of the same simulated joint at two different points in its
 swing. Then remove the earlier jolt and make both hang straight.
 
-**Private dev20 experiment.** [Findings](../../../../n4/wg/sdk-harness/native-evaluation.md)
-· [Brief](../../../../n4/wg/sdk-harness/comparison-briefs.md#two-readings-from-one-drawing)
-· [Single placement](../../../../n4/wg/sdk-harness/runtime.md)
+**Private dev20 experiment.** [Findings](../../../../runtime/wg/sdk-harness/native-evaluation.md)
+· [Brief](../../../../runtime/wg/sdk-harness/comparison-briefs.md#two-readings-from-one-drawing)
+· [Single placement](../../../../runtime/wg/sdk-harness/runtime.md)
 
-[The history comparison](../../../../n4/wg/sdk-harness/foundation.md#which-answer-can-be-reused)
+[The history comparison](../../../../runtime/wg/sdk-harness/foundation.md#which-answer-can-be-reused)
 adds a [Rust test](tests.rs) with two performances at the same source
 time. Both supports reach the same position. Delaying one step by six
 frames sends the bobs in opposite directions. The test uses the existing
@@ -17,10 +17,10 @@ and runs with `cargo test` below or the [development harness](../../harness/READ
 
 ## Read the pair
 
-Run from `n4/` with a Rust 2024 toolchain and Python 3.11+ with the
+Run from `runtime/` with a Rust 2024 toolchain and Python 3.11+ with the
 [private SDK from this checkout](../../README.md) installed. The numeric comparison
 uses the Rust format and motion libraries directly. It needs no GPU,
-editor, Python binding or running N4 process. Use a fresh output directory.
+editor, Python binding or running Nothing process. Use a fresh output directory.
 
 ```sh
 trial=../sdk/python/experiments/swing_pair
@@ -60,19 +60,19 @@ python -IB "$trial/measure.py" "$work/cases" > "$work/steps.json"
 
 ## Watch the result
 
-Use the [release CLI](../../../../n4/README.md#run-the-first-film) on an Apple
+Use the [release CLI](../../../../runtime/README.md#run-the-first-film) on an Apple
 Silicon Mac with Metal, host audio, Avenir Next and FFmpeg. Only the
 [picture checks](pictures.py) require Pillow. They compare full RGBA
 frames for each isolated track and the composite, then sample 64 points
 per frame in three headless editor sessions. Only scratch copies change.
 
 ```sh
-export N4_BIN="$PWD/target/release/n4"
+export NOTHING_BIN="$PWD/target/release/nothing"
 PYTHONPATH=../sdk/python python -B -m experiments.swing_pair.pictures "$work/cases" "$work/pictures"
 python -IB "$trial/night_line.py" "$work/report.json" "$work/night-line"
-"$N4_BIN" check "$work/night-line"
-"$N4_BIN" render "$work/night-line" --strict --frames 0,6,18,42,74,75,124 --out "$work/frames"
-"$N4_BIN" export "$work/night-line" --strict --out "$work/Night-Line.mp4"
+"$NOTHING_BIN" check "$work/night-line"
+"$NOTHING_BIN" render "$work/night-line" --strict --frames 0,6,18,42,74,75,124 --out "$work/frames"
+"$NOTHING_BIN" export "$work/night-line" --strict --out "$work/Night-Line.mp4"
 ```
 
 [The train](night_line.py) assigns V1's measured turns to the left
@@ -80,4 +80,4 @@ strap and V2's to the right. It stretches the moving keys threefold
 and the stationary ones twofold with linear interpolation. The editable
 film plays without the probe. Rebuild after a change to the simulation.
 The train artwork is original to this experiment and dedicated under
-[CC0](../../../../n4/LICENSES/CC0-1.0.txt). The font stays on the host.
+[CC0](../../../../runtime/LICENSES/CC0-1.0.txt). The font stays on the host.

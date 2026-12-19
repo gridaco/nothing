@@ -33,7 +33,7 @@ Pick a tool
                         ink = mark.stroke(glow, width=8)
                         ink.brush("taper.svg")  # Supply artwork beside the file.
                         mark.drop_shadow("#00000066", dy=2, sigma=3)
-                        Use n4 render on disk for files with external artwork.
+                        Use nothing render on disk for files with external artwork.
     stroke.brush        Scatter marks along a contour. Spacing is the distance
                         between centers in local contour units.
                         stroke = scene.line((0, 20), (240, 20)).stroke("red", width=8)
@@ -115,7 +115,7 @@ Pick a tool
                         take.slip(source_start=seconds(1, 2))
                         take.gain.linear([(0, 0), (12, 1)])
                         take.mask().circle(at=(80, 90), r=40)
-                        Keep gain static for audio playback with N4.
+                        Keep gain static for audio playback with Nothing.
                         Use take.crop(start=6) to keep the remaining samples
                         in place, or take.move(start=6) to move the whole use.
                         To change all three fields together, use
@@ -137,12 +137,12 @@ Pick a tool
                         Use line.size.linear to resize the whole line.
     nothing.typography  Move letters or words independently (experimental).
                         from nothing.typography import measure
-                        line = measure("SPIN", font="Arial", size=48)  # Runs N4.
+                        line = measure("SPIN", font="Arial", size=48)  # Runs Nothing.
                         parts = line.draw(scene, at=(40, 90), fill="white")
                         parts[0].group.rotation.linear([(0, -30), (12, 0)])
                         Try line.follow(route, fill="red") for a curved baseline.
                         Pass entry= to measure with an existing project's fonts.
-                        Render that entry with N4. Remeasure after changing a face.
+                        Render that entry with Nothing. Remeasure after changing a face.
                         For new copy, draw a fresh layout or key an intact line.
     scene.polyline      Try polyline, polygon and SVG path data (experimental).
                         Use a list or tuple of (x, y) pairs. For incoming
@@ -167,7 +167,7 @@ Pick a tool
     n.Source            Sample your own Python function at exact local times.
                         source.request(frames=range(6)) checks all frames
                         first. A UserList of frame indices works too.
-    n.render            Request PNGs of one drawing from the N4 CLI.
+    n.render            Request PNGs of one drawing from the Nothing CLI.
     nothing.recipes     Show a group with during and highlight a word with
                         cue (experimental). Keep the tracks from explicit
                         holds if another author may overlap your animation.
@@ -205,10 +205,10 @@ Pick a tool
                         Each group paints where you create it. Try these
                         alternatives on fresh compositions in nothing.edit.
 
-For N4 review on macOS use Metal, Arial, FFmpeg and new output paths.
-    n4 check on-my-way
-    n4 render --strict on-my-way --frames 0,47,48,71 --out review
-    n4 export --strict on-my-way --out short.mp4
+For Nothing review on macOS use Metal, Arial, FFmpeg and new output paths.
+    nothing check on-my-way
+    nothing render --strict on-my-way --frames 0,47,48,71 --out review
+    nothing export --strict on-my-way --out short.mp4
 """
 
 from pathlib import Path

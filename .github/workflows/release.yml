@@ -7,6 +7,13 @@ on:
         description: Nothing version for the build-only run
         required: true
         type: string
+      package_set:
+        description: npm coordinates to build and verify
+        type: choice
+        options:
+          - legacy
+          - branded
+        default: legacy
       verification_only:
         description: Verify installed packages without uploading release artifacts
         type: boolean
@@ -18,6 +25,10 @@ on:
 
 permissions: {}
 
+# This dispatch input affects builds only. Tag publication keeps the current set.
+env:
+  NOTHING_NPM_PACKAGE_SET: ${{ github.event_name == 'workflow_dispatch' && inputs.package_set || 'legacy' }}
+
 jobs:
   python-candidate:
     name: Build and verify the Python distribution
@@ -28,7 +39,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: n4
+        working-directory: runtime
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -76,7 +87,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: n4
+        working-directory: runtime
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -106,14 +117,14 @@ jobs:
       - name: Prepare Linux native build and playback tools
         if: runner.os == 'Linux'
         run: |
-          key="$RUNNER_TEMP/n4-llvm.asc"
+          key="$RUNNER_TEMP/nothing-llvm.asc"
           curl --fail --show-error --silent --location --retry 3 \
             https://apt.llvm.org/llvm-snapshot.gpg.key --output "$key"
           fingerprint="$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !seen++ {print $10}')"
           test "$fingerprint" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
-          sudo install -m 0644 "$key" /etc/apt/keyrings/n4-llvm.asc
-          printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/n4-llvm.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-22 main' \
-            | sudo tee /etc/apt/sources.list.d/n4-llvm.list >/dev/null
+          sudo install -m 0644 "$key" /etc/apt/keyrings/nothing-llvm.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/nothing-llvm.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-22 main' \
+            | sudo tee /etc/apt/sources.list.d/nothing-llvm.list >/dev/null
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends \
             build-essential clang clang-22 libclang-22-dev cmake ninja-build pkg-config nasm patchelf \
@@ -133,7 +144,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi
-          args=(node tools/release/release.mjs build --version "$VERSION" --output "$RUNNER_TEMP/n4-npm")
+          args=(node tools/release/release.mjs build --version "$VERSION"
+            --package-set "$NOTHING_NPM_PACKAGE_SET" --output "$RUNNER_TEMP/n4-npm")
           if [[ "$RUNNER_OS" == Linux ]]; then
             SDL_AUDIODRIVER=dummy xvfb-run -a "${args[@]}"
           else
@@ -177,7 +189,7 @@ jobs:
           $env:LIBCLANG_PATH = $llvmBin
           $env:Path = "$llvmBin;$env:Path"
           & $env:CLANG_PATH --version
-          node tools/release/release.mjs build --version $env:VERSION --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
+          node tools/release/release.mjs build --version $env:VERSION --package-set $env:NOTHING_NPM_PACKAGE_SET --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
       - id: receipt
         if: github.event_name == 'workflow_dispatch' && inputs.verification_only
         shell: bash
@@ -221,7 +233,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           N4_RECEIPTS: ${{ toJSON(needs.candidate.outputs) }}
-        run: node n4/tools/release/release.mjs qualify --version "$VERSION"
+        run: node runtime/tools/release/release.mjs qualify --version "$VERSION" --package-set "$NOTHING_NPM_PACKAGE_SET"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:
@@ -235,7 +247,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi
-          node n4/tools/release/release.mjs assemble --version "$VERSION" --output "$RUNNER_TEMP/n4-npm" \
+          node runtime/tools/release/release.mjs assemble --version "$VERSION" \
+            --package-set "$NOTHING_NPM_PACKAGE_SET" --output "$RUNNER_TEMP/n4-npm" \
             "$RUNNER_TEMP"/n4-candidates/n4-candidate-*
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -278,7 +291,7 @@ jobs:
       - name: Publish native payloads, selector, and SDK to the version’s channel
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
-        run: node n4/tools/release/release.mjs publish --version "$VERSION" --output "$RUNNER_TEMP/n4-npm"
+        run: node runtime/tools/release/release.mjs publish --version "$VERSION" --package-set "$NOTHING_NPM_PACKAGE_SET" --output "$RUNNER_TEMP/n4-npm"
 
   publish-pypi:
     name: Publish libnothing to PyPI
@@ -312,7 +325,7 @@ jobs:
       contents: read
     defaults:
       run:
-        working-directory: n4
+        working-directory: runtime
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -337,4 +350,4 @@ jobs:
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
           SDL_AUDIODRIVER: dummy
-        run: node tools/release/verify.mjs --version "$VERSION" --artifacts "$RUNNER_TEMP/n4-npm" --registry
+        run: node tools/release/verify.mjs --version "$VERSION" --package-set "$NOTHING_NPM_PACKAGE_SET" --artifacts "$RUNNER_TEMP/n4-npm" --registry

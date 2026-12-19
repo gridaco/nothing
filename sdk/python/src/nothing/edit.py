@@ -319,7 +319,7 @@ class _Layers:
                 or incoming._tail + half > incoming._duration):
             raise ValueError("dissolve must fit both placements without crossing another dissolve")
         if incoming._start + half >= _U32_MAX:
-            raise ValueError("last dissolve key exceeds the N4 frame count")
+            raise ValueError("last dissolve key exceeds the Nothing frame count")
         available = outgoing._shot.frames - outgoing._source_start - outgoing._duration
         for side, clip, count in (("outgoing", outgoing, available),
                                   ("incoming", incoming, incoming._source_start)):

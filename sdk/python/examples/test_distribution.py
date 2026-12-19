@@ -25,7 +25,7 @@ class InstalledAlpha(TestCase):
         paths = {str(f) for f in dist.files}
         self.assertIn("nothing/py.typed", paths)
         self.assertTrue(any(f.endswith(".dist-info/licenses/LICENSE") for f in paths))
-        self.assertFalse(any(path.startswith("n4/") for path in paths))
+        self.assertFalse(any(path.startswith(("runtime/", "n4/")) for path in paths))
         for module, path in ((nothing, "nothing/__init__.py"), (editor, "nothing/editor.py")):
             self.assertIn(path, paths)
             self.assertTrue(Path(module.__file__).samefile(dist.locate_file(path)))

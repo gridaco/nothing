@@ -1,32 +1,43 @@
 # Nothing
 
-> Nothing is a graphics project building a general-purpose 2D and 3D rendering engine and editor. The repository hosts the N2 renderer, the N4 video editing engine, the .nothing scene format, the .timeline composition index format, and shared specifications and research.
+> Nothing is a creative engine for 2D graphics, animation, and film. A .nothing file is an editable scene with its own artwork and timing. A film places scenes alongside footage and audio using a .timeline composition index. libnothing is the authoring SDK.
+
+## Start with Nothing
+
+- [Quickstart](https://nothing.graphics/docs/quickstart) for the released 0.9.9 runtime. Import `resolveRuntime` from `libnothing` to locate `n4`. The released Python wheel uses `from n4 import Project`.
+- [Animate a standalone scene](https://nothing.graphics/docs/quickstart#animate-a-standalone-scene) and render a frame.
+- [Edit and export a film](https://nothing.graphics/docs/quickstart#edit-and-export-a-film) with an existing timeline and scene assets.
+- [Film authoring guide](https://nothing.graphics/docs/n4) and [plain-text edition](https://nothing.graphics/docs/n4/llms.txt).
+- [Character rig and motion](https://nothing.graphics/docs/n4/character-motion) shows how to build a 2D character, reuse a gesture, and direct two copies.
+- [Editable film examples](https://nothing.graphics/docs/n4/examples) include Wren and Arcade with before-and-after frames.
+- [Complete film guides as plain text](https://nothing.graphics/docs/n4/llms-full.txt).
+
+## Author with libnothing from a source checkout
+
+- [Checkout SDK guide](https://github.com/gridaco/nothing/blob/main/sdk/README.md) covers the private development builds. Author with `import nothing` on Python 3.11+ or `libnothing` on Node.js 24+.
+- [First Cut in Python and TypeScript](https://github.com/gridaco/nothing/blob/main/sdk/README.md#make-a-first-cut-and-a-revision) saves two frozen takes as editable .nothing files. A matching native runtime can open a saved take independently or in a film.
+- For checkout file edits, use `from nothing.editor import Project`. For matching packaged native runtime lookup in JavaScript, use `libnothing/runtime`. [Checkout verification and native setup](https://github.com/gridaco/nothing/blob/main/sdk/README.md#verify-a-checkout)
 
 ## The .nothing scene format
 
-- [Scene format manual](https://nothing.graphics/docs/format): Authoring guides, element and attribute references, and the Level 1 specification.
-- [Compact authoring guide](https://nothing.graphics/docs/format/llms.txt): A short guide to writing and editing .nothing scenes.
-- [Complete scene format manual as plain text](https://nothing.graphics/docs/format/llms-full.txt)
+- [Scene format manual](https://nothing.graphics/docs/format) for authoring guides, element and attribute references, and the Level 1 specification.
+- [Compact authoring guide](https://nothing.graphics/docs/format/llms.txt) for writing and editing .nothing scenes.
+- [Complete scene format manual as plain text](https://nothing.graphics/docs/format/llms-full.txt).
+- [.timeline format specification](https://nothing.graphics/docs/timeline) for film placements, timing, and source references.
 
 ## Projects
 
-- [N4](https://github.com/gridaco/nothing/blob/main/n4/README.md): The native video editing engine and its CLI and desktop hosts.
-- [N4 film authoring guide](https://nothing.graphics/docs/n4): Create, validate, review, and export an editable film.
-- [N4 film authoring guide as plain text](https://nothing.graphics/docs/n4/llms.txt)
-- [Character rig and motion](https://nothing.graphics/docs/n4/character-motion): Build a complete 2D character, reuse a gesture, and direct two copies.
-- [N4 example films](https://nothing.graphics/docs/n4/examples): Download the editable projects, delay Wren’s wave or reverse Arcade’s head turn.
-- [N4 guides and example edits in one text file](https://nothing.graphics/docs/n4/llms-full.txt)
-- [.timeline format specification](https://nothing.graphics/docs/timeline)
-- [N2](https://github.com/gridaco/nothing/blob/main/n2/README.md): The native 2D and Web renderer, Grida WASM, and rendering tests.
-- [N3](https://github.com/gridaco/n3): The 3D mesh editor for hard-surface modeling, developed in a separate repository.
-- [Grida FlatBuffers](https://github.com/gridaco/nothing/blob/main/gfbs/README.md): The schema and tooling for existing .grida files.
+- [Nothing runtime source](https://github.com/gridaco/nothing/blob/main/runtime/README.md) covers the native engine, CLI, and desktop host.
+- [N2](https://github.com/gridaco/nothing/blob/main/n2/README.md) covers Web rendering, Grida WASM compatibility, and rendering tests.
+- [N3](https://github.com/gridaco/n3) is a 3D mesh editor for hard-surface modeling in a separate repository.
+- [Grida FlatBuffers](https://github.com/gridaco/nothing/blob/main/gfbs/README.md) defines the schema and tooling for .grida files.
 
 ## Documentation and source
 
-- [Documentation](https://nothing.graphics/docs): Browse the public documentation.
-- [Working-group documents](https://nothing.graphics/docs/wg.md): Shared specifications, research, and domain studies.
-- [Detailed documentation index](https://nothing.graphics/docs/llms.txt): Individual published pages with descriptions, including the working-group collection.
-- [Complete site documentation as plain text](https://nothing.graphics/llms-full.txt): All published documentation, including the working-group collection.
-- [Sitemap](https://nothing.graphics/sitemap.xml): Individual public page URLs.
-- [Repository](https://github.com/gridaco/nothing): Source code, contributor entry points, and shared fixtures.
+- [Documentation](https://nothing.graphics/docs) for public guides and references.
+- [Working-group documents](https://nothing.graphics/docs/wg.md) for shared specifications, research, and domain studies.
+- [Detailed documentation index](https://nothing.graphics/docs/llms.txt) lists published pages with descriptions, including the working-group collection.
+- [Complete site documentation as plain text](https://nothing.graphics/llms-full.txt) includes the working-group collection.
+- [Sitemap](https://nothing.graphics/sitemap.xml) lists public page URLs.
+- [Repository](https://github.com/gridaco/nothing) for source code, contributor entry points, and shared fixtures.
 - [Grida Examples](https://github.com/gridaco/examples) collects standalone projects for Grida FX, Film, and Canvas.

@@ -17,8 +17,8 @@ import {
 } from "fumadocs-ui/layouts/docs/page";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
-import { N4Showcase, N4StructuredData } from "@/components/n4-films";
-import { filmAt } from "@/lib/n4-examples";
+import { FilmShowcase, FilmStructuredData } from "@/components/film-showcase";
+import { filmAt } from "@/lib/film-examples";
 import { FormatExampleSection } from "@/components/format-example";
 import { formatExampleTitle } from "@/lib/format-examples";
 import type { Metadata } from "next";
@@ -71,12 +71,12 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
       </div>
       {page.slugs[0] === "n4" && (
         <>
-          <N4StructuredData
+          <FilmStructuredData
             url={page.url}
             title={page.data.title}
             description={page.data.description}
           />
-          <N4Showcase url={page.url} />
+          <FilmShowcase url={page.url} />
         </>
       )}
       <DocsBody>
@@ -107,9 +107,9 @@ export async function generateMetadata(
   const isFormat = isFormatPage(page);
   const film = filmAt(page.url);
   const pageTitle = film
-    ? `${film.title} · ${film.technique} | N4`
+    ? `${film.title} · ${film.technique}`
     : page.url === "/docs/n4/character-motion"
-      ? "Character rig and motion in N4 | 2D animation tutorial"
+      ? "Character rig and motion | 2D animation tutorial"
       : page.data.title;
   const elementTitle = /^<[a-z][\w-]*>$/.test(pageTitle)
     ? `${pageTitle} element`

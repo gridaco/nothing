@@ -114,7 +114,7 @@ use a fresh output path.
 
 ```sh
 python3 -B rfcs/rig-primitives/acting/props.py target/wren-props \
-  --n4 ../n4/target/debug/examples/rig_cases
+  --n4 ../runtime/target/debug/examples/rig_cases
 target/release/ncf-preview target/wren-props/props.nothing --frame 30 --png -o target/props.png
 ```
 
@@ -132,7 +132,7 @@ python3 -B rfcs/rig-primitives/acting/trial.py "$out"
 
 For the [render checks](render.py), build the
 [release preview](../../../tools/ncf-preview/README.md#first-build) and
-[N4 CPU case runner](../../../../n4/docs/tests.md#character-and-rig-motion)
+[N4 CPU case runner](../../../../runtime/docs/tests.md#character-and-rig-motion)
 with [Level 1 performances](../../../spec/performances.md). Omit `--full` for four selected wave frames.
 Each binary is optional.
 
@@ -140,7 +140,7 @@ Each binary is optional.
 out=$(mktemp -d)
 python3 -B rfcs/rig-primitives/acting/trial.py "$out" \
   --preview target/release/ncf-preview --full \
-  --n4 ../n4/target/debug/examples/rig_cases
+  --n4 ../runtime/target/debug/examples/rig_cases
 ```
 
 Compare `original.nothing`, `reference.nothing` and `reference.diff`.

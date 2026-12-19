@@ -1,8 +1,8 @@
 # Arcade · A painted character rig
 
 This 30-layer study isolates individual rig controls and provides the
-[PNG and WebP comparison](../../../n4/docs/arcade-webp.md). For the finished
-portrait and its editable timeline, open [Arcade V3](../../../n4/examples/arcade/README.md).
+[PNG and WebP comparison](../../../runtime/docs/arcade-webp.md). For the finished
+portrait and its editable timeline, open [Arcade V3](../../../runtime/examples/arcade/README.md).
 
 Open [the scene](arcade.nothing) at 24 fps. The eyes move first. The head
 follows, the lids close on the turn, and the earrings keep moving as she

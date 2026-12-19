@@ -2,7 +2,7 @@
   "name": "libnothing",
   "version": "0.9.10-dev.35",
   "private": true,
-  "description": "Author animated .nothing scenes in JavaScript and TypeScript and locate the native N4 runtime.",
+  "description": "Author animated .nothing scenes in JavaScript and TypeScript and locate the native Nothing runtime.",
   "homepage": "https://nothing.graphics/docs/n4",
   "bugs": {
     "url": "https://github.com/gridaco/nothing/issues"
@@ -41,5 +41,5 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "runtime.js", "runtime.d.ts", "native-targets.js"]
+  "files": ["dist", "runtime.js", "runtime.d.ts", "native-targets.js", "package-sets.json"]
 }

@@ -14,17 +14,17 @@ still misses by 14.42. The author needs to specify **two** image points.
 ## Try it
 
 Use a checkout containing the [Level 1 still-image reader](../../../../ncf/spec/still-images.md).
-The numerical experiment uses the standard library and N4. The picture
-comparison also uses the standalone preview, Pillow and Metal. From `n4/`
-on Apple Silicon macOS, after the [native setup](../../../../n4/README.md#run-the-first-film)
+The numerical experiment uses the standard library and Nothing. The picture
+comparison also uses the standalone preview, Pillow and Metal. From `runtime/`
+on Apple Silicon macOS, after the [native setup](../../../../runtime/README.md#run-the-first-film)
 and [preview setup](../../../../ncf/tools/ncf-preview/README.md#first-build),
 choose a fresh output directory.
 
 ```sh
-cargo build --locked --release --bin n4 --no-default-features --features skia-gpu
+cargo build --locked --release --bin nothing --no-default-features --features skia-gpu
 (cd ../ncf && cargo build --locked --release -p ncf-preview)
 export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python"
-export N4_BIN="$PWD/target/release/n4"
+export NOTHING_BIN="$PWD/target/release/nothing"
 export NCF_PREVIEW_BIN="$PWD/../ncf/target/release/ncf-preview"
 python3 -B -m unittest discover -s ../sdk/python/experiments/attachment -v
 trial=../sdk/python/experiments/attachment
@@ -35,7 +35,7 @@ python3 -B "$trial/pictures.py" "$out"
 ```
 
 Open `contact.png` and `preview.png` in the output directory. Each reader
-uses its own hand-authored references. The unscaled frames, N4 receipts,
+uses its own hand-authored references. The unscaled frames, Nothing receipts,
 `pictures.json`, `contact.json` and the per-scene registration and repair
 diffs are alongside them. The two public inputs are the [triangle](triangle.py)
 with the [existing 20 × 20 texture](../../../../ncf/conformance/painted-meshes/half.png)

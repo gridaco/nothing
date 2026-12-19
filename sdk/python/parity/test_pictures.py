@@ -1,8 +1,8 @@
 """Rebuild selected format cases from scratch and compare the native pictures."""
 
+import os
 from fractions import Fraction
 import json
-import os
 from pathlib import Path
 from shutil import copyfile
 import struct
@@ -17,20 +17,22 @@ from nothing.delivery import inspect
 from nothing.animation import Spline, seconds
 from nothing.timeline import Timeline
 
+CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+
 
 CASES = Path(__file__).resolve().parents[3] / "ncf/conformance"
 INK = "#14120FFF"
 
 
 def pictures(source, frames, output):
-    subprocess.run([os.environ["N4_BIN"], "render", source, "--strict",
+    subprocess.run([CLI, "render", source, "--strict",
                     "--frames", ",".join(map(str, frames)), "--out", output],
                    stdout=subprocess.PIPE, check=True)
     receipt = json.loads((output / "receipt.json").read_bytes())
     return [(output / item["file"]).read_bytes() for item in receipt["frames"]]
 
 
-@unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN on a Metal host")
+@unittest.skipUnless(CLI, "set NOTHING_BIN on a Metal host")
 class Pictures(unittest.TestCase):
     def test_an_earlier_disabled_track_can_outlast_the_last_row(self):
         film = Timeline(64, 36, fps=24)
@@ -48,11 +50,11 @@ class Pictures(unittest.TestCase):
                 audio.setsampwidth(2)
                 audio.setframerate(48_000)
                 audio.writeframes(bytes(3 * 48_000 * 4))
-            self.assertEqual(inspect(folder, executable=os.environ["N4_BIN"]).duration, 72)
+            self.assertEqual(inspect(folder, executable=CLI).duration, 72)
             gap, start, last, cut, tail = pictures(folder, [5, 6, 23, 24, 71], folder / "out")
             self.assertTrue(gap == cut == tail and start == last and start != gap)
             result = subprocess.run(
-                [os.environ["N4_BIN"], "render", folder, "--strict", "--frames", "72",
+                [CLI, "render", folder, "--strict", "--frames", "72",
                  "--out", folder / "end"], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("outside the source's picture interval", result.stderr)
@@ -78,7 +80,7 @@ class Pictures(unittest.TestCase):
             frames = pictures(folder, [5, 4, 5], Path(tmp) / "frames")
             for i, color in enumerate(("white", "red")):
                 page = n.Scene(64, 36, background=color)
-                expected, = n.render(page.freeze(), frames=[0], executable=os.environ["N4_BIN"])
+                expected, = n.render(page.freeze(), frames=[0], executable=CLI)
                 self.assertTrue(frames[i] == expected, f"wrong exposure at {5-i}")
             self.assertEqual(frames[0], frames[2])
 
@@ -100,18 +102,18 @@ class Pictures(unittest.TestCase):
                 control = n.Scene(160, 120)
                 control.polyline(points).stroke("white", width=2)
                 control.circle(at=points[-1], r=4, fill="red")
-                expected, = n.render(control.freeze(), frames=[0], executable=os.environ["N4_BIN"])
+                expected, = n.render(control.freeze(), frames=[0], executable=CLI)
                 self.assertTrue(actual[i] == expected, "marker slipped off the last stop")
             self.assertTrue(actual[0] == actual[2])
             # A one-frame lead refers to a vertex that does not yet exist.
             approved = page.freeze()
             marker.set_key(frame=11, value=2)
             path.write_bytes(page.freeze().ncf())
-            subprocess.run([os.environ["N4_BIN"], "check", path], check=True, capture_output=True)
+            subprocess.run([CLI, "check", path], check=True, capture_output=True)
             neighbors = pictures(path, [10, 12], Path(tmp) / "neighbors")
             self.assertTrue(neighbors == actual[1:])
             result = subprocess.run(
-                [os.environ["N4_BIN"], "render", path, "--strict", "--frames", "11",
+                [CLI, "render", path, "--strict", "--frames", "11",
                  "--out", Path(tmp) / "early"], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("vertex is outside the open contour", result.stderr)
@@ -124,7 +126,7 @@ class Pictures(unittest.TestCase):
 
     def test_standalone_output_rounds_up_only_the_pixel_extent(self):
         drawing = n.Scene(120.25, 96.5, background="white").freeze()
-        png, = n.render(drawing, frames=[0], executable=os.environ["N4_BIN"])
+        png, = n.render(drawing, frames=[0], executable=CLI)
         self.assertEqual(struct.unpack(">II", png[16:24]), (121, 97))
 
     def test_one_reference_resolves_its_camera_in_two_viewports(self):
@@ -146,7 +148,7 @@ class Pictures(unittest.TestCase):
                 for i, y in enumerate((height // 2, 16)):
                     reference = n.Scene(width, height, background="white")
                     reference.circle(at=(width // 2, y), r=6, fill="red")
-                    expected, = n.render(reference.freeze(), frames=[0], executable=os.environ["N4_BIN"])
+                    expected, = n.render(reference.freeze(), frames=[0], executable=CLI)
                     self.assertTrue(actual[i] == expected, f"wrong center at {width} on frame {frames[i]}")
                 self.assertTrue(actual[0] == actual[3])
                 self.assertTrue(actual[1] == actual[2])
@@ -539,7 +541,7 @@ class Pictures(unittest.TestCase):
         self.compare(page, "performances/03-helpers", [2, 0, 1, 3, 4, 2])
 
     def test_delaying_wrens_waves_preserves_the_existing_foot_plant(self):
-        original = CASES.parents[1] / "n4/examples/wren/wren.nothing"
+        original = CASES.parents[1] / "runtime/examples/wren/wren.nothing"
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
             copyfile(original, folder / "wren.nothing")

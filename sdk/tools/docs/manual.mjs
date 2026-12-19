@@ -109,6 +109,8 @@ function cookbook(root, docs) {
   ]);
   const chapters = new Map();
   const links = new Map();
+  // A source heading can carry an explicit GitHub anchor on the following line.
+  const headings = /^(#{2,3} (.+))(?:\n\n<a id="([\w-]+)"><\/a>)?$/gm;
   let slug;
   for (const section of source.split(/^(?=## )/m).slice(1)) {
     const title = section.split('\n')[0].slice(3);
@@ -118,12 +120,18 @@ function cookbook(root, docs) {
       chapters.set(slug, { title: start[1], sections: [] });
     }
     if (!slug) throw new Error('Missing first cookbook chapter');
-    for (const [, heading] of section.matchAll(/^#{2,3} (.+)$/gm)) {
+    for (const [, , heading, alias] of section.matchAll(headings)) {
       const hash = heading.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-');
       if (links.has(hash)) throw new Error('Duplicate cookbook anchor ' + hash);
-      links.set(hash, '/docs/sdk/recipes/' + slug + '#' + hash);
+      const url = '/docs/sdk/recipes/' + slug + '#' + (alias ?? hash);
+      links.set(hash, url);
+      if (alias && alias !== hash) {
+        if (links.has(alias)) throw new Error('Duplicate cookbook anchor ' + alias);
+        links.set(alias, url);
+      }
     }
-    chapters.get(slug).sections.push(section.trim());
+    chapters.get(slug).sections.push(section.trim().replace(headings,
+      (match, title, _heading, alias) => alias ? title + ' [#' + alias + ']' : match));
   }
   if (chapters.size !== starts.size) throw new Error('Check chapter headings in sdk/python/README.md');
   const index = [];
@@ -292,7 +300,7 @@ export function manual(root, api = JSON.parse(read(root, 'generated/api.json')))
   const index = read(root, 'index.md')
     .replaceAll('](guides/first-cut.md)', '](/docs/sdk/guides/first-cut)')
     .replaceAll('](../../ncf/spec/README.md)', '](/docs/format/spec)')
-    .replaceAll('](../../n4/README.md)', '](/docs/n4)')
+    .replaceAll('](../../runtime/README.md)', '](/docs/n4)')
     .replace(/^\[[^\]\n]+\]\(guides\/\)$/m, () => links.join('\n'));
   docs.set('index.md', index + '\n## Reference for this build\n\n' + refs.join('\n') +
     '\n\n## Python cookbook\n\n' + cookbook(root, docs) + '\n');

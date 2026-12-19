@@ -65,10 +65,10 @@ Run these from the repository root. They need Python 3.9 or later, ffmpeg for `c
 (cd ncf && cargo build --locked -p ncf-preview)
 python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview        # 11 scenes, 134 expectations
 (cd ncf && cargo test --locked -p ncf-preview -- brush refused_by_name)
-(cd n4 && LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features host-audio,native-decode --lib -- brush meet_the_shared_cases)
-(cd n4 && just host-native)
-n4/target/debug/n4 render ncf/rfcs/artistic-strokes/enso-brush.nothing --frames 8,16,24,32,40 --out /tmp/enso
-n4/target/debug/n4 render ncf/rfcs/artistic-strokes/reference/enso-reference.nothing --frames 0 --out /tmp/enso-reference
+(cd runtime && LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p nothing-engine --features host-audio,native-decode --lib -- brush meet_the_shared_cases)
+(cd runtime && just host-native)
+runtime/target/debug/nothing render ncf/rfcs/artistic-strokes/enso-brush.nothing --frames 8,16,24,32,40 --out /tmp/enso
+runtime/target/debug/nothing render ncf/rfcs/artistic-strokes/reference/enso-reference.nothing --frames 0 --out /tmp/enso-reference
 python3 -I ncf/rfcs/artistic-strokes/tools/strip.py compare /tmp/enso/004-f0040.png /tmp/enso-reference/000-f0000.png --paper '#F3EFE6' --ink '#14120F'
 python3 -I ncf/rfcs/artistic-strokes/tools/respell.py edits ncf/rfcs/artistic-strokes/enso-brush.nothing --out /tmp/spellings
 ```

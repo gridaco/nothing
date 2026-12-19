@@ -1,16 +1,16 @@
 """Check the native editor's tail edits on copies of the original Station film."""
 
+import os
 import argparse
 import json
-import os
 from pathlib import Path
 from shutil import copytree
 from subprocess import PIPE, Popen, check_output
 from tempfile import TemporaryDirectory
 
 
-N4 = Path(__file__).resolve().parents[4] / "n4"
-CLI = os.environ.get("N4_BIN", N4 / "target/release/n4")
+RUNTIME = Path(__file__).resolve().parents[4] / "runtime"
+CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or RUNTIME / "target/release/nothing"
 
 
 def check(project, mode, blocked=False):

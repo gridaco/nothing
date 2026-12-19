@@ -33,7 +33,7 @@ Resume once authors can install a versioned authoring SDK from PyPI in a
 clean environment and use its documented API to inspect, validate and save
 coordinated edits to ordinary `.nothing` source. Check that API on a
 different task first. For example, renaming `knee-L-depth` in a copy of
-[Wren](../../../n4/examples/wren/wren.nothing) should update one declaration
+[Wren](../../../runtime/examples/wren/wren.nothing) should update one declaration
 and 21 targets on three owners without changing the animation.
 
 **First unresolved edit.** Insert a column into a scene someone has already

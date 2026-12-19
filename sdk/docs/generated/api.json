@@ -1971,8 +1971,8 @@
         "name": "nothing.delivery.deliver",
         "topic": "delivery",
         "kind": "function",
-        "signature": "nothing.delivery.deliver(destination: str | os.PathLike[str], files: collections.abc.Mapping[str, bytes], *, assets: collections.abc.Mapping[str, str | os.PathLike[str]] | None = None, also: collections.abc.Sequence[str] = (), executable: str | os.PathLike[str] = 'n4') -> Receipt",
-        "help": "Write a new, checked project folder. Never update an existing edit.\n\nPass a mapping of project paths to bytes from Timeline.files() and\noptional assets mapping additional paths to local files, including\nlicenses and bound fonts. N4 checks every supplied composition.timeline,\nthen any standalone drawings in also, preserving order and repeats.\nUse a reusable sequence such as also=(\"cover.nothing\",) or a UserList.\nSave a finite iterator as a tuple before the first attempt.",
+        "signature": "nothing.delivery.deliver(destination: str | os.PathLike[str], files: collections.abc.Mapping[str, bytes], *, assets: collections.abc.Mapping[str, str | os.PathLike[str]] | None = None, also: collections.abc.Sequence[str] = (), executable: str | os.PathLike[str] | None = None) -> Receipt",
+        "help": "Write a new, checked project folder. Never update an existing edit.\n\nPass a mapping of project paths to bytes from Timeline.files() and\noptional assets mapping additional paths to local files, including\nlicenses and bound fonts. Nothing checks every supplied composition.timeline,\nthen any standalone drawings in also, preserving order and repeats.\nUse a reusable sequence such as also=(\"cover.nothing\",) or a UserList.\nSave a finite iterator as a tuple before the first attempt.",
         "source": "sdk/python/src/nothing/delivery.py"
       },
       {
@@ -1995,7 +1995,7 @@
         "name": "Receipt.verify",
         "topic": "delivery",
         "kind": "method",
-        "signature": "verify(folder: str | os.PathLike[str], *, executable: str | os.PathLike[str] = 'n4') -> None",
+        "signature": "verify(folder: str | os.PathLike[str], *, executable: str | os.PathLike[str] | None = None) -> None",
         "help": "Recheck contents, asset resolution and fonts at a recipient's location.",
         "source": "sdk/python/src/nothing/delivery.py"
       },
@@ -2003,8 +2003,8 @@
         "name": "nothing.delivery.inspect",
         "topic": "delivery",
         "kind": "function",
-        "signature": "nothing.delivery.inspect(project: str | os.PathLike[str], *, executable: str | os.PathLike[str] = 'n4') -> Inspection",
-        "help": "Check an edit or standalone drawing. Requires N4 with inspect --check-inputs.\n\nThe frozen definition_ids set holds the exact keys from this read, even\nfor rows cropped out of every placement. Inputs are absolute file paths\nand can include artwork dependencies with no definition. Placements are\nstructural uses in project frames, including children inside their parent's\nwindow. Missing installed fonts are reported here and fail delivery.",
+        "signature": "nothing.delivery.inspect(project: str | os.PathLike[str], *, executable: str | os.PathLike[str] | None = None) -> Inspection",
+        "help": "Check an edit or standalone drawing. Requires Nothing with inspect --check-inputs.\n\nThe frozen definition_ids set holds the exact keys from this read, even\nfor rows cropped out of every placement. Inputs are absolute file paths\nand can include artwork dependencies with no definition. Placements are\nstructural uses in project frames, including children inside their parent's\nwindow. Missing installed fonts are reported here and fail delivery.",
         "source": "sdk/python/src/nothing/delivery.py"
       },
       {
@@ -2044,7 +2044,7 @@
         "topic": "delivery",
         "kind": "field",
         "signature": "missing_families: tuple[str, ...]",
-        "help": "Names of required fonts N4 could not resolve.",
+        "help": "Names of required fonts Nothing could not resolve.",
         "source": "sdk/python/src/nothing/delivery.py"
       },
       {
@@ -2124,15 +2124,15 @@
         "topic": "delivery",
         "kind": "method",
         "signature": "uses(source: str) -> tuple[Occurrence, ...]",
-        "help": "Find occurrences in native order, including nested and disabled rows.\n\nMatch an exact N4 definition ID. For an empty result, membership in\ndefinition_ids distinguishes a known definition from an unknown ID.",
+        "help": "Find occurrences in native order, including nested and disabled rows.\n\nMatch an exact Nothing definition ID. For an empty result, membership in\ndefinition_ids distinguishes a known definition from an unknown ID.",
         "source": "sdk/python/src/nothing/delivery.py"
       },
       {
         "name": "nothing.delivery.verify",
         "topic": "delivery",
         "kind": "function",
-        "signature": "nothing.delivery.verify(folder: str | os.PathLike[str], *, entries: collections.abc.Sequence[str], sha256: collections.abc.Mapping[str, str], executable: str | os.PathLike[str] = 'n4') -> None",
-        "help": "Recheck a local delivery using both trusted fields from an earlier receipt.\n\nPass the ordered entries, including repeated covers, and the filename\nmapping of 64 lowercase hex digits per file. Each composition.timeline,\nincluding the root, must appear once. Checks the recorded files and\nreopens every entry with N4. Returns None on success.\n\nKeep the original fields separately and exclude concurrent writes. This\ncheck cannot authenticate the sender or choose which covers to request.",
+        "signature": "nothing.delivery.verify(folder: str | os.PathLike[str], *, entries: collections.abc.Sequence[str], sha256: collections.abc.Mapping[str, str], executable: str | os.PathLike[str] | None = None) -> None",
+        "help": "Recheck a local delivery using both trusted fields from an earlier receipt.\n\nPass the ordered entries, including repeated covers, and the filename\nmapping of 64 lowercase hex digits per file. Each composition.timeline,\nincluding the root, must appear once. Checks the recorded files and\nreopens every entry with Nothing. Returns None on success.\n\nKeep the original fields separately and exclude concurrent writes. This\ncheck cannot authenticate the sender or choose which covers to request.",
         "source": "sdk/python/src/nothing/delivery.py"
       },
       {
@@ -2250,7 +2250,7 @@
         "topic": "composition",
         "kind": "function",
         "signature": "nothing.edit.controls(source: nothing.Drawing | str | os.PathLike[str]) -> Controls",
-        "help": "List the controls of a frozen Drawing or saved .nothing file (experimental).\n\nRead .parameters[name] for name, min, max, base and keyed. Read .actions\nfor names accepted by delay, and .fps for the source clock if declared.\nThe result is an immutable snapshot. No links are followed or frames\nevaluated. Use n4 check on the final edit for full validation.",
+        "help": "List the controls of a frozen Drawing or saved .nothing file (experimental).\n\nRead .parameters[name] for name, min, max, base and keyed. Read .actions\nfor names accepted by delay, and .fps for the source clock if declared.\nThe result is an immutable snapshot. No links are followed or frames\nevaluated. Use nothing check on the final edit for full validation.",
         "source": "sdk/python/src/nothing/_controls.py"
       },
       {
@@ -2354,7 +2354,7 @@
         "topic": "delivery",
         "kind": "classmethod",
         "signature": "open(path: str | os.PathLike[str], *, n4: str | os.PathLike[str] | None = None) -> nothing.editor.Project",
-        "help": "Read a saved film or standalone scene through N4.",
+        "help": "Read a saved film or standalone scene through the native CLI.",
         "source": "sdk/python/src/nothing/editor.py"
       },
       {
@@ -2929,8 +2929,8 @@
         "name": "nothing.render",
         "topic": "delivery",
         "kind": "function",
-        "signature": "nothing.render(drawing: nothing.Drawing, *, frames: collections.abc.Sequence[int], executable: str | os.PathLike[str] = 'n4') -> tuple[bytes, ...]",
-        "help": "Render scene frames in request order, including repeats, as owned PNGs.\n\nPass a nonempty ordered sequence of unsigned 32-bit integer frames,\nsuch as a range or UserList. Save a finite iterator as a list first.\nThe batch is checked before N4 starts. N4 checks the drawing's duration.\n\nA standalone drawing runs from frame zero up to the exclusive end\nof its last placement. Without placements, the preview includes the\nlast track boundary after repeats, or last play end for action tracks,\nrounded up to a frame. A still has only frame zero. An out-of-range\nrequest fails the whole batch. fill=\"freeze\" holds a property's value\nwithout adding frames. For external assets or a longer hold, save\nthe drawing alongside its assets and render the project with the N4 CLI.",
+        "signature": "nothing.render(drawing: nothing.Drawing, *, frames: collections.abc.Sequence[int], executable: str | os.PathLike[str] | None = None) -> tuple[bytes, ...]",
+        "help": "Render scene frames in request order, including repeats, as owned PNGs.\n\nPass a nonempty ordered sequence of unsigned 32-bit integer frames,\nsuch as a range or UserList. Save a finite iterator as a list first.\nThe batch is checked before Nothing starts. Nothing checks the drawing's duration.\n\nA standalone drawing runs from frame zero up to the exclusive end\nof its last placement. Without placements, the preview includes the\nlast track boundary after repeats, or last play end for action tracks,\nrounded up to a frame. A still has only frame zero. An out-of-range\nrequest fails the whole batch. fill=\"freeze\" holds a property's value\nwithout adding frames. For external assets or a longer hold, save\nthe drawing alongside its assets and render the project with the Nothing CLI.",
         "source": "sdk/python/src/nothing/_render.py"
       },
       {
@@ -3114,7 +3114,7 @@
         "topic": "timeline",
         "kind": "method",
         "signature": "replace_source(source: str, replacement: str) -> nothing.timeline.Timeline",
-        "help": "Return a new edit with every direct use of this exact path replaced.\n\nRetain tracks, source windows and markers. Rebuild any excerpts from\nthis edit. Delivery checks the new files with N4 before handoff.",
+        "help": "Return a new edit with every direct use of this exact path replaced.\n\nRetain tracks, source windows and markers. Rebuild any excerpts from\nthis edit. Delivery checks the new files with Nothing before handoff.",
         "source": "sdk/python/src/nothing/timeline.py"
       },
       {
@@ -3201,8 +3201,8 @@
         "name": "nothing.typography.measure",
         "topic": "lettering",
         "kind": "function",
-        "signature": "nothing.typography.measure(copy: str, *, font: str, size: float, weight: int = 400, entry: str | os.PathLike[str] | None = None, executable: str | os.PathLike[str] = 'n4') -> MeasuredLine",
-        "help": "Measure one nonempty Latin line with N4 before placing it.\n\nPass the project folder, composition.timeline or standalone .nothing\nentry to use its font bindings. Omit entry for installed fonts. Remeasure\nafter changing the copy, style or bindings. No project media is opened.\n\nRead line.advance including spaces. Use line.draw(scene, at=..., fill=...)\nor line.follow(contour, fill=...) to add independently movable clusters.\nBoth accept by=\"word\". Only measure starts a process. A native refusal or\nmalformed reply raises RuntimeError. Missing executables raise FileNotFoundError.",
+        "signature": "nothing.typography.measure(copy: str, *, font: str, size: float, weight: int = 400, entry: str | os.PathLike[str] | None = None, executable: str | os.PathLike[str] | None = None) -> MeasuredLine",
+        "help": "Measure one nonempty Latin line with Nothing before placing it.\n\nPass the project folder, composition.timeline or standalone .nothing\nentry to use its font bindings. Omit entry for installed fonts. Remeasure\nafter changing the copy, style or bindings. No project media is opened.\n\nRead line.advance including spaces. Use line.draw(scene, at=..., fill=...)\nor line.follow(contour, fill=...) to add independently movable clusters.\nBoth accept by=\"word\". Only measure starts a process. A native refusal or\nmalformed reply raises RuntimeError. Missing executables raise FileNotFoundError.",
         "source": "sdk/python/src/nothing/typography.py"
       },
       {
@@ -3585,7 +3585,7 @@
         "topic": "composition",
         "kind": "method",
         "signature": "parameter(name: string, value: number | Keys | null): void",
-        "help": "Override a bounded morph on this use. Hold a scalar or interpolate one or\nmore [source time, value] pairs. Pass null to restore the source animation.\nA checked placement refuses unknown names. Use N4 to check a relative link.",
+        "help": "Override a bounded morph on this use. Hold a scalar or interpolate one or\nmore [source time, value] pairs. Pass null to restore the source animation.\nA checked placement refuses unknown names. Use Nothing to check a relative link.",
         "source": "sdk/js/src/composition.ts",
         "aliases": [
           "Sequence.parameter"
@@ -3748,7 +3748,7 @@
         "topic": "drawing",
         "kind": "method",
         "signature": "sequence(href: string, options: { start: Address; duration: Address; sourceStart?: ReturnType<typeof seconds>; at?: readonly [number, number]; }): {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  crop(options: { start: Address; end?: Address; } | { start?: Address; end: Address; }): void;\n  move(options: { start: Address; }): void;\n  slip(options: { sourceStart: ReturnType<typeof seconds>; }): void;\n  replaceWindow(options: { start: Address; duration: Address; sourceStart: ReturnType<typeof seconds>; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n}",
-        "help": "Link a relative .nothing path for a positive duration. Use parent frames\nor seconds for start and duration. The source starts at seconds(0) and\nthe translation at [0, 0] by default. N4 checks the link and its controls.",
+        "help": "Link a relative .nothing path for a positive duration. Use parent frames\nor seconds for start and duration. The source starts at seconds(0) and\nthe translation at [0, 0] by default. Nothing checks the link and its controls.",
         "source": "sdk/js/src/index.ts"
       },
       {
@@ -3892,7 +3892,7 @@
         "topic": "runtime",
         "kind": "type",
         "signature": "type NativeRuntime = {\n  readonly directory: string;\n  readonly executable: string;\n  readonly version: string;\n}",
-        "help": "The matching optional N4 installation selected by resolveRuntime().",
+        "help": "The matching optional Nothing installation selected by resolveRuntime().",
         "source": "sdk/js/runtime.d.ts"
       },
       {
@@ -3900,7 +3900,7 @@
         "topic": "runtime",
         "kind": "property",
         "signature": "readonly directory: string",
-        "help": "Directory containing the worker, N4 CLI, media tools, and runtime metadata.",
+        "help": "Directory containing the worker, native CLI, media tools, and runtime metadata.",
         "source": "sdk/js/runtime.d.ts"
       },
       {
@@ -3908,7 +3908,7 @@
         "topic": "runtime",
         "kind": "property",
         "signature": "readonly executable: string",
-        "help": "Absolute path of n4-host for the editor binding. The separate n4 CLI lives beside it.",
+        "help": "Absolute worker path for the editor binding. The CLI lives beside it as nothing (n4 on older releases).",
         "source": "sdk/js/runtime.d.ts"
       },
       {

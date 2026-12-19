@@ -82,7 +82,7 @@ is checked within a painter. The preview and N4 use different edge coverage.
 The [reader tests](../../../shared/motion/tests/performance.rs) cover
 overlaps, equal starts, fractional contributions, camera and sound
 exclusion, a sprung target, XML formatting and an inline IK whose
-clock could otherwise escape its sequence. [N4's project tests](../../../../n4/engine/tests/rig_drafts.rs)
+clock could otherwise escape its sequence. [N4's project tests](../../../../runtime/engine/tests/rig_drafts.rs)
 exercise prior snapshots, undo, duration and the real final frame of
 a 15-frame project. The review scenes are silent.
 
@@ -151,22 +151,22 @@ uncompressed review frames byte for byte.
 
 Prepare the [shared fixtures](../../../../AGENTS.md#shared-resources).
 Use [the preview build](../../../tools/ncf-preview/README.md#first-build)
-and [native prerequisites](../../../../n4/docs/tests.md#character-and-rig-motion).
+and [native prerequisites](../../../../runtime/docs/tests.md#character-and-rig-motion).
 The review used Rust 1.92, Python 3.13, Node 25.9, FFmpeg 9.1 with
 libx264, resvg CLI 0.44 and Arial on macOS. Run from the repository root.
 
 ```sh
 (cd ncf && cargo build --release --locked -p ncf-preview)
-(cd n4 && cargo build --release --locked -p n4-engine --no-default-features --features skia-gpu --example rig_cases --example rig_frame)
+(cd runtime && cargo build --release --locked -p nothing-engine --no-default-features --features skia-gpu --example rig_cases --example rig_frame)
 cd ncf
 out=target/ratification-replay
 study=rfcs/rig-primitives
 python3 -B "$study/acting/trial.py" "$out/acting"
-python3 -B "$study/acting/interruption.py" "$out/actions" --n4 ../n4/target/release/examples/rig_cases --preview target/release/ncf-preview
-python3 -B "$study/performers/trial.py" --review --out "$out/performers" --native ../n4/target/release/examples/rig_cases
+python3 -B "$study/acting/interruption.py" "$out/actions" --n4 ../runtime/target/release/examples/rig_cases --preview target/release/ncf-preview
+python3 -B "$study/performers/trial.py" --review --out "$out/performers" --native ../runtime/target/release/examples/rig_cases
 python3 -B "$study/acting/constraints_review.py" --out "$out/helpers" --check
 python3 -B "$study/review/ensemble.py" "$out"
-(cd ../n4 && bash "../ncf/$study/review/native.sh" "../ncf/$out")
+(cd ../runtime && bash "../ncf/$study/review/native.sh" "../ncf/$out")
 node "$study/review/reel.mjs" "$out"
 python3 -B "$study/review/bundle.py" "$out"
 python3 -B "$study/review/page.py" "$out"

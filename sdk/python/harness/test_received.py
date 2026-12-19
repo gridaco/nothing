@@ -5,7 +5,7 @@ import unittest
 
 from nothing.timeline import Timeline
 
-CARD = Path(__file__).resolve().parents[3] / "n4/examples/route-card"
+CARD = Path(__file__).resolve().parents[3] / "runtime/examples/route-card"
 INDEX = "composition.timeline"
 ART = "route.nothing"
 COPY = "return.nothing"

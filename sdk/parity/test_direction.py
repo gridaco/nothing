@@ -2,7 +2,6 @@
 
 from fractions import Fraction
 import json
-import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -11,7 +10,7 @@ from xml.etree import ElementTree as ET
 from nothing import Scene
 from nothing.animation import seconds
 from nothing.edit import Composition, Shot, controls
-from semantic_case import PICTURES, SemanticCase, sample
+from semantic_case import PICTURES, SemanticCase, sample, native_override
 
 HERE = Path(__file__).resolve().parent
 BIRD = (HERE.parents[1] / "ncf/docs/media/bird-pair/bird-hop.nothing").read_bytes()
@@ -171,7 +170,7 @@ class Direction(SemanticCase):
                         node, = right
                         self.assertEqual((node.tag, len(node)), ("performance", 0))
                         self.assertCountEqual(node.attrib["inputs"].split(), inputs.split())
-                    if "N4_BIN" in os.environ:
+                    if native_override() is not None:
                         self.check_link(state, cuts[state])
             if PICTURES:
                 with self.subTest(writer=writer):

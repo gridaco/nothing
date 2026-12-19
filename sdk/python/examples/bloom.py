@@ -1,7 +1,9 @@
 """BLOOM. Replace the name of a flower market with --name BLOSSOM."""
 
 from argparse import ArgumentParser
+import os
 from pathlib import Path
+from shutil import which
 
 from nothing.typography import measure
 
@@ -88,9 +90,10 @@ def poster(name, executable):
     return scene.freeze()
 
 
-def build(folder, name="BLOOM", *, executable="n4"):
+def build(folder, name="BLOOM", *, executable=None):
     if name.count("O") != 2:
         raise ValueError("the flowers need two uppercase O's")
+    executable = executable or os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
     title = measure(name, font="Georgia", weight=700, size=180, executable=executable)
     art.save(folder, opening(title), wave(executable), poster(title, executable))
 
@@ -99,6 +102,6 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--name", default="BLOOM")
-    parser.add_argument("--n4", default="n4")
+    parser.add_argument("--nothing", "--n4", help="path to the native Nothing CLI")
     args = parser.parse_args()
-    build(args.folder, args.name, executable=args.n4)
+    build(args.folder, args.name, executable=args.nothing)

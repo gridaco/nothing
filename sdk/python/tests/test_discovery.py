@@ -229,7 +229,7 @@ class DiscoveryTests(TestCase):
             self.assertIn("scene.cut(to=close, at=12)", source)
             self.assertIn("scene.polyline", source)
             self.assertIn("route.attach", source)
-            self.assertIn("n4 export --strict", source)
+            self.assertIn("nothing export --strict", source)
 
             def build(cut):
                 folder = Path(str(cut))

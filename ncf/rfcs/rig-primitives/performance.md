@@ -75,7 +75,7 @@ begins at frame 16.
   places the upper track first in the file to exercise this rule.
 - Report an invalid declaration at the action or play, and a missing
   action or a segment that overflows at the track. N4 includes the last
-  referenced play end when inferring project length. The [project test](../../../n4/engine/tests/rig_drafts.rs)
+  referenced play end when inferring project length. The [project test](../../../runtime/engine/tests/rig_drafts.rs)
   reads frame 14 of a 15-frame project. Edit play times and local keys
   in their own elements. The unscoped scalar editor refuses action tracks.
 
@@ -104,7 +104,7 @@ Evaluate the full source history with these inputs, including time
 before the in-point. Host values win over saved values, then authored
 keys. Global host values continue through references. Saved values stop
 after one edge. Equal source and time alone cannot identify a cached
-pose. The [snapshot tests](../../../n4/engine/tests/rig_drafts.rs)
+pose. The [snapshot tests](../../../runtime/engine/tests/rig_drafts.rs)
 cover editing one occurrence, retiming a play and rendering an older
 snapshot again.
 
@@ -170,7 +170,7 @@ The [four cases](../../conformance/README.md#performances) contribute
 
 This initial measurement preceded the [ratification run](review/README.md#native-playback).
 
-The [N4 probe](../../../n4/docs/performance.md#measure-a-rig) measured
+The [N4 probe](../../../runtime/docs/performance.md#measure-a-rig) measured
 completed RGBA, including readback, on an Apple M2 Pro, macOS 27.0,
 using release GPU Skia and Metal. These are local observations on the
 trial branch based on `8bfb682c`. They exclude encoding and presentation.
@@ -180,13 +180,13 @@ as a check on feasibility.
 
 Generate [the acting scenes](acting/README.md#reproduce), copy
 `duet.nothing` to `solo.nothing` and remove only the second sequence.
-Keep the same 1440 × 1080 output, 24 fps and native scale. From `n4/`,
+Keep the same 1440 × 1080 output, 24 fps and native scale. From `runtime/`,
 set `out` to the absolute path of that directory. Repeat the first two
 requests in separate processes three times per scene, alternating solo
 and duet. Run memory sampling separately.
 
 ```sh
-cargo build --release --locked -p n4-engine --no-default-features --features skia-gpu --example rig_frame
+cargo build --release --locked -p nothing-engine --no-default-features --features skia-gpu --example rig_frame
 probe=target/release/examples/rig_frame
 frames=204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220
 for scene in solo duet; do

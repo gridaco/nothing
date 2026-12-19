@@ -1,4 +1,4 @@
-"""Exercise the example consumers through the installed package without N4."""
+"""Exercise the example consumers through the installed package without Nothing."""
 
 import tempfile
 import unittest

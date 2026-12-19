@@ -6,8 +6,8 @@ import {
   docsRoute,
   formatCompactTextRoute,
   formatFullTextRoute,
-  n4TextRoute,
-  n4FullTextRoute,
+  filmTextRoute,
+  filmFullTextRoute,
   sdkTextRoute,
   sdkFullTextRoute,
 } from "@/lib/shared";
@@ -29,8 +29,8 @@ export function proxy(request: NextRequest) {
     pathname === docsIndexTextRoute ||
     pathname === formatCompactTextRoute ||
     pathname === formatFullTextRoute ||
-    pathname === n4TextRoute ||
-    pathname === n4FullTextRoute ||
+    pathname === filmTextRoute ||
+    pathname === filmFullTextRoute ||
     pathname === sdkTextRoute ||
     pathname === sdkFullTextRoute
   ) {

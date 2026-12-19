@@ -12,6 +12,6 @@ Hold the camera and a tilted route stationary. Place its endpoints at axial dept
 
 ## Implementation evidence
 
-The N4 and standalone preview trials use 32 deterministic aperture samples per pixel. A small highlight with a large defocus diameter can resolve into separate copies of the highlight. The optical tests measure the center and size of the footprint. Smooth bokeh at large blur diameters is still an open quality target. [Optical measurements](../../n4/format/tests/perspective_optics.rs)
+The N4 and standalone preview trials use 32 deterministic aperture samples per pixel. A small highlight with a large defocus diameter can resolve into separate copies of the highlight. The optical tests measure the center and size of the footprint. Smooth bokeh at large blur diameters is still an open quality target. [Optical measurements](../../runtime/format/tests/perspective_optics.rs)
 
-UI Assembly applies these optics to editable paths and labels in three shots linked by two cuts. In the final shot the view holds steady as the sharp region moves along a tilted plane. [Open the demo](../../n4/examples/ui-assembly/README.md)
+UI Assembly applies these optics to editable paths and labels in three shots linked by two cuts. In the final shot the view holds steady as the sharp region moves along a tilted plane. [Open the demo](../../runtime/examples/ui-assembly/README.md)

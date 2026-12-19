@@ -1,6 +1,6 @@
 """Compare strict Metal frames with both cuts and probe live editor reloads.
 
-From n4/ with Pillow, host-audio and skia-gpu, use a new output directory:
+From runtime/ with Pillow, host-audio and skia-gpu, use a new output directory:
 PYTHONPATH=../sdk/python python -B -m experiments.swing_pair.pictures CASES OUTPUT
 """
 
@@ -13,7 +13,7 @@ from subprocess import run
 
 from PIL import Image
 
-from ..producer_handoff.cold_seek import N4, editor
+from ..producer_handoff.cold_seek import CLI, editor
 
 SOURCE = "swing.nothing"
 INDEX = "composition.timeline"
@@ -23,7 +23,7 @@ POINTS = [(x, 70) for x in range(92, 156)]
 
 def render(film, out, frames):
     order = ",".join(map(str, frames))
-    run([N4, "render", "--strict", film, "--frames", order, "--out", out], check=True)
+    run([CLI, "render", "--strict", film, "--frames", order, "--out", out], check=True)
     receipt = json.loads((out / "receipt.json").read_bytes())
     assert "Metal" in receipt["adapter"] and not receipt["diagnostics"]
     for f, row in zip(frames, receipt["frames"], strict=True):

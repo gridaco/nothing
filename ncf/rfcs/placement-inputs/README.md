@@ -189,7 +189,7 @@ It uses temporary copies and the preview's bundled PT Serif Bold.
 python3 ncf/rfcs/placement-inputs/check.py ncf/target/debug/ncf-preview
 ```
 
-The optional `--n4 n4/target/release/n4` repeats the comparisons with
+The optional `--n4 runtime/target/release/nothing` repeats the comparisons with
 a matching native build, a temporary font binding and a graphics adapter.
 The checks compare revisions inside each reader. They make no claim of
 pixel identity between different renderers.

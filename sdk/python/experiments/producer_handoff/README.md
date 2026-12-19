@@ -4,8 +4,8 @@ The sail changes from red to blue. Keep both cuts, including the return's
 in-point, and keep the original available after delivery. The supplier
 can close Blender before anyone opens the film.
 
-**Private experiment · dev20.** [Findings](../../../../n4/wg/sdk-harness/producer-handoff.md)
-· [Two-cut brief](../../../../n4/wg/sdk-harness/jobs.md#j14-replace-a-slate-with-two-cuts-of-a-blender-render)
+**Private experiment · dev20.** [Findings](../../../../runtime/wg/sdk-harness/producer-handoff.md)
+· [Two-cut brief](../../../../runtime/wg/sdk-harness/jobs.md#j14-replace-a-slate-with-two-cuts-of-a-blender-render)
 · [Late and cancelled work](../replacement/README.md)
 
 ## Receive the take
@@ -42,17 +42,17 @@ record rejects B in each format after moving the folders.
 
 ## Reproduce
 
-From `n4/` use Python 3.11+ with [libnothing from this checkout](../../README.md)
+From `runtime/` use Python 3.11+ with [libnothing from this checkout](../../README.md)
 and Pillow, Blender 5.3, FFmpeg with libx264 and colorspace,
-ffprobe, lsof and an Apple Silicon Mac with Metal. Use a compatible N4
+ffprobe, lsof and an Apple Silicon Mac with Metal. Use a compatible Nothing
 CLI with the editor and native decoder. The [supplier](island.py)
 runs Cycles on the CPU using Blender's factory startup. The artist
 needs no SDK. Keep Python assertions enabled.
 
 ```sh
-cargo build --locked --release --bin n4 --no-default-features --features skia-gpu,host-audio,native-decode
+cargo build --locked --release --bin nothing --no-default-features --features skia-gpu,host-audio,native-decode
 export PATH="$PWD/target/release:$PATH"
-export N4_BIN="$PWD/target/release/n4"
+export NOTHING_BIN="$PWD/target/release/nothing"
 export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 trial=../sdk/python/experiments/producer_handoff
 mkdir -p .local
@@ -93,7 +93,7 @@ printf '%s\n' '{"sail":"#1263A4"}' > "$work/sail.json"
 ```
 
 All artwork and synthetic footage for this trial are original and
-dedicated under [CC0](../../../../n4/LICENSES/CC0-1.0.txt). No recordings
+dedicated under [CC0](../../../../runtime/LICENSES/CC0-1.0.txt). No recordings
 or third-party assets are required. The harness assumes a single
 trusted operator and a fixed tool installation. It does not install
 a watcher, run scripts on playback or provide multi-writer acceptance.

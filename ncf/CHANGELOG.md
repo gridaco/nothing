@@ -21,7 +21,7 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 - 2026-12-14. Ratified [character and rig motion](spec/README.md#character-and-rig-motion) as one Level 1 addition. Shape keys, skinning, correctives, two-bone IK and springs work with painted meshes and warps, draw order, poses, clips, parameters and physics. Both N4 and the preview read the [shared vocabulary](spec/vocabulary.tsv) by default. [Rig syntax](spec/README.md#rig-syntax-and-host-attributes) preserves opaque host fields in older files. No version change or migration is needed. [Turn and blink](docs/reference/morph.md)
 
-- 2026-12-14. Added [native rig review](../n4/docs/tests.md#character-and-rig-motion) behind N4’s `rig-drafts` feature. The preview and N4 share [sampling math](shared/motion/README.md) and draw the scene independently. This initial implementation left the stable vocabulary unchanged. The preview now accepts `-o -` for a single sample as well as for a frame range.
+- 2026-12-14. Added [native rig review](../runtime/docs/tests.md#character-and-rig-motion) behind N4’s `rig-drafts` feature. The preview and N4 share [sampling math](shared/motion/README.md) and draw the scene independently. This initial implementation left the stable vocabulary unchanged. The preview now accepts `-o -` for a single sample as well as for a frame range.
 
 - 2026-12-14. Documented [painted meshes and warps](spec/painted-meshes.md) as a draft. The [four cases](conformance/README.md#painted-meshes-and-warps) cover texture sampling, lattice boundaries, nested deformations and masks. At that point all eleven character and rig chapters were drafts. The preview checks animated point counts and refuses unstable combinations of spring frequency and damping.
 

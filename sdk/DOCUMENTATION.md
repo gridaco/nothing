@@ -18,13 +18,13 @@ using a browser, a shell or an IDE.
 | What can I call here? | Installed Python exports and handles, packaged JS entry points and TS declarations | Searchable signatures, import paths, return values and links to the next operation |
 | What does this call do? | Python docstrings and JS or TS declaration comments, checked against consumer tests | The same explanation an author gets at the point of use |
 | What survives in a file? | [NCF](../ncf/spec/README.md) and [timeline](../timeline/spec/README.md) | A link to the applicable contract and any limits of this writer |
-| What will open or play? | [N4 contracts](../n4/spec/README.md) and [native checks](../n4/docs/tests.md) | Required reader, platform, assets and the result actually verified |
+| What will open or play? | [Nothing contracts](../runtime/spec/README.md) and [native checks](../runtime/docs/tests.md) | Required reader, platform, assets and the result actually verified |
 | Which package supports the task? | [Writer profiles](parity/capabilities.md), [semantic checks](parity/semantics.md) and the support decision | Availability and maturity for the specific operation and build |
 
 Write a shared explanation once. Keep language-specific setup, constraints
 and recovery beside the affected example or call. Link to the owning
 contract when a format rule or engine behavior matters. Keep the SDK
-[design history](../n4/wg/sdk-harness/README.md) available to contributors.
+[design history](../runtime/wg/sdk-harness/README.md) available to contributors.
 
 ## Teach the edit
 
@@ -36,7 +36,7 @@ contract when a format rule or engine behavior matters. Keep the SDK
   the [moving light](README.md#make-a-first-cut-and-a-revision) changes
   from x = 80 to x = 60 at frame 6. The first capture still ends at 136.
   The guide can teach this in a few lines. Full films follow the
-  [N4 example standard](../n4/docs/example-standard.md).
+  [Nothing example standard](../runtime/docs/example-standard.md).
 - Use Python and TypeScript for shared manual examples. Run `main.py`
   with Python and `main.ts` with Node. Type-check that same TypeScript file
   in strict mode. Prefer inference unless a type helps explain the edit.
@@ -86,13 +86,13 @@ Review changes in four independent steps.
 
 1. **Discover.** Compare the packaged surface with the reviewed scope.
    Account for additions, changes, removals and retired names. Preserve
-   the version distinction between [SDK and format](../n4/RELEASING.md#libnothing-and-the-n4-version).
+   the version distinction between [SDK and format](../runtime/RELEASING.md#libnothing-and-the-n4-version).
 2. **Exercise.** Run the examples with packaged imports. Check each
    promised result and protected observation independently, then compare
    shared behavior using the [parity harness](parity/README.md).
 3. **Verify native claims.** Record opening, evaluation, rendering and
    playback separately. Mark unrun checks as unverified. A picture claim
-   needs a picture check. Use redistributable inputs with [provenance](../n4/docs/assets.md).
+   needs a picture check. Use redistributable inputs with [provenance](../runtime/docs/assets.md).
 4. **Check delivery.** Verify what readers receive in the package, HTML,
    plain text and downloads. Follow links, search by exact name and run
    copied examples. Keep private studies and working plans out of delivery.

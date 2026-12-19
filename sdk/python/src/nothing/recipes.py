@@ -41,7 +41,7 @@ def vertex_progress(points: _Points) -> tuple[float, ...]:
 
 
 def _interval(start: int, end: int | None) -> None:
-    # The last key + 1 must fit N4's unsigned 32-bit frame count.
+    # The last key + 1 must fit Nothing's unsigned 32-bit frame count.
     limit = 2**32 - 2
     if type(start) is not int:
         raise TypeError("start must be an integer frame")

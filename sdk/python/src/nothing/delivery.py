@@ -1,4 +1,4 @@
-"""Hand off trusted projects in fresh folders with the N4 CLI (experimental).
+"""Hand off trusted projects in fresh folders with the Nothing CLI (experimental).
 
 deliver() stages explicit files and checks each edit. Save the receipt's
 entries and sha256 to verify() a move in another process. inspect() reports
@@ -22,6 +22,7 @@ from types import MappingProxyType
 from typing import Any
 
 from ._batches import _item, _mapping, _snapshot
+from ._native import _cli
 from ._properties import _integer, _source_time
 from .animation import _Address, _Seconds
 from .timeline import _INDEX
@@ -66,7 +67,7 @@ class _Inspection:
     duration — Total project length in frames.
     placements — Occurrences in native order, including nested and disabled rows.
     inputs — Absolute input paths, including dependencies without their own definition.
-    missing_families — Names of required fonts N4 could not resolve.
+    missing_families — Names of required fonts Nothing could not resolve.
     definition_ids — Known definition keys, including sources with no active placement.
     """
 
@@ -80,7 +81,7 @@ class _Inspection:
     def uses(self, source: str) -> tuple[_Use, ...]:
         """Find occurrences in native order, including nested and disabled rows.
 
-        Match an exact N4 definition ID. For an empty result, membership in
+        Match an exact Nothing definition ID. For an empty result, membership in
         definition_ids distinguishes a known definition from an unknown ID.
         """
         if not isinstance(source, str):
@@ -88,8 +89,8 @@ class _Inspection:
         return tuple(clip for clip in self.placements if clip.source == source)
 
 
-def inspect(project: _Path, *, executable: _Path = "n4") -> _Inspection:
-    """Check an edit or standalone drawing. Requires N4 with inspect --check-inputs.
+def inspect(project: _Path, *, executable: _Path | None = None) -> _Inspection:
+    """Check an edit or standalone drawing. Requires Nothing with inspect --check-inputs.
 
     The frozen definition_ids set holds the exact keys from this read, even
     for rows cropped out of every placement. Inputs are absolute file paths
@@ -97,13 +98,14 @@ def inspect(project: _Path, *, executable: _Path = "n4") -> _Inspection:
     structural uses in project frames, including children inside their parent's
     window. Missing installed fonts are reported here and fail delivery.
     """
+    binary = _cli(executable)
     result = subprocess.run(
-        [executable, "inspect", "--check-inputs", Path(project).absolute()],
+        [binary, "inspect", "--check-inputs", Path(project).absolute()],
         stdin=subprocess.DEVNULL, capture_output=True,
     )
     if result.returncode:
         detail = result.stderr.decode(errors="replace").strip()
-        raise RuntimeError(f"n4 inspect --check-inputs failed for {project}\n{detail}")
+        raise RuntimeError(f"{Path(binary).name} inspect --check-inputs failed for {project}\n{detail}")
 
     def array(value: object) -> list[Any]:
         if not isinstance(value, list):
@@ -152,7 +154,7 @@ def inspect(project: _Path, *, executable: _Path = "n4") -> _Inspection:
         return _Inspection(fps, duration, tuple(walk(data["placements"])), inputs,
                            missing, frozenset(definitions))
     except (KeyError, ValueError, TypeError) as error:
-        raise RuntimeError(f"invalid n4 inspect --check-inputs output for {project}") from error
+        raise RuntimeError(f"invalid native inspect --check-inputs output for {project}") from error
 
 
 def _member(name: str) -> None:
@@ -192,14 +194,17 @@ class _Receipt:
     sha256: Mapping[str, str]
     entries: tuple[str, ...]
 
-    def verify(self, folder: _Path, *, executable: _Path = "n4") -> None:
+    def verify(self, folder: _Path, *, executable: _Path | None = None) -> None:
         """Recheck contents, asset resolution and fonts at a recipient's location."""
         verify(folder, entries=self.entries, sha256=self.sha256, executable=executable)
 
 
-def _check(root: Path, entries: tuple[str, ...], sha256: Mapping[str, str], executable: _Path) -> None:
+def _check(
+    root: Path, entries: tuple[str, ...], sha256: Mapping[str, str], executable: _Path | None,
+) -> None:
+    binary = _cli(executable)
     for entry in entries:
-        result = inspect(root / entry, executable=executable)
+        result = inspect(root / entry, executable=binary)
         if result.missing_families:
             raise ValueError(f"{entry} needs missing fonts: {', '.join(result.missing_families)}")
         for path in result.inputs:
@@ -209,14 +214,14 @@ def _check(root: Path, entries: tuple[str, ...], sha256: Mapping[str, str], exec
 
 
 def verify(
-    folder: _Path, *, entries: Sequence[str], sha256: Mapping[str, str], executable: _Path = "n4",
+    folder: _Path, *, entries: Sequence[str], sha256: Mapping[str, str], executable: _Path | None = None,
 ) -> None:
     """Recheck a local delivery using both trusted fields from an earlier receipt.
 
     Pass the ordered entries, including repeated covers, and the filename
     mapping of 64 lowercase hex digits per file. Each composition.timeline,
     including the root, must appear once. Checks the recorded files and
-    reopens every entry with N4. Returns None on success.
+    reopens every entry with Nothing. Returns None on success.
 
     Keep the original fields separately and exclude concurrent writes. This
     check cannot authenticate the sender or choose which covers to request.
@@ -262,13 +267,13 @@ def deliver(
     *,
     assets: Mapping[str, _Path] | None = None,
     also: Sequence[str] = (),
-    executable: _Path = "n4",
+    executable: _Path | None = None,
 ) -> _Receipt:
     """Write a new, checked project folder. Never update an existing edit.
 
     Pass a mapping of project paths to bytes from Timeline.files() and
     optional assets mapping additional paths to local files, including
-    licenses and bound fonts. N4 checks every supplied composition.timeline,
+    licenses and bound fonts. Nothing checks every supplied composition.timeline,
     then any standalone drawings in also, preserving order and repeats.
     Use a reusable sequence such as also=("cover.nothing",) or a UserList.
     Save a finite iterator as a tuple before the first attempt.

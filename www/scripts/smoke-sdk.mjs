@@ -154,6 +154,12 @@ if (!preview) {
     if (!documents.has(path)) documents.set(path, get(path));
     return documents.get(path);
   };
+  assert.ok(
+    (await htmlAt(base + "/recipes/projects")).includes(
+      'id="edit-a-saved-shot-with-n4"'
+    ),
+    "the saved-shot recipe keeps its original anchor"
+  );
   for (const page of pages) {
     const html = await htmlAt(page);
     const markdown = await get(page + ".md");

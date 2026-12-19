@@ -100,7 +100,7 @@ Media rows name files as they appear on disk.
 - A file on a sound track contributes its audio. Place a movie on a sound track to use its soundtrack.
 - The source offset comes from the row's [in-point](#in-point), in frames.
 
-The host documents its supported media encodings. [N4 film authoring](../../n4/format/spec/project-format.md#media-in-a-row)
+The host documents its supported media encodings. [Nothing film authoring](../../runtime/format/spec/project-format.md#media-in-a-row)
 
 ## Composition settings
 

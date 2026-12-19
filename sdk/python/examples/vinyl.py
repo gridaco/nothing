@@ -1,13 +1,15 @@
 """One lap in two seconds. Try SPIN, then SWIRL. Original vector artwork, CC0."""
 
 from argparse import ArgumentParser
+import os
 from pathlib import Path
+from shutil import which
 
 import nothing as n
 from nothing.typography import measure
 
 
-def drawing(name, *, executable="n4"):
+def drawing(name, *, executable=None):
     paper, ink, groove, label = "#FFF3CDFF", "#17202AFF", "#34414AFF", "#FF6441FF"
     scene = n.Scene(384, 384, fps=24, background=paper)
     disc = scene.group(at=(192, 192))
@@ -22,6 +24,7 @@ def drawing(name, *, executable="n4"):
     # A closed path starts at noon. Center the name across the seam.
     rim = disc.path("M0 -120 C66 -120 120 -66 120 0 C120 66 66 120 0 120 "
                     "C-66 120 -120 66 -120 0 C-120 -66 -66 -120 0 -120 Z")
+    executable = executable or os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
     line = measure(name, font="Arial", size=45, weight=700, executable=executable)
     for part in line.follow(rim, start=-.125, end=.125, fill=paper):
         part.group.along.linear([(0, part.along), (48, part.along + 1)], fill="freeze")
@@ -32,8 +35,8 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     parser.add_argument("--name", default="SPIN")
-    parser.add_argument("--n4", default="n4")
+    parser.add_argument("--nothing", "--n4", help="path to the native Nothing CLI")
     args = parser.parse_args()
-    picture = drawing(args.name, executable=args.n4)
+    picture = drawing(args.name, executable=args.nothing)
     with args.file.open("xb") as target:
         target.write(picture.ncf())

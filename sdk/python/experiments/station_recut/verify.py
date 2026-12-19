@@ -1,4 +1,4 @@
-"""Read the delivered projects independently of the author. Requires N4 and FFmpeg."""
+"""Read the delivered projects independently of the author. Requires Nothing and FFmpeg."""
 
 import argparse
 from array import array
@@ -6,7 +6,9 @@ from fractions import Fraction
 from hashlib import sha256
 import json
 from math import sqrt
+import os
 from pathlib import Path
+from shutil import which
 from subprocess import check_output, run
 import sys
 import wave
@@ -15,6 +17,8 @@ from PIL import Image
 from nothing.delivery import inspect
 
 import lookup
+
+CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
 
 
 def check_edit(project):
@@ -34,7 +38,7 @@ def check_edit(project):
         rows.extend([("bed.wav", "A1", 0, 504), ("air.wav", "A2", 300, 312)])
     assert all(row.enabled and row.source_start == 0 for row in report.placements)
     assert sorted((r.source, r.track, r.start, r.end) for r in report.placements) == sorted(rows)
-    native = json.loads(check_output(["n4", "inspect", project]))
+    native = json.loads(check_output([CLI, "inspect", project]))
     assert report.definition_ids == native["definitions"].keys()
     cues = {m["id"]: (m["exactStart"], m["visible"], m["clip"])
             for m in native["markerOccurrences"]}
@@ -56,7 +60,7 @@ def check_edit(project):
 
 def render(project, folder, length):
     frames = [*range(length), 257, 210, 258, 249, 248, 257, 503, 0]
-    run(["n4", "render", project, "--strict", "--out", folder,
+    run([CLI, "render", project, "--strict", "--out", folder,
          "--frames", ",".join(map(str, frames))], check=True)
     receipt = json.loads((folder / "receipt.json").read_bytes())
     assert not receipt["diagnostics"]
@@ -153,7 +157,7 @@ def verify(root, out):
                for name in ("original", "crop", "list", "handles")]
     check_pictures(results)
     movie = out / "Coast-Line.mp4"
-    receipt = json.loads(check_output(["n4", "export", root / "list", "--strict", "--out", movie]))
+    receipt = json.loads(check_output([CLI, "export", root / "list", "--strict", "--out", movie]))
     assert receipt["frames"] == 504 and not receipt["diagnostics"]
     assert receipt["audio_sample_frames"] == 1008000 and receipt["audio_sample_rate"] == 48000
     assert receipt["rgba_sha256"] == results[2][3]

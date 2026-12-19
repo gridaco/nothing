@@ -1,4 +1,4 @@
-"""Experimental lettering. Measure once with N4, then place groups in Python."""
+"""Experimental lettering. Measure once with Nothing, then place groups in Python."""
 
 import json
 import subprocess
@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple
 
 from ._batches import _pair_values
 from ._geometry import _Container, _Contour, _Follower, _Group
+from ._native import _cli
 from ._properties import (
     _Point, _color, _integer, _line, _number, _pair, _progress, _size,
 )
@@ -191,7 +192,7 @@ def _read(data: bytes, source: bytes) -> tuple[float, tuple[_Cluster, ...]]:
             raise ValueError("incomplete text coverage or inconsistent advance")
         return total, tuple(clusters)
     except (KeyError, TypeError, ValueError) as error:
-        raise RuntimeError(f"Invalid n4 measure-text output ({error})") from error
+        raise RuntimeError(f"Invalid native measure-text output ({error})") from error
 
 
 def measure(
@@ -201,9 +202,9 @@ def measure(
     size: float,
     weight: int = 400,
     entry: str | PathLike[str] | None = None,
-    executable: str | PathLike[str] = "n4",
+    executable: str | PathLike[str] | None = None,
 ) -> _Line:
-    """Measure one nonempty Latin line with N4 before placing it.
+    """Measure one nonempty Latin line with Nothing before placing it.
 
     Pass the project folder, composition.timeline or standalone .nothing
     entry to use its font bindings. Omit entry for installed fonts. Remeasure
@@ -222,7 +223,8 @@ def measure(
     face = _integer("weight", weight, 1)
     if weight > 1000:
         raise ValueError("weight must be in [1, 1000]")
-    command = [executable, "measure-text", "--font-family", font,
+    binary = _cli(executable)
+    command = [binary, "measure-text", "--font-family", font,
                "--font-size", em, "--font-weight", face]
     if entry is not None:
         if entry == "":
@@ -234,7 +236,7 @@ def measure(
     )
     detail = result.stderr.decode(errors="replace").strip()
     if result.returncode:
-        raise RuntimeError(f"n4 measure-text exited with status {result.returncode}\n{detail}")
+        raise RuntimeError(f"{Path(binary).name} measure-text exited with status {result.returncode}\n{detail}")
     if detail:
         warnings.warn(detail, RuntimeWarning, stacklevel=2)
     total, clusters = _read(result.stdout, source)

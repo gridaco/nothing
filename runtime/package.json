@@ -1,0 +1,27 @@
+{
+  "name": "nothing-host-workspace",
+  "description": "Private pnpm workspace for building and testing the Nothing editor kit and Electron harness.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "pnpm run typecheck && pnpm run bundle",
+    "typecheck": "tsc --noEmit",
+    "bundle": "node hosts/electron/build.mjs",
+    "watch": "node --watch-path=web/editor-kit/src --watch-path=hosts/electron/src --watch-path=hosts/electron/build.mjs --watch-preserve-output hosts/electron/build.mjs",
+    "start": "electron hosts/electron",
+    "test": "node --test \"web/editor-kit/test/*.test.ts\"",
+    "package": "python3 -B hosts/electron/package-macos.py"
+  },
+  "devDependencies": {
+    "@nothing/host-kit": "workspace:*",
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "24.10.1",
+    "electron": "catalog:",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@12.18.0"
+}

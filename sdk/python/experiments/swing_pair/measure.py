@@ -1,4 +1,4 @@
-"""Count spring::advance calls in a scratch build. Run in n4 after building the probe."""
+"""Count spring::advance calls in a scratch build. Run in runtime/ after building the probe."""
 
 import json
 import os
@@ -16,7 +16,7 @@ ORDER = [0, 7, 0, 24, 4, 1, 20, 0]
 
 def stage(tmp):
     for name in [
-        "n4/format",
+        "runtime/format",
         "ncf/shared",
         "ncf/spec/vocabulary.tsv",
         "ncf/conformance/springs/01-step.nothing",
@@ -31,7 +31,7 @@ def stage(tmp):
         (shutil.copytree if src.is_dir() else shutil.copy2)(src, dst)
     workspace = (ROOT / "ncf/Cargo.toml").read_text()
     (tmp / "ncf/Cargo.toml").write_text(workspace.replace(', "tools/ncf-preview"', ""))
-    (tmp / "n4/Cargo.toml").write_text('[workspace]\nresolver = "3"\nmembers = ["format"]\n')
+    (tmp / "runtime/Cargo.toml").write_text('[workspace]\nresolver = "3"\nmembers = ["format"]\n')
     spring = tmp / "ncf/shared/motion/src/sample/spring.rs"
     src = spring.read_text()
     (anchor,) = [line for line in src.splitlines() if line.startswith("pub(super) fn advance(")]

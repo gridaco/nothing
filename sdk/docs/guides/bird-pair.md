@@ -36,5 +36,5 @@ Python or `null` in TypeScript as the second argument to `parameter`.
 
 If a replacement drawing lacks a control, inspect its names before
 revising the cut. These links keep the source external. Run
-`n4 check revised.nothing` with the matching N4 CLI to resolve both links
+`nothing check revised.nothing` with the matching Nothing CLI to resolve both links
 and verify their assignments.

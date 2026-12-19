@@ -1,14 +1,13 @@
 """Strictly compare the animation with a frame-by-frame reference on Metal."""
 
 from collections import UserList
-import os
 import unittest
 
 from nothing import Scene, render
 from nothing.recipes import cue, during, vertex_progress
 
 from last_train import GOLD, WHITE, sign
-from playback import sample
+from playback import native_cli, sample
 from test_handles import light, signal
 from test_route import return_trip
 from test_windows import compare_half_frame
@@ -77,7 +76,7 @@ class RoutePictures(unittest.TestCase):
             stops = [distance / total for distance in (0, 60, 60, 120, 180, total)]
             ink.end.linear(list(zip(times, stops, strict=True)), fill="freeze")
             actual, expected = (
-                render(d.freeze(), frames=frames, executable=os.environ["N4_BIN"])
+                render(d.freeze(), frames=frames, executable=native_cli())
                 for d in (page, clean)
             )
             self.assertTrue(actual == expected, points)
@@ -96,8 +95,8 @@ class RoutePictures(unittest.TestCase):
             dot.y.hold(
                 [(f, bend + abs(f - 6) * (60 - bend) // 6) for f in range(13)], fill="freeze"
             )
-            actual = render(drawing, frames=frames, executable=os.environ["N4_BIN"])
-            expected = render(page.freeze(), frames=tuple(frames), executable=os.environ["N4_BIN"])
+            actual = render(drawing, frames=frames, executable=native_cli())
+            expected = render(page.freeze(), frames=tuple(frames), executable=native_cli())
             self.assertEqual(len(set(expected)), 13)
             for frame, left, right in zip(frames, actual, expected, strict=True):
                 self.assertTrue(left == right, (bend, frame))
@@ -110,7 +109,7 @@ class PlacementPictures(unittest.TestCase):
 
 class LightPictures(unittest.TestCase):
     def test_the_same_hold_can_play_once_or_on_every_hop(self):
-        cli = os.environ["N4_BIN"]
+        cli = native_cli()
         stills = {
             x: render(light(x)[0].freeze(), frames=[0], executable=cli)[0]
             for x in (24, 60, 72, 104, 120)
@@ -139,7 +138,7 @@ class SignPictures(unittest.TestCase):
         frames = [*range(31), 16, 13, 8, 19, 22, 8]
 
         def pictures(drawing):
-            return render(drawing, frames=frames, executable=os.environ["N4_BIN"])
+            return render(drawing, frames=frames, executable=native_cli())
 
         def build(*, explicit, start):
             scene = Scene(272, 80, fps=24, background="#102038FF")
@@ -198,7 +197,7 @@ class SignPictures(unittest.TestCase):
                 self.assertEqual(a != b, start == 8 and 8 <= f < 16, (start, f))
 
     def test_openings_and_fade(self):
-        cli = os.environ["N4_BIN"]
+        cli = native_cli()
         for interrupted, full in ((False, 8), (True, 8), (True, 20)):
             with self.subTest(interrupted=interrupted, full=full):
                 openings = [(4, 12), (16, 28)] if interrupted else [(4, 28)]

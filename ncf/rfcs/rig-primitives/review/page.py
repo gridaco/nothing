@@ -20,9 +20,9 @@ def manifest(out):
     paths = set(git("diff", "--name-only", "HEAD").splitlines())
     paths.update(git("ls-files", "--others", "--exclude-standard").splitlines())
     files = {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in sorted(paths)
-             if name.startswith(("n4/engine/", "n4/format/", "ncf/shared/motion/",
+             if name.startswith(("runtime/engine/", "runtime/format/", "n4/engine/", "n4/format/", "ncf/shared/motion/",
                                  "ncf/tools/ncf-preview/", "ncf/spec/vocabulary.tsv", "ncf/conformance/performances/"))
-             and not name.endswith(".md")}
+             and not name.endswith(".md") and (ROOT / name).is_file()}
     with ZipFile(out / "editable-scenes.zip") as archive:
         scenes = archive.read("SHA256SUMS").decode().splitlines()
     result = dict(base=git("rev-parse", "HEAD"), sources=files, scenes=scenes,

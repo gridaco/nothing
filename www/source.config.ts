@@ -5,7 +5,7 @@ import {
 } from "fumadocs-mdx/config";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { siteOrigin } from "./lib/shared";
-import { n4Pages } from "./lib/n4-examples";
+import { filmPages } from "./lib/film-examples";
 import { posix } from "node:path";
 import {
   formatResourceFiles,
@@ -233,7 +233,7 @@ function remarkPublishedLinks() {
         ? timelineSpecPath
         : undefined) ??
       /(?:^|\/)(content\/docs\/(?:format\/)?index\.mdx)$/.exec(path)?.[1] ??
-      n4Pages.find(
+      filmPages.find(
         ({ file }) =>
           path.endsWith(`/content/docs/n4/${file}`) ||
           path === `content/docs/n4/${file}`

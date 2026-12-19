@@ -6,7 +6,7 @@ The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
 
-The standalone preview, N4, [keyword table](../docs/vocabulary.md) and
+The standalone preview, Nothing, [keyword table](../docs/vocabulary.md) and
 reference generator use the same [inventory](vocabulary.tsv). A rig element,
 an `id` on a group or a track on `order` activates the rig vocabulary in
 that document. Without one, a bare `order` remains
@@ -14,7 +14,7 @@ that document. Without one, a bare `order` remains
 `play`, `follow` or `aim` activates rig syntax. A `performance` belongs
 to the placement and leaves the enclosing document's profile unchanged.
 
-The standalone preview and N4 exercise the proposed perspective syntax
+The standalone preview and Nothing exercise the proposed perspective syntax
 alongside Level 1's 2D cameras. The trial includes the `plane` element, the
 camera's perspective fields and the scene's metric scale. The
 [perspective optics decision](perspective-camera-optics.md) defines ratified

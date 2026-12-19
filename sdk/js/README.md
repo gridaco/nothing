@@ -56,7 +56,7 @@ Rejected changes leave the previous timing intact.
   A property shortcut such as `dot.y.setKey` requires a single ordinary
   track. Action keys always require the returned track.
 - Use `scene.sequence('actor.nothing', { start: 0, duration: 48 })` for a
-  relative link. The caller supplies referenced files. Run `n4 check` on the
+  relative link. The caller supplies referenced files. Run `nothing check` on the
   saved document to validate links, control names and source clocks.
 - Use `controls(bytes)` or `controls(firstCut)` to discover the declared
   frame rate, actions and bounded morph inputs in one document.
@@ -67,7 +67,7 @@ Rejected changes leave the previous timing intact.
   to clear it. `composition.files()` returns a map of file names to bytes,
   including `main.nothing`. The caller owns file I/O.
 
-Native validation, rendering and editor sessions live in N4.
+Native validation, rendering and editor sessions live in Nothing.
 
 ## Supply keys and recover from an error
 
@@ -126,7 +126,7 @@ interval, including at the exclusive end.
 
 ## Locate a native runtime
 
-The `libnothing/runtime` entry point selects the N4 editor runtime for
+The `libnothing/runtime` entry point selects the Nothing editor runtime for
 Apple Silicon macOS, Linux x64 with glibc, and Windows x64. Assembled
 distributions pin each optional native package to the same version.
 
@@ -134,11 +134,13 @@ The Windows runtime requires Direct3D 12 and the Microsoft Visual C++ v14 x64
 Redistributable on a supported x64 edition of Windows 10 or 11.
 
 Import `resolveRuntime` from `libnothing/runtime`. Pass the returned absolute
-`executable` path to the editor SDK's Main binding. The selector throws if the
-platform or runtime is unavailable.
+`executable` path to the editor SDK's Main binding. It selects
+`nothing-host` where available or `n4-host` in older packages. The selector
+throws if the platform or runtime is unavailable.
 
-The same runtime directory contains the `n4` CLI (`n4.exe` on Windows).
+Use the separate `nothing` CLI in the same runtime directory. Older packages
+ship it as `n4`. Both names use the `.exe` suffix on Windows.
 
-[N4 source and host contract](https://github.com/gridaco/nothing/tree/main/n4)
+[Native source and host contract](https://github.com/gridaco/nothing/tree/main/runtime)
 
-[Runtime redistribution and corresponding source](https://github.com/gridaco/nothing/blob/main/n4/docs/runtime-redistribution.md)
+[Runtime redistribution and corresponding source](https://github.com/gridaco/nothing/blob/main/runtime/docs/runtime-redistribution.md)

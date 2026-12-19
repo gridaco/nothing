@@ -4,7 +4,7 @@ description: Create animated scenes in Python or TypeScript, revise a take and s
 ---
 
 **Private development preview.** Use the packages in this checkout.
-You can author a scene without installing the N4 engine.
+You can author a scene without installing the Nothing engine.
 
 ## Start with a shot
 
@@ -32,13 +32,13 @@ build it. Call `freeze()` to take a snapshot, then edit through those
 same handles. Calling `ncf()` on a snapshot gives you bytes to save.
 
 The [scene format](../../ncf/spec/README.md) defines what the file means.
-Use [N4](../../n4/README.md) to check and render a saved scene.
+Use [the Nothing CLI](../../runtime/README.md) to check and render a saved scene.
 
 ## Open an older project
 
 The Python module for editing a saved scene moved from `n4` to
 `nothing.editor`. Use `from nothing.editor import Project` with the
-matching N4 CLI. Saved edits require POSIX file locking. In TypeScript,
+matching Nothing CLI. Saved edits require POSIX file locking. In TypeScript,
 import `resolveRuntime` and `type NativeRuntime` from `libnothing/runtime`.
 Keep the original script, environment, CLI and artwork together while
 testing a new version on a copy.

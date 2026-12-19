@@ -9,6 +9,7 @@
 /content/docs/sdk/
 /public/sdk/
 /.sdk-staging-*/
+/.film-staging-*/
 /.n4-staging-*/
 /.format-staging-*/
 

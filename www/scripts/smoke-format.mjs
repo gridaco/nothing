@@ -8,10 +8,13 @@ const expectEdgeHeaders = !["localhost", "127.0.0.1", "[::1]"].includes(
   new URL(origin).hostname
 );
 const canonicalOrigin = "https://nothing.graphics";
+const quickstart = "/docs/quickstart";
 const format = "/docs/format";
-const n4 = "/docs/n4";
+const filmDocs = "/docs/n4";
 const timeline = "/docs/timeline";
 const reference = `${format}/reference`;
+const sdkCheckoutGuide =
+  "https://github.com/gridaco/nothing/blob/main/sdk/README.md";
 const markdownPath = (path) => `/llms.mdx${path}/content.md`;
 
 async function request(path, options) {
@@ -111,8 +114,11 @@ const [
 
 assert.ok(withoutScripts(home).includes(`href="${format}"`));
 assert.ok(withoutScripts(docs).includes(`href="${format}"`));
-assert.ok(withoutScripts(docs).includes(`href="${n4}"`));
+assert.ok(withoutScripts(docs).includes(`href="${filmDocs}"`));
 assert.ok(withoutScripts(docs).includes(`href="${timeline}"`));
+assert.ok(withoutScripts(docs).includes(`href="${quickstart}"`));
+assert.ok(withoutScripts(docs).includes('id="n4-film-authoring"'));
+assert.ok(withoutScripts(docs).includes(`href="${sdkCheckoutGuide}"`));
 assert.ok(
   withoutScripts(home).includes(`rel="canonical" href="${canonicalOrigin}"`),
   "Homepage declares the same canonical URL as the sitemap"
@@ -120,10 +126,9 @@ assert.ok(
 assert.ok(withoutScripts(docs).includes('href="/llms.txt"'));
 assert.ok(withoutScripts(docs).includes('href="/docs/llms.txt"'));
 assert.ok(withoutScripts(docs).includes('href="/llms-full.txt"'));
-assert.equal(
-  await read("/docs.md", "text/markdown"),
-  await read(markdownPath("/docs"), "text/markdown")
-);
+const docsMarkdown = await read("/docs.md", "text/markdown");
+assert.equal(docsMarkdown, await read(markdownPath("/docs"), "text/markdown"));
+assert.ok(docsMarkdown.includes(`[SDK checkout guide](${sdkCheckoutGuide})`));
 assert.deepEqual(
   siteIndex,
   await readFile(new URL("../../llms.txt", import.meta.url)),
@@ -133,8 +138,9 @@ for (const path of [
   "/docs",
   "/docs/llms.txt",
   "/docs/wg.md",
-  n4,
-  `${n4}/llms.txt`,
+  quickstart,
+  filmDocs,
+  `${filmDocs}/llms.txt`,
   timeline,
   format,
   `${format}/llms.txt`,
@@ -148,7 +154,8 @@ for (const path of [
   );
 }
 assert.match(docsIndex, /^# Nothing documentation\n/);
-assert.ok(docsIndex.includes(`${canonicalOrigin}${n4})`));
+assert.ok(docsIndex.includes(`${canonicalOrigin}${filmDocs})`));
+assert.ok(docsIndex.includes(`${canonicalOrigin}${quickstart})`));
 assert.equal(
   await read("/docs/llms.txt", "text/plain", {
     headers: { Accept: "text/markdown" },
@@ -170,7 +177,8 @@ assert.match(compact, /# Authoring \.nothing Level 1/);
 assert.ok(compact.includes(`${canonicalOrigin}${format}/spec/`));
 assert.ok(full.includes(canonicalLink(format)));
 assert.ok(siteFull.includes(canonicalLink("/docs/wg")));
-assert.ok(siteFull.includes(canonicalLink(n4)));
+assert.ok(siteFull.includes(canonicalLink(filmDocs)));
+assert.ok(siteFull.includes(canonicalLink(quickstart)));
 assert.ok(!full.includes(canonicalLink("/docs/wg")));
 assert.match(robots, /User-Agent: \*/i);
 assert.match(robots, /^Allow: \/$/m);
@@ -191,42 +199,71 @@ assert.equal(
   locations.length,
   "Sitemap URLs are unique"
 );
-for (const path of ["", "/docs", "/docs/wg", n4, timeline]) {
+for (const path of ["", "/docs", "/docs/wg", quickstart, filmDocs, timeline]) {
   assert.ok(
     locations.includes(`${canonicalOrigin}${path}`),
     `Sitemap missing ${path || "/"}`
   );
 }
 
-const [n4Html, n4Markdown, n4Plain, n4Search] = await Promise.all([
-  read(n4, "text/html"),
-  read(`${n4}.md`, "text/markdown"),
-  checkedResponse(`${n4}/llms.txt`, "text/plain", {
+const [quickstartHtml, quickstartMarkdown, quickstartDirect, quickstartSearch] =
+  await Promise.all([
+    read(quickstart, "text/html"),
+    read(`${quickstart}.md`, "text/markdown"),
+    read(markdownPath(quickstart), "text/markdown"),
+    search("Quickstart"),
+  ]);
+const quickstartPage = withoutScripts(quickstartHtml);
+checkMarkdownDiscovery(quickstart, quickstartPage);
+assert.ok(quickstartMarkdown.includes(canonicalLink(quickstart)));
+assert.equal(quickstartDirect, quickstartMarkdown);
+assert.equal(
+  await read(quickstart, "text/markdown", {
     headers: { Accept: "text/markdown" },
   }),
-  search("N4 film authoring"),
-]);
-const n4Page = withoutScripts(n4Html);
+  quickstartMarkdown
+);
+assert.ok(quickstartSearch.some(({ url }) => url === quickstart));
+for (const id of ["animate-a-standalone-scene", "edit-and-export-a-film"]) {
+  assert.ok(withoutScripts(docs).includes(`href="${quickstart}#${id}"`));
+  assert.ok(siteIndex.includes(`${canonicalOrigin}${quickstart}#${id})`));
+  assert.ok(quickstartPage.includes(`id="${id}"`));
+}
+
+const [filmGuideHtml, filmGuideMarkdown, filmGuideText, filmGuideSearch] =
+  await Promise.all([
+    read(filmDocs, "text/html"),
+    read(`${filmDocs}.md`, "text/markdown"),
+    checkedResponse(`${filmDocs}/llms.txt`, "text/plain", {
+      headers: { Accept: "text/markdown" },
+    }),
+    search("Nothing film authoring"),
+  ]);
+const filmGuidePage = withoutScripts(filmGuideHtml);
 const coverSource =
-  "https://github.com/gridaco/nothing/blob/main/n4/examples/route-card/thumbnail.nothing";
-assert.ok(n4Page.includes(`rel="canonical" href="${canonicalOrigin}${n4}"`));
-assert.ok(n4Page.includes('id="author-a-project-cover"'));
-assert.ok(n4Page.includes(`href="${coverSource}"`));
-checkMarkdownDiscovery(n4, n4Page);
-assert.match(n4Markdown, /^# N4 film authoring\n/);
-assert.ok(n4Markdown.includes(canonicalLink(n4)));
-assert.ok(n4Markdown.includes(coverSource));
-assert.ok(n4Markdown.includes(`${canonicalOrigin}${format}/spec`));
-assert.equal(
-  n4Plain.headers.get("link"),
-  `<${canonicalOrigin}${n4}>; rel="canonical"`
+  "https://github.com/gridaco/nothing/blob/main/runtime/examples/route-card/thumbnail.nothing";
+assert.ok(
+  filmGuidePage.includes(`rel="canonical" href="${canonicalOrigin}${filmDocs}"`)
 );
-assert.equal(await n4Plain.text(), n4Markdown);
+assert.ok(filmGuidePage.includes('id="author-a-project-cover"'));
+assert.ok(filmGuidePage.includes(`href="${coverSource}"`));
+checkMarkdownDiscovery(filmDocs, filmGuidePage);
+assert.match(filmGuideMarkdown, /^# Nothing film authoring\n/);
+assert.ok(filmGuideMarkdown.includes(canonicalLink(filmDocs)));
+assert.ok(filmGuideMarkdown.includes(coverSource));
+assert.ok(filmGuideMarkdown.includes(`${canonicalOrigin}${format}/spec`));
 assert.equal(
-  await read(n4, "text/markdown", { headers: { Accept: "text/markdown" } }),
-  n4Markdown
+  filmGuideText.headers.get("link"),
+  `<${canonicalOrigin}${filmDocs}>; rel="canonical"`
 );
-assert.ok(n4Search.some(({ url }) => url === n4));
+assert.equal(await filmGuideText.text(), filmGuideMarkdown);
+assert.equal(
+  await read(filmDocs, "text/markdown", {
+    headers: { Accept: "text/markdown" },
+  }),
+  filmGuideMarkdown
+);
+assert.ok(filmGuideSearch.some(({ url }) => url === filmDocs));
 
 const [timelineHtml, timelineMarkdown] = await Promise.all([
   read(timeline, "text/html"),
@@ -238,7 +275,7 @@ assert.ok(timelinePage.includes('id="timeline-markers"'));
 assert.ok(
   timelinePage.includes(`rel="canonical" href="${canonicalOrigin}${timeline}"`)
 );
-assert.ok(n4Page.includes(`href="${timeline}#timeline-markers"`));
+assert.ok(filmGuidePage.includes(`href="${timeline}#timeline-markers"`));
 assert.ok(timelineMarkdown.includes(canonicalLink(timeline)));
 assert.ok(timelineMarkdown.includes("#timeline 0.9"));
 checkMarkdownDiscovery(timeline, timelinePage);
@@ -569,26 +606,28 @@ console.log(
 
 // Exercise the same URLs a reader gets, including a project with a source
 // dependency and another with painted layers outside its checkout folder.
-const { films, n4Pages } = await import("../lib/n4-examples.ts");
+const { films, filmPages } = await import("../lib/film-examples.ts");
 const { unzipSync } = await import("fflate");
-const n4Full = await read(`${n4}/llms-full.txt`, "text/plain", {
+const filmFullText = await read(`${filmDocs}/llms-full.txt`, "text/plain", {
   headers: { Accept: "text/markdown" },
 });
-assert.doesNotMatch(n4Full, /__img\d+|\]\(\.{0,2}\//);
+assert.doesNotMatch(filmFullText, /__img\d+|\]\(\.{0,2}\//);
 assert.doesNotMatch(docsIndex, /\[<[\w-]+>\]\(/);
 assert.ok(docsIndex.includes("[`<performance>`]("));
 
-const gallery = canonicalOrigin + n4 + "/examples";
-const filmPages = films.map(({ id }) => `${gallery}/${id}`);
+const gallery = canonicalOrigin + filmDocs + "/examples";
+const galleryFilmPages = films.map(({ id }) => `${gallery}/${id}`);
 assert.deepEqual(
   locations.filter((url) => url.startsWith(gallery + "/")).sort(),
-  [...filmPages].sort(),
+  [...galleryFilmPages].sort(),
   "Only the selected films belong in the gallery sitemap"
 );
-assert.equal((await search("N4 examples"))[0]?.url, n4 + "/examples");
+for (const query of ["Editable film examples", "N4 examples"]) {
+  assert.equal((await search(query))[0]?.url, filmDocs + "/examples");
+}
 
-for (const page of n4Pages) {
-  const path = n4 + page.path;
+for (const page of filmPages) {
+  const path = filmDocs + page.path;
   const canonical = canonicalOrigin + path;
   const html = await read(path, "text/html");
   const body = withoutScripts(html);
@@ -612,7 +651,7 @@ for (const page of n4Pages) {
     path
   );
   assert.ok(
-    n4Full.includes(markdown.trimEnd()) &&
+    filmFullText.includes(markdown.trimEnd()) &&
       siteFull.includes(markdown.trimEnd()),
     path
   );
@@ -623,7 +662,7 @@ for (const page of n4Pages) {
       )?.[1] ?? "null"
     );
     assert.equal(json?.url, canonical, path);
-    if (canonical === gallery || filmPages.includes(canonical)) {
+    if (canonical === gallery || galleryFilmPages.includes(canonical)) {
       const response = await checkedResponse(
         `/og${path}/image.png`,
         "image/png"
@@ -633,9 +672,10 @@ for (const page of n4Pages) {
       assert.equal(share.readUInt32BE(20), 630);
     }
     if (canonical === gallery) {
+      assert.match(markdown, /^# Editable film examples\n/);
       assert.deepEqual(
         json.mainEntity.itemListElement.map(({ url }) => url),
-        filmPages,
+        galleryFilmPages,
         "The gallery and its structured data must list the same films"
       );
       assert.deepEqual(
@@ -651,7 +691,10 @@ for (const page of n4Pages) {
   for (const [, href] of markdown.matchAll(/\]\(([^()\s]+)\)/g)) {
     checkFormatLink(path, href);
     const url = new URL(href);
-    if (url.origin === canonicalOrigin && url.pathname.startsWith(n4 + "/")) {
+    if (
+      url.origin === canonicalOrigin &&
+      url.pathname.startsWith(filmDocs + "/")
+    ) {
       assert.ok(locations.includes(canonicalOrigin + url.pathname), href);
     }
   }
@@ -667,7 +710,7 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   const bytes = async (url) =>
     Buffer.from(await (await checkedResponse(url)).arrayBuffer());
   const files = unzipSync(await bytes(root + ".zip"));
-  assert.ok(n4Full.includes(canonicalOrigin + root + ".zip"));
+  assert.ok(filmFullText.includes(canonicalOrigin + root + ".zip"));
   const folder = id === "trials" ? "trials/moonrise" : id;
   assert.ok(
     files[folder + "/composition.timeline"] && files[id + "/README.md"]
@@ -691,8 +734,10 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   const readme = Buffer.from(files[id + "/README.md"]).toString();
   assert.doesNotMatch(readme, /\]\(\.\.\//);
   assert.match(readme, /CC0 1\.0/);
+  if (id === "pip")
+    assert.match(readme, /Open this folder as a film in Nothing\./);
   if (!film) continue;
-  const page = n4 + "/examples/" + id;
+  const page = filmDocs + "/examples/" + id;
   const source = Buffer.from(files[id + "/" + film.source]).toString();
   assert.equal(source.split(film.original).length, 2, id);
   if (id === "arcade") {
@@ -710,12 +755,12 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   );
   for (const name of ["poster.webp", "edit.webp", "preview.mp4"]) {
     const url = `${root}/${name}`;
-    assert.ok(n4Full.includes(canonicalOrigin + url), url);
+    assert.ok(filmFullText.includes(canonicalOrigin + url), url);
     const media = await bytes(url);
     assert.deepEqual(
       media,
       await readFile(
-        new URL(`../../n4/docs/media/${id}/${name}`, import.meta.url)
+        new URL(`../../runtime/docs/media/${id}/${name}`, import.meta.url)
       ),
       url
     );
@@ -730,8 +775,12 @@ for (const term of [
   "animate a character",
   "Pip",
 ]) {
-  assert.equal((await search(term))[0]?.url, n4 + "/character-motion", term);
+  assert.equal(
+    (await search(term))[0]?.url,
+    filmDocs + "/character-motion",
+    term
+  );
 }
 console.log(
-  `N4 smoke check passed for ${n4Pages.length} pages, ${films.length} films, tutorial, project archives, metadata and search.`
+  `Film smoke check passed for ${filmPages.length} pages, ${films.length} films, tutorial, project archives, metadata and search.`
 );

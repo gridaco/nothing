@@ -102,8 +102,8 @@ function exercise({ python, consumer }, { examples, downloads }, previous = new 
       }
       run(python, ['-IB', join(sdk, 'parity/verify_example.py'), verifier,
         join(docs, folder, 'expected.json'), ...outputs], sdk);
-      const native = process.env.SDK_PICTURES === '1' ? 'N4 admission and pictures' :
-        process.env.N4_BIN ? 'N4 admission only' : 'native checks not requested';
+      const native = process.env.SDK_PICTURES === '1' ? 'native admission and pictures' :
+        process.env.NOTHING_BIN ? 'native admission only' : 'native checks not requested';
       console.log(`${task} passed · ${programs.map(p => p.title).join(' and ')} · ${native}`);
     } catch (error) {
       if (error.status) throw new Error(`${folder}: check failed. See the output above.`);
@@ -196,7 +196,8 @@ async function main() {
       ...(mode === 'coverage' && { json: { type: 'boolean' } }),
     },
   });
-  if (process.env.N4_BIN) process.env.N4_BIN = resolve(process.env.N4_BIN);
+  const executable = process.env.NOTHING_BIN || process.env.N4_BIN;
+  if (executable) process.env.NOTHING_BIN = resolve(executable);
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'libnothing-docs-')));
   try {
     const packages = install(mkdtempSync(join(tmp, 'build-')));

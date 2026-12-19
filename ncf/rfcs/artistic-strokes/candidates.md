@@ -140,6 +140,10 @@ B costs two tokens more than either of the others over the ten edits. Against C 
 
 ## Running the comparison again
 
+This recipe records the pre-move layout. The trial patch entered the
+repository at `33ced22a160084243be3616e0ab55d0282981ef1` and addresses
+paths under `n4/`.
+
 ```sh
 git apply ncf/rfcs/artistic-strokes/tools/trial-spellings.patch
 (cd n4 && just host-native)

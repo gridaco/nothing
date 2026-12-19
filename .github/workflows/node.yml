@@ -15,13 +15,13 @@ on:
       - ".vercelignore"
       - "docs/wg/**"
       - "llms.txt"
-      - "n4/llms.txt"
-      - "n4/docs/character-motion.md"
-      - "n4/docs/authoring-trials/**"
-      - "n4/docs/media/**"
-      - "n4/examples/gallery.md"
-      - "n4/examples/wren/**"
-      - "n4/examples/arcade/**"
+      - "runtime/llms.txt"
+      - "runtime/docs/character-motion.md"
+      - "runtime/docs/authoring-trials/**"
+      - "runtime/docs/media/**"
+      - "runtime/examples/gallery.md"
+      - "runtime/examples/wren/**"
+      - "runtime/examples/arcade/**"
       - "ncf/rfcs/rig-primitives/art/**"
       - "ncf/AGENT_READINESS.md"
       - "ncf/CHANGELOG.md"
@@ -43,13 +43,13 @@ on:
       - ".vercelignore"
       - "docs/wg/**"
       - "llms.txt"
-      - "n4/llms.txt"
-      - "n4/docs/character-motion.md"
-      - "n4/docs/authoring-trials/**"
-      - "n4/docs/media/**"
-      - "n4/examples/gallery.md"
-      - "n4/examples/wren/**"
-      - "n4/examples/arcade/**"
+      - "runtime/llms.txt"
+      - "runtime/docs/character-motion.md"
+      - "runtime/docs/authoring-trials/**"
+      - "runtime/docs/media/**"
+      - "runtime/examples/gallery.md"
+      - "runtime/examples/wren/**"
+      - "runtime/examples/arcade/**"
       - "ncf/rfcs/rig-primitives/art/**"
       - "ncf/AGENT_READINESS.md"
       - "ncf/CHANGELOG.md"
@@ -124,7 +124,7 @@ jobs:
       - name: Build website
         run: pnpm build
 
-      - name: Smoke-test scene format and N4 documentation
+      - name: Smoke-test scene format and film documentation
         run: |
           node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3419 &
           server_pid=$!

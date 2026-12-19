@@ -1,4 +1,4 @@
-"""Run from n4/. Output goes to a fresh directory. See README.md."""
+"""Run from runtime/. Output goes to a fresh directory. See README.md."""
 
 import argparse
 import json
@@ -11,7 +11,7 @@ from markup import Markup
 from revision import Revision
 from wren import rename
 
-N4 = Path(__file__).resolve().parents[4] / "n4"
+RUNTIME = Path(__file__).resolve().parents[4] / "runtime"
 
 
 def accept(plan, output):
@@ -24,7 +24,7 @@ def accept(plan, output):
 
 
 def wren(folder):
-    project = shutil.copytree(N4 / "examples/wren", folder / "renamed")
+    project = shutil.copytree(RUNTIME / "examples/wren", folder / "renamed")
     before = Revision.read(project, "wren.nothing")
     old, new = "knee-L-depth", "knee-L-profile"
     edit = rename(before.data, old, new)
@@ -34,7 +34,7 @@ def wren(folder):
     assert rename(before.path.read_bytes(), new, old).data == before.data
 
     # A passing comparison needs an independently visible failure.
-    control = shutil.copytree(N4 / "examples/wren", folder / "disabled")
+    control = shutil.copytree(RUNTIME / "examples/wren", folder / "disabled")
     xml = Markup(before.data)
     drive = xml.morphs[old].find("drive")
     xml.set(drive, "weight", " ".join("0" for _ in drive.get("weight").split()))
@@ -51,7 +51,7 @@ def wren_pictures(folder, reader):
         source = project if reader == "n4" else project / "wren.nothing"
         return render(reader, source, numbers, folder / f"{reader}-{tag}")[0]
 
-    base = frames(N4 / "examples/wren", "base", order)
+    base = frames(RUNTIME / "examples/wren", "base", order)
     after = frames(folder / "renamed", "after", order)
     changed = frames(folder / "disabled", "disabled", [18])
     for a, b in zip(base, after, strict=True):
@@ -73,7 +73,7 @@ def grid_pictures(folder, reader, subject, inputs):
                     "blink" if subject == "arcade" else "beacon": extra}
         cmd = ([os.environ["NCF_PREVIEW_BIN"], path, "--frame", "0", "--png", "-o", "-"]
                if reader == "preview" else
-               [N4 / "target/release/examples/rig_frame", path, "--frames", "0", "--png"])
+               [RUNTIME / "target/release/examples/rig_frame", path, "--frames", "0", "--png"])
         for name, value in controls.items():
             cmd.extend(["--set", f"{name}={value}"])
         with dest.open("xb") as out, dest.with_suffix(".log").open("wb") as log:
@@ -133,7 +133,9 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     studies = ("wren", "grid", "mesh")
     parser.add_argument("--study", choices=studies)
-    parser.add_argument("--pictures", nargs="+", choices=("preview", "n4"), default=[])
+    parser.add_argument("--pictures", nargs="+", choices=("preview", "nothing", "n4"), default=[])
     args = parser.parse_args()
+    # Keep existing report keys and evidence directory names.
+    readers = ["n4" if reader == "nothing" else reader for reader in args.pictures]
     for study in ([args.study] if args.study else studies):
-        run(args.out.resolve() / study, study, args.pictures)
+        run(args.out.resolve() / study, study, readers)

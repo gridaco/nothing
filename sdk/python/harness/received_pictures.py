@@ -1,6 +1,5 @@
 """Check saved revisions on scratch copies with the installed editor and strict player."""
 
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,10 +11,10 @@ from nothing.delivery import deliver, inspect
 from nothing.edit import Composition, Shot, controls
 from nothing.timeline import Timeline
 
-from playback import sample as pictures
+from playback import native_cli, sample as pictures
 from test_received import ART, CARD, COPY, INDEX, read_card, rebuild, reviewed, suggest
 
-CLI = os.environ["N4_BIN"]
+CLI = native_cli()
 
 
 def button(mode, center=916, width=210, tip=972):

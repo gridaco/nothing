@@ -1,10 +1,10 @@
 """Compare two read-only calculations on freshly reopened cuts."""
 
+import os
 from fractions import Fraction
 from hashlib import file_digest
-import os
 from pathlib import Path
-from shutil import copytree
+from shutil import copytree, which
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -14,8 +14,8 @@ from nothing.timeline import Timeline
 import lookup
 
 
-N4 = Path(__file__).resolve().parents[4] / "n4"
-CLI = os.environ.get("N4_BIN", "n4")
+RUNTIME = Path(__file__).resolve().parents[4] / "runtime"
+CLI = (os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or which("n4") or "nothing")
 
 
 def inventory(root):
@@ -43,7 +43,7 @@ class Lookup(unittest.TestCase):
                 self.assertEqual(query(report, definition, at), expected)
 
     def test_mist_cuts_slip_and_missing_footage(self):
-        original = copytree(N4 / "examples/mist-cuts", self.root / "original")
+        original = copytree(RUNTIME / "examples/mist-cuts", self.root / "original")
         revised = copytree(original, self.root / "slipped")
         index = revised / "composition.timeline"
         row = "[144,204) V1 passage in 36"
@@ -78,7 +78,7 @@ class Lookup(unittest.TestCase):
         self.check_hits(second, drawing, 999, ())
 
     def test_route_card_slip_ties_and_excluded_ends(self):
-        project = copytree(N4 / "examples/route-card", self.root / "route")
+        project = copytree(RUNTIME / "examples/route-card", self.root / "route")
         route = "route.nothing"
         at = Fraction(11, 12)  # 22 film frames, 27.5 drawing frames.
         first = (30, "V2:route.nothing@8")
@@ -105,7 +105,7 @@ class Lookup(unittest.TestCase):
         self.check_hits(tied, route, Fraction(1, 48), ())
 
     def test_fractional_film_clock_with_disabled_overlay(self):
-        project = copytree(N4 / "examples/route-card", self.root / "fractional")
+        project = copytree(RUNTIME / "examples/route-card", self.root / "fractional")
         route = "route.nothing"
         film = Timeline(800, 450, fps=Fraction(24000, 1001))
         film.place(route, start=2, duration=2, source_start=1)

@@ -1,7 +1,6 @@
 """Small cross-writer revisions from Station and Lucky Cats, without production assets."""
 
 import json
-import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -10,7 +9,7 @@ from xml.etree import ElementTree as ET
 from nothing import Scene
 from nothing.animation import seconds
 from nothing.edit import Composition, Shot
-from semantic_case import PICTURES, SemanticCase, sample
+from semantic_case import PICTURES, SemanticCase, sample, native_override
 
 GOLD = "#FFC308FF"
 
@@ -75,7 +74,7 @@ class Films(SemanticCase):
         for state, py, end in (("before", before, 1080), ("shorter", shorter.ncf(), 970)):
             ts = self.js[parent][state].encode()
             self.assertEqual(ET.canonicalize(py, strip_text=True), ET.canonicalize(ts, strip_text=True))
-            if "N4_BIN" in os.environ:
+            if native_override() is not None:
                 for take in (py, ts):
                     stop_at = station_control(end, end if parent == "train" else 860, 1.1)
                     self.check_files(take, {}, frame=96, control=(stop_at, 0))
@@ -141,7 +140,7 @@ class Films(SemanticCase):
         ts = {k: v.encode() for k, v in self.js["cats"].items()}
         for key in py:
             self.assertEqual(ET.canonicalize(py[key], strip_text=True), ET.canonicalize(ts[key], strip_text=True))
-        if "N4_BIN" in os.environ:
+        if native_override() is not None:
             for files in (py, ts):
                 for key in ("rolling", "together"):
                     self.check_files(files[key], {"paw.nothing": files["shot"]})

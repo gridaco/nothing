@@ -1,15 +1,18 @@
 # Working on Nothing
 
-Nothing is a multi-project graphics repository. Start in the owning project
-and use its build, test, and contributor instructions.
+Nothing is a creative engine for graphics, animation, and film. The native
+engine works with editable `.nothing` scenes and films arranged through a
+separate `.timeline` index. The `libnothing` SDK owns authoring from Python
+and JavaScript. Start in the owning project below for build and test
+instructions.
 
 | Area | Instructions |
 | --- | --- |
-| `n2/` | The existing Rust engine workspace, Grida WASM, and reftest tooling. [Engine rules and commands](./n2/AGENTS.md) |
-| `n4/` | The native video editing engine and its CLI and desktop hosts. [N4 rules and commands](./n4/AGENTS.md) |
-| `sdk/` | The [Python and JavaScript authoring SDKs](./sdk/README.md) and their [shared tests](./sdk/parity/README.md). [SDK decisions and backlog](./sdk/TODO.md) · [N4 rules and commands](./n4/AGENTS.md) |
+| `runtime/` | Nothing’s native scene and film engine, CLI, and desktop hosts. [Native engine instructions](./runtime/AGENTS.md) |
+| `sdk/` | The [libnothing checkout SDK](./sdk/README.md) for Python and JavaScript and its [shared tests](./sdk/parity/README.md). [SDK decisions and backlog](./sdk/TODO.md) · [Native engine instructions](./runtime/AGENTS.md) |
 | `ncf/` | The `.nothing` specification, examples, and standalone previewer. [Format instructions](./ncf/AGENTS.md) |
 | `timeline/` | The `.timeline` composition index specification and conformance cases. [Format instructions](./timeline/AGENTS.md) |
+| `n2/` | N2 Web rendering, Grida Canvas WASM compatibility, and reftest tooling. [N2 contributor instructions](./n2/AGENTS.md) |
 | `gfbs/` | The `.grida` FlatBuffers schema and bindings contract. [Schema instructions](./gfbs/AGENTS.md) |
 | `libs/` | First-party libraries with independent build and test entry points. [cycles-rs instructions](./libs/cycles-rs/AGENTS.md) |
 | `www/` | The public site and working-group documentation build. [Website instructions](./www/AGENTS.md) |

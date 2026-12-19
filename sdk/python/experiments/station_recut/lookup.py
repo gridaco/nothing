@@ -1,4 +1,4 @@
-"""Exact picture uses in one supplied, complete N4 inspection.
+"""Exact picture uses in one supplied, complete Nothing inspection.
 
 The native report supplies definition IDs from the same read as the placements.
 Paths and answers belong to that snapshot. This calculation cannot prove

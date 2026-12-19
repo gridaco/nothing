@@ -1,4 +1,4 @@
-name: N4 contributor checks
+name: Nothing runtime contributor checks
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
     paths:
       - ".gitattributes"
       - ".github/workflows/release.yml"
-      - "n4/**"
+      - "runtime/**"
       - "sdk/docs/examples/**"
       - "sdk/tools/**"
       - "sdk/js/**"
@@ -69,7 +69,7 @@ on:
     paths:
       - ".gitattributes"
       - ".github/workflows/release.yml"
-      - "n4/**"
+      - "runtime/**"
       - "sdk/docs/examples/**"
       - "sdk/tools/**"
       - "sdk/js/**"
@@ -141,7 +141,7 @@ permissions:
 defaults:
   run:
     shell: bash
-    working-directory: n4
+    working-directory: runtime
 
 jobs:
   platform:
@@ -158,9 +158,9 @@ jobs:
           persist-credentials: false
       - name: Build portable Rust crates and smoke-test the format index
         run: |
-          cargo build --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd
+          cargo build --locked --no-default-features -p nothing-format -p nothing-editor-hud -p nothing-openusd
           cargo check --locked -p nothing-spatial-cycles --lib
-          cargo test --locked -p n4-format --test index
+          cargo test --locked -p nothing-format --test index
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
@@ -186,22 +186,22 @@ jobs:
           Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           $env:N4_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
-          $env:N4_FFMPEG_BUILD = Join-Path $env:RUNNER_TEMP 'n4-ffmpeg'
+          $env:N4_FFMPEG_BUILD = Join-Path $env:RUNNER_TEMP 'nothing-ffmpeg'
           $env:MSYS2_PATH_TYPE = 'inherit'
-          & C:/msys64/usr/bin/bash.exe -lc 'cd "$(cygpath -u "$GITHUB_WORKSPACE")/n4" && bash tools/build-ffmpeg-windows.sh'
+          & C:/msys64/usr/bin/bash.exe -lc 'cd "$(cygpath -u "$GITHUB_WORKSPACE")/runtime" && bash tools/build-ffmpeg-windows.sh'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:FFMPEG_DIR = Join-Path $env:N4_FFMPEG_BUILD 'install'
 
-          $dependencies = Join-Path $env:RUNNER_TEMP 'n4-vcpkg'
+          $dependencies = Join-Path $env:RUNNER_TEMP 'nothing-vcpkg'
           & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install --classic --triplet x64-windows "--x-install-root=$dependencies" sdl2 'libwebp[core]'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $prefix = Join-Path $dependencies 'x64-windows'
           $env:WEBP_DIR = $prefix
           $env:CARGO_ENCODED_RUSTFLAGS = "-Lnative=$prefix/lib"
-          cargo build --locked -p n4-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --bin n4-host
+          cargo build --locked -p nothing-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --bin nothing-host --bin n4-host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $runtime = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'N4 Media Runtime')
-          Copy-Item 'target/x86_64-pc-windows-msvc/debug/n4-host.exe', "$prefix/bin/*.dll", "$env:FFMPEG_DIR/bin/*.dll", "$env:FFMPEG_DIR/bin/ffmpeg.exe", "$env:FFMPEG_DIR/bin/ffprobe.exe" $runtime.FullName
+          $runtime = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'Nothing Media Runtime')
+          Copy-Item 'target/x86_64-pc-windows-msvc/debug/nothing-host.exe', 'target/x86_64-pc-windows-msvc/debug/n4-host.exe', "$prefix/bin/*.dll", "$env:FFMPEG_DIR/bin/*.dll", "$env:FFMPEG_DIR/bin/ffmpeg.exe", "$env:FFMPEG_DIR/bin/ffprobe.exe" $runtime.FullName
           $pin = (Get-Content tools/ffmpeg.json | ConvertFrom-Json).version
           foreach ($tool in @('ffmpeg', 'ffprobe')) {
             $reported = & (Join-Path $runtime.FullName "$tool.exe") -version
@@ -209,6 +209,7 @@ jobs:
             Write-Output $reported[0]
           }
           $runtime.FullName >> $env:GITHUB_PATH
+          "NOTHING_HOST_BIN=$($runtime.FullName)/nothing-host.exe" >> $env:GITHUB_ENV
           "N4_HOST_BIN=$($runtime.FullName)/n4-host.exe" >> $env:GITHUB_ENV
       - name: Open, scrub, and play H.264 with audio in Windows Electron
         if: runner.os == 'Windows' && inputs.windows_native
@@ -226,8 +227,8 @@ jobs:
       - name: Build pinned FFmpeg for the macOS smoke tests
         if: runner.os == 'macOS'
         run: |
-          ffmpeg_prefix="$RUNNER_TEMP/n4-ffmpeg"
-          python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/n4-ffmpeg-build" --prefix "$ffmpeg_prefix"
+          ffmpeg_prefix="$RUNNER_TEMP/nothing-ffmpeg"
+          python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/nothing-ffmpeg-build" --prefix "$ffmpeg_prefix"
           printf '%s\n' "$ffmpeg_prefix/bin" >> "$GITHUB_PATH"
           printf 'FFMPEG_DIR=%s\n' "$ffmpeg_prefix" >> "$GITHUB_ENV"
       - name: Configure the macOS Skia source build
@@ -237,7 +238,7 @@ jobs:
           # fetches Dawn's jinja2 and markupsafe from chromium.googlesource.com, which often answers 503.
           # Over HTTP/2, macOS curl reports a `--fail` 503 as exit 56, which `retry` skips. Over HTTP/1.1
           # it reports exit 22, which `retry` backs off on for about four minutes. A 404 still fails fast.
-          curl_home="$RUNNER_TEMP/n4-curl"
+          curl_home="$RUNNER_TEMP/nothing-curl"
           mkdir -p "$curl_home"
           printf '%s\n' 'http1.1' 'retry = 8' 'retry-max-time = 300' > "$curl_home/.curlrc"
           printf 'CURL_HOME=%s\n' "$curl_home" >> "$GITHUB_ENV"
@@ -249,7 +250,8 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
-            cargo build --locked --features device-probe,native-decode --bin n4 --bin n4-host --bin n4-player
+            cargo build --locked --features device-probe,native-decode \
+              --bin nothing --bin nothing-host --bin n4 --bin n4-host --bin nothing-player --bin nothing-device
       - name: Prepare pinned fonts for native editor tests
         if: runner.os == 'macOS'
         working-directory: .
@@ -271,8 +273,8 @@ jobs:
           "$kit/bin/python" -m pip install --no-deps uv==0.9.26
           "$kit/bin/uv" build --out-dir "$kit/dist" ../sdk/python
           "$kit/bin/python" -m pip install --no-index --no-deps "$kit/dist/"*.whl
-          "$kit/bin/python" -IB ../sdk/parity/matrix.py --n4 "$PWD/target/debug/n4"
-          export N4_BIN="$PWD/target/debug/n4"
+          "$kit/bin/python" -IB ../sdk/parity/matrix.py --nothing "$PWD/target/debug/nothing"
+          export NOTHING_BIN="$PWD/target/debug/nothing"
           "$kit/bin/python" -IB -m unittest discover -s ../sdk/parity
           "$kit/bin/python" -IB -m unittest discover -s ../sdk/python/parity -k Handoff -k Delivery
       - name: Check received mesh repairs with the private checkout solver
@@ -280,19 +282,20 @@ jobs:
         env:
           PYTHONPATH: ../sdk/python/src:../sdk/python
         run: |
-          N4_BIN="$PWD/target/debug/n4" python3.12 -B -m unittest discover -s ../sdk/python/experiments/rig -p test_mesh.py
+          NOTHING_BIN="$PWD/target/debug/nothing" python3.12 -B -m unittest discover -s ../sdk/python/experiments/rig -p test_mesh.py
       - name: Check native playback instrumentation and the qualification reader
         if: runner.os == 'macOS'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
-          cargo test --locked -p n4-engine --features device-probe,native-decode --bin n4-player
-          cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- playback_probe_
+          cargo test --locked -p nothing-engine --features device-probe,native-decode --bin nothing-player
+          cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- playback_probe_
           # Match the standalone example installed into each historical archive.
           test ! -e engine/examples/verify_frames.rs
-          cp performance/verify_frames.rs engine/examples/verify_frames.rs
-          trap 'rm -f engine/examples/verify_frames.rs' EXIT
-          cargo build --locked -p n4-engine --features device-probe,native-decode --example verify_frames
+          test ! -e engine/examples/verify_frames.inc
+          trap 'rm -f engine/examples/verify_frames.rs engine/examples/verify_frames.inc' EXIT
+          PYTHONPATH=performance python3 -B -c 'from pathlib import Path; from build_pair import install_probe; install_probe(Path("."), "runtime")'
+          cargo build --locked -p nothing-engine --features device-probe,native-decode --example verify_frames
       - name: Check for a Metal device
         if: runner.os == 'macOS'
         id: metal
@@ -308,7 +311,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           export PATH="$RUNNER_TEMP/libnothing-native/bin:$PATH"
-          export N4_BIN="$PWD/target/debug/n4"
+          export NOTHING_BIN="$PWD/target/debug/nothing"
           if [[ "${{ steps.metal.outputs.available }}" == true ]]; then
             export SDK_PICTURES=1
           else
@@ -320,10 +323,10 @@ jobs:
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
-          cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- \
+          cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
             render::ncf::brush:: render::ncf::text::outlines:: hidden_rig_ hidden_group_ \
             gpu_brush_ crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter
-          cargo test --locked -p n4-engine --features device-probe,native-decode --lib -- \
+          cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
             aborted_upload_pages_release_without_a_later_drawing --ignored --test-threads=1
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
@@ -332,7 +335,7 @@ jobs:
         run: |
           kit="$RUNNER_TEMP/libnothing-native"
           tar -xzf "$kit/dist/"*.tar.gz -C "$kit"
-          export N4_BIN="$PWD/target/debug/n4"
+          export NOTHING_BIN="$PWD/target/debug/nothing"
           SDK_PICTURES=1 "$kit/bin/python" -IB -m unittest discover -s ../sdk/parity
           "$kit/bin/python" -IB -m unittest discover -s "$kit"/libnothing-*/examples -p test_native.py
           "$kit/bin/python" -IB -m unittest discover -s ../sdk/python/parity -p test_pictures.py
@@ -340,7 +343,7 @@ jobs:
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |
-          export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python" N4_BIN="$PWD/target/debug/n4"
+          export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python" NOTHING_BIN="$PWD/target/debug/nothing"
           python3.12 -B -m unittest discover -s ../sdk/python/parity -p test_authoring.py
           python3.12 -B -m unittest discover -s ../sdk/python/experiments/attachment
           just examples-check
@@ -373,7 +376,7 @@ jobs:
           rustfmt --edition 2024 --check performance/verify_frames.rs
           python3 -B -m unittest discover -s performance
       - name: Test the format, HUD, and SDK-free USD adapter
-        run: cargo test --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd
+        run: cargo test --locked --no-default-features -p nothing-format -p nothing-editor-hud -p nothing-openusd
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
@@ -391,8 +394,8 @@ jobs:
             libfontconfig-dev libfreetype-dev libwebp-dev libx264-dev nasm pkg-config python3.12-venv zlib1g-dev
       - name: Build pinned FFmpeg for the Ubuntu behavior tests
         run: |
-          ffmpeg_prefix="$RUNNER_TEMP/n4-ffmpeg"
-          python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/n4-ffmpeg-build" --prefix "$ffmpeg_prefix"
+          ffmpeg_prefix="$RUNNER_TEMP/nothing-ffmpeg"
+          python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/nothing-ffmpeg-build" --prefix "$ffmpeg_prefix"
           printf '%s\n' "$ffmpeg_prefix/bin" >> "$GITHUB_PATH"
       - name: Generate shared fixtures
         run: |
@@ -418,15 +421,15 @@ jobs:
           bin/check-fixtures
       - name: Check Level 1 character and rig motion with the CPU painter
         run: |
-          cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
-          cargo build --locked -p n4-engine --no-default-features --example rig_cases
+          cargo test --locked -p nothing-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
+          cargo build --locked -p nothing-engine --no-default-features --example rig_cases
           python3 tools/check-rigs.py --headless
       - name: Test engine project, image, and media behavior
         run: |
-          cargo test --locked -p n4-engine --no-default-features --lib project::
-          cargo test --locked -p n4-engine --no-default-features --lib project_watch::
-          cargo test --locked -p n4-engine --no-default-features --test ncf_timeline
-          cargo test --locked -p n4-engine --no-default-features --lib render::image::tests
-          cargo test --locked -p n4-engine --no-default-features --lib render::ncf::
-          cargo test --locked -p n4-engine --no-default-features --lib media::
-          cargo test --locked -p n4-engine --no-default-features --lib export::delivery_digest_matches_the_raw_rgba_input
+          cargo test --locked -p nothing-engine --no-default-features --lib project::
+          cargo test --locked -p nothing-engine --no-default-features --lib project_watch::
+          cargo test --locked -p nothing-engine --no-default-features --test ncf_timeline
+          cargo test --locked -p nothing-engine --no-default-features --lib render::image::tests
+          cargo test --locked -p nothing-engine --no-default-features --lib render::ncf::
+          cargo test --locked -p nothing-engine --no-default-features --lib media::
+          cargo test --locked -p nothing-engine --no-default-features --lib export::delivery_digest_matches_the_raw_rgba_input

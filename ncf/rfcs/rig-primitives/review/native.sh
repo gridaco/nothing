@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run from n4 with the release rig_frame probe and the generated review directory.
+# Run from runtime/ with the release rig_frame probe and the generated review directory.
 set -euo pipefail
 out=${1:?expected review directory}
 probe=target/release/examples/rig_frame

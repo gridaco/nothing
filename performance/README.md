@@ -23,8 +23,8 @@ run. If only the model matches, the device identity is unknown.
 
 Record the machine ID and profile revision with every reference run.
 For example, [N2](../.agents/skills/render-perf-n2/SKILL.md) can pair
-`mac-01@1` with `n2 / n2 probe --quick`. [N4](../n4/docs/performance/workloads.md)
-can pair it with `n4 / native Play / first-usable`. The same N4 trial with
+`mac-01@1` with `n2 / n2 probe --quick`. [Nothing](../runtime/docs/performance/workloads.md)
+can pair it with `runtime / native Play / first-usable`. The same trial with
 `filmstrip` starts a different series.
 
 1. Pin the project, operation, input content and request sequence, protocol
@@ -52,22 +52,22 @@ Keep raw runs and [campaign handoffs](campaigns.md) private. Only selected,
 reviewed summaries of redistributable workloads belong under
 `baselines/<project>/`. Preserve the original evidence. The
 [historical example](baselines/n4/viewer-idle-historical.toml) matches
-the hardware description in [the original table](../n4/docs/performance/scheduling.md#measure-render-request-contention).
+the hardware description in [the original table](../runtime/docs/performance/scheduling.md#measure-render-request-contention).
 Its device and revisions remain unverified. Exclude such records from
 regression thresholds and matched comparisons.
 
 ## Rehearse with a public workload
 
-Follow the [N4 setup](../n4/CONTRIBUTING.md) in two clean checkouts on
-a Mac with Metal. In each `n4/` directory build the same probe before
+Follow the [Nothing setup](../runtime/CONTRIBUTING.md) in two clean checkouts on
+a Mac with Metal. In each `runtime/` directory build the same probe before
 timing. Keep each checkout with its binary because the probe locates
 the examples relative to its build tree.
 
 ```sh
-cargo build --locked --release -p n4-engine --example render_runtime_probe
+cargo build --locked --release -p nothing-engine --example render_runtime_probe
 ```
 
-Set `A` and `B` to the absolute paths of the two `n4/` directories.
+Set `A` and `B` to the absolute paths of the two `runtime/` directories.
 
 ```sh
 (
@@ -82,8 +82,8 @@ Set `A` and `B` to the absolute paths of the two `n4/` directories.
 )
 ```
 
-Require four successful exits. The [probe](../n4/engine/examples/render_runtime_probe.rs)
+Require four successful exits. The [probe](../runtime/engine/examples/render_runtime_probe.rs)
 checks target and readback dimensions. Compare the same film, source,
 size and event across all four files. Separate cold samples from warm
-requests. Apply the [project's pixel checks](../n4/docs/performance/verification.md)
+requests. Apply the [project's pixel checks](../runtime/docs/performance/verification.md)
 before drawing conclusions about a rendering change.

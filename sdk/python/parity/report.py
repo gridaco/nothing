@@ -54,7 +54,7 @@ def rules(model):
 
 
 def observations(model, files):
-    """Record output, including implicit fields. No attempt to reimplement n4 check."""
+    """Record output, including implicit fields. No attempt to reimplement the native reader."""
     seen = set()
 
     def value(owner, name, raw):

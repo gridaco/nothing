@@ -1,6 +1,6 @@
 "use client";
 
-import type { N4Film } from "@/lib/n4-examples";
+import type { Film } from "@/lib/film-examples";
 import Image from "next/image";
 import { Play } from "lucide-react";
 import { useRef, useState } from "react";
@@ -10,7 +10,7 @@ export function FilmPlayer({
   film,
   detail = false,
 }: {
-  film: N4Film;
+  film: Film;
   detail?: boolean;
 }) {
   const player = useRef<HTMLVideoElement>(null);

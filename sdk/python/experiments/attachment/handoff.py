@@ -1,4 +1,4 @@
-"""Reproduce the two handoffs from n4/. Every repair runs in a fresh process."""
+"""Reproduce the two handoffs from runtime/. Every repair runs in a fresh process."""
 
 from pathlib import Path
 import re

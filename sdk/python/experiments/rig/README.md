@@ -1,7 +1,7 @@
 # Rig editing experiment
 
 **Private checkout trial · 15 December 2026.** Read the
-[Ring 1 findings](../../../../n4/wg/sdk-harness/rig-trial.md) for the decisions
+[Ring 1 findings](../../../../runtime/wg/sdk-harness/rig-trial.md) for the decisions
 under review. This folder lives outside `src/nothing`. None of these names
 are available through `import nothing`.
 
@@ -10,19 +10,19 @@ and let the caller decide whether to publish it? The three cases use
 copies of the repository examples. Their only common output is the
 proposed replacement for a **single** document at a known revision.
 
-The [received artwork review](../../../../n4/wg/sdk-harness/received-artwork.md#repair-after-another-edit)
+The [received artwork review](../../../../runtime/wg/sdk-harness/received-artwork.md#repair-after-another-edit)
 adds [two recovery cases](test_repair.py) to the [development harness](../../harness/README.md).
 The wheel comparison uses the hand-authored ticket. [The checkout test](test_mesh.py)
 also exercises the actual generated correction and registration.
 
 ## Reproduce
 
-Use Python 3.11+ and the [N4 build setup](../../../../n4/README.md#run-the-first-film)
-on Apple Silicon macOS. From `n4/`, choose a fresh output directory.
+Use Python 3.11+ and the [Nothing build setup](../../../../runtime/README.md#run-the-first-film)
+on Apple Silicon macOS. From `runtime/`, choose a fresh output directory.
 
 ```sh
-cargo build --locked --release --bin n4 --example rig_frame --no-default-features --features skia-gpu
-export N4_BIN="$PWD/target/release/n4"
+cargo build --locked --release --bin nothing --example rig_frame --no-default-features --features skia-gpu
+export NOTHING_BIN="$PWD/target/release/nothing"
 export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python"
 trial=../sdk/python/experiments/rig
 python3 -B -m unittest discover -s "$trial" -v
@@ -33,12 +33,12 @@ The source run uses the standard library, the existing checkout of
 [Python authoring](../../README.md) and native validation. For
 pictures, use Pillow 10.4+ and the
 [standalone preview build](../../../../ncf/tools/ncf-preview/README.md#first-build).
-N4 picture requests require a visible Metal device.
+Nothing picture requests require a visible Metal device.
 
 ```sh
 (cd ../ncf && cargo build --locked --release -p ncf-preview)
 export NCF_PREVIEW_BIN="$PWD/../ncf/target/release/ncf-preview"
-python3 -B "$trial/replay.py" target/rig-evidence --pictures n4 preview
+python3 -B "$trial/replay.py" target/rig-evidence --pictures nothing preview
 ```
 
 Use `--study wren`, `--study grid` or `--study mesh` for one case. A single
@@ -57,13 +57,13 @@ following outputs.
   combination. With both painters, `mesh/contact.png`, `mesh/preview.png`
   and `mesh/pictures.json` compare the original and repaired drawings
   against their respective hand-authored references.
-- Each study writes `report.json` after its checks pass. PNGs, N4 receipts
+- Each study writes `report.json` after its checks pass. PNGs, Nothing receipts
   and grid renderer logs stay beside the comparisons.
 
 ## The code under test
 
 These are actual calls inside the experiment. Use a disposable copy of
-[Wren](../../../../n4/examples/wren/README.md) as `project`. Add this directory to
+[Wren](../../../../runtime/examples/wren/README.md) as `project`. Add this directory to
 the Python import path when trying the snippets.
 
 ```python

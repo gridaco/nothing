@@ -30,11 +30,11 @@ Each folder contains a drawing, `main.nothing`, and a four-second
 `composition.timeline` at 24 fps. The helper creates a new folder each
 time. If a name already exists, choose a fresh one and keep the old take.
 
-With a matching N4 CLI, render just the three frames for comparison.
+With a matching Nothing CLI, render just the three frames for comparison.
 
 ```sh
-n4 render --strict first --frames 14,55,66 --out first-frames
-n4 render --strict revised --frames 14,55,66 --out revised-frames
+nothing render --strict first --frames 14,55,66 --out first-frames
+nothing render --strict revised --frames 14,55,66 --out revised-frames
 ```
 
 ## Change which eye listens

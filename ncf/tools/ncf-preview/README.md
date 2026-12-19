@@ -40,7 +40,7 @@ after another, so an encoder can read them without a frame folder:
 `ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
 -framerate 30 -c:v png -i - out.mp4`.
 
-**Character and rig motion.** The preview and [N4](../../../n4/docs/tests.md#character-and-rig-motion)
+**Character and rig motion.** The preview and [Nothing](../../../runtime/docs/tests.md#character-and-rig-motion)
 read the Level 1 rig chapters by default. They share the
 [motion evaluator](../../shared/motion/README.md) and have separate painters.
 
@@ -221,7 +221,7 @@ scene](../../examples/linked-artwork/scene.nothing) uses one SVG as a
 picture and again as an alpha mask.
 
 Image fills and meshes share the [same reader](../../shared/image/README.md)
-as N4. Choose a local PNG, JPEG, static WebP, single-image GIF or
+as Nothing. Choose a local PNG, JPEG, static WebP, single-image GIF or
 self-contained UTF-8 SVG. Match the file suffix to the contents and
 resolve `href` relative to the scene. Animation is invalid, including APNG
 and a one-frame animated WebP. [Reader limits and compatibility](../../spec/still-images.md#reader-limits-and-compatibility)

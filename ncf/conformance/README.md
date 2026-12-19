@@ -113,7 +113,7 @@ inputs exercise each consumer separately. [Still-image rules](../spec/still-imag
 
 The twelve Level 1 motion chapters share 107 cases and 1,929 expectations.
 The [standalone preview](../tools/ncf-preview/README.md#checks) and
-[N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
+[N4](../../runtime/docs/tests.md#character-and-rig-motion) read these scenes by
 default. Both use the [motion evaluator](../shared/motion/README.md).
 Hand-derived points, angles and diagnostics check the common rules. Pixel
 probes check each painter. The [host fields case](draw-order/03-host-fields.nothing)
@@ -134,8 +134,8 @@ expectations. The two placements share [one source](performances/placed/step.not
 
 After [building the preview](../tools/ncf-preview/README.md#first-build),
 run `python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview`
-from the repository root. For the [N4 CPU painter](../../n4/docs/tests.md#character-and-rig-motion),
-run `python3 tools/check-rigs.py --headless performances` from `n4/`.
+from the repository root. For the [N4 CPU painter](../../runtime/docs/tests.md#character-and-rig-motion),
+run `python3 tools/check-rigs.py --headless performances` from `runtime/`.
 
 ### Skinning
 
@@ -454,10 +454,10 @@ unsupported suffix now that `.jpeg` is accepted. At 14:7 the reader reports
 The `file:half.png` edit at the same location separately requires
 `expected a local relative reference`. [Texture diagnostics](../spec/painted-meshes.md#what-is-reported)
 
-Case 10 includes copies of [N4’s CC0 WebP controls](../../n4/fixtures/images/webp/README.md)
+Case 10 includes copies of [N4’s CC0 WebP controls](../../runtime/fixtures/images/webp/README.md)
 so the scene and its edits also run without an N4 installation. To reproduce
-the files, run the [fixture recipes](../../n4/fixtures/README.md#prepare-fixtures)
-in `n4/`. From `fixtures/images/webp/`, copy `decal.generated.webp` to
+the files, run the [fixture recipes](../../runtime/fixtures/README.md#prepare-fixtures)
+in `runtime/`. From `fixtures/images/webp/`, copy `decal.generated.webp` to
 [`still-lossless.webp`](painted-meshes/still-lossless.webp),
 `alpha-lossy.generated.webp` to [`still-lossy.webp`](painted-meshes/still-lossy.webp),
 `linear-rgb.generated.webp` to [`linear-rgb.webp`](painted-meshes/linear-rgb.webp)
