@@ -164,8 +164,9 @@ export default defineConfig({
             },
           ]
         : [],
-      langs: ["xml", "proto", "typescript", "python", "bash"],
+      langs: ["xml", "proto", "javascript", "typescript", "python", "bash"],
       langAlias: {
+        js: "javascript",
         svg: "xml",
         sh: "bash",
         fbs: "proto",

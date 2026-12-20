@@ -180,6 +180,21 @@ checkMarkdownDiscovery(
   "/docs/wg",
   withoutScripts(await read("/docs/wg", "text/html"))
 );
+const unicodeCoverage = "/docs/wg/feat-icu-uct";
+const unicodeCoverageHtml = withoutScripts(
+  await read(unicodeCoverage, "text/html")
+);
+const codeBlocks = Array.from(
+  unicodeCoverageHtml.matchAll(/<pre\b[^>]*>[\s\S]*?<\/pre>/g),
+  ([block]) => block
+);
+for (const sample of ["coverageBuffer", "coverageCounts"]) {
+  const block = codeBlocks.find((code) => code.includes(sample));
+  assert.ok(
+    block?.includes("--shiki-light:"),
+    `${unicodeCoverage} highlights ${sample}`
+  );
+}
 assert.match(compact, /# Authoring \.nothing Level 1/);
 assert.ok(compact.includes(`${canonicalOrigin}${format}/spec/`));
 assert.ok(full.includes(canonicalLink(format)));
