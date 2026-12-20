@@ -4,7 +4,7 @@
 
 [Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
-The preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read all twelve [Level 1 rig chapters](spec/README.md#character-and-rig-motion) by default. [Build a character in N4](../n4/docs/character-motion.md) · [Turn and blink](docs/reference/morph.md) · [Editable films](../n4/examples/gallery.md)
+The preview and [Nothing](../runtime/docs/tests.md#character-and-rig-motion) read all twelve [Level 1 rig chapters](spec/README.md#character-and-rig-motion) by default. [Build a character in Nothing](../runtime/docs/character-motion.md) · [Turn and blink](docs/reference/morph.md) · [Editable films](../runtime/examples/gallery.md)
 
 ## Start with the owner
 
@@ -159,11 +159,11 @@ To draw a stroke with artwork, put one `brush` inside the stroke, beside its `tr
 </stroke>
 ```
 
-`type="stretch"` fits one copy of the artwork to each piece of contour the stroke keeps. Draw the artwork along +x. Its left end lands on the start of the piece and its right end on the end. Its box height spans the `stroke-width`. Its horizontal midline follows the contour, with the top of the artwork to the left of travel. The trim selects the piece first and the whole artwork is fitted to that piece, so a mark that is written on always ends in the artwork's own tail. A strip 100 long on a line 200 long, trimmed from 0 to 0.5, puts artwork x = 40 at 40 along the line. For a separate reveal shape, N4 also accepts an untrimmed brush under an alpha mask whose plain stroke carries the trim.
+`type="stretch"` fits one copy of the artwork to each piece of contour the stroke keeps. Draw the artwork along +x. Its left end lands on the start of the piece and its right end on the end. Its box height spans the `stroke-width`. Its horizontal midline follows the contour, with the top of the artwork to the left of travel. The trim selects the piece first and the whole artwork is fitted to that piece, so a mark that is written on always ends in the artwork's own tail. A strip 100 long on a line 200 long, trimmed from 0 to 0.5, puts artwork x = 40 at 40 along the line. For a separate reveal shape, Nothing also accepts an untrimmed brush under an alpha mask whose plain stroke carries the trim.
 
 A brush reads its artwork as a box and the ink inside it, and never a color. At Level 1 the one accepted file type is an SVG file with a unitless `width` and `height`, which give the box, and filled `path` elements, optionally inside `g` groups, which give the ink. Leave out transforms, styles, strokes, opacity and every other element. The stroke's paints color the mark once, so a translucent paint does not darken where the mark overlaps itself. Caps and joins have no effect on a brushed stroke. Its ends are the ends of the artwork, and at a corner the artwork turns about the vertex. Keep `stroke-align` at its default of `center`. A brush needs a contour with a direction, so it cannot go on text or boolean geometry. Its `href` is static.
 
-N4 and the standalone preview support Level 2 brushes. Use a PNG image for tonal artwork. Its pixel grid is the box and each pixel's alpha is how much it marks, from 0 to 1. Its colors are never read, and the stroke's paint is laid at that alpha. For both stretch types the larger alpha counts once at a fold, a crossing or where two pieces meet, so a wash that crosses itself does not darken. Leave a clear margin round soft edges, because the mark ends where the box ends. A stretched PNG without alpha draws a plain band. [Tonal artwork](spec/brush-strokes.md#tonal-artwork)
+Nothing and the standalone preview support Level 2 brushes. Use a PNG image for tonal artwork. Its pixel grid is the box and each pixel's alpha is how much it marks, from 0 to 1. Its colors are never read, and the stroke's paint is laid at that alpha. For both stretch types the larger alpha counts once at a fold, a crossing or where two pieces meet, so a wash that crosses itself does not darken. Leave a clear margin round soft edges, because the mark ends where the box ends. A stretched PNG without alpha draws a plain band. [Tonal artwork](spec/brush-strokes.md#tonal-artwork)
 
 Both stretch types accept a Level 2 width profile. `<stroke stroke-width="40" stroke-profile-widths="0.15 1 0" stroke-profile-positions="0 0.3 1">` makes each piece 6 wide at its start, 40 wide three tenths of the way along and 0 at its end. Widths are multiples of `stroke-width`. Positions are fractions of each piece from 0 to 1 in order, one for each width, and without them the widths are spaced evenly. The width is linear between positions and holds beyond the first and the last. The profile follows the artwork. With `stretch` each trimmed piece takes the full profile. With `stretch-progressive` each complete contour takes the full profile. Change either list with held keys. Omit profiles on plain strokes and scatter. [Width along a piece](spec/brush-strokes.md#width-along-a-piece)
 
@@ -328,7 +328,7 @@ To study these owners together, edit one panel and a caption in the [moving card
 
 Before the first preview build, [initialize the shared fonts](tools/ncf-preview/README.md#first-build). Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
 
-The specification defines authoring behavior. Implementation support records which operations the standalone preview and N4 exercise. [Canonical specimen](examples/canonical-draft.nothing) · [Implementation support](AGENT_READINESS.md)
+The specification defines authoring behavior. Implementation support records which operations the standalone preview and Nothing exercise. [Canonical specimen](examples/canonical-draft.nothing) · [Implementation support](AGENT_READINESS.md)
 
 - [Format layout](README.md)
 - [Design doctrine (review draft)](DOCTRINE.md)

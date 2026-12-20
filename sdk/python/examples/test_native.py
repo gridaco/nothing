@@ -1,8 +1,9 @@
-"""Run with a local N4 executable, Metal and the example fonts on macOS."""
+"""Run with a local Nothing executable, Metal and the example fonts on macOS."""
 
+import os
+from shutil import which
 from contextlib import chdir
 import json
-import os
 import re
 import runpy
 import subprocess
@@ -57,7 +58,7 @@ import visit
 import wave_loop
 from _short import save, save_scene
 
-N4 = os.environ.get("N4_BIN", "n4")
+CLI = (os.getenv("NOTHING_BIN") or which("nothing") or "nothing")
 
 
 def film_pictures(project, frames, *, fps=None):
@@ -66,7 +67,7 @@ def film_pictures(project, frames, *, fps=None):
         out = Path(tmp) / "pictures"
         subprocess.run(
             [
-                N4,
+                CLI,
                 "render",
                 project,
                 "--strict",
@@ -296,7 +297,7 @@ class CharacterPerformance(unittest.TestCase):
             master.write_bytes(page.freeze().ncf())
             before = film_pictures(master, [0])
             right.parameter("awake", 1)
-            refused = subprocess.run([N4, "check", master, "--detail", master.name],
+            refused = subprocess.run([CLI, "check", master, "--detail", master.name],
                                      input=page.freeze().ncf(), capture_output=True)
             self.assertNotEqual(refused.returncode, 0)
             self.assertIn(b"awake", refused.stdout + refused.stderr)
@@ -329,7 +330,7 @@ class CharacterPerformance(unittest.TestCase):
             path = folder / "miso.nothing"
             frames = [20, 65, 66, 68, 70, 71, 110, 70]
             before = film_pictures(folder, frames)
-            scene = Project.open(path, n4=N4).scene(path.name)
+            scene = Project.open(path, executable=CLI).scene(path.name)
             retime_second(scene, "blink", expected=(18, 66), start=72)
             scene.write()
             self.assertEqual(path.read_bytes(), booth.take(delay=6).ncf())
@@ -349,7 +350,7 @@ class CharacterPerformance(unittest.TestCase):
                 return take.ncf().replace(b'<action ', idle + b'<action ')
 
             path.write_bytes(with_idle(booth.take()))
-            scene = Project.open(path, n4=N4).scene(path.name)
+            scene = Project.open(path, executable=CLI).scene(path.name)
             original = scene.source
             for name, expected in [("missing", (18, 66)), ("blink", (18, 68))]:
                 with self.assertRaises(ValueError):
@@ -374,30 +375,30 @@ class CharacterPerformance(unittest.TestCase):
 
 class KineticTypography(unittest.TestCase):
     def test_read_a_line_once_then_move_the_second_occurrence(self):
-        line = measure("Cafe\u0301  Cafe\u0301", font="Helvetica Neue", size=48, executable=N4)
+        line = measure("Cafe\u0301  Cafe\u0301", font="Helvetica Neue", size=48, executable=CLI)
         scene = n.Scene(640, 200, fps=24)
         parts = line.draw(scene, at=(320, 80), anchor="middle", fill="white")
         self.assertEqual([p.text for p in parts].count("e\u0301"), 2)
         words = line.draw(scene, at=(320, 160), anchor="middle", by="word", fill="white")
         self.assertEqual([p.text for p in words], ["Cafe\u0301", "Cafe\u0301"])
         words[1].group.rotation.linear([(0, 0), (6, -20), (12, 0)], fill="freeze")
-        first, moved, last = n.render(scene.freeze(), frames=[0, 6, 12], executable=N4)
+        first, moved, last = n.render(scene.freeze(), frames=[0, 6, 12], executable=CLI)
         self.assertNotEqual(first, moved)
         self.assertEqual(first, last)
         # Ordinary NCF still accepts multilingual copy. The optional query is narrower.
         with self.assertRaises(RuntimeError):
-            measure("서울", font="Helvetica Neue", size=48, executable=N4)
+            measure("서울", font="Helvetica Neue", size=48, executable=CLI)
 
     def test_a_longer_label_returns_to_the_same_arc_after_one_lap(self):
         for name in ("SPIN", "SWIRL"):
-            drawing = vinyl.drawing(name, executable=N4)
+            drawing = vinyl.drawing(name, executable=CLI)
             root = ET.fromstring(drawing.ncf())
             followers = root.findall(".//group[@along]")
             self.assertEqual("".join(p.find("shape/text").text for p in followers), name)
             starts = [float(p.get("along")) for p in followers]
             self.assertEqual(starts, sorted(starts))
             self.assertTrue(-.125 < starts[0] < 0 < starts[-1] < .125)
-            first, side, last, back = n.render(drawing, frames=[0, 12, 48, 12], executable=N4)
+            first, side, last, back = n.render(drawing, frames=[0, 12, 48, 12], executable=CLI)
             self.assertNotEqual(first, side)
             self.assertEqual(first, last)
             self.assertEqual(side, back)
@@ -408,7 +409,7 @@ class KineticTypography(unittest.TestCase):
             cuts = []
             for name in ("BLOOM", "BLOSSOM"):
                 folder = Path(tmp) / name
-                bloom.build(folder, name, executable=N4)
+                bloom.build(folder, name, executable=CLI)
                 opening = ET.parse(folder / "opening.nothing")
                 self.assertEqual("".join(t.text for t in opening.iter("text")), name)
                 pictures = film_pictures(folder, frames)
@@ -437,7 +438,7 @@ class TextChoreography(unittest.TestCase):
         def still(copy):
             reference = n.Scene(640, 128)
             reference.text(copy, **style)
-            return n.render(reference.freeze(), frames=[0], executable=N4)[0]
+            return n.render(reference.freeze(), frames=[0], executable=CLI)[0]
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "seats.nothing"
@@ -460,7 +461,7 @@ class TextChoreography(unittest.TestCase):
             path = folder / "main.nothing"
             frames = [64, 32, 31, 63, 95, 32]
             original = film_pictures(folder, frames)
-            shot = Project.open(folder, n4=N4).scene("main.nothing")
+            shot = Project.open(folder, executable=CLI).scene("main.nothing")
             root = ET.parse(path).getroot()
             # The label is the last shape. Patch just the second held copy key.
             shot.set_attribute([len(root)-1, 0, 0, 1], "value", "대구  Daegu")
@@ -513,7 +514,7 @@ class ShotComposition(unittest.TestCase):
             page = n.Scene(160, 90, background=paper)
             page.rect(at=(x, 18), width=16, height=12, fill=top)
             page.rect(at=(244-x, 70), width=16, height=12, fill=bottom)
-            return n.render(page.freeze(), frames=[0], executable=N4)[0]
+            return n.render(page.freeze(), frames=[0], executable=CLI)[0]
 
         mid = reference("#844884FF", 116, "#18A8F0FF", "#F09018FF")
         before = reference("#8D467BFF", 115, "#18AEF0FF", "#F08818FF")
@@ -546,7 +547,7 @@ class ShotComposition(unittest.TestCase):
             frames = [15, 76]  # Fox fills the screen first and the inset later.
             before = film_pictures(folder, frames)
             parent = (folder / "main.nothing").read_bytes()
-            fox = Project.open(folder / "fox.nothing", n4=N4).scene("fox.nothing")
+            fox = Project.open(folder / "fox.nothing", executable=CLI).scene("fox.nothing")
             fox.set_attribute([0, 1, 0, 0], "color", "#8069BFFF")
             fox.validate()
             fox.write()
@@ -579,7 +580,7 @@ class Framing(unittest.TestCase):
             x, size = (80, 20) if 24 <= frame < 48 else (32 + frame, 10)
             expected = n.Scene(160, 90)
             expected.rect(at=(x, 45), width=size, height=size, fill="red")
-            self.assertEqual(picture, n.render(expected.freeze(), frames=[0], executable=N4)[0])
+            self.assertEqual(picture, n.render(expected.freeze(), frames=[0], executable=CLI)[0])
 
     def test_roll_brings_an_offscreen_subject_above_center(self):
         scene = n.Scene(160, 90)
@@ -587,8 +588,8 @@ class Framing(unittest.TestCase):
         scene.camera("turn", center=(190, 45), zoom=2, roll=90)
         expected = n.Scene(160, 90)
         expected.circle(at=(80, 17), r=10, fill="red")
-        self.assertEqual(n.render(scene.freeze(), frames=[0], executable=N4),
-                         n.render(expected.freeze(), frames=[0], executable=N4))
+        self.assertEqual(n.render(scene.freeze(), frames=[0], executable=CLI),
+                         n.render(expected.freeze(), frames=[0], executable=CLI))
 
     def test_recut_the_reopened_drive_under_the_same_caption(self):
         from nothing.editor import Project
@@ -603,7 +604,7 @@ class Framing(unittest.TestCase):
             self.assertEqual([f for f, x, y in zip(frames, a, b, strict=True) if x != y],
                              [36, 47, 42, 42])
             # Only change the second key of the scene camera selector.
-            shot = Project.open(first, n4=N4).scene("drive.nothing")
+            shot = Project.open(first, executable=CLI).scene("drive.nothing")
             shot.set_attribute([2, 1], "frame", 48)
             shot.validate()
             shot.write()
@@ -622,7 +623,7 @@ class Framing(unittest.TestCase):
                 example.write_film(folder)
                 frames = [95, 8, 40, 0, 68, 40]
                 original = film_pictures(folder, frames)
-                revised = n.render(example.drawing(**edit), frames=frames, executable=N4)
+                revised = n.render(example.drawing(**edit), frames=frames, executable=CLI)
                 self.assertEqual({f for f, a, b in zip(frames, original, revised, strict=True)
                                   if a != b}, changed)
                 self.assertEqual(original[2], original[-1])
@@ -675,7 +676,7 @@ class Contours(unittest.TestCase):
         still = n.Scene(80, 128, fps=24)
         still.line(start, bend).stroke("white", width=6)
         still.circle(at=bend, r=5, fill="red")
-        corner, = n.render(still.freeze(), frames=[0], executable=N4)
+        corner, = n.render(still.freeze(), frames=[0], executable=CLI)
         for end in ((48, 48), (48, 112)):
             scene = n.Scene(80, 128, fps=24)
             points = [start, bend, bend, end]
@@ -687,7 +688,7 @@ class Contours(unittest.TestCase):
             stroke.end.linear(keys, fill="freeze")
             traveller.along.linear(keys, fill="freeze")
             frames = [16, 9, 10, 17, 13, 16]
-            actual = n.render(scene.freeze(), frames=frames, executable=N4)
+            actual = n.render(scene.freeze(), frames=frames, executable=CLI)
             self.assertEqual([frame == corner for frame in actual], [10 <= f <= 16 for f in frames])
 
     def test_color_and_width_interpolate_on_the_selected_layer_only(self):
@@ -701,8 +702,8 @@ class Contours(unittest.TestCase):
         line.width.linear([(0, 4), (12, 16)], fill="freeze")
         line.color.linear([(0, "#0E1E2EFF"), (12, "#B4BEC8FF")], fill="freeze")
         target, _ = swatch("#616E7BFF", 10)
-        self.assertEqual(n.render(scene.freeze(), frames=[6], executable=N4),
-                         n.render(target.freeze(), frames=[0], executable=N4))
+        self.assertEqual(n.render(scene.freeze(), frames=[6], executable=CLI),
+                         n.render(target.freeze(), frames=[0], executable=CLI))
 
     def test_stroke_and_facing_match_independent_endpoints(self):
         def page():
@@ -718,7 +719,7 @@ class Contours(unittest.TestCase):
                 scene.rect(at=(x, y + 4), width=12, height=8, fill="red")
             else:
                 scene.rect(at=(x + 4, y), width=8, height=12, fill="red")
-            return n.render(scene.freeze(), frames=[0], executable=N4)[0]
+            return n.render(scene.freeze(), frames=[0], executable=CLI)[0]
 
         scene = page()
         route = scene.polyline([(16, 16), (76, 16), (76, 56)])
@@ -729,9 +730,9 @@ class Contours(unittest.TestCase):
             prop.linear([(0, 0), (24, 1)], fill="freeze")
         first = scene.freeze()
         route.set_points([(16, 16), (76, 16), (76, 76)])
-        original, right = n.render(first, frames=[18, 12], executable=N4)
+        original, right = n.render(first, frames=[18, 12], executable=CLI)
         moved, same_distance, corner = n.render(
-            scene.freeze(), frames=[18, 15, 12], executable=N4
+            scene.freeze(), frames=[18, 15, 12], executable=CLI
         )
         self.assertEqual(right, reference(66, 16, down=False))
         self.assertEqual(original, reference(76, 31))
@@ -747,7 +748,7 @@ class Contours(unittest.TestCase):
             delivery.write_film(folder)
             index = (folder / "composition.timeline").read_bytes()
             original = film_pictures(folder, [38])[0]
-            scene = Project.open(folder, n4=N4).scene("delivery.nothing")
+            scene = Project.open(folder, executable=CLI).scene("delivery.nothing")
             scene.set_attribute([1, 0], "points", "160,280 360,280 360,520 920,520 920,280 1120,280")
             scene.validate()
             scene.write()
@@ -757,7 +758,7 @@ class Contours(unittest.TestCase):
             frames = [68, 38, 8, 80, 38]
             actual = film_pictures(folder, frames)
             self.assertNotEqual(original, actual[1])
-            self.assertEqual(actual, n.render(revised, frames=frames, executable=N4))
+            self.assertEqual(actual, n.render(revised, frames=frames, executable=CLI))
             self.assertEqual(actual[1], actual[-1])
 
     def test_retime_the_pencil_and_cross_the_orbit_seam(self):
@@ -773,7 +774,7 @@ class Contours(unittest.TestCase):
             self.assertEqual(middle, seek)
             frames = [0, 71, 18, 1, 36, 54, 0]
             movie = film_pictures(loop, frames)
-            standalone = n.render(orbit.drawing(), frames=[72, *frames], executable=N4)
+            standalone = n.render(orbit.drawing(), frames=[72, *frames], executable=CLI)
             self.assertEqual(movie, standalone[1:])
             self.assertEqual(standalone[0], movie[0])
             self.assertEqual(len(set(movie)), 6)
@@ -840,7 +841,7 @@ class Handoff(unittest.TestCase):
         line = fade.text("", at=(24, 62), font="Arial", size=32, fill="white")
         cue(line, "Stay", start=4, end=7, active="red", idle="white")
         pictures = n.render(
-            scene.freeze(), frames=[16, 4, 3, 6, 7, 8, 10, 12, 15, 4], executable=N4
+            scene.freeze(), frames=[16, 4, 3, 6, 7, 8, 10, 12, 15, 4], executable=CLI
         )
         blank, red, before, last_red, idle, hidden, half, full, last, repeat = pictures
         self.assertEqual(blank, before)
@@ -857,8 +858,8 @@ class Handoff(unittest.TestCase):
             gauge.write_film(film)
             original, revised = gauge.versions()
             frames = [14, 8, 20, 14]
-            before = n.render(original, frames=frames, executable=N4)
-            after = n.render(revised, frames=frames, executable=N4)
+            before = n.render(original, frames=frames, executable=CLI)
+            after = n.render(revised, frames=frames, executable=CLI)
             self.assertEqual(before[0], before[-1])
             self.assertEqual(before[1], after[1])
             self.assertNotEqual(before[0], after[0])
@@ -866,7 +867,7 @@ class Handoff(unittest.TestCase):
             timeline = (film / "composition.timeline").read_bytes()
             source = film / "original.nothing"
             with subprocess.Popen(
-                [N4, "editor", film],
+                [CLI, "editor", film],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 text=True,
@@ -913,7 +914,7 @@ class Handoff(unittest.TestCase):
             source = n.Source(duration=2, fps=24, sample=sample)
             (cover,) = source.request(frames=[36])
             self.assertEqual(times, [Fraction(3, 2)])
-            (png,) = n.render(cover, frames=[0], executable=N4)
+            (png,) = n.render(cover, frames=[0], executable=CLI)
             wave_loop.write_film(film)
             self.assertEqual((film / "cover.nothing").read_bytes(), cover.ncf())
             pictures = film_pictures(film, [36, 0, 12, 36, 47, 0])

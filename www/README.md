@@ -35,11 +35,11 @@ The [scene format manual](https://nothing.graphics/docs/format) has a
 [compact authoring guide](https://nothing.graphics/docs/format/llms.txt)
 and a [complete scene format text export](https://nothing.graphics/docs/format/llms-full.txt).
 
-The [N4 film authoring guide](https://nothing.graphics/docs/n4) is generated
-from [N4's text guide](../n4/llms.txt) and is available in
-[plain text](https://nothing.graphics/docs/n4/llms.txt). Development and
+The [film authoring guide](https://nothing.graphics/docs/film) is generated
+from [the native workspace's text guide](../runtime/llms.txt) and is available in
+[plain text](https://nothing.graphics/docs/film/llms.txt). Development and
 production builds stage this guide before loading the docs collection. To
-refresh it during a running development session, run `node scripts/prepare-n4.mjs`.
+refresh it during a running development session, run `node scripts/prepare-films.mjs`.
 
 The site publishes the canonical [.timeline specification](../timeline/spec/README.md)
 at [/docs/timeline](https://nothing.graphics/docs/timeline).
@@ -83,26 +83,26 @@ without the preview variable to verify that SDK pages and downloads
 are absent. Ordinary site builds and Vercel deployments clear any local
 SDK preview before collecting pages.
 
-## Publishing N4 examples
+## Publishing film examples
 
-The [N4 feature example standard](../n4/docs/example-standard.md) covers
+The [Film example standard](../runtime/docs/example-standard.md) covers
 the film, teaching edit, public assets and independent authoring checks.
-The [publication list](lib/n4-examples.ts) maps source files to stable page
+The [publication list](lib/film-examples.ts) maps source files to stable page
 URLs, timing, preview descriptions and the two values in each comparison.
-The [public gallery](../n4/examples/gallery.md) helps visitors pick and edit
-a film. Keep the [full project catalog](../n4/examples/README.md) and its
+The [public gallery](../runtime/examples/gallery.md) helps visitors pick and edit
+a film. Keep the [full project catalog](../runtime/examples/README.md) and its
 build instructions in the repository. Teach edge cases with a minimal
 example beside the relevant specification rule.
-The pages at `/docs/n4/examples` and `/docs/n4/character-motion` use the
+The pages at `/docs/film/examples` and `/docs/film/character-motion` use the
 same source files as the repository. The website serves their combined
-text at `/docs/n4/llms-full.txt`. Keep the short guide at `/docs/n4/llms.txt`.
+text at `/docs/film/llms-full.txt`. Keep the short guide at `/docs/film/llms.txt`.
 
-Run `node scripts/prepare-n4.mjs` to refresh the generated N4 tree. The
+Run `node scripts/prepare-films.mjs` to refresh the generated film docs and assets. The
 script reads the named project folders, guides, trial submissions, rendered
 media and Arcade's shared PNGs. It writes only under generated directories
 in `www/`. It bundles the relative resources for an editable copy, checks
 the comparison value and extracts the Pip project from the guide's code
-blocks. ZIPs at `/n4/<id>.zip` contain regular files. The proof images in
+blocks. ZIPs at `/film/<id>.zip` contain regular files. The proof images in
 each film download live in `review/`.
 
 For each new example, update the [workflow inputs](../.github/workflows/node.yml)
@@ -110,4 +110,4 @@ and [deployment allowlist](../.vercelignore). Run the production checks above
 and open the site at desktop and phone widths. The smoke suite covers the
 film URLs, negotiated Markdown, sitemap, search order, text exports, share
 cards, previews, source bindings and downloads. Unzip each film outside the
-checkout and compare its documented frames in a compatible N4 build.
+checkout and compare its documented frames in a compatible Nothing build.

@@ -9,7 +9,7 @@ import sys
 
 NCF = Path(__file__).resolve().parents[3]
 PREVIEW = NCF / "target/release/ncf-preview"
-NATIVE = NCF.parent / "n4/target/release/examples/rig_cases"
+NATIVE = NCF.parent / "runtime/target/release/examples/rig_cases"
 FRAMES = {
     "actions": {"march": 216, "signal": 216, "ensemble": 222},
     "helpers": {"cup": 241, "cup-miss": 241, "foot": 26, "foot-stale": 26,

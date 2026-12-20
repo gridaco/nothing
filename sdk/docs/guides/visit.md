@@ -33,12 +33,12 @@ the flower group, so the world position of the bee changes too.
 
 ## Check the retake
 
-With a matching N4 CLI, compare the approach, landing and a backward
+With a matching Nothing CLI, compare the approach, landing and a backward
 seek to the cover picture.
 
 ```sh
-n4 render --strict first --frames 54,66,74,76,96,74 --out first-frames
-n4 render --strict gentle --frames 54,66,74,76,96,74 --out gentle-frames
+nothing render --strict first --frames 54,66,74,76,96,74 --out first-frames
+nothing render --strict gentle --frames 54,66,74,76,96,74 --out gentle-frames
 ```
 
 Both approaches match at frame 54. Within each take, the two samples

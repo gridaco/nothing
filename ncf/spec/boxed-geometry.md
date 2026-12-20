@@ -1,6 +1,6 @@
 # Boxed geometry and drawable placement
 
-**Ratified 2026-12-03.** A drawable places the whole object. A rectangle, circle or ellipse defines its contour within that object's local coordinates. This chapter defines the Level 1 source contract. N4 and the standalone preview evaluate these properties before constructing the contour. [Conformance cases](../conformance/boxed-geometry/) · [Transform review](https://github.com/gridaco/nothing/issues/157) · [Geometry position review](https://github.com/gridaco/nothing/issues/158)
+**Ratified 2026-12-03.** A drawable places the whole object. A rectangle, circle or ellipse defines its contour within that object's local coordinates. This chapter defines the Level 1 source contract. Nothing and the standalone preview evaluate these properties before constructing the contour. [Conformance cases](../conformance/boxed-geometry/) · [Transform review](https://github.com/gridaco/nothing/issues/157) · [Geometry position review](https://github.com/gridaco/nothing/issues/158)
 
 ## Size, registration and offset
 

@@ -10,22 +10,22 @@ second shot as a separate project.
 
 **Python only.** Project timelines and delivery are experimental.
 This example needs no media downloads. It makes a pale placeholder
-and an orange replacement. With a matching N4 CLI it can also check
+and an orange replacement. With a matching Nothing CLI it can also check
 the delivery and inspect the saved edit.
 
 ## Run the handoff
 
 [Set up Python](first-cut.md#set-up-a-folder), save `main.py` in an empty
-folder and run `python main.py` there. Without `N4_BIN` this writes
+folder and run `python main.py` there. Without `NOTHING_BIN` this writes
 unchecked drafts in `sunset/first` and `sunset/review`.
 
-To check the handoff on a Mac with N4 on your path, run the following
+To check the handoff on a Mac with Nothing on your path, run the following
 in the same folder. Use a fresh destination for every attempt.
 
 ```sh
-N4_BIN=n4 python main.py --folder checked
-n4 render --strict checked/review --frames 11,12,15,16,27 --out film-frames
-n4 render --strict checked/review/ending --frames 0,11 --out ending-frames
+NOTHING_BIN=nothing python main.py --folder checked
+nothing render --strict checked/review --frames 11,12,15,16,27 --out film-frames
+nothing render --strict checked/review/ending --frames 0,11 --out ending-frames
 ```
 
 ## Keep both in-points
@@ -41,7 +41,7 @@ The last frame of both cuts uses source frame 35.
 
 ## Receive another take
 
-Try `N4_BIN=n4 python main.py --folder next --take sky.nothing` with
+Try `NOTHING_BIN=nothing python main.py --folder next --take sky.nothing` with
 a trusted, self-contained 320 × 180 drawing at 24 fps. `assets` maps
 that file to its destination inside the project. Supply any additional
 dependencies explicitly if your own drawing needs them.
@@ -56,7 +56,7 @@ show the wrong shot.
 
 ## Use a rendered movie
 
-With an N4 build that decodes movies, try `--take sky.mp4` instead.
+With an Nothing build that decodes movies, try `--take sky.mp4` instead.
 Use a silent 320 × 180 H.264 export at 24 fps with limited-range
 Rec.709 tags. The second shot needs 36 frames of source, even though
 the whole edit lasts only 28 frames. A 35-frame export fails at

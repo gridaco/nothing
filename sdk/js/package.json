@@ -2,8 +2,8 @@
   "name": "libnothing",
   "version": "0.9.10-dev.35",
   "private": true,
-  "description": "Author animated .nothing scenes in JavaScript and TypeScript and locate the native N4 runtime.",
-  "homepage": "https://nothing.graphics/docs/n4",
+  "description": "Author animated .nothing scenes in JavaScript and TypeScript and locate the native Nothing runtime.",
+  "homepage": "https://nothing.graphics/docs/film",
   "bugs": {
     "url": "https://github.com/gridaco/nothing/issues"
   },
@@ -17,7 +17,7 @@
   "engines": {
     "node": ">=24"
   },
-  "keywords": ["n4", "ncf", "animation", "video-editing", "video-rendering", "native-runtime"],
+  "keywords": ["nothing", "ncf", "animation", "video-editing", "video-rendering", "native-runtime"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && tsc --ignoreConfig --noEmit --strict --exactOptionalPropertyTypes --target es2022 --module nodenext test/types.test.ts test/profile.ts test/board.ts test/direction.ts test/films.ts && node --test test/consumer.test.mjs",
@@ -41,5 +41,5 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "runtime.js", "runtime.d.ts", "native-targets.js"]
+  "files": ["dist", "runtime.js", "runtime.d.ts", "native-targets.js", "native-packages.json"]
 }

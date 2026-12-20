@@ -1,7 +1,17 @@
 ---
 title: Documentation
-description: Manuals, specifications and research for the Nothing graphics project.
+description: Guides and specifications for making editable scenes and films with Nothing.
 ---
+
+## Quickstart
+
+Nothing is a creative engine for 2D graphics, animation, and film. An editable
+`.nothing` scene has its own artwork and timing. A film places scenes alongside
+footage and audio.
+
+[Install the released runtime](/docs/quickstart), then
+[animate a standalone scene](/docs/quickstart#animate-a-standalone-scene) or
+[edit and export a film](/docs/quickstart#edit-and-export-a-film).
 
 ## Scene format
 
@@ -17,12 +27,18 @@ animate a property, or compose artwork and media. Start with a
 The [.timeline specification](/docs/timeline) defines where and when a film
 places scenes, media, and nested compositions.
 
-## N4 film authoring
+## Film authoring [#film-authoring]
 
-[Create, edit, review, and export an N4 film](/docs/n4), or read the
-[plain-text authoring guide](/docs/n4/llms.txt).
-[Build your first character rig](/docs/n4/character-motion) or
-[watch and download editable films](/docs/n4/examples).
+[Create, edit, review, and export a film with Nothing](/docs/film), or read the
+[plain-text authoring guide](/docs/film/llms.txt).
+[Build your first character rig](/docs/film/character-motion) or
+[watch and download editable films](/docs/film/examples).
+
+## SDK authoring
+
+The `libnothing` authoring SDK provides Python and TypeScript APIs for making
+editable `.nothing` scenes. The source-only First Cut example builds an
+animated shot, revises one keyframe, and saves both versions. [SDK checkout guide](https://github.com/gridaco/nothing/blob/main/sdk/README.md)
 
 ## Engine development
 

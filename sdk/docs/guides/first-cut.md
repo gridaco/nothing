@@ -44,11 +44,11 @@ Both versions start at the same spot. Halfway through, the revised light
 should be 20 units behind. At frame 12 the track’s `fill` holds the last
 position. Calling `scene.freeze()` captures the whole scene for later use.
 
-If you have a matching N4 CLI, check both files in the output folder.
+If you have a matching Nothing CLI, check both files in the output folder.
 
 ```sh
-n4 check first.nothing
-n4 check revised.nothing
+nothing check first.nothing
+nothing check revised.nothing
 ```
 
 ## Try another revision

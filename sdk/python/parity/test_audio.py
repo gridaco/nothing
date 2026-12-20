@@ -1,4 +1,4 @@
-"""Distinguish portable NCF gain and source clocks from N4 audio admission."""
+"""Distinguish portable NCF gain and source clocks from Nothing audio admission."""
 
 import os
 from pathlib import Path
@@ -11,8 +11,10 @@ from xml.etree import ElementTree as ET
 import nothing as n
 from nothing.animation import seconds
 
+CLI = os.getenv("NOTHING_BIN")
 
-@unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN to check NCF audio")
+
+@unittest.skipUnless(CLI, "set NOTHING_BIN to check NCF audio")
 class Handoff(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(TemporaryDirectory()))
@@ -28,7 +30,7 @@ class Handoff(unittest.TestCase):
     def check(self, refusal=None):
         path = self.folder / "scene.nothing"
         path.write_bytes(self.page.freeze().ncf())
-        result = subprocess.run([os.environ["N4_BIN"], "check", path],
+        result = subprocess.run([CLI, "check", path],
                                 capture_output=True, text=True)
         if refusal is None:
             self.assertEqual(result.returncode, 0, result.stderr)

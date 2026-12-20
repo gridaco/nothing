@@ -16,7 +16,7 @@ npm --prefix sdk/js test
 python -IB sdk/parity/check.py -v
 ```
 
-This keeps four small cases from the [authoring review](../../n4/wg/sdk-harness/authoring-review.md)
+This keeps four small cases from the [authoring review](../../runtime/wg/sdk-harness/authoring-review.md)
 executable through the public Python and JavaScript imports.
 
 - **Bird pair.** Direct only the right link, save a blink key 10⁻³⁰ seconds
@@ -27,7 +27,7 @@ executable through the public Python and JavaScript imports.
   track and preserve the first animation. Refuse to edit an
   action through the property or use its track as a target. Change both
   peaks through the saved track and move only the second play.
-- **[Station](../../n4/wg/sdk-harness/placement-time.md#one-use-at-a-time).** Crop,
+- **[Station](../../runtime/wg/sdk-harness/placement-time.md#one-use-at-a-time).** Crop,
   move and slip the first use. Refuse a bad replacement and retry. Protect
   the return on both a link and a checked shot. Cut a link between frames
   and check the exact excluded end.
@@ -83,18 +83,18 @@ The TSV output lists one row per resolved operation. For example,
 has a TypeScript witness today. Each file name belongs to its own
 writer's delivery. An excluded trial field earns no credit on either side.
 
-To include reader acceptance, follow the [native setup](../README.md#build-n4-for-sdk-checks)
+To include reader acceptance, follow the [native setup](../README.md#build-the-native-runtime-for-sdk-checks)
 in this checkout. The
 [macOS workflow](../../.github/workflows/n4-ci.yml) runs this check with its debug CLI.
 
 ```sh
-python -IB sdk/parity/matrix.py --n4 "$N4_BIN" --rows
+python -IB sdk/parity/matrix.py --nothing "$NOTHING_BIN" --rows
 ```
 
 The audit materializes each writer's files in a separate temporary
-directory and runs `n4 check` on every drawing. A single failure stops the
-report. Without `--n4` the reader column stays `unchecked`. An `opened`
-row means N4 accepted every example listed there. Consult the
+directory and runs `nothing check` on every drawing. A single failure stops the
+report. Without `--nothing` the reader column stays `unchecked`. An `opened`
+row means Nothing accepted every example listed there. Consult the
 [native evidence](capabilities.md#authoring-and-native-evidence) for
 actual samples, mixes and playback. Run the [development harness](../python/harness/README.md)
 and [picture comparisons](../python/parity/README.md) separately.
@@ -124,8 +124,8 @@ Metal host enable the additional picture comparisons. The latter command
 includes admission. Each run stages files in temporary directories.
 
 ```sh
-N4_BIN="$PWD/n4/target/release/n4" python -IB -m unittest discover -s sdk/parity
-N4_BIN="$PWD/n4/target/release/n4" SDK_PICTURES=1 python -IB -m unittest discover -s sdk/parity
+NOTHING_BIN="$PWD/runtime/target/release/nothing" python -IB -m unittest discover -s sdk/parity
+NOTHING_BIN="$PWD/runtime/target/release/nothing" SDK_PICTURES=1 python -IB -m unittest discover -s sdk/parity
 ```
 
 The test count stays the same. Without the environment flags a pass covers
@@ -133,5 +133,5 @@ only portable checks. With pictures, compare against explicitly retimed,
 static or separately authored controls using the [strict batch reader](../python/harness/playback.py).
 The [dev31 regressions](semantics.md#regression-results) require cross-unit play
 edits to type-check and literal tabs to survive in TS text and spans.
-Run the [native checks](../../n4/docs/tests.md) separately for gradient
+Run the [native checks](../../runtime/docs/tests.md) separately for gradient
 painters, clip coverage, PCM gain and seeking through a cut.

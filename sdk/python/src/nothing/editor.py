@@ -1,4 +1,4 @@
-"""Validate and edit N4's authored NCF sources through the native CLI."""
+"""Validate and edit authored NCF sources through the native CLI."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from pathlib import Path
 import stat
 import subprocess
 import tempfile
+
+from ._native import _cli
 
 
 __all__ = ["Project", "ConcurrentEditError", "NativeError"]
@@ -36,14 +38,14 @@ class Project:
     scenes: tuple[str, ...]
 
     @classmethod
-    def open(cls, path: str | os.PathLike[str], *, n4: str | os.PathLike[str] | None = None) -> Project:
-        """Read a saved film or standalone scene through N4."""
+    def open(cls, path: str | os.PathLike[str], *, executable: str | os.PathLike[str] | None = None) -> Project:
+        """Read a saved film or standalone scene through the native CLI."""
         entry = Path(path).resolve()
         if entry.is_dir():
             entry = entry / INDEX
         if entry.name != INDEX and entry.suffix != ".nothing":
             raise ValueError(f"Expected a composition folder, {INDEX}, or .nothing scene: {entry}")
-        return cls(entry, n4 or os.environ.get("N4_BIN", "n4"))
+        return cls(entry, _cli(executable or None))
 
     def __init__(self, entry: Path, binary: str | os.PathLike[str]) -> None:
         self.entry = entry
@@ -59,11 +61,11 @@ class Project:
                                     input=candidate, capture_output=True)
         except FileNotFoundError as error:
             raise FileNotFoundError(
-                f"N4 executable {self._binary!r} was not found. Set N4_BIN or pass n4= to Project.open."
+                f"Native executable {self._binary!r} was not found. Set NOTHING_BIN or pass executable= to Project.open."
             ) from error
         if result.returncode:
             problem = result.stderr.decode(errors="replace").strip()
-            raise NativeError(f"{self.entry}: {problem or f'n4 {command} exited {result.returncode}'}")
+            raise NativeError(f"{self.entry}: {problem or f'{Path(self._binary).name} {command} exited {result.returncode}'}")
         index: dict[str, Any] = json.loads(result.stdout)
         return index
 

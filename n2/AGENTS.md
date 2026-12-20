@@ -6,7 +6,7 @@
 N2 is a Rust-first Cargo workspace. `n2/Cargo.toml` lists its members and sets
 resolver 3. The unpublished `n2` command hosts the Web render path backed by
 the `n2` Rust crate. Nothing's native engine lives in the
-[N4 workspace](../n4/README.md).
+[Nothing workspace](../runtime/README.md).
 
 The Grida product monorepo consumes N2 only through the published
 `@grida/canvas-wasm` npm artifact. The editor, packages and services belong in

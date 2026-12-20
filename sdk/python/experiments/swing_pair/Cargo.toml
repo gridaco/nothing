@@ -13,7 +13,7 @@ path = "main.rs"
 
 [dependencies]
 anyhow = "1"
-n4-format = { path = "../../../../n4/format" }
+nothing-format = { path = "../../../../runtime/format" }
 serde_json = "1"
 sha2 = "0.10"
 

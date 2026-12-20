@@ -63,7 +63,7 @@ The [taper scene](../../conformance/brush-strokes/01-refit.nothing) stretches a 
 | Frame 5 | x 20 to 170 | 8 to either side |
 | Frame 10 | x 20 to 220 | 11 to either side |
 
-The point of the taper stays on the end of the piece at every frame. To uncover the finished taper instead, change only the brush type to `stretch-progressive`. At frame 0 the ink at x = 110 now extends 11 units on either side, just as at frame 10. A separate reveal shape is also possible in N4. The [masked taper](../../conformance/brush-strokes/masked/taper-matte.nothing) puts the moving trim on a plain stroke inside an alpha mask.
+The point of the taper stays on the end of the piece at every frame. To uncover the finished taper instead, change only the brush type to `stretch-progressive`. At frame 0 the ink at x = 110 now extends 11 units on either side, just as at frame 10. A separate reveal shape is also possible in Nothing. The [masked taper](../../conformance/brush-strokes/masked/taper-matte.nothing) puts the moving trim on a plain stroke inside an alpha mask.
 
 ### Keep the grain still while the brush advances
 

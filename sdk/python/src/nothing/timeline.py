@@ -298,7 +298,7 @@ class Timeline:
         """Return a new edit with every direct use of this exact path replaced.
 
         Retain tracks, source windows and markers. Rebuild any excerpts from
-        this edit. Delivery checks the new files with N4 before handoff.
+        this edit. Delivery checks the new files with Nothing before handoff.
         """
         _kind(source)
         if not any(clip.source == source for clip in self._clips):

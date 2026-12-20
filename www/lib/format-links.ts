@@ -1,10 +1,10 @@
-import { films, n4Pages } from "./n4-examples";
+import { films, filmPages } from "./film-examples";
 import { posix } from "node:path";
 import {
   docsRoute,
   formatCompactTextRoute,
   formatRoute,
-  n4Route,
+  filmDocsRoute,
   repositoryUrl,
   siteOrigin,
   timelineRoute,
@@ -81,8 +81,8 @@ export const formatResourceFiles: Record<
 export function publishedPagePath(repoPath: string) {
   if (repoPath === "content/docs/index.mdx") return docsRoute;
   if (repoPath === "content/docs/format/index.mdx") return formatRoute;
-  const n4 = n4Pages.find((page) => page.repo === repoPath);
-  if (n4) return n4Route + n4.path;
+  const filmPage = filmPages.find((page) => page.repo === repoPath);
+  if (filmPage) return filmDocsRoute + filmPage.path;
   if (repoPath === timelineSpecPath) return timelineRoute;
   if (repoPath === "ncf/llms.txt") return formatCompactTextRoute;
 
@@ -117,20 +117,21 @@ export function resolvePublishedLink(url: string, repoPath: string) {
   const page = publishedPagePath(target);
   if (page) return `${siteOrigin}${page}${suffix}`;
 
-  const file = /^n4\/examples\/([\w-]+)\/([\w-]+\.(?:timeline|nothing))$/.exec(
-    target
-  );
-  if (file && films.some((film) => film.id === file[1])) {
-    return `${siteOrigin}/n4/${file[1]}/${file[2]}${suffix}`;
-  }
-  if (/^n4\/docs\/media\/[\w-]+\/[\w-]+\.(webp|mp4)$/.test(target)) {
-    return `${siteOrigin}/n4/${target.slice("n4/docs/media/".length)}${suffix}`;
-  }
-  const trial =
-    /^n4\/docs\/authoring-trials\/(moonrise\/[\w.-]+|glowtip\.nothing)$/.exec(
+  const file =
+    /^runtime\/examples\/([\w-]+)\/([\w-]+\.(?:timeline|nothing))$/.exec(
       target
     );
-  if (trial) return `${siteOrigin}/n4/trials/${trial[1]}${suffix}`;
+  if (file && films.some((film) => film.id === file[1])) {
+    return `${siteOrigin}/film/${file[1]}/${file[2]}${suffix}`;
+  }
+  if (/^runtime\/docs\/media\/[\w-]+\/[\w-]+\.(webp|mp4)$/.test(target)) {
+    return `${siteOrigin}/film/${target.slice("runtime/docs/media/".length)}${suffix}`;
+  }
+  const trial =
+    /^runtime\/docs\/authoring-trials\/(moonrise\/[\w.-]+|glowtip\.nothing)$/.exec(
+      target
+    );
+  if (trial) return `${siteOrigin}/film/trials/${trial[1]}${suffix}`;
   const mediaRoot = "ncf/docs/media/";
   if (target.startsWith(mediaRoot)) {
     return new URL(

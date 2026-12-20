@@ -9,11 +9,11 @@ on:
       - "sdk/README.md"
       - "sdk/docs/**"
       - "sdk/tools/**"
-      - "n4/tools/release/npm.mjs"
+      - "runtime/tools/release/npm.mjs"
       - "sdk/python/**"
       - "sdk/js/**"
       - "sdk/parity/**"
-      - "n4/examples/route-card/**"
+      - "runtime/examples/route-card/**"
       - "ncf/rfcs/parameter-grids/*.py"
       - "ncf/spec/scene.webidl"
       - "ncf/spec/vocabulary.tsv"
@@ -28,11 +28,11 @@ on:
       - "sdk/README.md"
       - "sdk/docs/**"
       - "sdk/tools/**"
-      - "n4/tools/release/npm.mjs"
+      - "runtime/tools/release/npm.mjs"
       - "sdk/python/**"
       - "sdk/js/**"
       - "sdk/parity/**"
-      - "n4/examples/route-card/**"
+      - "runtime/examples/route-card/**"
       - "ncf/rfcs/parameter-grids/*.py"
       - "ncf/spec/scene.webidl"
       - "ncf/spec/vocabulary.tsv"
@@ -54,7 +54,7 @@ jobs:
         python: ["3.11", "3.12"]
     defaults:
       run:
-        working-directory: n4
+        working-directory: runtime
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

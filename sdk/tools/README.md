@@ -195,14 +195,14 @@ Set `UV_PYTHON=3.11` to repeat with the minimum supported Python.
   fails on stale files and leaves the checkout unchanged. The portable
   workflow also tests broken edits such as moving the train's return or
   removing the smile.
-- For native admission, use the [native setup](../README.md#build-n4-for-sdk-checks)
-  to set `N4_BIN` to a CLI built from this checkout.
+- For native admission, use the [native setup](../README.md#build-the-native-runtime-for-sdk-checks)
+  to set `NOTHING_BIN` to a CLI built from this checkout.
   On a Metal host, include `SDK_PICTURES=1` to check every guide's
   rendered observations. Examples include static poses, source frames,
   protected shots and repeated requests after a backward seek.
 
 ```sh
-N4_BIN="$PWD/n4/target/release/n4" SDK_PICTURES=1 node sdk/tools/docs.mjs check
+NOTHING_BIN="$PWD/runtime/target/release/nothing" SDK_PICTURES=1 node sdk/tools/docs.mjs check
 ```
 
 The [website checks](../../www/README.md#preview-the-sdk-manual)

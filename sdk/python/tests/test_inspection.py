@@ -1,4 +1,4 @@
-"""Structural inspection of one checked N4 reply, without a native binary."""
+"""Structural inspection of one checked Nothing reply, without a native binary."""
 
 from fractions import Fraction
 import json
@@ -41,7 +41,7 @@ class Inspection(unittest.TestCase):
         return inspect(self.entry, executable="custom-n4")
 
     def assert_invalid_reply(self):
-        with self.assertRaisesRegex(RuntimeError, "invalid n4 inspect"):
+        with self.assertRaisesRegex(RuntimeError, "invalid native inspect"):
             self.read()
 
     def test_clipped_definition_and_artwork_dependency_can_have_identical_inputs_and_uses(self):

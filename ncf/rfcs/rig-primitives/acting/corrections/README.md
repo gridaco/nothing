@@ -34,7 +34,7 @@ Run from `ncf/` with the [same readers](../../performers/README.md#reproduce).
 Scene variants and frames go to `target/performers/foot/`.
 
 ```sh
-python3 rfcs/rig-primitives/acting/corrections/follow.py --n4 ../n4/target/debug/examples/rig_cases
+python3 rfcs/rig-primitives/acting/corrections/follow.py --nothing ../runtime/target/debug/examples/rig_cases
 ```
 
 ## Contact shadows

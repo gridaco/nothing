@@ -71,7 +71,7 @@ class GridTest(unittest.TestCase):
         moved = Grid(spaced, *selected).move(.25, 1/3)
         self.assertEqual(moved, spaced.replace(b"\r\n  .25  1", f"\r\n  {1/3}  1".encode()))
 
-    @unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN to check valid sparse NCF")
+    @unittest.skipUnless((os.getenv("NOTHING_BIN")), "set NOTHING_BIN to check valid sparse NCF")
     def test_native_acceptance_does_not_authorize_grid_repair(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sparse.nothing"

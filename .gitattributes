@@ -7,7 +7,7 @@
 /ncf/docs/media/bird-pair/bird-hop.nothing text eol=lf
 
 # MSYS runs these scripts directly in Windows native builds.
-/n4/tools/release/*.sh text eol=lf
+/runtime/tools/release/*.sh text eol=lf
 
 # Native build provenance records the byte digest of the Rust lockfile.
-/n4/Cargo.lock text eol=lf
+/runtime/Cargo.lock text eol=lf

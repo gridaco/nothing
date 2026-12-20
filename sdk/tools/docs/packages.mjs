@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { execNpm } from '../../../n4/tools/release/npm.mjs';
+import { execNpm } from '../../../runtime/tools/release/npm.mjs';
 
 const sdk = resolve(import.meta.dirname, '../..');
 const tools = join(sdk, 'js/node_modules');

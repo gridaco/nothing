@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import { generate as DefaultImage } from "fumadocs-ui/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { filmAt, films } from "@/lib/n4-examples";
+import { filmAt, films } from "@/lib/film-examples";
 import { appName } from "@/lib/shared";
 
 export const revalidate = false;
@@ -19,10 +19,10 @@ export async function GET(
 
   const film = filmAt(page.url);
   const poster =
-    film?.id ?? (page.url === "/docs/n4/examples" ? films[0].id : undefined);
+    film?.id ?? (page.url === "/docs/film/examples" ? films[0].id : undefined);
   if (poster) {
     const bytes = await readFile(
-      join(process.cwd(), "public/n4", poster, "share.jpg")
+      join(process.cwd(), "public/film", poster, "share.jpg")
     );
     return new ImageResponse(
       <div
@@ -47,7 +47,7 @@ export async function GET(
             paddingLeft: 60,
           }}
         >
-          <div style={{ fontSize: 28 }}>NOTHING · N4</div>
+          <div style={{ fontSize: 28 }}>Nothing</div>
           <div
             style={{
               fontSize: 80,

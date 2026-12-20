@@ -124,11 +124,11 @@ the sampled wink changed only one eye and gaze changed both.
 
 From `ncf/`, generate the review input files for the [native render](../review/native.sh).
 The second command also regenerates the shot and checks it with both
-readers. It assumes a release build of the N4 example.
+readers. It assumes a release build of the native example.
 
 ```sh
 python3 -B rfcs/rig-primitives/performers/review.py target/ratification/performers
-python3 -B rfcs/rig-primitives/performers/trial.py --review --out target/ratification/performers --native ../n4/target/release/examples/rig_cases
+python3 -B rfcs/rig-primitives/performers/trial.py --review --out target/ratification/performers --native ../runtime/target/release/examples/rig_cases
 ```
 
 ## Wren in-point control
@@ -176,12 +176,12 @@ only.
 ## Reproduce
 
 Prepare the [shared fixtures](../../../tools/ncf-preview/README.md#first-build)
-and [native dependencies](../../../../n4/docs/tests.md#character-and-rig-motion).
+and [native dependencies](../../../../runtime/docs/tests.md#character-and-rig-motion).
 Use Python 3.9 or later and FFmpeg. Start in the repository root.
 
 ```sh
 (cd ncf && cargo build --release --locked -p ncf-preview)
-(cd n4 && cargo build --locked -p n4-engine --no-default-features --example rig_cases)
+(cd runtime && cargo build --locked -p nothing-engine --no-default-features --example rig_cases)
 python3 ncf/rfcs/rig-primitives/performers/trial.py
 ```
 

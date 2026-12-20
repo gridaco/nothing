@@ -8,8 +8,8 @@ playback and edit evidence. The structural scope and baseline counts are unchang
 This is the scope of the [SDK parity checks](README.md). Start here to
 decide which writer owes a capability and which result to verify. The
 [NCF specification](../../ncf/spec/README.md) defines saved meaning.
-The [N4 contracts](../../n4/spec/README.md) define native behavior.
-[Public support](../../n4/wg/sdk-harness/milestones.md#next-decisions) is a separate decision.
+The [Nothing contracts](../../runtime/spec/README.md) define native behavior.
+[Public support](../../runtime/wg/sdk-harness/milestones.md#next-decisions) is a separate decision.
 
 ## What counts as complete?
 
@@ -24,14 +24,14 @@ The [N4 contracts](../../n4/spec/README.md) define native behavior.
   expected change independently, preserve old captures, refuse a bad
   revision without damage and retry on the same live handle. Names,
   language types, exception classes and XML formatting may differ.
-- **N4** must be evaluated separately for opening, calculation, pictures,
+- **Nothing** must be evaluated separately for opening, calculation, pictures,
   audio and transport. A reader can accept an edit it cannot draw.
   A correct still cannot establish playback through a cut.
 
 The baseline is NCF 0.9.0 with the decisions in this checkout,
 Python `0.9.9.dev30` and TypeScript/JS `0.9.9-dev.30`. The
-[version policy](../../n4/RELEASING.md#libnothing-and-the-n4-version)
-ties package releases to N4. Neither a package version nor a successful
+[version policy](../../runtime/RELEASING.md#libnothing-and-the-runtime-version)
+ties package releases to Nothing. Neither a package version nor a successful
 build changes the file profile.
 
 ## Structural scope
@@ -63,7 +63,7 @@ for individual calls and cases. The [Python surface index](../python/harness/sur
 covers the returned handles. The [TypeScript table](#typescript-structure)
 sets the exact structural boundary.
 
-**Read the last three columns per example.** Open means that N4 accepted
+**Read the last three columns per example.** Open means that Nothing accepted
 a file containing the operation. A named frame, value or mix is a
 narrow comparison with a control. Transport means an actual playback
 or seek test. A dash means no evidence claimed at that stage. Outside
@@ -74,19 +74,19 @@ The native column links to the smallest available check for each family.
 The picture comparisons use Python or format fixtures. The TypeScript
 consumer has a separate [sample result](#structural-baseline).
 
-| Family | NCF elements | Python | TypeScript | N4 reader | Evaluation, picture or mix | Transport |
+| Family | NCF elements | Python | TypeScript | Native reader | Evaluation, picture or mix | Transport |
 | --- | --- | --- | --- | --- | --- | --- |
 | Scene | scene group | `Scene`, `group`, inherit a viewport | Sized scene, nested groups | Open | [Two viewports, one drawing](../python/parity/test_pictures.py) | — |
 | Geometry | shape circle rect ellipse line polygon polyline path boolean | Direct geometry, attachments, Boolean operations | Group circles and rounded rectangles | Open | [Anchors and animated points](../python/parity/test_pictures.py), [union boundary](../python/harness/graphics_limits.py) | — |
 | Paint | fill paint solid gradient stop image | Ordered paints, ramps and image fills | Solid RGBA | Open | [Local gradient and native-size image](../python/parity/test_pictures.py). See ramp limits below. | — |
 | Ink | stroke trim brush | Stroke, trim and brush controls | Outside | Open | [Width, reveal, lap and scatter](../python/parity/test_pictures.py) | — |
 | Lettering | text span | Text, spans, styles and copy keys | Centered single line and colored spans | Open | [Inherited size after release](../python/parity/test_pictures.py), [project fonts](../python/harness/measurement_pictures.py) | — |
-| View | camera | `camera` and `cut` | Outside | Open | [Pick and render the camera cut](../../n4/engine/tests/ncf_cutover.rs) | — |
-| Effects | filter backdrop-filter blur box-shadow inner-shadow drop-shadow | Source effects and backdrop blur | Outside | Open | [Placement scope and isolation](../python/parity/test_pictures.py) | [Backdrop frame 1 matches direct seek](../../n4/engine/tests/ncf_cutover.rs) |
+| View | camera | `camera` and `cut` | Outside | Open | [Pick and render the camera cut](../../runtime/engine/tests/ncf_cutover.rs) | — |
+| Effects | filter backdrop-filter blur box-shadow inner-shadow drop-shadow | Source effects and backdrop blur | Outside | Open | [Placement scope and isolation](../python/parity/test_pictures.py) | [Backdrop frame 1 matches direct seek](../../runtime/engine/tests/ncf_cutover.rs) |
 | Coverage | mask clip | Masks and mesh clips | Outside | Open | [Held mask modes and invisible mesh ink](../python/parity/test_pictures.py) | — |
 | Tracks | animate key | Exact keys, easing and retained tracks | Linear and hold on ten targets | Open | [Overlaps, repeats and release](../python/parity/test_pictures.py) | — |
 | Actions | action play | Bind and replay a local gesture | Numeric group gesture, exact play retiming | Open | [Fades against underlying motion](../python/parity/test_pictures.py) | — |
-| Placement | sequence | Inline, linked and media placements | Linked drawings and checked shots | Open | [Two clocks and changed order](../python/parity/test_pictures.py), [nested PCM windows](../../n4/engine/tests/ncf_cutover.rs) | — |
+| Placement | sequence | Inline, linked and media placements | Linked drawings and checked shots | Open | [Two clocks and changed order](../python/parity/test_pictures.py), [nested PCM windows](../../runtime/engine/tests/ncf_cutover.rs) | — |
 | Direction | performance | Set or release inputs on one use | Frame delay, scalar or keyed parameter and release | Open | [Delay plus constant](../python/parity/test_pictures.py), [sub-float times](../../ncf/shared/motion/tests/evaluation.rs) | — |
 | Morphs | morph morph-target | Define weights and target values | Outside | Open | [In-between on one field](../python/parity/test_pictures.py) | — |
 | Deformation | skin mesh warp | Bind paths and meshes, rebind weights | Outside | Open | [Skinned mesh inside a warp](../python/parity/test_pictures.py) | — |
@@ -129,11 +129,11 @@ track handle. See [the JS guide](../js/README.md) for units and omissions.
 
 ## Shared edits
 
-The [18 behavioral requirements](../../n4/wg/sdk-harness/behavioral-parity.md)
-and [precision regression](../../n4/wg/sdk-harness/authoring-review.md#saved-parameter-timing)
+The [18 behavioral requirements](../../runtime/wg/sdk-harness/behavioral-parity.md)
+and [precision regression](../../runtime/wg/sdk-harness/authoring-review.md#saved-parameter-timing)
 remain in force. The four [portable scenarios](check.py) exercise parts of
 them and the newer editorial operations. These are different units of
-evidence. The original [full comparison](../../n4/wg/sdk-harness/authoring-review.md#decisions-by-case)
+evidence. The original [full comparison](../../runtime/wg/sdk-harness/authoring-review.md#decisions-by-case)
 is a dated result, never a substitute for rerunning a changed case.
 
 | Cases | Required outcome in both languages | Maintained comparison |
@@ -141,7 +141,7 @@ is a dated result, never a substitute for rerunning a changed case.
 | Direct a copy | Discover only local declarations. Direct the right bird. Check names and mixed units when the source clock is known. Release a parameter separately from a same-named action. | [Birds](check.py) preserves the left link, refuses duplicate keys and clears the right controls. The [semantic audit](test_direction.py) exercises both writers, known shots, reader diagnostics and strict pictures. |
 | Revise a retained key | Keep the ticket in its parent's coordinates. Preserve repeat omission, refuse an ambiguous key and edit through the retained track in its original unit. | [Station](test_films.py) checks both ticket parents against screen positions. [Two hops](check.py) separates a bound key from a play. [JS](../js/test/consumer.test.mjs) distinguishes overlapping tracks. |
 | Place a shot repeatedly | Keep 45 independent placements and an unchanged source. A middle-window edit leaves the opening and finale intact. | [Parade](check.py) changes and restores each delay and key separately. [Lucky Cats](test_films.py) checks the group edit, protected delays and cut boundaries. |
-| Retime a play | Compute exact duration over repeats and fades. Refuse an overrun atomically and retime just the second play. | [Parade and two hops](check.py), [sample expectations](../../n4/wg/sdk-harness/behavioral-parity.md#the-second-play). |
+| Retime a play | Compute exact duration over repeats and fades. Refuse an overrun atomically and retime just the second play. | [Parade and two hops](check.py), [sample expectations](../../runtime/wg/sdk-harness/behavioral-parity.md#the-second-play). |
 | Validate and recover | Preserve close instants, reject lossy conversions, distinguish zero from omission, detach snapshots and recover an incomplete action. | [Typed calls](../js/test/types.test.ts), [runtime calls](../js/test/consumer.test.mjs) and [Python](../python/tests/test_animation.py). |
 | Precision | Keep 12f distinct from ½ s plus 10⁻³⁰ s at 24 fps. | [Birds](check.py) checks saved units. [Motion](../../ncf/shared/motion/tests/evaluation.rs) samples both input paths independently. |
 | Station | Crop, move, slip and replace one window. Preserve the other use, the first excluded instant and a retry after refusal. | [Link and shot](check.py) use distinct source units. [Half-frame picture check](../python/harness/pictures.py) exercises Python separately. |
@@ -149,18 +149,18 @@ is a dated result, never a substitute for rerunning a changed case.
 ## Native limits and obligations
 
 A passing refusal test can document a missing playback capability.
-Keep the expected behavior and observed limit together. The N4 owner
+Keep the expected behavior and observed limit together. The Nothing owner
 decides reader and playback fixes. A writer must preserve valid NCF.
 
-| Edit | NCF and SDK | N4 open | Sample or transport | Evidence |
+| Edit | NCF and SDK | Nothing open | Sample or transport | Evidence |
 | --- | --- | --- | --- | --- |
 | Add a ninth stop to the tested ramp | Legal, Python | Accept | CPU and Metal match 128 samples. Keep the isolated process and the visible ninth-stop case. | [Ramp](semantics.md#start-with-the-crash) |
 | Switch to a diamond ramp | Legal, Python | Accept | Frame 2 matches the static diamond. Restore just that key and seek again. | [Tiles](../python/harness/graphics_limits.py) |
-| Align a compound stroke inside or outside | Python can express it. Compound semantics remain open. | Accept | N4 trial for all-closed contours uses the sampled fill rule. Mixed open and closed paths require center. | [Alignment](../../n4/docs/tests.md) |
+| Align a compound stroke inside or outside | Python can express it. Compound semantics remain open. | Accept | Nothing trial for all-closed contours uses the sampled fill rule. Mixed open and closed paths require center. | [Alignment](../../runtime/docs/tests.md) |
 | Clip a backdrop directly | Legal, Python | Accept | Frost matches a masked reference directly and through a pass-through group. Isolation can still change the picture. | [Glass](../python/harness/graphics_limits.py) |
 | Move an attachment onto a vertex before it exists | Python can write it. The sampled vertex must exist. | Accept | Correctly refuses 11. Frames 10 and 12 work. | [Route](../python/parity/test_pictures.py) |
-| Put gain keys on an active audio path | Legal, Python | Accept ordinary tracks | Stereo 48 kHz PCM WAV on the sample grid. Apply each gain on its parent clock. Active rig-driven gain still fails. | [Admission](../python/parity/test_audio.py) · [Mix](../../n4/engine/src/project/ncf_audio.rs) |
-| Overwrite accepted footage before a failed reload | Host replacement, outside NCF | Reject replacement | Parked frame 12 survives. Uncached 371 fails. Distinct staged files preserved both. | [Recovery](../../n4/wg/sdk-harness/delivery-review.md#which-replacement-wins) |
+| Put gain keys on an active audio path | Legal, Python | Accept ordinary tracks | Stereo 48 kHz PCM WAV on the sample grid. Apply each gain on its parent clock. Active rig-driven gain still fails. | [Admission](../python/parity/test_audio.py) · [Mix](../../runtime/engine/src/project/ncf_audio.rs) |
+| Overwrite accepted footage before a failed reload | Host replacement, outside NCF | Reject replacement | Parked frame 12 survives. Uncached 371 fails. Distinct staged files preserved both. | [Recovery](../../runtime/wg/sdk-harness/delivery-review.md#which-replacement-wins) |
 
 All six [Level 2 rules](../../ncf/spec/README.md#level-2) need semantic
 evidence. [Picture controls](../python/parity/test_pictures.py) pair PNG
@@ -197,18 +197,18 @@ There were five distinct PNGs, no diagnostics and identical first and last
 bytes. This checks repeatability. It leaves the correctness of the
 intermediate poses for a separate comparison.
 
-The [native tests](../../n4/engine/tests/ncf_cutover.rs) compared an
+The [native tests](../../runtime/engine/tests/ncf_cutover.rs) compared an
 actual `play_from(0)` frame with a direct seek on the backdrop fixture
 and inspected mixed PCM on nested placements. The
 [precision case](../../ncf/shared/motion/tests/evaluation.rs) passed on
 both saved and supplied inputs. The four portable comparisons ran here.
-The [full comparison](../../n4/wg/sdk-harness/behavioral-parity.md)
+The [full comparison](../../runtime/wg/sdk-harness/behavioral-parity.md)
 covers 18 cases, including revisions outside those four comparisons.
 
 ## Reviewing a claim
 
 1. Pin the SDK builds, NCF revision and applicable profile, runtime and
-   type checker, N4 build, machine and painter. Identify the operation,
+   type checker, native build, machine and painter. Identify the operation,
    owner, reference, changed input and protected result.
 2. Record **pass**, **fail**, **missing** or **skipped** separately for
    each applicable stage. Check public control and omission, the saved

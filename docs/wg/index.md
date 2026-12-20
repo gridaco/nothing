@@ -1,6 +1,6 @@
 ---
 title: Working Group
-description: Normative specifications, research, and domain studies for the Nothing graphics engine.
+description: Specifications and research for Nothing’s scene and film formats and the N2 Web renderer.
 tags:
   - internal
   - wg
@@ -15,9 +15,12 @@ independently of any one implementation.
 
 ## Programs
 
-- [The Consolidation Program](./consolidation/index.md) — the active
-  post-landing program consolidating the legacy engine and `n2` into one
-  engine: the destination ([goal](./consolidation/goal.md),
+- Nothing’s native engine works with the canonical editable
+  [`.nothing` scene format](../../ncf/spec/README.md) and the separate
+  [`.timeline` film composition index](../../timeline/spec/README.md).
+- [The N2 Consolidation Program](./consolidation/index.md) covers the Web
+  renderer and Grida compatibility work. Read the [N2 contributor guide](../../n2/AGENTS.md),
+  the destination ([goal](./consolidation/goal.md),
   [topology](./consolidation/topology.md)), the
   [method](./consolidation/method.md), the
   [glossary](./consolidation/glossary.md), and the ratified

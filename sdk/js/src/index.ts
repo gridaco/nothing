@@ -87,7 +87,7 @@ export class Scene {
   /**
    * Link a relative .nothing path for a positive duration. Use parent frames
    * or seconds for start and duration. The source starts at seconds(0) and
-   * the translation at [0, 0] by default. N4 checks the link and its controls.
+   * the translation at [0, 0] by default. Nothing checks the link and its controls.
    */
   sequence(
     href: string, options: { start: Address; duration: Address; sourceStart?: Seconds; at?: Point },

@@ -28,7 +28,7 @@ It uses the Python standard library. There is no music or narration.
 ## Make both cuts
 
 Use Python 3.11+ with the local [libnothing trial](../../README.md).
-Run from `n4/` and choose fresh output folders. A compatible N4 build,
+Run from `runtime/` and choose fresh output folders. A compatible Nothing build,
 Metal and Helvetica Neue are required to render. The wide design is
 1920 × 1080. The tall design is 1080 × 1920.
 
@@ -36,10 +36,10 @@ Metal and Helvetica Neue are required to render. The wide design is
 python ../sdk/python/experiments/rally/rally.py .local/rally-wide --sound
 python ../sdk/python/experiments/rally/rally.py .local/rally-tall --vertical --sound
 python -IB -m unittest discover -s ../sdk/python/experiments/rally
-n4 check .local/rally-wide
-n4 render --strict .local/rally-wide --frames 19,96,144,168,316,424,465,630 --out .local/rally-review
-n4 export --strict .local/rally-wide --out .local/wide.mp4
-n4 export --strict .local/rally-tall --out .local/tall.mp4
+nothing check .local/rally-wide
+nothing render --strict .local/rally-wide --frames 19,96,144,168,316,424,465,630 --out .local/rally-review
+nothing export --strict .local/rally-wide --out .local/wide.mp4
+nothing export --strict .local/rally-tall --out .local/tall.mp4
 ```
 
 Omit `--sound` for picture only. Each timeline references plain NCF
@@ -58,8 +58,8 @@ The word widths and curved lettering in [rally.py](rally.py) are
 art-directed for these particular capitals in Helvetica Neue on macOS.
 New words or fonts can need new spacing. The cut uses the public
 Python API. No text measurement or per-glyph selection is implied.
-See the [trial results](../../../../n4/wg/sdk-harness/film-animation.md#rally).
+See the [trial results](../../../../runtime/wg/sdk-harness/film-animation.md#rally).
 
 Original vector artwork, lettering layouts and foley for this example
-are dedicated under [CC0 1.0](../../../../n4/LICENSES/CC0-1.0.txt).
+are dedicated under [CC0 1.0](../../../../runtime/LICENSES/CC0-1.0.txt).
 No font files are bundled.

@@ -1,4 +1,4 @@
-"""Trial host. Only the caller can publish a candidate, using N4's existing writer."""
+"""Trial host. Only the caller can publish a candidate, using Nothing's existing writer."""
 
 from dataclasses import dataclass, field
 from difflib import unified_diff

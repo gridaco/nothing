@@ -310,7 +310,7 @@ def check_pictures(binary, out):
 
 
 def verify(out):
-    binary = NCF.parent / "n4/target/release/examples/rig_cases"
+    binary = NCF.parent / "runtime/target/release/examples/rig_cases"
     check_pointer(binary, out / "pointer.nothing")
     print("Double pointer passed 96 frames and two backward seeks")
     with tempfile.TemporaryDirectory() as d:

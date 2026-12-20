@@ -18,7 +18,7 @@ from review_table import table
 
 HERE = Path(__file__).resolve().parent
 CONTRACT = HERE / "capabilities.md"
-FAMILIES = "| Family | NCF elements | Python | TypeScript | N4 reader | Evaluation, picture or mix | Transport |"
+FAMILIES = "| Family | NCF elements | Python | TypeScript | Native reader | Evaluation, picture or mix | Transport |"
 TYPESCRIPT = "| Element | Children | Fields | Choices | Tracks |"
 TOTALS = "| Profile | Elements | Children | Fields | Choices | Tracks | Morph targets | Total |"
 KINDS = ("element", "child", "field", "choice", "track", "morph")
@@ -82,7 +82,7 @@ def typescript_files():
     return {name: data.encode() for name, data in json.loads(result).items()}
 
 
-def open_files(n4, files):
+def open_files(executable, files):
     """Open every entry of one delivery in isolation, including its sibling assets."""
     with TemporaryDirectory() as tmp:
         for name, data in files.items():
@@ -90,13 +90,14 @@ def open_files(n4, files):
                 raise ValueError(f"Expected a flat witness file name, got {name!r}")
             (Path(tmp) / name).write_bytes(data)
         for path in sorted(Path(tmp).glob("*.nothing")):
-            subprocess.run([n4, "check", path], check=True, stdout=subprocess.PIPE)
+            subprocess.run([executable, "check", path], check=True, stdout=subprocess.PIPE)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", action="store_true", help="print the expanded inventory as TSV")
-    parser.add_argument("--n4", type=Path, help="also open both sets of files with this N4 executable")
+    parser.add_argument("--nothing", type=Path,
+                        help="also open both sets of files with this native CLI")
     args = parser.parse_args()
     text = CONTRACT.read_text(encoding="utf-8")
     model = read_model()
@@ -122,18 +123,18 @@ def main():
     expected = [[name, *map(str, values)] for name, values in totals.items()]
     if table(text, TOTALS) != expected:
         raise ValueError(f"Review structural counts in {CONTRACT.name}: {expected}")
-    if args.n4:
-        open_files(args.n4, py_files)
-        open_files(args.n4, ts_files)
-    admission = "opened" if args.n4 else "unchecked"
+    if args.nothing:
+        open_files(args.nothing, py_files)
+        open_files(args.nothing, ts_files)
+    admission = "opened" if args.nothing else "unchecked"
     if not args.rows:
         for name, values in totals.items():
             print(f"{name}: {values[-1]} structural observations")
-        print(f"{len(excluded)} trial rows excluded. N4 reader: {admission}. No playback claim.")
+        print(f"{len(excluded)} trial rows excluded. Native reader: {admission}. No playback claim.")
         return
 
     out = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-    out.writerow(["profile", "family", "kind", "address", "python_files", "typescript_files", "n4_reader"])
+    out.writerow(["profile", "family", "kind", "address", "python_files", "typescript_files", "nothing_reader"])
     for key in sorted(required | excluded):
         kind, address = key
         if key in excluded:

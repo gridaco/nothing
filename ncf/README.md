@@ -1,5 +1,10 @@
 # .nothing
 
+`.nothing` is Nothing’s canonical editable scene format. A scene can stand
+alone as a still graphic or an animation. A film’s separate `.timeline` index
+places the same editable scenes alongside media. NCF stands for Nothing
+Canonical Format. [Nothing quickstart](https://nothing.graphics/docs/quickstart) · [Timeline specification](../timeline/spec/README.md)
+
 **[Read The .nothing scene format](https://nothing.graphics/docs/format)** for
 the authoring guides, XML reference, and normative chapters. In this checkout,
 start with the [compact authoring guide](llms.txt) or the
@@ -14,12 +19,6 @@ It samples a scene at an explicit time and emits a standalone SVG. The
 [moving card](examples/composition-card.nothing) exercises editable text,
 mask ownership, source timing and group opacity in one preview. In the [animated route](conformance/attached-drawables/02-markers.nothing), each marker stays on its authored vertex as the line changes shape. [Attached drawables](spec/attached-drawables.md)
 
-`.nothing` (dot-nothing) is the canonical text scene format for the Nothing
-graphics engine. Internally, NCF stands for Nothing Canonical Format.
-The format aims to serve 2D animation and video production in the way
-OpenUSD serves 3D scene description. Authors should be able to animate a
-scene and apply the same shader to any primitive.
-
 Level 1 represents visual instructions with styles and component instances
 already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
@@ -31,13 +30,13 @@ between prepared names. Supplying new copy through a placement remains
 a deferred question.
 
 Level 1 lets you use the same [still image](spec/still-images.md) to fill
-a shape or bend the artwork with a mesh. N4 and the standalone preview read PNG, JPEG,
+a shape or bend the artwork with a mesh. Nothing and the standalone preview read PNG, JPEG,
 static WebP, single-image GIF and static SVG. Try the [picture and mask](examples/linked-artwork/scene.nothing)
 or compare the [five formats](conformance/still-images/README.md).
 
 One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
 
-A stroke's `brush` places artwork along a contour and the stroke's paints color the ink. N4 and the standalone preview draw the Level 1 `type="stretch"` brush with opaque SVG ink. It refits the artwork to each piece that the trim keeps. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
+A stroke's `brush` places artwork along a contour and the stroke's paints color the ink. Nothing and the standalone preview draw the Level 1 `type="stretch"` brush with opaque SVG ink. It refits the artwork to each piece that the trim keeps. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
 
 Both readers also draw [Level 2](spec/README.md#level-2) brushes. A PNG supplies tone through its alpha, a width profile shapes the mark, protected ends keep their proportions and a longer trim lets a refitted tail run over the head to close a loop. The required `type` also accepts two more values.
 
@@ -55,7 +54,7 @@ can work directly in the text or through a visual editor. The editor should
 trace a selected property back to its original source and patch it in place.
 Opening and saving a file without edits should preserve every byte. Entering a rectangle’s width patches the value on its geometry or its active width key. A handle that pins the opposite edge may also need to update drawable translation. Reopening reproduces the edited pose.
 
-Rectangles, circles and ellipses default to center registration. A plain rectangle turns around its center and a width edit grows it equally to the left and right. Use `anchor-u="0"` for a fixed left edge. N4 and the standalone preview implement these rules. [Ratification](rfcs/centered-rectangles.md) · [Boxed geometry](spec/boxed-geometry.md) · [Conformance cases](conformance/boxed-geometry/)
+Rectangles, circles and ellipses default to center registration. A plain rectangle turns around its center and a width edit grows it equally to the left and right. Use `anchor-u="0"` for a fixed left edge. Nothing and the standalone preview implement these rules. [Ratification](rfcs/centered-rectangles.md) · [Boxed geometry](spec/boxed-geometry.md) · [Conformance cases](conformance/boxed-geometry/)
 
 **Authoring intent lives physically beside the property it describes.**
 This is why the format favors flat, explicit syntax. A gradient stop carries
@@ -115,14 +114,15 @@ structure, meaning, and rules agree and the shared form is practical to edit.
 For example, every gradient uses `<gradient>`, with its geometry selected by
 `type`. Within that structure, the format uses SVG spellings wherever the
 semantics match. In the long term, the format aims to represent any SVG
-document and to support 3D scenes. [Working draft](spec/README.md)
+document, support 3D scenes, and let authors reuse shaders across drawable
+primitives. [Working draft](spec/README.md)
 
 Paths use the same `d` command strings as SVG 2, including compact syntax, relative commands, and elliptical arcs. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
 
 Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
-**Character and rig motion.** The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion)
+**Character and rig motion.** The standalone preview and [Nothing](../runtime/docs/tests.md#character-and-rig-motion)
 read all twelve Level 1 rig chapters by default. The [character studies](rfcs/rig-primitives/studies.md)
 show which edits the rig handles and where authors still need keys.
 [Character performances](spec/performances.md) let a character repeat
@@ -180,8 +180,8 @@ is deferred. The legacy `.n2.xml` dialect has its own tools and fixtures.
 | [Format documentation](docs/README.md) | Author guides, supporting rationale, and migration notes are authored. The XML reference and keyword table are generated from format-owned inputs. |
 | [Format RFCs](rfcs/README.md) and [repository working groups](../docs/wg/index.md) | Format proposals and their decision history live in `ncf/rfcs/`. Repository-wide research and working-group records live in `docs/wg/`. Accepted format behavior belongs in the specification. |
 | [Conformance](conformance/README.md) and [format fixtures](fixtures/README.md) | Case-specific scenes and independently prescribed observations stay with their cases. Reusable format test inputs stay in `ncf/fixtures/`. Shared fonts come from the pinned [repository fixtures](../fixtures/), with the synthetic arithmetic font beside its conformance case. |
-| [Format examples](examples/README.md) and [N4 examples](../n4/examples/) | `ncf/examples/` owns canonical format authoring specimens. A documentation example may also originate in conformance. N4 owns product and engine examples under `n4/examples/`. |
-| Shared readers | The [still-image layer](shared/image/README.md) and [motion evaluator](shared/motion/README.md) serve both the standalone preview and N4. |
+| [Format examples](examples/README.md) and [Nothing examples](../runtime/examples/) | `ncf/examples/` owns canonical format authoring specimens. A documentation example may also originate in conformance. Nothing owns product and engine examples under `runtime/examples/`. |
+| Shared readers | The [still-image layer](shared/image/README.md) and [motion evaluator](shared/motion/README.md) serve both the standalone preview and Nothing. |
 | [Format tools](tools/) | `ncf/tools/` owns the reference generator, vocabulary tooling, and standalone Rust SVG preview. |
 | [Checked documentation media](docs/media/) | The generated bundle holds manifests, sampled lossless WebPs, and downloadable source copies. The format CI verifies the bundle against authored scenes and independent expectations. |
 | [Website publishing](../www/README.md) | `www/` adapts format-owned content for the public manual, search, and text exports. Development and builds stage checked media at `/format/`. |

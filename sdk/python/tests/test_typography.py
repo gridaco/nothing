@@ -195,11 +195,15 @@ class MeasureTests(TestCase):
             return scene, parts
 
         responses = [reply(*zip("SPIN", [8, 7, 4, 9])), reply(*zip("SWIRL", [8, 13, 4, 8, 7]))]
-        with patch("subprocess.run", side_effect=responses) as run:
+        with (
+            patch.dict("os.environ", {"NOTHING_BIN": ""}),
+            patch("shutil.which", return_value=None),
+            patch("subprocess.run", side_effect=responses) as run,
+        ):
             first, old = draw("SPIN")
             before = first.freeze()
             _, new = draw("SWIRL")
-        self.assertEqual(run.call_args.args[0][0], "n4")
+        self.assertEqual(run.call_args.args[0][0], "nothing")
         self.assertEqual(run.call_args.args[0][-1], "700")
         self.assertEqual(first.freeze(), before)
         self.assertEqual([p.x for p in old], [70, 77.5, 83, 89.5])

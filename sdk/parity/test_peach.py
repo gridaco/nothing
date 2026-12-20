@@ -18,7 +18,7 @@ EXPECTED = SDK / "docs/examples/peach/expected.json"
 
 class Peach(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict("os.environ", N4_BIN="", SDK_PICTURES="0"))
+        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", SDK_PICTURES="0"))
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         for args in (["first"], ["revised", "--wink"]):
             subprocess.run([sys.executable, "-EBs", SDK / "python/examples/peach.py", *args],

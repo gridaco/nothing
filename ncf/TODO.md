@@ -71,8 +71,8 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Animation
 
-- [x] **Character and rig motion.** All twelve chapters are part of Level 1, including [character performances](spec/performances.md). The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read them by default. A static `order` alone stays [host metadata](spec/README.md#rig-syntax-and-host-attributes). [Turn and blink](docs/reference/morph.md)
-- [ ] **Rig editing in N4.** Exercise picking and interactive authoring for posed artwork. [Native coverage](../n4/docs/tests.md#character-and-rig-motion)
+- [x] **Character and rig motion.** All twelve chapters are part of Level 1, including [character performances](spec/performances.md). The standalone preview and [Nothing](../runtime/docs/tests.md#character-and-rig-motion) read them by default. A static `order` alone stays [host metadata](spec/README.md#rig-syntax-and-host-attributes). [Turn and blink](docs/reference/morph.md)
+- [ ] **Rig editing in Nothing.** Exercise picking and interactive authoring for posed artwork. [Native coverage](../runtime/docs/tests.md#character-and-rig-motion)
 - [ ] **Shape-key limits.** In-betweens outside (0, 1], relative in-betweens and reusable rigs. [Outside the chapter](spec/shape-keys.md#outside-this-chapter)
 - [ ] **Corrective limits.** Translation and speed inputs, `max`, angles since rest and wider corrective targets. [Outside the chapter](spec/correctives.md#outside-this-chapter)
 - [ ] **IK limits.** Longer chains, stretch and softness, joint limits and pole targets. [Outside the chapter](spec/inverse-kinematics.md#outside-this-chapter)

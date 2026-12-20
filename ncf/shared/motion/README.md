@@ -1,7 +1,7 @@
 # NCF motion evaluator
 
 `ncf-motion` is an internal Rust library for the [standalone preview](../../tools/ncf-preview/README.md)
-and [N4's reader](../../../n4/format/src/ncf/rig.rs). Both implement the
+and [Nothing's reader](../../../runtime/format/src/ncf/rig.rs). Both implement the
 Level 1 character and rig chapters by default. They share validation and
 sampling math. Each reader paints the result separately.
 

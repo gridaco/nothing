@@ -1,13 +1,14 @@
 """Compare two painters against their own hand-authored controls.
 
 Run pictures.py OUTPUT after the handoff. Requires Pillow >= 10.4, the Metal
-CLI in N4_BIN and ncf-preview in NCF_PREVIEW_BIN. Keep the unmodified PNGs
-and N4 receipts alongside the review sheets for independent inspection.
+CLI in NOTHING_BIN and ncf-preview in NCF_PREVIEW_BIN. Keep the unmodified PNGs
+and Nothing receipts alongside the review sheets for independent inspection.
 """
 
 from functools import reduce
 import json
 import os
+from shutil import which
 from pathlib import Path
 import subprocess
 import sys
@@ -15,12 +16,13 @@ import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
+CLI = os.getenv("NOTHING_BIN") or which("nothing") or "nothing"
 VARIANTS = ("stale", "rebound", "reference", "stripped", "shared", "second", "second-reference")
 
 
 def render(reader, source, order, dest):
     if reader == "n4":
-        subprocess.run([os.environ.get("N4_BIN", "n4"), "render", source,
+        subprocess.run([CLI, "render", source,
                         "--strict", "--frames", ",".join(map(str, order)),
                         "--out", dest], check=True)
         receipt = json.loads((dest / "receipt.json").read_bytes())
@@ -138,7 +140,7 @@ def compare(root, frames):
             i = max(range(len(rows)),
                     key=lambda j: rows[j]["stale_vs_reference"]["changed_pixels"])
             examples[case] = ([rgba(files[k][i]) for k in VARIANTS[:3]], rows[i])
-        painter = "N4 strict   /   " + device if reader == "n4" else "NCF standalone preview"
+        painter = "Nothing strict   /   " + device if reader == "n4" else "NCF standalone preview"
         sheet(root / ("contact.png" if reader == "n4" else "preview.png"), painter, examples)
     (root / "pictures.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report

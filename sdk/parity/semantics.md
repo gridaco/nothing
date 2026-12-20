@@ -5,7 +5,7 @@ with its train or pin it to the route. Change one wave across fifteen
 seats while preserving the opening, ending and independent blink cues.
 Both writers passed these edits and the selected Metal comparisons.
 
-**[Manual and installation checks](../../n4/wg/sdk-harness/alpha-readiness.md#local-verification) · Internal dev34.**
+**[Manual and installation checks](../../runtime/wg/sdk-harness/alpha-readiness.md#local-verification) · Internal dev34.**
 The [nine guide cases](README.md#verify-a-manual-example) extend this register.
 The [bird](test_bird_pair.py) rejects a changed source or a cue on the
 wrong use. The [second play](test_two_hops.py) protects the original
@@ -45,7 +45,7 @@ claims about particular operations on particular inputs.
    with enough information. A raw file link may postpone validation.
    Check the native diagnostic on that link and open the repaired project.
 5. **Test the result.** Select a discriminating instant and a control
-   that bypasses the operation. Compare strict N4 pictures and repeat a
+   that bypasses the operation. Compare strict native pictures and repeat a
    request. At a [final key](../../ncf/spec/animation.md), the default
    release can hide the edit. The rim and glass cases explicitly freeze
    the last value. Check numerical evaluation, PCM or live transport
@@ -63,7 +63,7 @@ One field carries a delay, a held value and a timed curve. The
 [format](../../ncf/spec/performances.md#saved-performances) distinguishes
 a parameter from an action and defines time on the source. Use the
 [received bird](../../ncf/docs/media/bird-pair/bird-hop.nothing) and
-[the six expectations](../../n4/wg/sdk-harness/behavioral-parity.md#the-two-birds).
+[the six expectations](../../runtime/wg/sdk-harness/behavioral-parity.md#the-two-birds).
 The [Python comparison](test_direction.py) runs the [typed TS consumer](../js/test/direction.ts)
 and checks both outputs against explicit expected edits. Equality
 between writers alone could hide the same mistake twice.
@@ -171,7 +171,7 @@ then explicit refusal. Keep legal NCF expressible in the writers.
 
 | Operation | Open | Evaluation, picture or mix | Owner, severity and next comparison |
 | --- | --- | --- | --- |
-| [Nine-stop ramp](../../n4/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp) | Pass on record | Fail on record. Skipped in this run because the isolated Metal process previously crashed. | N4 GPU painter, critical. Reproduce in a separate process with a bounded failure and compare the plateau against eight stops and CPU. Only safe controls run in the suite. |
+| [Nine-stop ramp](../../runtime/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp) | Pass on record | Fail on record. Skipped in this run because the isolated Metal process previously crashed. | N4 GPU painter, critical. Reproduce in a separate process with a bounded failure and compare the plateau against eight stops and CPU. Only safe controls run in the suite. |
 | [Diamond key](../python/harness/graphics_limits.py) | Pass | Fail at frame 2 | N4 paint, high. Match a defined diamond while retaining the moving left tile. Replacing the key restores rendering. |
 | [Clipped backdrop](../python/harness/graphics_limits.py) | Fail | — | N4 compositing, high. Compare the intended glass with a local mask. Adding isolation can erase the blur. |
 | [Animated gain with active sound](../python/parity/test_audio.py) | Fail | — | N4 audio, high. Compare affected PCM with a sample-aligned ramp and retain the other voice. Static gain is a separate pass. |
@@ -179,7 +179,7 @@ then explicit refusal. Keep legal NCF expressible in the writers.
 
 An absent sampled vertex at 11, an unsized root and a singular rest map
 are **passing diagnostics**. Each has a repaired or neighboring valid
-result. The [host overwrite case](../../n4/wg/sdk-harness/delivery-review.md#which-replacement-wins)
+result. The [host overwrite case](../../runtime/wg/sdk-harness/delivery-review.md#which-replacement-wins)
 was **skipped** here because it changes external files and exercises
 host reload outside the selected NCF operations. The recorded cold seek
 failure remains with N4 media replacement. Keep distinct staged paths.
@@ -193,7 +193,7 @@ failure remains with N4 media replacement. Keep distinct staged paths.
   evaluator claim, NCF motion should first compare the revised IK mix
   and the solved tip before painting. Medium priority for such a claim.
 - **PCM and transport.** Pass for the [nested PCM windows and backdrop
-  playback versus direct seek](../../n4/engine/tests/ncf_cutover.rs).
+  playback versus direct seek](../../runtime/engine/tests/ncf_cutover.rs).
   These are separate native fixtures. Live transport of the new edits
   is **missing**. N4 playback should compare an advancing cut with a
   cold seek on the same revised child before making that claim. Medium
@@ -218,13 +218,13 @@ admission and strict pictures on 3.13 using both release and debug
 cases with pictures and preview, two swing tests, 25 N4 cutover tests
 and the exact parameter timing test passed separately.
 
-The local [18-case comparison](../../n4/wg/sdk-harness/behavioral-parity.md)
+The local [18-case comparison](../../runtime/wg/sdk-harness/behavioral-parity.md)
 was also repeated with the installed dev30 packages. Birds and exact
 retiming used 331 strict requests, Station and Lucky Cats 1,136, and the
 same-name override case 800. The separate early, equal and later checks agreed in both writers.
 Those private production runs supplement the portable checks. They are
 not required inputs to CI. Keep [production regression and independent
-validation](../../n4/wg/sdk-harness/milestones.md#next-decisions) separate.
+validation](../../runtime/wg/sdk-harness/milestones.md#next-decisions) separate.
 
 ## Regression results
 
@@ -235,14 +235,14 @@ retains its own limits.
 
 ### Start with the crash
 
-We reran the [original input](../../n4/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp)
+We reran the [original input](../../runtime/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp)
 in a separate release process on Apple silicon. CPU nine and GPU eight
 passed. Metal nine logged a shader validation error and exited on SIGSEGV
 without a receipt. Skia counts implicit end stops before choosing its
 Graphite storage-buffer path above eight stops. The pinned validator
 rejects that path's storage pointer argument.
 
-The [N4 painter](../../n4/engine/src/render/ncf/paint/ramp.rs) now searches
+The [N4 painter](../../runtime/engine/src/render/ncf/paint/ramp.rs) now searches
 an ordered table for long GPU ramps. It stores the actual offsets and
 straight colors, interpolates between neighbors and premultiplies once.
 The CPU and short ramps keep Skia interpolation. Oversized tables fail
@@ -252,7 +252,7 @@ The same nine-stop drawing produced a strict Metal receipt. Both halves
 matched all 128 calculated samples, CPU nine and GPU eight. Four
 antialiased edge pixels differed from GPU eight by one channel level.
 Keep this [plateau](../python/harness/graphics_limits.py) and the
-[isolated native test](../../n4/engine/tests/ncf_cutover.rs) together.
+[isolated native test](../../runtime/engine/tests/ncf_cutover.rs) together.
 The latter checks visible stops, padding, transparency, coincident
 offsets and sweep direction. A 1,026-stop ramp places two stops just
 1/4096 apart across a table row boundary. Both painters produced
@@ -263,14 +263,14 @@ purple at the midpoint. The receipt must identify the requested painter.
 | Operation | Result and regression |
 | --- | --- |
 | [Diamond key](../python/harness/graphics_limits.py) | Pass. Frame 2 matches the static diamond. Recover from an invalid edit, replace just that key, seek backward and preserve the left tile. Native samples check both radii in local coordinates. |
-| [Glass](../../n4/engine/src/render/ncf/backdrop.rs) | Pass. A moving stripe beyond the clip affects the blur. Gate the combined result once by coverage, mask and opacity. Test the clipped owner and a pass-through parent against a local mask. |
-| [Sequence gain](../../n4/engine/src/project/ncf_audio.rs) | Pass. At each of 24,000 sample frames in each of two mixes, compare both channels against the nested parent clocks, second use, release and unaffected voice. Compare waveform peaks as well. The [track tests](../../n4/format/src/ncf/sample/gain.rs) cover repeats, overlays and sub-float timing. Keep the [WAV, sample grid and rig limits](../../n4/format/spec/project-format.md). Movies with sound still require a static mute. |
-| [Revised IK](../../n4/engine/tests/ncf_cutover.rs) | Pass for this child. At source frame 20, check the selected mix (.5 then .75) and solved tip against the angle calculation. Compare the advancing cut with an independent cold seek for each edit. Other sampled pictures alone carry no numerical or transport claim. |
+| [Glass](../../runtime/engine/src/render/ncf/backdrop.rs) | Pass. A moving stripe beyond the clip affects the blur. Gate the combined result once by coverage, mask and opacity. Test the clipped owner and a pass-through parent against a local mask. |
+| [Sequence gain](../../runtime/engine/src/project/ncf_audio.rs) | Pass. At each of 24,000 sample frames in each of two mixes, compare both channels against the nested parent clocks, second use, release and unaffected voice. Compare waveform peaks as well. The [track tests](../../runtime/format/src/ncf/sample/gain.rs) cover repeats, overlays and sub-float timing. Keep the [WAV, sample grid and rig limits](../../runtime/format/spec/project-format.md). Movies with sound still require a static mute. |
+| [Revised IK](../../runtime/engine/tests/ncf_cutover.rs) | Pass for this child. At source frame 20, check the selected mix (.5 then .75) and solved tip against the angle calculation. Compare the advancing cut with an independent cold seek for each edit. Other sampled pictures alone carry no numerical or transport claim. |
 | [Python play](test_scenes.py) | Pass. Both `retime(start=seconds(5, 4))` and assignment of `seconds(1, 2)` after frame 24 type-check. Invalid edits leave the drawing intact. A read now exposes either unit. Narrow to `int` before frame arithmetic. |
 | [TypeScript board](../js/test/board.ts) | Pass. Text and span preserve literal tabs. At 6 the revised sign matches the Python control with four spaces per tab. Line breaks and tabs in a font attribute still fail before insertion. |
 
 **Compound strokes · N4 trial.** For all-closed subpaths use the
-[sampled interior](../../n4/docs/tests.md) and the trimmed stroke band.
+[sampled interior](../../runtime/docs/tests.md) and the trimmed stroke band.
 An even-odd hole and a same-winding nonzero interior give different
 results. Wholly open paths stay centered. Mixed paths require center.
 [NCF](../../ncf/spec/graphics.md#paint) explicitly leaves multi-contour
@@ -281,7 +281,7 @@ the format owner settles the rule and conformance cases.
 
 We used the [shared checks](README.md#check-semantic-edits), the
 [development harness](../python/harness/README.md) with motion, pictures
-and preview, and [native checks](../../n4/docs/tests.md). SHA-256 prefixes
+and preview, and [native checks](../../runtime/docs/tests.md). SHA-256 prefixes
 were `44f1e97b7177` for the wheel, `fee5d4f3c3fb` for the npm archive and
 `04e01d6de62f` for release N4. The matrix still counted 747 Python L1,
 26 L2 and 104 TS L1 observations.
@@ -295,9 +295,9 @@ were `44f1e97b7177` for the wheel, `fee5d4f3c3fb` for the npm archive and
   passed with the CPU painter. Native runs passed 79 format, 211
   selected engine and 27 cutover tests. The isolated Metal allocation
   probe passed separately.
-- The installed writers repeated all [18 paired cases](../../n4/wg/sdk-harness/behavioral-parity.md)
+- The installed writers repeated all [18 paired cases](../../runtime/wg/sdk-harness/behavioral-parity.md)
   with 331, 1,136 and 800 strict frame requests. The additional precision
   probe rejected early and equal keys in both files. The later key
   opened, closed the right eye at 13 and left the other copy untouched.
   Seeking back to 12 reopened the eye. See the separate [production
-  regressions](../../n4/wg/sdk-harness/production-regression.md).
+  regressions](../../runtime/wg/sdk-harness/production-regression.md).

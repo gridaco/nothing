@@ -39,15 +39,15 @@ def motion():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--motion", action="store_true", help="also run the Rust swing comparison")
-    parser.add_argument("--pictures", action="store_true", help="also compare strict N4 renders")
+    parser.add_argument("--pictures", action="store_true", help="also compare strict Nothing renders")
     parser.add_argument(
         "--preview", action="store_true", help="also compare standalone NCF samples"
     )
     args = parser.parse_args()
     if not __debug__:
         parser.error("run with assertions enabled")
-    if args.pictures and not os.environ.get("N4_BIN"):
-        parser.error("--pictures requires N4_BIN pointing to a Metal-enabled N4 CLI")
+    if args.pictures and not (os.getenv("NOTHING_BIN")):
+        parser.error("--pictures requires NOTHING_BIN pointing to a Metal-enabled Nothing CLI")
     if args.preview and not os.environ.get("NCF_PREVIEW_BIN"):
         parser.error("--preview requires NCF_PREVIEW_BIN pointing to ncf-preview")
     print(f"libnothing {version('libnothing')} on Python {sys.version.split()[0]}", flush=True)

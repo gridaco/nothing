@@ -17,15 +17,16 @@ class InstalledAlpha(TestCase):
     def test_distribution_matches_its_release_stage_and_includes_editor(self):
         dist = distribution("libnothing")
         self.assertEqual("Private :: Do Not Upload" in dist.metadata.get_all("Classifier"), ".dev" in dist.version)
-        self.assertIn("python -m nothing", dist.metadata["Summary"])
-        self.assertIn("import nothing", dist.metadata["Summary"].lower())
+        self.assertIn(".nothing scenes", dist.metadata["Summary"])
+        self.assertIn("editable films", dist.metadata["Summary"])
+        self.assertIn("Homepage, https://nothing.graphics/docs/film", dist.metadata.get_all("Project-URL"))
         self.assertEqual(dist.metadata["License-Expression"], "Apache-2.0")
         self.assertEqual(dist.metadata["Requires-Python"], ">=3.11")
         self.assertFalse(dist.requires)
         paths = {str(f) for f in dist.files}
         self.assertIn("nothing/py.typed", paths)
         self.assertTrue(any(f.endswith(".dist-info/licenses/LICENSE") for f in paths))
-        self.assertFalse(any(path.startswith("n4/") for path in paths))
+        self.assertFalse(any(path.startswith(("runtime/", "n4/")) for path in paths))
         for module, path in ((nothing, "nothing/__init__.py"), (editor, "nothing/editor.py")):
             self.assertIn(path, paths)
             self.assertTrue(Path(module.__file__).samefile(dist.locate_file(path)))

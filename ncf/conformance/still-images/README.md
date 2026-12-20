@@ -1,6 +1,6 @@
 # Still images in NCF
 
-The same local file can supply the paint of a shape and the texture of a moving mesh. These scenes check both consumers in [NCF preview](../../tools/ncf-preview/) and [N4](../../../n4/README.md). The [still-image contract](../../spec/still-images.md) defines the common decoding and sizing rules.
+The same local file can supply the paint of a shape and the texture of a moving mesh. These scenes check both consumers in [NCF preview](../../tools/ncf-preview/) and [Nothing](../../../runtime/README.md). The [still-image contract](../../spec/still-images.md) defines the common decoding and sizing rules.
 
 ## Level 1 ratification
 
@@ -12,7 +12,7 @@ Approval covers the five [listed formats](../../spec/still-images.md#resource-an
 | --- | --- |
 | Three scenes and their edits | All 140 expectations passed in preview and in each N4 mode tested on an Apple M2 Pro. N4 used headless CPU, CPU artwork on Metal and GPU artwork on Metal. |
 | Four complete frames, preview against strict N4 | Of 118,272 pixels, 117,414 matched exactly. Only the stretched postcard at frame 8 differed, by at most one 8-bit level per channel in 858 pixels. |
-| [Arcade](../../../n4/docs/arcade-webp.md), 30 painted layers | Each reader matched its own earlier PNG output on all 96 frames. Lossless WebP matched that output on all 96 frames and saved 34.2% of texture bytes. Lossy WebP preserved alpha and changed RGB. |
+| [Arcade](../../../runtime/docs/arcade-webp.md), 30 painted layers | Each reader matched its own earlier PNG output on all 96 frames. Lossless WebP matched that output on all 96 frames and saved 34.2% of texture bytes. Lossy WebP preserved alpha and changed RGB. |
 
 ## What to look for
 
@@ -34,18 +34,18 @@ Use the repository root for the commands below. The [expectation runner](../chec
 
 ```sh
 python3 ncf/conformance/still-images/check.py ncf/target/debug/ncf-preview
-python3 n4/tools/check-rigs.py --headless still-images
+python3 runtime/tools/check-rigs.py --headless still-images
 ```
 
-Build the preview and the [N4 rig_cases adapter](../../../n4/tools/check-rigs.py) first. Drop `--headless` to check the strict compositor on a supported device. For a full-frame comparison with the strict N4 CLI, use a new output directory. The comparison keeps both PNG sets and the N4 receipts. It allows one 8-bit level per channel for rounding and checks every pixel of each unedited frame.
+Build the preview and the [native `rig_cases` adapter](../../../runtime/tools/check-rigs.py) first. Drop `--headless` to check the strict compositor on a supported device. For a full-frame comparison with the strict Nothing CLI, use a new output directory. The comparison keeps both PNG sets and the native render receipts. It allows one 8-bit level per channel for rounding and checks every pixel of each unedited frame.
 
 ```sh
 python3 ncf/conformance/still-images/compare.py \
-  ncf/target/release/ncf-preview n4/target/release/n4 ncf/target/still-review
+  ncf/target/release/ncf-preview runtime/target/release/nothing ncf/target/still-review
 ```
 
 ## Provenance
 
-These scenes, their geometric artwork and all derived image fixtures are original to the Nothing project and dedicated to the public domain under [CC0 1.0](../../../n4/LICENSES/CC0-1.0.txt). The [generator](generate.py) defines the postcard and produces `card.svg` and every binary input in this directory. The other SVG controls are hand-authored. The intentionally malformed and animated files test error handling.
+These scenes, their geometric artwork and all derived image fixtures are original to the Nothing project and dedicated to the public domain under [CC0 1.0](../../../runtime/LICENSES/CC0-1.0.txt). The [generator](generate.py) defines the postcard and produces `card.svg` and every binary input in this directory. The other SVG controls are hand-authored. The intentionally malformed and animated files test error handling.
 
 Testing requires Python's standard library and the built readers. To regenerate the inputs, run `python3 ncf/conformance/still-images/generate.py` with `cjpeg` (libjpeg-turbo 3.1.2) and `cwebp` (1.6.0) on the command path.

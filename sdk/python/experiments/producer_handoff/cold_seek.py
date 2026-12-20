@@ -1,6 +1,6 @@
-"""Probe a linked movie after rejected reloads in the native N4 editor.
+"""Probe a linked movie after rejected reloads in the native Nothing editor.
 
-From n4/ on macOS with Metal, FFmpeg, ffprobe, lsof and a release CLI built
+From runtime/ on macOS with Metal, FFmpeg, ffprobe, lsof and a release CLI built
 with host-audio and native-decode, run with assertions and a new destination.
     python -IB ../sdk/python/experiments/producer_handoff/cold_seek.py .local/cold-seek
 
@@ -15,7 +15,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-N4 = os.environ.get("N4_BIN", "target/release/n4")
+CLI = os.getenv("NOTHING_BIN") or "target/release/nothing"
 PARK, FAR, CARD = 12, 371, 384
 POINTS = [(56 + 64 * i, 72) for i in range(9)] + [(320, 180)]
 TIMELINE = """#timeline 0.9
@@ -72,7 +72,7 @@ def point_to(film, movie):
 @contextmanager
 def editor(film):
     with subprocess.Popen(
-        [N4, "editor", film], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        [CLI, "editor", film], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
     ) as child:
         serial = 0
 
@@ -86,7 +86,7 @@ def editor(film):
                     continue
                 assert reply["id"] == serial
                 return reply
-            raise RuntimeError("N4 editor exited before answering")
+            raise RuntimeError("Nothing editor exited before answering")
 
         yield request, child.pid
     assert child.returncode == 0
@@ -164,7 +164,7 @@ def trial(root, protected):
             assert "movie changed after indexing" in cold["error"]["message"], cold
             assert not handles[FAR]
 
-        invalid = subprocess.run([N4, "editor", film], input="", capture_output=True, text=True)
+        invalid = subprocess.run([CLI, "editor", film], input="", capture_output=True, text=True)
         assert invalid.returncode and broken.name in invalid.stderr
         replacement = film / "C.mp4" if protected else movie
         shutil.copyfile(root / "red.mp4", replacement)

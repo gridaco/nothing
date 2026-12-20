@@ -111,7 +111,7 @@ if __name__ == "__main__":
         raise SystemExit("Run without -O so the comparisons are enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("preview", type=Path)
-    parser.add_argument("--n4", type=Path)
+    parser.add_argument("--nothing", dest="n4", metavar="EXECUTABLE", type=Path)
     args = parser.parse_args()
     for binary, native in [(args.preview, False), (args.n4, True)]:
         if binary is not None:

@@ -1,6 +1,6 @@
 ---
 name: render-perf
-description: Diagnose rendering performance and qualify changes in Nothing. Use for profiling, benchmark design, regressions and optimization retirement. Pair with the N2 Canvas or N4 video skill for project-specific workflows.
+description: Diagnose rendering performance and qualify changes in Nothing. Use for profiling, benchmark design, regressions and optimization retirement. Pair with the N2 Canvas or Nothing runtime skill for project-specific workflows.
 ---
 
 # Rendering performance
@@ -13,7 +13,7 @@ timing endpoints across engines.
 
 - [render-perf-n2](../render-perf-n2/SKILL.md) for Canvas, `.grida`, and
   native or WASM rendering in N2.
-- [render-perf-n4](../render-perf-n4/SKILL.md) for the N4 editor, runtime,
+- [render-perf-runtime](../render-perf-runtime/SKILL.md) for the Nothing editor, runtime,
   media, 2D and 3D rendering, and native or Electron hosts.
 
 For repeated experiments or a fresh review, use the
@@ -24,8 +24,8 @@ earlier counterexamples and identify what changed before retrying an idea.
 
 ## Classify the change
 
-The shared distinction is L0 and L1+. N4 further classifies execution
-and coordination under its [own performance standard](../../../n4/docs/performance.md).
+The shared distinction is L0 and L1+. The Nothing runtime further classifies execution
+and coordination under its [own performance standard](../../../runtime/docs/performance.md).
 Use the owning project's rules for scope and permitted output.
 
 **L0 performance correctness** fixes work that violates a defensible

@@ -19,7 +19,7 @@ from table import snapshot
 
 ROOT = Path(__file__).resolve().parents[3]
 PREVIEW = ROOT / "ncf/target/release/ncf-preview"
-NATIVE = ROOT / "n4/target/release/examples/rig_frame"
+NATIVE = ROOT / "runtime/target/release/examples/rig_frame"
 POSES = {
     "nw": (-1, 1), "n": (0, 1), "ne": (1, 1),
     "w": (-1, 0), "c": (0, 0), "e": (1, 0),

@@ -17,9 +17,9 @@ The scene supplies the artwork and the index supplies the placement.
 Version 0.9 is the current timeline rehearsal format. The companion NCF
 readiness work tracks scene-format evolution and conformance. [NCF 1.0 readiness epic](https://github.com/gridaco/nothing/issues/162)
 
-N4 reads and writes `#timeline 0.9`. The conformance cases cover the accepted
+Nothing reads and writes `#timeline 0.9`. The conformance cases cover the accepted
 signature, unknown versions, legacy files, comments and nested placement.
-[Conformance cases](conformance/README.md) · [N4 film authoring](../n4/format/spec/project-format.md)
+[Conformance cases](conformance/README.md) · [Nothing film authoring](../runtime/format/spec/project-format.md)
 
 The composition design record covers folder references, shared definitions
-and the migration from earlier layouts. [Compositions RFC](../n4/wg/rfcs/0011-compositions.md)
+and the migration from earlier layouts. [Compositions RFC](../runtime/wg/rfcs/0011-compositions.md)

@@ -257,7 +257,7 @@ def preview(binary, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--n4", type=Path, help="N4 headless rig_cases binary")
+    parser.add_argument("--nothing", dest="n4", metavar="EXECUTABLE", type=Path, help="Nothing headless rig_cases binary")
     parser.add_argument("--preview", type=Path, help="ncf-preview binary for raster checks")
     args = parser.parse_args()
     study(args.out)

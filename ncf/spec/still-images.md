@@ -118,7 +118,7 @@ Use the resulting coverage for alpha masks and textured clips too.
 
 ## Reader limits and compatibility
 
-The common preview and N4 profile accepts at most 256 MiB per file,
+The common preview and Nothing profile accepts at most 256 MiB per file,
 8,192 pixels per axis, 16,777,216 pixels per decoded raster or SVG sampling
 surface, and 4 MiB per ICC profile. Embedded rasters in one SVG share the
 pixel budget. A vector paint can reduce its sampling density to fit

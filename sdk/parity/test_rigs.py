@@ -1,12 +1,11 @@
 """Revise a single rig relationship and keep the rest of the drawing editable."""
 
-import os
 from xml.etree import ElementTree as ET
 
 import nothing as n
 from nothing.animation import seconds
 from nothing.edit import controls
-from semantic_case import Control, SemanticCase
+from semantic_case import Control, SemanticCase, native_override
 
 
 class RigEdits(SemanticCase):
@@ -78,7 +77,7 @@ class RigEdits(SemanticCase):
         self.check_change(scene, first, before, ".//path/skin",
                           {"bones": "pin tip", "weights": "1 0 0.5 0.5 0 1"}, control)
 
-        # N4 evaluates the rest map after morphs. The authored scale alone is valid.
+        # Nothing evaluates the rest map after morphs. The authored scale alone is valid.
         fold = rig.morph("fold", weight=1)
         width = pin.scale_x.target(fold, 0)
         collapsed = scene.freeze()
@@ -86,7 +85,7 @@ class RigEdits(SemanticCase):
         stop = ".//group[@id='pin']/morph-target[@morph='fold']"
         target, = ET.fromstring(invalid).findall(stop)
         self.assertEqual(target.get("scale-x"), "0")
-        if "N4_BIN" in os.environ:
+        if native_override() is not None:
             self.check_files(invalid, {}, refusal='the rest map of group "pin" is singular')
         width.set(.5)
         self.check_change(scene, collapsed, invalid, stop, {"scale-x": "0.5"}, control)

@@ -6,14 +6,14 @@ break. The two takes run back to back at 24 fps for 12 seconds. The
 announcement keeps its original wording. Both takes are silent.
 
 [Read the script](station.py) · [Installed primitives](../../README.md)
-· [Compare with JAnim and Motion Canvas](../../../../n4/wg/sdk-harness/direction/README.md)
+· [Compare with JAnim and Motion Canvas](../../../../runtime/wg/sdk-harness/direction/README.md)
 · [Try a late replacement](../replacement/README.md)
 
 ## Make the film
 
-From `n4/` use Python 3.11 or newer and a fresh output folder. The script
+From `runtime/` use Python 3.11 or newer and a fresh output folder. The script
 needs only the local trial installed in that environment. Check and
-render with the [N4 CLI](../../../../n4/README.md#run-the-first-film), Arial
+render with the [Nothing CLI](../../../../runtime/README.md#run-the-first-film), Arial
 and a Metal device on macOS. Pillow is used only for verification.
 
 ```sh
@@ -23,17 +23,17 @@ python -m pip install ../sdk/python
 trial=../sdk/python/experiments/station
 python -I -B -m unittest discover -s "$trial"
 python -B "$trial/station.py" target/station
-n4=target/release/n4
-"$n4" check target/station
+cli=target/release/nothing
+"$cli" check target/station
 python -m pip install 'Pillow>=10.4'
-python -B "$trial/verify.py" --n4 "$n4" --project target/station --out target/station-checks
+python -B "$trial/verify.py" --nothing "$cli" --project target/station --out target/station-checks
 ```
 
-Open `target/station` as an N4 project or watch
+Open `target/station` as an Nothing project or watch
 `target/station-checks/station.mp4`. The verifier also writes strict
 frames, the control inputs and `report.json`. No Python runs during
 playback. The synthetic drawings and example copy are original to this
-trial and dedicated under [CC0 1.0](../../../../n4/LICENSES/CC0-1.0.txt).
+trial and dedicated under [CC0 1.0](../../../../runtime/LICENSES/CC0-1.0.txt).
 Arial is a system dependency and is not redistributed.
 
 ## Direct the change
@@ -93,7 +93,7 @@ In a copy of `base/station.nothing`, replace the uppercase `HARBOR` with
 `WATERFRONT`. Keep the mixed-case announcement intact. Open the project
 again at frame 20. The longer line stays centered. The verifier compares
 this source-only change with the SDK's `longer` take at frames 10, 20
-and 43. The native [canvas copy command](../../../../n4/engine/src/editor/ncf.rs)
+and 43. The native [canvas copy command](../../../../runtime/engine/src/editor/ncf.rs)
 currently redirects text containing spans to a source edit.
 
 ### Keep a page visible during a pause
@@ -123,7 +123,7 @@ opacity within 0.0042. The visible ink centers were 642.5, 642.5 and 642
 pixels for HARBOR, QUAY and WATERFRONT. The reader centers advances,
 so the ink center can differ slightly from 640.
 
-The caption regions matched the [independent NCF control](../../../../n4/wg/sdk-harness/direction/reference.py)
+The caption regions matched the [independent NCF control](../../../../runtime/wg/sdk-harness/direction/reference.py)
 pixel for pixel. The frame sequence also matched the native encoder's
 pre-compression RGBA digest. Eleven repeated requests, twenty trim
 samples and seven seeks in a fresh process agreed with the originals.

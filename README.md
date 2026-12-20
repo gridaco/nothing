@@ -4,30 +4,63 @@
 
 # Nothing
 
-Nothing is a graphics project building toward a general-purpose 2D and 3D
-rendering engine and editor. This repository gives each project its own
-build and test entry points, with shared documentation and fixtures at the
-repository root.
+Nothing is a creative engine for graphics, animation, and film. Its canonical
+editable scene format, `.nothing`, describes a still or animated scene you can
+author in text and render on its own. A film uses a separate `.timeline` index
+to arrange editable scenes alongside video, images, and audio. An edit to a
+shared scene reaches every place it is used, while each placement owns its
+timing.
 
-| Project | Start here |
+`libnothing` is the authoring SDK for Nothing. Use it to build scenes and
+revise artwork and animation from Python or JavaScript. The native engine
+opens the resulting `.nothing` files for rendering, film editing, and playback.
+
+## Build and try Nothing
+
+The [quickstart](https://nothing.graphics/docs/quickstart) builds the native
+runtime from this checkout on an Apple Silicon Mac with Metal. Choose either
+workflow.
+
+- **Start with a scene.** Edit the Moving Locator animation and render a
+  frame at a chosen time. [Animate a standalone scene](https://nothing.graphics/docs/quickstart#animate-a-standalone-scene)
+- **Start with a film.** Edit the route in Route Card, review both appearances,
+  and export an MP4. [Edit and export a film](https://nothing.graphics/docs/quickstart#edit-and-export-a-film) · [Route Card source](./runtime/examples/route-card/README.md)
+
+The [film authoring guide](https://nothing.graphics/docs/film) covers starting
+a film, animating a character, and downloading editable projects. Open
+standalone scenes or films in the [Electron reference app](./runtime/hosts/electron/README.md).
+
+## Author from this checkout
+
+The private SDK builds in this repository support Python 3.11+ and Node.js
+24+. In [First Cut](./sdk/README.md#make-a-first-cut-and-a-revision), the
+paired Python and TypeScript examples freeze a moving light, shorten its
+travel, and save both takes as editable `.nothing` files. Open either take
+by itself or place it in a film using the matching native runtime.
+
+In Python, author with `import nothing` and edit saved source with
+`from nothing.editor import Project`. In JavaScript and TypeScript, author
+with `libnothing` and locate a matching packaged runtime through
+`libnothing/runtime`. [Checkout SDK guide](./sdk/README.md) · [Native build for SDK checks](./sdk/README.md#build-the-native-runtime-for-sdk-checks)
+
+## Contribute
+
+| Area | Start here |
 | --- | --- |
-| [N2](./n2/README.md) | The existing 2D and Web rendering work, including the native renderer, Grida WASM and reftest tooling. |
-| [N3](https://github.com/gridaco/n3) | The 3D mesh editor for hard-surface modeling, developed in a separate repository. |
-| [N4](./n4/README.md) | The active native video editing engine, with CLI, SDL and Electron hosts, the [libnothing SDKs for Python and JavaScript](./sdk/README.md). |
-| [NCF](./ncf/README.md) | The text scene format for editable graphics, animation and video. [The .nothing scene format manual](https://nothing.graphics/docs/format) covers authoring, reference and the Level 1 specification. |
-| [.timeline](./timeline/README.md) | The text format for placing scenes, media, and nested compositions on tracks. |
+| [Nothing native engine](./runtime/README.md) | Scene rendering, film editing and playback, the CLI and desktop hosts, and the [contributor guide](./runtime/CONTRIBUTING.md). |
+| [libnothing SDK checkout](./sdk/README.md) | Python and JavaScript authoring, [shared verification](./sdk/parity/README.md), and the [TypeScript editor kit](./runtime/web/editor-kit/README.md). |
+| [.nothing](./ncf/README.md) | The canonical editable scene format, examples, conformance material, and standalone SVG previewer. |
+| [.timeline](./timeline/README.md) | The composition index contract for film tracks, placements, and time. |
+| [N2 Web rendering](./n2/README.md) | The Web renderer and its separate contributor workflow, the Grida Canvas WASM compatibility package, and reftest tooling. [N2 contributor guide](./n2/AGENTS.md) |
 | [Grida FlatBuffers](./gfbs/README.md) | The schema and tooling for existing `.grida` files. |
 | [cycles-rs](./libs/cycles-rs/README.md) | Rust bindings for standalone Cycles. |
 | [Face tracking](./bin/face-track/README.md) | Standalone macOS tool that turns facial movement and voice level into character rig parameters. |
 | [Website](./www/README.md) | The nothing.graphics site and documentation build. |
 
-N4 is where native `.nothing` rendering and editing will be developed.
-[Repository cutover](https://github.com/gridaco/nothing/issues/150)
-
-The [N4 films](./n4/examples/README.md) and [NCF scenes](./ncf/examples/README.md)
-show individual techniques through small, practical edits. For standalone
-projects and walkthroughs of the design choices behind them, see
-[Grida Examples](https://github.com/gridaco/examples).
+The [film examples](./runtime/examples/README.md) and [scene examples](./ncf/examples/README.md)
+show individual techniques through small, practical edits. [Grida Examples](https://github.com/gridaco/examples)
+collects standalone projects, and the [N3 repository](https://github.com/gridaco/n3)
+hosts a separate 3D mesh editor project.
 
 [Working-group documents](./docs/wg/index.md) cover rendering, formats and
 editor behavior. The [archive](./archive/README.md) records completed
@@ -42,6 +75,6 @@ complete documentation exports.
 
 Unless otherwise noted, project-authored code is available under
 [MIT](./LICENSE-MIT) or [Apache-2.0](./LICENSE-APACHE), at your option.
-N4 code and documentation in `n4/` and `sdk/` use [Apache-2.0](./n4/LICENSE).
-N4 example films and test media use [CC0](./n4/LICENSES/CC0-1.0.txt).
+Code and documentation in `runtime/` and `sdk/` use [Apache-2.0](./runtime/LICENSE).
+Example films and test media in `runtime/` use [CC0](./runtime/LICENSES/CC0-1.0.txt).
 Third-party material follows its accompanying notices and licenses.

@@ -18,7 +18,7 @@ Use Python 3.9 or newer. After [preview setup](../../../tools/ncf-preview/README
 run from `ncf/`. The [study](study.py) writes editable scenes to a fresh
 directory with copies of Arcade's textures. Omit both options to generate
 only the scenes and expected results. Add the optional native flag after
-building [rig_cases](../../../../n4/docs/tests.md#character-and-rig-motion).
+building [rig_cases](../../../../runtime/docs/tests.md#character-and-rig-motion).
 
 ```sh
 cargo build --locked --release -p ncf-preview
@@ -28,7 +28,7 @@ python3 -B rfcs/rig-primitives/portrait/study.py "$out" \
 diff -u "$out/portrait.nothing" "$out/diagonal.nothing"
 ```
 
-The optional flag is `--native ../n4/target/debug/examples/rig_cases`.
+The optional flag is `--native ../runtime/target/debug/examples/rig_cases`.
 Use a new output directory for each run. A difference from `diff` is expected.
 
 In a copy of `portrait.nothing`, find the face warp's `right-up` target.

@@ -418,7 +418,7 @@ if __name__ == "__main__":
         "--old-validator", type=Path, help="Optional pre-trial N4 validator taking a scene path"
     )
     parser.add_argument(
-        "--native", type=Path, default=NCF.parent / "n4/target/debug/examples/rig_cases"
+        "--native", type=Path, default=NCF.parent / "runtime/target/debug/examples/rig_cases"
     )
     parser.add_argument("--metal", action="store_true")
     parser.add_argument("--small", action="store_true")

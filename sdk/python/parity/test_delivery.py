@@ -1,7 +1,7 @@
 """Check independent native reads and recipient-side asset validation."""
 
-import json
 import os
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,11 +11,13 @@ from nothing.delivery import deliver, inspect
 from nothing.timeline import Timeline
 from nothing.typography import measure
 
+CLI = os.getenv("NOTHING_BIN")
 
-@unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN to preflight project deliveries")
+
+@unittest.skipUnless(CLI, "set NOTHING_BIN to preflight project deliveries")
 class Delivery(unittest.TestCase):
     def setUp(self):
-        self.cli = os.environ["N4_BIN"]
+        self.cli = CLI
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.folder = self.root / "out"
         self.film = Timeline(64, 36, fps=24)
@@ -62,7 +64,7 @@ class Delivery(unittest.TestCase):
             received.verify(moved, executable=self.cli)
 
     def test_the_same_label_fits_only_one_of_two_project_editions(self):
-        fonts = Path(__file__).resolve().parents[3] / "n4/fixtures/fonts"
+        fonts = Path(__file__).resolve().parents[3] / "runtime/fixtures/fonts"
         entry = self.root / "title.nothing"
         entry.write_bytes(n.Scene(520, 120).freeze().ncf())
         face = self.root / "face"

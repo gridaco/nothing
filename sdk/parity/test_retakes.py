@@ -17,7 +17,7 @@ SDK = Path(__file__).resolve().parents[1]
 
 class Retakes(unittest.TestCase):
     def run_guide(self, name):
-        self.enterContext(patch.dict("os.environ", N4_BIN="", SDK_PICTURES="0"))
+        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", SDK_PICTURES="0"))
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         example = SDK / "docs/examples" / name
         self.expected = example / "expected.json"

@@ -10,7 +10,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 NCF = HERE.parents[1]
 PREVIEW = NCF / "target/release/ncf-preview"
-NATIVE = NCF.parent / "n4/target/release/examples/rig_cases"
+NATIVE = NCF.parent / "runtime/target/release/examples/rig_cases"
 sys.path.insert(0, str(NCF / "conformance"))
 from check_shape_keys import read_png
 

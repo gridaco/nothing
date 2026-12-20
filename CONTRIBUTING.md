@@ -102,4 +102,4 @@ Some files may already be attached.
 Keep review-only files out of Git. Remove secrets, private paths and
 artwork you cannot share. Preserve the source fixtures, conformance cases
 and reviewed documentation media that belong in the project. See the
-[N4 asset policy](n4/docs/assets.md) and [NCF media workflow](ncf/CONTRIBUTING.md#updating-documentation-and-example-media).
+[Nothing asset policy](runtime/docs/assets.md) and [NCF media workflow](ncf/CONTRIBUTING.md#updating-documentation-and-example-media).

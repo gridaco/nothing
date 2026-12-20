@@ -3,21 +3,30 @@
 import json
 import os
 from pathlib import Path
+from shutil import which
 import subprocess
 from tempfile import TemporaryDirectory
 
 
+def native_override():
+    return os.getenv("NOTHING_BIN")
+
+
+def native_cli():
+    return native_override() or which("nothing") or "nothing"
+
+
 def check(path):
-    return subprocess.run([os.environ["N4_BIN"], "check", path], capture_output=True)
+    return subprocess.run([native_cli(), "check", path], capture_output=True)
 
 
 def sample(path, frames):
-    """Strict N4 picture batch, including repeated requests in caller order."""
+    """Strict Nothing picture batch, including repeated requests in caller order."""
     with TemporaryDirectory() as tmp:
         out = Path(tmp) / "frames"
         result = subprocess.run(
             [
-                os.environ["N4_BIN"],
+                native_cli(),
                 "render",
                 path,
                 "--strict",
@@ -30,12 +39,12 @@ def sample(path, frames):
         )
         if result.returncode:
             raise RuntimeError(
-                f"N4 render exited {result.returncode}: {result.stderr.decode(errors='replace')}"
+                f"Nothing render exited {result.returncode}: {result.stderr.decode(errors='replace')}"
             )
         receipt = json.loads((out / "receipt.json").read_bytes())
         names = [f"{i:03}-f{f:04}.png" for i, f in enumerate(frames)]
         if [item["file"] for item in receipt["frames"]] != names:
-            raise AssertionError("N4 did not return the requested frame order")
+            raise AssertionError("Nothing did not return the requested frame order")
         return tuple((out / name).read_bytes() for name in names)
 
 

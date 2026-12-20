@@ -1,8 +1,8 @@
-/** The matching optional N4 installation selected by resolveRuntime(). */
+/** The matching optional Nothing installation selected by resolveRuntime(). */
 export interface NativeRuntime {
-  /** Directory containing the worker, N4 CLI, media tools, and runtime metadata. */
+  /** Directory containing the worker, native CLI, media tools, and runtime metadata. */
   readonly directory: string;
-  /** Absolute path of n4-host for the editor binding. The separate n4 CLI lives beside it. */
+  /** Absolute worker path for the editor binding. The nothing CLI lives beside it. */
   readonly executable: string;
   /** Exact installed version of the native package for this platform. */
   readonly version: string;

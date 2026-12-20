@@ -1,8 +1,8 @@
-"""Reopen project edits in N4 and compare the reader's occurrences and exact clocks."""
+"""Reopen project edits in Nothing and compare the reader's occurrences and exact clocks."""
 
+import os
 from fractions import Fraction
 import json
-import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -13,8 +13,10 @@ import nothing as n
 from nothing.animation import seconds
 from nothing.timeline import Timeline
 
+CLI = os.getenv("NOTHING_BIN")
 
-@unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN to inspect saved timelines")
+
+@unittest.skipUnless(CLI, "set NOTHING_BIN to inspect saved timelines")
 class Handoff(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
@@ -25,7 +27,7 @@ class Handoff(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
-        result = subprocess.run([os.environ["N4_BIN"], "inspect", self.root / folder],
+        result = subprocess.run([CLI, "inspect", self.root / folder],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)

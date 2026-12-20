@@ -1,7 +1,7 @@
 //! Compare one simulated joint across two placements of the same drawing.
 //! Nothing here defines an SDK transport or a general placement resolver.
 use anyhow::{Context, Result, ensure};
-use n4_format::{
+use nothing_format::{
     index,
     ncf::{
         NcfDocument, Sample as Authored, frame_time,

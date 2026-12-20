@@ -113,7 +113,7 @@ inputs exercise each consumer separately. [Still-image rules](../spec/still-imag
 
 The twelve Level 1 motion chapters share 107 cases and 1,929 expectations.
 The [standalone preview](../tools/ncf-preview/README.md#checks) and
-[N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
+[Nothing](../../runtime/docs/tests.md#character-and-rig-motion) read these scenes by
 default. Both use the [motion evaluator](../shared/motion/README.md).
 Hand-derived points, angles and diagnostics check the common rules. Pixel
 probes check each painter. The [host fields case](draw-order/03-host-fields.nothing)
@@ -134,8 +134,8 @@ expectations. The two placements share [one source](performances/placed/step.not
 
 After [building the preview](../tools/ncf-preview/README.md#first-build),
 run `python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview`
-from the repository root. For the [N4 CPU painter](../../n4/docs/tests.md#character-and-rig-motion),
-run `python3 tools/check-rigs.py --headless performances` from `n4/`.
+from the repository root. For the [Nothing CPU painter](../../runtime/docs/tests.md#character-and-rig-motion),
+run `python3 tools/check-rigs.py --headless performances` from `runtime/`.
 
 ### Skinning
 
@@ -454,10 +454,10 @@ unsupported suffix now that `.jpeg` is accepted. At 14:7 the reader reports
 The `file:half.png` edit at the same location separately requires
 `expected a local relative reference`. [Texture diagnostics](../spec/painted-meshes.md#what-is-reported)
 
-Case 10 includes copies of [N4’s CC0 WebP controls](../../n4/fixtures/images/webp/README.md)
-so the scene and its edits also run without an N4 installation. To reproduce
-the files, run the [fixture recipes](../../n4/fixtures/README.md#prepare-fixtures)
-in `n4/`. From `fixtures/images/webp/`, copy `decal.generated.webp` to
+Case 10 includes copies of [CC0 WebP controls from the native test suite](../../runtime/fixtures/images/webp/README.md)
+so the standalone preview can use the same inputs. To reproduce
+the files, run the [fixture recipes](../../runtime/fixtures/README.md#prepare-fixtures)
+in `runtime/`. From `fixtures/images/webp/`, copy `decal.generated.webp` to
 [`still-lossless.webp`](painted-meshes/still-lossless.webp),
 `alpha-lossy.generated.webp` to [`still-lossy.webp`](painted-meshes/still-lossy.webp),
 `linear-rgb.generated.webp` to [`linear-rgb.webp`](painted-meshes/linear-rgb.webp)
@@ -523,7 +523,7 @@ Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`.
 ### Brushed strokes
 
 The [brushed-stroke cases](brush-strokes/) pair each scene with a hand-derived
-`.expect` file. The standalone preview and N4 share 828 expectations across
+`.expect` file. The standalone preview and Nothing share 828 expectations across
 53 scenes for Levels 1 and 2. The 369 checks on the first 33 scenes grew
 by 303 for [scatter](../spec/brush-strokes.md#scattered-copies)
 and 156 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal).
@@ -565,7 +565,7 @@ An ink or clear observation holds over a disc of radius 1.5 about its point.
 For SVG outlines the runner tests twelve points on two rings of each disc.
 For tonal masks and plain strokes it renders the SVG with `resvg` and checks
 the pixel under the center at one pixel per unit. Color checks allow two
-levels per premultiplied channel. N4 checks rendered pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
+levels per premultiplied channel. The native checks sample rendered pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
 
 | Cases | What they establish |
 | --- | --- |
@@ -605,7 +605,7 @@ diagnostics. In total there are 485 top-level observations on 26 scenes,
 The [masked taper](brush-strokes/masked/taper-matte.nothing) uncovers a
 finished mark through an alpha mask whose source carries the trim. At frame 0
 it is 11 to a side at x = 110, where the refitted taper of `01-refit` is 2.
-The standalone preview does not draw a stroked mask source, so N4 alone runs
+The standalone preview does not draw a stroked mask source, so Nothing runs
 this case. Its 10 expectations are separate from the shared count.
 
 The [tonal cases](brush-strokes/tonal/) check how a Level 2 brush reads a

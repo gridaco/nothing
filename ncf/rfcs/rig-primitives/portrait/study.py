@@ -202,7 +202,7 @@ def generate(out):
 def check_grids(cases, preview, native):
     sys.path.insert(0, str(NCF / "conformance"))
     if native:
-        check = runpy.run_path(str(NCF.parent / "n4/tools/check-rigs.py"))["check"]
+        check = runpy.run_path(str(NCF.parent / "runtime/tools/check-rigs.py"))["check"]
         with subprocess.Popen([native], text=True, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as reader:
             for case in cases:

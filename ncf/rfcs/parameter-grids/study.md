@@ -61,11 +61,11 @@ This is a study of complete, rectangular, two-input tables of points. The source
 
 ## Reproduce
 
-The run used the readers at `37f8dc5b`, Python 3.12 for the study and Pillow 10.4 with NumPy 1.26 for pixel comparisons on an Apple M2 Pro. Use Python 3.10 or later. Prepare the [preview](../../tools/ncf-preview/README.md#first-build) and [N4 prerequisites](../../../n4/docs/tests.md#character-and-rig-motion). The optional native image comparison needs Metal. No spatial SDK is required. Run from the repository root with a new output directory.
+The run used the readers at `37f8dc5b`, Python 3.12 for the study and Pillow 10.4 with NumPy 1.26 for pixel comparisons on an Apple M2 Pro. Use Python 3.10 or later. Prepare the [preview](../../tools/ncf-preview/README.md#first-build) and [N4 prerequisites](../../../runtime/docs/tests.md#character-and-rig-motion). The optional native image comparison needs Metal. No spatial SDK is required. Run from the repository root with a new output directory.
 
 ```sh
 (cd ncf && cargo build --locked --release -p ncf-preview)
-(cd n4 && cargo build --locked --release -p n4-engine --no-default-features --features skia-gpu --example rig_cases --example rig_frame)
+(cd runtime && cargo build --locked --release -p nothing-engine --no-default-features --features skia-gpu --example rig_cases --example rig_frame)
 cd ncf
 study=rfcs/parameter-grids
 out=target/grid-review

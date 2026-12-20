@@ -48,7 +48,7 @@ ending = revision.excerpt(start=16, duration=12)
 files = revision.files(timelines={"ending": ending})
 
 folder = root / "review"
-cli = os.getenv("N4_BIN")
+cli = os.getenv("NOTHING_BIN")
 if cli:
     receipt = deliver(folder, files, assets={source: incoming}, executable=cli)
     receipt.verify(folder, executable=cli)
@@ -56,4 +56,4 @@ if cli:
     print("Source heads", first.source_start, again.source_start)
 else:
     save(folder, {**files, source: incoming.read_bytes()})
-    print("Draft only. Set N4_BIN to check the delivery with N4.")
+    print("Draft only. Set NOTHING_BIN to check the delivery with the native CLI.")

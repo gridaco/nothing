@@ -12,7 +12,7 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 
 ## Level 2
 
-These scenes show the first four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. N4 and the standalone preview draw all four. For the two brush types approved on 2026-12-14, see [scattered copies](#scattered-copies) and [progressive reveal](#progressive-reveal).
+These scenes show the first four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. Nothing and the standalone preview draw all four. For the two brush types approved on 2026-12-14, see [scattered copies](#scattered-copies) and [progressive reveal](#progressive-reveal).
 
 | Scene | The rule | Where to look |
 | --- | --- | --- |
@@ -23,20 +23,20 @@ These scenes show the first four rules of [Level 2](../../spec/README.md#level-2
 
 ## Render one
 
-Run these from the repository root. N4 writes PNG frames, and the standalone preview writes one frame as SVG. To compare the Level 2 scenes, use frame 0 of `wash` and `bamboo`, frame 71 of `bars` and frame 83 of `circled`.
+Run these from the repository root. Nothing writes PNG frames, and the standalone preview writes one frame as SVG. To compare the Level 2 scenes, use frame 0 of `wash` and `bamboo`, frame 71 of `bars` and frame 83 of `circled`.
 
 ```sh
-(cd n4 && just host-native)
-n4/target/debug/n4 render ncf/examples/brush-strokes/arrow.nothing --frames 0 --out /tmp/arrow
+(cd runtime && just host-native)
+runtime/target/debug/nothing render ncf/examples/brush-strokes/arrow.nothing --frames 0 --out /tmp/arrow
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/brush-strokes/arrow.nothing --frame 0 -o /tmp/arrow.svg
 ```
 
-N4 paints on the GPU by default, and `N4_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink and in the wash's swatch. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
+Nothing paints on the GPU by default, and `NOTHING_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink and in the wash's swatch. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
 
 For a scene that moves, render its frames and encode them.
 
 ```sh
-n4/target/debug/n4 render ncf/examples/brush-strokes/chalk.nothing --frames "$(seq 0 95 | paste -sd, -)" --out /tmp/chalk
+runtime/target/debug/nothing render ncf/examples/brush-strokes/chalk.nothing --frames "$(seq 0 95 | paste -sd, -)" --out /tmp/chalk
 ffmpeg -framerate 24 -pattern_type glob -i '/tmp/chalk/*.png' -c:v libx264 -pix_fmt yuv420p /tmp/chalk.mp4
 ```
 

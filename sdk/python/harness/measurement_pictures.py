@@ -1,7 +1,6 @@
 """Keep an editable retail label and detect stale word placements after a face change."""
 
 import json
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,10 +8,10 @@ import unittest
 from nothing import Scene
 from nothing.typography import measure
 
-from playback import sample
+from playback import native_cli, sample
 
 
-FONTS = Path(__file__).resolve().parents[3] / "n4/fixtures" / "fonts"
+FONTS = Path(__file__).resolve().parents[3] / "runtime/fixtures" / "fonts"
 STYLE = dict(font="Pip Sans", weight=900)
 BASE = "Double Cherry"
 
@@ -29,7 +28,7 @@ class RetailLabel(unittest.TestCase):
         (root / "ncf-fonts.json").write_text(json.dumps(binding), encoding="utf-8")
 
     def line(self, copy, size=42):
-        return measure(copy, **STYLE, size=size, entry=self.entry, executable=os.environ["N4_BIN"])
+        return measure(copy, **STYLE, size=size, entry=self.entry, executable=native_cli())
 
     def picture(self, drawing, frames=(0,)):
         self.entry.write_bytes(drawing.ncf())

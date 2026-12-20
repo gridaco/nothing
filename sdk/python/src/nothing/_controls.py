@@ -126,7 +126,7 @@ def controls(source: Drawing | str | PathLike[str]) -> _Controls:
     Read .parameters[name] for name, min, max, base and keyed. Read .actions
     for names accepted by delay, and .fps for the source clock if declared.
     The result is an immutable snapshot. No links are followed or frames
-    evaluated. Use n4 check on the final edit for full validation.
+    evaluated. Use nothing check on the final edit for full validation.
     """
     if isinstance(source, Drawing):
         return _declarations(ET.fromstring(source.ncf()))

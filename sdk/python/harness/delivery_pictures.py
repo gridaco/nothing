@@ -1,7 +1,6 @@
 """Check a moved delivery, a clipped definition and coverage through two cuts."""
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,10 +11,10 @@ from nothing import Scene
 from nothing.delivery import deliver, inspect, verify
 from nothing.timeline import Timeline
 
-from playback import sample
+from playback import native_cli, sample
 
-CLI = os.environ["N4_BIN"]
-FONTS = Path(__file__).resolve().parents[3] / "n4/fixtures" / "fonts"
+CLI = native_cli()
+FONTS = Path(__file__).resolve().parents[3] / "runtime/fixtures" / "fonts"
 
 
 class Handoff(unittest.TestCase):
@@ -230,7 +229,7 @@ print(json.dumps({"entries": receipt.entries, "sha256": dict(receipt.sha256)}))
         self.assertEqual(record["entries"], ["composition.timeline", "cover.nothing"])
         moved = staged.rename(self.root / "incoming")
         self.assertIsNone(verify(moved, **record, executable=CLI))
-        # All the recorded hashes still match. N4 starts reading an extra file.
+        # All the recorded hashes still match. Nothing starts reading an extra file.
         manifest = moved / "ncf-fonts.json"
         manifest.write_bytes(b"[]")
         with self.assertRaisesRegex(ValueError, "ncf-fonts.json"):

@@ -154,6 +154,12 @@ if (!preview) {
     if (!documents.has(path)) documents.set(path, get(path));
     return documents.get(path);
   };
+  assert.ok(
+    (await htmlAt(base + "/recipes/projects")).includes(
+      'id="edit-a-saved-shot-with-nothing"'
+    ),
+    "the saved-shot recipe links to the Nothing walkthrough"
+  );
   for (const page of pages) {
     const html = await htmlAt(page);
     const markdown = await get(page + ".md");

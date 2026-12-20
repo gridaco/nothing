@@ -302,7 +302,7 @@ def main():
     parser.add_argument("folder", type=Path, help="New or empty output directory")
     parser.add_argument("--preview", type=Path, help="Run preview and history checks")
     parser.add_argument("--full", action="store_true", help="Compare every frame from 183 to 263")
-    parser.add_argument("--n4", type=Path, help="N4 rig_cases binary for headless checks")
+    parser.add_argument("--nothing", dest="n4", metavar="EXECUTABLE", type=Path, help="Nothing rig_cases binary for headless checks")
     args = parser.parse_args()
     if args.full and not args.preview:
         parser.error("--full requires --preview")

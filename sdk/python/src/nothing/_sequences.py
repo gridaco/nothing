@@ -28,7 +28,7 @@ def _parameter(value: float | _Keys[float], fps: _Clock) -> str:
         raise ValueError("supply at least one parameter key")
     encoded: list[str] = []
     # For a file reference the source rate is unknown. Check the ordering
-    # within each unit and let N4 resolve cross-unit comparisons on load.
+    # within each unit and let Nothing resolve cross-unit comparisons on load.
     last: dict[str, Fraction] = {}
     for i, row in enumerate(keys):
         field = f"parameter keys[{i}]"

@@ -1,4 +1,4 @@
-"""Use real source. Host checks require N4_BIN, no renderer."""
+"""Use real source. Host checks require NOTHING_BIN, no renderer."""
 
 import os
 from pathlib import Path
@@ -10,8 +10,8 @@ from nothing.editor import ConcurrentEditError, NativeError
 from revision import Revision
 from wren import rename
 
-N4 = Path(__file__).resolve().parents[4] / "n4"
-WREN = N4 / "examples/wren"
+RUNTIME = Path(__file__).resolve().parents[4] / "runtime"
+WREN = RUNTIME / "examples/wren"
 OLD = "knee-L-depth"
 NEW = "knee-L-profile"
 
@@ -50,7 +50,7 @@ class SourceTest(unittest.TestCase):
             rename(indirect, OLD, NEW)
 
 
-@unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN for native validation")
+@unittest.skipUnless((os.getenv("NOTHING_BIN")), "set NOTHING_BIN for native validation")
 class HostTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

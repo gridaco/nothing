@@ -1,4 +1,4 @@
-"""One strict N4 batch for a frozen, standalone drawing."""
+"""One strict Nothing batch for a frozen, standalone drawing."""
 
 import json
 import struct
@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
+from ._native import _cli
 from ._scene import Drawing
 from ._source import _frames
 
@@ -19,13 +20,13 @@ _PNG_END = b"\0\0\0\0IEND\xae\x42\x60\x82"
 
 
 def render(
-    drawing: Drawing, *, frames: Sequence[int], executable: str | PathLike[str] = "n4"
+    drawing: Drawing, *, frames: Sequence[int], executable: str | PathLike[str] | None = None
 ) -> tuple[bytes, ...]:
     """Render scene frames in request order, including repeats, as owned PNGs.
 
     Pass a nonempty ordered sequence of unsigned 32-bit integer frames,
     such as a range or UserList. Save a finite iterator as a list first.
-    The batch is checked before N4 starts. N4 checks the drawing's duration.
+    The batch is checked before Nothing starts. Nothing checks the drawing's duration.
 
     A standalone drawing runs from frame zero up to the exclusive end
     of its last placement. Without placements, the preview includes the
@@ -33,7 +34,7 @@ def render(
     rounded up to a frame. A still has only frame zero. An out-of-range
     request fails the whole batch. fill="freeze" holds a property's value
     without adding frames. For external assets or a longer hold, save
-    the drawing alongside its assets and render the project with the N4 CLI.
+    the drawing alongside its assets and render the project with the Nothing CLI.
     """
     if not isinstance(drawing, Drawing):
         raise TypeError("render requires a frozen Drawing")
@@ -49,18 +50,19 @@ def render(
             "standalone render needs width and height. Place the drawing in a sized "
             "project or pass both to Scene"
         )
-    # Match N4's standalone output extent. Keep the original scene units on disk.
+    # Match Nothing's standalone output extent. Keep the original scene units on disk.
     width, height = ceil(float(scene.attrib["width"])), ceil(float(scene.attrib["height"]))
     if not (1 <= width <= 8192 and 1 <= height <= 8192):
-        raise ValueError("N4 requires 1 to 8192 pixels per axis")
+        raise ValueError("Nothing requires 1 to 8192 pixels per axis")
 
     with TemporaryDirectory(prefix="nothing-") as directory:
+        binary = _cli(executable)
         source = Path(directory) / "scene.nothing"
         output = Path(directory) / "render"
         source.write_bytes(payload)
         result = subprocess.run(
             [
-                executable,
+                binary,
                 "render",
                 "--strict",
                 source,
@@ -76,7 +78,7 @@ def render(
         detail = result.stderr.decode(errors="replace").strip()
         if result.returncode:
             raise RuntimeError(
-                f"n4 render exited with status {result.returncode}\n{detail}"
+                f"{Path(binary).name} render exited with status {result.returncode}\n{detail}"
             )
         if detail:
             warnings.warn(detail, RuntimeWarning, stacklevel=2)
@@ -85,7 +87,7 @@ def render(
 
 def _read(path: Path) -> bytes:
     if path.is_symlink() or not path.is_file():
-        raise RuntimeError(f"n4 render did not deliver a regular {path.name} file")
+        raise RuntimeError(f"native render did not deliver a regular {path.name} file")
     return path.read_bytes()
 
 
@@ -93,16 +95,16 @@ def _collect(
     output: Path, batch: tuple[int, ...], width: int, height: int
 ) -> tuple[bytes, ...]:
     if output.is_symlink():
-        raise RuntimeError("n4 render returned a symlink for its output directory")
+        raise RuntimeError("native render returned a symlink for its output directory")
     name = "receipt.json"
     try:
         receipt = json.loads(_read(output / name))
         entries = receipt["frames"]
         painter = receipt["painter"]
         if not isinstance(entries, list) or len(entries) != len(batch):
-            raise RuntimeError(f"n4 render expected {len(batch)} receipt entries")
+            raise RuntimeError(f"native render expected {len(batch)} receipt entries")
         if painter not in ("cpu", "gpu"):
-            raise RuntimeError("n4 render reported an unknown painter")
+            raise RuntimeError("native render reported an unknown painter")
 
         # Use the CLI's indexed filenames, never paths supplied by the receipt.
         images = []
@@ -118,13 +120,13 @@ def _collect(
                 or entry["render"]["painter"] != painter
                 or entry["render"]["fidelity"] != "raster"
             ):
-                raise RuntimeError(f"n4 render receipt mismatch for {name}")
+                raise RuntimeError(f"native render receipt mismatch for {name}")
             png = _read(output / name)
             if not (
                 png.startswith(header) and b"IDAT" in png and png.endswith(_PNG_END)
             ):
-                raise RuntimeError(f"n4 render delivered an invalid PNG for {name}")
+                raise RuntimeError(f"native render delivered an invalid PNG for {name}")
             images.append(png)
         return tuple(images)
     except (KeyError, TypeError, ValueError, OSError) as error:
-        raise RuntimeError(f"Invalid n4 render output for {name} ({error})") from error
+        raise RuntimeError(f"Invalid native render output for {name} ({error})") from error

@@ -9,8 +9,10 @@ from xml.etree import ElementTree as ET
 
 import nothing as n
 
+CLI = os.getenv("NOTHING_BIN")
 
-@unittest.skipUnless(os.environ.get("N4_BIN"), "set N4_BIN to check the route")
+
+@unittest.skipUnless(CLI, "set NOTHING_BIN to check the route")
 class Handoff(unittest.TestCase):
     def test_extend_a_route_and_close_a_loop_at_the_same_cut(self):
         page = n.Scene(160, 120, fps=24)
@@ -33,7 +35,7 @@ class Handoff(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             file = Path(tmp) / "route.nothing"
             file.write_bytes(page.freeze().ncf())
-            command = [os.environ["N4_BIN"], "check", file]
+            command = [CLI, "check", file]
             subprocess.run(command, stdout=subprocess.PIPE, check=True)
 
             # Interpolating the extra point would require a matching start point.

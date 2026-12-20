@@ -18,7 +18,7 @@ EXPECTED = EXAMPLE / "expected.json"
 
 class FirstCut(unittest.TestCase):
     def setUp(self) -> None:
-        self.enterContext(patch.dict("os.environ", N4_BIN="", SDK_PICTURES="0"))
+        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", SDK_PICTURES="0"))
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         with chdir(self.folder):
             run_path(str(EXAMPLE / "main.py"), run_name="__main__")
@@ -43,7 +43,7 @@ class FirstCut(unittest.TestCase):
     def test_incomplete_evidence(self) -> None:
         with self.assertRaisesRegex(ValueError, "Python, TypeScript"):
             verify("first_cut", EXPECTED, self.folder)
-        with patch.dict("os.environ", SDK_PICTURES="1"), self.assertRaisesRegex(ValueError, "requires N4_BIN"):
+        with patch.dict("os.environ", SDK_PICTURES="1"), self.assertRaisesRegex(ValueError, "requires NOTHING_BIN"):
             verify("first_cut", EXPECTED, self.folder, self.folder)
         rows = json.loads(EXPECTED.read_text(encoding="utf-8"))
         rows[1]["Frame"] = 0

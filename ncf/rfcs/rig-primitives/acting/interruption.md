@@ -51,14 +51,14 @@ Between these samples their linear segments only approximate the blend.
 
 ## Reproduce
 
-From `ncf/`, with the [preview and N4 runner](README.md#reproduce)
+From `ncf/`, with the [preview and native runners](README.md#reproduce)
 built in release mode, generate the scenes and run both checks.
 Omit the two binary options to generate only the scenes and check
 the keyed controls.
 
 ```sh
 python3 -B rfcs/rig-primitives/acting/interruption.py target/ratification/actions \
-  --n4 ../n4/target/release/examples/rig_cases --preview target/release/ncf-preview
+  --nothing ../runtime/target/release/examples/rig_cases --preview target/release/ncf-preview
 ```
 
 Compare `cut.nothing` and `fade.nothing` at frames 209–223, then

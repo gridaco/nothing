@@ -29,11 +29,11 @@ of distance. The tip, random seed and moon stay the same.
 
 ## Compare the halfway point
 
-With a matching N4 CLI, render the opening, frame 48 and the last frame.
+With a matching Nothing CLI, render the opening, frame 48 and the last frame.
 
 ```sh
-n4 render --strict first --frames 0,48,95 --out first-frames
-n4 render --strict dense --frames 0,48,95 --out dense-frames
+nothing render --strict first --frames 0,48,95 --out first-frames
+nothing render --strict dense --frames 0,48,95 --out dense-frames
 ```
 
 Both takes open on an empty arc. At frame 48 half the arc is visible
