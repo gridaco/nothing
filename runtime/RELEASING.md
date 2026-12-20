@@ -188,58 +188,26 @@ from the version. Install a released alpha with
 Keep the lockfile. A plain install selects the matching stable packages.
 Only final versions can advance `latest`.
 
-The publisher requires an established stable release whose selector pins
-all three current platform packages. A prerelease requires the same stable
-`latest` on all five packages and a newer base version. Retries use the
-original verified archives, with the same version, integrity and channel.
-Stop on a mismatch. Before advancing `libnothing`, the publisher rechecks
-the runtimes and editor in the registry. It cannot roll back a partial
-upload.
+After the first stable release, the publisher requires a stable selector
+that pins all three current platform packages. A prerelease requires the
+same stable `latest` on all five packages and a newer base version. Before
+advancing `libnothing`, the publisher rechecks the runtimes and editor in
+the registry. To resume a partial npm release, rerun the failed publish job
+in the original workflow run so it uses the original verified archives.
+Stop if a published version, integrity or tag differs.
 
 ### First stable release on the current packages
 
-A separate maintainer approval establishes the first stable release on the
-current package names. Use a manual workflow dispatch to build the five
-archives from one reviewed commit. Choose an unused stable `libnothing`
-version newer than the public stable release, and leave its Git release tag
-unused. Use a later version for tagged publication after this release passes
-registry verification.
+Use the normal protected stable tag on the reviewed `main` revision, for
+example `v0.9.10`, to release both npm and PyPI. Confirm the four reserved
+npm names and the trusted publisher settings below before tagging.
 
-1. Reassemble and verify the approved candidate from the clean checkout.
-   Run the read-only bootstrap check against it.
-
-   ```sh
-   node tools/release/release.mjs check-bootstrap --version "$version" --output "$release_dir/assembled"
-   ```
-
-   The check rehashes the archives and queries the public registry. It accepts
-   the known `0.0.0-stage` reservations or a previously approved archive
-   at the requested version with exact integrity and a matching `latest`.
-   Before the shared selector advances, the current public selector must
-   still pin the historical runtimes and the proposed version must be unused.
-   Once the selector advances, all five packages must already match the
-   approved archives. This command checks public metadata. Inspect the
-   private staged tarballs separately.
-
-2. For the reserved names, use the original npm organization and verify the
-   staged package name, version and `latest` tag with
-   `npm stage list <package>` and `npm stage view <stage-id>`. Download each
-   staged tarball with `npm stage download <stage-id>` and compare its digest
-   against the assembly manifest. Approve only stage IDs for the reviewed
-   archives. Submit the reviewed tarball with
-   `npm stage publish <tarball> --tag latest --access public` if it has yet to
-   be staged. Use `npm stage approve <stage-id>` with 2FA for the three native
-   packages, then the editor. Confirm each one's `latest` and integrity
-   in the registry before approving the shared `libnothing` archive.
-   [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
-
-3. Run the registry verifier on each native target at the same approved
-   version. It installs all relevant packages in a fresh directory and
-   checks the tarball integrity, CLI, worker, editor client and export.
-
-   ```sh
-   node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/assembled" --registry
-   ```
+Only the protected stable tag run of `release.yml` can make this transition.
+The npm job requires `libnothing@latest` to be `0.9.9` with its original
+three exact runtime pins. Each current runtime and the editor must have only
+its `0.0.0-stage` reservation or already match the tagged archive byte for
+byte at `latest`. The job verifies all four packages before publishing
+`libnothing`. PyPI follows successful npm publication and its own approval.
 
 ### Publish locally
 
@@ -258,19 +226,19 @@ complete release is public.
 
 ### Publish with GitHub Actions
 
-The trusted publishing target is owner `gridaco`, repository `nothing`,
-workflow `release.yml`, and environment `release` for all five packages.
-Keep the established package reservations and trusted publisher connections.
-The protected npm job uses `id-token: write`. npm expires a new connection
-if its first trusted publication does not complete within two days.
+For all five npm packages, configure owner `gridaco`, repository `nothing`,
+workflow `release.yml`, environment `release`, and permission for direct
+`npm publish`. Keep the existing package reservations. The protected npm
+job uses `id-token: write`. npm expires a new connection if its first
+trusted publication does not complete within two days.
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 Protect `refs/tags/v[0-9]*` from unauthorized creation, updates and deletion.
 Keep the tag protections for historic releases. The `release` environment
 accepts the current version-tag pattern and requires reviewer approval.
 
-After the first stable release passes registry verification, an authorized
-maintainer can push a later `v<version>` tag on the reviewed `main` revision.
+An authorized maintainer can push a `v<version>` tag on the reviewed `main`
+revision after release approval.
 The [release workflow](../.github/workflows/release.yml) builds and verifies
 the packages from `runtime/`. The approved job publishes the exact tarballs
 in dependency order and allows up to 30 minutes per upload for registry

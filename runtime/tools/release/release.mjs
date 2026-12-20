@@ -4,7 +4,7 @@ import { constants, copyFileSync, mkdirSync, readFileSync, readdirSync, writeFil
 import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { confirmed, preflight, preflightBootstrap, releaseChannel } from './channels.mjs';
+import { confirmed, preflight, releaseChannel } from './channels.mjs';
 import { checkReceipts } from './receipts.mjs';
 import { execNpm } from './npm.mjs';
 import { executableName, hostTarget, nativeExecutables, runtimeManifest, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
@@ -25,13 +25,11 @@ const { positionals: [command, ...candidates], values } = parseArgs({
 const { version } = values;
 const nativeTargets = Object.values(targets);
 const names = [...nativeTargets.map(({ name }) => name), selector, sdk];
-if (!['build', 'qualify', 'assemble', 'check-bootstrap', 'publish'].includes(command) || !version ||
+if (!['build', 'qualify', 'assemble', 'publish'].includes(command) || !version ||
     (command !== 'qualify' && !values.output) ||
     candidates.length !== (command === 'assemble' ? nativeTargets.length : 0))
-  throw new Error('Usage: node release.mjs <build|qualify|assemble|check-bootstrap|publish> --version VERSION [--output DIRECTORY] [--build-dir DIRECTORY] [CANDIDATE_DIR ...]');
+  throw new Error('Usage: node release.mjs <build|qualify|assemble|publish> --version VERSION [--output DIRECTORY] [--build-dir DIRECTORY] [CANDIDATE_DIR ...]');
 const channel = releaseChannel(version);
-if (command === 'check-bootstrap' && channel !== 'latest')
-  throw new Error('check-bootstrap requires a stable version');
 const output = values.output && resolve(values.output);
 
 function run(file, args) {
@@ -176,10 +174,6 @@ if (command === 'build') {
     artifacts: describePackages(output, names),
   }, null, 2) + '\n', { flag: 'wx' });
   console.log('Assembled verified Nothing release artifacts in ' + output);
-} else if (command === 'check-bootstrap') {
-  const artifacts = verifiedAssembly(commit);
-  preflightBootstrap(artifacts, await registryStates(), version);
-  console.log('Verified the assembled candidate and public bootstrap state for ' + version);
 } else if (command === 'publish') {
   const artifacts = verifiedAssembly(commit);
   // Check Windows publishing access before advancing existing native package tags.
@@ -189,13 +183,13 @@ if (command === 'build') {
     ...artifacts.filter(({ name }) => name !== windows && name !== selector),
     artifacts.find(({ name }) => name === selector)];
   const states = await registryStates();
-  preflight(artifacts, states, version);
+  preflight(artifacts, states, version, process.env);
   for (const [index, artifact] of publicationOrder.entries()) {
     const { name, filename } = artifact;
     let previous = states.get(name);
     if (name === selector) {
       const current = await registryStates();
-      preflight(artifacts, current, version);
+      preflight(artifacts, current, version, process.env);
       for (const peer of publicationOrder.slice(0, index)) {
         if (!confirmed(peer, version, current.get(peer.name), states.get(peer.name)))
           throw new Error('Confirm ' + peer.name + ' in the registry before advancing ' + selector);

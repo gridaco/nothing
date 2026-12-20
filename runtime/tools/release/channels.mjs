@@ -3,6 +3,9 @@ import { sdk, selector, selectorDependencies, targets } from './targets.mjs';
 
 // Keep the shared release vocabulary in sync with check_libnothing.expected_version.
 const pattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/;
+const previousStable = '0.9.9';
+const previousDependencies = Object.fromEntries(Object.keys(targets)
+  .map(target => ['@nothing-sdk/n4-' + target, previousStable]));
 
 function parse(version) {
   const match = pattern.exec(version);
@@ -47,12 +50,26 @@ function checkStableSelector(shared) {
     throw new Error(selector + '@latest must pin the matching Nothing runtime versions');
 }
 
+function trustedReleaseTag(env, version) {
+  const ref = 'refs/tags/v' + version;
+  return env.GITHUB_ACTIONS === 'true' && env.GITHUB_REPOSITORY === 'gridaco/nothing' &&
+    env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF_TYPE === 'tag' && env.GITHUB_REF === ref &&
+    env.GITHUB_JOB === 'publish' &&
+    env.GITHUB_WORKFLOW_REF === 'gridaco/nothing/.github/workflows/release.yml@' + ref &&
+    Boolean(env.ACTIONS_ID_TOKEN_REQUEST_URL && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+}
+
 // Check the complete set before the first write, including retries after a partial upload.
-export function preflight(artifacts, states, version) {
+export function preflight(artifacts, states, version, env = {}) {
   checkPackages(artifacts, states);
   const channel = releaseChannel(version);
   const shared = states.get(selector);
   const stable = shared.tags.latest;
+  if (channel === 'latest' && stable === previousStable &&
+      isDeepStrictEqual(shared.latestDependencies, previousDependencies) && trustedReleaseTag(env, version)) {
+    checkFirstStable(artifacts, states, version);
+    return;
+  }
   for (const { name, integrity } of artifacts) {
     const remote = states.get(name);
     if (channel !== 'latest') {
@@ -64,7 +81,7 @@ export function preflight(artifacts, states, version) {
       // A peer advanced on a previous attempt must have been part of the older stable cohort.
       const advanced = latest === version && remote.versions.includes(stable);
       if (!stable || (latest !== stable && !advanced))
-        throw new Error('Expected an established matching Nothing stable baseline. Verify the first stable release through staged approval');
+        throw new Error('Expected an established matching Nothing stable baseline. Use the protected release workflow for the first stable release');
     }
     const current = remote.tags[channel];
     if (current) checkTag(name, channel, current, version);
@@ -76,42 +93,25 @@ export function preflight(artifacts, states, version) {
   checkStableSelector(shared);
 }
 
-// Public metadata can verify a reservation or an approved package. It cannot verify a private staged tarball.
-export function preflightBootstrap(artifacts, states, version) {
-  checkPackages(artifacts, states);
-  if (releaseChannel(version) !== 'latest')
-    throw new Error('The first Nothing npm release must be stable');
+function checkFirstStable(artifacts, states, version) {
   const reservation = '0.0.0-stage';
   const shared = states.get(selector);
-  const previous = shared.tags.latest;
-  let peersReady = true;
+  if (!shared.exists || !shared.versions.includes(previousStable) || version === previousStable)
+    throw new Error('The first Nothing stable release must advance libnothing@' + previousStable);
+  checkTag(selector, 'latest', previousStable, version);
+  if (shared.integrity || shared.versions.includes(version))
+    throw new Error(selector + '@' + version + ' is already published without the requested latest tag');
+
   for (const { name, integrity } of artifacts.filter(({ name }) => name !== selector)) {
     const remote = states.get(name);
     if (remote.exists && !remote.integrity && isDeepStrictEqual(remote.versions, [reservation]) &&
-        Object.entries(remote.tags).every(([tag, value]) => tag === 'latest' && value === reservation)) {
-      peersReady = false;
+        Object.entries(remote.tags).every(([tag, value]) => tag === 'latest' && value === reservation))
       continue;
-    }
     if (!remote.exists || remote.integrity !== integrity || remote.tags.latest !== version ||
         Object.keys(remote.tags).length !== 1 || !remote.versions.includes(version) ||
         remote.versions.some(published => published !== version && published !== reservation))
-      throw new Error(name + ' must have only a staging reservation or the verified bootstrap version and latest tag');
+      throw new Error(name + ' must have only a staging reservation or the exact first stable release at latest');
   }
-  if (!shared.exists || !previous)
-    throw new Error(selector + ' must have an existing stable latest before bootstrap');
-  if (previous === version) {
-    if (!peersReady || shared.integrity !== artifacts.find(({ name }) => name === selector).integrity)
-      throw new Error(selector + ' can resume at ' + version + ' only after confirming the exact bytes and all Nothing packages');
-    checkStableSelector(shared);
-  } else {
-    if (shared.integrity) throw new Error(selector + '@' + version + ' is already published without the requested latest tag');
-    checkTag(selector, 'latest', previous, version);
-    // libnothing 0.9.9 pins the original runtime coordinates. Only this read-only migration check uses them.
-    const previousDependencies = Object.fromEntries(Object.keys(targets).map(target => ['@nothing-sdk/n4-' + target, previous]));
-    if (!isDeepStrictEqual(shared.latestDependencies, previousDependencies))
-      throw new Error(selector + '@latest must pin the historical runtime versions before bootstrap');
-  }
-  return peersReady;
 }
 
 export function confirmed({ name, integrity }, version, remote, previous) {
