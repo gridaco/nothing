@@ -1,9 +1,8 @@
-# Moving N4 projects to NCF
+# Migrating older projects to .nothing
 
-N4's editable scene format is changing to `.nothing`. The old artwork files
-were internal and unreleased. At cutover, use the cutover timestamp as the
-version in handoff notes and use the current authoring contract. The NCF
-document has no N4 version field. [Project format](../spec/project-format.md) · [NCF Level 1](../../../ncf/spec/README.md)
+Use this guide to convert internal artwork from before the `.nothing`
+format. Record the conversion timestamp in handoff notes and follow the
+current authoring contract. [Project format](../spec/project-format.md) · [NCF Level 1](../../../ncf/spec/README.md)
 
 Migrate in an editable copy of the project so the original can supply picture
 and audio references. Use the existing timeline when it owns the edit. For a
@@ -35,7 +34,7 @@ elements. Keep one timing owner per occurrence.
    scene that places the shared source. [NCF cameras](../../../ncf/spec/spatial.md#cameras)
 6. Change each migrated timeline reference from its extensionless name to
    the explicit `.nothing` path, retaining its row interval and in-point.
-   Keep direct timeline movie and sound rows. Use `n4 check` and `n4 render`
+   Keep direct timeline movie and sound rows. Use `nothing check` and `nothing render`
    on the new project, compare picture and PCM at matching instants, then make
    a small edit, undo, save and reopen.
 

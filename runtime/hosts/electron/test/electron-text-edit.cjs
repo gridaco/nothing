@@ -44,7 +44,7 @@ async function verify(win) {
   const chrome = role('text-edit-chrome');
   const input = role('text-edit-input');
   const outline = role('text-edit-outline');
-  const state = () => js("window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)");
+  const state = () => js("window.nothingViewer.editor({op:'getState'}).then(reply => reply.result)");
   const meta = process.platform === 'darwin' ? 'meta' : 'control';
   const key = (keyCode, modifiers = []) => {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode, modifiers });
@@ -175,7 +175,7 @@ async function verify(win) {
   const reopened = await inspect(current => current.textEdit?.selectedText === initialCopy, 'Enter did not reopen plain text editing');
   await wc.insertText('CANCEL');
   await inspect(current => current.textEdit?.text === 'CANCEL', 'The second draft did not arrive');
-  const reply = await js(`window.n4Viewer.editor({op:'finishTextEdit', revision:${undone.revision},
+  const reply = await js(`window.nothingViewer.editor({op:'finishTextEdit', revision:${undone.revision},
     session:${reopened.textEdit.session}, commit:false})`);
   assert.equal(reply.error, undefined);
   assert.equal(reply.result?.state.revision, undone.revision);

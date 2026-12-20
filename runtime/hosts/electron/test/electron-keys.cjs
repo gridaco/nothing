@@ -60,7 +60,7 @@ async function verify(win) {
   const scopeName = role('timeline-scope-name');
   const toggle = "document.querySelector('[data-property=offset-x] [data-role=key]')";
   const field = "document.querySelector('[data-property=offset-x] input')";
-  const request = command => js(`window.n4Viewer.editor(${JSON.stringify(command)})`);
+  const request = command => js(`window.nothingViewer.editor(${JSON.stringify(command)})`);
   const state = async () => (await request({ op: 'getState' })).result;
   const bytes = () => readFileSync(artwork, 'utf8');
   const pixel = x => js(`[...${preview}.getContext('2d').getImageData(Math.floor(${x} * ${preview}.width / 320), Math.floor(55 * ${preview}.height / 180), 1, 1).data]`);

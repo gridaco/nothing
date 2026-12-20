@@ -1,6 +1,6 @@
 # Still images in NCF
 
-The same local file can supply the paint of a shape and the texture of a moving mesh. These scenes check both consumers in [NCF preview](../../tools/ncf-preview/) and [N4](../../../runtime/README.md). The [still-image contract](../../spec/still-images.md) defines the common decoding and sizing rules.
+The same local file can supply the paint of a shape and the texture of a moving mesh. These scenes check both consumers in [NCF preview](../../tools/ncf-preview/) and [Nothing](../../../runtime/README.md). The [still-image contract](../../spec/still-images.md) defines the common decoding and sizing rules.
 
 ## Level 1 ratification
 
@@ -37,7 +37,7 @@ python3 ncf/conformance/still-images/check.py ncf/target/debug/ncf-preview
 python3 runtime/tools/check-rigs.py --headless still-images
 ```
 
-Build the preview and the [N4 rig_cases adapter](../../../runtime/tools/check-rigs.py) first. Drop `--headless` to check the strict compositor on a supported device. For a full-frame comparison with the strict N4 CLI, use a new output directory. The comparison keeps both PNG sets and the N4 receipts. It allows one 8-bit level per channel for rounding and checks every pixel of each unedited frame.
+Build the preview and the [native `rig_cases` adapter](../../../runtime/tools/check-rigs.py) first. Drop `--headless` to check the strict compositor on a supported device. For a full-frame comparison with the strict Nothing CLI, use a new output directory. The comparison keeps both PNG sets and the native render receipts. It allows one 8-bit level per channel for rounding and checks every pixel of each unedited frame.
 
 ```sh
 python3 ncf/conformance/still-images/compare.py \

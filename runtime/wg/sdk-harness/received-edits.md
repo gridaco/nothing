@@ -80,7 +80,7 @@ the drawing.
 - [Stellar Parallax](stellar-parallax.md) and [PIP!](pip.md#the-handoff)
   both supplied source for revision. Neither production tested an
   artist requiring the original editor's history.
-- The existing [Python project editor](../../../sdk/python/README.md#edit-a-saved-shot-with-n4)
+- The existing [Python project editor](../../../sdk/python/README.md#edit-a-saved-shot-with-nothing)
   guards a saved file. In [Wren](film-animation.md#select-the-second-wave)
   a local action lookup plus that editor matched the intended result
   after a structural change. The fixed address still validated while

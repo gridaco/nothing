@@ -287,7 +287,7 @@ or [move a wave in a saved drawing](../../../sdk/python/examples/README.md#retim
 
 **M5E.2 · [Kinetic typography](film-animation.md#kinetic-typography).**
 Private build `0.9.9.dev7` trials `nothing.typography` and a matching
-[N4 measurement command](../../cli/README.md#measure-one-line-experimental).
+[native measurement command](../../cli/README.md#measure-one-line-experimental).
 [Spin a label or launch a flower market](../../../sdk/python/examples/README.md#move-type-along-a-curve).
 
 **M5E · [Text choreography](film-animation.md#text-choreography).**

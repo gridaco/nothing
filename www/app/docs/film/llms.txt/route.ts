@@ -4,7 +4,7 @@ import { getLLMText, source } from "@/lib/source";
 export const dynamic = "force-static";
 
 export async function GET() {
-  const page = source.getPage(["n4"]);
+  const page = source.getPage(["film"]);
   if (!page) throw new Error("The film authoring guide was not staged");
 
   return new Response(await getLLMText(page), {

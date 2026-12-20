@@ -34,11 +34,9 @@ same handles. Calling `ncf()` on a snapshot gives you bytes to save.
 The [scene format](../../ncf/spec/README.md) defines what the file means.
 Use [the Nothing CLI](../../runtime/README.md) to check and render a saved scene.
 
-## Open an older project
+## Open a saved project
 
-The Python module for editing a saved scene moved from `n4` to
-`nothing.editor`. Use `from nothing.editor import Project` with the
-matching Nothing CLI. Saved edits require POSIX file locking. In TypeScript,
+Use `from nothing.editor import Project` with the Nothing CLI.
+Set `NOTHING_BIN` or pass `executable=` to `Project.open` to select a
+specific build. Saved edits require POSIX file locking. In TypeScript,
 import `resolveRuntime` and `type NativeRuntime` from `libnothing/runtime`.
-Keep the original script, environment, CLI and artwork together while
-testing a new version on a copy.

@@ -14,7 +14,7 @@ from experiments.attachment._attachment import AttachmentError, bind, bindings, 
 from experiments.attachment._pin_math import Motion, locate, solve
 
 
-BINARY = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or str(Path(__file__).resolve().parents[4] / "runtime/target/debug/nothing")
+BINARY = os.getenv("NOTHING_BIN") or str(Path(__file__).resolve().parents[4] / "runtime/target/debug/nothing")
 
 
 class GeometryTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class HandoffTests(unittest.TestCase):
     def open(self, text=None):
         if text is not None:
             self.file.write_bytes(text.encode())
-        return Project.open(self.file, n4=BINARY).scene(self.file.name)
+        return Project.open(self.file, executable=BINARY).scene(self.file.name)
 
     def register(self, text=None, **options):
         scene = self.open(text)

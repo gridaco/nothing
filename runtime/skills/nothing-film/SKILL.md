@@ -28,7 +28,7 @@ This example rectangle fades in over its first 12 authored frames.
 
 Use increasing resolved times for animation keys. Keep at least one placement in the index. For ordinary labels, request installed Arial with `font-family="Arial"`. Use `ncf-fonts.json` to pin specific font files when a project requires reproducible output.
 
-The published guides cover film workflows and scene syntax. [Film authoring](https://nothing.graphics/docs/n4) · [.nothing manual](https://nothing.graphics/docs/format)
+The published guides cover film workflows and scene syntax. [Film authoring](https://nothing.graphics/docs/film) · [.nothing manual](https://nothing.graphics/docs/format)
 
 ## Place and turn artwork
 
@@ -36,7 +36,7 @@ The shape above places its center at (400, 216). Key only the shape's `rotate` t
 
 For a hinged assembly, put the group origin at the hinge using `translate-x` and `translate-y`. Place each child relative to the hinge and key the group's `rotate`. Editing one child then preserves the hinge. An explicit `pivot-x` or `pivot-y` selects a different turning point in the group's local units.
 
-If the CLI is available, run `nothing check .` and render frames that prove the change. For the fade above, compare frames 0, 6, and 12. Use a new output directory for each render. Use `nothing` on PATH or the absolute executable named by `NOTHING_BIN`. The examples also accept the legacy `N4_BIN` setting. You can open the film in the viewer and scrub to the same frames.
+If the CLI is available, run `nothing check .` and render frames that prove the change. For the fade above, compare frames 0, 6, and 12. Use a new output directory for each render. Use `nothing` on PATH or the absolute executable named by `NOTHING_BIN`. You can open the film in the viewer and scrub to the same frames.
 
 ## Paint a shape or bend an image
 
@@ -46,7 +46,7 @@ A `mesh` can link the same file and bend it. When replacing a texture, preserve 
 
 ## Direct a character
 
-For a complete project from scratch, follow [Animate two characters from one drawing](https://nothing.graphics/docs/n4/character-motion). It uses a robot with one blink control, one gesture, two placements and a timeline. The [film guide](https://nothing.graphics/docs/n4#animate-a-character) shows how to retime Wren’s wave or reverse Arcade’s head turn.
+For a complete project from scratch, follow [Animate two characters from one drawing](https://nothing.graphics/docs/film/character-motion). It uses a robot with one blink control, one gesture, two placements and a timeline. The [film guide](https://nothing.graphics/docs/film#animate-a-character) shows how to retime Wren’s wave or reverse Arcade’s head turn.
 
 1. Find the timeline row at the requested project frame. Account for its in-point, then follow each `sequence` into the scene it references. Identify the copy the user means before editing.
 2. For a shared gesture, keep `animate` tracks on their property owners and give them one action ID. Edit a local key to change every play. Edit a single `play` start to move one occurrence. Leave unrelated tracks alone.
@@ -60,7 +60,7 @@ When the task calls for a cover, edit the starter `thumbnail.nothing` from `noth
 Pass the cover path directly to the CLI.
 
 ```sh
-nothing_cli=${NOTHING_BIN:-${N4_BIN:-nothing}}
+nothing_cli=${NOTHING_BIN:-nothing}
 "$nothing_cli" check thumbnail.nothing
 review=$(mktemp -d)
 "$nothing_cli" render thumbnail.nothing --frames 0 --out "$review/cover"

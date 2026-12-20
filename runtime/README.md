@@ -4,7 +4,7 @@ The native engine in [Nothing](../README.md) opens standalone `.nothing`
 scenes and films. A film’s `.timeline` index arranges editable scenes and
 media on tracks. The `nothing` CLI, SDL player, and Electron reference app work
 with the same project files. The contributor setup below targets Apple
-Silicon Macs with Metal. [Packaged runtime quickstart](https://nothing.graphics/docs/quickstart)
+Silicon Macs with Metal. [Source-build quickstart](https://nothing.graphics/docs/quickstart)
 
 ## Run the first film
 

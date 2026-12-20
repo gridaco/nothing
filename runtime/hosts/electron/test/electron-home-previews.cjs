@@ -233,7 +233,7 @@ async function verifyHome(win) {
   await js(`(${row(b)}).click()`);
   await waitFor(() => js(`!(${row(b)}).disabled`), 'Home to resume after cancelling editor startup');
   assert.equal(await js("document.querySelector('[data-role=home-error]').hidden"), true);
-  const paths = (await js('window.n4Home.recent()')).map(project => project.path);
+  const paths = (await js('window.nothingHome.recent()')).map(project => project.path);
   assert.deepEqual(paths, projects.map(project => project.path), 'A cancelled startup does not change recents');
   await move(row(b));
   await waitFor(() => hasPicture(b, b.changed, true), 'a live Home cover after cancelling startup', diagnostic);
@@ -249,9 +249,9 @@ async function verifyViewer(win, pending) {
       await pending.inspection;
       await waitFor(() => win.isVisible(), 'a visible editor shell while inspection is pending');
       assert.equal(home.isDestroyed(), false, 'Home remains available during startup');
-      const recent = await home.webContents.executeJavaScript('window.n4Home.recent()');
+      const recent = await home.webContents.executeJavaScript('window.nothingHome.recent()');
       const chosen = recent.find(project => project.path === b.path);
-      assert.equal(await home.webContents.executeJavaScript(`window.n4Home.openPreview(${JSON.stringify(chosen.id)})`), 0,
+      assert.equal(await home.webContents.executeJavaScript(`window.nothingHome.openPreview(${JSON.stringify(chosen.id)})`), 0,
         'Home suspends cover preparation during startup');
       const cancel = "document.querySelector('[data-role=cancel-startup]')";
       await waitFor(() => win.webContents.executeJavaScript(`!!${cancel}?.getClientRects().length`), 'the startup cancel control');

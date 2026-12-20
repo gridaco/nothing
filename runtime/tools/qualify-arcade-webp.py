@@ -83,7 +83,7 @@ def render(work, renderer, binary):
     for variant in VARIANTS:
         project = work / variant
         dest = work / f"{renderer}-{variant}"
-        if renderer in ("nothing", "n4"):
+        if renderer == "nothing":
             subprocess.run([
                 binary, "render", project, "--strict", "--frames",
                 ",".join(map(str, FRAMES)), "--out", dest,
@@ -97,7 +97,7 @@ def render(work, renderer, binary):
 
 
 def frames(folder, renderer):
-    if renderer in ("nothing", "n4"):
+    if renderer == "nothing":
         data = json.loads((folder / "receipt.json").read_text())
         actual = [f["trace"]["request"]["timeline_frame"] for f in data["frames"]]
         if actual != list(FRAMES):
@@ -147,7 +147,7 @@ def compare(work, renderer, baseline):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=["prepare", "nothing", "n4", "preview"])
+    parser.add_argument("step", choices=["prepare", "nothing", "preview"])
     parser.add_argument("work", type=Path)
     parser.add_argument("--source", type=Path, default=STUDY,
                         help="Arcade study (default) or a complete Arcade project such as examples/arcade")
@@ -157,7 +157,7 @@ if __name__ == "__main__":
     if args.step == "prepare":
         prepare(args.source.resolve(), args.work)
     else:
-        binary = (ROOT / "target/release/nothing" if args.step in ("nothing", "n4") else
+        binary = (ROOT / "target/release/nothing" if args.step == "nothing" else
                   ROOT.parent / "ncf/target/release/ncf-preview")
         if not args.compare_only:
             render(args.work, args.step, binary)

@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "libnothing"
 version = "0.9.10.dev35"
-description = "Import nothing as n. Run python -m nothing for an editable two-shot film."
+description = "Author animated .nothing scenes and editable films in Python."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "Apache-2.0"
@@ -18,7 +18,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://nothing.graphics/docs/n4"
+Homepage = "https://nothing.graphics/docs/film"
 Source = "https://github.com/gridaco/nothing/tree/main/sdk/python"
 Issues = "https://github.com/gridaco/nothing/issues"
 

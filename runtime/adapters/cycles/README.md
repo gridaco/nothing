@@ -23,7 +23,7 @@ comes from Homebrew.
 
 ```sh
 cargo test --locked -p nothing-spatial-cycles --features cycles-rs/require-sdk --test bridge
-N4_FINAL_STORE="$(mktemp -d)" cargo test --locked -p nothing-engine \
+NOTHING_FINAL_STORE="$(mktemp -d)" cargo test --locked -p nothing-engine \
   --features cycles,host-audio --test spatial_studio -- --ignored --nocapture
 ```
 

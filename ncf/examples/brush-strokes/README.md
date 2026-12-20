@@ -12,7 +12,7 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 
 ## Level 2
 
-These scenes show the first four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. N4 and the standalone preview draw all four. For the two brush types approved on 2026-12-14, see [scattered copies](#scattered-copies) and [progressive reveal](#progressive-reveal).
+These scenes show the first four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. Nothing and the standalone preview draw all four. For the two brush types approved on 2026-12-14, see [scattered copies](#scattered-copies) and [progressive reveal](#progressive-reveal).
 
 | Scene | The rule | Where to look |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ runtime/target/debug/nothing render ncf/examples/brush-strokes/arrow.nothing --f
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/brush-strokes/arrow.nothing --frame 0 -o /tmp/arrow.svg
 ```
 
-Nothing paints on the GPU by default, and `N4_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink and in the wash's swatch. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
+Nothing paints on the GPU by default, and `NOTHING_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink and in the wash's swatch. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
 
 For a scene that moves, render its frames and encode them.
 

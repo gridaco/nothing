@@ -24,7 +24,7 @@ export function FilmPlayer({
     });
   }
   const screenActive = started && view === "film";
-  const root = `/n4/${film.id}`;
+  const root = `/film/${film.id}`;
   const edited = view === "after";
 
   return (

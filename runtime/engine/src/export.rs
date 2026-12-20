@@ -512,7 +512,7 @@ fn encode_attempt(
     out: &Path,
     mut render_rgba: impl FnMut(u32) -> Result<Arc<Vec<u8>>>,
 ) -> Result<(NamedTempFile, String)> {
-    let mut encoder = crate::media::process::tool("ffmpeg-n4-export", "ffmpeg")?;
+    let mut encoder = crate::media::process::tool("ffmpeg-nothing-export", "ffmpeg")?;
     let movie = NamedTempFile::new_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
     let mut child = encoder

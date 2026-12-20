@@ -10,8 +10,7 @@ target/debug/nothing inspect examples/route-card --placement 'V2:route.nothing@5
 target/debug/nothing --help
 ```
 
-The checkout also builds `n4` as a compatibility command. Nothing 0.9.9
-uses `n4` as its packaged command. [Released runtime quickstart](https://nothing.graphics/docs/quickstart)
+[Source quickstart](https://nothing.graphics/docs/quickstart)
 
 `nothing init <directory>` creates a 4.5-second teaser with a focus pull, a motion study grid, an editable word, a bouncing period, and a muted tap. The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it. [Starter film](../templates/blank/README.md) · [Authoring skill](../skills/nothing-film/SKILL.md)
 

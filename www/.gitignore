@@ -4,6 +4,8 @@
 # generated content
 .source
 /public/format/
+/content/docs/film/
+/public/film/
 /content/docs/n4/
 /public/n4/
 /content/docs/sdk/

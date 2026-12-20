@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 
 RUNTIME = Path(__file__).resolve().parents[4] / "runtime"
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or RUNTIME / "target/release/nothing"
+CLI = os.getenv("NOTHING_BIN") or RUNTIME / "target/release/nothing"
 
 
 def check(project, mode, blocked=False):

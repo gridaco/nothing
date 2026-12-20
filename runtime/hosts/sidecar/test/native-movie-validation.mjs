@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const executable = resolve(process.env.NOTHING_HOST_BIN ?? process.env.N4_HOST_BIN ?? 'target/debug/nothing-host');
+const executable = resolve(process.env.NOTHING_HOST_BIN ?? 'target/debug/nothing-host');
 const root = mkdtempSync(join(tmpdir(), 'nothing-movie-validation-'));
 const tools = join(root, 'bin');
 const log = join(root, 'frames.jsonl');

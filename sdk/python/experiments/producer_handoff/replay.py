@@ -22,7 +22,7 @@ SLIPPED = [1002, 1003, 1004, 1006, 1007, 1008]
 SEEKS = [11, 2, 6, 0, 5, 9, 2]
 INDEX = "composition.timeline"
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
+CLI = os.getenv("NOTHING_BIN") or which("nothing") or "nothing"
 
 
 def render(project, out, frames):

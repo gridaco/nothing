@@ -1,4 +1,4 @@
-import catalog from './package-sets.json' with { type: 'json' };
+import packages from './native-packages.json' with { type: 'json' };
 
 const platforms = {
   'darwin-arm64': { os: 'darwin', cpu: 'arm64' },
@@ -6,18 +6,14 @@ const platforms = {
   'win32-x64': { os: 'win32', cpu: 'x64' },
 };
 
-export const packageSetNames = Object.keys(catalog);
+export const editorPackage = packages.editor;
+export const targets = Object.fromEntries(Object.entries(platforms).map(([target, platform]) => [
+  target, { name: packages.runtimes[target], ...platform },
+]));
 
-export function getPackageSet(name = 'legacy') {
-  if (!Object.hasOwn(catalog, name)) throw new Error('Unknown Nothing npm package set: ' + name);
-  const { editor, runtimes } = catalog[name];
-  const targets = Object.fromEntries(Object.entries(platforms).map(([target, platform]) => [
-    target, { name: runtimes[target], ...platform },
-  ]));
-  return { name, editor, targets };
+export function selectorDependencies(version) {
+  return Object.fromEntries(Object.values(targets).map(({ name }) => [name, version]));
 }
-
-export const { targets } = getPackageSet();
 
 export function executableName(name, platform = process.platform) {
   return platform === 'win32' ? name + '.exe' : name;

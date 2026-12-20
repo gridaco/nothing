@@ -18,7 +18,7 @@ from nothing.delivery import inspect
 
 import lookup
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
+CLI = os.getenv("NOTHING_BIN") or which("nothing") or "nothing"
 
 
 def check_edit(project):

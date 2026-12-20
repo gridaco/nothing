@@ -11,4 +11,4 @@ const bridge: HomeBridge = {
   cancelPreview: id => ipcRenderer.invoke('n4.home.preview.cancel', id),
 };
 
-contextBridge.exposeInMainWorld('n4Home', bridge);
+contextBridge.exposeInMainWorld('nothingHome', bridge);

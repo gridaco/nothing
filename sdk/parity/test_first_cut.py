@@ -18,7 +18,7 @@ EXPECTED = EXAMPLE / "expected.json"
 
 class FirstCut(unittest.TestCase):
     def setUp(self) -> None:
-        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", N4_BIN="", SDK_PICTURES="0"))
+        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", SDK_PICTURES="0"))
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         with chdir(self.folder):
             run_path(str(EXAMPLE / "main.py"), run_name="__main__")

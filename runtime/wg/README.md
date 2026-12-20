@@ -11,7 +11,7 @@ This directory holds design decisions, proposals, experiments, and historical re
 - [Which cut is the script editing?](rfcs/0017-scripted-edits.md) asks whose changes and undo history must survive. Compare the [Route Card controls](sdk-harness/received-edits.md) and [scripting precedents](research/video-editor/scripted-editing/index.md).
 - [Architecture overview](research/video-editor/architecture-overview.md) and [rendering pipeline notes](research/video-editor/rendering-pipeline.md) explain the design.
 - [Inspecting motion and editing source footage](research/video-editor/source-footage-inspection.md) records film-review findings and explores a separate toolkit with pixel-based and N4 animation track providers.
-- [N4 backlog](todos/README.md) tracks engine and [editor work](todos/editor.md). See [SDK decisions and backlog](../../sdk/TODO.md) for authoring and distribution.
+- [Native engine backlog](todos/README.md) tracks engine and [editor work](todos/editor.md). See [SDK decisions and backlog](../../sdk/TODO.md) for authoring and distribution.
 
 [Render requests across project sessions](rfcs/0014-render-requests.md) records the design for asynchronous picture requests. [Current render request contract](../spec/render-requests.md)
 

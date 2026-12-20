@@ -7,13 +7,6 @@ on:
         description: Nothing version for the build-only run
         required: true
         type: string
-      package_set:
-        description: npm coordinates to build and verify
-        type: choice
-        options:
-          - legacy
-          - branded
-        default: legacy
       verification_only:
         description: Verify installed packages without uploading release artifacts
         type: boolean
@@ -24,10 +17,6 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+-*'
 
 permissions: {}
-
-# This dispatch input affects builds only. Tag publication keeps the current set.
-env:
-  NOTHING_NPM_PACKAGE_SET: ${{ github.event_name == 'workflow_dispatch' && inputs.package_set || 'legacy' }}
 
 jobs:
   python-candidate:
@@ -145,7 +134,7 @@ jobs:
             VERSION="${GITHUB_REF_NAME#v}"
           fi
           args=(node tools/release/release.mjs build --version "$VERSION"
-            --package-set "$NOTHING_NPM_PACKAGE_SET" --output "$RUNNER_TEMP/n4-npm")
+            --output "$RUNNER_TEMP/nothing-npm")
           if [[ "$RUNNER_OS" == Linux ]]; then
             SDL_AUDIODRIVER=dummy xvfb-run -a "${args[@]}"
           else
@@ -156,7 +145,7 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
-          N4_MSYS_BASH: C:/msys64/usr/bin/bash.exe
+          NOTHING_MSYS_BASH: C:/msys64/usr/bin/bash.exe
           MSYS2_PATH_TYPE: inherit
           SDL_AUDIODRIVER: dummy
         run: |
@@ -168,7 +157,7 @@ jobs:
           if (-not $vs) { throw 'The MSVC x64 toolchain is required' }
           Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
-          $env:N4_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
+          $env:NOTHING_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
           # Skia builds from source against the runner's MSVC STL, which requires Clang 22.
           $llvmVersion = '22.1.8'
           $llvmInstaller = Join-Path $env:RUNNER_TEMP "LLVM-$llvmVersion-win64.exe"
@@ -189,7 +178,7 @@ jobs:
           $env:LIBCLANG_PATH = $llvmBin
           $env:Path = "$llvmBin;$env:Path"
           & $env:CLANG_PATH --version
-          node tools/release/release.mjs build --version $env:VERSION --package-set $env:NOTHING_NPM_PACKAGE_SET --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
+          node tools/release/release.mjs build --version $env:VERSION --output (Join-Path $env:RUNNER_TEMP 'nothing-npm')
       - id: receipt
         if: github.event_name == 'workflow_dispatch' && inputs.verification_only
         shell: bash
@@ -197,17 +186,17 @@ jobs:
           node --input-type=module <<'JS'
           import { appendFileSync, readFileSync } from 'node:fs';
           import { join } from 'node:path';
-          const file = join(process.env.RUNNER_TEMP, 'n4-npm', 'release-manifest.json');
+          const file = join(process.env.RUNNER_TEMP, 'nothing-npm', 'release-manifest.json');
           const result = JSON.parse(readFileSync(file, 'utf8'));
           appendFileSync(process.env.GITHUB_OUTPUT, result.target + '=' + JSON.stringify(result) + '\n');
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:
-          name: n4-candidate-${{ matrix.target }}
+          name: nothing-candidate-${{ matrix.target }}
           path: |
-            ${{ runner.temp }}/n4-npm/*.tgz
-            ${{ runner.temp }}/n4-npm/release-manifest.json
+            ${{ runner.temp }}/nothing-npm/*.tgz
+            ${{ runner.temp }}/nothing-npm/release-manifest.json
           if-no-files-found: error
           compression-level: 0
 
@@ -232,13 +221,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verification_only
         env:
           VERSION: ${{ inputs.version }}
-          N4_RECEIPTS: ${{ toJSON(needs.candidate.outputs) }}
-        run: node runtime/tools/release/release.mjs qualify --version "$VERSION" --package-set "$NOTHING_NPM_PACKAGE_SET"
+          NOTHING_RECEIPTS: ${{ toJSON(needs.candidate.outputs) }}
+        run: node runtime/tools/release/release.mjs qualify --version "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:
-          pattern: n4-candidate-*
-          path: ${{ runner.temp }}/n4-candidates
+          pattern: nothing-candidate-*
+          path: ${{ runner.temp }}/nothing-candidates
       - id: assemble
         if: github.event_name == 'push' || !inputs.verification_only
         env:
@@ -248,14 +237,14 @@ jobs:
             VERSION="${GITHUB_REF_NAME#v}"
           fi
           node runtime/tools/release/release.mjs assemble --version "$VERSION" \
-            --package-set "$NOTHING_NPM_PACKAGE_SET" --output "$RUNNER_TEMP/n4-npm" \
-            "$RUNNER_TEMP"/n4-candidates/n4-candidate-*
+            --output "$RUNNER_TEMP/nothing-npm" \
+            "$RUNNER_TEMP"/nothing-candidates/nothing-candidate-*
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' || !inputs.verification_only
         with:
-          name: n4-npm
-          path: ${{ runner.temp }}/n4-npm/
+          name: nothing-npm
+          path: ${{ runner.temp }}/nothing-npm/
           if-no-files-found: error
           compression-level: 0
 
@@ -267,6 +256,7 @@ jobs:
     timeout-minutes: 165
     environment: release
     concurrency:
+      # Share the publication lock with runs from older release revisions.
       group: n4-npm-publish
       cancel-in-progress: false
     permissions:
@@ -286,17 +276,17 @@ jobs:
         run: npm install --global --ignore-scripts npm@11.21.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: n4-npm
-          path: ${{ runner.temp }}/n4-npm
+          name: nothing-npm
+          path: ${{ runner.temp }}/nothing-npm
       - name: Publish native payloads, selector, and SDK to the version’s channel
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
-        run: node runtime/tools/release/release.mjs publish --version "$VERSION" --package-set "$NOTHING_NPM_PACKAGE_SET" --output "$RUNNER_TEMP/n4-npm"
+        run: node runtime/tools/release/release.mjs publish --version "$VERSION" --output "$RUNNER_TEMP/nothing-npm"
 
   publish-pypi:
     name: Publish libnothing to PyPI
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [assemble, python-candidate]
+    needs: [assemble, python-candidate, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -337,8 +327,8 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: n4-npm
-          path: ${{ runner.temp }}/n4-npm
+          name: nothing-npm
+          path: ${{ runner.temp }}/nothing-npm
       - name: Install Linux runtime dependencies
         if: runner.os == 'Linux'
         run: |
@@ -350,4 +340,4 @@ jobs:
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
           SDL_AUDIODRIVER: dummy
-        run: node tools/release/verify.mjs --version "$VERSION" --package-set "$NOTHING_NPM_PACKAGE_SET" --artifacts "$RUNNER_TEMP/n4-npm" --registry
+        run: node tools/release/verify.mjs --version "$VERSION" --artifacts "$RUNNER_TEMP/nothing-npm" --registry

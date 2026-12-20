@@ -7,8 +7,8 @@ the matching [native runtime](../runtime/README.md), validate and render the sav
 scene on its own or place it on a film's [`.timeline`](../timeline/spec/README.md).
 
 The examples below use this repository's private development SDK builds.
-For the shipping packages and their imports, follow the
-[0.9.9 quickstart](https://nothing.graphics/docs/quickstart).
+Follow the [source quickstart](https://nothing.graphics/docs/quickstart)
+to build the CLI and worker from the same checkout.
 
 [Choose an operation](#what-each-package-covers) · [Python guide](python/README.md)
 · [JavaScript and TypeScript guide](js/README.md) · [Verify a checkout](#verify-a-checkout)
@@ -111,25 +111,16 @@ The writers use native language types and share the [NCF contract](../ncf/spec/R
 Authoring needs no native runtime. Opening or rendering a saved document
 can require a particular reader, fonts or assets.
 
-### Moving from the earlier packages
+### Locate the native runtime
 
-For an existing [Nothing 0.9.9](../runtime/CHANGELOG.md#099) integration, use
-`from nothing.editor import Project` in place of `from n4 import Project`.
-The minimum Python version is now 3.11. In JavaScript move
-`resolveRuntime` and the TypeScript type `NativeRuntime` to
+Use `from nothing.editor import Project` with Python 3.11 or newer.
+`Project.open(..., executable=...)` selects an explicit CLI. Otherwise it
+uses `NOTHING_BIN` or finds `nothing` on `PATH`.
+
+An installed JavaScript distribution locates `nothing-host` through
 `import { resolveRuntime, type NativeRuntime } from 'libnothing/runtime'`.
-The root export is for authoring. These import changes require no edits
-to a saved film.
-
-Set `NOTHING_BIN` to select a native CLI. `N4_BIN` and
-`Project.open(..., n4=...)` still work. An explicit argument takes
-precedence, followed by `NOTHING_BIN`, `N4_BIN`, and the first available
-command in the order `nothing`, then `n4`.
-
-Keep the original environment, lockfile, CLI and a copy of the film.
-Try the new packages in a separate directory. To roll back, reopen the
-original with its previous script and matching tools. Older readers may
-reject features introduced by a new script.
+The root export is for authoring. For work from source, use a CLI and worker
+built from this checkout. [Native setup](#build-the-native-runtime-for-sdk-checks)
 
 ## Where to make a change
 
@@ -141,12 +132,12 @@ reject features introduced by a new script.
 | NCF coverage or a shared edit | [Python inventory](python/parity/README.md) and [shared parity](parity/README.md). Check each writer against an independent expected result. |
 | A consumer regression | Keep the smallest repeatable edit, refusal and retry in the [development harness](python/harness/README.md). Use [experiments](python/experiments/) for larger comparisons. |
 | Native evaluation or playback | Follow [Native test selection](../runtime/docs/tests.md). Check the affected frame, sound or seek separately from file validation. |
-| A support decision | Update the [review record](../runtime/wg/sdk-harness/domain-ledger.md#how-to-update-this-file). Track [open decisions](TODO.md) here. See the [native release policy](../runtime/RELEASING.md#libnothing-and-the-n4-version). |
+| A support decision | Update the [review record](../runtime/wg/sdk-harness/domain-ledger.md#how-to-update-this-file). Track [open decisions](TODO.md) here. See the [native release policy](../runtime/RELEASING.md#libnothing-and-the-runtime-version). |
 
 ## Verify a checkout
 
 For a portable pass, use a fresh Python 3.11+ environment and Node 24+
-at the repository root. Leave `NOTHING_BIN`, `N4_BIN`, and `SDK_PICTURES` unset.
+at the repository root. Leave `NOTHING_BIN` and `SDK_PICTURES` unset.
 
 ```sh
 python -m pip install --no-deps ./sdk/python
@@ -170,7 +161,6 @@ For the [manual](tools/README.md), install uv 0.9.26 and Python 3.12,
 then run `node sdk/tools/docs.mjs check`. The default checks the examples
 against freshly installed packages.
 
-<a id="build-n4-for-sdk-checks"></a>
 
 ### Build the native runtime for SDK checks
 

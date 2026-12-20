@@ -15,20 +15,20 @@ timing.
 revise artwork and animation from Python or JavaScript. The native engine
 opens the resulting `.nothing` files for rendering, film editing, and playback.
 
-## Try the preview
+## Build and try Nothing
 
-The [quickstart](https://nothing.graphics/docs/quickstart) uses the released
-`libnothing` package to find the `n4` CLI. Choose either workflow.
+The [quickstart](https://nothing.graphics/docs/quickstart) builds the native
+runtime from this checkout on an Apple Silicon Mac with Metal. Choose either
+workflow.
 
 - **Start with a scene.** Edit the Moving Locator animation and render a
   frame at a chosen time. [Animate a standalone scene](https://nothing.graphics/docs/quickstart#animate-a-standalone-scene)
 - **Start with a film.** Edit the route in Route Card, review both appearances,
   and export an MP4. [Edit and export a film](https://nothing.graphics/docs/quickstart#edit-and-export-a-film) · [Route Card source](./runtime/examples/route-card/README.md)
 
-The npm preview includes the CLI and editor runtime for macOS arm64, Linux x64
-with glibc, and Windows x64. The source-built Electron reference app targets
-Apple Silicon Macs with Metal. See the quickstart for platform requirements.
-[Nothing 0.9.9](https://github.com/gridaco/nothing/releases/tag/v0.9.9) · [Desktop host](./runtime/hosts/electron/README.md)
+The [film authoring guide](https://nothing.graphics/docs/film) covers starting
+a film, animating a character, and downloading editable projects. Open
+standalone scenes or films in the [Electron reference app](./runtime/hosts/electron/README.md).
 
 ## Author from this checkout
 

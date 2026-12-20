@@ -90,7 +90,7 @@ def check(binary, root, render, previews):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path,
-                        default=os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or RUNTIME / "target/debug/nothing")
+                        default=os.getenv("NOTHING_BIN") or RUNTIME / "target/debug/nothing")
     parser.add_argument("--render", action="store_true", help="Compare before and after on Metal")
     parser.add_argument("--previews", nargs="?", choices=["check", "write"], const="check",
                         help="Also check or regenerate the two lossless previews")

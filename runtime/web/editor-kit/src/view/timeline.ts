@@ -62,7 +62,7 @@ function readPalette(element: Element): Palette {
   const style = getComputedStyle(element);
   const palette = { ...paletteDefaults };
   for (const name of Object.keys(palette) as (keyof Palette)[]) {
-    const property = '--n4-timeline-' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+    const property = '--nothing-timeline-' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
     const value = style.getPropertyValue(property).trim();
     if (value) palette[name] = value;
   }

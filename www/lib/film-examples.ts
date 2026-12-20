@@ -79,5 +79,5 @@ export const filmPages = [
 ];
 
 export function filmAt(url: string) {
-  return films.find((film) => url === `/docs/n4/examples/${film.id}`);
+  return films.find((film) => url === `/docs/film/examples/${film.id}`);
 }

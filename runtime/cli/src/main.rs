@@ -24,7 +24,7 @@ use std::{
     after_help = concat!("Run '", env!("CARGO_BIN_NAME"), " <command> --help' for command options.
 
 Online documentation:
-  Film authoring guide and examples  https://nothing.graphics/docs/n4
+  Film authoring guide and examples  https://nothing.graphics/docs/film
   .nothing scene format (NCF)        https://nothing.graphics/docs/format
   .timeline composition format      https://nothing.graphics/docs/timeline")
 )]
@@ -342,12 +342,7 @@ fn run() -> Result<()> {
         } => nothing_engine::rename_timeline(&timeline, &name),
         Command::Init { directory } => {
             init_project(&directory)?;
-            let name = if env!("CARGO_BIN_NAME") == "n4" {
-                "N4"
-            } else {
-                "Nothing"
-            };
-            println!("Created {name} project at {}", directory.display());
+            println!("Created Nothing project at {}", directory.display());
             Ok(())
         }
         Command::Inspect {

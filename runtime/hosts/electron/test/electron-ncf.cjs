@@ -75,7 +75,7 @@ async function verify(win) {
     zoom.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   const width = `document.querySelector('[data-property=width] input')`;
-  const state = () => js(`window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)`);
+  const state = () => js(`window.nothingViewer.editor({op:'getState'}).then(reply => reply.result)`);
   async function waitFor(check, message) {
     const deadline = Date.now() + 12000;
     while (Date.now() < deadline) {
@@ -117,11 +117,11 @@ async function verify(win) {
   await js(`${width}.blur()`);
   const edited = scene.replace("width='96'", "width='120'");
   await waitFor(async () => {
-    const state = await js(`window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)`);
+    const state = await js(`window.nothingViewer.editor({op:'getState'}).then(reply => reply.result)`);
     assert.equal(state?.unsaved, undefined, 'The inspector could not save the NCF property');
     return readFileSync(artwork, 'utf8') === edited;
   }, 'The inspector did not save the NCF property').catch(async error => {
-    const details = await js(`window.n4Viewer.editor({op:'getState'}).then(reply => ({
+    const details = await js(`window.nothingViewer.editor({op:'getState'}).then(reply => ({
       result: reply.result,
       field: ${width}?.value,
       status: document.querySelector('#viewer-notifications')?.textContent,

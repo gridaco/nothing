@@ -17,8 +17,8 @@ import { films, filmPages } from "../lib/film-examples.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const website = join(root, "www");
-const destination = join(website, "public/n4");
-const docs = join(website, "content/docs/n4");
+const destination = join(website, "public/film");
+const docs = join(website, "content/docs/film");
 const staging = await mkdtemp(join(website, ".film-staging-"));
 const assets = join(staging, "assets");
 const articles = join(staging, "articles");
@@ -75,7 +75,7 @@ async function project(film) {
       .toString()
       .replaceAll(
         `../../docs/media/${film.id}/preview.mp4`,
-        `${siteOrigin}/n4/${film.id}/preview.mp4`
+        `${siteOrigin}/film/${film.id}/preview.mp4`
       )
       .replaceAll(`../../docs/media/${film.id}/`, "review/")
       .replace(
@@ -114,7 +114,7 @@ async function tutorial(body) {
     );
   await bundle("pip", {
     "README.md": Buffer.from(
-      `# Pip\n\nOpen this folder as a film in Nothing. At frame 18 the right robot tilts and blinks. In duet.nothing, change tilt.delay=6f to tilt.delay=0f. At frame 12 both heads should tilt together.\n\n[Build the rig step by step](${siteOrigin}/docs/n4/character-motion)\n\nOriginal Pip artwork from Nothing, CC0 1.0.\n`
+      `# Pip\n\nOpen this folder as a film in Nothing. At frame 18 the right robot tilts and blinks. In duet.nothing, change tilt.delay=6f to tilt.delay=0f. At frame 12 both heads should tilt together.\n\n[Build the rig step by step](${siteOrigin}/docs/film/character-motion)\n\nOriginal Pip artwork from Nothing, CC0 1.0.\n`
     ),
     "pip.nothing": Buffer.from(scenes[0][1]),
     "duet.nothing": Buffer.from(scenes[1][1]),
@@ -173,7 +173,7 @@ ${body}`
     );
   }
   trials["README.md"] = Buffer.from(
-    `# Character authoring trials\n\nOpen moonrise/ as a project or glowtip.nothing as a standalone scene.\n\n[Edit instructions and frame predictions](${siteOrigin}/docs/n4/authoring-trials)\n\nOriginal XML artwork and stills from Nothing, CC0 1.0.\n`
+    `# Character authoring trials\n\nOpen moonrise/ as a project or glowtip.nothing as a standalone scene.\n\n[Edit instructions and frame predictions](${siteOrigin}/docs/film/authoring-trials)\n\nOriginal XML artwork and stills from Nothing, CC0 1.0.\n`
   );
   await bundle("trials", trials);
   for (const film of films) {
@@ -201,6 +201,10 @@ ${body}`
   ]) {
     await rm(to, { recursive: true, force: true });
     await rename(from, to);
+  }
+  // Clear generated output left by builds before the film URL move.
+  for (const old of ["content/docs/n4", "public/n4"]) {
+    await rm(join(website, old), { recursive: true, force: true });
   }
 } finally {
   await rm(staging, { recursive: true, force: true });

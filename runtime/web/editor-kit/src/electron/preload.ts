@@ -50,11 +50,11 @@ function viewerWire(): ViewerWire {
   return bridge;
 }
 
-export function exposeViewer(name = 'n4Viewer') {
+export function exposeViewer(name = 'nothingViewer') {
   contextBridge.exposeInMainWorld(name, connectViewer(viewerWire()));
 }
 
 /** Pair with connectViewer in the renderer to retain typed errors across context isolation. */
-export function exposeViewerWire(name = 'n4Viewer') {
+export function exposeViewerWire(name = 'nothingViewer') {
   contextBridge.exposeInMainWorld(name, viewerWire());
 }

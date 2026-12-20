@@ -42,7 +42,7 @@ def capture(binary, project, requests, painter, dest):
         args.extend(["--frames", ",".join(map(str, requests))])
     with dest.with_suffix(".err").open("xb") as err, subprocess.Popen(
         args, stderr=err, stdout=subprocess.PIPE,
-        env={**os.environ, "N4_SKIA_GPU": "0" if painter == "cpu" else "1"}
+        env={**os.environ, "NOTHING_SKIA_GPU": "0" if painter == "cpu" else "1"}
     ) as child:
         try:
             report = read_frames(child.stdout, requests, painter)

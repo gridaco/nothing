@@ -26,8 +26,7 @@ void app.whenReady().then(async () => {
   const nativeDirectory = app.isPackaged
     ? join(process.resourcesPath, 'native')
     : resolve(__dirname, '../../../target/debug');
-  const executable = process.env.NOTHING_HOST_BIN ?? process.env.N4_HOST_BIN
-    ?? runtimeExecutable(nativeDirectory, 'nothing-host');
+  const executable = process.env.NOTHING_HOST_BIN ?? runtimeExecutable(nativeDirectory, 'nothing-host');
   if (app.isPackaged) {
     // Native media commands resolve to the tools shipped with this harness.
     process.env.PATH = [dirname(executable), process.env.PATH].filter(Boolean).join(delimiter);
@@ -220,7 +219,7 @@ async function openProject(project: string, {
 }
 
 function assistantCommand(host: string) {
-  const executable = process.env.NOTHING_BIN || process.env.N4_BIN || runtimeExecutable(dirname(host), 'nothing');
+  const executable = process.env.NOTHING_BIN || runtimeExecutable(dirname(host), 'nothing');
   try {
     accessSync(executable, constants.X_OK);
     if (statSync(executable).isFile()) return resolve(executable);

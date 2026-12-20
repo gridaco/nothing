@@ -12,7 +12,7 @@ On a Mac with Metal, test the full compositor
     cargo build --locked -p nothing-engine --example rig_cases --no-default-features \
         --features skia-gpu,host-audio,native-decode
     python3 tools/check-rigs.py
-    N4_SKIA_GPU=0 python3 tools/check-rigs.py painted-meshes draw-order/01-sandwich
+    NOTHING_SKIA_GPU=0 python3 tools/check-rigs.py painted-meshes draw-order/01-sandwich
 
 Use --binary PATH for another build. Cases are suite names or suite/stem.
 The helper checks document refusals before sampling. For frame refusals and

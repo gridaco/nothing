@@ -24,7 +24,7 @@ pictures, playback and the live editor.
 
 - [ ] **SDK maintainers** agree on the public operations, experimental labels,
   reader builds and installation instructions for each platform. Recheck the
-  [migration and rollback](README.md#moving-from-the-earlier-packages) on the
+  [migration and rollback](../runtime/wg/sdk-harness/alpha-readiness.md#upgrade-and-rollback) on the
   exact candidate. Keep the public manual gated until that scope is approved.
 - [ ] **Release maintainers** qualify one clean revision on Apple Silicon macOS,
   Linux x64 glibc and Windows x64. Compare [installed packages and receipts](../runtime/RELEASING.md#build-a-candidate)
@@ -32,7 +32,7 @@ pictures, playback and the live editor.
   keeps stable installs on `latest`. The [release workflow](../.github/workflows/release.yml)
   already includes the Python publish job requested in [#199](https://github.com/gridaco/nothing/issues/199).
   Verify its approval and [current tag protections](../runtime/RELEASING.md#publish-with-github-actions).
-  Use the [current imports](README.md#moving-from-the-earlier-packages) when testing migration.
+  Use the [current imports](README.md#locate-the-native-runtime) when testing migration.
   Simulate retrying a partial upload with the original archives.
   The [local rehearsal](../runtime/wg/sdk-harness/alpha-readiness.md#prerelease-rehearsal)
   used a real native package only on macOS. Publication needs separate authorization.

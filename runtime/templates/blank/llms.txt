@@ -16,10 +16,10 @@
 - [Place and turn artwork](.agents/skills/nothing-film/SKILL.md#place-and-turn-artwork)
 - [Paint a shape or bend an image](.agents/skills/nothing-film/SKILL.md#paint-a-shape-or-bend-an-image)
 - [Direct one copy of a character](.agents/skills/nothing-film/SKILL.md#direct-a-character)
-- [Animate two robots from one drawing](https://nothing.graphics/docs/n4/character-motion)
-- [Character projects and review frames](https://nothing.graphics/docs/n4#animate-a-character)
+- [Animate two robots from one drawing](https://nothing.graphics/docs/film/character-motion)
+- [Character projects and review frames](https://nothing.graphics/docs/film#animate-a-character)
 - [Author a project cover](.agents/skills/nothing-film/SKILL.md#author-a-project-cover)
-- [Published film authoring guide](https://nothing.graphics/docs/n4)
+- [Published film authoring guide](https://nothing.graphics/docs/film)
 - [Published .nothing authoring guide](https://nothing.graphics/docs/format/llms.txt)
 - [Build handoff notes](alpha.txt)
 
@@ -29,10 +29,10 @@ Each scene owns its artwork and animation. The timeline’s `scenes/` and `asset
 
 ## Review an edit
 
-Run these commands from this film folder. Use `NOTHING_BIN` for an absolute executable path or put `nothing` on PATH. The examples also accept the legacy `N4_BIN` setting. See the [Nothing quickstart](https://nothing.graphics/docs/quickstart#install-the-runtime) to locate the released 0.9.9 CLI.
+Run these commands from this film folder. Use `NOTHING_BIN` for an absolute executable path or put `nothing` on PATH. See the [Nothing quickstart](https://nothing.graphics/docs/quickstart#install-the-runtime) to build the CLI from source.
 
 ```sh
-nothing_cli=${NOTHING_BIN:-${N4_BIN:-nothing}}
+nothing_cli=${NOTHING_BIN:-nothing}
 "$nothing_cli" check .
 "$nothing_cli" inspect .
 review=$(mktemp -d)
@@ -48,7 +48,7 @@ Use the captured `projectFrame` and exact `occurrence` to find the intended use 
 From the film folder, use the captured occurrence and project frame in place of the example values below. The editor can supply `NOTHING_BIN` with the path to its CLI.
 
 ```sh
-nothing_cli=${NOTHING_BIN:-${N4_BIN:-nothing}}
+nothing_cli=${NOTHING_BIN:-nothing}
 "$nothing_cli" inspect . --placement 'V1:main.nothing@72'
 review=$(mktemp -d)
 "$nothing_cli" render . --frames 24 --out "$review/frames"

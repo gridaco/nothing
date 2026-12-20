@@ -9,7 +9,7 @@ uses `libnothing` and `libnothing/runtime`. There are no old import aliases.
 The historical comparisons below apply to the named wheels. Replaying
 [private dev21](api-review.md#comparison-and-rollback) requires the saved
 wheel, its callers and the [historical version base](../../RELEASING.md#libnothing-and-the-n4-version).
-For the current packages, use the [migration guide](../../../sdk/README.md#moving-from-the-earlier-packages).
+For the current packages, follow the [native runtime setup](../../../sdk/README.md#locate-the-native-runtime).
 
 The [M8 review](artist-handoff.md#what-the-build-proved) records the
 dev20 artifacts, same-version upgrade hazard, rollback and native

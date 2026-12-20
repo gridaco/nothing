@@ -12,7 +12,7 @@ media in-points and an export as well.
 
 Build a small review from the film folder:
 
-    nothing_cli=${NOTHING_BIN:-${N4_BIN:-nothing}}
+    nothing_cli=${NOTHING_BIN:-nothing}
     review=$(mktemp -d)
     "$nothing_cli" check .
     "$nothing_cli" inspect . > "$review/inspect.json"

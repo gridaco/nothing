@@ -15,8 +15,8 @@ import { fileReferenceFromURI, fileReferenceURI } from './file-reference.ts';
 import type { AssistantAgent, AssistantAvailability, AssistantEvent, AssistantFileReference, AssistantModels, EditorComment } from './types.ts';
 
 const agents = {
-  codex: { name: 'Codex', adapter: 'codex-acp', adapterEnv: 'N4_CODEX_ACP', cli: 'codex', cliEnv: 'CODEX_PATH', login: 'codex login', permissionModes: ['agent'] },
-  claude: { name: 'Claude Code', adapter: 'claude-agent-acp', adapterEnv: 'N4_CLAUDE_ACP', cli: 'claude', cliEnv: 'CLAUDE_CODE_EXECUTABLE', login: 'claude auth login', permissionModes: ['auto', 'acceptEdits'] },
+  codex: { name: 'Codex', adapter: 'codex-acp', adapterEnv: 'NOTHING_CODEX_ACP', cli: 'codex', cliEnv: 'CODEX_PATH', login: 'codex login', permissionModes: ['agent'] },
+  claude: { name: 'Claude Code', adapter: 'claude-agent-acp', adapterEnv: 'NOTHING_CLAUDE_ACP', cli: 'claude', cliEnv: 'CLAUDE_CODE_EXECUTABLE', login: 'claude auth login', permissionModes: ['auto', 'acceptEdits'] },
 } as const;
 
 const cancelled = { outcome: { outcome: 'cancelled' } } as const satisfies RequestPermissionResponse;
@@ -103,10 +103,7 @@ function launch(agent: AssistantAgent, cwd: string, cliExecutable?: string) {
   const paths = searchDirectories();
   const { command, args, cliPath, useEmbeddedNode } = resolveAgent(agent, paths);
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: paths.join(delimiter), [agents[agent].cliEnv]: cliPath };
-  if (cliExecutable) {
-    env.NOTHING_BIN ||= cliExecutable;
-    env.N4_BIN ||= cliExecutable;
-  }
+  if (cliExecutable) env.NOTHING_BIN ||= cliExecutable;
   if (useEmbeddedNode) env.ELECTRON_RUN_AS_NODE = '1';
   return spawn(command, args, {
     cwd,
@@ -149,7 +146,8 @@ function missingSession(error: unknown, sessionId: string) {
 }
 
 const editorContextURI = 'n4-context://editor/comment';
-const editorContextTextPrefix = 'N4 editor context captured with this comment\n';
+const editorContextTextPrefix = 'Nothing editor context captured with this comment\n';
+const savedEditorContextTextPrefix = 'N4 editor context captured with this comment\n';
 
 function promptContent(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[],
   capabilities: PromptCapabilities | undefined): ContentBlock[] {
@@ -196,8 +194,8 @@ function replayPart(content: ContentBlock, role: AssistantChatMessage['role'], t
       if (role === 'user') {
         const wrapped = /^(?:n4-context:\/\/editor\/comment\s*)?<context ref="n4-context:\/\/editor\/comment">\s*([\s\S]*?)\s*<\/context>\s*$/.exec(text.trim());
         if (wrapped) return replayEditorContext(wrapped[1]) ?? { type: 'text', text };
-        if (text.startsWith(editorContextTextPrefix))
-          return replayEditorContext(text.slice(editorContextTextPrefix.length)) ?? { type: 'text', text };
+        const prefix = [editorContextTextPrefix, savedEditorContextTextPrefix].find(value => text.startsWith(value));
+        if (prefix) return replayEditorContext(text.slice(prefix.length)) ?? { type: 'text', text };
         // The bundled adapters can replay ACP resource links as text mentions.
         const file = /^\[@[\s\S]*\]\((file:\/\/[^)\r\n]+)\)$/.exec(text.trim());
         const attachment = file && replayFileReference(file[1]);

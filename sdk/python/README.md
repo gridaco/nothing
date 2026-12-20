@@ -366,11 +366,9 @@ media, action repeats and evaluated motion.
 
 ## Edit a saved shot with Nothing
 
-<a id="edit-a-saved-shot-with-n4"></a>
-
 Open a saved source with `from nothing.editor import Project`. On macOS this uses
 POSIX file locking and a separate Nothing CLI with `check` and `patch-detail`.
-Put `nothing` on PATH or set `NOTHING_BIN`. An explicit `n4=` argument
+Put `nothing` on PATH or set `NOTHING_BIN`. An explicit `executable=` argument
 to `Project.open` takes precedence. After making
 the starter above, change the first shot's background and reopen it.
 

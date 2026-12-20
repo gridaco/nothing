@@ -23,7 +23,7 @@ the decisions in this checkout.
 | Both writers | Build a scene, retain tracks, freeze independent takes, save NCF, repeat and retime actions, place shots, discover controls and direct one use. | Test the expected edit, refusal and retry in each language. A link can pass writing and fail on native open. A checked shot has a known clock and length. |
 | Python 3.11+ | Use the wider drawing profile, editable text, contour attachment, camera cuts, exact source requests and project edits. | The structural target includes all ratified Level 1 and six Level 2 brush rules. Keep advanced rigging, brush treatments, masks, typography and film helpers under their individual experimental labels. Of the optional helpers, only `vertex_progress` earned promotion. |
 | TypeScript with Node 24+ | Offer the [eight-family subset](../../../sdk/js/README.md#choose-an-operation) as an experimental authoring API. Ship declarations and runnable ESM together. | A received rig can expose controls to TypeScript. Authoring that rig, timeline projects and delivery remain Python tasks. The runtime locator and the editor kit have separate entry points. |
-| Matching N4 CLI | Measure with the entry's own fonts, inspect the saved project, verify each delivered entry and validate a bounded saved edit with `nothing.editor`. | Require the matching CLI and assets. Writes require POSIX locking. Reopen stale work. A receipt cannot establish artistic approval, playback through every cut or safe in-place media replacement. |
+| Matching native CLI | Measure with the entry's own fonts, inspect the saved project, verify each delivered entry and validate a bounded saved edit with `nothing.editor`. | Require the matching CLI and assets. Writes require POSIX locking. Reopen stale work. A receipt cannot establish artistic approval, playback through every cut or safe in-place media replacement. |
 | Native pictures | Recommend the cases verified with N4 on a Mac with Apple silicon. | Standalone NCF preview comparisons cover selected frames. Keep [reader limits](../../../sdk/parity/capabilities.md#native-limits-and-obligations), including compound stroke alignment and rig-driven gain, explicit. |
 
 Keep the [experimental labels in the installed guide](../../../sdk/python/README.md#pick-a-tool).
@@ -62,11 +62,11 @@ to explicit setup instructions for archive recipients and a correction
 to the text export. The final [delivery checks](../../../www/README.md#preview-the-sdk-manual)
 covered all 33 pages, Markdown, search, links, code blocks, 18 files and
 four ZIPs. The subsequent ordinary build excluded the SDK preview and
-passed the existing format and N4 site checks.
+passed the existing format and film guide site checks.
 
 ## Upgrade and rollback
 
-Use the [migration instructions](../../../sdk/README.md#moving-from-the-earlier-packages)
+Use the [current SDK imports](../../../sdk/README.md#locate-the-native-runtime)
 on copies. Retain the old script, project, environment, CLI and lockfile.
 The rehearsal checked the archives against [PyPI metadata](https://pypi.org/pypi/libnothing/0.9.9/json)
 and [npm metadata](https://registry.npmjs.org/libnothing/0.9.9).

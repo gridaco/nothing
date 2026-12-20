@@ -251,7 +251,7 @@ With either amount nonzero require `abs(phase / spacing) < 2⁵¹` to recover a 
 
 ## Width along a piece
 
-**Level 2, ratified on 2026-12-12.** N4 and the standalone preview pass the [cases](../conformance/brush-strokes/profile/). [The bamboo](../examples/brush-strokes/bamboo.nothing)
+**Level 2, ratified on 2026-12-12.** Nothing and the standalone preview pass the [cases](../conformance/brush-strokes/profile/). [The bamboo](../examples/brush-strokes/bamboo.nothing)
 
 A width profile varies the width along each fitted piece. Use the trimmed piece for `stretch` and the complete contour for `stretch-progressive`. `stroke-profile-widths` lists widths as multiples of the sampled `stroke-width`. `stroke-profile-positions` gives the fraction of the piece's length at which each width applies.
 
@@ -283,7 +283,7 @@ Diagnose a profile on a stroke without a brush or with a sampled type of `scatte
 
 ## Protected ends
 
-**Level 2, ratified on 2026-12-12.** N4 and the standalone preview pass the [cases](../conformance/brush-strokes/slice/). [The bars](../examples/brush-strokes/bars.nothing)
+**Level 2, ratified on 2026-12-12.** Nothing and the standalone preview pass the [cases](../conformance/brush-strokes/slice/). [The bars](../examples/brush-strokes/bars.nothing)
 
 A brush mark often has a head and a tail whose shape matters, such as the blunt start of a flat brush or the point of an arrow, and a middle that can stretch. `slice` on the brush names the two ends as lengths of artwork, measured in from the start and the end of the box.
 
@@ -313,7 +313,7 @@ With both slices 0 it is the plain map, `s = L × x/w`. The rules for pieces, co
 
 ## Closing a loop
 
-**Level 2, ratified on 2026-12-12.** N4 and the standalone preview pass the [cases](../conformance/brush-strokes/loop/). It adds no name. It narrowed a Level 1 rule, under which a brushed span of more than one lap drew one lap. [The circled spot](../examples/brush-strokes/circled.nothing)
+**Level 2, ratified on 2026-12-12.** Nothing and the standalone preview pass the [cases](../conformance/brush-strokes/loop/). It adds no name. It narrowed a Level 1 rule, under which a brushed span of more than one lap drew one lap. [The circled spot](../examples/brush-strokes/circled.nothing)
 
 This section applies to `type="stretch"`. [Progressive reveal](#progressive-reveal) stays within the authored lap. [Scattered copies](#scattered-copies) keep one mark per selected center.
 
@@ -379,7 +379,7 @@ The profile reads no color, so gray ink marks as black ink does. [Artwork case](
 
 ### Tonal artwork
 
-**Level 2, ratified on 2026-12-12.** N4 and the standalone preview pass the [cases](../conformance/brush-strokes/tonal/). [The wash](../examples/brush-strokes/wash.nothing)
+**Level 2, ratified on 2026-12-12.** Nothing and the standalone preview pass the [cases](../conformance/brush-strokes/tonal/). [The wash](../examples/brush-strokes/wash.nothing)
 
 Tonal ink marks each point of the box by a value from 0 to 1, its tone. A tone of 1 marks fully and 0 not at all. Opaque ink is tonal ink whose every tone is 0 or 1, and on it the rules below are the rules above.
 

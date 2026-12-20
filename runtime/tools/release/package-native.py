@@ -30,13 +30,13 @@ GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
 LINUX_LLVM = "22"
 FEATURES = ("host-audio", "native-decode", "skia-gpu")
 WINDOWS_FEATURES = ("host-audio", "native-decode", "wgpu/dx12")
-EXECUTABLES = ("n4-host", "n4", "nothing-host", "nothing")
+EXECUTABLES = ("nothing-host", "nothing")
 TARGETS = {
     ("Darwin", "arm64"): ("darwin-arm64", "darwin", "arm64", "aarch64-apple-darwin"),
     ("Linux", "x86_64"): ("linux-x64-gnu", "linux", "x64", "x86_64-unknown-linux-gnu"),
     ("Windows", "AMD64"): ("win32-x64", "win32", "x64", "x86_64-pc-windows-msvc"),
 }
-PACKAGE_SETS = json.loads((RUNTIME.parent / "sdk/js/package-sets.json").read_text(encoding="utf-8"))
+NATIVE_PACKAGES = json.loads((RUNTIME.parent / "sdk/js/native-packages.json").read_text(encoding="utf-8"))["runtimes"]
 FFMPEG_CONFIG = TOOLS.parent / "ffmpeg.json"
 FFMPEG_PIN = json.loads(FFMPEG_CONFIG.read_text(encoding="utf-8"))
 FFMPEG_VERSION = FFMPEG_PIN["version"]
@@ -47,7 +47,7 @@ X264_PIN = json.loads(X264_CONFIG.read_text(encoding="utf-8"))
 X264_SNAPSHOT = X264_PIN["snapshot"]
 X264_FOLDER = f"x264-{X264_SNAPSHOT}"
 X264_SOURCE = f"x264_{X264_SNAPSHOT}.orig.tar.xz"
-EXPORT_HELPER = "ffmpeg-n4-export"
+EXPORT_HELPER = "ffmpeg-nothing-export"
 SYSTEM_PATHS = ("/usr/lib/", "/System/Library/", "/Library/Apple/")
 SOURCES = {
     FFMPEG_SOURCE: {
@@ -209,10 +209,9 @@ def stage_runtime(source, package, executables, prefix, system):
         spec = importlib.util.spec_from_file_location("nothing_electron_packager", script)
         relocator = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(relocator)
-        host, cli, *canonical = executables
         relocator.copy_runtime(
-            host, native, media_bin=prefix / "ffmpeg/bin", cli=cli,
-            extra_executables=canonical,
+            native, {executable.name: executable for executable in executables},
+            host=executables[0], media_bin=prefix / "ffmpeg/bin",
         )
         shutil.copy2(export_helper, native / export_helper.name)
         subprocess.run(["codesign", "--force", "--sign", "-", native / export_helper.name], check=True)
@@ -253,7 +252,7 @@ Public License, version 2.1 or later. The playback build recipe and its pin are
 in third-party/build-native-deps.sh and third-party/ffmpeg.json.
 
 Nothing includes an FFmpeg {FFMPEG_VERSION} executable built with x264 {X264_SNAPSHOT}
-for H.264/AAC MP4 export. The executable is native/ffmpeg-n4-export (.exe on
+for H.264/AAC MP4 export. The executable is native/ffmpeg-nothing-export (.exe on
 Windows), distributed under the GNU General Public License, version 2 or later.
 The corresponding source archives, licenses, and notices are in
 third-party/ffmpeg and third-party/x264. See third-party/build-export-helper.sh
@@ -272,8 +271,8 @@ third-party/rust-skia.
     )
 
 
-def pack_runtime(package, work, build, version, out, target, system, arch, package_set="legacy"):
-    package_name = PACKAGE_SETS[package_set]["runtimes"][target]
+def pack_runtime(package, work, build, version, out, target, system, arch):
+    package_name = NATIVE_PACKAGES[target]
     metadata = json.loads((TOOLS / "npm-metadata.json").read_text(encoding="utf-8"))
     repository = metadata["repository"]
     manifest = {
@@ -292,7 +291,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch, packa
     dump(package / "package.json", manifest)
     if system == "win32":
         node = Path(shutil.which("node"))
-        npm = [node, os.environ.get("N4_NPM_CLI", node.parent / "node_modules/npm/bin/npm-cli.js")]
+        npm = [node, os.environ.get("NOTHING_NPM_CLI", node.parent / "node_modules/npm/bin/npm-cli.js")]
     else:
         npm = ["npm"]
     packed, = json.loads(output(
@@ -305,7 +304,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch, packa
     expected = {
         *(f"native/{name}{suffix}" for name in EXECUTABLES),
         f"native/ffmpeg{suffix}", f"native/ffprobe{suffix}",
-        f"native/{EXPORT_HELPER}{suffix}", "native/n4-runtime.json",
+        f"native/{EXPORT_HELPER}{suffix}", "native/nothing-runtime.json",
         "native-build.json", "native-closure.json", "LICENSE", "THIRD_PARTY_NOTICES.md",
         "third-party/native-sources.json", "third-party/build-native-deps.sh", "third-party/build-export-helper.sh",
         "third-party/ffmpeg/COPYING.GPLv2", "third-party/ffmpeg/COPYING.LGPLv2.1", "third-party/ffmpeg/LICENSE.md",
@@ -324,7 +323,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch, packa
     return result
 
 
-def package_native(source, version, out, build, package_set="legacy"):
+def package_native(source, version, out, build):
     host_system, host_arch = platform.system(), platform.machine()
     if host_system == "Windows":
         host_arch = host_arch.upper()
@@ -332,9 +331,9 @@ def package_native(source, version, out, build, package_set="legacy"):
         target, system, arch, rust_target = TARGETS[(host_system, host_arch)]
     except KeyError as error:
         raise ValueError("The npm native runtime requires macOS arm64, Linux x64 GNU, or Windows x64") from error
-    jobs = int(os.environ.get("N4_BUILD_JOBS", os.cpu_count() or 1))
+    jobs = int(os.environ.get("NOTHING_BUILD_JOBS", os.cpu_count() or 1))
     if jobs < 1:
-        raise ValueError("N4_BUILD_JOBS must be positive")
+        raise ValueError("NOTHING_BUILD_JOBS must be positive")
     if system == "win32":
         platform_tools = ("clang", "clang++", "cl.exe", "dumpbin.exe", "node")
     elif system == "darwin":
@@ -352,11 +351,11 @@ def package_native(source, version, out, build, package_set="legacy"):
     recipe = ["bash"]
     features = FEATURES
     if system == "win32":
-        msys_bash = os.environ.get("N4_MSYS_BASH", "")
+        msys_bash = os.environ.get("NOTHING_MSYS_BASH", "")
         if not Path(msys_bash).is_file() or not all(os.environ.get(name) for name in (
-            "N4_MSVC_BIN", "VCToolsVersion", "WindowsSDKVersion",
+            "NOTHING_MSVC_BIN", "VCToolsVersion", "WindowsSDKVersion",
         )):
-            raise ValueError("Use an MSVC x64 developer shell with N4_MSVC_BIN and N4_MSYS_BASH set")
+            raise ValueError("Use an MSVC x64 developer shell with NOTHING_MSVC_BIN and NOTHING_MSYS_BASH set")
         recipe = [
             msys_bash, "-lc", 'exec bash "$(cygpath -u "$1")" "${@:2}"', "--",
         ]
@@ -409,7 +408,7 @@ def package_native(source, version, out, build, package_set="legacy"):
             metadata, package / "third-party/rust-skia", TOOLS / "rust-notice-sources.json",
             downloads, download, rust_target,
         )
-        dump(package / "native/n4-runtime.json", {
+        dump(package / "native/nothing-runtime.json", {
             "version": version, "target": target, "platform": system, "arch": arch,
             **platform_requirements, "protocol": 6, "ffmpeg": FFMPEG_VERSION,
             "mpeg4Export": True, "sourceRevision": revision,
@@ -421,7 +420,7 @@ def package_native(source, version, out, build, package_set="legacy"):
             "cargoLockSha256": digest(source / "Cargo.lock"),
             "engineCargoFeatures": list(features),
         })
-        print(pack_runtime(package, work, build, version, out, target, system, arch, package_set))
+        print(pack_runtime(package, work, build, version, out, target, system, arch))
 
 
 if __name__ == "__main__":
@@ -429,6 +428,5 @@ if __name__ == "__main__":
     cli.add_argument("--version", required=True)
     cli.add_argument("--output", type=Path, required=True)
     cli.add_argument("--build-dir", type=Path, required=True)
-    cli.add_argument("--package-set", choices=PACKAGE_SETS, default="legacy")
     args = cli.parse_args()
-    package_native(RUNTIME, args.version, args.output.resolve(), args.build_dir.resolve(), args.package_set)
+    package_native(RUNTIME, args.version, args.output.resolve(), args.build_dir.resolve())

@@ -514,21 +514,21 @@ impl Engine {
     }
 
     /// Keep them in the user's cache, shared by every project and host on this machine. Keys
-    /// describe content, so a copy of a project finds the same pictures. `N4_FINAL_STORE` names
-    /// another directory. The cache holds 20 GB, or `N4_FINAL_STORE_GB`; beyond that the
+    /// describe content, so a copy of a project finds the same pictures. `NOTHING_FINAL_STORE` names
+    /// another directory. The cache holds 20 GB, or `NOTHING_FINAL_STORE_GB`; beyond that the
     /// pictures used longest ago are deleted and would be traced again.
     pub fn persist_finals_in_user_cache(&mut self) -> Result<()> {
-        let directory = match std::env::var_os("N4_FINAL_STORE") {
+        let directory = match std::env::var_os("NOTHING_FINAL_STORE") {
             Some(directory) => PathBuf::from(directory),
             None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?)
                 .join("Library/Caches/n4/final"),
         };
-        let gigabytes = match std::env::var("N4_FINAL_STORE_GB") {
+        let gigabytes = match std::env::var("NOTHING_FINAL_STORE_GB") {
             Ok(value) => value
                 .parse::<u64>()
                 .ok()
                 .filter(|&g| g > 0)
-                .context("N4_FINAL_STORE_GB is a whole number of gigabytes above zero")?,
+                .context("NOTHING_FINAL_STORE_GB is a whole number of gigabytes above zero")?,
             Err(_) => 20,
         };
         self.graphics

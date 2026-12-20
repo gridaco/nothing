@@ -12,15 +12,14 @@ import { parseArgs } from 'node:util';
 import selectorManifest from '../../../sdk/js/package.json' with { type: 'json' };
 import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
-import { getPackageSet, selector as selectorName, selectorDependencies } from './targets.mjs';
+import { sdk as sdkName, selector as selectorName, selectorDependencies } from './targets.mjs';
 
-const { values: { version, output, 'package-set': requestedPackageSet } } = parseArgs({
-  options: { version: { type: 'string' }, output: { type: 'string' }, 'package-set': { type: 'string' } },
+const { values: { version, output } } = parseArgs({
+  options: { version: { type: 'string' }, output: { type: 'string' } },
 });
 if (!version || !output) {
-  throw new Error('Usage: node package-js.mjs --version VERSION --output DIR [--package-set legacy|branded]');
+  throw new Error('Usage: node package-js.mjs --version VERSION --output DIR');
 }
-const { name: packageSet, editor: sdkName } = getPackageSet(requestedPackageSet);
 
 // A checkout-only rehearsal can still pack the private development version.
 const publication = version === selectorManifest.version && selectorManifest.private
@@ -179,11 +178,11 @@ function stageSelector(directory) {
     ...publication,
     version,
     bundleDependencies: Object.keys(manifest.dependencies),
-    optionalDependencies: selectorDependencies(version, packageSet),
+    optionalDependencies: selectorDependencies(version),
   });
   return [
     ...Object.values(manifest.exports).flatMap(target => typeof target === 'string' ? [target] : Object.values(target)),
-    './native-targets.js', './package-sets.json', './node_modules/saxes/README.md', './node_modules/saxes/package.json',
+    './native-targets.js', './native-packages.json', './node_modules/saxes/README.md', './node_modules/saxes/package.json',
     './node_modules/saxes/LICENSE', './node_modules/saxes/LICENSE.source',
     './node_modules/xmlchars/LICENSE', './node_modules/xmlchars/package.json',
   ];

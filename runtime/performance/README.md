@@ -62,8 +62,8 @@ python3 -B performance/qualify.py "$case_dir" init "$study/pair" examples/route-
 Use a new case for a different input, device condition, policy or tool
 revision. The default is GPU artwork and AC playback. Choose `--power battery`
 in advance for a separate series. `--painter cpu` selects CPU artwork for
-readback only and retains Metal composition. Clear N4, WGPU, SDL and DYLD
-overrides. Do not change power, audio or display settings during a block.
+readback only and retains Metal composition. Clear runtime, WGPU, SDL and
+DYLD overrides. Do not change power, audio or display settings during a block.
 
 ## Run independent blocks
 

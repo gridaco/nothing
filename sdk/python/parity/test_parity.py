@@ -17,7 +17,7 @@ import choices
 from examples import examples
 from report import REPORT, observations, read_model, report, rules
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+CLI = os.getenv("NOTHING_BIN")
 
 
 class Inventory(unittest.TestCase):

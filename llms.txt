@@ -4,13 +4,13 @@
 
 ## Start with Nothing
 
-- [Quickstart](https://nothing.graphics/docs/quickstart) for the released 0.9.9 runtime. Import `resolveRuntime` from `libnothing` to locate `n4`. The released Python wheel uses `from n4 import Project`.
+- [Quickstart](https://nothing.graphics/docs/quickstart) builds the native `nothing` command and covers rendering a standalone scene, editing a film, and exporting an MP4.
 - [Animate a standalone scene](https://nothing.graphics/docs/quickstart#animate-a-standalone-scene) and render a frame.
 - [Edit and export a film](https://nothing.graphics/docs/quickstart#edit-and-export-a-film) with an existing timeline and scene assets.
-- [Film authoring guide](https://nothing.graphics/docs/n4) and [plain-text edition](https://nothing.graphics/docs/n4/llms.txt).
-- [Character rig and motion](https://nothing.graphics/docs/n4/character-motion) shows how to build a 2D character, reuse a gesture, and direct two copies.
-- [Editable film examples](https://nothing.graphics/docs/n4/examples) include Wren and Arcade with before-and-after frames.
-- [Complete film guides as plain text](https://nothing.graphics/docs/n4/llms-full.txt).
+- [Film authoring guide](https://nothing.graphics/docs/film) and [plain-text edition](https://nothing.graphics/docs/film/llms.txt).
+- [Character rig and motion](https://nothing.graphics/docs/film/character-motion) shows how to build a 2D character, reuse a gesture, and direct two copies.
+- [Editable film examples](https://nothing.graphics/docs/film/examples) include Wren and Arcade with before-and-after frames.
+- [Complete film guides as plain text](https://nothing.graphics/docs/film/llms-full.txt).
 
 ## Author with libnothing from a source checkout
 

@@ -35,9 +35,9 @@ The [scene format manual](https://nothing.graphics/docs/format) has a
 [compact authoring guide](https://nothing.graphics/docs/format/llms.txt)
 and a [complete scene format text export](https://nothing.graphics/docs/format/llms-full.txt).
 
-The [film authoring guide](https://nothing.graphics/docs/n4) is generated
+The [film authoring guide](https://nothing.graphics/docs/film) is generated
 from [the native workspace's text guide](../runtime/llms.txt) and is available in
-[plain text](https://nothing.graphics/docs/n4/llms.txt). Development and
+[plain text](https://nothing.graphics/docs/film/llms.txt). Development and
 production builds stage this guide before loading the docs collection. To
 refresh it during a running development session, run `node scripts/prepare-films.mjs`.
 
@@ -93,16 +93,16 @@ The [public gallery](../runtime/examples/gallery.md) helps visitors pick and edi
 a film. Keep the [full project catalog](../runtime/examples/README.md) and its
 build instructions in the repository. Teach edge cases with a minimal
 example beside the relevant specification rule.
-The pages at `/docs/n4/examples` and `/docs/n4/character-motion` use the
+The pages at `/docs/film/examples` and `/docs/film/character-motion` use the
 same source files as the repository. The website serves their combined
-text at `/docs/n4/llms-full.txt`. Keep the short guide at `/docs/n4/llms.txt`.
+text at `/docs/film/llms-full.txt`. Keep the short guide at `/docs/film/llms.txt`.
 
 Run `node scripts/prepare-films.mjs` to refresh the generated film docs and assets. The
 script reads the named project folders, guides, trial submissions, rendered
 media and Arcade's shared PNGs. It writes only under generated directories
 in `www/`. It bundles the relative resources for an editable copy, checks
 the comparison value and extracts the Pip project from the guide's code
-blocks. ZIPs at `/n4/<id>.zip` contain regular files. The proof images in
+blocks. ZIPs at `/film/<id>.zip` contain regular files. The proof images in
 each film download live in `review/`.
 
 For each new example, update the [workflow inputs](../.github/workflows/node.yml)

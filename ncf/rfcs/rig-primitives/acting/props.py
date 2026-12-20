@@ -149,7 +149,7 @@ def verify(binary, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--n4", type=Path)
+    parser.add_argument("--nothing", dest="n4", metavar="EXECUTABLE", type=Path)
     args = parser.parse_args()
     args.out.mkdir(exist_ok=False, parents=True)
     cup_scene(args.out)

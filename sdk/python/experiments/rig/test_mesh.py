@@ -13,7 +13,7 @@ from test_repair import restore_fold
 from wren import rename
 
 
-@unittest.skipUnless((os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")), "set NOTHING_BIN for native validation")
+@unittest.skipUnless((os.getenv("NOTHING_BIN")), "set NOTHING_BIN for native validation")
 class MeshTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

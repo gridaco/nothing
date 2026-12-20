@@ -415,7 +415,7 @@ def main():
         "profile": args.profile,
         "system": platform.platform(),
         "hardware": hardware(),
-        "skia_gpu": os.environ.get("N4_SKIA_GPU", "default"),
+        "skia_gpu": os.environ.get("NOTHING_SKIA_GPU", "default"),
         "frame": FRAME,
         "size": SIZE,
         "fps": 24,

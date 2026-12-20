@@ -5,7 +5,7 @@ Nothing imports a machined lens mount and its floor from a separate [OpenUSD ass
 From `runtime/` on a Metal-capable Mac, install the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests) and [provision the Cycles bundle](../../../libs/cycles-rs/README.md#build-and-render). Open the shot in the native viewer and wait for its title to show Final.
 
 ```sh
-OPENUSD_DIR="$PWD/target/openusd-sdk" N4_CYCLES=1 just inspect examples/aperture/studio/main.nothing
+OPENUSD_DIR="$PWD/target/openusd-sdk" NOTHING_CYCLES=1 just inspect examples/aperture/studio/main.nothing
 ```
 
 Render a fresh Final through the headless CLI.

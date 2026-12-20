@@ -18,7 +18,9 @@ from pathlib import Path
 from frost_project import project
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "engine/fixtures"))
+FIXTURES = HERE.parents[2] / "engine/fixtures"
+sys.path[:0] = [str(FIXTURES / "playback"), str(FIXTURES)]
+from compare_native import measurement_binaries
 from scrub_report import summarize
 from session_replay import session
 
@@ -118,12 +120,12 @@ def parked_pair(binary, path, strength, reverse):
     return results
 
 
-def windowed(binary_dir, scene, raw, round_id):
+def windowed(binaries, scene, raw, round_id):
     # Raw pointer/present events let the reader audit the worst frozen interval.
     stem = f"{scene.stem}-{round_id}"
     scrub_path = raw / (stem + "-scrub.json")
     drag = scene.with_name(scene.stem + "-drag.json")
-    run = subprocess.run([binary_dir / "n4-player", drag, "--scrub-trial", "--report", scrub_path],
+    run = subprocess.run([binaries["n4-player"], drag, "--scrub-trial", "--report", scrub_path],
                          timeout=90)
     if not scrub_path.is_file():
         run.check_returncode()
@@ -143,7 +145,7 @@ def windowed(binary_dir, scene, raw, round_id):
         compressed.write(scrub_path.read_bytes())
     scrub_path.unlink()
     play_path = raw / (stem + "-playback.json")
-    subprocess.run([binary_dir / "n4-device", scene, "--seconds", "6", "--report", play_path],
+    subprocess.run([binaries["n4-device"], scene, "--seconds", "6", "--report", play_path],
                    check=True, timeout=90)
     play = json.loads(play_path.read_text())
     assert play["project_size"] == [1920, 1080] and play["scheduled_frames"] == FRAMES
@@ -151,13 +153,13 @@ def windowed(binary_dir, scene, raw, round_id):
             ("scheduled_frames", "missed_slots", "longest_miss_run", "app_audio_starved_samples")}}
 
 
-def environment(binary_dir, plate_hash):
+def environment(binaries, profile, plate_hash):
     return {
         "cpu": subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
         "macos": platform.mac_ver()[0],
-        "binary_sha256": {name: fingerprint(binary_dir / name) for name in ("n4", "n4-player", "n4-device")},
+        "binary_sha256": {name: fingerprint(path) for name, path in binaries.items()},
         "full_quality": True,
-        "profile_directory": binary_dir.name,
+        "profile_directory": profile,
         "derived_1080p_source_sha256": plate_hash,
         "source_sha256": fingerprint(HERE / "take-b.generated.mp4"),
         "parked_frame": 96,
@@ -201,27 +203,32 @@ def compare(rounds):
 
 
 def run(binary_dir, output):
+    binaries = measurement_binaries(binary_dir, "n4", "n4-player", "n4-device")
     raw = output / "perf"
     raw.mkdir(parents=True, exist_ok=False)
-    with tempfile.TemporaryDirectory(prefix="n4-frost-bench-") as temp:
+    with tempfile.TemporaryDirectory(prefix="nothing-frost-bench-") as temp:
         root = Path(temp)
         # Keep all repetitions on the same executables if Cargo updates its target.
-        frozen = root / binary_dir.name
-        frozen.mkdir()
-        for name in ("n4", "n4-device", "n4-player"):
+        snapshot = root / binary_dir.name
+        snapshot.mkdir()
+        frozen = {}
+        for name, source in binaries.items():
+            target = snapshot / source.name
+            source = source.resolve(strict=True)
             try:
-                os.link(binary_dir / name, frozen / name)
+                os.link(source, target)
             except OSError:
-                shutil.copy2(binary_dir / name, frozen / name)
+                shutil.copy2(source, target)
+            frozen[name] = target
         cases, plate_hash = materialize(root)
-        result = {"environment": environment(frozen, plate_hash), "rounds": []}
+        result = {"environment": environment(frozen, binary_dir.name, plate_hash), "rounds": []}
         # Interleave on/off and reverse their order in the middle repetition.
         for i in range(REPEATS):
             order = list(cases) if i != 1 else list(reversed(cases))
             current = {}
             result["rounds"].append(current)
             for family, (_, _, sigma) in PROFILES.items():
-                measured = parked_pair(frozen / "n4", cases[family + "-on"], sigma, i == 1)
+                measured = parked_pair(frozen["n4"], cases[family + "-on"], sigma, i == 1)
                 for status, row in measured.items():
                     current[f"{family}-{status}"] = {"parked": row}
             for name in order:
@@ -235,7 +242,7 @@ def run(binary_dir, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary_dir", type=Path, help="binaries with device-probe,native-decode")
+    parser.add_argument("binary_dir", type=Path, help="Nothing CLI, player and device probe")
     parser.add_argument("output", type=Path, help="parent of a new perf/ trace directory")
     args = parser.parse_args()
     run(args.binary_dir.resolve(), args.output.resolve())

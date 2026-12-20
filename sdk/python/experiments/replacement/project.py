@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-CLI = (os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or which("n4") or "nothing")
+CLI = (os.getenv("NOTHING_BIN") or which("nothing") or "nothing")
 TIMELINE = """#timeline 0.9
 composition fps 24/1 size 640x360
 [0,48) V1 title.nothing

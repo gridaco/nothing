@@ -93,7 +93,7 @@ def poster(name, executable):
 def build(folder, name="BLOOM", *, executable=None):
     if name.count("O") != 2:
         raise ValueError("the flowers need two uppercase O's")
-    executable = executable or os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
+    executable = executable or os.getenv("NOTHING_BIN") or which("nothing") or "nothing"
     title = measure(name, font="Georgia", weight=700, size=180, executable=executable)
     art.save(folder, opening(title), wave(executable), poster(title, executable))
 
@@ -102,6 +102,6 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--name", default="BLOOM")
-    parser.add_argument("--nothing", "--n4", help="path to the native Nothing CLI")
+    parser.add_argument("--nothing", help="path to the native Nothing CLI")
     args = parser.parse_args()
     build(args.folder, args.name, executable=args.nothing)

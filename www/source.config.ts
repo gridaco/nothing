@@ -235,8 +235,8 @@ function remarkPublishedLinks() {
       /(?:^|\/)(content\/docs\/(?:format\/)?index\.mdx)$/.exec(path)?.[1] ??
       filmPages.find(
         ({ file }) =>
-          path.endsWith(`/content/docs/n4/${file}`) ||
-          path === `content/docs/n4/${file}`
+          path.endsWith(`/content/docs/film/${file}`) ||
+          path === `content/docs/film/${file}`
       )?.repo;
     if (!repoPath || !publishedPagePath(repoPath)) return;
 
@@ -287,7 +287,10 @@ function remarkPublishedLinks() {
       if (node.url && ["link", "definition", "image"].includes(node.type)) {
         node.url = resolvePublishedLink(node.url, currentPath);
         // Measure the staged public file. A new chapter is absent on production.
-        if (node.type === "image" && node.url.startsWith(siteOrigin + "/n4/")) {
+        if (
+          node.type === "image" &&
+          node.url.startsWith(siteOrigin + "/film/")
+        ) {
           node.url = node.url.slice(siteOrigin.length);
         }
       }

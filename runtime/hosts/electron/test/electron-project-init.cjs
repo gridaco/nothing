@@ -147,7 +147,7 @@ function runScenario() {
       const error = "document.querySelector('[data-role=home-error]')";
       await waitFor(() => run(`!${error}.hidden && ${error}.textContent.includes('composition') && !${open}.disabled`), 'the inline project error');
       assert.equal(win.isDestroyed(), false, 'An invalid project should leave the home window available');
-      const saved = await run('window.n4Home.recent()');
+      const saved = await run('window.nothingHome.recent()');
       assert.deepEqual(saved.map(project => project.path), [firstFilm], 'A failed open should not add a recent project');
       pickedFolder = film;
       openingInvalid = false;

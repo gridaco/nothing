@@ -15,7 +15,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or "target/release/nothing"
+CLI = os.getenv("NOTHING_BIN") or "target/release/nothing"
 PARK, FAR, CARD = 12, 371, 384
 POINTS = [(56 + 64 * i, 72) for i in range(9)] + [(320, 180)]
 TIMELINE = """#timeline 0.9

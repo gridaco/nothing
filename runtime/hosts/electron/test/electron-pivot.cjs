@@ -74,7 +74,7 @@ async function verify(win) {
   const resizeToggle = role('resize-from-toggle');
   const resizeFrom = role('resize-from');
   const state = async () => {
-    const reply = await js("window.n4Viewer.editor({op:'getState'})");
+    const reply = await js("window.nothingViewer.editor({op:'getState'})");
     assert.equal(reply.error, undefined);
     return reply.result;
   };

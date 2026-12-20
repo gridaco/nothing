@@ -658,7 +658,7 @@ together. Set the delay to zero to bring the eyes back into sync.
 Try this on a fresh copy of the first project. Start Python in
 `../sdk/python/examples/` with Nothing on your path. [retime.py](retime.py)
 checks the action name and both expected starts in source order.
-The [editor](../README.md#edit-a-saved-shot-with-n4) checks the
+The [editor](../README.md#edit-a-saved-shot-with-nothing) checks the
 revision before writing.
 
 ```python

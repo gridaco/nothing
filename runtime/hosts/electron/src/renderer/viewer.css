@@ -721,40 +721,40 @@
 
 /* The timeline and the browser draw in the same colours as the window. Unlayered, so they win over the kit's own. */
 .n4-timeline-surface {
-  --n4-timeline-accent: var(--app-accent);
-  --n4-timeline-background: var(--app-bg);
-  --n4-timeline-ruler: var(--app-bg);
-  --n4-timeline-tick: var(--app-muted);
-  --n4-timeline-tick-text: var(--app-muted);
-  --n4-timeline-lane-line: var(--app-line);
-  --n4-timeline-shot: #3f5f99;
-  --n4-timeline-composition: #2f6f86;
-  --n4-timeline-overlay: #6a4c9c;
-  --n4-timeline-sound: #2f6b3d;
-  --n4-timeline-wave: #7fd48f;
-  --n4-timeline-clip-text: #f2f2f2;
-  --n4-timeline-selection: var(--app-select);
-  --n4-timeline-key: var(--app-muted);
-  --n4-timeline-playhead: var(--app-playhead);
-  --n4-timeline-line: var(--app-line);
-  --n4-timeline-text: var(--app-text);
-  --n4-timeline-muted: var(--app-muted);
+  --nothing-timeline-accent: var(--app-accent);
+  --nothing-timeline-background: var(--app-bg);
+  --nothing-timeline-ruler: var(--app-bg);
+  --nothing-timeline-tick: var(--app-muted);
+  --nothing-timeline-tick-text: var(--app-muted);
+  --nothing-timeline-lane-line: var(--app-line);
+  --nothing-timeline-shot: #3f5f99;
+  --nothing-timeline-composition: #2f6f86;
+  --nothing-timeline-overlay: #6a4c9c;
+  --nothing-timeline-sound: #2f6b3d;
+  --nothing-timeline-wave: #7fd48f;
+  --nothing-timeline-clip-text: #f2f2f2;
+  --nothing-timeline-selection: var(--app-select);
+  --nothing-timeline-key: var(--app-muted);
+  --nothing-timeline-playhead: var(--app-playhead);
+  --nothing-timeline-line: var(--app-line);
+  --nothing-timeline-text: var(--app-text);
+  --nothing-timeline-muted: var(--app-muted);
 }
 
 /* The name dragged out of the browser follows the pointer outside it, so it takes the same colours. */
 .n4-media,
 .n4-media-chip {
-  --n4-media-accent: var(--app-accent);
-  --n4-media-pane: var(--app-bg);
-  --n4-media-bar: var(--app-bg);
-  --n4-media-text: var(--app-text);
-  --n4-media-muted: var(--app-muted);
-  --n4-media-tile: var(--app-picture);
-  --n4-media-outline: var(--app-line);
-  --n4-media-outline-hover: var(--app-muted);
-  --n4-media-line: var(--app-line);
-  --n4-media-skimmer: var(--app-skimmer);
-  --n4-media-sound: #2f6b3d;
+  --nothing-media-accent: var(--app-accent);
+  --nothing-media-pane: var(--app-bg);
+  --nothing-media-bar: var(--app-bg);
+  --nothing-media-text: var(--app-text);
+  --nothing-media-muted: var(--app-muted);
+  --nothing-media-tile: var(--app-picture);
+  --nothing-media-outline: var(--app-line);
+  --nothing-media-outline-hover: var(--app-muted);
+  --nothing-media-line: var(--app-line);
+  --nothing-media-skimmer: var(--app-skimmer);
+  --nothing-media-sound: #2f6b3d;
 }
 
 .viewer-properties-content:not([data-layers="1"]) > .n4-properties-header {
@@ -762,12 +762,12 @@
 }
 
 .n4-properties {
-  --n4-properties-accent: var(--app-accent);
-  --n4-properties-key: var(--app-select);
-  --n4-properties-pane: var(--app-bg);
-  --n4-properties-text: var(--app-text);
-  --n4-properties-muted: var(--app-muted);
-  --n4-properties-control: var(--app-control);
-  --n4-properties-control-hover: var(--app-control-hover);
-  --n4-properties-line: var(--app-line);
+  --nothing-properties-accent: var(--app-accent);
+  --nothing-properties-key: var(--app-select);
+  --nothing-properties-pane: var(--app-bg);
+  --nothing-properties-text: var(--app-text);
+  --nothing-properties-muted: var(--app-muted);
+  --nothing-properties-control: var(--app-control);
+  --nothing-properties-control-hover: var(--app-control-hover);
+  --nothing-properties-line: var(--app-line);
 }

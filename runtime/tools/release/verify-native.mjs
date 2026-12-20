@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { executableName, targets } from './targets.mjs';
+import { executableName, nativeExecutables, runtimeManifest, targets } from './targets.mjs';
 
 const buildTargets = {
   'darwin-arm64': ['aarch64-apple-darwin', 'minimumMacOS'],
@@ -53,7 +53,7 @@ export function verifyNative(runtime, { packageDirectory, target, version, ffmpe
   assert.equal(runtime.version, version);
   assert(lstatSync(runtime.directory).isDirectory(), 'Expected a native runtime directory');
 
-  const manifest = readMetadata(join(runtime.directory, 'n4-runtime.json'));
+  const manifest = readMetadata(join(runtime.directory, runtimeManifest));
   const build = readMetadata(join(root, 'native-build.json'));
   assert.equal(manifest.sourceRevision, commit, 'Runtime source revision differs from checkout');
   assert.equal(build.nothingCommit, commit, 'Native build revision differs from checkout');
@@ -69,11 +69,14 @@ export function verifyNative(runtime, { packageDirectory, target, version, ffmpe
   const files = new Map();
   installedFiles(root, 'native', files);
   // The packager writes this descriptor after recording the binaries and libraries.
-  files.delete('native/n4-runtime.json');
-  for (const name of ['nothing', 'nothing-host', 'n4', 'n4-host', 'ffmpeg', 'ffprobe', 'ffmpeg-n4-export']) {
+  files.delete('native/' + runtimeManifest);
+  for (const name of nativeExecutables) {
     const path = 'native/' + executableName(name, os);
     assert(files.has(path), `Missing native executable: ${path}`);
   }
+  const retired = ['n4', 'n4-host', 'ffmpeg-n4-export'].map(name => executableName(name, os));
+  for (const name of [...retired, 'n4-runtime.json'])
+    assert(!files.has('native/' + name), `Unexpected retired runtime file: ${name}`);
   const closure = readMetadata(join(root, 'native-closure.json'));
   for (const { path, bytes, sha256, architecture } of closure) {
     const file = files.get(path);

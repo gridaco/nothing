@@ -6,9 +6,9 @@ import { createRoot } from 'react-dom/client';
 import { Progress } from '../renderer/ui/progress.tsx';
 import type { ExportDialogBridge, ExportProject } from './types.ts';
 
-declare global { interface Window { n4Export: ExportDialogBridge } }
+declare global { interface Window { nothingExport: ExportDialogBridge } }
 
-const bridge = window.n4Export;
+const bridge = window.nothingExport;
 const projectName = document.querySelector<HTMLElement>('#export-project')!;
 const size = document.querySelector<HTMLElement>('[data-field=size]')!;
 const fps = document.querySelector<HTMLElement>('[data-field=fps]')!;

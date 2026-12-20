@@ -10,4 +10,4 @@ const bridge: ExportDialogBridge = {
   requestClose: () => ipcRenderer.invoke('n4.export.close'),
 };
 
-contextBridge.exposeInMainWorld('n4Export', bridge);
+contextBridge.exposeInMainWorld('nothingExport', bridge);

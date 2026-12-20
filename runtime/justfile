@@ -52,7 +52,7 @@ host-build: host-native host-web
 host-web: host-deps
     @pnpm run build
 
-# Open Electron with its release sidecar, NOTHING_HOST_BIN or legacy N4_HOST_BIN.
+# Open Electron with its release sidecar or the worker selected by NOTHING_HOST_BIN.
 [no-cd]
 editor project="" *args: host-web
     @project_arg="$1"; shift; \
@@ -61,7 +61,7 @@ editor project="" *args: host-web
         set -- "$project_path" "$@"; \
       fi; \
       cd {{quote(justfile_directory())}} || exit; \
-      if [ -z "${NOTHING_HOST_BIN+x}${N4_HOST_BIN+x}" ]; then \
+      if [ -z "${NOTHING_HOST_BIN+x}" ]; then \
         NOTHING_HOST_BIN="$(just host-bin release)" || exit; \
         export NOTHING_HOST_BIN; \
       fi; \

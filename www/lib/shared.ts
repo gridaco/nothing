@@ -6,7 +6,7 @@ export const siteDescription =
   "Create editable graphics and animation in .nothing scenes. Arrange scenes and media through a .timeline index to edit, play, and export films.";
 export const docsRoute = "/docs";
 export const docsIndexTextRoute = `${docsRoute}/llms.txt`;
-export const filmDocsRoute = `${docsRoute}/n4`;
+export const filmDocsRoute = `${docsRoute}/film`;
 export const filmTextRoute = `${filmDocsRoute}/llms.txt`;
 export const filmFullTextRoute = `${filmDocsRoute}/llms-full.txt`;
 export const sdkRoute = `${docsRoute}/sdk`;

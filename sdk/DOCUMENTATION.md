@@ -86,7 +86,7 @@ Review changes in four independent steps.
 
 1. **Discover.** Compare the packaged surface with the reviewed scope.
    Account for additions, changes, removals and retired names. Preserve
-   the version distinction between [SDK and format](../runtime/RELEASING.md#libnothing-and-the-n4-version).
+   the version distinction between [SDK and format](../runtime/RELEASING.md#libnothing-and-the-runtime-version).
 2. **Exercise.** Run the examples with packaged imports. Check each
    promised result and protected observation independently, then compare
    shared behavior using the [parity harness](parity/README.md).

@@ -4,7 +4,7 @@ Rust bindings for the standalone [Cycles renderer](https://github.com/blender/cy
 Upload a scene, edit it in place, and render with a reusable session. The
 library supports completed scene-linear color and render passes, progressive
 color updates, and cancellation. The Nothing maintainers develop the library
-for N4 and other native Rust applications.
+for Nothing and other native Rust applications.
 
 ## Build and render
 

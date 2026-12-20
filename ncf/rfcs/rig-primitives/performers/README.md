@@ -124,7 +124,7 @@ the sampled wink changed only one eye and gaze changed both.
 
 From `ncf/`, generate the review input files for the [native render](../review/native.sh).
 The second command also regenerates the shot and checks it with both
-readers. It assumes a release build of the N4 example.
+readers. It assumes a release build of the native example.
 
 ```sh
 python3 -B rfcs/rig-primitives/performers/review.py target/ratification/performers

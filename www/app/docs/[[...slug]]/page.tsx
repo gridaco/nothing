@@ -69,7 +69,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
           githubUrl={repositoryUrl(getPageGitHubPath(page))}
         />
       </div>
-      {page.slugs[0] === "n4" && (
+      {page.slugs[0] === "film" && (
         <>
           <FilmStructuredData
             url={page.url}
@@ -108,7 +108,7 @@ export async function generateMetadata(
   const film = filmAt(page.url);
   const pageTitle = film
     ? `${film.title} · ${film.technique}`
-    : page.url === "/docs/n4/character-motion"
+    : page.url === "/docs/film/character-motion"
       ? "Character rig and motion | 2D animation tutorial"
       : page.data.title;
   const elementTitle = /^<[a-z][\w-]*>$/.test(pageTitle)

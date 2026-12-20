@@ -8,7 +8,7 @@ if (!project || extra.length || !/^\d+$/.test(requestedFrame) || !Number.isSafeI
   console.error('Usage: just watch-project <project> [parked-frame]');
   process.exit(2);
 }
-const executable = process.env.NOTHING_HOST_BIN || process.env.N4_HOST_BIN || fileURLToPath(new URL('../../target/debug/nothing-host', import.meta.url));
+const executable = process.env.NOTHING_HOST_BIN || fileURLToPath(new URL('../../target/debug/nothing-host', import.meta.url));
 const session = await NativeSession.open(executable, resolve(project));
 let cursor = Math.min(Number(requestedFrame), session.document.snapshot.duration - 1);
 let stopping = false;

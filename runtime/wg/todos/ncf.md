@@ -4,7 +4,7 @@ The adopted Level 1 review draft is pinned at `2026-12-01T21:31:23+09:00`,
 revision `6e58bd88b559c92f3f1c1e6d8ff4bd4d7c2add47`. The in-tree `ncf/`
 tree is `106597d35f07a98da6074a338548fbce6242e6b0`. The timestamp identifies
 the baseline. The revision identifies the actual sources and fixtures.
-N4 authoring now uses the current scene grammar on each dated build.
+The native editor uses the current scene grammar.
 [NCF Level 1](../../../ncf/spec/README.md) · [Internal migration](../../format/migrations/ncf.md)
 
 | Behavior | Pinned evidence |
@@ -60,7 +60,7 @@ On 2026-12-14 the format owner approved two more Level 2 brush types. [Progressi
   cover diamond keys, clipped backdrop coverage and ordinary gain tracks.
 - Settle [multi-contour stroke alignment #207](https://github.com/gridaco/nothing/issues/207)
   with the format owner. Compare the [current rule](../../../ncf/spec/graphics.md#paint)
-  and the [N4 trial](../../docs/tests.md)
+  and the [native tests](../../docs/tests.md)
   on holes, same-winding contours, trims and mixed open and closed paths
   before adding a rule or cross-reader conformance fixture.
 - [x] Document rotation, geometry registration and a fixed group hinge in the

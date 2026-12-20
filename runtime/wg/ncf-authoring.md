@@ -1,4 +1,4 @@
-# NCF in the N4 editor
+# .nothing authoring in the native editor
 
 NCF owns scene artwork, ordered paint and appearance, camera views and keys,
 and the timing of sequences inside a scene. A `composition.timeline` row

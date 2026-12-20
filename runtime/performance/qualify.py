@@ -107,7 +107,8 @@ def confirm(case, plan):
     require(identity(case, Path(plan["pair"]), Path(plan["project"])) == plan["identity"],
             "pair, input, environment or protocol changed")
     for name in os.environ:
-        require(not name.startswith(("N4_", "WGPU_", "SDL_", "DYLD_")), f"unset {name}")
+        # The archived engine in a comparison can still read its original overrides.
+        require(not name.startswith(("NOTHING_", "N4_", "WGPU_", "SDL_", "DYLD_")), f"unset {name}")
 
 
 def sequence(plan, block):

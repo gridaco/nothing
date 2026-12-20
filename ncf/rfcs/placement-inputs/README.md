@@ -69,7 +69,7 @@ authored copy over time. Both uses here sample the same source time.
 
 ## What the experiment showed
 
-The standalone preview and N4 both reproduced these changes. The
+The standalone preview and the native renderer both reproduced these changes. The
 drawing runs at 24 fps. Compare the two halves at frame 8 and return
 to it after frames 16 and 4. A parent generated with the private
 Python SDK gave the same preview PNGs as the handwritten parent at
@@ -138,12 +138,12 @@ forwarding each need their own use case. Even color deserves a separate
 comparison with prepared variants and ordinary paint edits.
 
 This distinction has a local precedent. The earlier
-[.n0.xml parameter study](../../../docs/wg/format/n0-xml-component-parameters.md)
+[.n0.xml parameter study](../../../docs/wg/format/n2-xml-component-parameters.md)
 resolved typed arguments before rendering. Its
-[social post](../../../fixtures/test-n0-xml/examples/social-feed/post-card.n0.xml)
+[social post](../../../fixtures/test-n0-xml/examples/social-feed/post-card.n2.xml)
 takes the author's name and avatar color as values. A separate slot
 accepts the caller's media. A linker can do that work while keeping
-the delivered picture simple. The [migration notes](../../docs/n0-xml-migration.md)
+the delivered picture simple. The [migration notes](../../docs/n2-xml-migration.md)
 explain which links and edit identities an ordinary flattened delivery
 loses. None of that older syntax belongs to Level 1.
 
@@ -189,7 +189,7 @@ It uses temporary copies and the preview's bundled PT Serif Bold.
 python3 ncf/rfcs/placement-inputs/check.py ncf/target/debug/ncf-preview
 ```
 
-The optional `--n4 runtime/target/release/nothing` repeats the comparisons with
+The optional `--nothing runtime/target/release/nothing` repeats the comparisons with
 a matching native build, a temporary font binding and a graphics adapter.
 The checks compare revisions inside each reader. They make no claim of
 pixel identity between different renderers.

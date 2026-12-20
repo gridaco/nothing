@@ -72,7 +72,7 @@ painter and exercise edits, retained snapshots, host tracks and placements.
 ```sh
 cargo build --locked -p nothing-engine --no-default-features --features skia-gpu --example rig_cases
 python3 tools/check-rigs.py
-N4_SKIA_GPU=0 python3 tools/check-rigs.py
+NOTHING_SKIA_GPU=0 python3 tools/check-rigs.py
 cargo test --locked -p nothing-engine --no-default-features --features skia-gpu --test rig_drafts
 ```
 
@@ -163,7 +163,7 @@ Run `just fixtures` before calling engine or Python tests that use shared media.
 | Python authoring | [Install libnothing and run its examples](../../sdk/python/examples/README.md). The package and recipe tests run without Nothing. The native handoff tests use the CLI and Metal. |
 | SDK consumer revisions | With the wheel installed, run [`python -IB ../sdk/python/harness/check.py`](../../sdk/python/harness/README.md). Add `--motion` for the Rust evaluator, `--pictures` with `NOTHING_BIN` on Metal or `--preview` with `NCF_PREVIEW_BIN` for standalone NCF samples. |
 | USD import or spatial rendering | Run the CPU reader tests with the OpenUSD SDK and the spatial renderer tests on Metal. [OpenUSD setup and checks](../adapters/openusd/PROFILE.md#local-sdk-and-tests) · [Spatial coverage](../engine/spatial/README.md) |
-| Path-traced Final | Run the [N4 integration checks](../adapters/cycles/README.md#qualify-the-integration) and [standalone bridge checks](../../libs/cycles-rs/README.md#build-and-render) with the optional bundle. The original project integration witness (`b95c2ded:n4/engine/tests/path_trace.rs`) records the 3D authoring case. |
+| Path-traced Final | Run the [Nothing integration checks](../adapters/cycles/README.md#qualify-the-integration) and [standalone bridge checks](../../libs/cycles-rs/README.md#build-and-render) with the optional bundle. The original project integration witness (`b95c2ded:n4/engine/tests/path_trace.rs`) records the 3D authoring case. |
 
 To run one engine integration test that needs SDL audio support and native decoding:
 
@@ -192,7 +192,7 @@ Choose a small case and compare against independent evidence such as an authored
 | Canvas text editing | Compare the shaped draft picture with the committed picture for a wrapped label. Exercise selection, IME, cancel, shared placements and source-preserving undo. [Native text test](../engine/tests/ncf_text_edit.rs) · [Electron canvas text](../hosts/electron/test/electron-text-edit.cjs) |
 | Still and animated image decoding | Use independent pixel controls. Check alpha and ICC conversion, GIF/WebP disposal, backwards seeks, and the pixels sent to export. Image motion (`b95c2ded:n4/engine/tests/image_motion.rs`) · [Timed alpha tests](../engine/src/render/gpu/timed_alpha_tests.rs) |
 | Video timing and proxies | Check source-frame IDs across VFR onsets, reverse seeks, and the final hold. Compare draft proxy timing with the original and export with originals. [Numbered sources](../fixtures/video/numbered.md) · [Proxy tests](../engine/src/native_tests/proxy.rs) |
-| Compositing and effects | Check pixels inside and outside masks and across overlaps. Sample temporal effects out of order. Test both the default painter and the CPU reference with `N4_SKIA_GPU=0` when changing path, rectangle, or text painting. [NCF renderer tests](../engine/src/render/ncf.rs) · [Paths](../engine/src/native_tests/path.rs) · [Source blur](../engine/src/native_tests/source_blur.rs) |
+| Compositing and effects | Check pixels inside and outside masks and across overlaps. Sample temporal effects out of order. Test both the default painter and the CPU reference with `NOTHING_SKIA_GPU=0` when changing path, rectangle, or text painting. [NCF renderer tests](../engine/src/render/ncf.rs) · [Paths](../engine/src/native_tests/path.rs) · [Source blur](../engine/src/native_tests/source_blur.rs) |
 | Inspection and export | Compare inspection frames with encoder-input hashes. Decode the movie independently and check frame IDs, timestamps, audio sync, and duration. [A/V cut](../fixtures/video/av-cut/README.md) · [Audio export](../engine/src/native_tests/export_audio.rs) |
 | Reload and invalidation | Use real writes, including atomic replacement, a broken dependency, and repair. Check selective invalidation against a fresh open and require change notices without a polling request. [Project watcher](../engine/src/project_watch.rs) · [Native host contract](../web/editor-kit/test/native-contract.mjs) |
 

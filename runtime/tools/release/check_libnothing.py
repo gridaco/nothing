@@ -95,6 +95,7 @@ def verify(dist: Path, tag: str, *, private: bool, sdk: Path = SDK) -> None:
         fields = {
             "Name": "libnothing",
             "Version": expected,
+            "Summary": project["description"],
             "Requires-Python": ">=3.11",
             "License-Expression": "Apache-2.0",
         }
@@ -103,6 +104,9 @@ def verify(dist: Path, tag: str, *, private: bool, sdk: Path = SDK) -> None:
                 raise ValueError(f"expected {key} {value}")
         if "Requires-Dist" in metadata:
             raise ValueError("libnothing must install without runtime dependencies")
+        urls = [f"{name}, {url}" for name, url in project["urls"].items()]
+        if sorted(metadata.get_all("Project-URL", [])) != sorted(urls):
+            raise ValueError("published project links differ from pyproject.toml")
         marked = PRIVATE in metadata.get_all("Classifier", [])
         if marked != private:
             raise ValueError("wrong publication status for this build")

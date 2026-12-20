@@ -17,7 +17,7 @@ from nothing.delivery import inspect
 from nothing.animation import Spline, seconds
 from nothing.timeline import Timeline
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+CLI = os.getenv("NOTHING_BIN")
 
 
 CASES = Path(__file__).resolve().parents[3] / "ncf/conformance"

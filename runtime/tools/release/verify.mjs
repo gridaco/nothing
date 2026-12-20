@@ -14,17 +14,15 @@ import { execNpm } from './npm.mjs';
 import { examples, verifyExample } from './verify-examples.mjs';
 import { smokeFilm, verifyMovie } from './verify-movie.mjs';
 import { verifyNative } from './verify-native.mjs';
-import { executableName, getPackageSet, hostTarget, selector, selectorDependencies, tarballName } from './targets.mjs';
+import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
-const { values: { version, artifacts, registry, 'package-set': requestedPackageSet } } = parseArgs({
+const { values: { version, artifacts, registry } } = parseArgs({
   options: {
     version: { type: 'string' }, artifacts: { type: 'string' }, registry: { type: 'boolean' },
-    'package-set': { type: 'string' },
   },
 });
 assert(version && artifacts,
-  'Usage: node verify.mjs --version VERSION --artifacts DIR [--package-set legacy|branded] [--registry]');
-const { name: packageSet, editor: sdk, targets } = getPackageSet(requestedPackageSet);
+  'Usage: node verify.mjs --version VERSION --artifacts DIR [--registry]');
 const channel = releaseChannel(version);
 const target = hostTarget();
 assert(Object.hasOwn(targets, target), 'Unsupported Nothing verification target: ' + target);
@@ -71,8 +69,10 @@ function install() {
     writeFileSync(join(stable, 'package.json'), '{"private":true}\n');
     installInto(stable, ['--package-lock-only', ...consumers]);
     const { packages } = json(join(stable, 'package-lock.json'));
-    const baseline = packages['node_modules/' + selector].version;
+    const stableSelector = packages['node_modules/' + selector];
+    const baseline = stableSelector.version;
     assert.equal(releaseChannel(baseline), 'latest', 'A default install must resolve a stable release');
+    assert.deepEqual(stableSelector.optionalDependencies, selectorDependencies(baseline));
     for (const name of [native, sdk]) assert.equal(packages['node_modules/' + name]?.version, baseline);
     console.log('Verified default dependency resolution remains on stable ' + baseline);
   }
@@ -90,7 +90,7 @@ function install() {
     assert.equal(manifest.publishConfig?.tag, channel);
   }
   const authoring = installedManifest(selector);
-  assert.deepEqual(authoring.optionalDependencies, selectorDependencies(version, packageSet));
+  assert.deepEqual(authoring.optionalDependencies, selectorDependencies(version));
   for (const field of ['private', 'scripts', 'devDependencies']) assert(!Object.hasOwn(authoring, field), field);
   const platform = installedManifest(native);
   assert.deepEqual(platform.os, [os]);
@@ -189,30 +189,26 @@ function firstPngRed(path) {
   return scanlines[1];
 }
 
-function verifyCli(run, cli, legacyCli, checkExport, project) {
+function verifyCli(run, cli, checkExport, project) {
   // The caller has no tools on PATH. The installed CLI resolves its own siblings.
   const command = (...args) => run(cli, args, scratch);
-  assert.match(command('--help').toString(), /Usage: nothing(?:\.exe)? <COMMAND>/);
-  assert.match(run(legacyCli, ['--help'], scratch).toString(), /Usage: (?:n4|nothing)(?:\.exe)? <COMMAND>/);
+  const help = command('--help').toString();
+  assert.match(help, /Usage: nothing(?:\.exe)? <COMMAND>/);
+  // The usage line can reflect argv[0]. The hint identifies the compiled command.
+  assert.match(help, /Run 'nothing <command> --help'/);
+  for (const guide of ['film', 'format', 'timeline'])
+    assert(help.split(/\r?\n/).some(line => line.endsWith('https://nothing.graphics/docs/' + guide)),
+      'Expected the CLI help to link to the ' + guide + ' guide');
   const inspection = JSON.parse(command('inspect', project));
   assert.equal(inspection.duration, smokeFilm.frames);
   assert(inspection.placements.some(placement => placement.definition === 'colors.mov'));
-  assert.deepEqual(JSON.parse(run(legacyCli, ['inspect', project], scratch)), inspection);
   const validation = JSON.parse(command('check', project));
   assert.deepEqual(validation.missingFamilies, []);
-  assert.deepEqual(JSON.parse(run(legacyCli, ['check', project], scratch)), validation);
-
-  function rejected(executable) {
-    let result;
-    assert.throws(() => run(executable, ['check', join(scratch, 'missing.nothing')], scratch), error => {
-      assert.equal(typeof error.status, 'number');
-      assert.match(error.stderr.toString(), /missing\.nothing/);
-      result = { status: error.status, stdout: error.stdout, stderr: error.stderr };
-      return true;
-    });
-    return result;
-  }
-  assert.deepEqual(rejected(legacyCli), rejected(cli));
+  assert.throws(() => command('check', join(scratch, 'missing.nothing')), error => {
+    assert.equal(error.status, 1);
+    assert.match(error.stderr.toString(), /missing\.nothing/);
+    return true;
+  });
 
   const output = join(scratch, 'CLI Frames');
   command('render', '--strict', project, '--frames', '1,30', '--out', output);
@@ -231,7 +227,6 @@ async function verifyRuntime(runtime) {
   const directory = registry ? runtime.directory : join(scratch, 'Relocated Runtime');
   if (!registry) cpSync(runtime.directory, directory, { recursive: true });
   const host = join(directory, basename(runtime.executable));
-  const legacyHost = join(directory, executableName('n4-host'));
 
   const project = join(scratch, 'Smoke Film');
   mkdirSync(project);
@@ -247,7 +242,14 @@ async function verifyRuntime(runtime) {
     },
     timeout: 30_000,
   });
-  for (const tool of ['ffmpeg', 'ffprobe', 'ffmpeg-n4-export']) {
+  assert.throws(() => run(host, ['--home-preview']), error => {
+    assert.equal(error.status, 1, 'nothing-host must reject a launch without its frame pipe');
+    const lines = error.stderr.toString().split(/\r?\n/);
+    const expected = 'Error: nothing-host expects an inherited binary pipe on descriptor 3';
+    assert(lines.includes(expected), `Expected ${host} to report: ${expected}\n${error.stderr}`);
+    return true;
+  });
+  for (const tool of ['ffmpeg', 'ffprobe', 'ffmpeg-nothing-export']) {
     const reported = run(join(directory, executableName(tool)), ['-version']).toString('utf8').split(/\s+/, 3)[2];
     assert.equal(reported, ffmpegVersion, `Bundled ${tool} version differs from the pin`);
   }
@@ -283,19 +285,7 @@ async function verifyRuntime(runtime) {
   const index = join(project, 'composition.timeline');
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
   const cli = join(directory, executableName('nothing'));
-  const legacyCli = join(directory, executableName('n4'));
-  verifyCli(run, cli, legacyCli, checkExport, project);
-
-  const legacy = await NativeSession.open(legacyHost, project, AbortSignal.timeout(60_000),
-    { editor: true, renderPolicy: 'strict' });
-  try {
-    const picture = await legacy.seek(30, 1);
-    assert.equal(picture.frame, 30);
-    assert(picture.rgba[0] > 240, 'Expected the legacy worker to decode the bright timeline frame');
-  } finally {
-    await legacy.close();
-    await legacy.closed;
-  }
+  verifyCli(run, cli, checkExport, project);
 
   for (const example of examples) {
     const copy = join(scratch, example.name);
@@ -357,7 +347,7 @@ async function verifyRuntime(runtime) {
 
   const electron = requireWorkspace('electron');
   const electronOptions = {
-    cwd: scratch, env: { ...process.env, NOTHING_HOST_BIN: host, N4_HOST_BIN: legacyHost }, stdio: 'inherit', timeout: 90_000,
+    cwd: scratch, env: { ...process.env, NOTHING_HOST_BIN: host }, stdio: 'inherit', timeout: 90_000,
   };
   const harness = join(import.meta.dirname, 'verify-electron.cjs');
   // Distinguish replacement from leaving the existing valid MP4 untouched.
@@ -380,7 +370,7 @@ async function verifyRuntime(runtime) {
   writeFileSync(join(cancelProject, 'red.nothing'), '<scene background="#FF0000FF"/>');
   execFileSync(electron, [harness, cancelProject, replacement, 'cancel'], electronOptions);
   assert(readFileSync(replacement).equals(replaced), 'Electron cancellation changed the original MP4');
-  assert(!readdirSync(scratch).some(name => name.startsWith('.nothing-export-') || name.startsWith('.n4-export-')),
+  assert(!readdirSync(scratch).some(name => name.startsWith('.nothing-export-')),
     'Electron left an export staging directory');
   if (windows) {
     const mediaSmoke = join(import.meta.dirname, '../../hosts/electron/test/electron-frame-pipe.cjs');

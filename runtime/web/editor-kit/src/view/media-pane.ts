@@ -194,7 +194,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     const area = tile.canvas.parentElement!.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - area.left) / area.width));
     // The line follows the pointer at once. The picture follows when the engine has drawn it.
-    tile.row.style.setProperty('--n4-media-skim', fraction * 100 + '%');
+    tile.row.style.setProperty('--nothing-media-skim', fraction * 100 + '%');
     tile.row.dataset.skimming = '';
     skimming = tile;
     const frame = Math.min(frames - 1, Math.floor(fraction * frames));

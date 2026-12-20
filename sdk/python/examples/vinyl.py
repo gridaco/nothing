@@ -24,7 +24,7 @@ def drawing(name, *, executable=None):
     # A closed path starts at noon. Center the name across the seam.
     rim = disc.path("M0 -120 C66 -120 120 -66 120 0 C120 66 66 120 0 120 "
                     "C-66 120 -120 66 -120 0 C-120 -66 -66 -120 0 -120 Z")
-    executable = executable or os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
+    executable = executable or os.getenv("NOTHING_BIN") or which("nothing") or "nothing"
     line = measure(name, font="Arial", size=45, weight=700, executable=executable)
     for part in line.follow(rim, start=-.125, end=.125, fill=paper):
         part.group.along.linear([(0, part.along), (48, part.along + 1)], fill="freeze")
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     parser.add_argument("--name", default="SPIN")
-    parser.add_argument("--nothing", "--n4", help="path to the native Nothing CLI")
+    parser.add_argument("--nothing", help="path to the native Nothing CLI")
     args = parser.parse_args()
     picture = drawing(args.name, executable=args.nothing)
     with args.file.open("xb") as target:

@@ -11,7 +11,7 @@ jurisdiction. [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
 The existing playback runtime already ships LGPL FFmpeg libraries and tools
 with H.264 and AAC decoding. MP4 export adds the separate
-`native/ffmpeg-n4-export` executable (`.exe` on Windows). The worker and CLI
+`native/ffmpeg-nothing-export` executable (`.exe` on Windows). The worker and CLI
 supply it with raw video and PCM audio. The helper links libx264 statically and is
 distributed under GPL version 2 or later. Remotion publishes a similar
 FFmpeg packaging model with public build sources and a separate codec patent
@@ -40,7 +40,7 @@ and preserve the component licenses' redistribution rights in installer terms.
 To rebuild just the helper, install Python, GNU Make, pkg-config and the
 platform compiler. Use Xcode command-line tools on macOS, Clang and NASM on
 Linux, or Bash from MSYS2 in a native MSVC x64 environment on Windows. On
-Windows set `MSYS2_PATH_TYPE=inherit` and set `N4_MSVC_BIN` to the directory
+Windows set `MSYS2_PATH_TYPE=inherit` and set `NOTHING_MSVC_BIN` to the directory
 containing MSVC's `link.exe`, as in the release workflow. With `runtime_package`
 set to the absolute path of the unpacked npm `package` directory, run this in
 Bash.
@@ -77,8 +77,9 @@ packaging step applies an ad hoc signature to the staged executable.
 Evaluate the distribution that actually supplies the codec. The npm selector
 and editor SDK are JavaScript packages. The selector installs the matching
 native package, which supplies the native worker, CLI, and export helper.
-Nothing 0.9.9 names the worker `n4-host` and the CLI `n4`. The checkout builds
-`nothing-host` and `nothing` alongside the corresponding compatibility commands.
+The current packages contain the `nothing-host` worker and `nothing` CLI.
+For a previous release, use the notices and corresponding source from
+its exact tarball.
 A desktop installer that bundles the native runtime also supplies the encoder.
 The public fee summaries describe the pool programs. Product classification,
 covered acts and territories, and any rights available for onward distribution

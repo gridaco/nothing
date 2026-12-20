@@ -96,7 +96,7 @@ def open_files(executable, files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", action="store_true", help="print the expanded inventory as TSV")
-    parser.add_argument("--nothing", "--n4", type=Path,
+    parser.add_argument("--nothing", type=Path,
                         help="also open both sets of files with this native CLI")
     args = parser.parse_args()
     text = CONTRACT.read_text(encoding="utf-8")
@@ -134,7 +134,7 @@ def main():
         return
 
     out = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-    out.writerow(["profile", "family", "kind", "address", "python_files", "typescript_files", "n4_reader"])
+    out.writerow(["profile", "family", "kind", "address", "python_files", "typescript_files", "nothing_reader"])
     for key in sorted(required | excluded):
         kind, address = key
         if key in excluded:

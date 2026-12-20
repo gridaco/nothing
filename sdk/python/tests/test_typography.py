@@ -196,7 +196,7 @@ class MeasureTests(TestCase):
 
         responses = [reply(*zip("SPIN", [8, 7, 4, 9])), reply(*zip("SWIRL", [8, 13, 4, 8, 7]))]
         with (
-            patch.dict("os.environ", {"NOTHING_BIN": "", "N4_BIN": ""}),
+            patch.dict("os.environ", {"NOTHING_BIN": ""}),
             patch("shutil.which", return_value=None),
             patch("subprocess.run", side_effect=responses) as run,
         ):

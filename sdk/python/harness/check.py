@@ -46,7 +46,7 @@ def main():
     args = parser.parse_args()
     if not __debug__:
         parser.error("run with assertions enabled")
-    if args.pictures and not (os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")):
+    if args.pictures and not (os.getenv("NOTHING_BIN")):
         parser.error("--pictures requires NOTHING_BIN pointing to a Metal-enabled Nothing CLI")
     if args.preview and not os.environ.get("NCF_PREVIEW_BIN"):
         parser.error("--preview requires NCF_PREVIEW_BIN pointing to ncf-preview")

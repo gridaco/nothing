@@ -48,7 +48,7 @@ async function verify(win) {
   if (mode === 'replace') {
     // Use the Media panel's bridge directly so the sampler runs even when a poster is out of view.
     const source = await run(`(async () => {
-      const bridge = window.n4Viewer;
+      const bridge = window.nothingViewer;
       const catalog = await bridge.editor({ op: 'listMedia' });
       const movie = catalog.result?.items.find(item => item.source === 'colors.mov' && item.kind === 'movie');
       if (!movie) throw new Error('Expected colors.mov in the media catalog');

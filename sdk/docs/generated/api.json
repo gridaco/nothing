@@ -2353,7 +2353,7 @@
         "name": "Project.open",
         "topic": "delivery",
         "kind": "classmethod",
-        "signature": "open(path: str | os.PathLike[str], *, n4: str | os.PathLike[str] | None = None) -> nothing.editor.Project",
+        "signature": "open(path: str | os.PathLike[str], *, executable: str | os.PathLike[str] | None = None) -> nothing.editor.Project",
         "help": "Read a saved film or standalone scene through the native CLI.",
         "source": "sdk/python/src/nothing/editor.py"
       },
@@ -3908,7 +3908,7 @@
         "topic": "runtime",
         "kind": "property",
         "signature": "readonly executable: string",
-        "help": "Absolute worker path for the editor binding. The CLI lives beside it as nothing (n4 on older releases).",
+        "help": "Absolute worker path for the editor binding. The nothing CLI lives beside it.",
         "source": "sdk/js/runtime.d.ts"
       },
       {

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { nativeExecutables, runtimeManifest } from './targets.mjs';
 import { verifyNative } from './verify-native.mjs';
 
 const cargoLockSha256 = hash('sha256', readFileSync(new URL('../../Cargo.lock', import.meta.url)));
@@ -31,7 +32,7 @@ function installation(t, target = 'linux-x64-gnu') {
     nothingCommit: commit, target: triple, cargoLockSha256, [requirement]: value,
     rust: 'rustc 1.93.0', compiler: 'clang 22', buildSDK: '26.0',
   };
-  const files = ['nothing', 'nothing-host', 'n4', 'n4-host', 'ffmpeg', 'ffprobe', 'ffmpeg-n4-export'].map(name => name + suffix);
+  const files = nativeExecutables.map(name => name + suffix);
   files.push({ darwin: 'lib/libavcodec.dylib', linux: 'lib/libavcodec.so.61', win32: 'avcodec-61.dll' }[platform]);
   const closure = files.map(name => {
     const file = join(directory, name);
@@ -40,7 +41,7 @@ function installation(t, target = 'linux-x64-gnu') {
     return { path: 'native/' + name, architecture: arch, bytes: name.length, sha256: hash('sha256', name) };
   });
   function verify() {
-    writeFileSync(join(directory, 'n4-runtime.json'), JSON.stringify(manifest));
+    writeFileSync(join(directory, runtimeManifest), JSON.stringify(manifest));
     writeFileSync(join(root, 'native-build.json'), JSON.stringify(build));
     writeFileSync(join(root, 'native-closure.json'), JSON.stringify(closure));
     verifyNative(runtime, { packageDirectory: root, target, version, ffmpegVersion, commit, cargoLockSha256 });
@@ -49,7 +50,7 @@ function installation(t, target = 'linux-x64-gnu') {
 }
 
 for (const target of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64']) {
-  for (const name of ['nothing', 'nothing-host', 'n4', 'n4-host']) {
+  for (const name of nativeExecutables) {
     test(`${target} requires ${name} even when every remaining file is recorded`, t => {
       const { root, closure, verify } = installation(t, target);
       verify();
@@ -76,6 +77,18 @@ test('requires the candidate selector to prefer the canonical worker', t => {
   const { directory, runtime, verify } = installation(t);
   runtime.executable = join(directory, 'n4-host');
   assert.throws(verify, assert.AssertionError);
+});
+
+test('rejects a retired file even when it is recorded in the native inventory', t => {
+  const { directory, closure, verify } = installation(t);
+  for (const name of ['n4', 'n4-host', 'n4-runtime.json', 'ffmpeg-n4-export']) {
+    const file = join(directory, name);
+    writeFileSync(file, name);
+    closure.push({ path: 'native/' + name, architecture: 'x64', bytes: name.length, sha256: hash('sha256', name) });
+    assert.throws(verify, /Unexpected retired runtime file/);
+    closure.pop();
+    rmSync(file);
+  }
 });
 
 test('rejects mismatched build inputs and empty toolchain details', t => {
@@ -134,7 +147,7 @@ test('requires exactly one record for every installed file', t => {
 
 test('rejects noncanonical paths without reading outside the installation', t => {
   const { closure, verify } = installation(t);
-  for (const path of ['native/../native/n4', 'native/../../outside', 'native\\..\\outside', 'C:/outside']) {
+  for (const path of ['native/../native/nothing', 'native/../../outside', 'native\\..\\outside', 'C:/outside']) {
     closure[0].path = path;
     assert.throws(verify, /Missing or duplicate native file/);
   }

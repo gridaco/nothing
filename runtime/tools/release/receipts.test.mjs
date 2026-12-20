@@ -2,15 +2,14 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import test from 'node:test';
 import { checkReceipts } from './receipts.mjs';
-import { getPackageSet, sdk, selector, tarballName } from './targets.mjs';
+import { sdk, selector, tarballName, targets } from './targets.mjs';
 
 const release = { version: '1.2.3-alpha.1', channel: 'alpha', commit: 'a'.repeat(40) };
 
-function receipts(packageSet = 'legacy') {
-  const { targets, editor } = getPackageSet(packageSet);
+function receipts() {
   return Object.entries(targets).map(([target, native]) => ({
-    ...release, packageSet, target, dirty: false,
-    artifacts: [native.name, selector, editor].map(name => ({
+    ...release, target, dirty: false,
+    artifacts: [native.name, selector, sdk].map(name => ({
       name, filename: tarballName(name, release.version),
       sha256: hash('sha256', name), integrity: 'sha512-' + hash('sha512', name, 'base64'),
     })),
@@ -25,28 +24,12 @@ test('one matching receipt per target in any arrival order', () => {
   assert.throws(() => checkReceipts(manifests, release), /duplicate candidate/);
 });
 
-test('qualifies only complete receipts from the selected coordinate set', () => {
-  const branded = { ...release, packageSet: 'branded' };
-  const manifests = receipts('branded');
-  checkReceipts(manifests, branded);
-  assert.throws(() => checkReceipts(manifests, release), /Expected legacy package set/);
-  assert.throws(() => checkReceipts(manifests, { ...release, packageSet: 'other' }), /Unknown Nothing npm package set/);
-  for (const packageSet of ['legacy', 'other', null]) {
-    assert.throws(() => checkReceipts([{ ...manifests[0], packageSet }, ...manifests.slice(1)], branded), /Expected branded package set/);
+test('receipts reject the previous editor and runtime coordinates', () => {
+  for (const [index, name] of [[0, '@nothing-sdk/n4-darwin-arm64'], [2, '@nothing-sdk/n4-editor']]) {
+    const manifests = receipts();
+    Object.assign(manifests[0].artifacts[index], { name, filename: tarballName(name, release.version) });
+    assert.throws(() => checkReceipts(manifests, release), /Unexpected or duplicate package/);
   }
-  const disguised = { ...receipts()[0], packageSet: 'branded' };
-  assert.throws(() => checkReceipts([disguised, ...manifests.slice(1)], branded), /Unexpected or duplicate package/);
-  manifests[1].artifacts[2] = receipts()[1].artifacts[2];
-  assert.throws(() => checkReceipts(manifests, branded), /Unexpected or duplicate package/);
-});
-
-test('historical receipts without a package set must use all legacy coordinates', () => {
-  const manifests = receipts();
-  for (const manifest of manifests) delete manifest.packageSet;
-  checkReceipts(manifests, release);
-  assert.throws(() => checkReceipts(manifests, { ...release, packageSet: 'branded' }), /Expected branded package set/);
-  manifests[0].artifacts = receipts('branded')[0].artifacts;
-  assert.throws(() => checkReceipts(manifests, release), /Unexpected or duplicate package/);
 });
 
 test('every candidate must match the requested release and clean revision', () => {

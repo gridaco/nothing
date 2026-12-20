@@ -13,8 +13,6 @@ hosts/native/Play\ Timeline.command examples/route-card --exercise --report "$re
 
 For playback, seeks and memory under load, use `nothing-device` and the [device workloads](../../engine/fixtures/playback/README.md). The [player input loop](src/player/main.rs) owns SDL event handling.
 
-Existing callers can continue to use `n4-player` and `n4-device` for the same harnesses.
-
 ## Measure cold Play
 
 Build once from `runtime/` on a Mac with Metal, SDL2 and audio output. Run the

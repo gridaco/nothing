@@ -2,7 +2,7 @@
 
 > Nothing opens standalone `.nothing` scenes and renders editable films. A film places scenes alongside footage and audio through its `.timeline` composition index.
 
-The commands below build `nothing` from this checkout. The [released 0.9.9 quickstart](https://nothing.graphics/docs/quickstart) uses the `n4` command from its matching package.
+The commands below build `nothing` from this checkout. The [quickstart](https://nothing.graphics/docs/quickstart) walks through a standalone scene and a film using the same build.
 
 ## Start, edit, and review a film
 

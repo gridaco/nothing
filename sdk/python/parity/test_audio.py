@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 import nothing as n
 from nothing.animation import seconds
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+CLI = os.getenv("NOTHING_BIN")
 
 
 @unittest.skipUnless(CLI, "set NOTHING_BIN to check NCF audio")

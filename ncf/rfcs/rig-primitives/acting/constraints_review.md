@@ -2,7 +2,7 @@
 
 Run the [generator](constraints_review.py) from `ncf/` with Python 3.9 or
 newer. For `--check`, use release builds of [the preview](../../../tools/ncf-preview/README.md#first-build)
-and [N4 rig_cases](../../../../runtime/docs/tests.md#character-and-rig-motion).
+and [native `rig_cases`](../../../../runtime/docs/tests.md#character-and-rig-motion).
 Omit the flag to write only the scenes. The default destination is
 `target/ratification/helpers/`. Use `--out` to choose another directory.
 

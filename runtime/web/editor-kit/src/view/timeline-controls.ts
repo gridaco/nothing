@@ -82,7 +82,7 @@ export function createTimelineControls(controller: TimelineController, signal: A
 
   function layout(view: TimelineLayout) {
     if (changeCue) positionCue(changeCue, view);
-    root.style.setProperty('--n4-timeline-gutter', view.gutter + 'px');
+    root.style.setProperty('--nothing-timeline-gutter', view.gutter + 'px');
   }
 
   function cursor(view: TimelineLayout) {

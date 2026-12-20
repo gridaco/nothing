@@ -69,6 +69,8 @@
 /timeline/spec/*
 !/timeline/spec/README.md
 /www/public/format
+/www/content/docs/film
+/www/public/film
 /www/content/docs/n4
 /www/public/n4
 /www/content/docs/sdk

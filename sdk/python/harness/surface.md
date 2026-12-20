@@ -95,7 +95,7 @@ public members. Ordinary Python tuple utilities are outside this list.
 
 | Owners | Names | Review |
 | --- | --- | --- |
-| nothing.editor | Project NativeError ConcurrentEditError | [Open and edit saved sources](../README.md#edit-a-saved-shot-with-n4) |
+| nothing.editor | Project NativeError ConcurrentEditError | [Open and edit saved sources](../README.md#edit-a-saved-shot-with-nothing) |
 | Project | entry scenes open scene validate | [Read the native index](../parity/test_authoring.py) |
 | pending | id project path source set_attribute validate write | [Validate pending bytes and refuse stale saves](../parity/test_authoring.py) |
 | nothing | Scene Drawing | [Create and capture](../../../runtime/wg/sdk-harness/api-review.md#values-and-live-edits) |

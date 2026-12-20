@@ -3,7 +3,7 @@
 Two independent agents started at the text index of a local production build
 on 14 December 2026. Each received a different brief and an empty folder.
 They could read the staged public guides and use text or XML tools. Neither
-saw the implementation, downloaded an example or ran N4 before submitting
+saw the implementation, downloaded an example or ran the engine before submitting
 the original, an edit and frame predictions.
 
 Both submissions rendered on their first attempt. Try the same edits below.
@@ -26,11 +26,11 @@ the same height and wing angles. The right eyes remain shut. The original
 and edit also coincide at frames 12 and 32, when the two owls would have
 passed each other at the same height.
 
-Across 48 frames the author predicted 28 differences. N4 found exactly
+Across 48 frames the author predicted 28 differences. The renderer found exactly
 those frames, 3–11, 13–21, 27–31 and 33–37 inclusive. Every pixel on
 the left stayed fixed between the two takes.
 
-The author used the [N4 guide](../../llms.txt), [Pip tutorial](../character-motion.md),
+The author used the [film guide](../../llms.txt), [Pip tutorial](../character-motion.md),
 [compact scene guide](../../../ncf/llms.txt), [timeline](../../../timeline/spec/README.md),
 [performances](../../../ncf/spec/performances.md), [parameters](../../../ncf/spec/parameters.md)
 and [shape keys](../../../ncf/spec/shape-keys.md). One ambiguity surfaced.
@@ -54,7 +54,7 @@ approximately (357, 193) to (406, 222). The softer peak matches the
 original halfway pose at frames 6 and 18. The original and edited poses
 match at both ends.
 
-The author used the complete N4 and scene format text exports, including
+The author used the complete film and scene format text exports, including
 the [skinning chapter](../../../ncf/spec/skinning.md). We sampled the
 predicted star location at every frame of both takes. The face and tail
 base stayed fixed throughout.

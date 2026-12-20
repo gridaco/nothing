@@ -64,7 +64,7 @@ def main():
                         str(start), str(end), "--scrub-hz", "60", "--scrub-leg-ms", "460", "--report", sdl],
                        check=True, timeout=120)
         subprocess.run([electron, HOST / "test/electron-scrub.cjs", project],
-                       env={**os.environ, "N4_SDL_REPORT": str(sdl), "N4_ELECTRON_REPORT": str(browser)},
+                       env={**os.environ, "NOTHING_SDL_REPORT": str(sdl), "NOTHING_ELECTRON_REPORT": str(browser)},
                        check=True, timeout=150)
         native = json.loads(sdl.read_text())["scrub_trace"]
         host = json.loads(browser.read_text())

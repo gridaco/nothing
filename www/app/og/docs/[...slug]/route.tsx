@@ -19,10 +19,10 @@ export async function GET(
 
   const film = filmAt(page.url);
   const poster =
-    film?.id ?? (page.url === "/docs/n4/examples" ? films[0].id : undefined);
+    film?.id ?? (page.url === "/docs/film/examples" ? films[0].id : undefined);
   if (poster) {
     const bytes = await readFile(
-      join(process.cwd(), "public/n4", poster, "share.jpg")
+      join(process.cwd(), "public/film", poster, "share.jpg")
     );
     return new ImageResponse(
       <div

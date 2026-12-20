@@ -1,25 +1,20 @@
-// Run after bundling the harness, with NOTHING_HOST_BIN or N4_HOST_BIN set.
+// Run after bundling the harness, with NOTHING_HOST_BIN set.
 const { app, dialog } = require('electron');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
 const { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
-const { basename, join, resolve } = require('node:path');
+const { join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const executable = process.env.NOTHING_HOST_BIN ?? process.env.N4_HOST_BIN;
+const executable = process.env.NOTHING_HOST_BIN;
 assert(executable, 'Set NOTHING_HOST_BIN to the native sidecar');
 const missingPipe = childProcess.spawnSync(executable, ['--home-preview'], {
   encoding: 'utf8', timeout: 5000,
 });
 assert.equal(missingPipe.status, 1, missingPipe.error?.message ?? missingPipe.stderr);
-const workerName = basename(executable).replace(/\.exe$/i, '').toLowerCase();
-const requiresFramePipe = 'expects an inherited binary pipe on descriptor 3';
-// A caller-supplied wrapper can forward either worker's diagnostic.
-const expectedNames = workerName === 'nothing-host' || workerName === 'n4-host'
-  ? [workerName] : ['nothing-host', 'n4-host'];
 const diagnosticLines = missingPipe.stderr.split(/\r?\n/);
-assert(expectedNames.some(name => diagnosticLines.includes(`Error: ${name} ${requiresFramePipe}`)), missingPipe.stderr);
+assert(diagnosticLines.includes('Error: nothing-host expects an inherited binary pipe on descriptor 3'), missingPipe.stderr);
 
 const root = mkdtempSync(join(tmpdir(), 'nothing-electron-frame-pipe-'));
 const project = join(root, 'Smoke Film');

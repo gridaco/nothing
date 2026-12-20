@@ -29,9 +29,9 @@ impl FinalCancel {
     }
 }
 
-/// The Cycles device Finals are traced on: `N4_CYCLES_DEVICE`, or the GPU.
+/// The Cycles device Finals are traced on: `NOTHING_CYCLES_DEVICE`, or the GPU.
 pub(crate) fn device() -> String {
-    std::env::var("N4_CYCLES_DEVICE").unwrap_or_else(|_| "METAL".into())
+    std::env::var("NOTHING_CYCLES_DEVICE").unwrap_or_else(|_| "METAL".into())
 }
 
 /// Why a path-traced scene cannot be finished in this build, or `None` when it can.

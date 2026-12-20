@@ -3,8 +3,8 @@
 set -euo pipefail
 
 tools=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-build=$(cygpath -u "$N4_FFMPEG_BUILD")
-export PATH="$(cygpath -u "$N4_MSVC_BIN"):$PATH"
+build=$(cygpath -u "$NOTHING_FFMPEG_BUILD")
+export PATH="$(cygpath -u "$NOTHING_MSVC_BIN"):$PATH"
 command -v make >/dev/null || pacman -S --needed --noconfirm make
 
 version=$(node -p 'require(process.argv[1]).version' "$(cygpath -m "$tools/ffmpeg.json")")

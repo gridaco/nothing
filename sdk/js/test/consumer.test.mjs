@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import * as authoring from 'libnothing';
 import { Composition, controls, ratio, Scene, seconds, Shot } from 'libnothing';
 import { resolveRuntime } from 'libnothing/runtime';
-import { executableName, getPackageSet, hostTarget, targets } from '../native-targets.js';
+import { executableName, hostTarget, selectorDependencies, targets } from '../native-targets.js';
 
 const page = () => new Scene(120, 40, { fps: 24 });
 const source = (drawing) => new TextDecoder().decode(drawing.ncf());
@@ -19,67 +19,61 @@ test('The optional native runtime has a separate entry point', () => {
 
 const runtimeVersion = '0.1.0';
 
-function runtimeDependencies(packageSet) {
-  return Object.fromEntries(Object.values(getPackageSet(packageSet).targets)
-    .map(({ name }) => [name, runtimeVersion]));
-}
-
 async function runtimeFixture(context, optionalDependencies) {
   const staging = realpathSync(mkdtempSync(join(tmpdir(), 'nothing-runtime-')));
   context.after(() => rmSync(staging, { recursive: true, force: true }));
   writeFileSync(join(staging, 'package.json'), JSON.stringify({
     name: 'libnothing', version: runtimeVersion, type: 'module', optionalDependencies,
   }));
-  for (const file of ['runtime.js', 'native-targets.js', 'package-sets.json']) {
+  for (const file of ['runtime.js', 'native-targets.js', 'native-packages.json']) {
     copyFileSync(new URL('../' + file, import.meta.url), join(staging, file));
   }
   const { resolveRuntime } = await import(pathToFileURL(join(staging, 'runtime.js')));
-  const install = (packageSet, version = runtimeVersion) => {
-    const { name } = getPackageSet(packageSet).targets[hostTarget()];
+  const install = ({ name = targets[hostTarget()].name, version = runtimeVersion } = {}) => {
     const packagePath = join(staging, 'node_modules', name);
     const directory = join(packagePath, 'native');
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(packagePath, 'package.json'), JSON.stringify({ name, version }));
-    writeFileSync(join(directory, 'n4-runtime.json'), '{}');
-    writeFileSync(join(directory, executableName('n4-host')), '', { mode: 0o755 });
     return directory;
   };
   return { resolveRuntime, install };
 }
 
-test('Each selector resolves only its manifest package set and prefers its canonical worker', async (context) => {
+test('The selector requires the exact runtime package and all canonical entry files', async (context) => {
   if (!targets[hostTarget()]) return context.skip('unsupported native target');
-  for (const [selected, other] of [['legacy', 'branded'], ['branded', 'legacy']]) {
-    await context.test(selected, async (context) => {
-      const { resolveRuntime, install } = await runtimeFixture(context, runtimeDependencies(selected));
-      install(other);
-      assert.throws(resolveRuntime, /runtime is missing/);
-      const directory = install(selected);
-      const legacy = join(directory, executableName('n4-host'));
-      const canonical = join(directory, executableName('nothing-host'));
-      assert.deepEqual(resolveRuntime(), { directory, executable: legacy, version: runtimeVersion });
-      writeFileSync(canonical, '', { mode: 0o755 });
-      assert.deepEqual(resolveRuntime(), { directory, executable: canonical, version: runtimeVersion });
-    });
-  }
+  const { resolveRuntime, install } = await runtimeFixture(context, selectorDependencies(runtimeVersion));
+  install({ name: '@nothing-sdk/n4-' + hostTarget() });
+  assert.throws(resolveRuntime, /runtime is missing/);
+  const directory = install();
+  const put = (name) => writeFileSync(join(directory, name), '', { mode: 0o755 });
+  put('n4-runtime.json');
+  put(executableName('n4-host'));
+  put(executableName('n4'));
+  assert.throws(resolveRuntime, { code: 'ENOENT', path: join(directory, 'nothing-runtime.json') });
+  put('nothing-runtime.json');
+  assert.throws(resolveRuntime, { code: 'ENOENT', path: join(directory, executableName('nothing')) });
+  put(executableName('nothing'));
+  const executable = join(directory, executableName('nothing-host'));
+  assert.throws(resolveRuntime, { code: 'ENOENT', path: executable });
+  put(executableName('nothing-host'));
+  assert.deepEqual(resolveRuntime(), { directory, executable, version: runtimeVersion });
 });
 
-test('A mixed or mismatched selector manifest cannot select an installed runtime', async (context) => {
+test('The selector rejects old, mixed or mismatched dependency pins', async (context) => {
   if (!targets[hostTarget()]) return context.skip('unsupported native target');
-  const branded = runtimeDependencies('branded');
+  const canonical = selectorDependencies(runtimeVersion);
   const absentTarget = '@nothing-sdk/runtime-darwin-arm64';
-  const mixed = { ...branded, '@nothing-sdk/n4-darwin-arm64': runtimeVersion };
+  const mixed = { ...canonical, '@nothing-sdk/n4-darwin-arm64': runtimeVersion };
   delete mixed[absentTarget];
-  for (const deps of [mixed, { ...branded, [absentTarget]: '0.0.9' },
-    { ...branded, [absentTarget]: '^' + runtimeVersion }]) {
+  const retired = Object.fromEntries(Object.keys(canonical).map(name => [name.replace('/runtime-', '/n4-'), runtimeVersion]));
+  for (const deps of [mixed, retired, { ...canonical, [absentTarget]: '0.0.9' },
+    { ...canonical, [absentTarget]: '^' + runtimeVersion }]) {
     const { resolveRuntime, install } = await runtimeFixture(context, deps);
-    install('branded');
-    install('legacy');
-    assert.throws(resolveRuntime, /invalid package set or version pins/);
+    install();
+    assert.throws(resolveRuntime, /invalid native dependencies or version pins/);
   }
-  const { resolveRuntime, install } = await runtimeFixture(context, branded);
-  install('branded', '0.0.9');
-  install('legacy');
+  const { resolveRuntime, install } = await runtimeFixture(context, canonical);
+  install({ version: '0.0.9' });
   assert.throws(resolveRuntime, /does not match the selector version/);
 });
 

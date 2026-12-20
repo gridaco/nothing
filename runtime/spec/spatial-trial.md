@@ -1,6 +1,6 @@
 # Standalone spatial studio trial
 
-Nothing can open a standalone `.nothing` with one NCF perspective camera and one `studio` in the namespace `https://nothing.graphics/ns/n4-spatial-trial`. This is an Nothing experiment outside the Level 1 vocabulary. Other readers diagnose the studio as unsupported. [Recorder scene](../examples/recorder/studio/main.nothing)
+Nothing can open a standalone `.nothing` with one NCF perspective camera and one `studio` in the namespace `https://nothing.graphics/ns/n4-spatial-trial`. This experiment sits outside the Level 1 vocabulary. Other readers diagnose the studio as unsupported. [Recorder scene](../examples/recorder/studio/main.nothing)
 
 The scene uses a pinhole camera, the native clip range, and a black canvas. Use `meters-per-unit` to relate the camera and light coordinates to the imported USD meshes, which the importer normalizes to metres and Y-up. The NCF camera's position and Euler angles can each carry one track with `fill="freeze"`. Key addresses must fall on the output frame grid, in either authored unit. The lens is static. Without tracks the scene has one still. The last authored camera key sets the last frame of an animated shot. [NCF perspective trial](../../ncf/rfcs/spatial-cameras.md) · [OpenUSD import profile](../adapters/openusd/PROFILE.md)
 

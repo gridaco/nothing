@@ -25,11 +25,11 @@ Run from `runtime/` on a Metal-capable Mac with FFmpeg and Python with Pillow an
 ```sh
 just fixtures
 cargo build --locked -p nothing-engine --bin nothing
-python3 -B fixtures/projects/creator/verify.py target/debug/nothing /tmp/n4-creator-review --movies
-python3 -B fixtures/projects/creator/exposure-check.py --cli target/debug/nothing --out /tmp/n4-exposure-review
-python3 -B fixtures/projects/creator/material-check.py target/debug/nothing /tmp/n4-material-review
-python3 -B fixtures/projects/creator/path-check.py target/debug/nothing /tmp/n4-path-review
-python3 -B fixtures/projects/creator/frost-check.py target/debug/nothing /tmp/n4-frost-review
+python3 -B fixtures/projects/creator/verify.py target/debug/nothing /tmp/nothing-creator-review --movies
+python3 -B fixtures/projects/creator/exposure-check.py --cli target/debug/nothing --out /tmp/nothing-exposure-review
+python3 -B fixtures/projects/creator/material-check.py target/debug/nothing /tmp/nothing-material-review
+python3 -B fixtures/projects/creator/path-check.py target/debug/nothing /tmp/nothing-path-review
+python3 -B fixtures/projects/creator/frost-check.py target/debug/nothing /tmp/nothing-frost-review
 ```
 
 The JSON projects, SVG artwork and shaders are the authored test inputs. Each movie or stem has an adjacent Python source that builds its local `*.generated.*` file. For example, run `python3 -B fixtures/projects/creator/take-b.mp4.py` to rebuild Take B's picture. The take picture sources use the generated fixture font.

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findProjectCover, SceneRenderClient } from '@nothing/host-kit/client';
 
-const engine = process.env.NOTHING_HOST_BIN ?? process.env.N4_HOST_BIN ?? fileURLToPath(new URL('../../../target/debug/nothing-host', import.meta.url));
+const engine = process.env.NOTHING_HOST_BIN ?? fileURLToPath(new URL('../../../target/debug/nothing-host', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'nothing-standalone-scenes-'));
 const renderer = new SceneRenderClient(engine);
 const red = [255, 0, 0, 255];

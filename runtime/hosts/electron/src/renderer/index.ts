@@ -24,18 +24,18 @@ import { Toaster } from './ui/sonner.tsx';
 
 declare global {
   interface Window {
-    n4Viewer: ViewerWire;
-    openN4Export(): Promise<void>;
-    onN4ExportToMedia(listener: (path: string) => void): () => void;
-    reportN4ViewerStartup(error?: string): void;
-    n4AssistantLauncher: AssistantLauncher;
-    n4ViewerMenu: {
+    nothingViewer: ViewerWire;
+    openNothingExport(): Promise<void>;
+    onNothingExportToMedia(listener: (path: string) => void): () => void;
+    reportNothingViewerStartup(error?: string): void;
+    nothingAssistantLauncher: AssistantLauncher;
+    nothingViewerMenu: {
       update(state: ViewerMenuState): void;
       subscribe(listener: (action: ViewerMenuAction) => void): () => void;
     };
   }
 }
-const bridge = connectViewer(window.n4Viewer);
+const bridge = connectViewer(window.nothingViewer);
 const params = new URL(location.href).searchParams;
 const toolbar = document.querySelector<HTMLElement>('[data-role=viewer-toolbar]')!;
 if (params.get('insetTitleBar') === '1') {
@@ -163,7 +163,7 @@ async function mount() {
     if (!menuState || next.undo !== menuState.undo || next.redo !== menuState.redo ||
         next.save !== menuState.save || next.reopen !== menuState.reopen || next.rename !== menuState.rename) {
       menuState = next;
-      window.n4ViewerMenu.update(next);
+      window.nothingViewerMenu.update(next);
     }
     const problem = editorState?.conflict
       ? 'The project changed on disk while you had unsaved edits.'
@@ -326,7 +326,7 @@ async function mount() {
     });
     const media = mountMediaPane(mediaRoot, named, diagnostic);
     mediaPane = media;
-    const unsubscribe = window.onN4ExportToMedia(async path => {
+    const unsubscribe = window.onNothingExportToMedia(async path => {
       try {
         const items = await source.importFiles([path]);
         if (!items.length) {
@@ -349,7 +349,7 @@ async function mount() {
     window.addEventListener('pagehide', () => properties.dispose(), { once: true });
   }
   if (session.document.editable) {
-    const launcher = window.n4AssistantLauncher;
+    const launcher = window.nothingAssistantLauncher;
     const icon = assistantButton.querySelector('img')!;
     const showAgent = (agent: AssistantAgent) => {
       icon.src = assistantAgentIcons[agent];
@@ -388,7 +388,7 @@ async function mount() {
       else void result.catch(diagnostic);
     }
   }
-  const unsubscribeMenu = window.n4ViewerMenu.subscribe(runMenuAction);
+  const unsubscribeMenu = window.nothingViewerMenu.subscribe(runMenuAction);
   window.addEventListener('pagehide', unsubscribeMenu, { once: true });
   document.addEventListener('keydown', event => {
     // Canvas text handles its own history before the document sees the event.
@@ -463,9 +463,9 @@ async function mount() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) session.pause(); });
   exportButton.onclick = async () => {
     session.pause();
-    try { await window.openN4Export(); } catch (error) { diagnostic(error); }
+    try { await window.openNothingExport(); } catch (error) { diagnostic(error); }
   };
-  window.reportN4ViewerStartup();
+  window.reportNothingViewerStartup();
 }
 void mount().catch(error => {
   const message = messageOf(error);
@@ -474,5 +474,5 @@ void mount().catch(error => {
   startupStatus.textContent = 'Could not open the project.';
   cancelStartup.textContent = 'Close';
   toast.error(message, { duration: Infinity });
-  window.reportN4ViewerStartup(message);
+  window.reportNothingViewerStartup(message);
 });

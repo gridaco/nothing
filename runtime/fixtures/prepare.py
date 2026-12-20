@@ -15,7 +15,7 @@ def main():
     fixtures = Path(__file__).resolve().parent
     root = fixtures.parent
     venv_python = root / ".venv/bin/python"
-    python = os.environ.get("N4_FIXTURE_PYTHON") or (
+    python = os.environ.get("NOTHING_FIXTURE_PYTHON") or (
         str(venv_python) if venv_python.is_file() else sys.executable
     )
 

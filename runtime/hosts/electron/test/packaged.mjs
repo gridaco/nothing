@@ -12,13 +12,16 @@ if (!bundle || !project) throw Error('usage: node packaged.mjs bundle.app projec
 const profile = mkdtempSync(join(tmpdir(), 'nothing-embedded-'));
 const environment = { ...process.env, PATH: '/usr/bin:/bin' };
 delete environment.NOTHING_HOST_BIN;
-delete environment.N4_HOST_BIN;
+delete environment.NOTHING_BIN;
 const relocated = join(profile, basename(bundle));
 execFileSync('/usr/bin/ditto', [resolve(bundle), relocated]);
-const hostName = existsSync(join(relocated, 'Contents/Resources/native/nothing-host'))
-  ? 'nothing-host'
-  : 'n4-host';
-const child = spawn(join(relocated, 'Contents/MacOS/N4Viewer'),
+const resources = join(relocated, 'Contents/Resources');
+assert.ok(existsSync(join(resources, 'native/nothing-host')), 'Expected the packaged Nothing worker');
+const plist = join(relocated, 'Contents/Info.plist');
+for (const key of ['CFBundleExecutable', 'CFBundleName', 'CFBundleDisplayName']) {
+  assert.equal(execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', plist], { encoding: 'utf8' }).trim(), 'Nothing');
+}
+const child = spawn(join(relocated, 'Contents/MacOS/Nothing'),
   ['--remote-debugging-pipe', '--user-data-dir=' + join(profile, 'profile'), resolve(project), '--frame=' + target],
   { cwd: tmpdir(), stdio: ['ignore','ignore','pipe','pipe','pipe'],
     env: environment });
@@ -80,7 +83,7 @@ function sidecars() {
   const rows = execFileSync('/bin/ps',['-A','-o','pid=,ppid=,comm='],{encoding:'utf8'}).split('\n');
   return rows.flatMap(line => {
     const fields = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
-    return fields && Number(fields[2]) === child.pid && fields[3].endsWith('/' + hostName) ? [Number(fields[1])] : [];
+    return fields && Number(fields[2]) === child.pid && fields[3].endsWith('/nothing-host') ? [Number(fields[1])] : [];
   });
 }
 try {

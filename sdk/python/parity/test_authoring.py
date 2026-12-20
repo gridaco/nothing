@@ -9,7 +9,7 @@ from unittest.mock import patch
 from nothing.editor import ConcurrentEditError, NativeError, Project
 
 
-BINARY = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+BINARY = os.getenv("NOTHING_BIN")
 SCENE = (
     "<scene width='64' height='64' xmlns:host='urn:host'>\r\n"
     "  <!-- keep these bytes -->\r\n"
@@ -31,7 +31,7 @@ class AuthoringTests(unittest.TestCase):
         self.index = self.root / "composition.timeline"
         self.index.write_text("composition fps 24/1 size 64x64\n"
                               "[0,12) V1 box.nothing\n[12,24) V1 box.nothing in 2\n")
-        self.project = Project.open(self.root, n4=BINARY)
+        self.project = Project.open(self.root, executable=BINARY)
 
     def test_ncf_patch_preserves_source_and_shared_rows(self):
         self.assertEqual(self.project.scenes, ("box.nothing",))
@@ -47,10 +47,10 @@ class AuthoringTests(unittest.TestCase):
         expected = SCENE.replace(b"width='16'", b"width='20'").replace(b"#8FC2D6FF", b"#335577FF")
         self.assertEqual(self.file.read_bytes(), expected)
         self.assertEqual(self.index.read_bytes(), index)
-        self.assertEqual(Project.open(self.index, n4=BINARY).scene("box.nothing").source, expected.decode())
+        self.assertEqual(Project.open(self.index, executable=BINARY).scene("box.nothing").source, expected.decode())
 
     def test_standalone_owner_can_add_an_attribute(self):
-        scene = Project.open(self.file, n4=BINARY).scene("box.nothing")
+        scene = Project.open(self.file, executable=BINARY).scene("box.nothing")
         scene.set_attribute([], "background", "#000000FF")
         self.assertTrue(scene.write())
         self.assertIn(b'background="#000000FF"', self.file.read_bytes())
@@ -72,7 +72,7 @@ class AuthoringTests(unittest.TestCase):
             "composition fps 24/1 size 64x64\n[0,12) V1 box.nothing\n")
         (chapter / "box.nothing").write_bytes(SCENE)
         self.index.write_text("composition fps 24/1 size 64x64\n[0,12) V1 chapter\n")
-        project = Project.open(self.root, n4=BINARY)
+        project = Project.open(self.root, executable=BINARY)
         self.assertEqual(project.scenes, ("chapter/box.nothing",))
         with self.assertRaises(KeyError):
             project.scene("box.nothing")

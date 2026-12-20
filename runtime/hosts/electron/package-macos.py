@@ -20,13 +20,10 @@ def run(*args):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
 
 
-def copy_runtime(host, native, *, media_bin=None, cli=None, extra_executables=()):
+def copy_runtime(native, executables, *, host, media_bin=None):
     """Install each dependency at a loader-relative path, preserving USD schema discovery."""
     native.mkdir()
-    roots = [(host, native / "n4-host")]
-    if cli is not None:
-        roots.append((cli, native / "n4"))
-    roots.extend((executable, native / executable.name) for executable in extra_executables)
+    roots = [(source, native / name) for name, source in executables.items()]
     for tool in ("ffmpeg", "ffprobe"):
         executable = media_bin / tool if media_bin is not None else shutil.which(tool)
         if executable is None:
@@ -87,6 +84,21 @@ def copy_runtime(host, native, *, media_bin=None, cli=None, extra_executables=()
     return len(seen)
 
 
+def runtime_executables(host):
+    source = host.resolve(strict=True)
+    executables = {"nothing-host": source}
+    cli = os.environ.get("NOTHING_BIN")
+    if cli:
+        executables["nothing"] = Path(cli).resolve(strict=True)
+    else:
+        for directory in (host.parent, source.parent):
+            candidate = directory / "nothing"
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                executables["nothing"] = candidate
+                break
+    return executables
+
+
 def package(output, host):
     if output.exists():
         raise FileExistsError(f"Choose a new output directory for this build: {output}")
@@ -104,21 +116,16 @@ def package(output, host):
         shutil.copytree(ROOT / "dist", appdir / "dist")
         harness = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         (appdir / "package.json").write_text(json.dumps({
-            "name": "n4-viewer",
             "private": True,
-            **{key: harness[key] for key in ("version", "description", "main")},
+            **{key: harness[key] for key in ("name", "version", "description", "main")},
         }), encoding="utf-8")
-        candidates = (host.with_name("nothing"), host.with_name("n4"))
-        cli = next((path for path in candidates if os.access(path, os.X_OK)), None)
-        canonical = tuple(
-            path for path in (host, cli)
-            if path is not None and path.name in ("nothing-host", "nothing")
-        )
-        count = copy_runtime(host, resources / "native", cli=cli, extra_executables=canonical)
+        executables = runtime_executables(host)
+        count = copy_runtime(resources / "native", executables, host=executables["nothing-host"])
         plist = app / "Contents/Info.plist"
         info = plistlib.loads(plist.read_bytes())
-        (app / "Contents/MacOS/Electron").rename(app / "Contents/MacOS/N4Viewer")
-        info.update(CFBundleExecutable="N4Viewer", CFBundleIdentifier="com.grida.n4.viewer.harness", CFBundleName="N4 Viewer", CFBundleDisplayName="Nothing")
+        (app / "Contents/MacOS/Electron").rename(app / "Contents/MacOS/Nothing")
+        info.update(CFBundleExecutable="Nothing", CFBundleIdentifier="com.grida.n4.viewer.harness",
+                    CFBundleName="Nothing", CFBundleDisplayName="Nothing")
         plist.write_bytes(plistlib.dumps(info))
         run("codesign", "--force", "--sign", "-", app)
         app.rename(output)
@@ -129,7 +136,5 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("output", type=Path, nargs="?", default=ROOT / "out/Nothing.app")
     args = cli.parse_args()
-    canonical = REPO / "target/debug/nothing-host"
-    default = canonical if canonical.is_file() else REPO / "target/debug/n4-host"
-    host = os.environ.get("NOTHING_HOST_BIN", os.environ.get("N4_HOST_BIN", default))
+    host = os.environ.get("NOTHING_HOST_BIN", REPO / "target/debug/nothing-host")
     package(args.output.resolve(), Path(host))

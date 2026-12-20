@@ -3,7 +3,6 @@
 // Keep readback and hashing out of timed playback.
 use anyhow::{Result, ensure};
 use clap::Parser;
-use verification_engine::{Engine, Project, render_policy::RenderPolicy};
 use serde_json::json;
 use std::{
     io::{self, Write},
@@ -11,6 +10,7 @@ use std::{
     thread::sleep,
     time::Duration,
 };
+use verification_engine::{Engine, Project, render_policy::RenderPolicy};
 
 #[derive(Parser)]
 struct Args {

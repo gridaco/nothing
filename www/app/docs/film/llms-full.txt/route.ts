@@ -5,7 +5,7 @@ export const dynamic = "force-static";
 
 export async function GET() {
   const pages = filmPages.map(({ path }) => {
-    const page = source.getPage(["n4", ...path.split("/").filter(Boolean)]);
+    const page = source.getPage(["film", ...path.split("/").filter(Boolean)]);
     if (!page) throw new Error(`Missing film documentation: ${path}`);
     return page;
   });

@@ -250,8 +250,8 @@ def closed_curve(points):
 def svg(width, height, comment, d):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">\n'
             f"  <!-- {comment}\n"
-            "       Original work for the N4 example Koi Pond. CC0-1.0.\n"
-            "       Written by n4/examples/koi-pond/tools/artwork.py. -->\n"
+            "       Original work for the Nothing example Koi Pond. CC0-1.0.\n"
+            "       Written by runtime/examples/koi-pond/tools/artwork.py. -->\n"
             f'  <path fill="#1E1A17" d="{d}"/>\n'
             "</svg>\n").encode()
 

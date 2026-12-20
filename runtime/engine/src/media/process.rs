@@ -80,7 +80,7 @@ pub(crate) fn tool_path(executable: &Path, name: &str, fallback: &str) -> io::Re
         .parent()
         .ok_or_else(|| io::Error::other("locate media tools beside the native executable"))?;
     let bundled = runtime.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-    if runtime.join("n4-runtime.json").try_exists()? || bundled.try_exists()? {
+    if runtime.join("nothing-runtime.json").try_exists()? || bundled.try_exists()? {
         Ok(bundled)
     } else {
         Ok(PathBuf::from(fallback))
@@ -248,18 +248,19 @@ mod tests {
     #[test]
     fn packaged_tools_resolve_beside_the_program() -> io::Result<()> {
         let runtime = tempfile::tempdir()?;
-        let executable = runtime.path().join("n4");
-        let tool = runtime
-            .path()
-            .join(format!("ffmpeg-n4-export{}", std::env::consts::EXE_SUFFIX));
-        let resolve = || tool_path(&executable, "ffmpeg-n4-export", "ffmpeg");
+        let executable = runtime.path().join("nothing");
+        let tool = runtime.path().join(format!(
+            "ffmpeg-nothing-export{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        let resolve = || tool_path(&executable, "ffmpeg-nothing-export", "ffmpeg");
         assert_eq!(resolve()?, Path::new("ffmpeg"));
 
         std::fs::write(&tool, [])?;
         assert_eq!(resolve()?, tool);
 
         std::fs::remove_file(&tool)?;
-        std::fs::write(runtime.path().join("n4-runtime.json"), b"{}")?;
+        std::fs::write(runtime.path().join("nothing-runtime.json"), b"{}")?;
         assert_eq!(resolve()?, tool);
         Ok(())
     }

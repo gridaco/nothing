@@ -162,7 +162,7 @@ cd ncf
 out=target/ratification-replay
 study=rfcs/rig-primitives
 python3 -B "$study/acting/trial.py" "$out/acting"
-python3 -B "$study/acting/interruption.py" "$out/actions" --n4 ../runtime/target/release/examples/rig_cases --preview target/release/ncf-preview
+python3 -B "$study/acting/interruption.py" "$out/actions" --nothing ../runtime/target/release/examples/rig_cases --preview target/release/ncf-preview
 python3 -B "$study/performers/trial.py" --review --out "$out/performers" --native ../runtime/target/release/examples/rig_cases
 python3 -B "$study/acting/constraints_review.py" --out "$out/helpers" --check
 python3 -B "$study/review/ensemble.py" "$out"

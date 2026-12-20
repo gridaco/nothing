@@ -1,19 +1,19 @@
 .n4-timeline-surface {
-  --n4-timeline-accent: #aad2f5;
-  --n4-timeline-snap-color: #d99e00;
+  --nothing-timeline-accent: #aad2f5;
+  --nothing-timeline-snap-color: #d99e00;
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
   isolation: isolate;
-  background: var(--n4-timeline-background, #18181b);
-  color: var(--n4-timeline-text, #e4e4e7);
+  background: var(--nothing-timeline-background, #18181b);
+  color: var(--nothing-timeline-text, #e4e4e7);
   font: 12px system-ui, sans-serif;
 }
 
 .n4-timeline-plot {
   position: absolute;
-  inset: 0 0 0 var(--n4-timeline-gutter, 0px);
+  inset: 0 0 0 var(--nothing-timeline-gutter, 0px);
   overflow: clip;
 }
 
@@ -48,12 +48,12 @@
 }
 
 .n4-timeline-playhead-wrap {
-  --n4-timeline-playhead-color: var(--n4-timeline-playhead, var(--n4-timeline-accent));
+  --nothing-timeline-playhead-color: var(--nothing-timeline-playhead, var(--nothing-timeline-accent));
   position: absolute;
   inset: 0 auto 0 0;
   width: 1.5px;
   pointer-events: none;
-  background: var(--n4-timeline-playhead-color);
+  background: var(--nothing-timeline-playhead-color);
 }
 
 .n4-timeline-playhead-wrap[data-at-right-edge] {
@@ -73,11 +73,11 @@
   inset: 0 auto 0 0;
   width: 1px;
   pointer-events: none;
-  background: var(--n4-timeline-skimmer, #ff0000);
+  background: var(--nothing-timeline-skimmer, #ff0000);
 }
 
 .n4-timeline-skimmer[data-snapped] {
-  background: var(--n4-timeline-snap-color);
+  background: var(--nothing-timeline-snap-color);
   opacity: 1;
 }
 
@@ -85,16 +85,16 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 1px;
-  background: var(--n4-timeline-snap-color);
+  background: var(--nothing-timeline-snap-color);
   pointer-events: none;
 }
 
 .n4-timeline-playhead-wrap[data-snapped] {
-  --n4-timeline-playhead-color: var(--n4-timeline-snap-color);
+  --nothing-timeline-playhead-color: var(--nothing-timeline-snap-color);
 }
 
 .n4-timeline-surface[data-playing] .n4-timeline-playhead-wrap:not([data-snapped]) {
-  --n4-timeline-playhead-color: #ff0000;
+  --nothing-timeline-playhead-color: #ff0000;
 }
 
 .n4-timeline-playhead {
@@ -115,7 +115,7 @@
   position: absolute;
   inset: 0 3px auto;
   height: 7px;
-  background: var(--n4-timeline-playhead-color);
+  background: var(--nothing-timeline-playhead-color);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -124,7 +124,7 @@
 }
 
 .n4-timeline-surface :focus-visible {
-  outline: 2px solid var(--n4-timeline-accent);
+  outline: 2px solid var(--nothing-timeline-accent);
   outline-offset: -2px;
 }
 
@@ -139,7 +139,7 @@
 }
 
 .n4-timeline-marker {
-  --marker-color: var(--n4-timeline-accent);
+  --marker-color: var(--nothing-timeline-accent);
   position: absolute;
   display: flex;
   align-items: center;
@@ -168,7 +168,7 @@
   position: absolute;
   inset: 2px 1px 2px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--marker-color) 32%, var(--n4-timeline-panel, #222225));
+  background: color-mix(in srgb, var(--marker-color) 32%, var(--nothing-timeline-panel, #222225));
   box-shadow: inset 0 0 0 1px var(--marker-color);
 }
 
@@ -181,7 +181,7 @@
 }
 
 .n4-timeline-marker[data-projected="true"] {
-  --marker-color: var(--n4-timeline-tick-text, #9b9ba8);
+  --marker-color: var(--nothing-timeline-tick-text, #9b9ba8);
   cursor: pointer;
 }
 
@@ -190,7 +190,7 @@
 }
 
 .n4-timeline-marker:is(:hover, :focus-visible, [aria-pressed="true"]) {
-  --marker-color: var(--n4-timeline-text, #fff);
+  --marker-color: var(--nothing-timeline-text, #fff);
   z-index: 1;
 }
 
@@ -205,12 +205,12 @@
 .n4-timeline-marker[data-kind="point"] .n4-timeline-marker-label {
   left: 13px;
   max-width: 112px;
-  text-shadow: 0 1px 2px var(--n4-timeline-background, #18181b);
+  text-shadow: 0 1px 2px var(--nothing-timeline-background, #18181b);
 }
 
 .n4-timeline-marker[data-kind="range"] .n4-timeline-marker-label {
   inset-inline: 5px 9px;
-  color: var(--n4-timeline-text, #fff);
+  color: var(--nothing-timeline-text, #fff);
 }
 
 .n4-timeline-marker [data-marker-edge="end"] {

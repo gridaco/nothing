@@ -189,7 +189,7 @@ to keep a host's unit selector and timer in sync with the ruler. Pass the same
 unit to `formatTimelineTime()` and `parseTimelineTime()` for an editable time
 field. Custom rulers can pass it as the last argument to `timelineTicks()`.
 
-After applying an app appearance change that updates the `--n4-timeline-*` CSS
+After applying an app appearance change that updates the `--nothing-timeline-*` CSS
 colors, call `editor.refreshTimelinePalette()`. The mounted canvas reads the
 new colors and repaints on the next animation frame. Playback, selection,
 cached thumbnails, and the film preview are preserved. The call is a no-op
@@ -232,8 +232,8 @@ The free skimmer and the playing playhead are solid red (`#ff0000`). The
 parked playhead uses the theme. A snap turns the skimmer amber (`#d99e00`).
 The playhead and its handle turn amber when scrubbing snaps or the skimmer
 snaps to them. Hosts can theme the free skimmer and parked playhead with
-`--n4-timeline-skimmer` and
-`--n4-timeline-playhead`.
+`--nothing-timeline-skimmer` and
+`--nothing-timeline-playhead`.
 
 Skimming and scrubbing use a 16 CSS pixel snap radius at every zoom and display
 density. Their targets come from the same projection as the visible clip

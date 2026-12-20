@@ -18,7 +18,7 @@ EXPECTED = EXAMPLE / "expected.json"
 
 class BirdPair(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", N4_BIN="", SDK_PICTURES="0"))
+        self.enterContext(patch.dict("os.environ", NOTHING_BIN="", SDK_PICTURES="0"))
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         (self.folder / ART.name).write_bytes(ART.read_bytes())
         with chdir(self.folder):

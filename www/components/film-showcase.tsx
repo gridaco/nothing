@@ -11,7 +11,7 @@ const tutorial = filmDocsRoute + "/character-motion";
 
 function DownloadProject({ id }: { id: string }) {
   return (
-    <a href={`/n4/${id}.zip`} download className={styles.download}>
+    <a href={`/film/${id}.zip`} download className={styles.download}>
       <Download size={16} aria-hidden="true" /> Download project
     </a>
   );
@@ -25,7 +25,7 @@ function FilmCard({ film }: { film: Film }) {
           {film.title} <ArrowUpRight size={18} aria-hidden="true" />
         </Link>
         <a
-          href={`/n4/${film.id}.zip`}
+          href={`/film/${film.id}.zip`}
           download
           aria-label={`Download ${film.title} project`}
         >
@@ -43,7 +43,7 @@ export function FilmShowcase({ url }: { url: string }) {
       <aside className={styles.intro}>
         <Image
           unoptimized
-          src="/n4/pip/18.webp"
+          src="/film/pip/18.webp"
           width={560}
           height={256}
           alt="Two Pip robots share one drawing. The right one blinks."
@@ -64,7 +64,7 @@ export function FilmShowcase({ url }: { url: string }) {
   if (url === filmDocsRoute + "/authoring-trials")
     return (
       <div className={styles.links}>
-        <a href="/n4/trials.zip" className={styles.download} download>
+        <a href="/film/trials.zip" className={styles.download} download>
           <Download size={16} aria-hidden="true" /> Download both examples
         </a>
         <Link href={tutorial}>Build a character from scratch</Link>
@@ -102,7 +102,7 @@ export function FilmShowcase({ url }: { url: string }) {
     );
   const film = filmAt(url);
   if (!film) return null;
-  const root = `/n4/${film.id}`;
+  const root = `/film/${film.id}`;
   return (
     <section className={styles.detail} aria-label={film.technique}>
       <FilmPlayer film={film} detail />
@@ -167,20 +167,20 @@ export function FilmStructuredData({
       },
     }),
     ...(film && {
-      image: `${siteOrigin}/n4/${film.id}/poster.webp`,
+      image: `${siteOrigin}/film/${film.id}/poster.webp`,
       about: film.technique,
       associatedMedia: [
         {
           "@type": "MediaObject",
-          contentUrl: `${siteOrigin}/n4/${film.id}/preview.mp4`,
+          contentUrl: `${siteOrigin}/film/${film.id}/preview.mp4`,
           encodingFormat: "video/mp4",
           name: film.title,
           description: film.description,
-          thumbnailUrl: `${siteOrigin}/n4/${film.id}/poster.webp`,
+          thumbnailUrl: `${siteOrigin}/film/${film.id}/poster.webp`,
         },
         {
           "@type": "MediaObject",
-          contentUrl: `${siteOrigin}/n4/${film.id}.zip`,
+          contentUrl: `${siteOrigin}/film/${film.id}.zip`,
           encodingFormat: "application/zip",
           name: film.title + " editable film project",
         },

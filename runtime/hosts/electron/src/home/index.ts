@@ -2,9 +2,9 @@ import { unwrapRenderFailure } from '@nothing/host-kit/viewer';
 import { createIcons, Folder, FolderOpen, Plus } from 'lucide';
 import { coverTicksPerSecond, type HomeBridge, type RecentProject, type CoverPicture } from './types.ts';
 
-declare global { interface Window { n4Home: HomeBridge } }
+declare global { interface Window { nothingHome: HomeBridge } }
 
-const bridge = window.n4Home;
+const bridge = window.nothingHome;
 const create = document.querySelector<HTMLButtonElement>('[data-role=home-create]')!;
 const open = document.querySelector<HTMLButtonElement>('[data-role=home-open]')!;
 const recent = document.querySelector<HTMLUListElement>('[data-role=home-recent]')!;

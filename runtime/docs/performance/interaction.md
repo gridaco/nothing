@@ -68,9 +68,9 @@ Run from `runtime/` on a macOS desktop with FFmpeg and Arial installed. The repl
 pnpm run build
 LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
   cargo build --locked --release -p nothing-engine --features host-audio,native-decode --bin nothing --bin nothing-host
-NOTHING_HOST_BIN="$PWD/target/release/nothing-host" N4_CLI="$PWD/target/release/nothing" \
-  N4_BUILD_PROFILE=release N4_TRANSFORM_SIZE=1920x1080 N4_TRANSFORM_MODE=resize \
+NOTHING_HOST_BIN="$PWD/target/release/nothing-host" NOTHING_BIN="$PWD/target/release/nothing" \
+  NOTHING_BUILD_PROFILE=release NOTHING_TRANSFORM_SIZE=1920x1080 NOTHING_TRANSFORM_MODE=resize \
   pnpm exec electron hosts/electron/test/electron-transform-latency.cjs
 ```
 
-Set `N4_TRANSFORM_MODE=move` for a move or `N4_TRANSFORM_SIZE=960x540` for the authored composition size. Set `N4_ELECTRON_REPORT` to save the JSON trace.
+Set `NOTHING_TRANSFORM_MODE=move` for a move or `NOTHING_TRANSFORM_SIZE=960x540` for the authored composition size. Set `NOTHING_ELECTRON_REPORT` to save the JSON trace.

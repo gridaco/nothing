@@ -9,11 +9,11 @@ from tempfile import TemporaryDirectory
 
 
 def native_override():
-    return os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+    return os.getenv("NOTHING_BIN")
 
 
 def native_cli():
-    return native_override() or which("nothing") or which("n4") or "nothing"
+    return native_override() or which("nothing") or "nothing"
 
 
 def check(path):

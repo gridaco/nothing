@@ -28,7 +28,7 @@ pub enum RenderBackend {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RenderPainter {
-    /// Use the build's default, including its `N4_SKIA_GPU=0` override.
+    /// Use the build's default, including its `NOTHING_SKIA_GPU=0` override.
     #[default]
     Auto,
     /// Rasterize artwork on the CPU and upload the pixels for composition.
@@ -42,7 +42,9 @@ impl RenderPainter {
         if self != Self::Auto {
             return self;
         }
-        if cfg!(feature = "skia-gpu") && std::env::var_os("N4_SKIA_GPU").is_none_or(|v| v != "0") {
+        if cfg!(feature = "skia-gpu")
+            && std::env::var_os("NOTHING_SKIA_GPU").is_none_or(|v| v != "0")
+        {
             Self::Gpu
         } else {
             Self::Cpu

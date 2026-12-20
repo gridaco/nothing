@@ -210,8 +210,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable assertions for the comparison.")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--nothing", "--n4", default=os.getenv("NOTHING_BIN")
-                        or os.getenv("N4_BIN") or which("nothing") or "n4")
+    parser.add_argument("--nothing", default=os.getenv("NOTHING_BIN") or which("nothing") or "nothing")
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True, help="a new directory")
     parser.add_argument(

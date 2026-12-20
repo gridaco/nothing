@@ -127,10 +127,19 @@ def prepare(dest, commit, folder, overlay, overlay_paths):
             "lock": sha(dest / folder / "Cargo.lock"), "probe": install_probe(dest / folder, folder)}
 
 
-def artifacts(messages, target, workspace):
+def player_target(workspace):
+    with (workspace / "engine/Cargo.toml").open("rb") as file:
+        bins = {target["name"] for target in tomllib.load(file).get("bin", [])}
+    for name in ("nothing-player", "n4-player"):
+        if name in bins:
+            return name
+    raise ValueError(f"Native player target not found in {workspace}")
+
+
+def artifacts(messages, target, workspace, player):
     """Only use executables emitted for these targets by this Cargo invocation."""
     found = {}
-    expected = {"n4-player": ["bin"], "verify_frames": ["example"]}
+    expected = {player: ["bin"], "verify_frames": ["example"]}
     for line in messages:
         message = json.loads(line)
         if message.get("reason") != "compiler-artifact" or not message.get("executable"):
@@ -146,7 +155,8 @@ def artifacts(messages, target, workspace):
                 f"ambiguous or unexpected executable: {name}")
         found[name] = path
     require(found.keys() == expected.keys(), "missing Cargo executable")
-    return found
+    # Keep the replay filename and receipt identifier independent of the Cargo target.
+    return {"n4-player": found[player], "verify_frames": found["verify_frames"]}
 
 
 def toolchain(workspace):
@@ -173,16 +183,14 @@ def build(args):
     machine = tomllib.loads(profile.read_text())
     require(machine["id"] == args.machine and machine["schema"] == 1, "invalid machine profile")
     target = (args.target_dir or pair / "target").resolve()
-    command = ["cargo", "build", "--locked", "--release", "--message-format=json-render-diagnostics",
-               "--target-dir", str(target),
-               "--features", "device-probe,native-decode",
-               "--bin", "n4-player", "--example", "verify_frames"]
+    build_command = ["cargo", "build", "--locked", "--release", "--message-format=json-render-diagnostics",
+                     "--target-dir", str(target), "--features", "device-probe,native-decode"]
     receipt = {
         "schema": 2, "machine": args.machine, "profile_revision": machine["profile_revision"],
         "profile_sha256": sha(profile), "shared": deps, "overlay": overlay,
         "overlay_files": entries(overlay, *overlay_paths) if overlay else {},
         "sdk": output("xcrun", "--show-sdk-version"), "sdl": output("sdl2-config", "--version"),
-        "build": command, "builder_sha256": sha(Path(__file__)),
+        "builder_sha256": sha(Path(__file__)),
         "environment": {k: os.getenv(k) for k in ("OPENUSD_DIR", "RUSTFLAGS", "LIBRARY_PATH",
                                                    "SDKROOT", "MACOSX_DEPLOYMENT_TARGET",
                                                    "RUSTC", "CARGO_BUILD_RUSTC", "CARGO_BUILD_TARGET")},
@@ -193,13 +201,19 @@ def build(args):
     for side, folder in zip("AB", folders):
         dest = pair / side
         workspace = dest / folder
+        player = player_target(workspace)
+        command = [*build_command, "--bin", player, "--example", "verify_frames"]
+        # Record both commands when the archives spell their player target differently.
+        if side == "A":
+            receipt["build"] = command
+        receipt[side]["build"] = command
         receipt[side]["toolchain"] = toolchain(workspace)
         require(receipt[side]["toolchain"] == receipt["A"]["toolchain"], "different toolchains")
         messages = dest / "cargo.jsonl"
         with (dest / "build.log").open("x") as log, messages.open("x") as stream:
             subprocess.run(command, cwd=workspace / "engine", stdout=stream, stderr=log, check=True)
         with messages.open() as stream:
-            outputs = artifacts(stream, target, workspace)
+            outputs = artifacts(stream, target, workspace, player)
         receipt[side]["artifacts"] = {k: str(v.relative_to(target)) for k, v in outputs.items()}
         examples = workspace / "engine/examples"
         require(sha(examples / "verify_frames.inc") == receipt[side]["probe"]

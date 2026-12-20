@@ -16,7 +16,7 @@ texture snapshot. The triangle sampler already worked in image pixels.
 
 The WebP extension kept the original PNG paths, rest coordinates and
 interpolation rules. Both readers use the [WebP decoder](../../ncf/shared/image/src/webp.rs)
-extracted from N4. It validates the container, retains alpha and converts
+extracted from the native engine. It validates the container, retains alpha and converts
 an embedded RGB profile to sRGB. Each painter premultiplies the result at
 its usual precision.
 [Conformance probes](../../ncf/conformance/painted-meshes/10-webp.expect)
@@ -37,7 +37,7 @@ enabled and no optional spatial SDK. Each set was warmed once. Its place
 in the order rotated for 30 timed rounds. The 95th percentile is the
 29th ordered observation. The encoded bytes were resident in memory.
 Timing excludes file I/O, live cache hits, releasing the images, painting
-and export. N4 reuses live textures across frames.
+and export. The native engine reuses live textures across frames.
 
 | Textures | Bytes | Saved | Median decode | p95 decode | N4 exact frames | Preview exact frames |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -102,9 +102,9 @@ mkdir -p .local
 trial=$(mktemp -d "$PWD/.local/arcade-webp.XXXXXX")
 sets="$trial/comparison"
 python3 -B tools/qualify-arcade-webp.py prepare "$sets"
-python3 -B tools/qualify-arcade-webp.py n4 "$sets"
+python3 -B tools/qualify-arcade-webp.py nothing "$sets"
 python3 -B tools/qualify-arcade-webp.py preview "$sets"
-N4_MESH_TEXTURES="$sets/png/art:$sets/lossless/art:$sets/lossy/art" \
+NOTHING_MESH_TEXTURES="$sets/png/art:$sets/lossless/art:$sets/lossy/art" \
   cargo test --locked --release -p nothing-engine --no-default-features --features skia-gpu \
   --lib measure_mesh_decode -- --ignored --nocapture
 ```

@@ -13,7 +13,7 @@ openusd = ["nothing-openusd/sdk"]
 # Path-traced Final through the optional cycles-rs bundle.
 cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles"]
 # Rectangles, paths and text are drawn by Skia on the compositor's wgpu device. Without this
-# feature, or with `N4_SKIA_GPU=0` at run time, Skia paints them on the CPU and the engine uploads
+# feature, or with `NOTHING_SKIA_GPU=0` at run time, Skia paints them on the CPU and the engine uploads
 # the pixels. The two differ slightly on antialiased edges.
 skia-gpu = ["skia-safe/wgpu-30", "dep:bytemuck"]
 native-decode = []
@@ -30,15 +30,6 @@ path = "../hosts/sidecar/src/main.rs"
 required-features = ["host-audio"]
 
 [[bin]]
-name = "n4"
-path = "../cli/src/n4.rs"
-
-[[bin]]
-name = "n4-host"
-path = "../hosts/sidecar/src/n4-host.rs"
-required-features = ["host-audio"]
-
-[[bin]]
 name = "nothing-device"
 path = "../hosts/native/src/device.rs"
 required-features = ["device-probe"]
@@ -46,16 +37,6 @@ required-features = ["device-probe"]
 [[bin]]
 name = "nothing-player"
 path = "../hosts/native/src/player/main.rs"
-required-features = ["device-probe"]
-
-[[bin]]
-name = "n4-device"
-path = "../hosts/native/src/n4-device.rs"
-required-features = ["device-probe"]
-
-[[bin]]
-name = "n4-player"
-path = "../hosts/native/src/player/n4-player.rs"
 required-features = ["device-probe"]
 
 [dependencies]

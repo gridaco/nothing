@@ -50,7 +50,7 @@ class SourceTest(unittest.TestCase):
             rename(indirect, OLD, NEW)
 
 
-@unittest.skipUnless((os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")), "set NOTHING_BIN for native validation")
+@unittest.skipUnless((os.getenv("NOTHING_BIN")), "set NOTHING_BIN for native validation")
 class HostTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

@@ -28,4 +28,4 @@ const assistant: AssistantBridge = {
     return () => { ipcRenderer.removeListener('n4.assistant.event', receive); };
   },
 };
-contextBridge.exposeInMainWorld('n4Assistant', assistant);
+contextBridge.exposeInMainWorld('nothingAssistant', assistant);

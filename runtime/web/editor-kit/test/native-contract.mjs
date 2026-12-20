@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +13,8 @@ import { NativeSession } from '@nothing/host-kit/client';
 import { PreviewViewport } from '../src/view/viewport.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const bin = process.env.NOTHING_HOST_BIN || process.env.N4_HOST_BIN || join(root, 'target/debug/nothing-host');
-const cli = process.env.NOTHING_BIN || process.env.N4_BIN || process.env.N4_CLI || join(root, 'target/debug/nothing');
+const bin = process.env.NOTHING_HOST_BIN || join(root, 'target/debug/nothing-host');
+const cli = process.env.NOTHING_BIN || join(root, 'target/debug/nothing');
 const temp = mkdtempSync(join(tmpdir(), 'nothing-host-contract-'));
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 process.env.SDL_AUDIODRIVER = 'dummy';
@@ -692,13 +692,8 @@ async function checkLoopPlayback() {
 try {
   const missingPipe = spawnSync(bin, ['--home-preview'], {encoding: 'utf8', timeout: 5000});
   assert.equal(missingPipe.status, 1, missingPipe.error?.message ?? missingPipe.stderr);
-  const workerName = basename(bin).replace(/\.exe$/i, '').toLowerCase();
-  const requiresFramePipe = 'expects an inherited binary pipe on descriptor 3';
-  // A caller-supplied wrapper can forward either worker's diagnostic.
-  const expectedNames = workerName === 'nothing-host' || workerName === 'n4-host'
-    ? [workerName] : ['nothing-host', 'n4-host'];
   const diagnosticLines = missingPipe.stderr.split(/\r?\n/);
-  assert(expectedNames.some(name => diagnosticLines.includes(`Error: ${name} ${requiresFramePipe}`)), missingPipe.stderr);
+  assert(diagnosticLines.includes('Error: nothing-host expects an inherited binary pipe on descriptor 3'), missingPipe.stderr);
 
   writeFileSync(join(temp, 'composition.timeline'),
     'composition fps 24/1 size 640x360\n[0,96) V1 survey.nothing\n[0,96) A1 bed.wav\n');

@@ -350,9 +350,7 @@ fn cli_admits_only_the_current_authoring_formats() {
 fn host_init_uses_the_same_starter_without_a_frame_pipe() {
     for (binary, init) in [
         (env!("CARGO_BIN_EXE_nothing-host"), "--init"),
-        (env!("CARGO_BIN_EXE_n4-host"), "--init"),
         (env!("CARGO_BIN_EXE_nothing"), "init"),
-        (env!("CARGO_BIN_EXE_n4"), "init"),
     ] {
         let project = tempfile::tempdir().unwrap();
         let output = Command::new(binary)

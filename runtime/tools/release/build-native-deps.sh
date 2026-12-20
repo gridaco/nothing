@@ -69,7 +69,7 @@ case "$host" in
   MSYS_NT-*-x86_64|MINGW64_NT-*-x86_64)
     # MSYS ships a different link.exe. Only the MSVC linker can produce the
     # import libraries for this target.
-    export PATH="$(cygpath -u "$N4_MSVC_BIN"):$PATH"
+    export PATH="$(cygpath -u "$NOTHING_MSVC_BIN"):$PATH"
     [[ -x /usr/bin/make.exe ]] || pacman -S --needed --noconfirm make
     make_command=/usr/bin/make
     # Match the native MSYS2 build path used by the Windows playback check.

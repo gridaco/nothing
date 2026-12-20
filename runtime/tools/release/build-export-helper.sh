@@ -44,7 +44,7 @@ case "$host" in
     ;;
   MSYS_NT-*-x86_64|MINGW64_NT-*-x86_64)
     python=python
-    export PATH="$(cygpath -u "$N4_MSVC_BIN"):$PATH"
+    export PATH="$(cygpath -u "$NOTHING_MSVC_BIN"):$PATH"
     [[ -x /usr/bin/make.exe ]] || pacman -S --needed --noconfirm make
     [[ -x /usr/bin/pkg-config.exe ]] || pacman -S --needed --noconfirm pkgconf
     nasm="$(command -v nasm || true)"
@@ -112,5 +112,5 @@ mkdir -p "$ffmpeg_build"
     --enable-filter=scale,format,colorspace,aresample \
     "${ffmpeg_configure[@]}"
   "$make_command" -j"$jobs" "$ffmpeg_exe"
-  install -m 755 "$ffmpeg_exe" "$prefix/bin/ffmpeg-n4-export${ffmpeg_exe#ffmpeg}"
+  install -m 755 "$ffmpeg_exe" "$prefix/bin/ffmpeg-nothing-export${ffmpeg_exe#ffmpeg}"
 )

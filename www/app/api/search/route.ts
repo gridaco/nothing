@@ -68,7 +68,6 @@ for (const name of [
 ]) {
   tutorials.set(name, "/character-motion");
 }
-tutorials.set("n4 examples", "/examples");
 tutorials.set("moonrise", "/authoring-trials");
 tutorials.set("glowtip", "/authoring-trials");
 

@@ -8,7 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const bin = resolve(process.env.NOTHING_HOST_BIN ?? process.env.N4_HOST_BIN ?? 'target/debug/nothing-host');
+const bin = resolve(process.env.NOTHING_HOST_BIN ?? 'target/debug/nothing-host');
 const temp = mkdtempSync(join(tmpdir(), 'nothing-opening-contract-'));
 const project = join(temp, 'film');
 const wrapperBin = join(temp, 'bin');

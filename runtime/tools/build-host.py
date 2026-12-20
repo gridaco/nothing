@@ -26,7 +26,7 @@ def main():
     env["LIBRARY_PATH"] = os.pathsep.join(filter(None, library_paths))
     command = [
         "cargo", "build", "--locked", "--features", "host-audio,native-decode",
-        "--bin", "nothing-host", "--bin", "nothing", "--bin", "n4-host", "--bin", "n4",
+        "--bin", "nothing-host", "--bin", "nothing",
     ]
     if args.print_path is None:
         os.execvpe(command[0], command, env)

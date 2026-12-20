@@ -58,7 +58,7 @@ import visit
 import wave_loop
 from _short import save, save_scene
 
-CLI = (os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or which("n4") or "nothing")
+CLI = (os.getenv("NOTHING_BIN") or which("nothing") or "nothing")
 
 
 def film_pictures(project, frames, *, fps=None):
@@ -330,7 +330,7 @@ class CharacterPerformance(unittest.TestCase):
             path = folder / "miso.nothing"
             frames = [20, 65, 66, 68, 70, 71, 110, 70]
             before = film_pictures(folder, frames)
-            scene = Project.open(path, n4=CLI).scene(path.name)
+            scene = Project.open(path, executable=CLI).scene(path.name)
             retime_second(scene, "blink", expected=(18, 66), start=72)
             scene.write()
             self.assertEqual(path.read_bytes(), booth.take(delay=6).ncf())
@@ -350,7 +350,7 @@ class CharacterPerformance(unittest.TestCase):
                 return take.ncf().replace(b'<action ', idle + b'<action ')
 
             path.write_bytes(with_idle(booth.take()))
-            scene = Project.open(path, n4=CLI).scene(path.name)
+            scene = Project.open(path, executable=CLI).scene(path.name)
             original = scene.source
             for name, expected in [("missing", (18, 66)), ("blink", (18, 68))]:
                 with self.assertRaises(ValueError):
@@ -461,7 +461,7 @@ class TextChoreography(unittest.TestCase):
             path = folder / "main.nothing"
             frames = [64, 32, 31, 63, 95, 32]
             original = film_pictures(folder, frames)
-            shot = Project.open(folder, n4=CLI).scene("main.nothing")
+            shot = Project.open(folder, executable=CLI).scene("main.nothing")
             root = ET.parse(path).getroot()
             # The label is the last shape. Patch just the second held copy key.
             shot.set_attribute([len(root)-1, 0, 0, 1], "value", "대구  Daegu")
@@ -547,7 +547,7 @@ class ShotComposition(unittest.TestCase):
             frames = [15, 76]  # Fox fills the screen first and the inset later.
             before = film_pictures(folder, frames)
             parent = (folder / "main.nothing").read_bytes()
-            fox = Project.open(folder / "fox.nothing", n4=CLI).scene("fox.nothing")
+            fox = Project.open(folder / "fox.nothing", executable=CLI).scene("fox.nothing")
             fox.set_attribute([0, 1, 0, 0], "color", "#8069BFFF")
             fox.validate()
             fox.write()
@@ -604,7 +604,7 @@ class Framing(unittest.TestCase):
             self.assertEqual([f for f, x, y in zip(frames, a, b, strict=True) if x != y],
                              [36, 47, 42, 42])
             # Only change the second key of the scene camera selector.
-            shot = Project.open(first, n4=CLI).scene("drive.nothing")
+            shot = Project.open(first, executable=CLI).scene("drive.nothing")
             shot.set_attribute([2, 1], "frame", 48)
             shot.validate()
             shot.write()
@@ -748,7 +748,7 @@ class Contours(unittest.TestCase):
             delivery.write_film(folder)
             index = (folder / "composition.timeline").read_bytes()
             original = film_pictures(folder, [38])[0]
-            scene = Project.open(folder, n4=CLI).scene("delivery.nothing")
+            scene = Project.open(folder, executable=CLI).scene("delivery.nothing")
             scene.set_attribute([1, 0], "points", "160,280 360,280 360,520 920,520 920,280 1120,280")
             scene.validate()
             scene.write()

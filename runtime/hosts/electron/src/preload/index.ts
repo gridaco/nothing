@@ -4,14 +4,14 @@ import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import type { AssistantAgent, AssistantLauncher } from '../assistant/types.ts';
 
 exposeViewerWire();
-contextBridge.exposeInMainWorld('openN4Export', () => ipcRenderer.invoke('n4.viewer.openExport'));
-contextBridge.exposeInMainWorld('onN4ExportToMedia', (listener: (path: string) => void) => {
+contextBridge.exposeInMainWorld('openNothingExport', () => ipcRenderer.invoke('n4.viewer.openExport'));
+contextBridge.exposeInMainWorld('onNothingExportToMedia', (listener: (path: string) => void) => {
   const receive = (_event: Electron.IpcRendererEvent, path: string) => listener(path);
   ipcRenderer.on('n4.viewer.addExportToMedia', receive);
   return () => { ipcRenderer.removeListener('n4.viewer.addExportToMedia', receive); };
 });
-contextBridge.exposeInMainWorld('reportN4ViewerStartup', (error?: string) => ipcRenderer.send('n4.viewer.initialized', error));
-contextBridge.exposeInMainWorld('n4ViewerMenu', {
+contextBridge.exposeInMainWorld('reportNothingViewerStartup', (error?: string) => ipcRenderer.send('n4.viewer.initialized', error));
+contextBridge.exposeInMainWorld('nothingViewerMenu', {
   update: (state: ViewerMenuState) => ipcRenderer.send('n4.viewer.menuState', state),
   subscribe(listener: (action: ViewerMenuAction) => void) {
     const receive = (_event: Electron.IpcRendererEvent, action: ViewerMenuAction) => listener(action);
@@ -30,4 +30,4 @@ const assistant: AssistantLauncher = {
     return () => { ipcRenderer.removeListener('n4.viewer.assistantAgentChanged', receive); };
   },
 };
-contextBridge.exposeInMainWorld('n4AssistantLauncher', assistant);
+contextBridge.exposeInMainWorld('nothingAssistantLauncher', assistant);

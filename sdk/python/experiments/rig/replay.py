@@ -133,7 +133,7 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     studies = ("wren", "grid", "mesh")
     parser.add_argument("--study", choices=studies)
-    parser.add_argument("--pictures", nargs="+", choices=("preview", "nothing", "n4"), default=[])
+    parser.add_argument("--pictures", nargs="+", choices=("preview", "nothing"), default=[])
     args = parser.parse_args()
     # Keep existing report keys and evidence directory names.
     readers = ["n4" if reader == "nothing" else reader for reader in args.pictures]

@@ -26,4 +26,4 @@ ncf/target/debug/ncf-preview ncf/conformance/fonts/caption.nothing --fonts-only 
   --font 'PT Serif@400=fixtures/fonts/PT_Serif/PTSerif-Regular.ttf' -o /tmp/caption.svg
 ```
 
-The [N4 CLI regressions](../../../runtime/engine/tests/ncf_cutover.rs) render the same fixture, compare a combining accent against a whole-cluster span, save and reopen with the primary family missing, restore the binding, and physically move the project before comparing decoded RGBA.
+The [Nothing CLI regressions](../../../runtime/engine/tests/ncf_cutover.rs) render the same fixture, compare a combining accent against a whole-cluster span, save and reopen with the primary family missing, restore the binding, and physically move the project before comparing decoded RGBA.

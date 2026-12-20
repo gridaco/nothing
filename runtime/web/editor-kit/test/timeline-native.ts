@@ -12,7 +12,7 @@ import type { EditorState } from '../src/client/types.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 function inspect(project: string) {
-  const cli = process.env.NOTHING_BIN ?? process.env.N4_BIN ?? process.env.N4_CLI ?? join(root, 'target/debug/nothing');
+  const cli = process.env.NOTHING_BIN ?? join(root, 'target/debug/nothing');
   const snapshot: Inspection = JSON.parse(
     execFileSync(cli, ['inspect', project], { encoding: 'utf8' }),
   );
@@ -76,7 +76,7 @@ test('nested scene clips seek in project time and next use enters the other plac
 test('clip drags are scoped to whole uses of a composition', () => {
   withFilm(project => {
     const snapshot: Inspection = JSON.parse(execFileSync(
-      process.env.NOTHING_BIN ?? process.env.N4_BIN ?? process.env.N4_CLI ?? join(root, 'target/debug/nothing'), ['inspect', project], { encoding: 'utf8' }));
+      process.env.NOTHING_BIN ?? join(root, 'target/debug/nothing'), ['inspect', project], { encoding: 'utf8' }));
     assert.equal(snapshot.definitions.analysis.duration, 64);
     assert.deepEqual(snapshot.definitions.analysis.rows!.map(row => row.path),
       ['V1:sounding.nothing@0', 'V2:transmission.nothing@8', 'V2:transmission.nothing@42']);

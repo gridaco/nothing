@@ -1,12 +1,12 @@
 //! Run with release optimizations, --ignored and --nocapture.
-//! N4_MESH_TEXTURES lists parallel artwork directories in platform PATH syntax.
+//! NOTHING_MESH_TEXTURES lists parallel artwork directories in platform PATH syntax.
 use super::*;
 use std::{env, fs, hint::black_box, time::Instant};
 
 #[test]
 #[ignore = "requires matching local texture sets and an idle host"]
 fn measure_mesh_decode() -> Result<()> {
-    let folders = env::var_os("N4_MESH_TEXTURES").context("set N4_MESH_TEXTURES")?;
+    let folders = env::var_os("NOTHING_MESH_TEXTURES").context("set NOTHING_MESH_TEXTURES")?;
     let mut sets = Vec::new();
     let mut names = Vec::new();
     for dir in env::split_paths(&folders) {

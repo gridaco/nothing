@@ -63,7 +63,8 @@ follow each one's contributor instructions and run its checks there.
 
 Use repository-relative links within this repository. Use absolute GitHub
 links for other repositories and the published npm README. The Nothing site
-publishes `docs/wg/` at `/docs/wg/`. [Link rules](./.agents/skills/links/SKILL.md)
+publishes `docs/wg/` at `/docs/wg/` and the native film guide at `/docs/film`.
+[Link rules](./.agents/skills/links/SKILL.md)
 
 The [cutover plan](https://github.com/gridaco/nothing/issues/150) records
 the project boundaries and N4 import.

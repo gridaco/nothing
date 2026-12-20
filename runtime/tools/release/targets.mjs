@@ -1,14 +1,9 @@
 import selectorManifest from '../../../sdk/js/package.json' with { type: 'json' };
-import { getPackageSet } from '../../../sdk/js/native-targets.js';
-
-export { executableName, getPackageSet, hostTarget, packageSetNames, targets } from '../../../sdk/js/native-targets.js';
+export { editorPackage as sdk, executableName, hostTarget, selectorDependencies, targets } from '../../../sdk/js/native-targets.js';
 
 export const selector = selectorManifest.name;
-export const { editor: sdk } = getPackageSet();
-
-export function selectorDependencies(version, packageSet = 'legacy') {
-  return Object.fromEntries(Object.values(getPackageSet(packageSet).targets).map(({ name }) => [name, version]));
-}
+export const runtimeManifest = 'nothing-runtime.json';
+export const nativeExecutables = ['nothing', 'nothing-host', 'ffmpeg', 'ffprobe', 'ffmpeg-nothing-export'];
 
 export function tarballName(name, version) {
   return name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz';

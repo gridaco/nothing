@@ -18,8 +18,6 @@ Repeat selected cases in the [development harness](../harness/README.md).
 The final `~ trial` section lists excluded syntax, including trial
 fields on otherwise supported elements. These rows earn no credit.
 
-<a id="run-from-n4"></a>
-
 ## Run from the runtime workspace
 
 Use Python 3.11 or later and Node 24. Install the reference tool's locked

@@ -774,12 +774,12 @@ try {
   copyFileSync(require.resolve('@nothing/host-kit/timeline.css'), join(temp, 'timeline.css'));
   appendFileSync(join(temp, 'timeline.css'), `
     :root {
-      --n4-timeline-ruler: rgb(236, 240, 244);
-      --n4-timeline-background: rgb(216, 220, 224);
+      --nothing-timeline-ruler: rgb(236, 240, 244);
+      --nothing-timeline-background: rgb(216, 220, 224);
     }
     :root[data-appearance="dark"] {
-      --n4-timeline-ruler: rgb(25, 29, 33);
-      --n4-timeline-background: rgb(40, 44, 48);
+      --nothing-timeline-ruler: rgb(25, 29, 33);
+      --nothing-timeline-background: rgb(40, 44, 48);
     }
   `);
   writeFileSync(join(temp, 'view.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\'"><link rel="stylesheet" href="timeline.css"><body><script src="renderer.js"></script>');
@@ -790,7 +790,7 @@ try {
     '-vf', 'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
     '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709',
     '-color_trc', 'bt709', '-color_primaries', 'bt709', '-color_range', 'tv', join(project, 'source-preview.mp4')]);
-  const executable = process.env.NOTHING_HOST_BIN ?? process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/nothing-host');
+  const executable = process.env.NOTHING_HOST_BIN ?? resolve(host, '../../target/debug/nothing-host');
   execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
   console.log('Independent parent verified appearance, loop playback, snapping during a host skim hold, and the timeline and viewer lifecycle.');

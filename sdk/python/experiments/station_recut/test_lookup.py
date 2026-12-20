@@ -15,7 +15,7 @@ import lookup
 
 
 RUNTIME = Path(__file__).resolve().parents[4] / "runtime"
-CLI = (os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or which("n4") or "nothing")
+CLI = (os.getenv("NOTHING_BIN") or which("nothing") or "nothing")
 
 
 def inventory(root):

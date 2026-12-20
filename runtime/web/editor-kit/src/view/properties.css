@@ -3,15 +3,15 @@
  * each group. A name stands to the left of its value, and each value sits in
  * a box of its own, with its axis letter or its unit inside. A number takes
  * half the width, so it lines up with the first number of a pair.
- * A host sets the colours with the --n4-properties-* properties.
+ * A host sets the colours with the --nothing-properties-* properties.
  */
 .n4-properties {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: var(--n4-properties-pane, #18181b);
-  color: var(--n4-properties-text, #e4e4e7);
+  background: var(--nothing-properties-pane, #18181b);
+  color: var(--nothing-properties-text, #e4e4e7);
   font: 12px system-ui, sans-serif;
 }
 
@@ -33,7 +33,7 @@
 
 .n4-properties-kind {
   flex: none;
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
   font-weight: 400;
 }
 
@@ -50,7 +50,7 @@
 .n4-properties-empty {
   margin: 0;
   padding: 8px 12px;
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
 }
 
 .n4-properties-section {
@@ -60,14 +60,14 @@
 .n4-properties-heading {
   margin: 0;
   padding: 10px 12px 6px;
-  color: var(--n4-properties-text, #e4e4e7);
+  color: var(--nothing-properties-text, #e4e4e7);
   font: inherit;
   font-weight: 600;
 }
 
 .n4-property-point-control {
   margin: 4px 12px 0;
-  color: var(--n4-properties-text, #e4e4e7);
+  color: var(--nothing-properties-text, #e4e4e7);
   font: inherit;
 }
 
@@ -76,7 +76,7 @@ button.n4-property-point-control,
   padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 5px;
-  background: var(--n4-properties-field, var(--n4-properties-control, #27272a));
+  background: var(--nothing-properties-field, var(--nothing-properties-control, #27272a));
   color: inherit;
   font: inherit;
 }
@@ -85,7 +85,7 @@ button.n4-property-point-control,
 .n4-property-point-control :disabled:hover,
 button.n4-property-point-control:disabled,
 .n4-property-resize-from summary[aria-disabled="true"] {
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
 }
 
 .n4-property-resize-from select {
@@ -95,7 +95,7 @@ button.n4-property-point-control:disabled,
 
 .n4-property-point-control :focus-visible,
 button.n4-property-point-control:focus-visible {
-  outline: 1px solid var(--n4-properties-accent, #aad2f5);
+  outline: 1px solid var(--nothing-properties-accent, #aad2f5);
 }
 
 .n4-property {
@@ -119,7 +119,7 @@ button.n4-property-point-control:focus-visible {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
 }
 
 .n4-property-label {
@@ -150,7 +150,7 @@ button.n4-property-point-control:focus-visible {
   position: absolute;
   inset: 4px;
   transform: rotate(45deg);
-  border: 1.5px solid var(--n4-properties-muted, #a1a1aa);
+  border: 1.5px solid var(--nothing-properties-muted, #a1a1aa);
   border-radius: 1px;
   content: "";
 }
@@ -165,20 +165,20 @@ button.n4-property-point-control:focus-visible {
 }
 
 .n4-property-key[data-key="off"]::before {
-  border-color: var(--n4-properties-key, #f5c542);
+  border-color: var(--nothing-properties-key, #f5c542);
 }
 
 .n4-property-key[data-key="on"]::before {
-  border-color: var(--n4-properties-key, #f5c542);
-  background: var(--n4-properties-key, #f5c542);
+  border-color: var(--nothing-properties-key, #f5c542);
+  background: var(--nothing-properties-key, #f5c542);
 }
 
 .n4-property-key:hover {
-  background: var(--n4-properties-control-hover, #323236);
+  background: var(--nothing-properties-control-hover, #323236);
 }
 
 .n4-property-key:focus-visible {
-  outline: 1px solid var(--n4-properties-accent, #aad2f5);
+  outline: 1px solid var(--nothing-properties-accent, #aad2f5);
 }
 
 .n4-property-key:disabled {
@@ -205,7 +205,7 @@ button.n4-property-point-control:focus-visible {
   min-height: 24px;
   border: 1px solid transparent;
   border-radius: 5px;
-  background-color: var(--n4-properties-field, var(--n4-properties-control, #27272a));
+  background-color: var(--nothing-properties-field, var(--nothing-properties-control, #27272a));
   color: inherit;
   font: inherit;
 }
@@ -220,13 +220,13 @@ button.n4-property-point-control:focus-visible {
 .n4-property-box:hover,
 .n4-property :is(textarea, select):hover,
 .n4-property-field > input[type="text"]:hover {
-  background-color: var(--n4-properties-control-hover, #323236);
+  background-color: var(--nothing-properties-control-hover, #323236);
 }
 
 .n4-property-box:focus-within,
 .n4-property :is(textarea, select):focus,
 .n4-property-field > input[type="text"]:focus {
-  border-color: var(--n4-properties-accent, #aad2f5);
+  border-color: var(--nothing-properties-accent, #aad2f5);
   outline: none;
 }
 
@@ -268,7 +268,7 @@ button.n4-property-point-control:focus-visible {
 .n4-property-axis,
 .n4-property-unit {
   flex: none;
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
   font-size: 11px;
   pointer-events: none;
 }
@@ -308,17 +308,17 @@ button.n4-property-point-control:focus-visible {
 }
 
 .n4-property-well::-webkit-color-swatch {
-  border: 1px solid var(--n4-properties-line, rgb(255 255 255 / 0.18));
+  border: 1px solid var(--nothing-properties-line, rgb(255 255 255 / 0.18));
   border-radius: 3px;
 }
 
 /* A value the file leaves out is the layer's own default, and is drawn quieter. */
 .n4-property[data-state="default"] :is(input[type="text"], textarea, select) {
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
 }
 
 .n4-property-note {
   padding: 4px 0;
-  color: var(--n4-properties-muted, #a1a1aa);
+  color: var(--nothing-properties-muted, #a1a1aa);
   font-style: italic;
 }

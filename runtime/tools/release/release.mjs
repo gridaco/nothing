@@ -5,9 +5,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { confirmed, preflight, preflightBootstrap, releaseChannel } from './channels.mjs';
-import { checkReceiptPackageSet, checkReceipts } from './receipts.mjs';
+import { checkReceipts } from './receipts.mjs';
 import { execNpm } from './npm.mjs';
-import { getPackageSet, hostTarget, selector, selectorDependencies, tarballName } from './targets.mjs';
+import { executableName, hostTarget, nativeExecutables, runtimeManifest, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const runtimeRoot = resolve(import.meta.dirname, '../..');
 const registry = 'https://registry.npmjs.org';
@@ -20,23 +20,18 @@ const { positionals: [command, ...candidates], values } = parseArgs({
     version: { type: 'string' },
     output: { type: 'string' },
     'build-dir': { type: 'string' },
-    'package-set': { type: 'string' },
-    bootstrap: { type: 'boolean' },
   },
 });
-const { version, bootstrap } = values;
-const { name: packageSet, editor, targets } = getPackageSet(values['package-set']);
+const { version } = values;
 const nativeTargets = Object.values(targets);
-const names = [...nativeTargets.map(({ name }) => name), selector, editor];
+const names = [...nativeTargets.map(({ name }) => name), selector, sdk];
 if (!['build', 'qualify', 'assemble', 'check-bootstrap', 'publish'].includes(command) || !version ||
     (command !== 'qualify' && !values.output) ||
     candidates.length !== (command === 'assemble' ? nativeTargets.length : 0))
-  throw new Error('Usage: node release.mjs <build|qualify|assemble|check-bootstrap|publish> --version VERSION [--package-set legacy|branded] [--bootstrap] [--output DIRECTORY] [--build-dir DIRECTORY] [CANDIDATE_DIR ...]');
+  throw new Error('Usage: node release.mjs <build|qualify|assemble|check-bootstrap|publish> --version VERSION [--output DIRECTORY] [--build-dir DIRECTORY] [CANDIDATE_DIR ...]');
 const channel = releaseChannel(version);
-if (bootstrap && (command !== 'publish' || packageSet !== 'branded' || channel !== 'latest'))
-  throw new Error('--bootstrap requires branded publication of a stable version');
-if (command === 'check-bootstrap' && (packageSet !== 'branded' || channel !== 'latest'))
-  throw new Error('check-bootstrap requires --package-set branded and a stable version');
+if (command === 'check-bootstrap' && channel !== 'latest')
+  throw new Error('check-bootstrap requires a stable version');
 const output = values.output && resolve(values.output);
 
 function run(file, args) {
@@ -70,12 +65,23 @@ function describePackages(directory, packages) {
       throw new Error(filename + ' must include a package description');
     if (pkg.private || pkg.publishConfig?.access !== 'public' || pkg.publishConfig?.tag !== channel)
       throw new Error(filename + ' must publish publicly under the ' + channel + ' tag');
-    if (name === selector && !isDeepStrictEqual(pkg.optionalDependencies, selectorDependencies(version, packageSet)))
+    if (name === selector && !isDeepStrictEqual(pkg.optionalDependencies, selectorDependencies(version)))
       throw new Error('Nothing selector must pin every native payload to the same version');
     const native = nativeTargets.find(target => target.name === name);
     if (native && (!isDeepStrictEqual(pkg.os, [native.os]) || !isDeepStrictEqual(pkg.cpu, [native.cpu]) ||
         !isDeepStrictEqual(pkg.libc, native.libc ? [native.libc] : undefined)))
       throw new Error(filename + ' has incorrect OS, CPU or libc constraints');
+    if (native) {
+      const files = new Set(read('tar', ['-tzf', path]).split(/\r?\n/));
+      for (const program of nativeExecutables) {
+        const member = 'package/native/' + executableName(program, native.os);
+        if (!files.has(member)) throw new Error(filename + ' is missing ' + member);
+      }
+      const obsolete = ['n4', 'n4-host', 'ffmpeg-n4-export'].map(program => executableName(program, native.os));
+      if (!files.has('package/native/' + runtimeManifest) ||
+          [...obsolete, 'n4-runtime.json'].some(file => files.has('package/native/' + file)))
+        throw new Error(filename + ' must use the canonical Nothing runtime files');
+    }
     const bytes = readFileSync(path);
     return {
       name, filename,
@@ -86,7 +92,7 @@ function describePackages(directory, packages) {
 }
 
 async function registryState(name) {
-  const accept = name === selector && packageSet === 'branded' ? 'application/json' : 'application/vnd.npm.install-v1+json';
+  const accept = name === selector ? 'application/json' : 'application/vnd.npm.install-v1+json';
   const response = await fetch(registry + '/' + encodeURIComponent(name), {
     cache: 'no-store', signal: AbortSignal.timeout(15_000),
     headers: { Accept: accept },
@@ -111,7 +117,6 @@ async function registryStates() {
 
 function verifiedAssembly(commit) {
   const manifest = JSON.parse(readFileSync(join(output, manifestName), 'utf8'));
-  checkReceiptPackageSet(manifest, packageSet);
   const artifacts = describePackages(output, names);
   if (manifest.version !== version || manifest.channel !== channel || manifest.commit !== commit || manifest.dirty !== false ||
       !isDeepStrictEqual(manifest.targets, Object.keys(targets)) || !isDeepStrictEqual(manifest.artifacts, artifacts))
@@ -122,7 +127,7 @@ function verifiedAssembly(commit) {
 const commit = read('git', ['rev-parse', 'HEAD']);
 const dirty = read('git', ['status', '--porcelain']) !== '';
 if (command !== 'build' && dirty) throw new Error('Use a clean checkout to verify a release set');
-const candidate = { version, channel, commit, packageSet };
+const candidate = { version, channel, commit };
 if (command === 'build') {
   const buildDir = resolve(values['build-dir'] ?? output + '-build');
   const target = hostTarget();
@@ -133,22 +138,22 @@ if (command === 'build') {
     if (process.platform === 'win32') runNpm(['run', script]);
     else run('pnpm', ['run', script]);
   }
-  const packageArgs = ['--version', version, '--package-set', packageSet];
+  const packageArgs = ['--version', version];
   run(process.execPath, [join(import.meta.dirname, 'package-js.mjs'), ...packageArgs, '--output', output]);
   run(process.platform === 'win32' ? 'python' : 'python3', ['-B', join(import.meta.dirname, 'package-native.py'),
     ...packageArgs, '--output', output, '--build-dir', buildDir]);
-  const artifacts = describePackages(output, [native.name, selector, editor]);
+  const artifacts = describePackages(output, [native.name, selector, sdk]);
   run(process.execPath, [join(import.meta.dirname, 'verify.mjs'), ...packageArgs, '--artifacts', output]);
   if (commit !== read('git', ['rev-parse', 'HEAD']) || (!dirty && read('git', ['status', '--porcelain']) !== ''))
     throw new Error('Checkout changed during release preparation');
   writeFileSync(join(output, manifestName), JSON.stringify({
     ...candidate, dirty, target, verifiedAt: new Date().toISOString(), artifacts,
   }, null, 2) + '\n', { flag: 'wx' });
-  console.log('Verified Nothing ' + packageSet + ' ' + target + ' artifacts in ' + output);
+  console.log('Verified Nothing ' + target + ' artifacts in ' + output);
 } else if (command === 'qualify') {
-  const manifests = Object.values(JSON.parse(process.env.N4_RECEIPTS)).map(value => JSON.parse(value));
+  const manifests = Object.values(JSON.parse(process.env.NOTHING_RECEIPTS)).map(value => JSON.parse(value));
   checkReceipts(manifests, candidate);
-  console.log('Verified matching ' + packageSet + ' candidate receipts for ' + version + ' at ' + commit);
+  console.log('Verified matching candidate receipts for ' + version + ' at ' + commit);
   for (const { target, artifacts } of manifests)
     console.log(target, ...artifacts.map(({ filename, sha256 }) => filename + '=' + sha256));
 } else if (command === 'assemble') {
@@ -157,7 +162,7 @@ if (command === 'build') {
   const files = new Map();
   for (const [index, { target, artifacts }] of manifests.entries()) {
     const path = resolve(candidates[index]);
-    if (!isDeepStrictEqual(artifacts, describePackages(path, [targets[target].name, selector, editor])))
+    if (!isDeepStrictEqual(artifacts, describePackages(path, [targets[target].name, selector, sdk])))
       throw new Error('Tarballs differ from the verified candidate: ' + target);
     for (const artifact of artifacts) files.set(artifact.name, { path, artifact });
   }
@@ -170,36 +175,34 @@ if (command === 'build') {
     ...candidate, dirty: false, targets: Object.keys(targets), verifiedAt: new Date().toISOString(),
     artifacts: describePackages(output, names),
   }, null, 2) + '\n', { flag: 'wx' });
-  console.log('Assembled verified Nothing ' + packageSet + ' release artifacts in ' + output);
+  console.log('Assembled verified Nothing release artifacts in ' + output);
 } else if (command === 'check-bootstrap') {
   const artifacts = verifiedAssembly(commit);
   preflightBootstrap(artifacts, await registryStates(), version);
-  console.log('Verified the assembled branded candidate and registry prerequisites for ' + version);
+  console.log('Verified the assembled candidate and public bootstrap state for ' + version);
 } else if (command === 'publish') {
   const artifacts = verifiedAssembly(commit);
   // Check Windows publishing access before advancing existing native package tags.
   const windows = targets['win32-x64'].name;
-  const publicationOrder = [artifacts.find(({ name }) => name === windows)];
-  if (packageSet === 'branded') {
-    // Advance the shared selector after its new dependencies and editor are available.
-    publicationOrder.push(...artifacts.filter(({ name }) => name !== windows && name !== selector),
-      artifacts.find(({ name }) => name === selector));
-  } else {
-    publicationOrder.push(...artifacts.filter(({ name }) => name !== windows));
-  }
+  // Advance the shared selector after its dependencies and editor are available.
+  const publicationOrder = [artifacts.find(({ name }) => name === windows),
+    ...artifacts.filter(({ name }) => name !== windows && name !== selector),
+    artifacts.find(({ name }) => name === selector)];
   const states = await registryStates();
-  if (bootstrap) preflightBootstrap(artifacts, states, version);
-  else preflight(artifacts, states, version, packageSet);
-  for (const artifact of publicationOrder) {
+  preflight(artifacts, states, version);
+  for (const [index, artifact] of publicationOrder.entries()) {
     const { name, filename } = artifact;
     let previous = states.get(name);
-    if (bootstrap && name === selector) {
+    if (name === selector) {
       const current = await registryStates();
-      if (!preflightBootstrap(artifacts, current, version))
-        throw new Error('Confirm each branded package in the registry before advancing ' + selector);
+      preflight(artifacts, current, version);
+      for (const peer of publicationOrder.slice(0, index)) {
+        if (!confirmed(peer, version, current.get(peer.name), states.get(peer.name)))
+          throw new Error('Confirm ' + peer.name + ' in the registry before advancing ' + selector);
+      }
       const shared = current.get(selector);
-      if (!shared.integrity && !isDeepStrictEqual(shared.tags, previous.tags))
-        throw new Error(selector + ' tags changed during the branded bootstrap. Check before retrying');
+      if (!shared.integrity && (shared.tags.latest !== previous.tags.latest || shared.tags[channel] !== previous.tags[channel]))
+        throw new Error(selector + ' tags changed during publication. Check before retrying');
       previous = shared;
     }
     if (previous.integrity) {

@@ -1,5 +1,5 @@
 {
-  "name": "n4-viewer-harness",
+  "name": "nothing-viewer-harness",
   "description": "Electron development harness for opening, editing, and exporting Nothing films.",
   "version": "0.0.0",
   "private": true,

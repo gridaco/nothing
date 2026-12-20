@@ -11,7 +11,7 @@ from nothing.delivery import deliver, inspect
 from nothing.timeline import Timeline
 from nothing.typography import measure
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+CLI = os.getenv("NOTHING_BIN")
 
 
 @unittest.skipUnless(CLI, "set NOTHING_BIN to preflight project deliveries")

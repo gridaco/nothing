@@ -78,7 +78,7 @@ def native(binary, scene):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", type=Path, default=NCF / "target/release/ncf-preview")
-    parser.add_argument("--n4", type=Path, help="Also compare N4 headless rig_cases probes")
+    parser.add_argument("--nothing", dest="n4", metavar="EXECUTABLE", type=Path, help="Also compare Nothing headless rig_cases probes")
     parser.add_argument("--out", type=Path, default=NCF / "target/performers/foot")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

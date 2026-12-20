@@ -5,7 +5,7 @@ instance can serve several project sessions, and several instances can run in
 one process. The instance selects the compositor backend and artwork painter.
 The compositor uses Metal on macOS. Use `RenderPainter::Cpu` for CPU artwork
 rasterization or `RenderPainter::Gpu` for GPU artwork painting in a build with
-`skia-gpu`. The default follows the build and honors `N4_SKIA_GPU=0`.
+`skia-gpu`. The default follows the build and honors `NOTHING_SKIA_GPU=0`.
 Both painters use the same request clocks. [Design and acceptance cases](../wg/rfcs/0014-render-requests.md) · [Rust API](../engine/src/render_runtime.rs)
 
 ## Sources and samples

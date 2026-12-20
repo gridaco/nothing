@@ -16,7 +16,7 @@ import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
-CLI = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN") or which("nothing") or "n4"
+CLI = os.getenv("NOTHING_BIN") or which("nothing") or "nothing"
 VARIANTS = ("stale", "rebound", "reference", "stripped", "shared", "second", "second-reference")
 
 

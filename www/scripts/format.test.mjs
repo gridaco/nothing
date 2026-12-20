@@ -168,7 +168,7 @@ test("Film publishing paths resolve from the files authors actually edit", async
     "utf8"
   );
   for (const page of filmPages) {
-    assert.equal(publishedPagePath(page.repo), "/docs/n4" + page.path);
+    assert.equal(publishedPagePath(page.repo), "/docs/film" + page.path);
     assert.ok(
       ignore.split("\n").includes("!/" + page.repo.replace(/\/README\.md$/, ""))
     );
@@ -178,17 +178,17 @@ test("Film publishing paths resolve from the files authors actually edit", async
       "../../runtime/docs/character-motion.md",
       "ncf/spec/README.md"
     ),
-    "https://nothing.graphics/docs/n4/character-motion"
+    "https://nothing.graphics/docs/film/character-motion"
   );
   for (const { id, source } of films) {
     const repo = `runtime/examples/${id}/README.md`;
     assert.equal(
       resolvePublishedLink(source, repo),
-      `https://nothing.graphics/n4/${id}/${source}`
+      `https://nothing.graphics/film/${id}/${source}`
     );
     assert.equal(
       resolvePublishedLink(`../../docs/media/${id}/poster.webp`, repo),
-      `https://nothing.graphics/n4/${id}/poster.webp`
+      `https://nothing.graphics/film/${id}/poster.webp`
     );
   }
   assert.equal(

@@ -5,8 +5,8 @@ A five-second camera move crosses the front of the Field Unit recorder. The [sho
 From `runtime/` on a Metal-capable Mac with the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests) and [Cycles bundle](../../../libs/cycles-rs/README.md#build-and-render) installed, open the native viewer with a fresh Final cache.
 
 ```sh
-OPENUSD_DIR="$PWD/target/openusd-sdk" N4_CYCLES=1 \
-  N4_FINAL_STORE="$(mktemp -d)" just inspect examples/recorder/studio/main.nothing
+OPENUSD_DIR="$PWD/target/openusd-sdk" NOTHING_CYCLES=1 \
+  NOTHING_FINAL_STORE="$(mktemp -d)" just inspect examples/recorder/studio/main.nothing
 ```
 
 Click the picture to focus the player. Use Space to play and pause, or use the left and right arrows to step. On an uncached frame the viewer shows **Draft · tracing Final**, then **Cycles · refining** as samples arrive. Step during refinement and the preview follows the new frame. Leave the playhead parked to see **Final**, then revisit that frame to see the cached result. Playback uses cached Finals where available and Drafts elsewhere.

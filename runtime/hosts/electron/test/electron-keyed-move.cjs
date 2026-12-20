@@ -61,7 +61,7 @@ async function verify(win) {
   const role = name => `document.querySelector('[data-role=${name}]')`;
   const preview = role('preview');
   const hud = role('preview-hud');
-  const request = command => js(`window.n4Viewer.editor(${JSON.stringify(command)})`);
+  const request = command => js(`window.nothingViewer.editor(${JSON.stringify(command)})`);
   const state = async () => {
     const reply = await request({ op: 'getState' });
     assert.equal(reply.error, undefined);

@@ -375,7 +375,7 @@ fn read_png(path: &Path) -> Result<Vec<u8>> {
 
 fn render_caption(project: &Path, output: &Path) -> Result<(Vec<u8>, String)> {
     let result = Command::new(env!("CARGO_BIN_EXE_nothing"))
-        .env("N4_SKIA_GPU", "0")
+        .env("NOTHING_SKIA_GPU", "0")
         .arg("render")
         .arg(project)
         .args(["--frames", "0", "--out"])
@@ -834,7 +834,7 @@ fn pixel_at_width(rgba: &[u8], width: usize, [x, y]: [usize; 2]) -> [u8; 4] {
 #[cfg(all(feature = "skia-gpu", target_os = "macos"))]
 fn render_receipt(source: &Path, output: &Path, frames: &str, graphite: bool) -> Result<Value> {
     run(Command::new(env!("CARGO_BIN_EXE_nothing"))
-        .env("N4_SKIA_GPU", if graphite { "1" } else { "0" })
+        .env("NOTHING_SKIA_GPU", if graphite { "1" } else { "0" })
         .arg("render")
         .arg(source)
         .args(["--frames", frames, "--out"])
@@ -912,7 +912,7 @@ fn strict_gradient_painters_keep_all_stops_and_local_coordinates() -> Result<()>
     for (painter, gpu) in [("cpu", "0"), ("gpu", "1")] {
         let output = dir.path().join(painter);
         run(Command::new(env!("CARGO_BIN_EXE_nothing"))
-            .env("N4_SKIA_GPU", gpu)
+            .env("NOTHING_SKIA_GPU", gpu)
             .arg("render")
             .arg(&scene)
             .args(["--strict", "--frames", "0", "--out"])

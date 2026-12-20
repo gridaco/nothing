@@ -6,8 +6,6 @@ cause and a successful retry. [Package tests](../tests/) cover individual
 operations. [Parity checks](../parity/README.md) cover the format.
 [Design reviews](../../../runtime/wg/sdk-harness/README.md) explain the decisions.
 
-<a id="run-from-n4"></a>
-
 ## Run from the runtime workspace
 
 With Python 3.11+ and a private wheel installed, the default needs only

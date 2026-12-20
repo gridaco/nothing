@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build_pair import artifacts, save, sha
+from build_pair import artifacts, player_target, save, sha
 from frames import compare, read_frames
 from native import FLAGS, activity, eligible, play
 from playback import score
@@ -302,18 +302,36 @@ class Evidence(unittest.TestCase):
         stale = target / "release/n4-player"
         stale.parent.mkdir(parents=True)
         stale.write_bytes(b"unused")
-        messages = []
-        for name, kind in (("n4-player", "bin"), ("verify_frames", "example")):
-            path = target / "aarch64-apple-darwin/release" / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"current")
-            messages.append(json.dumps(dict(reason="compiler-artifact",
-                target=dict(name=name, kind=[kind]), executable=str(path),
-                manifest_path=str(workspace / "engine/Cargo.toml"))))
-        self.assertEqual(artifacts(messages, target, workspace)["n4-player"].read_bytes(), b"current")
-        for bad in (messages[1:], messages * 2):
-            with self.assertRaises(ValueError):
-                artifacts(bad, target, workspace)
+        for player in ("n4-player", "nothing-player"):
+            with self.subTest(player=player):
+                messages = []
+                for name, kind in ((player, "bin"), ("verify_frames", "example")):
+                    path = target / "aarch64-apple-darwin/release" / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"current")
+                    messages.append(json.dumps(dict(reason="compiler-artifact",
+                        target=dict(name=name, kind=[kind]), executable=str(path),
+                        manifest_path=str(workspace / "engine/Cargo.toml"))))
+                selected = artifacts(messages, target, workspace, player)["n4-player"]
+                self.assertEqual(selected.name, player)
+                self.assertEqual(selected.read_bytes(), b"current")
+                for bad in (messages[1:], messages * 2):
+                    with self.assertRaises(ValueError):
+                        artifacts(bad, target, workspace, player)
+
+    def test_player_target_comes_from_each_archived_manifest(self):
+        manifest = self.root / "engine/Cargo.toml"
+        manifest.parent.mkdir()
+        legacy = '[[bin]]\nname = "n4-player"\n'
+        canonical = '[[bin]]\nname = "nothing-player"\n'
+        for contents, expected in ((legacy, 'n4-player'), (canonical, 'nothing-player'),
+                                   (legacy + canonical, 'nothing-player')):
+            with self.subTest(expected=expected):
+                manifest.write_text(contents)
+                self.assertEqual(player_target(self.root), expected)
+        manifest.write_text('[[bin]]\nname = "nothing"\n')
+        with self.assertRaisesRegex(ValueError, "Native player target not found"):
+            player_target(self.root)
 
     def test_frozen_input(self):
         project = self.root / "input"

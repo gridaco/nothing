@@ -38,14 +38,14 @@ class Project:
     scenes: tuple[str, ...]
 
     @classmethod
-    def open(cls, path: str | os.PathLike[str], *, n4: str | os.PathLike[str] | None = None) -> Project:
+    def open(cls, path: str | os.PathLike[str], *, executable: str | os.PathLike[str] | None = None) -> Project:
         """Read a saved film or standalone scene through the native CLI."""
         entry = Path(path).resolve()
         if entry.is_dir():
             entry = entry / INDEX
         if entry.name != INDEX and entry.suffix != ".nothing":
             raise ValueError(f"Expected a composition folder, {INDEX}, or .nothing scene: {entry}")
-        return cls(entry, _cli(n4 or None))
+        return cls(entry, _cli(executable or None))
 
     def __init__(self, entry: Path, binary: str | os.PathLike[str]) -> None:
         self.entry = entry
@@ -61,7 +61,7 @@ class Project:
                                     input=candidate, capture_output=True)
         except FileNotFoundError as error:
             raise FileNotFoundError(
-                f"Native executable {self._binary!r} was not found. Set NOTHING_BIN or pass n4= to Project.open."
+                f"Native executable {self._binary!r} was not found. Set NOTHING_BIN or pass executable= to Project.open."
             ) from error
         if result.returncode:
             problem = result.stderr.decode(errors="replace").strip()

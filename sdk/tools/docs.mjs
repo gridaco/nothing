@@ -196,7 +196,7 @@ async function main() {
       ...(mode === 'coverage' && { json: { type: 'boolean' } }),
     },
   });
-  const executable = process.env.NOTHING_BIN || process.env.N4_BIN;
+  const executable = process.env.NOTHING_BIN;
   if (executable) process.env.NOTHING_BIN = resolve(executable);
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'libnothing-docs-')));
   try {

@@ -37,7 +37,7 @@ def verify(name: str, expected: Path, *folders: Path) -> None:
         raise ValueError(f"{name}: expected output folders for {', '.join(writers)}")
     rows = observations(expected, case["FRAMES"], case["COLUMNS"])
     playback = None
-    if os.getenv("NOTHING_BIN") or os.getenv("N4_BIN"):
+    if os.getenv("NOTHING_BIN"):
         playback = run_path(str(HERE.parent / "python/harness/playback.py"))
     pictures = os.getenv("SDK_PICTURES") == "1"
     if pictures and not playback:

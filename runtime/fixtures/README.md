@@ -12,7 +12,7 @@ python3 -m venv .venv
 just fixtures
 ```
 
-`just fixtures` rebuilds all generated media. It uses the root `.venv` when present and accepts `N4_FIXTURE_PYTHON` to select another interpreter. `just editor-test` prepares missing fixtures before it runs.
+`just fixtures` rebuilds all generated media. It uses the root `.venv` when present and accepts `NOTHING_FIXTURE_PYTHON` to select another interpreter. `just editor-test` prepares missing fixtures before it runs.
 
 ## Add a fixture
 

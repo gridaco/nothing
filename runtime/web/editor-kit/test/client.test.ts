@@ -43,7 +43,7 @@ test('packaged workers pin media lookup and preserve platform runtime variables'
   });
 
   spawnWorker(executable, []);
-  await writeFile(join(runtime, 'n4-runtime.json'), '{}');
+  await writeFile(join(runtime, 'nothing-runtime.json'), '{}');
   spawnWorker(executable, []);
   platform.mock.restore();
   const linux = t.mock.property(process, 'platform', 'linux');

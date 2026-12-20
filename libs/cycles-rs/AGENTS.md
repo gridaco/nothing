@@ -1,7 +1,7 @@
 # Working on cycles-rs
 
 Start with the [library README](README.md). Build and test from this directory.
-The Nothing maintainers own the library. Use the same Rust API for N4 and
+The Nothing maintainers own the library. Use the same Rust API for Nothing and
 other callers.
 
 ## Library boundary

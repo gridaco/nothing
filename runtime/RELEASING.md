@@ -70,42 +70,26 @@ retrying missing files. Stop on a mismatched hash.
 
 ## Nothing npm packages
 
-The npm release builds the three native runtimes, the `libnothing` authoring
-SDK, and the editor SDK from one revision at matching versions on
-[one channel](#libnothing-and-the-runtime-version). Import `resolveRuntime`
-from `libnothing/runtime` to locate the `nothing-host` worker. The candidate
-runtime directory contains the `nothing` CLI, the worker, and the compatibility
-executables `n4` and `n4-host`. On Windows each executable has an `.exe` suffix.
-Both candidate package sets use `native/n4-runtime.json` and the existing
-worker protocol. Released 0.9.9 packages provide the earlier command names.
-Edit the [libnothing manifest template](../sdk/js/package.json)
-to change its npm metadata. Packaging adds the release version and pins each
-optional platform package to that version.
-The npm version follows the NCF major and minor format version. The patch
-version advances as needed for Nothing package releases on the same format line.
-Before making native tarballs public, confirm the distribution terms for their
-bundled codecs. [Runtime redistribution](docs/runtime-redistribution.md)
+The release builds the same version across five coordinates from one revision.
 
-### Select an npm package set
+| Package | npm coordinate |
+| --- | --- |
+| macOS arm64 runtime | `@nothing-sdk/runtime-darwin-arm64` |
+| Linux x64 glibc runtime | `@nothing-sdk/runtime-linux-x64-gnu` |
+| Windows x64 runtime | `@nothing-sdk/runtime-win32-x64` |
+| Selector and authoring SDK | `libnothing` |
+| Editor SDK | `@nothing-sdk/editor` |
 
-`legacy` is the default for local release commands and manual workflow
-dispatches. Version-tagged jobs explicitly select `legacy`. The `branded` set
-is an opt-in for building and qualifying candidates during this preparation.
-Both sets use the same selector coordinate and pin the three platform packages
-from their own set at the exact selector version.
+The [selector manifest](../sdk/js/package.json) pins each optional platform
+package to its exact version. Import `resolveRuntime` from
+`libnothing/runtime` to find the directory and worker. The package ships
+`nothing`, `nothing-host`, `ffmpeg`, `ffprobe` and `ffmpeg-nothing-export`
+beside `native/nothing-runtime.json`. Executables have an `.exe` suffix
+on Windows.
 
-| Package | Legacy | Branded |
-| --- | --- | --- |
-| macOS arm64 runtime | `@nothing-sdk/n4-darwin-arm64` | `@nothing-sdk/runtime-darwin-arm64` |
-| Linux x64 glibc runtime | `@nothing-sdk/n4-linux-x64-gnu` | `@nothing-sdk/runtime-linux-x64-gnu` |
-| Windows x64 runtime | `@nothing-sdk/n4-win32-x64` | `@nothing-sdk/runtime-win32-x64` |
-| Selector and authoring SDK | `libnothing` | `libnothing` |
-| Editor SDK | `@nothing-sdk/n4-editor` | `@nothing-sdk/editor` |
-
-Released exact pins still select their original packages. For 0.9.9, keep
-`libnothing@0.9.9` paired with `@nothing-sdk/n4-editor@0.9.9` and retain the
-lockfile. The selector in that release pins the three legacy runtimes.
-[Released quickstart](https://nothing.graphics/docs/quickstart)
+The version follows the NCF major and minor format version and advances
+its patch for releases on that line. Before making native tarballs public,
+review the distribution terms for bundled codecs. [Runtime redistribution](docs/runtime-redistribution.md)
 
 ### Build a candidate
 
@@ -126,21 +110,15 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 ```sh
 pnpm install --frozen-lockfile
 npm ci --ignore-scripts --prefix ../sdk/js
-version=0.9.10-alpha.1
+version=0.9.10
 node --test tools/release/*.test.mjs
 release_dir="$(mktemp -d)"
 python3 -IB tools/release/check_libnothing.py --candidate "$version" "$release_dir/python"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
 
-To rehearse the branded package set locally, build into a separate output
-directory. Pass `--package-set branded` to `qualify` and `assemble` for the
-same set. Receipts and manifests record the package set, and assembly requires
-every candidate to agree on it and on both shared tarball digests.
-
-```sh
-node tools/release/release.mjs build --package-set branded --version "$version" --output "$release_dir/branded"
-```
+Receipts and manifests record the exact package identities. Assembly verifies
+each platform's archives and requires both shared tarball digests to agree.
 
 Use a fresh output directory outside the checkout. The Python command
 needs uv 0.9.26 on PATH and Twine 7.0.0 in the calling interpreter. It
@@ -150,8 +128,7 @@ version and clean commit on all native builders.
 
 The npm verifier checks the installed [native inventory](tools/release/verify-native.mjs)
 against the checkout revision, Rust lockfile, target, toolchain metadata
-and per-file digests. It exercises both CLI names and both worker entry points.
-The canonical CLI and worker use their packaged media tools and export H.264/AAC
+and per-file digests. The CLI and worker use their packaged media tools and export H.264/AAC
 with the bundled helper, ffprobe and FFmpeg. For the two-second smoke film,
 [check every decoded picture timestamp](tools/release/verify-movie.mjs)
 against the 24 fps grid and verify audio in both channels before and after
@@ -184,21 +161,18 @@ branch=$(git branch --show-current)
 gh workflow run release.yml --ref "$branch" -f version="$version" -f verification_only=true
 ```
 
-For an authorized branded verification run, select the manual workflow input
-`package_set: branded` and set `verification_only: true`. Manual jobs build or
-assemble candidates. Version-tagged publishing keeps the legacy selection.
-
-A normal manual dispatch transfers the archives, repeats the comparisons,
-rehashes the actual tarballs and uploads `n4-npm` and `nothing-python`.
-Both manual modes stop before publication. To assemble downloaded npm
-candidates locally, use a fresh output directory.
+A manual dispatch with `verification_only: false` transfers the archives,
+repeats the comparisons, rehashes the tarballs and uploads `nothing-npm`
+and `nothing-python`. Both manual
+modes stop before publication. To assemble downloaded npm candidates locally,
+use a fresh output directory.
 
 ```sh
 node tools/release/release.mjs assemble --version "$version" --output "$release_dir/assembled" \
   /path/to/macos-candidate /path/to/linux-candidate /path/to/windows-candidate
 ```
 
-For the local branded-package rehearsal, use rebuilt macOS arm64 executables
+For a local package rehearsal, use rebuilt macOS arm64 executables
 and the existing local native dependency closure. Synthetic Linux and Windows
 inputs can exercise package metadata, archive assembly and receipt rejection.
 Full release qualification requires clean macOS arm64, Linux x64 GNU and
@@ -209,145 +183,112 @@ the installed runtime and editor on each target.
 ### Channel selection and retries
 
 The [version parser](tools/release/channels.mjs) derives the npm channel
-from the version. Once the alpha is available, install it with
-`npm install --save-exact libnothing@alpha @nothing-sdk/n4-editor@alpha`.
-Keep the lockfile. A saved caret range can resolve a later final release
-if a consumer regenerates the lockfile. A plain
-install must continue to resolve the matching stable packages. Only final
-versions can advance `latest`. Do not move a tag by hand to retry a job.
+from the version. Install a released alpha with
+`npm install --save-exact libnothing@alpha @nothing-sdk/editor@alpha`.
+Keep the lockfile. A plain install selects the matching stable packages.
+Only final versions can advance `latest`.
 
-Before the first npm upload, the publisher checks the five coordinates in the
-selected package set. A prerelease requires that each coordinate has the same
-stable version at `latest` and that the prerelease has a newer base version.
-The branded set also checks that the stable selector pins all three branded
-runtimes to that version.
-Each release must advance its own channel or resume a partial upload with the
-same version, integrity and channel tag.
-Stop on a mismatch and preserve the original verified archives.
-After each prerelease upload, check that `latest` still names the same
-stable version. The publisher cannot roll back a partial upload.
+The publisher requires an established stable release whose selector pins
+all three current platform packages. A prerelease requires the same stable
+`latest` on all five packages and a newer base version. Retries use the
+original verified archives, with the same version, integrity and channel.
+Stop on a mismatch. Before advancing `libnothing`, the publisher rechecks
+the runtimes and editor in the registry. It cannot roll back a partial
+upload.
 
-### First branded stable release
+### First stable release on the current packages
 
-The branded preparation ends at build and verification. It requires no npm
-sign-in or new registry secrets. A separately approved local maintainer
-bootstrap establishes the first public branded stable cohort. Workflow
-dispatch remains build-only, and version tags still select `legacy`.
+A separate maintainer approval establishes the first stable release on the
+current package names. Use a manual workflow dispatch to build the five
+archives from one reviewed commit. Choose an unused stable `libnothing`
+version newer than the public stable release, and leave its Git release tag
+unused. Use a later version for tagged publication after this release passes
+registry verification.
 
-1. Qualify the three clean native builds and assemble the five archives
-   from one reviewed revision. Set `version` to an unused stable version
-   newer than the public `libnothing@latest`.
-   The shared selector version must be fresh because each published version
-   has immutable dependency pins.
-2. From the reviewed clean checkout, run the read-only bootstrap check
-   against the assembled candidate before staging or publishing. It rehashes
-   the archives. It expects the four branded peers to lack public registry
-   metadata or, on a retry, to have only the approved version, with exact
-   integrity and `latest` as the only dist-tag. If `libnothing@latest`
-   already points at the bootstrap version, the check requires exact bytes
-   at all five coordinates.
-   A public `404` reports unavailable public metadata.
-   Confirm creation rights for `@nothing-sdk` and publish access to
-   `libnothing` through an authorized maintainer. [npm visibility and permissions](https://docs.npmjs.com/package-scope-access-level-and-visibility/)
+1. Reassemble and verify the approved candidate from the clean checkout.
+   Run the read-only bootstrap check against it.
 
    ```sh
-   node tools/release/release.mjs check-bootstrap --package-set branded --version "$version" --output "$release_dir/assembled"
+   node tools/release/release.mjs check-bootstrap --version "$version" --output "$release_dir/assembled"
    ```
 
-3. After approval, the authorized maintainer can run the local bootstrap
-   using their npm publishing access and 2FA. It publishes the Windows x64,
-   macOS arm64, and Linux x64 GNU archives, then the editor SDK. It rechecks
-   all four branded packages in the registry before advancing `libnothing`.
-   Retry with the same approved archives, version and tags. Stop and review
-   any mismatch before continuing.
+   The check rehashes the archives and queries the public registry. It accepts
+   the known `0.0.0-stage` reservations or a previously approved archive
+   at the requested version with exact integrity and a matching `latest`.
+   Before the shared selector advances, the current public selector must
+   still pin the historical runtimes and the proposed version must be unused.
+   Once the selector advances, all five packages must already match the
+   approved archives. This command checks public metadata. Inspect the
+   private staged tarballs separately.
+
+2. For the reserved names, use the original npm organization and verify the
+   staged package name, version and `latest` tag with
+   `npm stage list <package>` and `npm stage view <stage-id>`. Download each
+   staged tarball with `npm stage download <stage-id>` and compare its digest
+   against the assembly manifest. Approve only stage IDs for the reviewed
+   archives. Submit the reviewed tarball with
+   `npm stage publish <tarball> --tag latest --access public` if it has yet to
+   be staged. Use `npm stage approve <stage-id>` with 2FA for the three native
+   packages, then the editor. Confirm each one's `latest` and integrity
+   in the registry before approving the shared `libnothing` archive.
+   [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
+
+3. Run the registry verifier on each native target at the same approved
+   version. It installs all relevant packages in a fresh directory and
+   checks the tarball integrity, CLI, worker, editor client and export.
 
    ```sh
-   node tools/release/release.mjs publish --package-set branded --bootstrap --version "$version" --output "$release_dir/assembled"
+   node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/assembled" --registry
    ```
-
-   For a staged release, a maintainer can separately stage the reviewed
-   tarballs with public access and the `latest` tag, and approve them with
-   2FA in the same order. Staging a new name can create a public
-   `0.0.0-stage` placeholder before the real version is published. This
-   placeholder requires the staged approval path because the local
-   bootstrap check rejects it.
-   [Scoped publishing](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/) ·
-   [Staged publishing](https://docs.npmjs.com/staged-publishing/)
-4. Verify `latest` and the exact archive integrity at all five coordinates.
-   Run the registry verifier on each native target. It installs the reviewed
-   set in a fresh directory and exercises the CLI, worker, editor client
-   and export.
-
-   ```sh
-   node tools/release/verify.mjs --package-set branded --version "$version" --artifacts "$release_dir/assembled" --registry
-   ```
-
-5. Keep existing users on their matching pinned versions during the
-   transition. The two sets share the `libnothing` dist-tags, so advancing its
-   stable tag changes what an unpinned install selects. Review the
-   tag-driven stable cutover separately, after the complete branded cohort
-   has passed registry install checks. Reserve the bootstrap version for
-   those branded archives while version tags still select the legacy set.
-   Later local branded publication uses
-   `publish --package-set branded` with an established matched stable set.
-   Prereleases require the same stable `latest` on all five branded
-   coordinates and a newer base version.
 
 ### Publish locally
 
-For an approved legacy release, sign in to npm as a maintainer with 2FA and
-publish the assembled release from the source revision that built it.
+For a subsequent approved release, publish the assembled archives from the
+source revision that built them using maintainer credentials with 2FA.
 
 ```sh
 node tools/release/release.mjs publish --version "$version" --output "$release_dir/assembled"
 node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/assembled" --registry
 ```
 
-With npm 11.15 or newer, use `channel="$(node tools/release/channels.mjs "$version")"`
-and stage each verified tarball with
-`npm stage publish <tarball> --tag "$channel" --access public`. Check the staged
-integrity against the manifest before approving all native payloads first,
-the selector second, and the editor SDK last. Run the registry verification
-command once the full package set is public.
+For maintainer staging, use `channel="$(node tools/release/channels.mjs "$version")"`
+and compare staged integrity against the manifest before approving the native
+packages, the editor, then the selector. Run registry verification when the
+complete release is public.
 
 ### Publish with GitHub Actions
 
-Configure trusted publishing in the npm settings of each package in the
-approved set. For newly branded coordinates, do this after their first public
-release, and check the shared `libnothing` configuration too. Choose GitHub
-Actions with owner `gridaco`, repository `nothing`, workflow filename
-`release.yml`, and environment `release`. Enable direct `npm publish` for the
-workflow and use `id-token: write` on its hosted publish job. A new connection
-must complete its first successful trusted publish within two days or npm
-expires it. Create connections close to an approved publish and recreate any
-that expired. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+The trusted publishing target is owner `gridaco`, repository `nothing`,
+workflow `release.yml`, and environment `release` for all five packages.
+Keep the established package reservations and trusted publisher connections.
+The protected npm job uses `id-token: write`. npm expires a new connection
+if its first trusted publication does not complete within two days.
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
-Add `refs/tags/v[0-9]*` to the tag rulesets that restrict
-creation and prevent updates and deletion. Keep their `refs/tags/n4-v*` entries
-to protect historical tags. Set the `release` environment to accept the
-`v[0-9]*` tag pattern and require reviewer approval.
+Protect `refs/tags/v[0-9]*` from unauthorized creation, updates and deletion.
+Keep the tag protections for historic releases. The `release` environment
+accepts the current version-tag pattern and requires reviewer approval.
 
-An authorized maintainer pushes `v<version>`, such as `v0.9.9`, on the reviewed
-`main` revision. The [release workflow](../.github/workflows/release.yml) takes
-the npm version from that tag and builds and verifies the candidate from `runtime/`
-before approval. The approved job publishes the exact tarballs in dependency
-order. Allow up to 30 minutes per upload for registry visibility.
-A separate job resolves the unqualified stable dependency set and installs
-the requested channel on each platform. It checks the installed packages
-against the assembled tarballs and runs MP4 export with the registry
-worker and media tools. Follow the [retry checks](#channel-selection-and-retries)
-before rerunning a failed job with the original candidate.
+After the first stable release passes registry verification, an authorized
+maintainer can push a later `v<version>` tag on the reviewed `main` revision.
+The [release workflow](../.github/workflows/release.yml) builds and verifies
+the packages from `runtime/`. The approved job publishes the exact tarballs
+in dependency order and allows up to 30 minutes per upload for registry
+visibility. A separate job checks the installed packages and performs MP4
+export on each platform. For retries, use the original candidate and
+follow the [channel checks](#channel-selection-and-retries).
 
 ### Python distribution
 
 The [Python SDK](../sdk/python/README.md) builds a wheel and source distribution
-for `libnothing` on PyPI. Use a stable release tag such as `v0.9.9` or a numbered
-prerelease such as `v0.9.9-rc.1`. The latter becomes `0.9.9rc1` on PyPI. The
-workflow also accepts numbered `alpha` and `beta` prereleases.
+for `libnothing` on PyPI. The tagged release workflow accepts stable tags of
+the form `vX.Y.Z` and numbered `alpha`, `beta`, and `rc` prereleases. A tag
+of the form `vX.Y.Z-rc.1` becomes `X.Y.Zrc1` on PyPI.
 
 Add a GitHub Actions Trusted Publisher to the existing `libnothing` project on
 PyPI. Use owner `gridaco`, repository `nothing`, workflow filename `release.yml`,
 and environment `release`. The PyPI job uploads the verified Python artifacts
-after the npm and Python candidates pass and the deployment is approved.
+after npm publication succeeds and the PyPI deployment is approved.
+This keeps PyPI from publishing a tagged candidate before the first stable npm release.
 Manual workflow runs can build and test the artifacts for both registries.
 [PyPI trusted publishing](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)

@@ -9,7 +9,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 
-const control = JSON.parse(fs.readFileSync(process.env.N4_SDL_REPORT, 'utf8'));
+const control = JSON.parse(fs.readFileSync(process.env.NOTHING_SDL_REPORT, 'utf8'));
 const trace = control.scrub_trace;
 const targets = trace.inputs_us_frame.map(([, frame]) => frame);
 const endFrame = targets.at(-1);
@@ -127,7 +127,7 @@ async function exercise(win) {
     duration, schedulingHz: trace.pointer_hz, scheduled: targets, ...result,
     devicePixelRatio: await js('devicePixelRatio'), window: box,
     electronVersion: process.versions.electron, pixelHash};
-  fs.writeFileSync(process.env.N4_ELECTRON_REPORT, JSON.stringify(report) + '\n');
+  fs.writeFileSync(process.env.NOTHING_ELECTRON_REPORT, JSON.stringify(report) + '\n');
   console.log('Electron landed on', endFrame, 'with', result.inputs.length, 'delivered pointer events');
 }
 

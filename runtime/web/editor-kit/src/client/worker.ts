@@ -7,7 +7,7 @@ export function spawnWorker(executable: string, args: string[], signal?: AbortSi
   const runtime = dirname(executable);
   // A packaged worker runs the media tools shipped alongside it.
   const env: NodeJS.ProcessEnv | undefined =
-    isAbsolute(executable) && existsSync(join(runtime, 'n4-runtime.json'))
+    isAbsolute(executable) && existsSync(join(runtime, 'nothing-runtime.json'))
       ? { PATH: runtime }
       : undefined;
   if (env && process.platform === 'linux') {

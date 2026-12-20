@@ -48,7 +48,7 @@ ending = revision.excerpt(start=16, duration=12)
 files = revision.files(timelines={"ending": ending})
 
 folder = root / "review"
-cli = os.getenv("NOTHING_BIN") or os.getenv("N4_BIN")
+cli = os.getenv("NOTHING_BIN")
 if cli:
     receipt = deliver(folder, files, assets={source: incoming}, executable=cli)
     receipt.verify(folder, executable=cli)

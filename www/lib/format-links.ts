@@ -122,16 +122,16 @@ export function resolvePublishedLink(url: string, repoPath: string) {
       target
     );
   if (file && films.some((film) => film.id === file[1])) {
-    return `${siteOrigin}/n4/${file[1]}/${file[2]}${suffix}`;
+    return `${siteOrigin}/film/${file[1]}/${file[2]}${suffix}`;
   }
   if (/^runtime\/docs\/media\/[\w-]+\/[\w-]+\.(webp|mp4)$/.test(target)) {
-    return `${siteOrigin}/n4/${target.slice("runtime/docs/media/".length)}${suffix}`;
+    return `${siteOrigin}/film/${target.slice("runtime/docs/media/".length)}${suffix}`;
   }
   const trial =
     /^runtime\/docs\/authoring-trials\/(moonrise\/[\w.-]+|glowtip\.nothing)$/.exec(
       target
     );
-  if (trial) return `${siteOrigin}/n4/trials/${trial[1]}${suffix}`;
+  if (trial) return `${siteOrigin}/film/trials/${trial[1]}${suffix}`;
   const mediaRoot = "ncf/docs/media/";
   if (target.startsWith(mediaRoot)) {
     return new URL(

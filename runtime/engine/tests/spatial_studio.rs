@@ -31,13 +31,14 @@ fn cached_finals(directory: &Path) -> Result<usize> {
 }
 
 #[test]
-#[ignore = "requires OpenUSD, a Cycles bundle, Metal, and an empty N4_FINAL_STORE"]
+#[ignore = "requires OpenUSD, a Cycles bundle, Metal, and an empty NOTHING_FINAL_STORE"]
 fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()> {
     ensure!(
         Engine::path_trace_unavailable().is_none(),
         "Cycles bundle required"
     );
-    let directory = std::env::var_os("N4_FINAL_STORE").context("supply a fresh N4_FINAL_STORE")?;
+    let directory =
+        std::env::var_os("NOTHING_FINAL_STORE").context("supply a fresh NOTHING_FINAL_STORE")?;
     let directory = Path::new(&directory);
     let scene =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/recorder/studio/main.nothing");

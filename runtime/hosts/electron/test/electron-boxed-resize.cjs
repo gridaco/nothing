@@ -62,7 +62,7 @@ async function verify(win) {
   const hud = role('preview-hud');
   const mode = role('resize-mode');
   const interval = `document.querySelector('.n4-resize-interval')`;
-  const state = () => js("window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)");
+  const state = () => js("window.nothingViewer.editor({op:'getState'}).then(reply => reply.result)");
   const pixel = y => js(`[...${preview}.getContext('2d').getImageData(
     Math.floor(160 * ${preview}.width / 320), Math.floor(${y} * ${preview}.height / 240), 1, 1).data]`);
   const red = [255, 0, 0, 255], white = [255, 255, 255, 255];

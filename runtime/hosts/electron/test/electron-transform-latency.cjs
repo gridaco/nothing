@@ -10,10 +10,10 @@ const { basename, join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const root = resolve(__dirname, '../../..');
-const size = process.env.N4_TRANSFORM_SIZE || '960x540';
-const mode = process.env.N4_TRANSFORM_MODE || 'resize';
-assert.ok(['960x540', '1920x1080'].includes(size), 'N4_TRANSFORM_SIZE must be 960x540 or 1920x1080');
-assert.ok(['move', 'resize'].includes(mode), 'N4_TRANSFORM_MODE must be move or resize');
+const size = process.env.NOTHING_TRANSFORM_SIZE || '960x540';
+const mode = process.env.NOTHING_TRANSFORM_MODE || 'resize';
+assert.ok(['960x540', '1920x1080'].includes(size), 'NOTHING_TRANSFORM_SIZE must be 960x540 or 1920x1080');
+assert.ok(['move', 'resize'].includes(mode), 'NOTHING_TRANSFORM_MODE must be move or resize');
 const layer = mode === 'resize' ? 0 : 4;
 const temp = mkdtempSync(join(tmpdir(), 'nothing-transform-latency-'));
 const project = join(temp, 'signal-atlas');
@@ -32,7 +32,7 @@ if (size !== '960x540') {
   }
 }
 const frame = 42, pointerHz = 60, steps = 40;
-const cli = process.env.NOTHING_BIN || process.env.N4_BIN || process.env.N4_CLI || join(root, 'target/debug/nothing');
+const cli = process.env.NOTHING_BIN || join(root, 'target/debug/nothing');
 process.argv = [process.argv[0], process.argv[1], project, `--frame=${frame}`, '--measure-transform-preview'];
 app.setPath('userData', join(temp, 'profile'));
 for (const flag of ['disable-backgrounding-occluded-windows', 'disable-renderer-backgrounding'])
@@ -93,7 +93,7 @@ async function run(win) {
   await waitFor("document.querySelector('[data-role=timeline]').dataset.thumbnailsReady === 'true'", 'The filmstrips did not settle');
   const picture = await js(`(async () => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    const { size: [width, height] } = await window.n4Viewer.inspect();
+    const { size: [width, height] } = await window.nothingViewer.inspect();
     return { x: box.x, y: box.y, width, height, scale: box.width / width,
       raster: [canvas.width, canvas.height], revision: Number(canvas.dataset.revision) };
   })()`);
@@ -122,7 +122,7 @@ async function run(win) {
         const column = Math.floor((sx - x) / rasterScale);
         const offset = (row * width + column) * 4;
         if (rgba[offset] !== 38 || rgba[offset + 1] !== 76 || rgba[offset + 2] !== 82) continue;
-        const reply = await window.n4Viewer.editor({
+        const reply = await window.nothingViewer.editor({
           op: 'hitTest', frame: ${frame}, revision: ${picture.revision}, pixel: 1 / scale,
           point: [(sx - x) / scale, (sy - y) / scale]
         });
@@ -135,11 +135,11 @@ async function run(win) {
   await delay(80);
   mouse('mouseDown', pick);
   mouse('mouseUp', pick);
-  const target = await waitFor(`window.n4Viewer.editor({op:'getState'}).then(reply => {
+  const target = await waitFor(`window.nothingViewer.editor({op:'getState'}).then(reply => {
     const state = reply.result;
     return state?.selection?.layers?.join('.') === '${layer}' && state.hud?.compositionQuad;
   }, () => false)`, 'The artwork was not selected').catch(async error => {
-    const state = await js(`window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)`);
+    const state = await js(`window.nothingViewer.editor({op:'getState'}).then(reply => reply.result)`);
     throw new Error(`${error.message}: ${JSON.stringify({ pick, picture, state })}`);
   });
   const from = mode === 'resize' ? at(target[0]) : at([120, (target[0][1] + target[2][1]) / 2]);
@@ -199,7 +199,7 @@ async function run(win) {
   const released = step(steps * 2 + 9, steps + 5);
   const schedule = [...Array.from({ length: steps }, (_, i) => step(2 * (i + 1), i + 1)), released];
   mouse('mouseDown', from);
-  await waitFor(`window.n4Viewer.editor({op:'getState'}).then(reply =>
+  await waitFor(`window.nothingViewer.editor({op:'getState'}).then(reply =>
     ['pending', 'transform'].includes(reply.result?.viewportGesture?.kind) &&
     reply.result?.selection?.layers?.join('.') === '${layer}', () => false)`,
     'The artwork did not take the press');
@@ -219,7 +219,7 @@ async function run(win) {
       status: document.querySelector('#viewer-notifications')?.textContent,
       inputs: window.transformTrace?.inputs.slice(-4),
       pictures: window.transformTrace?.pictures.slice(-4),
-      state: await window.n4Viewer.editor({op:'getState'}).then(reply => reply.result, () => undefined)
+      state: await window.nothingViewer.editor({op:'getState'}).then(reply => reply.result, () => undefined)
     }))()`);
     throw new Error(error.message + ': ' + JSON.stringify({ status, failures }));
   }
@@ -284,7 +284,7 @@ async function run(win) {
   const report = {
     boundary: 'renderer pointer dispatch to successful preview canvas putImageData',
     workload: 'Signal Atlas', frame, mode, pointerHz, scheduledMoves: steps, deliveredMoves: moves.length,
-    profile: process.env.N4_BUILD_PROFILE || 'debug',
+    profile: process.env.NOTHING_BUILD_PROFILE || 'debug',
     system: { arch: arch(), cpu: cpus()[0]?.model, release: release(), electron: process.versions.electron,
       devicePixelRatio: await js('devicePixelRatio'), refreshHz: screen.getDisplayMatching(win.getBounds()).displayFrequency },
     picture, inputToCanvasMs: { matches: submitted.length, ...distribution(submitted) },
@@ -305,7 +305,7 @@ async function run(win) {
       canvasSubmit: distribution(timings.map(t => t.canvasSubmitMs)),
     },
   };
-  if (process.env.N4_ELECTRON_REPORT) writeFileSync(process.env.N4_ELECTRON_REPORT, JSON.stringify(report, null, 2) + '\n');
+  if (process.env.NOTHING_ELECTRON_REPORT) writeFileSync(process.env.NOTHING_ELECTRON_REPORT, JSON.stringify(report, null, 2) + '\n');
   else console.log(JSON.stringify(report, null, 2));
 }
 

@@ -19,7 +19,7 @@ export default function HomePage() {
           <Link href="/docs/format" className="button">
             .nothing scene format
           </Link>
-          <Link href="/docs/n4/examples" className="button">
+          <Link href="/docs/film/examples" className="button">
             Example films
           </Link>
         </div>

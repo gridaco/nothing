@@ -23,7 +23,7 @@ host_bin=$(just host-bin debug) &&
 
 `just host-bin` defaults to `debug` and prints the absolute `nothing-host` path from Cargo. It also builds the matching `nothing` CLI alongside the sidecar. With `NOTHING_HOST_BIN` set, `just editor` still builds the Electron assets and uses the supplied sidecar. Reuse the same path in another viewer to compare both on the same executable.
 
-The host reads `NOTHING_HOST_BIN` before the legacy `N4_HOST_BIN`. The CLI used for project commands and assistant sessions follows `NOTHING_BIN`, then `N4_BIN`, then the CLI beside the worker.
+Set `NOTHING_HOST_BIN` to override the worker. Project commands and assistant sessions use `NOTHING_BIN` when set, or the `nothing` CLI beside the worker.
 
 The starter opens at the first frame of a short editable film. Its cover for Recent Projects samples the base scene. [Starter film](../../templates/blank/README.md) · [Build handoff notes](../../templates/blank/alpha.txt)
 
@@ -131,13 +131,13 @@ The comment composer shares a host overlay with the point marker or dashed regio
 
 From `runtime/`, `just host-build` builds the native sidecar and bundles main, preload and renderer. `just editor` watches the Electron and editor-kit source directories and reloads the open windows after a successful UI build. Reloading keeps the project open and resets transient UI state. Relaunch `just editor` to apply Electron main-process changes. `pnpm start` launches without automatic reload.
 
-The Electron package uses [shadcn/ui](https://ui.shadcn.com/docs) with Base UI Mira Neutral. Its `components.json` points to the generated components and global stylesheet. From `runtime/`, add components with `pnpm --filter n4-viewer-harness exec shadcn add <component>`. Keep app wiring outside `src/renderer/ui`.
+The Electron package uses [shadcn/ui](https://ui.shadcn.com/docs) with Base UI Mira Neutral. Its `components.json` points to the generated components and global stylesheet. From `runtime/`, add components with `pnpm --filter nothing-viewer-harness exec shadcn add <component>`. Keep app wiring outside `src/renderer/ui`.
 
 The viewer and welcome stylesheets import `src/styles/globals.css`. Electron loads Inter Variable from its packaged font stylesheet and follows macOS or the system appearance by setting the generated theme's `dark` class. Static HTML controls use the shared Mira classes. The editor kit receives its palette through the host stylesheet.
 
 Source-video posters and media-pane skims use a separate native worker on the film’s frame clock. Timeline pictures and edit commands use the editing session, so bringing a source decoder online leaves its command queue available.
 
-The build copies the pinned Codex ACP entry point and bundles the pinned Claude ACP entry point into `dist/assistant-adapters` with their notices. The macOS packager includes this directory. For adapter development, `N4_CODEX_ACP` and `N4_CLAUDE_ACP` accept an absolute path to an alternate executable.
+The build copies the pinned Codex ACP entry point and bundles the pinned Claude ACP entry point into `dist/assistant-adapters` with their notices. The macOS packager includes this directory. For adapter development, `NOTHING_CODEX_ACP` and `NOTHING_CLAUDE_ACP` accept an absolute path to an alternate executable.
 
 ## What to run when changing the host
 
@@ -157,6 +157,7 @@ Run `just electron-editor-test` from a macOS desktop session to build the host a
 The [test inventory](../../engine/tests/README.md) lists the current suites.
 
 To check runtime packaging on macOS, create a fresh bundle and open the example through its packaged native tools.
+The bundle includes `nothing-host` and includes `nothing` when the CLI is available at packaging time. The app also honors `NOTHING_HOST_BIN` at launch.
 
 ```sh
 bundle="$(mktemp -d)/Nothing.app"

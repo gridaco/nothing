@@ -30,7 +30,7 @@ The [Nothing contracts](../../runtime/spec/README.md) define native behavior.
 
 The baseline is NCF 0.9.0 with the decisions in this checkout,
 Python `0.9.9.dev30` and TypeScript/JS `0.9.9-dev.30`. The
-[version policy](../../runtime/RELEASING.md#libnothing-and-the-n4-version)
+[version policy](../../runtime/RELEASING.md#libnothing-and-the-runtime-version)
 ties package releases to Nothing. Neither a package version nor a successful
 build changes the file profile.
 

@@ -2,6 +2,7 @@
 import gzip
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -11,6 +12,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scrub_report import summarize
+
+
+def measurement_binaries(directory, *names):
+    """Resolve current executables under the identifiers used by existing receipts."""
+    canonical = {"n4": "nothing", "n4-device": "nothing-device", "n4-player": "nothing-player"}
+    binaries = {}
+    for name in names:
+        path = directory / canonical[name]
+        if not path.is_file() or not os.access(path, os.X_OK):
+            raise FileNotFoundError(f"No executable named {canonical[name]} in {directory}")
+        binaries[name] = path
+    return binaries
 
 
 def digest(path):
@@ -55,12 +68,13 @@ def measure_graphics_pair(projects, profile, output, binary_dir):
     """Alternate a graphics edit and its control, then play each entire cut."""
     baseline, variant = projects
     frames = sum(shot["duration"] for shot in profile["shots"])
+    binaries = measurement_binaries(binary_dir, "n4-device", "n4-player")
     traces = output / "traces"
     traces.mkdir(parents=True, exist_ok=False)
     result = {
         "device": subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
         "size": profile["size"], "fps": profile["fps"], "frames": frames,
-        "binaries_sha256": {name: digest(binary_dir / name) for name in ("n4-device", "n4-player")},
+        "binaries_sha256": {name: digest(path) for name, path in binaries.items()},
         "boundary": "SDL present return", "scrub": {name: [] for name in projects}, "playback": {},
     }
     orders = [(baseline, variant), (variant, baseline), (baseline, variant)]
@@ -68,10 +82,10 @@ def measure_graphics_pair(projects, profile, output, binary_dir):
         for name in order:
             raw = traces / f"{name}-drag-{trial}.json.gz"
             print(f"Scrub {trial}, {name}", flush=True)
-            result["scrub"][name].append(drag(binary_dir / "n4-player", projects[name], raw, frames))
+            result["scrub"][name].append(drag(binaries["n4-player"], projects[name], raw, frames))
     for name in (variant, baseline):
         raw = traces / f"{name}-play.json"
-        subprocess.run([binary_dir / "n4-device", projects[name], "--whole-project",
+        subprocess.run([binaries["n4-device"], projects[name], "--whole-project",
                         "--report", raw], check=True, timeout=90)
         report = json.loads(raw.read_text())
         assert report["scheduled_frames"] == frames
@@ -90,9 +104,9 @@ def measure_pair(projects, control, clip, output, binary_dir):
     assert remainder == 0, "device probe expects an integer playback duration"
     start, end = clip["start"], clip["start"] + clip["duration"]
     assert 0 < start < end < frames
+    binaries = measurement_binaries(binary_dir, "n4-player", "n4-device")
     traces = output / "traces"
     traces.mkdir(parents=True, exist_ok=False)
-    binaries = {name: binary_dir / name for name in ("n4-player", "n4-device")}
     result = {
         "device": subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
         "macos": platform.mac_ver()[0], "profile": binary_dir.name,

@@ -1,3 +1,0 @@
-# Nothing film authoring guide
-
-See the [guide in the native workspace](../runtime/llms.txt) or the [published text guide](https://nothing.graphics/docs/n4/llms.txt).

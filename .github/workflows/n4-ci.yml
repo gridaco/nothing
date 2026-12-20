@@ -185,12 +185,12 @@ jobs:
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
-          $env:N4_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
-          $env:N4_FFMPEG_BUILD = Join-Path $env:RUNNER_TEMP 'nothing-ffmpeg'
+          $env:NOTHING_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
+          $env:NOTHING_FFMPEG_BUILD = Join-Path $env:RUNNER_TEMP 'nothing-ffmpeg'
           $env:MSYS2_PATH_TYPE = 'inherit'
           & C:/msys64/usr/bin/bash.exe -lc 'cd "$(cygpath -u "$GITHUB_WORKSPACE")/runtime" && bash tools/build-ffmpeg-windows.sh'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:FFMPEG_DIR = Join-Path $env:N4_FFMPEG_BUILD 'install'
+          $env:FFMPEG_DIR = Join-Path $env:NOTHING_FFMPEG_BUILD 'install'
 
           $dependencies = Join-Path $env:RUNNER_TEMP 'nothing-vcpkg'
           & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install --classic --triplet x64-windows "--x-install-root=$dependencies" sdl2 'libwebp[core]'
@@ -198,10 +198,10 @@ jobs:
           $prefix = Join-Path $dependencies 'x64-windows'
           $env:WEBP_DIR = $prefix
           $env:CARGO_ENCODED_RUSTFLAGS = "-Lnative=$prefix/lib"
-          cargo build --locked -p nothing-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --bin nothing-host --bin n4-host
+          cargo build --locked -p nothing-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --bin nothing-host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $runtime = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'Nothing Media Runtime')
-          Copy-Item 'target/x86_64-pc-windows-msvc/debug/nothing-host.exe', 'target/x86_64-pc-windows-msvc/debug/n4-host.exe', "$prefix/bin/*.dll", "$env:FFMPEG_DIR/bin/*.dll", "$env:FFMPEG_DIR/bin/ffmpeg.exe", "$env:FFMPEG_DIR/bin/ffprobe.exe" $runtime.FullName
+          Copy-Item 'target/x86_64-pc-windows-msvc/debug/nothing-host.exe', "$prefix/bin/*.dll", "$env:FFMPEG_DIR/bin/*.dll", "$env:FFMPEG_DIR/bin/ffmpeg.exe", "$env:FFMPEG_DIR/bin/ffprobe.exe" $runtime.FullName
           $pin = (Get-Content tools/ffmpeg.json | ConvertFrom-Json).version
           foreach ($tool in @('ffmpeg', 'ffprobe')) {
             $reported = & (Join-Path $runtime.FullName "$tool.exe") -version
@@ -210,7 +210,6 @@ jobs:
           }
           $runtime.FullName >> $env:GITHUB_PATH
           "NOTHING_HOST_BIN=$($runtime.FullName)/nothing-host.exe" >> $env:GITHUB_ENV
-          "N4_HOST_BIN=$($runtime.FullName)/n4-host.exe" >> $env:GITHUB_ENV
       - name: Open, scrub, and play H.264 with audio in Windows Electron
         if: runner.os == 'Windows' && inputs.windows_native
         shell: pwsh
@@ -251,7 +250,7 @@ jobs:
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
             cargo build --locked --features device-probe,native-decode \
-              --bin nothing --bin nothing-host --bin n4 --bin n4-host --bin nothing-player --bin nothing-device
+              --bin nothing --bin nothing-host --bin nothing-player --bin nothing-device
       - name: Prepare pinned fonts for native editor tests
         if: runner.os == 'macOS'
         working-directory: .

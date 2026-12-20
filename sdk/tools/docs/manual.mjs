@@ -300,7 +300,7 @@ export function manual(root, api = JSON.parse(read(root, 'generated/api.json')))
   const index = read(root, 'index.md')
     .replaceAll('](guides/first-cut.md)', '](/docs/sdk/guides/first-cut)')
     .replaceAll('](../../ncf/spec/README.md)', '](/docs/format/spec)')
-    .replaceAll('](../../runtime/README.md)', '](/docs/n4)')
+    .replaceAll('](../../runtime/README.md)', '](/docs/film)')
     .replace(/^\[[^\]\n]+\]\(guides\/\)$/m, () => links.join('\n'));
   docs.set('index.md', index + '\n## Reference for this build\n\n' + refs.join('\n') +
     '\n\n## Python cookbook\n\n' + cookbook(root, docs) + '\n');
