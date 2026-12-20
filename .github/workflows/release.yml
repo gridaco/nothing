@@ -43,7 +43,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             export VERSION="${GITHUB_REF_NAME#v}"
           fi
-          python -m pip install uv==0.9.26 twine==7.0.0
+          python -m pip install uv==0.14.0 twine==7.0.0
           python -IB tools/release/check_libnothing.py --candidate "$VERSION" "$RUNNER_TEMP/nothing-python"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' || !inputs.verification_only

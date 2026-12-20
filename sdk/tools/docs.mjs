@@ -225,7 +225,7 @@ async function main() {
 main().catch(error => {
   console.error(error.message);
   if (error.path === 'uv' || error.cmd?.startsWith('uv ')) {
-    console.error('Use uv 0.9.26 with Python 3.12 installed, or set UV_PYTHON to a supported interpreter.');
+    console.error('Use uv 0.14.0 with Python 3.12 installed, or set UV_PYTHON to a supported interpreter.');
   }
   process.exitCode = 1;
 });

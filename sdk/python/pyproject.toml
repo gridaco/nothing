@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build==0.9.26"]
+requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
 [project]
@@ -24,4 +24,8 @@ Issues = "https://github.com/gridaco/nothing/issues"
 
 [tool.uv.build-backend]
 module-name = "nothing"
-source-include = ["RENDER.md", "tests/*.py", "examples/*.py"]
+source-include = [
+    "RENDER.md",
+    "tests/*.py",
+    "examples/*.py",
+]

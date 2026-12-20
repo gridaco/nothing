@@ -269,7 +269,7 @@ jobs:
           # Example subprocesses run in fresh folders with PYTHONPATH ignored.
           kit="$RUNNER_TEMP/libnothing-native"
           python3.12 -m venv "$kit"
-          "$kit/bin/python" -m pip install --no-deps uv==0.9.26
+          "$kit/bin/python" -m pip install --no-deps uv==0.14.0
           "$kit/bin/uv" build --out-dir "$kit/dist" ../sdk/python
           "$kit/bin/python" -m pip install --no-index --no-deps "$kit/dist/"*.whl
           "$kit/bin/python" -IB ../sdk/parity/matrix.py --nothing "$PWD/target/debug/nothing"
@@ -404,7 +404,7 @@ jobs:
       - name: Test the installed libnothing package and its example consumers
         run: |
           .venv/bin/python -IB -m unittest discover -s tools/release -p test_check_libnothing.py
-          .venv/bin/python -m pip install --no-deps uv==0.9.26
+          .venv/bin/python -m pip install --no-deps uv==0.14.0
           .venv/bin/uv build --out-dir "$RUNNER_TEMP/libnothing-dist" ../sdk/python
           .venv/bin/python -IB tools/release/check_libnothing.py --after v0.9.9 "$RUNNER_TEMP/libnothing-dist"
           .venv/bin/python -m pip install --no-index --no-deps "$RUNNER_TEMP/libnothing-dist/"*.whl

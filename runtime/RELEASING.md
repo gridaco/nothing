@@ -35,11 +35,12 @@ Use the exact reviewed tag for a public version. The
 defines the suffixes. The [package checker](tools/release/check_libnothing.py)
 rejects unknown labels, leading zeroes and build metadata. It compares
 the expected version with [project metadata](../sdk/python/pyproject.toml),
-both archive names and the metadata inside them. It checks the installed
-payload against the source files, including the canonical editor and
-license, and prints both SHA-256 digests.
+both archive names and the metadata inside them. It requires POSIX pax
+headers in the source archive, verifies both archived manifests against
+the build input, checks the installed payload against the source files,
+including the canonical editor and license, and prints both SHA-256 digests.
 
-From `runtime/`, with Python 3.11+, uv 0.9.26 and Twine, check the current
+From `runtime/`, with Python 3.11+, uv 0.14.0 and Twine, check the current
 private build in a fresh directory.
 
 ```sh
@@ -121,7 +122,7 @@ Receipts and manifests record the exact package identities. Assembly verifies
 each platform's archives and requires both shared tarball digests to agree.
 
 Use a fresh output directory outside the checkout. The Python command
-needs uv 0.9.26 on PATH and Twine 7.0.0 in the calling interpreter. It
+needs uv 0.14.0 on PATH and Twine 7.0.0 in the calling interpreter. It
 stages a source copy, checks both archives, installs the wheel offline
 and runs its tests without changing the private checkout. Use the same
 version and clean commit on all native builders.

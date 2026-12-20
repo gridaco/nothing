@@ -21,6 +21,18 @@ PHASE = {"alpha": "a", "beta": "b", "rc": "rc"}
 PRIVATE = "Private :: Do Not Upload"
 
 
+class PaxTarInfo(tarfile.TarInfo):
+    @classmethod
+    def frombuf(cls, buf, encoding, errors):
+        member = super().frombuf(buf, encoding, errors)
+        # Validate raw headers before tarfile hides extension records.
+        if buf[257:265] != tarfile.POSIX_MAGIC or member.type not in (
+            tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE, tarfile.XHDTYPE, tarfile.XGLTYPE
+        ):
+            raise ValueError("source distribution must use POSIX pax headers")
+        return member
+
+
 def expected_version(tag: str, *, development: str | None = None) -> str:
     match = TAG.fullmatch(tag)
     if not match:
@@ -70,8 +82,10 @@ def verify(dist: Path, tag: str, *, private: bool, sdk: Path = SDK) -> None:
 
     info = f"{base}.dist-info"
     files, sources = payloads(sdk)
+    # uv keeps the original manifest alongside the normalized one in the sdist.
+    sources["pyproject.toml.orig"] = sources["pyproject.toml"]
 
-    with ZipFile(wheel) as binary, tarfile.open(source, "r:gz") as archive:
+    with ZipFile(wheel) as binary, tarfile.open(source, "r:gz", tarinfo=PaxTarInfo) as archive:
         installed = [p.filename for p in binary.infolist() if not p.is_dir()]
         metadata_files = ("METADATA", "RECORD", "WHEEL", "licenses/LICENSE")
         expected_files = set(files) | {f"{info}/{name}" for name in metadata_files}

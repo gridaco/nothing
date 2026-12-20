@@ -1,11 +1,13 @@
 """Check Nothing release tags, private builds and local candidate staging."""
 
+from io import BytesIO
 from pathlib import Path
+import tarfile
 from tempfile import TemporaryDirectory
 import tomllib
 from unittest import TestCase
 
-from check_libnothing import PRIVATE, SDK, candidate, candidate_manifest, expected_version
+from check_libnothing import PRIVATE, SDK, PaxTarInfo, candidate, candidate_manifest, expected_version
 
 
 class VersionTests(TestCase):
@@ -81,3 +83,26 @@ class CandidateTests(TestCase):
                 with self.subTest(path=path), self.assertRaisesRegex(ValueError, "outside the checkout"):
                     candidate(path, "1.2.3")
             self.assertEqual(prior.read_bytes(), b"keep")
+
+
+class SourceArchiveTests(TestCase):
+    def archive(self, format):
+        buffer = BytesIO()
+        member = tarfile.TarInfo("libnothing-0.9.11/PKG-INFO")
+        member.pax_headers = {"mtime": "1.25"}
+        content = b"Name: libnothing\nVersion: 0.9.11\n"
+        member.size = len(content)
+        with tarfile.open(fileobj=buffer, mode="w:gz", format=format) as archive:
+            archive.addfile(member, BytesIO(content))
+        buffer.seek(0)
+        return buffer
+
+    def test_reads_pax_extension_and_payload(self):
+        with tarfile.open(fileobj=self.archive(tarfile.PAX_FORMAT), mode="r:gz", tarinfo=PaxTarInfo) as archive:
+            member, = archive.getmembers()
+            self.assertEqual(member.pax_headers["mtime"], "1.25")
+            self.assertEqual(archive.extractfile(member).read(), b"Name: libnothing\nVersion: 0.9.11\n")
+
+    def test_rejects_gnu_even_for_an_ordinary_short_name(self):
+        with self.assertRaisesRegex(ValueError, "POSIX pax headers"):
+            tarfile.open(fileobj=self.archive(tarfile.GNU_FORMAT), mode="r:gz", tarinfo=PaxTarInfo)

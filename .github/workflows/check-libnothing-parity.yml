@@ -77,10 +77,18 @@ jobs:
           UV_PYTHON: ${{ matrix.python }}
           SDK_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          python -m pip install --no-deps uv==0.9.26
+          python -m pip install --no-deps uv==0.14.0
           if [[ "$UV_PYTHON" == 3.12 ]]; then
             args=()
-            if [[ -n "$SDK_BASE" ]]; then args+=(--base "$SDK_BASE"); fi
+            if [[ -n "$SDK_BASE" ]]; then
+              args+=(--base "$SDK_BASE")
+              # The comparison builds the base commit offline with its original pin.
+              if git show "${SDK_BASE}:sdk/python/pyproject.toml" 2>/dev/null |
+                grep -Fx 'requires = ["uv_build==0.9.26"]' >/dev/null; then
+                export UV_FIND_LINKS="$RUNNER_TEMP/sdk-base-backend"
+                python -m pip download --only-binary=:all: --no-deps --dest "$UV_FIND_LINKS" uv_build==0.9.26
+              fi
+            fi
             node ../sdk/tools/docs.mjs check "${args[@]}" | tee >(sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY")
           else
             node ../sdk/tools/docs.mjs check

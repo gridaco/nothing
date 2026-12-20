@@ -157,7 +157,7 @@ The [four paired edits](parity/README.md) have independent expectations.
 Without a CLI override, Python skips native cases and the matrix reports
 `Native reader: unchecked`.
 
-For the [manual](tools/README.md), install uv 0.9.26 and Python 3.12,
+For the [manual](tools/README.md), install uv 0.14.0 and Python 3.12,
 then run `node sdk/tools/docs.mjs check`. The default checks the examples
 against freshly installed packages.
 

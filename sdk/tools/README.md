@@ -1,7 +1,7 @@
 # Preview the libnothing manual
 
 Run the following commands from the repository root. Use Node 24,
-pnpm 11.5.2 and uv 0.9.26 with Python 3.12 available. The website
+pnpm 11.5.2 and uv 0.14.0 with Python 3.12 available. The website
 preview is local. The [documentation doctrine](../DOCUMENTATION.md)
 covers content and evidence.
 
