@@ -21,16 +21,27 @@ PHASE = {"alpha": "a", "beta": "b", "rc": "rc"}
 PRIVATE = "Private :: Do Not Upload"
 
 
-class PaxTarInfo(tarfile.TarInfo):
-    @classmethod
-    def frombuf(cls, buf, encoding, errors):
-        member = super().frombuf(buf, encoding, errors)
-        # Validate raw headers before tarfile hides extension records.
-        if buf[257:265] != tarfile.POSIX_MAGIC or member.type not in (
-            tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE, tarfile.XHDTYPE, tarfile.XGLTYPE
-        ):
+def verify_pax_headers(archive: tarfile.TarFile) -> None:
+    block = tarfile.BLOCKSIZE
+    members = {member.offset_data - block: member for member in archive.getmembers()}
+    offset = 0
+    while members:
+        archive.fileobj.seek(offset)
+        raw = archive.fileobj.read(block)
+        if len(raw) != block or raw[257:265] != tarfile.POSIX_MAGIC:
             raise ValueError("source distribution must use POSIX pax headers")
-        return member
+        header = tarfile.TarInfo.frombuf(raw, archive.encoding, archive.errors)
+        member = members.pop(offset, None)
+        if member is None:
+            # tarfile hides extended headers from the logical member list.
+            allowed = (tarfile.XHDTYPE, tarfile.XGLTYPE)
+            size = header.size
+        else:
+            allowed = (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE)
+            size = member.size
+        if header.type not in allowed or size < 0:
+            raise ValueError("unexpected source archive record")
+        offset += block * (1 + (size + block - 1) // block)
 
 
 def expected_version(tag: str, *, development: str | None = None) -> str:
@@ -85,7 +96,8 @@ def verify(dist: Path, tag: str, *, private: bool, sdk: Path = SDK) -> None:
     # uv keeps the original manifest alongside the normalized one in the sdist.
     sources["pyproject.toml.orig"] = sources["pyproject.toml"]
 
-    with ZipFile(wheel) as binary, tarfile.open(source, "r:gz", tarinfo=PaxTarInfo) as archive:
+    with ZipFile(wheel) as binary, tarfile.open(source, "r:gz") as archive:
+        verify_pax_headers(archive)
         installed = [p.filename for p in binary.infolist() if not p.is_dir()]
         metadata_files = ("METADATA", "RECORD", "WHEEL", "licenses/LICENSE")
         expected_files = set(files) | {f"{info}/{name}" for name in metadata_files}
