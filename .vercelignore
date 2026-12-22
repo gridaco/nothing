@@ -63,6 +63,21 @@
 !/ncf/docs/guides
 !/ncf/docs/reference
 !/ncf/docs/media
+# The SDK manual builds from these files. The website never runs SDK code.
+!/sdk
+/sdk/*
+!/sdk/docs
+!/sdk/python
+/sdk/python/*
+!/sdk/python/README.md
+!/sdk/python/examples
+/sdk/python/examples/*
+!/sdk/python/examples/*.py
+!/sdk/tools
+/sdk/tools/*
+!/sdk/tools/docs
+/sdk/tools/docs/*
+!/sdk/tools/docs/manual.mjs
 !/timeline
 /timeline/*
 !/timeline/spec

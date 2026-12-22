@@ -1,8 +1,8 @@
-# Preview the libnothing manual
+# Work on the libnothing manual
 
+The website publishes this manual at [/docs/sdk](https://nothing.graphics/docs/sdk).
 Run the following commands from the repository root. Use Node 24,
-pnpm 11.5.2 and uv 0.14.0 with Python 3.12 available. The website
-preview is local. The [documentation doctrine](../DOCUMENTATION.md)
+pnpm 11.5.2 and uv 0.14.0 with Python 3.12 available. The [documentation doctrine](../DOCUMENTATION.md)
 covers content and evidence.
 
 ```sh
@@ -205,7 +205,6 @@ Set `UV_PYTHON=3.11` to repeat with the minimum supported Python.
 NOTHING_BIN="$PWD/runtime/target/release/nothing" SDK_PICTURES=1 node sdk/tools/docs.mjs check
 ```
 
-The [website checks](../../www/README.md#preview-the-sdk-manual)
-verify the built pages and downloads, then verify their absence from
-the ordinary website. Deployment and package publication are separate
-decisions.
+The [website checks](../../www/README.md#build-the-sdk-manual)
+verify the built pages and downloads. Merging to `main` deploys the manual.
+Package publication follows the [release guide](../../runtime/RELEASING.md).

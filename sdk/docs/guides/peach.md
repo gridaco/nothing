@@ -16,7 +16,7 @@ but cannot author these targets.
 
 ## Make two takes
 
-[Set up Python 3.11+](first-cut.md#set-up-a-folder) with the wheel or checkout.
+[Set up Python 3.11+](first-cut.md#set-up-a-folder).
 Unpack `peach.zip` below into an empty folder. If you're reading offline,
 save the two Python blocks as `peach.py` and `_short.py` in the same
 folder. Run these commands there.

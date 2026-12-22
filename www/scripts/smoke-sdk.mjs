@@ -4,7 +4,6 @@ import { unzipSync } from "fflate";
 import { manual } from "../../sdk/tools/docs/manual.mjs";
 
 const origin = "http://127.0.0.1:" + (process.env.SDK_SMOKE_PORT || "3419");
-const preview = process.env.SDK_DOCS_PREVIEW === "1";
 const base = "/docs/sdk";
 const { docs, examples, downloads } = manual(
   await realpath(new URL("../../sdk/docs", import.meta.url))
@@ -15,18 +14,14 @@ const pages = [
     .filter((p) => p.endsWith(".md") && p !== "index.md")
     .map((p) => base + "/" + p.slice(0, -3)),
 ];
-const assets = [...downloads.keys()];
-for (const { folder, archive } of examples.values()) {
-  if (archive) assets.push(folder + "/" + archive);
-}
 
-async function get(path, status = 200, accept = "*/*") {
+async function get(path, accept = "*/*") {
   const response = await fetch(origin + path, {
     headers: { Accept: accept },
     redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
-  assert.equal(response.status, status, path);
+  assert.equal(response.status, 200, path);
   return path.endsWith(".zip")
     ? Buffer.from(await response.arrayBuffer())
     : response.text();
@@ -113,100 +108,78 @@ async function guideDelivery(
 for (const path of ["/docs/llms.txt", "/llms-full.txt", "/sitemap.xml"]) {
   const body = await get(path);
   for (const page of pages)
-    assert.equal(
+    assert.ok(
       body.includes("https://nothing.graphics" + page),
-      preview,
       path + " " + page
     );
 }
 const search = async (q) =>
   JSON.parse(await get("/api/search?query=" + encodeURIComponent(q)));
-if (!preview) {
-  for (const path of [
-    ...pages,
-    ...pages.map((p) => p + ".md"),
-    base + "/llms.txt",
-    base + "/llms-full.txt",
-    ...assets.map((file) => "/sdk/" + file),
-  ]) {
-    await get(path, 404);
+const full = await get(base + "/llms-full.txt", "text/plain");
+const index = await get(base + "/llms.txt", "text/plain");
+const cookbook = await readFile(
+  new URL("../../sdk/python/README.md", import.meta.url),
+  "utf8"
+);
+const blocks = [...cookbook.matchAll(/^```(?:python|py)\n([\s\S]*?)^```/gm)];
+assert.ok(blocks.length > 0);
+for (const [, code] of blocks)
+  assert.ok(full.includes(code.trimEnd()), code.slice(0, 80));
+assert.doesNotMatch(full, /&#x2A;\*/);
+const documents = new Map();
+const htmlAt = (path) => {
+  if (!documents.has(path)) documents.set(path, get(path));
+  return documents.get(path);
+};
+assert.ok(
+  (await htmlAt(base + "/recipes/projects")).includes(
+    'id="edit-a-saved-shot-with-nothing"'
+  ),
+  "the saved-shot recipe links to the Nothing walkthrough"
+);
+for (const page of pages) {
+  const html = await htmlAt(page);
+  const markdown = await get(page + ".md");
+  assert.equal(await get(page, "text/markdown"), markdown);
+  assert.ok(full.includes(markdown.trim()), page);
+  assert.ok(index.includes("https://nothing.graphics" + page), page);
+  assert.ok(html.includes('href="https://nothing.graphics' + page + '"'), page);
+  if (page.startsWith(base + "/guides/")) {
+    const slug = page.split("/").at(-1);
+    await guideDelivery(html, markdown, examples.get(slug));
+    assert.equal((await search(slug))[0]?.url, page);
   }
-  for (const term of ["set_key", "slip", ...examples.keys()]) {
-    assert.ok(
-      !(await search(term)).some(({ url }) => url.startsWith(base)),
-      term
-    );
-  }
-} else {
-  const full = await get(base + "/llms-full.txt", 200, "text/plain");
-  const index = await get(base + "/llms.txt", 200, "text/plain");
-  const cookbook = await readFile(
-    new URL("../../sdk/python/README.md", import.meta.url),
-    "utf8"
-  );
-  const blocks = [...cookbook.matchAll(/^```(?:python|py)\n([\s\S]*?)^```/gm)];
-  assert.ok(blocks.length > 0);
-  for (const [, code] of blocks)
-    assert.ok(full.includes(code.trimEnd()), code.slice(0, 80));
-  assert.doesNotMatch(full, /&#x2A;\*/);
-  const documents = new Map();
-  const htmlAt = (path) => {
-    if (!documents.has(path)) documents.set(path, get(path));
-    return documents.get(path);
-  };
-  assert.ok(
-    (await htmlAt(base + "/recipes/projects")).includes(
-      'id="edit-a-saved-shot-with-nothing"'
-    ),
-    "the saved-shot recipe links to the Nothing walkthrough"
-  );
-  for (const page of pages) {
-    const html = await htmlAt(page);
-    const markdown = await get(page + ".md");
-    assert.equal(await get(page, 200, "text/markdown"), markdown);
-    assert.ok(full.includes(markdown.trim()), page);
-    assert.ok(index.includes("https://nothing.graphics" + page), page);
-    assert.ok(
-      html.includes('href="https://nothing.graphics' + page + '"'),
-      page
-    );
-    if (page.startsWith(base + "/guides/")) {
-      const slug = page.split("/").at(-1);
-      await guideDelivery(html, markdown, examples.get(slug));
-      assert.equal((await search(slug))[0]?.url, page);
-    }
-    for (const [, path, anchor] of markdown.matchAll(
-      /\]\(https:\/\/nothing\.graphics(\/docs\/sdk[^)#]*)(?:#([\w-]+))?\)/g
-    )) {
-      assert.ok(pages.includes(path), path);
-      if (anchor)
-        assert.ok(
-          (await htmlAt(path)).includes('id="' + anchor + '"'),
-          path + "#" + anchor
-        );
-    }
-  }
-  for (const [query, target] of [
-    ["set_key", "python#trackset_key"],
-    ["Track.setKey", "js#tracksetkey"],
-    ["Placement.replace_window", "python#placementreplace_window"],
-    ["Sequence.replaceWindow", "js#sequencereplacewindow"],
-    ["Brush.spacing", "python-paint#brushspacing"],
-    ["Circle.opacity", "python-transform#groupopacity"],
-    ["Timeline.replace_source", "python-timeline#timelinereplace_source"],
-    ["resolveRuntime", "js-runtime#resolveruntime"],
-  ]) {
-    const url = base + "/reference/" + target;
-    assert.equal((await search(query))[0]?.url, url);
-    const [page, id] = url.split("#");
-    assert.ok((await get(page)).includes('id="' + id + '"'), url);
-  }
-  const slip = new Set((await search("slip")).map((hit) => hit.url));
-  for (const lang of ["python", "js"]) {
-    for (const owner of ["sequence", "placement"]) {
-      const url = base + "/reference/" + lang + "#" + owner + "slip";
-      assert.ok(slip.has(url), url);
-    }
+  for (const [, path, anchor] of markdown.matchAll(
+    /\]\(https:\/\/nothing\.graphics(\/docs\/sdk[^)#]*)(?:#([\w-]+))?\)/g
+  )) {
+    assert.ok(pages.includes(path), path);
+    if (anchor)
+      assert.ok(
+        (await htmlAt(path)).includes('id="' + anchor + '"'),
+        path + "#" + anchor
+      );
   }
 }
-console.log(preview ? "SDK preview delivery verified" : "SDK preview excluded");
+for (const [query, target] of [
+  ["set_key", "python#trackset_key"],
+  ["Track.setKey", "js#tracksetkey"],
+  ["Placement.replace_window", "python#placementreplace_window"],
+  ["Sequence.replaceWindow", "js#sequencereplacewindow"],
+  ["Brush.spacing", "python-paint#brushspacing"],
+  ["Circle.opacity", "python-transform#groupopacity"],
+  ["Timeline.replace_source", "python-timeline#timelinereplace_source"],
+  ["resolveRuntime", "js-runtime#resolveruntime"],
+]) {
+  const url = base + "/reference/" + target;
+  assert.equal((await search(query))[0]?.url, url);
+  const [page, id] = url.split("#");
+  assert.ok((await get(page)).includes('id="' + id + '"'), url);
+}
+const slip = new Set((await search("slip")).map((hit) => hit.url));
+for (const lang of ["python", "js"]) {
+  for (const owner of ["sequence", "placement"]) {
+    const url = base + "/reference/" + lang + "#" + owner + "slip";
+    assert.ok(slip.has(url), url);
+  }
+}
+console.log("SDK manual delivery verified");

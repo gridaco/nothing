@@ -108,23 +108,13 @@ jobs:
       - name: Test format media preparation and links
         run: pnpm test:format
 
-      - name: Verify the private SDK manual before building the public site
-        env:
-          SDK_DOCS_PREVIEW: "1"
-        run: |
-          pnpm test:sdk
-          pnpm build
-          node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3419 &
-          server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
-            --max-time 5 --output /dev/null http://127.0.0.1:3419/docs/sdk
-          pnpm smoke:sdk
+      - name: Test SDK manual preparation
+        run: pnpm test:sdk
 
       - name: Build website
         run: pnpm build
 
-      - name: Smoke-test scene format and film documentation
+      - name: Smoke-test scene format, film and SDK documentation
         run: |
           node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3419 &
           server_pid=$!

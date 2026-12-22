@@ -13,8 +13,7 @@ const format = "/docs/format";
 const filmDocs = "/docs/film";
 const timeline = "/docs/timeline";
 const reference = `${format}/reference`;
-const sdkCheckoutGuide =
-  "https://github.com/gridaco/nothing/blob/main/sdk/README.md";
+const sdkDocs = "/docs/sdk";
 const markdownPath = (path) => `/llms.mdx${path}/content.md`;
 
 async function request(path, options) {
@@ -125,7 +124,7 @@ assert.ok(withoutScripts(docs).includes(`href="${filmDocs}"`));
 assert.ok(withoutScripts(docs).includes(`href="${timeline}"`));
 assert.ok(withoutScripts(docs).includes(`href="${quickstart}"`));
 assert.ok(withoutScripts(docs).includes('id="film-authoring"'));
-assert.ok(withoutScripts(docs).includes(`href="${sdkCheckoutGuide}"`));
+assert.ok(withoutScripts(docs).includes(`href="${sdkDocs}"`));
 assert.ok(
   withoutScripts(home).includes(`rel="canonical" href="${canonicalOrigin}"`),
   "Homepage declares the same canonical URL as the sitemap"
@@ -135,7 +134,7 @@ assert.ok(withoutScripts(docs).includes('href="/docs/llms.txt"'));
 assert.ok(withoutScripts(docs).includes('href="/llms-full.txt"'));
 const docsMarkdown = await read("/docs.md", "text/markdown");
 assert.equal(docsMarkdown, await read(markdownPath("/docs"), "text/markdown"));
-assert.ok(docsMarkdown.includes(`[SDK checkout guide](${sdkCheckoutGuide})`));
+assert.ok(docsMarkdown.includes(`(${canonicalOrigin}${sdkDocs})`));
 assert.deepEqual(
   siteIndex,
   await readFile(new URL("../../llms.txt", import.meta.url)),
@@ -148,6 +147,9 @@ for (const path of [
   quickstart,
   filmDocs,
   `${filmDocs}/llms.txt`,
+  sdkDocs,
+  `${sdkDocs}/llms.txt`,
+  `${sdkDocs}/llms-full.txt`,
   timeline,
   format,
   `${format}/llms.txt`,

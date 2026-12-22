@@ -37,7 +37,7 @@ target/debug/nothing export examples/route-card --out "$review/film.mp4"
 | Paint a shape or bend an image | [Choose a still-image format](../ncf/spec/still-images.md) · [Place animated image footage](spec/image-formats.md#native-media-import) |
 | Try an NCF technique | [Shape attachments in Tide Table](examples/tide-table/README.md) · [Paint stacks and text cutouts in Night Glass](examples/night-glass/README.md) |
 | Browse and edit in a desktop window | [Electron reference app](hosts/electron/README.md) |
-| Script or embed Nothing | [Python and JavaScript SDKs from this checkout](../sdk/README.md) · [TypeScript editor kit](web/editor-kit/README.md) |
+| Script or embed Nothing | [Python and TypeScript SDK manual](https://nothing.graphics/docs/sdk) · [SDK source](../sdk/README.md) · [TypeScript editor kit](web/editor-kit/README.md) |
 | Find projects or read the format | [Example catalog](examples/README.md) · [Film project guide](format/spec/project-format.md) · [Timeline format](../timeline/spec/README.md) |
 | Contribute to the native engine | [Contributor guide](CONTRIBUTING.md) · [Public contracts](spec/README.md) |
 

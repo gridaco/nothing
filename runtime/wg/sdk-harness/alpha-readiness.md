@@ -2,6 +2,10 @@
 
 **Private dev35** · [Support decisions](../../../sdk/TODO.md#active) · [Release policy](../../RELEASING.md)
 
+**Superseded · 20 December 2026.** Version 0.9.10 shipped on npm and PyPI
+and the [SDK manual](https://nothing.graphics/docs/sdk) is public. The record
+below describes the dev35 review.
+
 **Continue internal use. Hold public distribution.** An author can install
 the packages, find the right handle, make a first cut and revise it.
 The original review found that the publisher would advance npm’s `latest`
@@ -59,7 +63,7 @@ text, an agent moved the [second hop](../../../sdk/docs/guides/two-hops.md)
 from frame 16 to 14. Changing its rate from 3/2 to 6/5 kept the landing
 at 24. Both writers agreed and preserved the earlier take. The trial led
 to explicit setup instructions for archive recipients and a correction
-to the text export. The final [delivery checks](../../../www/README.md#preview-the-sdk-manual)
+to the text export. The final [delivery checks](../../../www/README.md#build-the-sdk-manual)
 covered all 33 pages, Markdown, search, links, code blocks, 18 files and
 four ZIPs. The subsequent ordinary build excluded the SDK preview and
 passed the existing format and film guide site checks.

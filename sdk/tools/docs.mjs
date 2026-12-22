@@ -1,4 +1,4 @@
-// One private, local workflow. The website consumes the checked extract without these tools.
+// One local workflow. The website consumes the checked extract without these tools.
 import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync, mkdirSync, mkdtempSync, readFileSync,
@@ -137,7 +137,7 @@ function generate(api, pages) {
 async function preview(tmp, packages, checked) {
   const api = join(tmp, 'api.json');
   writeFileSync(api, JSON.stringify(packages.api));
-  const env = { ...process.env, SDK_DOCS_PREVIEW: '1', SDK_DOCS_API: api };
+  const env = { ...process.env, SDK_DOCS_API: api };
   const site = spawn('pnpm', ['dev', '--hostname', '127.0.0.1', ...args], { cwd: www, env, stdio: 'inherit' });
   console.log('Open /docs/sdk on the local server. Use sync to update tracked outputs.');
   let timer;

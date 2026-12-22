@@ -18,7 +18,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://nothing.graphics/docs/film"
+Homepage = "https://nothing.graphics/docs/sdk"
 Source = "https://github.com/gridaco/nothing/tree/main/sdk/python"
 Issues = "https://github.com/gridaco/nothing/issues"
 

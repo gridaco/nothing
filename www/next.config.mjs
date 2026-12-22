@@ -40,11 +40,9 @@ const config = {
   turbopack: { root: fileURLToPath(new URL("../", import.meta.url)) },
   experimental: {
     useTypeScriptCli: true,
-    // Avoid spawning a child for every static path request in the SDK
-    // preview. On macOS the dev server can fail that fork with EBADF.
-    workerThreads:
-      process.env.NODE_ENV === "development" &&
-      process.env.SDK_DOCS_PREVIEW === "1",
+    // Avoid spawning a child for every static path request. On macOS the
+    // dev server can fail that fork with EBADF.
+    workerThreads: process.env.NODE_ENV === "development",
   },
 };
 

@@ -6,9 +6,10 @@ Each capture owns its bytes. Save `drawing.ncf()` as a `.nothing` file. With
 the matching [native runtime](../runtime/README.md), validate and render the saved
 scene on its own or place it on a film's [`.timeline`](../timeline/spec/README.md).
 
-The examples below use this repository's private development SDK builds.
-Follow the [source quickstart](https://nothing.graphics/docs/quickstart)
-to build the CLI and worker from the same checkout.
+Install it with `python -m pip install libnothing` or `npm install libnothing`.
+The [SDK manual](https://nothing.graphics/docs/sdk) has guides, a cookbook and
+the API reference. The [quickstart](https://nothing.graphics/docs/quickstart)
+builds the CLI that checks and renders saved scenes.
 
 [Choose an operation](#what-each-package-covers) · [Python guide](python/README.md)
 · [JavaScript and TypeScript guide](js/README.md) · [Verify a checkout](#verify-a-checkout)
@@ -23,8 +24,8 @@ in a fresh folder to keep both versions.
 
 ### [Python 3.11+](python/README.md)
 
-From a fresh environment at the repository root, run
-`python -m pip install ./sdk/python`. For a complete short film,
+In a fresh environment, run `python -m pip install libnothing`. Save
+the following as `main.py` and run `python main.py`. For a complete short film,
 `python -m nothing` prints a runnable script.
 
 <!-- first-cut python -->
@@ -50,10 +51,9 @@ Path("revised.nothing").write_bytes(revised.ncf())
 
 ### [TypeScript](js/README.md)
 
-In `sdk/js` with Node 24+, run `npm ci` and `npm test`. Create an empty
-directory inside `sdk/js`, save the following as `main.ts` there and
-run `node main.ts` from that directory. Node can then resolve the
-checkout's own package by name.
+With Node 24+, run `npm init -y`, `npm pkg set type=module` and
+`npm install libnothing` in an empty folder. Save the following as
+`main.ts` and run `node main.ts`.
 
 <!-- first-cut typescript -->
 
@@ -94,8 +94,8 @@ preserves the first take through the edit.
 
 ## What each package covers
 
-The [capability matrix](parity/capabilities.md) defines the internal
-authoring profiles, shared edits and evidence for native playback.
+The [capability matrix](parity/capabilities.md) defines each
+writer's authoring profile, shared edits and evidence for native playback.
 Use the [audit](parity/README.md#check-the-capability-matrix) to look up
 the files behind an individual NCF field, track or morph target.
 
@@ -135,6 +135,11 @@ built from this checkout. [Native setup](#build-the-native-runtime-for-sdk-check
 | A support decision | Update the [review record](../runtime/wg/sdk-harness/domain-ledger.md#how-to-update-this-file). Track [open decisions](TODO.md) here. See the [native release policy](../runtime/RELEASING.md#libnothing-and-the-runtime-version). |
 
 ## Verify a checkout
+
+To run a script against this source, install Python with
+`python -m pip install ./sdk/python`. For TypeScript, run `npm ci` and
+`npm run build` in `sdk/js`, then keep the script in a folder inside `sdk/js`
+so Node resolves the local package by name.
 
 For a portable pass, use a fresh Python 3.11+ environment and Node 24+
 at the repository root. Leave `NOTHING_BIN` and `SDK_PICTURES` unset.

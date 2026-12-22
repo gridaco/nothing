@@ -59,7 +59,7 @@ generated `www/public/format/` directory for delivery at `/format/`. Restart
 the dev server after regenerating the media. The deployment install command
 uses the pnpm version declared in this project's package manifest. [Deployment configuration](./vercel.json)
 
-## Preview the SDK manual
+## Build the SDK manual
 
 Use the [SDK contributor commands](../sdk/tools/README.md) for live editing.
 The site consumes the checked-in [API extract](../sdk/docs/generated/api.json),
@@ -71,17 +71,16 @@ is available separately and in a reproducible ZIP. Both language variants
 of the [bird guide](../sdk/docs/guides/bird-pair.md) use a separate copy
 of the [original drawing](../ncf/docs/media/bird-pair/bird-hop.nothing).
 
-From this directory run `pnpm test:sdk`, then
-`SDK_DOCS_PREVIEW=1 pnpm build`. Start the local server on port 3419
-as above and run `SDK_DOCS_PREVIEW=1 pnpm smoke:sdk`. This checks
+From this directory run `pnpm test:sdk`, then `pnpm build`. Start the
+local server on port 3419 as above and run `pnpm smoke:sdk`. This checks
 the pages at `/docs/sdk`, paired and Python-only examples in Markdown,
 downloads, ZIP contents, search by member or alias, reference links,
 the sitemap and the cookbook code in the full text export.
 
-Stop the server, run `pnpm build` and start it again. Run `pnpm smoke:sdk`
-without the preview variable to verify that SDK pages and downloads
-are absent. Ordinary site builds and Vercel deployments clear any local
-SDK preview before collecting pages.
+Every site build stages the manual from its sources and fails if one is
+missing. When the manual needs a new source file, allow it in the
+[deployment file list](../.vercelignore). `pnpm test:sdk` builds the manual
+from only the files that list lets through.
 
 ## Publishing film examples
 

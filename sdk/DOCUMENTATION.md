@@ -2,8 +2,9 @@
 
 **Ratified for SDK contributors.** These rules govern what we write, derive
 and verify. They describe the standard for the documentation. The
-[support review](TODO.md#active) decides which operations and builds
-we can recommend publicly.
+[SDK manual](https://nothing.graphics/docs/sdk) publishes them with every
+website deployment. The [support review](TODO.md#active) decides which
+operations carry an experimental label.
 
 An author should be able to find an operation by intent or spelling,
 predict the result, make a change and recover from a mistake. The same

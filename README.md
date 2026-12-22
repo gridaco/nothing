@@ -30,25 +30,32 @@ The [film authoring guide](https://nothing.graphics/docs/film) covers starting
 a film, animating a character, and downloading editable projects. Open
 standalone scenes or films in the [Electron reference app](./runtime/hosts/electron/README.md).
 
-## Author from this checkout
+## Author with the SDK
 
-The private SDK builds in this repository support Python 3.11+ and Node.js
-24+. In [First Cut](./sdk/README.md#make-a-first-cut-and-a-revision), the
-paired Python and TypeScript examples freeze a moving light, shorten its
-travel, and save both takes as editable `.nothing` files. Open either take
-by itself or place it in a film using the matching native runtime.
+Install `libnothing` for Python 3.11+ or for JavaScript and TypeScript on
+Node.js 24+.
+
+```sh
+python -m pip install libnothing
+npm install libnothing
+```
+
+In [First Cut](https://nothing.graphics/docs/sdk/guides/first-cut), the paired
+Python and TypeScript examples freeze a moving light, shorten its travel, and
+save both takes as editable `.nothing` files. Open either take by itself or
+place it in a film.
 
 In Python, author with `import nothing` and edit saved source with
 `from nothing.editor import Project`. In JavaScript and TypeScript, author
-with `libnothing` and locate a matching packaged runtime through
-`libnothing/runtime`. [Checkout SDK guide](./sdk/README.md) · [Native build for SDK checks](./sdk/README.md#build-the-native-runtime-for-sdk-checks)
+with `libnothing` and locate the packaged runtime through
+`libnothing/runtime`. [SDK manual](https://nothing.graphics/docs/sdk) · [Work on the SDK](./sdk/README.md#verify-a-checkout)
 
 ## Contribute
 
 | Area | Start here |
 | --- | --- |
 | [Nothing native engine](./runtime/README.md) | Scene rendering, film editing and playback, the CLI and desktop hosts, and the [contributor guide](./runtime/CONTRIBUTING.md). |
-| [libnothing SDK checkout](./sdk/README.md) | Python and JavaScript authoring, [shared verification](./sdk/parity/README.md), and the [TypeScript editor kit](./runtime/web/editor-kit/README.md). |
+| [libnothing SDK](./sdk/README.md) | Python and JavaScript authoring, [shared verification](./sdk/parity/README.md), and the [TypeScript editor kit](./runtime/web/editor-kit/README.md). |
 | [.nothing](./ncf/README.md) | The canonical editable scene format, examples, conformance material, and standalone SVG previewer. |
 | [.timeline](./timeline/README.md) | The composition index contract for film tracks, placements, and time. |
 | [N2 Web rendering](./n2/README.md) | The Web renderer and its separate contributor workflow, the Grida Canvas WASM compatibility package, and reftest tooling. [N2 contributor guide](./n2/AGENTS.md) |

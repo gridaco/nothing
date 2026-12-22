@@ -1,25 +1,26 @@
 # libnothing
 
-**Python 3.11+ · Authoring preview**. Install the supplied
-`libnothing` wheel and use `import nothing as n`. Drawing, animation
-authoring and sampling Python functions need only the standard library.
-Package versions follow the Nothing release line. A dev build is private.
-Check the installed version with `python -m pip show libnothing`.
-For repeatable native work, use a CLI built from the same revision.
+**Python 3.11+**. Run `python -m pip install libnothing` and use
+`import nothing as n`. Drawing, animation authoring and sampling Python
+functions need only the standard library.
+Package versions follow the Nothing release line. Check the installed version with `python -m pip show libnothing`.
+For repeatable native work, use a CLI from the same release.
+
+[SDK manual](https://nothing.graphics/docs/sdk)
 
 ## Choose a setup
 
-| Job | What you need for this trial |
+| Job | What you need |
 | --- | --- |
-| Write NCF, freeze drawings, assemble timelines or sample a Python producer | The wheel alone. Keep the source script for revisions. |
+| Write NCF, freeze drawings, assemble timelines or sample a Python producer | This package alone. Keep the source script for revisions. |
 | Inspect and deliver projects | A separate Nothing CLI with `inspect --check-inputs`. Check every entry, including alternate cuts and covers. |
 | Measure type against a project | Nothing with `measure-text --entry` and that entry's font files. Substituting installed fonts can change the layout. |
 | Render a frozen drawing | A compatible Nothing CLI and Metal on an Apple Silicon Mac. The renderer uses installed fonts for a standalone drawing. |
 | Edit saved projects with `from nothing.editor import Project` | A compatible Nothing CLI and POSIX file locking. |
 
 The native examples were checked on macOS. Python support on a machine
-does not establish native playback there. Keep the exact wheel and its
-SHA-256 with each production. Install into a fresh environment when
+does not establish native playback there. Pin the exact package
+version with each production. Install into a fresh environment when
 changing builds. To roll back, reopen your saved work in the previous
 environment.
 
@@ -29,11 +30,10 @@ After `import nothing`, `help(nothing)` shows how to print this guide offline.
 
 ## Make a film
 
-Start in a fresh environment with just the supplied wheel in a blank directory.
-From a source checkout you can instead run `python -m pip install ./sdk/python` at the repository root.
+Start in a fresh environment and a blank directory.
 
 ```sh
-python -m pip install --no-index --no-deps ./libnothing-*-py3-none-any.whl
+python -m pip install libnothing
 python -m nothing > short.py
 python short.py
 ```

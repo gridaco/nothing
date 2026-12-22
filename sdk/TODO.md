@@ -10,9 +10,10 @@ lands, update the evidence and remove the resolved item from this list.
 
 ## Active
 
-**Internal alpha ratified. Hold public distribution.** The
-[authoring PR](https://github.com/gridaco/nothing/pull/204) introduces
-both writers. Start with the [checkout checks](README.md#verify-a-checkout)
+**Published.** Version 0.9.10 shipped both writers on
+[npm](https://www.npmjs.com/package/libnothing) and
+[PyPI](https://pypi.org/project/libnothing/) on 20 December 2026. The
+[SDK manual](https://nothing.graphics/docs/sdk) is part of the website. Start with the [checkout checks](README.md#verify-a-checkout)
 and [support boundary](../runtime/wg/sdk-harness/alpha-readiness.md#internal-alpha-contract).
 
 Keep language-native builders. Authors revise live handles on their owning
@@ -22,11 +23,11 @@ against independent expectations in both languages. Python covers the wider
 authoring profile. TypeScript covers the declared subset. Nothing owns evaluated
 pictures, playback and the live editor.
 
-- [ ] **SDK maintainers** agree on the public operations, experimental labels,
-  reader builds and installation instructions for each platform. Recheck the
+- [ ] **SDK maintainers** review new public operations, experimental labels and
+  reader builds before the next release. Recheck the
   [migration and rollback](../runtime/wg/sdk-harness/alpha-readiness.md#upgrade-and-rollback) on the
-  exact candidate. Keep the public manual gated until that scope is approved.
-- [ ] **Release maintainers** qualify one clean revision on Apple Silicon macOS,
+  exact candidate.
+- [ ] **Release maintainers** qualify the next release from one clean revision on Apple Silicon macOS,
   Linux x64 glibc and Windows x64. Compare [installed packages and receipts](../runtime/RELEASING.md#build-a-candidate)
   across all three hosts. Verify the [opt-in alpha policy](../runtime/RELEASING.md#channel-selection-and-retries)
   keeps stable installs on `latest`. The [release workflow](../.github/workflows/release.yml)

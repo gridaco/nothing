@@ -12,11 +12,13 @@
 - [Editable film examples](https://nothing.graphics/docs/film/examples) include Wren and Arcade with before-and-after frames.
 - [Complete film guides as plain text](https://nothing.graphics/docs/film/llms-full.txt).
 
-## Author with libnothing from a source checkout
+## Author with libnothing
 
-- [Checkout SDK guide](https://github.com/gridaco/nothing/blob/main/sdk/README.md) covers the private development builds. Author with `import nothing` on Python 3.11+ or `libnothing` on Node.js 24+.
-- [First Cut in Python and TypeScript](https://github.com/gridaco/nothing/blob/main/sdk/README.md#make-a-first-cut-and-a-revision) saves two frozen takes as editable .nothing files. A matching native runtime can open a saved take independently or in a film.
-- For checkout file edits, use `from nothing.editor import Project`. For matching packaged native runtime lookup in JavaScript, use `libnothing/runtime`. [Checkout verification and native setup](https://github.com/gridaco/nothing/blob/main/sdk/README.md#verify-a-checkout)
+- [SDK manual](https://nothing.graphics/docs/sdk) for Python 3.11+ (`python -m pip install libnothing`, then `import nothing`) and JavaScript or TypeScript on Node.js 24+ (`npm install libnothing`).
+- [SDK guide index](https://nothing.graphics/docs/sdk/llms.txt) and the [complete SDK manual as plain text](https://nothing.graphics/docs/sdk/llms-full.txt).
+- [First Cut in Python and TypeScript](https://nothing.graphics/docs/sdk/guides/first-cut) saves two frozen takes as editable .nothing files. The Nothing CLI can open a saved take independently or in a film.
+- [Project edits and delivery from Python](https://nothing.graphics/docs/sdk/recipes/projects) edits saved source with `from nothing.editor import Project`. In JavaScript, `libnothing/runtime` finds the packaged native runtime.
+- [SDK source and contributor checks](https://github.com/gridaco/nothing/blob/main/sdk/README.md).
 
 ## The .nothing scene format
 

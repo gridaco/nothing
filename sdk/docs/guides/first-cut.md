@@ -9,26 +9,31 @@ move at half a second. Save both takes for review.
 
 ## Set up a folder
 
-Choose one setup. Both programs write `first.nothing` and `revised.nothing`
-in the working folder, replacing files with those names.
+Start in an empty folder and choose one language. Both programs write
+`first.nothing` and `revised.nothing` there, replacing files with those names.
 
-**With an installed package**, save the Python block as `main.py` inside
-an empty folder and run `python main.py` with the environment that has
-`libnothing`. For TypeScript, save `main.ts` in your Node 24+ project,
-set `"type": "module"` in that project's `package.json` and run
-`node main.ts`. A supplied wheel or npm archive can be installed with
-`python -m pip install ./package.whl` or `npm install ./package.tgz`.
-Substitute the actual archive filename.
+**Python 3.11+**
 
-**From a source checkout**, start at the repository root.
+```sh
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install libnothing
+```
 
-- **Python 3.11+** — in a fresh virtual environment run
-  `python -m pip install ./sdk/python`. In an empty folder save the script
-  as `main.py` and run `python main.py`.
-- **TypeScript** — with Node 24+, run `cd sdk/js`, then `npm ci` and `npm run build`.
-  Create an empty folder inside `sdk/js` so Node can resolve the local
-  package by name. Save the script there as `main.ts` and run `node main.ts`
-  from that folder.
+On Windows, activate with `.venv\Scripts\activate`. Save the Python block
+below as `main.py` and run `python main.py`.
+
+**TypeScript with Node 24+**
+
+```sh
+npm init -y
+npm pkg set type=module
+npm install libnothing
+```
+
+Save the TypeScript block below as `main.ts` and run `node main.ts`.
+npm also installs the native runtime on supported platforms. Add
+`--omit=optional` to install just the authoring tools.
 
 ## Make two takes
 
@@ -44,7 +49,8 @@ Both versions start at the same spot. Halfway through, the revised light
 should be 20 units behind. At frame 12 the track’s `fill` holds the last
 position. Calling `scene.freeze()` captures the whole scene for later use.
 
-If you have a matching Nothing CLI, check both files in the output folder.
+With the [Nothing CLI](https://nothing.graphics/docs/quickstart), check
+both files in the output folder.
 
 ```sh
 nothing check first.nothing

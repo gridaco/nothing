@@ -17,7 +17,8 @@ The [release workflow](../.github/workflows/release.yml) builds the
 [Python](../sdk/python/README.md) and [JavaScript](../sdk/js/README.md)
 authoring packages from one version. The runtime takes its major and minor from
 [NCF](../ncf/spec/README.md) and advances its patch for releases on that line.
-Both checkouts are private development builds. Candidate builds stage release metadata in
+Source checkouts carry private development versions so they cannot be
+uploaded by accident. Release versions are public on npm and PyPI. Candidate builds stage release metadata in
 scratch directories. See [Python distribution](#python-distribution).
 Use `nothing.editor` to edit a saved source and `libnothing/runtime` to
 locate the optional native runtime.
@@ -62,7 +63,7 @@ Give each changed trial a fresh development number and retain both
 archive hashes. Two dev19 builds carried different guides. A successful
 same-version upgrade left the earlier guide installed.
 
-**The development builds remain private.** The [handoff review](wg/sdk-harness/artist-handoff.md#release-scope)
+**Development versions stay unpublished.** The [handoff review](wg/sdk-harness/artist-handoff.md#release-scope)
 keeps dev20 private. The [dev21 trial](wg/sdk-harness/authoring-playback.md#private-build-and-repeatability)
 is separate from the artist kit. [Issue 199](https://github.com/gridaco/nothing/issues/199)
 records the earlier publication requirements. Never push a tag to test
