@@ -2,11 +2,47 @@
 
 ## Unreleased
 
-- Introduce [libnothing](../sdk/README.md) for Python and JavaScript.
-  Python uses `import nothing` for authoring and `nothing.editor` for native
-  project edits. JavaScript exports authoring from `libnothing` and native
-  runtime lookup from `libnothing/runtime`. The TypeScript editor kit
-  remains a separate package.
+## 0.9.10
+
+This release introduces scene authoring in Python and TypeScript and gives the
+engine, CLI and packages the Nothing name. The scene and timeline formats stay
+the same, and saved projects open as before.
+
+**Author scenes with libnothing**
+
+- Build scenes in Python with `import nothing`, or in JavaScript and TypeScript
+  with `import { Scene } from 'libnothing'`. Keep the handles you create, revise
+  a key and capture each take with `freeze()`.
+  [Make your first two takes](https://nothing.graphics/docs/sdk/guides/first-cut)
+- Python covers the wider set of drawing tools, rigs, timelines and project
+  edits. TypeScript covers shapes, text, tracks, actions and shot placements.
+  The JavaScript API is experimental. [SDK manual](https://nothing.graphics/docs/sdk)
+
+**Rendering and playback**
+
+- Long gradients keep every stop on Metal. Clipped backdrops, diamond paint and
+  closed compound strokes render reliably.
+- Gain on a nested sequence follows each parent clock, for every audio sample,
+  in playback and export.
+- Parameter keys land on their exact times in the host and in saved
+  performances.
+- `nothing measure-text` measures a line with the project's own fonts
+  (experimental).
+- `nothing check` validates each source range from its own in-point.
+
+**Upgrading from 0.9.9**
+
+The earlier names have no aliases. Update them together.
+
+| 0.9.9 | 0.9.10 |
+| --- | --- |
+| `n4` command | `nothing` |
+| `N4_BIN`, `N4_HOST_BIN` | `NOTHING_BIN`, `NOTHING_HOST_BIN` |
+| Python `from n4 import Project` | `from nothing.editor import Project` |
+| Python `Project.open(path, n4=...)` | `Project.open(path, executable=...)` |
+| `import { resolveRuntime } from 'libnothing'` | `import { resolveRuntime } from 'libnothing/runtime'` |
+| `@nothing-sdk/n4-editor` | `@nothing-sdk/editor` |
+| `@nothing-sdk/n4-<platform>` | `@nothing-sdk/runtime-<platform>`, installed by `libnothing` |
 
 ## 0.9.9
 
