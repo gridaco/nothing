@@ -4,7 +4,7 @@ use crate::{
     mark::TAKEN,
     textures::Textures,
 };
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// The format of finished stills. Bytes would leave steps in a soft shadow.
 pub(crate) const STILL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -52,8 +52,8 @@ pub(crate) struct Kind {
 
 pub(crate) struct Pool {
     device: wgpu::Device,
-    sheets: Vec<(Rc<Sheet>, u32)>,
-    stills: Vec<(Rc<Finished>, u32)>,
+    sheets: Vec<(Arc<Sheet>, u32)>,
+    stills: Vec<(Arc<Finished>, u32)>,
 }
 
 impl Pool {
@@ -66,7 +66,7 @@ impl Pool {
     }
 
     /// A sheet that nobody holds.
-    pub(crate) fn sheet(&mut self, layouts: &Layouts, size: [u32; 2]) -> Rc<Sheet> {
+    pub(crate) fn sheet(&mut self, layouts: &Layouts, size: [u32; 2]) -> Arc<Sheet> {
         take(
             &mut self.sheets,
             size,
@@ -94,7 +94,7 @@ impl Pool {
         textures: &Textures,
         kind: Kind,
         size: [u32; 2],
-    ) -> Rc<Finished> {
+    ) -> Arc<Finished> {
         let Kind { format, copies } = kind;
         take(
             &mut self.stills,
@@ -160,17 +160,17 @@ const STEP: u32 = 32;
 /// Take a texture that is free and only a little too large, or make one. Those
 /// without a size are for something else.
 fn take<T>(
-    kept: &mut Vec<(Rc<T>, u32)>,
+    kept: &mut Vec<(Arc<T>, u32)>,
     size: [u32; 2],
     step: u32,
     size_of: impl Fn(&T) -> Option<[u32; 2]>,
     make: impl FnOnce([u32; 2]) -> T,
-) -> Rc<T> {
+) -> Arc<T> {
     let pixels = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height);
     let size = size.map(|side| side.max(1).next_multiple_of(step));
-    let fits = |(texture, _): &&mut (Rc<T>, u32)| {
+    let fits = |(texture, _): &&mut (Arc<T>, u32)| {
         size_of(texture).is_some_and(|other| {
-            Rc::strong_count(texture) == 1
+            Arc::strong_count(texture) == 1
                 && (0..2).all(|axis| other[axis] >= size[axis])
                 && pixels(other) * 4 <= pixels(size) * 5
         })
@@ -178,10 +178,10 @@ fn take<T>(
     let free = kept.iter_mut().filter(fits);
     if let Some((texture, waits)) = free.min_by_key(|(texture, _)| size_of(texture).map(pixels)) {
         *waits = 0;
-        return Rc::clone(texture);
+        return Arc::clone(texture);
     }
-    let texture = Rc::new(make(size));
-    kept.push((Rc::clone(&texture), 0));
+    let texture = Arc::new(make(size));
+    kept.push((Arc::clone(&texture), 0));
     texture
 }
 

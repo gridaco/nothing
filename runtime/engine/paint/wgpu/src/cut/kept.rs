@@ -23,7 +23,8 @@ pub(crate) type Shape = Arc<OnceLock<Cut>>;
 /// outline.
 #[derive(Default)]
 pub(crate) struct Cuts {
-    kept: HashMap<(*const Outline, Piece), Kept>,
+    /// By the address of the outline, which nothing else has while it lives.
+    kept: HashMap<(usize, Piece), Kept>,
     waiting: Vec<(Shared<Outline>, Piece, Shape)>,
 }
 
@@ -93,7 +94,7 @@ impl Cuts {
             fineness: place.stretch().log2().ceil().clamp(-64., 64.) as i32,
             near: near.filter(|near| !near.area().holds(&rough(outline).into())),
         };
-        let key = (Arc::as_ptr(outline.arc()), piece);
+        let key = (Arc::as_ptr(outline.arc()).addr(), piece);
         let kept = self.kept.entry(key).or_insert_with(|| {
             let shape = Shape::default();
             self.waiting.push((outline.clone(), piece, shape.clone()));

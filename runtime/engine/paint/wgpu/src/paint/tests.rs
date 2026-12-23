@@ -1,5 +1,6 @@
 //! Paints pictures on a device and compares every pixel with what the rules of
 //! the description say.
+mod bent;
 mod flat;
 mod footage;
 mod marks;
@@ -250,4 +251,24 @@ fn a_picture_always_gets_the_same_pixels() {
         assert!(paint(picture) == *first);
         assert!(self::paint(&mut painter(), picture, Quality::Draft) == *first);
     }
+}
+
+#[test]
+fn images_that_somebody_keeps_are_uploaded_once() {
+    let mut painter = painter();
+    let bytes = Arc::new(vec![9; 4]);
+    let pixels = |alpha| Pixels::new([1; 2], Format::Color(alpha), bytes.clone()).unwrap();
+    let image = pixels(Alpha::Premultiplied);
+    let number = painter.textures.want(&image);
+    // The same bytes mean something else here.
+    assert_ne!(painter.textures.want(&pixels(Alpha::Straight)), number);
+    painter.textures.finish(&painter.brushes.layouts);
+    let first = painter.textures.pixels(number).clone();
+    painter.textures.sweep();
+    assert_eq!(painter.textures.want(&image.clone()), number);
+    assert_eq!(painter.textures.pixels(number), &first);
+    drop((image, bytes));
+    painter.textures.sweep();
+    let another = Pixels::new([1; 2], Format::Coverage, Arc::new(vec![9])).unwrap();
+    assert_eq!(painter.textures.want(&another), number);
 }

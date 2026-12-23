@@ -16,8 +16,9 @@ pub(crate) struct Textures {
     waiting: Vec<(usize, Pixels)>,
 }
 
-/// While the bytes live, their address tells them apart.
-type Key = (*const Vec<u8>, [u32; 2]);
+/// While the bytes live, their address tells them apart. How they are read
+/// goes with it.
+type Key = (usize, [u32; 2], Format);
 
 struct Kept {
     key: Key,
@@ -46,7 +47,8 @@ impl Textures {
     /// Ask for pixels. The number stands for them until the next
     /// [`Self::sweep`].
     pub(crate) fn want(&mut self, pixels: &Pixels) -> usize {
-        let key = (Arc::as_ptr(pixels.bytes()), pixels.size());
+        let address = Arc::as_ptr(pixels.bytes()).addr();
+        let key = (address, pixels.size(), pixels.format());
         if let Some(&number) = self.known.get(&key) {
             return number;
         }

@@ -14,7 +14,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use nothing_picture::Picture;
-use std::{ops::Range, rc::Rc};
+use std::{ops::Range, sync::Arc};
 use wgpu::util::DeviceExt;
 
 /// Paints pictures, and keeps what the next one can use again.
@@ -44,6 +44,13 @@ impl Painter {
             device: device.clone(),
             queue: queue.clone(),
         }
+    }
+
+    /// Let go of everything that is kept.
+    pub fn clear(&mut self) {
+        self.cuts = Cuts::default();
+        self.textures = Textures::new(&self.device, &self.queue);
+        self.pool = Pool::new(&self.device);
     }
 
     /// Paint a picture on a texture of its size. The colors are stored sRGB,
@@ -315,7 +322,7 @@ impl Painter {
 
 /// The sheets of a batch.
 struct Sheets {
-    sheets: Vec<Rc<Sheet>>,
+    sheets: Vec<Arc<Sheet>>,
     /// How many passes each turn has, and where the data for each sheet
     /// starts.
     turns: Vec<(u32, Vec<u32>)>,
@@ -355,7 +362,7 @@ struct Painting<'p> {
     turn: wgpu::BindGroup,
     works: wgpu::BindGroup,
     /// The textures with finished pixels, or that will have some.
-    finished: Vec<Rc<Finished>>,
+    finished: Vec<Arc<Finished>>,
 }
 
 impl Painting<'_> {
@@ -391,7 +398,7 @@ impl Painting<'_> {
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         call: &Call,
-        sheets: &[Rc<Sheet>],
+        sheets: &[Arc<Sheet>],
         here: usize,
         passes: u32,
     ) {

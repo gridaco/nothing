@@ -10,7 +10,7 @@ pub struct Pixels {
     bytes: Shared<Vec<u8>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     /// Red, green, blue and alpha in stored sRGB, one byte each.
     Color(Alpha),
@@ -19,7 +19,7 @@ pub enum Format {
 }
 
 /// How see-through pixels are stored.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Alpha {
     /// No pixel is see-through.
     Opaque,
