@@ -1,0 +1,358 @@
+//! The passes: where their samples lie, and their average.
+//!
+//! The device tells for four points of a pixel whether a triangle covers them.
+//! Each pass moves everything by a part of a pixel first, so together the
+//! passes look at many more points. A sample counts for the pixel that it
+//! really lies in. So a shape whose edge stands between two pixels fills the
+//! one completely and leaves the other alone.
+use crate::{fill::brush::Layouts, pool, sheet::Tiles};
+
+/// The format of a painted picture.
+pub(crate) const PICTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// The most passes that a turn has room for.
+const MOST: usize = 64;
+
+/// How far the passes of a draft move everything, in 64ths of a pixel. No two
+/// of all samples share a column or a row. Of all such sets that were tried
+/// this one measures edges best, whatever their angle and wherever they
+/// stand.
+const DRAFT: [[u8; 2]; 8] = [
+    [21, 29],
+    [19, 43],
+    [11, 33],
+    [41, 25],
+    [13, 55],
+    [17, 15],
+    [15, 3],
+    [7, 21],
+];
+
+/// The same for finished pictures, in 128ths of a pixel.
+const FINISHED: [[u8; 2]; 16] = [
+    [33, 31],
+    [25, 93],
+    [75, 119],
+    [41, 101],
+    [35, 47],
+    [101, 41],
+    [103, 113],
+    [31, 123],
+    [15, 115],
+    [91, 107],
+    [77, 97],
+    [81, 35],
+    [83, 53],
+    [29, 109],
+    [23, 57],
+    [21, 39],
+];
+
+/// How closely a picture is painted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quality {
+    /// 32 samples in each pixel. For pictures that the next one replaces at
+    /// once.
+    Draft,
+    /// 64 samples in each pixel.
+    Finished,
+    /// 256 samples in each pixel, to check the others against.
+    #[cfg(test)]
+    Exact,
+}
+
+impl Quality {
+    /// How far each pass moves everything, in pixels.
+    pub(crate) fn shifts(self) -> Vec<[f32; 2]> {
+        let parts = |shifts: &[[u8; 2]], of: f32| -> Vec<_> {
+            let part = |&number: &u8| f32::from(number) / of;
+            shifts.iter().map(|[x, y]| [part(x), part(y)]).collect()
+        };
+        match self {
+            Self::Draft => parts(&DRAFT, 64.),
+            Self::Finished => parts(&FINISHED, 128.),
+            #[cfg(test)]
+            Self::Exact => {
+                // Points of a slanted grid, so that none stand in rows.
+                let part = |number: u16, off: f32| (f32::from(number % 64) * 4. + off) / 256.;
+                (0..64)
+                    .map(|number| [part(number, 1.5), part(number * 53, 2.5)])
+                    .collect()
+            }
+        }
+    }
+}
+
+/// The same as `Tiles` in `passes.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
+struct TilesData {
+    size: [u32; 2],
+    columns: u32,
+    count: u32,
+}
+
+impl From<Tiles> for TilesData {
+    fn from(tiles: Tiles) -> Self {
+        Self {
+            size: tiles.size,
+            columns: tiles.columns,
+            count: tiles.count,
+        }
+    }
+}
+
+/// The same as `Turn` in `passes.wgsl`: what all draws on a sheet share, while
+/// some passes are painted.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct Turn {
+    here: TilesData,
+    shown: TilesData,
+    below: TilesData,
+    scale: [f32; 2],
+    share: f32,
+    unused: f32,
+    shifts: [[f32; 4]; MOST],
+}
+
+impl Turn {
+    /// `sheets` has the tiles of all sheets, `here` says which one is painted
+    /// and `size` how large that is. `shifts` belong to the passes of this
+    /// turn, out of `passes`.
+    pub(crate) fn new(
+        sheets: &[Tiles],
+        here: usize,
+        size: [u32; 2],
+        shifts: &[[f32; 2]],
+        passes: usize,
+    ) -> Self {
+        let tiles = |number: usize| {
+            let tiles = sheets.get(number).copied().unwrap_or_default();
+            TilesData {
+                count: shifts.len() as u32,
+                ..tiles.into()
+            }
+        };
+        let mut all = [[0.; 4]; MOST];
+        for (all, [x, y]) in all.iter_mut().zip(shifts) {
+            *all = [*x, *y, 0., 0.];
+        }
+        Self {
+            here: tiles(here),
+            shown: tiles(here + 1),
+            below: tiles(here.wrapping_sub(1)),
+            scale: [2. / size[0] as f32, -2. / size[1] as f32],
+            share: 1. / (passes * 4) as f32,
+            unused: 0.,
+            shifts: all,
+        }
+    }
+}
+
+/// How the device averages the samples of a sheet, and turns a finished
+/// picture into bytes.
+pub(crate) struct Averager {
+    average: wgpu::RenderPipeline,
+    settle: wgpu::RenderPipeline,
+}
+
+impl Averager {
+    pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
+        let make = |label, source: &str, groups: &[&wgpu::BindGroupLayout], format, adds: bool| {
+            let shaders = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            let groups: Vec<_> = groups.iter().copied().map(Some).collect();
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(label),
+                bind_group_layouts: &groups,
+                ..Default::default()
+            });
+            let sum = wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            };
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shaders,
+                    entry_point: Some("everywhere"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shaders,
+                    entry_point: Some(label),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: adds.then_some(wgpu::BlendState {
+                            color: sum,
+                            alpha: sum,
+                        }),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let passes = include_str!("shaders/passes.wgsl");
+        let average = [passes, include_str!("shaders/average.wgsl")].concat();
+        Self {
+            average: make(
+                "average",
+                &average,
+                &[&layouts.turn, &layouts.sheet],
+                pool::STILL,
+                true,
+            ),
+            settle: make(
+                "settle",
+                include_str!("shaders/settle.wgsl"),
+                &[&layouts.tone],
+                PICTURE,
+                false,
+            ),
+        }
+    }
+
+    /// Add up what the passes of one turn left. The first turn starts anew.
+    pub(crate) fn average(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        turn: (&wgpu::BindGroup, u32),
+        sheet: &pool::Sheet,
+        still: &pool::Finished,
+        first: bool,
+    ) {
+        let mut pass = everywhere(encoder, &still.view, first);
+        pass.set_pipeline(&self.average);
+        pass.set_bind_group(0, turn.0, &[turn.1]);
+        pass.set_bind_group(1, &sheet.samples, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// Turn a finished picture into bytes.
+    pub(crate) fn settle(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        still: &pool::Finished,
+        picture: &wgpu::TextureView,
+    ) {
+        let mut pass = everywhere(encoder, picture, true);
+        pass.set_pipeline(&self.settle);
+        pass.set_bind_group(0, &still.tone, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+fn everywhere<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    fresh: bool,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("average"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: if fresh {
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                } else {
+                    wgpu::LoadOp::Load
+                },
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where the four samples of a pixel lie, see `SAMPLES` in `passes.wgsl`.
+    const SAMPLES: [[f32; 2]; 4] = [
+        [0.375, 0.125],
+        [0.875, 0.375],
+        [0.125, 0.625],
+        [0.625, 0.875],
+    ];
+
+    /// All points of a pixel that a picture looks at.
+    fn points(quality: Quality) -> Vec<[f64; 2]> {
+        let shifts = quality.shifts().into_iter();
+        let points = shifts.flat_map(|shift| {
+            SAMPLES.map(|sample| {
+                [0, 1].map(|axis| f64::from(sample[axis] - shift[axis]).rem_euclid(1.))
+            })
+        });
+        points.collect()
+    }
+
+    #[test]
+    fn upright_and_level_edges_move_in_even_steps() {
+        for (quality, steps) in [(Quality::Draft, 32), (Quality::Finished, 64)] {
+            let points = points(quality);
+            assert_eq!(points.len(), steps as usize);
+            for axis in 0..2 {
+                let mut along: Vec<_> = points.iter().map(|point| point[axis]).collect();
+                along.sort_by(f64::total_cmp);
+                along.dedup();
+                let even = (0..steps).map(|step| (f64::from(step) + 0.5) / f64::from(steps));
+                assert!(along.into_iter().eq(even), "{quality:?}");
+            }
+        }
+    }
+
+    /// How far off the measured size of a half plane is, for edges at every
+    /// angle and in every place.
+    fn error(points: &[[f64; 2]]) -> (f64, f64) {
+        let (mut most, mut squares, mut count) = (0_f64, 0., 0.);
+        for angle in 0..90 {
+            let (sine, cosine) = (f64::from(angle) * 4. + 1.3).to_radians().sin_cos();
+            for place in -35..=35 {
+                let away = f64::from(place) / 50.;
+                let inside = |[x, y]: [f64; 2]| (x - 0.5) * cosine + (y - 0.5) * sine <= away;
+                let share = |points: &mut dyn Iterator<Item = [f64; 2]>| {
+                    let (mut all, mut covered) = (0., 0.);
+                    for point in points {
+                        all += 1.;
+                        covered += f64::from(u8::from(inside(point)));
+                    }
+                    covered / all
+                };
+                let fine = |number: i32| (f64::from(number) + 0.5) / 100.;
+                let mut grid = (0..100).flat_map(|x| (0..100).map(move |y| [fine(x), fine(y)]));
+                let off = share(&mut points.iter().copied()) - share(&mut grid);
+                most = most.max(off.abs());
+                squares += off * off;
+                count += 1.;
+            }
+        }
+        (most, f64::sqrt(squares / count))
+    }
+
+    #[test]
+    fn an_edge_covers_its_share_at_every_angle() {
+        for (quality, most, usually) in [
+            (Quality::Draft, 0.08, 0.02),
+            (Quality::Finished, 0.05, 0.0125),
+            (Quality::Exact, 0.03, 0.006),
+        ] {
+            let error = error(&points(quality));
+            assert!(error.0 < most && error.1 < usually, "{quality:?} {error:?}");
+        }
+    }
+}

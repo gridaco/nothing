@@ -1,0 +1,195 @@
+//! Paints pictures on a device and compares every pixel with what the rules of
+//! the description say.
+mod marks;
+mod random;
+mod soft;
+mod tree;
+
+use super::*;
+use nothing_picture::{
+    Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Fill, Format, Gradient, Grid, Group,
+    Ink, Items, Kind, Look, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule, Scene,
+    Shade, Shape, Shared, Stop, Trace, Verb,
+};
+use std::sync::{Arc, OnceLock};
+
+/// Where the device looks in each pixel, see `passes.wgsl`.
+const SAMPLES: [[f64; 2]; 4] = [
+    [0.375, 0.125],
+    [0.875, 0.375],
+    [0.125, 0.625],
+    [0.625, 0.875],
+];
+
+fn device() -> &'static (wgpu::Device, wgpu::Queue) {
+    static DEVICE: OnceLock<(wgpu::Device, wgpu::Queue)> = OnceLock::new();
+    DEVICE.get_or_init(|| {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        pollster::block_on(adapter.request_device(&Default::default())).unwrap()
+    })
+}
+
+fn painter() -> Painter {
+    let (device, queue) = device();
+    Painter::new(device, queue)
+}
+
+/// The bytes of every pixel.
+fn paint(painter: &mut Painter, picture: &Picture, quality: Quality) -> Vec<[u8; 4]> {
+    let (device, queue) = device();
+    let texture = painter.paint(picture, quality).unwrap();
+    let [width, height] = picture.size;
+    let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(row * height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        texture.size(),
+    );
+    queue.submit([encoder.finish()]);
+    buffer
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = buffer.slice(..).get_mapped_range().unwrap();
+    (bytes.chunks(row as usize))
+        .flat_map(|row| row[..width as usize * 4].as_chunks::<4>().0.to_vec())
+        .collect()
+}
+
+/// How far beside an edge the device can look. It rounds corners to a part of
+/// a pixel, and curves are cut into straight pieces.
+const STRAIGHT: f64 = 0.006;
+const ROUND: f64 = 0.022;
+
+/// What a pixel should show: the average of the very points that the device
+/// looks at. A point right beside an edge can show either side, so there is a
+/// least and a most.
+fn expected(picture: &Picture, quality: Quality, pixel: [u32; 2], slack: f64) -> [Shade; 2] {
+    let shifts = quality.shifts();
+    let pixel = pixel.map(f64::from);
+    let steps: &[f64] = if slack > 0. {
+        &[0., -1., -0.5, 0.5, 1.]
+    } else {
+        &[0.]
+    };
+    let mut ends = [[0.; 4]; 2];
+    for shift in &shifts {
+        for sample in SAMPLES {
+            let at = [0, 1].map(|axis| (sample[axis] - f64::from(shift[axis])).rem_euclid(1.));
+            let shade = |across: f64, down: f64| {
+                let by = [across * slack, down * slack];
+                picture.at(Look {
+                    edges: [0, 1].map(|axis| pixel[axis] + at[axis] + by[axis]),
+                    colors: pixel.map(|corner| corner + 0.5),
+                    pixel: [[1., 0.], [0., 1.]],
+                })
+            };
+            let here = shade(0., 0.);
+            let around = (steps.iter()).flat_map(|&down| steps.iter().map(move |&x| (x, down)));
+            let clear = around.skip(1).all(|(x, y)| shade(x, y) == here);
+            let range = if clear { [here; 2] } else { [[0.; 4], [1.; 4]] };
+            for (end, range) in ends.iter_mut().zip(range) {
+                for (sum, part) in end.iter_mut().zip(range) {
+                    *sum += part;
+                }
+            }
+        }
+    }
+    ends.map(|end| end.map(|sum| sum / (shifts.len() * 4) as f64))
+}
+
+/// Paint a picture and look for the pixel that is farthest from what it should
+/// show, if it is off by more than `allowed` of 255. Every layer rounds once,
+/// because sheets hold bytes.
+fn differs(
+    painter: &mut Painter,
+    picture: &Picture,
+    quality: Quality,
+    slack: f64,
+    allowed: f64,
+) -> Option<String> {
+    let [width, _] = picture.size;
+    let painted = paint(painter, picture, quality);
+    let mut worst = (allowed, None);
+    for (at, bytes) in (0..).zip(&painted) {
+        let pixel = [at % width, at / width];
+        let off = |slack| {
+            let [least, most] =
+                expected(picture, quality, pixel, slack).map(|shade| shade.map(|part| part * 255.));
+            let off = (0..4).map(|part| {
+                let painted = f64::from(bytes[part]);
+                (least[part] - painted).max(painted - most[part])
+            });
+            (off.fold(0., f64::max), least, most)
+        };
+        // Points beside an edge take longer to look at.
+        if off(0.).0 > worst.0 {
+            let (off, least, most) = off(slack);
+            if off > worst.0 {
+                let text = format!("{pixel:?} is {bytes:?} instead of {least:.1?} to {most:.1?}");
+                worst = (off, Some(text));
+            }
+        }
+    }
+    worst.1
+}
+
+fn color(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
+    Color {
+        red,
+        green,
+        blue,
+        alpha,
+    }
+}
+
+fn plain(color: Color) -> Vec<Ink> {
+    vec![Ink {
+        fill: Fill::Color(color),
+        blend: Blend::Normal,
+    }]
+}
+
+fn rect(min: [f32; 2], max: [f32; 2]) -> Shared<Outline> {
+    Shared::new(Outline::Box {
+        bounds: Bounds { min, max },
+        radii: [[0.; 2]; 4],
+    })
+}
+
+fn drawing(outline: Shared<Outline>, inks: Vec<Ink>) -> Kind {
+    Kind::Drawing(Drawing {
+        shape: Shape::Outline(outline),
+        inks,
+    })
+}
+
+#[test]
+fn a_box_on_the_edges_of_pixels_fills_them_exactly() {
+    let mut items = Items::default();
+    let blue = plain(color(0., 0.2, 0.8, 1.));
+    items.push(Place::HERE, drawing(rect([2., 1.], [5., 4.]), blue));
+    let picture = Picture::of([7, 6], items);
+    for quality in [Quality::Draft, Quality::Finished, Quality::Exact] {
+        let painted = paint(&mut painter(), &picture, quality);
+        for (at, bytes) in painted.into_iter().enumerate() {
+            let inside = (2..5).contains(&(at % 7)) && (1..4).contains(&(at / 7));
+            assert_eq!(bytes, if inside { [0, 51, 204, 255] } else { [0; 4] });
+        }
+    }
+}

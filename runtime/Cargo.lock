@@ -1183,6 +1183,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nothing-paint-wgpu"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "nothing-picture",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "nothing-picture"
 version = "0.0.0"
 

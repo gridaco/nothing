@@ -1,0 +1,470 @@
+//! Runs a plan on the device.
+use crate::{
+    average::{Averager, PICTURE, Quality, Turn},
+    cut::Cuts,
+    fill::{Call, Fill, Share, Source, brush::Brushes},
+    mark::{Press, TONE},
+    pixels::Block,
+    plan::{Plan, batch::Batch, layout::Layout, nodes::nodes},
+    pool::{Finished, Pool, STILL, Sheet},
+    sheet::{ROOM, Shelf},
+    textures::Textures,
+    works::{From, Workshop},
+};
+use anyhow::{Result, ensure};
+use nothing_picture::Picture;
+use std::{ops::Range, rc::Rc};
+use wgpu::util::DeviceExt;
+
+/// Paints pictures, and keeps what the next one can use again.
+pub struct Painter {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    cuts: Cuts,
+    textures: Textures,
+    brushes: Brushes,
+    press: Press,
+    workshop: Workshop,
+    averager: Averager,
+    pool: Pool,
+}
+
+impl Painter {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        let brushes = Brushes::new(device);
+        Self {
+            cuts: Cuts::default(),
+            textures: Textures::new(device, queue),
+            press: Press::new(device, &brushes.layouts),
+            workshop: Workshop::new(device, &brushes.layouts),
+            averager: Averager::new(device, &brushes.layouts),
+            brushes,
+            pool: Pool::new(device),
+            device: device.clone(),
+            queue: queue.clone(),
+        }
+    }
+
+    /// Paint a picture on a texture of its size. The colors are stored sRGB,
+    /// multiplied by their alpha.
+    pub fn paint(&mut self, picture: &Picture, quality: Quality) -> Result<wgpu::Texture> {
+        let [width, height] = picture.size;
+        ensure!(width > 0 && height > 0, "a picture without pixels");
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("picture"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PICTURE,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let window = Block {
+            min: [0; 2],
+            size: picture.size,
+        };
+        ensure!(
+            window.count() <= ROOM,
+            "a picture of {width} x {height} pixels"
+        );
+        self.window(picture, window, quality, &texture);
+        self.cuts.sweep();
+        self.textures.sweep();
+        self.pool.rest();
+        Ok(texture)
+    }
+
+    /// Paint the part of a picture that lies in a window.
+    fn window(
+        &mut self,
+        picture: &Picture,
+        window: Block,
+        quality: Quality,
+        texture: &wgpu::Texture,
+    ) {
+        // First everything that needs no device.
+        let nodes = nodes(picture, &window, &mut self.cuts);
+        let plan = Plan::new(&nodes, window);
+        let shifts = quality.shifts();
+        let layout = Layout::new(&plan, shifts.len(), &mut self.textures);
+        let mut fill = Fill::new(&plan, &layout.images, &layout.stills, &mut self.textures);
+        let batches = || layout.rounds.iter().flat_map(|round| &round.batches);
+        let calls: Vec<Vec<_>> = batches()
+            .map(|batch| batch.runs.iter().map(|run| fill.run(run)).collect())
+            .collect();
+        let Fill {
+            corners,
+            coats,
+            stops,
+            calls: draws,
+            ..
+        } = fill;
+
+        // Then all that the device needs before it starts.
+        for draw in &draws {
+            self.brushes.want(draw.brush);
+        }
+        for call in layout.tones.calls.iter().flatten() {
+            self.press.want(call.lay);
+        }
+        for work in &layout.works.list {
+            self.workshop.want(work.tool);
+        }
+        self.textures.finish(&self.brushes.layouts);
+        let mut turns = Turns::new(&self.device);
+        let sheets: Vec<_> = batches()
+            .map(|batch| self.sheets(batch, &shifts, &mut turns))
+            .collect();
+        let tones = layout.tones.shelves.iter();
+        let sizes = tones.map(|shelf| (TONE, shelf.size));
+        let sizes = sizes.chain(layout.rounds.iter().flat_map(|round| {
+            let batches = round.batches.iter().map(|batch| batch.sheets[0].size);
+            let shelves = round.shelves.iter().map(|shelf| shelf.size);
+            batches.chain(shelves).map(|size| (STILL, size))
+        }));
+        let finished = sizes
+            .map(|(format, size)| {
+                let layouts = &self.brushes.layouts;
+                self.pool.still(layouts, &self.textures, format, size)
+            })
+            .collect();
+        let storage = wgpu::BufferUsages::STORAGE;
+        let works = self.buffer("works", &layout.data(), storage);
+        let taps = self.buffer("taps", &layout.works.taps, storage);
+        let painting = Painting {
+            painter: self,
+            layout: &layout,
+            corners: self.buffer("corners", &corners, wgpu::BufferUsages::VERTEX),
+            artwork: self.buffer("artwork", &layout.tones.corners, wgpu::BufferUsages::VERTEX),
+            draws: &draws,
+            turn: self.turn(
+                &self.buffer("turns", &turns.bytes, wgpu::BufferUsages::UNIFORM),
+                &self.buffer("coats", &coats, storage),
+                &self.buffer("stops", &stops, storage),
+            ),
+            works: self.workshop.shared(&works, &taps),
+            finished,
+        };
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("picture"),
+            });
+        let mut texture_of = 0..;
+        for (shelf, to) in layout.tones.shelves.iter().zip(&mut texture_of) {
+            painting.tones(&mut encoder, shelf, to);
+        }
+        let mut each = sheets.iter().zip(&calls);
+        for round in &layout.rounds {
+            for batch in &round.batches {
+                if let (Some((sheets, calls)), Some(to)) = (each.next(), texture_of.next()) {
+                    painting.batch(&mut encoder, batch, sheets, calls, to);
+                }
+            }
+            for (shelf, to) in round.shelves.iter().zip(&mut texture_of) {
+                painting.shelf(&mut encoder, shelf, to);
+            }
+        }
+        let picture = &painting.finished[layout.stills[0].texture];
+        let view = texture.create_view(&Default::default());
+        self.averager.settle(&mut encoder, picture, &view);
+        self.queue.submit([encoder.finish()]);
+    }
+
+    /// Get the sheets for a batch, and what the shaders have to know about each
+    /// of its turns.
+    fn sheets(&mut self, batch: &Batch, shifts: &[[f32; 2]], turns: &mut Turns) -> Sheets {
+        let layouts = &self.brushes.layouts;
+        let sheets: Vec<_> = (batch.sheets.iter())
+            .map(|tiles| self.pool.sheet(layouts, tiles.sheet()))
+            .collect();
+        // One pass is enough where all samples of a pixel are the same.
+        let shifts = if batch.passes == 1 {
+            &[[0.; 2]]
+        } else {
+            shifts
+        };
+        let count = batch.sheets[0].count as usize;
+        let turns = shifts.chunks(count).map(|shifts| {
+            let each = sheets.iter().enumerate().map(|(here, sheet)| {
+                let turn = Turn::new(&batch.sheets, here, sheet.size, shifts, batch.passes);
+                turns.push(&turn)
+            });
+            (shifts.len() as u32, each.collect())
+        });
+        Sheets {
+            turns: turns.collect(),
+            sheets,
+        }
+    }
+
+    fn buffer<T: bytemuck::Pod>(
+        &self,
+        label: &str,
+        contents: &[T],
+        usage: wgpu::BufferUsages,
+    ) -> wgpu::Buffer {
+        // A device refuses to bind nothing at all, or less than one thing.
+        let contents = match bytemuck::cast_slice(contents) {
+            [] => &[0; 256],
+            bytes => bytes,
+        };
+        self.device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents,
+                usage,
+            })
+    }
+
+    /// What all draws share.
+    fn turn(
+        &self,
+        turns: &wgpu::Buffer,
+        coats: &wgpu::Buffer,
+        stops: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
+        let turns = wgpu::BufferBinding {
+            buffer: turns,
+            offset: 0,
+            size: wgpu::BufferSize::new(size_of::<Turn>() as u64),
+        };
+        let resources = [
+            wgpu::BindingResource::Buffer(turns),
+            coats.as_entire_binding(),
+            stops.as_entire_binding(),
+        ];
+        let entries: Vec<_> = (0..)
+            .zip(resources)
+            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+            .collect();
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("a turn"),
+            layout: &self.brushes.layouts.turn,
+            entries: &entries,
+        })
+    }
+}
+
+/// The sheets of a batch.
+struct Sheets {
+    sheets: Vec<Rc<Sheet>>,
+    /// How many passes each turn has, and where the data for each sheet
+    /// starts.
+    turns: Vec<(u32, Vec<u32>)>,
+}
+
+/// The data that shaders share, one after another.
+struct Turns {
+    bytes: Vec<u8>,
+    step: usize,
+}
+
+impl Turns {
+    fn new(device: &wgpu::Device) -> Self {
+        let step = device.limits().min_uniform_buffer_offset_alignment as usize;
+        Self {
+            bytes: Vec::new(),
+            step: size_of::<Turn>().next_multiple_of(step),
+        }
+    }
+
+    fn push(&mut self, turn: &Turn) -> u32 {
+        let at = self.bytes.len();
+        self.bytes.extend(bytemuck::bytes_of(turn));
+        self.bytes.resize(at + self.step, 0);
+        at as u32
+    }
+}
+
+/// Everything that a picture is painted with.
+struct Painting<'p> {
+    painter: &'p Painter,
+    layout: &'p Layout,
+    corners: wgpu::Buffer,
+    /// The corners of all marks.
+    artwork: wgpu::Buffer,
+    draws: &'p [Call],
+    turn: wgpu::BindGroup,
+    works: wgpu::BindGroup,
+    /// The textures with finished pixels, or that will have some.
+    finished: Vec<Rc<Finished>>,
+}
+
+impl Painting<'_> {
+    /// Paint the images of a batch and average them on a texture.
+    fn batch(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        batch: &Batch,
+        sheets: &Sheets,
+        calls: &[Range<usize>],
+        to: usize,
+    ) {
+        for (number, (passes, data)) in sheets.turns.iter().enumerate() {
+            for (run, calls) in batch.runs.iter().zip(calls) {
+                let mut pass = begin(encoder, &sheets.sheets[run.sheet], run.fresh);
+                pass.set_bind_group(0, &self.turn, &[data[run.sheet]]);
+                pass.set_vertex_buffer(0, self.corners.slice(..));
+                for call in &self.draws[calls.clone()] {
+                    self.draw(&mut pass, call, &sheets.sheets, run.sheet, *passes);
+                }
+            }
+            self.painter.averager.average(
+                encoder,
+                (&self.turn, data[0]),
+                &sheets.sheets[0],
+                &self.finished[to],
+                number == 0,
+            );
+        }
+    }
+
+    fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        call: &Call,
+        sheets: &[Rc<Sheet>],
+        here: usize,
+        passes: u32,
+    ) {
+        pass.set_pipeline(self.painter.brushes.pipeline(call.brush));
+        pass.set_stencil_reference(call.masks);
+        let source = match call.source {
+            Source::Nothing => None,
+            Source::Pixels(number) => Some(self.painter.textures.pixels(number)),
+            Source::Still(texture) => Some(&self.finished[texture].pixels),
+            Source::Shown => Some(&sheets[here + 1].samples),
+            Source::Below => Some(&sheets[here - 1].samples),
+        };
+        if let Some(source) = source {
+            pass.set_bind_group(1, source, &[]);
+        }
+        let share = match call.share {
+            Share::All => None,
+            Share::Tone(texture) => Some(&self.finished[texture].tone),
+            Share::Weight => Some(&sheets[here + 1].samples),
+        };
+        if let Some(share) = share {
+            pass.set_bind_group(2, share, &[]);
+        }
+        pass.draw(call.corners.clone(), 0..passes);
+    }
+
+    /// Lay the artwork of all marks of a shelf.
+    fn tones(&self, encoder: &mut wgpu::CommandEncoder, shelf: &Shelf, to: usize) {
+        let to = &self.finished[to];
+        let taken = self.painter.pool.taken(to.size);
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("tones"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &to.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations::default(),
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &taken,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        let [width, height] = shelf.size;
+        pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
+        pass.set_vertex_buffer(0, self.artwork.slice(..));
+        for (number, [x, y], [width, height]) in self.layout.tones.boxes(shelf) {
+            pass.set_scissor_rect(x, y, width, height);
+            for call in &self.layout.tones.calls[number] {
+                pass.set_pipeline(self.painter.press.pipeline(call.lay));
+                pass.set_bind_group(0, self.painter.textures.pixels(call.artwork), &[]);
+                pass.draw(call.corners.clone(), 0..1);
+            }
+        }
+    }
+
+    /// Do all works of a shelf.
+    fn shelf(&self, encoder: &mut wgpu::CommandEncoder, shelf: &Shelf, to: usize) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("works"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.finished[to].view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations::default(),
+            })],
+            ..Default::default()
+        });
+        pass.set_bind_group(0, &self.works, &[]);
+        let read = |from: From| match from {
+            From::Pixels(number) => self.painter.textures.pixels(number),
+            _ => {
+                let place = self.layout.place(from).unwrap_or_default();
+                &self.finished[place.texture].pixels
+            }
+        };
+        for &(number, [x, y]) in &shelf.boxes {
+            let work = &self.layout.works.list[number];
+            let [width, height] = work.size;
+            pass.set_pipeline(self.painter.workshop.pipeline(work.tool));
+            pass.set_scissor_rect(x, y, width, height);
+            pass.set_bind_group(1, read(work.from), &[]);
+            if let Some(place) = work.other.and_then(|other| self.layout.place(other)) {
+                pass.set_bind_group(2, &self.finished[place.texture].tone, &[]);
+            }
+            let number = number as u32;
+            pass.draw(0..3, number..number + 1);
+        }
+    }
+}
+
+fn begin<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    sheet: &Sheet,
+    fresh: bool,
+) -> wgpu::RenderPass<'e> {
+    // Masks and depths are only of use within one run.
+    fn once<T>(clear: T) -> Option<wgpu::Operations<T>> {
+        Some(wgpu::Operations {
+            load: wgpu::LoadOp::Clear(clear),
+            store: wgpu::StoreOp::Discard,
+        })
+    }
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("sheet"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &sheet.color,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: if fresh {
+                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                } else {
+                    wgpu::LoadOp::Load
+                },
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &sheet.depth,
+            depth_ops: once(1.),
+            stencil_ops: once(0),
+        }),
+        ..Default::default()
+    })
+}
+
+#[cfg(test)]
+mod tests;

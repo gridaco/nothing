@@ -1,0 +1,363 @@
+//! Where things land on pixels.
+use nothing_picture::{Bounds, Place};
+
+/// From the units that a thing is written in to pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ToPixels {
+    pub(crate) across: [f64; 3],
+    pub(crate) down: [f64; 3],
+}
+
+impl ToPixels {
+    /// Units that are so many pixels long, from the same corner.
+    pub(crate) fn scaled([x, y]: [f64; 2]) -> Self {
+        Self {
+            across: [x, 0., 0.],
+            down: [0., y, 0.],
+        }
+    }
+
+    /// From the units of a thing that stands here.
+    pub(crate) fn stand(&self, place: &Place) -> Self {
+        self.after(&Self {
+            across: place.across.map(f64::from),
+            down: place.down.map(f64::from),
+        })
+    }
+
+    /// First the other one, then this one.
+    pub(crate) fn after(&self, first: &Self) -> Self {
+        let row = |[a, b, c]: [f64; 3]| {
+            let part = |at: usize| a * first.across[at] + b * first.down[at];
+            [part(0), part(1), part(2) + c]
+        };
+        Self {
+            across: row(self.across),
+            down: row(self.down),
+        }
+    }
+
+    pub(crate) fn moved(mut self, by: [f64; 2]) -> Self {
+        self.across[2] += by[0];
+        self.down[2] += by[1];
+        self
+    }
+
+    pub(crate) fn at(&self, [x, y]: [f64; 2]) -> [f64; 2] {
+        [self.across, self.down].map(|[a, b, c]| a * x + b * y + c)
+    }
+
+    /// The same numbers by columns, as shaders take them.
+    pub(crate) fn columns(&self) -> [[f64; 2]; 3] {
+        [0, 1, 2].map(|column| [self.across[column], self.down[column]])
+    }
+
+    /// The way back. A thing that is squeezed to a line has none.
+    pub(crate) fn back(&self) -> Option<Self> {
+        let ([a, b, c], [d, e, f]) = (self.across, self.down);
+        let area = a * e - b * d;
+        let back = Self {
+            across: [e / area, -b / area, (b * f - c * e) / area],
+            down: [-d / area, a / area, (c * d - a * f) / area],
+        };
+        let known = |row: [f64; 3]| row.iter().all(|n| n.is_finite());
+        (known(back.across) && known(back.down)).then_some(back)
+    }
+
+    /// How many pixels a unit takes where it is longest.
+    pub(crate) fn stretch(&self) -> f64 {
+        let ([a, b, _], [d, e, _]) = (self.across, self.down);
+        let half = (a * a + b * b + d * d + e * e) / 2.;
+        let area = a * e - b * d;
+        (half + (half * half - area * area).max(0.).sqrt()).sqrt()
+    }
+
+    /// Whether level and upright lines stay so.
+    pub(crate) fn is_upright(&self) -> bool {
+        let ([a, b, _], [d, e, _]) = (self.across, self.down);
+        b == 0. && d == 0. || a == 0. && e == 0.
+    }
+
+    /// The box around a box that lands here.
+    pub(crate) fn area(&self, bounds: &Bounds) -> Area {
+        self.area_of(&Area::from(*bounds))
+    }
+
+    pub(crate) fn area_of(&self, area: &Area) -> Area {
+        let Area { min, max } = *area;
+        let mut around = Area::NOTHING;
+        if (0..2).all(|axis| min[axis] <= max[axis]) {
+            for corner in area.corners() {
+                around.reach(self.at(corner));
+            }
+        }
+        around
+    }
+
+    /// Whether a box that lands here has all of an area inside.
+    pub(crate) fn covers(&self, bounds: &Bounds, area: &Area) -> bool {
+        let inside = Area::from(*bounds);
+        self.back()
+            .is_some_and(|back| inside.holds(&back.area_of(area)))
+    }
+}
+
+/// An upright box in pixels. Its edges can stand between them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Area {
+    pub(crate) min: [f64; 2],
+    pub(crate) max: [f64; 2],
+}
+
+impl Area {
+    pub(crate) const NOTHING: Self = Self {
+        min: [f64::INFINITY; 2],
+        max: [f64::NEG_INFINITY; 2],
+    };
+    /// Without an end.
+    pub(crate) const EVERYWHERE: Self = Self {
+        min: [f64::NEG_INFINITY; 2],
+        max: [f64::INFINITY; 2],
+    };
+
+    pub(crate) fn is_empty(&self) -> bool {
+        !(0..2).all(|axis| self.min[axis] < self.max[axis])
+    }
+
+    /// Clockwise from the top left.
+    pub(crate) fn corners(&self) -> [[f64; 2]; 4] {
+        let ([left, top], [right, bottom]) = (self.min, self.max);
+        [[left, top], [right, top], [right, bottom], [left, bottom]]
+    }
+
+    /// Go on as far as a point.
+    pub(crate) fn reach(&mut self, point: [f64; 2]) {
+        for (axis, at) in point.into_iter().enumerate() {
+            self.min[axis] = self.min[axis].min(at);
+            self.max[axis] = self.max[axis].max(at);
+        }
+    }
+
+    /// The box around both.
+    pub(crate) fn with(self, other: Self) -> Self {
+        if other.is_empty() {
+            return self;
+        }
+        Self {
+            min: [0, 1].map(|axis| self.min[axis].min(other.min[axis])),
+            max: [0, 1].map(|axis| self.max[axis].max(other.max[axis])),
+        }
+    }
+
+    /// Where both are.
+    pub(crate) fn within(self, other: Self) -> Self {
+        let both = Self {
+            min: [0, 1].map(|axis| self.min[axis].max(other.min[axis])),
+            max: [0, 1].map(|axis| self.max[axis].min(other.max[axis])),
+        };
+        if both.is_empty() { Self::NOTHING } else { both }
+    }
+
+    pub(crate) fn holds(&self, other: &Self) -> bool {
+        other.is_empty()
+            || (0..2)
+                .all(|axis| self.min[axis] <= other.min[axis] && other.max[axis] <= self.max[axis])
+    }
+
+    pub(crate) fn moved(self, by: [f64; 2]) -> Self {
+        Self {
+            min: [0, 1].map(|axis| self.min[axis] + by[axis]),
+            max: [0, 1].map(|axis| self.max[axis] + by[axis]),
+        }
+    }
+
+    /// Farther out on each side.
+    pub(crate) fn grown(self, by: Growth) -> Self {
+        if self.is_empty() {
+            return self;
+        }
+        Self {
+            min: [0, 1].map(|axis| self.min[axis] - by.min[axis]),
+            max: [0, 1].map(|axis| self.max[axis] + by.max[axis]),
+        }
+    }
+}
+
+impl From<Bounds> for Area {
+    fn from(bounds: Bounds) -> Self {
+        Self {
+            min: bounds.min.map(f64::from),
+            max: bounds.max.map(f64::from),
+        }
+    }
+}
+
+/// How much farther something goes to the left and up, and to the right and
+/// down, in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Growth {
+    pub(crate) min: [f64; 2],
+    pub(crate) max: [f64; 2],
+}
+
+impl Growth {
+    pub(crate) fn then(self, other: Self) -> Self {
+        Self {
+            min: [0, 1].map(|axis| self.min[axis] + other.min[axis]),
+            max: [0, 1].map(|axis| self.max[axis] + other.max[axis]),
+        }
+    }
+}
+
+/// Whole pixels, side by side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Block {
+    pub(crate) min: [i32; 2],
+    pub(crate) size: [u32; 2],
+}
+
+impl Block {
+    /// Every pixel that an area touches. Areas in a painter end somewhere.
+    pub(crate) fn around(area: Area) -> Self {
+        if area.is_empty() {
+            return Self::default();
+        }
+        // The numbers of far away pixels aren't exact, but nothing sees them.
+        let min = area.min.map(|at| at.floor() as i32);
+        let max = area.max.map(|at| at.ceil() as i32);
+        Self::between(min, max)
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.size.contains(&0)
+    }
+
+    pub(crate) fn area(&self) -> Area {
+        if self.is_empty() {
+            return Area::NOTHING;
+        }
+        let min = self.min.map(f64::from);
+        Area {
+            min,
+            max: [0, 1].map(|axis| min[axis] + f64::from(self.size[axis])),
+        }
+    }
+
+    fn between(min: [i32; 2], max: [i32; 2]) -> Self {
+        Self {
+            min,
+            size: [0, 1].map(|axis| max[axis].saturating_sub(min[axis]).max(0) as u32),
+        }
+    }
+
+    /// The corner after the last pixel.
+    fn max(&self) -> [i32; 2] {
+        [0, 1].map(|axis| self.min[axis] + self.size[axis] as i32)
+    }
+
+    /// The pixels that are in both.
+    pub(crate) fn within(self, other: Self) -> Self {
+        let ([left, top], [right, bottom]) = (self.min, self.max());
+        let ([x, y], [end_x, end_y]) = (other.min, other.max());
+        Self::between(
+            [left.max(x), top.max(y)],
+            [right.min(end_x), bottom.min(end_y)],
+        )
+    }
+
+    /// So many pixels farther out to the left and up, and to the right and
+    /// down.
+    pub(crate) fn grown(self, min: [i32; 2], max: [i32; 2]) -> Self {
+        let end = self.max();
+        Self::between(
+            [0, 1].map(|axis| self.min[axis] - min[axis]),
+            [0, 1].map(|axis| end[axis] + max[axis]),
+        )
+    }
+
+    /// The pixels that are left of it on an image that is halved so often.
+    pub(crate) fn halved(self, times: [u32; 2]) -> Self {
+        let end = self.max();
+        Self::between(
+            [0, 1].map(|axis| self.min[axis] >> times[axis]),
+            [0, 1].map(|axis| -(-end[axis] >> times[axis])),
+        )
+    }
+
+    /// The pixels that it stood for before the image was halved.
+    pub(crate) fn doubled(self, halved: [bool; 2]) -> Self {
+        let end = self.max();
+        Self::between(
+            [0, 1].map(|axis| self.min[axis] << i32::from(halved[axis])),
+            [0, 1].map(|axis| end[axis] << i32::from(halved[axis])),
+        )
+    }
+
+    /// How many pixels it has.
+    pub(crate) fn count(&self) -> u64 {
+        u64::from(self.size[0]) * u64::from(self.size[1])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn turned(degrees: f64, by: [f64; 2]) -> ToPixels {
+        let (s, c) = degrees.to_radians().sin_cos();
+        ToPixels {
+            across: [c, -s, by[0]],
+            down: [s, c, by[1]],
+        }
+    }
+
+    #[test]
+    fn a_place_and_its_way_back_cancel() {
+        let there = ToPixels::scaled([3., 2.]).after(&turned(30., [5., -7.]));
+        let back = there.back().unwrap();
+        let [x, y] = back.at(there.at([11., 13.]));
+        assert!((x - 11.).abs() < 1e-12 && (y - 13.).abs() < 1e-12);
+        assert!(ToPixels::scaled([3., 0.]).back().is_none());
+    }
+
+    #[test]
+    fn a_thing_stands_in_the_units_of_what_holds_it() {
+        let place = Place {
+            across: [0., -1., 4.],
+            down: [1., 0., 5.],
+        };
+        let there = ToPixels::scaled([10., 100.]).stand(&place);
+        assert_eq!(there.at([1., 2.]), [10. * (-2. + 4.), 100. * (1. + 5.)]);
+        assert!(there.is_upright());
+        assert_eq!(there.stretch(), 100.);
+        assert!((turned(33., [0.; 2]).stretch() - 1.).abs() < 1e-12);
+    }
+
+    #[test]
+    fn areas_meet_and_grow() {
+        let area = |min: f64, max: f64| Area {
+            min: [min; 2],
+            max: [max; 2],
+        };
+        assert!(area(0., 2.).within(area(2., 3.)).is_empty());
+        assert_eq!(area(0., 2.).within(area(1., 3.)), area(1., 2.));
+        assert_eq!(area(0., 2.).with(Area::NOTHING), area(0., 2.));
+        assert_eq!(Area::NOTHING.with(area(0., 2.)), area(0., 2.));
+        assert!(Area::EVERYWHERE.holds(&area(0., 2.)));
+        let block = Block::around(area(-0.5, 2.));
+        assert_eq!((block.min, block.size), ([-1; 2], [3; 2]));
+        assert!(Block::around(Area::NOTHING).is_empty());
+    }
+
+    #[test]
+    fn halved_pixels_cover_what_was_there() {
+        let block = Block::between([-3, 4], [6, 9]);
+        let half = block.halved([1, 2]);
+        assert_eq!((half.min, half.max()), ([-2, 1], [3, 3]));
+        assert_eq!(half.doubled([true, false]).min, [-4, 1]);
+        let grown = block.grown([1, 0], [0, 2]);
+        assert_eq!((grown.min, grown.max()), ([-4, 4], [6, 11]));
+        assert_eq!(grown.within(block), block);
+        assert!(block.within(Block::between([6, 0], [9, 9])).is_empty());
+    }
+}

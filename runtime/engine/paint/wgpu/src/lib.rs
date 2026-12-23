@@ -1,0 +1,19 @@
+//! Paints a [Picture] on a graphics card.
+mod average;
+mod cut;
+mod fill;
+mod footage;
+mod mark;
+mod paint;
+mod pixels;
+mod plan;
+mod pool;
+mod sheet;
+mod soften;
+mod textures;
+mod works;
+
+pub use average::Quality;
+#[cfg(doc)]
+use nothing_picture::Picture;
+pub use paint::Painter;

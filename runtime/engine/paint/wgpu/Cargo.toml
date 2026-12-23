@@ -1,0 +1,14 @@
+[package]
+name = "nothing-paint-wgpu"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+nothing-picture = { path = "../picture" }
+wgpu = { workspace = true }
+
+[dev-dependencies]
+pollster = "1"

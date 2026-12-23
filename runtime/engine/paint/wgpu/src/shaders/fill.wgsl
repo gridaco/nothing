@@ -1,0 +1,225 @@
+// Triangles and the coats on them.
+
+struct Coat {
+    // From pixels of the tile to the units of a ramp or an image.
+    across: vec3f,
+    // What to do, see the constants.
+    how: u32,
+    down: vec3f,
+    // Nearer things hide farther ones, where that is looked at.
+    depth: f32,
+    // The color, multiplied by its alpha. Others use only the alpha.
+    color: vec4f,
+    // Where the tile's corner is in the texture, or a range of stops.
+    from_corner: vec2i,
+    // Where it is in the texture of the tone or the weight.
+    tone_corner: vec2i,
+}
+
+const RAMP = 3u;
+const LINEAR = 0u;
+const RADIAL = 1u;
+const SWEEP = 2u;
+const INVERTED = 4u;
+const BRIGHTNESS = 8u;
+
+struct Stop {
+    color: vec4f,
+    at: f32,
+}
+
+@group(0) @binding(1) var<storage, read> coats: array<Coat>;
+@group(0) @binding(2) var<storage, read> stops: array<Stop>;
+@group(1) @binding(0) var pixels: texture_2d<f32>;
+@group(1) @binding(1) var evenly: sampler;
+@group(1) @binding(0) var sheet: texture_multisampled_2d<f32>;
+@group(2) @binding(0) var tones: texture_2d<f32>;
+@group(2) @binding(0) var weights: texture_multisampled_2d<f32>;
+
+// To multiply takes two steps. This says which one is drawn, or none.
+override multiplies = 0u;
+
+// The second step has to be nearer than the first one, where triangles hide
+// each other.
+const NEARER = 1.0 / 8388608.0;
+
+struct Corner {
+    @builtin(position) at: vec4f,
+    @location(0) @interpolate(flat) color: vec4f,
+    @location(1) @interpolate(flat) coat: u32,
+    @location(2) @interpolate(flat) tile: u32,
+}
+
+@vertex
+fn cover(
+    @location(0) at: vec2f,
+    @location(1) coat: u32,
+    @builtin(instance_index) tile: u32,
+) -> Corner {
+    let on_sheet = at + vec2f(corner(turn.here, tile)) + turn.shifts[tile].xy;
+    var out: Corner;
+    let depth = max(coats[coat].depth - select(0.0, NEARER, multiplies == 2u), 0.0);
+    out.at = vec4f(on_sheet * turn.scale + vec2f(-1.0, 1.0), depth, 1.0);
+    out.color = coats[coat].color;
+    out.coat = coat;
+    out.tile = tile;
+    return out;
+}
+
+// The pixel of the tile that is painted, before the shift is taken back.
+fn painted(in: Corner) -> vec2f {
+    return floor(in.at.xy) - vec2f(corner(turn.here, in.tile));
+}
+
+fn laid(color: vec4f) -> vec4f {
+    if multiplies == 1u {
+        return vec4f(1.0 - color.a + color.rgb, color.a);
+    }
+    return color;
+}
+
+fn tone(coat: Coat, pixel: vec2f) -> f32 {
+    let tone = textureLoad(tones, vec2i(pixel) + coat.tone_corner, 0).r;
+    return select(tone, 1.0 - tone, (coat.how & INVERTED) != 0u);
+}
+
+fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
+    let at = vec3f(pixel + 0.5, 1.0);
+    let q = vec2f(dot(coat.across, at), dot(coat.down, at));
+    var t: f32;
+    switch coat.how & RAMP {
+        case LINEAR: { t = q.x; }
+        case RADIAL: { t = length(q); }
+        case SWEEP: {
+            if q.y == 0.0 {
+                t = select(0.0, 0.5, q.x < 0.0);
+            } else {
+                t = fract(atan2(q.y, q.x) / 6.283185307179586);
+            }
+        }
+        default: { t = abs(q.x) + abs(q.y); }
+    }
+    let first = u32(coat.from_corner.x);
+    let count = u32(coat.from_corner.y);
+    var next = 0u;
+    while next < count && stops[first + next].at <= t {
+        next += 1u;
+    }
+    let after = stops[first + min(next, count - 1u)];
+    var color = after.color;
+    if next > 0u && next < count {
+        let last = stops[first + next - 1u];
+        color = mix(last.color, color, (t - last.at) / (after.at - last.at));
+    }
+    return vec4f(color.rgb * color.a, color.a) * coat.color.a;
+}
+
+fn image(coat: Coat, pixel: vec2f) -> vec4f {
+    let at = vec3f(pixel + 0.5, 1.0);
+    let q = vec2f(dot(coat.across, at), dot(coat.down, at));
+    let size = vec2f(textureDimensions(pixels));
+    return textureSampleLevel(pixels, evenly, q / size, 0.0) * coat.color.a;
+}
+
+fn still(coat: Coat, pixel: vec2f) -> vec4f {
+    return textureLoad(pixels, vec2i(pixel) + coat.from_corner, 0) * coat.color.a;
+}
+
+// The same sample of the same pass on another sheet.
+fn there(tiles: Tiles, in: Corner, from_corner: vec2i) -> vec2i {
+    return vec2i(corner(tiles, in.tile)) + vec2i(painted(in)) + from_corner;
+}
+
+// How much of a group shows, by the image that says so.
+fn weight(coat: Coat, color: vec4f) -> f32 {
+    var weight = color.a;
+    if (coat.how & BRIGHTNESS) != 0u {
+        weight = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
+    }
+    if (coat.how & INVERTED) != 0u {
+        weight = 1.0 - weight;
+    }
+    return weight * coat.color.a;
+}
+
+@fragment
+fn nothing() {}
+
+@fragment
+fn plain(in: Corner) -> @location(0) vec4f {
+    return laid(in.color);
+}
+
+@fragment
+fn plain_toned(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    return laid(in.color * tone(coats[in.coat], pixel));
+}
+
+@fragment
+fn with_gradient(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    return laid(gradient(coats[in.coat], pixel));
+}
+
+@fragment
+fn with_gradient_toned(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    let coat = coats[in.coat];
+    return laid(gradient(coat, pixel) * tone(coat, pixel));
+}
+
+@fragment
+fn with_pixels(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    return laid(image(coats[in.coat], pixel));
+}
+
+@fragment
+fn with_pixels_toned(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    let coat = coats[in.coat];
+    return laid(image(coat, pixel) * tone(coat, pixel));
+}
+
+@fragment
+fn with_still(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    return laid(still(coats[in.coat], pixel));
+}
+
+@fragment
+fn with_still_toned(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let pixel = painted(in) + before(in.tile, sample);
+    let coat = coats[in.coat];
+    return laid(still(coat, pixel) * tone(coat, pixel));
+}
+
+@fragment
+fn with_image(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let coat = coats[in.coat];
+    let color = textureLoad(sheet, there(turn.shown, in, coat.from_corner), sample);
+    return laid(color * coat.color.a);
+}
+
+@fragment
+fn with_weight(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let coat = coats[in.coat];
+    let color = textureLoad(weights, there(turn.shown, in, coat.tone_corner), sample);
+    return vec4f(0.0, 0.0, 0.0, weight(coat, color));
+}
+
+@fragment
+fn with_below(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let coat = coats[in.coat];
+    let color = textureLoad(sheet, there(turn.below, in, coat.from_corner), sample);
+    return color * coat.color.a;
+}
+
+@fragment
+fn with_rest(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let coat = coats[in.coat];
+    let below = textureLoad(sheet, there(turn.below, in, coat.from_corner), sample);
+    let color = textureLoad(weights, there(turn.shown, in, coat.tone_corner), sample);
+    return below * (1.0 - weight(coat, color));
+}

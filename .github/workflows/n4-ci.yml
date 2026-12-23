@@ -158,7 +158,7 @@ jobs:
           persist-credentials: false
       - name: Build portable Rust crates and smoke-test the format index
         run: |
-          cargo build --locked --no-default-features -p nothing-format -p nothing-picture -p nothing-editor-hud -p nothing-openusd
+          cargo build --locked --no-default-features -p nothing-format -p nothing-picture -p nothing-paint-wgpu -p nothing-editor-hud -p nothing-openusd
           cargo check --locked -p nothing-spatial-cycles --lib
           cargo test --locked -p nothing-format --test index
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -317,6 +317,9 @@ jobs:
             echo "SDK guide checked for opening only. Rendered frames unverified." >> "$GITHUB_STEP_SUMMARY"
           fi
           node ../sdk/tools/docs.mjs check
+      - name: Compare painted pictures with the rules of their description on Metal
+        if: steps.metal.outputs.available == 'true'
+        run: cargo test --locked -p nothing-paint-wgpu
       - name: Check brush paths, outline reuse and aborted recordings on Metal
         if: steps.metal.outputs.available == 'true'
         run: |

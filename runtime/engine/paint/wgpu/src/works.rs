@@ -1,0 +1,271 @@
+//! Works on finished pixels. Each fills a block with what a shader makes of
+//! other blocks: it softens them, lays a shadow, or averages a video.
+//!
+//! Works that don't wait for each other lie side by side on one texture. So a
+//! hundred shadows take as many passes over the device as a single one.
+use crate::{
+    fill::brush::Layouts,
+    pool::STILL,
+    sheet::{Shelf, shelves},
+};
+use std::{collections::HashMap, ops::Range};
+
+/// What a work reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum From {
+    /// The image that was painted for a still, or its tone.
+    Image(usize),
+    /// What another work has left.
+    Work(usize),
+    /// Counts the pixels that `Textures` holds.
+    Pixels(usize),
+}
+
+/// What a work does. Each has a shader of the same name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Tool {
+    /// Turns stored colors into light.
+    Light,
+    /// Adds up pixels that lie around each one.
+    Gather,
+    /// Brings a softened image back to its size.
+    Grow,
+    /// The same, and lays the image over it as its shadow.
+    Drop,
+    /// The same, and shades the inside of the image with it.
+    Shade,
+    /// Averages the pixels of a video that fall together.
+    Shrink,
+}
+
+impl Tool {
+    /// Whether it needs the image itself beside a soft one.
+    pub(crate) fn reads_two(self) -> bool {
+        matches!(self, Self::Drop | Self::Shade)
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Gather => "gather",
+            Self::Grow => "grow",
+            Self::Drop => "drop",
+            Self::Shade => "shade",
+            Self::Shrink => "shrink",
+        }
+    }
+}
+
+/// What a shader has to know, besides where the blocks are.
+pub(crate) type About = [u32; 24];
+
+#[derive(Debug)]
+pub(crate) struct Work {
+    pub(crate) tool: Tool,
+    pub(crate) size: [u32; 2],
+    pub(crate) from: From,
+    pub(crate) other: Option<From>,
+    pub(crate) about: About,
+}
+
+/// One pixel, or a point between two, that a work adds up. The same as `Tap`
+/// in `works.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct Tap {
+    /// How far away it is.
+    pub(crate) at: [f32; 2],
+    /// How much it counts.
+    pub(crate) share: f32,
+    pub(crate) unused: f32,
+}
+
+/// All works of a picture. A work only reads those before it.
+#[derive(Default)]
+pub(crate) struct Works {
+    pub(crate) list: Vec<Work>,
+    pub(crate) taps: Vec<Tap>,
+}
+
+/// The same as `Work` in `works.wgsl`: where the blocks are, on the texture of
+/// the work itself and on those that it reads.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct WorkData {
+    pub(crate) here: [u32; 2],
+    pub(crate) from: [u32; 2],
+    pub(crate) other: [u32; 2],
+    pub(crate) unused: [u32; 2],
+    pub(crate) about: About,
+}
+
+impl Works {
+    pub(crate) fn add(&mut self, work: Work) -> From {
+        self.list.push(work);
+        From::Work(self.list.len() - 1)
+    }
+
+    /// Find out which works can be done at once. All that they read outside of
+    /// the range is there already.
+    pub(crate) fn shelves(&self, range: Range<usize>) -> Vec<Shelf> {
+        let mut turns: Vec<Vec<usize>> = Vec::new();
+        let mut turn_of = vec![0; range.len()];
+        for at in range.clone() {
+            let work = &self.list[at];
+            let reads = [Some(work.from), work.other].into_iter().flatten();
+            let after = reads.filter_map(|from| match from {
+                From::Work(other) if range.contains(&other) => {
+                    Some(turn_of[other - range.start] + 1)
+                }
+                _ => None,
+            });
+            let turn = after.max().unwrap_or(0);
+            turn_of[at - range.start] = turn;
+            if turns.len() == turn {
+                turns.push(Vec::new());
+            }
+            turns[turn].push(at);
+        }
+        let size = |work: usize| (work, self.list[work].size);
+        let turns = turns.into_iter().map(|turn| turn.into_iter().map(size));
+        turns.flat_map(|boxes| shelves(boxes.collect())).collect()
+    }
+}
+
+/// How the device does the works. Each tool is made when it is used for the
+/// first time.
+pub(crate) struct Workshop {
+    device: wgpu::Device,
+    shared: wgpu::BindGroupLayout,
+    /// For tools that read one texture, and for those that read two.
+    layouts: [wgpu::PipelineLayout; 2],
+    shaders: wgpu::ShaderModule,
+    tools: HashMap<Tool, wgpu::RenderPipeline>,
+}
+
+impl Workshop {
+    pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
+        let entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let shared = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("works"),
+            entries: &[entry(0), entry(1)],
+        });
+        let source = concat!(
+            include_str!("shaders/works.wgsl"),
+            include_str!("shaders/soften.wgsl"),
+            include_str!("shaders/together.wgsl"),
+            include_str!("shaders/footage.wgsl"),
+        );
+        let shaders = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("works"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+        let groups = [Some(&shared), Some(&layouts.pixels), Some(&layouts.tone)];
+        let layouts = [2, 3].map(|count| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("works"),
+                bind_group_layouts: &groups[..count],
+                ..Default::default()
+            })
+        });
+        Self {
+            device: device.clone(),
+            shared,
+            layouts,
+            shaders,
+            tools: HashMap::new(),
+        }
+    }
+
+    /// Make a tool ready.
+    pub(crate) fn want(&mut self, tool: Tool) {
+        if !self.tools.contains_key(&tool) {
+            let pipeline = self.make(tool);
+            self.tools.insert(tool, pipeline);
+        }
+    }
+
+    pub(crate) fn pipeline(&self, tool: Tool) -> &wgpu::RenderPipeline {
+        &self.tools[&tool]
+    }
+
+    fn make(&self, tool: Tool) -> wgpu::RenderPipeline {
+        self.device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(tool.name()),
+                layout: Some(&self.layouts[usize::from(tool.reads_two())]),
+                vertex: wgpu::VertexState {
+                    module: &self.shaders,
+                    entry_point: Some("everywhere"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &self.shaders,
+                    entry_point: Some(tool.name()),
+                    compilation_options: Default::default(),
+                    targets: &[Some(STILL.into())],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+    }
+
+    /// What all works share.
+    pub(crate) fn shared(&self, works: &wgpu::Buffer, taps: &wgpu::Buffer) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("works"),
+            layout: &self.shared,
+            entries: &[(0, works), (1, taps)].map(|(binding, buffer)| wgpu::BindGroupEntry {
+                binding,
+                resource: buffer.as_entire_binding(),
+            }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_work_waits_for_what_it_reads() {
+        let mut works = Works::default();
+        let mut add = |from, other| {
+            works.add(Work {
+                tool: Tool::Gather,
+                size: [10, 20],
+                from,
+                other,
+                about: About::default(),
+            })
+        };
+        let earlier = add(From::Image(0), None);
+        let [a, b] = [add(earlier, None), add(From::Pixels(3), None)];
+        let c = add(b, Some(From::Image(1)));
+        let _last = add(a, Some(c));
+        // What was done before the range is there already.
+        let shelves = works.shelves(1..5);
+        let turns: Vec<Vec<usize>> = (shelves.iter())
+            .map(|shelf| {
+                let mut works: Vec<_> = shelf.boxes.iter().map(|&(work, _)| work).collect();
+                works.sort();
+                works
+            })
+            .collect();
+        assert_eq!(turns, [vec![1, 2], vec![3], vec![4]]);
+        assert_eq!(shelves[0].size, [20, 20]);
+    }
+}

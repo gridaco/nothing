@@ -4,6 +4,7 @@ members = [
     "engine",
     "engine/hud",
     "engine/paint/picture",
+    "engine/paint/wgpu",
     "engine/spatial/scene",
     "engine/spatial/wgpu",
     "adapters/openusd",
