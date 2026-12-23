@@ -19,10 +19,7 @@ pub(crate) struct Press {
 
 impl Press {
     pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
-        let source = concat!(
-            include_str!("../shaders/together.wgsl"),
-            include_str!("../shaders/mark.wgsl"),
-        );
+        let source = include_str!("../shaders/mark.wgsl");
         Self {
             shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("marks"),
@@ -57,17 +54,16 @@ impl Press {
             operation,
         };
         let strongest = part(One, One, Max);
-        let (entry, mix, shows) = match lay {
-            Lay::Strips => ("strip", strongest, Always),
-            Lay::Beyond => ("strip", strongest, Less),
-            Lay::Copies(Overlap::Strongest) => ("copy", strongest, Always),
-            Lay::Copies(Overlap::Accumulate) => ("copy", part(OneMinusDst, One, Add), Always),
+        let (mix, shows) = match lay {
+            Lay::Strips | Lay::Copies(Overlap::Strongest) => (strongest, Always),
+            Lay::Beyond => (strongest, Less),
+            Lay::Copies(Overlap::Accumulate) => (part(OneMinusDst, One, Add), Always),
         };
         // What lies beyond strips is in the middle between them and nothing.
         let far = f64::from(u8::from(lay == Lay::Beyond)) / 2.;
         self.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
+                label: Some("marks"),
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shaders,
@@ -84,7 +80,7 @@ impl Press {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &self.shaders,
-                    entry_point: Some(entry),
+                    entry_point: Some("tone"),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: TONE,

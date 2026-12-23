@@ -17,10 +17,12 @@ pub struct Mark {
 /// it, with pixels that hold coverage.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tone {
-    /// The artwork bent along the stroke, and averaged where it shrinks. Where
-    /// the mark crosses itself the strongest tone stays. The outermost tone
-    /// goes on past the artwork's edge for a pixel and a half, so that only
-    /// the footprint cuts the mark. It never covers another part of the mark.
+    /// The artwork bent along the stroke. A pixel shows the point of it that
+    /// lies at the pixel's center, also where the artwork shrinks: an average
+    /// would take its grain away. Where the mark crosses itself the strongest
+    /// tone stays. The outermost tone goes on past the artwork's edge for a
+    /// pixel and a half, so that only the footprint cuts the mark. It never
+    /// covers another part of the mark.
     Bent(Vec<Ribbon>),
     /// Whole copies of the artwork, laid one after another. Each ends at its
     /// edge, and leaves [`Pixels::coverage`] at a point.

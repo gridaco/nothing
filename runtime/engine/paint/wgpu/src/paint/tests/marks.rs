@@ -30,23 +30,6 @@ fn tone(size: [u32; 2], place: Place, tone: Tone) -> impl Fn([u32; 2]) -> f64 {
     move |[x, y]| f64::from(painted[(y * size[0] + x) as usize][3])
 }
 
-/// The average of the artwork under a box. Its outermost pixels go on.
-fn under(artwork: &Pixels, at: [f64; 2], size: [f64; 2]) -> f64 {
-    let [width, height] = artwork.size().map(|side| side as i32);
-    let part = |axis: usize, pixel: i32| {
-        let (low, high) = (at[axis] - size[axis] / 2., at[axis] + size[axis] / 2.);
-        (high.min(f64::from(pixel) + 1.) - low.max(pixel.into())).max(0.) / size[axis]
-    };
-    let mut sum = 0.;
-    for y in -40..height + 40 {
-        for x in -40..width + 40 {
-            let there = y.clamp(0, height - 1) * width + x.clamp(0, width - 1);
-            sum += f64::from(artwork.bytes()[there as usize]) * part(0, x) * part(1, y);
-        }
-    }
-    sum
-}
-
 /// A straight strip that shows the whole artwork from one point to another.
 fn strip(artwork: &Pixels, [from, to]: [[f32; 2]; 2], width: f32, ends: [bool; 2]) -> Ribbon {
     let away = [to[0] - from[0], to[1] - from[1]];
@@ -74,7 +57,8 @@ fn strip(artwork: &Pixels, [from, to]: [[f32; 2]; 2], width: f32, ends: [bool; 2
 
 #[test]
 fn a_strip_shows_its_artwork_and_goes_on_a_little() {
-    // One is as large as its artwork, one larger, and one shrinks.
+    // One is as large as its artwork, one larger, and one shrinks. Even there a
+    // pixel shows one point of it.
     for (size, [left, right], [top, bottom]) in [
         ([16, 8], [4., 20.], [5., 13.]),
         ([7, 3], [4., 25.], [4., 16.]),
@@ -96,14 +80,10 @@ fn a_strip_shows_its_artwork_and_goes_on_a_little() {
                 };
                 let expected = if beyond(1.5) {
                     let at = [
-                        ((cx - left) * step[0]).clamp(0., across),
-                        ((cy - top) * step[1]).clamp(0., down),
+                        ((cx - left) * step[0]).clamp(0.001, across - 0.001),
+                        ((cy - top) * step[1]).clamp(0.001, down - 0.001),
                     ];
-                    let size = step.map(|step| step.max(1.));
-                    // Past the end its last column goes on, as wide as before.
-                    let wide = if cx < left || cx > right { 1. } else { size[0] };
-                    let high = if cy < top || cy > bottom { 1. } else { size[1] };
-                    under(&artwork, at, [wide, high])
+                    f64::from(artwork.coverage(at)) * 255.
                 } else {
                     0.
                 };
