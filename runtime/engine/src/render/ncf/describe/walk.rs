@@ -748,6 +748,62 @@ mod tests {
     }
 
     #[test]
+    fn a_masked_group_in_a_scene_placed_out_of_sight_shows_nothing() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let sheet = |width, color| {
+            format!(
+                r#"<shape><rect anchor-u="0" anchor-v="0" width="{width}" height="8"/>
+                  <fill><paint><solid color="{color}"/></paint></fill></shape>"#
+            )
+        };
+        let (red, white) = (sheet(8, "#FF0000FF"), sheet(4, "#FFFFFFFF"));
+        for mask in ["alpha", "luminance", "geometry"] {
+            // A geometry mask reads the outline alone.
+            let by = match mask {
+                "geometry" => {
+                    r#"<shape><rect anchor-u="0" anchor-v="0" width="4" height="8"/></shape>"#
+                }
+                _ => &white,
+            };
+            std::fs::write(
+                folder.path().join("child.nothing"),
+                format!(
+                    r#"<scene width="8" height="8">
+                      <group>{red}<mask type="{mask}">{by}</mask></group></scene>"#
+                ),
+            )?;
+            for (x, left) in [(4, RED), (16, BLUE), (100, BLUE), (-100, BLUE)] {
+                let master = NcfDocument::parse(
+                    folder.path().join("master.nothing"),
+                    format!(
+                        r##"<scene width="16" height="8" frame-rate="24" background="#0000FFFF">
+                          <sequence href="child.nothing" begin="0f" dur="1f" source-start="0s"
+                            translate-x="{x}"/></scene>"##
+                    ),
+                )?;
+                let scene = Scene::prepare(
+                    Arc::new(master),
+                    Arc::default(),
+                    &mut |path| NcfDocument::open(path).map(Arc::new),
+                    &mut |_| {},
+                )?;
+                let raster = scene.paint_frame(
+                    [16, 8],
+                    SampleTime::at(0, None, 0),
+                    FrameRate(24, 1),
+                    true,
+                    &Kept::default(),
+                    None,
+                )?;
+                // The mask lets the left half of the placed scene show.
+                assert_eq!(pixel(&raster, 6, 4), left, "{mask} at {x}");
+                assert_eq!(pixel(&raster, 10, 4), BLUE, "{mask} at {x}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn pass_through_opacity_covers_overlapping_strokes_once() -> Result<()> {
         let scene = source(
             r##"<scene width="72" height="48" background="#000000FF">
