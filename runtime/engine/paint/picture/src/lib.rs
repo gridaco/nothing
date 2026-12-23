@@ -60,7 +60,7 @@ pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
 pub use point::{Look, Shade};
 pub use shared::Shared;
-pub use space::{Lens, Plane, Sheet, Space};
+pub use space::{Lens, Plane, Pose, Seen, Sheet, Space, TooFar, View};
 
 /// One frame.
 #[derive(Clone, Debug, PartialEq)]

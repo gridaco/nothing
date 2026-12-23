@@ -10,12 +10,10 @@ use super::{
 use crate::{MAX_SURFACE_DIMENSION, render::skia};
 use anyhow::{Context, Result, anyhow, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_format::ncf::perspective::{Camera, PlanePose, rotation_axes};
-use nothing_picture::{Color, Items, Lens, Plane, Sheet, Space};
+use nothing_format::ncf::perspective::{Camera, rotation_axes};
+use nothing_picture::{Color, Items, Lens, Plane, Pose, Seen, Sheet, Space, View};
 use skia_safe::{M44, Matrix, Rect};
 use std::{collections::HashSet, rc::Rc};
-
-type Point = [f64; 3];
 
 /// The background and the planes of a spatial scene. `pixels` is where the
 /// scene itself lands.
@@ -40,15 +38,15 @@ pub(super) fn describe(
     let size = skia::own_size(ctx.viewport, units);
     let output_scale =
         (f64::from(size[0]) / ctx.viewport[0]).max(f64::from(size[1]) / ctx.viewport[1]);
-    let lens_scale = ctx.viewport[0] * camera.focal_length_mm / camera.sensor_width_mm;
-    let density_at = |depth: f64| output_scale * lens_scale / depth.max(camera.clip_near);
-    let volume = ViewVolume::new(&camera, ctx.viewport, lens_scale)
-        .with_context(|| ctx.error(root, "bound perspective rays"))?;
+    let lens = lens(&camera, ctx.viewport);
+    let density_at = |ahead: f64| output_scale * lens.scale(ahead);
+    let view =
+        view(&lens, ctx.viewport).with_context(|| ctx.error(root, "bound perspective rays"))?;
     let host = attach::Host::plane();
     let plane_ctx = ctx.with_host(&host);
     let mut artwork = Vec::new();
     for node in elements(root).filter(|node| node.has_tag_name("plane")) {
-        if let Some(plane) = prepare_plane(&plane_ctx, node, &volume, density_at)? {
+        if let Some(plane) = prepare_plane(&plane_ctx, node, &view, density_at)? {
             artwork.push(plane);
         }
     }
@@ -57,26 +55,38 @@ pub(super) fn describe(
         .iter()
         .map(|plane| plane.describe(&plane_ctx))
         .collect::<Result<_>>()?;
-    let projection = ctx.viewport[0] * (camera.focal_length_mm / camera.sensor_width_mm);
-    if !projection.is_finite() || projection <= 0. {
+    if !lens.projection.is_finite() || lens.projection <= 0. {
         return Err(anyhow!("unrepresentable perspective projection"))
             .with_context(|| ctx.error(root, "render perspective scene"));
     }
-    let space = Space {
-        lens: Lens {
-            position: camera.position,
-            rotation: camera.rotation,
-            focal_length_mm: camera.focal_length_mm,
-            sensor_width_mm: camera.sensor_width_mm,
-            f_stop: camera.f_stop,
-            focus_distance: camera.focus_distance,
-            meters_per_unit: camera.meters_per_unit,
-            near: camera.clip_near,
-            far: camera.clip_far,
-        },
-        planes,
-    };
-    Ok((background, space))
+    Ok((background, Space { lens, planes }))
+}
+
+/// The lens of a camera. A film camera is told how long its lens is and how
+/// far it opens, and what matters is how it draws.
+fn lens(camera: &Camera, extent: [f64; 2]) -> Lens {
+    Lens {
+        pose: pose(camera.position, camera.rotation),
+        projection: extent[0] * camera.focal_length_mm / camera.sensor_width_mm,
+        radius: camera.aperture_radius(),
+        focus: camera.focus_distance,
+        near: camera.clip_near,
+        far: camera.clip_far,
+    }
+}
+
+fn pose(position: [f64; 3], rotation: [f64; 3]) -> Pose {
+    Pose {
+        position,
+        axes: rotation_axes(rotation),
+    }
+}
+
+/// Everything that a scene can show of its planes.
+fn view(lens: &Lens, extent: [f64; 2]) -> Result<View> {
+    let half = extent.map(|side| side / 2.);
+    lens.view(half.map(|side| -side), half)
+        .context("view volume exceeds native coordinates")
 }
 
 struct PlaneBounds {
@@ -90,11 +100,20 @@ const TEXTURE_EXTENT_LIMIT: f64 = (MAX_SURFACE_DIMENSION - 3) as f64;
 const BLUR_SUPPORT: f32 = 4.;
 
 impl PlaneBounds {
+    fn new(seen: &Seen) -> Self {
+        let [min, max] = seen.bounds();
+        Self {
+            min,
+            max,
+            nearest: seen.nearest,
+        }
+    }
+
     fn max_extent(&self) -> f64 {
         (self.max[0] - self.min[0]).max(self.max[1] - self.min[1])
     }
 
-    fn restrict_to_ink(&mut self, ink: skia_safe::Rect, pose: PlanePose, volume: &ViewVolume) {
+    fn restrict_to_ink(&mut self, ink: Rect, pose: &Pose, view: &View) {
         let low = [f64::from(ink.left), f64::from(ink.top)];
         let high = [f64::from(ink.right), f64::from(ink.bottom)];
         let min = std::array::from_fn(|axis| self.min[axis].max(low[axis]));
@@ -104,31 +123,30 @@ impl PlaneBounds {
         }
         self.min = min;
         self.max = max;
-        let [u, v, _] = rotation_axes(pose.rotation);
-        let slopes = [u, v].map(|axis| -dot(axis, volume.back));
-        let depth = -dot(subtract(pose.translation, volume.eye), volume.back);
-        let nearest = depth
-            + (0..2)
-                .map(|axis| (slopes[axis] * min[axis]).min(slopes[axis] * max[axis]))
-                .sum::<f64>();
-        self.nearest = self.nearest.max(nearest);
+        let corners = [min, [max[0], min[1]], [min[0], max[1]], max];
+        let nearest = corners.map(|corner| view.ahead(pose, corner));
+        self.nearest = self
+            .nearest
+            .max(nearest.into_iter().fold(f64::INFINITY, f64::min));
     }
 }
 
 fn prepare_plane<'a, 'input>(
     ctx: &Moment<'_>,
     node: Element<'a, 'input>,
-    volume: &ViewVolume,
+    view: &View,
     density_at: impl Fn(f64) -> f64,
 ) -> Result<Option<PlaneArtwork<'a, 'input>>> {
-    let pose = ctx
+    let held = ctx
         .sample
         .plane_pose(node)
         .with_context(|| ctx.error(node, "sample plane pose"))?;
-    let Some(mut bounds) = volume
-        .plane_bounds(pose)
-        .with_context(|| ctx.error(node, "bound plane artwork"))?
-    else {
+    let pose = pose(held.translation, held.rotation);
+    let seen = view
+        .of(&pose)
+        .map_err(|_| anyhow!("plane exceeds native coordinates"))
+        .with_context(|| ctx.error(node, "bound plane artwork"))?;
+    let Some(mut bounds) = seen.as_ref().map(PlaneBounds::new) else {
         return Ok(None);
     };
 
@@ -162,7 +180,7 @@ fn prepare_plane<'a, 'input>(
             drawable_bounds(ctx, node).with_context(|| ctx.error(node, "measure plane artwork"))?
         };
         if let Some(ink) = ink {
-            bounds.restrict_to_ink(ink, pose, volume);
+            bounds.restrict_to_ink(ink, &pose, view);
         }
     }
     let density = density_at(bounds.nearest);
@@ -184,7 +202,7 @@ fn prepare_plane<'a, 'input>(
 
 struct PlaneArtwork<'a, 'input> {
     node: Element<'a, 'input>,
-    pose: PlanePose,
+    pose: Pose,
     origin: [f64; 2],
     pixels_per_unit: f64,
     size: [u32; 2],
@@ -195,7 +213,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
     fn new(
         ctx: &Moment<'_>,
         node: Element<'a, 'input>,
-        pose: PlanePose,
+        pose: Pose,
         mut bounds: PlaneBounds,
         density: f64,
     ) -> Result<Self> {
@@ -254,8 +272,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
         let items = describe::children(ctx, self.node, pixels)
             .with_context(|| ctx.error(self.node, "paint plane"))?;
         Ok(Plane {
-            position: self.pose.translation,
-            rotation: self.pose.rotation,
+            pose: self.pose,
             sheet: Sheet {
                 origin: self.origin,
                 pixels_per_unit: self.pixels_per_unit,
@@ -337,102 +354,6 @@ fn backdrop_padding(
         parents.push((children, scope, matrix, padding));
         (children, scope, matrix, padding) = (nested, inner, world, [0.; 2]);
     }
-}
-
-struct ViewVolume {
-    // Vertices are camera-relative world coordinates to retain local precision.
-    corners: [Point; 8],
-    eye: Point,
-    back: Point,
-}
-
-impl ViewVolume {
-    fn new(camera: &Camera, viewport: [f64; 2], lens_scale: f64) -> Result<Self> {
-        let axes = rotation_axes(camera.rotation);
-        let radius = camera.aperture_radius();
-        let corners = std::array::from_fn(|i| {
-            let depth = if i & 4 == 0 {
-                camera.clip_near
-            } else {
-                camera.clip_far
-            };
-            // The disk fits inside a square. Joining expanded near and far
-            // corners also encloses the narrower section at the focus depth.
-            let shift = if radius == 0. {
-                0.
-            } else {
-                radius * (1. - depth / camera.focus_distance).abs()
-            };
-            let x = depth * viewport[0] / (2. * lens_scale) + shift;
-            let y = depth * viewport[1] / (2. * lens_scale) + shift;
-            let x = if i & 1 == 0 { -x } else { x };
-            let y = if i & 2 == 0 { -y } else { y };
-            std::array::from_fn(|axis| {
-                x * axes[0][axis] + y * axes[1][axis] - depth * axes[2][axis]
-            })
-        });
-        ensure!(
-            corners
-                .iter()
-                .flatten()
-                .all(|coordinate| coordinate.is_finite()),
-            "view volume exceeds native coordinates"
-        );
-        Ok(Self {
-            corners,
-            eye: camera.position,
-            back: axes[2],
-        })
-    }
-
-    fn plane_bounds(&self, pose: PlanePose) -> Result<Option<PlaneBounds>> {
-        let axes = rotation_axes(pose.rotation);
-        let center = subtract(pose.translation, self.eye);
-        let distances = self
-            .corners
-            .map(|corner| dot(subtract(corner, center), axes[2]));
-        ensure!(
-            distances.iter().all(|distance| distance.is_finite()),
-            "plane exceeds native coordinates"
-        );
-        let mut bounds = PlaneBounds {
-            min: [f64::INFINITY; 2],
-            max: [f64::NEG_INFINITY; 2],
-            nearest: f64::INFINITY,
-        };
-        for (i, start) in self.corners.into_iter().enumerate() {
-            for mask in [1, 2, 4] {
-                let j = i | mask;
-                let [a, b] = [distances[i], distances[j]];
-                if i == j || (a != 0. && a.is_sign_positive() == b.is_sign_positive() && b != 0.) {
-                    continue;
-                }
-                let t = if a == 0. { 0. } else { a / (a - b) };
-                let end = self.corners[j];
-                let hit = std::array::from_fn(|axis| start[axis] + t * (end[axis] - start[axis]));
-                let offset = subtract(hit, center);
-                bounds.nearest = bounds.nearest.min(-dot(hit, self.back));
-                for (axis, basis) in axes[..2].iter().enumerate() {
-                    let coordinate = dot(offset, *basis);
-                    bounds.min[axis] = bounds.min[axis].min(coordinate);
-                    bounds.max[axis] = bounds.max[axis].max(coordinate);
-                }
-                // If the whole edge is on the plane, its other endpoint is
-                // also encountered by one of the other two edges.
-            }
-        }
-        Ok((0..2)
-            .all(|axis| bounds.min[axis] < bounds.max[axis])
-            .then_some(bounds))
-    }
-}
-
-fn subtract(a: Point, b: Point) -> Point {
-    std::array::from_fn(|axis| a[axis] - b[axis])
-}
-
-fn dot(a: Point, b: Point) -> f64 {
-    a.iter().zip(b).map(|(a, b)| a * b).sum()
 }
 
 #[cfg(test)]
@@ -531,24 +452,24 @@ mod tests {
                 .sample
                 .perspective_camera(root, viewport)?
                 .context("fixture camera is missing")?;
-            let lens_scale = viewport[0] * camera.focal_length_mm / camera.sensor_width_mm;
-            let volume = ViewVolume::new(&camera, viewport, lens_scale)?;
+            let lens = lens(&camera, viewport);
+            let view = view(&lens, viewport)?;
             for output_scale in [1., 0.5] {
-                let density_at =
-                    |depth: f64| output_scale * lens_scale / depth.max(camera.clip_near);
+                let density_at = |ahead: f64| output_scale * lens.scale(ahead);
                 for (index, plane) in elements(root)
                     .filter(|node| node.has_tag_name("plane"))
                     .enumerate()
                 {
-                    let infinite = volume
-                        .plane_bounds(ctx.sample.plane_pose(plane)?)?
-                        .context("fixture infinite plane misses the view")?;
+                    let held = ctx.sample.plane_pose(plane)?;
+                    let seen = view.of(&pose(held.translation, held.rotation)).unwrap();
+                    let seen = seen.context("fixture infinite plane misses the view")?;
+                    let infinite = PlaneBounds::new(&seen);
                     assert_eq!(
                         infinite.max_extent() * density_at(infinite.nearest) * 1.25
                             > TEXTURE_EXTENT_LIMIT,
                         index == 0,
                     );
-                    let artwork = prepare_plane(&ctx, plane, &volume, density_at)?
+                    let artwork = prepare_plane(&ctx, plane, &view, density_at)?
                         .context("fixture plane should retain its render path")?;
                     if frame == 0 {
                         let density = density_at(infinite.nearest);

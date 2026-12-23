@@ -8,13 +8,13 @@ use super::{
 use crate::render::path::rasterize_in;
 use anyhow::{Context, Result, anyhow};
 use nothing_format::ncf::perspective::{self, Camera, PlanePose, Texture};
-use nothing_picture::{Lens, Plane, Scene, Space};
+use nothing_picture::{Lens, Plane, Pose, Scene, Space};
 use skia_safe::{
     AlphaType, Canvas, ColorSpace, ColorType, Data, FilterMode, ImageInfo, Matrix, Paint, images,
 };
 
 pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, scene: &Scene, space: &Space) -> Result<()> {
-    let camera = camera(&space.lens);
+    let camera = camera(&space.lens, scene.extent);
     // What a ray meets is mixed as premultiplied bytes.
     let background = scene.background.as_ref().map_or([0; 4], |background| {
         let color = color(background);
@@ -28,7 +28,7 @@ pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, scene: &Scene, space: &Sp
             &camera,
             scene.extent,
             aperture::PlaneImage {
-                pose: pose(plane),
+                pose: held(&plane.pose),
                 origin: plane.sheet.origin,
                 pixels_per_unit: plane.sheet.pixels_per_unit,
                 image: &image,
@@ -80,24 +80,40 @@ pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, scene: &Scene, space: &Sp
     Ok(())
 }
 
-fn camera(lens: &Lens) -> Camera {
+/// The shared lens takes a camera as an author writes it.
+fn camera(lens: &Lens, extent: [f64; 2]) -> Camera {
+    let PlanePose {
+        translation,
+        rotation,
+    } = held(&lens.pose);
+    let focal_length_mm = lens.projection / extent[0];
     Camera {
-        position: lens.position,
-        rotation: lens.rotation,
-        focal_length_mm: lens.focal_length_mm,
-        sensor_width_mm: lens.sensor_width_mm,
-        f_stop: lens.f_stop,
-        focus_distance: lens.focus_distance,
-        meters_per_unit: lens.meters_per_unit,
+        position: translation,
+        rotation,
+        focal_length_mm,
+        sensor_width_mm: 1.,
+        f_stop: if lens.radius == 0. { 0. } else { 1. },
+        focus_distance: lens.focus,
+        meters_per_unit: if lens.radius == 0. {
+            1.
+        } else {
+            focal_length_mm / (2000. * lens.radius)
+        },
         clip_near: lens.near,
         clip_far: lens.far,
     }
 }
 
-fn pose(plane: &Plane) -> PlanePose {
+fn held(pose: &Pose) -> PlanePose {
+    let [right, lower, front] = pose.axes;
+    let rotation = [
+        lower[2].atan2(front[2]),
+        (-right[2]).atan2(right[0].hypot(right[1])),
+        right[1].atan2(right[0]),
+    ];
     PlanePose {
-        translation: plane.position,
-        rotation: plane.rotation,
+        translation: pose.position,
+        rotation: rotation.map(f64::to_degrees),
     }
 }
 
@@ -121,7 +137,7 @@ fn raster(tools: Tools<'_>, plane: &Plane) -> Result<perspective::Plane> {
         .rgba
     };
     Ok(perspective::Plane {
-        pose: pose(plane),
+        pose: held(&plane.pose),
         texture: Texture {
             origin: plane.sheet.origin,
             pixels_per_unit: plane.sheet.pixels_per_unit,
