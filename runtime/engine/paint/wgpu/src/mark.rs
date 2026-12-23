@@ -6,7 +6,9 @@ mod strips;
 use crate::{
     pixels::{Area, Block, ToPixels},
     sheet::{LONGEST, ROOM, Shelf, shelves},
+    soften,
     textures::Textures,
+    works::{About, From, Tool, Work, Works},
 };
 use nothing_picture::{Mark, Overlap, Tone};
 pub(crate) use press::{Press, TAKEN, TONE};
@@ -59,6 +61,30 @@ pub(crate) fn points(mark: &Mark, block: &Block) -> u32 {
         && block.size.iter().all(|side| side * 2 <= LONGEST)
         && block.count() <= ROOM;
     if doubles { 2 } else { 1 }
+}
+
+/// Make the tone of a mark that is seen on a block of pixels from what was laid
+/// for it at several points of each.
+pub(crate) fn finish(works: &mut Works, laid: From, mark: &Mark, block: Block) -> From {
+    let points = points(mark, &block);
+    match mark.tone {
+        Tone::Scattered {
+            overlap: Overlap::Accumulate,
+            ..
+        } => {
+            let mut about = About::default();
+            about[0] = points;
+            works.add(Work {
+                tool: Tool::Cover,
+                size: block.size,
+                from: laid,
+                other: None,
+                about,
+            })
+        }
+        _ if points == 1 => laid,
+        _ => soften::points(works, laid, block, points),
+    }
 }
 
 /// Whether the artwork says where a mark ends, and not its footprint.

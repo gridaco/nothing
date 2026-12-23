@@ -223,10 +223,7 @@ impl Layout {
             Source::Footage(pixels, place) => {
                 footage::shrink(works, textures.want(pixels), pixels, place, about.block)
             }
-            Source::Tone(mark, _) => match mark::points(mark, &about.block) {
-                1 => From::Image(still),
-                points => soften::points(works, From::Image(still), about.block, points),
-            },
+            Source::Tone(mark, _) => mark::finish(works, From::Image(still), mark, about.block),
         })
     }
 }

@@ -243,6 +243,44 @@ fn copies_are_combined_at_four_points_of_a_pixel() {
     }
 }
 
+/// Each copy adds a two-hundredth of what is still bare. Rounding after each of
+/// them would stall partway through.
+#[test]
+fn many_faint_copies_add_up() {
+    let copies = |strength: u8, count: usize| {
+        let artwork = Pixels::new([1, 1], Format::Coverage, Arc::new(vec![strength])).unwrap();
+        let copy = Place {
+            across: [8., 0., 1.],
+            down: [0., 6., 1.],
+        };
+        let scattered = Tone::Scattered {
+            artwork,
+            copies: Shared::new(vec![copy; count]),
+            overlap: Overlap::Accumulate,
+        };
+        tone([10, 8], Place::HERE, scattered)([5, 4])
+    };
+    let cases = [
+        (1, 321),
+        (1, 900),
+        (2, 60),
+        (5, 100),
+        (20, 40),
+        (128, 4),
+        (255, 1),
+    ];
+    for (strength, count) in cases {
+        let bare = 1. - f64::from(strength) / 255.;
+        let expected = (1. - bare.powi(count as i32)) * 255.;
+        let painted = copies(strength, count);
+        let off = (painted - expected).abs();
+        assert!(
+            off < 0.8,
+            "{count} times {strength}: {painted}, not {expected}"
+        );
+    }
+}
+
 /// Some have several inks, which are piled first. Each has to find its own
 /// tone after that.
 #[test]

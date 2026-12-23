@@ -15,7 +15,8 @@ fn to_stored(light: vec4f) -> vec4f {
         return vec4f();
     }
     let color = max(light.rgb / light.a, vec3f());
-    let bright = 1.055 * pow(color, vec3f(1.0 / 2.4)) - 0.055;
+    // Written like this, full light stays exactly full.
+    let bright = 1.0 + 1.055 * (pow(color, vec3f(1.0 / 2.4)) - 1.0);
     return vec4f(select(bright, color * 12.92, color <= vec3f(0.0031308)) * light.a, light.a);
 }
 

@@ -40,6 +40,8 @@ pub(crate) enum Tool {
     Shade,
     /// Averages the pixels of a video that fall together.
     Shrink,
+    /// Tells how much the copies of a brush cover together.
+    Cover,
     /// Lays an image on an album.
     Lay,
     /// Lays it there with fewer pixels, as light.
@@ -67,6 +69,7 @@ impl Tool {
             Self::Drop => "drop",
             Self::Shade => "shade",
             Self::Shrink => "shrink",
+            Self::Cover => "cover",
             Self::Lay => "lay",
             Self::LayLight => "lay_light",
             Self::LaySquares => "lay_squares",
@@ -176,6 +179,8 @@ impl Workshop {
             include_str!("shaders/soften.wgsl"),
             include_str!("shaders/together.wgsl"),
             include_str!("shaders/footage.wgsl"),
+            include_str!("shaders/density.wgsl"),
+            include_str!("shaders/cover.wgsl"),
             include_str!("shaders/lens.wgsl"),
         );
         let shaders = device.create_shader_module(wgpu::ShaderModuleDescriptor {

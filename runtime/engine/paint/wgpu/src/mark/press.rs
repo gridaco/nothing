@@ -19,7 +19,10 @@ pub(crate) struct Press {
 
 impl Press {
     pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
-        let source = include_str!("../shaders/mark.wgsl");
+        let source = concat!(
+            include_str!("../shaders/density.wgsl"),
+            include_str!("../shaders/mark.wgsl"),
+        );
         Self {
             shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("marks"),
@@ -53,11 +56,11 @@ impl Press {
             dst_factor,
             operation,
         };
-        let strongest = part(One, One, Max);
-        let (mix, shows) = match lay {
-            Lay::Strips | Lay::Copies(Overlap::Strongest) => (strongest, Always),
-            Lay::Beyond => (strongest, Less),
-            Lay::Copies(Overlap::Accumulate) => (part(OneMinusDst, One, Add), Always),
+        let (strongest, sum) = (part(One, One, Max), part(One, One, Add));
+        let (shader, mix, shows) = match lay {
+            Lay::Strips | Lay::Copies(Overlap::Strongest) => ("tone", strongest, Always),
+            Lay::Beyond => ("tone", strongest, Less),
+            Lay::Copies(Overlap::Accumulate) => ("density", sum, Always),
         };
         // What lies beyond strips is in the middle between them and nothing.
         let far = f64::from(u8::from(lay == Lay::Beyond)) / 2.;
@@ -80,7 +83,7 @@ impl Press {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &self.shaders,
-                    entry_point: Some("tone"),
+                    entry_point: Some(shader),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: TONE,
