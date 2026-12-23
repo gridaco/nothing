@@ -18,7 +18,7 @@ use crate::{
     render_snapshot::RenderViewport,
 };
 use anyhow::{Context, Result, ensure};
-use nothing_format::ncf::{self, ExactTime, Sample};
+use nothing_format::ncf::{self, ExactTime};
 use nothing_picture::{Color, Content, Items, Kind, Picture, Shared};
 
 impl Scene {
@@ -125,18 +125,11 @@ impl Placed<'_> {
         let edges = view_rect(self.viewport)?;
         let host = attach::Host::scene(edges);
         let ctx = Moment {
-            file,
-            fonts: self.fonts,
-            sample: Sample {
-                time: Some(self.time),
-                rate: file.rate.as_ref(),
-            },
-            viewport: self.viewport,
-            host: &host,
             rig: frame.as_ref(),
             inputs: self.inputs,
             pose: self.pose,
             kept: Some(self.kept),
+            ..Moment::asked(file, self.fonts, Some(self.time), self.viewport, &host)
         };
         pixels.clip(edges);
         let (background, content) = if file.spatial {

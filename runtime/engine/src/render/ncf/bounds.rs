@@ -1,8 +1,7 @@
 //! The box a drawable and everything in it covers.
 use super::{
     Element, attach, elements, geometry, is_drawable,
-    moment::{DrawableScope, Moment},
-    place::transform,
+    moment::{DrawableScope, Moment, Present},
     stroke, view_rect,
 };
 use anyhow::{Result, ensure};
@@ -33,35 +32,29 @@ pub(super) fn drawable_bounds_for(
         let mut children = elements(node).filter(|&child| is_drawable(child));
         loop {
             if let Some(child) = children.next() {
-                let sampled = scope.context(ctx);
-                let mut inner = scope.clone();
-                if child.has_tag_name("sequence") {
-                    let Some(source) = sampled.placement_time(child)? else {
-                        continue;
-                    };
-                    inner.time = Some(Rc::new(source));
-                }
-                let Some(pose) = transform(&sampled, child)? else {
+                let Some(Present { matrix, source, .. }) = scope.context(ctx).visible(child)?
+                else {
                     continue;
                 };
-                if sampled.scalar(child, "opacity", 1.)? == 0. {
-                    continue;
+                let mut inner = scope.clone();
+                if let Some(source) = source {
+                    inner.time = Some(Rc::new(source));
                 }
                 let child_device = device
                     .as_ref()
-                    .map(|device| M44::concat(device, &M44::from(&pose)));
-                parents.push((bounds, children, scope, device, pose));
+                    .map(|device| M44::concat(device, &M44::from(&matrix)));
+                parents.push((bounds, children, scope, device, matrix));
                 current = (child, child_device, inner);
                 break;
             }
-            let Some((mut parent, siblings, outer, parent_device, pose)) = parents.pop() else {
+            let Some((mut parent, siblings, outer, parent_device, matrix)) = parents.pop() else {
                 return Ok((!bounds.is_empty()).then_some(bounds));
             };
             if !bounds.is_empty() {
                 parent.join(if parent_device.is_some() {
                     bounds
                 } else {
-                    pose.map_rect(bounds).0
+                    matrix.map_rect(bounds).0
                 });
             }
             bounds = parent;

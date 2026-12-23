@@ -3,14 +3,14 @@ use super::{
     Element, Kept, Scene, attach, child, describe, elements,
     file::SceneFile,
     filter, fonts, geometry, is_drawable,
-    moment::{DrawableScope, Moment},
+    moment::{DrawableScope, Moment, Present},
     pixel_grid::PixelGrid,
-    place::{output_scale, transform},
+    place::output_scale,
     space_pick, stroke, view_rect,
 };
 use crate::render::skia;
 use anyhow::{Context, Result};
-use nothing_format::ncf::{ExactTime, Sample, UnqualifiedAttributes};
+use nothing_format::ncf::{ExactTime, UnqualifiedAttributes};
 use nothing_picture::{Blend, Bounds, Color, Drawing, Fill, Ink, Outline, Picture, Shape, Shared};
 use skia_safe::{Matrix, Path, PathOp, Point};
 use std::rc::Rc;
@@ -109,20 +109,7 @@ impl Picker {
             return Ok(false);
         };
         let host = attach::Host::scene(bounds);
-        let ctx = Moment {
-            file,
-            fonts,
-            viewport,
-            host: &host,
-            rig: None,
-            inputs: &[],
-            pose: None,
-            kept: None,
-            sample: Sample {
-                time: Some(time),
-                rate: file.rate.as_ref(),
-            },
-        };
+        let ctx = Moment::asked(file, fonts, Some(time), viewport, &host);
         let xml = file.xml();
         let root = xml.root_element();
         if file.spatial {
@@ -234,20 +221,12 @@ impl Picker {
                 return Ok(());
             }
         }
-        let source = if node.has_tag_name("sequence") {
-            let Some(source) = ctx.placement_time(node)? else {
-                return Ok(());
-            };
-            Some(source)
-        } else {
-            None
-        };
-        let Some(inverse) = transform(ctx, node)?.and_then(|m| m.invert()) else {
+        let Some(Present { matrix, source, .. }) = ctx.visible(node)? else {
             return Ok(());
         };
-        if ctx.scalar(node, "opacity", 1.)? == 0. {
+        let Some(inverse) = matrix.invert() else {
             return Ok(());
-        }
+        };
         let mut area = area.mapped(&inverse)?;
         let shape = node
             .has_tag_name("shape")

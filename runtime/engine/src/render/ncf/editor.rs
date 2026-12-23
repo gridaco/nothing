@@ -5,13 +5,13 @@ use super::{
     elements,
     file::picture_tokens,
     geometry, is_drawable,
-    moment::{DrawableScope, Moment},
+    moment::{DrawableScope, Moment, Present},
     patch::ArtworkPatch,
-    place::{output_scale, pose_values, transform},
+    place::{output_scale, pose_values},
     space_pick, text, view_rect,
 };
 use anyhow::Result;
-use nothing_format::ncf::{self, ExactTime, Sample};
+use nothing_format::ncf::{self, ExactTime};
 use skia_safe::{Matrix, Rect};
 use std::{collections::BTreeSet, path::Path, rc::Rc};
 
@@ -237,18 +237,8 @@ impl Scene {
             .unwrap_or_else(|| viewport.map(f64::from));
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = Moment {
-            file: &self.file,
-            fonts: &self.fonts,
-            sample: Sample {
-                time: Some(time),
-                rate: self.file.rate.as_ref(),
-            },
-            viewport,
-            host: &host,
-            rig: None,
-            inputs: &[],
             pose: patch,
-            kept: None,
+            ..Moment::asked(&self.file, &self.fonts, Some(time), viewport, &host)
         };
         let view = Matrix::concat(
             &output_scale(output, viewport, standalone)?,
@@ -279,21 +269,10 @@ pub(super) fn selected<'a, 'input, T>(
         let Some(node) = elements(parent).nth(index).filter(|&n| is_drawable(n)) else {
             return Ok(None);
         };
-        let source = if node.has_tag_name("sequence") {
-            let Some(source) = ctx.placement_time(node)? else {
-                return Ok(None);
-            };
-            Some(source)
-        } else {
-            None
-        };
-        let Some(local) = transform(ctx, node)? else {
+        let Some(Present { matrix, source, .. }) = ctx.visible(node)? else {
             return Ok(None);
         };
-        if ctx.scalar(node, "opacity", 1.)? == 0. {
-            return Ok(None);
-        }
-        let matrix = Matrix::concat(&world, &local);
+        let matrix = Matrix::concat(&world, &matrix);
         if depth + 1 == path.len() {
             return visit(ctx, node, &world, matrix, source.as_ref());
         }

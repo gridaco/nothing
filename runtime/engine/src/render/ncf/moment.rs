@@ -1,6 +1,7 @@
 //! One scene file at one moment: what a value is now, and where a mistake stands.
 use super::{
-    Element, Kept, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch, rig,
+    Element, Kept, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch,
+    place::transform, rig,
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
@@ -20,6 +21,15 @@ pub(super) struct Moment<'a> {
     /// Describing keeps work for the next frame. A single question about a
     /// scene keeps nothing.
     pub(super) kept: Option<&'a Kept>,
+}
+
+/// A drawable that has its turn now.
+pub(super) struct Present {
+    /// From its own units to those of what holds it.
+    pub(super) matrix: Matrix,
+    pub(super) opacity: f32,
+    /// The moment a sequence shows, by its own clock.
+    pub(super) source: Option<ExactTime>,
 }
 
 /// Stack entries for siblings share the enclosing clock and host.
@@ -42,7 +52,60 @@ impl DrawableScope {
     }
 }
 
+impl<'a> Moment<'a> {
+    /// The moment of a question about a scene: as it is written, without an
+    /// edit, a changed input or its rig, and with nothing to keep.
+    pub(super) fn asked(
+        file: &'a SceneFile,
+        fonts: &'a fonts::FontEnvironment,
+        time: Option<&'a ExactTime>,
+        viewport: [f64; 2],
+        host: &'a attach::Host,
+    ) -> Self {
+        Self {
+            rig: None,
+            inputs: &[],
+            file,
+            fonts,
+            sample: Sample {
+                time,
+                rate: file.rate.as_ref(),
+            },
+            viewport,
+            host,
+            pose: None,
+            kept: None,
+        }
+    }
+}
+
 impl Moment<'_> {
+    /// How a drawable takes part now. It doesn't while its sequence isn't
+    /// playing, or when a scale of zero hides it.
+    pub(super) fn present(&self, node: Element<'_, '_>) -> Result<Option<Present>> {
+        let source = if node.has_tag_name("sequence") {
+            let Some(source) = self.placement_time(node)? else {
+                return Ok(None);
+            };
+            Some(source)
+        } else {
+            None
+        };
+        let Some(matrix) = transform(self, node)? else {
+            return Ok(None);
+        };
+        Ok(Some(Present {
+            matrix,
+            opacity: self.scalar(node, "opacity", 1.)?,
+            source,
+        }))
+    }
+
+    /// The same for all who leave out what is fully see-through.
+    pub(super) fn visible(&self, node: Element<'_, '_>) -> Result<Option<Present>> {
+        Ok(self.present(node)?.filter(|it| it.opacity != 0.))
+    }
+
     pub(super) fn error(
         &self,
         node: Element<'_, '_>,
@@ -167,7 +230,7 @@ impl Moment<'_> {
         Ok(view)
     }
 
-    pub(super) fn placement_time(&self, node: Element<'_, '_>) -> Result<Option<ExactTime>> {
+    fn placement_time(&self, node: Element<'_, '_>) -> Result<Option<ExactTime>> {
         let time = self
             .sample
             .time
@@ -279,6 +342,41 @@ mod tests {
                 },
                 Rect::new(8., 2., 12., 6.)
             );
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "host-audio")]
+    #[test]
+    fn what_takes_no_part_now_is_not_shown_hit_selected_or_measured() -> Result<()> {
+        use crate::render::ncf::PickArea;
+        use skia_safe::Point;
+        let time = ncf::frame_time(0, 24, 1);
+        for (open, close, takes_part) in [
+            ("<group>", "</group>", true),
+            ("<group opacity='0'>", "</group>", false),
+            ("<group scale-y='0'>", "</group>", false),
+            (
+                "<sequence begin='1s' dur='1s' source-start='0s'>",
+                "</sequence>",
+                false,
+            ),
+        ] {
+            let scene = source(&format!(
+                r##"<scene width="8" height="8" frame-rate="24"><group>{open}<shape>
+                  <rect width="8" height="8" anchor-u="0" anchor-v="0"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>{close}</group></scene>"##
+            ))?;
+            let shows = pixel(&scene.paint_own_size(0)?, 4, 4) == RED;
+            assert_eq!(shows, takes_part, "{open}");
+            let point = PickArea::Point(Point::new(4., 4.));
+            let hits = scene.pick([8, 8], &time, true, point, true)?;
+            assert_eq!(!hits.is_empty(), takes_part, "{open}");
+            // The group around it, and what stands in it.
+            for path in [&[0][..], &[0, 0], &[0, 0, 0]] {
+                let pose = scene.editor_pose([8, 8], &time, path, true, None)?;
+                assert_eq!(pose.is_some(), takes_part, "{open} {path:?}");
+            }
         }
         Ok(())
     }

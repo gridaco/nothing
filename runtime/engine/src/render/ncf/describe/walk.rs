@@ -4,7 +4,7 @@ use super::super::{
     Element, attach, child, elements, filter, finite_scalar,
     geometry::{self, Geometry},
     is_drawable,
-    moment::{DrawableScope, Moment},
+    moment::{DrawableScope, Moment, Present},
     outline::Region,
     paint,
     pixel_grid::PixelGrid,
@@ -309,18 +309,14 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         if name == "mesh" {
             return self.mesh(ctx, node);
         }
-        let source = if name == "sequence" {
-            let Some(source) = ctx.placement_time(node)? else {
-                return Ok(());
-            };
-            Some(source)
-        } else {
-            None
-        };
-        let Some(matrix) = transform(ctx, node)? else {
+        let Some(Present {
+            matrix,
+            mut opacity,
+            source,
+        }) = ctx.present(node)?
+        else {
             return Ok(());
         };
-        let mut opacity = ctx.scalar(node, "opacity", 1.)?;
         ensure!(
             (0. ..=1.).contains(&opacity),
             "{}",

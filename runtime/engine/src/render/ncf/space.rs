@@ -6,7 +6,6 @@ use super::{
     child, describe, elements, filter, geometry, is_drawable,
     moment::{DrawableScope, Moment},
     pixel_grid::PixelGrid,
-    place::transform,
 };
 use crate::{MAX_SURFACE_DIMENSION, render::skia};
 use anyhow::{Context, Result, anyhow, ensure};
@@ -312,21 +311,10 @@ fn backdrop_padding(
             continue;
         };
         let ctx = &scope.context(ctx);
-        let time = if node.has_tag_name("sequence") {
-            let Some(time) = ctx.placement_time(node)? else {
-                continue;
-            };
-            Some(time)
-        } else {
-            None
-        };
-        let Some(local) = transform(ctx, node)? else {
+        let Some(present) = ctx.visible(node)? else {
             continue;
         };
-        if ctx.scalar(node, "opacity", 1.)? == 0. {
-            continue;
-        }
-        let world = Matrix::concat(&matrix, &local);
+        let world = Matrix::concat(&matrix, &present.matrix);
         if let Some(adjustment) = child(node, "backdrop-filter") {
             let support = f64::from(BLUR_SUPPORT * filter::backdrop_sigma(ctx, adjustment)?);
             let [x, y] = [(1., 0.), (0., 1.)].map(|axis| world.map_vector(axis));
@@ -343,8 +331,8 @@ fn backdrop_padding(
             let shape = geometry::resolve(ctx, geometry::element(node)?, true)?;
             inner.host = Some(Rc::new(attach::Host::shape(&shape)));
         }
-        if let Some(time) = time {
-            inner.time = Some(Rc::new(time));
+        if let Some(source) = present.source {
+            inner.time = Some(Rc::new(source));
         }
         parents.push((children, scope, matrix, padding));
         (children, scope, matrix, padding) = (nested, inner, world, [0.; 2]);
@@ -458,7 +446,7 @@ mod tests {
     };
     use nothing_format::{
         fonts::FontBindings,
-        ncf::{NcfDocument, Sample, frame_time},
+        ncf::{NcfDocument, frame_time},
     };
     use std::sync::Arc;
 
@@ -538,20 +526,7 @@ mod tests {
         let host = attach::Host::plane();
         for frame in [0, 1] {
             let time = frame_time(frame, 24, 1);
-            let ctx = Moment {
-                file: &scene.file,
-                fonts: &scene.fonts,
-                sample: Sample {
-                    time: Some(&time),
-                    rate: scene.file.rate.as_ref(),
-                },
-                viewport,
-                host: &host,
-                rig: None,
-                inputs: &[],
-                pose: None,
-                kept: None,
-            };
+            let ctx = Moment::asked(&scene.file, &scene.fonts, Some(&time), viewport, &host);
             let camera = ctx
                 .sample
                 .perspective_camera(root, viewport)?

@@ -162,20 +162,7 @@ impl Scene {
         let xml = file.xml();
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
-        let ctx = Moment {
-            file,
-            fonts: &self.fonts,
-            sample: Sample {
-                time: None,
-                rate: file.rate.as_ref(),
-            },
-            viewport,
-            host: &host,
-            rig: None,
-            inputs: &[],
-            pose: None,
-            kept: None,
-        };
+        let ctx = Moment::asked(file, &self.fonts, None, viewport, &host);
         for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
             visit(&ctx, node)?;
         }
