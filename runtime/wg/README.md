@@ -9,6 +9,7 @@ This directory holds design decisions, proposals, experiments, and historical re
 - [Authoring API maintenance](research/video-editor/authoring-parity/index.md) compares Altair, OpenUSD, MLIR and Buf. The [NCF parity review](sdk-harness/parity.md) applies those comparisons to the Python writer.
 - [RFCs](rfcs/) record decisions and proposals. Read a proposal's status before using it as implementation guidance.
 - [Which cut is the script editing?](rfcs/0017-scripted-edits.md) asks whose changes and undo history must survive. Compare the [Route Card controls](sdk-harness/received-edits.md) and [scripting precedents](research/video-editor/scripted-editing/index.md).
+- [Is a scene a stack or a space?](rfcs/0018-hybrid-scene.md) asks how flat art and 3D share one scene. The question is ratified and its answer is deferred.
 - [Architecture overview](research/video-editor/architecture-overview.md) and [rendering pipeline notes](research/video-editor/rendering-pipeline.md) explain the design.
 - [Inspecting motion and editing source footage](research/video-editor/source-footage-inspection.md) records film-review findings and explores a separate toolkit with pixel-based and N4 animation track providers.
 - [Native engine backlog](todos/README.md) tracks engine and [editor work](todos/editor.md). See [SDK decisions and backlog](../../sdk/TODO.md) for authoring and distribution.
