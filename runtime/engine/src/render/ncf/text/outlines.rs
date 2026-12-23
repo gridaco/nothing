@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn only_the_ordered_outlines_survive_a_paint_change() -> Result<()> {
         use crate::render::gpu::Gpu;
-        use crate::render::ncf::{Kept, Scene};
+        use crate::render::ncf::{Kept, Scene, testing::paint_on_device};
         use crate::{FrameRate, RenderBackend, RenderPainter, graphics::SampleTime};
         use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 
@@ -372,8 +372,7 @@ mod tests {
                         None,
                     )
                 });
-                let (texture, _) = gpu.skia_for_test().paint_picture(&picture?, None)?;
-                Ok((gpu.read_texture(&texture)?, diag))
+                Ok((paint_on_device(gpu, &picture?)?.rgba, diag))
             };
             HITS.set(0);
             let fresh = draw(gpu, false)?;

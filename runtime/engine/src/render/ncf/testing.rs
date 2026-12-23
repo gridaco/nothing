@@ -1,13 +1,16 @@
-//! Small scenes for the tests of this module.
+//! Small scenes for the tests of this module, and how to see them painted. No
+//! other test here names the painter.
 pub(super) use super::Kept;
 use super::{ArtworkPatch, Scene};
+/// How many masks and layers Skia's painter made for brush marks.
+pub(super) use crate::render::skia::mark::{LAYERS as MARK_LAYERS, STRETCH_MASKS};
 use crate::{
     graphics::{Raster, SampleTime},
     project::FrameRate,
-    render::skia,
+    render::{gpu::Gpu, skia},
     render_snapshot::RenderViewport,
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 use nothing_picture::Picture;
 use std::{
@@ -37,8 +40,31 @@ impl Scene {
         pose: Option<&ArtworkPatch>,
     ) -> Result<Raster> {
         let picture = self.describe(viewport.into(), scale_to_output, (time, fps), kept, pose)?;
-        skia::raster(&picture, &skia::Kept::default())
+        paint(&picture)
     }
+
+    /// Paint a frame at the scene's own size and 24 frames per second.
+    pub(super) fn paint_own_size(&self, frame: u32) -> Result<Raster> {
+        let size = self.file.viewport.context("the scene has no size")?;
+        let time = SampleTime::at(frame, None, 0);
+        let size = size.map(|side| side.ceil() as u32);
+        self.paint_frame(size, time, FrameRate(24, 1), false, &Kept::default(), None)
+    }
+}
+
+/// Paint a picture on the processor.
+pub(super) fn paint(picture: &Picture) -> Result<Raster> {
+    skia::raster(picture, &skia::Kept::default())
+}
+
+/// Paint a picture on the graphics card, with nothing below it.
+pub(super) fn paint_on_device(gpu: &mut Gpu, picture: &Picture) -> Result<Raster> {
+    let (texture, origin) = gpu.skia_for_test().paint_picture(picture, None)?;
+    Ok(Raster {
+        size: picture.size,
+        origin,
+        rgba: gpu.read_texture(&texture)?,
+    })
 }
 
 pub(super) fn fixture(name: &str, fonts: &[(&str, u16, &Path)]) -> Result<Scene> {
@@ -114,7 +140,5 @@ pub(super) const RED: [u8; 4] = [255, 0, 0, 255];
 pub(super) const BLUE: [u8; 4] = [0, 0, 255, 255];
 
 pub(super) fn center_pixel(scene: &Scene, frame: u32) -> Result<[u8; 4]> {
-    let ([width, _], bytes) = scene.paint_rig_cpu(frame, FrameRate(24, 1))?;
-    let index = (4 * (4 * width + 4)) as usize;
-    Ok(bytes[index..index + 4].try_into().unwrap())
+    Ok(pixel(&scene.paint_own_size(frame)?, 4, 4))
 }

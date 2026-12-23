@@ -238,7 +238,7 @@ fn placed(
 mod tests {
     use super::*;
     use crate::render::ncf::testing::*;
-    use nothing_picture::Item;
+    use nothing_picture::{Fill, Item};
 
     /// All that stands in a flat scene, with what stands in its groups.
     fn everything(scene: &nothing_picture::Scene) -> impl Iterator<Item = &Item> {
@@ -276,6 +276,153 @@ mod tests {
             let softens =
                 |item: &Item| matches!(&item.kind, Kind::Group(it) if it.behind.is_some());
             assert_eq!(everything(placed).any(softens), softening, "frame {frame}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_camera_that_moves_sideways_changes_nothing_but_the_view() -> Result<()> {
+        let scene = files(&[
+            (
+                "main.nothing",
+                r##"<scene width="80" height="40" camera="shot" frame-rate="24">
+                  <camera id="shot" center-x="40" center-y="20">
+                    <animate attributeName="center-x" fill="freeze">
+                      <key frame="0" value="40" ease="linear"/><key frame="12" value="47.3"/>
+                    </animate>
+                  </camera>
+                  <group opacity="0.5" rotate="10">
+                    <mask type="alpha"><shape><rect width="60" height="30"/>
+                      <fill><paint><solid color="#FFFFFF80"/></paint></fill></shape></mask>
+                    <shape><path d="M5 30C20 5 40 5 60 30"/><stroke stroke-width="6">
+                      <brush type="stretch" href="./bar.svg"/>
+                      <paint><solid color="#204060FF"/></paint></stroke></shape>
+                  </group>
+                  <sequence href="./dot.nothing" begin="0s" dur="1s" source-start="0s"/>
+                </scene>"##,
+            ),
+            (
+                "dot.nothing",
+                r##"<scene width="20" height="20"><shape><rect width="9" height="9"/>
+                  <fill><paint><solid color="#A03010FF"/></paint></fill></shape></scene>"##,
+            ),
+            (
+                "bar.svg",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+                  <path d="M0 0H100V20H0Z"/></svg>"#,
+            ),
+        ])?;
+        let [first, moved] = [0, 12].map(|frame| scene.describe_frame([80, 40], frame));
+        let [first, moved] = [first?, moved?].map(|picture| match picture.scene.content {
+            Content::Flat { view, items } => (view, items),
+            Content::Space(_) => unreachable!("the scene is flat"),
+        });
+        assert!(first.0 != moved.0, "the view");
+        assert!(first.1 == moved.1, "what stands in the scene");
+        Ok(())
+    }
+
+    #[test]
+    fn colors_arrive_as_they_are_written() -> Result<()> {
+        let scene = source(
+            r##"<scene width="8" height="8" background="#10203040"><shape><rect width="8" height="8"/>
+              <fill><paint><solid color="#33669980"/></paint></fill></shape></scene>"##,
+        )?;
+        let picture = scene.describe_frame([8, 8], 0)?;
+        let color = |written: [u8; 4]| {
+            let [red, green, blue, alpha] = written.map(|part| f32::from(part) / 255.);
+            Color {
+                red,
+                green,
+                blue,
+                alpha,
+            }
+        };
+        let background = color([0x10, 0x20, 0x30, 0x40]);
+        assert_eq!(picture.scene.background, Some(background));
+        let mut inks = everything(&picture.scene).flat_map(|item| match &item.kind {
+            Kind::Drawing(drawing) => drawing.inks.as_slice(),
+            _ => &[],
+        });
+        let fill = Fill::Color(color([0x33, 0x66, 0x99, 0x80]));
+        assert_eq!(inks.next().map(|ink| &ink.fill), Some(&fill));
+        assert!(inks.next().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn two_pictures_are_equal_until_a_value_changes() -> Result<()> {
+        let main = r##"<scene width="16" height="16" frame-rate="24" background="#FFFFFFFF">
+          <group opacity="0.5" blend-mode="multiply">
+            <filter><blur sigma="2"/></filter>
+            <mask type="geometry"><shape><rect width="9" height="16"/></shape></mask>
+            <shape translate-x="1"><rect width="8" height="6"/>
+              <fill><paint><gradient type="linear" x1="0" y1="0" x2="8" y2="0">
+                <stop offset="0" stop-color="#FF0000FF"/><stop offset="1" stop-color="#0000FFFF"/>
+              </gradient></paint></fill>
+              <stroke stroke-width="3"><paint><solid color="#00FF00FF"/></paint></stroke>
+            </shape>
+          </group>
+          <sequence href="./inner.nothing" begin="0s" dur="1s" source-start="0s"/>
+        </scene>"##;
+        let inner = r##"<scene width="4" height="4"><shape><rect width="5" height="4"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill></shape></scene>"##;
+        let describe = |main: &str, inner: &str| {
+            files(&[("main.nothing", main), ("inner.nothing", inner)])?.describe_frame([16; 2], 0)
+        };
+        let picture = describe(main, inner)?;
+        assert!(picture == describe(main, inner)?);
+        for (value, other) in [
+            ("#FFFFFFFF", "#FFFFFFFE"),
+            ("\"0.5\"", "\"0.75\""),
+            ("multiply", "screen"),
+            ("sigma=\"2\"", "sigma=\"1\""),
+            ("width=\"9\"", "width=\"8.5\""),
+            ("translate-x=\"1\"", "translate-x=\"0\""),
+            ("height=\"6\"", "height=\"7\""),
+            ("offset=\"1\"", "offset=\"0.9\""),
+            ("#0000FFFF", "#0000FF80"),
+            ("stroke-width=\"3\"", "stroke-width=\"2\""),
+        ] {
+            let changed = main.replace(value, other);
+            assert_eq!(main.matches(value).count(), 1, "{value}");
+            assert!(picture != describe(&changed, inner)?, "{value}");
+        }
+        let changed = inner.replace("width=\"5\"", "width=\"3\"");
+        assert!(picture != describe(main, &changed)?, "in the placed file");
+        Ok(())
+    }
+
+    #[test]
+    fn mistakes_that_never_show_are_reported_before_anything_is_painted() -> Result<()> {
+        // A path that is open here and closed there has no inside to choose.
+        let mark = |align: &str| {
+            format!(
+                r##"<shape><path d="M1 1H7V7H1Z M3 3H5"/>
+                  <stroke stroke-width="1" stroke-align="{align}">
+                    <paint><solid color="#000000FF"/></paint></stroke></shape>"##
+            )
+        };
+        let masked = |mark: String| {
+            format!(
+                r#"<scene width="8" height="8"><group><mask type="alpha">{mark}</mask></group></scene>"#
+            )
+        };
+        let aside = |mark: String| {
+            format!(
+                r#"<scene width="8" height="8" camera="eye"><camera id="eye" projection="perspective"/>
+                  <plane translate-x="10000" translate-z="-100">{mark}</plane></scene>"#
+            )
+        };
+        let describe = |xml: String| source(&xml)?.describe_frame([8, 8], 0);
+        let Content::Space(space) = describe(aside(mark("center")))?.scene.content else {
+            unreachable!("the scene stands in space");
+        };
+        assert!(space.planes[0].items.is_empty(), "the plane is in view");
+        describe(masked(mark("center")))?;
+        for xml in [masked(mark("inside")), aside(mark("inside"))] {
+            let error = format!("{:#}", describe(xml).unwrap_err());
+            assert!(error.contains("mixed open and closed"), "{error}");
         }
         Ok(())
     }

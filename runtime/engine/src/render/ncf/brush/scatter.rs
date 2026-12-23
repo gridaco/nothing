@@ -332,7 +332,7 @@ mod tests {
     use super::{
         super::{
             Artwork, Brush, Kind, coverage,
-            tests::{artwork, covers, fitted, lay, sampled, sampled_mark, test_tone},
+            tests::{artwork, covers, fitted, sampled_at, sampled_mark, test_tone},
             tone,
         },
         *,
@@ -363,11 +363,11 @@ mod tests {
                 ends: [0.; 2],
             };
             let mark = tone(&brush, &path, 20. * pixel, pixel, Some([0.25, 0.5]), None)?.unwrap();
-            Ok(sampled(1, &|canvas| {
-                canvas.translate((5., 2.));
-                canvas.scale((scale, scale));
-                lay(canvas, &mark);
-            }))
+            let place = Place {
+                across: [scale, 0., 5.],
+                down: [0., scale, 2.],
+            };
+            Ok(sampled_at(&mark, place))
         };
         let native = at(1.)?;
         for (y, value) in [

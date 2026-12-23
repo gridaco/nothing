@@ -33,6 +33,7 @@ cargo test --locked -p nothing-engine --no-default-features --lib -- render::
 | Change | Where to verify it |
 | --- | --- |
 | What a picture can hold | The crate's own tests read [groups with their masks](picture/src/item.rs), nest them deeper than a call stack goes, and check that [outlines](picture/src/outline.rs) and [pixels](picture/src/pixels.rs) hold exactly what they say. |
+| What a scene becomes | The tests of [describing](../src/render/ncf/describe.rs) read the picture itself: the camera stays apart, colors arrive as written, the same scene gives an equal picture and any changed value another one, and a mistake that never shows is still reported. |
 | What a scene means | The tests of [the walk through a scene](../src/render/ncf/describe/walk.rs), its [filters](../src/render/ncf/filter.rs), [brushes](../src/render/ncf/brush/cases.rs) and [tilted planes](../src/render/ncf/space.rs) describe small scenes and read the painted pixels. |
 | How large something lands | [How a unit lands on pixels](../src/render/ncf/pixel_grid.rs) decides how finely brushes are cut and which copies of a scattered brush count against the limit. |
 | How a picture is painted | [Outlines](../src/render/skia/outline.rs), [bent images](../src/render/skia/bent.rs), [groups that change what is below](../src/render/skia/behind.rs) and [brush marks](../src/render/skia/mark/gpu.rs) have tests beside the code that paints them. |

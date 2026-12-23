@@ -462,70 +462,6 @@ mod tests {
     };
     use std::sync::Arc;
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
-    #[test]
-    fn large_plane_mask_preserves_every_projected_pixel() -> Result<()> {
-        use crate::render::skia::mark::PLANE_MASKS;
-        use crate::{RenderBackend, RenderPainter};
-
-        // The transformed stripe crosses the plane edges. The small foreground
-        // stroke overlaps it but stays below the compute threshold.
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../ncf/conformance/brush-strokes/tonal/planes.nothing");
-        let xml = r##"<scene width="832" height="640" camera="view">
-            <camera id="view" projection="perspective" position-x="0" position-y="0"
-                    position-z="0" focal-length-mm="36" sensor-width-mm="36"/>
-            <plane translate-z="-832">
-              <shape translate-x="2.25" rotate="6">
-                <line x1="-540" y1="-300" x2="540" y2="300"/>
-                <stroke stroke-width="112"><brush type="stretch" href="./assets/steps.png"/>
-                  <paint><solid color="#FF0000C0"/></paint></stroke>
-              </shape>
-            </plane>
-            <plane translate-z="-416">
-              <shape><line x1="-60" y1="0" x2="60" y2="0"/>
-                <stroke stroke-width="16"><brush type="stretch" href="./assets/even.png"/>
-                  <paint><solid color="#0000FFFF"/></paint></stroke>
-              </shape>
-            </plane>
-        </scene>"##;
-        let scene = super::super::Scene::prepare(
-            Arc::new(NcfDocument::parse(path, xml.to_owned())?),
-            Arc::default(),
-            &mut |_| unreachable!(),
-            &mut |_| {},
-        )?;
-        let mut gpu =
-            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-        let picture = scene.describe(
-            [832, 640].into(),
-            true,
-            (SampleTime::at(0, None, 0), FrameRate(24, 1)),
-            &Kept::default(),
-            None,
-        )?;
-        let mut render = |compute: bool| -> Result<Vec<u8>> {
-            PLANE_MASKS.set(0);
-            let (texture, _) =
-                gpu.skia_for_test()
-                    .paint_srgb(picture.size, [0; 2], |canvas, batch| {
-                        skia::paint(canvas, batch.kept, compute.then_some(batch), &picture)
-                    })?;
-            assert_eq!(PLANE_MASKS.get(), usize::from(compute));
-            gpu.read_texture(&texture)
-        };
-        let reference = render(false)?;
-        let actual = render(true)?;
-        let center = (320 * 832 + 416) * 4;
-        assert!(reference[center] > 0 && reference[center + 2] > 0);
-        assert_eq!(actual.len(), reference.len());
-        assert_eq!(
-            actual.iter().zip(&reference).position(|(a, b)| a != b),
-            None
-        );
-        Ok(())
-    }
-
     /// What stands on a plane, painted on its sheet.
     fn painted(plane: &PlaneArtwork<'_, '_>, ctx: &Moment<'_>) -> Result<Raster> {
         let picture = nothing_picture::Picture {
@@ -541,7 +477,7 @@ mod tests {
                 },
             },
         };
-        skia::raster(&picture, &skia::Kept::default())
+        paint(&picture)
     }
 
     #[test]

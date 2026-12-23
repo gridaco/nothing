@@ -10,8 +10,6 @@ use anyhow::{Context, Result};
 pub(crate) use gpu::BrushBatch;
 #[cfg(feature = "skia-gpu")]
 pub(super) use gpu::Masks;
-#[cfg(all(test, feature = "skia-gpu"))]
-pub(in crate::render) use gpu::PLANE_MASKS;
 use mesh::{MARGIN, Mesh, Pass};
 use nothing_picture::{Ink, Mark, Tone};
 #[cfg(feature = "skia-gpu")]

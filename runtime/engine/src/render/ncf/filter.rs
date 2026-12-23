@@ -245,7 +245,7 @@ mod tests {
                 &mut |_| unreachable!(),
                 &mut |_| {},
             )?;
-            Ok(scene.paint_rig_cpu(frame, FrameRate(24, 1))?.1)
+            Ok(scene.paint_own_size(frame)?.rgba)
         };
         let lens = r##"<rect width="40" height="24" anchor-u="0" anchor-v="0"/>
             <backdrop-filter><blur sigma="2"/></backdrop-filter>

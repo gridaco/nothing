@@ -409,7 +409,7 @@ mod tests {
             for trim in ["", top] {
                 let scene = stroke(rings, align, trim)?;
                 for frame in [0, 1] {
-                    let (_, rgba) = scene.paint_rig_cpu(frame, FrameRate(24, 1))?;
+                    let rgba = scene.paint_own_size(frame)?.rgba;
                     // The same winding fills both sides of the inner contour.
                     // Even-odd removes the center, turning it into a hole.
                     let hole = frame == 1;
@@ -438,7 +438,8 @@ mod tests {
     fn open_subpaths_center_and_mixed_alignment_still_requires_a_choice() -> Result<()> {
         let open = "M8 8H56 M24 24H40";
         let mixed = "M8 8H56V56H8Z M24 24H40";
-        let draw = |path, align| stroke(path, align, "")?.paint_rig_cpu(0, FrameRate(24, 1));
+        let draw =
+            |path, align| -> Result<_> { Ok(stroke(path, align, "")?.paint_own_size(0)?.rgba) };
         let center = draw(open, "center")?;
         draw(mixed, "center")?;
         for align in ["inside", "outside"] {

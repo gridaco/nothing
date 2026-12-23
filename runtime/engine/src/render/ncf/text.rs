@@ -59,7 +59,7 @@ pub(super) fn geometry<'a, 'input>(
 
 #[cfg(test)]
 mod tests {
-    use crate::{project::FrameRate, render::ncf::Scene};
+    use crate::render::ncf::Scene;
     use anyhow::Result;
     use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
     use std::sync::Arc;
@@ -100,21 +100,21 @@ mod tests {
             )
         };
         let scene = prepare(source.into())?;
-        let paint = |scene: &Scene, frame| scene.paint_rig_cpu(frame, FrameRate(24, 1));
+        let paint = |scene: &Scene, frame| -> Result<_> { Ok(scene.paint_own_size(frame)?.rgba) };
         // Arithmetic advances by 0.6 em per letter and space. The span's B
         // rises above its neighbors. At frame 1 the width shrinks to 16 and
         // C wraps to the next baseline, y = 50 + 48 = 98.
         let channel = |rgba: &[u8], x: usize, y: usize| rgba[4 * (y * 200 + x)];
-        let (_, rest) = paint(&scene, 0)?;
+        let rest = paint(&scene, 0)?;
         assert_eq!(channel(&rest, 16, 22), 0);
         assert_eq!(channel(&rest, 39, 22), 255);
         assert_eq!(channel(&rest, 53, 22), 0);
-        let (_, wrap) = paint(&scene, 1)?;
+        let wrap = paint(&scene, 1)?;
         assert_eq!(channel(&wrap, 16, 22), 255);
         assert_eq!(channel(&wrap, 100, 42), 0);
         assert_eq!(channel(&wrap, 124, 29), 0);
         assert_eq!(channel(&wrap, 100, 90), 0);
-        let (_, moved) = paint(&scene, 2)?;
+        let moved = paint(&scene, 2)?;
         assert_eq!(channel(&moved, 58, 32), 0);
         assert_eq!(channel(&moved, 80, 24), 0);
         assert_eq!(channel(&moved, 90, 32), 255);
@@ -129,7 +129,7 @@ mod tests {
             let expected = format!("11:{column}: <morph-target>: font-size reaches 0 at frame 1");
             assert!(format!("{err:#}").contains(&expected), "{err:#}");
             paint(&scene, 2)?;
-            assert!(paint(&scene, 0)?.1 == rest);
+            assert!(paint(&scene, 0)? == rest);
         }
         Ok(())
     }

@@ -347,7 +347,7 @@ mod tests {
         artwork::{Art, Tone},
         *,
     };
-    use crate::render::skia;
+    use crate::render::ncf::testing::paint;
     use nothing_format::ncf::curve::curve;
     use skia_safe::Paint;
     use std::{fs, path::Path as FilePath};
@@ -426,8 +426,9 @@ mod tests {
         out.iter().map(|sum| sum / (scale * scale) as f32).collect()
     }
 
-    /// Lay black ink through a mark.
-    pub(super) fn lay(canvas: &skia_safe::Canvas, mark: &ToneMark) {
+    /// How much black ink shows through a mark that stands at `place`, for
+    /// each of 200 by 200 pixels.
+    pub(super) fn sampled_at(mark: &ToneMark, place: Place) -> Vec<f32> {
         let black = nothing_picture::Color {
             red: 0.,
             green: 0.,
@@ -443,13 +444,14 @@ mod tests {
             shape: nothing_picture::Shape::Mark(mark.mark.clone()),
             inks: vec![ink],
         };
-        items.push(Place::HERE, nothing_picture::Kind::Drawing(drawing));
-        let picture = nothing_picture::Picture::of([200; 2], items);
-        skia::paint(canvas, &Default::default(), None, &picture).unwrap();
+        items.push(place, nothing_picture::Kind::Drawing(drawing));
+        let raster = paint(&nothing_picture::Picture::of([200; 2], items)).unwrap();
+        let (pixels, _) = raster.rgba.as_chunks::<4>();
+        pixels.iter().map(|pixel| pixel[3].into()).collect()
     }
 
     pub(super) fn sampled_mark(mark: &ToneMark) -> Vec<f32> {
-        sampled(1, &|canvas| lay(canvas, mark))
+        sampled_at(mark, Place::HERE)
     }
 
     fn sampled_tone(file: &str, route: &str, ends: [f32; 2], profile: Option<Profile>) -> Vec<f32> {

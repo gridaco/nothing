@@ -467,8 +467,6 @@ pub(super) fn clip(ctx: &Moment, clip: Node) -> Result<Clip> {
 mod tests {
     use super::super::testing::*;
     use super::*;
-    use crate::graphics::Raster;
-    use crate::project::FrameRate;
     use crate::render::ncf::Scene;
     use nothing_format::ncf::NcfDocument;
 
@@ -537,9 +535,7 @@ mod tests {
                 &mut |_| unreachable!(),
                 &mut |_| {},
             )?;
-            let (_, bytes) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
-            let index = 4 * (5 * 40 + 25);
-            assert_eq!(&bytes[index..index + 4], &expected, "{body}");
+            assert_eq!(pixel(&scene.paint_own_size(0)?, 25, 5), expected, "{body}");
         }
         Ok(())
     }
@@ -608,12 +604,7 @@ mod tests {
                 &mut |_| unreachable!(),
                 &mut |_| {},
             )?;
-            let (size, rgba) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
-            let raster = Raster {
-                size,
-                origin: [0; 2],
-                rgba,
-            };
+            let raster = scene.paint_own_size(0)?;
             assert_eq!(pixel(&raster, 35, 12), [255; 4], "{kind}");
             assert_eq!(pixel(&raster, 35, 48), [0, 0, 0, 255], "{kind}");
         }

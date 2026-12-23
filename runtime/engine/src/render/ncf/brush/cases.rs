@@ -4,7 +4,6 @@ use super::*;
 use crate::graphics::{Raster, SampleTime};
 use crate::project::FrameRate;
 use crate::render::ncf::Scene;
-use crate::render::skia::mark::{LAYERS, STRETCH_MASKS};
 use nothing_format::ncf;
 use nothing_format::ncf::NcfDocument;
 use std::{path::Path, sync::Arc};
@@ -155,7 +154,7 @@ fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>)
                         if let Some(gpu) = gpu.as_deref_mut() {
                             // Inspect the raw texture before composition over a
                             // background, with the same premultiplication as CPU.
-                            let (texture, origin) = scene
+                            return scene
                                 .describe(
                                     size.into(),
                                     true,
@@ -163,14 +162,8 @@ fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>)
                                     gpu.ncf_kept_for_test(),
                                     None,
                                 )
-                                .and_then(|picture| {
-                                    gpu.skia_for_test().paint_picture(&picture, None)
-                                })
-                                .map_err(|error| format!("{error:#}"))?;
-                            let rgba = gpu
-                                .read_texture(&texture)
-                                .map_err(|error| format!("{error:#}"))?;
-                            return Ok(Raster { size, origin, rgba });
+                                .and_then(|picture| paint_on_device(gpu, &picture))
+                                .map_err(|error| format!("{error:#}"));
                         }
                         scene
                             .paint_frame(
@@ -344,13 +337,13 @@ fn hidden_rig_samples_referenced_brushes_without_drawing_stretch_masks() -> Resu
     ] {
         let scene = load(xml)?;
         STRETCH_MASKS.set(0);
-        LAYERS.set(0);
+        MARK_LAYERS.set(0);
         assert_eq!(center_pixel(&scene, 0)?, [255; 4]);
         assert_eq!(STRETCH_MASKS.get(), 0);
-        assert_eq!(LAYERS.get(), 0);
+        assert_eq!(MARK_LAYERS.get(), 0);
         assert_eq!(center_pixel(&scene, 1)?, visible);
         assert_eq!(STRETCH_MASKS.get(), 1);
-        assert_eq!(LAYERS.get(), 2);
+        assert_eq!(MARK_LAYERS.get(), 2);
     }
     // The hidden frame still samples the upper paint and reports its owner.
     let invalid = load(&stacked.replace(
@@ -420,7 +413,7 @@ fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()
     };
     let picture = draw(r#"type="stretch""#)?;
     STRETCH_MASKS.set(0);
-    let raster = crate::render::skia::raster(&picture, &Default::default())?;
+    let raster = paint(&picture)?;
     assert_eq!(STRETCH_MASKS.get(), 0);
     assert!(raster.rgba.chunks_exact(4).all(|p| p == [0, 68, 136, 255]));
     let error = draw(r#"type="scatter" spacing="0.01""#).unwrap_err();
