@@ -1,5 +1,4 @@
-use crate::{Color, Outline};
-use std::sync::Arc;
+use crate::{Color, Outline, Shared};
 
 /// One step that changes a group's finished picture. It works on light, not
 /// on stored colors, and counts what is past the picture's edge as
@@ -32,7 +31,7 @@ pub struct Behind {
     pub sigma: f32,
     /// Only what is below this outline is softened, in the group's units.
     /// Without one the group's mask and clip are the only limits.
-    pub within: Option<Arc<Outline>>,
+    pub within: Option<Shared<Outline>>,
 }
 
 /// The shadow of a box, in the units of what holds it. The box itself is not
@@ -41,7 +40,7 @@ pub struct Behind {
 pub struct BoxShadow {
     /// The edge of the box. An outer shadow shows only outside it, an inset
     /// one only inside it.
-    pub edge: Arc<Outline>,
+    pub edge: Shared<Outline>,
     /// The box after its shadow was spread. It casts an outer shadow. An
     /// inset one is cast by everything around it. `None` when the spread left
     /// nothing of it.

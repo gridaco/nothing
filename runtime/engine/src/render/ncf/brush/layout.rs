@@ -7,11 +7,10 @@ use super::{
     strips,
 };
 use anyhow::Result;
-use nothing_picture::Strips;
+use nothing_picture::{Shared, Strips};
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
-    sync::Arc,
 };
 
 // Count the capacity of the columns and Skia's estimate for the path, and
@@ -64,7 +63,7 @@ impl Key {
 struct Layout {
     key: Key,
     footprint: Region,
-    strips: Arc<Strips>,
+    strips: Shared<Strips>,
     /// What the footprint cost.
     budget: Budget,
     /// The length of a pixel for which the strips last passed their checks.
@@ -121,7 +120,7 @@ impl BrushLayouts {
         brush: &Brush<'_>,
         space: &FitSpace<'_>,
         pixel: f32,
-    ) -> Result<(Region, Arc<Strips>)> {
+    ) -> Result<(Region, Shared<Strips>)> {
         let mut recent = self.0.borrow_mut();
         let key = Key::new(brush, space);
         let found = key
@@ -137,7 +136,7 @@ impl BrushLayouts {
             let footprint = Region::from(path);
             // Whoever gets the footprint later shares this one outline.
             footprint.outline();
-            let strips = Arc::new(Strips {
+            let strips = Shared::new(Strips {
                 scale: space.unit,
                 pieces: laid.pieces.into_iter().map(|(piece, _)| piece).collect(),
             });
@@ -168,7 +167,7 @@ impl BrushLayouts {
             strips::check(&entry.strips, pixel, &mut budget)?;
             entry.checked.set(Some(pixel.to_bits()));
         }
-        Ok((entry.footprint.clone(), Arc::clone(&entry.strips)))
+        Ok((entry.footprint.clone(), entry.strips.clone()))
     }
 }
 
@@ -178,6 +177,7 @@ mod tests {
     use super::*;
     use nothing_picture::{Ribbon, Tone};
     use skia_safe::{Path, PathBuilder};
+    use std::sync::Arc;
 
     /// The footprint of a plain stretch, with its one ribbon.
     fn laid(mark: ToneMark) -> (Path, Ribbon) {
@@ -274,12 +274,12 @@ mod tests {
             let draw = |layouts| tone(&brush, &path, 8., pixel, None, layouts);
             let (footprint, first) = laid(draw(Some(&layouts))?.unwrap());
             let (_, again) = laid(draw(Some(&layouts))?.unwrap());
-            assert!(Arc::ptr_eq(&first.strips, &again.strips));
+            assert!(Arc::ptr_eq(first.strips.arc(), again.strips.arc()));
             *layouts.0.borrow_mut() = Recent::default();
             for layouts in [None, Some(&layouts)] {
                 let fresh = laid(draw(layouts)?.unwrap());
                 assert_eq!(fresh, (footprint.clone(), first.clone()));
-                assert!(!Arc::ptr_eq(&fresh.1.strips, &first.strips));
+                assert!(!Arc::ptr_eq(fresh.1.strips.arc(), first.strips.arc()));
             }
         }
         Ok(())
@@ -294,13 +294,13 @@ mod tests {
         let before = draw(&a, 1.)?.unwrap().mark;
         let after = draw(&b, 2.)?.unwrap().mark;
         assert_eq!((before.pixel, after.pixel), (1., 2.));
-        assert!(Arc::ptr_eq(&before.footprint, &after.footprint));
+        assert!(Arc::ptr_eq(before.footprint.arc(), after.footprint.arc()));
         let ribbon = |tone| match tone {
             Tone::Bent(mut ribbons) => ribbons.pop().unwrap(),
             Tone::Scattered { .. } => unreachable!(),
         };
         let (before, after) = (ribbon(before.tone), ribbon(after.tone));
-        assert!(Arc::ptr_eq(&before.strips, &after.strips));
+        assert!(Arc::ptr_eq(before.strips.arc(), after.strips.arc()));
         assert_eq!(before.artwork.bytes()[0], 64);
         assert_eq!(after.artwork.bytes()[0], 200);
 
@@ -340,7 +340,8 @@ mod tests {
         fit(&brush, 0.5, 4., 1.)?;
         brush.ends[0] = 0.;
         brush.profile = None;
-        assert!(Arc::ptr_eq(&original, &fit(&brush, 0.5, 4., 1.)?));
+        let again = fit(&brush, 0.5, 4., 1.)?;
+        assert!(Arc::ptr_eq(original.arc(), again.arc()));
         assert_eq!(layouts.0.borrow().entries.len(), 6);
         Ok(())
     }
@@ -357,7 +358,7 @@ mod tests {
             Ok((footprint.path, strips))
         };
         let first = fit(2.)?;
-        let original = Arc::downgrade(&first.1);
+        let original = Arc::downgrade(first.1.arc());
         let kept = ((*first.1).clone(), first.0.clone());
         drop(first);
         for index in 1..=ENTRIES {

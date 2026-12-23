@@ -8,9 +8,9 @@ use super::{
     progressive::Window,
 };
 use anyhow::{Result, ensure};
-use nothing_picture::{Column, Piece, Ribbon, Run, Strips, Turn};
+use nothing_picture::{Column, Piece, Ribbon, Run, Shared, Strips, Turn};
 use skia_safe::ContourMeasure;
-use std::sync::Arc;
+use std::mem::take;
 
 /// Fewest and most rows across a piece.
 const ROWS: [usize; 2] = [2, 48];
@@ -74,10 +74,8 @@ pub(super) fn piece(
             .filter(|corner| corner.at == lo);
         let leaving = corners.get(index).filter(|corner| corner.at == hi);
         let last = stations.len() - 1;
-        let mut run = Run {
-            columns: Vec::with_capacity(stations.len()),
-            ends: [false; 2],
-        };
+        let mut columns = Vec::with_capacity(stations.len());
+        let mut run_ends = [false; 2];
         for (index, &distance) in stations.iter().enumerate() {
             let frame = match (entering, leaving) {
                 (Some(corner), _) if index == 0 => Some((corner.vertex, corner.after)),
@@ -92,20 +90,17 @@ pub(super) fn piece(
                 width,
             };
             let [incoming, outgoing] = fit.tone_samples(distance);
-            let finishes = index == last && ends[1];
+            run_ends[1] = index == last && ends[1];
             if incoming != outgoing {
                 // Artwork must not stretch across a jump. The next run starts
                 // on the far side of it.
-                run.columns.push(column(incoming));
-                run.ends[1] = finishes;
-                keep(&mut runs, std::mem::take(&mut run));
-            } else {
-                run.ends[1] = finishes;
+                columns.push(column(incoming));
+                keep(&mut runs, take(&mut columns), take(&mut run_ends));
             }
-            run.ends[0] |= index == 0 && ends[0];
-            run.columns.push(column(outgoing));
+            run_ends[0] |= index == 0 && ends[0];
+            columns.push(column(outgoing));
         }
-        keep(&mut runs, run);
+        keep(&mut runs, columns, run_ends);
     }
     Piece {
         // Two flat triangles in each row miss the bend between two columns by
@@ -121,9 +116,10 @@ pub(super) fn piece(
 }
 
 /// A single column shows nothing unless the mark ends there.
-fn keep(runs: &mut Vec<Run>, run: Run) {
-    if run.columns.len() > 1 || run.ends != [false; 2] {
-        runs.push(run);
+fn keep(runs: &mut Vec<Run>, mut columns: Vec<Column>, ends: [bool; 2]) {
+    if columns.len() > 1 || ends != [false; 2] {
+        columns.shrink_to_fit();
+        runs.extend(Run::new(columns, ends));
     }
 }
 
@@ -158,7 +154,7 @@ pub(super) fn ribbons(
 ) -> Vec<Ribbon> {
     let whole = |pieces| Ribbon {
         artwork: tone.artwork.clone(),
-        strips: Arc::new(Strips { scale, pieces }),
+        strips: Shared::new(Strips { scale, pieces }),
     };
     let mut ribbons = Vec::new();
     let mut together = Vec::new();
@@ -166,7 +162,7 @@ pub(super) fn ribbons(
         if let Some(limit) = limit {
             // Only the last visible contour can end early. The contours
             // before it keep their artwork, even where the two cross.
-            ribbons.push(whole(std::mem::take(&mut together)));
+            ribbons.push(whole(take(&mut together)));
             ribbons.push(Ribbon {
                 artwork: tone.limited(limit),
                 ..whole(vec![piece])
@@ -187,8 +183,8 @@ pub(super) fn check(strips: &Strips, pixel: f32, budget: &mut Budget) -> Result<
     for piece in &strips.pieces {
         let band = 6. * (piece.rows + 2) as f64;
         for run in &piece.runs {
-            let ends = run.ends.iter().filter(|&&end| end).count();
-            budget.spend(band * (run.columns.len() - 1 + ends) as f64, 0.)?;
+            let ends = run.ends().iter().filter(|&&end| end).count();
+            budget.spend(band * (run.columns().len() - 1 + ends) as f64, 0.)?;
         }
         for turn in &piece.turns {
             let steps = turn.steps(margin) as f64;
@@ -207,12 +203,12 @@ pub(super) fn check(strips: &Strips, pixel: f32, budget: &mut Budget) -> Result<
     };
     let columns_fit = strips.pieces.iter().all(|piece| {
         let runs = piece.runs.iter().all(|run| {
-            let edges = [run.columns.first(), run.columns.last()];
+            let edges = [run.columns().first(), run.columns().last()];
             let beyond = edges.into_iter().flatten().zip([-margin, margin]);
-            run.columns
+            run.columns()
                 .iter()
                 .all(|column| within(column.at, column.along, 0., column.width))
-                && beyond.zip(run.ends).all(|((column, beyond), end)| {
+                && beyond.zip(run.ends()).all(|((column, beyond), end)| {
                     !end || within(column.at, column.along, beyond, column.width)
                 })
         });
@@ -232,7 +228,7 @@ pub(super) fn bytes(strips: &Strips) -> usize {
         let runs = piece
             .runs
             .iter()
-            .map(|run| size_of::<Run>() + run.columns.capacity() * size_of::<Column>());
+            .map(|run| size_of::<Run>() + size_of_val(run.columns()));
         let turns = piece
             .turns
             .iter()
@@ -271,10 +267,7 @@ mod tests {
             x,
             width: 20.,
         };
-        let straight = Run {
-            columns: vec![column(10., 0.), column(110., 100.)],
-            ends: [true; 2],
-        };
+        let straight = Run::new(vec![column(10., 0.), column(110., 100.)], [true; 2]).unwrap();
         assert_eq!(ribbon.artwork, art);
         assert_eq!(ribbon.strips.pieces.len(), 1);
         assert_eq!(ribbon.strips.pieces[0].rows, 4);
@@ -282,7 +275,7 @@ mod tests {
         let lap = "M60 20A40 40 0 0 1 60 100A40 40 0 0 1 60 20Z";
         let ribbons = bent(Stroke::new(&art, lap, 20.).mark(None));
         let runs = &ribbons[0].strips.pieces[0].runs;
-        assert!(runs.iter().all(|run| run.ends == [false; 2]));
+        assert!(runs.iter().all(|run| run.ends() == [false; 2]));
     }
 
     #[test]
@@ -293,11 +286,14 @@ mod tests {
         let [first, second] = &piece.runs[..] else {
             panic!("a run on each side")
         };
-        assert_eq!((first.ends, second.ends), ([true, false], [false, true]));
+        assert_eq!(
+            (first.ends(), second.ends()),
+            ([true, false], [false, true])
+        );
         let [turn] = &piece.turns[..] else {
             panic!("one corner")
         };
-        let (arrives, leaves) = (first.columns.last().unwrap(), second.columns[0]);
+        let (arrives, leaves) = (first.columns().last().unwrap(), second.columns()[0]);
         assert_eq!((arrives.at, leaves.at), ([60., 20.], [60., 20.]));
         assert_eq!((arrives.along, leaves.along), ([1., 0.], [0., 1.]));
         assert_eq!((turn.at, turn.along), ([60., 20.], [[1., 0.], [0., 1.]]));
@@ -320,7 +316,7 @@ mod tests {
         let ribbons = bent(tone(&brush, &path, 40., 1., None, None)?.unwrap().mark);
         let runs = &ribbons[0].strips.pieces[0].runs;
         let widths = |run: &Run| {
-            run.columns
+            run.columns()
                 .iter()
                 .map(|c| (c.x, c.width))
                 .collect::<Vec<_>>()
@@ -328,7 +324,10 @@ mod tests {
         assert_eq!(runs.len(), 2);
         assert_eq!(widths(&runs[0]), [(0., 40.), (50., 40.)]);
         assert_eq!(widths(&runs[1]), [(50., 10.), (100., 10.)]);
-        assert_eq!([runs[0].ends, runs[1].ends], [[true, false], [false, true]]);
+        assert_eq!(
+            [runs[0].ends(), runs[1].ends()],
+            [[true, false], [false, true]]
+        );
         Ok(())
     }
 
@@ -343,7 +342,7 @@ mod tests {
         let ribbons = bent(stroke([0.1, 0.75]).mark(None));
         assert_eq!(ribbons.len(), 2);
         assert!(ribbons[0].artwork == art && ribbons[1].artwork != art);
-        let starts = |ribbon: &Ribbon| ribbon.strips.pieces[0].runs[0].columns[0].at;
+        let starts = |ribbon: &Ribbon| ribbon.strips.pieces[0].runs[0].columns()[0].at;
         assert_eq!(starts(&ribbons[0]), [40., 50.]);
         assert_eq!(starts(&ribbons[1]), [20., 140.]);
         // At a pen lift nothing is cut short.
@@ -367,7 +366,7 @@ mod tests {
         let bands = strips.pieces[0]
             .runs
             .iter()
-            .map(|run| run.columns.len() - 1);
+            .map(|run| run.columns().len() - 1);
         let bands = bands.sum::<usize>() + 2;
         let steps = strips.pieces[0].turns[0].steps(MARGIN);
         let turn = (steps + 1) * 14 + 36 * steps;

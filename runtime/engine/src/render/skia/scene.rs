@@ -200,10 +200,10 @@ fn open<'a>(
         return Ok(None);
     }
     if changes_below(open.group)
-        && let Some(mask @ Mask::Painted(_)) = &open.group.mask
+        && let Some(mask @ Mask::Painted { .. }) = &open.group.mask
     {
         let mut coverage = Coverage::new(canvas, None)?;
-        behind::begin_mask(coverage.canvas(), tools.kept, mask, BlendMode::Src)?;
+        behind::begin_mask(coverage.canvas(), tools.kept, mask, BlendMode::Src);
         let (mask, filtered) = (open.thing.mask.clone(), open.filtered);
         pending.push(Step::Masked(open));
         pending.push(Step::Things(mask, filtered));
@@ -213,10 +213,11 @@ fn open<'a>(
     Ok(None)
 }
 
-/// Whether the mask, the clip and the opacity of a group say how much of a
-/// changed picture shows, and not how much of the group alone.
+/// Whether the mask, the clip and the opacity have to choose between what was
+/// below and what the group made of it. Otherwise it is the same to apply them
+/// to the image of a merged group before that is laid down.
 fn changes_below(group: &Group) -> bool {
-    group.blend.is_none() || group.behind.is_some()
+    group.merged.is_none() || group.behind.is_some()
 }
 
 fn fill<'a>(
@@ -237,24 +238,25 @@ fn fill<'a>(
             painted,
         )?;
     }
-    if let Some(blend) = group.blend {
+    let mut effects = None;
+    if let Some(merged) = &group.merged {
         let opacity = if below { 1. } else { group.opacity };
         let mut composite = Paint::default();
         composite
-            .set_blend_mode(blend_mode(blend))
+            .set_blend_mode(blend_mode(merged.blend))
             .set_alpha_f(opacity);
         if !below && let Some(bent) = only_bent(&open.thing, group) {
             bent::draw_faded(canvas, tools.kept, bent, &composite, group.clip.as_ref())?;
             canvas.restore_to_count(open.state);
             return Ok(());
         }
-        if blend == Blend::Normal {
+        if merged.blend == Blend::Normal {
             canvas.save_layer_alpha_f(None, opacity);
         } else {
             canvas.save_layer(&SaveLayerRec::default().paint(&composite));
         }
+        effects = effect::begin(canvas, &merged.effects)?;
     }
-    let effects = effect::begin(canvas, &group.effects)?;
     let filtered = open.filtered || effects.is_some();
     let inside = open.thing.inside.clone();
     pending.push(Step::Inside(open, effects));
@@ -278,8 +280,8 @@ fn close<'a>(
             bent::clip(canvas, tools.kept, clip)?;
         }
         if let Some(mask) = &open.group.mask {
-            behind::begin_mask(canvas, tools.kept, mask, BlendMode::DstIn)?;
-            if matches!(mask, Mask::Painted(_)) {
+            behind::begin_mask(canvas, tools.kept, mask, BlendMode::DstIn);
+            if matches!(mask, Mask::Painted { .. }) {
                 pending.push(Step::Restore(open.state));
                 pending.push(Step::Things(open.thing.mask, filtered));
                 return Ok(());
@@ -290,13 +292,13 @@ fn close<'a>(
     Ok(())
 }
 
-/// The bent picture of a group that holds nothing else.
+/// The bent image of a group that holds nothing else.
 fn only_bent<'a>(thing: &Standing<'a>, group: &Group) -> Option<&'a Bent> {
     let mut inside = thing.inside.clone();
     let first = inside.next()?;
     match &first.item.kind {
         Kind::Bent(bent)
-            if group.effects.is_empty()
+            if !behind::has_effects(group)
                 && group.mask.is_none()
                 && first.item.place == Place::HERE
                 && inside.next().is_none() =>

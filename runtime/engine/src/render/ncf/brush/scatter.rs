@@ -183,7 +183,7 @@ impl ToneMark {
         );
         let [width, height] = artwork.size().map(|side| side as f32);
         let mut visits = 0;
-        for copy in copies {
+        for copy in copies.iter() {
             let placed = *to_pixels * place::as_matrix(copy);
             let covered: IRect = placed.map_rect(Rect::from_wh(width, height)).0.round_out();
             if let Some(covered) = IRect::intersect(&covered, &area)

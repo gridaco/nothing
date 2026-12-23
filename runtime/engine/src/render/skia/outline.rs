@@ -1,5 +1,5 @@
 //! Places, colors and outlines as Skia holds them.
-use nothing_picture::{Bounds, Color, Outline, Place, Rule, Trace, Verb};
+use nothing_picture::{Bounds, Color, Outline, Place, Rule, Shared, Trace, Verb};
 use skia_safe::{Color4f, Matrix, Path, PathDirection, PathFillType, PathVerb, Point, RRect, Rect};
 use std::{
     cell::RefCell,
@@ -61,7 +61,7 @@ fn traced(trace: &Trace) -> Path {
 }
 
 /// An outline that stands somewhere, in the units of what holds it.
-pub(super) fn traced_at(paths: &Paths, place: &Place, outline: &Arc<Outline>) -> Path {
+pub(super) fn traced_at(paths: &Paths, place: &Place, outline: &Shared<Outline>) -> Path {
     let path = paths.path(outline);
     if *place == Place::HERE {
         path
@@ -84,7 +84,8 @@ impl Paths {
             .retain(|_, (outline, _)| outline.strong_count() > 0);
     }
 
-    pub(super) fn path(&self, outline: &Arc<Outline>) -> Path {
+    pub(super) fn path(&self, outline: &Shared<Outline>) -> Path {
+        let outline = outline.arc();
         let key = Arc::as_ptr(outline);
         if let Some((_, path)) = self.0.borrow().get(&key) {
             return path.clone();
@@ -107,13 +108,13 @@ mod tests {
     #[test]
     fn an_outline_somebody_keeps_comes_back_as_the_same_path() {
         let paths = Paths::default();
-        let outline = Arc::new(Outline::Ellipse(Bounds {
+        let outline = Shared::new(Outline::Ellipse(Bounds {
             min: [0.; 2],
             max: [4., 2.],
         }));
         let once = paths.path(&outline).generation_id();
         assert_ne!(once, paths.path(&outline).generation_id());
-        let kept = Arc::clone(&outline);
+        let kept = outline.clone();
         let first = paths.path(&outline).generation_id();
         assert_eq!(first, paths.path(&kept).generation_id());
         paths.sweep();

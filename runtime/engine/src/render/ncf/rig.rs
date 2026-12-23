@@ -17,7 +17,7 @@ use nothing_format::ncf::{
         painted::{self, clip, order},
     },
 };
-use nothing_picture::{Bent, Blend, Clip, Grid, Group};
+use nothing_picture::{Bent, Blend, Clip, Grid, Group, Merged, Mesh, Shared};
 use roxmltree::{Document, Node, NodeId};
 use std::{
     cell::RefCell,
@@ -78,7 +78,7 @@ pub(super) fn textures(
 
 pub(super) struct Rig {
     revision: Arc<()>,
-    meshes: HashMap<NodeId, Arc<Grid>>,
+    meshes: HashMap<NodeId, Shared<Grid>>,
 }
 
 struct Prepared {
@@ -116,11 +116,9 @@ impl Rig {
                 points.len(),
             )
             .map_err(anyhow::Error::msg)?;
-            let grid = Grid {
-                rest: points.into_iter().map(|(x, y)| [x, y]).collect(),
-                triangles,
-            };
-            meshes.insert(node.id(), Arc::new(grid));
+            let rest = points.into_iter().map(|(x, y)| [x, y]).collect();
+            let grid = Grid::new(rest, triangles).context("mesh index out of range")?;
+            meshes.insert(node.id(), Shared::new(grid));
         }
         Ok(Self {
             revision: Arc::new(()),
@@ -356,24 +354,32 @@ fn vertices(ctx: &Moment, node: Node) -> Result<Vec<[f64; 2]>> {
     Ok(positions.into_iter().map(|p| [p.x, p.y]).collect())
 }
 
-/// The picture of a mesh over the points it has now.
-fn bent(ctx: &Moment, node: Node, points: Vec<[f64; 2]>) -> Result<Bent> {
+/// The grid of a mesh over the points it has now.
+fn over(ctx: &Moment, node: Node, points: Vec<[f64; 2]>) -> Result<Mesh> {
     let grid = ctx
         .file
         .rig
         .as_ref()
         .and_then(|r| r.meshes.get(&node.id()))
         .context("missing mesh topology")?;
+    mesh::over(grid, points)
+}
+
+/// The image of a mesh over the points it has now.
+fn bent(ctx: &Moment, node: Node, points: Vec<[f64; 2]>) -> Result<Bent> {
     let href = node
         .unqualified_attribute("href")
         .context("missing mesh href")?;
     let image = ctx.file.images.get(href).context("missing mesh image")?;
-    mesh::bent(image.texture()?, grid, points)
+    Ok(Bent {
+        image: image.texture()?,
+        mesh: over(ctx, node, points)?,
+    })
 }
 
-/// What a mesh covers as a mask, whatever its picture shows there.
-pub(super) fn silhouette(ctx: &Moment, node: Node) -> Result<Bent> {
-    bent(ctx, node, vertices(ctx, node)?)
+/// What a mesh covers as a mask, whatever its image shows there.
+pub(super) fn silhouette(ctx: &Moment, node: Node) -> Result<Mesh> {
+    over(ctx, node, vertices(ctx, node)?)
 }
 
 /// A mesh, and the group that fades, blends or clips it if anything does.
@@ -394,11 +400,11 @@ pub(super) fn mesh(ctx: &Moment, node: Node) -> Result<Option<(Bent, Option<Grou
     if clip.is_none() && opacity == 1. && blend == Blend::Normal {
         return Ok(Some((bent, None)));
     }
-    if bent.bounds().is_empty() {
+    if bent.mesh.bounds().is_empty() {
         return Ok(None);
     }
     let group = Group {
-        blend: Some(blend),
+        merged: Some(Merged::new(blend)),
         opacity,
         clip: clip.map(|node| self::clip(ctx, node)).transpose()?,
         ..Group::default()

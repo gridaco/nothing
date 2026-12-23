@@ -14,7 +14,9 @@ use super::super::{
 use super::placed;
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{self, ExactTime, UnqualifiedAttributes};
-use nothing_picture::{Blend, Drawing, Group, Items, Kind, Mask, OpenGroup, Place, Reading, Shape};
+use nothing_picture::{
+    Blend, Drawing, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading, Shape,
+};
 use skia_safe::{Matrix, Rect};
 use std::{ops::Range, rc::Rc};
 
@@ -37,19 +39,27 @@ pub(in crate::render::ncf) fn children(
     walk.finish()
 }
 
-/// A mask by itself, and what paints it.
+/// A single drawing behind a mask of the scene. Both stand at `place`.
 #[cfg(feature = "host-audio")]
-pub(in crate::render::ncf) fn mask(
+pub(in crate::render::ncf) fn masked(
     ctx: &Moment<'_>,
+    drawing: Drawing,
     mask: Element<'_, '_>,
-    pixels: PixelGrid,
-) -> Result<(Mask, Items)> {
+    place: &Matrix,
+    mut pixels: PixelGrid,
+) -> Result<Items> {
+    pixels.stand(place);
     let mut walk = Walk::new(ctx);
-    walk.open(Place::HERE, Group::default());
-    walk.push(Step::Mask(mask), None, &Scope::new(pixels));
-    walk.run()?;
-    let open = walk.open.pop().expect("the group that is masked");
-    Ok((open.group.mask.expect("its mask"), open.mask))
+    let group = Group {
+        merged: Some(Merged::new(Blend::Normal)),
+        ..Group::default()
+    };
+    walk.open(as_data(place), group);
+    walk.draw(Place::HERE, Some(drawing));
+    let scope = Scope::new(pixels);
+    walk.push(Step::Close, None, &scope);
+    walk.push(Step::Mask(mask), None, &scope);
+    walk.finish()
 }
 
 /// The region of a mask's shape, and where it stands in what it masks.
@@ -109,7 +119,7 @@ enum Step<'a, 'input> {
     Clip(Element<'a, 'input>),
     Mask(Element<'a, 'input>),
     /// Everything that paints a mask is described.
-    MaskPainted,
+    MaskPainted(Reading),
     Close,
 }
 
@@ -125,8 +135,8 @@ struct Open {
     at: OpenGroup,
     place: Place,
     group: Group,
-    /// What paints its mask.
-    mask: Items,
+    /// What paints its mask, and how that is read.
+    painted: Option<(Items, Reading)>,
 }
 
 /// Scenes nest thousands of groups, so what is still to do waits on the heap.
@@ -187,9 +197,9 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
                 Ok(())
             }
             Step::Mask(mask) => self.mask(ctx, mask, scope),
-            Step::MaskPainted => {
-                let painted = self.lists.pop().expect("the list of a mask");
-                self.open.last_mut().expect("a masked group").mask = painted;
+            Step::MaskPainted(reading) => {
+                let mask = self.lists.pop().expect("the list of a mask");
+                self.open.last_mut().expect("a masked group").painted = Some((mask, reading));
                 Ok(())
             }
             Step::Close => {
@@ -217,7 +227,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             at,
             place,
             group,
-            mask: Items::default(),
+            painted: None,
         });
     }
 
@@ -226,9 +236,16 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
     }
 
     fn close(&mut self) {
-        let open = self.open.pop().expect("an open group");
-        self.items()
-            .close(open.at, open.place, open.group, open.mask);
+        let Open {
+            at,
+            place,
+            group,
+            painted,
+        } = self.open.pop().expect("an open group");
+        match painted {
+            Some((mask, reading)) => self.items().close_masked(at, place, group, mask, reading),
+            None => self.items().close(at, place, group),
+        }
     }
 
     fn owners(&mut self, nodes: impl Iterator<Item = Element<'a, 'input>>, scope: &Scope) {
@@ -353,8 +370,8 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             .flatten();
         let changes_below = blend.is_none() || behind.is_some();
         let group = Group {
-            blend,
             behind,
+            merged: blend.map(Merged::new),
             opacity,
             ..Group::default()
         };
@@ -405,27 +422,26 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         let source = child(mask, "shape")
             .or_else(|| child(mask, "mesh"))
             .with_context(|| ctx.error(mask, "mask needs one source"))?;
-        let mask = match ctx.string(mask, "type", "")?.as_str() {
-            "geometry" if source.has_tag_name("mesh") => {
-                Mask::Silhouette(rig::silhouette(ctx, source)?)
-            }
+        let reading = match ctx.string(mask, "type", "")?.as_str() {
             "geometry" => {
-                let (matrix, region) = mask_region(ctx, source)?;
-                Mask::Outline {
-                    place: as_data(&matrix),
-                    outline: region.outline(),
-                }
+                self.group().mask = Some(if source.has_tag_name("mesh") {
+                    Mask::Silhouette(rig::silhouette(ctx, source)?)
+                } else {
+                    let (matrix, region) = mask_region(ctx, source)?;
+                    Mask::Outline {
+                        place: as_data(&matrix),
+                        outline: region.outline(),
+                    }
+                });
+                return Ok(());
             }
-            "alpha" => Mask::Painted(Reading::Alpha),
-            "luminance" => Mask::Painted(Reading::Brightness),
+            "alpha" => Reading::Alpha,
+            "luminance" => Reading::Brightness,
             _ => bail!("{}", ctx.error(mask, "unknown mask type")),
         };
-        if let Mask::Painted(_) = mask {
-            self.lists.push(Items::default());
-            self.push(Step::MaskPainted, None, scope);
-            self.push(Step::Owner(source), Some(source), scope);
-        }
-        self.group().mask = Some(mask);
+        self.lists.push(Items::default());
+        self.push(Step::MaskPainted(reading), None, scope);
+        self.push(Step::Owner(source), Some(source), scope);
         Ok(())
     }
 
@@ -440,7 +456,9 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         if let Some(filter) = child(owner, "filter") {
             let effects = filter::effects(ctx, filter)?;
             scope.pixels.reach(&effects);
-            self.group().effects = effects;
+            if let Some(merged) = &mut self.group().merged {
+                merged.effects = effects;
+            }
         }
         if let Some((element, geometry)) = geometry {
             // Where the geometry stands in the file decides what lies on it.
@@ -517,7 +535,7 @@ fn blend(ctx: &Moment<'_>, owner: Element<'_, '_>) -> Result<Option<Blend>> {
         "normal" => Some(Blend::Normal),
         "multiply" => Some(Blend::Multiply),
         "screen" => Some(Blend::Screen),
-        // An effect needs a picture of its own to work on.
+        // An effect needs an image of its own to work on.
         "pass-through" => child(owner, "filter")
             .is_some_and(|filter| elements(filter).next().is_some())
             .then_some(Blend::Normal),

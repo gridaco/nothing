@@ -1,12 +1,13 @@
+use crate::Shared;
 use std::{fmt, sync::Arc};
 
 /// Stored pixels, row by row from the top left. Everything that shows them
 /// shares them.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Pixels {
     size: [u32; 2],
     format: Format,
-    bytes: Arc<Vec<u8>>,
+    bytes: Shared<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +42,7 @@ impl Pixels {
         (expected == bytes.len()).then_some(Self {
             size,
             format,
-            bytes,
+            bytes: bytes.into(),
         })
     }
 
@@ -57,19 +58,9 @@ impl Pixels {
     /// The bytes, shared. While they live, their address tells them apart
     /// from any others, so a painter can keep what it made from them.
     pub fn bytes(&self) -> &Arc<Vec<u8>> {
-        &self.bytes
+        self.bytes.arc()
     }
 }
-
-impl PartialEq for Pixels {
-    fn eq(&self, other: &Self) -> bool {
-        self.size == other.size
-            && self.format == other.format
-            && (Arc::ptr_eq(&self.bytes, &other.bytes) || self.bytes == other.bytes)
-    }
-}
-
-impl Eq for Pixels {}
 
 impl fmt::Debug for Pixels {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

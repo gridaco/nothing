@@ -5,11 +5,10 @@ use super::{
     ramp,
 };
 use anyhow::{Context, Result};
-use nothing_picture::{Blend, Fill, Ink, Outline};
+use nothing_picture::{Blend, Fill, Ink, Outline, Shared};
 use skia_safe::{
     BlendMode, Canvas, Color, FilterMode, Paint, SamplingOptions, TileMode, canvas::SaveLayerRec,
 };
-use std::sync::Arc;
 
 pub(in crate::render) fn blend_mode(blend: Blend) -> BlendMode {
     match blend {
@@ -53,7 +52,7 @@ pub(in crate::render) fn paint(_canvas: &Canvas, kept: &Kept, ink: &Ink) -> Resu
 pub(super) fn fill_outline(
     canvas: &Canvas,
     kept: &Kept,
-    outline: &Arc<Outline>,
+    outline: &Shared<Outline>,
     inks: &[Ink],
 ) -> Result<()> {
     let Some((first, upper)) = inks.split_first() else {

@@ -1,5 +1,4 @@
-use crate::{Outline, Pixels, Place};
-use std::sync::Arc;
+use crate::{Outline, Pixels, Place, Shared};
 
 /// What a brush with a picture of its tone leaves along a stroke: how much
 /// ink lands where. A brush with hard edges leaves an ordinary outline.
@@ -7,7 +6,7 @@ use std::sync::Arc;
 pub struct Mark {
     /// Around everything the tone covers, in the shape's units. No ink lands
     /// outside it.
-    pub footprint: Arc<Outline>,
+    pub footprint: Shared<Outline>,
     /// How long one pixel is, in the shape's units. The mark was worked out
     /// to look right at this size.
     pub pixel: f32,
@@ -23,7 +22,7 @@ pub enum Tone {
     Scattered {
         artwork: Pixels,
         /// From the artwork's pixels to the shape's units.
-        copies: Vec<Place>,
+        copies: Shared<Vec<Place>>,
         overlap: Overlap,
     },
 }
@@ -41,7 +40,7 @@ pub enum Overlap {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ribbon {
     pub artwork: Pixels,
-    pub strips: Arc<Strips>,
+    pub strips: Shared<Strips>,
 }
 
 /// Where the columns of an artwork land along a stroke. An unchanged stroke
@@ -66,12 +65,28 @@ pub struct Piece {
 
 /// Columns along a smooth part of the stroke. Between two of them the artwork
 /// is bent from one to the next.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Run {
-    pub columns: Vec<Column>,
+    columns: Vec<Column>,
+    ends: [bool; 2],
+}
+
+impl Run {
+    /// `None` without any column.
+    pub fn new(columns: Vec<Column>, ends: [bool; 2]) -> Option<Self> {
+        (!columns.is_empty()).then_some(Self { columns, ends })
+    }
+
+    /// One or more.
+    pub fn columns(&self) -> &[Column] {
+        &self.columns
+    }
+
     /// Whether the mark ends before the first column and after the last one,
     /// instead of going on in another run.
-    pub ends: [bool; 2],
+    pub fn ends(&self) -> [bool; 2] {
+        self.ends
+    }
 }
 
 /// One column of the artwork, laid across the stroke.

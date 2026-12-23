@@ -19,16 +19,20 @@ mod mark;
 mod outline;
 mod pixels;
 mod place;
+mod shared;
 mod space;
 
 pub use coverage::{Clip, Mask, Reading};
 pub use effect::{Behind, BoxShadow, Effect, Shadow};
 pub use ink::{Blend, Color, Fill, Gradient, Ink, Ramp, Stop};
-pub use item::{Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, OpenGroup, Shape, Standing};
+pub use item::{
+    Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, Merged, Mesh, OpenGroup, Shape, Standing,
+};
 pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
 pub use outline::{Bounds, Outline, Rule, Trace, Verb};
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
+pub use shared::Shared;
 pub use space::{Lens, Plane, Sheet, Space};
 
 /// One frame, or a placed scene that is painted by itself.

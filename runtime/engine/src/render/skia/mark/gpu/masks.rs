@@ -38,9 +38,10 @@ impl Key {
         let [ribbon] = ribbons.as_slice() else {
             return None;
         };
-        (Arc::strong_count(&ribbon.strips) > 1).then(|| Self {
-            strips: Arc::downgrade(&ribbon.strips),
-            footprint: Arc::downgrade(&mark.mark.footprint),
+        let strips = ribbon.strips.arc();
+        (Arc::strong_count(strips) > 1).then(|| Self {
+            strips: Arc::downgrade(strips),
+            footprint: Arc::downgrade(mark.mark.footprint.arc()),
             tone: Arc::downgrade(ribbon.artwork.bytes()),
             pixel: mark.mark.pixel.to_bits(),
             // The affine transform is already relative to the clipped mask.

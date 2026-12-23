@@ -1,13 +1,13 @@
 //! Skia works out where outlines run. A picture gets them as plain data.
-use nothing_picture::{Bounds, Outline, Rule, Trace, Verb};
+use nothing_picture::{Bounds, Outline, Rule, Shared, Trace, Verb};
 use skia_safe::{Path, PathFillType, PathVerb, Rect};
-use std::{cell::OnceCell, sync::Arc};
+use std::cell::OnceCell;
 
 /// A region to work with, and the same region as a picture shows it.
 #[derive(Clone, Default)]
 pub(super) struct Region {
     pub(super) path: Path,
-    outline: OnceCell<Arc<Outline>>,
+    outline: OnceCell<Shared<Outline>>,
 }
 
 impl Region {
@@ -15,12 +15,13 @@ impl Region {
     pub(super) fn exact(path: Path, outline: Outline) -> Self {
         Self {
             path,
-            outline: OnceCell::from(Arc::new(outline)),
+            outline: OnceCell::from(Shared::new(outline)),
         }
     }
 
-    pub(super) fn outline(&self) -> Arc<Outline> {
-        Arc::clone(self.outline.get_or_init(|| Arc::new(outline(&self.path))))
+    pub(super) fn outline(&self) -> Shared<Outline> {
+        let known = || Shared::new(outline(&self.path));
+        self.outline.get_or_init(known).clone()
     }
 }
 

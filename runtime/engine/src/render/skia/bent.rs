@@ -1,7 +1,7 @@
-//! Bent pictures.
+//! Bent images.
 use super::{Kept, outline::rect, pixels::Images};
 use anyhow::{Context, Result};
-use nothing_picture::{Bent, Clip};
+use nothing_picture::{Bent, Clip, Mesh};
 use skia_safe::{
     BlendMode, Canvas, Color, FilterMode, Matrix, Paint, Point, Rect, SamplingOptions, TileMode,
     canvas::SaveLayerRec, vertices,
@@ -15,10 +15,10 @@ fn point([x, y]: Pair) -> Point {
 }
 
 /// The box around every triangle.
-fn covered(bent: &Bent) -> Rect {
+fn covered(mesh: &Mesh) -> Rect {
     let mut bounds = Rect::from_ltrb(f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for &index in bent.grid.triangles.as_flattened() {
-        let p = point(bent.points[index]);
+    for &index in mesh.grid().triangles().as_flattened() {
+        let p = point(mesh.points()[index]);
         bounds.left = bounds.left.min(p.x);
         bounds.top = bounds.top.min(p.y);
         bounds.right = bounds.right.max(p.x);
@@ -27,81 +27,89 @@ fn covered(bent: &Bent) -> Rect {
     bounds
 }
 
+/// The same, unless none of it can show.
+fn visible(canvas: &Canvas, mesh: &Mesh) -> Option<Rect> {
+    let bounds = covered(mesh);
+    let clip = canvas.local_clip_bounds()?;
+    (!bounds.is_empty() && clip.intersects(bounds)).then_some(bounds)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Surface {
     Composite,
     // The group already supplied a transparent layer for opacity, blend or clip.
     Isolated,
-    Coverage,
 }
 
 pub(super) fn draw(canvas: &Canvas, images: &Images, bent: &Bent, surface: Surface) -> Result<()> {
-    let triangles = bent.grid.triangles.as_slice();
-    let geometry_mask = surface == Surface::Coverage;
-    let bounds = covered(bent);
-    if bounds.is_empty()
-        || canvas
-            .local_clip_bounds()
-            .is_none_or(|clip| !clip.intersects(bounds))
-    {
+    let Some(bounds) = visible(canvas, &bent.mesh) else {
         return Ok(());
-    }
+    };
 
     // Graphite may reduce a pixel-aligned image shader to nearest sampling
     // based on the canvas alone. Mesh UVs can still interpolate subpixels.
     // Reflect the U axis both here and in the shader. The two exact sign
     // changes cancel while keeping the shader from being treated as a blit.
-    let reflect = !geometry_mask && canvas.local_to_device_as_3x3().is_translate();
+    let reflect = canvas.local_to_device_as_3x3().is_translate();
+    let matrix = reflect.then(|| Matrix::scale((-1., 1.)));
+    let shader = images
+        .image(&bent.image)?
+        .to_shader(
+            (TileMode::Clamp, TileMode::Clamp),
+            SamplingOptions::from(FilterMode::Linear),
+            matrix.as_ref(),
+        )
+        .context("create the shader of a bent image")?;
     let mut paint = Paint::default();
-    if geometry_mask {
-        paint.set_color(Color::WHITE);
-    } else {
-        let matrix = reflect.then(|| Matrix::scale((-1., 1.)));
-        let shader = images
-            .image(&bent.image)?
-            .to_shader(
-                (TileMode::Clamp, TileMode::Clamp),
-                SamplingOptions::from(FilterMode::Linear),
-                matrix.as_ref(),
-            )
-            .context("create the shader of a bent picture")?;
-        paint.set_shader(shader);
-    }
+    paint.set_shader(shader);
     // A fold replaces even a fully opaque earlier triangle with the final
     // sample, which may be transparent. Replace within a tight, transparent
-    // layer and composite the whole mesh once. White coverage is idempotent.
-    let layer = if !geometry_mask && triangles.len() > 1 {
+    // layer and composite the whole mesh once.
+    let layer = if bent.mesh.grid().triangles().len() > 1 {
         paint.set_blend_mode(BlendMode::Src);
         (surface == Surface::Composite)
             .then(|| canvas.save_layer(&SaveLayerRec::default().bounds(&bounds)))
     } else {
         None
     };
-    // Skia uses u16 indices. Keep even an expanded batch within that range
-    // and maintain triple order and the same isolated layer across batches.
-    for batch in triangles.chunks(BATCH_TRIANGLES) {
-        let vertices = batch_vertices(&bent.points, &bent.grid.rest, batch, geometry_mask, reflect);
-        canvas.draw_vertices(&vertices, BlendMode::Modulate, &paint);
-    }
+    draw_triangles(canvas, &bent.mesh, Some(reflect), &paint);
     if let Some(state) = layer {
         canvas.restore_to_count(state);
     }
     Ok(())
 }
 
+/// Paint the triangles white. Where they lie on each other, white stays white.
+pub(super) fn cover(canvas: &Canvas, mesh: &Mesh) {
+    if visible(canvas, mesh).is_some() {
+        let mut white = Paint::default();
+        white.set_color(Color::WHITE);
+        draw_triangles(canvas, mesh, None, &white);
+    }
+}
+
+/// `texture` says whether to reflect where an image is read, if one is.
+fn draw_triangles(canvas: &Canvas, mesh: &Mesh, texture: Option<bool>, paint: &Paint) {
+    // Skia uses u16 indices. Keep even an expanded batch within that range
+    // and maintain triple order and the same isolated layer across batches.
+    for batch in mesh.grid().triangles().chunks(BATCH_TRIANGLES) {
+        let vertices = batch_vertices(mesh, batch, texture);
+        canvas.draw_vertices(&vertices, BlendMode::Modulate, paint);
+    }
+}
+
 fn batch_vertices(
-    positions: &[Pair],
-    uv: &[Pair],
+    mesh: &Mesh,
     triangles: &[[usize; 3]],
-    geometry_mask: bool,
-    reflect: bool,
+    texture: Option<bool>,
 ) -> vertices::Vertices {
+    let positions = mesh.points();
     let count = triangles.len() * 3;
     let indexed = positions.len() <= count;
-    let flags = if geometry_mask {
-        vertices::BuilderFlags::empty()
-    } else {
+    let flags = if texture.is_some() {
         vertices::BuilderFlags::HAS_TEX_COORDS
+    } else {
+        vertices::BuilderFlags::empty()
     };
     let mut builder = vertices::Builder::new(
         vertices::VertexMode::Triangles,
@@ -139,8 +147,8 @@ fn batch_vertices(
     };
     fill(builder.positions(), positions);
     if let Some(tex) = builder.tex_coords() {
-        fill(tex, uv);
-        if reflect {
+        fill(tex, mesh.grid().rest());
+        if texture == Some(true) {
             for p in tex {
                 p.x = -p.x;
             }
@@ -149,8 +157,8 @@ fn batch_vertices(
     builder.detach()
 }
 
-/// Lay a group down that holds nothing but this picture. Rigs fade and clip
-/// many of them, and one layer as large as the picture is enough for that.
+/// Lay a group down that holds nothing but this image. Rigs fade and clip many
+/// of them, and one layer as large as the image is enough for that.
 pub(super) fn draw_faded(
     canvas: &Canvas,
     kept: &Kept,
@@ -158,7 +166,7 @@ pub(super) fn draw_faded(
     composite: &Paint,
     clip: Option<&Clip>,
 ) -> Result<()> {
-    let bounds = rect(&bent.bounds());
+    let bounds = rect(&bent.mesh.bounds());
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(composite));
     draw(canvas, &kept.images, bent, Surface::Isolated)?;
     if let Some(clip) = clip {
@@ -177,8 +185,8 @@ pub(super) fn clip(canvas: &Canvas, kept: &Kept, clip: &Clip) -> Result<()> {
         BlendMode::DstIn
     });
     let state = canvas.save_layer(&SaveLayerRec::default().paint(&paint));
-    for picture in &clip.by {
-        draw(canvas, &kept.images, picture, Surface::Composite)?;
+    for image in &clip.by {
+        draw(canvas, &kept.images, image, Surface::Composite)?;
     }
     canvas.restore_to_count(state);
     Ok(())
@@ -188,13 +196,18 @@ pub(super) fn clip(canvas: &Canvas, kept: &Kept, clip: &Clip) -> Result<()> {
 mod tests {
     use super::*;
     use crate::render::skia_gpu::{Cpu, Painter};
-    use nothing_picture::{Alpha, Format, Grid, Pixels};
+    use nothing_picture::{Alpha, Format, Grid, Pixels, Shared};
     use std::sync::Arc;
 
     /// Red, half-transparent blue and nothing, side by side.
     fn texture() -> Pixels {
         let bytes = vec![255, 0, 0, 255, 0, 0, 128, 128, 0, 0, 0, 0];
         Pixels::new([3, 1], Format::Color(Alpha::Premultiplied), Arc::new(bytes)).unwrap()
+    }
+
+    fn mesh(points: &[Pair], rest: &[Pair], triangles: &[[usize; 3]]) -> Mesh {
+        let grid = Grid::new(rest.to_vec(), triangles.to_vec()).unwrap();
+        Mesh::new(Shared::new(grid), points.to_vec()).unwrap()
     }
 
     fn paint(
@@ -207,11 +220,7 @@ mod tests {
     ) -> Result<()> {
         let bent = Bent {
             image: image.clone(),
-            grid: Arc::new(Grid {
-                rest: rest.to_vec(),
-                triangles: triangles.to_vec(),
-            }),
-            points: points.to_vec(),
+            mesh: mesh(points, rest, triangles),
         };
         draw(canvas, &Images::default(), &bent, surface)
     }
@@ -282,14 +291,7 @@ mod tests {
         )?;
         canvas.restore_to_count(state);
         canvas.translate((8., 0.));
-        paint(
-            canvas,
-            picture,
-            &positions,
-            &uv,
-            &triangles,
-            Surface::Coverage,
-        )?;
+        cover(canvas, &mesh(&positions, &uv, &triangles));
         canvas.translate((-8., 0.));
         // With an identity canvas, sample halfway between the first two
         // texels. Either nearest neighbour is a visibly different colour.

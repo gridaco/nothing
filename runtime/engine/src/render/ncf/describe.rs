@@ -4,7 +4,7 @@ mod walk;
 
 pub(super) use walk::children;
 #[cfg(feature = "host-audio")]
-pub(super) use walk::{mask, mask_region};
+pub(super) use walk::{mask_region, masked};
 
 use super::{
     Element, Kept, Scene, attach, file::SceneFile, fonts, moment::Moment, patch::ArtworkPatch,
@@ -16,8 +16,8 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
-use nothing_picture::{Color, Content, Kind, Picture};
-use std::{ops::Range, sync::Arc};
+use nothing_picture::{Color, Content, Kind, Picture, Shared};
+use std::ops::Range;
 
 impl Scene {
     /// Everything a frame shows. `drawables` picks from what stands in the
@@ -208,7 +208,7 @@ fn placed(
     // Planes are always painted by themselves.
     if file.spatial || !file.reads_backdrop {
         let scene = scene.describe(everything, pixels.clone())?;
-        return Ok(Some(Kind::Scene(Arc::new(scene))));
+        return Ok(Some(Kind::Scene(Shared::new(scene))));
     }
     // What softens the picture below it reads only the scene it is in.
     let edges = view_rect(viewport)?;
@@ -223,7 +223,7 @@ fn placed(
         size[1] as f32 / edges.height(),
     ];
     let scene = scene.describe(everything, PixelGrid::new(size, scale))?;
-    Ok(Some(Kind::Picture(Arc::new(Picture {
+    Ok(Some(Kind::Picture(Shared::new(Picture {
         size,
         scale,
         scene,

@@ -1,17 +1,21 @@
-use crate::{Bent, Outline, Place};
-use std::sync::Arc;
+use crate::{Bent, Mesh, Outline, Place, Shared};
 
 /// Limits a group to where something else is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mask {
     /// Inside an outline that stands somewhere in the group.
-    Outline { place: Place, outline: Arc<Outline> },
-    /// Where a bent picture lands, whatever it shows there. In the group's
-    /// units.
-    Silhouette(Bent),
-    /// Where something is painted. [`Standing::mask`](crate::Standing) holds
-    /// what paints it, in the group's units.
-    Painted(Reading),
+    Outline {
+        place: Place,
+        outline: Shared<Outline>,
+    },
+    /// Inside the triangles of a mesh, in the group's units.
+    Silhouette(Mesh),
+    /// Where something is painted. [`Standing::mask`](crate::Standing::mask)
+    /// holds what paints it, in the group's units. Only
+    /// [`Items::close_masked`](crate::Items::close_masked) makes one, because
+    /// it takes both together.
+    #[non_exhaustive]
+    Painted { reading: Reading },
 }
 
 /// What of a painted mask lets the group show.
@@ -24,7 +28,7 @@ pub enum Reading {
     Brightness,
 }
 
-/// Limits a group to where bent pictures are, by their alpha.
+/// Limits a group to where bent images are, by their alpha.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Clip {
     /// In the group's units. Together they cover as much as if they were

@@ -77,7 +77,7 @@ fn coverage(
         (Some(mask), None) => {
             let bounds = mask_bounds(canvas, kept, group, mask, inside);
             let mut coverage = Coverage::new(canvas, bounds)?;
-            begin_mask(coverage.canvas(), kept, mask, BlendMode::Src)?;
+            begin_mask(coverage.canvas(), kept, mask, BlendMode::Src);
             Some(coverage)
         }
         (None, _) if group.clip.is_some() => {
@@ -91,15 +91,14 @@ fn coverage(
 
 /// Open the layer of a mask and paint what is known of it. What paints a
 /// painted mask still has to go into the layer. The caller restores it.
-pub(super) fn begin_mask(
-    canvas: &Canvas,
-    kept: &Kept,
-    mask: &Mask,
-    blend: BlendMode,
-) -> Result<()> {
+pub(super) fn begin_mask(canvas: &Canvas, kept: &Kept, mask: &Mask, blend: BlendMode) {
     let mut brush = Paint::default();
     brush.set_blend_mode(blend);
-    if let Mask::Painted(Reading::Brightness) = mask {
+    if let Mask::Painted {
+        reading: Reading::Brightness,
+        ..
+    } = mask
+    {
         brush.set_color_filter(luma_color_filter::new());
     }
     canvas.save_layer(&SaveLayerRec::default().paint(&brush));
@@ -109,12 +108,9 @@ pub(super) fn begin_mask(
             white.set_color(Color::WHITE).set_anti_alias(true);
             canvas.draw_path(&traced_at(&kept.paths, place, outline), &white);
         }
-        Mask::Silhouette(bent) => {
-            bent::draw(canvas, &kept.images, bent, bent::Surface::Coverage)?;
-        }
-        Mask::Painted(_) => {}
+        Mask::Silhouette(mesh) => bent::cover(canvas, mesh),
+        Mask::Painted { .. } => {}
     }
-    Ok(())
 }
 
 /// Letters are merged into one even-odd outline. A layer with a corner of its
@@ -123,6 +119,10 @@ pub(super) fn begin_mask(
 fn holds_letters(shape: &Shape) -> bool {
     matches!(shape, Shape::Outline(outline)
         if matches!(&**outline, Outline::Trace(trace) if trace.rule() == Rule::EvenOdd))
+}
+
+pub(super) fn has_effects(group: &Group) -> bool {
+    matches!(&group.merged, Some(merged) if !merged.effects.is_empty())
 }
 
 /// An outline shows nothing outside its box, so its coverage can stop there.
@@ -139,7 +139,7 @@ fn mask_bounds(
     };
     let reaches_out = |item: &Item| match &item.kind {
         Kind::BoxShadow(_) | Kind::Scene(_) | Kind::Picture(_) => true,
-        Kind::Group(group) => group.behind.is_some() || !group.effects.is_empty(),
+        Kind::Group(group) => group.behind.is_some() || has_effects(group),
         Kind::Drawing(drawing) => holds_letters(&drawing.shape),
         Kind::Footage(_) | Kind::Bent(_) => false,
     };
@@ -186,13 +186,14 @@ fn painted_bounds(kept: &Kept, items: Iter<'_>) -> Option<Rect> {
                 let covered = kept.paths.path(outline).compute_tight_bounds();
                 bounds.join(place.map_rect(covered).0);
             }
-            Kind::Group(Group {
-                behind: None,
-                mask: None,
-                clip: None,
-                effects,
-                ..
-            }) if effects.is_empty() => {
+            Kind::Group(
+                group @ Group {
+                    behind: None,
+                    mask: None,
+                    clip: None,
+                    ..
+                },
+            ) if !has_effects(group) => {
                 outer.push((items, place, bounds));
                 (items, bounds) = (thing.inside, Rect::default());
             }
@@ -416,7 +417,7 @@ mod tests {
             behind,
             ..Group::default()
         };
-        reader.close(at, Place::HERE, reads, Items::default());
+        reader.close(at, Place::HERE, reads);
         let inside = if bounded {
             thing.inside.clone()
         } else {

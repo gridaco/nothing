@@ -29,7 +29,7 @@ use super::{Element, child, moment::Moment, outline::Region};
 use anyhow::{Context, Result, bail, ensure};
 use fit::{FitSpace, stretch_contours};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::{Mark, Piece, Place, Ribbon};
+use nothing_picture::{Mark, Piece, Place, Ribbon, Shared};
 use placement::Overlap;
 use polygons::Budget;
 use profile::{Profile, profile};
@@ -264,7 +264,7 @@ pub(super) fn tone<'p>(
     let tone = if let Kind::Scatter(scatter) = &brush.kind {
         nothing_picture::Tone::Scattered {
             artwork: tone.artwork.clone(),
-            copies: laid.copies,
+            copies: Shared::new(laid.copies),
             overlap: match scatter.overlap {
                 Overlap::Accumulate => nothing_picture::Overlap::Accumulate,
                 Overlap::Max => nothing_picture::Overlap::Strongest,

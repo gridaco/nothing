@@ -111,18 +111,19 @@ fn lay(body: &mut Mesh, fringe: &mut Mesh, piece: &Piece, height: f32, margin: f
 
     for run in &piece.runs {
         let mut previous: Option<Vec<_>> = None;
-        let last = run.columns.len() - 1;
-        for (index, here) in run.columns.iter().enumerate() {
+        let (columns, ends) = (run.columns(), run.ends());
+        let last = columns.len() - 1;
+        for (index, here) in columns.iter().enumerate() {
             let (at, along) = (point(here.at), point(here.along));
             let current = column(at, along, here.x, here.width);
-            if index == 0 && run.ends[0] {
+            if index == 0 && ends[0] {
                 let before = column(at - along * margin, along, here.x, here.width);
                 band(&before, &current, true);
             }
             if let Some(previous) = previous {
                 band(&previous, &current, false);
             }
-            if index == last && run.ends[1] {
+            if index == last && ends[1] {
                 let after = column(at + along * margin, along, here.x, here.width);
                 band(&current, &after, true);
             }

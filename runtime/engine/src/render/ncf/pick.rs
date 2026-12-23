@@ -5,17 +5,15 @@ use super::{
     filter, fonts, geometry, is_drawable,
     moment::{DrawableScope, Moment},
     pixel_grid::PixelGrid,
-    place::{as_data, output_scale, transform},
+    place::{output_scale, transform},
     space_pick, stroke, view_rect,
 };
 use crate::render::skia;
 use anyhow::{Context, Result};
 use nothing_format::ncf::{ExactTime, Sample, UnqualifiedAttributes};
-use nothing_picture::{
-    Blend, Bounds, Color, Drawing, Fill, Group, Ink, Items, Kind, Outline, Picture, Place, Shape,
-};
+use nothing_picture::{Blend, Bounds, Color, Drawing, Fill, Ink, Outline, Picture, Shape, Shared};
 use skia_safe::{Matrix, Path, PathOp, Point};
-use std::{rc::Rc, sync::Arc};
+use std::rc::Rc;
 
 impl Scene {
     pub(crate) fn pick(
@@ -344,15 +342,12 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
     }
     // One white pixel behind the mask shows how much gets through.
     let place = Matrix::translate((0.5 - point.x, 0.5 - point.y));
-    let mut pixels = PixelGrid::new([1; 2], [1.; 2]);
-    pixels.stand(&place);
     let ctx = &Moment {
         kept: Some(&Kept::default()),
         ..*ctx
     };
-    let (mask, painted) = describe::mask(ctx, mask, pixels)?;
     let white = Drawing {
-        shape: Shape::Outline(Arc::new(Outline::Box {
+        shape: Shape::Outline(Shared::new(Outline::Box {
             bounds: Bounds {
                 min: [point.x - 1., point.y - 1.],
                 max: [point.x + 1., point.y + 1.],
@@ -369,15 +364,8 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
             blend: Blend::Normal,
         }],
     };
-    let mut items = Items::default();
-    let masked = items.open();
-    items.push(Place::HERE, Kind::Drawing(white));
-    let group = Group {
-        blend: Some(Blend::Normal),
-        mask: Some(mask),
-        ..Group::default()
-    };
-    items.close(masked, as_data(&place), group, painted);
+    let pixels = PixelGrid::new([1; 2], [1.; 2]);
+    let items = describe::masked(ctx, white, mask, &place, pixels)?;
     let picture = Picture::of([1; 2], items);
     let coverage = skia::raster(&picture, &skia::Kept::default())?;
     Ok(coverage.rgba[3] > 0)
