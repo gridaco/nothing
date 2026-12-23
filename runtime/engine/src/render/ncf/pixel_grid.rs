@@ -51,10 +51,18 @@ impl PixelGrid {
         self.visible = IRect::intersect(&self.visible, &edges).unwrap_or_default();
     }
 
+    /// Nothing that stands here shows.
+    pub(super) fn hide(&mut self) {
+        self.visible = IRect::default();
+    }
+
     /// Effects show pixels around the ones they read.
     pub(super) fn reach(&mut self, effects: &[Effect]) {
         // A Gaussian reads next to nothing past this many deviations.
         const SUPPORT: f32 = 3.;
+        if self.visible.is_empty() {
+            return;
+        }
         let matrix = self.matrix();
         for effect in effects.iter().rev() {
             let (sigma, [dx, dy], read_in_place) = match effect {
@@ -161,6 +169,9 @@ mod tests {
         assert_eq!(pixels.visible(), IRect::new(15, 0, 20, 5));
         pixels.stand(&Matrix::translate((10., 0.)));
         pixels.clip(Rect::from_wh(4., 4.));
+        assert!(pixels.visible().is_empty());
+        // Nothing is left for an effect to bring in.
+        pixels.reach(&[Effect::Blur { sigma: 9. }]);
         assert!(pixels.visible().is_empty());
     }
 }

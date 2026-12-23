@@ -370,6 +370,11 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             .transpose()?
             .flatten();
         let changes_below = blend.is_none() || behind.is_some();
+        if opacity == 0. && !changes_below && blend == Some(Blend::Normal) {
+            // Skia skips what stands in such a group, so its brushes cost
+            // nothing, however dense they are.
+            inner.pixels.hide();
+        }
         let group = Group {
             behind,
             merged: blend.map(Merged::new),

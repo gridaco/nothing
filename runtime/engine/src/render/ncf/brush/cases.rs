@@ -422,6 +422,40 @@ fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()
 }
 
 #[test]
+fn a_dense_brush_costs_nothing_where_a_merged_group_is_hidden() -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../ncf/conformance/brush-strokes/hidden.nothing");
+    let describe = |look: &str| {
+        // A named group makes it a rig. Other scenes leave hidden groups out.
+        let xml = format!(
+            r##"<scene width="200" height="200" frame-rate="24">
+              <group id="gate" {look}><group><filter><blur sigma="9"/></filter>
+                <shape><line x1="90" y1="100" x2="110" y2="100"/>
+                  <stroke stroke-width="240">
+                    <brush type="scatter" spacing="0.01" href="./tonal/assets/even.png"/>
+                    <paint><solid color="#FF0000FF"/></paint>
+                  </stroke>
+                </shape>
+              </group></group>
+            </scene>"##
+        );
+        Scene::prepare(
+            Arc::new(NcfDocument::parse(&path, xml)?),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?
+        .describe_frame([200; 2], 0)
+    };
+    describe(r#"opacity="0" blend-mode="normal""#)?;
+    for look in [r#"opacity="0""#, r#"opacity="1" blend-mode="normal""#] {
+        let error = format!("{:#}", describe(look).unwrap_err());
+        assert!(error.contains("scattered artwork needs too many samples"));
+    }
+    Ok(())
+}
+
+#[test]
 fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
     // The point budget accepts the 2,001 copies. The visit budget depends
     // on the pixels that the picture has.
