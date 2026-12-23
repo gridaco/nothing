@@ -6,7 +6,7 @@
 //! Parts of the same thing that are far from each other are stills of their
 //! own, like a shadow's caster that stands outside of the picture.
 use super::{
-    Plan, Source, Still,
+    Plan, Room, Source, Still,
     images::{Job, On, Todo},
     nodes::{Nodes, Size, What},
     sources::Here,
@@ -144,8 +144,7 @@ struct Reads {
 
 pub(super) struct Planner<'a, 'p> {
     pub(super) nodes: &'a Nodes<'p>,
-    /// No image should take more pixels.
-    pub(super) room: u64,
+    pub(super) room: Room,
     pub(super) plan: Plan<'a>,
     /// Images that were started.
     pub(super) waiting: Vec<Job<'a>>,
@@ -159,7 +158,7 @@ pub(super) struct Planner<'a, 'p> {
 }
 
 /// Plan the part of a picture that lies in a window.
-pub(super) fn plan<'a>(nodes: &'a Nodes<'_>, window: Block, room: u64) -> Plan<'a> {
+pub(super) fn plan<'a>(nodes: &'a Nodes<'_>, window: Block, room: Room) -> Plan<'a> {
     let mut planner = Planner {
         nodes,
         room,

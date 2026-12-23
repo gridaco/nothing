@@ -183,6 +183,37 @@ fn a_blur_can_reach_far() {
     }
 }
 
+/// Each of many blurs reads farther out than the one after it. Together they
+/// look like a single one.
+#[test]
+fn many_wide_blurs_can_follow_each_other() {
+    let blurred = |sigma, times| {
+        let mut items = Items::default();
+        let open = items.open();
+        let red = plain(color(1., 0., 0., 1.));
+        items.push(Place::HERE, drawing(rect([-150., 60.], [130., 900.]), red));
+        items.close(
+            open,
+            Place::HERE,
+            effects(vec![Effect::Blur { sigma }; times]),
+        );
+        Picture::of([300, 200], items)
+    };
+    let mut painter = painter();
+    let one = paint(
+        &mut painter,
+        &blurred(100. * 6_f32.sqrt(), 1),
+        Quality::Draft,
+    );
+    for room in [8_650_000, 1_000_000] {
+        let many = painter.paint_within(&blurred(100., 6), Quality::Draft, room);
+        let many = bytes(&many.unwrap());
+        let parts = one.iter().flatten().zip(many.iter().flatten());
+        let off = parts.map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(off <= Some(2), "{off:?}");
+    }
+}
+
 /// A shadow can fall into the picture from something far outside of it, and
 /// throw a shadow itself.
 #[test]

@@ -6,7 +6,7 @@ use crate::{
     lens::Album,
     mark::{Press, TONE},
     pixels::Block,
-    plan::{Plan, batch::Batch, layout::Layout, nodes::Nodes},
+    plan::{Plan, Room, batch::Batch, layout::Layout, nodes::Nodes},
     pool::{Finished, Kind, Pool, STILL, Sheet},
     sheet::{LONGEST, ROOM, Shelf},
     textures::Textures,
@@ -78,7 +78,12 @@ impl Painter {
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        self.windows(picture, quality, room, &texture)?;
+        let view = texture.create_view(&Default::default());
+        let fits = Room::savings(room).any(|room| self.windows(picture, quality, room, &view));
+        ensure!(
+            fits,
+            "a picture of {width} x {height} pixels with too much on it"
+        );
         self.cuts.sweep();
         self.textures.sweep();
         self.pool.rest();
@@ -86,15 +91,15 @@ impl Painter {
     }
 
     /// Paint a picture on a texture. Where that takes more room at once than
-    /// there is, it is divided into windows that are painted one by one.
+    /// there is, it is divided into windows that are painted one by one, unless
+    /// that doesn't help.
     fn windows(
         &mut self,
         picture: &Picture,
         quality: Quality,
-        room: u64,
-        texture: &wgpu::Texture,
-    ) -> Result<()> {
-        let to = texture.create_view(&Default::default());
+        room: Room,
+        to: &wgpu::TextureView,
+    ) -> bool {
         let mut first = true;
         let mut waiting = vec![Block {
             min: [0; 2],
@@ -103,20 +108,18 @@ impl Painter {
         while let Some(window) = waiting.pop() {
             // Brushes look at two points in a row for each pixel.
             if window.size.iter().all(|&side| side * 2 <= LONGEST) {
-                if self.window(picture, window, quality, room, (&to, first)) {
+                if self.window(picture, window, quality, room, (to, first)) {
                     first = false;
                     continue;
                 }
-                let [width, height] = picture.size;
-                ensure!(
-                    window.count() * 64 > room,
-                    "a picture of {width} x {height} pixels with too much on it"
-                );
+                if room.is_plenty(&window) {
+                    return false;
+                }
             }
             let [one, other] = window.halves();
             waiting.extend([other, one]);
         }
-        Ok(())
+        true
     }
 
     /// Paint the part of a picture that lies in a window, unless an image that
@@ -126,7 +129,7 @@ impl Painter {
         picture: &Picture,
         window: Block,
         quality: Quality,
-        room: u64,
+        room: Room,
         (to, first): (&wgpu::TextureView, bool),
     ) -> bool {
         // First everything that needs no device.

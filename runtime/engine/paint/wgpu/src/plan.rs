@@ -213,18 +213,55 @@ pub(crate) enum Lay {
 /// The longest side of an image. Its texture has some pixels around it.
 const LONG: u32 = LONGEST - 64;
 
+/// How much room the images of a plan have.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Room {
+    /// None can have more pixels.
+    pixels: u64,
+    saving: u32,
+}
+
+impl Room {
+    /// All that blurs need can have no room even for a small part of a picture.
+    /// Each step of saving paints more of it smaller, and hides that less.
+    pub(crate) fn savings(pixels: u64) -> impl Iterator<Item = Self> {
+        (0..=LEFT).map(move |saving| Self { pixels, saving })
+    }
+
+    /// Whether what an even smaller window needs takes hardly less than what
+    /// this one does.
+    pub(crate) fn is_plenty(&self, window: &Block) -> bool {
+        window.count() * 64 <= self.pixels
+    }
+
+    /// What takes more pixels than this is painted smaller if a blur hides
+    /// that. The ones that it is made of can need more.
+    fn each(&self) -> u64 {
+        self.pixels >> (2 * self.saving)
+    }
+
+    /// How often a blur still has to halve what is painted smaller.
+    fn left(&self) -> u32 {
+        LEFT - self.saving
+    }
+}
+
+/// With so many halvings left, even a line of a single pixel looks the same in
+/// the end.
+const LEFT: u32 = 4;
+
 impl<'a> Plan<'a> {
     /// Plan the part of a picture that lies in a window. Some images can take
     /// more pixels than there is room for, see [`fits`](Self::fits).
-    pub(crate) fn new(nodes: &'a Nodes<'_>, window: Block, room: u64) -> Self {
+    pub(crate) fn new(nodes: &'a Nodes<'_>, window: Block, room: Room) -> Self {
         stills::plan(nodes, window, room)
     }
 
     /// Whether each image has its place.
-    pub(crate) fn fits(&self, room: u64) -> bool {
+    pub(crate) fn fits(&self, room: Room) -> bool {
         let images = self.images.iter().map(|image| &image.block);
         let mut blocks = images.chain(self.stills.iter().map(|still| &still.block));
-        blocks.all(|block| fits(block.size.map(f64::from), room))
+        blocks.all(|block| fits(block.size.map(f64::from), room.pixels))
     }
 }
 

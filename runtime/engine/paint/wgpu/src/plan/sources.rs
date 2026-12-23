@@ -25,10 +25,6 @@ pub(super) struct Here<'a> {
     pub(super) by: usize,
 }
 
-/// What is painted smaller still has to be halved so often for the blur.
-/// Otherwise a line of a single pixel could look different in the end.
-const LEFT: u32 = 4;
-
 /// What is painted to soften it.
 struct Soft<'a> {
     name: Name<'a>,
@@ -151,6 +147,7 @@ impl<'a> Planner<'a, '_> {
         let mut at = node + 1;
         while at < size.nodes[node].mask {
             let number = parts.len();
+            // The rays read whole pixels then.
             let hides = [sight_in(size).hides(number); 2];
             let halved = self.halvings(size, hides, &size.nodes[at].area);
             let size = self.smaller(size, halved);
@@ -284,7 +281,7 @@ impl<'a> Planner<'a, '_> {
         let most = Block::around(size.nodes[node].seen).with(here.shown);
         let all = there(size).within(softening.looks(most).area());
         let hides = softening.spread.halvings();
-        let hides = hides.map(|times| times.saturating_sub(LEFT));
+        let hides = hides.map(|times| times.saturating_sub(self.room.left()));
         let painted = self.halvings(size, hides, &all);
         let size = self.smaller(size, painted);
         let softening = Softening {
@@ -331,7 +328,7 @@ impl<'a> Planner<'a, '_> {
             let longer = usize::from(sides[1] > sides[0]);
             let mut next = [longer, 1 - longer].into_iter();
             match next.find(|&axis| halvings[axis] < most[axis]) {
-                Some(axis) if !fits(sides, self.room) => halvings[axis] += 1,
+                Some(axis) if !fits(sides, self.room.each()) => halvings[axis] += 1,
                 _ => return halvings,
             }
         }
