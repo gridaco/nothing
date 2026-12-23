@@ -121,7 +121,7 @@ compute declines the mask, fall back without a second batch reservation.
 
 ## Verification
 
-Run the brush tests on Metal: the [fits](../../../engine/src/render/ncf/brush.rs),
+Run the brush tests on Metal: the [fits](../../../engine/src/render/ncf/brush/stretch.rs),
 the [device masks](../../../engine/src/render/skia/mark/gpu.rs) and the
 [drawn scenes](../../../engine/src/render/ncf/brush/cases.rs).
 Compare strict renders at the same addresses, including first frame,

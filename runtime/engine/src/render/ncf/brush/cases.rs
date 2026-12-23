@@ -7,7 +7,7 @@ use crate::render::ncf::Scene;
 use crate::render::skia::mark::{LAYERS, STRETCH_MASKS};
 use nothing_format::ncf;
 use nothing_format::ncf::NcfDocument;
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 // Match the innermost source location, ignoring tags mentioned in the
 // explanation or in earlier contexts from the parent drawable.

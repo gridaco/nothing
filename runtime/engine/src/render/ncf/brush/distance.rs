@@ -2,7 +2,7 @@
 //! trim boundary either contributes a whole copy or none. A device-dependent
 //! chord sum, even if accurate enough for painting a continuous outline, can
 //! change that decision on zoom. Integrate speed on the original path.
-use super::Budget;
+use super::polygons::Budget;
 use anyhow::{Result, ensure};
 use kurbo::{BezPath, ParamCurve, ParamCurveDeriv, PathEl, PathSeg};
 use nothing_format::ncf::curve::heading;

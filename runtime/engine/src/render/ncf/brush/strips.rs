@@ -1,6 +1,12 @@
 //! Where the columns of tonal artwork land along a stroke, and how much work
 //! that gives whoever lays them.
-use super::{Budget, Corner, Fit, Tone, ToneSample, progressive::Window};
+use super::{
+    artwork::Tone,
+    contour::Corner,
+    fit::{Fit, ToneSample},
+    polygons::Budget,
+    progressive::Window,
+};
 use anyhow::{Result, ensure};
 use nothing_picture::{Column, Piece, Ribbon, Run, Strips, Turn};
 use skia_safe::ContourMeasure;

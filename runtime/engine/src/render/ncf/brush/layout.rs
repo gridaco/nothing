@@ -1,6 +1,11 @@
 //! Reuse the footprint and the columns of a stretched stroke while nothing
 //! that they depend on changes.
-use super::{Brush, Budget, FitSpace, Laid, Pieces, Region, coverage_in, strips};
+use super::{
+    Brush, Laid, Region, coverage_in,
+    fit::{FitSpace, Pieces},
+    polygons::Budget,
+    strips,
+};
 use anyhow::Result;
 use nothing_picture::Strips;
 use std::{
