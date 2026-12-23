@@ -121,7 +121,8 @@ compute declines the mask, fall back without a second batch reservation.
 
 ## Verification
 
-Run the [brush tests](../../../engine/src/render/ncf/brush.rs) on Metal.
+Run the brush tests on Metal: the [fits](../../../engine/src/render/ncf/brush.rs)
+and the [drawn scenes](../../../engine/src/render/ncf/brush/cases.rs).
 Compare strict renders at the same addresses, including first frame,
 cuts and return seeks. Check path counts as well as bytes.
 

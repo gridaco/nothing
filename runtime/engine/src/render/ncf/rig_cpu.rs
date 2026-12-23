@@ -1,5 +1,6 @@
 //! Exercise the native artwork painter on builders without a GPU compositor.
-use super::{FrameRate, SampleTime, Scene, VideoReader};
+use super::Scene;
+use crate::{FrameRate, graphics::SampleTime, media::VideoReader};
 use anyhow::{Context, Result, ensure};
 use std::cell::RefCell;
 

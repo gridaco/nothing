@@ -16,7 +16,7 @@ mod placement;
 #[path = "../../../../../ncf/shared/progressive.rs"]
 mod progressive;
 
-use super::{Element, PictureContext, child};
+use super::{Element, child, moment::PictureContext};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use placement::{Overlap, Pattern, Placement, Variation};
@@ -3122,6 +3122,9 @@ fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Result<Vec<Po
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod cases;
 
 #[cfg(test)]
 mod tests {

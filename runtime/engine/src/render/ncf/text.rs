@@ -3,7 +3,7 @@ pub(super) mod measure;
 pub(super) mod outlines;
 
 use super::fonts::{FontEnvironment, ResolvedFace};
-use super::{Element, PictureContext, child, finite_scalar};
+use super::{Element, child, finite_scalar, moment::PictureContext};
 use anyhow::{Context, Result, ensure};
 use icu_segmenter::LineSegmenter;
 use nothing_format::ncf::{self, NcfDocument, Sample, UnqualifiedAttributes};
@@ -1258,7 +1258,9 @@ fn union(a: &Path, b: &Path) -> Result<Path> {
 
 #[test]
 fn rig_text_and_span_targets_move_and_wrap_the_same_copy() -> Result<()> {
-    use super::{FontBindings, FrameRate, Scene};
+    use super::Scene;
+    use crate::project::FrameRate;
+    use nothing_format::fonts::FontBindings;
 
     let dir = tempfile::tempdir()?;
     let root = dir.path();
@@ -1330,7 +1332,8 @@ fn rig_text_and_span_targets_move_and_wrap_the_same_copy() -> Result<()> {
 
 #[test]
 fn deep_spans_restore_enclosing_runs_and_font_requests() -> Result<()> {
-    use super::{FontBindings, Scene};
+    use super::Scene;
+    use nothing_format::fonts::FontBindings;
 
     let dir = tempfile::tempdir()?;
     let root = dir.path();

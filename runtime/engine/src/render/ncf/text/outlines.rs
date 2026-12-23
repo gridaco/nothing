@@ -175,9 +175,9 @@ mod tests {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn only_the_ordered_outlines_survive_a_paint_change() -> Result<()> {
-        use super::super::super::{FontBindings, FrameRate, NcfDocument, SampleTime, Scene};
-        use crate::render::gpu::Gpu;
-        use crate::{RenderBackend, RenderPainter};
+        use crate::render::{gpu::Gpu, ncf::Scene};
+        use crate::{FrameRate, RenderBackend, RenderPainter, graphics::SampleTime};
+        use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 
         let dir = tempfile::tempdir()?;
         let root = dir.path();

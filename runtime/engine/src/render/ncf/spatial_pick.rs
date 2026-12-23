@@ -1,12 +1,15 @@
 //! Pick authored geometry on the central viewing ray. Defocus changes coverage
 //! but leaves the editing position of a feature fixed.
 use super::{
-    Element, Matrix, PickArea, Picker, PictureContext, Point, Result, SkPath, attach, elements,
+    Element, attach, elements,
+    moment::PictureContext,
+    pick::{PickArea, Picker},
 };
+use anyhow::Result;
 use nothing_format::ncf::perspective::{Camera, PlanePose, rotation_axes};
+use skia_safe::{Matrix, Path, Point};
 
 pub(super) struct Projection {
-    #[cfg(feature = "host-audio")]
     pub(super) forward: Matrix,
     inverse: Matrix,
     reciprocal_depth: [f64; 3],
@@ -44,7 +47,6 @@ impl Projection {
         let dy = n[1] / (g * constant);
         Some(Self {
             inverse: matrix.invert()?,
-            #[cfg(feature = "host-audio")]
             forward: matrix,
             reciprocal_depth: [dx, dy, -n[2] / constant - cx * dx - cy * dy],
         })
@@ -98,7 +100,7 @@ impl Projection {
                 if poly.len() < 3 {
                     return Ok(None);
                 }
-                let Some(clipped) = area.clipped(&SkPath::polygon(&poly, true, None, None)) else {
+                let Some(clipped) = area.clipped(&Path::polygon(&poly, true, None, None)) else {
                     return Ok(None);
                 };
                 let PickArea::Region(region) = &clipped else {

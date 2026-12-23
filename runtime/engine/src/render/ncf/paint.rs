@@ -1,4 +1,4 @@
-use super::{Element, PictureContext, elements};
+use super::{Element, elements, moment::PictureContext};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use skia_safe::{BlendMode, Canvas, Color, Paint, Path, Rect, canvas::SaveLayerRec};
@@ -195,7 +195,7 @@ fn brush(
         }
         "gradient" => {
             gradient(canvas, ctx, node, &mut brush)
-                .with_context(|| super::ncf::location(ctx.file.doc.path(), node))?;
+                .with_context(|| nothing_format::ncf::location(ctx.file.doc.path(), node))?;
         }
         "image" if bounds.is_empty() => {
             brush.set_color(Color::TRANSPARENT);

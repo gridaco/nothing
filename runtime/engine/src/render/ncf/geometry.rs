@@ -1,4 +1,4 @@
-use super::{Element, PictureContext, brush::Pieces, elements, text};
+use super::{Element, brush::Pieces, elements, moment::PictureContext, text};
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::BezPath;
 use nothing_format::ncf::curve;
@@ -409,7 +409,7 @@ fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
             current = parent;
             (shape, path)
         };
-        let operand = match super::transform(ctx, shape)? {
+        let operand = match super::place::transform(ctx, shape)? {
             Some(matrix) => path.try_make_transform(&matrix).with_context(|| {
                 ctx.error(shape, "transformed geometry exceeds native coordinates")
             })?,
@@ -789,10 +789,15 @@ fn covers_full_turn(start: f64, end: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::graphics::SampleTime;
+    use crate::media::VideoReader;
     use crate::project::FrameRate;
     use crate::render::ncf::Scene;
+    use crate::render::ncf::testing::*;
     use anyhow::Result;
     use nothing_format::ncf::NcfDocument;
+    use std::cell::RefCell;
+    use std::path::Path;
     use std::sync::Arc;
 
     fn stroke(path: &str, align: &str, trim: &str) -> Result<Scene> {
@@ -870,6 +875,232 @@ mod tests {
                 format!("{error:#}").contains("mixed open and closed"),
                 "{error:#}"
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rectangle_registration_defaults_to_center_on_each_omitted_axis() -> Result<()> {
+        let scene = fixture("conformance/boxed-geometry/centered-rectangle.nothing", &[])?;
+        let reader = RefCell::new(VideoReader::default());
+        for (frame, moving) in [
+            (0, (26..38, 20..28)),
+            (4, (28..36, 18..30)),
+            (8, (28..36, 14..34)),
+        ] {
+            let raster = scene.paint_frame(
+                [80, 56],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            let boxes = [moving, (56..66, 8..14), (56..66, 21..27), (51..61, 40..46)];
+            for y in 0..56 {
+                for x in 0..80 {
+                    let white = boxes
+                        .iter()
+                        .any(|(xs, ys)| xs.contains(&x) && ys.contains(&y));
+                    assert_eq!(
+                        pixel(&raster, x, y),
+                        if white { [255; 4] } else { [0; 4] },
+                        "frame {frame} at ({x}, {y})"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn boxed_clearance_resizes_about_the_sampled_anchor() -> Result<()> {
+        let scene = fixture("conformance/boxed-geometry/clearance.nothing", &[])?;
+        let reader = RefCell::new(VideoReader::default());
+        for (frame, edges) in [
+            (0, [[56, 88], [56, 88]]),
+            (4, [[36, 84], [40, 88]]),
+            (8, [[16, 80], [24, 88]]),
+            (0, [[56, 88], [56, 88]]),
+        ] {
+            let raster = scene.paint_frame(
+                [112, 48],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            for (y, [left, right]) in [12, 36].into_iter().zip(edges) {
+                for (x, rgba) in [
+                    (left - 1, [0; 4]),
+                    (left, [255, 128, 64, 255]),
+                    (right - 1, [255, 128, 64, 255]),
+                    (right, [0; 4]),
+                ] {
+                    assert_eq!(pixel(&raster, x, y), rgba, "frame {frame} ({x}, {y})");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compound_trim_preserves_pen_lifts_and_closing_joins() -> Result<()> {
+        let scene = fixture("conformance/compound-trim.nothing", &[])?;
+        for frame in [7, 0, 5, 6, 8, 6] {
+            let raster = scene.paint_frame(
+                [96, 64],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            for (x, y, covered) in [
+                (8, 10, frame > 0),
+                (56, 10, frame >= 6),
+                (64, 10, false),
+                (72, 10, frame > 6),
+                (79, 10, frame > 6),
+                (86, 10, frame == 8),
+                (6, 28, frame >= 6),
+                (72, 30, frame > 6),
+                (38, 55, false),
+                (47, 55, true),
+                (57, 55, true),
+                (64, 55, false),
+                (70, 55, true),
+                (81, 55, true),
+                (86, 55, false),
+            ] {
+                assert_eq!(
+                    pixel(&raster, x, y)[3],
+                    if covered { 255 } else { 0 },
+                    "frame {frame} at ({x}, {y})"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn trim_keeps_the_seam_join_only_for_a_complete_contour() -> Result<()> {
+        for (path, start, end, probe, alpha) in [
+            ("M8 10h16v4h-16z M40 10h40", "0", "0.4999999999", (6, 8), 0),
+            ("M8 10h16v4h-16z M40 10h40", "0", "0.5", (6, 8), 255),
+            ("M8 10h16v4h-16z", "0.4", "1.4", (25, 8), 255),
+        ] {
+            let raster = source(&format!(
+                r##"<scene width="96" height="24"><shape>
+              <path d="{path}"/><stroke stroke-width="6" stroke-linecap="butt">
+              <trim start="{start}" end="{end}"/><paint><solid color="#FFFFFFFF"/></paint>
+              </stroke></shape></scene>"##
+            ))?
+            .paint_frame(
+                [96, 24],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, probe.0, probe.1)[3], alpha, "{start}..{end}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn canonical_rectangle_and_editable_cutout_match_upstream_probes() -> Result<()> {
+        let fps = FrameRate(24, 1);
+        let time = SampleTime::at(0, None, 0);
+        let rectangle = fixture("conformance/rectangle.nothing", &[])?;
+        let raster = rectangle.paint_frame([64, 64], time, fps, true, &RefCell::default(), None)?;
+        assert_eq!(pixel(&raster, 12, 12), [0xCD, 0x68, 0x43, 0xFF]);
+        assert_eq!(pixel(&raster, 4, 4), [0; 4]);
+        assert_eq!(pixel(&raster, 50, 20), [0; 4]);
+
+        let font = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/fonts/PT_Serif/PTSerif-Bold.ttf");
+        let cutout = fixture("conformance/cutout.nothing", &[("PT Serif", 700, &font)])?;
+        let raster = cutout.paint_frame([304, 64], time, fps, true, &RefCell::default(), None)?;
+        assert_eq!(pixel(&raster, 16, 32), [51, 102, 255, 255]);
+        assert_eq!(pixel(&raster, 48, 32), [0; 4]);
+        for x in [148, 175, 209, 229, 243] {
+            assert_eq!(pixel(&raster, x, 30), [0; 4], "{x}");
+        }
+        for x in [156, 185, 202, 219] {
+            assert_eq!(pixel(&raster, x, 24), [41, 84, 126, 255], "{x}");
+        }
+        assert!((113..296).all(|x| pixel(&raster, x, 36) == [255; 4]));
+        Ok(())
+    }
+
+    #[test]
+    fn compact_svg_flags_and_trim_match_upstream_probes() -> Result<()> {
+        let scene = fixture("examples/path-syntax.nothing", &[])?;
+        for (frame, expected) in [
+            (0, [0, 0, 0]),
+            (12, [255, 255, 0]),
+            (24, [255, 255, 255]),
+            (12, [255, 255, 0]),
+        ] {
+            let raster = scene.paint_frame(
+                [120, 92],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            let observed = [(31, 64), (51, 56), (88, 64)].map(|(x, y)| pixel(&raster, x, y)[3]);
+            assert_eq!(observed, expected, "frame {frame}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn path_morph_paints_and_moves_its_vertex_attachment() -> Result<()> {
+        let scene = source(
+            r##"<scene width="36" height="36" frame-rate="24">
+                <shape>
+                    <path d="M4 4 H28 V12 H4 Z">
+                        <animate attributeName="d" fill="freeze">
+                            <key frame="0" value="M4 4 H28 V12 H4 Z" ease="linear"/>
+                            <key frame="8" value="M4 4 H28 V28 H4 Z"/>
+                        </animate>
+                    </path>
+                    <fill><paint><solid color="#0080FFFF"/></paint></fill>
+                    <shape vertex="2">
+                        <circle r="2"/>
+                        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                    </shape>
+                </shape>
+            </scene>"##,
+        )?;
+        let reader = RefCell::default();
+        for (frame, bottom) in [(0, 12), (4, 20), (8, 28), (4, 20), (0, 12)] {
+            let raster = scene.paint_frame(
+                [36, 36],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            for (x, y, expected) in [
+                (10, bottom - 1, [0, 128, 255, 255]),
+                (10, bottom, [0; 4]),
+                (28, bottom - 3, [0; 4]),
+                (28, bottom, [255, 0, 0, 255]),
+                (28, bottom + 3, [0; 4]),
+            ] {
+                assert_eq!(
+                    pixel(&raster, x, y),
+                    expected,
+                    "frame {frame} at ({x}, {y})"
+                );
+            }
         }
         Ok(())
     }

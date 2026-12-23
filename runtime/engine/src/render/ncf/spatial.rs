@@ -1,6 +1,12 @@
 use super::{
-    DrawableScope, Element, PictureContext, attach, backdrop, child, draw_children, elements,
-    geometry, is_drawable, transform, view_rect,
+    Element, attach, backdrop,
+    bounds::{drawable_bounds, drawable_bounds_for},
+    child,
+    draw::draw_children,
+    elements, geometry, is_drawable,
+    moment::{DrawableScope, PictureContext},
+    place::transform,
+    view_rect,
 };
 use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, anyhow, ensure};
@@ -178,12 +184,11 @@ fn prepare_plane<'a, 'input>(
             // Glyphs can overhang their line's box, so measure what they paint.
             // The paint walk reports any error.
             crate::render_policy::without_recording(|| {
-                super::drawable_bounds_for(ctx, node, Some(M44::new_identity()))
+                drawable_bounds_for(ctx, node, Some(M44::new_identity()))
             })
             .unwrap_or_default()
         } else {
-            super::drawable_bounds(ctx, node)
-                .with_context(|| ctx.error(node, "measure plane artwork"))?
+            drawable_bounds(ctx, node).with_context(|| ctx.error(node, "measure plane artwork"))?
         };
         if let Some(ink) = ink {
             bounds.restrict_to_ink(ink, pose, volume);
@@ -195,7 +200,7 @@ fn prepare_plane<'a, 'input>(
     if finite && !has_mask {
         // The paint walk owns diagnostics and reports errors if bounds are unavailable.
         let ink = crate::render_policy::without_recording(|| {
-            super::drawable_bounds_for(ctx, node, Some(M44::from(&plane.to_device)))
+            drawable_bounds_for(ctx, node, Some(M44::from(&plane.to_device)))
         });
         if let Ok(ink) = ink {
             plane.trim_to_ink(ink);
@@ -511,6 +516,9 @@ fn dot(a: Point, b: Point) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::VideoReader;
+    use crate::render::ncf::testing::*;
+    use crate::render::ncf::{ArtworkPatch, Scene};
     use crate::{graphics::SampleTime, project::FrameRate};
     use nothing_format::{
         fonts::FontBindings,
@@ -816,6 +824,219 @@ mod tests {
                 .count();
             assert_eq!(differences, 0, "{name} bounds changed mark pixels");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_focus_tracks_preserve_framing_and_swap_sharp_stripes() -> Result<()> {
+        let scene = source(
+            r##"<scene width="120" height="60" frame-rate="24" camera="shot"
+                       meters-per-unit="0.001" background="#000000FF">
+              <camera id="shot" projection="perspective"
+                      position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36" f-stop="1" focus-distance="100">
+                <animate attributeName="focus-distance" fill="freeze">
+                  <key frame="0" value="100" ease="linear"/>
+                  <key frame="24" value="200"/>
+                </animate>
+              </camera>
+              <plane translate-x="-20" translate-z="-100">
+                <shape>
+                  <rect width="3" height="30"/>
+                  <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>
+              </plane>
+              <plane translate-x="40" translate-z="-200">
+                <shape>
+                  <rect width="6" height="60"/>
+                  <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let reader = RefCell::new(VideoReader::default());
+        let draw = |frame| {
+            scene.paint_frame(
+                [120, 60],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )
+        };
+        let far = draw(24)?;
+        let near = draw(0)?;
+        let midpoint = draw(12)?;
+        assert!(pixel(&near, 36, 30)[0] > 245);
+        assert!(pixel(&far, 84, 30)[0] > 245);
+        assert!(pixel(&near, 84, 30)[0] < 225);
+        assert!(pixel(&far, 36, 30)[0] < 225);
+        assert_eq!(pixel(&near, 39, 30), [0, 0, 0, 255]);
+        assert_eq!(pixel(&far, 87, 30), [0, 0, 0, 255]);
+        assert!(pixel(&midpoint, 39, 30)[0] > 0);
+        assert!(pixel(&midpoint, 82, 30)[0] > 0);
+        assert_eq!(scene.static_prefix(), 0);
+        assert_eq!(scene.held_prefix(&ArtworkPatch::default()), 0);
+        assert_eq!(draw(24)?.rgba, far.rgba);
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_planes_clip_and_exchange_visibility_across_the_picture() -> Result<()> {
+        let scene = source(
+            r##"<scene width="80" height="40" camera="shot" background="#000000FF">
+              <camera id="shot" projection="perspective"
+                      position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"
+                      clip-near="10" clip-far="24"/>
+              <plane translate-z="-20">
+                <shape>
+                  <rect width="200" height="200"/>
+                  <fill><paint><solid color="#0000FFFF"/></paint></fill>
+                </shape>
+              </plane>
+              <plane translate-z="-20" rotate-y="45">
+                <shape>
+                  <rect width="200" height="200"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </plane>
+              <plane translate-z="-7">
+                <shape>
+                  <rect width="200" height="200"/>
+                  <fill><paint><solid color="#00FF00FF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [80, 40],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 12, 20), [255, 0, 0, 255]);
+        assert_eq!(pixel(&raster, 62, 20), [0, 0, 255, 255]);
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_finite_artwork_stays_sharp_on_a_plane_extending_to_the_horizon() -> Result<()> {
+        let scene = source(
+            r##"<scene width="600" height="600" camera="shot">
+              <camera id="shot" projection="perspective"
+                      position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"
+                      focus-distance="1000" f-stop="4"/>
+              <plane translate-z="-1000" rotate-y="80">
+                <shape>
+                  <rect width="240" height="2"/>
+                  <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [600, 600],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert!(pixel(&raster, 300, 299)[3] > 100);
+        assert_eq!(pixel(&raster, 300, 297)[3], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_backdrop_preserves_paint_outside_the_camera_viewport() -> Result<()> {
+        let render = |camera_x| {
+            source(&format!(
+                r##"<scene width="64" height="32" camera="shot">
+                  <camera id="shot" projection="perspective"
+                          position-x="{camera_x}" position-y="0" position-z="0"
+                          focal-length-mm="36" sensor-width-mm="36"/>
+                  <plane translate-z="-64">
+                    <shape>
+                      <rect anchor-u="0" anchor-v="0" offset-x="-16" offset-y="-20" width="14" height="40"/>
+                      <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                    </shape>
+                    <group scale-x="2">
+                      <shape><rect anchor-u="0" anchor-v="0" offset-y="-15" width="16" height="30"/>
+                        <backdrop-filter><blur sigma="2"/></backdrop-filter>
+                      </shape>
+                    </group>
+                  </plane>
+                </scene>"##,
+            ))?
+            .paint_frame(
+                [64, 32],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+        };
+        let centered = pixel(&render(0)?, 32, 16);
+        let edge = pixel(&render(32)?, 0, 16);
+        assert!(centered[3] > 16);
+        assert_eq!(edge, centered);
+        Ok(())
+    }
+
+    #[test]
+    fn referenced_perspective_scene_resolves_the_cut_at_its_in_point() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        std::fs::write(
+            folder.path().join("child.nothing"),
+            r##"<scene width="16" height="8" frame-rate="24" camera="first" background="#00FF00FF">
+              <animate attributeName="camera" fill="freeze">
+                <key frame="0" value="first" ease="hold"/>
+                <key frame="12" value="second"/>
+              </animate>
+              <camera id="first" projection="perspective" position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"/>
+              <camera id="second" projection="perspective" position-x="4" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"/>
+              <plane translate-z="-16">
+                <shape>
+                  <rect width="4" height="4"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let parent = NcfDocument::parse(
+            folder.path().join("parent.nothing"),
+            r##"<scene width="24" height="16" frame-rate="24" background="#0000FFFF">
+              <sequence href="child.nothing" begin="0f" dur="1f" source-start="0.5s"
+                        translate-x="4" translate-y="4"/>
+            </scene>"##
+                .to_owned(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(parent),
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let picture = scene.paint_frame(
+            [24, 16],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert!(pixel(&picture, 8, 8)[0] > 225);
+        assert_eq!(pixel(&picture, 12, 8), [0, 255, 0, 255]);
+        assert_eq!(pixel(&picture, 3, 4), [0, 0, 255, 255]);
+        assert_eq!(pixel(&picture, 20, 4), [0, 0, 255, 255]);
         Ok(())
     }
 }

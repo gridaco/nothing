@@ -371,6 +371,12 @@ impl Hash for Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graphics::SampleTime;
+    use crate::project::FrameRate;
+    use crate::render::ncf::Scene;
+    use crate::render::ncf::testing::*;
+    use nothing_format::ncf::NcfDocument;
+    use std::cell::RefCell;
 
     #[cfg(all(feature = "host-audio", feature = "native-decode"))]
     #[test]
@@ -465,6 +471,259 @@ mod tests {
         assert!(owner.upgrade().is_some());
         drop(image);
         assert!(owner.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn nested_timed_image_uses_native_hold_boundaries_and_alpha() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let animation = dir.path().join("cut.gif");
+        {
+            let file = std::fs::File::create(animation)?;
+            let mut gif = gif::Encoder::new(file, 2, 1, &[0, 0, 0, 255, 0, 0, 0, 255, 0])?;
+            for (delay, row) in [(4, [1, 0]), (6, [0, 2])] {
+                gif.write_frame(&gif::Frame {
+                    delay,
+                    width: 2,
+                    height: 1,
+                    transparent: Some(0),
+                    dispose: gif::DisposalMethod::Background,
+                    buffer: std::borrow::Cow::Borrowed(&row),
+                    ..Default::default()
+                })?;
+            }
+        }
+        let scene = r#"<scene width="2" height="1" frame-rate="20">
+          <sequence begin="1f" dur="0.05s" source-start="0.02s">
+            <sequence href="cut.gif" begin="0f" dur="0.1s" source-start="0s"/>
+          </sequence>
+        </scene>"#;
+        let doc = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            scene.to_owned(),
+        )?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let reader = RefCell::default();
+        let fps = FrameRate(100, 1);
+        let clear = [0; 4];
+        let red = [255, 0, 0, 255];
+        let green = [0, 255, 0, 255];
+        for (frame, expected) in [
+            (10, [clear, clear]),
+            (6, [red, clear]),
+            (7, [clear, green]),
+            (4, [clear, clear]),
+            (5, [red, clear]),
+            (9, [clear, green]),
+        ] {
+            let raster = scene.paint_frame(
+                [2, 1],
+                SampleTime::at(frame, None, 0),
+                fps,
+                true,
+                &reader,
+                None,
+            )?;
+            assert_eq!(
+                [pixel(&raster, 0, 0), pixel(&raster, 1, 0)],
+                expected,
+                "frame {frame}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_clip_between_pixels_has_the_soft_edge_of_a_still() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        {
+            let file = std::fs::File::create(dir.path().join("clip.gif"))?;
+            let mut gif = gif::Encoder::new(file, 4, 2, &[255, 0, 0, 0, 255, 0])?;
+            for row in [[0; 8], [1; 8]] {
+                gif.write_frame(&gif::Frame {
+                    delay: 4,
+                    width: 4,
+                    height: 2,
+                    buffer: std::borrow::Cow::Borrowed(&row),
+                    ..Default::default()
+                })?;
+            }
+        }
+        let doc = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            r##"<scene width="8" height="6" frame-rate="25">
+          <sequence href="clip.gif" begin="0f" dur="1f" source-start="0s" translate-x="1.25"/>
+          <shape translate-x="1.25" translate-y="3">
+            <rect anchor-u="0" anchor-v="0" width="4" height="2"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill>
+          </shape>
+        </scene>"##
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let raster = scene.paint_frame(
+            [8, 6],
+            SampleTime::at(0, None, 0),
+            FrameRate(25, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        for (x, coverage) in [(0, 0_u8), (1, 191), (3, 255), (5, 64), (6, 0)] {
+            for (y, source) in [(0, "footage"), (3, "still")] {
+                let found = pixel(&raster, x, y);
+                assert!(
+                    found
+                        .iter()
+                        .zip([coverage, 0, 0, coverage])
+                        .all(|(a, b)| a.abs_diff(b) <= 2),
+                    "{source} at {x}: {found:?}, expected coverage {coverage}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn enlarged_footage_reads_between_pixels_like_a_still() -> Result<()> {
+        // Red, clear, green. The clear pixel is blue underneath.
+        let palette = [0, 0, 255, 255, 0, 0, 0, 255, 0];
+        let dir = tempfile::tempdir()?;
+        {
+            let file = std::fs::File::create(dir.path().join("clip.gif"))?;
+            let mut gif = gif::Encoder::new(file, 3, 1, &palette)?;
+            for row in [[1, 0, 2], [2, 0, 1]] {
+                gif.write_frame(&gif::Frame {
+                    delay: 4,
+                    width: 3,
+                    height: 1,
+                    transparent: Some(0),
+                    dispose: gif::DisposalMethod::Background,
+                    buffer: std::borrow::Cow::Borrowed(&row),
+                    ..Default::default()
+                })?;
+            }
+        }
+        {
+            let file = std::fs::File::create(dir.path().join("still.png"))?;
+            let mut png = png::Encoder::new(file, 3, 1);
+            png.set_color(png::ColorType::Rgba);
+            png.write_header()?
+                .write_image_data(&[255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 255])?;
+        }
+        let doc = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            r#"<scene width="24" height="4" frame-rate="25">
+          <sequence href="clip.gif" begin="0f" dur="1f" source-start="0s" scale-x="8" scale-y="2"/>
+          <shape translate-y="2">
+            <rect anchor-u="0" anchor-v="0" width="24" height="2"/>
+            <fill><paint><image href="still.png"/></paint></fill>
+          </shape>
+        </scene>"#
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let raster = scene.paint_frame(
+            [24, 4],
+            SampleTime::at(0, None, 0),
+            FrameRate(25, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        for x in 0..24 {
+            // Each source pixel is eight wide, with its center at 4, 12 and 20.
+            let toward = (x as f32 + 0.5 - 12.) / 8.;
+            let coverage = (255. * toward.abs().min(1.)).round() as u8;
+            let expected = match toward < 0. {
+                true => [coverage, 0, 0, coverage],
+                false => [0, coverage, 0, coverage],
+            };
+            for (y, source) in [(1, "footage"), (3, "still")] {
+                let found = pixel(&raster, x, y);
+                assert!(
+                    found.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
+                    "{source} at {x}: {found:?}, expected {expected:?}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn webp_placement_uses_native_size_and_preserves_disposal_alpha() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/images/webp/patches.generated.webp");
+        std::fs::copy(fixture, dir.path().join("clip.webp"))?;
+        let doc = Arc::new(NcfDocument::parse(dir.path().join("cut.nothing"), r#"<scene width="8" height="4" frame-rate="25">
+          <sequence href="clip.webp" begin="0f" dur="0.1s" source-start="0.02s" translate-x="2" translate-y="1"/>
+        </scene>"#.to_owned())?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let reader = RefCell::default();
+        let clear = [0; 4];
+        for (frame, expected) in [
+            (1, [clear, [0, 255, 0, 255]]),
+            (0, [[255, 0, 0, 255], clear]),
+            (5, [clear, clear]),
+        ] {
+            let raster = scene.paint_frame(
+                [8, 4],
+                SampleTime::at(frame, None, 0),
+                FrameRate(50, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            assert_eq!(
+                [pixel(&raster, 2, 1), pixel(&raster, 5, 1)],
+                expected,
+                "frame {frame}"
+            );
+            assert_eq!(pixel(&raster, 1, 1), clear);
+            assert_eq!(pixel(&raster, 6, 1), clear);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn movie_placement_reads_relative_vfr_presentation_time() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/video/numbered-vfr.generated.mp4");
+        std::fs::copy(fixture, dir.path().join("clip.mp4"))?;
+        let doc = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            r#"<scene width="640" height="360" frame-rate="24">
+          <sequence href="clip.mp4" begin="1/60s" dur="1/6s" source-start="1/5s"/>
+        </scene>"#
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let reader = RefCell::default();
+        for (frame, expected) in [
+            (5, Some(7)),
+            (4, Some(6)),
+            (0, None),
+            (1, Some(6)),
+            (5, Some(7)),
+            (11, None),
+        ] {
+            let raster = scene.paint_frame(
+                [640, 360],
+                SampleTime::at(frame, None, 0),
+                FrameRate(60, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            let observed = (pixel(&raster, 16, 344)[3] != 0).then(|| {
+                (0..7).fold(0, |number, bit| {
+                    number | (u32::from(pixel(&raster, 16 + 16 * bit, 344)[0] > 128) << bit)
+                })
+            });
+            assert_eq!(observed, expected, "frame {frame}");
+        }
         Ok(())
     }
 }

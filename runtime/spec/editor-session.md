@@ -82,7 +82,7 @@ Point queries traverse the active scopes front to back. NCF shapes use their fil
 
 An image paint uses its host shape's hit area. A linked movie uses its prepared display bounds during the active sequence interval, with the authored transforms and applicable masks. A referenced NCF sequence hits as a single target in its parent. Clicking exposed timeline footage selects its placement after a clear point miss. Hover and marquee target authored layers.
 
-The editor and render workers read the same accepted artwork, prepared media and bound font faces. A candidate replacement is prepared and validated before adoption. [NCF picking tests](../engine/tests/ncf_cutover.rs) · [Native renderer tests](../engine/src/render/ncf.rs)
+The editor and render workers read the same accepted artwork, prepared media and bound font faces. A candidate replacement is prepared and validated before adoption. [NCF picking tests](../engine/tests/ncf_cutover.rs) · [Hit areas](../engine/src/render/ncf/pick.rs) · [Selection outlines](../engine/src/render/ncf/editor.rs)
 
 ### What the outline shows
 

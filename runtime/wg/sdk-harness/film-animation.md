@@ -265,7 +265,7 @@ the flag still pointed right. Rounding the fraction to single precision
 before multiplying by the contour length put the flag just short of the
 turn. The [N4 resolver](../../engine/src/render/ncf/attach.rs) now wraps
 closed paths and multiplies by length before rounding the distance.
-The [raster tests](../../engine/src/render/ncf.rs) check the nearest
+The [raster tests](../../engine/src/render/ncf/attach.rs) check the nearest
 distinct distance before the turn, the turn itself and a position just
 before a closed seam after 1,048,576 laps. Both tests failed on the
 previous code. The fix requires rebuilding N4.

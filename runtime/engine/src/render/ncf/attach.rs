@@ -1,4 +1,4 @@
-use super::{Element, PictureContext, geometry};
+use super::{Element, geometry, moment::PictureContext};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
@@ -334,4 +334,192 @@ fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
 fn measure(mut segment: PathBuilder) -> Option<ContourMeasure> {
     let path = segment.detach();
     ContourMeasureIter::new(&path, false, Some(4.)).next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::*;
+    use super::*;
+    use crate::graphics::SampleTime;
+    use crate::media::VideoReader;
+    use crate::project::FrameRate;
+    use std::cell::RefCell;
+
+    #[test]
+    fn boxed_ellipse_tracks_preserve_unlocated_and_degenerate_attachments() -> Result<()> {
+        let scene = fixture("conformance/boxed-geometry/rotated-ellipse.nothing", &[])?;
+        let reader = RefCell::new(VideoReader::default());
+        for (frame, blue_y, orange) in [
+            (0, 36, None),
+            (4, 52, Some(44)),
+            (8, 52, Some(36)),
+            (0, 36, None),
+        ] {
+            let raster = scene.paint_frame(
+                [80, 80],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            assert_eq!(pixel(&raster, 64, 24), [255; 4]);
+            assert_eq!(pixel(&raster, 60, blue_y), [0, 128, 255, 255]);
+            if let Some(y) = orange {
+                assert_eq!(pixel(&raster, 60, y), [255, 128, 64, 255]);
+            } else {
+                assert_eq!(pixel(&raster, 60, 40), [0; 4]);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn collapsed_boxed_geometry_keeps_its_directed_attachment_contour() -> Result<()> {
+        let scene = source(
+            r##"<scene width="80" height="64" frame-rate="24">
+              <shape>
+                <rect width="0" height="40" anchor-v="0.5" offset-x="12" offset-y="32"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                <shape along="0.25" orient="auto">
+                  <rect anchor-u="0" anchor-v="0" width="8" height="4" offset-y="-2"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </shape>
+              <shape>
+                <ellipse rx="0" ry="20" offset-x="64" offset-y="32"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                <shape along="1.125">
+                  <circle r="3"/>
+                  <fill><paint><solid color="#0080FFFF"/></paint></fill>
+                </shape>
+              </shape>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [80, 64],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::new(VideoReader::default()),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 12, 38), [255, 0, 0, 255]);
+        assert_eq!(pixel(&raster, 17, 32), [0; 4]);
+        assert_eq!(pixel(&raster, 12, 12), [0; 4]);
+        assert_eq!(pixel(&raster, 64, 42), [0, 128, 255, 255]);
+        assert_eq!(pixel(&raster, 64, 12), [0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn attachment_follows_the_same_contour_as_its_stroke_trim() -> Result<()> {
+        let scene = fixture("conformance/attached-drawables/01-road-arrow.nothing", &[])?;
+        let yellow = [255, 194, 61, 255];
+        for (frame, x, y) in [(0, 16, 16), (12, 66, 16), (18, 76, 31), (24, 76, 56)] {
+            let raster = scene.paint_frame(
+                [128, 96],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, x, y), yellow, "frame {frame}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn attachment_turns_at_the_exact_trim_corner() -> Result<()> {
+        let scene = source(
+            r##"<scene width="80" height="64" frame-rate="24">
+              <shape>
+                <polyline points="10,10 63,10 63,57"/>
+                <stroke stroke-width="2">
+                  <trim start="0" end="0">
+                    <animate attributeName="end" fill="freeze">
+                      <key frame="0" value="0" ease="linear"/>
+                      <key frame="100" value="1"/>
+                    </animate>
+                  </trim>
+                  <paint><solid color="#0000FFFF"/></paint>
+                </stroke>
+                <group along="0" orient="auto">
+                  <animate attributeName="along" fill="freeze">
+                    <key frame="0" value="0" ease="linear"/>
+                    <key frame="100" value="1"/>
+                  </animate>
+                  <shape>
+                    <rect width="14" height="6" offset-x="7"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                  </shape>
+                </group>
+              </shape>
+            </scene>"##,
+        )?;
+        // One unit per frame. The preceding f32 distance is 53 - 2^-18.
+        let before = SampleTime::at(52, None, 0).with_fraction(Some((262_143, 262_144)));
+        let corner = SampleTime::at(53, None, 0);
+        for (time, right, down) in [(before, RED, [0; 4]), (corner, [0; 4], RED)] {
+            let raster = scene.paint_frame(
+                [80, 64],
+                time,
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, 56, 10), BLUE);
+            assert_eq!(pixel(&raster, 70, 10), right, "frame {}", time.frame);
+            assert_eq!(pixel(&raster, 63, 17), down, "frame {}", time.frame);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn attachment_keeps_its_origin_before_a_closed_contour_seam() -> Result<()> {
+        // The final 1/32 lap is eight units on this square. Narrowing the
+        // unwrapped locator first would round it up to the seam at (10, 10).
+        let scene = source(
+            r##"<scene width="84" height="84" frame-rate="24">
+              <shape>
+                <polygon points="10,10 74,10 74,74 10,74"/>
+                <shape along="1048576.96875">
+                  <rect width="4" height="4"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </shape>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [84, 84],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 10, 18), RED);
+        assert_eq!(pixel(&raster, 10, 10), [0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn attachment_vertices_follow_authored_curve_stretches() -> Result<()> {
+        let scene = fixture("conformance/attached-drawables/12-vertices.nothing", &[])?;
+        let raster = scene.paint_frame(
+            [640, 360],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 140, 40), [255, 194, 61, 255]);
+        assert_eq!(pixel(&raster, 140, 65), [90, 209, 166, 255]);
+        assert_eq!(pixel(&raster, 490, 125), [90, 209, 166, 255]);
+        assert_eq!(pixel(&raster, 300, 160), [255, 194, 61, 255]);
+        Ok(())
+    }
 }

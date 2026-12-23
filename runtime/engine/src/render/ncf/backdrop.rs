@@ -1,5 +1,11 @@
 //! Backdrop blur replaces pixels already painted in the current destination.
-use super::{Element, PictureContext, begin_mask_layer, child};
+use super::{
+    Element,
+    bounds::drawable_bounds,
+    child,
+    draw::{begin_mask_layer, geometry_path},
+    moment::PictureContext,
+};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
@@ -50,7 +56,7 @@ pub(super) fn begin(
         && ctx.string(mask, "type", "")? == "geometry"
         && let Some(source) = child(mask, "shape")
     {
-        Some(super::geometry_path(ctx, source)?)
+        Some(geometry_path(ctx, source)?)
     } else {
         None
     };
@@ -92,7 +98,7 @@ pub(super) fn begin_group_replacement(
                 "backdrop-filter" | "box-shadow" | "filter" | "mask" | "mesh" | "sequence" | "text"
             )
         })
-        && let Ok(Some(bounds)) = super::drawable_bounds(ctx, owner)
+        && let Ok(Some(bounds)) = drawable_bounds(ctx, owner)
     {
         // The original backdrop changes only within the children's painted bounds.
         // Mesh vertices, including those under warps, have no such bounds here.
@@ -125,7 +131,7 @@ fn bounded_group_mask(
     {
         return None;
     }
-    let path = super::geometry_path(ctx, child(mask, "shape")?).ok()?;
+    let path = geometry_path(ctx, child(mask, "shape")?).ok()?;
     let local = canvas.local_to_device_as_3x3();
     if path.is_empty()
         || path.is_inverse_fill_type()
@@ -349,12 +355,15 @@ impl MaskSurface {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graphics::SampleTime;
     use crate::project::FrameRate;
+    use crate::render::ncf::testing::*;
     use crate::render::{
-        ncf::{Scene, attach, draw_children, view_rect},
+        ncf::{Scene, attach, draw::draw_children, view_rect},
         path::rasterize_in,
     };
     use nothing_format::ncf::{NcfDocument, Sample};
+    use std::cell::RefCell;
     use std::{path::PathBuf, sync::Arc};
 
     #[test]
@@ -613,6 +622,78 @@ mod tests {
             with_backdrop.0, rgba,
             "the backdrop filter changes the output"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn backdrop_clamps_at_a_rotated_references_own_viewport() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let child = folder.path().join("window.nothing");
+        std::fs::write(
+            &child,
+            r##"<scene width="24" height="20" background="#FFFFFF80">
+              <shape><rect anchor-u="0" anchor-v="0" width="24" height="20"/>
+                <backdrop-filter><blur sigma="4"/></backdrop-filter>
+              </shape>
+            </scene>"##,
+        )?;
+        let document = Arc::new(NcfDocument::parse(
+            folder.path().join("master.nothing"),
+            r#"<scene width="64" height="64" frame-rate="24">
+              <sequence href="window.nothing" begin="0f" dur="1f" source-start="0s"
+                        rotate="45" translate-x="30" translate-y="10"/>
+            </scene>"#
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(
+            document,
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let raster = scene.paint_frame(
+            [64, 64],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        // A constant translucent plate stays constant, including pixels one
+        // unit in from its scene edge after the placement rotates it.
+        assert_eq!(pixel(&raster, 29, 13), [128; 4]);
+        assert_eq!(pixel(&raster, 16, 10), [0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn backdrop_kernel_follows_rotation_and_shear() -> Result<()> {
+        let render = |transform| {
+            source(&format!(
+                r##"<scene width="64" height="64" background="#000000FF">
+                  <shape><rect anchor-u="0" anchor-v="0" offset-x="30" offset-y="30" width="4" height="4"/>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                  </shape>
+                  <shape pivot-x="32" pivot-y="32" {transform}>
+                    <rect anchor-u="0" anchor-v="0" width="64" height="64"/>
+                    <backdrop-filter><blur sigma="3"/></backdrop-filter>
+                  </shape>
+                </scene>"##,
+            ))?
+            .paint_frame(
+                [64, 64],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+        };
+        let rotated = render(r#"scale-x="3" rotate="90""#)?;
+        assert!(pixel(&rotated, 31, 39)[0] > 2 * pixel(&rotated, 39, 31)[0]);
+
+        let sheared = render(r#"skew-x="45""#)?;
+        assert!(pixel(&sheared, 36, 36)[0] > 2 * pixel(&sheared, 27, 36)[0]);
         Ok(())
     }
 }

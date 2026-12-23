@@ -57,6 +57,6 @@ out its contents. Moving the empty clip outside that layer changed
 backdrop sampling. Follow nested references when checking whether an
 empty clip could suppress a diagnostic. Keep the original clip for
 device-dependent work such as scattered tone, masks and filters.
-Run [the nested reference regression](../../engine/src/render/ncf.rs)
+Run [the nested reference regression](../../engine/src/render/ncf/brush/cases.rs)
 `hidden_group_preserves_device_checks_through_nested_references` when
 changing this guard or adding a new device-dependent operation.

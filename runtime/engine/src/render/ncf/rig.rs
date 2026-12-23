@@ -3,7 +3,13 @@
 //! the rendering thread holds the evaluator's mutable simulation checkpoints.
 use super::mesh::Surface;
 use super::{
-    Draw, DrawableScope, PictureContext, Scene, attach, child, geometry, mesh, transform, view_rect,
+    Scene, attach, child,
+    draw::Draw,
+    geometry, mesh,
+    moment::{DrawableScope, PictureContext},
+    place::transform,
+    prepare::reference_path,
+    view_rect,
 };
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::{Affine, Point};
@@ -27,7 +33,7 @@ use std::{
 /// Decode each referenced texture once. Check paths and collect dependencies on
 /// the caller's thread. Keep errors in document order regardless of job order.
 pub(super) fn textures(
-    doc: &super::NcfDocument,
+    doc: &nothing_format::ncf::NcfDocument,
     xml: &Document,
     observe: &mut dyn FnMut(&Path),
 ) -> Result<BTreeMap<String, super::paint::Picture>> {
@@ -38,7 +44,7 @@ pub(super) fn textures(
             .unqualified_attribute("href")
             .context("missing mesh href")?;
         if seen.insert(href) {
-            let path = super::reference_path(doc, node, href)?;
+            let path = reference_path(doc, node, href)?;
             observe(&path);
             jobs.push((node, href, path));
         }
@@ -502,4 +508,162 @@ pub(super) fn apply_clip(canvas: &Canvas, ctx: &PictureContext, clip: Node) -> R
     }
     canvas.restore_to_count(state);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::*;
+    use super::*;
+    use crate::graphics::Raster;
+    use crate::project::FrameRate;
+    use crate::render::ncf::Scene;
+    use nothing_format::ncf::NcfDocument;
+
+    #[test]
+    fn rig_detection_is_local_to_each_referenced_document() -> Result<()> {
+        let placement = r#"<scene width="8" height="8" frame-rate="24">
+            <group><sequence href="child.nothing" begin="0f" dur="1s" source-start="0s"/></group>
+        </scene>"#;
+        let named = |src: &str| src.replace("<group>", "<group id='body'>");
+        for (outer, child, expected) in [
+            (placement.to_owned(), named(LAYERS), RED),
+            (named(placement), LAYERS.to_owned(), BLUE),
+        ] {
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse("outer.nothing", outer)?),
+                Arc::default(),
+                &mut |path| NcfDocument::parse(path, child.clone()).map(Arc::new),
+                &mut |_| {},
+            )?;
+            assert_eq!(center_pixel(&scene, 0)?, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rig_clips_follow_locators_and_collapse_with_their_owners() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/clips/located.nothing");
+        let mesh = r#"<mesh id="skin" href="half.png" opacity="0"
+                points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>"#;
+        let owner = r##"<shape u="0.5">
+              <rect width="20" height="20" anchor-u="0" anchor-v="0"/>
+              <fill><paint><solid color="#0000FFFF"/></paint></fill>
+              <clip by="skin"/>
+            </shape>"##;
+        // All three branches place the hidden mesh at x=20. The last one
+        // measures the containing shape, whose width differs from the scene.
+        let fixed = owner.replace("u=\"0.5\"", "translate-x=\"20\"");
+        let direct = format!(r#"<group translate-x="20">{mesh}</group>{owner}"#);
+        let hidden = format!(r#"<group u="0.5" opacity="0">{mesh}</group>{fixed}"#);
+        let attached = format!(
+            r#"<shape>
+            <rect width="20" height="20" anchor-u="0" anchor-v="0"/>
+            <sequence begin="0f" dur="2f" source-start="0s">
+              <warp x="0" y="0" width="40" height="20" columns="1" rows="1">
+                <group u="1">{mesh}</group>
+              </warp>
+              {fixed}
+            </sequence>
+        </shape>"#
+        );
+        let collapsed = format!(r#"<group scale-x="0">{direct}</group>"#);
+        for (body, expected) in [
+            (direct, BLUE),
+            (hidden, BLUE),
+            (attached, BLUE),
+            (collapsed, [255; 4]),
+        ] {
+            let xml = format!(
+                r##"<scene width="40" height="20" frame-rate="24"
+                background="#FFFFFFFF">{body}</scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            let (_, bytes) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
+            let index = 4 * (5 * 40 + 25);
+            assert_eq!(&bytes[index..index + 4], &expected, "{body}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rig_collapsed_backdrop_masks_preserve_sample_errors() -> Result<()> {
+        for backdrop in [
+            "",
+            r#"<backdrop-filter><blur sigma="2"/></backdrop-filter>"#,
+        ] {
+            let xml = format!(
+                r##"<scene width="8" height="8" frame-rate="24" background="#FFFFFFFF">
+                  <group scale-x="0">
+                    <morph id="lean" weight="1"/>
+                    {backdrop}
+                    <mask type="geometry"><shape><rect width="8" height="8"/></shape></mask>
+                    <shape>
+                      <morph-target morph="lean" skew-x="45"/>
+                      <rect width="8" height="8"/>
+                      <fill><paint><solid color="#000000FF"/></paint></fill>
+                    </shape>
+                  </group>
+                </scene>"##
+            );
+            assert_eq!(center_pixel(&source(&xml)?, 0)?, [255; 4]);
+            let invalid = source(&xml.replace("weight=\"1\"", "weight=\"2\""))?;
+            let error = center_pixel(&invalid, 0).unwrap_err();
+            assert!(format!("{error:#}").contains("skew-x reaches 90 at frame 0"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rig_scatter_uses_the_deformed_contour() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/scatter.nothing");
+        // The second copy is centered at x=30 and inks its leading half.
+        // Moving the contour must also move the high-precision scatter path.
+        for (kind, rest, target) in [
+            ("line", "x1='10' y1='12' x2='50' y2='12'", "y1='48' y2='48'"),
+            ("path", "d='M10 12L50 12'", "d='M10 48L50 48'"),
+            ("polyline", "points='10,12 50,12'", "points='10,48 50,48'"),
+            (
+                "polygon",
+                "points='10,12 50,12 50,24 10,24'",
+                "points='10,48 50,48 50,60 10,60'",
+            ),
+        ] {
+            let xml = format!(
+                r##"<scene width="64" height="64" frame-rate="24" background="#FFFFFFFF">
+                  <group>
+                    <morph id="move" weight="1"/>
+                    <shape>
+                      <{kind} {rest}><morph-target morph="move" {target}/></{kind}>
+                      <stroke stroke-width="10">
+                        <brush type="scatter" href="./assets/tip.svg" spacing="20"/>
+                        <paint><solid color="#000000FF"/></paint>
+                      </stroke>
+                    </shape>
+                  </group>
+                </scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            let (size, rgba) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
+            let raster = Raster {
+                size,
+                origin: [0; 2],
+                rgba,
+            };
+            assert_eq!(pixel(&raster, 35, 12), [255; 4], "{kind}");
+            assert_eq!(pixel(&raster, 35, 48), [0, 0, 0, 255], "{kind}");
+        }
+        Ok(())
+    }
 }
