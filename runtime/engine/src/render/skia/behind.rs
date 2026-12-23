@@ -115,7 +115,7 @@ pub(super) fn begin_mask(canvas: &Canvas, kept: &Kept, mask: &Mask, blend: Blend
 
 /// Letters are merged into one even-odd outline. A layer with a corner of its
 /// own would round their edges differently, so theirs stays as large as what
-/// can be seen.
+/// can be seen. A letter that stands alone looks like any other shape here.
 fn holds_letters(shape: &Shape) -> bool {
     matches!(shape, Shape::Outline(outline)
         if matches!(&**outline, Outline::Trace(trace) if trace.rule() == Rule::EvenOdd))

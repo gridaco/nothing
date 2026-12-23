@@ -17,9 +17,10 @@ pub struct Mark {
 /// it, with pixels that hold coverage.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tone {
-    /// The artwork bent along the stroke. Its outermost tone goes on past its
-    /// edge, so that only the footprint cuts the mark. Where the mark crosses
-    /// itself the strongest tone stays.
+    /// The artwork bent along the stroke, and averaged where it shrinks. Where
+    /// the mark crosses itself the strongest tone stays. The outermost tone
+    /// goes on past the artwork's edge for a pixel and a half, so that only
+    /// the footprint cuts the mark. It never covers another part of the mark.
     Bent(Vec<Ribbon>),
     /// Whole copies of the artwork, laid one after another. Each ends at its
     /// edge, and leaves [`Pixels::coverage`] at a point.
@@ -33,7 +34,7 @@ pub enum Tone {
 
 /// What happens where copies overlap. They are combined at each point that is
 /// read, and only then averaged over a pixel. Otherwise two copies that share
-/// an edge would leave too much along it.
+/// an edge would leave too much along it. Four points in a pixel are enough.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overlap {
     /// Each copy covers its share of what the others left bare.

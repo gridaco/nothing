@@ -3,7 +3,7 @@ use crate::{Color, Outline, Shared};
 /// One step that changes the image of a merged group. It works on light, on
 /// what the step before it left. The image has no edge: what stands out of
 /// sight counts too, and where nothing stands it is see-through. Lengths are
-/// in the group's units.
+/// in the group's units, so a blur is turned and stretched with the group.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Effect {
     /// Softens the image. `sigma` is the standard deviation of a Gaussian.
@@ -24,6 +24,7 @@ pub struct Shadow {
     pub sigma: f32,
     /// How far it falls to the right and down.
     pub offset: [f32; 2],
+    /// Stored like any color. An [`Effect`] turns it into light first.
     pub color: Color,
 }
 
@@ -32,10 +33,13 @@ pub struct Shadow {
 /// It reads all that is painted so far on the image the group stands on: the
 /// one of the nearest merged group or mask around it, which is see-through at
 /// first, or else the one of its scene, which begins with the background. Past
-/// the scene's extent the outermost colors go on. A plane has no such edge.
+/// the scene's extent the outermost colors go on. But where an effect around
+/// the group reads farther, the blur finds there what really stands there. A
+/// plane has no such edge.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Behind {
-    /// The standard deviation of the Gaussian, in the group's units.
+    /// The standard deviation of the Gaussian, in the group's units. It is
+    /// turned and stretched with the group.
     pub sigma: f32,
     /// Only what is below this outline is softened, in the group's units.
     /// Along its edge, sharp and softened mix as light. Without one the

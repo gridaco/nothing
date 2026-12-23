@@ -18,6 +18,11 @@
 //! only in part, by `w` from 0 to 1, leaves `old + (new - old) * w` in all
 //! four values, once for everything that limits it.
 //!
+//! An edge that crosses a pixel covers the share of it that lies inside. That
+//! goes for outlines and for the edges of scenes and footage. Only the
+//! triangles of a [`Mesh`] have hard edges: a pixel belongs to one if its
+//! center lies inside.
+//!
 //! Only three things work on light, which is linear sRGB multiplied by alpha:
 //! every [`Effect`], what is softened [`Behind`] a group, and the average over
 //! the opening of a [`Lens`]. What they leave turns back into stored colors

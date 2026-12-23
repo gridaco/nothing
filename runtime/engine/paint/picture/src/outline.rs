@@ -27,7 +27,8 @@ impl Bounds {
     }
 }
 
-/// Lines and curves drawn one after another.
+/// Lines and curves drawn one after another. A contour that is left open is
+/// filled as if a straight line closed it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trace {
     verbs: Vec<Verb>,

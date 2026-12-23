@@ -27,7 +27,7 @@ pub struct Space {
 pub struct Lens {
     /// In scene units.
     pub position: [f64; 3],
-    /// Degrees about x, y and z, turned in that order.
+    /// Degrees about x, then y, then z, turned like a [`Plane`].
     pub rotation: [f64; 3],
     pub focal_length_mm: f64,
     pub sensor_width_mm: f64,
@@ -47,7 +47,9 @@ pub struct Lens {
 pub struct Plane {
     /// Where the plane's own zero point stands, in scene units.
     pub position: [f64; 3],
-    /// Degrees about x, y and z, turned in that order.
+    /// Degrees about x, then y, then z. A small turn about x brings the lower
+    /// edge nearer, about y it takes the right edge away, and about z it goes
+    /// clockwise.
     pub rotation: [f64; 3],
     pub sheet: Sheet,
     /// In the plane's units, which are as long as scene units.
@@ -55,7 +57,7 @@ pub struct Plane {
 }
 
 /// The part of a plane that the camera can see, and how finely it has to be
-/// painted to look sharp from there.
+/// painted to look sharp from there. Past its edge it is see-through.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet {
     /// Its top left corner, in the plane's units.
