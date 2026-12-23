@@ -5,7 +5,7 @@ use super::{
     artwork::Art,
     distance::Route,
     fit::FitSpace,
-    placement::{self, Overlap, Pattern, Placement, Variation},
+    placement::{self, Pattern, Placement, Variation},
     polygons::{Budget, POINTS, polygon_points},
 };
 use crate::render::ncf::{
@@ -14,10 +14,10 @@ use crate::render::ncf::{
     moment::Moment,
     place,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use kurbo::BezPath;
 use nothing_format::ncf::{UnqualifiedAttributes, curve};
-use nothing_picture::Place;
+use nothing_picture::{Overlap, Place};
 use skia_safe::{IRect, Matrix, Path, PathBuilder, Point, Rect, RoundOut};
 
 /// Most copies one scattered piece may place.
@@ -63,16 +63,14 @@ impl Scatter {
             ),
         };
         let phase = ctx.sample.scalar(node, "phase", Some(0.))?;
-        let raw = ctx.sample.optional_string(node, "overlap")?;
-        let overlap = Overlap::parse(raw.as_deref()).with_context(|| {
-            ctx.error(
-                node,
-                format!(
-                    "unknown brush overlap {:?}",
-                    raw.as_deref().unwrap_or_default()
-                ),
-            )
-        })?;
+        let overlap = match ctx.sample.optional_string(node, "overlap")?.as_deref() {
+            None | Some("accumulate") => Overlap::Accumulate,
+            Some("max") => Overlap::Strongest,
+            Some(other) => bail!(
+                "{}",
+                ctx.error(node, format!("unknown brush overlap {other:?}"))
+            ),
+        };
         let seed = ctx.sample.optional_string(node, "seed")?;
         let size = ctx.sample.scalar(node, "size-variation", Some(0.))?;
         let angle = ctx.sample.scalar(node, "angle-variation", Some(0.))?;
@@ -393,7 +391,7 @@ mod tests {
             .join("../../ncf/conformance/brush-strokes/tonal/assets/full.png");
         let art = Artwork::open(&file)?;
         let route = curve("M40.5 40H60M40.5 40H60").unwrap();
-        for overlap in [Overlap::Max, Overlap::Accumulate] {
+        for overlap in [Overlap::Strongest, Overlap::Accumulate] {
             let brush = Brush {
                 art: &art,
                 kind: Kind::Scatter(Scatter {

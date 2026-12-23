@@ -1,6 +1,6 @@
 use crate::{Outline, Pixels, Place, Shared};
 
-/// What a brush with a picture of its tone leaves along a stroke: how much
+/// What a brush leaves along a stroke when its artwork is an image: how much
 /// ink lands where. A brush with hard edges leaves an ordinary outline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
@@ -13,12 +13,16 @@ pub struct Mark {
     pub tone: Tone,
 }
 
+/// How strong the ink is inside the footprint, from 0 to 1. The artwork says
+/// it, with pixels that hold coverage.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tone {
-    /// The artwork bent along the stroke. Where the mark crosses itself the
-    /// strongest tone stays.
+    /// The artwork bent along the stroke. Its outermost tone goes on past its
+    /// edge, so that only the footprint cuts the mark. Where the mark crosses
+    /// itself the strongest tone stays.
     Bent(Vec<Ribbon>),
-    /// Whole copies of the artwork, laid one after another.
+    /// Whole copies of the artwork, laid one after another. Each ends at its
+    /// edge, and leaves [`Pixels::coverage`] at a point.
     Scattered {
         artwork: Pixels,
         /// From the artwork's pixels to the shape's units.
@@ -27,13 +31,26 @@ pub enum Tone {
     },
 }
 
-/// What happens where copies overlap.
+/// What happens where copies overlap. They are combined at each point that is
+/// read, and only then averaged over a pixel. Otherwise two copies that share
+/// an edge would leave too much along it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overlap {
     /// Each copy covers its share of what the others left bare.
     Accumulate,
     /// The strongest tone stays.
     Strongest,
+}
+
+impl Overlap {
+    /// What two copies leave together at one point.
+    #[inline]
+    pub fn combine(self, a: f32, b: f32) -> f32 {
+        match self {
+            Self::Accumulate => a + (1. - a) * b,
+            Self::Strongest => a.max(b),
+        }
+    }
 }
 
 /// Artwork and where it is laid.
@@ -135,6 +152,18 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_copy_counts_once_where_copies_overlap() {
+        let [build_up, strongest] = [Overlap::Accumulate, Overlap::Strongest];
+        for (rule, expected) in [(build_up, 0.875), (strongest, 0.5)] {
+            assert_eq!(rule.combine(rule.combine(0.5, 0.5), 0.5), expected);
+            assert_eq!(rule.combine(0.5, 0.), 0.5);
+            assert_eq!(rule.combine(1., 0.5), 1.);
+        }
+        let faint = (0..512).fold(0., |a, _| build_up.combine(a, 1. / 255.));
+        assert!((faint - (1. - (254.0_f64 / 255.).powi(512)) as f32).abs() < 1e-6);
+    }
 
     #[test]
     fn a_wider_mark_turns_in_more_steps() {

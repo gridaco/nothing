@@ -25,7 +25,8 @@ cargo test --locked -p nothing-engine --no-default-features --lib -- render::
 - **It keeps where things stand.** Each thing has its place in what holds it. The camera's view is one value of its own. Tilted planes keep their depth, because they can cross.
 - **Every length says its units:** those of the shape, of the scene, or pixels.
 - **Big things are shared.** Outlines, pixels and artwork can be used by many pictures without a copy.
-- **Colors are as scenes store them,** sRGB with straight alpha. The painter owns every conversion.
+- **Colors are as scenes store them,** sRGB with straight alpha. An image says how its own are stored.
+- **The rules for painting are part of it.** [How colors mix and how images are read](picture/src/lib.rs) is written where a painter needs it, with the formulas beside [blends](picture/src/ink.rs), [effects](picture/src/effect.rs), [overlapping brush marks](picture/src/mark.rs) and [the lens](picture/src/space.rs).
 
 ## Coverage
 
@@ -34,7 +35,7 @@ cargo test --locked -p nothing-engine --no-default-features --lib -- render::
 | What a picture can hold | The crate's own tests read [groups with their masks](picture/src/item.rs), nest them deeper than a call stack goes, and check that [outlines](picture/src/outline.rs) and [pixels](picture/src/pixels.rs) hold exactly what they say. |
 | What a scene means | The tests of [the walk through a scene](../src/render/ncf/describe/walk.rs), its [filters](../src/render/ncf/filter.rs), [brushes](../src/render/ncf/brush/cases.rs) and [tilted planes](../src/render/ncf/space.rs) describe small scenes and read the painted pixels. |
 | How large something lands | [How a unit lands on pixels](../src/render/ncf/pixel_grid.rs) decides how finely brushes are cut and which copies of a scattered brush count against the limit. |
-| How a picture is painted | [Outlines](../src/render/skia/outline.rs), [bent pictures](../src/render/skia/bent.rs), [groups that change what is below](../src/render/skia/behind.rs) and [brush marks](../src/render/skia/mark/gpu.rs) have tests beside the code that paints them. |
+| How a picture is painted | [Outlines](../src/render/skia/outline.rs), [bent images](../src/render/skia/bent.rs), [groups that change what is below](../src/render/skia/behind.rs) and [brush marks](../src/render/skia/mark/gpu.rs) have tests beside the code that paints them. |
 | Whole scenes | The [conformance scenes](../../../ncf/conformance/README.md) and the [rig checks](../../docs/tests.md#character-and-rig-motion) compare both painters with authored expectations. |
 
 ## Updating coverage

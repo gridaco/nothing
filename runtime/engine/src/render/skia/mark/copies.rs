@@ -1,6 +1,6 @@
 //! Whole copies of an artwork, laid one after another.
 use super::Laid;
-use crate::render::{ncf::placement, skia::outline::matrix};
+use crate::render::skia::outline::matrix;
 use anyhow::{Context, Result};
 use nothing_picture::{Overlap, Pixels, Place};
 use skia_safe::{
@@ -41,11 +41,6 @@ impl Laid<'_> {
         if visible.is_empty() {
             return Ok(());
         }
-        let combine = match overlap {
-            Overlap::Accumulate => placement::Overlap::Accumulate,
-            Overlap::Strongest => placement::Overlap::Max,
-        };
-        let size = artwork.size().map(|side| side as usize);
         let stride = area.width() as usize;
         let mut mask = vec![[0_f32; 4]; stride * area.height() as usize];
         for (rect, inverse) in visible {
@@ -63,8 +58,7 @@ impl Laid<'_> {
                     inverse.map_points_inplace(&mut points);
                     for (dst, at) in samples.iter_mut().zip(points) {
                         let at = [f64::from(at.x), f64::from(at.y)];
-                        let src = placement::sample(artwork.bytes(), size, at);
-                        *dst = combine.combine(*dst, src);
+                        *dst = overlap.combine(*dst, artwork.coverage(at));
                     }
                 }
             }

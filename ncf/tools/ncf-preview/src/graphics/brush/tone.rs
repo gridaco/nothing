@@ -2,7 +2,7 @@
 //! subpixel. Scatter combines distinct copies by the selected overlap rule.
 //! The assembled paint uses one mask in the shape's coordinates.
 use super::{Budget, CHORD, Fit, Kind, Piece, Point, Reading, STEP, Trace, Vec2, corners};
-use crate::{Context, scatter::Overlap};
+use crate::Context;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::{Affine, Rect};
 use std::io::Cursor;
@@ -12,6 +12,32 @@ const PIXELS: usize = 16_777_216;
 /// Number of device-pixel visits, counting coincident scatter tips separately.
 const VISITS: f64 = 67_108_864.;
 const TOO_LARGE: &str = "a tonal brush needs too many pixels for the preview";
+
+/// Combine the alpha of distinct copies before applying the stroke paint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Overlap {
+    Accumulate,
+    Max,
+}
+
+impl Overlap {
+    pub(super) fn parse(value: Option<&str>) -> Option<Self> {
+        match value {
+            None | Some("accumulate") => Some(Self::Accumulate),
+            Some("max") => Some(Self::Max),
+            _ => None,
+        }
+    }
+
+    /// Both inputs are coverages in [0, 1]. Keep fractional values until
+    /// the complete mask has been sampled, including very faint tips.
+    fn combine(self, a: f32, b: f32) -> f32 {
+        match self {
+            Self::Accumulate => a + (1. - a) * b,
+            Self::Max => a.max(b),
+        }
+    }
+}
 
 pub(super) struct Image {
     width: usize,
@@ -88,6 +114,30 @@ impl Image {
             left + (right - left) * u
         };
         (row(y0) * (1. - v) + row(y1) * v).round() as u8
+    }
+
+    /// Sample the PNG's alpha for a scattered tip, in artwork coordinates. The
+    /// outer half pixels repeat the edge samples, and the area beyond the box
+    /// is transparent.
+    fn sample_tip(&self, x: f64, y: f64) -> f32 {
+        let (width, height) = (self.width, self.height);
+        if !(0.0..width as f64).contains(&x) || !(0.0..height as f64).contains(&y) {
+            return 0.;
+        }
+        let axis = |v: f64, n: usize| {
+            let pos = (v - 0.5).clamp(0., (n - 1) as f64);
+            let i = pos as usize;
+            (i, (i + 1).min(n - 1), (pos - i as f64) as f32)
+        };
+        let (left, right, u) = axis(x, width);
+        let (top, bottom, v) = axis(y, height);
+        let row = |j: usize| {
+            let a = f32::from(self.alpha[j * width + left]);
+            let b = f32::from(self.alpha[j * width + right]);
+            a + (b - a) * u
+        };
+        let first = row(top);
+        (first + (row(bottom) - first) * v) / 255.
     }
 
     /// At fixed y the tone is linear between pixel centers. The maximum
@@ -497,9 +547,8 @@ impl Mask<f32> {
             for i in left..right {
                 let x = self.bounds.x0 + (i as f64 + 0.5) / 2.;
                 let q = inverse * Point::new(x, y);
-                let b = crate::scatter::sample(&art.alpha, [art.width, art.height], [q.x, q.y]);
                 let a = &mut self.samples[row + i];
-                *a = overlap.combine(*a, b);
+                *a = overlap.combine(*a, art.sample_tip(q.x, q.y));
             }
         }
     }
@@ -509,6 +558,37 @@ impl Mask<f32> {
 mod tests {
     use super::super::{Profile, path};
     use super::*;
+
+    #[test]
+    fn each_tip_contributes_once_before_the_paint() {
+        let over = Overlap::parse(None).unwrap();
+        assert_eq!(over, Overlap::Accumulate);
+        assert_eq!(Overlap::parse(Some("accumulate")), Some(over));
+        assert_eq!(Overlap::parse(Some("max")), Some(Overlap::Max));
+        assert_eq!(Overlap::parse(Some("")), None);
+        for (rule, expected) in [(over, 0.875), (Overlap::Max, 0.5)] {
+            assert_eq!(rule.combine(rule.combine(0.5, 0.5), 0.5), expected);
+            assert_eq!(rule.combine(0.5, 0.), 0.5);
+            assert_eq!(rule.combine(1., 0.5), 1.);
+        }
+        let faint = (0..512).fold(0., |a, _| over.combine(a, 1. / 255.));
+        assert!((faint - (1. - (254.0_f64 / 255.).powi(512)) as f32).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_tips_box_contains_the_outer_half_pixels() {
+        let art = |side, alpha: &[u8]| Image {
+            width: side,
+            height: side,
+            alpha: alpha.to_vec(),
+        };
+        let at = |x, y| art(2, &[255, 0, 0, 0]).sample_tip(x, y);
+        assert_eq!(at(0.1, 0.1), 1.);
+        assert_eq!(at(1., 1.), 0.25);
+        assert_eq!(at(-0.01, 0.1), 0.);
+        assert_eq!(at(0.1, 2.), 0.);
+        assert_eq!(art(1, &[128]).sample_tip(0.9, 0.9), 128. / 255.);
+    }
 
     #[test]
     fn cutting_at_a_turn_where_slices_touch_keeps_only_the_selected_column() {

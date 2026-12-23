@@ -12,7 +12,7 @@ use nothing_format::ncf::UnqualifiedAttributes;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// Use the painter's positioned glyph clusters to return source-byte editing
+/// Use the glyph clusters as a frame shows them to return source-byte editing
 /// geometry. Tabs contribute four layout spaces and remain one editable unit.
 pub(in crate::render::ncf) fn editor_layout(
     ctx: &Moment<'_>,

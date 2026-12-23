@@ -10,7 +10,7 @@ mod fold;
 mod ink;
 mod layout;
 #[path = "../../../../../ncf/shared/scatter.rs"]
-pub(in crate::render) mod placement;
+mod placement;
 mod polygons;
 mod profile;
 #[path = "../../../../../ncf/shared/progressive.rs"]
@@ -30,7 +30,6 @@ use anyhow::{Context, Result, bail, ensure};
 use fit::{FitSpace, stretch_contours};
 use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_picture::{Mark, Piece, Place, Ribbon, Shared};
-use placement::Overlap;
 use polygons::Budget;
 use profile::{Profile, profile};
 use scatter::Scatter;
@@ -265,10 +264,7 @@ pub(super) fn tone<'p>(
         nothing_picture::Tone::Scattered {
             artwork: tone.artwork.clone(),
             copies: Shared::new(laid.copies),
-            overlap: match scatter.overlap {
-                Overlap::Accumulate => nothing_picture::Overlap::Accumulate,
-                Overlap::Max => nothing_picture::Overlap::Strongest,
-            },
+            overlap: scatter.overlap,
         }
     } else {
         let ribbons = strips::ribbons(tone, space.unit, laid.pieces);

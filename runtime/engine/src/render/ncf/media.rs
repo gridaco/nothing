@@ -283,7 +283,7 @@ impl Footage {
         Ok(())
     }
 
-    /// The picture at a moment. A source of sound has none.
+    /// The image at a moment. A source of sound has none.
     pub(super) fn sample(
         &self,
         reader: &mut VideoReader,

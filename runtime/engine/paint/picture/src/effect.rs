@@ -1,16 +1,20 @@
 use crate::{Color, Outline, Shared};
 
-/// One step that changes a group's finished picture. It works on light, not
-/// on stored colors, and counts what is past the picture's edge as
-/// see-through. Lengths are in the group's units.
+/// One step that changes the image of a merged group. It works on light, on
+/// what the step before it left. The image has no edge: what stands out of
+/// sight counts too, and where nothing stands it is see-through. Lengths are
+/// in the group's units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Effect {
-    /// Softens the picture. `sigma` is the standard deviation of a Gaussian.
+    /// Softens the image. `sigma` is the standard deviation of a Gaussian.
     Blur { sigma: f32 },
-    /// Lays the picture's shadow under it.
+    /// Lays the image's shadow under it: its alpha, softened and moved, in
+    /// the shadow's color.
     DropShadow(Shadow),
-    /// Shades the picture along its inside edges, as if it were a hole and
-    /// what is around it cast the shadow. The picture's alpha stays.
+    /// Shades the image along its inside edges, as if it were a hole and what
+    /// is around it cast the shadow. With the image's alpha `a`, the same
+    /// alpha softened and moved `b`, and `q = color.alpha * (1 - b)`, each
+    /// channel becomes `(1 - q) * channel + q * a * color`, and `a` stays.
     InnerShadow(Shadow),
 }
 
@@ -34,12 +38,13 @@ pub struct Behind {
     /// The standard deviation of the Gaussian, in the group's units.
     pub sigma: f32,
     /// Only what is below this outline is softened, in the group's units.
-    /// Without one the group's mask and clip are the only limits.
+    /// Along its edge, sharp and softened mix as light. Without one the
+    /// group's mask and clip are the only limits.
     pub within: Option<Shared<Outline>>,
 }
 
 /// The shadow of a box, in the units of what holds it. The box itself is not
-/// painted with it.
+/// painted with it. It is one color, and only how much of it shows is softened.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BoxShadow {
     /// The edge of the box. An outer shadow shows only outside it, an inset

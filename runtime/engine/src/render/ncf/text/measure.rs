@@ -1,4 +1,4 @@
-//! A strict subset of the NCF painter's single-run shaping path.
+//! A strict subset of how a scene shapes a single run of text.
 use super::shape::{Shaper, glyph_ranges, paragraph_scripts};
 use crate::render::ncf::{
     finite_scalar,

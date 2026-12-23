@@ -10,14 +10,16 @@ pub struct Color {
     pub alpha: f32,
 }
 
-/// How a color lies on what is below it.
+/// How a color `s` with the alpha `u` lies on a color `d` with the alpha `v`.
+/// It leaves the alpha `u + v - u * v`, and in each channel, multiplied by
+/// that alpha, `u * (1 - v) * s + v * (1 - u) * d + u * v * b`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blend {
-    /// Covers it, as far as the color is opaque.
+    /// Covers it, as far as the color is opaque: `b = s`.
     Normal,
-    /// Darkens it: the product of both.
+    /// Darkens it, the product of both: `b = s * d`.
     Multiply,
-    /// Lightens it: the product of both negatives.
+    /// Lightens it, the product of both negatives: `b = s + d - s * d`.
     Screen,
 }
 
@@ -26,7 +28,8 @@ pub enum Blend {
 pub struct Ink {
     pub fill: Fill,
     /// How the coat lies on the coats below it. The lowest coat has none
-    /// below, so its blend is how the finished coats lie on the picture.
+    /// below, so its blend is how the finished coats lie on what is below the
+    /// shape.
     pub blend: Blend,
 }
 
@@ -34,9 +37,8 @@ pub struct Ink {
 pub enum Fill {
     Color(Color),
     Gradient(Gradient),
-    /// A picture whose pixels stand at `place` in the shape's units. Colors
-    /// blend between pixel centers, and the outermost pixels go on past the
-    /// picture's edge.
+    /// An image whose pixels stand at `place` in the shape's units. Its
+    /// outermost colors go on past its edge, all over the shape.
     Image {
         pixels: Pixels,
         place: Place,

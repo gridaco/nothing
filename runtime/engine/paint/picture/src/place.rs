@@ -15,9 +15,3 @@ impl Place {
         down: [0., 1., 0.],
     };
 }
-
-impl Default for Place {
-    fn default() -> Self {
-        Self::HERE
-    }
-}

@@ -1,4 +1,4 @@
-//! Brush marks that take their tone from a picture.
+//! Brush marks that take their tone from an image.
 mod copies;
 #[cfg(feature = "skia-gpu")]
 mod gpu;

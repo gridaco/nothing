@@ -154,7 +154,7 @@ fn prepare_plane<'a, 'input>(
     if finite && bounds.max_extent() * density_at(bounds.nearest) * 1.25 > TEXTURE_EXTENT_LIMIT {
         let ink = if has_text {
             // Glyphs can overhang their line's box, so measure what they paint.
-            // The paint walk reports any error.
+            // Describing them reports any error.
             crate::render_policy::without_recording(|| {
                 drawable_bounds_for(ctx, node, Some(M44::new_identity()))
             })
@@ -170,7 +170,8 @@ fn prepare_plane<'a, 'input>(
     let mut plane = PlaneArtwork::new(ctx, node, pose, bounds, density)
         .with_context(|| ctx.error(node, "prepare plane artwork"))?;
     if finite && !has_mask {
-        // The paint walk owns diagnostics and reports errors if bounds are unavailable.
+        // Describing the plane records the warnings, and reports the error if
+        // it has no bounds.
         let ink = crate::render_policy::without_recording(|| {
             drawable_bounds_for(ctx, node, Some(M44::from(&plane.to_device)))
         });

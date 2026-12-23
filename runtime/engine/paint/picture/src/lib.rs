@@ -7,9 +7,29 @@
 //!
 //! x runs to the right and y runs down. Every length says its units: scene
 //! units, the units of a shape or group, or pixels. A thing that holds
-//! others gives them its own units, after its [`Place`]. Colors are stored
-//! sRGB with alpha apart. Outlines, pixels and grids are shared, so a picture
-//! is cheap to copy, to compare and to keep.
+//! others gives them its own units, after its [`Place`]. Outlines, images and
+//! grids are shared, so a picture is cheap to copy, to compare and to keep.
+//!
+//! # How colors mix
+//!
+//! A [`Color`] is stored sRGB with its alpha apart. [`Pixels`] say how theirs
+//! are stored. Coats, blends, opacity, masks and clips mix colors as they are
+//! stored, each multiplied by its alpha. [`Blend`] has the formula. What shows
+//! only in part, by `w` from 0 to 1, leaves `old + (new - old) * w` in all
+//! four values, once for everything that limits it.
+//!
+//! Only three things work on light, which is linear sRGB multiplied by alpha:
+//! every [`Effect`], what is softened [`Behind`] a group, and the average over
+//! the opening of a [`Lens`]. What they leave turns back into stored colors
+//! before anything else is laid on it.
+//!
+//! # How images are read
+//!
+//! The color of a pixel stands at its center. Between the four centers around
+//! a point colors change evenly, each multiplied by its alpha, so a color that
+//! hides in a see-through pixel tints nothing. Past the outermost centers
+//! their colors go on, as far as the image shows. Where an image shrinks, a
+//! painter may average the pixels that fall together.
 
 mod coverage;
 mod effect;

@@ -1,54 +1,6 @@
 //! Level 2 scatter placement. Both painters measure the authored path.
 //! Trimming selects whole copies without changing their positions or facing.
 
-/// Combine the alpha of distinct copies before applying the stroke paint.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Overlap {
-    Accumulate,
-    Max,
-}
-
-impl Overlap {
-    pub fn parse(value: Option<&str>) -> Option<Self> {
-        match value {
-            None | Some("accumulate") => Some(Self::Accumulate),
-            Some("max") => Some(Self::Max),
-            _ => None,
-        }
-    }
-
-    /// Both inputs are coverages in [0, 1]. Keep fractional values until
-    /// the complete mask has been sampled, including very faint tips.
-    pub fn combine(self, a: f32, b: f32) -> f32 {
-        match self {
-            Self::Accumulate => a + (1. - a) * b,
-            Self::Max => a.max(b),
-        }
-    }
-}
-
-/// Sample the PNG's alpha in artwork coordinates. The outer half pixels
-/// repeat the edge samples, and the area beyond the box is transparent.
-pub fn sample(alpha: &[u8], [width, height]: [usize; 2], [x, y]: [f64; 2]) -> f32 {
-    if !(0.0..width as f64).contains(&x) || !(0.0..height as f64).contains(&y) {
-        return 0.;
-    }
-    let axis = |v: f64, n: usize| {
-        let pos = (v - 0.5).clamp(0., (n - 1) as f64);
-        let i = pos as usize;
-        (i, (i + 1).min(n - 1), (pos - i as f64) as f32)
-    };
-    let (left, right, u) = axis(x, width);
-    let (top, bottom, v) = axis(y, height);
-    let row = |j: usize| {
-        let a = f32::from(alpha[j * width + left]);
-        let b = f32::from(alpha[j * width + right]);
-        a + (b - a) * u
-    };
-    let first = row(top);
-    (first + (row(bottom) - first) * v) / 255.
-}
-
 /// Absolute placement and independently sampled variation for this frame.
 #[derive(Clone, Copy)]
 pub struct Pattern {
@@ -442,32 +394,6 @@ mod tests {
         };
         assert_eq!(row(uniform), row(Variation::default()));
         assert!(row(Variation::new(None, 1., 0.).unwrap()).is_err());
-    }
-
-    #[test]
-    fn each_tip_contributes_once_before_the_paint() {
-        let over = Overlap::parse(None).unwrap();
-        assert_eq!(over, Overlap::Accumulate);
-        assert_eq!(Overlap::parse(Some("accumulate")), Some(over));
-        assert_eq!(Overlap::parse(Some("max")), Some(Overlap::Max));
-        assert_eq!(Overlap::parse(Some("")), None);
-        for (rule, expected) in [(over, 0.875), (Overlap::Max, 0.5)] {
-            assert_eq!(rule.combine(rule.combine(0.5, 0.5), 0.5), expected);
-            assert_eq!(rule.combine(0.5, 0.), 0.5);
-            assert_eq!(rule.combine(1., 0.5), 1.);
-        }
-        let faint = (0..512).fold(0., |a, _| over.combine(a, 1. / 255.));
-        assert!((faint - (1. - (254.0_f64 / 255.).powi(512)) as f32).abs() < 1e-6);
-    }
-
-    #[test]
-    fn the_tips_box_contains_the_outer_half_pixels() {
-        let at = |x, y| sample(&[255, 0, 0, 0], [2, 2], [x, y]);
-        assert_eq!(at(0.1, 0.1), 1.);
-        assert_eq!(at(1., 1.), 0.25);
-        assert_eq!(at(-0.01, 0.1), 0.);
-        assert_eq!(at(0.1, 2.), 0.);
-        assert_eq!(sample(&[128], [1, 1], [0.9, 0.9]), 128. / 255.);
     }
 
     #[test]

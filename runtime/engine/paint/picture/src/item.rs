@@ -36,8 +36,7 @@ pub struct Item {
 pub enum Kind {
     Drawing(Drawing),
     BoxShadow(BoxShadow),
-    /// One frame of a video, one unit to a pixel. Colors blend between pixel
-    /// centers.
+    /// One frame of a video, one unit to a pixel. It ends at its edge.
     Footage(Pixels),
     Bent(Bent),
     Group(Group),
@@ -65,9 +64,9 @@ pub enum Shape {
 }
 
 /// An image that is stretched and bent over triangles. Between the corners of
-/// a triangle it is stretched evenly. Colors blend between pixel centers.
-/// Where the sheet folds over itself the last triangle shows, also where it
-/// is see-through.
+/// a triangle it is stretched evenly. Its outermost colors go on past its
+/// edge. Where the sheet folds over itself the last triangle shows, also where
+/// it is see-through.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bent {
     pub image: Pixels,

@@ -5,7 +5,8 @@ use crate::Items;
 /// Space is measured in scene units, with x to the right, y down and z toward
 /// the viewer. What a ray through the lens meets nearer to the camera covers
 /// what it meets farther away, so planes can cross. Of two planes at the same
-/// distance the later one covers the earlier one.
+/// distance the later one covers the earlier one. All distances run straight
+/// ahead, the way the camera looks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Space {
     pub lens: Lens,
@@ -15,6 +16,13 @@ pub struct Space {
 
 /// Where the camera is and how its lens draws. Unturned it looks straight at
 /// the scene, against z.
+///
+/// What is `x` to the side and `d` ahead lands `x / d * focal_length_mm /
+/// sensor_width_mm` of the scene's width beside its middle. Up and down go by
+/// the same measure. Light reaches a pixel through the whole opening, a disk
+/// with the radius `focal_length_mm / (2000 * meters_per_unit * f_stop)` in
+/// scene units, and all its rays meet at `focus_distance`. What one ray meets
+/// mixes as stored colors, like anything else. The rays are averaged as light.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     /// In scene units.

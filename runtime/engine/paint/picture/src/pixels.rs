@@ -55,6 +55,30 @@ impl Pixels {
         self.format
     }
 
+    /// How much is covered at a point, from 0 to 1, for pixels that hold
+    /// coverage. The outermost ones go on to the edge. Past it, nothing is.
+    #[inline]
+    pub fn coverage(&self, [x, y]: [f64; 2]) -> f32 {
+        let [width, height] = self.size.map(|side| side as usize);
+        if !(0.0..width as f64).contains(&x) || !(0.0..height as f64).contains(&y) {
+            return 0.;
+        }
+        let axis = |at: f64, side: usize| {
+            let from_first = (at - 0.5).clamp(0., (side - 1) as f64);
+            let before = from_first as usize;
+            let after = (before + 1).min(side - 1);
+            (before, after, (from_first - before as f64) as f32)
+        };
+        let (left, right, across) = axis(x, width);
+        let (top, bottom, down) = axis(y, height);
+        let row = |y: usize| {
+            let [a, b] = [left, right].map(|x| f32::from(self.bytes[y * width + x]));
+            a + (b - a) * across
+        };
+        let above = row(top);
+        (above + (row(bottom) - above) * down) / 255.
+    }
+
     /// The bytes, shared. While they live, their address tells them apart
     /// from any others, so a painter can keep what it made from them.
     pub fn bytes(&self) -> &Arc<Vec<u8>> {
@@ -82,6 +106,23 @@ mod tests {
         assert!(Pixels::new([2, 3], color, Arc::new(vec![0; 23])).is_none());
         assert!(Pixels::new([2, 3], Format::Coverage, Arc::new(vec![0; 6])).is_some());
         assert!(Pixels::new([u32::MAX; 2], color, Arc::default()).is_none());
+    }
+
+    #[test]
+    fn coverage_changes_evenly_between_centers_and_stops_at_the_edge() {
+        let pixels = |side, bytes: &[u8]| {
+            Pixels::new([side; 2], Format::Coverage, Arc::new(bytes.to_vec())).unwrap()
+        };
+        let one = pixels(2, &[255, 0, 0, 0]);
+        // The outermost pixels go on to the edge, and nothing is past it.
+        assert_eq!(one.coverage([0.1, 0.1]), 1.);
+        assert_eq!(one.coverage([-0.01, 0.1]), 0.);
+        assert_eq!(one.coverage([0.1, 2.]), 0.);
+        assert_eq!(pixels(1, &[128]).coverage([0.9, 0.9]), 128. / 255.);
+        // Halfway between centers, across, down and both.
+        assert_eq!(one.coverage([1., 0.5]), 0.5);
+        assert_eq!(one.coverage([0.5, 1.]), 0.5);
+        assert_eq!(one.coverage([1., 1.]), 0.25);
     }
 
     #[test]

@@ -33,7 +33,6 @@ mod text;
 
 #[cfg(feature = "host-audio")]
 pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, TextPosition};
-pub(super) use brush::placement;
 #[cfg(all(test, feature = "skia-gpu"))]
 pub(super) use brush::{BrushLayouts, samples};
 pub(super) use describe::FirstPart;

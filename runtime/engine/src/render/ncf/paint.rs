@@ -1,4 +1,4 @@
-//! What fills a shape: colors, gradients and pictures.
+//! What fills a shape: colors, gradients and images.
 use super::{Element, elements, moment::Moment};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;

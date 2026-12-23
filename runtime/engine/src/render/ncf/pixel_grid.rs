@@ -18,7 +18,7 @@ pub(super) struct PixelGrid {
 }
 
 impl PixelGrid {
-    /// A picture of its own. `scale` is how many pixels a unit takes.
+    /// The pixels of a whole image. `scale` is how many a unit takes.
     pub(super) fn new(size: [u32; 2], scale: [f32; 2]) -> Self {
         let [width, height] = size.map(|side| side as i32);
         Self {
