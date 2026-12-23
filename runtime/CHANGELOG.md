@@ -16,6 +16,8 @@
   once instead of on every frame.
 - Footage inside a scene stays smooth when it is enlarged or turned, like a
   still. An enlarged clip used to show square pixels.
+- A scene with a masked group can leave the frame. The frame used to fail with
+  "backdrop mask has no viewport".
 
 ## 0.9.9
 
