@@ -5,9 +5,9 @@ use super::{
     bounds::{drawable_bounds, drawable_bounds_for},
     child, describe, elements, filter, geometry, is_drawable,
     moment::{DrawableScope, Moment},
-    pixel_grid::PixelGrid,
+    pixel_grid::{PixelGrid, own_size},
 };
-use crate::{MAX_SURFACE_DIMENSION, render::skia};
+use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, anyhow, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_format::ncf::perspective::{Camera, rotation_axes};
@@ -35,7 +35,7 @@ pub(super) fn describe(
     );
     // Skia's lens draws whole pixels, and the sheets are as fine as those. This
     // goes when that painter goes.
-    let size = skia::own_size(ctx.viewport, units);
+    let size = own_size(ctx.viewport, units);
     let output_scale =
         (f64::from(size[0]) / ctx.viewport[0]).max(f64::from(size[1]) / ctx.viewport[1]);
     let lens = lens(&camera, ctx.viewport);
@@ -528,8 +528,14 @@ mod tests {
         };
         // At 80 degrees both marks still cover whole pixels in their own color.
         assert_eq!(pixel(128, 57), [255, 0, 0, 255]);
-        assert_eq!(pixel(128, 90), [0, 255, 0, 255]);
+        assert_eq!(pixel(129, 90), [0, 255, 0, 255]);
         assert_eq!(pixel(128, 72), [0, 0, 255, 255]);
+        // The glyph is 12 units wide, and its far end is farther away.
+        let turned = 80_f64.to_radians();
+        let wide = 256. * 12. * turned.cos() / (256. + 12. * turned.sin());
+        let green = (120..140).map(|x| f64::from(pixel(x, 90)[1]) - 40.);
+        let shown = green.sum::<f64>() / (255. - 40.);
+        assert!((shown - wide).abs() < 0.01, "{shown} of {wide} pixels");
         assert!(
             render(1)?
                 .rgba

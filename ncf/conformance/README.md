@@ -134,8 +134,8 @@ expectations. The two placements share [one source](performances/placed/step.not
 
 After [building the preview](../tools/ncf-preview/README.md#first-build),
 run `python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview`
-from the repository root. For the [Nothing CPU painter](../../runtime/docs/tests.md#character-and-rig-motion),
-run `python3 tools/check-rigs.py --headless performances` from `runtime/`.
+from the repository root. For [Nothing](../../runtime/docs/tests.md#character-and-rig-motion),
+run `python3 tools/check-rigs.py performances` from `runtime/`.
 
 ### Skinning
 

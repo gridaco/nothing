@@ -326,8 +326,6 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
 dependencies = [
- "serde",
- "termcolor",
  "unicode-width",
 ]
 
@@ -1118,7 +1116,6 @@ name = "nothing-engine"
 version = "0.0.0"
 dependencies = [
  "anyhow",
- "bytemuck",
  "cc",
  "clap",
  "cycles-rs",
@@ -1133,6 +1130,7 @@ dependencies = [
  "nothing-editor-hud",
  "nothing-format",
  "nothing-openusd",
+ "nothing-paint-wgpu",
  "nothing-picture",
  "nothing-spatial",
  "nothing-spatial-cycles",
@@ -1833,17 +1831,6 @@ checksum = "81051f8c3fb70aeb5c639cf1056257d09a60c159574370edfce221ebf486097b"
 dependencies = [
  "bitflags 2.13.2",
  "skia-bindings",
- "skia-wgpu",
-]
-
-[[package]]
-name = "skia-wgpu"
-version = "0.158.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf2f6c7d25f9b7166c3d6a748f7fc54c614c31c105775b7b95e894ac7f43c962"
-dependencies = [
- "skia-bindings",
- "wgpu",
 ]
 
 [[package]]
@@ -1968,15 +1955,6 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys",
-]
-
-[[package]]
-name = "termcolor"
-version = "1.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
-dependencies = [
- "winapi-util",
 ]
 
 [[package]]
@@ -2285,8 +2263,6 @@ dependencies = [
  "hashbrown 0.17.2",
  "js-sys",
  "log",
- "naga",
- "parking_lot",
  "portable-atomic",
  "profiling",
  "raw-window-handle",
@@ -2441,15 +2417,6 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
-]
-
-[[package]]
-name = "winapi-util"
-version = "0.1.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
-dependencies = [
- "windows-sys",
 ]
 
 [[package]]

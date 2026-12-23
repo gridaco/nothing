@@ -1,7 +1,7 @@
 //! Native reader for tools/check-rigs.py. Each JSON line covers one edited
 //! source and host binding. Only probe data crosses the process boundary.
 use anyhow::{Context, Error, Result, ensure};
-use nothing_engine::{Engine, Project, graphics::Content, render_policy::RenderPolicy};
+use nothing_engine::{Engine, Project, render_policy::RenderPolicy};
 use nothing_format::ncf::{self, NcfDocument, motion, rig};
 use roxmltree::Document;
 use serde::Deserialize;
@@ -10,7 +10,6 @@ use std::{
     collections::BTreeMap,
     io::{self, BufRead, Write},
     path::PathBuf,
-    sync::Arc,
 };
 
 #[derive(Deserialize)]
@@ -18,7 +17,6 @@ struct Request {
     path: PathBuf,
     sets: Vec<String>,
     probes: Vec<Probe>,
-    headless: bool,
 }
 
 #[derive(Deserialize)]
@@ -128,7 +126,7 @@ fn run(request: Request) -> Result<Value> {
     }
     let xml = doc.xml();
     let base = motion::Sample::new(&xml, None, &request.sets).map_err(Error::msg)?;
-    let (mut engine, mut cpu) = (None, None);
+    let mut engine = None;
     if let Some(last) = request
         .probes
         .iter()
@@ -148,22 +146,7 @@ fn run(request: Request) -> Result<Value> {
         if !request.sets.is_empty() {
             project.set_rig_inputs(&request.sets)?;
         }
-        if request.headless {
-            let [graphic] = project.shots[0].graphics.as_slice() else {
-                anyhow::bail!("expected one NCF graphic")
-            };
-            let Content::Ncf {
-                scene,
-                fps,
-                standalone: true,
-            } = &graphic.content
-            else {
-                anyhow::bail!("expected standalone NCF artwork")
-            };
-            cpu = Some((Arc::clone(scene), *fps));
-        } else {
-            engine = Some(Engine::new_with_policy(project, RenderPolicy::Strict)?);
-        }
+        engine = Some(Engine::new_with_policy(project, RenderPolicy::Strict)?);
     }
     let mut results = Vec::new();
     for probe in request.probes {
@@ -182,34 +165,19 @@ fn run(request: Request) -> Result<Value> {
             }
         }
         let mut pixels = Vec::new();
-        let mut painter = Value::Null;
-        if probe.render {
-            let picture = if let Some((scene, fps)) = &cpu {
-                painter = json!("headless-cpu");
-                scene
-                    .paint_rig_cpu(probe.frame, *fps)
-                    .map(|(size, rgba)| (size, Arc::new(rgba)))
-            } else {
-                engine
-                    .as_mut()
-                    .unwrap()
-                    .render(probe.frame)
-                    .and_then(|frame| {
-                        ensure!(
-                            frame.trace.request.timeline_frame == probe.frame,
-                            "wrong frame returned"
-                        );
-                        painter = json!(frame.render.painter);
-                        Ok((frame.size, frame.rgba))
-                    })
-            };
-            let (size, rgba) = match picture {
-                Ok(picture) => picture,
+        if let Some(engine) = engine.as_mut().filter(|_| probe.render) {
+            let frame = match engine.render(probe.frame) {
+                Ok(frame) => frame,
                 Err(error) => {
                     results.push(json!({"refusal":format!("{error:#}")}));
                     continue;
                 }
             };
+            ensure!(
+                frame.trace.request.timeline_frame == probe.frame,
+                "wrong frame returned"
+            );
+            let (size, rgba) = (frame.size, frame.rgba);
             let [w, h] = size.map(|n| n as usize);
             for [x, y] in probe.pixels {
                 ensure!(
@@ -226,7 +194,7 @@ fn run(request: Request) -> Result<Value> {
                 pixels.push(json!(block));
             }
         }
-        results.push(json!({"shapes": shapes, "pixels": pixels, "painter": painter}));
+        results.push(json!({"shapes": shapes, "pixels": pixels}));
     }
     Ok(json!({"results":results}))
 }

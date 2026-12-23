@@ -20,7 +20,7 @@ export PYTHONPATH="$PWD/../sdk/python/examples"
 trial=../sdk/python/experiments/replacement
 python -B -m unittest discover -s "$trial" -v
 
-cargo build --locked --release --bin nothing --no-default-features --features skia-gpu,host-audio
+cargo build --locked --release --bin nothing --no-default-features --features host-audio
 export NOTHING_BIN="$PWD/target/release/nothing"
 SDL_AUDIODRIVER=dummy python -B "$trial/replay.py" target/replacement-run
 ```

@@ -26,7 +26,7 @@ for name in ["cut", "fade", "cut-late", "fade-late"]:
 def verify(scene, frame):
     run([PREVIEW, scene, "--frame", str(frame), "--png"], check=True, stdout=DEVNULL)
     probe = dict(frame=frame, shapes=[], pixels=[[8, 8]], render=True)
-    request = dict(path=str(scene), sets=[], headless=True, probes=[probe])
+    request = dict(path=str(scene), sets=[], probes=[probe])
     result = json.loads(check_output([NATIVE], input=json.dumps(request) + "\n", text=True))
     assert "results" in result and "pixels" in result["results"][0], (scene, result)
 

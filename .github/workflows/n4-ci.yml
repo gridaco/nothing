@@ -230,21 +230,6 @@ jobs:
           python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/nothing-ffmpeg-build" --prefix "$ffmpeg_prefix"
           printf '%s\n' "$ffmpeg_prefix/bin" >> "$GITHUB_PATH"
           printf 'FFMPEG_DIR=%s\n' "$ffmpeg_prefix" >> "$GITHUB_ENV"
-      - name: Configure the macOS Skia source build
-        if: runner.os == 'macOS'
-        run: |
-          # The Graphite/wgpu feature set has no published Skia binary, so Skia builds from source and
-          # fetches Dawn's jinja2 and markupsafe from chromium.googlesource.com, which often answers 503.
-          # Over HTTP/2, macOS curl reports a `--fail` 503 as exit 56, which `retry` skips. Over HTTP/1.1
-          # it reports exit 22, which `retry` backs off on for about four minutes. A 404 still fails fast.
-          curl_home="$RUNNER_TEMP/nothing-curl"
-          mkdir -p "$curl_home"
-          printf '%s\n' 'http1.1' 'retry = 8' 'retry-max-time = 300' > "$curl_home/.curlrc"
-          printf 'CURL_HOME=%s\n' "$curl_home" >> "$GITHUB_ENV"
-          # Cargo keeps debuginfo on a build dependency only when a runtime dependency shares it, and
-          # `device-probe` changes which ones are shared, so `editor-test` built Skia a second time.
-          # With build-dependency debuginfo always off, the CLI build and `editor-test` share one build.
-          printf 'CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=0\n' >> "$GITHUB_ENV"
       - name: Build the macOS CLI, sidecar, and SDL player
         if: runner.os == 'macOS'
         run: |
@@ -301,8 +286,8 @@ jobs:
         run: |
           devices="$(xcrun swift -e 'import Metal; print(MTLCopyAllDevices().count)')"
           if [[ "$devices" == 0 ]]; then
-            echo "::warning::No Metal device. GPU brush checks skipped."
-            echo "GPU brush checks skipped because the runner exposes no Metal device." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::No Metal device. Checks of painted scenes skipped."
+            echo "Checks of painted scenes skipped because the runner exposes no Metal device." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
@@ -320,16 +305,13 @@ jobs:
       - name: Compare painted pictures with the rules of their description on Metal
         if: steps.metal.outputs.available == 'true'
         run: cargo test --locked -p nothing-paint-wgpu
-      - name: Check brush paths, outline reuse and aborted recordings on Metal
+      - name: Check scenes, brushes and what the renderer keeps on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
-            render::ncf::brush:: render::ncf::text::outlines:: hidden_rig_ hidden_group_ \
-            gpu_brush_ crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter
-          cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
-            aborted_upload_pages_release_without_a_later_drawing --ignored --test-threads=1
+            render::ncf:: render_snapshot::
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
         env:
@@ -389,11 +371,11 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm test
-      - name: Install CPU engine and fixture dependencies
+      - name: Install engine and fixture dependencies, and a graphics device in software
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libfreetype-dev libwebp-dev libx264-dev nasm pkg-config python3.12-venv zlib1g-dev
+            libfontconfig-dev libfreetype-dev libvulkan1 libwebp-dev libx264-dev mesa-vulkan-drivers nasm pkg-config python3.12-venv zlib1g-dev
       - name: Build pinned FFmpeg for the Ubuntu behavior tests
         run: |
           ffmpeg_prefix="$RUNNER_TEMP/nothing-ffmpeg"
@@ -421,11 +403,11 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
-      - name: Check Level 1 character and rig motion with the CPU painter
+      - name: Check Level 1 character and rig motion
         run: |
           cargo test --locked -p nothing-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
           cargo build --locked -p nothing-engine --no-default-features --example rig_cases
-          python3 tools/check-rigs.py --headless
+          python3 tools/check-rigs.py
       - name: Test engine project, image, and media behavior
         run: |
           cargo test --locked -p nothing-engine --no-default-features --lib project::

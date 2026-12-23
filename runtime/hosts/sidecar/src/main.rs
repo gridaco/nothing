@@ -15,8 +15,8 @@ use nothing_engine::{
     project_watch::ProjectWatch,
     render_policy::{RenderDiagnostic, RenderFailure, RenderMetadata, RenderPolicy, diagnostics},
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderRequest, RenderSession,
-        RenderSize, RenderSnapshot, RenderSource, RenderStream, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSize,
+        RenderSnapshot, RenderSource, RenderStream, SampleTime,
     },
     transport::ExportJob,
 };
@@ -259,8 +259,7 @@ struct SkimRenderer {
 impl SkimRenderer {
     fn new(policy: RenderPolicy) -> Result<Self> {
         // A cancelled render can still be running while the stream replaces a queued seek.
-        let instance =
-            RenderInstance::new_with_policy(RenderBackend::Auto, RenderPainter::Auto, 3, policy)?;
+        let instance = RenderInstance::new_with_policy(RenderBackend::Auto, 3, policy)?;
         let session = instance.open_session()?;
         let stream = session.open_stream()?;
         Ok(Self {

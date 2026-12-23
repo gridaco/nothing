@@ -107,8 +107,6 @@ pub struct Frame {
 #[derive(Clone)]
 struct RenderSelection {
     backend: RenderBackend,
-    requested: RenderPainter,
-    effective: RenderPainter,
     policy: RenderPolicy,
     recovery: Option<RenderDiagnostic>,
     recovered_during_prepare: bool,
@@ -131,62 +129,38 @@ impl PictureRecovery {
 }
 
 impl RenderSelection {
-    fn open(
-        backend: RenderBackend,
-        requested: RenderPainter,
-        policy: RenderPolicy,
-    ) -> Result<(Self, Gpu)> {
-        Self::open_with(
-            backend,
-            requested,
-            requested.resolve(),
-            policy,
-            Gpu::new_for_backend,
-        )
+    fn open(backend: RenderBackend, policy: RenderPolicy) -> Result<(Self, Gpu)> {
+        Self::open_with(backend, policy, Gpu::new_for_backend)
     }
 
     fn open_with(
         backend: RenderBackend,
-        requested: RenderPainter,
-        effective: RenderPainter,
         policy: RenderPolicy,
-        mut open_device: impl FnMut(RenderBackend, RenderPainter) -> Result<Gpu>,
+        mut open_device: impl FnMut(RenderBackend) -> Result<Gpu>,
     ) -> Result<(Self, Gpu)> {
         let mut selection = Self {
             backend,
-            requested,
-            effective,
             policy,
             recovery: None,
             recovered_during_prepare: false,
             device_generation: 0,
         };
-        let gpu = match open_device(backend, effective) {
+        let gpu = match open_device(backend) {
             Ok(gpu) => gpu,
             Err(error)
-                if !render_runtime::retry_cancelled()
-                    && (selection.can_use_cpu(&error)
-                        || error.is::<render_policy::DeviceLost>()) =>
+                if error.is::<render_policy::DeviceLost>()
+                    && !render_runtime::retry_cancelled() =>
             {
-                let use_cpu = selection.can_use_cpu(&error);
-                let (code, painter, action) = if use_cpu {
-                    ("gpu_artwork_failed", RenderPainter::Cpu, "cpu_artwork")
-                } else {
-                    ("render_device_lost", effective, "device_recreated")
-                };
-                let mut notice = RenderDiagnostic::new(code, "prepare", format!("{error:#}"));
-                let gpu =
-                    open_device(backend, painter).map_err(|e| recovery_failure(&notice, e))?;
-                notice.recovery = Some(action.into());
-                selection.effective = painter;
+                let mut notice =
+                    RenderDiagnostic::new("render_device_lost", "prepare", format!("{error:#}"));
+                let gpu = open_device(backend).map_err(|e| recovery_failure(&notice, e))?;
+                notice.recovery = Some("device_recreated".into());
                 selection.recovery = Some(notice);
                 selection.recovered_during_prepare = true;
                 gpu
             }
             Err(error) => {
-                let code = if error.is::<GpuArtworkFault>() {
-                    "gpu_artwork_failed"
-                } else if error.is::<render_policy::DeviceLost>() {
+                let code = if error.is::<render_policy::DeviceLost>() {
                     "render_device_lost"
                 } else {
                     "render_prepare_failed"
@@ -195,13 +169,6 @@ impl RenderSelection {
             }
         };
         Ok((selection, gpu))
-    }
-
-    fn can_use_cpu(&self, error: &anyhow::Error) -> bool {
-        self.requested == RenderPainter::Auto
-            && self.effective == RenderPainter::Gpu
-            && self.policy == RenderPolicy::BestEffort
-            && error.is::<GpuArtworkFault>()
     }
 }
 
@@ -274,8 +241,7 @@ impl Engine {
             Some(sources) => sources.clone(),
             None => graphics.animations.profiles(&project, accepted, true)?,
         };
-        let (render_selection, gpu) =
-            RenderSelection::open(RenderBackend::Auto, RenderPainter::Auto, policy)?;
+        let (render_selection, gpu) = RenderSelection::open(RenderBackend::Auto, policy)?;
         for layers in project.graphic_scopes() {
             gpu.validate_effects(layers, &mut graphics, project.size)?;
         }
@@ -298,11 +264,7 @@ impl Engine {
     }
 
     pub fn fork_with_policy(&self, policy: RenderPolicy) -> Result<Self> {
-        let (render_selection, gpu) = RenderSelection::open(
-            self.render_selection.backend,
-            self.render_selection.requested,
-            policy,
-        )?;
+        let (render_selection, gpu) = RenderSelection::open(self.render_selection.backend, policy)?;
         let mut graphics = self.graphics.pinned_copy();
         for layers in self.project.graphic_scopes() {
             gpu.validate_effects(layers, &mut graphics, self.project.size)?;
@@ -679,42 +641,25 @@ impl Engine {
         match evaluated {
             Ok(frame) => Ok(recovery.attach(frame)),
             Err(error) => {
-                let use_cpu = self.render_selection.can_use_cpu(&error);
-                let artwork_fault = error.is::<GpuArtworkFault>();
                 let lost = error.is::<render_policy::DeviceLost>();
-                if (!use_cpu && (artwork_fault || !lost))
-                    || recovery.spent
-                    || render_runtime::retry_cancelled()
-                {
-                    let code = if artwork_fault {
-                        "gpu_artwork_failed"
-                    } else if lost {
+                if !lost || recovery.spent || render_runtime::retry_cancelled() {
+                    let code = if lost {
                         "render_device_lost"
+                    } else if error.is::<GpuArtworkFault>() {
+                        "gpu_artwork_failed"
                     } else {
                         "render_failed"
                     };
-                    if lost || self.gpu.is_lost() {
+                    if lost {
                         self.device_dirty();
                     }
                     return Err(render_policy::into_failure(error, code, "render"));
                 }
 
-                let mut notice = RenderDiagnostic::new(
-                    if use_cpu {
-                        "gpu_artwork_failed"
-                    } else {
-                        "render_device_lost"
-                    },
-                    "render",
-                    format!("{error:#}"),
-                );
-                let painter = if use_cpu {
-                    RenderPainter::Cpu
-                } else {
-                    self.render_selection.effective
-                };
+                let mut notice =
+                    RenderDiagnostic::new("render_device_lost", "render", format!("{error:#}"));
                 recovery.spent = true;
-                let gpu = Gpu::new_for_backend(self.render_selection.backend, painter)
+                let gpu = Gpu::new_for_backend(self.render_selection.backend)
                     .map_err(|e| recovery_failure(&notice, e))?;
                 if render_runtime::retry_cancelled() {
                     return Err(render_policy::into_failure(error, &notice.code, "render"));
@@ -722,18 +667,11 @@ impl Engine {
                 self.device_dirty();
                 self.gpu = gpu;
                 self.render_selection.device_generation += 1;
-                self.render_selection.effective = painter;
-                if use_cpu {
-                    notice.recovery = Some("cpu_artwork".into());
-                    self.render_selection.recovery = Some(notice.clone());
-                }
                 let frame = self
                     .render_attempt(frame, view, pose, fraction, target)
                     .map_err(|e| recovery_failure(&notice, e))?;
-                if !use_cpu {
-                    notice.recovery = Some("device_recreated".into());
-                    recovery.device_notice = Some(notice);
-                }
+                notice.recovery = Some("device_recreated".into());
+                recovery.device_notice = Some(notice);
                 Ok(recovery.attach(frame))
             }
         }
@@ -756,9 +694,7 @@ impl Engine {
             return Err(render_policy::DeviceLost.into());
         }
         #[cfg(test)]
-        if self.render_selection.effective == RenderPainter::Gpu
-            && RENDER_TEST_ARTWORK_FAILURE.get() == Some(frame)
-        {
+        if RENDER_TEST_ARTWORK_FAILURE.get() == Some(frame) {
             RENDER_TEST_ARTWORK_FAILURE.set(None);
             return Err(GpuArtworkFault(anyhow::anyhow!("injected artwork fault")).into());
         }
@@ -780,10 +716,15 @@ impl Engine {
                 }
             }
         });
-        let mut frame = result?;
         if self.gpu.is_lost() {
-            return Err(render_policy::DeviceLost.into());
+            // Whatever went wrong after that says nothing about the picture.
+            return Err(match result {
+                Err(error) if error.is::<render_policy::DeviceLost>() => error,
+                Err(error) => error.context(render_policy::DeviceLost),
+                Ok(_) => render_policy::DeviceLost.into(),
+            });
         }
+        let mut frame = result?;
         if self.render_selection.policy == RenderPolicy::Strict {
             let failures = diagnostics
                 .iter()
@@ -928,7 +869,7 @@ impl Engine {
             rgba: Arc::new(rgba),
             diagnostics: Vec::new(),
             render: RenderMetadata {
-                painter: Some(self.render_selection.effective),
+                painter: Some(RenderPainter::Gpu),
                 fidelity: if graphics.path_traced_draft > 0 || graphics.path_traced_preview > 0 {
                     RenderFidelity::Draft
                 } else if graphics.path_traced_final > 0 {
@@ -1043,84 +984,94 @@ thread_local! {
     static RENDER_TEST_READBACK_LOSS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-#[cfg(all(test, target_os = "macos", feature = "skia-gpu"))]
+#[cfg(all(test, target_os = "macos"))]
 mod render_policy_tests {
     use super::*;
     use crate::render_snapshot::SourceSnapshot;
 
     fn options(path: &std::path::Path, policy: RenderPolicy) -> Result<Engine> {
-        SourceSnapshot::open(path, &render_snapshot::SnapshotSource::Project)?.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Gpu,
-            policy,
-        )
+        SourceSnapshot::open(path, &render_snapshot::SnapshotSource::Project)?
+            .prepare_with_policy(RenderBackend::Metal, policy)
     }
 
     #[test]
-    fn prepare_retries_only_automatic_best_effort() -> Result<()> {
-        for (requested, policy, expected) in [
-            (RenderPainter::Auto, RenderPolicy::BestEffort, true),
-            (RenderPainter::Auto, RenderPolicy::Strict, false),
-            (RenderPainter::Gpu, RenderPolicy::BestEffort, false),
+    fn prepare_opens_a_lost_device_once_more() -> Result<()> {
+        // How often the device is lost, how often it was opened, and the codes
+        // of the failure.
+        for (losses, opened, codes) in [
+            (0, 1, None),
+            (1, 2, None),
+            (2, 2, Some(["render_device_lost", "render_recovery_failed"])),
         ] {
-            let mut attempts = Vec::new();
-            let result = RenderSelection::open_with(
-                RenderBackend::Metal,
-                requested,
-                RenderPainter::Gpu,
-                policy,
-                |backend, painter| {
-                    attempts.push(painter);
-                    if painter == RenderPainter::Gpu {
-                        Err(GpuArtworkFault(anyhow::anyhow!("injected prepare fault")).into())
+            let mut attempts = 0;
+            let result =
+                RenderSelection::open_with(RenderBackend::Metal, RenderPolicy::Strict, |backend| {
+                    attempts += 1;
+                    if attempts <= losses {
+                        Err(render_policy::DeviceLost.into())
                     } else {
-                        Gpu::new_for_backend(backend, painter)
+                        Gpu::new_for_backend(backend)
                     }
-                },
-            );
-            if expected {
-                let (selection, _) = result?;
-                assert_eq!(attempts, [RenderPainter::Gpu, RenderPainter::Cpu]);
-                assert_eq!(selection.effective, RenderPainter::Cpu);
-                assert_eq!(
-                    selection.recovery.unwrap().recovery.as_deref(),
-                    Some("cpu_artwork")
-                );
-            } else {
-                assert_eq!(attempts, [RenderPainter::Gpu]);
-                let error = result.err().context("GPU failure should be terminal")?;
-                assert_eq!(
-                    render_policy::diagnostics(&error)[0].code,
-                    "gpu_artwork_failed"
-                );
+                });
+            assert_eq!(attempts, opened);
+            match (result, codes) {
+                (Ok((selection, _)), None) => {
+                    let action = selection.recovery.and_then(|notice| notice.recovery);
+                    assert_eq!(
+                        action.as_deref(),
+                        (losses == 1).then_some("device_recreated")
+                    );
+                }
+                (Err(error), Some(codes)) => {
+                    let diagnostics = render_policy::diagnostics(&error);
+                    assert_eq!([&diagnostics[0].code, &diagnostics[1].code], codes);
+                }
+                _ => panic!("{losses} losses"),
             }
         }
 
-        let mut attempts = Vec::new();
-        let (selection, _) = RenderSelection::open_with(
-            RenderBackend::Metal,
-            RenderPainter::Cpu,
-            RenderPainter::Cpu,
-            RenderPolicy::Strict,
-            |backend, painter| {
-                attempts.push(painter);
-                if attempts.len() == 1 {
-                    Err(render_policy::DeviceLost.into())
-                } else {
-                    Gpu::new_for_backend(backend, painter)
-                }
-            },
-        )?;
-        assert_eq!(attempts, [RenderPainter::Cpu, RenderPainter::Cpu]);
-        assert_eq!(
-            selection.recovery.unwrap().recovery.as_deref(),
-            Some("device_recreated")
-        );
+        let mut attempts = 0;
+        let error =
+            RenderSelection::open_with(RenderBackend::Metal, RenderPolicy::BestEffort, |_| {
+                attempts += 1;
+                anyhow::bail!("no such device")
+            })
+            .err()
+            .context("another failure was tried again")?;
+        assert_eq!(attempts, 1);
+        let diagnostic = &render_policy::diagnostics(&error)[0];
+        assert_eq!(diagnostic.code, "render_prepare_failed");
+        assert_eq!(diagnostic.message, "no such device");
         Ok(())
     }
 
     #[test]
-    fn samples_recover_once_with_the_same_pixels_and_keep_the_revised_painter() -> Result<()> {
+    fn a_picture_that_cannot_be_painted_fails_and_the_next_one_paints() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("sample.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" background="#880044FF"/>"##,
+        )?;
+        for policy in [RenderPolicy::BestEffort, RenderPolicy::Strict] {
+            let mut evaluator = options(&path, policy)?;
+            RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
+            let error = evaluator.render(0).err().context("a failure was hidden")?;
+            let diagnostics = render_policy::diagnostics(&error);
+            assert_eq!(diagnostics.len(), 1);
+            assert_eq!(diagnostics[0].code, "gpu_artwork_failed");
+            assert_eq!(diagnostics[0].message, "injected artwork fault");
+            assert_eq!(diagnostics[0].recovery, None);
+            let next = evaluator.render(0)?;
+            assert!(next.diagnostics.is_empty());
+            assert_eq!(next.render.painter, Some(RenderPainter::Gpu));
+            assert_eq!(evaluator.render_selection.device_generation, 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_lost_device_is_replaced_once_and_paints_the_same_pixels() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("sample.nothing");
         std::fs::write(
@@ -1128,41 +1079,26 @@ mod render_policy_tests {
             r##"<scene width="64" height="36" background="#880044FF"/>"##,
         )?;
         let mut evaluator = options(&path, RenderPolicy::BestEffort)?;
-        evaluator.render_selection.requested = RenderPainter::Auto;
         evaluator.revision = 17;
         let target = RasterTarget::resolve(
             evaluator.project(),
             render_runtime::RenderSize::Fit([24, 24]),
         )?;
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
+        RENDER_TEST_READBACK_LOSS.set(true);
         let recovered = evaluator.render_at_size(0, target)?;
         let again = evaluator.render_at_size(0, target)?;
         assert_eq!(recovered.size, [24, 14]);
         assert_eq!(recovered.rgba, again.rgba);
         assert_eq!(recovered.trace.revision, 17);
-        assert_eq!(recovered.render.painter, Some(RenderPainter::Cpu));
-        assert_eq!(recovered.diagnostics, again.diagnostics);
         assert_eq!(
             recovered.diagnostics[0].recovery.as_deref(),
-            Some("cpu_artwork")
+            Some("device_recreated")
         );
-
-        let mut strict = options(&path, RenderPolicy::Strict)?;
-        strict.render_selection.requested = RenderPainter::Auto;
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
-        let error = strict
-            .render_at_size(0, target)
-            .err()
-            .context("strict accepted recovery")?;
-        assert_eq!(
-            render_policy::diagnostics(&error)[0].code,
-            "gpu_artwork_failed"
-        );
-        assert_eq!(strict.render_selection.effective, RenderPainter::Gpu);
+        // Only the picture that was painted twice says so.
+        assert!(again.diagnostics.is_empty());
 
         let mut cancelled = options(&path, RenderPolicy::BestEffort)?;
-        cancelled.render_selection.requested = RenderPainter::Auto;
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
+        RENDER_TEST_READBACK_LOSS.set(true);
         let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let error =
             render_runtime::with_retry_cancelled(flag, || cancelled.render_at_size(0, target))
@@ -1170,9 +1106,9 @@ mod render_policy_tests {
                 .context("cancelled picture performed recovery")?;
         assert_eq!(
             render_policy::diagnostics(&error)[0].code,
-            "gpu_artwork_failed"
+            "render_device_lost"
         );
-        assert_eq!(cancelled.render_selection.effective, RenderPainter::Gpu);
+        assert_eq!(cancelled.render_selection.device_generation, 0);
         assert!(!render_runtime::retry_cancelled());
         Ok(())
     }

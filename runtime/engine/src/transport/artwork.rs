@@ -49,7 +49,7 @@ impl Work {
                     let evaluated = worker
                         .engine
                         .render_artwork_preview_at_size(frame, &patch, target);
-                    worker.cache.select(&worker.engine);
+                    worker.cache.select(worker.engine.render_policy());
                     let mut picture = evaluated?;
                     picture.trace.revision = revision;
                     Ok(picture)

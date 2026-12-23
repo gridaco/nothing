@@ -1,6 +1,6 @@
 //! How what is being described lands on pixels.
 use super::view_rect;
-use crate::render::skia;
+use crate::MAX_SURFACE_DIMENSION;
 use anyhow::Result;
 use nothing_picture::Effect;
 use skia_safe::{IRect, M44, Matrix, Rect, RoundOut};
@@ -32,7 +32,7 @@ impl PixelGrid {
     /// fit those. This goes when that painter goes.
     pub(super) fn alone(&self, extent: [f64; 2]) -> Result<Self> {
         let edges = view_rect(extent)?;
-        let size = skia::own_size(extent, self.units());
+        let size = own_size(extent, self.units());
         let scale = [
             size[0] as f32 / edges.width(),
             size[1] as f32 / edges.height(),
@@ -119,6 +119,16 @@ impl PixelGrid {
             1.
         }
     }
+}
+
+/// The whole pixels that a scene gets when it is painted by itself, where a
+/// unit takes so many.
+pub(super) fn own_size(extent: [f64; 2], units: [f32; 2]) -> [u32; 2] {
+    std::array::from_fn(|axis| {
+        (extent[axis] * f64::from(units[axis]))
+            .ceil()
+            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as u32
+    })
 }
 
 #[cfg(test)]

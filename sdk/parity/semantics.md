@@ -242,11 +242,12 @@ without a receipt. Skia counts implicit end stops before choosing its
 Graphite storage-buffer path above eight stops. The pinned validator
 rejects that path's storage pointer argument.
 
-The [N4 painter](../../runtime/engine/src/render/skia/ramp.rs) now searches
-an ordered table for long GPU ramps. It stores the actual offsets and
-straight colors, interpolates between neighbors and premultiplies once.
-The CPU and short ramps keep Skia interpolation. Oversized tables fail
-at the paint. The SDK adds no stop cap.
+The [N4 painter of that time](https://github.com/gridaco/nothing/blob/7db5728a1b7f57d76cdf1247d59822c109eb2928/runtime/engine/src/render/ncf/paint/ramp.rs)
+searched an ordered table for long GPU ramps. It stored the actual offsets
+and straight colors, interpolated between neighbors and premultiplied once.
+The CPU and short ramps kept Skia interpolation. The SDK adds no stop cap.
+[Nothing's own painter](../../runtime/engine/paint/README.md) has replaced
+both. It searches such a table for every ramp.
 
 The same nine-stop drawing produced a strict Metal receipt. Both halves
 matched all 128 calculated samples, CPU nine and GPU eight. Four

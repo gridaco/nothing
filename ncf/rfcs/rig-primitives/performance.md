@@ -186,7 +186,7 @@ requests in separate processes three times per scene, alternating solo
 and duet. Run memory sampling separately.
 
 ```sh
-cargo build --release --locked -p nothing-engine --no-default-features --features skia-gpu --example rig_frame
+cargo build --release --locked -p nothing-engine --no-default-features --example rig_frame
 probe=target/release/examples/rig_frame
 frames=204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220
 for scene in solo duet; do

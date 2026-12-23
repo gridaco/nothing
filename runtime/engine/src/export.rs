@@ -371,7 +371,6 @@ fn write_movie(
         path
     };
     let ((movie, digest), painter, diagnostics) = render_delivery(
-        frames,
         |number| {
             checkpoint(number)?;
             // Movie delivery requires a Final from path-traced scenes.
@@ -398,17 +397,6 @@ fn write_movie(
 }
 
 #[derive(Debug)]
-struct DeliveryPainterChanged;
-
-impl std::fmt::Display for DeliveryPainterChanged {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("artwork painter changed during delivery")
-    }
-}
-
-impl std::error::Error for DeliveryPainterChanged {}
-
-#[derive(Debug)]
 struct DeliveryFrame(u32);
 
 impl std::fmt::Display for DeliveryFrame {
@@ -432,78 +420,46 @@ pub fn failure_diagnostics(error: &anyhow::Error) -> Vec<ExportDiagnostic> {
         .collect()
 }
 
-/// The staging callback owns its temporary output and discards it on error.
+/// Render every frame of an output once, and note which diagnostics belong to
+/// which frames. The staging callback owns its temporary output and discards it
+/// on error.
 pub fn render_delivery<T>(
-    frames: u32,
     mut render: impl FnMut(u32) -> Result<Frame>,
-    mut stage: impl FnMut(&mut dyn FnMut(u32) -> Result<Frame>) -> Result<T>,
+    stage: impl FnOnce(&mut dyn FnMut(u32) -> Result<Frame>) -> Result<T>,
 ) -> Result<(T, Option<RenderPainter>, Vec<ExportDiagnostic>)> {
-    let mut recovery = Vec::new();
-    for attempt in 0..=1 {
-        let mut painter = None;
-        let mut diagnostics: Vec<ExportDiagnostic> = Vec::new();
-        let mut sample = |number| {
-            let frame = render(number)
-                .map_err(|error| {
-                    crate::render_policy::into_failure(error, "delivery_sample_failed", "render")
-                })
-                .context(DeliveryFrame(number))?;
-            if let Some(previous) = painter
-                && Some(previous) != frame.render.painter
+    let mut painter = None;
+    let mut diagnostics: Vec<ExportDiagnostic> = Vec::new();
+    let delivery = stage(&mut |number| {
+        let frame = render(number)
+            .map_err(|error| {
+                crate::render_policy::into_failure(error, "delivery_sample_failed", "render")
+            })
+            .context(DeliveryFrame(number))?;
+        painter = frame.render.painter;
+        for diagnostic in &frame.diagnostics {
+            if let Some(entry) = diagnostics
+                .iter_mut()
+                .find(|entry| entry.diagnostic == *diagnostic)
             {
-                recovery.extend(
-                    frame
-                        .diagnostics
-                        .iter()
-                        .filter(|diagnostic| diagnostic.recovery.as_deref() == Some("cpu_artwork"))
-                        .cloned(),
-                );
-                return Err(DeliveryPainterChanged.into());
-            }
-            painter = painter.or(frame.render.painter);
-            for diagnostic in &frame.diagnostics {
-                if let Some(entry) = diagnostics
-                    .iter_mut()
-                    .find(|entry| entry.diagnostic == *diagnostic)
-                {
-                    let last = entry
-                        .ranges
-                        .last_mut()
-                        .expect("diagnostic starts with a range");
-                    if last[1] == number {
-                        last[1] += 1;
-                    } else if last[1] < number {
-                        entry.ranges.push([number, number + 1]);
-                    }
-                } else {
-                    diagnostics.push(ExportDiagnostic {
-                        diagnostic: diagnostic.clone(),
-                        ranges: vec![[number, number + 1]],
-                    });
+                let last = entry
+                    .ranges
+                    .last_mut()
+                    .expect("diagnostic starts with a range");
+                if last[1] == number {
+                    last[1] += 1;
+                } else if last[1] < number {
+                    entry.ranges.push([number, number + 1]);
                 }
+            } else {
+                diagnostics.push(ExportDiagnostic {
+                    diagnostic: diagnostic.clone(),
+                    ranges: vec![[number, number + 1]],
+                });
             }
-            Ok(frame)
-        };
-        match stage(&mut sample) {
-            Ok(delivery) => {
-                for diagnostic in recovery {
-                    if !diagnostics
-                        .iter()
-                        .any(|entry| entry.diagnostic == diagnostic)
-                    {
-                        diagnostics.push(ExportDiagnostic {
-                            diagnostic,
-                            ranges: vec![[0, frames]],
-                        });
-                    }
-                }
-                return Ok((delivery, painter, diagnostics));
-            }
-            Err(error) if attempt == 0 && error.is::<DeliveryPainterChanged>() => {}
-            Err(error) => return Err(error),
         }
-    }
-    unreachable!("the final delivery attempt returns its outcome");
+        Ok(frame)
+    })?;
+    Ok((delivery, painter, diagnostics))
 }
 
 fn encode_attempt(
@@ -699,18 +655,18 @@ fn delivery_keeps_the_previews_colors() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, target_os = "macos", feature = "skia-gpu"))]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
     use crate::{
-        RENDER_TEST_ARTWORK_FAILURE,
+        RENDER_TEST_ARTWORK_FAILURE, RENDER_TEST_READBACK_LOSS,
         render_policy::RenderPolicy,
         render_runtime::RenderBackend,
         render_snapshot::{SnapshotSource, SourceSnapshot},
     };
 
     #[test]
-    fn delivery_restarts_after_a_late_painter_switch() -> Result<()> {
+    fn a_movie_is_published_whole_or_not_at_all() -> Result<()> {
         let work = tempfile::tempdir()?;
         let scene = work.path().join("source.nothing");
         std::fs::write(
@@ -723,49 +679,44 @@ mod tests {
             </scene>"##,
         )?;
         let source = SourceSnapshot::open(&scene, &SnapshotSource::Project)?;
-        let mut engine = source.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Gpu,
-            RenderPolicy::BestEffort,
-        )?;
-        engine.render_selection.requested = RenderPainter::Auto;
+        let mut engine =
+            source.prepare_with_policy(RenderBackend::Metal, RenderPolicy::BestEffort)?;
+        let clean = write_mp4(&mut engine, &work.path().join("clean.mp4"))?;
+        assert_eq!(clean.painter, Some(RenderPainter::Gpu));
+        assert!(clean.diagnostics.is_empty());
+
+        // A device that is lost on the way changes nothing in the movie.
         let path = work.path().join("movie.mp4");
         let mut requested = Vec::new();
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
         let report = write_mp4_with_progress(&mut engine, &path, None, |number| {
             assert!(!path.exists());
+            if number == 1 {
+                RENDER_TEST_READBACK_LOSS.set(true);
+            }
             requested.push(number);
             Ok(())
         })?;
-        assert_eq!(requested, [0, 0, 1, 0, 1, 2]);
-        assert_eq!(report.painter, Some(RenderPainter::Cpu));
+        assert_eq!(requested, [0, 0, 1, 2]);
+        assert_eq!(report.rgba_sha256, clean.rgba_sha256);
         assert_eq!(report.diagnostics.len(), 1);
         assert_eq!(
             report.diagnostics[0].diagnostic.recovery.as_deref(),
-            Some("cpu_artwork")
+            Some("device_recreated")
         );
-        assert_eq!(report.diagnostics[0].ranges, [[0, 2]]);
-        let mut cpu = source.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Cpu,
-            RenderPolicy::BestEffort,
-        )?;
-        let clean = write_mp4(&mut cpu, &work.path().join("clean.mp4"))?;
-        assert_eq!(report.rgba_sha256, clean.rgba_sha256);
+        assert_eq!(report.diagnostics[0].ranges, [[1, 2]]);
 
-        let mut strict = source.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Gpu,
-            RenderPolicy::Strict,
-        )?;
-        strict.render_selection.requested = RenderPainter::Auto;
-        let strict_path = work.path().join("strict.mp4");
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
-        let error = write_mp4(&mut strict, &strict_path).expect_err("strict rejects fallback");
-        let diagnostics = failure_diagnostics(&error);
-        assert_eq!(diagnostics[0].ranges, [[1, 2]]);
-        assert_eq!(diagnostics[0].diagnostic.code, "gpu_artwork_failed");
-        assert!(!strict_path.exists());
+        // A frame that can't be painted ends it, under either policy.
+        for policy in [RenderPolicy::BestEffort, RenderPolicy::Strict] {
+            let mut engine = source.prepare_with_policy(RenderBackend::Metal, policy)?;
+            let path = work.path().join("failed.mp4");
+            RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
+            let error = write_mp4(&mut engine, &path).expect_err("a frame failed");
+            let diagnostics = failure_diagnostics(&error);
+            assert_eq!(diagnostics.len(), 1);
+            assert_eq!(diagnostics[0].ranges, [[1, 2]]);
+            assert_eq!(diagnostics[0].diagnostic.code, "gpu_artwork_failed");
+            assert!(!path.exists());
+        }
 
         let published = std::fs::read(&path)?;
         assert!(write_mp4(&mut engine, &path).is_err());

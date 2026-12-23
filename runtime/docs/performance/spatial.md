@@ -3,7 +3,7 @@
 Separate projected NCF artwork from imported geometry. A camera move can
 preserve an asset while changing visibility, sampling density and material
 inputs. Compare a fixed view, a moving camera and a return to the original
-view at the same time. Inspect intermediate textures before projection.
+view at the same time.
 For an editable projected shape, also check that its visible controls still
 map to the intended local coordinates.
 
@@ -25,58 +25,49 @@ Final succeeds or reports its failure when the adapter is unavailable.
 Review [the spatial pass](../../engine/src/render/gpu/spatial.rs) and
 [trace cancellation](../../engine/src/render/path_trace.rs).
 
-## Plane textures and projection
+## Planes and the lens
 
-For NCF perspective planes, separate painting the plane artwork from projecting
-it. When a plane contains many small strokes or fades, check whether saving and
-restoring offscreen layers dominates paint time. A single normal stroke can draw
-directly. Check opacity over overlapping strokes and antialiased edges when
-reducing the area of a layer that still needs isolation.
+Planes in an NCF scene are painted flat first. Then the painter follows
+rays from the lens through every pixel and reads what they meet.
+[What planes mean](../../engine/paint/picture/src/space.rs) ·
+[How they are painted](../../engine/paint/wgpu/src/lens.rs)
 
-For multiple planes, keep path antialiasing and ordered blending on the
-raster canvas. A GPU-backed drawing can use the stretch coverage kernel
-for a single solid source-over paint when the whole isolated RGBA8 layer
-is rectangular and the parent has zero origin. An offset parent can change
-the rounding of the device transform. The plane pass reads back only Alpha8
-coverage and leaves the enclosing Graphite batch pending. It has a separate
-upload budget that also counts the staging buffer.
+Measure the two steps apart.
 
-On a premultiplied sRGB RGBA8 raster layer an exact byte color can fill the
-fresh transparent layer without reading it. With a full Alpha8 readback,
-apply both byte roundings in a 256-entry palette and write the layer once.
-Keep the layer restore for clipping, opacity and ordered blending. Check
-all coverage bytes and different row strides against the two Skia draws.
+- **Painting planes.** Each visible plane is cut into
+  [parts](../../engine/paint/wgpu/src/lens/part.rs) by distance. A part
+  gets an image with two pixels for each pixel of the picture, as large as
+  what is seen of it and no larger. A floor that runs to the horizon needs
+  a few images of about the picture's size. Compare their pixels with the
+  picture's. Effects on a plane are painted once for each part.
+- **Following rays.** A finished frame follows 16 rays for each pixel
+  through a sharp lens and 64 through an open one, and a draft a quarter.
+  A ray looks only at the planes that its
+  [tile](../../engine/paint/wgpu/src/lens/tiles.rs) of the picture can
+  meet, from near to far, and stops when nothing shows through any more.
+  See-through planes in front of each other cost the most.
+- **Out of focus.** Few rays are enough for a wide blur, because they read
+  [smaller copies](../../engine/paint/wgpu/src/lens/album.rs) of the
+  images. A part that is only seen far out of focus is painted in fewer
+  passes too.
 
-Measure submission and readback together with mask generation. The
-[plane cutoff](../../engine/src/render/skia/mark/gpu.rs) keeps small
-dispatches on the CPU when a device round trip costs more than drawing
-the mesh. Remeasure both paths across sizes after changing transfers or
-[coverage reuse](rendering/tonal-brushes.md#coverage-reuse).
-When the nested mask would use the same grid, the raster
-painter can resolve gray coverage into the clear layer and apply the
-palette in place. On Apple silicon, run
-`raster_plane_matches_before_projection_and_keeps_outer_batch` and
-`large_plane_mask_preserves_every_projected_pixel` to compare texture
-and projected pixels, including fallback and overlapping planes.
+Vary the number of planes separately from how they cover each other. With
+the tiles, one frame of 100 cards behind an open lens took 0.23 seconds
+on an Apple M4 Pro, from the start of the program to the PNG. Without them
+it took 8.9.
 
-For plane bounds, measure scratch dimensions as finite artwork moves offscreen.
-Include glyph outlines and check that trimming preserves the original texture
-origin and the pixels produced by nested transforms.
+A plane or a part of one that nobody sees isn't painted. Move finite
+artwork off the frame and check that its images shrink with what is seen.
+Include glyph outlines and nested transforms, and compare with a
+[tracer](../../engine/paint/wgpu/src/paint/tests/space.rs) that follows
+rays through the description itself.
 
-The CPU perspective resolver validates planes with a zero texture dimension,
-then skips them before tracing rays because they cannot contribute a hit.
+### Ideas for later
 
-### Alternatives for multiple planes
-
-Moving a complete plane to a GPU canvas changed raster coverage. Recording
-and replaying the plane also encountered operations that require the actual
-destination. Reconsider either route when those operations support it.
-Compare every unprojected texture before comparing the projected picture.
-
-Independent workers improved a moving plane but regressed a control with
-repeated large masks. A fresh worker lost coverage retained by the painter.
-Revisit parallel preparation when it preserves that reuse, the shared work
-limit, diagnostic order and cleanup. Pair independent moving artwork with
-a stationary plane containing repeated eligible masks. Verify the worker
-actually ran and count hits, submissions and readbacks on both. Empty
-worker counts once gave exact pixels by exercising only the serial path.
+- Planes that face the camera through a sharp lens could be painted
+  straight into the picture, from far to near. That is the most common
+  shot with planes, and it would cost as much as a flat scene.
+- The images of a plane could stay between frames while only the camera
+  moves. They would need a grid that belongs to the plane, with the
+  number of pixels rounded to powers of two, so that a small move asks
+  for the same images again.

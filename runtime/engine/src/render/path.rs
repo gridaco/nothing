@@ -5,7 +5,6 @@ use crate::{
     graphics::Raster,
     render::channels::{AnimatedScalar, Scalar},
     render::curve::{CurveEase, CurvePoint, PathData},
-    render::skia_gpu::{Cpu, Painter},
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -225,21 +224,12 @@ pub(super) fn rasterize(
     origin: [i32; 2],
     draw: impl FnOnce(&Canvas) -> Result<()>,
 ) -> Result<Raster> {
-    rasterize_in(size, origin, None, draw)
-}
-
-pub(super) fn rasterize_in(
-    size: [u32; 2],
-    origin: [i32; 2],
-    color_space: Option<skia_safe::ColorSpace>,
-    draw: impl FnOnce(&Canvas) -> Result<()>,
-) -> Result<Raster> {
     let [w, h] = size;
     let info = ImageInfo::new(
         (w as i32, h as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
-        color_space,
+        None,
     );
     let mut rgba = super::transparent_pixels(info.compute_min_byte_size())
         .context("allocate vector surface")?;
@@ -575,15 +565,7 @@ pub(crate) fn paint_with_measure(
     path: &NativePath,
     measured: Option<&MeasuredPath>,
 ) -> Result<Raster> {
-    paint_with_measure_on(path, measured, &mut Cpu)
-}
-
-pub(crate) fn paint_with_measure_on<P: Painter>(
-    path: &NativePath,
-    measured: Option<&MeasuredPath>,
-    painter: &mut P,
-) -> Result<P::Picture> {
-    paint_prepared_on(prepare_path(path, path.stroke.as_ref(), measured)?, painter)
+    paint_prepared(prepare_path(path, path.stroke.as_ref(), measured)?)
 }
 
 #[cfg(feature = "host-audio")]
@@ -592,15 +574,8 @@ pub(super) fn prepared_bounds(p: &PreparedPath) -> Result<([i32; 2], [u32; 2])> 
 }
 
 pub(super) fn paint_prepared(p: PreparedPath) -> Result<Raster> {
-    paint_prepared_on(p, &mut Cpu)
-}
-
-pub(super) fn paint_prepared_on<P: Painter>(
-    p: PreparedPath,
-    painter: &mut P,
-) -> Result<P::Picture> {
     let (origin, size) = raster_box(p.bounds)?;
-    painter.paint(size, origin, |canvas| {
+    rasterize(size, origin, |canvas| {
         if let Some(fill) = p.fill {
             canvas.draw_path(&p.geometry, &fill);
         }

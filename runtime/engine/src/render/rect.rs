@@ -199,13 +199,6 @@ impl NativeRect {
         paint_prepared(self.prepare()?)
     }
 
-    pub(crate) fn paint_on<P: super::skia_gpu::Painter>(
-        &self,
-        painter: &mut P,
-    ) -> Result<P::Picture> {
-        super::path::paint_prepared_on(self.prepare()?, painter)
-    }
-
     /// The edge of the rectangle, with its rounded corners.
     #[cfg(feature = "host-audio")]
     pub(crate) fn contour(&self) -> Result<SkPath> {

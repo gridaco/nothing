@@ -729,7 +729,7 @@ test('a typed render failure consumes no picture and the next frame retains diag
     if (op === 'seek' && generation === 1) send({ok:false,error:diagnostic.message,diagnostics:[diagnostic],bytes:0});
     if (op === 'seek' && generation === 2) {
       send({revision:0,frame,generation,width:1,height:1,bytes:4,
-        render:{painter:'cpu',fidelity:'preview'},diagnostics:[{...diagnostic,recovery:'cpuArtwork'}]});
+        render:{painter:'gpu',fidelity:'preview'},diagnostics:[{...diagnostic,recovery:'device_recreated'}]});
       writeSync(3,Buffer.from([11,22,33,255]));
     }
     if (op === 'close') { send({}); break; }
@@ -740,8 +740,8 @@ test('a typed render failure consumes no picture and the next frame retains diag
         error instanceof RenderRequestError && error.diagnostics[0].code === diagnostic.code);
       const frame = await session.seek(0, 2);
       assert.deepEqual([...frame.rgba], [11,22,33,255]);
-      assert.deepEqual(frame.render, {painter:'cpu',fidelity:'preview'});
-      assert.deepEqual(frame.diagnostics, [{...diagnostic,recovery:'cpuArtwork'}]);
+      assert.deepEqual(frame.render, {painter:'gpu',fidelity:'preview'});
+      assert.deepEqual(frame.diagnostics, [{...diagnostic,recovery:'device_recreated'}]);
     } finally { await session.close(); }
   });
 });

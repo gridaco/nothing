@@ -16,7 +16,7 @@ from check_shape_keys import contours, root_points
 
 
 def native(path, sets, probes):
-    request = dict(path=str(path), sets=sets, probes=probes, headless=True)
+    request = dict(path=str(path), sets=sets, probes=probes)
     reply = json.loads(subprocess.check_output([NATIVE], input=json.dumps(request) + "\n", text=True))
     if "results" not in reply:
         raise ValueError(reply)

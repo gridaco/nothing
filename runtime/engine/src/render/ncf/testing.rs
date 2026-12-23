@@ -2,12 +2,10 @@
 //! other test here names the painter.
 pub(super) use super::Kept;
 use super::{ArtworkPatch, Scene};
-/// How many masks and layers Skia's painter made for brush marks.
-pub(super) use crate::render::skia::mark::{LAYERS as MARK_LAYERS, STRETCH_MASKS};
 use crate::{
     graphics::{Raster, SampleTime},
     project::FrameRate,
-    render::{gpu::Gpu, skia},
+    render::gpu::Gpu,
     render_snapshot::RenderViewport,
 };
 use anyhow::{Context, Result};
@@ -15,7 +13,7 @@ use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 use nothing_picture::Picture;
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, LazyLock, Mutex, PoisonError},
 };
 
 impl Scene {
@@ -29,7 +27,7 @@ impl Scene {
         self.describe(viewport.into(), true, moment, &Kept::default(), None)
     }
 
-    /// Describe a frame and paint it on the processor.
+    /// Describe a frame and paint it.
     pub(super) fn paint_frame(
         &self,
         viewport: impl Into<RenderViewport>,
@@ -52,18 +50,18 @@ impl Scene {
     }
 }
 
-/// Paint a picture on the processor.
-pub(super) fn paint(picture: &Picture) -> Result<Raster> {
-    skia::raster(picture, &skia::Kept::default())
-}
+/// Opening a device takes longer than painting one of these pictures, so all
+/// tests here take turns on one.
+static GPU: LazyLock<Mutex<Gpu>> =
+    LazyLock::new(|| Mutex::new(Gpu::new().expect("open a graphics device")));
 
-/// Paint a picture on the graphics card, with nothing below it.
-pub(super) fn paint_on_device(gpu: &mut Gpu, picture: &Picture) -> Result<Raster> {
-    let (texture, origin) = gpu.skia_for_test().paint_picture(picture, None)?;
+/// Paint a picture as a film shows it. Colors are multiplied by their alpha.
+pub(super) fn paint(picture: &Picture) -> Result<Raster> {
+    let gpu = GPU.lock().unwrap_or_else(PoisonError::into_inner);
     Ok(Raster {
         size: picture.size,
-        origin,
-        rgba: gpu.read_texture(&texture)?,
+        origin: [0; 2],
+        rgba: gpu.paint_picture(picture)?,
     })
 }
 

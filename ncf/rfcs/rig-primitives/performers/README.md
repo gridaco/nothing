@@ -192,8 +192,7 @@ directory. Green marks expand each RGB difference by two pixels for
 visibility. The numerical check uses the original pixels. With
 `--old-preview`, the same command repeats the archived measurements
 and creates overlays prefixed with `old-`. Files prefixed with
-`source-overlay-` compare the two standalone builds. For a Metal run rebuild the
-native example with `--features skia-gpu` and pass `--metal`.
+`source-overlay-` compare the two standalone builds.
 
 To repeat the compatibility check, pass `--old-preview PATH` and
 `--old-validator PATH`. The latter takes one path and returns the result

@@ -20,6 +20,15 @@
   "backdrop mask has no viewport".
 - A masked group can be turned while it is scaled down to almost nothing. The
   frame used to fail with "backdrop mask transform is singular".
+- Nothing paints scenes with a painter of its own, always on the graphics card.
+  The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an error now.
+  Without a graphics card, a driver that works in software still renders, such
+  as Mesa's on Linux. A frame that can't be painted fails and says why.
+- No thin line shines through where shapes meet or cover each other exactly.
+- Footage inside a scene stays smooth when it shrinks. Small clips used to
+  flicker and show jagged edges.
+- Planes that are out of a camera's focus blur smoothly. A strong blur used to
+  show copies of the picture.
 
 ## 0.9.9
 

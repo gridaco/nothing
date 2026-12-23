@@ -194,21 +194,14 @@ struct GlyphRun {
 }
 
 impl GlyphRun {
-    fn paint_group(
-        &self,
-        canvas: &Canvas,
-        range: Range<usize>,
-        style: GlyphStyle,
-        min: [f32; 2],
-        brush: &Paint,
-    ) {
+    fn paint_group(&self, canvas: &Canvas, range: Range<usize>, style: GlyphStyle, brush: &Paint) {
         let [r, g, b, a] = style.rgba;
         if a == 0 {
             return;
         }
         let origin = (
-            self.origin.x + style.offset[0] - min[0],
-            self.origin.y + style.offset[1] - min[1],
+            self.origin.x + style.offset[0],
+            self.origin.y + style.offset[1],
         );
         // Skia tunes glyph mask gamma to the foreground luminance.
         // Color the finished white coverage to preserve the existing
@@ -396,22 +389,11 @@ impl ShapedLabel {
         style_for: impl Fn(Range<usize>) -> GlyphStyle,
         underline: Option<&Underline>,
     ) -> Result<crate::graphics::Raster> {
-        self.paint_decorated_on(style_for, underline, &mut super::skia_gpu::Cpu)
-    }
-
-    pub(crate) fn paint_decorated_on<P: super::skia_gpu::Painter>(
-        &self,
-        style_for: impl Fn(Range<usize>) -> GlyphStyle,
-        underline: Option<&Underline>,
-        painter: &mut P,
-    ) -> Result<P::Picture> {
         if let Some(u) = underline {
             u.validate()?;
         }
         let (origin, extent, styles) = self.measure_styles(style_for, underline)?;
-        // The painter moves the canvas to the surface's origin.
-        let min = [0.; 2];
-        painter.paint(extent, origin, |canvas| {
+        super::path::rasterize(extent, origin, |canvas| {
             let mut brush = Paint::default();
             if let Some(Underline::Dotted {
                 rgba: [r, g, b, a],
@@ -427,10 +409,10 @@ impl ShapedLabel {
                 for line in &self.metrics.lines {
                     let left = (line.left as f32).max(0.);
                     let right = (line.right as f32).min(self.metrics.width as f32);
-                    let y = line.baseline as f32 + f32::from(*offset) - min[1];
+                    let y = line.baseline as f32 + f32::from(*offset);
                     let mut x = left + radius;
                     while x + radius <= right {
-                        canvas.draw_circle((x - min[0], y), radius, &brush);
+                        canvas.draw_circle((x, y), radius, &brush);
                         x += f32::from(*spacing);
                     }
                 }
@@ -445,7 +427,7 @@ impl ShapedLabel {
                 for group in styled.chunk_by(|a, b| a == b) {
                     let style = group[0];
                     let end = start + group.len();
-                    run.paint_group(canvas, start..end, style, min, &brush);
+                    run.paint_group(canvas, start..end, style, &brush);
                     start = end;
                 }
             }

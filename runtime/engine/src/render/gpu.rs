@@ -8,6 +8,7 @@ mod history;
 #[cfg(test)]
 mod knockout_tests;
 mod sampled;
+mod scenes;
 mod shadow;
 mod source_blur;
 mod source_effects;
@@ -18,24 +19,21 @@ use effect_layout::EffectLayout;
 use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
-use super::ncf::{ArtworkPatch, FirstPart, Scene as NcfScene};
-use super::skia;
-use super::skia_gpu::{SkiaGpu, Texture as ArtworkTexture};
+use super::ncf::ArtworkPatch;
 use super::{LayerSample, sample_layer, sample_mask};
-use crate::FrameRate;
 use crate::graphics::{
     self, Blend, Content, Exposure, Graphic, ObjectMatte, PaintCache, PaintStats, SampleTime,
     SampledGrade, SourceEffect,
 };
 use crate::media::{DecodedFrame, FrameAlpha};
-use crate::render_runtime::{RenderBackend, RenderPainter};
+use crate::render_runtime::RenderBackend;
 use anyhow::{Context, Result, ensure};
-use nothing_picture::Picture;
+use scenes::{Scenes, Shown};
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     path::Path,
-    sync::{Arc, Weak, mpsc},
+    sync::{Arc, mpsc},
     time::Duration,
 };
 use wgpu::util::DeviceExt;
@@ -85,134 +83,13 @@ pub(crate) struct Gpu {
     multiply_snapshot: RefCell<Option<wgpu::Texture>>,
     shadow_tint: wgpu::RenderPipeline,
     source_blurs: RefCell<source_blur::Cache>,
-    ncf_kept: super::ncf::Kept,
-    ncf_pictures: RefCell<NcfPictures>,
-    /// What painting scenes on the processor keeps.
-    raster_kept: skia::Kept,
+    scenes: Scenes,
     spatial: RefCell<Option<spatial::SpatialPass>>,
-    /// Present only in a build with the `skia-gpu` feature, unless switched off at run time.
-    skia: Option<RefCell<super::skia_gpu::SkiaGpu>>,
 }
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const IDENTITY_EFFECT: &str =
     "fn effect(p: vec2<i32>, color: vec4<f32>, amount: f32) -> vec4<f32> { return color; }";
-
-const NCF_PICTURE_CACHE_BYTES: usize = 64 << 20;
-const NCF_PICTURE_CACHE_ENTRIES: usize = 64;
-
-#[derive(Default)]
-struct NcfPictures {
-    entries: VecDeque<CachedNcfPicture>,
-    bytes: usize,
-}
-
-type NcfSample = (SampleTime, FrameRate);
-
-struct CachedNcfPicture {
-    scene: Weak<NcfScene>,
-    viewport: RenderViewport,
-    standalone: bool,
-    picture: NcfPicture,
-    diagnostics: Vec<crate::RenderDiagnostic>,
-    bytes: usize,
-}
-
-#[derive(Clone)]
-enum NcfPicture {
-    Still(ArtworkTexture),
-    Held(NcfSample, ArtworkTexture),
-    /// The background and the first things of a scene, for its next frames to
-    /// start from.
-    First(FirstPart, skia_safe::Image),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum NcfPictureKind {
-    Still,
-    Held(NcfSample),
-    First(FirstPart),
-}
-
-impl NcfPicture {
-    fn kind(&self) -> NcfPictureKind {
-        match self {
-            Self::Still(_) => NcfPictureKind::Still,
-            Self::Held(time, _) => NcfPictureKind::Held(*time),
-            Self::First(part, _) => NcfPictureKind::First(*part),
-        }
-    }
-
-    fn bytes(&self) -> usize {
-        match self {
-            Self::Still((texture, _)) | Self::Held(_, (texture, _)) => {
-                texture.width() as usize * texture.height() as usize * 4
-            }
-            Self::First(_, image) => image.image_info().compute_min_byte_size(),
-        }
-    }
-}
-
-impl NcfPictures {
-    fn get(
-        &mut self,
-        scene: &Arc<NcfScene>,
-        viewport: RenderViewport,
-        standalone: bool,
-        kind: NcfPictureKind,
-    ) -> Option<NcfPicture> {
-        let scene = Arc::downgrade(scene);
-        let index = self.entries.iter().position(|entry| {
-            entry.scene.ptr_eq(&scene)
-                && entry.viewport == viewport
-                && entry.standalone == standalone
-                && entry.picture.kind() == kind
-        })?;
-        let entry = self.entries.remove(index).expect("located NCF picture");
-        let picture = entry.picture.clone();
-        for diagnostic in &entry.diagnostics {
-            crate::render_policy::record(diagnostic.clone());
-        }
-        self.entries.push_back(entry);
-        Some(picture)
-    }
-
-    fn retain_live(&mut self) {
-        // Keep the pixels tied to their accepted scene without retaining the
-        // authored scene and its resources on behalf of the compositor.
-        self.entries.retain(|entry| entry.scene.strong_count() > 0);
-        self.bytes = self.entries.iter().map(|entry| entry.bytes).sum();
-    }
-
-    fn insert(
-        &mut self,
-        scene: &Arc<NcfScene>,
-        viewport: RenderViewport,
-        standalone: bool,
-        picture: NcfPicture,
-        diagnostics: Vec<crate::RenderDiagnostic>,
-    ) {
-        let bytes = picture.bytes();
-        if bytes > NCF_PICTURE_CACHE_BYTES {
-            return;
-        }
-        while self.bytes + bytes > NCF_PICTURE_CACHE_BYTES
-            || self.entries.len() >= NCF_PICTURE_CACHE_ENTRIES
-        {
-            let evicted = self.entries.pop_front().expect("occupied NCF cache");
-            self.bytes -= evicted.bytes;
-        }
-        self.entries.push_back(CachedNcfPicture {
-            scene: Arc::downgrade(scene),
-            viewport,
-            standalone,
-            picture,
-            diagnostics,
-            bytes,
-        });
-        self.bytes += bytes;
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShaderKind {
@@ -236,29 +113,17 @@ struct CachedEffect {
 }
 
 impl Gpu {
-    /// Readback tests must draw on the selected device, with no CPU fallback.
-    #[cfg(test)]
-    pub(super) fn skia_for_test(&mut self) -> &mut SkiaGpu {
-        self.skia.as_mut().expect("GPU painter requested").get_mut()
-    }
-
-    #[cfg(test)]
-    pub(super) fn ncf_kept_for_test(&self) -> &super::ncf::Kept {
-        &self.ncf_kept
-    }
-
     #[cfg(test)]
     pub(crate) fn new() -> Result<Self> {
-        Self::new_for_backend(RenderBackend::Auto, RenderPainter::Auto)
+        Self::new_for_backend(RenderBackend::Auto)
     }
 
-    /// Vector artwork painted on the CPU and uploaded: the reference for the device painter.
-    #[cfg(test)]
-    pub(crate) fn reference() -> Result<Self> {
-        Self::new_for_backend(RenderBackend::Auto, RenderPainter::Cpu)
-    }
-
-    pub(crate) fn new_for_backend(backend: RenderBackend, painter: RenderPainter) -> Result<Self> {
+    pub(crate) fn new_for_backend(backend: RenderBackend) -> Result<Self> {
+        ensure!(
+            std::env::var_os("NOTHING_SKIA_GPU").is_none(),
+            "NOTHING_SKIA_GPU chose between two painters. There is only one now, \
+             and it paints on the graphics card. Remove the variable."
+        );
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
         if backend == RenderBackend::Metal {
             descriptor.backends = wgpu::Backends::METAL;
@@ -336,31 +201,18 @@ impl Gpu {
                 }
                 _ => return Err(crate::render_policy::DeviceLost.into()),
             };
-        let skia = if painter.resolve() == RenderPainter::Gpu {
-            Some(RefCell::new(
-                SkiaGpu::new(&device, &queue).map_err(crate::GpuArtworkFault)?,
-            ))
-        } else {
-            None
-        };
+        let scenes = Scenes::new(&device, &queue);
         if lost.load(std::sync::atomic::Ordering::Acquire) {
-            return Err(if skia.is_some() {
-                crate::GpuArtworkFault(crate::render_policy::DeviceLost.into()).into()
-            } else {
-                crate::render_policy::DeviceLost.into()
-            });
+            return Err(crate::render_policy::DeviceLost.into());
         }
         Ok(Self {
-            skia,
+            scenes,
             source_history: Default::default(),
             background_pipeline,
             background: RefCell::new(None),
             shadow_tint,
             spatial: Default::default(),
             source_blurs: RefCell::default(),
-            ncf_kept: Default::default(),
-            ncf_pictures: RefCell::default(),
-            raster_kept: Default::default(),
             exposure_pipeline,
             adapter_name,
             lost,
@@ -373,13 +225,8 @@ impl Gpu {
         })
     }
 
-    pub(crate) fn clear_ncf_caches(&mut self) {
-        self.ncf_kept = Default::default();
-        *self.ncf_pictures.get_mut() = Default::default();
-        self.raster_kept = Default::default();
-        if let Some(skia) = self.skia.as_mut() {
-            skia.get_mut().clear_image_cache();
-        }
+    pub(crate) fn clear_scenes(&mut self) {
+        self.scenes.clear();
     }
 
     fn make_pipeline(
@@ -740,6 +587,12 @@ impl Gpu {
         &self.adapter_name
     }
 
+    /// What a scene's picture looks like before anything is stacked on it.
+    #[cfg(test)]
+    pub(crate) fn paint_picture(&self, picture: &nothing_picture::Picture) -> Result<Vec<u8>> {
+        self.read_texture(&self.scenes.paint(picture)?)
+    }
+
     #[cfg(test)]
     fn compose(
         &self,
@@ -1028,16 +881,12 @@ impl Gpu {
             history_uploads: history.as_ref().map_or(0, |window| window.uploads),
             ..Default::default()
         };
-        let mut ncf_sources = Vec::new();
-        for &(layers, _) in &scopes {
-            for layer in layers {
-                if let Content::Ncf { scene, .. } = &layer.content {
-                    scene.media_profiles(&mut ncf_sources);
-                }
-            }
-        }
-        self.ncf_kept.begin_frame(ncf_sources);
-        self.ncf_pictures.borrow_mut().retain_live();
+        let layers = scopes.iter().flat_map(|&(layers, _)| layers);
+        self.scenes
+            .begin_frame(layers.filter_map(|layer| match &layer.content {
+                Content::Ncf { scene, .. } => Some(scene),
+                _ => None,
+            }));
         for index in 0..count {
             let shot_time = SampleTime::at(
                 scopes.first().map_or(0, |(_, local)| *local),
@@ -1183,15 +1032,7 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         let began = std::time::Instant::now();
-        let (mut pixels, readback_size, stride) =
-            self.readback(commands, &target).map_err(|error| {
-                // The device callback can confirm loss while a mapping operation fails.
-                if self.is_lost() {
-                    error.context(crate::render_policy::DeviceLost)
-                } else {
-                    error
-                }
-            })?;
+        let (mut pixels, readback_size, stride) = self.readback(commands, &target)?;
         stats.final_target_size = [target.width(), target.height()];
         stats.readback_size = readback_size;
         stats.readback_row_pitch = stride;
@@ -1967,129 +1808,10 @@ struct ScenePainter<'a> {
 }
 
 impl ScenePainter<'_> {
-    /// The image that a picture of a scene starts from. It is painted from the
-    /// first picture that has it.
-    fn ncf_first(
-        &mut self,
-        skia: &mut SkiaGpu,
-        scene: &Arc<NcfScene>,
-        viewport: RenderViewport,
-        standalone: bool,
-        (part, things): (FirstPart, usize),
-        picture: &Picture,
-    ) -> Result<skia_safe::Image> {
-        let kind = NcfPictureKind::First(part);
-        if let Some(NcfPicture::First(_, image)) = self
-            .gpu
-            .ncf_pictures
-            .borrow_mut()
-            .get(scene, viewport, standalone, kind)
-        {
-            self.stats.raster_hits += 1;
-            return Ok(image);
-        }
-        let image = skia.paint_first(picture, things)?;
-        self.gpu.ncf_pictures.borrow_mut().insert(
-            scene,
-            viewport,
-            standalone,
-            NcfPicture::First(part, image.clone()),
-            Vec::new(),
-        );
-        Ok(image)
-    }
-
-    fn ncf_texture(
-        &mut self,
-        scene: &Arc<NcfScene>,
-        viewport: RenderViewport,
-        frame: u32,
-        fps: FrameRate,
-        standalone: bool,
-    ) -> Result<ArtworkTexture> {
-        let sample = (self.time.with_frame(frame), fps);
-        let pose = self.ncf_patch.filter(|patch| scene.affected_by(patch));
-        let cached = if pose.is_some() {
-            None
-        } else if scene.is_still() {
-            Some(NcfPictureKind::Still)
-        } else {
-            self.ncf_patch.map(|_| NcfPictureKind::Held(sample))
-        };
-        if let Some(kind) = cached
-            && let Some(NcfPicture::Still(art) | NcfPicture::Held(_, art)) = self
-                .gpu
-                .ncf_pictures
-                .borrow_mut()
-                .get(scene, viewport, standalone, kind)
-        {
-            self.stats.raster_hits += 1;
-            return Ok(art);
-        }
-        let gpu = self.gpu;
-        let (art, diagnostics) = crate::render_policy::capture(|| -> Result<ArtworkTexture> {
-            let kept = &gpu.ncf_kept;
-            let picture = scene.describe(viewport, standalone, sample, kept, pose)?;
-            Ok(if let Some(skia) = &gpu.skia {
-                let mut skia = skia.borrow_mut();
-                let first = kept
-                    .first_part(scene, viewport, standalone, sample, pose)
-                    .map(|first| -> Result<_> {
-                        let skia = &mut *skia;
-                        let image =
-                            self.ncf_first(skia, scene, viewport, standalone, first, &picture)?;
-                        Ok((first.1, image))
-                    })
-                    .transpose()?;
-                let art = skia.paint_picture(&picture, first)?;
-                self.stats.ncf_gpu_paints += 1;
-                art
-            } else {
-                let raster = skia::raster(&picture, &gpu.raster_kept)?;
-                let texture = self.gpu.upload(
-                    raster.size[0],
-                    raster.size[1],
-                    &raster.rgba,
-                    wgpu::TextureFormat::Rgba8Unorm,
-                    wgpu::TextureUsages::TEXTURE_BINDING,
-                )?;
-                (texture, raster.origin)
-            })
-        });
-        let art = art?;
-        self.stats.raster_paints += 1;
-        self.stats.graphic_uploads += 1;
-        let picture = match cached {
-            Some(NcfPictureKind::Still) => Some(NcfPicture::Still(art.clone())),
-            Some(NcfPictureKind::Held(time)) => Some(NcfPicture::Held(time, art.clone())),
-            _ => None,
-        };
-        if let Some(picture) = picture {
-            self.gpu.ncf_pictures.borrow_mut().insert(
-                scene,
-                viewport,
-                standalone,
-                picture,
-                diagnostics,
-            );
-        }
-        Ok(art)
-    }
-
     fn raster_texture(&mut self, content: &Content) -> Result<(wgpu::Texture, [i32; 2])> {
         if let Some(art) = self.cache.textures.get(content) {
             self.stats.raster_hits += 1;
             return Ok(art.clone());
-        }
-        if let Some(skia) = &self.gpu.skia
-            && let Some(art) = self
-                .cache
-                .draw_static_on(content, &mut *skia.borrow_mut())?
-        {
-            self.cache.textures.insert(content.clone(), art.clone());
-            self.stats.raster_paints += 1;
-            self.stats.graphic_uploads += 1;
-            return Ok(art);
         }
         let raster = self.cache.raster(content, self.stats)?;
         let texture = self.gpu.upload(
@@ -2110,9 +1832,8 @@ impl ScenePainter<'_> {
         content: &Content,
         text: Option<(&[graphics::TextAnimator], u32, f64)>,
     ) -> Result<(wgpu::Texture, [i32; 2])> {
-        let mut skia = self.gpu.skia.as_ref().map(RefCell::borrow_mut);
         self.cache
-            .sample_texture(content, text, self.stats, skia.as_deref_mut(), |raster| {
+            .sample_texture(content, text, self.stats, |raster| {
                 self.gpu.upload(
                     raster.size[0],
                     raster.size[1],
@@ -2176,8 +1897,14 @@ impl ScenePainter<'_> {
                     fps,
                     standalone,
                 } => {
-                    let (texture, local_origin) =
-                        self.ncf_texture(scene, viewport, frame, *fps, *standalone)?;
+                    let shown = Shown {
+                        viewport,
+                        standalone: *standalone,
+                        time: self.time.with_frame(frame),
+                        fps: *fps,
+                    };
+                    let scenes = &self.gpu.scenes;
+                    let texture = scenes.texture(scene, shown, self.ncf_patch, self.stats)?;
                     for (peak, side) in self
                         .stats
                         .ncf_artwork_extent
@@ -2191,11 +1918,7 @@ impl ScenePainter<'_> {
                         *standalone,
                         [texture.width(), texture.height()],
                     );
-                    (
-                        texture,
-                        translated(origin, local_origin),
-                        TexelColor::SrgbPremultiplied,
-                    )
+                    (texture, origin, TexelColor::SrgbPremultiplied)
                 }
                 Content::TransformGroup { children } => {
                     self.layers(children, target, viewport, origin, transform, frame)?;
@@ -2869,33 +2592,13 @@ mod tests {
         });
         assert_eq!(run(&leaf)?.0, reference);
         group.mask.as_mut().unwrap().content = MaskContent::Svg { source: svg };
-        // An SVG is painted on the CPU and a path on the device. On one painter the two masks
-        // give the same picture. On the default pair only fractional corners differ.
-        let cpu = Gpu::reference()?;
-        let mut cpu_cache = PaintCache::default();
-        let mut on_cpu = |layer: &Graphic| {
-            cpu.compose_scene(
-                [20, 15],
-                &plate,
-                None,
-                std::slice::from_ref(layer),
-                0,
-                &mut cpu_cache,
-            )
-        };
-        assert_eq!(on_cpu(&group)?.0, on_cpu(&expected)?.0);
-        let corners =
-            super::super::skia_gpu::bytes_beyond_edge_rounding(&run(&group)?.0, &reference);
-        // Two corner pixels, three colour channels each.
-        assert!(corners <= 6, "{corners} bytes differ beyond edge rounding");
+        assert_eq!(run(&group)?.0, reference);
 
         group.position = [2, 1];
         expected.position = [-1, -1];
         let clipped = run(&expected)?.0;
         let (moved_group, stats) = run(&group)?;
-        // The group still carries the SVG mask: exact on one painter, as above.
-        assert_eq!(on_cpu(&group)?.0, on_cpu(&expected)?.0);
-        assert!(super::super::skia_gpu::bytes_beyond_edge_rounding(&clipped, &moved_group) <= 6);
+        assert_eq!(clipped, moved_group);
         assert_eq!(stats.graphic_uploads, 0);
 
         // Fractional input alpha throughout the interior, independent of edge AA.

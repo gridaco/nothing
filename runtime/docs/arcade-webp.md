@@ -97,7 +97,7 @@ appropriate earlier render directory on either render step for the PNG
 regression check.
 
 ```sh
-cargo build --locked --release -p nothing-engine --no-default-features --features skia-gpu --bin nothing
+cargo build --locked --release -p nothing-engine --no-default-features --bin nothing
 mkdir -p .local
 trial=$(mktemp -d "$PWD/.local/arcade-webp.XXXXXX")
 sets="$trial/comparison"
@@ -105,7 +105,7 @@ python3 -B tools/qualify-arcade-webp.py prepare "$sets"
 python3 -B tools/qualify-arcade-webp.py nothing "$sets"
 python3 -B tools/qualify-arcade-webp.py preview "$sets"
 NOTHING_MESH_TEXTURES="$sets/png/art:$sets/lossless/art:$sets/lossy/art" \
-  cargo test --locked --release -p nothing-engine --no-default-features --features skia-gpu \
+  cargo test --locked --release -p nothing-engine --no-default-features \
   --lib measure_mesh_decode -- --ignored --nocapture
 ```
 

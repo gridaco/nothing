@@ -27,7 +27,7 @@ The [small head](../../../ncf/rfcs/rig-primitives/README.md) uses original
 CC0 pieces. The host and physics scenes take recorded inputs.
 
 ```sh
-cargo build --release --locked -p nothing-engine --no-default-features --features skia-gpu --bin nothing --example rig_frame
+cargo build --release --locked -p nothing-engine --no-default-features --bin nothing --example rig_frame
 review=$(mktemp -d)
 rig=../ncf/rfcs/rig-primitives
 target/release/examples/rig_frame "$rig/draw-order.nothing" --frames 0,24,60 --png |
@@ -37,9 +37,8 @@ target/release/examples/rig_frame "$rig/physics.nothing" $(cat "$rig/host.args")
 
 The [probe](../../engine/examples/rig_frame.rs) opens one project and submits
 exact requests to one native session. Use `--fit 200x200` to change the
-paint and readback size, or `--painter cpu` to use CPU Skia with the same
-Metal compositor. The probe checks the actual painter, artwork extent and
-readback dimensions. An unbounded host performance extends the review
+paint and readback size. The probe checks the extent of the artwork and
+the readback dimensions. An unbounded host performance extends the review
 window in memory. The source stays untouched.
 
 Read the timings on stderr. `open_to_rgba_us` includes loading the source

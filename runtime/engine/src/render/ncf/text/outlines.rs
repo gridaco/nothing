@@ -309,12 +309,10 @@ mod tests {
         assert!(outlines.find(&key(83, false)).is_some());
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
     #[test]
     fn only_the_ordered_outlines_survive_a_paint_change() -> Result<()> {
-        use crate::render::gpu::Gpu;
-        use crate::render::ncf::{Kept, Scene, testing::paint_on_device};
-        use crate::{FrameRate, RenderBackend, RenderPainter, graphics::SampleTime};
+        use crate::render::ncf::{Kept, Scene};
+        use crate::{FrameRate, graphics::SampleTime, render_policy};
         use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 
         let dir = tempfile::tempdir()?;
@@ -355,50 +353,39 @@ mod tests {
             )
         };
         let scene = prepare()?;
-        let mut gpu = Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-        let render = |gpu: &mut Gpu, scene: &Scene, frame, hit| -> Result<Vec<u8>> {
-            let draw = |gpu: &mut Gpu, reuse: bool| -> Result<_> {
-                let fresh = Kept::default();
-                let (picture, diag) = crate::render_policy::capture(|| {
-                    scene.describe(
-                        [200, 80].into(),
-                        true,
-                        (SampleTime::at(frame, None, 0), FrameRate(24, 1)),
-                        if reuse {
-                            gpu.ncf_kept_for_test()
-                        } else {
-                            &fresh
-                        },
-                        None,
-                    )
+        let kept = Kept::default();
+        let render = |kept: &Kept, scene: &Scene, frame, hit| -> Result<_> {
+            let describe = |kept: &Kept| -> Result<_> {
+                let time = (SampleTime::at(frame, None, 0), FrameRate(24, 1));
+                let (picture, said) = render_policy::capture(|| {
+                    scene.describe([200, 80].into(), true, time, kept, None)
                 });
-                Ok((paint_on_device(gpu, &picture?)?.rgba, diag))
+                Ok((picture?, said))
             };
             HITS.set(0);
-            let fresh = draw(gpu, false)?;
-            let cached = draw(gpu, true)?;
+            let fresh = describe(&Kept::default())?;
+            let again = describe(kept)?;
             assert_eq!(HITS.get(), usize::from(hit), "frame {frame}");
-            assert!(cached == fresh);
-            Ok(cached.0)
+            assert!(again == fresh);
+            Ok(again.0)
         };
-        let red = render(&mut gpu, &scene, 0, false)?;
-        let blue = render(&mut gpu, &scene, 1, true)?;
+        let red = render(&kept, &scene, 0, false)?;
+        let blue = render(&kept, &scene, 1, true)?;
         assert!(red != blue);
-        let bigger = render(&mut gpu, &scene, 2, false)?;
+        let bigger = render(&kept, &scene, 2, false)?;
         assert!(bigger != blue);
         // This face maps A, B and C to the same box glyph. Reversing
         // the copy keeps the outline, replacing a box with a space does not.
-        assert!(bigger == render(&mut gpu, &scene, 3, true)?);
-        let changed = render(&mut gpu, &scene, 4, false)?;
+        assert!(bigger == render(&kept, &scene, 3, true)?);
+        let changed = render(&kept, &scene, 4, false)?;
         assert!(bigger != changed);
-        let moved = render(&mut gpu, &scene, 5, false)?;
+        let moved = render(&kept, &scene, 5, false)?;
         assert!(changed != moved);
-        assert!(changed == render(&mut gpu, &scene, 4, true)?);
+        assert!(changed == render(&kept, &scene, 4, true)?);
         // A newly bound face has a different identity, even with identical bytes.
-        assert!(red == render(&mut gpu, &prepare()?, 0, false)?);
-        assert!(red == render(&mut gpu, &scene, 0, true)?);
-        gpu.clear_ncf_caches();
-        assert!(red == render(&mut gpu, &scene, 0, false)?);
+        assert!(red == render(&kept, &prepare()?, 0, false)?);
+        assert!(red == render(&kept, &scene, 0, true)?);
+        assert!(red == render(&Kept::default(), &scene, 0, false)?);
         Ok(())
     }
 }

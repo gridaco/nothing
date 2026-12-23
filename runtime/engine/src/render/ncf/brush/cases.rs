@@ -60,10 +60,6 @@ fn brush_diagnostics_reject_the_wrong_owner_even_when_mentioned() -> Result<()> 
 /// pixel. An observation holds over a disc of radius 1.5, which contains
 /// the pixel under its point.
 fn brush_cases(folder: &str) -> Result<usize> {
-    brush_cases_with(folder, None)
-}
-
-fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>) -> Result<usize> {
     fn copy(from: &Path, to: &Path) -> Result<()> {
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {
@@ -151,20 +147,6 @@ fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>)
                     .map_err(|error| format!("{error:#}"))
                     .and_then(|scene| {
                         let size = size.context("canvas size").map_err(|e| e.to_string())?;
-                        if let Some(gpu) = gpu.as_deref_mut() {
-                            // Inspect the raw texture before composition over a
-                            // background, with the same premultiplication as CPU.
-                            return scene
-                                .describe(
-                                    size.into(),
-                                    true,
-                                    (SampleTime::at(frame, None, 0), FrameRate(24, 1)),
-                                    gpu.ncf_kept_for_test(),
-                                    None,
-                                )
-                                .and_then(|picture| paint_on_device(gpu, &picture))
-                                .map_err(|error| format!("{error:#}"));
-                        }
                         scene
                             .paint_frame(
                                 size,
@@ -239,18 +221,6 @@ fn brushed_strokes_meet_the_shared_cases() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(target_os = "macos", feature = "skia-gpu"))]
-#[test]
-fn gpu_brush_shared_cases() -> Result<()> {
-    use crate::{RenderBackend, RenderPainter};
-    let mut gpu =
-        crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-    for folder in ["", "tonal", "profile", "slice", "loop", "masked"] {
-        brush_cases_with(folder, Some(&mut gpu))?;
-    }
-    Ok(())
-}
-
 #[test]
 fn brush_precision_tracks_device_magnification() -> Result<()> {
     // An original CC0 cubic, drawn directly and inside an inversely
@@ -300,7 +270,7 @@ fn brush_precision_tracks_device_magnification() -> Result<()> {
 }
 
 #[test]
-fn hidden_rig_samples_referenced_brushes_without_drawing_stretch_masks() -> Result<()> {
+fn hidden_rig_samples_referenced_brushes_and_shows_nothing_of_them() -> Result<()> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../ncf/conformance/brush-strokes/outer.nothing");
     let outer = r##"<scene width="8" height="8" frame-rate="24" background="#FFFFFFFF">
@@ -336,14 +306,8 @@ fn hidden_rig_samples_referenced_brushes_without_drawing_stretch_masks() -> Resu
         (stacked.as_str(), [255, 127, 255, 255]),
     ] {
         let scene = load(xml)?;
-        STRETCH_MASKS.set(0);
-        MARK_LAYERS.set(0);
         assert_eq!(center_pixel(&scene, 0)?, [255; 4]);
-        assert_eq!(STRETCH_MASKS.get(), 0);
-        assert_eq!(MARK_LAYERS.get(), 0);
         assert_eq!(center_pixel(&scene, 1)?, visible);
-        assert_eq!(STRETCH_MASKS.get(), 1);
-        assert_eq!(MARK_LAYERS.get(), 2);
     }
     // The hidden frame still samples the upper paint and reports its owner.
     let invalid = load(&stacked.replace(
@@ -411,10 +375,7 @@ fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()
             None,
         )
     };
-    let picture = draw(r#"type="stretch""#)?;
-    STRETCH_MASKS.set(0);
-    let raster = paint(&picture)?;
-    assert_eq!(STRETCH_MASKS.get(), 0);
+    let raster = paint(&draw(r#"type="stretch""#)?)?;
     assert!(raster.rgba.chunks_exact(4).all(|p| p == [0, 68, 136, 255]));
     let error = draw(r#"type="scatter" spacing="0.01""#).unwrap_err();
     assert!(format!("{error:#}").contains("scattered artwork needs too many samples"));

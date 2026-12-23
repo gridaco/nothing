@@ -50,7 +50,7 @@ runs Cycles on the CPU using Blender's factory startup. The artist
 needs no SDK. Keep Python assertions enabled.
 
 ```sh
-cargo build --locked --release --bin nothing --no-default-features --features skia-gpu,host-audio,native-decode
+cargo build --locked --release --bin nothing --no-default-features --features host-audio,native-decode
 export PATH="$PWD/target/release:$PATH"
 export NOTHING_BIN="$PWD/target/release/nothing"
 export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender

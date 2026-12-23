@@ -427,7 +427,7 @@ impl Transport {
                     }
                 };
                 engine.revision = revision;
-                worker_cache.select(&engine);
+                worker_cache.select(engine.render_policy());
                 // Finished path-traced pictures outlive this revision and this process.
                 let traces = Engine::path_trace_unavailable().is_none()
                     && engine.persist_finals_in_user_cache().is_ok();

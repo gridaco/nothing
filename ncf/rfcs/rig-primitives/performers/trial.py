@@ -39,7 +39,6 @@ def native(scene, frames, points, host=(), error=None, shapes=()):
     req = dict(
         path=str(scene),
         sets=host,
-        headless=not args.metal,
         probes=[dict(frame=f, shapes=shapes, pixels=points, render=True) for f in frames],
     )
     run = subprocess.run(
@@ -96,14 +95,13 @@ def controls(folder):
     sample(HERE / "nested.nothing", 0, dict.fromkeys(start, WHITE))
     sample(HERE / "nested.nothing", 1, start)
     sample(HERE / "nested.nothing", 3, dict.fromkeys(start, WHITE))
-    if not args.metal:
-        # N4's standalone point probe also walks each source edge.
-        addrs = ["1/source/0/1", "2/source/0/1"]
-        results = native(pair, [2, 0, 1, 2], list(start), shapes=addrs)
-        assert results[0] == results[3]
-        for result, expected in zip(results, [19.4687037, 28.6478898]):
-            a, b = [result["shapes"][path]["maps"][-1][4] for path in addrs]
-            assert abs(a - expected) < 1e-6 and b == 0
+    # N4's standalone point probe also walks each source edge.
+    addrs = ["1/source/0/1", "2/source/0/1"]
+    results = native(pair, [2, 0, 1, 2], list(start), shapes=addrs)
+    assert results[0] == results[3]
+    for result, expected in zip(results, [19.4687037, 28.6478898]):
+        a, b = [result["shapes"][path]["maps"][-1][4] for path in addrs]
+        assert abs(a - expected) < 1e-6 and b == 0
     # Host wins. Interpolate before clamping. Try both limits and an unbound copy.
     sample(pair, 0, {(8, 12): BLACK, (104, 12): BLACK, (68, 12): RED}, ["cue=0"])
     pair.write_text(
@@ -420,7 +418,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--native", type=Path, default=NCF.parent / "runtime/target/debug/examples/rig_cases"
     )
-    parser.add_argument("--metal", action="store_true")
     parser.add_argument("--small", action="store_true")
     parser.add_argument(
         "--review", action="store_true", help="Build and check the Arcade review shot"

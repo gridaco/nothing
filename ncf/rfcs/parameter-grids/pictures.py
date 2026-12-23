@@ -1,7 +1,7 @@
 """Render the RFC 198 study at frame zero. Compare encodings within each painter.
 
 Run after generating the scenes. Requires Pillow and NumPy. --native adds
-the N4 rig_frame example built with skia-gpu on a host with a Metal device.
+the native rig_frame example on a host with a graphics device.
 The table files are ordinary exports. No reader parses trial grid syntax here.
 """
 

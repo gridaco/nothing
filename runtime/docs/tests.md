@@ -2,7 +2,7 @@
 
 Test behavior at the boundary that owns it. Use Rust or the CLI for engine behavior, the host kit for protocol and interaction logic, and a real window for input and presentation. Run commands from `runtime/` unless a guide says otherwise. [Build prerequisites](../engine/README.md#build-and-run) · [Public contracts](../spec/README.md)
 
-Contributor CI builds the portable Rust crates and Electron harness and smoke-tests the format index and host transport on Linux x64, Windows x64, and macOS arm64. The macOS runner also builds the CLI, sidecar, and SDL player and checks the examples and CLI-backed timeline. Ubuntu runs the broader format, HUD, SDK-free USD, editor-kit, and CPU engine suites. Issue #4 tracks Direct3D 12 and Vulkan rendering, the Windows sidecar, and packaged desktop smoke tests. [Workflow](../../.github/workflows/n4-ci.yml) · [Native port issue](https://github.com/gridaco/n4/issues/4)
+Contributor CI builds the portable Rust crates and Electron harness and smoke-tests the format index and host transport on Linux x64, Windows x64, and macOS arm64. The macOS runner also builds the CLI, sidecar, and SDL player and checks the examples and CLI-backed timeline. Ubuntu runs the broader format, HUD, SDK-free USD, editor-kit, and engine suites, and paints on a graphics device in software. Issue #4 tracks Direct3D 12 and Vulkan rendering, the Windows sidecar, and packaged desktop smoke tests. [Workflow](../../.github/workflows/n4-ci.yml) · [Native port issue](https://github.com/gridaco/n4/issues/4)
 
 Contributor CI and the npm release build share the FFmpeg version and source
 checksum. Contributor CI enables `libx264` for fixture generation and MP4
@@ -26,10 +26,12 @@ placed file makes its own choice. [Reader tests](../format/tests/rig_readers.rs)
 The [native checks](../tools/check-rigs.py) use the same cases as the
 standalone preview. The two readers share [pose calculations](../../ncf/shared/motion/README.md).
 Hand-derived points, angles and refusals check those calculations. Pixel
-probes check the separate native painter. Install the [native build
-dependencies](../engine/README.md#build-and-run), including libwebp even
-with default features off. Start in the repository root to prepare the
-shared fonts, then run the CPU painter without a graphics device.
+probes check the separate native painter through the whole renderer.
+Install the [native build dependencies](../engine/README.md#build-and-run),
+including libwebp even with default features off. Pictures need a graphics
+device. Without a graphics card, one in software works too, such as the
+Vulkan driver of Mesa on Linux. Start in the repository root to prepare the
+shared fonts.
 
 ```sh
 git submodule update --init --checkout third_party/externals/fixtures
@@ -37,16 +39,16 @@ bin/check-fixtures
 cd runtime
 cargo test --locked -p nothing-format
 cargo build --locked -p nothing-engine --no-default-features --example rig_cases
-python3 tools/check-rigs.py --headless
+python3 tools/check-rigs.py
 ```
 
 The runner covers the twelve Level 1 rig chapters and the
 [still-image cases](#still-images). It prints totals for the selected suites.
-Run `python3 tools/check-rigs.py --headless painted-meshes` for texture,
+Run `python3 tools/check-rigs.py painted-meshes` for texture,
 warp, alpha and color probes. The [Arcade qualification](arcade-webp.md)
 compares the original 30 painted layers across all 96 frames. The
 [gallery film](../examples/arcade/README.md) uses the 51-layer V3 portrait.
-Run `python3 tools/check-rigs.py --headless performances` for the
+Run `python3 tools/check-rigs.py performances` for the
 [four performance cases](../../ncf/conformance/README.md#performances)
 and their 109 expectations. The [snapshot tests](../engine/tests/rig_drafts.rs)
 also check the inferred end frame and edits to play times and saved inputs.
@@ -66,18 +68,15 @@ a gain morph target on the clip or any ancestor that would change the mix.
 A movie with a soundtrack requires a static mute. A zero basis with a gain
 target or keys cannot establish that mute.
 
-On a Mac with Metal, check the complete compositor with each artwork
-painter and exercise edits, retained snapshots, host tracks and placements.
+Exercise edits, retained snapshots, host tracks and placements with
 
 ```sh
-cargo build --locked -p nothing-engine --no-default-features --features skia-gpu --example rig_cases
-python3 tools/check-rigs.py
-NOTHING_SKIA_GPU=0 python3 tools/check-rigs.py
-cargo test --locked -p nothing-engine --no-default-features --features skia-gpu --test rig_drafts
+cargo test --locked -p nothing-engine --no-default-features --test rig_drafts
 ```
 
-A mesh samples its texture at each covered pixel center. Thin silhouettes
-can differ from the preview's 4 × 4 coverage. On a [clipped pass-through
+A mesh reads its texture at the middle of each pixel, and its edges cover
+their share of a pixel. Thin silhouettes can differ a little from the
+preview, which counts 4 × 4 points. On a [clipped pass-through
 shape or group](../../ncf/conformance/clips/03-pass-through.expect),
 Multiply and Screen still read the original backdrop. Clip coverage,
 mask and opacity gate the result together. Blur can sample outside the
@@ -85,19 +84,18 @@ clip. The [glass tests](../engine/src/render/ncf/filter.rs) move a
 stripe past the clip and check the replacement at half coverage,
 directly and through a pass-through group.
 
-The [cutover tests](../engine/tests/ncf_cutover.rs) render gradient stops
-in isolated CPU and GPU processes. Include endpoint padding when testing
-the transition past eight stops. Compare ordered colors, straight alpha,
-sweep direction and the sampled diamond radii. A separate test compares
+The [cutover tests](../engine/tests/ncf_cutover.rs) render gradients with
+many stops in a process of their own. Compare ordered colors, straight
+alpha, sweep direction and the sampled diamond radii. A separate test compares
 the solved arm tip with a cold seek and playback across a cut.
 
 Run the focused checks from `runtime/` on macOS with Metal and SDL2.
 
 ```sh
 export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
-cargo test --locked -p nothing-engine --no-default-features --features skia-gpu,host-audio,native-decode \
+cargo test --locked -p nothing-engine --no-default-features --features host-audio,native-decode \
   --lib -- render::ncf:: project::ncf_audio native_tests::export_audio
-cargo test --locked -p nothing-engine --no-default-features --features skia-gpu,host-audio,native-decode \
+cargo test --locked -p nothing-engine --no-default-features --features host-audio,native-decode \
   --test ncf_cutover
 ```
 
@@ -130,7 +128,7 @@ the authored expectations. Check that each invalid resource identifies
 its own element.
 
 From `runtime/`, run the [shared decoder tests](../../ncf/shared/image/src/lib.rs),
-the standalone preview and the native CPU painter. Use the same native
+the standalone preview and the native renderer. Use the same native
 dependencies as for [character motion](#character-and-rig-motion).
 
 ```sh
@@ -138,13 +136,10 @@ cargo test --locked --manifest-path ../ncf/Cargo.toml -p ncf-image
 cargo build --locked --manifest-path ../ncf/Cargo.toml -p ncf-preview
 python3 ../ncf/conformance/still-images/check.py ../ncf/target/debug/ncf-preview
 cargo build --locked -p nothing-engine --no-default-features --example rig_cases
-python3 tools/check-rigs.py --headless still-images
+python3 tools/check-rigs.py still-images
 ```
 
-For full composition on Metal, rebuild the native example with
-`--features skia-gpu` and run `python3 tools/check-rigs.py still-images`
-with each artwork painter. For native media imports, also check the
-[separate playback contract](../spec/image-formats.md#playback-contract).
+For native media imports, also check the [separate playback contract](../spec/image-formats.md#playback-contract).
 
 ## Running the current suites
 
@@ -194,7 +189,7 @@ Choose a small case and compare against independent evidence such as an authored
 | Canvas text editing | Compare the shaped draft picture with the committed picture for a wrapped label. Exercise selection, IME, cancel, shared placements and source-preserving undo. [Native text test](../engine/tests/ncf_text_edit.rs) · [Electron canvas text](../hosts/electron/test/electron-text-edit.cjs) |
 | Still and animated image decoding | Use independent pixel controls. Check alpha and ICC conversion, GIF/WebP disposal, backwards seeks, and the pixels sent to export. Image motion (`b95c2ded:n4/engine/tests/image_motion.rs`) · [Timed alpha tests](../engine/src/render/gpu/timed_alpha_tests.rs) |
 | Video timing and proxies | Check source-frame IDs across VFR onsets, reverse seeks, and the final hold. Compare draft proxy timing with the original and export with originals. [Numbered sources](../fixtures/video/numbered.md) · [Proxy tests](../engine/src/native_tests/proxy.rs) |
-| Compositing and effects | Check pixels inside and outside masks and across overlaps. Sample temporal effects out of order. Test both the default painter and the CPU reference with `NOTHING_SKIA_GPU=0` when changing path, rectangle, or text painting. [Scenes](../engine/src/render/ncf/describe/walk.rs) · [Filters](../engine/src/render/ncf/filter.rs) · [Paths](../engine/src/native_tests/path.rs) · [Source blur](../engine/src/native_tests/source_blur.rs) |
+| Compositing and effects | Check pixels inside and outside masks and across overlaps. Sample temporal effects out of order. [Scenes](../engine/src/render/ncf/describe/walk.rs) · [Filters](../engine/src/render/ncf/filter.rs) · [Paths](../engine/src/native_tests/path.rs) · [Source blur](../engine/src/native_tests/source_blur.rs) |
 | Inspection and export | Compare inspection frames with encoder-input hashes. Decode the movie independently and check frame IDs, timestamps, audio sync, and duration. [A/V cut](../fixtures/video/av-cut/README.md) · [Audio export](../engine/src/native_tests/export_audio.rs) |
 | Reload and invalidation | Use real writes, including atomic replacement, a broken dependency, and repair. Check selective invalidation against a fresh open and require change notices without a polling request. [Project watcher](../engine/src/project_watch.rs) · [Native host contract](../web/editor-kit/test/native-contract.mjs) |
 

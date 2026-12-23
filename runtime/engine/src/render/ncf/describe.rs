@@ -3,7 +3,6 @@
 mod first;
 mod walk;
 
-pub(in crate::render) use first::FirstPart;
 pub(super) use first::FirstParts;
 pub(super) use walk::children;
 #[cfg(feature = "host-audio")]

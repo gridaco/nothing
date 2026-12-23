@@ -8,8 +8,8 @@ use nothing_engine::{
     project_watch::ProjectInputs,
     render_policy::RenderPolicy,
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderSession, RenderSize,
-        RenderSnapshot, RenderSource, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderSession, RenderSize, RenderSnapshot,
+        RenderSource, SampleTime,
     },
 };
 use std::{fs, path::Path};
@@ -52,12 +52,7 @@ fn scene(xml: &str) -> Result<tempfile::TempDir> {
 }
 
 fn renderer() -> Result<(RenderInstance, RenderSession)> {
-    let engine = RenderInstance::new_with_policy(
-        RenderBackend::Metal,
-        RenderPainter::Auto,
-        1,
-        RenderPolicy::Strict,
-    )?;
+    let engine = RenderInstance::new_with_policy(RenderBackend::Metal, 1, RenderPolicy::Strict)?;
     let session = engine.open_session()?;
     Ok((engine, session))
 }

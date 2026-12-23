@@ -8,7 +8,6 @@ use super::{
     place::output_scale,
     space_pick, stroke, view_rect,
 };
-use crate::render::skia;
 use anyhow::{Context, Result};
 use nothing_format::ncf::{ExactTime, UnqualifiedAttributes};
 use nothing_picture::{Blend, Bounds, Color, Drawing, Fill, Ink, Outline, Picture, Shape, Shared};
@@ -319,7 +318,7 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
             child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
         return Ok(mask_path(ctx, source)?.contains(point));
     }
-    // One white pixel behind the mask shows how much gets through.
+    // Something white behind the mask shows how much gets through.
     let place = Matrix::translate((0.5 - point.x, 0.5 - point.y));
     let ctx = &Moment {
         kept: Some(&Kept::default()),
@@ -345,9 +344,9 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
     };
     let pixels = PixelGrid::new([1; 2], [1.; 2]);
     let items = describe::masked(ctx, white, mask, &place, pixels)?;
-    let picture = Picture::of([1; 2], items);
-    let coverage = skia::raster(&picture, &skia::Kept::default())?;
-    Ok(coverage.rgba[3] > 0)
+    let [.., alpha] = Picture::of([1; 2], items).at([0.5; 2]);
+    // Less than half a step of a byte can't be seen.
+    Ok(alpha * 255. >= 0.5)
 }
 
 #[cfg(test)]
@@ -414,6 +413,52 @@ mod tests {
         assert_eq!(
             seek(1, PickArea::Region(region), false)?,
             [vec![1], vec![0]]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_painted_mask_lets_through_what_it_shows() -> Result<()> {
+        // A white disk around 40, 30 with a radius of 10, on a plate that fills
+        // the scene, in front of a red plate.
+        let front = |mask: &str| {
+            let scene = source(&format!(
+                r##"<scene width="80" height="60" frame-rate="24">
+                <shape translate-x="40" translate-y="30"><rect width="80" height="60"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+                <group>{mask}
+                    <shape translate-x="40" translate-y="30"><rect width="80" height="60"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+                </group>
+            </scene>"##
+            ))?;
+            [40., 48., 52., 54., 58., 70.]
+                .map(|x| {
+                    let point = PickArea::Point(Point::new(x, 30.));
+                    let hits =
+                        scene.pick([80, 60], &ncf::frame_time(0, 24, 1), true, point, true)?;
+                    Ok(hits[0][0] == 1)
+                })
+                .into_iter()
+                .collect::<Result<Vec<_>>>()
+        };
+        let disk = |color: &str, filter: &str| {
+            format!(
+                r##"<shape translate-x="40" translate-y="30"><ellipse rx="10" ry="10"/><fill><paint><solid color="{color}"/></paint></fill>{filter}</shape>"##
+            )
+        };
+        let mask = |kind: &str, inside: &str| format!(r#"<mask type="{kind}">{inside}</mask>"#);
+        let sharp = [true, true, false, false, false, false];
+        assert_eq!(front(&mask("alpha", &disk("#000000FF", "")))?, sharp);
+        assert_eq!(front(&mask("luminance", &disk("#FFFFFFFF", "")))?, sharp);
+        assert_eq!(
+            front(&mask("luminance", &disk("#000000FF", "")))?,
+            [false; 6]
+        );
+        // Too faint to see.
+        assert_eq!(front(&mask("alpha", &disk("#FFFFFF00", "")))?, [false; 6]);
+        let soft = r#"<filter><blur sigma="1"/></filter>"#;
+        assert_eq!(
+            front(&mask("alpha", &disk("#000000FF", soft)))?,
+            [true, true, true, false, false, false]
         );
         Ok(())
     }

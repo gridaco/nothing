@@ -28,8 +28,7 @@ from source_archive import digest, download
 MACOS_FLOOR = "13.0"
 GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
 LINUX_LLVM = "22"
-FEATURES = ("host-audio", "native-decode", "skia-gpu")
-WINDOWS_FEATURES = ("host-audio", "native-decode", "wgpu/dx12")
+FEATURES = ("host-audio", "native-decode")
 EXECUTABLES = ("nothing-host", "nothing")
 TARGETS = {
     ("Darwin", "arm64"): ("darwin-arm64", "darwin", "arm64", "aarch64-apple-darwin"),
@@ -81,7 +80,7 @@ def dump(path, payload):
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def build_executables(source, build, prefix, jobs, rust_target, system, features):
+def build_executables(source, build, prefix, jobs, rust_target, system):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", build / "cargo-target")).resolve()
     sdl_lib = prefix / "sdl2/lib"
     webp_lib = prefix / "webp/lib"
@@ -130,22 +129,22 @@ def build_executables(source, build, prefix, jobs, rust_target, system, features
         env["GIT_CONFIG_COUNT"] = str(git_config_count + 1)
         link_args = []
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"-Lnative={sdl_lib}", *link_args))
-    # skia-bindings invokes curl directly for Dawn's pinned sources. Match
-    # contributor CI so transient 503s retry even with macOS curl --fail.
+    # skia-bindings invokes curl directly for Skia's pinned sources. Over
+    # HTTP/1.1 transient 503s retry even with macOS curl --fail.
     curl_home = build / "skia-curl"
     curl_home.mkdir(exist_ok=True)
     (curl_home / ".curlrc").write_text("http1.1\nretry = 8\nretry-max-time = 300\n", encoding="ascii")
     env["CURL_HOME"] = str(curl_home)
     subprocess.run([
         "cargo", "build", "--locked", "-p", "nothing-engine", "--no-default-features",
-        "--features", ",".join(features), "--release", "--target", rust_target,
+        "--features", ",".join(FEATURES), "--release", "--target", rust_target,
         "--jobs", str(jobs),
         *(arg for name in EXECUTABLES for arg in ("--bin", name)),
     ], check=True, cwd=source, env=env)
     metadata = json.loads(output(
         "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform",
         rust_target, "--no-default-features",
-        "--features", ",".join(feature if "/" in feature else f"nothing-engine/{feature}" for feature in features),
+        "--features", ",".join(f"nothing-engine/{feature}" for feature in FEATURES),
         cwd=source, env=env,
     ))
     suffix = ".exe" if system == "win32" else ""
@@ -349,7 +348,6 @@ def package_native(source, version, out, build):
     revision = output("git", "-C", source, "rev-parse", "HEAD")
     build_env = {**os.environ}
     recipe = ["bash"]
-    features = FEATURES
     if system == "win32":
         msys_bash = os.environ.get("NOTHING_MSYS_BASH", "")
         if not Path(msys_bash).is_file() or not all(os.environ.get(name) for name in (
@@ -363,7 +361,6 @@ def package_native(source, version, out, build):
         platform_requirements = {}
         build_sdk = os.environ["WindowsSDKVersion"].rstrip("\\/")
         compiler = "MSVC " + os.environ["VCToolsVersion"]
-        features = WINDOWS_FEATURES
     elif system == "darwin":
         build_env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_FLOOR
         platform_requirements = {"minimumMacOS": MACOS_FLOOR}
@@ -395,7 +392,7 @@ def package_native(source, version, out, build):
             *recipe, TOOLS / "build-export-helper.sh",
             export_sources, work / "export-build", prefix / "export", str(jobs), FFMPEG_CONFIG,
         ], check=True, env=build_env)
-        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system, features)
+        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system)
 
         package = work / "package"
         package.mkdir()

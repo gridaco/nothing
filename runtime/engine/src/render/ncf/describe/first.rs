@@ -1,6 +1,6 @@
 //! The first things of a scene often stay as they are, while it plays or while
 //! something above them is edited. Describing keeps them.
-use super::super::{ArtworkPatch, Kept, Scene, file::SceneFile, fonts::FontEnvironment};
+use super::super::{ArtworkPatch, Scene, file::SceneFile, fonts::FontEnvironment};
 use crate::{
     RenderDiagnostic, graphics::SampleTime, project::FrameRate, render_policy,
     render_snapshot::RenderViewport,
@@ -8,7 +8,7 @@ use crate::{
 use anyhow::Result;
 use nothing_picture::{Content, Drawing, Item, Items, Kind, Outline, Shape};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::VecDeque,
     sync::{Arc, Weak},
 };
@@ -20,7 +20,7 @@ const BYTES: usize = 64 << 20;
 
 /// How much of a scene stays as it is.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::render) struct FirstPart {
+pub(super) struct FirstPart {
     /// How many of its elements, in file order. Some may show nothing.
     pub(super) elements: usize,
     /// The only moment at which they look like this. Nothing if they never
@@ -55,25 +55,6 @@ impl Scene {
             elements,
             held: (elements > still).then_some(moment),
         })
-    }
-}
-
-impl Kept {
-    /// The first part of a picture that was just described, and how many
-    /// things it is. Skia's painter starts from an image of them. This goes
-    /// when that painter goes.
-    pub(in crate::render) fn first_part(
-        &self,
-        scene: &Scene,
-        viewport: RenderViewport,
-        scale_to_output: bool,
-        moment: (SampleTime, FrameRate),
-        pose: Option<&ArtworkPatch>,
-    ) -> Option<(FirstPart, usize)> {
-        let key = Key::new(scene, viewport, scale_to_output, moment, pose)?;
-        let parts = self.first_parts.0.borrow();
-        let entry = parts.iter().rev().find(|entry| entry.key.is(&key))?;
-        Some((key.part, entry.items.iter().count()))
     }
 }
 
@@ -123,9 +104,14 @@ struct Entry {
     diagnostics: Vec<RenderDiagnostic>,
 }
 
-/// Described first parts. The one that was used last is at the end.
+/// Described first parts.
 #[derive(Default)]
-pub(in crate::render::ncf) struct FirstParts(RefCell<VecDeque<Entry>>);
+pub(in crate::render::ncf) struct FirstParts {
+    /// The one that was used last is at the end.
+    parts: RefCell<VecDeque<Entry>>,
+    /// How many were found here since somebody asked.
+    pub(in crate::render::ncf) hits: Cell<u32>,
+}
 
 impl FirstParts {
     /// A first part, with the warnings that belong to it. It is described only
@@ -146,7 +132,7 @@ impl FirstParts {
     }
 
     fn find(&self, key: &Key) -> Option<Items> {
-        let mut parts = self.0.borrow_mut();
+        let mut parts = self.parts.borrow_mut();
         let index = parts.iter().position(|entry| entry.key.is(key))?;
         let entry = parts.remove(index)?;
         for diagnostic in &entry.diagnostics {
@@ -154,11 +140,12 @@ impl FirstParts {
         }
         let items = entry.items.clone();
         parts.push_back(entry);
+        self.hits.update(|hits| hits + 1);
         Some(items)
     }
 
     fn keep(&self, entry: Entry) {
-        let mut parts = self.0.borrow_mut();
+        let mut parts = self.parts.borrow_mut();
         parts.push_back(entry);
         let mut bytes: usize = parts.iter().map(|entry| entry.bytes).sum();
         while parts.len() > PARTS || (parts.len() > 1 && bytes > BYTES) {
@@ -168,7 +155,7 @@ impl FirstParts {
 
     /// Let go of the scenes that are gone.
     pub(in crate::render::ncf) fn sweep(&self) {
-        self.0.borrow_mut().retain(|Entry { key, .. }| {
+        self.parts.borrow_mut().retain(|Entry { key, .. }| {
             key.file.strong_count() > 0 && key.fonts.strong_count() > 0
         });
     }
@@ -255,11 +242,11 @@ mod tests {
         assert_eq!(late, describe(&scene, 12, &Kept::default(), None)?);
         assert_ne!(early, late);
         // Two elements never change, but only one of them shows.
-        let part = kept.first_part(&scene, [40, 20].into(), true, at(12), None);
-        assert_eq!(
-            part.map(|(part, things)| (part.elements, things)),
-            Some((2, 1))
-        );
+        let parts = kept.first_parts.parts.borrow();
+        let kept = parts
+            .iter()
+            .map(|part| (part.key.part.elements, part.items.iter().count()));
+        assert!(kept.eq([(2, 1)]));
         Ok(())
     }
 
@@ -336,13 +323,13 @@ mod tests {
             at_width(width)?;
         }
         let parts = &kept.first_parts;
-        assert_eq!(parts.0.borrow().len(), PARTS);
+        assert_eq!(parts.parts.borrow().len(), PARTS);
         assert_ne!(addresses(&at_width(40)?)[0], first);
         parts.sweep();
-        assert_eq!(parts.0.borrow().len(), PARTS);
+        assert_eq!(parts.parts.borrow().len(), PARTS);
         drop(scene);
         parts.sweep();
-        assert!(parts.0.borrow().is_empty());
+        assert!(parts.parts.borrow().is_empty());
         Ok(())
     }
 }

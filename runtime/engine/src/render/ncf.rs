@@ -22,7 +22,6 @@ mod pixel_grid;
 mod place;
 mod prepare;
 mod rig;
-mod rig_cpu;
 mod space;
 #[cfg(feature = "host-audio")]
 mod space_pick;
@@ -33,9 +32,6 @@ mod text;
 
 #[cfg(feature = "host-audio")]
 pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, TextPosition};
-#[cfg(all(test, feature = "skia-gpu"))]
-pub(super) use brush::{BrushLayouts, samples};
-pub(super) use describe::FirstPart;
 #[cfg(feature = "host-audio")]
 pub(crate) use editor::{EditorPose, EditorText};
 pub(crate) use font_inventory::AuthoredFonts;
@@ -85,6 +81,11 @@ impl Kept {
     pub(super) fn begin_frame<'a>(&self, movies: impl IntoIterator<Item = &'a IndexedVideo>) {
         self.footage.borrow_mut().begin_frame(movies);
         self.first_parts.sweep();
+    }
+
+    /// How many unchanged first parts were found here since the last time.
+    pub(super) fn take_part_hits(&self) -> u32 {
+        self.first_parts.hits.take()
     }
 }
 

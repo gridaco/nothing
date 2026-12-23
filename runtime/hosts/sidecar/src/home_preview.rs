@@ -5,8 +5,8 @@ use nothing_engine::{
     FrameRate,
     render_policy::RenderPolicy,
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderRequest, RenderSession,
-        RenderSnapshot, RenderSource, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSnapshot,
+        RenderSource, SampleTime,
     },
 };
 use serde::Deserialize;
@@ -69,12 +69,7 @@ pub(super) fn run(
     let mut service = Service {
         pending: HashMap::new(),
         scenes: HashMap::new(),
-        renderer: RenderInstance::new_with_policy(
-            RenderBackend::Auto,
-            RenderPainter::Auto,
-            8,
-            policy,
-        )?,
+        renderer: RenderInstance::new_with_policy(RenderBackend::Auto, 8, policy)?,
         policy,
         pixels,
     };

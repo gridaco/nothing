@@ -7,7 +7,7 @@ use crate::{
     media::assets::SourceProfiles,
     project_watch::ProjectInputs,
     render::{gpu::Gpu, ncf::Scene, text},
-    render_runtime::{RenderBackend, RenderPainter, RenderSize},
+    render_runtime::{RenderBackend, RenderSize},
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{ExactTime, frame_time, frames_covering, rate_parts};
@@ -317,17 +317,16 @@ impl SourceSnapshot {
     }
 
     #[cfg(test)]
-    pub(crate) fn prepare(&self, backend: RenderBackend, painter: RenderPainter) -> Result<Engine> {
-        self.prepare_with_policy(backend, painter, crate::RenderPolicy::default())
+    pub(crate) fn prepare(&self, backend: RenderBackend) -> Result<Engine> {
+        self.prepare_with_policy(backend, crate::RenderPolicy::default())
     }
 
     pub(crate) fn prepare_with_policy(
         &self,
         backend: RenderBackend,
-        painter: RenderPainter,
         policy: crate::RenderPolicy,
     ) -> Result<Engine> {
-        let (render_selection, gpu) = crate::RenderSelection::open(backend, painter, policy)?;
+        let (render_selection, gpu) = crate::RenderSelection::open(backend, policy)?;
         let mut graphics = self.graphics.cache();
         for layers in self.project.graphic_scopes() {
             gpu.validate_effects(layers, &mut graphics, self.project.size)?;
@@ -432,7 +431,7 @@ mod tests {
     use std::fs;
 
     fn render(snapshot: &SourceSnapshot, time: SampleTime, bounds: [u32; 2]) -> Result<Frame> {
-        let mut worker = snapshot.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
+        let mut worker = snapshot.prepare(RenderBackend::Auto)?;
         sample(snapshot, &mut worker, time, bounds)
     }
 
@@ -462,54 +461,8 @@ mod tests {
     const BLUE: [u8; 4] = [0, 0, 255, 255];
     const BLACK: [u8; 4] = [0, 0, 0, 255];
 
-    #[cfg(feature = "skia-gpu")]
-    fn brush_pictures(path: &Path, frame: u32) -> Result<[Frame; 2]> {
-        let source = SourceSnapshot::open(path, &SnapshotSource::Project)?;
-        let draw = |painter| -> Result<Frame> {
-            let mut worker = source.prepare(RenderBackend::Metal, painter)?;
-            let plan = source.validate_sample(&SampleTime::Frame(frame), RenderSize::Native)?;
-            let picture = source.render_prepared(&mut worker, plan)?.0;
-            assert_eq!(picture.render.painter, Some(painter));
-            assert_eq!(
-                picture.trace.graphics.ncf_gpu_paints > 0,
-                painter == RenderPainter::Gpu
-            );
-            Ok(picture)
-        };
-        Ok([draw(RenderPainter::Cpu)?, draw(RenderPainter::Gpu)?])
-    }
-
-    #[cfg(feature = "skia-gpu")]
     #[test]
-    fn gpu_brush_koi_pond() -> Result<()> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/koi-pond");
-        let [cpu, gpu] = brush_pictures(&path, 90)?;
-        // At the turn, compare the tonal body with its protected ends,
-        // the ripple crossing its seam and the fine tips of the reeds.
-        // The two rasterizers can distribute coverage differently along
-        // an antialiased edge. Compare whole neighborhoods on the page.
-        for (label, left, top, width, height) in [
-            ("koi", 780, 190, 460, 240),
-            ("rings", 685, 360, 400, 215),
-            ("reeds", 0, 700, 380, 360),
-        ] {
-            let mut error = 0u64;
-            for y in top..top + height {
-                for x in left..left + width {
-                    for (a, b) in pixel(&cpu, x, y).into_iter().zip(pixel(&gpu, x, y)) {
-                        error += u64::from(a.abs_diff(b));
-                    }
-                }
-            }
-            let mean = error as f64 / f64::from(width * height * 3);
-            assert!(mean < 2., "{label} mean channel difference {mean}");
-        }
-        Ok(())
-    }
-
-    #[cfg(feature = "skia-gpu")]
-    #[test]
-    fn gpu_brush_subpixel_streak_and_alpha_ramp() -> Result<()> {
+    fn a_thin_streak_keeps_its_ink_and_a_ramp_its_steps() -> Result<()> {
         // Original CC0 test art. The quarter-pixel rail crosses sample
         // rows at an angle. The second stroke has a linear alpha ramp.
         let dir = tempfile::tempdir()?;
@@ -530,27 +483,24 @@ mod tests {
             <shape><line x1="20" y1="100" x2="276" y2="100"/><stroke stroke-width="12"><brush type="stretch" href="./ramp.png"/><paint><solid color="#000000FF"/></paint></stroke></shape>
         </scene>"##,
         )?;
-        let [cpu, gpu] = brush_pictures(&scene, 0)?;
-        for picture in [&cpu, &gpu] {
-            for x in 0..256 {
-                let gray = pixel(picture, 20 + x, 100)[0];
-                assert!(gray.abs_diff(255 - x as u8) <= 2, "ramp x={x}, gray={gray}");
-            }
+        let source = SourceSnapshot::open(&scene, &SnapshotSource::Project)?;
+        let picture = render(&source, SampleTime::Frame(0), [300, 120])?;
+        for x in 0..256 {
+            let gray = pixel(&picture, 20 + x, 100)[0];
+            assert!(gray.abs_diff(255 - x as u8) <= 2, "ramp x={x}, gray={gray}");
         }
-        // Graphite's discrete sample positions produce dots. Check total
-        // coverage against the rail's analytic area. CPU scan conversion
-        // quantizes subpixel edges and cannot serve as the oracle here.
+        // As much ink as the rail has area.
         let mut ink = 0u32;
         for y in 10..85 {
             for x in 10..230 {
-                ink += u32::from(255 - pixel(&gpu, x, y)[0]);
+                ink += u32::from(255 - pixel(&picture, x, y)[0]);
             }
         }
         let area = f64::from(ink) / 255.;
         let expected = 200f64.hypot(56.) * 0.25;
         assert!(
-            (area - expected).abs() < expected * 0.1,
-            "GPU streak area {area}, expected {expected}",
+            (area - expected).abs() < expected * 0.02,
+            "the streak covers {area}, expected {expected}",
         );
         Ok(())
     }
@@ -576,7 +526,7 @@ mod tests {
         let standalone = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
         let named = SourceSnapshot::open(root, &SnapshotSource::Scene("canvas.nothing".into()))?;
         for source in [&standalone, &named] {
-            let mut worker = source.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
+            let mut worker = source.prepare(RenderBackend::Auto)?;
             let time = SampleTime::Frame(0);
             let legacy = worker.render(0)?;
             let picture = sample(source, &mut worker, time.clone(), [80, 80])?;
@@ -652,78 +602,68 @@ mod tests {
         )?;
         let source = SourceSnapshot::open(root, &SnapshotSource::Project)?;
         let time = SampleTime::Frame(0);
-        let mut painters = vec![RenderPainter::Cpu];
-        if cfg!(feature = "skia-gpu") {
-            painters.push(RenderPainter::Gpu);
+        let mut worker = source.prepare(RenderBackend::Auto)?;
+        let native = source.validate_sample(&time, RenderSize::Native)?;
+        let first = source.render_prepared(&mut worker, native)?.0;
+        let fitted = sample(&source, &mut worker, time.clone(), [65, 65])?;
+        assert_eq!(fitted.size, [65, 40]);
+        assert_eq!(fitted.rgba.len(), 65 * 40 * 4);
+        let trace = &fitted.trace.graphics;
+        assert_eq!(trace.final_target_size, [65, 40]);
+        assert_eq!(trace.readback_size, [65, 40]);
+        assert_eq!(trace.readback_row_pitch, 512);
+        assert_eq!(trace.ncf_artwork_extent, [65, 40]);
+        assert_eq!(trace.raster_paints, 1);
+        assert_eq!(trace.ncf_gpu_paints, 1);
+
+        let green = [0, 255, 0, 255];
+        for (x, y, color) in [
+            (6, 9, RED),
+            (10, 9, BLACK),
+            (13, 12, BLACK),
+            (15, 12, green),
+            (18, 12, green),
+            (21, 12, BLACK),
+        ] {
+            assert_eq!(pixel(&fitted, x, y), color, "at {x}, {y}");
+            assert_eq!(pixel(&first, 2 * x, 2 * y), color);
         }
-        for painter in painters {
-            let mut worker = source.prepare(RenderBackend::Auto, painter)?;
-            let native = source.validate_sample(&time, RenderSize::Native)?;
-            let first = source.render_prepared(&mut worker, native)?.0;
-            let fitted = sample(&source, &mut worker, time.clone(), [65, 65])?;
-            assert_eq!(fitted.size, [65, 40]);
-            assert_eq!(fitted.rgba.len(), 65 * 40 * 4);
-            let trace = &fitted.trace.graphics;
-            assert_eq!(trace.final_target_size, [65, 40]);
-            assert_eq!(trace.readback_size, [65, 40]);
-            assert_eq!(trace.readback_row_pitch, 512);
-            assert_eq!(trace.ncf_artwork_extent, [65, 40]);
-            assert_eq!(trace.raster_paints, 1);
-            assert_eq!(
-                trace.ncf_gpu_paints,
-                u32::from(painter == RenderPainter::Gpu)
+        // Both blurs look the same around the same authored edge.
+        for (fitted_y, native_y) in [(10, 20), (28, 56)] {
+            let values = [31, 33, 35, 39].map(|x| pixel(&fitted, x, fitted_y)[0]);
+            assert!(
+                values.windows(2).all(|pair| pair[0] < pair[1]),
+                "{values:?}"
             );
-
-            let green = [0, 255, 0, 255];
-            for (x, y, color) in [
-                (6, 9, RED),
-                (10, 9, BLACK),
-                (13, 12, BLACK),
-                (15, 12, green),
-                (18, 12, green),
-                (21, 12, BLACK),
-            ] {
-                assert_eq!(pixel(&fitted, x, y), color, "{painter:?} at {x}, {y}");
-                assert_eq!(pixel(&first, 2 * x, 2 * y), color);
-            }
-            // Check both filter profiles around the same authored edge. Skia can
-            // quantize the Gaussian and choose different taps at each scale.
-            for (fitted_y, native_y) in [(10, 20), (28, 56)] {
-                let values = [31, 33, 35, 39].map(|x| pixel(&fitted, x, fitted_y)[0]);
+            for (x, fitted_value) in [31, 33, 35, 39].into_iter().zip(values) {
+                let native_value = pixel(&first, 2 * x, native_y)[0];
                 assert!(
-                    values.windows(2).all(|pair| pair[0] < pair[1]),
-                    "{values:?}"
+                    fitted_value.abs_diff(native_value) <= 30,
+                    "at {x}, {fitted_y}: {fitted_value} vs {native_value}"
                 );
-                for (x, fitted_value) in [31, 33, 35, 39].into_iter().zip(values) {
-                    let native_value = pixel(&first, 2 * x, native_y)[0];
-                    assert!(
-                        fitted_value.abs_diff(native_value) <= 30,
-                        "{painter:?} at {x}, {fitted_y}: {fitted_value} vs {native_value}"
-                    );
-                }
             }
-            let line_has_ink = |picture: &Frame, scale: u32, y: std::ops::Range<u32>| {
-                y.into_iter()
-                    .any(|y| (52 * scale..61 * scale).any(|x| pixel(picture, x, y)[0] > 80))
-            };
-            assert!(line_has_ink(&first, 2, 10..23));
-            assert!(line_has_ink(&first, 2, 32..45));
-            assert!(line_has_ink(&fitted, 1, 5..12));
-            assert!(line_has_ink(&fitted, 1, 16..23));
-            assert!(!line_has_ink(&fitted, 1, 12..15));
-
-            let smaller = sample(&source, &mut worker, time.clone(), [39, 39])?;
-            assert_eq!(smaller.trace.graphics.ncf_artwork_extent, [39, 24]);
-            assert_eq!(smaller.trace.graphics.raster_paints, 1);
-            let native = source.validate_sample(&time, RenderSize::Native)?;
-            let again = source.render_prepared(&mut worker, native)?.0;
-            assert_eq!(again.rgba, first.rgba);
-            assert_eq!(again.trace.graphics.ncf_artwork_extent, [130, 80]);
-            assert_eq!(again.trace.graphics.raster_hits, 1);
-            let fitted_again = sample(&source, &mut worker, time.clone(), [65, 60])?;
-            assert_eq!(fitted_again.rgba, fitted.rgba);
-            assert_eq!(fitted_again.trace.graphics.raster_hits, 1);
         }
+        let line_has_ink = |picture: &Frame, scale: u32, y: std::ops::Range<u32>| {
+            y.into_iter()
+                .any(|y| (52 * scale..61 * scale).any(|x| pixel(picture, x, y)[0] > 80))
+        };
+        assert!(line_has_ink(&first, 2, 10..23));
+        assert!(line_has_ink(&first, 2, 32..45));
+        assert!(line_has_ink(&fitted, 1, 5..12));
+        assert!(line_has_ink(&fitted, 1, 16..23));
+        assert!(!line_has_ink(&fitted, 1, 12..15));
+
+        let smaller = sample(&source, &mut worker, time.clone(), [39, 39])?;
+        assert_eq!(smaller.trace.graphics.ncf_artwork_extent, [39, 24]);
+        assert_eq!(smaller.trace.graphics.raster_paints, 1);
+        let native = source.validate_sample(&time, RenderSize::Native)?;
+        let again = source.render_prepared(&mut worker, native)?.0;
+        assert_eq!(again.rgba, first.rgba);
+        assert_eq!(again.trace.graphics.ncf_artwork_extent, [130, 80]);
+        assert_eq!(again.trace.graphics.raster_hits, 1);
+        let fitted_again = sample(&source, &mut worker, time.clone(), [65, 60])?;
+        assert_eq!(fitted_again.rgba, fitted.rgba);
+        assert_eq!(fitted_again.trace.graphics.raster_hits, 1);
         Ok(())
     }
 
@@ -832,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter() -> Result<()> {
+    fn crossing_tonal_artwork_keeps_the_larger_tone() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         // Eight rows across the stroke, 5 units each: clear at both edges,
@@ -858,27 +798,18 @@ mod tests {
         )?;
         let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
         let time = SampleTime::Frame(0);
-        let mut painters = vec![RenderPainter::Cpu];
-        if cfg!(feature = "skia-gpu") {
-            painters.push(RenderPainter::Gpu);
+        let mut worker = source.prepare(RenderBackend::Auto)?;
+        let plan = source.validate_sample(&time, RenderSize::Native)?;
+        let frame = source.render_prepared(&mut worker, plan)?.0;
+        assert_eq!(frame.trace.graphics.ncf_gpu_paints, 1);
+        // The second piece is drawn later. Its clear edge rows cross the
+        // first piece's full tone, which keeps the larger value.
+        for x in [82, 100, 117] {
+            assert_eq!(pixel(&frame, x, 100), BLACK, "at {x}, 100");
         }
-        for painter in painters {
-            let mut worker = source.prepare(RenderBackend::Auto, painter)?;
-            let plan = source.validate_sample(&time, RenderSize::Native)?;
-            let frame = source.render_prepared(&mut worker, plan)?.0;
-            assert_eq!(
-                frame.trace.graphics.ncf_gpu_paints,
-                u32::from(painter == RenderPainter::Gpu)
-            );
-            // The second piece is drawn later. Its clear edge rows cross the
-            // first piece's full tone, which keeps the larger value.
-            for x in [82, 100, 117] {
-                assert_eq!(pixel(&frame, x, 100), BLACK, "{painter:?} at {x}, 100");
-            }
-            // Away from the crossing, the clear rows leave the paper.
-            assert_eq!(pixel(&frame, 50, 82), [255; 4], "{painter:?} at 50, 82");
-            assert_eq!(pixel(&frame, 50, 100), BLACK, "{painter:?} at 50, 100");
-        }
+        // Away from the crossing, the clear rows leave the paper.
+        assert_eq!(pixel(&frame, 50, 82), [255; 4], "at 50, 82");
+        assert_eq!(pixel(&frame, 50, 100), BLACK, "at 50, 100");
         Ok(())
     }
 
@@ -990,8 +921,8 @@ mod tests {
         let film = SourceSnapshot::open(root, &SnapshotSource::Project)?;
         let at = |raw: &str| -> Result<SampleTime> { Ok(SampleTime::Seconds(seconds(raw)?)) };
         let bounds = [32, 16];
-        let mut direct_worker = direct.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
-        let mut film_worker = film.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
+        let mut direct_worker = direct.prepare(RenderBackend::Auto)?;
+        let mut film_worker = film.prepare(RenderBackend::Auto)?;
         // 1/48 second on the film maps through the first slip to 7/48.
         let a = sample(&film, &mut film_worker, at("1/48s")?, bounds)?;
         let expected_a = sample(&direct, &mut direct_worker, at("7/48s")?, bounds)?;

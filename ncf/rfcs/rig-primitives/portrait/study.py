@@ -206,10 +206,10 @@ def check_grids(cases, preview, native):
         with subprocess.Popen([native], text=True, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as reader:
             for case in cases:
-                count, errors = check(reader, case, set(), True)
+                count, errors = check(reader, case)
                 if errors:
                     raise SystemExit("\n".join(errors[:5]))
-                print("N4 CPU", case.name, count, "checks passed")
+                print("Nothing", case.name, count, "checks passed")
         if reader.returncode:
             raise SystemExit(reader.returncode)
     if preview:
@@ -242,15 +242,15 @@ def native_portrait(out, binary):
 
     def sample(name, control=None, times=frames):
         request = dict(path=str(out / (name + ".nothing")), sets=[control] if control else [],
-                       headless=True, probes=[dict(frame=f, shapes=[], pixels=points,
-                                                   render=True) for f in times])
+                       probes=[dict(frame=f, shapes=[], pixels=points,
+                                    render=True) for f in times])
         data = subprocess.check_output([binary], text=True, input=json.dumps(request) + "\n")
         reply = json.loads(data)
         results = reply.get("results", [])
         if len(results) != len(times):
             raise SystemExit(f"No native frames for {name} — {reply.get('error', 'refused')}")
         for frame, result in zip(times, results):
-            if result.get("painter") != "headless-cpu" or len(result["pixels"]) != len(points):
+            if len(result["pixels"]) != len(points):
                 raise SystemExit(f"Missing native samples for {name} at {frame}")
             yield result["pixels"]
 
@@ -263,7 +263,7 @@ def native_portrait(out, binary):
         for frame, before, after in zip(frames, original, sample(scene, control)):
             if (before != after) != changes(name, frame):
                 raise SystemExit(f"Unexpected native {name} comparison at {frame}")
-        print(f"N4 CPU {name} passed 96 frames and a backward seek")
+        print(f"Nothing {name} passed 96 frames and a backward seek")
     for frame, value in [(68, "0.85"), (72, "0.6715")]:
         quiet, = sample("quiet", times=[frame])
         soft, = sample("portrait", "jaw=" + value, [frame])
@@ -308,7 +308,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="empty folder for scenes, art and checks")
     parser.add_argument("--preview", type=Path, help="run grids and render portrait comparisons")
-    parser.add_argument("--native", type=Path, help="run grids and portrait through N4 rig_cases on CPU")
+    parser.add_argument("--native", type=Path, help="run grids and portrait through the native rig_cases")
     args = parser.parse_args()
     out = args.output.resolve()
     cases = generate(out)

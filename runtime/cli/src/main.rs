@@ -6,8 +6,7 @@ use nothing_engine::{
         RenderDiagnostic, RenderFailure, RenderPolicy, RenderSourceLocation, diagnostics,
     },
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderSize, RenderSource,
-        SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderSize, RenderSource, SampleTime,
     },
 };
 #[cfg(feature = "host-audio")]
@@ -583,8 +582,7 @@ fn render_images(
         });
     }
 
-    let instance =
-        RenderInstance::new_with_policy(RenderBackend::Auto, RenderPainter::Auto, 1, policy)?;
+    let instance = RenderInstance::new_with_policy(RenderBackend::Auto, 1, policy)?;
     let session = instance.open_session()?;
     let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;
     write_render_images(frames, out, |number| {
@@ -611,9 +609,8 @@ fn write_render_images(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let adapter = std::cell::RefCell::new(None);
-    let count = u32::try_from(frames.len()).context("too many requested frames")?;
+    u32::try_from(frames.len()).context("too many requested frames")?;
     let ((staging, results), painter, diagnostics) = nothing_engine::export::render_delivery(
-        count,
         |index| {
             let (frame, name) = render(frames[index as usize])?;
             *adapter.borrow_mut() = Some(name);

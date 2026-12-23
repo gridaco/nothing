@@ -4,6 +4,8 @@
 
 **Output-resolution amendment approved, 2026-12-04.** The fitted size governs final composition and readback. The editor uses native sampling at 100% device-pixel zoom and above.
 
+**One painter, 2026-12-23.** Since [RFC 0019](0019-painter-cutover.md#what-changes-for-hosts) there is no CPU painter to fall back on. A picture that can't be painted fails in both modes. The retry with CPU artwork, explicit painter selection and the restart of a delivery after a painter change below are history. A lost device still gets one retry.
+
 A host should be able to ask for a picture of one document while another document is playing or being edited. A batch caller needs each accepted sample. A viewer seeking to a new time can release its interest in the previous sample. Both use the same picture evaluation.
 
 ## Ownership

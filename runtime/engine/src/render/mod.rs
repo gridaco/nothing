@@ -7,8 +7,6 @@ pub(crate) mod ncf;
 pub(crate) mod path;
 pub(crate) mod path_trace;
 pub(crate) mod rect;
-pub(crate) mod skia;
-pub(crate) mod skia_gpu;
 pub(crate) mod svg;
 pub(crate) mod text;
 

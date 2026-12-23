@@ -21,7 +21,7 @@ Use Python 3.11+ and the [Nothing build setup](../../../../runtime/README.md#run
 on Apple Silicon macOS. From `runtime/`, choose a fresh output directory.
 
 ```sh
-cargo build --locked --release --bin nothing --example rig_frame --no-default-features --features skia-gpu
+cargo build --locked --release --bin nothing --example rig_frame --no-default-features
 export NOTHING_BIN="$PWD/target/release/nothing"
 export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python"
 trial=../sdk/python/experiments/rig

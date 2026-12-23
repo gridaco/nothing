@@ -2,11 +2,10 @@
 
 The native Rust engine accepts bounded asynchronous picture requests. An
 instance can serve several project sessions, and several instances can run in
-one process. The instance selects the compositor backend and artwork painter.
-The compositor uses Metal on macOS. Use `RenderPainter::Cpu` for CPU artwork
-rasterization or `RenderPainter::Gpu` for GPU artwork painting in a build with
-`skia-gpu`. The default follows the build and honors `NOTHING_SKIA_GPU=0`.
-Both painters use the same request clocks. [Design and acceptance cases](../wg/rfcs/0014-render-requests.md) · [Rust API](../engine/src/render_runtime.rs)
+one process. The instance selects the graphics backend, which is Metal on
+macOS. One painter draws every scene there. The environment variable
+`NOTHING_SKIA_GPU` used to choose between two painters, and setting it is an
+error now. [Design and acceptance cases](../wg/rfcs/0014-render-requests.md) · [Rust API](../engine/src/render_runtime.rs)
 
 ## Sources and samples
 
@@ -41,25 +40,24 @@ across later requests. [Live reload](host-protocol.md#live-project-reload)
 ## Render policy and diagnostics
 
 Best effort is the default. Engine preparation and picture evaluation use
-the same recovery policy for direct and scheduled callers. A recognized GPU
-artwork failure under automatic painter selection can retry the same sample
-with CPU artwork. The compositor still uses Metal on macOS. A recognized
+the same recovery policy for direct and scheduled callers. A recognized
 recoverable device loss can retry on a fresh device with the same selection.
-An explicit painter selection is honored. There is at most one recovery
-attempt per picture, including preparation, and it uses the same accepted
-inputs, sample, dimensions, and fidelity. Cancellation takes precedence over
-retry when the request is no longer wanted.
+There is at most one recovery attempt per picture, including preparation,
+and it uses the same accepted inputs, sample, dimensions, and fidelity.
+Cancellation takes precedence over retry when the request is no longer
+wanted. A picture that the painter can't draw fails with the code
+`gpu_artwork_failed` and its reason. The next picture is tried as usual.
 
-A successful picture carries its actual painter, fidelity, and any sampled
-diagnostics. A diagnostic has a stable code and phase, a message, an
+A successful picture carries its painter, fidelity, and any sampled
+diagnostics. The painter is always `gpu`. A diagnostic has a stable code and phase, a message, an
 optional source location, and the recovery when applicable. Cached artwork
 and pictures retain applicable diagnostics. Admission refusals and
 cancellations keep their existing semantics. Failures expose a diagnostic
 with the operation that failed. An unknown evaluator fault, unavailable
 pinned input, or unsupported authored feature fails the requested sample.
 
-Strict mode requires the initially selected painter and refuses a sampled
-missing-family substitution or missing-glyph mark. It permits ordinary
+Strict mode refuses a sampled missing-family substitution or missing-glyph
+mark. It permits ordinary
 font coverage fallback and matching a weight within a family. It permits
 rebuilding the device with the same rendering selection. Strictness belongs
 to the requested operation and does not change document validity. The
@@ -142,10 +140,9 @@ the Cycles Final evaluator. [CLI](../cli/README.md) · [Path-traced Final](../wg
 
 The CLI `render`, `thumbnail`, and `export` commands accept `--strict`.
 Warnings go to stderr and successful receipts carry structured diagnostics.
-PNG batches and MP4 jobs publish atomically with one effective painter. If a
-painter switch occurs after frames were staged, the job discards staging and
-restarts once with the same accepted inputs. Movie delivery requires Final
-for path-traced scenes. The Electron export dialog can select strict rendering
+PNG batches and MP4 jobs publish atomically. A lost device is replaced once
+in the middle of a job, and the frame it was lost in is painted again. Movie
+delivery requires Final for path-traced scenes. The Electron export dialog can select strict rendering
 for that job independently of the viewer.
 The MP4 export report's `rgba_sha256` hashes the RGBA bytes of all delivered
 frames in order, before color conversion and encoding.

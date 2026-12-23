@@ -157,7 +157,7 @@ libx264, resvg CLI 0.44 and Arial on macOS. Run from the repository root.
 
 ```sh
 (cd ncf && cargo build --release --locked -p ncf-preview)
-(cd runtime && cargo build --release --locked -p nothing-engine --no-default-features --features skia-gpu --example rig_cases --example rig_frame)
+(cd runtime && cargo build --release --locked -p nothing-engine --no-default-features --example rig_cases --example rig_frame)
 cd ncf
 out=target/ratification-replay
 study=rfcs/rig-primitives
