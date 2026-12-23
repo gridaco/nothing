@@ -14,6 +14,7 @@ use crate::{
     cut::Shape,
     footage,
     lens::Sight,
+    mark::ends_itself,
     pixels::{Area, Block, ToPixels},
     soften::{self, Spread},
 };
@@ -405,7 +406,10 @@ impl<'a> Planner<'a> {
         let place = node.place;
         match &node.what {
             What::Shape { shape, inks, mark } => {
-                let form = Form::Shape(shape, place);
+                let form = match mark {
+                    Some(mark) if ends_itself(mark) => Form::All,
+                    _ => Form::Shape(shape, place),
+                };
                 let tone = mark.map(|mark| Tone {
                     still: self.still((at, Role::Tone), Block::around(node.area), |_, _| {
                         Source::Tone(mark, place)

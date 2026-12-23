@@ -11,9 +11,17 @@ fn artwork([width, height]: [u32; 2]) -> Pixels {
 
 /// Paint a black mark that nothing cuts, and return its alpha.
 fn tone(size: [u32; 2], place: Place, tone: Tone) -> impl Fn([u32; 2]) -> f64 {
-    let everywhere = rect([-1000.; 2], [1000.; 2]);
+    cut_tone(size, place, rect([-1000.; 2], [1000.; 2]), tone)
+}
+
+fn cut_tone(
+    size: [u32; 2],
+    place: Place,
+    footprint: Shared<Outline>,
+    tone: Tone,
+) -> impl Fn([u32; 2]) -> f64 {
     let mark = Mark {
-        footprint: everywhere,
+        footprint,
         pixel: 1.,
         tone,
     };
@@ -148,6 +156,28 @@ fn artwork_sweeps_around_a_corner_of_the_stroke() {
     assert_eq!([painted([11, 6]), painted([19, 14])], [0.; 2]);
     // It goes on for a pixel and a half past a reach of seven.
     assert_eq!([painted([15, 2]), painted([15, 0])], [80., 0.]);
+}
+
+/// The footprint lies right around the copies. Cut by both, their edges would
+/// be too faint.
+#[test]
+fn a_copy_is_cut_once() {
+    let artwork = Pixels::new([1, 1], Format::Coverage, Arc::new(vec![200])).unwrap();
+    let copy = Place {
+        across: [12.2, 0., 4.4],
+        down: [0., 9.8, 5.6],
+    };
+    let tone = Tone::Scattered {
+        artwork,
+        copies: Shared::new(vec![copy]),
+        overlap: Overlap::Accumulate,
+    };
+    let painted = cut_tone([30, 20], Place::HERE, rect([4.4, 5.6], [16.6, 15.4]), tone);
+    let row = [3, 4, 5, 15, 16, 17].map(|x| painted([x, 10]));
+    assert_eq!(row, [0., 100., 200., 200., 100., 0.]);
+    let column = [4, 5, 6, 14, 15, 16].map(|y| painted([10, y]));
+    assert_eq!(column, [0., 100., 200., 200., 100., 0.]);
+    assert_eq!(painted([4, 5]), 50.);
 }
 
 #[test]

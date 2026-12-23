@@ -2,6 +2,7 @@
 use crate::{
     cut::{Cuts, Shape},
     lens::Sight,
+    mark::ends_itself,
     pixels::{Area, Block, Growth, ToPixels},
     soften,
 };
@@ -448,7 +449,11 @@ fn measure(nodes: &mut [Node<'_>], at: usize) {
         What::Shape { shape, inks, mark } => {
             mixes = inks.first().is_some_and(|ink| ink.blend != Blend::Normal);
             once = inks.len() < 2 || piles(inks, *mark);
-            on(shape)
+            match mark {
+                // What is there already has soft edges.
+                Some(mark) if ends_itself(mark) => Block::around(on(shape)).area(),
+                _ => on(shape),
+            }
         }
         What::BoxShadow {
             shadow,

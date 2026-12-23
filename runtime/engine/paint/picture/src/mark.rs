@@ -5,7 +5,8 @@ use crate::{Outline, Pixels, Place, Shared};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark {
     /// Around everything the tone covers, in the shape's units. No ink lands
-    /// outside it.
+    /// outside it. It cuts a bent tone. Scattered copies end at their own
+    /// edges, so it doesn't cut them once more.
     pub footprint: Shared<Outline>,
     /// How long one pixel is, in the shape's units. The mark was worked out
     /// to look right at this size.

@@ -55,10 +55,15 @@ pub(crate) struct Tones {
 /// How many points of a pixel are looked at in a row. Copies are combined at
 /// each point before they are averaged.
 pub(crate) fn points(mark: &Mark, block: &Block) -> u32 {
-    let doubles = matches!(mark.tone, Tone::Scattered { .. })
+    let doubles = ends_itself(mark)
         && block.size.iter().all(|side| side * 2 <= LONGEST)
         && block.count() <= ROOM;
     if doubles { 2 } else { 1 }
+}
+
+/// Whether the artwork says where a mark ends, and not its footprint.
+pub(crate) fn ends_itself(mark: &Mark) -> bool {
+    matches!(mark.tone, Tone::Scattered { .. })
 }
 
 impl Tones {
