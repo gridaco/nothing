@@ -26,6 +26,7 @@ mod rig_cpu;
 mod space;
 #[cfg(feature = "host-audio")]
 mod space_pick;
+mod stroke;
 #[cfg(test)]
 mod testing;
 mod text;

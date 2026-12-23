@@ -3,7 +3,7 @@ use super::{
     Element, attach, elements, geometry, is_drawable,
     moment::{DrawableScope, Moment},
     place::transform,
-    view_rect,
+    stroke, view_rect,
 };
 use anyhow::{Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
@@ -91,7 +91,7 @@ fn own_bounds(
                 .unwrap_or_else(|| geometry.region.path.compute_tight_bounds())
         };
         for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
-            bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());
+            bounds.join(stroke::region(ctx, stroke, geometry)?.compute_tight_bounds());
         }
     }
     if let Some(href) = node.unqualified_attribute("href") {
@@ -106,7 +106,7 @@ fn own_bounds(
     if let Some(device) = device {
         ensure!(bounds.is_finite(), "nonfinite painted bounds");
         if !bounds.is_empty() {
-            // Canvas concatenates its matrices before drawing geometry. Mapping
+            // A painter multiplies the matrices before it places anything. Mapping
             // rectangles one ancestor at a time can round away visible detail.
             bounds = device.to_m33().map_rect(bounds).0;
             ensure!(

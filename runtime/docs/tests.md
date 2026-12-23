@@ -101,7 +101,7 @@ cargo test --locked -p nothing-engine --no-default-features --features skia-gpu,
   --test ncf_cutover
 ```
 
-The [compound stroke trial](../engine/src/render/ncf/geometry.rs) takes
+The [compound stroke trial](../engine/src/render/ncf/stroke.rs) takes
 the twice-width band on selected curves and intersects it with the full
 sampled interior for inside alignment, or subtracts that interior for
 outside alignment. This preserves authored trim lengths. Same-winding

@@ -9,7 +9,7 @@ use super::super::{
     paint,
     pixel_grid::PixelGrid,
     place::{as_data, transform},
-    rig,
+    rig, stroke,
 };
 use super::placed;
 use anyhow::{Context, Result, bail, ensure};
@@ -573,11 +573,11 @@ fn stroke(
     pixels: &PixelGrid,
 ) -> Result<Option<Drawing>> {
     let bounds = geometry.paint_bounds;
-    let mark = geometry::stroke_mark(ctx, stroke, geometry, Some(pixels.pixel()))
+    let mark = stroke::mark(ctx, stroke, geometry, Some(pixels.pixel()))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
     let mark = match mark {
-        geometry::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),
-        geometry::Mark::Tone(mark) => mark,
+        stroke::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),
+        stroke::Mark::Tone(mark) => mark,
     };
     if mark.footprint.path.is_empty() {
         return Ok(None);

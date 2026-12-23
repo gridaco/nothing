@@ -53,7 +53,7 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Optio
     }
     let [tx, ty, px, py, rotate, skew, sx, sy] = pose_values(ctx, node)?.map(|v| v as f32);
     // Collapsed rig groups can contain a chain that refuses this sample.
-    // Let Skia collapse their geometry after evaluating those descendants.
+    // Give them their singular matrix, so that those descendants are still evaluated.
     if (sx == 0. || sy == 0.) && ctx.rig.is_none() {
         return Ok(None);
     }

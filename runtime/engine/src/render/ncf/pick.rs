@@ -6,7 +6,7 @@ use super::{
     moment::{DrawableScope, Moment},
     pixel_grid::PixelGrid,
     place::{as_data, output_scale, transform},
-    space_pick, view_rect,
+    space_pick, stroke, view_rect,
 };
 use crate::render::skia;
 use anyhow::{Context, Result};
@@ -205,7 +205,7 @@ impl Picker {
                         break;
                     }
                     covered = area
-                        .clipped(&geometry::stroke(ctx, stroke, &geometry)?)
+                        .clipped(&stroke::region(ctx, stroke, &geometry)?)
                         .is_some();
                 }
                 if covered {
