@@ -14,6 +14,8 @@
   full detail spends that detail on its artwork, not on the empty ground.
 - Scenes with many keys render faster because Nothing reads each scene file
   once instead of on every frame.
+- Footage inside a scene stays smooth when it is enlarged or turned, like a
+  still. An enlarged clip used to show square pixels.
 
 ## 0.9.9
 

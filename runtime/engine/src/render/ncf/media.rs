@@ -10,7 +10,9 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{ExactTime, Placement};
-use skia_safe::{AlphaType, Canvas, ColorSpace, ColorType, Data, Image, ImageInfo, images};
+use skia_safe::{
+    AlphaType, Canvas, ColorSpace, ColorType, Data, FilterMode, Image, ImageInfo, Paint, images,
+};
 #[cfg(feature = "host-audio")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
@@ -296,12 +298,12 @@ impl Picture {
             if let Some(notice) = color_notice {
                 crate::render_policy::record(notice);
             }
-            canvas.draw_image(movie_image(frame, size)?, (0., 0.), None);
+            draw_sample(canvas, frame, size)?;
             return Ok(());
         }
         if let Some(index) = self.prepare(true)?.index.as_ref() {
             let (frame, _) = reader.read_at(index, time)?;
-            canvas.draw_image(movie_image(frame, index.size())?, (0., 0.), None);
+            draw_sample(canvas, frame, index.size())?;
         }
         Ok(())
     }
@@ -315,11 +317,30 @@ impl AsRef<[u8]> for MoviePixels {
     }
 }
 
+/// Paint a sample at its natural size, under the placement's transform. A scaled
+/// or turned clip is as smooth inside and at its edges as a still.
+fn draw_sample(canvas: &Canvas, frame: DecodedFrame, size: [u32; 2]) -> Result<()> {
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    canvas.draw_image_with_sampling_options(
+        movie_image(frame, size)?,
+        (0., 0.),
+        FilterMode::Linear,
+        Some(&paint),
+    );
+    Ok(())
+}
+
 fn movie_image(frame: DecodedFrame, size: [u32; 2]) -> Result<Image> {
     let size = size.map(|n| n as i32);
-    let alpha = match frame.alpha {
-        FrameAlpha::Opaque => AlphaType::Opaque,
-        FrameAlpha::Straight => AlphaType::Unpremul,
+    let (alpha, rgba) = match frame.alpha {
+        FrameAlpha::Opaque => (AlphaType::Opaque, frame.rgba),
+        // Weigh color by coverage before reading between pixels. The color
+        // hidden in a transparent pixel must not tint the edge beside it.
+        FrameAlpha::Straight => (
+            AlphaType::Premul,
+            Arc::new(ncf_image::premultiply(Arc::unwrap_or_clone(frame.rgba))),
+        ),
     };
     let info = ImageInfo::new(
         (size[0], size[1]),
@@ -328,7 +349,7 @@ fn movie_image(frame: DecodedFrame, size: [u32; 2]) -> Result<Image> {
         ColorSpace::new_srgb(),
     );
     // Skia's recorder may keep the image after the decoder evicts the sample.
-    let pixels = Data::new_with_owner(MoviePixels(frame.rgba));
+    let pixels = Data::new_with_owner(MoviePixels(rgba));
     images::raster_from_data(&info, pixels, info.min_row_bytes()).context("create NCF movie sample")
 }
 
@@ -424,14 +445,14 @@ mod tests {
 
     #[test]
     fn movie_image_owns_the_decoded_pixels_without_copying() -> Result<()> {
-        let expected = [255, 0, 0, 255, 0, 0, 255, 127];
+        let expected = [255, 0, 0, 255, 0, 0, 255, 255];
         let rgba = Arc::new(expected.to_vec());
         let allocation = rgba.as_ptr();
         let owner = Arc::downgrade(&rgba);
         let image = movie_image(
             DecodedFrame {
                 rgba,
-                alpha: FrameAlpha::Straight,
+                alpha: FrameAlpha::Opaque,
             },
             [2, 1],
         )?;
