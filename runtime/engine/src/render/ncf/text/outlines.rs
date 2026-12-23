@@ -1,7 +1,11 @@
-//! Reuse the union of positioned glyph outlines. Paragraph layout,
-//! substitution, diagnostics and the current paint still run each time.
-use super::{PositionedText, Region, ResolvedFace, finite_scalar};
-use anyhow::Result;
+//! The outlines of placed glyphs, joined into one. An unchanged union is
+//! reused. Paragraph layout, substitution, diagnostics and the current paint
+//! still run each time.
+use super::paragraph::PositionedText;
+use crate::render::ncf::{finite_scalar, fonts::ResolvedFace, moment::Moment, outline::Region};
+use anyhow::{Context, Result, ensure};
+use rustybuzz::ttf_parser::OutlineBuilder;
+use skia_safe::{Path, PathBuilder, PathOp, Rect};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -132,6 +136,137 @@ impl Outlines {
             bytes,
         });
     }
+}
+
+struct Outline {
+    path: PathBuilder,
+    x: f64,
+    y: f64,
+    scale: f64,
+}
+
+impl Outline {
+    fn point(&self, x: f32, y: f32) -> (f32, f32) {
+        (
+            (self.x + f64::from(x) * self.scale) as f32,
+            (self.y - f64::from(y) * self.scale) as f32,
+        )
+    }
+}
+
+impl OutlineBuilder for Outline {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.path.move_to(self.point(x, y));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.path.line_to(self.point(x, y));
+    }
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        self.path.quad_to(self.point(x1, y1), self.point(x, y));
+    }
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        self.path
+            .cubic_to(self.point(x1, y1), self.point(x2, y2), self.point(x, y));
+    }
+    fn close(&mut self) {
+        self.path.close();
+    }
+}
+
+pub(super) fn outline(
+    ctx: &Moment<'_>,
+    layout: &PositionedText<'_, '_>,
+    ink: &mut [Path],
+    appearance: bool,
+    editing: bool,
+) -> Result<Path> {
+    let paragraph = &layout.paragraph;
+    let mut path = Path::new();
+    let separate_ink = appearance && ink.len() > 1;
+    for (i, line) in layout.lines.iter().enumerate() {
+        let [left, baseline] = layout.line_origin(i, line.width);
+        finite_scalar(left)?;
+        finite_scalar(baseline)?;
+        for glyph in &line.glyphs {
+            let run = paragraph.run_at(glyph.cluster.start);
+            let first = &paragraph.runs[run];
+            if appearance {
+                for run in &paragraph.runs[run..=paragraph.run_at(glyph.cluster.end - 1)] {
+                    ensure!(
+                        first.style.ink == run.style.ink,
+                        "{}",
+                        ctx.error(
+                            run.owner,
+                            "a shaped glyph cluster crosses a span fill boundary"
+                        )
+                    );
+                }
+            }
+            let source = &paragraph.copy[glyph.cluster.clone()];
+            let face = glyph.face.face();
+            let mut outline = Outline {
+                path: PathBuilder::new(),
+                x: left + glyph.x,
+                y: baseline - glyph.y,
+                scale: glyph.scale,
+            };
+            let glyph_path = if face.outline_glyph(glyph.id, &mut outline).is_some() {
+                outline.path.detach()
+            } else if glyph.missing {
+                let em = glyph.scale * f64::from(face.units_per_em());
+                let x = outline.x;
+                let y = outline.y;
+                let mut mark = PathBuilder::new();
+                mark.add_rect(
+                    Rect::new(
+                        finite_scalar(x + em * 0.1)?,
+                        finite_scalar(y - em * 0.7)?,
+                        finite_scalar(x + em * 0.5)?,
+                        finite_scalar(y)?,
+                    ),
+                    None,
+                    None,
+                );
+                mark.detach()
+            } else {
+                ensure!(
+                    source
+                        .chars()
+                        .all(|ch| ch.is_whitespace() || ch.is_control())
+                        || editing,
+                    "{}",
+                    ctx.error(
+                        first.owner,
+                        format!(
+                            "glyph has no usable monochrome outline at text bytes {}..{}",
+                            paragraph.source_offset(glyph.cluster.start),
+                            paragraph.source_offset(glyph.cluster.end),
+                        )
+                    )
+                );
+                continue;
+            };
+            ensure!(
+                glyph_path.is_finite(),
+                "{}",
+                ctx.error(first.owner, "glyph exceeds native coordinates")
+            );
+            path = union(&path, &glyph_path)?;
+            if separate_ink && paragraph.fills[first.style.ink].is_some() {
+                let fill = &mut ink[first.style.ink];
+                *fill = union(fill, &glyph_path)?;
+            }
+        }
+    }
+    Ok(path)
+}
+
+fn union(a: &Path, b: &Path) -> Result<Path> {
+    if a.is_empty() {
+        return Ok(b.clone());
+    }
+    a.op(b, PathOp::Union)
+        .context("could not combine positioned glyphs")
 }
 
 #[cfg(test)]

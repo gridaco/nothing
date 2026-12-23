@@ -1,14 +1,15 @@
 //! A strict subset of the NCF painter's single-run shaping path.
-use super::{
-    FontEnvironment, GlyphId, ResolvedFace, Script, Shaper, finite_scalar, glyph_ranges,
-    paragraph_scripts,
+use super::shape::{Shaper, glyph_ranges, paragraph_scripts};
+use crate::render::ncf::{
+    finite_scalar,
+    fonts::{FontEnvironment, ResolvedFace},
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::fonts::FontBindings;
-use rustybuzz::GlyphBuffer;
+use rustybuzz::{GlyphBuffer, ttf_parser::GlyphId};
 use serde::Serialize;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
-use unicode_script::UnicodeScript;
+use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Horizontal start positions in scene units from the LTR start anchor.

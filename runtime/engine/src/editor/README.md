@@ -34,10 +34,11 @@ Release applies the exact terminal pointer sample and commits once. The host hol
 ## Held text
 
 The session owns the literal draft string, grapheme selection, local undo
-and IME replacement range. The painter's NCF shaper supplies visual lines,
-glyph cluster positions and the sampled scene transform. The session uses
-those positions for screen clicks, wrap affinity, selection and caret
-movement. [Text session](text_edit/mod.rs) · [NCF layout](../render/ncf/text.rs)
+and IME replacement range. The shaper that describes the text of a frame
+also supplies visual lines, glyph cluster positions and the sampled scene
+transform. The session uses those positions for screen clicks, wrap
+affinity, selection and caret movement.
+[Text session](text_edit/mod.rs) · [NCF layout](../render/ncf/text/edit.rs)
 
 The same bounded worker renders private text and transform patches against
 the accepted scene. Text draft pictures and caret geometry share a sequence.
