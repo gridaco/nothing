@@ -18,7 +18,7 @@ use effect_layout::EffectLayout;
 use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
-use super::ncf::{ArtworkPatch, Scene as NcfScene};
+use super::ncf::{ArtworkPatch, FirstPart, Scene as NcfScene};
 use super::skia;
 use super::skia_gpu::{SkiaGpu, Texture as ArtworkTexture};
 use super::{LayerSample, sample_layer, sample_mask};
@@ -30,6 +30,7 @@ use crate::graphics::{
 use crate::media::{DecodedFrame, FrameAlpha};
 use crate::render_runtime::{RenderBackend, RenderPainter};
 use anyhow::{Context, Result, ensure};
+use nothing_picture::Picture;
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
@@ -121,14 +122,16 @@ struct CachedNcfPicture {
 enum NcfPicture {
     Still(ArtworkTexture),
     Held(NcfSample, ArtworkTexture),
-    Prefix(usize, Option<NcfSample>, skia_safe::Image),
+    /// The background and the first things of a scene, for its next frames to
+    /// start from.
+    First(FirstPart, skia_safe::Image),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NcfPictureKind {
     Still,
     Held(NcfSample),
-    Prefix(usize, Option<NcfSample>),
+    First(FirstPart),
 }
 
 impl NcfPicture {
@@ -136,7 +139,7 @@ impl NcfPicture {
         match self {
             Self::Still(_) => NcfPictureKind::Still,
             Self::Held(time, _) => NcfPictureKind::Held(*time),
-            Self::Prefix(count, held, _) => NcfPictureKind::Prefix(*count, *held),
+            Self::First(part, _) => NcfPictureKind::First(*part),
         }
     }
 
@@ -145,7 +148,7 @@ impl NcfPicture {
             Self::Still((texture, _)) | Self::Held(_, (texture, _)) => {
                 texture.width() as usize * texture.height() as usize * 4
             }
-            Self::Prefix(_, _, image) => image.image_info().compute_min_byte_size(),
+            Self::First(_, image) => image.image_info().compute_min_byte_size(),
         }
     }
 }
@@ -1964,37 +1967,34 @@ struct ScenePainter<'a> {
 }
 
 impl ScenePainter<'_> {
-    fn ncf_prefix(
+    /// The image that a picture of a scene starts from. It is painted from the
+    /// first picture that has it.
+    fn ncf_first(
         &mut self,
         skia: &mut SkiaGpu,
         scene: &Arc<NcfScene>,
         viewport: RenderViewport,
         standalone: bool,
-        count: usize,
-        held: Option<NcfSample>,
+        (part, things): (FirstPart, usize),
+        picture: &Picture,
     ) -> Result<skia_safe::Image> {
-        if let Some(NcfPicture::Prefix(_, _, image)) = self.gpu.ncf_pictures.borrow_mut().get(
-            scene,
-            viewport,
-            standalone,
-            NcfPictureKind::Prefix(count, held),
-        ) {
+        let kind = NcfPictureKind::First(part);
+        if let Some(NcfPicture::First(_, image)) = self
+            .gpu
+            .ncf_pictures
+            .borrow_mut()
+            .get(scene, viewport, standalone, kind)
+        {
             self.stats.raster_hits += 1;
             return Ok(image);
         }
-        let time = held.unwrap_or((SampleTime::at(0, None, 0), FrameRate(1, 1)));
-        let (image, diagnostics) = crate::render_policy::capture(|| {
-            let kept = &self.gpu.ncf_kept;
-            let picture = scene.describe(viewport, standalone, time, kept, 0..count, None)?;
-            skia.paint_first(&picture)
-        });
-        let image = image?;
+        let image = skia.paint_first(picture, things)?;
         self.gpu.ncf_pictures.borrow_mut().insert(
             scene,
             viewport,
             standalone,
-            NcfPicture::Prefix(count, held, image.clone()),
-            diagnostics,
+            NcfPicture::First(part, image.clone()),
+            Vec::new(),
         );
         Ok(image)
     }
@@ -2027,24 +2027,25 @@ impl ScenePainter<'_> {
             return Ok(art);
         }
         let gpu = self.gpu;
-        let describe = |drawables| {
-            scene.describe(viewport, standalone, sample, &gpu.ncf_kept, drawables, pose)
-        };
         let (art, diagnostics) = crate::render_policy::capture(|| -> Result<ArtworkTexture> {
+            let kept = &gpu.ncf_kept;
+            let picture = scene.describe(viewport, standalone, sample, kept, pose)?;
             Ok(if let Some(skia) = &gpu.skia {
                 let mut skia = skia.borrow_mut();
-                let static_count = scene.static_prefix();
-                let count = pose.map_or(static_count, |pose| scene.held_prefix(pose));
-                let held = (count > static_count).then_some(sample);
-                let prefix = (cached != Some(NcfPictureKind::Still) && count > 0)
-                    .then(|| self.ncf_prefix(&mut skia, scene, viewport, standalone, count, held))
+                let first = kept
+                    .first_part(scene, viewport, standalone, sample, pose)
+                    .map(|first| -> Result<_> {
+                        let skia = &mut *skia;
+                        let image =
+                            self.ncf_first(skia, scene, viewport, standalone, first, &picture)?;
+                        Ok((first.1, image))
+                    })
                     .transpose()?;
-                let start = if prefix.is_some() { count } else { 0 };
-                let art = skia.paint_picture(&describe(start..usize::MAX)?, prefix.as_ref())?;
+                let art = skia.paint_picture(&picture, first)?;
                 self.stats.ncf_gpu_paints += 1;
                 art
             } else {
-                let raster = skia::raster(&describe(0..usize::MAX)?, &gpu.raster_kept)?;
+                let raster = skia::raster(&picture, &gpu.raster_kept)?;
                 let texture = self.gpu.upload(
                     raster.size[0],
                     raster.size[1],

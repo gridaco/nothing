@@ -1113,7 +1113,6 @@ mod tests {
             true,
             (SampleTime::at(0, None, 0), FrameRate(24, 1)),
             &described,
-            0..usize::MAX,
             None,
         )?;
         let draw = |canvas: &Canvas, batch: Option<&BrushBatch<'_>>| {
@@ -1216,7 +1215,6 @@ mod tests {
                     true,
                     (SampleTime::at(0, None, 0), FrameRate(24, 1)),
                     &Default::default(),
-                    0..usize::MAX,
                     None,
                 )?;
                 LAYERS.set(0);

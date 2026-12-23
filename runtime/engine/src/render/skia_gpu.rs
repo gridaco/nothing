@@ -36,7 +36,7 @@ pub(crate) type Texture = (wgpu::Texture, [i32; 2]);
 
 #[cfg(feature = "skia-gpu")]
 mod graphite {
-    use super::super::skia::{self, BrushBatch};
+    use super::super::skia::{self, BrushBatch, Part};
     use super::{Painter, Picture, Texture};
     use anyhow::{Context as _, Result, ensure};
     use skia_safe::gpu::graphite;
@@ -151,17 +151,22 @@ mod graphite {
             })
         }
 
-        /// Paint a picture, on top of a first part that is already painted.
+        /// Paint a picture. `first` is the image of the background and of so
+        /// many things after it, if there is one already.
         pub(crate) fn paint_picture(
             &mut self,
             picture: &Picture,
-            first: Option<&Image>,
+            first: Option<(usize, Image)>,
         ) -> Result<Texture> {
             self.paint_srgb(picture.size, [0; 2], |canvas, brushes| {
-                if let Some(first) = first {
-                    canvas.draw_image(first, (0., 0.), None);
-                }
-                skia::paint(canvas, brushes.kept, Some(brushes), picture)
+                let part = match first {
+                    Some((count, image)) => {
+                        canvas.draw_image(image, (0., 0.), None);
+                        Part::After(count)
+                    }
+                    None => Part::All,
+                };
+                skia::paint_part(canvas, brushes.kept, Some(brushes), picture, part)
             })
         }
 
@@ -175,9 +180,9 @@ mod graphite {
             self.paint_in(size, origin, Some(ColorSpace::new_srgb()), draw)
         }
 
-        /// Paint the first part of pictures that come later. It stays on this
-        /// Graphite context for them to start from.
-        pub(crate) fn paint_first(&mut self, picture: &Picture) -> Result<Image> {
+        /// Paint the background and the first things of a picture. The image
+        /// stays on this Graphite context for later pictures to start from.
+        pub(crate) fn paint_first(&mut self, picture: &Picture, count: usize) -> Result<Image> {
             self.validate_size(picture.size)?;
             let [width, height] = picture.size.map(|side| side as i32);
             let info = ImageInfo::new(
@@ -199,7 +204,8 @@ mod graphite {
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
                 self.draw(canvas, |canvas, brushes| {
-                    skia::paint(canvas, brushes.kept, Some(brushes), picture)
+                    let part = Part::First(count);
+                    skia::paint_part(canvas, brushes.kept, Some(brushes), picture, part)
                 })?;
                 // This image shares the surface's backing. Dropping the surface freezes its
                 // contents and adds its pending work to the recorder before we snap it.
@@ -362,12 +368,12 @@ impl SkiaGpu {
     pub(crate) fn paint_picture(
         &mut self,
         _: &Picture,
-        _: Option<&skia_safe::Image>,
+        _: Option<(usize, skia_safe::Image)>,
     ) -> Result<Texture> {
         match *self {}
     }
 
-    pub(crate) fn paint_first(&mut self, _: &Picture) -> Result<skia_safe::Image> {
+    pub(crate) fn paint_first(&mut self, _: &Picture, _: usize) -> Result<skia_safe::Image> {
         match *self {}
     }
 }

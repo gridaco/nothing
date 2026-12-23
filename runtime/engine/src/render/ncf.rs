@@ -36,6 +36,7 @@ pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, Te
 pub(super) use brush::placement;
 #[cfg(all(test, feature = "skia-gpu"))]
 pub(super) use brush::{BrushLayouts, samples};
+pub(super) use describe::FirstPart;
 #[cfg(feature = "host-audio")]
 pub(crate) use editor::{EditorPose, EditorText};
 pub(crate) use font_inventory::AuthoredFonts;
@@ -76,12 +77,15 @@ pub(crate) struct Kept {
     footage: RefCell<VideoReader>,
     outlines: text::outlines::Outlines,
     layouts: brush::BrushLayouts,
+    first_parts: describe::FirstParts,
 }
 
 impl Kept {
-    /// Get ready to read the movies that the next frames show.
+    /// Get ready to read the movies that the next frames show, and let go of
+    /// the scenes that are gone.
     pub(super) fn begin_frame<'a>(&self, movies: impl IntoIterator<Item = &'a IndexedVideo>) {
         self.footage.borrow_mut().begin_frame(movies);
+        self.first_parts.sweep();
     }
 }
 

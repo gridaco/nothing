@@ -298,6 +298,14 @@ impl<'a> Iter<'a> {
     pub fn deep(&self) -> impl Iterator<Item = &'a Item> + use<'a> {
         self.0.iter().map(|entry| &entry.item)
     }
+
+    /// The next `count` things, and the ones after them.
+    pub fn split(self, count: usize) -> (Self, Self) {
+        let mut rest = self.clone();
+        rest.by_ref().take(count).for_each(drop);
+        let (first, _) = self.0.split_at(self.0.len() - rest.0.len());
+        (Self(first), rest)
+    }
 }
 
 impl<'a> Iterator for Iter<'a> {
@@ -384,9 +392,13 @@ mod tests {
         close_masked(&mut items, outer, one(7.));
         items.push(Place::HERE, drawing(8.));
         assert_eq!(read(items.iter()), "1(2(3|(4|5))6|7)8");
-        let mut rest = items.iter();
-        rest.next();
-        assert_eq!(rest.deep().count(), 10);
+        let (first, rest) = items.iter().split(1);
+        assert_eq!((read(first), rest.deep().count()), ("1".into(), 10));
+        let (group, last) = rest.split(1);
+        assert_eq!(
+            (read(group), read(last)),
+            ("(2(3|(4|5))6|7)".into(), "8".into())
+        );
     }
 
     #[test]

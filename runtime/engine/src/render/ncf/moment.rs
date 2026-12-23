@@ -180,7 +180,6 @@ impl Moment<'_> {
         Ok(placement.source_at(time))
     }
 
-    #[cfg(feature = "host-audio")]
     pub(super) fn mapped<'a>(&'a self, time: &'a ExactTime) -> Moment<'a> {
         Moment {
             sample: Sample {

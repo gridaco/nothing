@@ -385,7 +385,6 @@ mod tests {
             true,
             (SampleTime::at(0, None, 0), FrameRate(24, 1)),
             &Default::default(),
-            0..usize::MAX,
             None,
         )
     }

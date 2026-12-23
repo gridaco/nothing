@@ -18,7 +18,7 @@ use anyhow::Result;
 pub(super) use ink::blend_mode;
 pub(crate) use mark::BrushBatch;
 use nothing_picture::Picture;
-pub(super) use scene::own_size;
+pub(super) use scene::{Part, own_size};
 use skia_safe::{Canvas, ColorSpace};
 
 /// What stays from one picture to the next. Drop it as a unit on reset,
@@ -47,12 +47,23 @@ pub(super) fn paint(
     brushes: Option<&BrushBatch<'_>>,
     picture: &Picture,
 ) -> Result<()> {
+    paint_part(canvas, kept, brushes, picture, Part::All)
+}
+
+/// Paint a part of a picture, on top of what is there already.
+pub(super) fn paint_part(
+    canvas: &Canvas,
+    kept: &Kept,
+    brushes: Option<&BrushBatch<'_>>,
+    picture: &Picture,
+    part: Part,
+) -> Result<()> {
     let tools = scene::Tools {
         kept,
         brushes,
         filtered: false,
     };
-    scene::paint(canvas, tools, picture)
+    scene::paint(canvas, tools, picture, part)
 }
 
 /// Paint a picture on the processor.

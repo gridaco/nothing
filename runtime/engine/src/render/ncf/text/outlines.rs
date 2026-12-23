@@ -369,7 +369,6 @@ mod tests {
                         } else {
                             &fresh
                         },
-                        0..usize::MAX,
                         None,
                     )
                 });

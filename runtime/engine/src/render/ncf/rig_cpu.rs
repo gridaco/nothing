@@ -14,7 +14,6 @@ impl Scene {
             false,
             (SampleTime::at(frame, None, 0), fps),
             &Kept::default(),
-            0..usize::MAX,
             None,
         )?;
         let raster = skia::raster(&picture, &skia::Kept::default())?;

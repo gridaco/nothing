@@ -161,7 +161,6 @@ fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>)
                                     true,
                                     (SampleTime::at(frame, None, 0), FrameRate(24, 1)),
                                     gpu.ncf_kept_for_test(),
-                                    0..usize::MAX,
                                     None,
                                 )
                                 .and_then(|picture| {
@@ -416,7 +415,6 @@ fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()
             false,
             (SampleTime::at(0, None, 0), FrameRate(24, 1)),
             &Kept::default(),
-            0..usize::MAX,
             None,
         )
     };

@@ -23,8 +23,7 @@ impl Scene {
         frame: u32,
     ) -> Result<Picture> {
         let moment = (SampleTime::at(frame, None, 0), FrameRate(24, 1));
-        let kept = Kept::default();
-        self.describe(viewport.into(), true, moment, &kept, 0..usize::MAX, None)
+        self.describe(viewport.into(), true, moment, &Kept::default(), None)
     }
 
     /// Describe a frame and paint it on the processor.
@@ -37,14 +36,7 @@ impl Scene {
         kept: &Kept,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Raster> {
-        let picture = self.describe(
-            viewport.into(),
-            scale_to_output,
-            (time, fps),
-            kept,
-            0..usize::MAX,
-            pose,
-        )?;
+        let picture = self.describe(viewport.into(), scale_to_output, (time, fps), kept, pose)?;
         skia::raster(&picture, &skia::Kept::default())
     }
 }

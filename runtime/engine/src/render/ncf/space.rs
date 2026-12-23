@@ -251,7 +251,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
         let mut pixels = PixelGrid::new(self.size, [1.; 2]);
         pixels.stand(&self.to_device);
         // What stands on a plane out of sight can still have mistakes in it.
-        let items = describe::children(ctx, self.node, 0..usize::MAX, pixels)
+        let items = describe::children(ctx, self.node, pixels)
             .with_context(|| ctx.error(self.node, "paint plane"))?;
         Ok(Plane {
             position: self.pose.translation,
@@ -501,7 +501,6 @@ mod tests {
             true,
             (SampleTime::at(0, None, 0), FrameRate(24, 1)),
             &Kept::default(),
-            0..usize::MAX,
             None,
         )?;
         let mut render = |compute: bool| -> Result<Vec<u8>> {

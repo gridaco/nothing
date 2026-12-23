@@ -27,9 +27,23 @@ pub(super) struct Tools<'a> {
     pub(super) filtered: bool,
 }
 
-pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, picture: &Picture) -> Result<()> {
+/// The things at the start of a scene stay as they are for many frames. They
+/// are painted once, with the background, and the others on top of that image.
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::render) enum Part {
+    All,
+    First(usize),
+    After(usize),
+}
+
+pub(super) fn paint(
+    canvas: &Canvas,
+    tools: Tools<'_>,
+    picture: &Picture,
+    part: Part,
+) -> Result<()> {
     canvas.scale((picture.scale[0], picture.scale[1]));
-    scene(canvas, tools, &picture.scene)
+    scene(canvas, tools, &picture.scene, part)
 }
 
 pub(super) fn edges(scene: &Scene) -> Rect {
@@ -37,19 +51,26 @@ pub(super) fn edges(scene: &Scene) -> Rect {
     Rect::from_wh(width as f32, height as f32)
 }
 
-fn scene(canvas: &Canvas, tools: Tools<'_>, scene: &Scene) -> Result<()> {
+fn scene(canvas: &Canvas, tools: Tools<'_>, scene: &Scene, part: Part) -> Result<()> {
     let state = canvas.save();
     let edges = edges(scene);
     canvas.clip_rect(edges, ClipOp::Intersect, true);
     let painted = match &scene.content {
         Content::Flat { view, items } => {
-            if let Some(background) = &scene.background {
+            if let Some(background) = &scene.background
+                && !matches!(part, Part::After(_))
+            {
                 let mut brush = Paint::default();
                 brush.set_color4f(color(background), None);
                 canvas.draw_rect(edges, &brush);
             }
             stand(canvas, view);
-            things(canvas, tools, items.iter())
+            let items = match part {
+                Part::All => items.iter(),
+                Part::First(count) => items.iter().split(count).0,
+                Part::After(count) => items.iter().split(count).1,
+            };
+            things(canvas, tools, items)
         }
         Content::Space(space) => space::paint(canvas, tools, scene, space),
     };
@@ -155,7 +176,7 @@ pub(super) fn things(destination: &Canvas, tools: Tools<'_>, items: Iter<'_>) ->
 fn placed(canvas: &Canvas, tools: Tools<'_>, placed: &Scene) -> Result<()> {
     match placed.content {
         Content::Flat { .. } if placed.softens => alone(canvas, tools, placed),
-        _ => scene(canvas, tools, placed),
+        _ => scene(canvas, tools, placed, Part::All),
     }
 }
 
@@ -195,7 +216,7 @@ fn alone(canvas: &Canvas, tools: Tools<'_>, placed: &Scene) -> Result<()> {
         size[0] as f32 / edges.width(),
         size[1] as f32 / edges.height(),
     ));
-    scene(target, tools, placed)?;
+    scene(target, tools, placed, Part::All)?;
     let mut brush = Paint::default();
     brush.set_anti_alias(true);
     canvas.draw_image_rect_with_sampling_options(

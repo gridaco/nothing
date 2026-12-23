@@ -18,24 +18,28 @@ use nothing_picture::{
     Blend, Drawing, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading, Shape,
 };
 use skia_safe::{Matrix, Rect};
-use std::{ops::Range, rc::Rc};
+use std::rc::Rc;
 
-/// Everything that stands in a scene or on a plane. `part` picks from it, in
-/// file order.
+/// Everything that stands in a scene or on a plane.
 pub(in crate::render::ncf) fn children(
     ctx: &Moment<'_>,
     parent: Element<'_, '_>,
-    part: Range<usize>,
     pixels: PixelGrid,
 ) -> Result<Items> {
-    let mut walk = Walk::new(ctx);
-    let scope = Scope::new(pixels);
-    if ctx.rig.is_some() {
-        walk.children(ctx, parent, &scope)?;
-    } else {
-        let nodes = elements(parent).filter(|&node| is_drawable(node));
-        walk.owners(nodes.skip(part.start).take(part.len()), &scope);
-    }
+    let mut walk = Walk::new(ctx, Items::default());
+    walk.children(ctx, parent, &Scope::new(pixels))?;
+    walk.finish()
+}
+
+/// Things that stand beside each other, on top of the ones in `below`.
+pub(super) fn siblings<'a, 'input: 'a>(
+    ctx: &Moment<'_>,
+    below: Items,
+    nodes: impl Iterator<Item = Element<'a, 'input>>,
+    pixels: PixelGrid,
+) -> Result<Items> {
+    let mut walk = Walk::new(ctx, below);
+    walk.owners(nodes, &Scope::new(pixels));
     walk.finish()
 }
 
@@ -49,7 +53,7 @@ pub(in crate::render::ncf) fn masked(
     mut pixels: PixelGrid,
 ) -> Result<Items> {
     pixels.stand(place);
-    let mut walk = Walk::new(ctx);
+    let mut walk = Walk::new(ctx, Items::default());
     let group = Group {
         merged: Some(Merged::new(Blend::Normal)),
         ..Group::default()
@@ -149,12 +153,13 @@ struct Walk<'m, 'a, 'input> {
 }
 
 impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
-    fn new(root: &'m Moment<'m>) -> Self {
+    /// Goes on after what is described in `below`.
+    fn new(root: &'m Moment<'m>, below: Items) -> Self {
         Self {
             root,
             pending: Vec::new(),
             open: Vec::new(),
-            lists: vec![Items::default()],
+            lists: vec![below],
         }
     }
 

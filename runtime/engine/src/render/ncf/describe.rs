@@ -1,14 +1,17 @@
 //! Describes one scene at one moment as a picture. Every mistake that shows in
 //! a frame is reported from here.
+mod first;
 mod walk;
 
+pub(in crate::render) use first::FirstPart;
+pub(super) use first::FirstParts;
 pub(super) use walk::children;
 #[cfg(feature = "host-audio")]
 pub(super) use walk::{mask_region, masked};
 
 use super::{
-    Element, Kept, Scene, attach, file::SceneFile, fonts, moment::Moment, patch::ArtworkPatch,
-    pixel_grid::PixelGrid, place::as_data, space, view_rect,
+    Element, Kept, Scene, attach, elements, file::SceneFile, fonts, is_drawable, moment::Moment,
+    patch::ArtworkPatch, pixel_grid::PixelGrid, place::as_data, space, view_rect,
 };
 use crate::{
     MAX_SURFACE_DIMENSION, graphics::SampleTime, project::FrameRate,
@@ -16,21 +19,19 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
-use nothing_picture::{Color, Content, Kind, Picture, Shared};
-use std::ops::Range;
+use nothing_picture::{Color, Content, Items, Kind, Picture, Shared};
 
 impl Scene {
-    /// Everything a frame shows. `drawables` picks from what stands in the
-    /// scene itself, in file order. The background belongs to the first part.
+    /// Everything a frame shows.
     pub(in crate::render) fn describe(
         &self,
         viewport: RenderViewport,
         scale_to_output: bool,
         (time, fps): (SampleTime, FrameRate),
         kept: &Kept,
-        drawables: Range<usize>,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Picture> {
+        let first = first::Key::new(self, viewport, scale_to_output, (time, fps), pose);
         let time = time.exact_seconds(fps);
         let inherited = viewport.authored.map(f64::from);
         let authored = self.file.viewport.unwrap_or(inherited);
@@ -58,8 +59,9 @@ impl Scene {
             saved: None,
             pose,
             kept,
+            first,
         }
-        .describe(drawables, PixelGrid::new(size, scale));
+        .describe(PixelGrid::new(size, scale));
         let fallbacks = self.fonts.check_frozen_fallbacks();
         let scene = scene?;
         fallbacks?;
@@ -106,14 +108,12 @@ struct Placed<'a> {
     saved: Option<&'a str>,
     pose: Option<&'a ArtworkPatch>,
     kept: &'a Kept,
+    /// What the next frames show again, if they do.
+    first: Option<first::Key>,
 }
 
 impl Placed<'_> {
-    fn describe(
-        &self,
-        drawables: Range<usize>,
-        mut pixels: PixelGrid,
-    ) -> Result<nothing_picture::Scene> {
+    fn describe(self, mut pixels: PixelGrid) -> Result<nothing_picture::Scene> {
         let file = self.file;
         let xml = file.xml();
         let frame = file
@@ -139,28 +139,19 @@ impl Placed<'_> {
             kept: Some(self.kept),
         };
         pixels.clip(edges);
-        let whole = drawables == (0..usize::MAX);
         let (background, content) = if file.spatial {
-            ensure!(whole, "a spatial scene needs all of its planes");
             let (background, space) = space::describe(&ctx, root, &pixels)?;
             (background, Content::Space(space))
         } else {
-            let background = if drawables.start == 0 {
-                background(&ctx, root)?
-            } else {
-                None
-            };
+            let background = background(&ctx, root)?;
             let view = ctx.camera_view(root)?;
             pixels.stand(&view);
-            ensure!(
-                whole || ctx.rig.is_none(),
-                "rig order requires a complete paint scope"
-            );
-            let content = Content::Flat {
-                view: as_data(&view),
-                items: children(&ctx, root, drawables, pixels)?,
+            let items = match self.first {
+                Some(first) => with_first(&ctx, root, self.kept, first, pixels)?,
+                None => children(&ctx, root, pixels)?,
             };
-            (background, content)
+            let view = as_data(&view);
+            (background, Content::Flat { view, items })
         };
         Ok(nothing_picture::Scene {
             extent: self.viewport,
@@ -169,6 +160,33 @@ impl Placed<'_> {
             content,
         })
     }
+}
+
+/// Everything that stands in a scene whose first part is kept. An edit in
+/// progress changes only what comes after that part.
+fn with_first(
+    ctx: &Moment<'_>,
+    root: Element<'_, '_>,
+    kept: &Kept,
+    key: first::Key,
+    pixels: PixelGrid,
+) -> Result<Items> {
+    let drawables = || elements(root).filter(|&node| is_drawable(node));
+    let count = key.part.elements;
+    let (time, fps) = key.part.moment();
+    let first = kept.first_parts.get(key, || {
+        let time = time.exact_seconds(fps);
+        let ctx = Moment {
+            pose: None,
+            ..ctx.mapped(&time)
+        };
+        let nodes = drawables().take(count);
+        let items = walk::siblings(&ctx, Items::default(), nodes, pixels.clone())?;
+        // A missing glyph is noted only while it is described.
+        ctx.fonts.check_frozen_fallbacks()?;
+        Ok(items)
+    })?;
+    walk::siblings(ctx, first, drawables().skip(count), pixels)
 }
 
 pub(super) fn background(ctx: &Moment<'_>, scene: Element<'_, '_>) -> Result<Option<Color>> {
@@ -204,6 +222,7 @@ fn placed(
         saved: ncf::motion::Sample::saved_inputs(node),
         pose: ctx.pose,
         kept,
+        first: None,
     };
     // Planes ask for the pixels of their lens themselves.
     let pixels = if file.reads_backdrop && !file.spatial {
@@ -211,7 +230,7 @@ fn placed(
     } else {
         pixels.clone()
     };
-    let scene = scene.describe(0..usize::MAX, pixels)?;
+    let scene = scene.describe(pixels)?;
     Ok(Some(Kind::Scene(Shared::new(scene))))
 }
 
