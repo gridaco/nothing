@@ -1,12 +1,13 @@
 //! A picture as one flat list, with all that a decision about painting needs.
 use crate::{
     cut::{Cuts, Shape},
+    lens::Sight,
     pixels::{Area, Block, Growth, ToPixels},
     soften,
 };
 use nothing_picture::{
     Bent, Blend, Bounds, BoxShadow, Clip, Content, Effect, Group, Ink, Iter, Kind, Mark, Mask,
-    Merged, Mesh, Outline, Picture, Pixels, Reading, Scene, Shape as Drawn, Shared,
+    Merged, Mesh, Outline, Picture, Pixels, Plane, Reading, Scene, Shape as Drawn, Shared,
 };
 
 /// What a node paints.
@@ -26,6 +27,11 @@ pub(crate) enum What<'a> {
     Bent(&'a Bent),
     Together(Together<'a>),
     Scene(&'a Scene),
+    /// A scene whose planes stand in space. Each part of a plane that can be
+    /// seen follows.
+    Space(&'a Scene, Sight<'a>),
+    /// It counts its own pixels.
+    Part,
 }
 
 /// A group. One that softens what is below and is merged too takes two nodes,
@@ -49,7 +55,8 @@ impl<'a> Together<'a> {
 pub(crate) struct Glass {
     pub(crate) sigma: f32,
     pub(crate) within: Option<Shape>,
-    pub(crate) end: End,
+    /// `None` if there is nothing that it can't see.
+    pub(crate) end: Option<End>,
 }
 
 /// Where the image that glass looks at ends. Its outermost colors go on.
@@ -123,6 +130,8 @@ struct List<'a, 'c> {
 
 enum Step<'a> {
     Things(Iter<'a>, Around),
+    /// What can be seen of a plane, on an image at this place.
+    Part(&'a Plane, ToPixels, Area),
     /// Everything that stands in a node is listed, its mask is next.
     Mask(usize),
     /// Its mask is listed too.
@@ -134,7 +143,7 @@ enum Step<'a> {
 struct Around {
     place: ToPixels,
     seen: Area,
-    end: End,
+    end: Option<End>,
 }
 
 impl<'a> List<'a, '_> {
@@ -147,6 +156,7 @@ impl<'a> List<'a, '_> {
                         self.add(thing, around);
                     }
                 }
+                Step::Part(plane, place, seen) => self.part(plane, place, seen),
                 Step::Mask(at) => self.nodes[at].mask = self.nodes.len(),
                 Step::End(at) => self.nodes[at].next = self.nodes.len(),
             }
@@ -260,11 +270,11 @@ impl<'a> List<'a, '_> {
         }
         let effects = group.merged.iter().flat_map(|merged| &merged.effects);
         // The scene's units tell where its image ends, also when it is turned.
-        let from_scene = around.end.place.back().map(|back| back.after(&place));
         let (mut seen, mut end) = (around.seen, around.end);
+        let from_scene = end.and_then(|end| Some(end.place.back()?.after(&place)));
         for effect in effects {
             seen = seen.grown(soften::reads(effect, &place));
-            if let Some(from_scene) = &from_scene {
+            if let (Some(from_scene), Some(end)) = (&from_scene, &mut end) {
                 end.area = end.area.grown(soften::may_read(effect, from_scene));
             }
         }
@@ -287,22 +297,52 @@ impl<'a> List<'a, '_> {
             visible = visible.grown(reach).within(ground);
         }
         let at = self.nodes.len();
-        self.push(What::Scene(scene), place, visible);
-        self.steps.push(Step::End(at));
-        self.steps.push(Step::Mask(at));
         match &scene.content {
             Content::Flat { view, items } => {
+                self.push(What::Scene(scene), place, visible);
+                self.hold(at);
                 let around = Around {
                     place: place.stand(view),
                     seen: visible,
-                    end: End {
+                    end: Some(End {
                         place,
                         area: ToPixels::scaled([1.; 2]).area(&edges),
-                    },
+                    }),
                 };
                 self.steps.push(Step::Things(items.iter(), around));
             }
-            Content::Space(_) => {}
+            Content::Space(space) => {
+                let Some(sight) = Sight::new(space, scene.extent, place, visible) else {
+                    return;
+                };
+                let parts = sight.parts.iter().rev();
+                let parts = parts
+                    .map(|part| Step::Part(&space.planes[part.plane], part.place, part.seen))
+                    .collect::<Vec<_>>();
+                self.push(What::Space(scene, sight), place, visible);
+                self.hold(at);
+                self.steps.extend(parts);
+            }
+        }
+    }
+
+    /// Whatever is listed next stands in a node, and nothing paints a mask for
+    /// it.
+    fn hold(&mut self, at: usize) {
+        self.steps.push(Step::End(at));
+        self.steps.push(Step::Mask(at));
+    }
+
+    fn part(&mut self, plane: &'a Plane, place: ToPixels, seen: Area) {
+        // Glass near the edge of what is seen shows what stands beyond.
+        let seen = seen.grown(glass_reach(plane.items.iter(), place));
+        let at = self.nodes.len();
+        self.push(What::Part, place, seen);
+        self.hold(at);
+        if !seen.is_empty() {
+            let end = None;
+            let around = Around { place, seen, end };
+            self.steps.push(Step::Things(plane.items.iter(), around));
         }
     }
 }
@@ -448,7 +488,7 @@ fn measure(nodes: &mut [Node<'_>], at: usize) {
             }
         }
         What::Scene(scene) => {
-            let full = scene.background.is_some() || matches!(scene.content, Content::Space(_));
+            let full = scene.background.is_some();
             let edges = place.area(&edges(scene));
             own = inside.mixes;
             once = own || inside.area.is_empty() || !full && inside.once;
@@ -458,6 +498,11 @@ fn measure(nodes: &mut [Node<'_>], at: usize) {
                 inside.area.within(edges)
             }
         }
+        What::Space(scene, _) if scene.background.is_none() && inside.area.is_empty() => {
+            Area::NOTHING
+        }
+        What::Space(scene, _) => place.area(&edges(scene)),
+        What::Part => inside.area,
     };
     let node = &mut nodes[at];
     node.inside = inside.area;

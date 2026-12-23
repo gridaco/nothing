@@ -1,15 +1,16 @@
 //! Runs a plan on the device.
 use crate::{
-    average::{Averager, PICTURE, Quality, Turn},
+    average::{Averager, PICTURE, Quality, Turn, shifts},
     cut::Cuts,
     fill::{Call, Fill, Share, Source, brush::Brushes},
+    lens::Album,
     mark::{Press, TONE},
     pixels::Block,
     plan::{Plan, batch::Batch, layout::Layout, nodes::nodes},
-    pool::{Finished, Pool, STILL, Sheet},
+    pool::{Finished, Kind, Pool, STILL, Sheet},
     sheet::{ROOM, Shelf},
     textures::Textures,
-    works::{From, Workshop},
+    works::{From, Tool, Workshop},
 };
 use anyhow::{Result, ensure};
 use nothing_picture::Picture;
@@ -75,26 +76,31 @@ impl Painter {
             window.count() <= ROOM,
             "a picture of {width} x {height} pixels"
         );
-        self.window(picture, window, quality, &texture);
+        ensure!(
+            self.window(picture, window, quality, &texture),
+            "a picture of {width} x {height} pixels with too much on it"
+        );
         self.cuts.sweep();
         self.textures.sweep();
         self.pool.rest();
         Ok(texture)
     }
 
-    /// Paint the part of a picture that lies in a window.
+    /// Paint the part of a picture that lies in a window, unless that takes too
+    /// much at once.
     fn window(
         &mut self,
         picture: &Picture,
         window: Block,
         quality: Quality,
         texture: &wgpu::Texture,
-    ) {
+    ) -> bool {
         // First everything that needs no device.
         let nodes = nodes(picture, &window, &mut self.cuts);
         let plan = Plan::new(&nodes, window);
-        let shifts = quality.shifts();
-        let layout = Layout::new(&plan, shifts.len(), &mut self.textures);
+        let Some(layout) = Layout::new(&plan, quality, &mut self.textures) else {
+            return false;
+        };
         let mut fill = Fill::new(&plan, &layout.images, &layout.stills, &mut self.textures);
         let batches = || layout.rounds.iter().flat_map(|round| &round.batches);
         let calls: Vec<Vec<_>> = batches()
@@ -118,27 +124,39 @@ impl Painter {
         for work in &layout.works.list {
             self.workshop.want(work.tool);
         }
+        for album in layout.rounds.iter().flat_map(|round| &round.albums) {
+            self.workshop.want(halves(album));
+        }
         self.textures.finish(&self.brushes.layouts);
         let mut turns = Turns::new(&self.device);
         let sheets: Vec<_> = batches()
-            .map(|batch| self.sheets(batch, &shifts, &mut turns))
+            .map(|batch| self.sheets(batch, &mut turns))
             .collect();
-        let tones = layout.tones.shelves.iter();
-        let sizes = tones.map(|shelf| (TONE, shelf.size));
-        let sizes = sizes.chain(layout.rounds.iter().flat_map(|round| {
+        let still = |size, copies| {
+            let format = STILL;
+            (Kind { format, copies }, size)
+        };
+        let tones = layout.tones.shelves.iter().map(|shelf| {
+            let (format, copies) = (TONE, 0);
+            (Kind { format, copies }, shelf.size)
+        });
+        let sizes = tones.chain(layout.rounds.iter().flat_map(|round| {
             let batches = round.batches.iter().map(|batch| batch.sheets[0].size);
+            let albums = round.albums.iter();
+            let albums = albums.map(|album| still(album.shelf.size, album.copies));
             let shelves = round.shelves.iter().map(|shelf| shelf.size);
-            batches.chain(shelves).map(|size| (STILL, size))
+            let batches = batches.map(|size| still(size, 0)).chain(albums);
+            batches.chain(shelves.map(|size| still(size, 0)))
         }));
         let finished = sizes
-            .map(|(format, size)| {
+            .map(|(kind, size)| {
                 let layouts = &self.brushes.layouts;
-                self.pool.still(layouts, &self.textures, format, size)
+                self.pool.still(layouts, &self.textures, kind, size)
             })
             .collect();
         let storage = wgpu::BufferUsages::STORAGE;
         let works = self.buffer("works", &layout.data(), storage);
-        let taps = self.buffer("taps", &layout.works.taps, storage);
+        let numbers = self.buffer("numbers", &layout.works.numbers, storage);
         let painting = Painting {
             painter: self,
             layout: &layout,
@@ -150,7 +168,7 @@ impl Painter {
                 &self.buffer("coats", &coats, storage),
                 &self.buffer("stops", &stops, storage),
             ),
-            works: self.workshop.shared(&works, &taps),
+            works: self.workshop.shared(&works, &numbers),
             finished,
         };
 
@@ -170,6 +188,10 @@ impl Painter {
                     painting.batch(&mut encoder, batch, sheets, calls, to);
                 }
             }
+            for (album, to) in round.albums.iter().zip(&mut texture_of) {
+                painting.shelf(&mut encoder, &album.shelf, to);
+                painting.copies(&mut encoder, album, to);
+            }
             for (shelf, to) in round.shelves.iter().zip(&mut texture_of) {
                 painting.shelf(&mut encoder, shelf, to);
             }
@@ -178,21 +200,17 @@ impl Painter {
         let view = texture.create_view(&Default::default());
         self.averager.settle(&mut encoder, picture, &view);
         self.queue.submit([encoder.finish()]);
+        true
     }
 
     /// Get the sheets for a batch, and what the shaders have to know about each
     /// of its turns.
-    fn sheets(&mut self, batch: &Batch, shifts: &[[f32; 2]], turns: &mut Turns) -> Sheets {
+    fn sheets(&mut self, batch: &Batch, turns: &mut Turns) -> Sheets {
         let layouts = &self.brushes.layouts;
         let sheets: Vec<_> = (batch.sheets.iter())
             .map(|tiles| self.pool.sheet(layouts, tiles.sheet()))
             .collect();
-        // One pass is enough where all samples of a pixel are the same.
-        let shifts = if batch.passes == 1 {
-            &[[0.; 2]]
-        } else {
-            shifts
-        };
+        let shifts = shifts(batch.passes);
         let count = batch.sheets[0].count as usize;
         let turns = shifts.chunks(count).map(|shifts| {
             let each = sheets.iter().enumerate().map(|(here, sheet)| {
@@ -427,6 +445,35 @@ impl Painting<'_> {
             let number = number as u32;
             pass.draw(0..3, number..number + 1);
         }
+    }
+
+    /// Make the smaller copies of an album.
+    fn copies(&self, encoder: &mut wgpu::CommandEncoder, album: &Album, to: usize) {
+        for copy in &self.finished[to].copies {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("a smaller copy"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &copy.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations::default(),
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(self.painter.workshop.pipeline(halves(album)));
+            pass.set_bind_group(0, &self.works, &[]);
+            pass.set_bind_group(1, &copy.source, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}
+
+/// What makes the copies of an album.
+fn halves(album: &Album) -> Tool {
+    if album.light.is_some() {
+        Tool::HalveLight
+    } else {
+        Tool::Halve
     }
 }
 

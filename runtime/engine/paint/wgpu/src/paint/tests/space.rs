@@ -1,0 +1,480 @@
+//! Planes in space, against a tracer that follows very many rays one by one.
+use super::*;
+use nothing_picture::{Behind, Lens, Plane, Pose, Sheet, Space};
+
+const SIZE: [u32; 2] = [96, 64];
+
+/// A scene with planes, turned and scaled around the middle of a picture.
+struct View {
+    lens: Lens,
+    planes: Vec<(Pose, Items)>,
+    background: Option<Color>,
+    extent: [f64; 2],
+    /// In degrees.
+    turn: f64,
+    scale: f64,
+}
+
+/// All that a view shows, in front of a blue wall.
+fn view(lens: Lens, planes: Vec<(Pose, Items)>) -> View {
+    View {
+        lens,
+        planes,
+        background: Some(color(0.1, 0.15, 0.3, 1.)),
+        extent: SIZE.map(f64::from),
+        turn: 0.,
+        scale: 1.,
+    }
+}
+
+/// A camera in front of the middle. What is 200 away has its own size.
+fn lens() -> Lens {
+    Lens {
+        pose: Pose::at([48., 32., 200.]),
+        projection: 200.,
+        radius: 0.,
+        focus: 200.,
+        near: 1.,
+        far: 10_000.,
+    }
+}
+
+fn open(radius: f64) -> Lens {
+    Lens { radius, ..lens() }
+}
+
+/// Turned about its lower side by the first angle, then about its right side by
+/// the other one, in degrees.
+fn turned(position: [f64; 3], about_down: f64, about_right: f64) -> Pose {
+    let (a, b) = about_down.to_radians().sin_cos();
+    let (c, d) = about_right.to_radians().sin_cos();
+    Pose {
+        position,
+        axes: [[b, 0., -a], [a * c, d, b * c], [a * d, -c, b * d]],
+    }
+}
+
+/// A board of 60 x 40 units with colored squares, one of them see-through, and
+/// a white dot.
+fn board(paint: Color) -> Items {
+    let mut items = Items::default();
+    let mut add = |shape, paint| items.push(Place::HERE, drawing(shape, plain(paint)));
+    add(rect([0.3, 0.3], [59.7, 39.7]), paint);
+    add(rect([4., 6.], [16.6, 18.]), color(1., 0.9, 0.2, 1.));
+    add(rect([22., 6.4], [34., 18.]), color(0.9, 0.2, 0.1, 1.));
+    add(rect([40.3, 6.], [52., 18.2]), color(0.1, 0.8, 0.7, 0.5));
+    add(dot([30., 30.], 8.), color(1., 1., 1., 1.));
+    items
+}
+
+fn dark() -> Items {
+    board(color(0.2, 0.1, 0.2, 1.))
+}
+
+fn dot(at: [f32; 2], radius: f32) -> Shared<Outline> {
+    Shared::new(Outline::Ellipse(Bounds {
+        min: at.map(|at| at - radius),
+        max: at.map(|at| at + radius),
+    }))
+}
+
+impl View {
+    fn space(&self) -> Space {
+        let planes = self.planes.iter().map(|(pose, items)| Plane {
+            pose: *pose,
+            sheet: Sheet {
+                origin: [0.; 2],
+                pixels_per_unit: 1.,
+                size: [1; 2],
+            },
+            items: items.clone(),
+        });
+        Space {
+            lens: self.lens,
+            planes: planes.collect(),
+        }
+    }
+
+    fn picture(&self) -> Picture {
+        let scene = Scene {
+            extent: self.extent,
+            background: self.background,
+            softens: false,
+            content: Content::Space(self.space()),
+        };
+        let mut picture = Picture::of(SIZE, Items::default());
+        if self.turn == 0. && self.scale == 1. {
+            picture.scene = scene;
+            return picture;
+        }
+        let (sine, cosine) = self.turn.to_radians().sin_cos();
+        let [a, b] = [cosine, sine].map(|part| part * self.scale);
+        let [x, y] = self.extent.map(|side| side / 2.);
+        let place = Place {
+            across: [a, -b, 48. - a * x + b * y].map(|part| part as f32),
+            down: [b, a, 32. - b * x - a * y].map(|part| part as f32),
+        };
+        let mut items = Items::default();
+        items.push(place, Kind::Scene(Shared::new(scene)));
+        Picture::of(SIZE, items)
+    }
+
+    /// What a ray shows that crosses the picture at one point, and the opening
+    /// of the lens at another.
+    fn ray(&self, flat: &[Picture], at: [f64; 2], through: [f64; 2]) -> Shade {
+        let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|axis| a[axis] * b[axis]).sum::<f64>();
+        let (sine, cosine) = self.turn.to_radians().sin_cos();
+        let [x, y] = [at[0] - 48., at[1] - 32.].map(|n| n / self.scale);
+        let aside = [x * cosine + y * sine, y * cosine - x * sine];
+        if (0..2).any(|axis| aside[axis].abs() > self.extent[axis] / 2.) {
+            return [0.; 4];
+        }
+        let lens = &self.lens;
+        let [right, lower, front] = lens.pose.axes;
+        let bend = [0, 1].map(|side| aside[side] / lens.projection - through[side] / lens.focus);
+        let start = |axis: usize| {
+            lens.pose.position[axis] + right[axis] * through[0] + lower[axis] * through[1]
+        };
+        let way = |axis: usize| right[axis] * bend[0] + lower[axis] * bend[1] - front[axis];
+        let (start, way) = ([0, 1, 2].map(start), [0, 1, 2].map(way));
+        let mut met = Vec::new();
+        for (number, ((pose, _), flat)) in self.planes.iter().zip(flat).enumerate() {
+            let to_plane = [0, 1, 2].map(|axis| pose.position[axis] - start[axis]);
+            let ahead = dot(to_plane, pose.axes[2]) / dot(way, pose.axes[2]);
+            if (lens.near..=lens.far).contains(&ahead) {
+                let from = [0, 1, 2].map(|axis| way[axis] * ahead - to_plane[axis]);
+                let at = [dot(from, pose.axes[0]), dot(from, pose.axes[1])];
+                met.push((ahead, number, flat.at(at)));
+            }
+        }
+        // The farthest first. Of two at the same distance the later one covers.
+        met.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let ground = self.background.map_or([0.; 4], |color| {
+            let alpha = f64::from(color.alpha);
+            let [red, green, blue] = [color.red, color.green, color.blue].map(f64::from);
+            [red * alpha, green * alpha, blue * alpha, alpha]
+        });
+        met.iter().fold(ground, |below, (_, _, shade)| {
+            [0, 1, 2, 3].map(|part| shade[part] + below[part] * (1. - shade[3]))
+        })
+    }
+
+    /// The average of very many rays. All that pass the opening are averaged as
+    /// light, and all points of a pixel as stored colors.
+    fn traced(&self, flat: &[Picture], pixel: [u32; 2]) -> Shade {
+        let (points, rays) = if self.lens.radius > 0. {
+            (4, 80)
+        } else {
+            (10, 1)
+        };
+        let mut all = [0.; 4];
+        for number in 0..points * points {
+            let at = [number % points, number / points];
+            let at = [0, 1].map(|axis| {
+                f64::from(pixel[axis]) + (f64::from(at[axis]) + 0.5) / f64::from(points)
+            });
+            let mut sum = [0.; 4];
+            for ray in 0..rays {
+                // Turned a little for every point, so that these rays don't
+                // stand in rows either.
+                let away = self.lens.radius * ((f64::from(ray) + 0.5) / f64::from(rays)).sqrt();
+                let angle = f64::from(ray) * 2.399963 + f64::from(number);
+                let shade = self.ray(flat, at, [away * angle.cos(), away * angle.sin()]);
+                add(&mut sum, change(shade, light), f64::from(rays));
+            }
+            add(&mut all, change(sum, stored), f64::from(points * points));
+        }
+        all
+    }
+
+    /// How far a painted picture is from the traced one, at most and on
+    /// average, in 255ths. Looks at every so many pixels.
+    fn off(&self, painter: &mut Painter, quality: Quality, every: usize) -> [f64; 2] {
+        let painted = paint(painter, &self.picture(), quality);
+        let flat: Vec<_> = (self.planes.iter())
+            .map(|(_, items)| Picture::of([60, 40], items.clone()))
+            .collect();
+        let pixels: Vec<_> = (0..painted.len()).step_by(every).collect();
+        let off = |&at: &usize| {
+            let shade = self.traced(&flat, [at as u32 % SIZE[0], at as u32 / SIZE[0]]);
+            let parts = painted[at].iter().zip(shade);
+            let parts = parts.map(|(&byte, part)| (f64::from(byte) - part * 255.).abs());
+            parts.fold(0., f64::max)
+        };
+        let off: Vec<_> = std::thread::scope(|scope| {
+            let parts = pixels.chunks(pixels.len().div_ceil(8));
+            let parts: Vec<_> = parts
+                .map(|part| scope.spawn(move || part.iter().map(off).collect::<Vec<_>>()))
+                .collect();
+            (parts.into_iter())
+                .flat_map(|part| part.join().unwrap())
+                .collect()
+        });
+        let mean = off.iter().sum::<f64>() / off.len() as f64;
+        [off.into_iter().fold(0., f64::max), mean]
+    }
+}
+
+fn add(sum: &mut Shade, shade: Shade, count: f64) {
+    for (sum, part) in sum.iter_mut().zip(shade) {
+        *sum += part / count;
+    }
+}
+
+fn crossing() -> Vec<(Pose, Items)> {
+    vec![
+        (turned([18., 12., 20.], 40., 0.), dark()),
+        (
+            turned([18., 12., -20.], -40., 0.),
+            board(color(0.2, 0.5, 0.2, 1.)),
+        ),
+    ]
+}
+
+#[test]
+fn planes_show_what_rays_meet() {
+    let one = |pose| vec![(pose, dark())];
+    let views = [
+        ("facing", view(lens(), one(Pose::at([18.3, 12.6, 33.])))),
+        (
+            "turned",
+            view(lens(), one(turned([18.2, 12.3, 0.], 40., 0.))),
+        ),
+        (
+            "both ways",
+            view(lens(), one(turned([18., 12., 30.], -50., 30.))),
+        ),
+        (
+            "nearly from its edge",
+            view(lens(), one(turned([20., 12., 0.], 0., 80.))),
+        ),
+        (
+            "from behind",
+            view(lens(), one(turned([78., 12., 0.], 160., 10.))),
+        ),
+        ("two that cross", view(lens(), crossing())),
+        (
+            "without a wall",
+            View {
+                background: None,
+                ..view(lens(), crossing())
+            },
+        ),
+        (
+            "in a turned scene",
+            View {
+                extent: [70., 50.],
+                turn: 25.,
+                scale: 1.3,
+                ..view(lens(), crossing())
+            },
+        ),
+        ("near", view(open(8.), one(Pose::at([18., 12., 80.])))),
+        (
+            "partly in focus",
+            view(open(8.), one(turned([18.2, 12.3, 0.], 50., 0.))),
+        ),
+        ("two that cross, blurred", view(open(8.), crossing())),
+        (
+            "a wide lens, without a wall",
+            View {
+                background: None,
+                ..view(open(40.), one(turned([18., 12., 0.], 50., 20.)))
+            },
+        ),
+    ];
+    let mut painter = painter();
+    for (name, view) in views {
+        let every = if view.lens.radius > 0. { 13 } else { 3 };
+        let [most, mean] = view.off(&mut painter, Quality::Finished, every);
+        // Tilted edges can be a little softer.
+        assert!(most < 25. && mean < 2.5, "{name}: {most:.1} {mean:.2}");
+    }
+}
+
+/// Planes that face the camera lie on the pixels of the picture, with all that
+/// is on them.
+#[test]
+fn a_plane_that_faces_the_camera_looks_like_a_flat_picture() {
+    let mut items = dark();
+    let group = items.open();
+    let blue = plain(color(0.2, 0.6, 1., 1.));
+    items.push(Place::HERE, drawing(dot([12., 28.], 6.), blue));
+    let shadow = Shadow {
+        sigma: 2.,
+        offset: [3., 1.],
+        color: color(0., 0., 0., 0.8),
+    };
+    let about = effects(vec![
+        Effect::Blur { sigma: 0.7 },
+        Effect::DropShadow(shadow),
+    ]);
+    items.close(group, Place::HERE, about);
+    let glass = items.open();
+    let about = Group {
+        behind: Some(Behind {
+            sigma: 1.5,
+            within: Some(rect([30., 4.], [50.2, 34.])),
+        }),
+        ..Group::default()
+    };
+    items.close(glass, Place::HERE, about);
+
+    // Half as far away, all is twice as large.
+    let pose = Pose::at([26.2, 17.4, 100.]);
+    let place = Place {
+        across: [2., 0., 48. - (48. - 26.2) * 2.],
+        down: [0., 2., 32. - (32. - 17.4) * 2.],
+    };
+    let mut flat = Picture::of(SIZE, Items::default());
+    let view = view(lens(), vec![(pose, items.clone())]);
+    flat.scene.background = view.background;
+    flat.scene.content = Content::Flat { view: place, items };
+    let mut painter = painter();
+    let spatial = paint(&mut painter, &view.picture(), Quality::Exact);
+    let flat = paint(&mut painter, &flat, Quality::Exact);
+    let off = (spatial.iter().flatten().zip(flat.iter().flatten())).map(|(a, b)| a.abs_diff(*b));
+    // Their edges are looked at in other points.
+    assert!(off.max().unwrap() <= 12);
+}
+
+/// A lens sees what lies between two distances, and what is nearer covers what
+/// is farther away.
+#[test]
+fn nearer_planes_cover_farther_ones() {
+    let wall = |paint| {
+        let mut items = Items::default();
+        items.push(
+            Place::HERE,
+            drawing(rect([-500.; 2], [500.; 2]), plain(paint)),
+        );
+        items
+    };
+    let red = color(1., 0., 0., 1.);
+    let green = color(0., 1., 0., 1.);
+    let blue = color(0., 0., 1., 1.);
+    let at = |ahead: f64| Pose::at([48., 32., 200. - ahead]);
+    let within = |near, far| Lens {
+        near,
+        far,
+        ..lens()
+    };
+    let mut painter = painter();
+    for (name, lens, planes, shown) in [
+        (
+            "in order",
+            within(1., 999.),
+            vec![(at(300.), red), (at(200.), green)],
+            [0, 255, 0],
+        ),
+        (
+            "out of order",
+            within(1., 999.),
+            vec![(at(200.), red), (at(300.), green)],
+            [255, 0, 0],
+        ),
+        (
+            "at once",
+            within(1., 999.),
+            vec![(at(200.), red), (at(200.), green)],
+            [0, 255, 0],
+        ),
+        (
+            "too near",
+            within(250., 999.),
+            vec![(at(300.), red), (at(200.), green)],
+            [255, 0, 0],
+        ),
+        (
+            "too far",
+            within(1., 250.),
+            vec![(at(300.), red), (at(400.), blue)],
+            [51, 102, 153],
+        ),
+        (
+            "behind the camera",
+            within(1., 999.),
+            vec![(at(-50.), red), (at(400.), blue)],
+            [0, 0, 255],
+        ),
+    ] {
+        for lens in [lens, Lens { radius: 5., ..lens }] {
+            let planes = planes.iter().map(|&(pose, paint)| (pose, wall(paint)));
+            let view = View {
+                background: Some(color(0.2, 0.4, 0.6, 1.)),
+                ..view(lens, planes.collect())
+            };
+            for color in paint(&mut painter, &view.picture(), Quality::Draft) {
+                assert_eq!(color[..3], shown, "{name}");
+            }
+        }
+    }
+}
+
+/// A dot far out of focus shows as much light as in focus, however few rays
+/// follow it.
+#[test]
+fn what_is_out_of_focus_keeps_its_light() {
+    let mut items = Items::default();
+    let white = plain(color(1., 1., 1., 1.));
+    items.push(Place::HERE, drawing(dot([30., 20.], 4.), white));
+    let mut painter = painter();
+    for background in [Some(color(0., 0., 0., 1.)), None] {
+        let mut light = |lens, quality| {
+            let view = View {
+                background,
+                ..view(lens, vec![(Pose::at([18., 12., 0.]), items.clone())])
+            };
+            let painted = paint(&mut painter, &view.picture(), quality);
+            let shades = (painted.iter()).map(|bytes| bytes.map(|byte| f64::from(byte) / 255.));
+            shades.map(|shade| change(shade, light)[1]).sum::<f64>()
+        };
+        let sharp = light(lens(), Quality::Exact);
+        for focus in [170., 140., 110.] {
+            for quality in [Quality::Draft, Quality::Finished] {
+                let blurred = light(Lens { focus, ..open(20.) }, quality) / sharp;
+                assert!(
+                    (0.95..1.05).contains(&blurred),
+                    "{focus} {quality:?} {blurred:.2}"
+                );
+            }
+        }
+    }
+}
+
+/// Stripes that go into the distance become even, and don't flicker.
+#[test]
+fn a_floor_goes_on_to_the_horizon() {
+    let mut items = Items::default();
+    for stripe in 0..200 {
+        let near = stripe as f32 * 20.;
+        let white = plain(color(1., 1., 1., 1.));
+        items.push(
+            Place::HERE,
+            drawing(rect([-5000., near], [5000., near + 10.]), white),
+        );
+    }
+    // Its lower side goes away from the camera.
+    let floor = Pose {
+        position: [48., 62., 190.],
+        axes: [[1., 0., 0.], [0., 0., -1.], [0., -1., 0.]],
+    };
+    let black = Some(color(0., 0., 0., 1.));
+    let mut painter = painter();
+    for radius in [0., 1.] {
+        let floor = View {
+            background: black,
+            ..view(open(radius), vec![(floor, items.clone())])
+        };
+        for quality in [Quality::Draft, Quality::Finished] {
+            let painted = paint(&mut painter, &floor.picture(), quality);
+            // From a little below the horizon to where stripes can be told
+            // apart.
+            for row in painted.chunks(SIZE[0] as usize).take(45).skip(36) {
+                let [first, ..] = row[0];
+                let even = row.iter().all(|&[red, ..]| red.abs_diff(first) <= 1);
+                assert!(even && first.abs_diff(128) <= 16, "{quality:?} {row:?}");
+            }
+        }
+    }
+}

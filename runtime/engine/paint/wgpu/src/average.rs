@@ -48,6 +48,11 @@ const FINISHED: [[u8; 2]; 16] = [
     [21, 39],
 ];
 
+/// The same for images that have four pixels for each one that shows them. In
+/// 16ths of a pixel for drafts, and in 32nds for finished pictures.
+const FINE_DRAFT: [[u8; 2]; 2] = [[9, 7], [7, 13]];
+const FINE_FINISHED: [[u8; 2]; 4] = [[21, 27], [9, 25], [23, 7], [11, 5]];
+
 /// How closely a picture is painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
@@ -62,24 +67,54 @@ pub enum Quality {
 }
 
 impl Quality {
-    /// How far each pass moves everything, in pixels.
-    pub(crate) fn shifts(self) -> Vec<[f32; 2]> {
-        let parts = |shifts: &[[u8; 2]], of: f32| -> Vec<_> {
-            let part = |&number: &u8| f32::from(number) / of;
-            shifts.iter().map(|[x, y]| [part(x), part(y)]).collect()
-        };
+    /// How often a picture is painted.
+    pub(crate) fn passes(self) -> usize {
         match self {
-            Self::Draft => parts(&DRAFT, 64.),
-            Self::Finished => parts(&FINISHED, 128.),
+            Self::Draft => 8,
+            Self::Finished => 16,
             #[cfg(test)]
-            Self::Exact => {
-                // Points of a slanted grid, so that none stand in rows.
-                let part = |number: u16, off: f32| (f32::from(number % 64) * 4. + off) / 256.;
-                (0..64)
-                    .map(|number| [part(number, 1.5), part(number * 53, 2.5)])
-                    .collect()
-            }
+            Self::Exact => 64,
         }
+    }
+
+    /// How often images are painted that have four pixels for each one that
+    /// shows them.
+    pub(crate) fn fine_passes(self) -> usize {
+        self.passes() / 4
+    }
+
+    /// How many rays each pixel follows through a lens that isn't open.
+    pub(crate) fn rays(self) -> u32 {
+        match self {
+            Self::Draft => 4,
+            Self::Finished => 16,
+            #[cfg(test)]
+            Self::Exact => 64,
+        }
+    }
+}
+
+/// How far each of so many passes moves everything, in pixels.
+pub(crate) fn shifts(passes: usize) -> Vec<[f32; 2]> {
+    let parts = |shifts: &[[u8; 2]], of: f32| -> Vec<_> {
+        let part = |&number: &u8| f32::from(number) / of;
+        shifts.iter().map(|[x, y]| [part(x), part(y)]).collect()
+    };
+    match passes {
+        // Enough where all samples of a pixel are the same.
+        1 => vec![[0.; 2]],
+        2 => parts(&FINE_DRAFT, 16.),
+        4 => parts(&FINE_FINISHED, 32.),
+        8 => parts(&DRAFT, 64.),
+        16 => parts(&FINISHED, 128.),
+        64 => {
+            // Points of a slanted grid, so that none stand in rows.
+            let part = |number: u16, off: f32| (f32::from(number % 64) * 4. + off) / 256.;
+            (0..64)
+                .map(|number| [part(number, 1.5), part(number * 53, 2.5)])
+                .collect()
+        }
+        _ => unreachable!("no picture takes {passes} passes"),
     }
 }
 
@@ -292,7 +327,7 @@ mod tests {
 
     /// All points of a pixel that a picture looks at.
     fn points(quality: Quality) -> Vec<[f64; 2]> {
-        let shifts = quality.shifts().into_iter();
+        let shifts = shifts(quality.passes()).into_iter();
         let points = shifts.flat_map(|shift| {
             SAMPLES.map(|sample| {
                 [0, 1].map(|axis| f64::from(sample[axis] - shift[axis]).rem_euclid(1.))

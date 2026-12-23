@@ -13,6 +13,7 @@ pub(crate) mod order;
 use crate::{
     cut::Shape,
     footage,
+    lens::Sight,
     pixels::{Area, Block, ToPixels},
     soften::{self, Spread},
 };
@@ -61,6 +62,16 @@ pub(crate) enum Source<'a> {
     /// Coats that lie on each other all over it. One pass is enough, because
     /// colors are read at the centers of pixels.
     Piled(usize),
+    /// The average over a few passes. Several of its pixels fall together on
+    /// one that shows them.
+    Fine(usize),
+    /// The planes of a scene, as a lens sees them. For each part of a plane the
+    /// still that shows it flat, if something stands there.
+    Seen {
+        background: Option<Color>,
+        sight: &'a Sight<'a>,
+        parts: Vec<Option<usize>>,
+    },
     /// What effects leave of an image.
     Changed {
         image: usize,
@@ -77,7 +88,7 @@ pub(crate) enum Source<'a> {
     Behind {
         image: usize,
         spread: Spread,
-        end: End,
+        end: Option<End>,
     },
     /// How strong the ink of a brush is.
     Tone(&'a Mark, ToPixels),
@@ -90,10 +101,11 @@ impl Source<'_> {
         match *self {
             Self::Painted(image)
             | Self::Piled(image)
+            | Self::Fine(image)
             | Self::Changed { image, .. }
             | Self::Shadow { image, .. }
             | Self::Behind { image, .. } => Some(image),
-            Self::Tone(..) | Self::Footage(..) => None,
+            Self::Seen { .. } | Self::Tone(..) | Self::Footage(..) => None,
         }
     }
 }
@@ -448,7 +460,44 @@ impl<'a> Planner<'a> {
                     job.todo.extend(inside.into_iter().rev());
                 }
             }
+            What::Space(scene, sight) => {
+                let on = self.within_edges(job, node, scene, on);
+                let coat = Coat::Still(self.space(at, scene, sight));
+                self.draw(job, on.draw(Form::All, coat, Blend::Normal));
+            }
+            What::Part => unreachable!("only a lens shows parts of planes"),
         }
+    }
+
+    /// What a lens shows of a scene.
+    fn space(&mut self, at: usize, scene: &'a Scene, sight: &'a Sight<'a>) -> usize {
+        let node = &self.nodes[at];
+        let shown = Block::around(node.area);
+        self.still((at, Role::Painted), shown, |planner, still| {
+            let mut parts = Vec::new();
+            let mut part = at + 1;
+            while part < node.mask {
+                let image = (!planner.nodes[part].area.is_empty()).then(|| planner.part(part));
+                planner.reads[still].extend(image);
+                parts.push(image);
+                part = planner.nodes[part].next;
+            }
+            Source::Seen {
+                background: scene.background,
+                sight,
+                parts,
+            }
+        })
+    }
+
+    /// A part of a plane, seen from right in front of it.
+    fn part(&mut self, at: usize) -> usize {
+        let node = &self.nodes[at];
+        let block = Block::around(node.area);
+        self.still((at, Role::Painted), block, |planner, still| {
+            let inside = Todo::Nodes(at + 1, node.mask, On::new(block, at + 1));
+            Source::Fine(planner.image(still, block, None, vec![inside]))
+        })
     }
 
     /// Paint what stands in a group so far. It holds the glass for which this
@@ -649,8 +698,10 @@ impl<'a> Planner<'a> {
         let node = &self.nodes[at];
         let glass = group.glass.as_ref()?;
         let spread = Spread::new(glass.sigma, &node.place);
-        let looks =
-            (node.softened.grown(spread.reach())).within(glass.end.place.area_of(&glass.end.area));
+        let mut looks = node.softened.grown(spread.reach());
+        if let Some(end) = &glass.end {
+            looks = looks.within(end.place.area_of(&end.area));
+        }
         if looks.is_empty() || spread.is_sharp() {
             return None;
         }

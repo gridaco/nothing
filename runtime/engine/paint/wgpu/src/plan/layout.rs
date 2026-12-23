@@ -5,7 +5,9 @@ use super::{
     order::Spot,
 };
 use crate::{
+    average::Quality,
     footage,
+    lens::Album,
     mark::{self, Tones},
     sheet::Shelf,
     soften,
@@ -27,6 +29,8 @@ pub(crate) struct Place {
 pub(crate) struct Round {
     /// Images to paint. Each batch finishes one texture.
     pub(crate) batches: Vec<Batch>,
+    /// What lenses look at. Each album is a texture.
+    pub(crate) albums: Vec<Album>,
     /// Works on these images. Each shelf is a texture too.
     pub(crate) shelves: Vec<Shelf>,
 }
@@ -44,10 +48,13 @@ pub(crate) struct Layout {
     painted: Vec<Place>,
     /// Where each work leaves its block.
     left: Vec<Place>,
+    /// The textures of all albums.
+    albums: Vec<usize>,
 }
 
 impl Layout {
-    pub(crate) fn new(plan: &Plan<'_>, passes: usize, textures: &mut Textures) -> Self {
+    /// `None` if something is too large.
+    pub(crate) fn new(plan: &Plan<'_>, quality: Quality, textures: &mut Textures) -> Option<Self> {
         let (stills, marks): (Vec<_>, Vec<_>) = (plan.stills.iter().enumerate())
             .filter_map(|(still, about)| match about.source {
                 Source::Tone(mark, place) => Some((still, (mark, place, about.block))),
@@ -62,6 +69,7 @@ impl Layout {
             works: Works::default(),
             painted: vec![Place::default(); plan.stills.len()],
             left: Vec::new(),
+            albums: Vec::new(),
         };
         let mut texture = 0;
         for shelf in &layout.tones.shelves {
@@ -71,7 +79,7 @@ impl Layout {
             texture += 1;
         }
         for round in 0..=plan.stills[0].round {
-            let batches = batches(plan, round, passes, &mut layout.images);
+            let batches = batches(plan, round, quality, &mut layout.images);
             for batch in &batches {
                 for &(still, image) in &batch.stills {
                     let at = layout.images[image].at;
@@ -80,13 +88,23 @@ impl Layout {
                 texture += 1;
             }
             let first = layout.works.list.len();
-            let stills = plan.stills.iter().enumerate();
-            let results: Vec<_> = stills
-                .filter(|(_, about)| about.round == round)
-                .map(|(still, _)| (still, layout.work(plan, still, textures)))
-                .collect();
+            let mut albums = Vec::new();
+            let mut results = Vec::new();
+            for (still, about) in plan.stills.iter().enumerate() {
+                if about.round == round {
+                    let from = layout.work(plan, still, quality, textures, &mut albums)?;
+                    results.push((still, from));
+                }
+            }
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
+            for album in &albums {
+                for &(work, at) in &album.shelf.boxes {
+                    layout.left[work] = Place { texture, at };
+                }
+                layout.albums.push(texture);
+                texture += 1;
+            }
             let shelves = layout.works.shelves(first..works);
             for shelf in &shelves {
                 for &(work, at) in &shelf.boxes {
@@ -97,9 +115,13 @@ impl Layout {
             for (still, from) in results {
                 layout.stills[still] = layout.place(from).unwrap_or_default();
             }
-            layout.rounds.push(Round { batches, shelves });
+            layout.rounds.push(Round {
+                batches,
+                albums,
+                shelves,
+            });
         }
-        layout
+        Some(layout)
     }
 
     /// Where a work finds what it reads, unless that was uploaded.
@@ -107,6 +129,10 @@ impl Layout {
         match from {
             From::Image(still) => Some(self.painted[still]),
             From::Work(work) => Some(self.left[work]),
+            From::Album(number) => Some(Place {
+                texture: self.albums[number],
+                at: [0; 2],
+            }),
             From::Pixels(_) => None,
         }
     }
@@ -125,14 +151,35 @@ impl Layout {
         data.collect()
     }
 
-    /// Add what has to be done for a still once its image is painted.
-    fn work(&mut self, plan: &Plan<'_>, still: usize, textures: &mut Textures) -> From {
+    /// Add what has to be done for a still once its image is painted, and the
+    /// album that it takes. `None` if something is too large.
+    fn work(
+        &mut self,
+        plan: &Plan<'_>,
+        still: usize,
+        quality: Quality,
+        textures: &mut Textures,
+        albums: &mut Vec<Album>,
+    ) -> Option<From> {
         let works = &mut self.works;
         let about = &plan.stills[still];
         let shown = about.block;
         let painted = |image: usize| (still, plan.images[image].block);
-        match &about.source {
-            Source::Painted(_) | Source::Piled(_) => From::Image(still),
+        Some(match &about.source {
+            Source::Painted(_) | Source::Piled(_) | Source::Fine(_) => From::Image(still),
+            Source::Seen {
+                background,
+                sight,
+                parts,
+            } => {
+                let image = |part: usize| (part, plan.stills[part].block);
+                let images: Vec<_> = parts.iter().map(|part| part.map(image)).collect();
+                let number = self.albums.len() + albums.len();
+                let shown = (shown, quality);
+                let (album, from) = sight.follow(works, &images, *background, shown, number)?;
+                albums.push(album);
+                from
+            }
             Source::Changed {
                 image,
                 effects,
@@ -142,7 +189,7 @@ impl Layout {
                 soften::shadow(works, painted(*image), spread, *by, shown)
             }
             Source::Behind { image, spread, end } => {
-                soften::behind(works, painted(*image), spread, end, shown)
+                soften::behind(works, painted(*image), spread, end.as_ref(), shown)
             }
             Source::Footage(pixels, place) => {
                 footage::shrink(works, textures.want(pixels), pixels, place, shown)
@@ -151,6 +198,6 @@ impl Layout {
                 1 => From::Image(still),
                 points => soften::points(works, From::Image(still), shown, points),
             },
-        }
+        })
     }
 }

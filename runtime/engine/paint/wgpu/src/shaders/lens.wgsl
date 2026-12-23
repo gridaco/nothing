@@ -1,0 +1,237 @@
+// Planes that stand in space, seen through a lens.
+
+struct Copy {
+    @size(128) blocks: Blocks,
+}
+
+@group(0) @binding(0) var<storage, read> copies: array<Copy>;
+
+fn copied(work: Work) -> vec4f {
+    let blocks = copies[work.number].blocks;
+    return textureLoad(source, pixel(work, blocks) + blocks.first, 0);
+}
+
+// Lay an image beside others.
+@fragment
+fn lay(work: Work) -> @location(0) vec4f {
+    return copied(work);
+}
+
+// Lay the square of its alpha there. Where something dense stands next to
+// nothing, the average of these squares is larger than the square of the
+// average alpha.
+@fragment
+fn lay_squares(work: Work) -> @location(0) vec4f {
+    let alpha = copied(work).a;
+    return vec4f(0.0, 0.0, 0.0, alpha * alpha);
+}
+
+// Four pixels become one.
+fn four(work: Work, light: bool) -> vec4f {
+    let first = vec2i(work.at.xy) * 2;
+    var sum = vec4f();
+    for (var number = 0; number < 4; number++) {
+        let color = textureLoad(source, first + vec2i(number & 1, number >> 1u), 0);
+        if light {
+            sum += to_light(color);
+        } else {
+            sum += color;
+        }
+    }
+    return sum / 4.0;
+}
+
+@fragment
+fn halve(work: Work) -> @location(0) vec4f {
+    return four(work, false);
+}
+
+@fragment
+fn halve_light(work: Work) -> @location(0) vec4f {
+    return to_stored(four(work, true));
+}
+
+struct Lens {
+    blocks: Blocks,
+    // From pixels of the block to how far aside a ray through the middle of the
+    // lens is, one unit ahead.
+    aside: mat3x2f,
+    // See `Width` in `part.rs`.
+    pixel: f32,
+    opening: f32,
+    // Of the scene, multiplied by its alpha.
+    background: vec4f,
+    // One divided by how far ahead all rays of a point meet.
+    focus: f32,
+    near: f32,
+    far: f32,
+    // Whether the rays are averaged as light.
+    light: u32,
+    // Where the numbers of the rays and of the planes start, and how many of
+    // them there are.
+    first_ray: u32,
+    rays: u32,
+    first_plane: u32,
+    planes: u32,
+    // How far below each image the squares of its alpha are. Only light needs
+    // them.
+    @size(16) squares: f32,
+}
+
+@group(0) @binding(0) var<storage, read> lenses: array<Lens>;
+// For each ray where it crosses the pixel, and where it passes the opening.
+//
+// For each plane where the lens is in its units and how far ahead its nearest
+// point is; which way the picture's right side goes there, and where its first
+// part is; the same for the lower side, and how many parts follow that one; and
+// the way straight ahead.
+//
+// For each part of a plane the way from there to the pixels of the album, as
+// two rows, with the upper left corner of its image; then the other corner, how
+// many pixels a square takes that is one unit wide and one unit ahead, and
+// whether its pixels lie beside those of the picture (1) or beneath them (0).
+@group(0) @binding(1) var<storage, read> numbers: array<vec4f>;
+
+// A ray in the units of a plane: along its right and its lower side, and away
+// from it.
+struct Ray {
+    start: vec3f,
+    // For each unit ahead.
+    way: vec3f,
+}
+
+fn ray(plane: u32, aside: vec2f, through: vec2f) -> Ray {
+    let eye = numbers[plane].xyz;
+    let across = numbers[plane + 1u].xyz;
+    let down = numbers[plane + 2u].xyz;
+    let ahead = numbers[plane + 3u].xyz;
+    return Ray(
+        eye + across * through.x + down * through.y,
+        across * aside.x + down * aside.y + ahead,
+    );
+}
+
+// What a ray meets.
+struct Met {
+    color: vec4f,
+    // 1 if parts of it are dense and the others empty, and 0 if it is as
+    // see-through everywhere.
+    uneven: f32,
+}
+
+// Read a part of a plane where a ray meets it. One ray goes to where edges are
+// told apart, and the other one to the middle of the pixel.
+fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead: f32) -> Met {
+    // Each part goes on until things look half as large on it, which takes two
+    // of them.
+    let nearest = numbers[plane].w;
+    let first = u32(numbers[plane + 1u].w);
+    let last = numbers[plane + 2u].w;
+    let part = first + 3u * u32(clamp(floor(2.0 * log2(ahead / nearest)), 0.0, last));
+    let across = numbers[part];
+    let down = numbers[part + 1u];
+    let more = numbers[part + 2u];
+
+    // How many rays it takes to read all that lies beneath a pixel, and all
+    // that the opening shows next to that.
+    let pixel = ahead * lens.pixel;
+    let blur = lens.opening * (1.0 - ahead * lens.focus);
+    let reads = vec2f(pixel * pixel, blur * blur) * ahead * more.z;
+
+    // One may be enough, but only in the middle.
+    let spread = more.w * sqrt(saturate(1.0 - 1.0 / reads.x));
+    let ray = ray(plane, mix(middle, edge, spread), through);
+    let meets = vec3f(ray.start.xy - ray.way.xy * (ray.start.z / ray.way.z), 1.0);
+    let at = vec2f(dot(across.xyz, meets), dot(down.xyz, meets));
+
+    // If there are too few rays, each has to read more.
+    let level = max(log2((reads.x + reads.y) / f32(lens.rays)) / 2.0, 0.0);
+    let around = exp2(level);
+    if any(at < vec2f(across.w, down.w) - around) || any(at > more.xy + around) {
+        return Met();
+    }
+    let size = vec2f(textureDimensions(source));
+    let color = textureSampleLevel(source, evenly, at / size, level);
+    let rest = color.a * (1.0 - color.a);
+    if lens.light == 0u || rest < 0.0001 {
+        return Met(color, 0.0);
+    }
+    let beneath = (at + vec2f(0.0, lens.squares)) / size;
+    let squares = textureSampleLevel(source, evenly, beneath, level).a;
+    return Met(color, saturate((squares - color.a * color.a) / rest));
+}
+
+// What a ray shows, and all that it stands for. Planes cover each other in the
+// order in which it meets them. For an open lens this is light.
+fn followed(lens: Lens, edge: vec2f, middle: vec2f, through: vec2f) -> vec4f {
+    // Some of what it stands for ends at something dense. The rest goes on, and
+    // what that has met so far mixes as it is stored.
+    var ended = vec4f();
+    var left = 1.0;
+    var sum = vec4f();
+    var before = 0.0;
+    for (var step = 0u; step < lens.planes; step++) {
+        var after = -1.0;
+        var ahead = 0.0;
+        var nearest = 0u;
+        for (var number = 0u; number < lens.planes; number++) {
+            let plane = lens.first_plane + number * 4u;
+            let ray = ray(plane, edge, through);
+            if ray.start.z * ray.way.z >= 0.0 {
+                continue;
+            }
+            let there = -ray.start.z / ray.way.z;
+            // Of two planes at the same distance the later one covers the
+            // other.
+            let order = there * (1.0 - f32(number) * 0.000001);
+            if there >= lens.near && there <= lens.far && order > before
+                && (after < 0.0 || order < after) {
+                after = order;
+                ahead = there;
+                nearest = plane;
+            }
+        }
+        if after < 0.0 {
+            break;
+        }
+        before = after;
+        let met = met(lens, nearest, edge, middle, through, ahead);
+        let clear = 1.0 - sum.a;
+        var next = sum + met.color * clear;
+        let ends = met.color.a * met.uneven;
+        if ends > 0.0 {
+            let dense = vec4f(met.color.rgb / met.color.a, 1.0);
+            ended += to_light(sum + dense * clear) * left * ends;
+            left *= 1.0 - ends;
+            next = mix(next, sum, (met.uneven - ends) / (1.0 - ends));
+        }
+        sum = next;
+        if sum.a > 0.999 || left < 0.001 {
+            break;
+        }
+    }
+    sum += lens.background * (1.0 - sum.a);
+    if lens.light == 0u {
+        return sum;
+    }
+    return ended + to_light(sum) * left;
+}
+
+@fragment
+fn follow(work: Work) -> @location(0) vec4f {
+    let lens = lenses[work.number];
+    let corner = vec2f(pixel(work, lens.blocks));
+    let middle = lens.aside * vec3f(corner + 0.5, 1.0);
+    var sum = vec4f();
+    for (var number = 0u; number < lens.rays; number++) {
+        let ray = numbers[lens.first_ray + number];
+        let edge = lens.aside * vec3f(corner + ray.xy, 1.0);
+        let bend = ray.zw * lens.focus;
+        sum += followed(lens, edge - bend, middle - bend, ray.zw);
+    }
+    sum /= f32(lens.rays);
+    if lens.light != 0u {
+        return to_stored(sum);
+    }
+    return sum;
+}

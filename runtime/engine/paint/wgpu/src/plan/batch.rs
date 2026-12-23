@@ -3,7 +3,10 @@ use super::{
     Plan, Source,
     order::{Run, Spot, order, taken},
 };
-use crate::sheet::{Rows, Tiles, around};
+use crate::{
+    average::Quality,
+    sheet::{Rows, Tiles, around},
+};
 
 /// Some stills whose images are painted at the same time.
 #[derive(Debug)]
@@ -23,19 +26,19 @@ pub(crate) struct Batch {
 pub(crate) fn batches(
     plan: &Plan<'_>,
     round: usize,
-    passes: usize,
+    quality: Quality,
     spots: &mut [Spot],
 ) -> Vec<Batch> {
     let mut batches = Vec::new();
     let mut waiting: Vec<_> = (plan.stills.iter().enumerate())
         .filter(|(_, still)| still.round == round)
         .filter_map(|(number, still)| {
-            let piled = matches!(still.source, Source::Piled(_));
-            Some((
-                number,
-                still.source.image()?,
-                if piled { 1 } else { passes },
-            ))
+            let passes = match still.source {
+                Source::Piled(_) => 1,
+                Source::Fine(_) => quality.fine_passes(),
+                _ => quality.passes(),
+            };
+            Some((number, still.source.image()?, passes))
         })
         .collect();
     let size = |image: usize| taken(&plan.images[image].block);

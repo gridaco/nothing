@@ -3,13 +3,14 @@
 mod marks;
 mod random;
 mod soft;
+mod space;
 mod tree;
 
 use super::*;
 use nothing_picture::{
-    Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Fill, Format, Gradient, Grid, Group,
-    Ink, Items, Kind, Look, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule, Scene,
-    Shade, Shape, Shared, Stop, Trace, Verb,
+    Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
+    Grid, Group, Ink, Items, Kind, Look, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading,
+    Rule, Scene, Shade, Shadow, Shape, Shared, Stop, Trace, Verb,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -80,7 +81,7 @@ const ROUND: f64 = 0.022;
 /// looks at. A point right beside an edge can show either side, so there is a
 /// least and a most.
 fn expected(picture: &Picture, quality: Quality, pixel: [u32; 2], slack: f64) -> [Shade; 2] {
-    let shifts = quality.shifts();
+    let shifts = shifts(quality.passes());
     let pixel = pixel.map(f64::from);
     let steps: &[f64] = if slack > 0. {
         &[0., -1., -0.5, 0.5, 1.]
@@ -177,6 +178,41 @@ fn drawing(outline: Shared<Outline>, inks: Vec<Ink>) -> Kind {
         shape: Shape::Outline(outline),
         inks,
     })
+}
+
+fn effects(effects: Vec<Effect>) -> Group {
+    Group {
+        merged: Some(Merged {
+            effects,
+            blend: Blend::Normal,
+        }),
+        ..Group::default()
+    }
+}
+
+fn light(stored: f64) -> f64 {
+    if stored <= 0.04045 {
+        stored / 12.92
+    } else {
+        ((stored + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn stored(light: f64) -> f64 {
+    if light <= 0.003_130_8 {
+        light * 12.92
+    } else {
+        1.055 * light.powf(1. / 2.4) - 0.055
+    }
+}
+
+/// Change the color of a premultiplied shade.
+fn change([red, green, blue, alpha]: Shade, by: fn(f64) -> f64) -> Shade {
+    if alpha <= 0. {
+        return [0.; 4];
+    }
+    let color = [red, green, blue].map(|part| by((part / alpha).max(0.)) * alpha);
+    [color[0], color[1], color[2], alpha]
 }
 
 #[test]

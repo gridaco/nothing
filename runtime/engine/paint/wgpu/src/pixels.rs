@@ -114,11 +114,6 @@ impl Area {
         min: [f64::INFINITY; 2],
         max: [f64::NEG_INFINITY; 2],
     };
-    /// Without an end.
-    pub(crate) const EVERYWHERE: Self = Self {
-        min: [f64::NEG_INFINITY; 2],
-        max: [f64::INFINITY; 2],
-    };
 
     pub(crate) fn is_empty(&self) -> bool {
         !(0..2).all(|axis| self.min[axis] < self.max[axis])
@@ -343,7 +338,7 @@ mod tests {
         assert_eq!(area(0., 2.).within(area(1., 3.)), area(1., 2.));
         assert_eq!(area(0., 2.).with(Area::NOTHING), area(0., 2.));
         assert_eq!(Area::NOTHING.with(area(0., 2.)), area(0., 2.));
-        assert!(Area::EVERYWHERE.holds(&area(0., 2.)));
+        assert!(area(0., 2.).holds(&area(1., 2.)) && !area(0., 2.).holds(&area(1., 3.)));
         let block = Block::around(area(-0.5, 2.));
         assert_eq!((block.min, block.size), ([-1; 2], [3; 2]));
         assert!(Block::around(Area::NOTHING).is_empty());

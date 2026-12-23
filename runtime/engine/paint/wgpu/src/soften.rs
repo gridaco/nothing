@@ -4,7 +4,7 @@ mod kernel;
 use crate::{
     pixels::{Area, Block, Growth, ToPixels},
     plan::nodes::End,
-    works::{About, From, Tap, Tool, Work, Works},
+    works::{About, From, Tool, Work, Works},
 };
 pub(crate) use kernel::Spread;
 use kernel::{GROWS, half_taps, line, pairs};
@@ -187,7 +187,7 @@ pub(crate) fn behind(
     works: &mut Works,
     (still, image): (usize, Block),
     spread: &Spread,
-    end: &End,
+    end: Option<&End>,
     shown: Block,
 ) -> From {
     let image = Image {
@@ -195,8 +195,6 @@ pub(crate) fn behind(
         block: image,
         stored: true,
     };
-    // Without an end nothing is beside it.
-    let end = Some(end).filter(|end| end.area != Area::EVERYWHERE);
     let soft = soften(works, &image, spread, [0.; 2], shown, end);
     finish(works, Tool::Grow, &soft, &image, [0.; 4], shown, true)
 }
@@ -424,12 +422,9 @@ fn gather(
     halves: [bool; 2],
     taps: &[([f64; 2], f64)],
 ) -> From {
-    let first = works.taps.len() as u32;
-    works.taps.extend(taps.iter().map(|&(at, share)| Tap {
-        at: at.map(|at| at as f32),
-        share: share as f32,
-        unused: 0.,
-    }));
+    let first = works.numbers.len() as u32;
+    let tap = |&([x, y], share): &([f64; 2], f64)| [x, y, share, 0.].map(|n| n as f32);
+    works.numbers.extend(taps.iter().map(tap));
     let scale = halves.map(|halves| if halves { 2. } else { 1. });
     let offset =
         [0, 1].map(|axis| f64::from(here.min[axis]) * scale[axis] - f64::from(read.min[axis]));

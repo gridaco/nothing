@@ -178,7 +178,7 @@ mod tests {
     fn draw<'a>(coat: Coat<'a>) -> Step<'a> {
         Step::Draw(Draw {
             form: Form::All,
-            cut: Area::EVERYWHERE,
+            cut: Area::NOTHING,
             depth: 0,
             coat,
             tone: None,

@@ -23,13 +23,31 @@ pub(crate) struct Sheet {
 
 /// A texture with finished pixels.
 pub(crate) struct Finished {
+    kind: Kind,
     pub(crate) size: [u32; 2],
-    format: wgpu::TextureFormat,
     pub(crate) view: wgpu::TextureView,
-    /// How a shader reads it as the color of something.
+    /// How a shader reads it as the color of something, together with its
+    /// copies.
     pub(crate) pixels: wgpu::BindGroup,
     /// How a shader reads it as a tone.
     pub(crate) tone: wgpu::BindGroup,
+    /// Each is half as large as the one before.
+    pub(crate) copies: Vec<Copy>,
+}
+
+/// A smaller copy of a texture.
+pub(crate) struct Copy {
+    pub(crate) view: wgpu::TextureView,
+    /// How a shader reads what it is a copy of.
+    pub(crate) source: wgpu::BindGroup,
+}
+
+/// What a texture for finished pixels is made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Kind {
+    pub(crate) format: wgpu::TextureFormat,
+    /// How many smaller copies it has.
+    pub(crate) copies: u32,
 }
 
 pub(crate) struct Pool {
@@ -52,12 +70,12 @@ impl Pool {
         take(
             &mut self.sheets,
             size,
-            |sheet| sheet.size,
+            STEP,
+            |sheet| Some(sheet.size),
             |size| {
-                let color = texture(&self.device, SHEET, size, SAMPLES, USED);
-                let depth = wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
-                let depth = texture(&self.device, DEPTH, size, SAMPLES, depth);
+                let color = view(&texture(&self.device, SHEET, size, (SAMPLES, 1), USED));
+                let depth = texture(&self.device, DEPTH, size, (SAMPLES, 1), ONCE);
+                let depth = view(&depth);
                 let samples = group(&self.device, &layouts.sheet, &color);
                 Sheet {
                     size,
@@ -74,27 +92,36 @@ impl Pool {
         &mut self,
         layouts: &Layouts,
         textures: &Textures,
-        format: wgpu::TextureFormat,
+        kind: Kind,
         size: [u32; 2],
     ) -> Rc<Finished> {
+        let Kind { format, copies } = kind;
         take(
             &mut self.stills,
             size,
-            |still| {
-                if still.format == format {
-                    still.size
-                } else {
-                    [0; 2]
-                }
-            },
+            // The smallest copy has whole pixels, too.
+            STEP.max(1 << copies),
+            |still| (still.kind == kind).then_some(still.size),
             |size| {
-                let view = texture(&self.device, format, size, 1, USED);
+                let texture = texture(&self.device, format, size, (1, copies + 1), USED);
+                let one = |copy: u32| {
+                    texture.create_view(&wgpu::TextureViewDescriptor {
+                        base_mip_level: copy,
+                        mip_level_count: Some(1),
+                        ..Default::default()
+                    })
+                };
+                let copies = (1..=copies).map(|copy| Copy {
+                    view: one(copy),
+                    source: textures.group(layouts, &one(copy - 1)),
+                });
                 Finished {
+                    kind,
                     size,
-                    format,
-                    pixels: textures.group(layouts, &view),
-                    tone: group(&self.device, &layouts.tone, &view),
-                    view,
+                    pixels: textures.group(layouts, &view(&texture)),
+                    tone: group(&self.device, &layouts.tone, &one(0)),
+                    view: one(0),
+                    copies: copies.collect(),
                 }
             },
         )
@@ -103,9 +130,7 @@ impl Pool {
     /// Tells which triangles of a mark come before others. It is only used
     /// within one pass.
     pub(crate) fn taken(&self, size: [u32; 2]) -> wgpu::TextureView {
-        let once =
-            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
-        texture(&self.device, TAKEN, size, 1, once)
+        view(&texture(&self.device, TAKEN, size, (1, 1), ONCE))
     }
 
     /// A picture is done. Let go of textures that none has used for long.
@@ -121,28 +146,37 @@ impl Pool {
     }
 }
 
+/// Painted on, and read later.
 const USED: wgpu::TextureUsages =
     wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::TEXTURE_BINDING);
+/// Only of use while it is painted on.
+const ONCE: wgpu::TextureUsages =
+    wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::TRANSIENT_ATTACHMENT);
 
-/// Take a texture that is free and only a little too large, or make one.
+/// Sides grow in steps of so many pixels, so that what grows or shrinks a
+/// little finds its texture again.
+const STEP: u32 = 32;
+
+/// Take a texture that is free and only a little too large, or make one. Those
+/// without a size are for something else.
 fn take<T>(
     kept: &mut Vec<(Rc<T>, u32)>,
     size: [u32; 2],
-    size_of: impl Fn(&T) -> [u32; 2],
+    step: u32,
+    size_of: impl Fn(&T) -> Option<[u32; 2]>,
     make: impl FnOnce([u32; 2]) -> T,
 ) -> Rc<T> {
     let pixels = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height);
-    // Sizes in steps, so that what grows or shrinks a little finds its
-    // texture again.
-    let size = size.map(|side| side.max(1).next_multiple_of(32));
+    let size = size.map(|side| side.max(1).next_multiple_of(step));
     let fits = |(texture, _): &&mut (Rc<T>, u32)| {
-        let other = size_of(texture);
-        Rc::strong_count(texture) == 1
-            && (0..2).all(|axis| other[axis] >= size[axis])
-            && pixels(other) * 4 <= pixels(size) * 5
+        size_of(texture).is_some_and(|other| {
+            Rc::strong_count(texture) == 1
+                && (0..2).all(|axis| other[axis] >= size[axis])
+                && pixels(other) * 4 <= pixels(size) * 5
+        })
     };
     let free = kept.iter_mut().filter(fits);
-    if let Some((texture, waits)) = free.min_by_key(|(texture, _)| pixels(size_of(texture))) {
+    if let Some((texture, waits)) = free.min_by_key(|(texture, _)| size_of(texture).map(pixels)) {
         *waits = 0;
         return Rc::clone(texture);
     }
@@ -155,23 +189,26 @@ fn texture(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
     [width, height]: [u32; 2],
-    sample_count: u32,
+    (sample_count, mip_level_count): (u32, u32),
     usage: wgpu::TextureUsages,
-) -> wgpu::TextureView {
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
+) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
         label: Some("painted on"),
         size: wgpu::Extent3d {
             width,
             height,
             depth_or_array_layers: 1,
         },
-        mip_level_count: 1,
+        mip_level_count,
         sample_count,
         dimension: wgpu::TextureDimension::D2,
         format,
         usage,
         view_formats: &[],
-    });
+    })
+}
+
+fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
     texture.create_view(&Default::default())
 }
 

@@ -19,6 +19,8 @@ pub(crate) enum From {
     Work(usize),
     /// Counts the pixels that `Textures` holds.
     Pixels(usize),
+    /// Images side by side, in several sizes.
+    Album(usize),
 }
 
 /// What a work does. Each has a shader of the same name.
@@ -36,6 +38,16 @@ pub(crate) enum Tool {
     Shade,
     /// Averages the pixels of a video that fall together.
     Shrink,
+    /// Copies an image onto an album.
+    Lay,
+    /// Copies only the squares of its alpha.
+    LaySquares,
+    /// Makes an album half as large.
+    Halve,
+    /// The same, and averages light instead of stored colors.
+    HalveLight,
+    /// Shows the planes of an album through a lens.
+    Follow,
 }
 
 impl Tool {
@@ -52,6 +64,11 @@ impl Tool {
             Self::Drop => "drop",
             Self::Shade => "shade",
             Self::Shrink => "shrink",
+            Self::Lay => "lay",
+            Self::LaySquares => "lay_squares",
+            Self::Halve => "halve",
+            Self::HalveLight => "halve_light",
+            Self::Follow => "follow",
         }
     }
 }
@@ -68,23 +85,12 @@ pub(crate) struct Work {
     pub(crate) about: About,
 }
 
-/// One pixel, or a point between two, that a work adds up. The same as `Tap`
-/// in `works.wgsl`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct Tap {
-    /// How far away it is.
-    pub(crate) at: [f32; 2],
-    /// How much it counts.
-    pub(crate) share: f32,
-    pub(crate) unused: f32,
-}
-
 /// All works of a picture. A work only reads those before it.
 #[derive(Default)]
 pub(crate) struct Works {
     pub(crate) list: Vec<Work>,
-    pub(crate) taps: Vec<Tap>,
+    /// What has no room in [`Work::about`], like the taps of a blur.
+    pub(crate) numbers: Vec<[f32; 4]>,
 }
 
 /// The same as `Work` in `works.wgsl`: where the blocks are, on the texture of
@@ -106,7 +112,7 @@ impl Works {
     }
 
     /// Find out which works can be done at once. All that they read outside of
-    /// the range is there already.
+    /// the range is there already. Those that fill an album are left out.
     pub(crate) fn shelves(&self, range: Range<usize>) -> Vec<Shelf> {
         let mut turns: Vec<Vec<usize>> = Vec::new();
         let mut turn_of = vec![0; range.len()];
@@ -119,6 +125,9 @@ impl Works {
                 }
                 _ => None,
             });
+            if matches!(work.tool, Tool::Lay | Tool::LaySquares) {
+                continue;
+            }
             let turn = after.max().unwrap_or(0);
             turn_of[at - range.start] = turn;
             if turns.len() == turn {
@@ -164,6 +173,7 @@ impl Workshop {
             include_str!("shaders/soften.wgsl"),
             include_str!("shaders/together.wgsl"),
             include_str!("shaders/footage.wgsl"),
+            include_str!("shaders/lens.wgsl"),
         );
         let shaders = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("works"),
@@ -224,11 +234,11 @@ impl Workshop {
     }
 
     /// What all works share.
-    pub(crate) fn shared(&self, works: &wgpu::Buffer, taps: &wgpu::Buffer) -> wgpu::BindGroup {
+    pub(crate) fn shared(&self, works: &wgpu::Buffer, numbers: &wgpu::Buffer) -> wgpu::BindGroup {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("works"),
             layout: &self.shared,
-            entries: &[(0, works), (1, taps)].map(|(binding, buffer)| wgpu::BindGroupEntry {
+            entries: &[(0, works), (1, numbers)].map(|(binding, buffer)| wgpu::BindGroupEntry {
                 binding,
                 resource: buffer.as_entire_binding(),
             }),

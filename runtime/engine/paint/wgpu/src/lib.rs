@@ -3,6 +3,7 @@ mod average;
 mod cut;
 mod fill;
 mod footage;
+mod lens;
 mod mark;
 mod paint;
 mod pixels;

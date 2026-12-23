@@ -1,7 +1,7 @@
 //! Blurs, shadows and glass, compared with integrals and with plain sums over
 //! every pixel.
 use super::*;
-use nothing_picture::{Behind, BoxShadow, Effect, Shadow};
+use nothing_picture::{Behind, BoxShadow};
 
 /// The part of a Gaussian that lies below a point.
 fn below(at: f64) -> f64 {
@@ -35,31 +35,6 @@ fn soft_line([from, to]: [f64; 2], sigma: f64, pixel: f64) -> f64 {
     past(from) - past(to)
 }
 
-fn light(stored: f64) -> f64 {
-    if stored <= 0.04045 {
-        stored / 12.92
-    } else {
-        ((stored + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-fn stored(light: f64) -> f64 {
-    if light <= 0.003_130_8 {
-        light * 12.92
-    } else {
-        1.055 * light.powf(1. / 2.4) - 0.055
-    }
-}
-
-/// Change the color of a premultiplied shade.
-fn change([red, green, blue, alpha]: Shade, by: fn(f64) -> f64) -> Shade {
-    if alpha <= 0. {
-        return [0.; 4];
-    }
-    let color = [red, green, blue].map(|part| by((part / alpha).max(0.)) * alpha);
-    [color[0], color[1], color[2], alpha]
-}
-
 /// Look for the pixel that is farthest from what it should show, in 255ths.
 fn worst(picture: &Picture, expected: impl Fn([f64; 2]) -> Shade) -> (f64, String) {
     let [width, _] = picture.size;
@@ -87,16 +62,6 @@ fn grouped(place: Place, about: Group, inside: Vec<(Place, Kind)>) -> Items {
     }
     items.close(open, place, about);
     items
-}
-
-fn effects(effects: Vec<Effect>) -> Group {
-    Group {
-        merged: Some(Merged {
-            effects,
-            blend: Blend::Normal,
-        }),
-        ..Group::default()
-    }
 }
 
 const RED: [f32; 4] = [0.8, 0.2, 0.4, 1.];
