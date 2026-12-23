@@ -3,10 +3,16 @@
 //! It answers what somebody points at, and it tells the tests of a painter
 //! what they should see. It is no painter: it knows no pixels, and it can't say
 //! how much a blur leaves of a color.
+mod inside;
+mod reach;
+
 use crate::{
-    Bent, Blend, Bounds, Content, Fill, Gradient, Group, Ink, Iter, Kind, Mark, Mask, Merged, Mesh,
-    Outline, Picture, Pixels, Place, Ramp, Reading, Rule, Scene, Shape, Tone, Trace, Verb,
+    Bent, Blend, Bounds, BoxShadow, Color, Content, Effect, Fill, Gradient, Group, Ink, Iter, Kind,
+    Mark, Mask, Merged, Mesh, Outline, Picture, Pixels, Place, Ramp, Reading, Scene, Shape, Space,
+    Tone,
 };
+use inside::plain;
+use reach::Reach;
 
 type Point = [f64; 2];
 
@@ -14,6 +20,10 @@ type Point = [f64; 2];
 pub type Shade = [f64; 4];
 
 const NOTHING: Shade = [0.; 4];
+
+/// Every shadow asks for another look at what casts it, and shadows of shadows
+/// would ask forever. After this many they aren't there.
+const SHADOWS: usize = 1000;
 
 /// Where to look at a picture, in its pixels.
 #[derive(Clone, Copy, Debug)]
@@ -39,7 +49,15 @@ impl From<Point> for Look {
     }
 }
 
-impl Look {
+/// A look in the units of the things that stand there.
+#[derive(Clone, Copy)]
+struct Spot {
+    look: Look,
+    /// Things so near count as if they stood right there.
+    reach: Reach,
+}
+
+impl Spot {
     /// The same points in the units of a thing that stands there. `None` if it
     /// is squeezed to a line.
     fn stand(&self, place: &Place) -> Option<Self> {
@@ -47,43 +65,94 @@ impl Look {
         let area = a * e - b * d;
         let along = |[x, y]: Point| [(e * x - b * y) / area, (a * y - d * x) / area];
         let back = |[x, y]: Point| along([x - c, y - f]);
-        let there = Self {
-            edges: back(self.edges),
-            colors: back(self.colors),
-            pixel: self.pixel.map(along),
-        };
-        let known = there
-            .edges
-            .iter()
-            .chain(&there.colors)
-            .all(|n| n.is_finite());
-        known.then_some(there)
+        Self {
+            look: Look {
+                edges: back(self.look.edges),
+                colors: back(self.look.colors),
+                pixel: self.look.pixel.map(along),
+            },
+            reach: self.reach.mapped(along),
+        }
+        .known()
+    }
+
+    fn known(self) -> Option<Self> {
+        let Look { edges, colors, .. } = self.look;
+        let known = edges.iter().chain(&colors).all(|n| n.is_finite());
+        known.then_some(self)
+    }
+
+    fn moved(mut self, [x, y]: Point) -> Self {
+        for point in [&mut self.look.edges, &mut self.look.colors] {
+            *point = [point[0] + x, point[1] + y];
+        }
+        self
+    }
+
+    /// Where a Gaussian and an offset bring here what this one sees.
+    fn softened(self, sigma: f32, [x, y]: [f32; 2]) -> Self {
+        let mut spot = self.moved([-f64::from(x), -f64::from(y)]);
+        spot.reach = self.reach.softened(sigma);
+        spot
+    }
+
+    fn sees(&self, outline: &Outline) -> bool {
+        outline.holds(self.look.edges)
+            || outline.any_curve(|curve| self.reach.meets(curve, self.look.edges))
+    }
+
+    /// Whether it sees something that is outside of an outline.
+    fn sees_past(&self, outline: &Outline) -> bool {
+        !outline.holds(self.look.edges)
+            || outline.any_curve(|curve| self.reach.meets(curve, self.look.edges))
+    }
+
+    /// The sides of the box that an image is averaged over.
+    fn size(&self, least: Point) -> Point {
+        let reach = self.reach.size();
+        [0, 1].map(|axis| reach[axis].max(least[axis]).max(1.))
     }
 }
 
 impl Picture {
-    /// The color at one point. What an effect changes shows as if the effect
-    /// weren't there.
+    /// The color at one point. A Gaussian brings everything there that is no
+    /// more than three deviations away, and as strong as it was. What is
+    /// softened [`Behind`](crate::Behind) a group shows as if it weren't.
     pub fn at(&self, look: impl Into<Look>) -> Shade {
         let scale = Place {
             across: [self.scale[0], 0., 0.],
             down: [0., self.scale[1], 0.],
         };
-        let mut colors = vec![NOTHING];
-        if let Some(look) = look.into().stand(&scale) {
-            let mut steps = vec![Step::Scene(&self.scene, look)];
-            // Groups nest thousands deep, so they wait on the heap.
-            while let Some(step) = steps.pop() {
-                step.take(&mut colors, &mut steps);
-            }
+        let spot = Spot {
+            look: look.into(),
+            reach: Reach::default(),
+        };
+        let mut walk = Walk {
+            colors: vec![NOTHING],
+            steps: Vec::new(),
+            shadows: 0,
+        };
+        if let Some(spot) = spot.stand(&scale) {
+            walk.steps.push(Step::Scene(&self.scene, spot));
         }
-        colors[0]
+        // Groups nest thousands deep, so they wait on the heap.
+        while let Some(step) = walk.steps.pop() {
+            walk.take(step);
+        }
+        walk.colors[0]
     }
 }
 
+struct Walk<'a> {
+    /// The color on every image that isn't laid down yet.
+    colors: Vec<Shade>,
+    steps: Vec<Step<'a>>,
+    shadows: usize,
+}
+
 enum Step<'a> {
-    Scene(&'a Scene, Look),
-    Things(Iter<'a>, Look),
+    Scene(&'a Scene, Spot),
+    Things(Iter<'a>, Spot),
     /// A new image starts.
     Start,
     /// What was painted since then is laid down.
@@ -93,156 +162,265 @@ enum Step<'a> {
     Group {
         group: &'a Group,
         inside: Iter<'a>,
-        look: Look,
+        spot: Spot,
         shows: f64,
     },
+    /// A new image with what is in a group, after these effects.
+    Image {
+        effects: &'a [Effect],
+        inside: Iter<'a>,
+        spot: Spot,
+    },
+    /// The last image gets the shadow that the one before it casts.
+    DropShadow(Color),
+    InnerShadow(Color),
     /// Everything in a group is painted. This was there before, and so much of
     /// the group shows.
     Weigh(Shade, f64),
 }
 
-impl<'a> Step<'a> {
-    fn take(self, colors: &mut Vec<Shade>, steps: &mut Vec<Self>) {
-        match self {
-            Self::Scene(scene, look) => {
-                let edges = Bounds {
-                    min: [0.; 2],
-                    max: scene.extent.map(|side| side as f32),
-                };
-                if !within(&edges, look.edges) {
-                    return;
-                }
-                if let Some(background) = &scene.background {
-                    lay(colors, weighed(background), Blend::Normal);
-                }
-                if let Content::Flat { view, items } = &scene.content
-                    && let Some(look) = look.stand(view)
-                {
-                    steps.push(Self::Things(items.iter(), look));
-                }
-            }
-            Self::Things(mut things, look) => {
+impl<'a> Walk<'a> {
+    fn take(&mut self, step: Step<'a>) {
+        match step {
+            Step::Scene(scene, spot) => self.scene(scene, spot),
+            Step::Things(mut things, spot) => {
                 let Some(thing) = things.next() else {
                     return;
                 };
-                steps.push(Self::Things(things, look));
-                let Some(look) = look.stand(&thing.item.place) else {
+                self.steps.push(Step::Things(things, spot));
+                let Some(spot) = spot.stand(&thing.item.place) else {
                     return;
                 };
                 match &thing.item.kind {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
-                            Shape::Outline(outline) => share(outline.holds(look.edges)),
-                            Shape::Mark(mark) => mark.at(look),
+                            Shape::Outline(outline) => share(spot.sees(outline)),
+                            Shape::Mark(mark) => mark.at(spot),
                         };
-                        ink(colors, &drawing.inks, look.colors, shows);
+                        self.ink(&drawing.inks, spot, shows);
                     }
                     Kind::BoxShadow(shadow) => {
-                        let [x, y] = shadow.shadow.offset.map(f64::from);
-                        let from = [look.edges[0] - x, look.edges[1] - y];
-                        let caster = shadow.caster.as_ref();
-                        let cast = caster.is_some_and(|caster| caster.holds(from));
-                        let edge = shadow.edge.holds(look.edges);
-                        if edge == shadow.inset && cast != shadow.inset {
-                            lay(colors, weighed(&shadow.shadow.color), Blend::Normal);
+                        if shadow.falls(spot) {
+                            self.lay(weighed(&shadow.shadow.color), Blend::Normal);
                         }
                     }
                     Kind::Footage(frame) => {
-                        let edges = Bounds {
-                            min: [0.; 2],
-                            max: frame.size().map(|side| side as f32),
-                        };
-                        if within(&edges, look.edges) {
-                            let [[a, b], [c, d]] = look.pixel;
-                            let size = [a.hypot(c), b.hypot(d)].map(|size| size.max(1.));
-                            lay(colors, frame.color(look.colors, size), Blend::Normal);
+                        if spot.sees(&Outline::from(corner(frame.size().map(f64::from)))) {
+                            let [[a, b], [c, d]] = spot.look.pixel;
+                            let size = spot.size([a.hypot(c), b.hypot(d)]);
+                            self.lay(frame.color(spot.look.colors, size), Blend::Normal);
                         }
                     }
-                    Kind::Bent(bent) => lay(colors, bent.at(look), Blend::Normal),
+                    Kind::Bent(bent) => self.lay(bent.at(spot), Blend::Normal),
                     Kind::Scene(scene) => {
-                        steps.push(Self::Lay(Blend::Normal));
-                        steps.push(Self::Scene(scene, look));
-                        steps.push(Self::Start);
+                        self.steps.push(Step::Lay(Blend::Normal));
+                        self.steps.push(Step::Scene(scene, spot));
+                        self.steps.push(Step::Start);
                     }
                     Kind::Group(group) => {
-                        let mut open = Self::Group {
+                        let mut open = Step::Group {
                             group,
                             inside: thing.inside,
-                            look,
+                            spot,
                             shows: f64::from(group.opacity),
                         };
                         if let Some(Mask::Painted { reading, .. }) = &group.mask {
-                            steps.push(Self::Masked(*reading, Box::new(open)));
-                            steps.push(Self::Things(thing.mask, look));
-                            open = Self::Start;
+                            self.steps.push(Step::Masked(*reading, Box::new(open)));
+                            self.steps.push(Step::Things(thing.mask, spot));
+                            open = Step::Start;
                         }
-                        steps.push(open);
+                        self.steps.push(open);
                     }
                 }
             }
-            Self::Start => colors.push(NOTHING),
-            Self::Lay(blend) => {
-                if let Some(color) = colors.pop() {
-                    lay(colors, color, blend);
-                }
+            Step::Start => self.colors.push(NOTHING),
+            Step::Lay(blend) => {
+                let color = self.image();
+                self.lay(color, blend);
             }
-            Self::Masked(reading, group) => {
-                let mask = colors.pop().unwrap_or(NOTHING);
+            Step::Masked(reading, group) => {
+                let mask = self.image();
                 let through = match reading {
                     Reading::Alpha => mask[3],
                     Reading::Brightness => 0.2126 * mask[0] + 0.7152 * mask[1] + 0.0722 * mask[2],
                 };
-                if let Self::Group {
+                if let Step::Group {
                     group,
                     inside,
-                    look,
+                    spot,
                     shows,
                 } = *group
                 {
                     let shows = shows * through;
-                    steps.push(Self::Group {
+                    self.steps.push(Step::Group {
                         group,
                         inside,
-                        look,
+                        spot,
                         shows,
                     });
                 }
             }
-            Self::Group {
+            Step::Group {
                 group,
                 inside,
-                look,
+                spot,
                 shows,
             } => {
                 let through = match &group.mask {
                     Some(Mask::Outline { place, outline }) => {
-                        share((look.stand(place)).is_some_and(|look| outline.holds(look.edges)))
+                        share((spot.stand(place)).is_some_and(|spot| spot.sees(outline)))
                     }
-                    Some(Mask::Silhouette(mesh)) => share(mesh.triangle(look.edges).is_some()),
+                    Some(Mask::Silhouette(mesh)) => share(mesh.triangle(spot).is_some()),
                     Some(Mask::Painted { .. }) | None => 1.,
                 };
                 let clip = group.clip.as_ref().map_or(1., |clip| {
-                    let mut cover = vec![NOTHING];
-                    for bent in &clip.by {
-                        lay(&mut cover, bent.at(look), Blend::Normal);
-                    }
-                    let [.., alpha] = cover[0];
+                    let cover = clip.by.iter().fold(NOTHING, |cover, bent| {
+                        blended(bent.at(spot), cover, Blend::Normal)
+                    });
+                    let [.., alpha] = cover;
                     if clip.inverted { 1. - alpha } else { alpha }
                 });
-                let below = colors.last().copied().unwrap_or(NOTHING);
-                steps.push(Self::Weigh(below, shows * through * clip));
-                if let Some(Merged { blend, .. }) = &group.merged {
-                    colors.push(NOTHING);
-                    steps.push(Self::Lay(*blend));
+                let below = self.colors.last().copied().unwrap_or(NOTHING);
+                self.steps.push(Step::Weigh(below, shows * through * clip));
+                match &group.merged {
+                    Some(Merged { effects, blend }) => {
+                        self.steps.push(Step::Lay(*blend));
+                        self.steps.push(Step::Image {
+                            effects,
+                            inside,
+                            spot,
+                        });
+                    }
+                    None => self.steps.push(Step::Things(inside, spot)),
                 }
-                steps.push(Self::Things(inside, look));
             }
-            Self::Weigh(below, shows) => {
-                if let Some(color) = colors.last_mut() {
+            Step::Image {
+                effects,
+                inside,
+                spot,
+            } => self.effect(effects, inside, spot),
+            Step::DropShadow(color) => {
+                let ([.., cast], image) = self.cast();
+                let shadow = weighed(&color).map(|part| part * cast);
+                self.colors.push(blended(image, shadow, Blend::Normal));
+            }
+            Step::InnerShadow(color) => {
+                let ([.., cast], [red, green, blue, alpha]) = self.cast();
+                let share = f64::from(color.alpha) * (1. - cast);
+                let shaded =
+                    |part: f64, color: f32| (1. - share) * part + share * alpha * f64::from(color);
+                self.colors.push([
+                    shaded(red, color.red),
+                    shaded(green, color.green),
+                    shaded(blue, color.blue),
+                    alpha,
+                ]);
+            }
+            Step::Weigh(below, shows) => {
+                if let Some(color) = self.colors.last_mut() {
                     *color = [0, 1, 2, 3].map(|n| below[n] + (color[n] - below[n]) * shows);
                 }
             }
         }
+    }
+
+    fn scene(&mut self, scene: &'a Scene, spot: Spot) {
+        if !spot.sees(&Outline::from(corner(scene.extent))) {
+            return;
+        }
+        if let Some(background) = &scene.background {
+            self.lay(weighed(background), Blend::Normal);
+        }
+        match &scene.content {
+            Content::Flat { view, items } => {
+                if let Some(spot) = spot.stand(view) {
+                    self.steps.push(Step::Things(items.iter(), spot));
+                }
+            }
+            Content::Space(space) => {
+                let middle = scene.extent.map(|side| -side / 2.);
+                self.space(space, spot.moved(middle));
+            }
+        }
+    }
+
+    /// Lay down what the light from the middle of the opening meets, from the
+    /// farthest plane to the nearest. The rest of the opening counts as far as
+    /// it reaches.
+    fn space(&mut self, space: &'a Space, spot: Spot) {
+        let mut met: Vec<_> = (space.planes.iter())
+            .filter_map(|plane| {
+                let (there, ahead) = space.lens.meets(plane, spot)?;
+                Some((ahead, plane.items.iter(), there))
+            })
+            .collect();
+        met.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, items, there) in met.into_iter().rev() {
+            self.steps.push(Step::Lay(Blend::Normal));
+            self.steps.push(Step::Things(items, there));
+            self.steps.push(Step::Start);
+        }
+    }
+
+    /// Start with the last effect, because it says where to look at what the
+    /// ones before it left.
+    fn effect(&mut self, effects: &'a [Effect], inside: Iter<'a>, spot: Spot) {
+        let Some((effect, effects)) = effects.split_last() else {
+            self.steps.push(Step::Things(inside, spot));
+            self.colors.push(NOTHING);
+            return;
+        };
+        let image = |spot| Step::Image {
+            effects,
+            inside: inside.clone(),
+            spot,
+        };
+        let (shadow, step): (_, fn(Color) -> Step<'a>) = match effect {
+            Effect::Blur { sigma } => {
+                self.steps.push(image(spot.softened(*sigma, [0.; 2])));
+                return;
+            }
+            Effect::DropShadow(shadow) => (shadow, Step::DropShadow),
+            Effect::InnerShadow(shadow) => (shadow, Step::InnerShadow),
+        };
+        if self.shadows < SHADOWS {
+            self.shadows += 1;
+            self.steps.push(step(shadow.color));
+            self.steps.push(image(spot));
+            self.steps
+                .push(image(spot.softened(shadow.sigma, shadow.offset)));
+        } else {
+            self.steps.push(image(spot));
+        }
+    }
+
+    /// The topmost image, which is finished.
+    fn image(&mut self) -> Shade {
+        self.colors.pop().unwrap_or(NOTHING)
+    }
+
+    /// What casts a shadow, and what it falls on.
+    fn cast(&mut self) -> (Shade, Shade) {
+        let image = self.image();
+        (self.image(), image)
+    }
+
+    /// Lay a color on the topmost image.
+    fn lay(&mut self, color: Shade, blend: Blend) {
+        if let Some(below) = self.colors.last_mut() {
+            *below = blended(color, *below, blend);
+        }
+    }
+
+    fn ink(&mut self, inks: &[Ink], spot: Spot, shows: f64) {
+        let Some(first) = inks.first().filter(|_| shows > 0.) else {
+            return;
+        };
+        let pile = inks.iter().enumerate().fold(NOTHING, |pile, (above, ink)| {
+            let blend = if above == 0 { Blend::Normal } else { ink.blend };
+            blended(ink.fill.at(spot), pile, blend)
+        });
+        self.lay(pile.map(|part| part * shows), first.blend);
     }
 }
 
@@ -250,17 +428,27 @@ fn share(inside: bool) -> f64 {
     f64::from(u8::from(inside))
 }
 
-fn weighed(color: &crate::Color) -> Shade {
+/// A box from the zero point on.
+fn corner(sides: [f64; 2]) -> Bounds {
+    Bounds {
+        min: [0.; 2],
+        max: sides.map(|side| side as f32),
+    }
+}
+
+impl From<Bounds> for Outline {
+    fn from(bounds: Bounds) -> Self {
+        Self::Box {
+            bounds,
+            radii: [[0.; 2]; 4],
+        }
+    }
+}
+
+fn weighed(color: &Color) -> Shade {
     let alpha = f64::from(color.alpha);
     let part = |part: f32| f64::from(part) * alpha;
     [part(color.red), part(color.green), part(color.blue), alpha]
-}
-
-/// Lay a color on the topmost image.
-fn lay(colors: &mut [Shade], color: Shade, blend: Blend) {
-    if let Some(below) = colors.last_mut() {
-        *below = blended(color, *below, blend);
-    }
 }
 
 /// The formula of [`Blend`].
@@ -279,24 +467,33 @@ fn blended(color: Shade, below: Shade, blend: Blend) -> Shade {
     [channel(0), channel(1), channel(2), u + v - u * v]
 }
 
-fn ink(colors: &mut [Shade], inks: &[Ink], at: Point, shows: f64) {
-    let Some(first) = inks.first().filter(|_| shows > 0.) else {
-        return;
-    };
-    let pile = inks.iter().enumerate().fold(NOTHING, |pile, (above, ink)| {
-        let blend = if above == 0 { Blend::Normal } else { ink.blend };
-        blended(ink.fill.at(at), pile, blend)
-    });
-    lay(colors, pile.map(|part| part * shows), first.blend);
+impl BoxShadow {
+    fn falls(&self, spot: Spot) -> bool {
+        let from = spot.softened(self.shadow.sigma, self.shadow.offset);
+        let cast = |caster: &Outline| {
+            if self.inset {
+                from.sees_past(caster)
+            } else {
+                from.sees(caster)
+            }
+        };
+        let cast = self.caster.as_ref().map_or(self.inset, cast);
+        let on = if self.inset {
+            spot.sees(&self.edge)
+        } else {
+            spot.sees_past(&self.edge)
+        };
+        cast && on
+    }
 }
 
 impl Fill {
-    fn at(&self, at: Point) -> Shade {
+    fn at(&self, spot: Spot) -> Shade {
         match self {
             Self::Color(color) => weighed(color),
-            Self::Gradient(gradient) => gradient.at(at),
-            Self::Image { pixels, place } => match Look::from(at).stand(place) {
-                Some(look) => pixels.color(look.colors, [1.; 2]),
+            Self::Gradient(gradient) => gradient.around(spot),
+            Self::Image { pixels, place } => match spot.stand(place) {
+                Some(spot) => pixels.color(spot.look.colors, spot.size([1.; 2])),
                 None => NOTHING,
             },
         }
@@ -304,6 +501,16 @@ impl Fill {
 }
 
 impl Gradient {
+    /// The average of points all over the reach.
+    fn around(&self, spot: Spot) -> Shade {
+        let points = spot.reach.spread(spot.look.colors);
+        let part = 1. / points.len() as f64;
+        (points.into_iter()).fold(NOTHING, |sum, point| {
+            let color = self.at(point);
+            [0, 1, 2, 3].map(|n| sum[n] + color[n] * part)
+        })
+    }
+
     fn at(&self, [x, y]: Point) -> Shade {
         let from = |center: [f32; 2]| [x - f64::from(center[0]), y - f64::from(center[1])];
         let t = match self.ramp {
@@ -388,33 +595,41 @@ impl Pixels {
 
 impl Mark {
     /// How strong its ink is.
-    fn at(&self, look: Look) -> f64 {
+    fn at(&self, spot: Spot) -> f64 {
         match &self.tone {
-            // As if the artwork were solid. How it is bent is the painter's.
-            Tone::Bent(_) => share(self.footprint.holds(look.edges)),
             Tone::Scattered {
                 artwork,
                 copies,
                 overlap,
-            } => copies.iter().fold(0., |tone, place| {
-                let copy = Look::from(look.edges).stand(place);
-                let copy = copy.map_or(0., |look| artwork.coverage(look.edges));
+            } if spot.reach.is_point() => copies.iter().fold(0., |tone, place| {
+                let copy = spot.stand(place);
+                let copy = copy.map_or(0., |spot| artwork.coverage(spot.look.edges));
                 overlap.combine(tone, copy)
             }) as f64,
+            // As if the artwork were solid. How it is bent is the painter's.
+            _ => share(spot.sees(&self.footprint)),
         }
     }
 }
 
 impl Mesh {
-    /// The last triangle that holds a point, and how far along its first and
-    /// its second side the point is.
-    fn triangle(&self, at: Point) -> Option<([usize; 3], Point)> {
-        let triangles = self.grid().triangles().iter().rev();
-        triangles
-            .filter_map(|corners| Some((*corners, self.along(corners, at)?)))
-            .find(|(_, [u, v])| *u >= 0. && *v >= 0. && u + v <= 1.)
+    /// The last triangle that a spot sees.
+    fn triangle(&self, spot: Spot) -> Option<[usize; 3]> {
+        let at = spot.look.edges;
+        let triangles = self.grid().triangles().iter().rev().copied();
+        let holds = |corners: &[usize; 3]| {
+            (self.along(corners, at)).is_some_and(|[u, v]| u >= 0. && v >= 0. && u + v <= 1.)
+        };
+        let near = |corners: &[usize; 3]| {
+            let solid = self.along(corners, at).is_some();
+            let corners = corners.map(|corner| plain(self.points()[corner]));
+            let sides = [[0, 1], [1, 2], [2, 0]];
+            solid && (sides.iter()).any(|side| spot.reach.meets(&side.map(|n| corners[n]), at))
+        };
+        (triangles.clone().find(holds)).or_else(|| triangles.clone().find(near))
     }
 
+    /// How far along the first and the second side of a triangle a point is.
     fn along(&self, corners: &[usize; 3], at: Point) -> Option<Point> {
         let [a, b, c] = corners.map(|corner| self.points()[corner]);
         let [b, c, at] = [b, c, at].map(|point| [point[0] - a[0], point[1] - a[1]]);
@@ -425,155 +640,32 @@ impl Mesh {
 }
 
 impl Bent {
-    fn at(&self, look: Look) -> Shade {
-        let Some((corners, _)) = self.mesh.triangle(look.edges) else {
+    fn at(&self, spot: Spot) -> Shade {
+        let Some(triangle) = self.mesh.triangle(spot) else {
             return NOTHING;
         };
-        let Some([u, v]) = self.mesh.along(&corners, look.colors) else {
-            return NOTHING;
+        let [a, b, c] = triangle.map(|corner| self.mesh.grid().rest()[corner]);
+        let on_image = |at: Point| {
+            let [u, v] = self.mesh.along(&triangle, at).unwrap_or_default();
+            [0, 1].map(|axis| a[axis] + (b[axis] - a[axis]) * u + (c[axis] - a[axis]) * v)
         };
-        let [a, b, c] = corners.map(|corner| self.mesh.grid().rest()[corner]);
-        let on_image = |axis: usize| a[axis] + (b[axis] - a[axis]) * u + (c[axis] - a[axis]) * v;
-        self.image.color([on_image(0), on_image(1)], [1.; 2])
+        let zero = on_image([0.; 2]);
+        let along = |at: Point| {
+            let end = on_image(at);
+            [end[0] - zero[0], end[1] - zero[1]]
+        };
+        let size = spot.reach.mapped(along).size();
+        let size = size.map(|side| side.max(1.));
+        self.image.color(on_image(spot.look.colors), size)
     }
-}
-
-fn within(bounds: &Bounds, at: Point) -> bool {
-    (0..2).all(|axis| {
-        f64::from(bounds.min[axis]) <= at[axis] && at[axis] < f64::from(bounds.max[axis])
-    })
-}
-
-impl Outline {
-    /// Whether a point is inside, in the outline's units.
-    pub fn holds(&self, at: [f64; 2]) -> bool {
-        match self {
-            Self::Ellipse(bounds) => {
-                let away = [0, 1].map(|axis| {
-                    let [min, max] = [bounds.min, bounds.max].map(|end| f64::from(end[axis]));
-                    (at[axis] - (min + max) / 2.) / ((max - min) / 2.)
-                });
-                away[0] * away[0] + away[1] * away[1] < 1.
-            }
-            Self::Box { bounds, radii } => within(bounds, at) && !cut_off(bounds, radii, at),
-            Self::Trace(trace) => trace.holds(at),
-        }
-    }
-}
-
-/// Whether a point in a box lies outside of its round corners.
-fn cut_off(bounds: &Bounds, radii: &[[f32; 2]; 4], at: Point) -> bool {
-    let sides = [[false, false], [true, false], [true, true], [false, true]];
-    sides.into_iter().zip(radii).any(|(far, radius)| {
-        // How far the point is from where the corner starts to turn, in radii.
-        let past = [0, 1].map(|axis| {
-            let radius = f64::from(radius[axis]);
-            let from_edge = if far[axis] {
-                f64::from(bounds.max[axis]) - at[axis]
-            } else {
-                at[axis] - f64::from(bounds.min[axis])
-            };
-            (radius - from_edge) / radius
-        });
-        past.iter().all(|&past| past > 0.) && past[0] * past[0] + past[1] * past[1] > 1.
-    })
-}
-
-impl Trace {
-    fn holds(&self, at: Point) -> bool {
-        let mut points = self.points().iter().map(|point| point.map(f64::from));
-        let mut weights = self.weights().iter().map(|&weight| f64::from(weight));
-        let mut next = || points.next().unwrap_or_default();
-        let ([mut start, mut here], mut turns) = ([[0.; 2]; 2], 0);
-        for verb in self.verbs() {
-            // Points of a curve, each with its weight.
-            let curve: &[[f64; 3]] = match verb {
-                Verb::Move => {
-                    turns += crossings(&[plain(here), plain(start)], at);
-                    start = next();
-                    here = start;
-                    continue;
-                }
-                Verb::Close => &[plain(here), plain(start)],
-                Verb::Line => &[plain(here), plain(next())],
-                Verb::Quad => &[plain(here), plain(next()), plain(next())],
-                Verb::Conic => {
-                    let ([x, y], weight) = (next(), weights.next().unwrap_or(1.));
-                    &[plain(here), [x * weight, y * weight, weight], plain(next())]
-                }
-                Verb::Cubic => &[plain(here), plain(next()), plain(next()), plain(next())],
-            };
-            turns += crossings(curve, at);
-            if let Some([x, y, _]) = curve.last() {
-                here = [*x, *y];
-            }
-        }
-        turns += crossings(&[plain(here), plain(start)], at);
-        match self.rule() {
-            Rule::NonZero => turns != 0,
-            Rule::EvenOdd => turns % 2 != 0,
-        }
-    }
-}
-
-fn plain([x, y]: Point) -> [f64; 3] {
-    [x, y, 1.]
-}
-
-/// How often a curve crosses the level line to the right of a point: down
-/// minus up. All weights are above zero, so the curve stays between its
-/// points.
-fn crossings(curve: &[[f64; 3]], at: Point) -> i32 {
-    // So deep only a hair is left.
-    const DEEPEST: u32 = 48;
-    let mut total = 0;
-    let mut parts = vec![(curve.to_vec(), 0)];
-    while let Some((curve, depth)) = parts.pop() {
-        let place = |[x, y, weight]: &[f64; 3]| [x / weight, y / weight];
-        let all = |test: &dyn Fn(Point) -> bool| curve.iter().map(place).all(test);
-        let (first, last) = (place(&curve[0]), place(&curve[curve.len() - 1]));
-        if all(&|[_, y]| y <= at[1]) || all(&|[_, y]| y > at[1]) || all(&|[x, _]| x <= at[0]) {
-            continue;
-        }
-        // Everything lies to the right, so only the ends count.
-        let ends = i32::from(first[1] <= at[1]) - i32::from(last[1] <= at[1]);
-        if all(&|[x, _]| x > at[0]) || depth == DEEPEST {
-            total += ends;
-            continue;
-        }
-        if curve.len() == 2 {
-            let share = (at[1] - first[1]) / (last[1] - first[1]);
-            if first[0] + (last[0] - first[0]) * share > at[0] {
-                total += ends;
-            }
-            continue;
-        }
-        let (left, right) = halves(curve);
-        parts.push((left, depth + 1));
-        parts.push((right, depth + 1));
-    }
-    total
-}
-
-/// Split a curve in the middle.
-fn halves(mut curve: Vec<[f64; 3]>) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
-    let mut left = vec![curve[0]];
-    let mut right = vec![curve[curve.len() - 1]];
-    while curve.len() > 1 {
-        curve = (curve.windows(2))
-            .map(|pair| [0, 1, 2].map(|n| (pair[0][n] + pair[1][n]) / 2.))
-            .collect();
-        left.push(curve[0]);
-        right.push(curve[curve.len() - 1]);
-    }
-    right.reverse();
-    (left, right)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Alpha, Clip, Color, Drawing, Format, Grid, Items, Shared, Stop};
+    use crate::{
+        Alpha, Clip, Drawing, Format, Grid, Items, Lens, Plane, Pose, Shadow, Shared, Sheet, Stop,
+    };
     use std::sync::Arc;
 
     fn color(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
@@ -612,87 +704,6 @@ mod tests {
 
     fn near(a: Shade, b: Shade) -> bool {
         a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6)
-    }
-
-    #[test]
-    fn round_outlines_are_exact() {
-        // The same circle as an ellipse, as a box with round corners and as
-        // four arcs.
-        let ellipse = Outline::Ellipse(bounds(-10., 10.));
-        let round = Outline::Box {
-            bounds: bounds(-10., 10.),
-            radii: [[10.; 2]; 4],
-        };
-        let half = std::f32::consts::FRAC_1_SQRT_2;
-        let trace = Trace::new(
-            [vec![Verb::Move], vec![Verb::Conic; 4], vec![Verb::Close]].concat(),
-            vec![
-                [10., 0.],
-                [10., 10.],
-                [0., 10.],
-                [-10., 10.],
-                [-10., 0.],
-                [-10., -10.],
-                [0., -10.],
-                [10., -10.],
-                [10., 0.],
-            ],
-            vec![half; 4],
-            Rule::NonZero,
-        );
-        let trace = Outline::Trace(trace.unwrap());
-        for step in 0..360 {
-            let (sine, cosine) = f64::from(step).to_radians().sin_cos();
-            for (radius, inside) in [(9.9999, true), (10.0001, false), (3., true)] {
-                let at = [cosine * radius, sine * radius];
-                for outline in [&ellipse, &round, &trace] {
-                    assert_eq!(outline.holds(at), inside, "{at:?} {outline:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_rule_says_what_is_inside_a_star() {
-        let star = |rule| {
-            let corner = |n: usize| {
-                let angle = n as f32 * 0.8 * std::f32::consts::PI;
-                [angle.sin() * 10., -angle.cos() * 10.]
-            };
-            let verbs = [vec![Verb::Move], vec![Verb::Line; 4], vec![Verb::Close]].concat();
-            Trace::new(verbs, (0..5).map(corner).collect(), Vec::new(), rule).unwrap()
-        };
-        let [full, hollow] = [Rule::NonZero, Rule::EvenOdd].map(star);
-        assert!(full.holds([0., 0.]) && !hollow.holds([0., 0.]));
-        assert!(full.holds([0., -9.]) && hollow.holds([0., -9.]));
-        assert!(!full.holds([0., 9.]) && !hollow.holds([0., 9.]));
-    }
-
-    #[test]
-    fn a_cubic_can_cross_a_line_three_times() {
-        let verbs = vec![Verb::Move, Verb::Cubic, Verb::Line, Verb::Line];
-        let points = vec![
-            [0., 0.],
-            [1., 30.],
-            [2., -20.],
-            [3., 10.],
-            [9., 10.],
-            [9., 0.],
-        ];
-        let trace = Trace::new(verbs, points, Vec::new(), Rule::EvenOdd).unwrap();
-        // The curve's height over its x, worked out apart.
-        let height = |x: f64| {
-            let t = x / 3.;
-            90. * t * (1. - t) * (1. - t) - 60. * t * t * (1. - t) + 10. * t * t * t
-        };
-        for x in 1..60 {
-            let x = f64::from(x) / 20.;
-            for y in -100..200 {
-                let y = f64::from(y) / 20. + 0.013;
-                let between = (0. ..height(x)).contains(&y) || (height(x)..0.).contains(&y);
-                assert_eq!(trace.holds([x, y]), between, "{x} {y}");
-            }
-        }
     }
 
     #[test]
@@ -847,5 +858,203 @@ mod tests {
             items.close(group, Place::HERE, Group::default());
         }
         assert_eq!(Picture::of([9; 2], items).at([1.; 2]), [1., 0., 0., 1.]);
+    }
+
+    /// A white ball with a radius of 10 around a point, in a group with these
+    /// effects.
+    fn ball([x, y]: [f32; 2], effects: Vec<Effect>) -> Picture {
+        let outline = Outline::Ellipse(Bounds {
+            min: [x - 10., y - 10.],
+            max: [x + 10., y + 10.],
+        });
+        let mut items = Items::default();
+        let group = items.open();
+        items.push(
+            Place::HERE,
+            Kind::Drawing(Drawing {
+                shape: Shape::Outline(Shared::new(outline)),
+                inks: vec![ink(color(1., 1., 1., 1.), Blend::Normal)],
+            }),
+        );
+        let merged = Some(Merged {
+            effects,
+            blend: Blend::Normal,
+        });
+        let about = Group {
+            merged,
+            ..Group::default()
+        };
+        // Everything is twice as wide.
+        let wide = Place {
+            across: [2., 0., 0.],
+            down: [0., 1., 0.],
+        };
+        items.close(group, wide, about);
+        Picture::of([200, 100], items)
+    }
+
+    #[test]
+    fn a_blur_brings_things_as_far_as_it_reaches() {
+        let blurs = |sigmas: &[f32]| {
+            let blurs = sigmas.iter().map(|&sigma| Effect::Blur { sigma });
+            ball([50., 50.], blurs.collect())
+        };
+        // Two that follow each other are one with 5 = (9 + 16)^1/2.
+        for (picture, radius) in [
+            (blurs(&[]), 10.),
+            (blurs(&[4.]), 22.),
+            (blurs(&[3., 4.]), 25.),
+        ] {
+            for step in 0..90 {
+                let (sine, cosine) = f64::from(step * 4).to_radians().sin_cos();
+                let shows = |radius: f64| {
+                    picture.at([(50. + cosine * radius) * 2., 50. + sine * radius])[3] > 0.
+                };
+                assert!(shows(radius - 1e-3), "{radius} at {step}");
+                assert!(!shows(radius + 1e-3), "{radius} at {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shadow_falls_beside_what_casts_it() {
+        let shadow = Shadow {
+            sigma: 1.,
+            offset: [20., 0.],
+            color: color(1., 0., 0., 0.5),
+        };
+        let red = [0.5, 0., 0., 0.5];
+        let white = [1.; 4];
+        let drop = ball([30., 50.], vec![Effect::DropShadow(shadow)]);
+        for (x, there) in [
+            (19., NOTHING),
+            (21., white),
+            (39., white),
+            (41., red),
+            (62.9, red),
+            (63.1, NOTHING),
+        ] {
+            assert_eq!(drop.at([x * 2., 50.]), there, "{x}");
+        }
+        // The other way round only what the caster leaves free is shaded.
+        let inner = ball([30., 50.], vec![Effect::InnerShadow(shadow)]);
+        for (x, there) in [
+            (19., NOTHING),
+            (21., [1., 0.5, 0.5, 1.]),
+            (39.9, white),
+            (41., NOTHING),
+        ] {
+            assert_eq!(inner.at([x * 2., 50.]), there, "{x}");
+        }
+        let boxed = |inset| {
+            let edge = Outline::from(bounds(10., 40.));
+            let mut items = Items::default();
+            let shadow = BoxShadow {
+                edge: Shared::new(edge.clone()),
+                caster: Some(edge),
+                shadow,
+                inset,
+            };
+            items.push(Place::HERE, Kind::BoxShadow(shadow));
+            let picture = Picture::of([100, 50], items);
+            [15., 32., 34., 50., 62., 64.].map(|x| picture.at([x, 25.])[3] > 0.)
+        };
+        assert_eq!(boxed(false), [false, false, false, true, true, false]);
+        assert_eq!(boxed(true), [true, true, false, false, false, false]);
+    }
+
+    #[test]
+    fn shadows_of_shadows_come_to_an_end() {
+        let shadow = Effect::DropShadow(Shadow {
+            sigma: 1.,
+            offset: [1., 1.],
+            color: color(0., 0., 0., 1.),
+        });
+        let picture = ball([30., 50.], vec![shadow; 60]);
+        assert_eq!(picture.at([60., 50.]), [1.; 4]);
+        assert_eq!(picture.at([5., 50.]), NOTHING);
+    }
+
+    #[test]
+    fn a_lens_shows_what_its_light_meets_first() {
+        let lens = Lens {
+            pose: Pose::at([50., 50., 200.]),
+            projection: 200.,
+            radius: 0.,
+            focus: 200.,
+            near: 1.,
+            far: 1000.,
+        };
+        // Both are red on the left and blue on the right, each half as wide as
+        // the scene. One faces the camera, the other one is turned so that its
+        // right side comes near.
+        let plane = |pose| {
+            let side = |x: f32, color| {
+                let edge = Bounds {
+                    min: [x, -25.],
+                    max: [x + 25., 25.],
+                };
+                Kind::Drawing(Drawing {
+                    shape: Shape::Outline(Shared::new(Outline::from(edge))),
+                    inks: vec![ink(color, Blend::Normal)],
+                })
+            };
+            let mut items = Items::default();
+            items.push(Place::HERE, side(-25., color(1., 0., 0., 1.)));
+            items.push(Place::HERE, side(0., color(0., 0., 1., 1.)));
+            Plane {
+                pose,
+                sheet: Sheet {
+                    origin: [0.; 2],
+                    pixels_per_unit: 1.,
+                    size: [0; 2],
+                },
+                items,
+            }
+        };
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let turned = Pose {
+            position: [50., 50., 0.],
+            axes: [[half, 0., half], [0., 1., 0.], [-half, 0., half]],
+        };
+        let picture = |lens, planes| Picture {
+            size: [100; 2],
+            scale: [1.; 2],
+            scene: Scene {
+                extent: [100.; 2],
+                background: Some(color(0., 1., 0., 1.)),
+                softens: false,
+                content: Content::Space(Space { lens, planes }),
+            },
+        };
+        let (red, green, blue) = ([1., 0., 0., 1.], [0., 1., 0., 1.], [0., 0., 1., 1.]);
+        let one = picture(lens, vec![plane(turned)]);
+        // Its right end is 25 * 2^-1/2 nearer and as far to the side, so it
+        // lands at 50 + 17.68 * 200 / 182.32.
+        for (x, there) in [
+            (33., green),
+            (34., red),
+            (49., red),
+            (51., blue),
+            (69.3, blue),
+            (69.5, green),
+        ] {
+            assert_eq!(one.at([x, 50.]), there, "{x}");
+        }
+        // Moved by a quarter, the flat one shows blue where the other is red.
+        let flat = plane(Pose::at([37.5, 50., 0.]));
+        let two = picture(lens, vec![flat, plane(turned)]);
+        assert_eq!([49., 51., 61.].map(|x| two.at([x, 50.])), [blue; 3]);
+        assert_eq!([13., 37.].map(|x| two.at([x, 50.])), [red; 2]);
+        assert_eq!(two.at([43., 50.]), blue);
+        // Out of focus a plane counts as far as its light spreads.
+        let open = Lens {
+            radius: 4.,
+            focus: 400.,
+            ..lens
+        };
+        let spread = picture(open, vec![plane(Pose::at([50., 50., 0.]))]);
+        let shown = [22.9, 23.1, 76.9, 77.1].map(|x| spread.at([x, 50.]) != green);
+        assert_eq!(shown, [false, true, true, false]);
     }
 }
