@@ -350,20 +350,18 @@ impl Gradient {
 }
 
 impl Pixels {
-    /// The average of a box around a point. The outermost colors go on without
-    /// an end. A box as large as a pixel changes evenly from one to the next.
+    /// The average of all pixels that a box around a point covers, or the
+    /// nearest ones if it covers none. A box as large as a pixel changes evenly
+    /// from one to the next.
     fn color(&self, at: Point, size: [f64; 2]) -> Shade {
         let axis = |axis: usize| {
-            let (low, high) = (at[axis] - size[axis] / 2., at[axis] + size[axis] / 2.);
             let last = f64::from(self.size()[axis].saturating_sub(1));
-            let mut parts = Vec::new();
-            let mut start = low.floor();
-            while start < high {
-                let part = high.min(start + 1.) - low.max(start);
-                parts.push((start.clamp(0., last) as usize, part / size[axis]));
-                start += 1.;
-            }
-            parts
+            let low = (at[axis] - size[axis] / 2.).clamp(0., last);
+            let high = (at[axis] + size[axis] / 2.).clamp(1., last + 1.);
+            let covered = |start: f64| high.min(start + 1.) - low.max(start);
+            let all = low as usize..high.ceil() as usize;
+            let parts = all.map(|start| (start, covered(start as f64) / (high - low)));
+            parts.collect::<Vec<_>>()
         };
         let (rows, columns) = (axis(1), axis(0));
         let mut color = NOTHING;
@@ -822,7 +820,7 @@ mod tests {
             items.push(place, Kind::Footage(frame.clone().unwrap()));
             let look = Look {
                 pixel: [[1., 0.], [0., 1.]],
-                ..Look::from([at, 0.1])
+                ..Look::from([at, 0.])
             };
             (Picture::of([8, 1], items).at(look)[0] * 255.).round()
         };
@@ -833,6 +831,8 @@ mod tests {
         // One that grows is read between its pixels.
         assert_eq!([gray(1., 1.5), gray(1., 2.)], [100., 150.]);
         assert_eq!([gray(2., 3.), gray(2., 4.)], [100., 150.]);
+        // All of it fits on a small part of a pixel.
+        assert_eq!([gray(0.01, 0.01), gray(1e-6, 0.)], [90.; 2]);
     }
 
     #[test]
