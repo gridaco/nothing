@@ -6,6 +6,7 @@ use super::{
     stills::{Name, Planner, Role},
 };
 use crate::{
+    lens::Part,
     pixels::{Area, Block, ToPixels},
     soften::{self, Softening},
 };
@@ -140,19 +141,28 @@ impl<'a> Planner<'a, '_> {
 
     /// Paint each part of a plane that has something on it, as if one stood
     /// right in front of it.
-    fn parts(&mut self, here: &Here<'a>) -> Vec<Option<usize>> {
+    fn parts(&mut self, here: &Here<'a>) -> Vec<(&'a Part, Option<usize>)> {
         let Name { size, node, .. } = here.name;
+        let sight_in = |size: Size<'a>| match &size.nodes[node].what {
+            What::Space(_, sight) => sight,
+            _ => unreachable!("only a scene in space has parts"),
+        };
         let mut parts = Vec::new();
-        let mut part = node + 1;
-        while part < size.nodes[node].mask {
-            let all = Block::around(size.nodes[part].area);
+        let mut at = node + 1;
+        while at < size.nodes[node].mask {
+            let number = parts.len();
+            let hides = [sight_in(size).hides(number); 2];
+            let halved = self.halvings(size, hides, &size.nodes[at].area);
+            let size = self.smaller(size, halved);
+            let all = Block::around(size.nodes[at].area);
             let name = Name {
                 // Several pixels of it fall together on one that shows them.
                 rough: true,
-                ..Name::new(size, part, Role::Alone)
+                ..Name::new(size, at, Role::Alone)
             };
-            parts.push((!all.is_empty()).then(|| self.worked_on(here, name, all)));
-            part = size.nodes[part].next;
+            let still = (!all.is_empty()).then(|| self.worked_on(here, name, all));
+            parts.push((&sight_in(size).parts[number], still));
+            at = size.nodes[at].next;
         }
         parts
     }
@@ -273,9 +283,10 @@ impl<'a> Planner<'a, '_> {
         let Name { size, node, .. } = here.name;
         let most = Block::around(size.nodes[node].seen).with(here.shown);
         let all = there(size).within(softening.looks(most).area());
-        let painted = self.halvings(size, &softening, &all);
-        let halved = [0, 1].map(|axis| size.halved[axis] + painted[axis]);
-        let size = self.nodes.halved(halved);
+        let hides = softening.spread.halvings();
+        let hides = hides.map(|times| times.saturating_sub(LEFT));
+        let painted = self.halvings(size, hides, &all);
+        let size = self.smaller(size, painted);
         let softening = Softening {
             painted,
             ..softening
@@ -301,14 +312,16 @@ impl<'a> Planner<'a, '_> {
         }
     }
 
-    /// How often something is halved that would take too much room. Only a blur
-    /// that is wide enough hides that.
-    fn halvings(&self, size: Size<'_>, softening: &Softening, all: &Area) -> [u32; 2] {
-        let all_of_them = softening.spread.halvings();
-        let most = [0, 1].map(|axis| {
-            let first = all_of_them[axis].saturating_sub(LEFT);
-            first.min(HALVINGS - size.halved[axis])
-        });
+    /// The nodes for images that are halved more often.
+    fn smaller(&self, size: Size<'a>, times: [u32; 2]) -> Size<'a> {
+        let halved = [0, 1].map(|axis| size.halved[axis] + times[axis]);
+        self.nodes.halved(halved)
+    }
+
+    /// How often something is halved that would take too much room. `hides`
+    /// tells how often that can be without being seen.
+    fn halvings(&self, size: Size<'_>, hides: [u32; 2], all: &Area) -> [u32; 2] {
+        let most = [0, 1].map(|axis| hides[axis].min(HALVINGS - size.halved[axis]));
         let mut halvings = [0; 2];
         loop {
             let sides = [0, 1].map(|axis| {

@@ -2,6 +2,7 @@
 //! the description say.
 mod flat;
 mod marks;
+mod near;
 mod random;
 mod soft;
 mod space;

@@ -4,15 +4,16 @@
 //! where it is nearest. Then every pixel follows some rays through the lens and
 //! reads what they meet, from near to far. A plane that goes far into the
 //! distance is painted in parts, because one image can't suit both its ends.
+mod album;
 mod part;
 mod rays;
 
 use crate::{
     average::Quality,
     pixels::{Area, Block, ToPixels},
-    sheet::{LONGEST, Rows, Shelf},
     works::{About, From, Tool, Work, Works},
 };
+pub(crate) use album::{Album, Flat};
 use nothing_picture::{Color, Lens, Space};
 pub(crate) use part::Part;
 use part::{Stand, Width};
@@ -47,39 +48,14 @@ struct Seen<'a> {
     parts: Range<usize>,
 }
 
-/// Images side by side on one texture, with smaller and smaller copies of it.
-pub(crate) struct Album {
-    /// The works that lay the images there.
-    pub(crate) shelf: Shelf,
-    /// How many copies there are. Each is half as large as the one before.
-    pub(crate) copies: u32,
-    /// If the copies hold light, and not stored colors: how far below each
-    /// image the squares of its alpha are.
-    pub(crate) light: Option<u32>,
-}
-
-impl Album {
-    /// What makes each of the copies.
-    pub(crate) fn halves(&self) -> impl Iterator<Item = Tool> {
-        let first = if self.light.is_some() {
-            Tool::HalveLight
-        } else {
-            Tool::Halve
-        };
-        let more = std::iter::repeat(Tool::Halve);
-        std::iter::once(first)
-            .chain(more)
-            .take(self.copies as usize)
-    }
-}
-
 impl<'a> Sight<'a> {
-    /// Look at the planes of a scene that stands at a place. Nothing outside
-    /// of an area is seen. `None` if the scene is flat like a line there.
+    /// Look at the planes of a scene that stands at a place, on the picture or
+    /// on a part of another plane. Nothing outside of an area is seen. `None`
+    /// if the scene is flat like a line there.
     pub(crate) fn new(
         space: &'a Space,
         extent: [f64; 2],
-        place: ToPixels,
+        (place, on_part): (ToPixels, bool),
         area: Area,
     ) -> Option<Self> {
         let lens = &space.lens;
@@ -106,7 +82,7 @@ impl<'a> Sight<'a> {
             let Ok(Some(seen)) = whole.of(&plane.pose) else {
                 continue;
             };
-            let stand = Stand::new(lens, onto, &plane.pose);
+            let stand = Stand::new(lens, onto, &plane.pose, on_part);
             let first = sight.parts.len();
             let mut near = seen.nearest;
             loop {
@@ -149,85 +125,23 @@ impl<'a> Sight<'a> {
         }
     }
 
-    /// Put the images of all parts on one texture. `None` if it has no room for
-    /// them.
-    fn album(
-        &self,
-        works: &mut Works,
-        images: &[Option<(usize, Block)>],
-        copies: u32,
-    ) -> Option<(Album, Vec<Option<Block>>)> {
-        // Each stands on whole pixels of the smallest copy, with two empty ones
-        // around it, so that none of them reads another one.
-        let step = 1 << copies;
-        let gap = 2 * step;
-        let size = |block: &Block| block.size.map(|side| side.next_multiple_of(step) + gap);
-        let mut order: Vec<_> = (images.iter().enumerate())
-            .filter_map(|(part, image)| image.map(|(still, block)| (part, still, block)))
-            .collect();
-        order.sort_by_key(|&(part, _, block)| {
-            let [width, height] = block.size;
-            std::cmp::Reverse((height, width, part))
-        });
-        let sizes = order.iter().map(|(_, _, block)| size(block));
-        let area = sizes
-            .clone()
-            .map(|[width, height]| u64::from(width) * u64::from(height));
-        // For light, the squares of alpha lie beneath all images.
-        let light = self.lens.radius > 0.;
-        let tools = &[Tool::Lay, Tool::LaySquares][..if light { 2 } else { 1 }];
-        let times = tools.len() as u64;
-        let across = (area.sum::<u64>() * times * 5 / 4).isqrt() as u32;
-        let widest = sizes.map(|[width, _]| width).max().unwrap_or(0);
-        let most = LONGEST - gap;
-        let mut rows = Rows::new([across.max(widest).min(most), most / times as u32]);
-        let mut spots = vec![None; images.len()];
-        for &(part, _, block) in &order {
-            let at = rows.place(size(&block))?.map(|at| (at + gap) as i32);
-            let size = block.size;
-            spots[part] = Some(Block { min: at, size });
-        }
-        let [width, height] = rows.size();
-        let mut boxes = Vec::new();
-        for (&tool, below) in tools.iter().zip([0, height]) {
-            for &(part, still, block) in &order {
-                works.list.push(Work {
-                    tool,
-                    size: block.size,
-                    from: From::Image(still),
-                    other: None,
-                    about: About::default(),
-                });
-                let [x, y] = spots[part]?.min.map(|at| at as u32);
-                boxes.push((works.list.len() - 1, [x, y + below]));
-            }
-        }
-        let size = [width, height * times as u32].map(|side| side + gap);
-        let shelf = Shelf { size, boxes };
-        let album = Album {
-            shelf,
-            copies,
-            light: light.then_some(height),
-        };
-        Some((album, spots))
+    /// How often the image of a part can be halved without that being seen.
+    pub(crate) fn hides(&self, part: usize) -> u32 {
+        self.parts[part].hides(rays::count(self.lens, Quality::Finished))
     }
 
-    /// Follow the rays of all pixels of a block. `images` are the stills of the
-    /// parts, if something stands on them, and `number` the one of the album.
+    /// Follow the rays of all pixels of a block. `parts` are those of this
+    /// sight, some of them halved. `number` is the one of the album.
     pub(crate) fn follow(
         &self,
         works: &mut Works,
-        images: &[Option<(usize, Block)>],
+        parts: &[Flat<'_>],
         background: Option<Color>,
         (shown, quality): (Block, Quality),
         number: usize,
     ) -> Option<(Album, From)> {
         let rays = rays::rays(self.lens, quality);
-        let widest = (self.parts.iter().zip(images))
-            .filter(|(_, image)| image.is_some())
-            .map(|(part, _)| part.halvings(rays.len() as u32))
-            .max();
-        let (album, spots) = self.album(works, images, widest.unwrap_or(0))?;
+        let (album, spots) = Album::new(works, self.lens, parts, rays.len() as u32)?;
         let aside = self
             .aside
             .after(&ToPixels::scaled([1.; 2]).moved(shown.min.map(f64::from)));
@@ -243,26 +157,25 @@ impl<'a> Sight<'a> {
         let first = works.numbers.len();
         works.numbers.extend(&rays);
         let planes = works.numbers.len();
-        let parts = planes + self.planes.len() * 4;
+        let first_part = planes + self.planes.len() * 4;
         for plane in &self.planes {
-            let first = parts + plane.parts.start * 3;
+            let first = first_part + plane.parts.start * 3;
             let last = plane.parts.len() - 1;
             works
                 .numbers
                 .extend(plane.stand.numbers(plane.nearest, first, last));
         }
-        for ((part, spot), image) in self.parts.iter().zip(spots).zip(images) {
-            let spot = spot.zip(image.map(|(_, block)| block));
-            works.numbers.extend(part.numbers(spot));
+        for (part, spot) in &spots.parts {
+            works.numbers.extend(part.numbers(spot.as_ref()));
         }
         about.extend([
-            u32::from(album.light.is_some()),
+            u32::from(self.lens.radius > 0.),
             first as u32,
             rays.len() as u32,
             planes as u32,
             self.planes.len() as u32,
-            (album.light.unwrap_or(0) as f32).to_bits(),
         ]);
+        about.extend(spots.squares.map(|by| (by as f32).to_bits()));
         let mut numbers = About::default();
         numbers[..about.len()].copy_from_slice(&about);
         let work = works.add(Work {

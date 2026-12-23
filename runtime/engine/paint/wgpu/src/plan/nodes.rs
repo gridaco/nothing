@@ -145,7 +145,13 @@ impl<'p> Nodes<'p> {
             steps: Vec::new(),
             cuts,
         };
-        list.open(&picture.scene, place, window.area());
+        let picture_itself = Around {
+            place,
+            seen: window.area(),
+            end: None,
+            on_part: false,
+        };
+        list.open(&picture.scene, picture_itself);
         list.finish();
         let nodes = list.nodes;
         cuts.finish();
@@ -255,6 +261,8 @@ struct Around {
     place: ToPixels,
     seen: Area,
     end: Option<End>,
+    /// Whether all of this stands on a plane.
+    on_part: bool,
 }
 
 impl<'a> List<'a, '_> {
@@ -311,7 +319,7 @@ impl<'a> List<'a, '_> {
             Kind::Group(group) => {
                 return self.group(group, thing.inside, thing.mask, place, around);
             }
-            Kind::Scene(scene) => return self.open(scene, place, seen),
+            Kind::Scene(scene) => return self.open(scene, Around { place, ..around }),
         };
         self.push(what, place, seen);
     }
@@ -377,11 +385,18 @@ impl<'a> List<'a, '_> {
                 end.area = end.area.grown(soften::may_read(effect, from_scene));
             }
         }
-        self.steps
-            .push(Step::Things(inside, Around { place, seen, end }));
+        let around = Around {
+            place,
+            seen,
+            end,
+            ..around
+        };
+        self.steps.push(Step::Things(inside, around));
     }
 
-    fn open(&mut self, scene: &'a Scene, place: ToPixels, seen: Area) {
+    /// List a scene that stands at the place around it.
+    fn open(&mut self, scene: &'a Scene, around: Around) {
+        let Around { place, seen, .. } = around;
         let edges = edges(scene);
         let ground = place.area(&edges);
         let mut visible = seen.within(ground);
@@ -407,11 +422,13 @@ impl<'a> List<'a, '_> {
                         place,
                         area: ToPixels::scaled([1.; 2]).area(&edges),
                     }),
+                    ..around
                 };
                 self.steps.push(Step::Things(items.iter(), around));
             }
             Content::Space(space) => {
-                let Some(sight) = Sight::new(space, scene.extent, place, visible) else {
+                let stands = (place, around.on_part);
+                let Some(sight) = Sight::new(space, scene.extent, stands, visible) else {
                     return;
                 };
                 let parts = sight.parts.iter().rev();
@@ -439,8 +456,12 @@ impl<'a> List<'a, '_> {
         self.push(What::Part, place, seen);
         self.hold(at);
         if !seen.is_empty() {
-            let end = None;
-            let around = Around { place, seen, end };
+            let around = Around {
+                place,
+                seen,
+                end: None,
+                on_part: true,
+            };
             self.steps.push(Step::Things(plane.items.iter(), around));
         }
     }

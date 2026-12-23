@@ -1,15 +1,16 @@
 //! How a plane stands before a lens, and how finely each part of it is painted.
-use super::rays;
+use super::{album::Spot, rays};
 use crate::{
     average::Quality,
-    pixels::{Area, Block, ToPixels},
+    pixels::{Area, ToPixels},
 };
 use nothing_picture::{Lens, Pose, Seen};
 
 /// How many pixels an image has for one of the picture, across and down. So a
 /// ray that crosses the middle of a pixel can read all four at once, and a
 /// plane that faces the camera looks as if it had been painted on the picture
-/// itself.
+/// itself. On a part of another plane, one is enough: that has as many for each
+/// of the picture already.
 const FINENESS: f64 = 2.;
 
 /// How many pixels of the image a ray takes in when it reads between them.
@@ -36,6 +37,8 @@ pub(super) struct Stand<'a> {
     /// From the units of the scene to pixels of the picture, counted from the
     /// middle.
     onto: ToPixels,
+    /// How many pixels an image has for one of those, across and down.
+    fineness: f64,
     /// Where the lens is in the plane's units: along its right and its lower
     /// side, and in front of it.
     eye: [f64; 3],
@@ -62,6 +65,8 @@ pub(crate) struct Part {
     /// How many rays it can take to read all that a pixel shows of it: for the
     /// pixel itself, and for the opening.
     widest: [f64; 2],
+    /// For the opening, where it takes the fewest.
+    narrowest: f64,
 }
 
 /// How wide something is that a pixel shows of a plane right in front of the
@@ -93,11 +98,14 @@ impl Width {
         }
     }
 
-    /// How large each of the squares is, at most.
-    fn most(&self, focus: f64, [nearest, farthest]: [f64; 2]) -> [f64; 2] {
-        let blur = [nearest, farthest].map(|ahead| (1. - ahead / focus).abs());
-        let sides = [farthest * self.pixel, blur[0].max(blur[1]) * self.opening];
-        sides.map(|side| side.powi(2))
+    /// How large the square of a pixel is for something so far ahead.
+    fn of_pixel(&self, ahead: f64) -> f64 {
+        (ahead * self.pixel).powi(2)
+    }
+
+    /// The same for the opening.
+    fn of_opening(&self, focus: f64, ahead: f64) -> f64 {
+        ((1. - ahead / focus) * self.opening).powi(2)
     }
 }
 
@@ -106,13 +114,15 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 impl<'a> Stand<'a> {
-    pub(super) fn new(lens: &'a Lens, onto: ToPixels, pose: &Pose) -> Self {
+    /// `on_part` says that the picture is a part of another plane.
+    pub(super) fn new(lens: &'a Lens, onto: ToPixels, pose: &Pose, on_part: bool) -> Self {
         let [right, lower, front] = lens.pose.axes;
         let on_plane = |way: [f64; 3]| pose.axes.map(|axis| dot(way, axis));
         let eye = [0, 1, 2].map(|axis| lens.pose.position[axis] - pose.position[axis]);
         Self {
             lens,
             onto,
+            fineness: if on_part { 1. } else { FINENESS },
             eye: on_plane(eye),
             axes: [right, lower, front.map(|n| -n)].map(on_plane),
         }
@@ -206,13 +216,14 @@ impl<'a> Stand<'a> {
         let at = [0, 1].map(|axis| slope[axis] * down + level[axis] * aside);
         let flat = self.image(at);
         let there = flat.at(at);
-        let place = flat.moved([0, 1].map(|axis| self.pixel(at)[axis] * FINENESS - there[axis]));
+        let place =
+            flat.moved([0, 1].map(|axis| self.pixel(at)[axis] * self.fineness - there[axis]));
 
         let mut area = Area::NOTHING;
         let mut off = 0_f64;
         for &corner in &seen.corners {
             let there = place.at(corner);
-            let exact = self.pixel(corner).map(|at| at * FINENESS);
+            let exact = self.pixel(corner).map(|at| at * self.fineness);
             off = off.max((there[0] - exact[0]).hypot(there[1] - exact[1]));
             area.reach(there);
         }
@@ -226,7 +237,12 @@ impl<'a> Stand<'a> {
         if !(known && strength.is_finite()) {
             return Part::nothing(plane);
         }
-        let widest = width.most(self.lens.focus, [seen.nearest, seen.farthest]);
+        let Seen {
+            nearest, farthest, ..
+        } = *seen;
+        let focus = self.lens.focus;
+        let blurs = [nearest, farthest].map(|ahead| width.of_opening(focus, ahead));
+        let takes = |square| strength * farthest * square;
         let part = Part {
             plane,
             place,
@@ -237,7 +253,12 @@ impl<'a> Stand<'a> {
             } else {
                 1.
             },
-            widest: widest.map(|widest| strength * seen.farthest * widest),
+            widest: [width.of_pixel(farthest), blurs[0].max(blurs[1])].map(takes),
+            narrowest: if (nearest..farthest).contains(&focus) {
+                0.
+            } else {
+                strength * nearest * blurs[0].min(blurs[1])
+            },
         };
         part.with_margin(self.lens)
     }
@@ -269,7 +290,7 @@ impl<'a> Stand<'a> {
             [[cosine, -sine], [sine, cosine]]
         };
         let [across, down] = turn.map(|[x, y]| {
-            let along = |side: usize| (x * long[0][side] + y * long[1][side]) * FINENESS;
+            let along = |side: usize| (x * long[0][side] + y * long[1][side]) * self.fineness;
             [along(0), along(1), 0.]
         });
         ToPixels { across, down }
@@ -298,6 +319,7 @@ impl Part {
             strength: 0.,
             loose: 1.,
             widest: [0.; 2],
+            narrowest: 0.,
         }
     }
 
@@ -324,6 +346,7 @@ impl Part {
             strength: self.strength * part,
             loose: self.loose,
             widest: [pixel, opening * part],
+            narrowest: self.narrowest * part,
         };
         part.with_margin(lens)
     }
@@ -336,16 +359,22 @@ impl Part {
         times.ceil().clamp(0., HALVINGS) as u32
     }
 
-    /// What `lens.wgsl` reads about it. It lies on the first block of the
-    /// album, and the second one is the same on its own image.
-    pub(super) fn numbers(&self, on: Option<(Block, Block)>) -> [[f32; 4]; 3] {
-        let Some((spot, block)) = on else {
+    /// How often its image can be halved, and each of so many rays still reads
+    /// at least one of its pixels wherever it meets the part.
+    pub(super) fn hides(&self, rays: u32) -> u32 {
+        // Numbers that are rounded have to stay below.
+        let times = (self.narrowest / f64::from(rays)).log2() / 2. - 1e-4;
+        times.floor().clamp(0., HALVINGS) as u32
+    }
+
+    /// What `lens.wgsl` reads about it, and about its spot on the album.
+    pub(super) fn numbers(&self, spot: Option<&Spot>) -> [[f32; 4]; 3] {
+        let Some(Spot { block, by }) = spot else {
             // No point lies in such a box.
             return [[0., 0., 0., 1.], [0., 0., 0., 1.], [0.; 4]];
         };
-        let by = [0, 1].map(|axis| f64::from(spot.min[axis] - block.min[axis]));
-        let place = self.place.moved(by);
-        let Area { min, max } = spot.area();
+        let place = self.place.moved(by.map(f64::from));
+        let Area { min, max } = block.area();
         let ([a, b, c], [d, e, f]) = (place.across, place.down);
         [
             [a, b, c, min[0]],

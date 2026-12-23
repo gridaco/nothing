@@ -1,29 +1,57 @@
 // Planes that stand in space, seen through a lens.
 
 struct Copy {
-    @size(128) blocks: Blocks,
+    blocks: Blocks,
+    // The pixel of an image where the first one of the block begins. It can lie
+    // beside the image.
+    first: vec2i,
+    size: vec2i,
+    // So many of its pixels become one, across and down.
+    @size(80) side: i32,
 }
 
 @group(0) @binding(0) var<storage, read> copies: array<Copy>;
 
-fn copied(work: Work) -> vec4f {
-    let blocks = copies[work.number].blocks;
-    return textureLoad(source, pixel(work, blocks) + blocks.first, 0);
+fn copied(copy: Copy, at: vec2i) -> vec4f {
+    if any(at < vec2i()) || any(at >= copy.size) {
+        return vec4f();
+    }
+    return textureLoad(source, copy.blocks.first + at, 0);
 }
 
 // Lay an image beside others.
 @fragment
 fn lay(work: Work) -> @location(0) vec4f {
-    return copied(work);
+    let copy = copies[work.number];
+    return copied(copy, copy.first + pixel(work, copy.blocks));
 }
 
-// Lay the square of its alpha there. Where something dense stands next to
-// nothing, the average of these squares is larger than the square of the
-// average alpha.
+// Lay it there with fewer pixels, as light.
+@fragment
+fn lay_light(work: Work) -> @location(0) vec4f {
+    let copy = copies[work.number];
+    let first = copy.first + pixel(work, copy.blocks) * copy.side;
+    var sum = vec4f();
+    for (var number = 0; number < copy.side * copy.side; number++) {
+        let at = first + vec2i(number % copy.side, number / copy.side);
+        sum += to_light(copied(copy, at));
+    }
+    return sum / f32(copy.side * copy.side);
+}
+
+// Lay the squares of its alpha there. Where something dense stands next to
+// nothing, their average is larger than the square of the average alpha.
 @fragment
 fn lay_squares(work: Work) -> @location(0) vec4f {
-    let alpha = copied(work).a;
-    return vec4f(0.0, 0.0, 0.0, alpha * alpha);
+    let copy = copies[work.number];
+    let first = copy.first + pixel(work, copy.blocks) * copy.side;
+    var sum = 0.0;
+    for (var number = 0; number < copy.side * copy.side; number++) {
+        let at = first + vec2i(number % copy.side, number / copy.side);
+        let alpha = copied(copy, at).a;
+        sum += alpha * alpha;
+    }
+    return vec4f(0.0, 0.0, 0.0, sum / f32(copy.side * copy.side));
 }
 
 // Four pixels become one.
@@ -33,17 +61,6 @@ fn halve(work: Work) -> @location(0) vec4f {
     var sum = vec4f();
     for (var number = 0; number < 4; number++) {
         sum += textureLoad(source, first + vec2i(number & 1, number >> 1u), 0);
-    }
-    return sum / 4.0;
-}
-
-// The same, as light.
-@fragment
-fn halve_light(work: Work) -> @location(0) vec4f {
-    let first = vec2i(work.at.xy) * 2;
-    var sum = vec4f();
-    for (var number = 0; number < 4; number++) {
-        sum += to_light(textureLoad(source, first + vec2i(number & 1, number >> 1u), 0));
     }
     return sum / 4.0;
 }
@@ -70,9 +87,9 @@ struct Lens {
     rays: u32,
     first_plane: u32,
     planes: u32,
-    // How far below each image the squares of its alpha are. Only light needs
+    // How far from each image the squares of its alpha are. Only light needs
     // them.
-    @size(16) squares: f32,
+    @size(16) squares: vec2f,
 }
 
 @group(0) @binding(0) var<storage, read> lenses: array<Lens>;
@@ -166,8 +183,8 @@ fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead
     if rest < 0.0001 {
         return Met(to_stored(color), 0.0);
     }
-    let beneath = place + vec2f(0.0, lens.squares / f32(textureDimensions(source).y));
-    let squares = textureSampleLevel(source, evenly, beneath, level).a;
+    let aside = lens.squares / vec2f(textureDimensions(source));
+    let squares = textureSampleLevel(source, evenly, place + aside, level).a;
     return Met(to_stored(color), saturate((squares - color.a * color.a) / rest));
 }
 

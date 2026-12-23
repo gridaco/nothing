@@ -269,6 +269,23 @@ impl Block {
         [0, 1].map(|axis| self.min[axis] + self.size[axis] as i32)
     }
 
+    /// The pixels that it touches where so many of them become one, across and
+    /// down.
+    pub(crate) fn coarser(self, count: u32) -> Self {
+        let count = count as i32;
+        Self::between(
+            self.min.map(|at| at.div_euclid(count)),
+            self.max().map(|at| (at - 1).div_euclid(count) + 1),
+        )
+    }
+
+    pub(crate) fn moved(self, by: [i32; 2]) -> Self {
+        Self {
+            min: [0, 1].map(|axis| self.min[axis] + by[axis]),
+            ..self
+        }
+    }
+
     /// The smallest block that has both inside.
     pub(crate) fn with(self, other: Self) -> Self {
         if self.is_empty() {

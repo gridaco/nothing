@@ -183,6 +183,43 @@ fn a_blur_can_reach_far() {
     }
 }
 
+/// A shadow can fall into the picture from something far outside of it, and
+/// throw a shadow itself.
+#[test]
+fn a_shadow_can_fall_far() {
+    let falls = |sigma, offset| {
+        Effect::DropShadow(Shadow {
+            sigma,
+            offset,
+            color: color(0.1, 0.4, 0.9, 0.8),
+        })
+    };
+    let mut painter = painter();
+    let mut paint = |by: f32| {
+        let mut items = Items::default();
+        let open = items.open();
+        let red = plain(color(1., 0., 0., 1.));
+        let left = 100. - by;
+        items.push(
+            Place::HERE,
+            drawing(rect([left, 80.5], [left + 60.25, 120.]), red),
+        );
+        let falls = vec![falls(3., [by, 4.]), falls(5., [-9., by - 100.])];
+        items.close(open, Place::HERE, effects(falls));
+        let picture = Picture::of([300, 200], items);
+        let texture = painter.paint_within(&picture, Quality::Finished, 1_000_000);
+        bytes(&texture.unwrap())
+    };
+    let first = paint(1000.);
+    assert_eq!(first[300 * 100 + 130], [20, 82, 184, 204]);
+    for by in [9000., 50_000.] {
+        // Numbers can be rounded differently somewhere else on a texture.
+        let other = paint(by);
+        let parts = first.iter().flatten().zip(other.iter().flatten());
+        assert!(parts.into_iter().all(|(a, b)| a.abs_diff(*b) <= 1));
+    }
+}
+
 /// The same for glass that looks at a scene which is much larger than the
 /// picture. One edge of the scene is near, and its outermost color goes on.
 #[test]

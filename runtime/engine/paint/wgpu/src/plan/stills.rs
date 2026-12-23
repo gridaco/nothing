@@ -3,6 +3,8 @@
 //!
 //! Whatever reads a still says how much of it is needed. So a still is made
 //! once nothing can ask for more of it, and it is no larger than it has to be.
+//! Parts of the same thing that are far from each other are stills of their
+//! own, like a shadow's caster that stands outside of the picture.
 use super::{
     Plan, Source, Still,
     images::{Job, On, Todo},
@@ -120,6 +122,17 @@ struct Want<'a> {
     by: usize,
 }
 
+impl Want<'_> {
+    /// Whether it should show another area too, for the still `by`.
+    fn takes(&self, by: usize, area: &Area) -> bool {
+        let pixels = |area: &Area| Block::around(*area).count() as f64;
+        // The edge of a glass is painted beneath what the glass shows, for only
+        // one of them.
+        (self.name.role != Role::Edge || self.by == by)
+            && pixels(&self.area.with(*area)) <= 1.25 * (pixels(&self.area) + pixels(area))
+    }
+}
+
 /// The stills that another one reads.
 #[derive(Default)]
 struct Reads {
@@ -136,8 +149,9 @@ pub(super) struct Planner<'a, 'p> {
     pub(super) plan: Plan<'a>,
     /// Images that were started.
     pub(super) waiting: Vec<Job<'a>>,
-    /// Stills that aren't made yet.
-    wanted: BTreeMap<Key, Want<'a>>,
+    /// Stills that aren't made yet. Those with the same key show different parts
+    /// of the same.
+    wanted: BTreeMap<Key, Vec<Want<'a>>>,
     /// The last one that was made. Nothing asks for those before it any more.
     last: Option<Key>,
     /// What each still reads.
@@ -161,20 +175,22 @@ pub(super) fn plan<'a>(nodes: &'a Nodes<'_>, window: Block, room: u64) -> Plan<'
     let all = Todo::Nodes(0, size.nodes.len(), on);
     let image = planner.image(picture, &on, vec![all]);
     planner.finish(picture, window, Source::Painted(image));
-    while let Some((key, want)) = planner.wanted.pop_first() {
+    while let Some((key, wants)) = planner.wanted.pop_first() {
         planner.last = Some(key);
-        let shown = Block::around(want.area);
-        let source = planner.source(&Here {
-            still: want.still,
-            name: want.name,
-            shown,
-            from: want.from,
-            by: want.by,
-        });
-        let still = &mut planner.plan.stills[want.still];
-        still.light = want.name.is_light();
-        still.rough = want.name.rough;
-        planner.finish(want.still, shown, source);
+        for want in wants {
+            let shown = Block::around(want.area);
+            let source = planner.source(&Here {
+                still: want.still,
+                name: want.name,
+                shown,
+                from: want.from,
+                by: want.by,
+            });
+            let still = &mut planner.plan.stills[want.still];
+            still.light = want.name.is_light();
+            still.rough = want.name.rough;
+            planner.finish(want.still, shown, source);
+        }
     }
     planner.count_rounds();
     planner.plan
@@ -206,7 +222,8 @@ impl<'a> Planner<'a, '_> {
     fn want(&mut self, by: usize, name: Name<'a>, area: Area, from: usize) -> usize {
         let key = Key::new(&name);
         debug_assert!(Some(key) > self.last, "{key:?} was made too early");
-        if let Some(want) = self.wanted.get_mut(&key) {
+        let others = self.wanted.entry(key).or_default();
+        if let Some(want) = others.iter_mut().find(|want| want.takes(by, &area)) {
             want.area = want.area.with(area);
             return want.still;
         }
@@ -218,7 +235,7 @@ impl<'a> Planner<'a, '_> {
             from,
             by,
         };
-        self.wanted.insert(key, want);
+        self.wanted.entry(key).or_default().push(want);
         still
     }
 

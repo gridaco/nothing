@@ -10,7 +10,7 @@ use crate::{
     pool::{Finished, Kind, Pool, STILL, Sheet},
     sheet::{LONGEST, ROOM, Shelf},
     textures::Textures,
-    works::{From, Workshop},
+    works::{From, Tool, Workshop},
 };
 use anyhow::{Result, ensure};
 use nothing_picture::Picture;
@@ -161,8 +161,8 @@ impl Painter {
         for work in &layout.works.list {
             self.workshop.want(work.tool);
         }
-        for album in layout.rounds.iter().flat_map(|round| &round.albums) {
-            album.halves().for_each(|tool| self.workshop.want(tool));
+        if layout.rounds.iter().any(|round| !round.albums.is_empty()) {
+            self.workshop.want(Tool::Halve);
         }
         self.textures.finish(&self.brushes.layouts);
         let mut turns = Turns::new(&self.device);
@@ -180,7 +180,7 @@ impl Painter {
         let sizes = tones.chain(layout.rounds.iter().flat_map(|round| {
             let batches = round.batches.iter().map(|batch| batch.sheets[0].size);
             let albums = round.albums.iter();
-            let albums = albums.map(|album| still(album.shelf.size, album.copies));
+            let albums = albums.map(|album| still(album.size, album.copies));
             let shelves = round.shelves.iter().map(|shelf| shelf.size);
             let batches = batches.map(|size| still(size, 0)).chain(albums);
             batches.chain(shelves.map(|size| still(size, 0)))
@@ -226,11 +226,10 @@ impl Painter {
                 }
             }
             for (album, to) in round.albums.iter().zip(&mut texture_of) {
-                painting.shelf(&mut encoder, &album.shelf, to);
-                painting.copies(&mut encoder, album, to);
+                painting.album(&mut encoder, album, &painting.finished[to]);
             }
             for (shelf, to) in round.shelves.iter().zip(&mut texture_of) {
-                painting.shelf(&mut encoder, shelf, to);
+                painting.shelf(&mut encoder, shelf, &painting.finished[to].view);
             }
         }
         let painted = &painting.finished[layout.stills[0].texture];
@@ -450,11 +449,11 @@ impl Painting<'_> {
     }
 
     /// Do all works of a shelf.
-    fn shelf(&self, encoder: &mut wgpu::CommandEncoder, shelf: &Shelf, to: usize) {
+    fn shelf(&self, encoder: &mut wgpu::CommandEncoder, shelf: &Shelf, to: &wgpu::TextureView) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("works"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.finished[to].view,
+                view: to,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations::default(),
@@ -483,9 +482,14 @@ impl Painting<'_> {
         }
     }
 
-    /// Make the smaller copies of an album.
-    fn copies(&self, encoder: &mut wgpu::CommandEncoder, album: &Album, to: usize) {
-        for (tool, copy) in album.halves().zip(&self.finished[to].copies) {
+    /// Fill an album and make its smaller copies.
+    fn album(&self, encoder: &mut wgpu::CommandEncoder, album: &Album, to: &Finished) {
+        let views = [&to.view].into_iter();
+        let views = views.chain(to.copies.iter().map(|copy| &copy.view));
+        for (shelf, view) in album.shelves.iter().zip(views) {
+            self.shelf(encoder, shelf, view);
+        }
+        for copy in &to.copies[album.shelves.len() - 1..] {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("a smaller copy"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -496,7 +500,7 @@ impl Painting<'_> {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(self.painter.workshop.pipeline(tool));
+            pass.set_pipeline(self.painter.workshop.pipeline(Tool::Halve));
             pass.set_bind_group(0, &self.works, &[]);
             pass.set_bind_group(1, &copy.source, &[]);
             pass.draw(0..3, 0..1);

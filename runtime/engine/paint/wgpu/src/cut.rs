@@ -1,6 +1,6 @@
 //! Outlines cut into triangles.
 //!
-//! Curves become straight lines, and [`sweep`] cuts what is inside into bands
+//! Curves become straight lines, and [`mod@sweep`] cuts what is inside into bands
 //! with two straight sides. Nothing here can fail or lose a part of a shape:
 //! where numbers round, a band becomes a hair wider or narrower than it should
 //! be.

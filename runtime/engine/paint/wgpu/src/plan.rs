@@ -19,7 +19,7 @@ mod stills;
 
 use crate::{
     cut::Shape,
-    lens::Sight,
+    lens::{Part, Sight},
     pixels::{Area, Block, ToPixels},
     sheet::LONGEST,
     soften::Softening,
@@ -72,12 +72,12 @@ pub(crate) enum Source<'a> {
     /// Coats that lie on each other all over it. One pass is enough, because
     /// colors are read at the centers of pixels.
     Piled(usize),
-    /// The planes of a scene, as a lens sees them. For each part of a plane the
-    /// still that shows it flat, if something stands there.
+    /// The planes of a scene, as a lens sees them. Each part of a plane comes
+    /// with the still that shows it flat, if something stands there.
     Seen {
         background: Option<Color>,
         sight: &'a Sight<'a>,
-        parts: Vec<Option<usize>>,
+        parts: Vec<(&'a Part, Option<usize>)>,
     },
     /// Another still, softened and moved.
     Softened {

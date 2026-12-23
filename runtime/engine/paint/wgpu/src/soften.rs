@@ -127,7 +127,7 @@ impl Softening {
 /// What the works leave one after another while they soften something.
 struct Steps {
     kernel: Kernel,
-    /// What lies on a line across is added up first, see [`line`].
+    /// What lies on a line across is added up first, see [`line()`].
     columns: (i32, Vec<f64>),
     /// And then what lies on a line down, which can go to the right with each
     /// row.

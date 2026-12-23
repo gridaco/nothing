@@ -40,14 +40,14 @@ pub(crate) enum Tool {
     Shade,
     /// Averages the pixels of a video that fall together.
     Shrink,
-    /// Copies an image onto an album.
+    /// Lays an image on an album.
     Lay,
-    /// Copies only the squares of its alpha.
+    /// Lays it there with fewer pixels, as light.
+    LayLight,
+    /// Lays only the squares of its alpha there.
     LaySquares,
     /// Makes an album half as large.
     Halve,
-    /// The same, and turns stored colors into light.
-    HalveLight,
     /// Shows the planes of an album through a lens.
     Follow,
 }
@@ -68,9 +68,9 @@ impl Tool {
             Self::Shade => "shade",
             Self::Shrink => "shrink",
             Self::Lay => "lay",
+            Self::LayLight => "lay_light",
             Self::LaySquares => "lay_squares",
             Self::Halve => "halve",
-            Self::HalveLight => "halve_light",
             Self::Follow => "follow",
         }
     }
@@ -128,7 +128,7 @@ impl Works {
                 }
                 _ => None,
             });
-            if matches!(work.tool, Tool::Lay | Tool::LaySquares) {
+            if matches!(work.tool, Tool::Lay | Tool::LayLight | Tool::LaySquares) {
                 continue;
             }
             let turn = after.max().unwrap_or(0);

@@ -6,13 +6,13 @@ const SIZE: [u32; 2] = [96, 64];
 
 /// A scene with planes, turned and scaled around the middle of a picture.
 pub(super) struct View {
-    lens: Lens,
-    planes: Vec<(Pose, Items)>,
-    background: Option<Color>,
-    extent: [f64; 2],
+    pub(super) lens: Lens,
+    pub(super) planes: Vec<(Pose, Items)>,
+    pub(super) background: Option<Color>,
+    pub(super) extent: [f64; 2],
     /// In degrees.
-    turn: f64,
-    scale: f64,
+    pub(super) turn: f64,
+    pub(super) scale: f64,
 }
 
 /// All that a view shows, in front of a blue wall.
@@ -39,7 +39,7 @@ pub(super) fn lens() -> Lens {
     }
 }
 
-fn open(radius: f64) -> Lens {
+pub(super) fn open(radius: f64) -> Lens {
     Lens { radius, ..lens() }
 }
 
@@ -221,7 +221,7 @@ fn add(sum: &mut Shade, shade: Shade, count: f64) {
     }
 }
 
-fn crossing() -> Vec<(Pose, Items)> {
+pub(super) fn crossing() -> Vec<(Pose, Items)> {
     vec![
         (turned([18., 12., 20.], 40., 0.), dark()),
         (

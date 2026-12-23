@@ -7,7 +7,7 @@ use super::{
 use crate::{
     average::Quality,
     footage,
-    lens::Album,
+    lens::{Album, Flat},
     mark::{self, Tones},
     sheet::Shelf,
     soften::{self, Image},
@@ -102,7 +102,7 @@ impl Layout {
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
             for album in &albums {
-                for &(work, at) in &album.shelf.boxes {
+                for &(work, at) in album.shelves.iter().flat_map(|shelf| &shelf.boxes) {
                     layout.left[work] = Place { texture, at };
                 }
                 layout.albums.push(texture);
@@ -181,11 +181,14 @@ impl Layout {
                 sight,
                 parts,
             } => {
-                let image = |part: usize| (part, plan.stills[part].block);
-                let images: Vec<_> = parts.iter().map(|part| part.map(image)).collect();
+                let parts = parts.iter().map(|&(part, still)| Flat {
+                    part,
+                    image: still.map(|still| (still, plan.stills[still].block)),
+                });
+                let parts: Vec<_> = parts.collect();
                 let number = self.albums.len() + albums.len();
                 let shown = (about.block, quality);
-                let (album, from) = sight.follow(works, &images, *background, shown, number)?;
+                let (album, from) = sight.follow(works, &parts, *background, shown, number)?;
                 albums.push(album);
                 from
             }
