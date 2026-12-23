@@ -69,9 +69,8 @@ a plane lays them again.
 
 A zero-opacity rig branch is still described, also inside referenced
 scenes. Its sampled properties, work limits and mistakes count as if it
-showed. It stays in the picture at opacity 0, and the painter skips
-everything in it. Check a referenced stroke on both sides of a visibility
-change.
+showed. Nothing of it is in the picture. Check a referenced stroke on
+both sides of a visibility change.
 Run [the nested reference regression](../../engine/src/render/ncf/brush/cases.rs)
 `hidden_group_preserves_device_checks_through_nested_references` when
 adding a new work limit.

@@ -321,6 +321,41 @@ mod tests {
     }
 
     #[test]
+    fn what_is_hidden_leaves_the_picture_but_not_its_mistakes() -> Result<()> {
+        // A named group makes it a rig. Other scenes don't look at hidden
+        // groups at all.
+        let scene = |look: &str, color: &str| {
+            source(&format!(
+                r##"<scene width="8" height="8">
+                  <shape><rect width="3" height="3"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+                  <group id="gate" {look}>
+                    <shape><rect width="8" height="8"/>
+                      <mask type="alpha"><shape><rect width="6" height="6"/>
+                        <fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></mask>
+                      <fill><paint><solid color="{color}"/></paint></fill></shape>
+                    <group opacity="0"><shape><rect width="1" height="1"/>
+                      <fill><paint><solid color="#00FF00FF"/></paint></fill></shape></group>
+                  </group>
+                </scene>"##
+            ))?
+            .describe_frame([8, 8], 0)
+        };
+        for look in ["", r#"blend-mode="normal""#, r#"blend-mode="multiply""#] {
+            let count = |opacity: f32| -> Result<_> {
+                let picture = scene(&format!(r#"{look} opacity="{opacity}""#), "#0000FFFF")?;
+                Ok(everything(&picture.scene).count())
+            };
+            // The first shape. Then the group, and in it a shape with a mask,
+            // which takes a group and two drawings.
+            assert_eq!([count(0.)?, count(0.5)?], [1, 5], "{look}");
+            let mistake = scene(&format!(r#"{look} opacity="0""#), "blue").unwrap_err();
+            assert!(format!("{mistake:#}").contains("blue"), "{mistake:#}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn colors_arrive_as_they_are_written() -> Result<()> {
         let scene = source(
             r##"<scene width="8" height="8" background="#10203040"><shape><rect width="8" height="8"/>

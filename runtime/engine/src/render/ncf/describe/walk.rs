@@ -125,6 +125,8 @@ enum Step<'a, 'input> {
     /// Everything that paints a mask is described.
     MaskPainted(Reading),
     Close,
+    /// Everything that is hidden is described.
+    Forget,
 }
 
 struct Pending<'a, 'input> {
@@ -148,7 +150,8 @@ struct Walk<'m, 'a, 'input> {
     root: &'m Moment<'m>,
     pending: Vec<Pending<'a, 'input>>,
     open: Vec<Open>,
-    /// Things are added to the last one. A mask that is painted has its own.
+    /// Things are added to the last one. A mask that is painted has its own,
+    /// and so has what is hidden.
     lists: Vec<Items>,
 }
 
@@ -209,6 +212,10 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             }
             Step::Close => {
                 self.close();
+                Ok(())
+            }
+            Step::Forget => {
+                self.lists.pop();
                 Ok(())
             }
         }
@@ -370,10 +377,15 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             .transpose()?
             .flatten();
         let changes_below = blend.is_none() || behind.is_some();
-        if opacity == 0. && !changes_below && blend == Some(Blend::Normal) {
-            // Films rely on it that brushes can be as dense as they like in a
-            // merged group that is hidden.
-            inner.pixels.hide();
+        if opacity == 0. {
+            // Mistakes in it are still reported, but nothing of it shows.
+            self.lists.push(Items::default());
+            self.push(Step::Forget, None, scope);
+            if !changes_below && blend == Some(Blend::Normal) {
+                // Films rely on it that brushes can be as dense as they like
+                // in a merged group that is hidden.
+                inner.pixels.hide();
+            }
         }
         let group = Group {
             behind,
