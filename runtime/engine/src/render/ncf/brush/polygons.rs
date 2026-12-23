@@ -7,7 +7,7 @@ use skia_safe::{ContourMeasureIter, Path, PathVerb, Point};
 /// Most points one brushed stroke may build: fitted outline points,
 /// sections, the points of every scattered copy and the corners of the
 /// triangles that lay tonal artwork.
-pub(in crate::render::ncf) const POINTS: f64 = 16_777_216.;
+pub(super) const POINTS: f64 = 16_777_216.;
 /// Most edge/run intersections one brushed stroke may visit.
 const CLIPS: f64 = 4_294_967_296.;
 

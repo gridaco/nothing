@@ -6,8 +6,6 @@ use super::{
     text,
 };
 use anyhow::{Context, Result, bail, ensure};
-use kurbo::BezPath;
-use nothing_format::ncf::curve;
 use nothing_picture::Outline;
 use skia_safe::{ContourMeasureIter, Path, PathDirection, PathOp, Point, RRect, Rect};
 
@@ -230,7 +228,7 @@ pub(super) fn rectangle(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<(Rect
     Ok((bounds, fit_radii(bounds, radii)))
 }
 
-fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
+pub(super) fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
     let read = |key: &str, base| {
         let value = ctx.number(node, key, Some(base))?;
         super::finite_scalar(value)
@@ -248,93 +246,6 @@ fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
         ensure!(*radius >= 0., "corner radii must be nonnegative");
     }
     Ok(radii)
-}
-
-/// Resolve the same sample as the native outline without rounding endpoints
-/// to Skia coordinates. Only scatter needs this path. Even a fraction of a
-/// pixel lost before subtracting two coordinates can remove an entire copy.
-pub(super) fn scatter_path(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<BezPath> {
-    let kind = node.tag_name().name();
-    let mut path = BezPath::new();
-    match kind {
-        "path" => {
-            let data = ctx.path_data(node)?;
-            return curve::curve_with_limit(&data, super::brush::POINTS as usize)
-                .map_err(anyhow::Error::msg);
-        }
-        "line" => {
-            let value = |key| ctx.number(node, key, None);
-            path.move_to((value("x1")?, value("y1")?));
-            path.line_to((value("x2")?, value("y2")?));
-        }
-        "polyline" | "polygon" => {
-            let mut points = ctx.points(node)?.into_iter();
-            if let Some([x, y]) = points.next() {
-                path.move_to((x, y));
-                for [x, y] in points {
-                    path.line_to((x, y));
-                }
-                if kind == "polygon" {
-                    path.close_path();
-                }
-            }
-        }
-        "rect" | "ellipse" | "circle" => {
-            // Use the same boxed sample, including live editor overrides.
-            let b = boxed_geometry(ctx, node)?;
-            let [w, h] = b.size;
-            let [u, v] = b.anchor;
-            let [ox, oy] = b.offset;
-            if kind != "rect" {
-                return curve::ellipse(
-                    (0.5 - u).mul_add(w, ox),
-                    (0.5 - v).mul_add(h, oy),
-                    w / 2.,
-                    h / 2.,
-                )
-                .map_err(anyhow::Error::msg);
-            }
-            let x = (-u).mul_add(w, ox);
-            let y = (-v).mul_add(h, oy);
-            let (right, bottom) = (x + w, y + h);
-            let radii = corner_radii(ctx, node)?;
-            let scale = [w, h, w, h]
-                .into_iter()
-                .enumerate()
-                .map(|(i, edge)| (edge, radii[i] + radii[(i + 1) % 4]))
-                .filter(|&(_, sum)| sum > 0.)
-                .map(|(edge, sum)| edge / sum)
-                .fold(1., f64::min);
-            let [tl, tr, br, bl] = radii.map(|r| r * scale);
-            path.move_to((x + tl, y));
-            for (radius, start, end) in [
-                (tr, (right - tr, y), (right, y + tr)),
-                (br, (right, bottom - br), (right - br, bottom)),
-                (bl, (x + bl, bottom), (x, bottom - bl)),
-                (tl, (x, y + tl), (x + tl, y)),
-            ] {
-                path.line_to(start);
-                if radius > 0. {
-                    curve::append_arc(
-                        |el| {
-                            path.push(el);
-                            Ok(())
-                        },
-                        start.into(),
-                        end.into(),
-                        kurbo::Vec2::new(radius, radius),
-                        0.,
-                        false,
-                        true,
-                    )
-                    .map_err(anyhow::Error::msg)?;
-                }
-            }
-            path.close_path();
-        }
-        _ => bail!("a brush requires a directed contour"),
-    }
-    Ok(path)
 }
 
 pub(super) fn fit_radii(bounds: Rect, radii: [f32; 4]) -> [f32; 4] {

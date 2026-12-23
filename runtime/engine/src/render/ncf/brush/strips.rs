@@ -2,7 +2,7 @@
 //! that gives whoever lays them.
 use super::{
     artwork::Tone,
-    contour::Corner,
+    contour::{Corner, Section},
     fit::{Fit, ToneSample},
     polygons::Budget,
     progressive::Window,
@@ -19,6 +19,35 @@ const ROW_SPAN: f32 = 6.;
 /// Pixels a painter lays the artwork past its own edge, so that the hard edge
 /// of its triangles never shows.
 const MARGIN: f32 = 1.5;
+
+/// The distances along one smooth run where a column stands: its ends, every
+/// change of its bend and every knot of the width. None if a reveal hides it.
+pub(super) fn stations(
+    fit: &Fit<'_>,
+    ends: [f32; 2],
+    sections: &[Section],
+    knots: &[f32],
+) -> Vec<f32> {
+    // Keep distances before mapping to artwork x. A collapsed slice
+    // cannot be inverted. Never lay artwork on a hidden interval.
+    let lo = ends[0].max(fit.visible[0]);
+    let hi = ends[1].min(fit.visible[1]);
+    let mut run = Vec::new();
+    if hi > lo {
+        run.reserve(sections.len() + 1);
+        run.extend([lo, hi]);
+        run.extend(
+            sections
+                .iter()
+                .map(|s| s.to)
+                .filter(|&at| at > lo && at < hi),
+        );
+        run.extend(knots.iter().copied().filter(|&at| at > lo && at < hi));
+        run.sort_by(f32::total_cmp);
+        run.dedup();
+    }
+    run
+}
 
 /// The columns along one contour. `stations` lists the distances along each
 /// smooth run where one stands, and none for a hidden run.
@@ -343,7 +372,7 @@ mod tests {
         let steps = strips.pieces[0].turns[0].steps(MARGIN);
         let turn = (steps + 1) * 14 + 36 * steps;
         assert_eq!(budget.points, (36 * bands + turn) as f64);
-        let error = check(strips, 1., &mut spent(super::super::POINTS)).unwrap_err();
+        let error = check(strips, 1., &mut spent(super::super::polygons::POINTS)).unwrap_err();
         assert_eq!(error.to_string(), "a brushed stroke needs too many points");
         let straight = bent(Stroke::new(&art, "M10 20H110", 20.).mark(None));
         let error = check(&straight[0].strips, f32::MAX, &mut spent(0.)).unwrap_err();

@@ -4,7 +4,7 @@ use super::{
     Element,
     brush::{self, Pieces},
     child,
-    geometry::{Geometry, scatter_path},
+    geometry::Geometry,
     moment::Moment,
     outline::Region,
 };
@@ -139,7 +139,7 @@ pub(super) fn mark(
         }
         let sampled;
         let pieces = if brush.scatters() {
-            sampled = scatter_path(ctx, geometry.source).map_err(at_brush)?;
+            sampled = brush::scatter_path(ctx, geometry.source).map_err(at_brush)?;
             Pieces::Scatter(&sampled)
         } else {
             Pieces::from(path)
