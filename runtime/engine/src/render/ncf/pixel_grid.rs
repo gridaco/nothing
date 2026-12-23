@@ -1,4 +1,7 @@
 //! How what is being described lands on pixels.
+use super::view_rect;
+use crate::render::skia;
+use anyhow::Result;
 use nothing_picture::Effect;
 use skia_safe::{IRect, M44, Matrix, Rect, RoundOut};
 
@@ -22,6 +25,19 @@ impl PixelGrid {
             to_pixels: M44::scale(scale[0], scale[1], 1.),
             visible: IRect::from_wh(width, height),
         }
+    }
+
+    /// The pixels of a scene that stands here and that Skia paints by itself.
+    /// It gives such a scene whole pixels of its own, and brushes are cut to
+    /// fit those. This goes when that painter goes.
+    pub(super) fn alone(&self, extent: [f64; 2]) -> Result<Self> {
+        let edges = view_rect(extent)?;
+        let size = skia::own_size(extent, self.units());
+        let scale = [
+            size[0] as f32 / edges.width(),
+            size[1] as f32 / edges.height(),
+        ];
+        Ok(Self::new(size, scale))
     }
 
     /// Use the units of a thing that stands here.

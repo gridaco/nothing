@@ -8,7 +8,7 @@ use super::{
     pixel_grid::PixelGrid,
     place::transform,
 };
-use crate::MAX_SURFACE_DIMENSION;
+use crate::{MAX_SURFACE_DIMENSION, render::skia};
 use anyhow::{Context, Result, anyhow, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_format::ncf::perspective::{Camera, PlanePose, rotation_axes};
@@ -30,17 +30,15 @@ pub(super) fn describe(
         .perspective_camera(root, ctx.viewport)
         .with_context(|| ctx.error(root, "sample perspective camera"))?
         .ok_or_else(|| ctx.error(root, "native spatial scenes require a perspective camera"))?;
-    let device_scale = pixels.units().map(f64::from);
+    let units = pixels.units();
     ensure!(
-        device_scale.iter().all(|&scale| scale.is_finite()),
+        units.iter().all(|n| n.is_finite()),
         "{}",
         ctx.error(root, "nonfinite spatial output scale")
     );
-    let size = std::array::from_fn(|axis| {
-        (ctx.viewport[axis] * device_scale[axis])
-            .ceil()
-            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as u32
-    });
+    // Skia's lens draws whole pixels, and the sheets are as fine as those. This
+    // goes when that painter goes.
+    let size = skia::own_size(ctx.viewport, units);
     let output_scale =
         (f64::from(size[0]) / ctx.viewport[0]).max(f64::from(size[1]) / ctx.viewport[1]);
     let lens_scale = ctx.viewport[0] * camera.focal_length_mm / camera.sensor_width_mm;
@@ -66,7 +64,6 @@ pub(super) fn describe(
             .with_context(|| ctx.error(root, "render perspective scene"));
     }
     let space = Space {
-        size,
         lens: Lens {
             position: camera.position,
             rotation: camera.rotation,
@@ -457,7 +454,6 @@ mod tests {
     use crate::{
         graphics::{Raster, SampleTime},
         project::FrameRate,
-        render::skia,
     };
     use nothing_format::{
         fonts::FontBindings,
@@ -538,6 +534,7 @@ mod tests {
             scene: nothing_picture::Scene {
                 extent: plane.size.map(f64::from),
                 background: None,
+                softens: false,
                 content: nothing_picture::Content::Flat {
                     view: as_data(&plane.to_device),
                     items: plane.describe(ctx)?.items,

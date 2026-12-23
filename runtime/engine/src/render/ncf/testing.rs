@@ -9,12 +9,24 @@ use crate::{
 };
 use anyhow::Result;
 use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
+use nothing_picture::Picture;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 impl Scene {
+    /// Describe a frame at 24 frames per second.
+    pub(super) fn describe_frame(
+        &self,
+        viewport: impl Into<RenderViewport>,
+        frame: u32,
+    ) -> Result<Picture> {
+        let moment = (SampleTime::at(frame, None, 0), FrameRate(24, 1));
+        let kept = Kept::default();
+        self.describe(viewport.into(), true, moment, &kept, 0..usize::MAX, None)
+    }
+
     /// Describe a frame and paint it on the processor.
     pub(super) fn paint_frame(
         &self,
@@ -55,6 +67,20 @@ pub(super) fn fixture(name: &str, fonts: &[(&str, u16, &Path)]) -> Result<Scene>
     Scene::prepare(
         doc,
         Arc::new(fonts),
+        &mut |path| NcfDocument::open(path).map(Arc::new),
+        &mut |_| {},
+    )
+}
+
+/// Files that lie beside each other. The first one is opened.
+pub(super) fn files(files: &[(&str, &str)]) -> Result<Scene> {
+    let folder = tempfile::tempdir()?;
+    for (name, content) in files {
+        std::fs::write(folder.path().join(name), content)?;
+    }
+    Scene::prepare(
+        Arc::new(NcfDocument::open(&folder.path().join(files[0].0))?),
+        Arc::default(),
         &mut |path| NcfDocument::open(path).map(Arc::new),
         &mut |_| {},
     )

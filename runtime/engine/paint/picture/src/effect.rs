@@ -23,8 +23,12 @@ pub struct Shadow {
     pub color: Color,
 }
 
-/// How a group softens the picture below it. The blur works on light and
-/// reads the outermost colors past the scene's edges.
+/// How a group softens what is painted below it. The blur works on light.
+///
+/// It reads all that is painted so far on the image the group stands on: the
+/// one of the nearest merged group or mask around it, which is see-through at
+/// first, or else the one of its scene, which begins with the background. Past
+/// the scene's extent the outermost colors go on. A plane has no such edge.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Behind {
     /// The standard deviation of the Gaussian, in the group's units.

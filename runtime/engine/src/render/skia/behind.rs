@@ -138,7 +138,7 @@ fn mask_bounds(
         return None;
     };
     let reaches_out = |item: &Item| match &item.kind {
-        Kind::BoxShadow(_) | Kind::Scene(_) | Kind::Picture(_) => true,
+        Kind::BoxShadow(_) | Kind::Scene(_) => true,
         Kind::Group(group) => group.behind.is_some() || has_effects(group),
         Kind::Drawing(drawing) => holds_letters(&drawing.shape),
         Kind::Footage(_) | Kind::Bent(_) => false,

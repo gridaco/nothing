@@ -8,8 +8,6 @@ use crate::Items;
 /// distance the later one covers the earlier one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Space {
-    /// The pixels across and down that the lens draws. They fill the scene.
-    pub size: [u32; 2],
     pub lens: Lens,
     /// Every plane in front of the camera, in file order.
     pub planes: Vec<Plane>,

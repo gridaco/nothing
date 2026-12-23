@@ -3,7 +3,7 @@
 use super::{BrushBatch, aperture};
 use super::{
     outline::color,
-    scene::{Tools, edges, things},
+    scene::{Tools, edges, own_size, things, units},
 };
 use crate::render::path::rasterize_in;
 use anyhow::{Context, Result, anyhow};
@@ -56,11 +56,12 @@ pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, scene: &Scene, space: &Sp
         .iter()
         .map(|plane| raster(tools, plane))
         .collect::<Result<Vec<_>>>()?;
-    let size = space.size.map(|side| side as usize);
-    let rgba = perspective::render(&camera, scene.extent, size, &planes, background)
+    let size = own_size(scene.extent, units(canvas));
+    let sides = size.map(|side| side as usize);
+    let rgba = perspective::render(&camera, scene.extent, sides, &planes, background)
         .map_err(|error| anyhow!(error))
         .context("resolve planes through a lens")?;
-    let [width, height] = space.size.map(|side| side as i32);
+    let [width, height] = size.map(|side| side as i32);
     let info = ImageInfo::new(
         (width, height),
         ColorType::RGBA8888,

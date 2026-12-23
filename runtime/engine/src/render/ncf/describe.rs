@@ -165,6 +165,7 @@ impl Placed<'_> {
         Ok(nothing_picture::Scene {
             extent: self.viewport,
             background,
+            softens: file.reads_backdrop,
             content,
         })
     }
@@ -204,28 +205,59 @@ fn placed(
         pose: ctx.pose,
         kept,
     };
-    let everything = 0..usize::MAX;
-    // Planes are always painted by themselves.
-    if file.spatial || !file.reads_backdrop {
-        let scene = scene.describe(everything, pixels.clone())?;
-        return Ok(Some(Kind::Scene(Shared::new(scene))));
+    // Planes ask for the pixels of their lens themselves.
+    let pixels = if file.reads_backdrop && !file.spatial {
+        pixels.alone(viewport)?
+    } else {
+        pixels.clone()
+    };
+    let scene = scene.describe(0..usize::MAX, pixels)?;
+    Ok(Some(Kind::Scene(Shared::new(scene))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::ncf::testing::*;
+    use nothing_picture::Item;
+
+    /// All that stands in a flat scene, with what stands in its groups.
+    fn everything(scene: &nothing_picture::Scene) -> impl Iterator<Item = &Item> {
+        let Content::Flat { items, .. } = &scene.content else {
+            unreachable!("the scene is flat");
+        };
+        items.iter().deep()
     }
-    // What softens the picture below it reads only the scene it is in.
-    let edges = view_rect(viewport)?;
-    let units = pixels.units();
-    let size = std::array::from_fn(|axis| {
-        (viewport[axis] * f64::from(units[axis]))
-            .ceil()
-            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as u32
-    });
-    let scale = [
-        size[0] as f32 / edges.width(),
-        size[1] as f32 / edges.height(),
-    ];
-    let scene = scene.describe(everything, PixelGrid::new(size, scale))?;
-    Ok(Some(Kind::Picture(Shared::new(Picture {
-        size,
-        scale,
-        scene,
-    }))))
+
+    #[test]
+    fn a_placed_scene_says_that_it_softens_before_it_does() -> Result<()> {
+        let scene = files(&[
+            (
+                "main.nothing",
+                r#"<scene width="8" height="8" frame-rate="24">
+                  <sequence href="./glass.nothing" begin="0s" dur="1s" source-start="0s"/>
+                </scene>"#,
+            ),
+            (
+                "glass.nothing",
+                r#"<scene width="8" height="8" frame-rate="24"><shape><rect width="8" height="8"/>
+                  <backdrop-filter><blur sigma="0"><animate attributeName="sigma" fill="freeze">
+                    <key frame="0" value="0" ease="hold"/><key frame="12" value="2"/>
+                  </animate></blur></backdrop-filter></shape></scene>"#,
+            ),
+        ])?;
+        for (frame, softening) in [(0, false), (12, true)] {
+            let picture = scene.describe_frame([8, 8], frame)?;
+            let placed = everything(&picture.scene).find_map(|item| match &item.kind {
+                Kind::Scene(placed) => Some(placed),
+                _ => None,
+            });
+            let placed = placed.context("no scene is placed")?;
+            assert!(placed.softens && !picture.scene.softens);
+            let softens =
+                |item: &Item| matches!(&item.kind, Kind::Group(it) if it.behind.is_some());
+            assert_eq!(everything(placed).any(softens), softening, "frame {frame}");
+        }
+        Ok(())
+    }
 }

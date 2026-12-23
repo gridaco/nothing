@@ -1,6 +1,6 @@
 use crate::{
-    Behind, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mask, Outline, Picture, Pixels,
-    Place, Reading, Scene, Shared,
+    Behind, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mask, Outline, Pixels, Place,
+    Reading, Scene, Shared,
 };
 
 /// What stands in a picture or a group, in painting order: the first is
@@ -41,12 +41,10 @@ pub enum Kind {
     Footage(Pixels),
     Bent(Bent),
     Group(Group),
-    /// A placed scene.
+    /// Another scene that is placed here. One of its scene units is one unit
+    /// here. It is painted on an image of its own, like a merged group, so
+    /// nothing in it blends with what is outside or softens it.
     Scene(Shared<Scene>),
-    /// A placed scene that is painted by itself first and then laid here, so
-    /// that nothing in it can soften or blend with what is outside. One of its
-    /// scene units is one unit here.
-    Picture(Shared<Picture>),
 }
 
 /// A shape with ink on it.

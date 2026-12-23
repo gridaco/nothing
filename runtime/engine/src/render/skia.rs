@@ -18,6 +18,7 @@ use anyhow::Result;
 pub(super) use ink::blend_mode;
 pub(crate) use mark::BrushBatch;
 use nothing_picture::Picture;
+pub(super) use scene::own_size;
 use skia_safe::{Canvas, ColorSpace};
 
 /// What stays from one picture to the next. Drop it as a unit on reset,

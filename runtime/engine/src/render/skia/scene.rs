@@ -6,6 +6,7 @@ use super::{
     outline::{color, matrix},
     pixels, space,
 };
+use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result};
 use nothing_picture::{
     Bent, Blend, Content, Drawing, Group, Iter, Kind, Mask, Picture, Place, Scene, Shape, Standing,
@@ -128,8 +129,7 @@ pub(super) fn things(destination: &Canvas, tools: Tools<'_>, items: Iter<'_>) ->
                     Kind::BoxShadow(shadow) => effect::box_shadow(canvas, &kept.paths, shadow),
                     Kind::Footage(frame) => pixels::draw(canvas, images, frame),
                     Kind::Bent(bent) => bent::draw(canvas, images, bent, bent::Surface::Composite),
-                    Kind::Scene(placed) => scene(canvas, tools, placed),
-                    Kind::Picture(placed) => alone(canvas, tools, placed),
+                    Kind::Scene(scene) => placed(canvas, tools, scene),
                 };
                 canvas.restore_to_count(state);
                 painted
@@ -149,10 +149,37 @@ pub(super) fn things(destination: &Canvas, tools: Tools<'_>, items: Iter<'_>) ->
     Ok(())
 }
 
-/// Paint a placed scene by itself. A parent's clip or the box of a turned
-/// placement is not where its own pixels end.
-fn alone(canvas: &Canvas, tools: Tools<'_>, picture: &Picture) -> Result<()> {
-    let [width, height] = picture.size.map(|side| side as i32);
+/// Paint a placed scene. The layer that holds it can be larger or smaller than
+/// the scene. But a blur of what is behind ends at the scene's own edges, and
+/// Skia ends one only at the edges of a surface.
+fn placed(canvas: &Canvas, tools: Tools<'_>, placed: &Scene) -> Result<()> {
+    match placed.content {
+        Content::Flat { .. } if placed.softens => alone(canvas, tools, placed),
+        _ => scene(canvas, tools, placed),
+    }
+}
+
+/// How many pixels a unit takes on a canvas, across and down.
+pub(super) fn units(canvas: &Canvas) -> [f32; 2] {
+    let matrix = canvas.local_to_device_as_3x3();
+    [(1., 0.), (0., 1.)].map(|axis| matrix.map_vector(axis).length())
+}
+
+/// The whole pixels that a scene gets when it is painted by itself, where a
+/// unit takes so many.
+pub(in crate::render) fn own_size(extent: [f64; 2], units: [f32; 2]) -> [u32; 2] {
+    std::array::from_fn(|axis| {
+        (extent[axis] * f64::from(units[axis]))
+            .ceil()
+            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as u32
+    })
+}
+
+/// Paint a scene on a surface of its own and lay that down.
+fn alone(canvas: &Canvas, tools: Tools<'_>, placed: &Scene) -> Result<()> {
+    let edges = edges(placed);
+    let size = own_size(placed.extent, units(canvas));
+    let [width, height] = size.map(|side| side as i32);
     let info = ImageInfo::new(
         (width, height),
         ColorType::RGBA8888,
@@ -164,13 +191,17 @@ fn alone(canvas: &Canvas, tools: Tools<'_>, picture: &Picture) -> Result<()> {
         .context("allocate referenced backdrop scope")?;
     let target = surface.canvas();
     target.clear(Color::TRANSPARENT);
-    paint(target, tools, picture)?;
+    target.scale((
+        size[0] as f32 / edges.width(),
+        size[1] as f32 / edges.height(),
+    ));
+    scene(target, tools, placed)?;
     let mut brush = Paint::default();
     brush.set_anti_alias(true);
     canvas.draw_image_rect_with_sampling_options(
         surface.image_snapshot(),
         None,
-        edges(&picture.scene),
+        edges,
         FilterMode::Linear,
         &brush,
     );

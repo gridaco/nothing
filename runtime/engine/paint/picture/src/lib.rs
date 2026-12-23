@@ -35,7 +35,7 @@ pub use place::Place;
 pub use shared::Shared;
 pub use space::{Lens, Plane, Sheet, Space};
 
-/// One frame, or a placed scene that is painted by itself.
+/// One frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
     /// Pixels across and down.
@@ -55,6 +55,7 @@ impl Picture {
             scene: Scene {
                 extent: size.map(f64::from),
                 background: None,
+                softens: false,
                 content: Content::Flat {
                     view: Place::HERE,
                     items,
@@ -71,6 +72,10 @@ pub struct Scene {
     pub extent: [f64; 2],
     /// Lies under everything. `None` leaves the scene see-through.
     pub background: Option<Color>,
+    /// Whether something in it softens what is below, in this frame or in
+    /// another one. A painter that gives such a scene an image of its own can
+    /// do so in every frame, so that nothing jumps when the softening starts.
+    pub softens: bool,
     pub content: Content,
 }
 
