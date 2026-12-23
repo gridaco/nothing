@@ -6,6 +6,7 @@ const SIZE: [u32; 2] = [96, 64];
 
 /// A scene with planes, turned and scaled around the middle of a picture.
 pub(super) struct View {
+    pub(super) size: [u32; 2],
     pub(super) lens: Lens,
     pub(super) planes: Vec<(Pose, Items)>,
     pub(super) background: Option<Color>,
@@ -18,6 +19,7 @@ pub(super) struct View {
 /// All that a view shows, in front of a blue wall.
 pub(super) fn view(lens: Lens, planes: Vec<(Pose, Items)>) -> View {
     View {
+        size: SIZE,
         lens,
         planes,
         background: Some(color(0.1, 0.15, 0.3, 1.)),
@@ -102,7 +104,7 @@ impl View {
             softens: false,
             content: Content::Space(self.space()),
         };
-        let mut picture = Picture::of(SIZE, Items::default());
+        let mut picture = Picture::of(self.size, Items::default());
         if self.turn == 0. && self.scale == 1. {
             picture.scene = scene;
             return picture;
@@ -110,13 +112,18 @@ impl View {
         let (sine, cosine) = self.turn.to_radians().sin_cos();
         let [a, b] = [cosine, sine].map(|part| part * self.scale);
         let [x, y] = self.extent.map(|side| side / 2.);
+        let [across, down] = self.middle();
         let place = Place {
-            across: [a, -b, 48. - a * x + b * y].map(|part| part as f32),
-            down: [b, a, 32. - b * x - a * y].map(|part| part as f32),
+            across: [a, -b, across - a * x + b * y].map(|part| part as f32),
+            down: [b, a, down - b * x - a * y].map(|part| part as f32),
         };
         let mut items = Items::default();
         items.push(place, Kind::Scene(Shared::new(scene)));
-        Picture::of(SIZE, items)
+        Picture::of(self.size, items)
+    }
+
+    fn middle(&self) -> [f64; 2] {
+        self.size.map(|side| f64::from(side) / 2.)
     }
 
     /// What a ray shows that crosses the picture at one point, and the opening
@@ -124,7 +131,8 @@ impl View {
     fn ray(&self, flat: &[Picture], at: [f64; 2], through: [f64; 2]) -> Shade {
         let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|axis| a[axis] * b[axis]).sum::<f64>();
         let (sine, cosine) = self.turn.to_radians().sin_cos();
-        let [x, y] = [at[0] - 48., at[1] - 32.].map(|n| n / self.scale);
+        let middle = self.middle();
+        let [x, y] = [0, 1].map(|axis| (at[axis] - middle[axis]) / self.scale);
         let aside = [x * cosine + y * sine, y * cosine - x * sine];
         if (0..2).any(|axis| aside[axis].abs() > self.extent[axis] / 2.) {
             return [0.; 4];
@@ -196,7 +204,8 @@ impl View {
             .collect();
         let pixels: Vec<_> = (0..painted.len()).step_by(every).collect();
         let off = |&at: &usize| {
-            let shade = self.traced(&flat, [at as u32 % SIZE[0], at as u32 / SIZE[0]]);
+            let [width, _] = self.size;
+            let shade = self.traced(&flat, [at as u32 % width, at as u32 / width]);
             let parts = painted[at].iter().zip(shade);
             let parts = parts.map(|(&byte, part)| (f64::from(byte) - part * 255.).abs());
             parts.fold(0., f64::max)
@@ -289,6 +298,43 @@ fn planes_show_what_rays_meet() {
         let [most, mean] = view.off(&mut painter, Quality::Finished, every);
         // Tilted edges can be a little softer.
         assert!(most < 25. && mean < 1.5, "{name}: {most:.1} {mean:.2}");
+    }
+}
+
+/// Rays don't look at all planes of a scene. They still find each one that
+/// shows something, in the right order.
+#[test]
+fn many_planes_cover_each_other() {
+    let some = |seed: usize| (seed as f64 * 0.754_877_666).fract();
+    let size = [330, 210];
+    let planes = (0..60).map(|number| {
+        let some = |which| some(number * 11 + which);
+        let position = [0, 1].map(|axis| f64::from(size[axis]) * (some(axis) * 1.4 - 0.3));
+        let pose = turned(
+            [position[0], position[1], some(2) * 260. - 200.],
+            some(3) * 150. - 75.,
+            some(4) * 100. - 50.,
+        );
+        let [red, green, blue, alpha] = [5, 6, 7, 8].map(|which| some(which) as f32);
+        (pose, board(color(red, green, blue, 0.5 + alpha / 2.)))
+    });
+    let planes: Vec<_> = planes.collect();
+    let mut painter = painter();
+    for radius in [0., 7.] {
+        let lens = Lens {
+            pose: Pose::at([165., 105., 400.]),
+            projection: 400.,
+            radius,
+            focus: 420.,
+            ..lens()
+        };
+        let view = View {
+            size,
+            extent: size.map(f64::from),
+            ..view(lens, planes.clone())
+        };
+        let [most, mean] = view.off(&mut painter, Quality::Finished, 97);
+        assert!(most < 25. && mean < 1.5, "{radius}: {most:.1} {mean:.2}");
     }
 }
 

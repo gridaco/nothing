@@ -7,6 +7,7 @@
 mod album;
 mod part;
 mod rays;
+mod tiles;
 
 use crate::{
     average::Quality,
@@ -14,7 +15,7 @@ use crate::{
     works::{About, From, Tool, Work, Works},
 };
 pub(crate) use album::{Album, Flat};
-use nothing_picture::{Color, Lens, Space};
+use nothing_picture::{Color, Lens, Pose, Space};
 pub(crate) use part::Part;
 use part::{Stand, Width};
 use std::ops::Range;
@@ -41,6 +42,9 @@ pub(crate) struct Sight<'a> {
 /// A plane that some ray can meet.
 #[derive(Clone, Debug)]
 struct Seen<'a> {
+    pose: &'a Pose,
+    /// How many planes there are that it lies on.
+    lies_on: usize,
     stand: Stand<'a>,
     /// How far ahead its nearest point is.
     nearest: f64,
@@ -102,7 +106,12 @@ impl<'a> Sight<'a> {
                 }
                 near = far;
             }
+            let beneath = sight.planes.iter().rev();
+            let beneath = beneath.map(|other| (other, other.stand.is_level_with(&stand)));
+            let beneath = beneath.into_iter().find(|(_, is_level)| *is_level);
             sight.planes.push(Seen {
+                pose: &plane.pose,
+                lies_on: beneath.map_or(0, |(other, _)| other.lies_on + 1),
                 stand,
                 nearest: seen.nearest,
                 parts: first..sight.parts.len(),
@@ -154,26 +163,37 @@ impl<'a> Sight<'a> {
         }));
         all.extend([1. / self.lens.focus, self.lens.near, self.lens.far]);
         let mut about: Vec<_> = all.into_iter().map(|n| (n as f32).to_bits()).collect();
-        let first = works.numbers.len();
+        let first_ray = works.numbers.len();
         works.numbers.extend(&rays);
-        let planes = works.numbers.len();
-        let first_part = planes + self.planes.len() * 4;
+        let first_plane = works.numbers.len();
+        let first_part = first_plane + self.planes.len() * 4;
         for plane in &self.planes {
             let first = first_part + plane.parts.start * 3;
-            let last = plane.parts.len() - 1;
-            works
-                .numbers
-                .extend(plane.stand.numbers(plane.nearest, first, last));
+            works.numbers.extend(plane.numbers(first));
         }
         for (part, spot) in &spots.parts {
             works.numbers.extend(part.numbers(spot.as_ref()));
         }
+        let reads = |part: &Part| f64::from(1_u32 << part.halvings(rays.len() as u32)) + 1.;
+        let tiles = self.tiles(shown, &spots.parts, reads);
+        let first_tile = works.numbers.len();
+        let first_list = first_tile + tiles.lists.len();
+        let lists = tiles.lists.iter().map(|ends| {
+            let [start, end] = ends.map(|at| (first_list + at) as f32);
+            [start, end, 0., 0.]
+        });
+        works.numbers.extend(lists);
+        let planes = tiles.planes.iter().map(|near| {
+            let plane = (first_plane + near.plane * 4) as f32;
+            [plane, near.nearest as f32, near.farthest as f32, 0.]
+        });
+        works.numbers.extend(planes);
         about.extend([
             u32::from(self.lens.radius > 0.),
-            first as u32,
+            first_ray as u32,
             rays.len() as u32,
-            planes as u32,
-            self.planes.len() as u32,
+            first_tile as u32,
+            tiles.across,
         ]);
         about.extend(spots.squares.map(|by| (by as f32).to_bits()));
         let mut numbers = About::default();
@@ -186,5 +206,15 @@ impl<'a> Sight<'a> {
             about: numbers,
         });
         Some((album, work))
+    }
+}
+
+impl Seen<'_> {
+    /// What `lens.wgsl` reads about it. `first` is where its parts start.
+    fn numbers(&self, first: usize) -> [[f32; 4]; 4] {
+        let last = self.parts.len() - 1;
+        let counts = self.lies_on as f64 * tiles::ON_TOP;
+        let others = [self.nearest, first as f64, last as f64, counts];
+        self.stand.numbers(others)
     }
 }

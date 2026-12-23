@@ -81,12 +81,12 @@ struct Lens {
     far: f32,
     // Whether the rays are averaged as light, and the smaller copies hold it.
     light: u32,
-    // Where the numbers of the rays and of the planes start, and how many of
-    // them there are.
+    // Where the numbers of the rays start, and how many of them there are.
     first_ray: u32,
     rays: u32,
-    first_plane: u32,
-    planes: u32,
+    // Where those of the tiles start, and how many are next to each other.
+    first_tile: u32,
+    tiles: u32,
     // How far from each image the squares of its alpha are. Only light needs
     // them.
     @size(16) squares: vec2f,
@@ -98,12 +98,17 @@ struct Lens {
 // For each plane where the lens is in its units and how far ahead its nearest
 // point is; which way the picture's right side goes there, and where its first
 // part is; the same for the lower side, and how many parts follow that one; and
-// the way straight ahead.
+// the way straight ahead, and how much farther away it counts because it lies
+// on others.
 //
 // For each part of a plane the way from there to the pixels of the album, as
 // two rows, with the upper left corner of its image; then the other corner, how
 // many pixels a square takes that is one unit wide and one unit ahead, and
 // whether its pixels lie beside those of the picture (1) or beneath them (0).
+//
+// For each tile, a box of pixels, where the list of the planes starts and ends
+// that its rays can meet. Each entry tells which plane it is, and how far ahead
+// they can meet it at least and at most. The list is sorted by the first one.
 @group(0) @binding(1) var<storage, read> numbers: array<vec4f>;
 
 // A ray in the units of a plane: along its right and its lower side, and away
@@ -188,37 +193,47 @@ fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead
     return Met(to_stored(color), saturate((squares - color.a * color.a) / rest));
 }
 
+// The sides of a tile, in pixels.
+const TILE: u32 = 64u;
+
+const ENDLESS: f32 = 3e38;
+
 // What a ray shows, and all that it stands for. Planes cover each other in the
 // order in which it meets them. For an open lens this is light.
-fn followed(lens: Lens, edge: vec2f, middle: vec2f, through: vec2f) -> vec4f {
+fn followed(lens: Lens, list: vec2u, edge: vec2f, middle: vec2f, through: vec2f) -> vec4f {
     // Some of what it stands for ends at something dense. The rest goes on, and
     // what that has met so far mixes as it is stored.
     var ended = vec4f();
     var left = 1.0;
     var sum = vec4f();
+    var first = list.x;
     var before = 0.0;
-    for (var step = 0u; step < lens.planes; step++) {
-        var after = -1.0;
+    for (var step = list.x; step < list.y; step++) {
+        // Look for the next plane after the last one.
+        var after = ENDLESS;
         var ahead = 0.0;
         var nearest = 0u;
-        for (var number = 0u; number < lens.planes; number++) {
-            let plane = lens.first_plane + number * 4u;
-            let ray = ray(plane, edge, through);
-            if ray.start.z * ray.way.z >= 0.0 {
+        for (var number = first; number < list.y; number++) {
+            let entry = numbers[number];
+            if entry.y >= after {
+                // This one is farther away, and so are all that follow.
+                break;
+            }
+            if entry.z <= before {
+                first += u32(number == first);
                 continue;
             }
+            let plane = u32(entry.x);
+            let ray = ray(plane, edge, through);
             let there = -ray.start.z / ray.way.z;
-            // Of two planes at the same distance the later one covers the
-            // other.
-            let order = there * (1.0 - f32(number) * 0.000001);
-            if there >= lens.near && there <= lens.far && order > before
-                && (after < 0.0 || order < after) {
+            let order = there * (1.0 - numbers[plane + 3u].w);
+            if there >= lens.near && there <= lens.far && order > before && order < after {
                 after = order;
                 ahead = there;
                 nearest = plane;
             }
         }
-        if after < 0.0 {
+        if after == ENDLESS {
             break;
         }
         before = after;
@@ -247,14 +262,20 @@ fn followed(lens: Lens, edge: vec2f, middle: vec2f, through: vec2f) -> vec4f {
 @fragment
 fn follow(work: Work) -> @location(0) vec4f {
     let lens = lenses[work.number];
-    let corner = vec2f(pixel(work, lens.blocks));
+    let pixel = pixel(work, lens.blocks);
+    let tile = vec2u(pixel) / TILE;
+    let list = vec2u(numbers[lens.first_tile + tile.y * lens.tiles + tile.x].xy);
+    if list.x == list.y {
+        return lens.background;
+    }
+    let corner = vec2f(pixel);
     let middle = lens.aside * vec3f(corner + 0.5, 1.0);
     var sum = vec4f();
     for (var number = 0u; number < lens.rays; number++) {
         let ray = numbers[lens.first_ray + number];
         let edge = lens.aside * vec3f(corner + ray.xy, 1.0);
         let bend = ray.zw * lens.focus;
-        sum += followed(lens, edge - bend, middle - bend, ray.zw);
+        sum += followed(lens, list, edge - bend, middle - bend, ray.zw);
     }
     sum /= f32(lens.rays);
     if lens.light != 0u {

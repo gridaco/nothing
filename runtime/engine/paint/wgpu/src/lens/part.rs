@@ -296,16 +296,24 @@ impl<'a> Stand<'a> {
         ToPixels { across, down }
     }
 
-    /// What `lens.wgsl` reads about the plane.
-    pub(super) fn numbers(&self, nearest: f64, first: usize, last: usize) -> [[f32; 4]; 4] {
+    /// Whether all rays meet both planes at the same distance.
+    pub(super) fn is_level_with(&self, other: &Self) -> bool {
+        // How far away from a plane a step goes that is as long as the lens is.
+        let ways = |stand: &Self| stand.axes.map(|axis| axis[2] / stand.eye[2]);
+        let (ways, others) = (ways(self), ways(other));
+        let long = ways.iter().fold(0_f64, |long, way| long.max(way.abs()));
+        (ways.iter().zip(others)).all(|(way, other)| (way - other).abs() <= long * 1e-6)
+    }
+
+    /// Where the lens is in the units of the plane, and the ways across, down
+    /// and ahead, each with another number behind it.
+    pub(super) fn numbers(&self, others: [f64; 4]) -> [[f32; 4]; 4] {
         let [across, down, ahead] = self.axes;
-        [
-            (self.eye, nearest),
-            (across, first as f64),
-            (down, last as f64),
-            (ahead, 0.),
-        ]
-        .map(|([x, y, away], other)| [x, y, away, other].map(|n| n as f32))
+        let rows = [self.eye, across, down, ahead];
+        std::array::from_fn(|row| {
+            let [x, y, away] = rows[row];
+            [x, y, away, others[row]].map(|n| n as f32)
+        })
     }
 }
 
