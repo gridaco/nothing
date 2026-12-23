@@ -35,7 +35,7 @@ pub(crate) fn batches(
         .filter_map(|(number, still)| {
             let passes = match still.source {
                 Source::Piled(_) => 1,
-                Source::Fine(_) => quality.fine_passes(),
+                _ if still.rough => quality.rough_passes(),
                 _ => quality.passes(),
             };
             Some((number, still.source.image()?, passes))

@@ -10,7 +10,7 @@ use crate::{
     lens::Album,
     mark::{self, Tones},
     sheet::Shelf,
-    soften,
+    soften::{self, Image},
     textures::Textures,
     works::{From, WorkData, Works},
 };
@@ -44,6 +44,8 @@ pub(crate) struct Layout {
     /// Where each still can be read once its round is done.
     pub(crate) stills: Vec<Place>,
     pub(crate) works: Works,
+    /// What has the pixels of each still in the end.
+    results: Vec<From>,
     /// Where the image or the tone of each still is, before any work on it.
     painted: Vec<Place>,
     /// Where each work leaves its block.
@@ -67,6 +69,7 @@ impl Layout {
             images: vec![Spot::default(); plan.images.len()],
             stills: vec![Place::default(); plan.stills.len()],
             works: Works::default(),
+            results: (0..plan.stills.len()).map(From::Image).collect(),
             painted: vec![Place::default(); plan.stills.len()],
             left: Vec::new(),
             albums: Vec::new(),
@@ -89,12 +92,12 @@ impl Layout {
             }
             let first = layout.works.list.len();
             let mut albums = Vec::new();
-            let mut results = Vec::new();
-            for (still, about) in plan.stills.iter().enumerate() {
-                if about.round == round {
-                    let from = layout.work(plan, still, quality, textures, &mut albums)?;
-                    results.push((still, from));
-                }
+            let these = || {
+                let all = plan.order.iter().copied();
+                all.filter(|&still| plan.stills[still].round == round)
+            };
+            for still in these() {
+                layout.results[still] = layout.work(plan, still, quality, textures, &mut albums)?;
             }
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
@@ -112,8 +115,9 @@ impl Layout {
                 }
                 texture += 1;
             }
-            for (still, from) in results {
-                layout.stills[still] = layout.place(from).unwrap_or_default();
+            for still in these() {
+                let place = layout.place(layout.results[still]);
+                layout.stills[still] = place.unwrap_or_default();
             }
             layout.rounds.push(Round {
                 batches,
@@ -163,10 +167,15 @@ impl Layout {
     ) -> Option<From> {
         let works = &mut self.works;
         let about = &plan.stills[still];
-        let shown = about.block;
-        let painted = |image: usize| (still, plan.images[image].block);
+        let shown = (about.block, !about.light);
+        let results = &self.results;
+        let image = |still: usize| Image {
+            from: results[still],
+            block: plan.stills[still].block,
+            stored: !plan.stills[still].light,
+        };
         Some(match &about.source {
-            Source::Painted(_) | Source::Piled(_) | Source::Fine(_) => From::Image(still),
+            Source::Painted(_) | Source::Piled(_) => From::Image(still),
             Source::Seen {
                 background,
                 sight,
@@ -175,32 +184,45 @@ impl Layout {
                 let image = |part: usize| (part, plan.stills[part].block);
                 let images: Vec<_> = parts.iter().map(|part| part.map(image)).collect();
                 let number = self.albums.len() + albums.len();
-                let shown = (shown, quality);
+                let shown = (about.block, quality);
                 let (album, from) = sight.follow(works, &images, *background, shown, number)?;
                 albums.push(album);
                 from
             }
-            Source::Changed {
-                image,
-                effects,
-                place,
-            } => soften::changed(works, painted(*image), effects, place, shown),
-            Source::Shadow { image, spread, by } => {
-                soften::shadow(works, painted(*image), spread, *by, shown)
+            Source::Softened { still, softening } => {
+                soften::softened(works, &image(*still), softening, shown)
+            }
+            Source::Shaded {
+                still,
+                caster,
+                softening,
+                shadow,
+                inner,
+            } => {
+                let images = [&image(*still), &image(*caster)];
+                soften::shaded(works, images, softening, (shadow, *inner), shown)
             }
             Source::Behind {
-                spread,
+                below,
+                softening,
                 end,
-                looks,
-                covers,
-                ..
-            } => soften::behind(works, (still, *looks), spread, end.as_ref(), *covers, shown),
-            Source::Footage(pixels, place) => {
-                footage::shrink(works, textures.want(pixels), pixels, place, shown)
+                edge,
+            } => {
+                let (below, edge) = (image(*below), edge.map(image));
+                soften::behind(
+                    works,
+                    (&below, edge.as_ref()),
+                    softening,
+                    end.as_ref(),
+                    shown,
+                )
             }
-            Source::Tone(mark, _) => match mark::points(mark, &shown) {
+            Source::Footage(pixels, place) => {
+                footage::shrink(works, textures.want(pixels), pixels, place, about.block)
+            }
+            Source::Tone(mark, _) => match mark::points(mark, &about.block) {
                 1 => From::Image(still),
-                points => soften::points(works, From::Image(still), shown, points),
+                points => soften::points(works, From::Image(still), about.block, points),
             },
         })
     }

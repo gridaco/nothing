@@ -1,6 +1,6 @@
 //! A picture that is too large for one sheet is painted in windows. Nobody can
 //! see where they meet.
-use super::{random::Random, *};
+use super::{random::Random, soft::below, *};
 use nothing_picture::{Behind, Mark, Overlap, Tone};
 
 const SIZE: [u32; 2] = [360, 260];
@@ -130,24 +130,93 @@ fn windows_fit_together() {
 /// Something that takes too much room even for a small part of a picture says
 /// so, and does no harm.
 #[test]
-fn a_blur_can_reach_too_far() {
-    let blurred = |sigma| {
+fn a_picture_can_be_too_much() {
+    // Each of these reads 21 pixels farther out than the one around it.
+    let blurred = |times| {
         let mut items = Items::default();
-        let open = items.open();
+        let groups: Vec<_> = (0..times).map(|_| items.open()).collect();
         let everywhere = rect([-1e6; 2], [1e6; 2]);
-        items.push(
-            Place::HERE,
-            drawing(everywhere, plain(color(1., 0., 0., 1.))),
-        );
-        items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma }]));
+        let red = plain(color(1., 0., 0., 1.));
+        items.push(Place::HERE, drawing(everywhere, red));
+        for open in groups.into_iter().rev() {
+            let blur = effects(vec![Effect::Blur { sigma: 7. }]);
+            items.close(open, Place::HERE, blur);
+        }
         Picture::of([300, 200], items)
     };
     let mut painter = painter();
-    let error = painter.paint(&blurred(4000.), Quality::Draft).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "a picture of 300 x 200 pixels with too much on it"
-    );
-    let painted = paint(&mut painter, &blurred(100.), Quality::Draft);
+    let mut paint = |times| {
+        let painted = painter.paint_within(&blurred(times), Quality::Draft, 200_000);
+        painted.map(|texture| bytes(&texture))
+    };
+    let error = paint(40).unwrap_err().to_string();
+    assert_eq!(error, "a picture of 300 x 200 pixels with too much on it");
+    let painted = paint(4).unwrap();
     assert!(painted.iter().all(|pixel| *pixel == [255, 0, 0, 255]));
+}
+
+/// What a very wide blur reads is painted smaller, so there is room for it.
+#[test]
+fn a_blur_can_reach_far() {
+    for sigma in [400., 4000.] {
+        let mut items = Items::default();
+        let open = items.open();
+        let left = rect([-1e6; 2], [150., 1e6]);
+        items.push(Place::HERE, drawing(left, plain(color(1., 0., 0., 1.))));
+        items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma }]));
+        let picture = Picture::of([300, 200], items);
+        let texture = painter().paint_within(&picture, Quality::Draft, 1_000_000);
+        let painted = bytes(&texture.unwrap());
+        // Half of the light falls on each side of the edge, where it was.
+        let row = &painted[300 * 100..][..300];
+        let alpha = |x: usize| f64::from(row[x][3]) / 255.;
+        assert!((alpha(149) + alpha(150) - 1.).abs() < 0.015, "{sigma}");
+        assert!(
+            row.windows(2).all(|pair| pair[0][3] >= pair[1][3]),
+            "{sigma}"
+        );
+        let beside = |x: f64| below((150. - x) / f64::from(sigma));
+        for x in [0, 60, 110, 190, 240, 299] {
+            let off = alpha(x) - beside(x as f64 + 0.5);
+            assert!(off.abs() < 0.012, "{sigma} is off by {off} at {x}");
+        }
+    }
+}
+
+/// The same for glass that looks at a scene which is much larger than the
+/// picture. One edge of the scene is near, and its outermost color goes on.
+#[test]
+fn glass_can_look_far() {
+    let sigma = 400.;
+    let mut items = Items::default();
+    let red = plain(color(1., 0., 0., 1.));
+    let blue = plain(color(0., 0., 1., 1.));
+    items.push(Place::HERE, drawing(rect([0.; 2], [9650., 2e4]), red));
+    items.push(Place::HERE, drawing(rect([9990., 0.], [1e4, 2e4]), blue));
+    let open = items.open();
+    let within = None;
+    let about = Group {
+        behind: Some(Behind { sigma, within }),
+        ..Group::default()
+    };
+    items.close(open, Place::HERE, about);
+    let scene = Picture::of([10_000, 20_000], items).scene;
+    let mut all = Items::default();
+    let place = Place {
+        across: [1., 0., -9500.],
+        down: [0., 1., -1e4],
+    };
+    all.push(place, Kind::Scene(Shared::new(scene)));
+    let picture = Picture::of([300, 200], all);
+    let texture = painter().paint_within(&picture, Quality::Draft, 1_000_000);
+    let row = &bytes(&texture.unwrap())[300 * 100..][..300];
+    for x in [0, 60, 149, 220, 299] {
+        let left_of = |edge: f64| below((edge - x as f64 - 0.5) / f64::from(sigma));
+        let (red, blue) = (left_of(150.), 1. - left_of(490.));
+        let expected = change([red, 0., blue, red + blue], stored);
+        for part in 0..4 {
+            let off = f64::from(row[x][part]) - expected[part] * 255.;
+            assert!(off.abs() < 1.5, "{x}: {:?} instead of {expected:?}", row[x]);
+        }
+    }
 }

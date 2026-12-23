@@ -44,7 +44,11 @@ fn group(about: Group, inside: &[Kind]) -> Items {
 
 fn listed<T>(items: Items, window: Block, look: impl FnOnce(&[Node<'_>]) -> T) -> T {
     let picture = Picture::of([100; 2], items);
-    look(&nodes(&picture, &window, &mut Cuts::default()))
+    look(
+        Nodes::new(&picture, &window, &mut Cuts::default())
+            .whole()
+            .nodes,
+    )
 }
 
 fn sheet() -> Mesh {

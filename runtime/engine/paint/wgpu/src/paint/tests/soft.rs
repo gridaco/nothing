@@ -4,7 +4,7 @@ use super::*;
 use nothing_picture::{Behind, BoxShadow};
 
 /// The part of a Gaussian that lies below a point.
-fn below(at: f64) -> f64 {
+pub(super) fn below(at: f64) -> f64 {
     // Abramowitz and Stegun, 7.1.26.
     let x = at.abs() / 2_f64.sqrt();
     let t = 1. / (1. + 0.327_591_1 * x);
@@ -377,7 +377,7 @@ fn effects_follow_a_turned_group_and_each_other() {
     let pale = plain(color(0.9, 0.7, 0.1, 0.5));
     let shapes = vec![
         // Something of it lies outside of the picture.
-        (Place::HERE, red_box([-8., 8.], [14., 25.])),
+        (Place::HERE, red_box([-8., 8.], [14., 24.7])),
         (Place::HERE, drawing(rect([10., 20.], [27., 31.]), pale)),
     ];
     let blur = Effect::Blur { sigma: 1.7 };

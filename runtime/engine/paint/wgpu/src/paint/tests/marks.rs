@@ -4,7 +4,7 @@ use crate::pixels::ToPixels;
 use nothing_picture::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
 
 /// Artwork without two equal neighbors.
-fn artwork([width, height]: [u32; 2]) -> Pixels {
+pub(super) fn artwork([width, height]: [u32; 2]) -> Pixels {
     let bytes = (0..width * height).map(|at| (at * 97 + at / width * 41 + 20) as u8);
     Pixels::new([width, height], Format::Coverage, Arc::new(bytes.collect())).unwrap()
 }
@@ -39,7 +39,12 @@ fn cut_tone(
 }
 
 /// A straight strip that shows the whole artwork from one point to another.
-fn strip(artwork: &Pixels, [from, to]: [[f32; 2]; 2], width: f32, ends: [bool; 2]) -> Ribbon {
+pub(super) fn strip(
+    artwork: &Pixels,
+    [from, to]: [[f32; 2]; 2],
+    width: f32,
+    ends: [bool; 2],
+) -> Ribbon {
     let away = [to[0] - from[0], to[1] - from[1]];
     let long = away[0].hypot(away[1]);
     let along = away.map(|by| by / long);

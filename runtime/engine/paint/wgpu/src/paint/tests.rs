@@ -6,6 +6,7 @@ mod random;
 mod soft;
 mod space;
 mod tree;
+mod wide;
 mod windows;
 
 use super::*;
@@ -232,5 +233,19 @@ fn a_box_on_the_edges_of_pixels_fills_them_exactly() {
             let inside = (2..5).contains(&(at % 7)) && (1..4).contains(&(at / 7));
             assert_eq!(bytes, if inside { [0, 51, 204, 255] } else { [0; 4] });
         }
+    }
+}
+
+/// Whatever was painted before.
+#[test]
+fn a_picture_always_gets_the_same_pixels() {
+    let picture = |seed| random::Random(seed).picture(true).picture();
+    let pictures: Vec<_> = (0..12).map(picture).collect();
+    let mut one = painter();
+    let mut paint = |picture| self::paint(&mut one, picture, Quality::Draft);
+    let first: Vec<_> = pictures.iter().map(&mut paint).collect();
+    for (picture, first) in pictures.iter().zip(&first).rev() {
+        assert!(paint(picture) == *first);
+        assert!(self::paint(&mut painter(), picture, Quality::Draft) == *first);
     }
 }

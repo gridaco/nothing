@@ -5,7 +5,7 @@ use nothing_picture::{Behind, Lens, Plane, Pose, Sheet, Space};
 const SIZE: [u32; 2] = [96, 64];
 
 /// A scene with planes, turned and scaled around the middle of a picture.
-struct View {
+pub(super) struct View {
     lens: Lens,
     planes: Vec<(Pose, Items)>,
     background: Option<Color>,
@@ -16,7 +16,7 @@ struct View {
 }
 
 /// All that a view shows, in front of a blue wall.
-fn view(lens: Lens, planes: Vec<(Pose, Items)>) -> View {
+pub(super) fn view(lens: Lens, planes: Vec<(Pose, Items)>) -> View {
     View {
         lens,
         planes,
@@ -28,7 +28,7 @@ fn view(lens: Lens, planes: Vec<(Pose, Items)>) -> View {
 }
 
 /// A camera in front of the middle. What is 200 away has its own size.
-fn lens() -> Lens {
+pub(super) fn lens() -> Lens {
     Lens {
         pose: Pose::at([48., 32., 200.]),
         projection: 200.,
@@ -45,7 +45,7 @@ fn open(radius: f64) -> Lens {
 
 /// Turned about its lower side by the first angle, then about its right side by
 /// the other one, in degrees.
-fn turned(position: [f64; 3], about_down: f64, about_right: f64) -> Pose {
+pub(super) fn turned(position: [f64; 3], about_down: f64, about_right: f64) -> Pose {
     let (a, b) = about_down.to_radians().sin_cos();
     let (c, d) = about_right.to_radians().sin_cos();
     Pose {
@@ -67,7 +67,7 @@ fn board(paint: Color) -> Items {
     items
 }
 
-fn dark() -> Items {
+pub(super) fn dark() -> Items {
     board(color(0.2, 0.1, 0.2, 1.))
 }
 
@@ -95,7 +95,7 @@ impl View {
         }
     }
 
-    fn picture(&self) -> Picture {
+    pub(super) fn picture(&self) -> Picture {
         let scene = Scene {
             extent: self.extent,
             background: self.background,

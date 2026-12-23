@@ -2,7 +2,7 @@
 use super::rays;
 use crate::{
     average::Quality,
-    pixels::{Area, Block, Growth, ToPixels},
+    pixels::{Area, Block, ToPixels},
 };
 use nothing_picture::{Lens, Pose, Seen};
 
@@ -30,7 +30,7 @@ const LONGEST: f64 = 8000.;
 const SHORT: f64 = 512.;
 
 /// A plane as a lens sees it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Stand<'a> {
     lens: &'a Lens,
     /// From the units of the scene to pixels of the picture, counted from the
@@ -59,8 +59,9 @@ pub(crate) struct Part {
     /// 0 if the pixels of the image lie exactly beneath those of the picture,
     /// and 1 if they don't.
     loose: f64,
-    /// How many rays it can take to read all that a pixel shows of it.
-    widest: f64,
+    /// How many rays it can take to read all that a pixel shows of it: for the
+    /// pixel itself, and for the opening.
+    widest: [f64; 2],
 }
 
 /// How wide something is that a pixel shows of a plane right in front of the
@@ -84,10 +85,19 @@ impl Width {
         }
     }
 
-    /// How large the squares are together, at most.
-    fn most(&self, focus: f64, [nearest, farthest]: [f64; 2]) -> f64 {
+    /// On a picture that is halved so often.
+    pub(super) fn halved(&self, [across, down]: [u32; 2]) -> Self {
+        Self {
+            pixel: self.pixel * 2_f64.powi((across + down) as i32).sqrt(),
+            ..*self
+        }
+    }
+
+    /// How large each of the squares is, at most.
+    fn most(&self, focus: f64, [nearest, farthest]: [f64; 2]) -> [f64; 2] {
         let blur = [nearest, farthest].map(|ahead| (1. - ahead / focus).abs());
-        (farthest * self.pixel).powi(2) + (blur[0].max(blur[1]) * self.opening).powi(2)
+        let sides = [farthest * self.pixel, blur[0].max(blur[1]) * self.opening];
+        sides.map(|side| side.powi(2))
     }
 }
 
@@ -217,7 +227,7 @@ impl<'a> Stand<'a> {
             return Part::nothing(plane);
         }
         let widest = width.most(self.lens.focus, [seen.nearest, seen.farthest]);
-        let mut part = Part {
+        let part = Part {
             plane,
             place,
             seen: area,
@@ -227,16 +237,9 @@ impl<'a> Stand<'a> {
             } else {
                 1.
             },
-            widest: strength * seen.farthest * widest,
+            widest: widest.map(|widest| strength * seen.farthest * widest),
         };
-        // A ray reads what is around the point that it meets, too.
-        let fewest = rays::count(self.lens, Quality::Draft);
-        let margin = 1. + 1.5 * f64::from(1_u32 << part.halvings(fewest));
-        part.seen = area.grown(Growth {
-            min: [margin; 2],
-            max: [margin; 2],
-        });
-        part
+        part.with_margin(self.lens)
     }
 
     /// The way from the plane to an image that shows it like the picture does
@@ -294,14 +297,42 @@ impl Part {
             seen: Area::NOTHING,
             strength: 0.,
             loose: 1.,
-            widest: 0.,
+            widest: [0.; 2],
         }
+    }
+
+    /// A ray reads what is around the point that it meets, too.
+    fn with_margin(self, lens: &Lens) -> Self {
+        let fewest = rays::count(lens, Quality::Draft);
+        let margin = 1. + 1.5 * f64::from(1_u32 << self.halvings(fewest));
+        Self {
+            seen: self.seen.wider(margin),
+            ..self
+        }
+    }
+
+    /// The same for a picture that is halved so often. Its pixels grow with
+    /// those of the image, but the opening of the lens stays.
+    pub(super) fn halved(&self, times: [u32; 2], lens: &Lens) -> Self {
+        let small = ToPixels::halving(times);
+        let part = 0.5_f64.powi((times[0] + times[1]) as i32);
+        let [pixel, opening] = self.widest;
+        let part = Self {
+            plane: self.plane,
+            place: small.after(&self.place),
+            seen: small.area_of(&self.seen),
+            strength: self.strength * part,
+            loose: self.loose,
+            widest: [pixel, opening * part],
+        };
+        part.with_margin(lens)
     }
 
     /// How often its image has to be halved, so that each of so many rays can
     /// read as much of it as the ray stands for.
     pub(super) fn halvings(&self, rays: u32) -> u32 {
-        let times = (self.widest / f64::from(rays)).log2() / 2.;
+        let widest: f64 = self.widest.iter().sum();
+        let times = (widest / f64::from(rays)).log2() / 2.;
         times.ceil().clamp(0., HALVINGS) as u32
     }
 

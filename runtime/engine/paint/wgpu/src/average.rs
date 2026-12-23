@@ -49,10 +49,10 @@ const FINISHED: [[u8; 2]; 16] = [
     [21, 39],
 ];
 
-/// The same for images that have four pixels for each one that shows them. In
-/// 16ths of a pixel for drafts, and in 32nds for finished pictures.
-const FINE_DRAFT: [[u8; 2]; 2] = [[9, 7], [7, 13]];
-const FINE_FINISHED: [[u8; 2]; 4] = [[21, 27], [9, 25], [23, 7], [11, 5]];
+/// The same for rough images. In 16ths of a pixel for drafts, and in 32nds for
+/// finished pictures.
+const ROUGH_DRAFT: [[u8; 2]; 2] = [[9, 7], [7, 13]];
+const ROUGH_FINISHED: [[u8; 2]; 4] = [[21, 27], [9, 25], [23, 7], [11, 5]];
 
 /// How closely a picture is painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,9 +78,8 @@ impl Quality {
         }
     }
 
-    /// How often images are painted that have four pixels for each one that
-    /// shows them.
-    pub(crate) fn fine_passes(self) -> usize {
+    /// How often images are painted whose pixels nobody can tell apart.
+    pub(crate) fn rough_passes(self) -> usize {
         self.passes() / 4
     }
 
@@ -104,8 +103,8 @@ pub(crate) fn shifts(passes: usize) -> Vec<[f32; 2]> {
     match passes {
         // Enough where all samples of a pixel are the same.
         1 => vec![[0.; 2]],
-        2 => parts(&FINE_DRAFT, 16.),
-        4 => parts(&FINE_FINISHED, 32.),
+        2 => parts(&ROUGH_DRAFT, 16.),
+        4 => parts(&ROUGH_FINISHED, 32.),
         8 => parts(&DRAFT, 64.),
         16 => parts(&FINISHED, 128.),
         64 => {

@@ -45,13 +45,18 @@ impl Spread {
         self.0 == [0.; 3]
     }
 
+    /// Whether single pixels disappear in it, whichever way they stand beside
+    /// each other.
+    pub(crate) fn is_wide(&self) -> bool {
+        let [a, b, c] = self.0;
+        let narrowest = (a + c) / 2. - ((a - c) / 2.).hypot(b);
+        narrowest >= WIDEST * WIDEST
+    }
+
     /// How far the description lets it read.
     pub(super) fn deviations(&self) -> Growth {
         let reach = [self.0[0], self.0[2]].map(|square| DEVIATIONS * square.sqrt());
-        Growth {
-            min: reach,
-            max: reach,
-        }
+        Growth::even(reach)
     }
 
     /// How far this painter reads for it.
@@ -59,7 +64,8 @@ impl Spread {
         if self.is_sharp() {
             return Growth::default();
         }
-        let kernel = self.kernel();
+        // It reads most if all that is halved was painted so.
+        let kernel = self.kernel(self.halvings());
         let rows = radius(kernel.down);
         let slanted = match kernel.slant {
             0. => 0.,
@@ -74,36 +80,33 @@ impl Spread {
                 times => (small + f64::from(GROWS) + 2.) * f64::from(1_u32 << times),
             }
         });
-        Growth {
-            min: reach,
-            max: reach,
-        }
+        Growth::even(reach)
     }
 
-    pub(super) fn kernel(&self) -> Kernel {
+    /// How often an image is halved before it is softened so much.
+    pub(crate) fn halvings(&self) -> [u32; 2] {
         let [a, b, c] = self.0;
         // How wide it is on a line across or down.
         let alone = |own: f64, other: f64| if other > 0. { own - b * b / other } else { own };
-        let halved = [alone(a, c), alone(c, a)].map(|square| {
+        [alone(a, c), alone(c, a)].map(|square| {
             let (mut sigma, mut times) = (square.max(0.).sqrt(), 0);
             while sigma >= WIDEST {
                 sigma /= 2.;
                 times += 1;
             }
             times
-        });
+        })
+    }
+
+    /// For an image that was painted at a size that is halved so often.
+    pub(super) fn kernel(&self, painted: [u32; 2]) -> Kernel {
+        let [a, b, c] = self.0;
+        let halved = self.halvings();
         let [wide, high] = halved.map(|times| f64::from(1_u32 << times));
-        // Halving an image and growing it again softens it too.
-        let own = |size: f64| {
-            if size > 1. {
-                (size * size - 1.) / (4. * size * size) + 1. / 3.
-            } else {
-                0.
-            }
-        };
-        let a = a / (wide * wide) - own(wide);
+        let own = [0, 1].map(|axis| softened(painted[axis], halved[axis]));
+        let a = a / (wide * wide) - own[0];
         let b = b / (wide * high);
-        let c = c / (high * high) - own(high);
+        let c = c / (high * high) - own[1];
         let slant = if b != 0. { b / c } else { 0. };
         // Slanted rows are read between two pixels.
         let between = if b != 0. { 1. / 6. } else { 0. };
@@ -114,6 +117,20 @@ impl Spread {
             down: c.max(0.).sqrt(),
         }
     }
+}
+
+/// Halving an image and growing it again softens it too, and so does painting
+/// it smaller. This says how much, in square pixels of the smallest image.
+fn softened(painted: u32, halved: u32) -> f64 {
+    if halved == 0 {
+        return 0.;
+    }
+    let pixels = |times: u32| 4_f64.powi(times as i32);
+    // A pixel shows the average of a square. What is as large as a pixel of the
+    // picture itself doesn't count.
+    let samples = (pixels(painted) - 1.) / 12.;
+    let halves = (pixels(halved) - pixels(painted)) / 4.;
+    (samples + halves) / pixels(halved) + 1. / 3.
 }
 
 /// How many whole pixels a Gaussian goes to each side.
@@ -198,6 +215,23 @@ pub(super) fn half_taps(halves: [bool; 2]) -> Vec<([f64; 2], f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_takes_as_much_from_each_side_however_an_image_got_small() {
+        // Halved once by four pixels in a row, or painted so.
+        assert!((softened(0, 1) - (0.1875 + 1. / 3.)).abs() < 1e-9);
+        assert!((softened(1, 1) - (0.0625 + 1. / 3.)).abs() < 1e-9);
+        assert_eq!(softened(0, 0), 0.);
+        // It never takes more than the Gaussian itself has.
+        for sigma in [8., 8.5, 15.9, 16., 100., 5000.] {
+            let spread = Spread::new(sigma, &ToPixels::scaled([1.; 2]));
+            let halved = spread.halvings()[0];
+            for painted in 0..=halved {
+                let kernel = spread.kernel([painted; 2]);
+                assert!(kernel.down > 3.8, "{sigma} {painted}: {}", kernel.down);
+            }
+        }
+    }
 
     /// The middle of what a line adds up, and how wide it is.
     fn measure((first, shares): &(i32, Vec<f64>)) -> (f64, f64) {

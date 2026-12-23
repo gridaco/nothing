@@ -17,6 +17,11 @@ impl ToPixels {
         }
     }
 
+    /// To an image that is halved so often, across and down.
+    pub(crate) fn halving(times: [u32; 2]) -> Self {
+        Self::scaled(times.map(|times| 0.5_f64.powi(times as i32)))
+    }
+
     /// From the units of a thing that stands here.
     pub(crate) fn stand(&self, place: &Place) -> Self {
         self.after(&Self {
@@ -114,6 +119,10 @@ impl Area {
         min: [f64::INFINITY; 2],
         max: [f64::NEG_INFINITY; 2],
     };
+    pub(crate) const EVERYWHERE: Self = Self {
+        min: [f64::MIN; 2],
+        max: [f64::MAX; 2],
+    };
 
     pub(crate) fn is_empty(&self) -> bool {
         !(0..2).all(|axis| self.min[axis] < self.max[axis])
@@ -166,6 +175,11 @@ impl Area {
         }
     }
 
+    /// So much farther out on each side.
+    pub(crate) fn wider(self, by: f64) -> Self {
+        self.grown(Growth::even([by; 2]))
+    }
+
     /// Farther out on each side.
     pub(crate) fn grown(self, by: Growth) -> Self {
         if self.is_empty() {
@@ -196,6 +210,11 @@ pub(crate) struct Growth {
 }
 
 impl Growth {
+    /// The same on opposite sides.
+    pub(crate) fn even(by: [f64; 2]) -> Self {
+        Self { min: by, max: by }
+    }
+
     pub(crate) fn then(self, other: Self) -> Self {
         Self {
             min: [0, 1].map(|axis| self.min[axis] + other.min[axis]),
@@ -246,8 +265,23 @@ impl Block {
     }
 
     /// The corner after the last pixel.
-    fn max(&self) -> [i32; 2] {
+    pub(crate) fn max(&self) -> [i32; 2] {
         [0, 1].map(|axis| self.min[axis] + self.size[axis] as i32)
+    }
+
+    /// The smallest block that has both inside.
+    pub(crate) fn with(self, other: Self) -> Self {
+        if self.is_empty() {
+            return other;
+        }
+        if other.is_empty() {
+            return self;
+        }
+        let (end, other_end) = (self.max(), other.max());
+        Self::between(
+            [0, 1].map(|axis| self.min[axis].min(other.min[axis])),
+            [0, 1].map(|axis| end[axis].max(other_end[axis])),
+        )
     }
 
     /// The pixels that are in both.

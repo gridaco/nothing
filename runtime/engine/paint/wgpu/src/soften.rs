@@ -7,7 +7,7 @@ use crate::{
     works::{About, From, Tool, Work, Works},
 };
 pub(crate) use kernel::Spread;
-use kernel::{GROWS, half_taps, line, pairs};
+use kernel::{GROWS, Kernel, half_taps, line, pairs};
 use nothing_picture::{Effect, Shadow};
 
 /// How far a shadow falls, in pixels.
@@ -81,11 +81,6 @@ fn around(reach: Growth, by: [f64; 2]) -> Growth {
     }
 }
 
-/// How much farther away than a soft shadow lies what casts it.
-pub(crate) fn casts(spread: &Spread, by: [f64; 2]) -> Growth {
-    moved(spread.reach(), by.map(|by| -by))
-}
-
 fn moved(reach: Growth, by: [f64; 2]) -> Growth {
     // A shadow between two pixels takes some of both.
     let part = by.map(|by| f64::from(u8::from(by.fract() != 0.)));
@@ -95,13 +90,123 @@ fn moved(reach: Growth, by: [f64; 2]) -> Growth {
     }
 }
 
+/// How something is softened and moved.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Softening {
+    pub(crate) spread: Spread,
+    /// How far it falls, in pixels.
+    pub(crate) by: [f64; 2],
+    /// How often the image for it was halved, across and down, compared with
+    /// what shows it.
+    pub(crate) painted: [u32; 2],
+}
+
+impl Softening {
+    pub(crate) fn of_blur(sigma: f32, place: &ToPixels) -> Self {
+        Self {
+            spread: Spread::new(sigma, place),
+            by: [0.; 2],
+            painted: [0; 2],
+        }
+    }
+
+    pub(crate) fn of_shadow(shadow: &Shadow, place: &ToPixels) -> Self {
+        Self {
+            by: falls(shadow, place),
+            ..Self::of_blur(shadow.sigma, place)
+        }
+    }
+
+    /// Which pixels of the image it reads for what is shown.
+    pub(crate) fn looks(&self, shown: Block) -> Block {
+        let (halves, block) = Steps::new(self, shown).halvings[0];
+        before(block, halves)
+    }
+}
+
+/// What the works leave one after another while they soften something.
+struct Steps {
+    kernel: Kernel,
+    /// What lies on a line across is added up first, see [`line`].
+    columns: (i32, Vec<f64>),
+    /// And then what lies on a line down, which can go to the right with each
+    /// row.
+    rows: Vec<([f64; 2], f64)>,
+    /// Which ways the image is halved each time, and what that leaves. The
+    /// first one also makes it light, even if nothing has to be halved.
+    halvings: Vec<([bool; 2], Block)>,
+    across: Block,
+    down: Block,
+}
+
+impl Steps {
+    fn new(softening: &Softening, shown: Block) -> Self {
+        let Softening {
+            spread,
+            by,
+            painted,
+        } = softening;
+        let kernel = spread.kernel(*painted);
+        let times = kernel.halved;
+        let middle = [0, 1].map(|axis| -by[axis] / f64::from(1_u32 << times[axis]));
+        let columns = line(kernel.across, middle[0]);
+        let (top, rows) = line(kernel.down, middle[1]);
+        let slanted = |row: i32| (f64::from(row) - middle[1]) * kernel.slant;
+        let bottom = top + rows.len() as i32 - 1;
+        let right = columns.0 + columns.1.len() as i32 - 1;
+
+        // From the last step back.
+        let grows = times.map(|times| if times > 0 { GROWS } else { 0 });
+        let down = shown.halved(times).grown(grows, grows);
+        let slants = [slanted(top), slanted(bottom)];
+        let across = down.grown(
+            [-slants[0].min(slants[1]).floor() as i32, -top],
+            [slants[0].max(slants[1]).ceil() as i32, bottom],
+        );
+        let mut block = across.grown([-columns.0, 0], [right, 0]);
+        let left = [0, 1].map(|axis| times[axis].saturating_sub(painted[axis]));
+        let count = left[0].max(left[1]).max(1);
+        let mut halvings = Vec::new();
+        for step in (0..count).rev() {
+            let halves = left.map(|times| step < times);
+            halvings.push((halves, block));
+            block = before(block, halves);
+        }
+        halvings.reverse();
+        let rows = if kernel.slant == 0. {
+            pairs(top, &rows)
+                .map(|(at, share)| ([0., at], share))
+                .collect()
+        } else {
+            (top..)
+                .zip(&rows)
+                .map(|(row, &share)| ([slanted(row), f64::from(row)], share))
+                .collect()
+        };
+        Self {
+            kernel,
+            columns,
+            rows,
+            halvings,
+            across,
+            down,
+        }
+    }
+}
+
+/// What it takes to halve an image, so that this is left.
+fn before(block: Block, halves: [bool; 2]) -> Block {
+    let around = halves.map(i32::from);
+    block.doubled(halves).grown(around, around)
+}
+
 /// Pixels that a work can read. Around them everything is see-through.
 #[derive(Clone, Copy)]
-struct Image {
-    from: From,
-    block: Block,
+pub(crate) struct Image {
+    pub(crate) from: From,
+    pub(crate) block: Block,
     /// Whether its colors are stored ones, and not light.
-    stored: bool,
+    pub(crate) stored: bool,
 }
 
 /// An image that was softened, but is still small.
@@ -112,97 +217,58 @@ struct Soft {
     halved: [u32; 2],
 }
 
-/// What effects leave of the image that was painted for a still.
-pub(crate) fn changed(
+/// Soften and move an image. This and the others fill a block with stored
+/// colors, or with light.
+pub(crate) fn softened(
     works: &mut Works,
-    (still, image): (usize, Block),
-    effects: &[Effect],
-    place: &ToPixels,
-    shown: Block,
+    image: &Image,
+    softening: &Softening,
+    shown: (Block, bool),
 ) -> From {
-    // What each effect has to leave for those after it, and how far the image
-    // has spread by then.
-    let mut needed = vec![shown.area()];
-    for effect in effects.iter().skip(1).rev() {
-        needed.push(needed[needed.len() - 1].grown(reads(effect, place)));
-    }
-    let mut spread = image.area();
-    let mut image = Image {
-        from: From::Image(still),
-        block: image,
-        stored: true,
-    };
-    for (at, effect) in effects.iter().enumerate() {
-        let last = at + 1 == effects.len();
-        spread = spread.grown(spreads(effect, place));
-        let block = if last {
-            shown
-        } else {
-            near(
-                Block::around(needed[effects.len() - 1 - at]),
-                Block::around(spread),
-            )
-        };
-        let (sigma, by, tool, color) = match effect {
-            Effect::Blur { sigma } => (*sigma, [0.; 2], Tool::Grow, [0.; 4]),
-            Effect::DropShadow(shadow) => {
-                let by = falls(shadow, place);
-                (shadow.sigma, by, Tool::Drop, light(shadow))
-            }
-            Effect::InnerShadow(shadow) => {
-                let by = falls(shadow, place);
-                (shadow.sigma, by, Tool::Shade, light(shadow))
-            }
-        };
-        let spread = Spread::new(sigma, place);
-        let soft = soften(works, &image, &spread, by, block, None);
-        image = Image {
-            from: finish(works, tool, &soft, &image, color, block, last),
-            block,
-            stored: false,
-        };
-    }
-    image.from
+    let soft = soften(works, image, softening, shown.0, None);
+    finish(works, (Tool::Grow, [0.; 4]), &soft, image, shown)
 }
 
-/// The soft shadow of what was painted for a still. Only its alpha counts.
-pub(crate) fn shadow(
+/// Lay a shadow of a second image behind the first one, or inside of it.
+pub(crate) fn shaded(
     works: &mut Works,
-    (still, image): (usize, Block),
-    spread: &Spread,
-    by: [f64; 2],
-    shown: Block,
+    [image, caster]: [&Image; 2],
+    softening: &Softening,
+    (shadow, inner): (&Shadow, bool),
+    shown: (Block, bool),
 ) -> From {
-    let image = Image {
-        from: From::Image(still),
-        block: image,
-        stored: true,
-    };
-    let soft = soften(works, &image, spread, by, shown, None);
-    finish(works, Tool::Grow, &soft, &image, [0.; 4], shown, true)
+    let soft = soften(works, caster, softening, shown.0, None);
+    let tool = if inner { Tool::Shade } else { Tool::Drop };
+    finish(works, (tool, light(shadow)), &soft, image, shown)
 }
 
-/// What glass shows of what was painted for a still. So far away from each
-/// pixel the still says how much of it lies in the glass, unless all do.
+/// What glass shows of what is below it. If it ends within pixels, another
+/// image shows the same without any softening. Beneath that lies how much of
+/// each pixel the glass covers.
 pub(crate) fn behind(
     works: &mut Works,
-    (still, image): (usize, Block),
-    spread: &Spread,
+    (below, edge): (&Image, Option<&Image>),
+    softening: &Softening,
     end: Option<&End>,
-    covers: Option<[i32; 2]>,
-    shown: Block,
+    shown: (Block, bool),
 ) -> From {
-    let image = Image {
-        from: From::Image(still),
-        block: image,
-        stored: true,
+    let soft = soften(works, below, softening, shown.0, end);
+    let Some(edge) = edge else {
+        return finish(works, (Tool::Grow, [0.; 4]), &soft, below, shown);
     };
-    let soft = soften(works, &image, spread, [0.; 2], shown, end);
-    let (tool, [x, y]) = match covers {
-        Some(away) => (Tool::Within, away.map(|by| by as f32)),
-        None => (Tool::Grow, [0.; 2]),
-    };
-    finish(works, tool, &soft, &image, [x, y, 0., 0.], shown, true)
+    let covers = beneath(edge.block, shown.0);
+    let [x, y] = [0, 1].map(|axis| (covers.min[axis] - shown.0.min[axis]) as f32);
+    finish(works, (Tool::Within, [x, y, 0., 0.]), &soft, edge, shown)
+}
+
+/// Where an image says how much of what is shown a glass covers. One row stays
+/// empty above.
+pub(crate) fn beneath(image: Block, shown: Block) -> Block {
+    let [x, y] = image.min;
+    Block {
+        min: [x, y + image.size[1] as i32 + 1],
+        size: shown.size,
+    }
 }
 
 /// A shadow's color as light. Its alpha stays apart.
@@ -224,112 +290,70 @@ fn light(shadow: &Shadow) -> [f32; 4] {
 }
 
 /// Soften an image and move it. What is `shown` of it can be grown from what
-/// this leaves.
+/// this leaves. Past its end the outermost colors go on.
 fn soften(
     works: &mut Works,
     image: &Image,
-    spread: &Spread,
-    by: [f64; 2],
+    softening: &Softening,
     shown: Block,
     end: Option<&End>,
 ) -> Soft {
-    let kernel = spread.kernel();
-    let times = kernel.halved;
-    let middle = [0, 1].map(|axis| -by[axis] / f64::from(1_u32 << times[axis]));
-    let (left, columns) = line(kernel.across, middle[0]);
-    let (top, rows) = line(kernel.down, middle[1]);
-    let right = left + columns.len() as i32 - 1;
-    let bottom = top + rows.len() as i32 - 1;
-    let slanted = |row: i32| (f64::from(row) - middle[1]) * kernel.slant;
-    let slants = [slanted(top), slanted(bottom)];
-    let aside = [
-        slants[0].min(slants[1]).floor() as i32,
-        slants[0].max(slants[1]).ceil() as i32,
-    ];
-
-    // Which pixels each step has to leave, from the last one back.
-    let grows = times.map(|times| if times > 0 { GROWS } else { 0 });
-    let soft = shown.halved(times).grown(grows, grows);
-    let across = soft.grown([-aside[0], -top], [aside[1], bottom]);
-    let small = across.grown([-left, 0], [right, 0]);
-    let steps = times[0].max(times[1]).max(1);
-    let halves = |step: u32| times.map(|times| step < times);
-    let mut blocks = vec![small];
-    for step in (1..steps).rev() {
-        let [wide, high] = halves(step).map(i32::from);
-        let block = blocks[blocks.len() - 1].doubled(halves(step));
-        blocks.push(block.grown([wide, high], [wide, high]));
-    }
+    let steps = Steps::new(softening, shown);
+    // Nothing is worked out where nothing can be. How far the image has spread
+    // is known after each step.
     let mut full = image.block;
-    let mut within = |block: Block, spreads: &dyn Fn(Block) -> Block| {
-        full = spreads(full);
+    let mut within = |block: Block, spread: &dyn Fn(Block) -> Block| {
+        full = spread(full);
         if end.is_some() {
             block
         } else {
             near(block, full)
         }
     };
-
-    let mut here = blocks.pop().unwrap_or(small);
-    let halve = |halves: [bool; 2]| {
-        move |full: Block| {
-            let [wide, high] = halves.map(i32::from);
-            full.halved(halves.map(u32::from))
-                .grown([wide, high], [wide, high])
-        }
+    let halved = |halves: [bool; 2]| {
+        let around = halves.map(i32::from);
+        move |full: Block| full.halved(halves.map(u32::from)).grown(around, around)
     };
-    here = within(here, &halve(halves(0)));
+
+    let (halves, block) = steps.halvings[0];
+    let mut here = within(block, &halved(halves));
     let mut from = works.add(Work {
         tool: Tool::Light,
         size: here.size,
         from: image.from,
         other: None,
-        about: to_light(image, here, halves(0), end),
+        about: to_light(image, here, halves, end),
     });
-    for step in 1..steps {
-        let next = within(blocks.pop().unwrap_or(small), &halve(halves(step)));
-        from = gather(
-            works,
-            (from, here),
-            next,
-            halves(step),
-            &half_taps(halves(step)),
-        );
+    for &(halves, block) in &steps.halvings[1..] {
+        let next = within(block, &halved(halves));
+        from = gather(works, (from, here), next, halves, &half_taps(halves));
         here = next;
     }
-    if columns.len() > 1 || left != 0 {
-        let next = within(across, &|full| full.grown([right, 0], [-left, 0]));
-        let taps = pairs(left, &columns).map(|(at, share)| ([at, 0.], share));
-        from = gather(
-            works,
-            (from, here),
-            next,
-            [false; 2],
-            &taps.collect::<Vec<_>>(),
-        );
-        here = next;
-    }
-    if rows.len() > 1 || top != 0 {
-        let next = within(soft, &|full| {
-            full.grown([aside[1], bottom], [-aside[0], -top])
-        });
-        let taps: Vec<_> = if kernel.slant == 0. {
-            pairs(top, &rows)
-                .map(|(at, share)| ([0., at], share))
-                .collect()
-        } else {
-            (top..)
-                .zip(&rows)
-                .map(|(row, &share)| ([slanted(row), f64::from(row)], share))
-                .collect()
-        };
+    let (left, columns) = &steps.columns;
+    let right = left + columns.len() as i32 - 1;
+    if columns.len() > 1 || *left != 0 {
+        let next = within(steps.across, &|full| full.grown([right, 0], [-left, 0]));
+        let taps: Vec<_> = pairs(*left, columns)
+            .map(|(at, share)| ([at, 0.], share))
+            .collect();
         from = gather(works, (from, here), next, [false; 2], &taps);
+        here = next;
+    }
+    if steps.rows.len() > 1 || steps.rows[0].0 != [0.; 2] {
+        // As far as this step looks to one side, the image spreads to the
+        // other one.
+        let ([x, y], [end_x, end_y]) = (steps.across.min, steps.across.max());
+        let ([left, top], [right, bottom]) = (steps.down.min, steps.down.max());
+        let next = within(steps.down, &|full| {
+            full.grown([end_x - right, end_y - bottom], [left - x, top - y])
+        });
+        from = gather(works, (from, here), next, [false; 2], &steps.rows);
         here = next;
     }
     Soft {
         from,
         block: here,
-        halved: times,
+        halved: steps.kernel.halved,
     }
 }
 
@@ -467,15 +491,14 @@ fn middles(block: Block) -> [f64; 4] {
     [0.5, 0.5, width - 0.5, height - 0.5]
 }
 
-/// See `Finish` in `soften.wgsl`.
+/// Bring a soft image back to its size, with what a tool does to it then. See
+/// `Finish` in `soften.wgsl`.
 fn finish(
     works: &mut Works,
-    tool: Tool,
+    (tool, color): (Tool, [f32; 4]),
     soft: &Soft,
     image: &Image,
-    color: [f32; 4],
-    shown: Block,
-    stores: bool,
+    (shown, stores): (Block, bool),
 ) -> From {
     let scale = soft.halved.map(|times| 1. / f64::from(1_u32 << times));
     let offset = [0, 1]

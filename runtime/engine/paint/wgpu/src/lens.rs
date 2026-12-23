@@ -38,7 +38,7 @@ pub(crate) struct Sight<'a> {
 }
 
 /// A plane that some ray can meet.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Seen<'a> {
     stand: Stand<'a>,
     /// How far ahead its nearest point is.
@@ -133,6 +133,20 @@ impl<'a> Sight<'a> {
             });
         }
         Some(sight)
+    }
+
+    /// The same planes in the same parts, for a picture that is halved so
+    /// often.
+    pub(crate) fn halved(&self, times: [u32; 2]) -> Self {
+        let parts = self.parts.iter().map(|part| part.halved(times, self.lens));
+        let larger = ToPixels::scaled(times.map(|times| f64::from(1_u32 << times)));
+        Self {
+            lens: self.lens,
+            aside: self.aside.after(&larger),
+            width: self.width.halved(times),
+            planes: self.planes.clone(),
+            parts: parts.collect(),
+        }
     }
 
     /// Put the images of all parts on one texture. `None` if it has no room for

@@ -6,7 +6,7 @@ use crate::{
     lens::Album,
     mark::{Press, TONE},
     pixels::Block,
-    plan::{Plan, batch::Batch, layout::Layout, nodes::nodes},
+    plan::{Plan, batch::Batch, layout::Layout, nodes::Nodes},
     pool::{Finished, Kind, Pool, STILL, Sheet},
     sheet::{LONGEST, ROOM, Shelf},
     textures::Textures,
@@ -103,11 +103,7 @@ impl Painter {
         while let Some(window) = waiting.pop() {
             // Brushes look at two points in a row for each pixel.
             if window.size.iter().all(|&side| side * 2 <= LONGEST) {
-                // Where a blur reads far around a small window, it would do so
-                // around half of it, too.
-                let is_small = window.count() * 4 <= room;
-                let allowed = if is_small { room * 2 } else { room };
-                if self.window(picture, window, quality, allowed, (&to, first)) {
+                if self.window(picture, window, quality, room, (&to, first)) {
                     first = false;
                     continue;
                 }
@@ -134,8 +130,8 @@ impl Painter {
         (to, first): (&wgpu::TextureView, bool),
     ) -> bool {
         // First everything that needs no device.
-        let nodes = nodes(picture, &window, &mut self.cuts);
-        let plan = Plan::new(&nodes, window);
+        let nodes = Nodes::new(picture, &window, &mut self.cuts);
+        let plan = Plan::new(&nodes, window, room);
         if !plan.fits(room) {
             return false;
         }

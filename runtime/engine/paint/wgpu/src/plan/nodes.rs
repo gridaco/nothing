@@ -1,4 +1,7 @@
 //! A picture as one flat list, with all that a decision about painting needs.
+//!
+//! What would take too much room is painted on a smaller image. For each size
+//! that takes, the list is made once more.
 use crate::{
     cut::{Cuts, Shape, rough},
     lens::Sight,
@@ -10,6 +13,7 @@ use nothing_picture::{
     Bent, Blend, Bounds, BoxShadow, Clip, Content, Effect, Group, Ink, Iter, Kind, Mark, Mask,
     Merged, Mesh, Picture, Pixels, Plane, Reading, Scene, Shape as Drawn, Shared,
 };
+use std::{cell::OnceCell, ops::Range};
 
 /// What a node paints.
 pub(crate) enum What<'a> {
@@ -69,6 +73,19 @@ pub(crate) struct End {
     pub(crate) area: Area,
 }
 
+impl End {
+    /// Where it is in pixels.
+    pub(crate) fn there(&self) -> Area {
+        self.place.area_of(&self.area)
+    }
+
+    /// The same on an image that is halved so often.
+    fn halved(&self, times: [u32; 2]) -> Self {
+        let place = ToPixels::halving(times).after(&self.place);
+        Self { place, ..*self }
+    }
+}
+
 /// A mask.
 pub(crate) enum Limit<'a> {
     Outline(Shape, ToPixels),
@@ -104,22 +121,115 @@ pub(crate) struct Node<'a> {
     pub(crate) once: bool,
 }
 
-/// List everything in a picture that can be seen through a window.
-pub(crate) fn nodes<'a>(picture: &'a Picture, window: &Block, cuts: &mut Cuts) -> Vec<Node<'a>> {
-    let place = ToPixels::scaled(picture.scale.map(f64::from));
-    let mut list = List {
-        nodes: Vec::new(),
-        steps: Vec::new(),
-        cuts,
-    };
-    list.open(&picture.scene, place, window.area());
-    list.finish();
-    let mut nodes = list.nodes;
-    cuts.finish();
-    for at in (0..nodes.len()).rev() {
-        measure(&mut nodes, at);
+/// So often a picture can be halved for an image.
+pub(super) const HALVINGS: u32 = 15;
+
+/// Everything in a picture that can be seen through a window.
+pub(crate) struct Nodes<'p> {
+    sizes: Vec<OnceCell<Vec<Node<'p>>>>,
+}
+
+/// All nodes, for images of one size. A node has the same number in each size.
+#[derive(Clone, Copy)]
+pub(crate) struct Size<'a> {
+    /// How often the picture is halved for it, across and down.
+    pub(crate) halved: [u32; 2],
+    pub(crate) nodes: &'a [Node<'a>],
+}
+
+impl<'p> Nodes<'p> {
+    pub(crate) fn new(picture: &'p Picture, window: &Block, cuts: &mut Cuts) -> Self {
+        let place = ToPixels::scaled(picture.scale.map(f64::from));
+        let mut list = List {
+            nodes: Vec::new(),
+            steps: Vec::new(),
+            cuts,
+        };
+        list.open(&picture.scene, place, window.area());
+        list.finish();
+        let nodes = list.nodes;
+        cuts.finish();
+        let rows = HALVINGS as usize + 1;
+        let mut sizes: Vec<_> = (0..rows * rows).map(|_| OnceCell::new()).collect();
+        sizes[0] = OnceCell::from(measured(nodes));
+        Self { sizes }
     }
-    nodes
+
+    pub(crate) fn whole(&self) -> Size<'_> {
+        self.halved([0; 2])
+    }
+
+    /// For images that are halved so often.
+    pub(crate) fn halved(&self, times: [u32; 2]) -> Size<'_> {
+        let halved = times.map(|times| times.min(HALVINGS));
+        let [across, down] = halved.map(|times| times as usize);
+        let nodes = self.sizes[down * (HALVINGS as usize + 1) + across].get_or_init(|| {
+            let whole = self.sizes[0].get().into_iter().flatten();
+            measured(whole.map(|node| node.halved(halved)).collect())
+        });
+        Size { halved, nodes }
+    }
+}
+
+impl<'a> Node<'a> {
+    /// It isn't measured yet.
+    fn new(what: What<'a>, place: ToPixels, seen: Area, inside: Range<usize>) -> Self {
+        Self {
+            what,
+            place,
+            seen,
+            mask: inside.start,
+            next: inside.end,
+            inside: Area::NOTHING,
+            softened: Area::NOTHING,
+            area: Area::NOTHING,
+            mixes: false,
+            own: false,
+            once: true,
+        }
+    }
+
+    /// The same on an image that is halved so often. It has to be measured
+    /// again.
+    fn halved(&self, times: [u32; 2]) -> Self {
+        let small = ToPixels::halving(times);
+        let what = match &self.what {
+            What::Shape { shape, inks, mark } => What::Shape {
+                shape: shape.clone(),
+                inks,
+                mark: *mark,
+            },
+            What::BoxShadow {
+                shadow,
+                edge,
+                caster,
+            } => What::BoxShadow {
+                shadow,
+                edge: edge.clone(),
+                caster: caster.clone(),
+            },
+            What::Footage(frame) => What::Footage(frame),
+            What::Bent(bent) => What::Bent(bent),
+            What::Together(group) => What::Together(Together {
+                glass: group.glass.as_ref().map(|glass| Glass {
+                    sigma: glass.sigma,
+                    within: glass.within.clone(),
+                    end: glass.end.map(|end| end.halved(times)),
+                }),
+                mask: group.mask.as_ref().map(|mask| match mask {
+                    Limit::Outline(shape, at) => Limit::Outline(shape.clone(), small.after(at)),
+                    Limit::Silhouette(mesh) => Limit::Silhouette(mesh),
+                    Limit::Painted(reading) => Limit::Painted(*reading),
+                }),
+                ..*group
+            }),
+            What::Scene(scene) => What::Scene(scene),
+            What::Space(scene, sight) => What::Space(scene, sight.halved(times)),
+            What::Part => What::Part,
+        };
+        let (place, seen) = (small.after(&self.place), small.area_of(&self.seen));
+        Self::new(what, place, seen, self.mask..self.next)
+    }
 }
 
 /// Scenes nest thousands of groups, so what is still to do waits on the heap.
@@ -166,19 +276,7 @@ impl<'a> List<'a, '_> {
 
     fn push(&mut self, what: What<'a>, place: ToPixels, seen: Area) {
         let next = self.nodes.len() + 1;
-        self.nodes.push(Node {
-            what,
-            place,
-            seen,
-            mask: next,
-            next,
-            inside: Area::NOTHING,
-            softened: Area::NOTHING,
-            area: Area::NOTHING,
-            mixes: false,
-            own: false,
-            once: true,
-        });
+        self.nodes.push(Node::new(what, place, seen, next..next));
     }
 
     fn add(&mut self, thing: nothing_picture::Standing<'a>, around: Around) {
@@ -386,7 +484,7 @@ pub(crate) fn frame(pixels: &Pixels) -> Bounds {
     }
 }
 
-/// The triangles of a shape. [`nodes`] cuts all of them.
+/// The triangles of a shape. [`Nodes::new`] cuts all of them.
 pub(crate) fn cut(shape: &Shape) -> &crate::cut::Cut {
     shape.get().expect("every shape of a picture is cut")
 }
@@ -415,6 +513,13 @@ impl Limit<'_> {
             Self::Painted(_) => None,
         }
     }
+}
+
+fn measured(mut nodes: Vec<Node<'_>>) -> Vec<Node<'_>> {
+    for at in (0..nodes.len()).rev() {
+        measure(&mut nodes, at);
+    }
+    nodes
 }
 
 /// Find out what a node covers. What stands in it knows already.
@@ -519,7 +624,7 @@ struct Gathered {
     once: bool,
 }
 
-fn gather(nodes: &[Node<'_>], range: std::ops::Range<usize>) -> Gathered {
+fn gather(nodes: &[Node<'_>], range: Range<usize>) -> Gathered {
     // More than these are hardly ever apart, and it takes long to find out.
     const COMPARED: usize = 64;
     let mut apart: Vec<Area> = Vec::new();
