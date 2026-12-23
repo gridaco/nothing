@@ -17,7 +17,7 @@ use crate::{
     pixels::{Area, Block, ToPixels},
     soften::{self, Spread},
 };
-use nodes::{End, Limit, Node, Together, What, cut, edges, frame, piles};
+use nodes::{End, Limit, Node, Together, What, cut, edges, fills_pixels, frame, piles};
 use nothing_picture::{
     Blend, Bounds, BoxShadow, Clip, Color, Effect, Fill, Gradient, Ink, Mark, Mesh, Pixels,
     Reading, Scene,
@@ -89,6 +89,11 @@ pub(crate) enum Source<'a> {
         image: usize,
         spread: Spread,
         end: Option<End>,
+        /// The part of the image that it looks at.
+        looks: Block,
+        /// How far away from each pixel the image says how much of it lies in
+        /// the glass, unless all do.
+        covers: Option<[i32; 2]>,
     },
     /// How strong the ink of a brush is.
     Tone(&'a Mark, ToPixels),
@@ -706,24 +711,42 @@ impl<'a> Planner<'a> {
             return None;
         }
         let shown = Block::around(node.softened);
+        let edge = (glass.within.as_ref()).filter(|shape| !fills_pixels(shape, &node.place));
         let still = self.still((at, Role::Behind), shown, |planner, still| {
-            let block = Block::around(looks);
-            let below = Todo::Nodes(on.from, at, On::new(block, on.from));
+            let looks = Block::around(looks);
+            let mut block = looks;
+            let mut todo = vec![Todo::Nodes(on.from, at, On::new(looks, on.from))];
+            // Along the edge of a shape, sharp and softened mix as light. So
+            // how much of each pixel it covers has to be known. That is painted
+            // beneath what the glass looks at.
+            let covers = edge.map(|shape| {
+                let beneath = Block {
+                    min: [looks.min[0], looks.min[1] + looks.size[1] as i32],
+                    size: shown.size,
+                };
+                block.size = [
+                    looks.size[0].max(shown.size[0]),
+                    looks.size[1] + shown.size[1],
+                ];
+                let by = [0, 1].map(|axis| beneath.min[axis] - shown.min[axis]);
+                let form = Form::Shape(shape, node.place.moved(by.map(f64::from)));
+                let draw = On::new(beneath, at).draw(form, Coat::Color(SOLID), Blend::Normal);
+                todo.push(Todo::Step(Step::Draw(draw)));
+                by
+            });
             Source::Behind {
-                image: planner.image(still, block, Some(at), vec![below]),
+                image: planner.image(still, block, Some(at), todo),
                 spread,
                 end: glass.end,
+                looks,
+                covers,
             }
         });
-        let form = match &glass.within {
-            Some(shape) => Form::Shape(shape, node.place),
-            None => Form::All,
-        };
         Some(Todo::Step(Step::Draw(Draw {
-            cut: on.cut.within(node.softened),
+            cut: on.cut.within(shown.area()),
             fade: 1.,
             lay: Lay::Replace,
-            ..on.draw(form, Coat::Still(still), Blend::Normal)
+            ..on.draw(Form::All, Coat::Still(still), Blend::Normal)
         })))
     }
 

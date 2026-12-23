@@ -182,12 +182,14 @@ pub(crate) fn shadow(
     finish(works, Tool::Grow, &soft, &image, [0.; 4], shown, true)
 }
 
-/// What glass shows of what was painted for a still.
+/// What glass shows of what was painted for a still. So far away from each
+/// pixel the still says how much of it lies in the glass, unless all do.
 pub(crate) fn behind(
     works: &mut Works,
     (still, image): (usize, Block),
     spread: &Spread,
     end: Option<&End>,
+    covers: Option<[i32; 2]>,
     shown: Block,
 ) -> From {
     let image = Image {
@@ -196,7 +198,11 @@ pub(crate) fn behind(
         stored: true,
     };
     let soft = soften(works, &image, spread, [0.; 2], shown, end);
-    finish(works, Tool::Grow, &soft, &image, [0.; 4], shown, true)
+    let (tool, [x, y]) = match covers {
+        Some(away) => (Tool::Within, away.map(|by| by as f32)),
+        None => (Tool::Grow, [0.; 2]),
+    };
+    finish(works, tool, &soft, &image, [x, y, 0., 0.], shown, true)
 }
 
 /// A shadow's color as light. Its alpha stays apart.

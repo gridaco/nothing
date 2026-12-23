@@ -121,7 +121,8 @@ struct Finish {
     offset: vec2f,
     low: vec2f,
     high: vec2f,
-    // Of a shadow, as light. Its alpha stays apart.
+    // Of a shadow, as light. Its alpha stays apart. For glass that ends within
+    // a pixel, where the image says how much of a pixel lies in it.
     color: vec4f,
     // The same pixel on the image itself, and how large that is.
     first: vec2i,
@@ -198,6 +199,15 @@ fn finished(about: Finish, light: vec4f) -> vec4f {
 fn grow(work: Work) -> @location(0) vec4f {
     let about = finishes[work.number];
     return finished(about, grown(work, about));
+}
+
+// Soft inside of a shape, and sharp outside. They mix as light.
+@fragment
+fn within(work: Work) -> @location(0) vec4f {
+    let about = finishes[work.number];
+    let at = pixel(work, about.blocks) + about.first + about.blocks.second;
+    let part = textureLoad(second, at + vec2i(about.color.xy), 0).a;
+    return finished(about, mix(itself(work, about), grown(work, about), part));
 }
 
 @fragment

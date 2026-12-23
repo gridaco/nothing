@@ -188,9 +188,13 @@ impl Layout {
             Source::Shadow { image, spread, by } => {
                 soften::shadow(works, painted(*image), spread, *by, shown)
             }
-            Source::Behind { image, spread, end } => {
-                soften::behind(works, painted(*image), spread, end.as_ref(), shown)
-            }
+            Source::Behind {
+                spread,
+                end,
+                looks,
+                covers,
+                ..
+            } => soften::behind(works, (still, *looks), spread, end.as_ref(), *covers, shown),
             Source::Footage(pixels, place) => {
                 footage::shrink(works, textures.want(pixels), pixels, place, shown)
             }

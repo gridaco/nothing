@@ -409,6 +409,15 @@ pub(crate) fn cut(shape: &Shape) -> &crate::cut::Cut {
     shape.get().expect("every shape of a picture is cut")
 }
 
+/// Whether a shape at some place is a box that cuts no pixel into parts.
+pub(crate) fn fills_pixels(shape: &Shape, place: &ToPixels) -> bool {
+    let shape = cut(shape);
+    let area = place.area(&shape.bounds);
+    let mut sides = area.min.into_iter().chain(area.max);
+    // The device rounds corners to a 256th of a pixel.
+    place.is_upright() && shape.is_box() && sides.all(|at| (at - at.round()).abs() < 1. / 512.)
+}
+
 /// Whether several inks have to be piled before the shape cuts them.
 pub(crate) fn piles(inks: &[Ink], mark: Option<&Mark>) -> bool {
     inks.len() > 1 && (mark.is_some() || inks.iter().any(|ink| ink.blend != Blend::Normal))
@@ -456,7 +465,9 @@ fn measure(nodes: &mut [Node<'_>], at: usize) {
             let mut painted = inside.area;
             let glass = group.glass.is_some();
             if let Some(glass) = &group.glass {
-                softened = glass.within.as_ref().map_or(node.seen, on);
+                // Its image already shows how much of a pixel a shape covers.
+                let shape = glass.within.as_ref();
+                softened = shape.map_or(node.seen, |shape| Block::around(on(shape)).area());
                 painted = painted.with(softened);
             }
             let effects = group.effects();

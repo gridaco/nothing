@@ -213,6 +213,10 @@ fn shadow(sigma: f32, offset: [f32; 2]) -> Shadow {
     }
 }
 
+fn mix(a: Shade, b: Shade, part: f64) -> Shade {
+    [0, 1, 2, 3].map(|at| a[at] + (b[at] - a[at]) * part)
+}
+
 #[test]
 fn glass_softens_what_is_below_and_no_more() {
     // Stripes on a paper that goes to the edge.
@@ -258,22 +262,71 @@ fn glass_softens_what_is_below_and_no_more() {
         items.close(open, place, about);
         let picture = Picture::of([width, height], items);
         let (off, text) = worst(&picture, |[x, y]| {
-            let sharp = change(light.at([x as i32, y as i32]), stored);
+            let below = light.at([x as i32, y as i32]);
             let soft = softened(outermost, [x, y], sigma.into(), place, [0.; 2]);
-            let soft = change(soft, stored);
             let part = match within {
                 Some(_) => soft_line([-4., 21.5], 0., x) * soft_line([6., 40.], 0., y),
                 None => 1.,
             };
+            let glass = change(mix(below, soft, part), stored);
+            let sharp = change(below, stored);
             let tinted = upright && (12. ..30.).contains(&x) && y < 24.;
             [0, 1, 2, 3].map(|at| {
-                let glass = sharp[at] + (soft[at] - sharp[at]) * part;
+                let glass = glass[at];
                 let much = if tinted { 0.3 } else { 0. };
                 let glass = glass + (f64::from(tint[at]) - glass) * much;
                 sharp[at] + (glass - sharp[at]) * 0.75
             })
         });
         assert!(off < 2.5, "{sigma} {place:?} {}: {text}", within.is_some());
+    }
+}
+
+/// Sharp and softened mix as light in the pixels that a shape cuts, as
+/// `ncf/spec/filters.md` says. All other edges mix stored colors.
+#[test]
+fn the_edge_of_glass_mixes_as_light() {
+    let size = [40, 26];
+    let white = || plain(color(1., 1., 1., 1.));
+    let round = Shared::new(Outline::Ellipse(Bounds {
+        min: [9.2, 3.1],
+        max: [31.7, 24.6],
+    }));
+    for within in [rect([10.3, 5.6], [29.7, 21.4]), round] {
+        // A white line on black that ends in the glass.
+        let mut items = Items::default();
+        let black = plain(color(0., 0., 0., 1.));
+        items.push(Place::HERE, drawing(rect([0., 0.], [40., 26.]), black));
+        items.push(Place::HERE, drawing(rect([0., 11.], [22., 15.]), white()));
+        let below = Light::of(items.clone(), size, 0);
+        let open = items.open();
+        let about = Group {
+            behind: Some(Behind {
+                sigma: 2.5,
+                within: Some(within.clone()),
+            }),
+            ..Group::default()
+        };
+        items.close(open, Place::HERE, about);
+
+        let mut shape = Items::default();
+        shape.push(Place::HERE, drawing(within, white()));
+        let shape = Picture::of(size, shape);
+        let painted = paint(&mut painter(), &Picture::of(size, items), Quality::Finished);
+        let outermost = |[x, y]: [i32; 2]| below.at([x.clamp(0, 39), y.clamp(0, 25)]);
+        for (at, bytes) in (0..).zip(painted) {
+            let pixel = [at % size[0], at / size[0]];
+            let here = pixel.map(f64::from);
+            let sharp = below.at(pixel.map(|at| at as i32));
+            let soft = softened(outermost, here, 2.5, Place::HERE, [0.; 2]);
+            let [least, most] = expected(&shape, Quality::Finished, pixel, ROUND)
+                .map(|cover| change(mix(sharp, soft, cover[3]), stored)[0] * 255.);
+            let shown = f64::from(bytes[0]);
+            assert!(
+                shown > least.min(most) - 2.5 && shown < least.max(most) + 2.5,
+                "{pixel:?} is {shown} instead of {least:.1} to {most:.1}"
+            );
+        }
     }
 }
 

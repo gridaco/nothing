@@ -32,9 +32,11 @@ pub(crate) enum Tool {
     Gather,
     /// Brings a softened image back to its size.
     Grow,
-    /// The same, and lays the image over it as its shadow.
+    /// Brings it back inside of a shape. Outside the image itself shows.
+    Within,
+    /// Brings it back and lays the image over it as its shadow.
     Drop,
-    /// The same, and shades the inside of the image with it.
+    /// Brings it back and shades the inside of the image with it.
     Shade,
     /// Averages the pixels of a video that fall together.
     Shrink,
@@ -53,7 +55,7 @@ pub(crate) enum Tool {
 impl Tool {
     /// Whether it needs the image itself beside a soft one.
     pub(crate) fn reads_two(self) -> bool {
-        matches!(self, Self::Drop | Self::Shade)
+        matches!(self, Self::Within | Self::Drop | Self::Shade)
     }
 
     fn name(self) -> &'static str {
@@ -61,6 +63,7 @@ impl Tool {
             Self::Light => "light",
             Self::Gather => "gather",
             Self::Grow => "grow",
+            Self::Within => "within",
             Self::Drop => "drop",
             Self::Shade => "shade",
             Self::Shrink => "shrink",
