@@ -1,9 +1,8 @@
 //! A prepared NCF scene: what the rest of the engine may ask of it.
 mod attach;
-mod backdrop;
 mod bounds;
 mod brush;
-mod draw;
+mod describe;
 #[cfg(feature = "host-audio")]
 mod editor;
 mod file;
@@ -19,6 +18,7 @@ mod paint;
 mod patch;
 #[cfg(feature = "host-audio")]
 mod pick;
+mod pixel_grid;
 mod place;
 mod prepare;
 mod rig;
@@ -26,8 +26,6 @@ mod rig_cpu;
 mod space;
 #[cfg(feature = "host-audio")]
 mod space_pick;
-#[cfg(feature = "skia-gpu")]
-mod spatial_gpu;
 #[cfg(test)]
 mod testing;
 mod text;
@@ -50,10 +48,9 @@ pub(crate) use place::POSE_ATTRIBUTES;
 pub(crate) use prepare::OpeningMedia;
 pub use text::measure::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 
-use super::skia::BrushBatch;
 use crate::{
     graphics::{Blend, Content, Graphic},
-    media::IndexedVideo,
+    media::{IndexedVideo, VideoReader},
     project::FrameRate,
     render_snapshot::RenderViewport,
 };
@@ -63,6 +60,7 @@ use nothing_format::ncf::NcfDocument;
 use roxmltree::Node;
 use skia_safe::Rect;
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     fmt,
     hash::{Hash, Hasher},
@@ -70,14 +68,20 @@ use std::{
     sync::Arc,
 };
 
-/// Reusable NCF data belongs to this painter and its active device.
-/// Drop it as a unit on reset, failed recording or device replacement.
-#[cfg(feature = "skia-gpu")]
+/// What describing keeps from one frame to the next. Without it every frame
+/// comes out the same, only later.
 #[derive(Default)]
-pub(crate) struct PainterCache {
-    pub(super) skia: super::skia::Kept,
-    pub(super) layouts: brush::BrushLayouts,
+pub(crate) struct Kept {
+    footage: RefCell<VideoReader>,
     outlines: text::outlines::Outlines,
+    layouts: brush::BrushLayouts,
+}
+
+impl Kept {
+    /// Get ready to read the movies that the next frames show.
+    pub(super) fn begin_frame<'a>(&self, movies: impl IntoIterator<Item = &'a IndexedVideo>) {
+        self.footage.borrow_mut().begin_frame(movies);
+    }
 }
 
 #[derive(Clone)]

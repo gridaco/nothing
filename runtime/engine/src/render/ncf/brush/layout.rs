@@ -90,7 +90,6 @@ impl BrushLayouts {
     /// A bounds query fits at local precision, with its own work budget.
     /// Only a completed fit at that precision proves the same outline.
     /// Don't admit misses or displace the layouts needed by actual draws.
-    #[cfg(any(feature = "skia-gpu", test))]
     pub(in crate::render::ncf) fn local_footprint(
         &self,
         brush: &Brush<'_>,

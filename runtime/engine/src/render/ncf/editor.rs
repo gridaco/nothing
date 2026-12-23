@@ -5,7 +5,7 @@ use super::{
     elements,
     file::picture_tokens,
     geometry, is_drawable,
-    moment::{DrawableScope, LayerState, Moment},
+    moment::{DrawableScope, Moment},
     patch::ArtworkPatch,
     place::{output_scale, pose_values, transform},
     space_pick, text, view_rect,
@@ -237,10 +237,6 @@ impl Scene {
             .unwrap_or_else(|| viewport.map(f64::from));
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = Moment {
-            skia: &crate::render::skia::Kept::default(),
-            to_pixels: &skia_safe::M44::new_identity(),
-            brushes: None,
-            layers: LayerState::default(),
             file: &self.file,
             fonts: &self.fonts,
             sample: Sample {
@@ -249,10 +245,10 @@ impl Scene {
             },
             viewport,
             host: &host,
-            reader: None,
             rig: None,
             inputs: &[],
             pose: patch,
+            kept: None,
         };
         let view = Matrix::concat(
             &output_scale(output, viewport, standalone)?,
@@ -324,7 +320,6 @@ mod tests {
     use nothing_format::fonts::FontBindings;
     use nothing_format::ncf::NcfDocument;
     use skia_safe::Point;
-    use std::cell::RefCell;
     use std::sync::Arc;
 
     #[test]
@@ -461,7 +456,7 @@ mod tests {
                 SampleTime::at(2, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 patch,
             )
         };

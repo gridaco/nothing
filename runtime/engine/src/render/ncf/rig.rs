@@ -1,16 +1,13 @@
-//! Native painting of Level 1 rigs. Sample the authored geometry before issuing
-//! Skia commands. The scene keeps immutable topology and decoded images. Only
-//! the rendering thread holds the evaluator's mutable simulation checkpoints.
+//! Level 1 rigs: which mesh lies on which, and where their points are now. The
+//! scene keeps immutable topology and decoded images. Only the thread that
+//! describes frames holds the evaluator's mutable simulation checkpoints.
 use super::{
-    Scene, attach, child,
-    draw::Draw,
-    geometry, mesh,
+    Scene, attach, child, geometry, mesh,
     moment::{DrawableScope, Moment},
     place::transform,
     prepare::reference_path,
     view_rect,
 };
-use crate::render::skia::{self, Surface};
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::{Affine, Point};
 use nothing_format::ncf::{
@@ -20,9 +17,8 @@ use nothing_format::ncf::{
         painted::{self, clip, order},
     },
 };
-use nothing_picture::{Bent, Clip, Grid};
+use nothing_picture::{Bent, Blend, Clip, Grid, Group};
 use roxmltree::{Document, Node, NodeId};
-use skia_safe::{BlendMode, Canvas, Paint, canvas::SaveLayerRec};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet},
@@ -209,14 +205,13 @@ impl Moment<'_> {
     }
 }
 
-/// Use the placement clock of the children. Stable sorting keeps the XML
-/// order for ties including signed zero. Open groups carry transforms only.
+/// The members of a parent in painting order, on the clock of its children.
+/// A stable sort keeps the XML order for ties, including signed zero.
 pub(super) fn schedule<'a, 'i>(
     ctx: &Moment,
     parent: Node<'a, 'i>,
     scope: &DrawableScope,
-    pending: &mut Vec<(Draw<'a, 'i>, DrawableScope)>,
-) -> Result<()> {
+) -> Result<Vec<Node<'a, 'i>>> {
     if parent.has_tag_name("sequence")
         && let Some(host) = &scope.host
     {
@@ -240,50 +235,38 @@ pub(super) fn schedule<'a, 'i>(
         members.push((key, member));
     }
     members.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("finite orders"));
-    for (_, member) in members.into_iter().rev() {
-        let step = if member.parent_element() == Some(parent) {
-            Draw::Owner(member)
-        } else {
-            Draw::Member(member, parent)
-        };
-        pending.push((step, scope.clone()));
-    }
-    Ok(())
+    Ok(members.into_iter().map(|(_, member)| member).collect())
 }
 
-pub(super) fn enter<'a, 'i>(
-    canvas: &Canvas,
+/// Where the groups between a parent and a member of its order stand, from the
+/// outermost in, or nothing if one of them shows nothing. They only carry
+/// transforms.
+pub(super) fn enclosing(
     ctx: &Moment,
-    member: Node<'a, 'i>,
-    parent: Node<'a, 'i>,
-    scope: &DrawableScope,
-    pending: &mut Vec<(Draw<'a, 'i>, DrawableScope)>,
-) -> Result<()> {
+    member: Node,
+    parent: Node,
+) -> Result<Option<Vec<skia_safe::Matrix>>> {
     let ancestors = member
         .ancestors()
         .skip(1)
         .take_while(|&n| n != parent)
         .filter(|n| n.has_tag_name("group"))
         .collect::<Vec<_>>();
-    if !ancestors.is_empty() {
-        let state = canvas.save();
-        pending.push((Draw::Restore(state), DrawableScope::default()));
-        // One traversal visits each placement once. A reordered group can
-        // enclose many members, all sharing its transform on this clock.
-        let mut maps = ctx.rig.context("missing order scope")?.groups.borrow_mut();
-        for ancestor in ancestors.into_iter().rev() {
-            let entry = match maps.entry(ancestor.id()) {
-                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => e.insert(transform(ctx, ancestor)?),
-            };
-            let Some(matrix) = entry else {
-                return Ok(());
-            };
-            canvas.concat(matrix);
-        }
+    // One traversal visits each placement once. A reordered group can
+    // enclose many members, all sharing its transform on this clock.
+    let mut maps = ctx.rig.context("missing order scope")?.groups.borrow_mut();
+    let mut matrices = Vec::with_capacity(ancestors.len());
+    for ancestor in ancestors.into_iter().rev() {
+        let entry = match maps.entry(ancestor.id()) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => e.insert(transform(ctx, ancestor)?),
+        };
+        let Some(matrix) = entry else {
+            return Ok(None);
+        };
+        matrices.push(*matrix);
     }
-    pending.push((Draw::Owner(member), scope.clone()));
-    Ok(())
+    Ok(Some(matrices))
 }
 
 /// A clip can read a hidden branch that paint traversal never visits. Resolve
@@ -336,7 +319,7 @@ fn placement(ctx: &Moment, sample: &Sample, node: Node) -> Result<Affine> {
 }
 
 /// Skin in rest space, offset, then alternate group transforms and lattices
-/// up to the outermost warp. The canvas supplies the remaining transforms.
+/// up to the outermost warp. What stands around the warp has its own places.
 fn vertices(ctx: &Moment, node: Node) -> Result<Vec<[f64; 2]>> {
     let frame = ctx.rig.context("missing mesh frame")?;
     let sample = ctx.motion().context("missing mesh sample")?;
@@ -388,40 +371,39 @@ fn bent(ctx: &Moment, node: Node, points: Vec<[f64; 2]>) -> Result<Bent> {
     mesh::bent(image.texture()?, grid, points)
 }
 
-pub(super) fn paint_mesh(canvas: &Canvas, ctx: &Moment, node: Node, coverage: bool) -> Result<()> {
-    if coverage {
-        let bent = bent(ctx, node, vertices(ctx, node)?)?;
-        return skia::bent(canvas, ctx.skia, &bent, Surface::Coverage);
-    }
+/// What a mesh covers as a mask, whatever its picture shows there.
+pub(super) fn silhouette(ctx: &Moment, node: Node) -> Result<Bent> {
+    bent(ctx, node, vertices(ctx, node)?)
+}
+
+/// A mesh, and the group that fades, blends or clips it if anything does.
+pub(super) fn mesh(ctx: &Moment, node: Node) -> Result<Option<(Bent, Option<Group>)>> {
     let opacity = ctx.scalar(node, "opacity", 1.)?;
     ensure!((0. ..=1.).contains(&opacity), "mesh opacity outside [0,1]");
     if opacity == 0. {
-        return Ok(());
+        return Ok(None);
     }
     let blend = match ctx.string(node, "blend-mode", "normal")?.as_str() {
-        "normal" => BlendMode::SrcOver,
-        "multiply" => BlendMode::Multiply,
-        "screen" => BlendMode::Screen,
+        "normal" => Blend::Normal,
+        "multiply" => Blend::Multiply,
+        "screen" => Blend::Screen,
         value => bail!("unsupported mesh blend mode {value}"),
     };
     let clip = child(node, "clip");
     let bent = bent(ctx, node, vertices(ctx, node)?)?;
-    if clip.is_none() && opacity == 1. && blend == BlendMode::SrcOver {
-        return skia::bent(canvas, ctx.skia, &bent, Surface::Composite);
+    if clip.is_none() && opacity == 1. && blend == Blend::Normal {
+        return Ok(Some((bent, None)));
     }
-    let bounds = skia::bent_bounds(&bent);
-    if bounds.is_empty() {
-        return Ok(());
+    if bent.bounds().is_empty() {
+        return Ok(None);
     }
-    let mut composite = Paint::default();
-    composite.set_blend_mode(blend).set_alpha_f(opacity);
-    let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
-    skia::bent(canvas, ctx.skia, &bent, Surface::Isolated)?;
-    if let Some(node) = clip {
-        skia::clip(canvas, ctx.skia, &self::clip(ctx, node)?)?;
-    }
-    canvas.restore_to_count(state);
-    Ok(())
+    let group = Group {
+        blend: Some(blend),
+        opacity,
+        clip: clip.map(|node| self::clip(ctx, node)).transpose()?,
+        ..Group::default()
+    };
+    Ok(Some((bent, Some(group))))
 }
 
 /// Both meshes live on the same clock. The camera and enclosing placement

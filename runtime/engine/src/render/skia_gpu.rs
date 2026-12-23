@@ -1,8 +1,8 @@
 //! Where a local vector drawing lands: transparent CPU pixels, or a compositor texture that Skia
 //! draws on the engine's own wgpu device. Both receive the same canvas calls.
-use super::skia::BrushBatch;
 use crate::graphics::Raster;
 use anyhow::Result;
+use nothing_picture::Picture;
 use skia_safe::Canvas;
 
 /// Size and origin have been validated by the caller. The canvas is in local units.
@@ -36,8 +36,8 @@ pub(crate) type Texture = (wgpu::Texture, [i32; 2]);
 
 #[cfg(feature = "skia-gpu")]
 mod graphite {
-    use super::super::ncf::PainterCache;
-    use super::{BrushBatch, Painter, Texture};
+    use super::super::skia::{self, BrushBatch};
+    use super::{Painter, Picture, Texture};
     use anyhow::{Context as _, Result, ensure};
     use skia_safe::gpu::graphite;
     use skia_safe::{
@@ -122,13 +122,13 @@ mod graphite {
         queue: wgpu::Queue,
         brush_pipeline: std::cell::OnceCell<Option<wgpu::ComputePipeline>>,
         raster_images: RasterImages,
-        artwork: PainterCache,
+        kept: skia::Kept,
     }
 
     impl SkiaGpu {
         pub(crate) fn clear_image_cache(&mut self) {
             *self.raster_images.0.borrow_mut() = RasterCache::default();
-            self.artwork = PainterCache::default();
+            self.kept = skia::Kept::default();
         }
 
         pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self> {
@@ -147,7 +147,21 @@ mod graphite {
                 queue: queue.clone(),
                 brush_pipeline: Default::default(),
                 raster_images,
-                artwork: PainterCache::default(),
+                kept: skia::Kept::default(),
+            })
+        }
+
+        /// Paint a picture, on top of a first part that is already painted.
+        pub(crate) fn paint_picture(
+            &mut self,
+            picture: &Picture,
+            first: Option<&Image>,
+        ) -> Result<Texture> {
+            self.paint_srgb(picture.size, [0; 2], |canvas, brushes| {
+                if let Some(first) = first {
+                    canvas.draw_image(first, (0., 0.), None);
+                }
+                skia::paint(canvas, brushes.kept, Some(brushes), picture)
             })
         }
 
@@ -161,15 +175,13 @@ mod graphite {
             self.paint_in(size, origin, Some(ColorSpace::new_srgb()), draw)
         }
 
-        /// Keep a finished, color-managed image on this Graphite context for later draws.
-        pub(crate) fn paint_image_srgb(
-            &mut self,
-            size: [u32; 2],
-            draw: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
-        ) -> Result<Image> {
-            self.validate_size(size)?;
+        /// Paint the first part of pictures that come later. It stays on this
+        /// Graphite context for them to start from.
+        pub(crate) fn paint_first(&mut self, picture: &Picture) -> Result<Image> {
+            self.validate_size(picture.size)?;
+            let [width, height] = picture.size.map(|side| side as i32);
             let info = ImageInfo::new(
-                (size[0] as i32, size[1] as i32),
+                (width, height),
                 ColorType::RGBA8888,
                 AlphaType::Premul,
                 ColorSpace::new_srgb(),
@@ -186,7 +198,9 @@ mod graphite {
                 .map_err(crate::GpuArtworkFault)?;
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
-                self.draw(canvas, draw)?;
+                self.draw(canvas, |canvas, brushes| {
+                    skia::paint(canvas, brushes.kept, Some(brushes), picture)
+                })?;
                 // This image shares the surface's backing. Dropping the surface freezes its
                 // contents and adds its pending work to the recorder before we snap it.
                 graphite::surfaces::as_image(&surface)
@@ -250,7 +264,7 @@ mod graphite {
                 &self.queue,
                 Some(&self.recorder),
                 &self.brush_pipeline,
-                &self.artwork,
+                &self.kept,
             );
             if let Err(error) = draw(canvas, &brushes) {
                 // Dropping open upload views schedules queue writes. Submit
@@ -261,7 +275,7 @@ mod graphite {
                 return Err(error);
             }
             brushes.submit();
-            self.artwork.skia.sweep();
+            self.kept.sweep();
             Ok(())
         }
 
@@ -345,20 +359,15 @@ impl SkiaGpu {
         anyhow::bail!("GPU artwork painting is unavailable in this build")
     }
 
-    pub(crate) fn paint_srgb(
+    pub(crate) fn paint_picture(
         &mut self,
-        _: [u32; 2],
-        _: [i32; 2],
-        _: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
+        _: &Picture,
+        _: Option<&skia_safe::Image>,
     ) -> Result<Texture> {
         match *self {}
     }
 
-    pub(crate) fn paint_image_srgb(
-        &mut self,
-        _: [u32; 2],
-        _: impl FnOnce(&Canvas, &BrushBatch<'_>) -> Result<()>,
-    ) -> Result<skia_safe::Image> {
+    pub(crate) fn paint_first(&mut self, _: &Picture) -> Result<skia_safe::Image> {
         match *self {}
     }
 }

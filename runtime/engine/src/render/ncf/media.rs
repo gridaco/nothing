@@ -340,7 +340,7 @@ mod tests {
     use crate::render::ncf::Scene;
     use crate::render::ncf::testing::*;
     use nothing_format::ncf::NcfDocument;
-    use std::{cell::RefCell, sync::Arc};
+    use std::sync::Arc;
 
     #[cfg(all(feature = "host-audio", feature = "native-decode"))]
     #[test]
@@ -460,7 +460,7 @@ mod tests {
             scene.to_owned(),
         )?);
         let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
-        let reader = RefCell::default();
+        let kept = Kept::default();
         let fps = FrameRate(100, 1);
         let clear = [0; 4];
         let red = [255, 0, 0, 255];
@@ -478,7 +478,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 fps,
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             assert_eq!(
@@ -523,7 +523,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(25, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         for (x, coverage) in [(0, 0_u8), (1, 191), (3, 255), (5, 64), (6, 0)] {
@@ -585,7 +585,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(25, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         for x in 0..24 {
@@ -617,7 +617,7 @@ mod tests {
           <sequence href="clip.webp" begin="0f" dur="0.1s" source-start="0.02s" translate-x="2" translate-y="1"/>
         </scene>"#.to_owned())?);
         let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
-        let reader = RefCell::default();
+        let kept = Kept::default();
         let clear = [0; 4];
         for (frame, expected) in [
             (1, [clear, [0, 255, 0, 255]]),
@@ -629,7 +629,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(50, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             assert_eq!(
@@ -657,7 +657,7 @@ mod tests {
                 .to_owned(),
         )?);
         let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
-        let reader = RefCell::default();
+        let kept = Kept::default();
         for (frame, expected) in [
             (5, Some(7)),
             (4, Some(6)),
@@ -671,7 +671,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(60, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             let observed = (pixel(&raster, 16, 344)[3] != 0).then(|| {

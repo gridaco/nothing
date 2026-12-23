@@ -4,7 +4,7 @@ mod copies;
 mod gpu;
 mod mesh;
 
-use super::{Kept, blend_mode, ink};
+use super::{Kept, blend_mode, ink, scene::Tools};
 use anyhow::{Context, Result};
 #[cfg(feature = "skia-gpu")]
 pub(crate) use gpu::BrushBatch;
@@ -33,16 +33,9 @@ thread_local! {
     pub(in crate::render) static STRETCH_MASKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Lay the coats of a stroke through its mark. A filter around the stroke can
-/// change the device grid and the precision of a layer.
-pub(super) fn paint(
-    canvas: &Canvas,
-    kept: &Kept,
-    brushes: Option<&BrushBatch<'_>>,
-    filtered: bool,
-    mark: &Mark,
-    inks: &[Ink],
-) -> Result<()> {
+/// Lay the coats of a stroke through its mark.
+pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, mark: &Mark, inks: &[Ink]) -> Result<()> {
+    let Tools { kept, brushes, .. } = tools;
     let (first, upper) = inks.split_first().context("a mark needs ink")?;
     let mark = Laid::new(mark, kept);
     let bottom = ink::paint(canvas, kept, first)?;
@@ -51,10 +44,10 @@ pub(super) fn paint(
     let mut brushes = brushes.filter(|batch| batch.supports_parent(canvas));
     // The one flat color that a device mask can take in a single draw.
     #[cfg(feature = "skia-gpu")]
-    let solid =
-        !filtered && blend == BlendMode::SrcOver && upper.is_empty() && bottom.shader().is_none();
-    #[cfg(not(feature = "skia-gpu"))]
-    let _ = filtered;
+    let solid = !tools.filtered
+        && blend == BlendMode::SrcOver
+        && upper.is_empty()
+        && bottom.shader().is_none();
     #[cfg(feature = "skia-gpu")]
     if solid && mark.draw_solid(canvas, &mut brushes, &bottom) {
         return Ok(());

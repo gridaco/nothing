@@ -1,7 +1,7 @@
 //! Opening a scene with everything it uses: other scenes, images, brushes and footage.
 use super::{
     Element, Scene, brush, elements,
-    file::{SceneFile, SceneTree, can_sample_without_pixels, picture_tokens},
+    file::{SceneFile, SceneTree, picture_tokens},
     fonts, is_drawable, media, paint, rig, time_dependent,
 };
 use crate::project::normalize;
@@ -169,7 +169,6 @@ impl Preparation<'_> {
         let rate;
         let picture_source;
         let reads_backdrop;
-        let clip_independent;
         let spatial;
         let still;
         let static_prefix;
@@ -314,7 +313,6 @@ impl Preparation<'_> {
                     media.insert(href.to_owned(), footage);
                 }
             }
-            clip_independent = can_sample_without_pixels(root, &references);
         }
         self.stack.remove(&key);
         let file = Arc::new(SceneFile {
@@ -332,7 +330,6 @@ impl Preparation<'_> {
             brushes,
             media,
             reads_backdrop,
-            clip_independent,
             spatial,
             still,
             static_prefix,
@@ -401,7 +398,6 @@ mod tests {
     use crate::graphics::SampleTime;
     use crate::project::FrameRate;
     use crate::render::ncf::Scene;
-    use std::cell::RefCell;
 
     #[cfg(unix)]
     #[test]
@@ -438,7 +434,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 0, 0), [255, 0, 0, 255]);
@@ -593,7 +589,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 0, 0)[3], 255);
@@ -644,7 +640,7 @@ mod tests {
                 SampleTime::at(0, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             );
             let error = result

@@ -1,7 +1,6 @@
 //! Graphite consumes batched Alpha8 textures on the same queue. Raster
 //! planes can read back large masks without flushing the enclosing batch.
-use super::{Laid, mesh::Mesh};
-use crate::render::ncf::PainterCache;
+use super::{Kept, Laid, mesh::Mesh};
 use nothing_picture::{Pixels, Tone};
 use skia_safe::{
     AlphaType, Canvas, Color, ColorType, Data, IRect, Image, ImageInfo, M44, Matrix, Paint, Point,
@@ -67,7 +66,7 @@ type Source = (Weak<Vec<u8>>, wgpu::Buffer);
 pub(crate) struct BrushBatch<'a> {
     #[cfg(test)]
     layered_solids: Cell<bool>,
-    pub(in crate::render) cache: &'a PainterCache,
+    pub(in crate::render) kept: &'a Kept,
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
     recorder: Option<&'a RefCell<graphite::Recorder>>,
@@ -85,7 +84,7 @@ impl<'a> BrushBatch<'a> {
         queue: &'a wgpu::Queue,
         recorder: Option<&'a RefCell<graphite::Recorder>>,
         pipeline: &'a OnceCell<Option<wgpu::ComputePipeline>>,
-        cache: &'a PainterCache,
+        kept: &'a Kept,
     ) -> Self {
         Self {
             #[cfg(test)]
@@ -94,7 +93,7 @@ impl<'a> BrushBatch<'a> {
             queue,
             recorder,
             pipeline,
-            cache,
+            kept,
             pending: RefCell::default(),
             uploads: Uploads::default(),
             remaining: Cell::new(BATCH_BYTES),
@@ -105,7 +104,7 @@ impl<'a> BrushBatch<'a> {
     /// The enclosing canvas can have pending masks. Give the plane pass
     /// its own upload budget and never snap or submit that recorder here.
     pub(in crate::render) fn for_raster_planes(&self) -> Self {
-        Self::new(self.device, self.queue, None, self.pipeline, self.cache)
+        Self::new(self.device, self.queue, None, self.pipeline, self.kept)
     }
 
     /// Check before saveLayer. Skia subtracts each raster layer's origin
@@ -301,7 +300,7 @@ impl<'a> BrushBatch<'a> {
         let key = Key::new(mark, &ctm, size, self.recorder.is_none());
         if let Some((image, charge)) = key
             .as_ref()
-            .and_then(|key| self.cache.skia.masks.borrow_mut().find(key))
+            .and_then(|key| self.kept.masks.borrow_mut().find(key))
         {
             // Keep the same source and scratch reservations as a fresh
             // dispatch. A hit must not change a later mark's fallback.
@@ -351,7 +350,7 @@ impl<'a> BrushBatch<'a> {
         let mask = self.footprint(mark, area, &transform, &tiles)?;
         let image = self.record(size, stride, &triangles, &tiles, mask, [&original, &reveal])?;
         if let Some(key) = key {
-            self.cache.skia.masks.borrow_mut().insert(
+            self.kept.masks.borrow_mut().insert(
                 key,
                 image.clone(),
                 bytes,
@@ -850,7 +849,7 @@ mod tests {
                     gpu.skia_for_test()
                         .paint_srgb([80, 16], [0; 2], |canvas, batch| {
                             let mark = stroke.mark(Some(&layouts));
-                            let mark = Laid::new(&mark, &batch.cache.skia);
+                            let mark = Laid::new(&mark, batch.kept);
                             if limited {
                                 batch.remaining.set(0);
                             }
@@ -906,7 +905,7 @@ mod tests {
                 gpu.skia_for_test()
                     .paint_srgb([width as u32, 12], [0; 2], |canvas, batch| {
                         let mark = stroke.mark(Some(&layouts));
-                        let mark = Laid::new(&mark, &batch.cache.skia);
+                        let mark = Laid::new(&mark, batch.kept);
                         let image = batch
                             .cover(&mark, area, &matrix)
                             .expect("eligible coverage");
@@ -939,7 +938,7 @@ mod tests {
             .skia_for_test()
             .paint_srgb([80, 12], [0; 2], |_, batch| {
                 let mark = Stroke::new(&art, "M8 22H112", 20.).mark(Some(&layouts));
-                let mark = Laid::new(&mark, &batch.cache.skia);
+                let mark = Laid::new(&mark, batch.kept);
                 let area = IRect::from_xywh(16, 16, 80, 12);
                 let matrix = Matrix::translate((0.25, 0.));
                 assert!(batch.cover(&mark, area, &matrix).is_some());
@@ -975,7 +974,7 @@ mod tests {
                 .skia_for_test()
                 .paint_srgb(size, [0; 2], |canvas, batch| {
                     let mark = stroke.mark(Some(&layouts));
-                    let mark = Laid::new(&mark, &batch.cache.skia);
+                    let mark = Laid::new(&mark, batch.kept);
                     let mut before = BATCH_BYTES;
                     for i in 0..=SUBMIT_MASKS {
                         let image = batch.cover(&mark, area, &shift(i)).unwrap();
@@ -1107,22 +1106,24 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )?;
-        let reader = RefCell::default();
-        let drawing = || {
-            scene.frame_drawing(
-                [1181, 911].into(),
-                SampleTime::at(0, None, 0),
-                FrameRate(24, 1),
-                true,
-                &reader,
-                0..usize::MAX,
-                None,
-            )
+        // A mask is kept only for strips that outlive their picture.
+        let described = Default::default();
+        let picture = scene.describe(
+            [1181, 911].into(),
+            true,
+            (SampleTime::at(0, None, 0), FrameRate(24, 1)),
+            &described,
+            0..usize::MAX,
+            None,
+        )?;
+        let draw = |canvas: &Canvas, batch: Option<&BrushBatch<'_>>| {
+            let fresh = Kept::default();
+            let kept = batch.map_or(&fresh, |batch| batch.kept);
+            crate::render::skia::paint(canvas, kept, batch, &picture)
         };
         let raster = |batch: Option<&BrushBatch<'_>>, nested: bool| {
-            let (size, draw) = drawing()?;
             crate::render::path::rasterize_in(
-                size,
+                picture.size,
                 [0; 2],
                 Some(skia_safe::ColorSpace::new_srgb()),
                 |c| {
@@ -1146,7 +1147,6 @@ mod tests {
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
         gpu.skia_for_test()
             .paint_srgb(reference.size, [0; 2], |canvas, outer| {
-                let (_, draw) = drawing()?;
                 draw(canvas, Some(outer))?;
                 let remaining = outer.remaining.get();
                 assert_eq!(outer.pending.borrow().len(), 1);
@@ -1211,25 +1211,23 @@ mod tests {
                     &mut |path| NcfDocument::parse(path, stroke.to_owned()).map(Arc::new),
                     &mut |_| {},
                 )?;
-                let reader = RefCell::default();
-                let (size, draw) = scene.frame_drawing(
+                let picture = scene.describe(
                     [96, 64].into(),
-                    SampleTime::at(0, None, 0),
-                    FrameRate(24, 1),
                     true,
-                    &reader,
+                    (SampleTime::at(0, None, 0), FrameRate(24, 1)),
+                    &Default::default(),
                     0..usize::MAX,
                     None,
                 )?;
                 LAYERS.set(0);
                 let (texture, _) =
                     gpu.skia_for_test()
-                        .paint_srgb(size, [0; 2], |canvas, batch| {
+                        .paint_srgb(picture.size, [0; 2], |canvas, batch| {
                             batch.layered_solids.set(layered);
                             if exhausted {
                                 batch.remaining.set(0);
                             }
-                            draw(canvas, Some(batch))?;
+                            crate::render::skia::paint(canvas, batch.kept, Some(batch), &picture)?;
                             assert_eq!(batch.pending.borrow().len(), usize::from(!exhausted));
                             Ok(())
                         })?;

@@ -183,7 +183,7 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
     let (texture, _) =
         gpu.skia_for_test()
             .paint_srgb([128, 96 * 48], [0; 2], |canvas, batch| {
-                let mark = Laid::new(&mark, &batch.cache.skia);
+                let mark = Laid::new(&mark, batch.kept);
                 for i in 0..48 {
                     let mask = batch.cover(&mark, area, &shift(i)).unwrap();
                     canvas.draw_image(&mask, (0., (i * 96) as f32), None);
@@ -284,7 +284,7 @@ fn aborted_upload_pages_release_without_a_later_drawing() -> anyhow::Result<()> 
                 .skia_for_test()
                 .paint_srgb([128, 96], [0; 2], |canvas, batch| {
                     device = Some(batch.device.clone());
-                    let mark = Laid::new(&mark, &batch.cache.skia);
+                    let mark = Laid::new(&mark, batch.kept);
                     for i in 0..dispatched + START + 2 {
                         let mask = batch.cover(&mark, area, &shift(i)).unwrap();
                         canvas.draw_image(&mask, (0., 0.), None);
@@ -323,7 +323,7 @@ fn aborted_upload_pages_release_without_a_later_drawing() -> anyhow::Result<()> 
         let (texture, _) = gpu
             .skia_for_test()
             .paint_srgb([128, 96], [0; 2], |canvas, batch| {
-                let mark = Laid::new(&mark, &batch.cache.skia);
+                let mark = Laid::new(&mark, batch.kept);
                 let mask = batch.cover(&mark, area, &shift(0)).unwrap();
                 assert_eq!(batch.pending.borrow().len(), 1);
                 canvas.draw_image(&mask, (0., 0.), None);

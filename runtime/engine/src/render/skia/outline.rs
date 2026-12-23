@@ -16,7 +16,7 @@ pub(super) fn color(color: &Color) -> Color4f {
     Color4f::new(color.red, color.green, color.blue, color.alpha)
 }
 
-fn rect(bounds: &Bounds) -> Rect {
+pub(super) fn rect(bounds: &Bounds) -> Rect {
     let ([left, top], [right, bottom]) = (bounds.min, bounds.max);
     Rect::new(left, top, right, bottom)
 }
@@ -60,15 +60,25 @@ fn traced(trace: &Trace) -> Path {
     Path::raw(&points, &verbs, trace.weights(), rule, None)
 }
 
+/// An outline that stands somewhere, in the units of what holds it.
+pub(super) fn traced_at(paths: &Paths, place: &Place, outline: &Arc<Outline>) -> Path {
+    let path = paths.path(outline);
+    if *place == Place::HERE {
+        path
+    } else {
+        path.make_transform(&matrix(place))
+    }
+}
+
 /// Paths of outlines that outlive a picture. Skia knows a path by a number
 /// of its own and keeps small shapes it has drawn for that number, so an
 /// unchanged outline has to come back as the same path.
 #[derive(Default)]
-pub(in crate::render) struct Paths(RefCell<HashMap<*const Outline, (Weak<Outline>, Path)>>);
+pub(super) struct Paths(RefCell<HashMap<*const Outline, (Weak<Outline>, Path)>>);
 
 impl Paths {
     /// Let go of the paths whose outlines are gone.
-    pub(in crate::render) fn sweep(&self) {
+    pub(super) fn sweep(&self) {
         self.0
             .borrow_mut()
             .retain(|_, (outline, _)| outline.strong_count() > 0);

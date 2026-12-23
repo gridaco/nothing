@@ -3,7 +3,7 @@ use super::{
     Element, Scene, attach,
     file::SceneFile,
     fonts,
-    moment::{LayerState, Moment},
+    moment::Moment,
     prepare::{enter_reference, is_ncf, reference_path},
     text, view_rect,
 };
@@ -163,10 +163,6 @@ impl Scene {
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = Moment {
-            skia: &crate::render::skia::Kept::default(),
-            to_pixels: &skia_safe::M44::new_identity(),
-            brushes: None,
-            layers: LayerState::default(),
             file,
             fonts: &self.fonts,
             sample: Sample {
@@ -175,10 +171,10 @@ impl Scene {
             },
             viewport,
             host: &host,
-            reader: None,
             rig: None,
             inputs: &[],
             pose: None,
+            kept: None,
         };
         for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
             visit(&ctx, node)?;

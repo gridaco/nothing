@@ -19,6 +19,7 @@ use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
 use super::ncf::{ArtworkPatch, Scene as NcfScene};
+use super::skia;
 use super::skia_gpu::{SkiaGpu, Texture as ArtworkTexture};
 use super::{LayerSample, sample_layer, sample_mask};
 use crate::FrameRate;
@@ -83,8 +84,10 @@ pub(crate) struct Gpu {
     multiply_snapshot: RefCell<Option<wgpu::Texture>>,
     shadow_tint: wgpu::RenderPipeline,
     source_blurs: RefCell<source_blur::Cache>,
-    ncf_reader: RefCell<crate::media::VideoReader>,
+    ncf_kept: super::ncf::Kept,
     ncf_pictures: RefCell<NcfPictures>,
+    /// What painting scenes on the processor keeps.
+    raster_kept: skia::Kept,
     spatial: RefCell<Option<spatial::SpatialPass>>,
     /// Present only in a build with the `skia-gpu` feature, unless switched off at run time.
     skia: Option<RefCell<super::skia_gpu::SkiaGpu>>,
@@ -237,6 +240,11 @@ impl Gpu {
     }
 
     #[cfg(test)]
+    pub(super) fn ncf_kept_for_test(&self) -> &super::ncf::Kept {
+        &self.ncf_kept
+    }
+
+    #[cfg(test)]
     pub(crate) fn new() -> Result<Self> {
         Self::new_for_backend(RenderBackend::Auto, RenderPainter::Auto)
     }
@@ -347,8 +355,9 @@ impl Gpu {
             shadow_tint,
             spatial: Default::default(),
             source_blurs: RefCell::default(),
-            ncf_reader: RefCell::default(),
+            ncf_kept: Default::default(),
             ncf_pictures: RefCell::default(),
+            raster_kept: Default::default(),
             exposure_pipeline,
             adapter_name,
             lost,
@@ -362,8 +371,9 @@ impl Gpu {
     }
 
     pub(crate) fn clear_ncf_caches(&mut self) {
-        *self.ncf_reader.get_mut() = Default::default();
+        self.ncf_kept = Default::default();
         *self.ncf_pictures.get_mut() = Default::default();
+        self.raster_kept = Default::default();
         if let Some(skia) = self.skia.as_mut() {
             skia.get_mut().clear_image_cache();
         }
@@ -1023,7 +1033,7 @@ impl Gpu {
                 }
             }
         }
-        self.ncf_reader.borrow_mut().begin_frame(ncf_sources);
+        self.ncf_kept.begin_frame(ncf_sources);
         self.ncf_pictures.borrow_mut().retain_live();
         for index in 0..count {
             let shot_time = SampleTime::at(
@@ -1972,15 +1982,11 @@ impl ScenePainter<'_> {
             self.stats.raster_hits += 1;
             return Ok(image);
         }
+        let time = held.unwrap_or((SampleTime::at(0, None, 0), FrameRate(1, 1)));
         let (image, diagnostics) = crate::render_policy::capture(|| {
-            scene.paint_prefix_on(
-                skia,
-                viewport,
-                standalone,
-                &self.gpu.ncf_reader,
-                count,
-                held,
-            )
+            let kept = &self.gpu.ncf_kept;
+            let picture = scene.describe(viewport, standalone, time, kept, 0..count, None)?;
+            skia.paint_first(&picture)
         });
         let image = image?;
         self.gpu.ncf_pictures.borrow_mut().insert(
@@ -2001,8 +2007,7 @@ impl ScenePainter<'_> {
         fps: FrameRate,
         standalone: bool,
     ) -> Result<ArtworkTexture> {
-        let time = self.time.with_frame(frame);
-        let sample = (time, fps);
+        let sample = (self.time.with_frame(frame), fps);
         let pose = self.ncf_patch.filter(|patch| scene.affected_by(patch));
         let cached = if pose.is_some() {
             None
@@ -2022,7 +2027,9 @@ impl ScenePainter<'_> {
             return Ok(art);
         }
         let gpu = self.gpu;
-        let reader = &gpu.ncf_reader;
+        let describe = |drawables| {
+            scene.describe(viewport, standalone, sample, &gpu.ncf_kept, drawables, pose)
+        };
         let (art, diagnostics) = crate::render_policy::capture(|| -> Result<ArtworkTexture> {
             Ok(if let Some(skia) = &gpu.skia {
                 let mut skia = skia.borrow_mut();
@@ -2032,20 +2039,12 @@ impl ScenePainter<'_> {
                 let prefix = (cached != Some(NcfPictureKind::Still) && count > 0)
                     .then(|| self.ncf_prefix(&mut skia, scene, viewport, standalone, count, held))
                     .transpose()?;
-                let art = scene.paint_frame_on(
-                    &mut skia,
-                    viewport,
-                    time,
-                    fps,
-                    standalone,
-                    reader,
-                    prefix.as_ref().map(|image| (count, image)),
-                    pose,
-                )?;
+                let start = if prefix.is_some() { count } else { 0 };
+                let art = skia.paint_picture(&describe(start..usize::MAX)?, prefix.as_ref())?;
                 self.stats.ncf_gpu_paints += 1;
                 art
             } else {
-                let raster = scene.paint_frame(viewport, time, fps, standalone, reader, pose)?;
+                let raster = skia::raster(&describe(0..usize::MAX)?, &gpu.raster_kept)?;
                 let texture = self.gpu.upload(
                     raster.size[0],
                     raster.size[1],

@@ -337,14 +337,12 @@ mod tests {
     use super::super::testing::*;
     use super::*;
     use crate::graphics::SampleTime;
-    use crate::media::VideoReader;
     use crate::project::FrameRate;
-    use std::cell::RefCell;
 
     #[test]
     fn boxed_ellipse_tracks_preserve_unlocated_and_degenerate_attachments() -> Result<()> {
         let scene = fixture("conformance/boxed-geometry/rotated-ellipse.nothing", &[])?;
-        let reader = RefCell::new(VideoReader::default());
+        let kept = Kept::default();
         for (frame, blue_y, orange) in [
             (0, 36, None),
             (4, 52, Some(44)),
@@ -356,7 +354,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             assert_eq!(pixel(&raster, 64, 24), [255; 4]);
@@ -397,7 +395,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::new(VideoReader::default()),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 12, 38), [255, 0, 0, 255]);
@@ -418,7 +416,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )?;
             assert_eq!(pixel(&raster, x, y), yellow, "frame {frame}");
@@ -463,7 +461,7 @@ mod tests {
                 time,
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )?;
             assert_eq!(pixel(&raster, 56, 10), BLUE);
@@ -493,7 +491,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 10, 18), RED);
@@ -509,7 +507,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 140, 40), [255, 194, 61, 255]);

@@ -7,7 +7,6 @@ use crate::render::ncf::Scene;
 use crate::render::skia::mark::{LAYERS, STRETCH_MASKS};
 use nothing_format::ncf;
 use nothing_format::ncf::NcfDocument;
-use std::cell::RefCell;
 use std::path::Path;
 
 // Match the innermost source location, ignoring tags mentioned in the
@@ -157,16 +156,17 @@ fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>)
                             // Inspect the raw texture before composition over a
                             // background, with the same premultiplication as CPU.
                             let (texture, origin) = scene
-                                .paint_frame_on(
-                                    gpu.skia_for_test(),
+                                .describe(
                                     size.into(),
-                                    SampleTime::at(frame, None, 0),
-                                    FrameRate(24, 1),
                                     true,
-                                    &RefCell::default(),
-                                    None,
+                                    (SampleTime::at(frame, None, 0), FrameRate(24, 1)),
+                                    gpu.ncf_kept_for_test(),
+                                    0..usize::MAX,
                                     None,
                                 )
+                                .and_then(|picture| {
+                                    gpu.skia_for_test().paint_picture(&picture, None)
+                                })
                                 .map_err(|error| format!("{error:#}"))?;
                             let rgba = gpu
                                 .read_texture(&texture)
@@ -179,7 +179,7 @@ fn brush_cases_with(folder: &str, mut gpu: Option<&mut crate::render::gpu::Gpu>)
                                 SampleTime::at(frame, None, 0),
                                 FrameRate(24, 1),
                                 true,
-                                &RefCell::default(),
+                                &Kept::default(),
                                 None,
                             )
                             .map_err(|error| format!("{error:#}"))
@@ -293,7 +293,7 @@ fn brush_precision_tracks_device_magnification() -> Result<()> {
                 SampleTime::at(0, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )
         };
@@ -411,22 +411,29 @@ fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()
             },
             &mut |_| {},
         )?;
-        crate::render::ncf::draw::EMPTY_GROUP_CLIPS.set(0);
-        scene.paint_rig_cpu(0, FrameRate(24, 1))
+        scene.describe(
+            [200; 2].into(),
+            false,
+            (SampleTime::at(0, None, 0), FrameRate(24, 1)),
+            &Kept::default(),
+            0..usize::MAX,
+            None,
+        )
     };
-    let (_, rgba) = draw(r#"type="stretch""#)?;
-    assert_eq!(crate::render::ncf::draw::EMPTY_GROUP_CLIPS.get(), 1);
-    assert!(rgba.chunks_exact(4).all(|p| p == [0, 68, 136, 255]));
+    let picture = draw(r#"type="stretch""#)?;
+    STRETCH_MASKS.set(0);
+    let raster = crate::render::skia::raster(&picture, &Default::default())?;
+    assert_eq!(STRETCH_MASKS.get(), 0);
+    assert!(raster.rgba.chunks_exact(4).all(|p| p == [0, 68, 136, 255]));
     let error = draw(r#"type="scatter" spacing="0.01""#).unwrap_err();
     assert!(format!("{error:#}").contains("scattered artwork needs too many samples"));
-    assert_eq!(crate::render::ncf::draw::EMPTY_GROUP_CLIPS.get(), 0);
     Ok(())
 }
 
 #[test]
 fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
-    // The point budget accepts the 2,001 copies. Only when drawing the
-    // tone mask is the actual device clip known for the visit budget.
+    // The point budget accepts the 2,001 copies. The visit budget depends
+    // on the pixels that the picture has.
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../ncf/conformance/brush-strokes/dense.nothing");
     let xml = r##"<scene width="200" height="200" frame-rate="24">
@@ -454,7 +461,7 @@ fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
                 SampleTime::at(0, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )
             .err()
@@ -525,7 +532,7 @@ fn inactive_brush_tracks_restore_omitted_values() -> Result<()> {
             SampleTime::at(frame, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         let samples = [(45, 45), (170, 95), (170, 145)].map(|(x, y)| pixel(&raster, x, y)[3]);
@@ -594,7 +601,7 @@ fn a_brushed_span_beyond_the_lap_limit_is_reported() -> Result<()> {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         Ok(())
@@ -638,7 +645,7 @@ fn a_brushed_stroke_beyond_the_point_limit_is_reported() -> Result<()> {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )
         .map(|_| ())

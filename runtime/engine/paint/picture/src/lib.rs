@@ -46,7 +46,7 @@ pub struct Picture {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
     /// Scene units across and down. Nothing shows past these edges.
-    pub extent: [f32; 2],
+    pub extent: [f64; 2],
     /// Lies under everything. `None` leaves the scene see-through.
     pub background: Option<Color>,
     pub content: Content,

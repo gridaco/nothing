@@ -1,7 +1,7 @@
 //! One scene file, parsed once, with the assets it links.
 use super::{Element, brush, elements, media, paint, rig};
-use nothing_format::ncf::{self, FrameRate as AuthoredRate, NcfDocument, UnqualifiedAttributes};
-use roxmltree::{Document, Node};
+use nothing_format::ncf::{self, FrameRate as AuthoredRate, NcfDocument};
+use roxmltree::Document;
 use std::{
     collections::BTreeMap,
     hash::{Hash, Hasher},
@@ -27,7 +27,6 @@ pub(super) struct SceneFile {
     pub(super) brushes: BTreeMap<String, brush::Artwork>,
     pub(super) media: BTreeMap<String, Arc<media::Footage>>,
     pub(super) reads_backdrop: bool,
-    pub(super) clip_independent: bool,
     pub(super) spatial: bool,
     pub(super) still: bool,
     pub(super) static_prefix: usize,
@@ -124,35 +123,6 @@ pub(super) fn picture_tokens(root: Element<'_, '_>, rig: bool) -> Vec<PictureTok
         }
     }
     result
-}
-
-// A zero-opacity group still samples every descendant. Keep its device
-// clip if a mask, effect, mesh, or scatter budget can observe it. Follow
-// references prepared for this revision and leave media on its usual path.
-pub(super) fn can_sample_without_pixels(
-    root: Element<'_, '_>,
-    references: &BTreeMap<String, Arc<SceneFile>>,
-) -> bool {
-    root.descendants()
-        .filter(Node::is_element)
-        .all(|node| match node.tag_name().name() {
-            "mask" | "clip" | "filter" | "backdrop-filter" | "box-shadow" | "plane" | "mesh"
-            | "warp" | "image" | "text" => false,
-            // Only a fixed stretch. An animated brush can require a different
-            // device-dependent work check at the current sample.
-            "brush" => {
-                matches!(
-                    node.unqualified_attribute("type"),
-                    Some("stretch" | "stretch-progressive")
-                ) && elements(node).next().is_none()
-            }
-            "sequence" => node.unqualified_attribute("href").is_none_or(|href| {
-                references
-                    .get(href)
-                    .is_some_and(|file| file.clip_independent)
-            }),
-            _ => true,
-        })
 }
 
 #[cfg(test)]

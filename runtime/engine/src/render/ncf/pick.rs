@@ -1,17 +1,17 @@
 //! What is under the pointer.
 use super::{
-    Element, Scene, attach, backdrop, child, draw, elements,
+    Element, Kept, Scene, attach, child, describe, elements,
     file::SceneFile,
-    fonts, geometry, is_drawable,
-    moment::{DrawableScope, LayerState, Moment},
+    filter, fonts, geometry, is_drawable,
+    moment::{DrawableScope, Moment},
     place::{output_scale, transform},
     space_pick, view_rect,
 };
 use crate::render::skia;
 use anyhow::{Context, Result};
 use nothing_format::ncf::{ExactTime, Sample, UnqualifiedAttributes};
-use skia_safe::{Color, ColorSpace, M44, Matrix, Path, PathOp, Point};
-use std::{cell::RefCell, rc::Rc};
+use skia_safe::{Matrix, Path, PathOp, Point};
+use std::rc::Rc;
 
 impl Scene {
     pub(crate) fn pick(
@@ -108,18 +108,14 @@ impl Picker {
         };
         let host = attach::Host::scene(bounds);
         let ctx = Moment {
-            skia: &skia::Kept::default(),
-            to_pixels: &M44::new_identity(),
-            brushes: None,
-            layers: LayerState::default(),
             file,
             fonts,
             viewport,
             host: &host,
-            reader: None,
             rig: None,
             inputs: &[],
             pose: None,
+            kept: None,
             sample: Sample {
                 time: Some(time),
                 rate: file.rate.as_ref(),
@@ -186,7 +182,7 @@ impl Picker {
         match action {
             Pick::Owner(index) => self.path.push(index),
             Pick::Backdrop(adjustment, path) => {
-                if backdrop::sigma(ctx, adjustment)? > 0. && area.clipped(&path).is_some() {
+                if filter::backdrop_sigma(ctx, adjustment)? > 0. && area.clipped(&path).is_some() {
                     self.hits.push(self.path.clone());
                 }
                 return Ok(());
@@ -271,7 +267,7 @@ impl Picker {
                         return Ok(());
                     }
                     let source = child(mask, "shape").context("geometry mask needs a shape")?;
-                    let Some(clipped) = area.clipped(&draw::geometry_path(ctx, source)?) else {
+                    let Some(clipped) = area.clipped(&mask_path(ctx, source)?) else {
                         return Ok(());
                     };
                     area = clipped;
@@ -330,26 +326,25 @@ impl Picker {
     }
 }
 
+/// Where a geometry mask shows what it masks, in the units of that.
+fn mask_path(ctx: &Moment<'_>, source: Element<'_, '_>) -> Result<Path> {
+    let (place, region) = describe::mask_region(ctx, source)?;
+    Ok(region.path.make_transform(&place))
+}
+
 fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<bool> {
     if ctx.string(mask, "type", "")? == "geometry" {
         let source =
             child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
-        return Ok(draw::geometry_path(ctx, source)?.contains(point));
+        return Ok(mask_path(ctx, source)?.contains(point));
     }
-    let reader = RefCell::default();
-    let ctx = Moment {
-        reader: Some(&reader),
+    let ctx = &Moment {
+        kept: Some(&Kept::default()),
         ..*ctx
     };
-    let coverage = crate::render::path::rasterize_in(
-        [1, 1],
-        [0; 2],
-        Some(ColorSpace::new_srgb()),
-        |canvas| {
-            canvas.clear(Color::WHITE);
-            canvas.translate((0.5 - point.x, 0.5 - point.y));
-            draw::draw_mask(canvas, &ctx, mask)
-        },
+    let coverage = skia::raster(
+        &describe::masked_pixel(ctx, mask, point)?,
+        &skia::Kept::default(),
     )?;
     Ok(coverage.rgba[3] > 0)
 }

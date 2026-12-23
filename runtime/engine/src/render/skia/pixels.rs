@@ -14,7 +14,7 @@ use std::{
 /// of its own and keeps what it uploaded for that number, so unchanged pixels
 /// have to come back as the same image.
 #[derive(Default)]
-pub(in crate::render) struct Images(RefCell<HashMap<*const Vec<u8>, Known>>);
+pub(super) struct Images(RefCell<HashMap<*const Vec<u8>, Known>>);
 
 /// Pixels and the image that shows them.
 type Known = (Weak<Vec<u8>>, Image);
@@ -30,7 +30,7 @@ impl AsRef<[u8]> for Shared {
 
 impl Images {
     /// Let go of the images whose pixels nobody else holds.
-    pub(in crate::render) fn sweep(&self) {
+    pub(super) fn sweep(&self) {
         self.0
             .borrow_mut()
             .retain(|_, (bytes, _image)| bytes.strong_count() > 1);

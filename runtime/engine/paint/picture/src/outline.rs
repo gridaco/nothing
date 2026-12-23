@@ -20,6 +20,13 @@ pub struct Bounds {
     pub max: [f32; 2],
 }
 
+impl Bounds {
+    /// Whether there is nothing inside.
+    pub fn is_empty(&self) -> bool {
+        !(0..2).all(|axis| self.min[axis] < self.max[axis])
+    }
+}
+
 /// Lines and curves drawn one after another.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trace {

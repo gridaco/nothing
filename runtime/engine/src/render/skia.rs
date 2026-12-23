@@ -1,4 +1,7 @@
-//! Paints what a scene describes with Skia.
+//! Paints a picture with Skia, on the device or on the processor.
+#[cfg(feature = "skia-gpu")]
+mod aperture;
+mod behind;
 mod bent;
 mod effect;
 mod ink;
@@ -6,22 +9,23 @@ pub(super) mod mark;
 mod outline;
 mod pixels;
 mod ramp;
+mod scene;
+mod space;
 
+use super::path::rasterize_in;
+use crate::graphics::Raster;
 use anyhow::Result;
-pub(super) use bent::Surface;
 pub(super) use ink::blend_mode;
 pub(crate) use mark::BrushBatch;
-use nothing_picture::{Bent, BoxShadow, Clip, Effect, Ink, Mark, Outline, Pixels};
-use outline::Paths;
-use pixels::Images;
-use skia_safe::{BlendMode, Canvas, Paint, Rect, canvas::SaveLayerRec};
-use std::sync::Arc;
+use nothing_picture::Picture;
+use skia_safe::{Canvas, ColorSpace};
 
-/// What stays from one picture to the next.
+/// What stays from one picture to the next. Drop it as a unit on reset,
+/// failed recording or device replacement.
 #[derive(Default)]
 pub(crate) struct Kept {
-    images: Images,
-    paths: Paths,
+    images: pixels::Images,
+    paths: outline::Paths,
     #[cfg(feature = "skia-gpu")]
     masks: std::cell::RefCell<mark::Masks>,
 }
@@ -34,60 +38,28 @@ impl Kept {
     }
 }
 
-pub(super) fn fill(
-    canvas: &Canvas,
-    kept: &Kept,
-    outline: &Arc<Outline>,
-    inks: &[Ink],
-) -> Result<()> {
-    ink::fill_outline(canvas, kept, outline, inks)
-}
-
-/// Lay the coats of a stroke through a brush mark. `filtered` says that an
-/// effect applies to what is painted here.
-pub(super) fn mark(
+/// Paint a picture on a canvas of its size. `brushes` paints marks on the
+/// device. Without it the processor does.
+pub(super) fn paint(
     canvas: &Canvas,
     kept: &Kept,
     brushes: Option<&BrushBatch<'_>>,
-    filtered: bool,
-    mark: &Mark,
-    inks: &[Ink],
+    picture: &Picture,
 ) -> Result<()> {
-    mark::paint(canvas, kept, brushes, filtered, mark, inks)
+    let tools = scene::Tools {
+        kept,
+        brushes,
+        filtered: false,
+    };
+    scene::paint(canvas, tools, picture)
 }
 
-pub(super) fn box_shadow(canvas: &Canvas, kept: &Kept, shadow: &BoxShadow) -> Result<()> {
-    effect::box_shadow(canvas, &kept.paths, shadow)
-}
-
-pub(super) fn effects(canvas: &Canvas, effects: &[Effect]) -> Result<Option<usize>> {
-    effect::begin(canvas, effects)
-}
-
-pub(super) fn footage(canvas: &Canvas, kept: &Kept, pixels: &Pixels) -> Result<()> {
-    pixels::draw(canvas, &kept.images, pixels)
-}
-
-pub(super) fn bent(canvas: &Canvas, kept: &Kept, bent: &Bent, surface: Surface) -> Result<()> {
-    bent::draw(canvas, &kept.images, bent, surface)
-}
-
-pub(super) fn bent_bounds(bent: &Bent) -> Rect {
-    bent::bounds(bent)
-}
-
-/// Keep what is painted so far only where the clip shows it.
-pub(super) fn clip(canvas: &Canvas, kept: &Kept, clip: &Clip) -> Result<()> {
-    let mut paint = Paint::default();
-    paint.set_blend_mode(if clip.inverted {
-        BlendMode::DstOut
-    } else {
-        BlendMode::DstIn
-    });
-    let state = canvas.save_layer(&SaveLayerRec::default().paint(&paint));
-    for picture in &clip.by {
-        bent::draw(canvas, &kept.images, picture, Surface::Composite)?;
-    }
-    canvas.restore_to_count(state);
-    Ok(())
+/// Paint a picture on the processor.
+pub(super) fn raster(picture: &Picture, kept: &Kept) -> Result<Raster> {
+    let srgb = Some(ColorSpace::new_srgb());
+    let raster = rasterize_in(picture.size, [0; 2], srgb, |canvas| {
+        paint(canvas, kept, None, picture)
+    })?;
+    kept.sweep();
+    Ok(raster)
 }

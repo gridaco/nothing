@@ -1,5 +1,4 @@
 pub(super) mod measure;
-#[cfg(feature = "skia-gpu")]
 pub(super) mod outlines;
 
 use super::fonts::{FontEnvironment, ResolvedFace};
@@ -1008,14 +1007,10 @@ pub(super) fn geometry<'a, 'input>(
     let mut ink = vec![Path::new(); paragraph.fills.len()];
     let mut build =
         || outline(ctx, &layout, &mut ink, appearance, replacement.is_some()).map(Region::from);
-    #[cfg(feature = "skia-gpu")]
-    let region = if let Some(batch) = ctx.brushes.filter(|_| appearance && replacement.is_none()) {
-        batch.cache.outlines.resolve(&layout, build)?
-    } else {
-        build()?
+    let region = match ctx.kept.filter(|_| appearance && replacement.is_none()) {
+        Some(kept) => kept.outlines.resolve(&layout, build)?,
+        None => build()?,
     };
-    #[cfg(not(feature = "skia-gpu"))]
-    let region = build()?;
     // Without a fill override the one paint covers the complete glyph outline.
     let fills = if appearance && let [Some(node)] = paragraph.fills.as_slice() {
         vec![(region.clone(), *node)]

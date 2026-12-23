@@ -16,13 +16,18 @@ const NOTHING: Color = Color {
 };
 
 /// The coats of a fill or a stroke, from the lowest up. Images cover
-/// `bounds`.
-pub(super) fn inks(ctx: &Moment<'_>, owner: Element<'_, '_>, bounds: Rect) -> Result<Vec<Ink>> {
+/// `bounds`. `density` is how many pixels a unit of them takes.
+pub(super) fn inks(
+    ctx: &Moment<'_>,
+    owner: Element<'_, '_>,
+    bounds: Rect,
+    density: f32,
+) -> Result<Vec<Ink>> {
     let inks = elements(owner)
         .filter(|node| node.has_tag_name("paint"))
         .map(|paint| {
             Ok(Ink {
-                fill: fill(ctx, paint, bounds)?,
+                fill: fill(ctx, paint, bounds, density)?,
                 blend: blend(ctx, paint)?,
             })
         })
@@ -47,7 +52,7 @@ fn blend(ctx: &Moment<'_>, paint: Element<'_, '_>) -> Result<Blend> {
     })
 }
 
-fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: Rect) -> Result<Fill> {
+fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: Rect, density: f32) -> Result<Fill> {
     let node = elements(paint)
         .find(|n| !n.has_tag_name("animate"))
         .with_context(|| ctx.error(paint, "expected a paint value"))?;
@@ -71,7 +76,7 @@ fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: Rect) -> Result<Fill> 
                 ctx.error(node, "image requires xMidYMid slice")
             );
             let (pixels, place) = image
-                .cover(bounds, ctx.to_pixels.to_m33().max_scale().max(1.))
+                .cover(bounds, density.max(1.))
                 .with_context(|| ctx.error(node, format!("image {href:?}")))?;
             Fill::Image { pixels, place }
         }

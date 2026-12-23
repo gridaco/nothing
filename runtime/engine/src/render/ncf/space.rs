@@ -1,34 +1,36 @@
+//! Planes that stand in space. Works out which part of each one the camera can
+//! see and how finely it has to be painted.
 use super::{
-    Element, attach, backdrop,
+    Element, attach,
     bounds::{drawable_bounds, drawable_bounds_for},
-    child,
-    draw::draw_children,
-    elements, geometry, is_drawable,
+    child, describe, elements, filter, geometry, is_drawable,
     moment::{DrawableScope, Moment},
+    pixel_grid::PixelGrid,
     place::transform,
-    view_rect,
 };
 use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, anyhow, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_format::ncf::perspective::{self, Camera, Plane, PlanePose, Texture, rotation_axes};
-use skia_safe::{
-    AlphaType, Canvas, ClipOp, ColorSpace, ColorType, Data, FilterMode, ImageInfo, M44, Matrix,
-    OwnedCanvas, Paint, Rect, images,
-};
+use nothing_format::ncf::perspective::{Camera, PlanePose, rotation_axes};
+use nothing_picture::{Color, Items, Lens, Plane, Sheet, Space};
+use skia_safe::{M44, Matrix, Rect};
 use std::{collections::HashSet, rc::Rc};
 
 type Point = [f64; 3];
 
-pub(super) fn draw(canvas: &Canvas, ctx: &Moment<'_>, root: Element<'_, '_>) -> Result<()> {
+/// The background and the planes of a spatial scene. `pixels` is where the
+/// scene itself lands.
+pub(super) fn describe(
+    ctx: &Moment<'_>,
+    root: Element<'_, '_>,
+    pixels: &PixelGrid,
+) -> Result<(Option<Color>, Space)> {
     let camera = ctx
         .sample
         .perspective_camera(root, ctx.viewport)
         .with_context(|| ctx.error(root, "sample perspective camera"))?
         .ok_or_else(|| ctx.error(root, "native spatial scenes require a perspective camera"))?;
-    let transform = canvas.local_to_device_as_3x3();
-    let device_scale =
-        [(1., 0.), (0., 1.)].map(|axis| f64::from(transform.map_vector(axis).length()));
+    let device_scale = pixels.units().map(f64::from);
     ensure!(
         device_scale.iter().all(|&scale| scale.is_finite()),
         "{}",
@@ -37,9 +39,10 @@ pub(super) fn draw(canvas: &Canvas, ctx: &Moment<'_>, root: Element<'_, '_>) -> 
     let size = std::array::from_fn(|axis| {
         (ctx.viewport[axis] * device_scale[axis])
             .ceil()
-            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as usize
+            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as u32
     });
-    let output_scale = (size[0] as f64 / ctx.viewport[0]).max(size[1] as f64 / ctx.viewport[1]);
+    let output_scale =
+        (f64::from(size[0]) / ctx.viewport[0]).max(f64::from(size[1]) / ctx.viewport[1]);
     let lens_scale = ctx.viewport[0] * camera.focal_length_mm / camera.sensor_width_mm;
     let density_at = |depth: f64| output_scale * lens_scale / depth.max(camera.clip_near);
     let volume = ViewVolume::new(&camera, ctx.viewport, lens_scale)
@@ -52,63 +55,32 @@ pub(super) fn draw(canvas: &Canvas, ctx: &Moment<'_>, root: Element<'_, '_>) -> 
             artwork.push(plane);
         }
     }
-    let bg = ctx.color(root, "background")?;
-    let background = [bg.red, bg.green, bg.blue, 1.]
-        .map(|part| part * bg.alpha)
-        .map(|component| (component * 255.).round() as u8);
-    #[cfg(feature = "skia-gpu")]
-    if let [plane] = artwork.as_slice()
-        && let Some(image) = plane.graphite_image(canvas, &plane_ctx)?
-        && super::spatial_gpu::draw_image(
-            canvas,
-            &camera,
-            ctx.viewport,
-            super::spatial_gpu::PlaneImage {
-                pose: plane.pose,
-                origin: plane.origin,
-                pixels_per_unit: plane.pixels_per_unit,
-                image: &image,
-            },
-            background,
-        )?
-    {
-        return Ok(());
-    }
-    // Keep CPU path antialiasing, blending and ray resolution for multiple
-    // planes. Only large stretch masks need the GPU, on a separate budget.
-    #[cfg(feature = "skia-gpu")]
-    let raster_batch = plane_ctx
-        .brushes
-        .filter(|_| artwork.len() > 1 && canvas.recorder().is_some())
-        .map(super::BrushBatch::for_raster_planes);
-    #[cfg(feature = "skia-gpu")]
-    let plane_ctx = Moment {
-        brushes: raster_batch.as_ref().or(plane_ctx.brushes),
-        ..plane_ctx
-    };
+    let background = describe::background(ctx, root)?;
     let planes = artwork
         .iter()
-        .map(|plane| plane.raster(&plane_ctx))
-        .collect::<Result<Vec<_>>>()?;
-    let rgba = perspective::render(&camera, ctx.viewport, size, &planes, background)
-        .map_err(|error| anyhow!(error))
-        .with_context(|| ctx.error(root, "render perspective scene"))?;
-    let info = ImageInfo::new(
-        (size[0] as i32, size[1] as i32),
-        ColorType::RGBA8888,
-        AlphaType::Premul,
-        ColorSpace::new_srgb(),
-    );
-    let image = images::raster_from_data(&info, Data::new_copy(&rgba), info.min_row_bytes())
-        .context("create spatial scene image")?;
-    canvas.draw_image_rect_with_sampling_options(
-        image,
-        None,
-        view_rect(ctx.viewport)?,
-        FilterMode::Linear,
-        &Paint::default(),
-    );
-    Ok(())
+        .map(|plane| plane.describe(&plane_ctx))
+        .collect::<Result<_>>()?;
+    let projection = ctx.viewport[0] * (camera.focal_length_mm / camera.sensor_width_mm);
+    if !projection.is_finite() || projection <= 0. {
+        return Err(anyhow!("unrepresentable perspective projection"))
+            .with_context(|| ctx.error(root, "render perspective scene"));
+    }
+    let space = Space {
+        size,
+        lens: Lens {
+            position: camera.position,
+            rotation: camera.rotation,
+            focal_length_mm: camera.focal_length_mm,
+            sensor_width_mm: camera.sensor_width_mm,
+            f_stop: camera.f_stop,
+            focus_distance: camera.focus_distance,
+            meters_per_unit: camera.meters_per_unit,
+            near: camera.clip_near,
+            far: camera.clip_far,
+        },
+        planes,
+    };
+    Ok((background, space))
 }
 
 struct PlaneBounds {
@@ -118,6 +90,8 @@ struct PlaneBounds {
 }
 
 const TEXTURE_EXTENT_LIMIT: f64 = (MAX_SURFACE_DIMENSION - 3) as f64;
+/// A Gaussian reads next to nothing past this many deviations.
+const BLUR_SUPPORT: f32 = 4.;
 
 impl PlaneBounds {
     fn max_extent(&self) -> f64 {
@@ -276,65 +250,26 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
             });
     }
 
-    fn paint(&self, canvas: &Canvas, ctx: &Moment<'_>) -> Result<()> {
-        if self.size == [0; 2] {
-            // Still evaluate sampled paints and text diagnostics for offscreen ink.
-            canvas.clip_rect(Rect::default(), ClipOp::Intersect, false);
-        }
-        canvas.concat(&self.to_device);
-        draw_children(canvas, ctx, self.node).with_context(|| ctx.error(self.node, "paint plane"))
-    }
-
-    fn raster(&self, ctx: &Moment<'_>) -> Result<Plane> {
-        let rgba = if self.size == [0; 2] {
-            self.paint(&OwnedCanvas::default(), ctx)?;
-            Vec::new()
-        } else {
-            super::super::path::rasterize_in(
-                self.size,
-                [0; 2],
-                Some(ColorSpace::new_srgb()),
-                |canvas| self.paint(canvas, ctx),
-            )?
-            .rgba
-        };
+    fn describe(&self, ctx: &Moment<'_>) -> Result<Plane> {
+        let mut pixels = PixelGrid::new(self.size, [1.; 2]);
+        pixels.stand(&self.to_device);
+        // What stands on a plane out of sight can still have mistakes in it.
+        let items = describe::children(ctx, self.node, pixels)
+            .with_context(|| ctx.error(self.node, "paint plane"))?;
         Ok(Plane {
-            pose: self.pose,
-            texture: Texture {
+            position: self.pose.translation,
+            rotation: self.pose.rotation,
+            sheet: Sheet {
                 origin: self.origin,
                 pixels_per_unit: self.pixels_per_unit,
-                width: self.size[0] as usize,
-                height: self.size[1] as usize,
-                rgba,
+                size: self.size,
+            },
+            items: if self.size == [0; 2] {
+                Items::default()
+            } else {
+                items
             },
         })
-    }
-
-    #[cfg(feature = "skia-gpu")]
-    fn graphite_image(
-        &self,
-        destination: &Canvas,
-        ctx: &Moment<'_>,
-    ) -> Result<Option<skia_safe::Image>> {
-        if destination.recorder().is_none() {
-            return Ok(None);
-        }
-        // A culled single plane keeps using the aperture shader with transparent input.
-        let size = self.size.map(|side| side.max(1) as i32);
-        let info = ImageInfo::new(
-            (size[0], size[1]),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            ColorSpace::new_srgb(),
-        );
-        let Some(mut surface) = destination.new_surface(&info, None) else {
-            return Ok(None);
-        };
-        let canvas = surface.canvas();
-        canvas.clear(skia_safe::Color::TRANSPARENT);
-        self.paint(canvas, ctx)?;
-        // Freeze the plane on the same recorder before the aperture draw samples it.
-        Ok(skia_safe::gpu::graphite::surfaces::as_image(&surface))
     }
 }
 
@@ -395,7 +330,7 @@ fn backdrop_padding(
         }
         let world = Matrix::concat(&matrix, &local);
         if let Some(adjustment) = child(node, "backdrop-filter") {
-            let support = f64::from(backdrop::SUPPORT_SIGMAS * backdrop::sigma(ctx, adjustment)?);
+            let support = f64::from(BLUR_SUPPORT * filter::backdrop_sigma(ctx, adjustment)?);
             let [x, y] = [(1., 0.), (0., 1.)].map(|axis| world.map_vector(axis));
             // Earlier backdrop passes can contribute to each later pass.
             padding[0] += support * (f64::from(x.x.abs()) + f64::from(y.x.abs()));
@@ -517,15 +452,18 @@ fn dot(a: Point, b: Point) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::VideoReader;
     use crate::render::ncf::testing::*;
-    use crate::render::ncf::{ArtworkPatch, Scene};
-    use crate::{graphics::SampleTime, project::FrameRate};
+    use crate::render::ncf::{ArtworkPatch, Scene, place::as_data};
+    use crate::{
+        graphics::{Raster, SampleTime},
+        project::FrameRate,
+        render::skia,
+    };
     use nothing_format::{
         fonts::FontBindings,
         ncf::{NcfDocument, Sample, frame_time},
     };
-    use std::{cell::RefCell, sync::Arc};
+    use std::sync::Arc;
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
     #[test]
@@ -562,23 +500,21 @@ mod tests {
         )?;
         let mut gpu =
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let picture = scene.describe(
+            [832, 640].into(),
+            true,
+            (SampleTime::at(0, None, 0), FrameRate(24, 1)),
+            &Kept::default(),
+            0..usize::MAX,
+            None,
+        )?;
         let mut render = |compute: bool| -> Result<Vec<u8>> {
-            let reader = RefCell::default();
-            let (size, draw) = scene.frame_drawing(
-                [832, 640].into(),
-                SampleTime::at(0, None, 0),
-                FrameRate(24, 1),
-                true,
-                &reader,
-                0..usize::MAX,
-                None,
-            )?;
             PLANE_MASKS.set(0);
-            let (texture, _) = gpu
-                .skia_for_test()
-                .paint_srgb(size, [0; 2], |canvas, batch| {
-                    draw(canvas, compute.then_some(batch))
-                })?;
+            let (texture, _) =
+                gpu.skia_for_test()
+                    .paint_srgb(picture.size, [0; 2], |canvas, batch| {
+                        skia::paint(canvas, batch.kept, compute.then_some(batch), &picture)
+                    })?;
             assert_eq!(PLANE_MASKS.get(), usize::from(compute));
             gpu.read_texture(&texture)
         };
@@ -592,6 +528,23 @@ mod tests {
             None
         );
         Ok(())
+    }
+
+    /// What stands on a plane, painted on its sheet.
+    fn painted(plane: &PlaneArtwork<'_, '_>, ctx: &Moment<'_>) -> Result<Raster> {
+        let picture = nothing_picture::Picture {
+            size: plane.size,
+            scale: [1.; 2],
+            scene: nothing_picture::Scene {
+                extent: plane.size.map(f64::from),
+                background: None,
+                content: nothing_picture::Content::Flat {
+                    view: as_data(&plane.to_device),
+                    items: plane.describe(ctx)?.items,
+                },
+            },
+        };
+        skia::raster(&picture, &skia::Kept::default())
     }
 
     #[test]
@@ -653,10 +606,6 @@ mod tests {
         for frame in [0, 1] {
             let time = frame_time(frame, 24, 1);
             let ctx = Moment {
-                skia: &crate::render::skia::Kept::default(),
-                to_pixels: &M44::new_identity(),
-                brushes: None,
-                layers: Default::default(),
                 file: &scene.file,
                 fonts: &scene.fonts,
                 sample: Sample {
@@ -665,10 +614,10 @@ mod tests {
                 },
                 viewport,
                 host: &host,
-                reader: None,
                 rig: None,
                 inputs: &[],
                 pose: None,
+                kept: None,
             };
             let camera = ctx
                 .sample
@@ -699,12 +648,8 @@ mod tests {
                         if index == 0 {
                             // The whole view would leave these marks a few coarse texels.
                             assert!(artwork.pixels_per_unit > 8. * full.pixels_per_unit);
-                            let Texture {
-                                width,
-                                height,
-                                rgba,
-                                ..
-                            } = artwork.raster(&ctx)?.texture;
+                            let Raster { size, rgba, .. } = painted(&artwork, &ctx)?;
+                            let [width, height] = size.map(|side| side as usize);
                             let ink = |x: usize, y: usize| rgba[4 * (y * width + x) + 3] != 0;
                             assert!((0..height).any(|y| (0..width).any(|x| ink(x, y))));
                             // The glyph stands well above and below its two-unit line.
@@ -722,10 +667,10 @@ mod tests {
                             artwork.size,
                             full.size,
                         );
-                        let full = full.raster(&ctx)?.texture;
-                        let trimmed = artwork.raster(&ctx)?.texture;
-                        let mut kept = trimmed.rgba.chunks_exact(trimmed.width * 4);
-                        for row in full.rgba.chunks_exact(full.width * 4) {
+                        let full = painted(&full, &ctx)?;
+                        let trimmed = painted(&artwork, &ctx)?;
+                        let mut kept = trimmed.rgba.chunks_exact(trimmed.size[0] as usize * 4);
+                        for row in full.rgba.chunks_exact(full.size[0] as usize * 4) {
                             let kept = kept.next().unwrap_or_default();
                             assert_eq!(&row[..kept.len()], kept);
                             assert!(row[kept.len()..].iter().all(|&byte| byte == 0));
@@ -743,7 +688,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )
         };
@@ -789,7 +734,7 @@ mod tests {
                 SampleTime::at(0, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )
         };
@@ -857,14 +802,14 @@ mod tests {
               </plane>
             </scene>"##,
         )?;
-        let reader = RefCell::new(VideoReader::default());
+        let kept = Kept::default();
         let draw = |frame| {
             scene.paint_frame(
                 [120, 60],
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )
         };
@@ -918,7 +863,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 12, 20), [255, 0, 0, 255]);
@@ -947,7 +892,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert!(pixel(&raster, 300, 299)[3] > 100);
@@ -981,7 +926,7 @@ mod tests {
                 SampleTime::at(0, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )
         };
@@ -1033,7 +978,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert!(pixel(&picture, 8, 8)[0] > 225);

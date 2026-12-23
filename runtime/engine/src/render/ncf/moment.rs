@@ -1,29 +1,14 @@
 //! One scene file at one moment: what a value is now, and where a mistake stands.
 use super::{
-    BrushBatch, Element, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch, rig,
+    Element, Kept, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch, rig,
 };
-use crate::{media::VideoReader, render::skia};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
 use nothing_picture::Color;
-use skia_safe::{M44, Matrix};
-use std::{cell::RefCell, fmt, rc::Rc};
-
-#[derive(Clone, Copy, Default)]
-pub(super) struct LayerState {
-    /// A zero-opacity ancestor discards the picture, but sampled errors
-    /// in a rig still belong to the requested frame.
-    pub(super) discarded: bool,
-    /// Source filters can change the device grid and layer precision.
-    pub(super) filtered: bool,
-}
+use skia_safe::Matrix;
+use std::{fmt, rc::Rc};
 
 pub(super) struct Moment<'a> {
-    pub(super) skia: &'a skia::Kept,
-    pub(super) brushes: Option<&'a BrushBatch<'a>>,
-    /// From the units a drawable is written in to pixels.
-    pub(super) to_pixels: &'a M44,
-    pub(super) layers: LayerState,
     pub(super) rig: Option<&'a rig::Frame>,
     pub(super) inputs: &'a [String],
     pub(super) file: &'a SceneFile,
@@ -31,14 +16,15 @@ pub(super) struct Moment<'a> {
     pub(super) sample: Sample<'a>,
     pub(super) viewport: [f64; 2],
     pub(super) host: &'a attach::Host,
-    pub(super) reader: Option<&'a RefCell<VideoReader>>,
     pub(super) pose: Option<&'a ArtworkPatch>,
+    /// Describing keeps work for the next frame. A single question about a
+    /// scene keeps nothing.
+    pub(super) kept: Option<&'a Kept>,
 }
 
-/// Stack entries for siblings share the enclosing clock, host and layers.
+/// Stack entries for siblings share the enclosing clock and host.
 #[derive(Clone, Default)]
 pub(super) struct DrawableScope {
-    pub(super) layers: LayerState,
     pub(super) time: Option<Rc<ExactTime>>,
     pub(super) host: Option<Rc<attach::Host>>,
 }
@@ -46,10 +32,6 @@ pub(super) struct DrawableScope {
 impl DrawableScope {
     pub(super) fn context<'a>(&'a self, root: &'a Moment<'_>) -> Moment<'a> {
         Moment {
-            layers: LayerState {
-                discarded: root.layers.discarded || self.layers.discarded,
-                filtered: root.layers.filtered || self.layers.filtered,
-            },
             host: self.host.as_deref().unwrap_or(root.host),
             sample: Sample {
                 time: self.time.as_deref().or(root.sample.time),
@@ -246,7 +228,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 fps,
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )
         };

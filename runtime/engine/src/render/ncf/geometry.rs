@@ -561,13 +561,10 @@ pub(super) fn stroke_mark(
                 format!("{error:#}"),
             )
         };
-        #[cfg(feature = "skia-gpu")]
+        let layouts = ctx.kept.map(|kept| &kept.layouts);
         if pixel.is_none()
-            && let Some(batch) = ctx.brushes
-            && let Some(footprint) = batch
-                .cache
-                .layouts
-                .local_footprint(&brush, path, width, window)
+            && let Some(layouts) = layouts
+            && let Some(footprint) = layouts.local_footprint(&brush, path, width, window)
         {
             return Ok(Mark::Region(footprint));
         }
@@ -578,17 +575,12 @@ pub(super) fn stroke_mark(
         } else {
             Pieces::from(path)
         };
-        if let Some(pixel) = pixel {
-            #[cfg(feature = "skia-gpu")]
-            let layouts = ctx.brushes.map(|batch| &batch.cache.layouts);
-            #[cfg(not(feature = "skia-gpu"))]
-            let layouts = None;
-            if let Some(mark) =
+        if let Some(pixel) = pixel
+            && let Some(mark) =
                 super::brush::tone(&brush, pieces.clone(), width, pixel, window, layouts)
                     .map_err(at_brush)?
-            {
-                return Ok(Mark::Tone(mark));
-            }
+        {
+            return Ok(Mark::Tone(mark));
         }
         return super::brush::coverage(&brush, pieces, width, pixel.unwrap_or(1.), window)
             .map(|path| Mark::Region(path.into()))
@@ -806,13 +798,11 @@ fn covers_full_turn(start: f64, end: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::graphics::SampleTime;
-    use crate::media::VideoReader;
     use crate::project::FrameRate;
     use crate::render::ncf::Scene;
     use crate::render::ncf::testing::*;
     use anyhow::Result;
     use nothing_format::ncf::NcfDocument;
-    use std::cell::RefCell;
     use std::path::Path;
     use std::sync::Arc;
 
@@ -898,7 +888,7 @@ mod tests {
     #[test]
     fn rectangle_registration_defaults_to_center_on_each_omitted_axis() -> Result<()> {
         let scene = fixture("conformance/boxed-geometry/centered-rectangle.nothing", &[])?;
-        let reader = RefCell::new(VideoReader::default());
+        let kept = Kept::default();
         for (frame, moving) in [
             (0, (26..38, 20..28)),
             (4, (28..36, 18..30)),
@@ -909,7 +899,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             let boxes = [moving, (56..66, 8..14), (56..66, 21..27), (51..61, 40..46)];
@@ -932,7 +922,7 @@ mod tests {
     #[test]
     fn boxed_clearance_resizes_about_the_sampled_anchor() -> Result<()> {
         let scene = fixture("conformance/boxed-geometry/clearance.nothing", &[])?;
-        let reader = RefCell::new(VideoReader::default());
+        let kept = Kept::default();
         for (frame, edges) in [
             (0, [[56, 88], [56, 88]]),
             (4, [[36, 84], [40, 88]]),
@@ -944,7 +934,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             for (y, [left, right]) in [12, 36].into_iter().zip(edges) {
@@ -970,7 +960,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )?;
             for (x, y, covered) in [
@@ -1018,7 +1008,7 @@ mod tests {
                 SampleTime::at(0, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )?;
             assert_eq!(pixel(&raster, probe.0, probe.1)[3], alpha, "{start}..{end}");
@@ -1031,7 +1021,7 @@ mod tests {
         let fps = FrameRate(24, 1);
         let time = SampleTime::at(0, None, 0);
         let rectangle = fixture("conformance/rectangle.nothing", &[])?;
-        let raster = rectangle.paint_frame([64, 64], time, fps, true, &RefCell::default(), None)?;
+        let raster = rectangle.paint_frame([64, 64], time, fps, true, &Kept::default(), None)?;
         assert_eq!(pixel(&raster, 12, 12), [0xCD, 0x68, 0x43, 0xFF]);
         assert_eq!(pixel(&raster, 4, 4), [0; 4]);
         assert_eq!(pixel(&raster, 50, 20), [0; 4]);
@@ -1039,7 +1029,7 @@ mod tests {
         let font = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../fixtures/fonts/PT_Serif/PTSerif-Bold.ttf");
         let cutout = fixture("conformance/cutout.nothing", &[("PT Serif", 700, &font)])?;
-        let raster = cutout.paint_frame([304, 64], time, fps, true, &RefCell::default(), None)?;
+        let raster = cutout.paint_frame([304, 64], time, fps, true, &Kept::default(), None)?;
         assert_eq!(pixel(&raster, 16, 32), [51, 102, 255, 255]);
         assert_eq!(pixel(&raster, 48, 32), [0; 4]);
         for x in [148, 175, 209, 229, 243] {
@@ -1066,7 +1056,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )?;
             let observed = [(31, 64), (51, 56), (88, 64)].map(|(x, y)| pixel(&raster, x, y)[3]);
@@ -1094,14 +1084,14 @@ mod tests {
                 </shape>
             </scene>"##,
         )?;
-        let reader = RefCell::default();
+        let kept = Kept::default();
         for (frame, bottom) in [(0, 12), (4, 20), (8, 28), (4, 20), (0, 12)] {
             let raster = scene.paint_frame(
                 [36, 36],
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &reader,
+                &kept,
                 None,
             )?;
             for (x, y, expected) in [

@@ -174,10 +174,11 @@ mod tests {
         assert!(outlines.find(&key(83, false)).is_some());
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
     #[test]
     fn only_the_ordered_outlines_survive_a_paint_change() -> Result<()> {
-        use crate::render::{gpu::Gpu, ncf::Scene};
+        use crate::render::gpu::Gpu;
+        use crate::render::ncf::{Kept, Scene};
         use crate::{FrameRate, RenderBackend, RenderPainter, graphics::SampleTime};
         use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 
@@ -222,23 +223,23 @@ mod tests {
         let mut gpu = Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
         let render = |gpu: &mut Gpu, scene: &Scene, frame, hit| -> Result<Vec<u8>> {
             let draw = |gpu: &mut Gpu, reuse: bool| -> Result<_> {
-                let reader = RefCell::default();
-                let (size, draw) = scene.frame_drawing(
-                    [200, 80].into(),
-                    SampleTime::at(frame, None, 0),
-                    FrameRate(24, 1),
-                    true,
-                    &reader,
-                    0..usize::MAX,
-                    None,
-                )?;
-                let (result, diag) = crate::render_policy::capture(|| {
-                    gpu.skia_for_test()
-                        .paint_srgb(size, [0; 2], |canvas, batch| {
-                            draw(canvas, reuse.then_some(batch))
-                        })
+                let fresh = Kept::default();
+                let (picture, diag) = crate::render_policy::capture(|| {
+                    scene.describe(
+                        [200, 80].into(),
+                        true,
+                        (SampleTime::at(frame, None, 0), FrameRate(24, 1)),
+                        if reuse {
+                            gpu.ncf_kept_for_test()
+                        } else {
+                            &fresh
+                        },
+                        0..usize::MAX,
+                        None,
+                    )
                 });
-                Ok((gpu.read_texture(&result?.0)?, diag))
+                let (texture, _) = gpu.skia_for_test().paint_picture(&picture?, None)?;
+                Ok((gpu.read_texture(&texture)?, diag))
             };
             HITS.set(0);
             let fresh = draw(gpu, false)?;

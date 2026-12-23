@@ -1,0 +1,308 @@
+//! Walks through a picture and paints what stands in it.
+use super::{
+    BrushBatch, Kept, behind,
+    behind::Coverage,
+    bent, blend_mode, effect, ink, mark,
+    outline::{color, matrix},
+    pixels, space,
+};
+use anyhow::{Context, Result};
+use nothing_picture::{
+    Bent, Blend, Content, Drawing, Group, Iter, Kind, Mask, Picture, Place, Scene, Shape, Standing,
+};
+use skia_safe::{
+    AlphaType, BlendMode, Canvas, ClipOp, Color, ColorSpace, ColorType, FilterMode, ImageInfo,
+    Paint, Rect, canvas::SaveLayerRec,
+};
+
+/// What painting uses beside the picture.
+#[derive(Clone, Copy)]
+pub(super) struct Tools<'a> {
+    pub(super) kept: &'a Kept,
+    /// Paints marks on the device. Without it the processor does.
+    pub(super) brushes: Option<&'a BrushBatch<'a>>,
+    /// An effect applies to what is painted here. It can change the device
+    /// grid and the precision of a layer.
+    pub(super) filtered: bool,
+}
+
+pub(super) fn paint(canvas: &Canvas, tools: Tools<'_>, picture: &Picture) -> Result<()> {
+    canvas.scale((picture.scale[0], picture.scale[1]));
+    scene(canvas, tools, &picture.scene)
+}
+
+pub(super) fn edges(scene: &Scene) -> Rect {
+    let [width, height] = scene.extent;
+    Rect::from_wh(width as f32, height as f32)
+}
+
+fn scene(canvas: &Canvas, tools: Tools<'_>, scene: &Scene) -> Result<()> {
+    let state = canvas.save();
+    let edges = edges(scene);
+    canvas.clip_rect(edges, ClipOp::Intersect, true);
+    let painted = match &scene.content {
+        Content::Flat { view, items } => {
+            if let Some(background) = &scene.background {
+                let mut brush = Paint::default();
+                brush.set_color4f(color(background), None);
+                canvas.draw_rect(edges, &brush);
+            }
+            stand(canvas, view);
+            things(canvas, tools, items.iter())
+        }
+        Content::Space(space) => space::paint(canvas, tools, scene, space),
+    };
+    canvas.restore_to_count(state);
+    painted
+}
+
+/// Use a thing's own units from here on.
+fn stand(canvas: &Canvas, place: &Place) {
+    if *place != Place::HERE {
+        canvas.concat(&matrix(place));
+    }
+}
+
+/// A group on its way: how the canvas stood before it, and whether an effect
+/// around it applies.
+struct Open<'a> {
+    thing: Standing<'a>,
+    group: &'a Group,
+    state: usize,
+    filtered: bool,
+}
+
+enum Step<'a> {
+    /// The rest of a list, and whether an effect applies to it.
+    Things(Iter<'a>, bool),
+    /// The mask of a group that changes what is below it is painted.
+    Masked(Open<'a>),
+    /// Everything in a group is painted, inside the layer of its effects.
+    Inside(Open<'a>, Option<usize>),
+    /// The mask of any other group is painted.
+    Restore(usize),
+}
+
+/// Scenes nest thousands of groups, so the ones that are open wait on the
+/// heap.
+pub(super) fn things(destination: &Canvas, tools: Tools<'_>, items: Iter<'_>) -> Result<()> {
+    let start = destination.save_count();
+    let mut masks = Vec::<Coverage>::new();
+    let mut pending = vec![Step::Things(items, tools.filtered)];
+    while let Some(step) = pending.pop() {
+        let painted = match step {
+            Step::Masked(_) => masks.pop(),
+            _ => None,
+        };
+        let canvas = masks.last_mut().map_or(destination, Coverage::canvas);
+        let result = match step {
+            Step::Things(mut items, filtered) => {
+                let Some(thing) = items.next() else {
+                    continue;
+                };
+                pending.push(Step::Things(items, filtered));
+                let tools = Tools { filtered, ..tools };
+                let state = canvas.save();
+                stand(canvas, &thing.item.place);
+                let (kept, images) = (tools.kept, &tools.kept.images);
+                let painted = match &thing.item.kind {
+                    Kind::Group(group) => {
+                        let group = Open {
+                            thing,
+                            group,
+                            state,
+                            filtered,
+                        };
+                        match open(canvas, tools, group, &mut pending) {
+                            Ok(mask) => {
+                                masks.extend(mask);
+                                continue;
+                            }
+                            Err(error) => Err(error),
+                        }
+                    }
+                    Kind::Drawing(Drawing { shape, inks }) => match shape {
+                        Shape::Outline(outline) => ink::fill_outline(canvas, kept, outline, inks),
+                        Shape::Mark(mark) => mark::paint(canvas, tools, mark, inks),
+                    },
+                    Kind::BoxShadow(shadow) => effect::box_shadow(canvas, &kept.paths, shadow),
+                    Kind::Footage(frame) => pixels::draw(canvas, images, frame),
+                    Kind::Bent(bent) => bent::draw(canvas, images, bent, bent::Surface::Composite),
+                    Kind::Scene(placed) => scene(canvas, tools, placed),
+                    Kind::Picture(placed) => alone(canvas, tools, placed),
+                };
+                canvas.restore_to_count(state);
+                painted
+            }
+            Step::Masked(group) => fill(canvas, tools, group, painted, &mut pending),
+            Step::Inside(group, effects) => close(canvas, tools, group, effects, &mut pending),
+            Step::Restore(state) => {
+                canvas.restore_to_count(state);
+                Ok(())
+            }
+        };
+        if let Err(error) = result {
+            destination.restore_to_count(start);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// Paint a placed scene by itself. A parent's clip or the box of a turned
+/// placement is not where its own pixels end.
+fn alone(canvas: &Canvas, tools: Tools<'_>, picture: &Picture) -> Result<()> {
+    let [width, height] = picture.size.map(|side| side as i32);
+    let info = ImageInfo::new(
+        (width, height),
+        ColorType::RGBA8888,
+        AlphaType::Premul,
+        ColorSpace::new_srgb(),
+    );
+    let mut surface = canvas
+        .new_surface(&info, None)
+        .context("allocate referenced backdrop scope")?;
+    let target = surface.canvas();
+    target.clear(Color::TRANSPARENT);
+    paint(target, tools, picture)?;
+    let mut brush = Paint::default();
+    brush.set_anti_alias(true);
+    canvas.draw_image_rect_with_sampling_options(
+        surface.image_snapshot(),
+        None,
+        edges(&picture.scene),
+        FilterMode::Linear,
+        &brush,
+    );
+    Ok(())
+}
+
+/// Start a group. If its mask has to be painted before anything else, this
+/// returns what it is painted on.
+fn open<'a>(
+    canvas: &Canvas,
+    tools: Tools<'_>,
+    open: Open<'a>,
+    pending: &mut Vec<Step<'a>>,
+) -> Result<Option<Coverage>> {
+    // Nothing shows past the edges, and nothing of a group that is flat.
+    if canvas.is_clip_empty() || canvas.local_to_device_as_3x3().invert().is_none() {
+        canvas.restore_to_count(open.state);
+        return Ok(None);
+    }
+    if open.group.opacity == 0. {
+        // Nothing of it shows. But the layer that would hold it ends a pass of
+        // the device, and edges that meet blend differently across two passes.
+        if changes_below(open.group) {
+            behind::fade(canvas, tools.kept, Some(open.thing.inside), 0.)?;
+        }
+        canvas.restore_to_count(open.state);
+        return Ok(None);
+    }
+    if changes_below(open.group)
+        && let Some(mask @ Mask::Painted(_)) = &open.group.mask
+    {
+        let mut coverage = Coverage::new(canvas, None)?;
+        behind::begin_mask(coverage.canvas(), tools.kept, mask, BlendMode::Src)?;
+        let (mask, filtered) = (open.thing.mask.clone(), open.filtered);
+        pending.push(Step::Masked(open));
+        pending.push(Step::Things(mask, filtered));
+        return Ok(Some(coverage));
+    }
+    fill(canvas, tools, open, None, pending)?;
+    Ok(None)
+}
+
+/// Whether the mask, the clip and the opacity of a group say how much of a
+/// changed picture shows, and not how much of the group alone.
+fn changes_below(group: &Group) -> bool {
+    group.blend.is_none() || group.behind.is_some()
+}
+
+fn fill<'a>(
+    canvas: &Canvas,
+    tools: Tools<'_>,
+    open: Open<'a>,
+    painted: Option<Coverage>,
+    pending: &mut Vec<Step<'a>>,
+) -> Result<()> {
+    let group = open.group;
+    let below = changes_below(group);
+    if below {
+        behind::begin(
+            canvas,
+            tools.kept,
+            group,
+            open.thing.inside.clone(),
+            painted,
+        )?;
+    }
+    if let Some(blend) = group.blend {
+        let opacity = if below { 1. } else { group.opacity };
+        let mut composite = Paint::default();
+        composite
+            .set_blend_mode(blend_mode(blend))
+            .set_alpha_f(opacity);
+        if !below && let Some(bent) = only_bent(&open.thing, group) {
+            bent::draw_faded(canvas, tools.kept, bent, &composite, group.clip.as_ref())?;
+            canvas.restore_to_count(open.state);
+            return Ok(());
+        }
+        if blend == Blend::Normal {
+            canvas.save_layer_alpha_f(None, opacity);
+        } else {
+            canvas.save_layer(&SaveLayerRec::default().paint(&composite));
+        }
+    }
+    let effects = effect::begin(canvas, &group.effects)?;
+    let filtered = open.filtered || effects.is_some();
+    let inside = open.thing.inside.clone();
+    pending.push(Step::Inside(open, effects));
+    pending.push(Step::Things(inside, filtered));
+    Ok(())
+}
+
+fn close<'a>(
+    canvas: &Canvas,
+    tools: Tools<'_>,
+    open: Open<'a>,
+    effects: Option<usize>,
+    pending: &mut Vec<Step<'a>>,
+) -> Result<()> {
+    let filtered = open.filtered || effects.is_some();
+    if let Some(effects) = effects {
+        canvas.restore_to_count(effects);
+    }
+    if !changes_below(open.group) {
+        if let Some(clip) = &open.group.clip {
+            bent::clip(canvas, tools.kept, clip)?;
+        }
+        if let Some(mask) = &open.group.mask {
+            behind::begin_mask(canvas, tools.kept, mask, BlendMode::DstIn)?;
+            if matches!(mask, Mask::Painted(_)) {
+                pending.push(Step::Restore(open.state));
+                pending.push(Step::Things(open.thing.mask, filtered));
+                return Ok(());
+            }
+        }
+    }
+    canvas.restore_to_count(open.state);
+    Ok(())
+}
+
+/// The bent picture of a group that holds nothing else.
+fn only_bent<'a>(thing: &Standing<'a>, group: &Group) -> Option<&'a Bent> {
+    let mut inside = thing.inside.clone();
+    let first = inside.next()?;
+    match &first.item.kind {
+        Kind::Bent(bent)
+            if group.effects.is_empty()
+                && group.mask.is_none()
+                && first.item.place == Place::HERE
+                && inside.next().is_none() =>
+        {
+            Some(bent)
+        }
+        _ => None,
+    }
+}

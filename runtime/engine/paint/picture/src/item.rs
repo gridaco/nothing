@@ -1,5 +1,6 @@
 use crate::{
-    Behind, Blend, BoxShadow, Clip, Effect, Ink, Mark, Mask, Outline, Picture, Pixels, Place, Scene,
+    Behind, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mask, Outline, Picture, Pixels,
+    Place, Scene,
 };
 use std::sync::Arc;
 
@@ -75,6 +76,23 @@ pub struct Bent {
     pub points: Vec<[f64; 2]>,
 }
 
+impl Bent {
+    /// The box around every point, also those of no triangle.
+    pub fn bounds(&self) -> Bounds {
+        let mut bounds = Bounds {
+            min: [f32::MAX; 2],
+            max: [f32::MIN; 2],
+        };
+        for point in &self.points {
+            for (axis, &at) in point.iter().enumerate() {
+                bounds.min[axis] = bounds.min[axis].min(at as f32);
+                bounds.max[axis] = bounds.max[axis].max(at as f32);
+            }
+        }
+        bounds
+    }
+}
+
 /// How a picture is cut into triangles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Grid {
@@ -100,7 +118,7 @@ pub struct Group {
     pub effects: Vec<Effect>,
     pub clip: Option<Clip>,
     pub mask: Option<Mask>,
-    /// From 0 to 1.
+    /// From 0 to 1. At 0 nothing of the group shows.
     pub opacity: f32,
 }
 
@@ -153,11 +171,6 @@ impl Items {
         self.0.splice(at + 1..at + 1, mask.0);
     }
 
-    /// Leave out a group and everything added since it was opened.
-    pub fn discard(&mut self, OpenGroup(at): OpenGroup) {
-        self.0.truncate(at);
-    }
-
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -191,6 +204,14 @@ pub struct Standing<'a> {
 #[derive(Clone, Debug)]
 pub struct Iter<'a>(&'a [Entry]);
 
+impl<'a> Iter<'a> {
+    /// Everything that is left, with what stands in groups and what paints
+    /// their masks.
+    pub fn deep(&self) -> impl Iterator<Item = &'a Item> + use<'a> {
+        self.0.iter().map(|entry| &entry.item)
+    }
+}
+
 impl<'a> Iterator for Iter<'a> {
     type Item = Standing<'a>;
 
@@ -210,7 +231,7 @@ impl<'a> Iterator for Iter<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Bounds, Color, Fill, Reading};
+    use crate::{Color, Fill, Reading};
 
     fn drawing(red: f32) -> Kind {
         let edge = Bounds {
@@ -272,19 +293,9 @@ mod tests {
         items.close(outer, Place::HERE, painted, one(7.));
         items.push(Place::HERE, drawing(8.));
         assert_eq!(read(items.iter()), "1(7|2((5|4)|3)6)8");
-    }
-
-    #[test]
-    fn a_discarded_group_leaves_nothing_behind() {
-        let mut items = one(1.);
-        let group = items.open();
-        items.push(Place::HERE, drawing(2.));
-        let nested = items.open();
-        items.push(Place::HERE, drawing(3.));
-        items.close(nested, Place::HERE, Group::default(), Items::default());
-        items.discard(group);
-        items.push(Place::HERE, drawing(4.));
-        assert_eq!(read(items.iter()), "14");
+        let mut rest = items.iter();
+        rest.next();
+        assert_eq!(rest.deep().count(), 10);
     }
 
     #[test]

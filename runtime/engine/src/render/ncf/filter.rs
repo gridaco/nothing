@@ -1,8 +1,8 @@
 //! Blurs and shadows that a scene asks for.
-use super::{Element, elements, geometry, moment::Moment};
+use super::{Element, child, elements, geometry, moment::Moment, outline::Region};
 use anyhow::{Context, Result, bail};
 use nothing_format::ncf;
-use nothing_picture::{BoxShadow, Effect, Shadow};
+use nothing_picture::{Behind, BoxShadow, Effect, Shadow};
 
 /// The steps of a source filter that change anything.
 pub(super) fn effects(ctx: &Moment<'_>, filter: Element<'_, '_>) -> Result<Vec<Effect>> {
@@ -30,6 +30,28 @@ fn shadow(ctx: &Moment<'_>, node: Element<'_, '_>, sigma: f32) -> Result<Option<
         color: ctx.color(node, "color")?,
     };
     Ok((shadow.color.alpha != 0.).then_some(shadow))
+}
+
+/// How an owner softens what is below it, if it does now. Only a shape has a
+/// region of its own to stay within.
+pub(super) fn behind(
+    ctx: &Moment<'_>,
+    adjustment: Element<'_, '_>,
+    within: Option<&Region>,
+) -> Result<Option<Behind>> {
+    let sigma = backdrop_sigma(ctx, adjustment)?;
+    if sigma == 0. || within.is_some_and(|region| region.path.is_empty()) {
+        return Ok(None);
+    }
+    Ok(Some(Behind {
+        sigma,
+        within: within.map(Region::outline),
+    }))
+}
+
+pub(super) fn backdrop_sigma(ctx: &Moment<'_>, adjustment: Element<'_, '_>) -> Result<f32> {
+    let blur = child(adjustment, "blur").context("backdrop-filter needs a blur")?;
+    ctx.scalar(blur, "sigma", 0.)
 }
 
 /// The outer or the inset shadows of a box, in file order.
@@ -69,11 +91,12 @@ pub(super) fn box_shadows(
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::*;
+    use super::super::{Scene, testing::*};
     use super::*;
     use crate::graphics::SampleTime;
     use crate::project::FrameRate;
-    use std::cell::RefCell;
+    use nothing_format::ncf::NcfDocument;
+    use std::{path::PathBuf, sync::Arc};
 
     #[test]
     fn pass_through_source_filter_isolates_before_its_blur_animates() -> Result<()> {
@@ -84,7 +107,7 @@ mod tests {
                 SampleTime::at(frame, None, 0),
                 FrameRate(24, 1),
                 true,
-                &RefCell::default(),
+                &Kept::default(),
                 None,
             )?;
             if frame == 0 {
@@ -128,7 +151,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         for (x, color) in [(46, [1, 0, 0]), (54, [0, 0, 1])] {
@@ -156,7 +179,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         assert_eq!(pixel(&raster, 6, 12), [0, 0, 0, 128]);
@@ -182,7 +205,7 @@ mod tests {
             SampleTime::at(0, None, 0),
             FrameRate(24, 1),
             true,
-            &RefCell::default(),
+            &Kept::default(),
             None,
         )?;
         for (x, expected) in [
@@ -194,6 +217,152 @@ mod tests {
         ] {
             assert_eq!(pixel(&raster, x, 20), expected, "{x}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn clipped_backdrop_reads_beyond_the_mesh_and_gates_blur_and_fill_once() -> Result<()> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/clips/window.nothing");
+        let render = |owner: &str, frame| -> Result<Vec<u8>> {
+            let xml = format!(
+                r##"<scene width="40" height="24" frame-rate="24" background="#000000FF">
+                    <shape>
+                      <animate attributeName="translate-x" fill="freeze">
+                        <key frame="0" value="30" ease="hold"/><key frame="1" value="18"/>
+                      </animate>
+                      <rect width="2" height="24" anchor-u="0" anchor-v="0"/>
+                      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                    </shape>
+                    <mesh id="pane" opacity="0" href="half.png" x="10" y="2"
+                      points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+                    {owner}
+                </scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            Ok(scene.paint_rig_cpu(frame, FrameRate(24, 1))?.1)
+        };
+        let lens = r##"<rect width="40" height="24" anchor-u="0" anchor-v="0"/>
+            <backdrop-filter><blur sigma="2"/></backdrop-filter>
+            <fill><paint><solid color="#FF000080"/></paint></fill>"##;
+        let clip = "<clip by='pane'/>";
+        let mask = r##"<mask type="alpha"><shape>
+            <rect width="40" height="24" anchor-u="0" anchor-v="0"/>
+            <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+        </shape></mask>"##;
+        let direct = format!("<shape>{clip}{lens}</shape>");
+        let through = format!("<group>{clip}<shape>{lens}</shape></group>");
+        let masked = format!("<shape opacity='0.5'>{clip}{mask}{lens}</shape>");
+        for frame in [0, 1] {
+            let plain = render("", frame)?;
+            let all = render(&format!("<shape>{lens}</shape>"), frame)?;
+            let pane = render(&direct, frame)?;
+            let faded = render(&masked, frame)?;
+            assert!(pane == render(&through, frame)?);
+            // At frame 0 the white stripe lies entirely outside the pane.
+            // The green at x=29 can only come from the blur sampling across it.
+            let offset = |x: usize| 4 * (12 * 40 + x);
+            if frame == 0 {
+                assert!(pane[offset(29) + 1] > 0);
+            }
+            for (x, alpha) in [
+                (8, 0.),
+                (15, 1.),
+                (18, 1.),
+                (25, 128. / 255.),
+                (29, 128. / 255.),
+                (31, 0.),
+            ] {
+                for (actual, weight) in [(&pane, alpha), (&faded, alpha * 0.5 * 128. / 255.)] {
+                    for i in offset(x)..offset(x) + 4 {
+                        let expected =
+                            f64::from(plain[i]) * (1. - weight) + f64::from(all[i]) * weight;
+                        assert!(
+                            (f64::from(actual[i]) - expected).abs() <= 2.,
+                            "frame {frame}, x={x}, weight={weight}, expected {expected}, got {}",
+                            actual[i]
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn backdrop_clamps_at_a_rotated_references_own_viewport() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let child = folder.path().join("window.nothing");
+        std::fs::write(
+            &child,
+            r##"<scene width="24" height="20" background="#FFFFFF80">
+              <shape><rect anchor-u="0" anchor-v="0" width="24" height="20"/>
+                <backdrop-filter><blur sigma="4"/></backdrop-filter>
+              </shape>
+            </scene>"##,
+        )?;
+        let document = Arc::new(NcfDocument::parse(
+            folder.path().join("master.nothing"),
+            r#"<scene width="64" height="64" frame-rate="24">
+              <sequence href="window.nothing" begin="0f" dur="1f" source-start="0s"
+                        rotate="45" translate-x="30" translate-y="10"/>
+            </scene>"#
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(
+            document,
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let raster = scene.paint_frame(
+            [64, 64],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &Kept::default(),
+            None,
+        )?;
+        // A constant translucent plate stays constant, including pixels one
+        // unit in from its scene edge after the placement rotates it.
+        assert_eq!(pixel(&raster, 29, 13), [128; 4]);
+        assert_eq!(pixel(&raster, 16, 10), [0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn backdrop_kernel_follows_rotation_and_shear() -> Result<()> {
+        let render = |transform| {
+            source(&format!(
+                r##"<scene width="64" height="64" background="#000000FF">
+                  <shape><rect anchor-u="0" anchor-v="0" offset-x="30" offset-y="30" width="4" height="4"/>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                  </shape>
+                  <shape pivot-x="32" pivot-y="32" {transform}>
+                    <rect anchor-u="0" anchor-v="0" width="64" height="64"/>
+                    <backdrop-filter><blur sigma="3"/></backdrop-filter>
+                  </shape>
+                </scene>"##,
+            ))?
+            .paint_frame(
+                [64, 64],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &Kept::default(),
+                None,
+            )
+        };
+        let rotated = render(r#"scale-x="3" rotate="90""#)?;
+        assert!(pixel(&rotated, 31, 39)[0] > 2 * pixel(&rotated, 39, 31)[0]);
+
+        let sheared = render(r#"skew-x="45""#)?;
+        assert!(pixel(&sheared, 36, 36)[0] > 2 * pixel(&sheared, 27, 36)[0]);
         Ok(())
     }
 }

@@ -1,12 +1,41 @@
 //! Small scenes for the tests of this module.
-use super::Scene;
-use crate::{graphics::Raster, project::FrameRate};
+pub(super) use super::Kept;
+use super::{ArtworkPatch, Scene};
+use crate::{
+    graphics::{Raster, SampleTime},
+    project::FrameRate,
+    render::skia,
+    render_snapshot::RenderViewport,
+};
 use anyhow::Result;
 use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+impl Scene {
+    /// Describe a frame and paint it on the processor.
+    pub(super) fn paint_frame(
+        &self,
+        viewport: impl Into<RenderViewport>,
+        time: SampleTime,
+        fps: FrameRate,
+        scale_to_output: bool,
+        kept: &Kept,
+        pose: Option<&ArtworkPatch>,
+    ) -> Result<Raster> {
+        let picture = self.describe(
+            viewport.into(),
+            scale_to_output,
+            (time, fps),
+            kept,
+            0..usize::MAX,
+            pose,
+        )?;
+        skia::raster(&picture, &skia::Kept::default())
+    }
+}
 
 pub(super) fn fixture(name: &str, fonts: &[(&str, u16, &Path)]) -> Result<Scene> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf");

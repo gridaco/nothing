@@ -1,7 +1,7 @@
 //! Bent pictures.
-use super::pixels::Images;
+use super::{Kept, outline::rect, pixels::Images};
 use anyhow::{Context, Result};
-use nothing_picture::Bent;
+use nothing_picture::{Bent, Clip};
 use skia_safe::{
     BlendMode, Canvas, Color, FilterMode, Matrix, Paint, Point, Rect, SamplingOptions, TileMode,
     canvas::SaveLayerRec, vertices,
@@ -14,9 +14,11 @@ fn point([x, y]: Pair) -> Point {
     Point::new(x as f32, y as f32)
 }
 
-fn covered(points: impl IntoIterator<Item = Pair>) -> Rect {
+/// The box around every triangle.
+fn covered(bent: &Bent) -> Rect {
     let mut bounds = Rect::from_ltrb(f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for p in points.into_iter().map(point) {
+    for &index in bent.grid.triangles.as_flattened() {
+        let p = point(bent.points[index]);
         bounds.left = bounds.left.min(p.x);
         bounds.top = bounds.top.min(p.y);
         bounds.right = bounds.right.max(p.x);
@@ -25,15 +27,10 @@ fn covered(points: impl IntoIterator<Item = Pair>) -> Rect {
     bounds
 }
 
-/// The box around every point, also those of no triangle.
-pub(super) fn bounds(bent: &Bent) -> Rect {
-    covered(bent.points.iter().copied())
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::render) enum Surface {
+pub(super) enum Surface {
     Composite,
-    // The owner already supplied a transparent layer for opacity, blend or clip.
+    // The group already supplied a transparent layer for opacity, blend or clip.
     Isolated,
     Coverage,
 }
@@ -41,7 +38,7 @@ pub(in crate::render) enum Surface {
 pub(super) fn draw(canvas: &Canvas, images: &Images, bent: &Bent, surface: Surface) -> Result<()> {
     let triangles = bent.grid.triangles.as_slice();
     let geometry_mask = surface == Surface::Coverage;
-    let bounds = covered(triangles.as_flattened().iter().map(|&i| bent.points[i]));
+    let bounds = covered(bent);
     if bounds.is_empty()
         || canvas
             .local_clip_bounds()
@@ -150,6 +147,41 @@ fn batch_vertices(
         }
     }
     builder.detach()
+}
+
+/// Lay a group down that holds nothing but this picture. Rigs fade and clip
+/// many of them, and one layer as large as the picture is enough for that.
+pub(super) fn draw_faded(
+    canvas: &Canvas,
+    kept: &Kept,
+    bent: &Bent,
+    composite: &Paint,
+    clip: Option<&Clip>,
+) -> Result<()> {
+    let bounds = rect(&bent.bounds());
+    let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(composite));
+    draw(canvas, &kept.images, bent, Surface::Isolated)?;
+    if let Some(clip) = clip {
+        self::clip(canvas, kept, clip)?;
+    }
+    canvas.restore_to_count(state);
+    Ok(())
+}
+
+/// Keep what is painted so far only where a clip shows it.
+pub(super) fn clip(canvas: &Canvas, kept: &Kept, clip: &Clip) -> Result<()> {
+    let mut paint = Paint::default();
+    paint.set_blend_mode(if clip.inverted {
+        BlendMode::DstOut
+    } else {
+        BlendMode::DstIn
+    });
+    let state = canvas.save_layer(&SaveLayerRec::default().paint(&paint));
+    for picture in &clip.by {
+        draw(canvas, &kept.images, picture, Surface::Composite)?;
+    }
+    canvas.restore_to_count(state);
+    Ok(())
 }
 
 #[cfg(test)]
