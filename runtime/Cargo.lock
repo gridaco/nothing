@@ -1055,6 +1055,7 @@ dependencies = [
  "unicode-script",
  "unicode-segmentation",
  "wgpu",
+ "yoke",
 ]
 
 [[package]]

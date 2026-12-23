@@ -176,7 +176,7 @@ impl Rig {
 impl Scene {
     pub(crate) fn with_rig_inputs(&self, sets: &[String]) -> Result<Arc<Self>> {
         ensure!(self.file.rig.is_some(), "scene has no rig");
-        Sample::new(&self.file.doc.xml(), None, sets).map_err(anyhow::Error::msg)?;
+        Sample::new(self.file.xml(), None, sets).map_err(anyhow::Error::msg)?;
         Ok(Arc::new(Self {
             inputs: sets.into(),
             ..self.clone()

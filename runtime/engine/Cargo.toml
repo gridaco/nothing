@@ -66,6 +66,7 @@ rustybuzz = "0.20"
 unicode-segmentation = "1.13"
 unicode-bidi = "0.3"
 unicode-script = "0.5"
+yoke = { version = "0.8.3", features = ["derive"] }
 sdl2 = { version = "0.38", optional = true }
 egui = { version = "=0.33.3", optional = true }
 skia-safe = { version = "=0.158.0", features = ["textlayout"] }

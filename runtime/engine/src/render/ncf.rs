@@ -46,7 +46,7 @@ use nothing_format::{
     fonts::FontBindings,
     ncf::{self, ExactTime, FrameRate as AuthoredRate, NcfDocument, Sample, UnqualifiedAttributes},
 };
-use roxmltree::Node;
+use roxmltree::{Document, Node};
 use skia_safe::{
     BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, Image, M44, Matrix, Paint,
     Path as SkPath, Rect, canvas::SaveLayerRec, luma_color_filter,
@@ -63,6 +63,7 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
+use yoke::{Yoke, Yokeable};
 
 #[derive(Clone)]
 pub struct Scene {
@@ -317,9 +318,15 @@ impl Hash for Scene {
     }
 }
 
+#[derive(Yokeable)]
+struct SceneTree<'a>(Document<'a>);
+
 struct SceneFile {
     rig: Option<rig::Rig>,
     doc: Arc<NcfDocument>,
+    /// The source of a prepared scene never changes, so one parse serves
+    /// every frame and every pick.
+    tree: Yoke<SceneTree<'static>, Arc<NcfDocument>>,
     picture_source: Vec<PictureToken>,
     viewport: Option<[f64; 2]>,
     rate: Option<AuthoredRate>,
@@ -333,6 +340,12 @@ struct SceneFile {
     spatial: bool,
     still: bool,
     static_prefix: usize,
+}
+
+impl SceneFile {
+    fn xml(&self) -> &Document<'_> {
+        &self.tree.get().0
+    }
 }
 
 impl PartialEq for SceneFile {
@@ -415,7 +428,7 @@ impl Scene {
             if !visited.insert(file.doc.path()) {
                 continue;
             }
-            let xml = file.doc.xml();
+            let xml = file.xml();
             for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
                 text::prepare_font_inputs(file.doc.path(), node, &self.fonts)?;
             }
@@ -534,7 +547,7 @@ impl Scene {
             if !report.visit_file(file.doc.path()) {
                 continue;
             }
-            let xml = file.doc.xml();
+            let xml = file.xml();
             text::collect_missing_fonts(
                 &file.doc,
                 xml.root_element(),
@@ -555,7 +568,7 @@ impl Scene {
         file: &SceneFile,
         mut visit: impl FnMut(&PictureContext<'_>, Element<'_, '_>) -> Result<()>,
     ) -> Result<()> {
-        let xml = file.doc.xml();
+        let xml = file.xml();
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = PictureContext {
@@ -988,7 +1001,7 @@ impl Scene {
         patch: Option<&ArtworkPatch>,
         visit: impl FnOnce(&PictureContext<'_>, Element<'_, '_>, &Matrix) -> Result<T>,
     ) -> Result<T> {
-        let xml = self.file.doc.xml();
+        let xml = self.file.xml();
         let root = xml.root_element();
         let output = viewport;
         let viewport = self
@@ -1118,6 +1131,8 @@ impl Preparation<'_> {
         let mut brushes = BTreeMap::new();
         let mut media = BTreeMap::new();
         let mut placements = BTreeMap::new();
+        let tree: Yoke<SceneTree<'static>, _> =
+            Yoke::attach_to_cart(Arc::clone(&doc), |doc| SceneTree(doc.xml()));
         let viewport;
         let rate;
         let picture_source;
@@ -1127,7 +1142,7 @@ impl Preparation<'_> {
         let still;
         let static_prefix;
         {
-            let xml = doc.xml();
+            let xml = &tree.get().0;
             let root = xml.root_element();
             picture_source = picture_tokens(root, has_rig);
             viewport = ncf::viewport(root)?;
@@ -1159,7 +1174,7 @@ impl Preparation<'_> {
                     .count()
             };
             if has_rig {
-                images = rig::textures(&doc, &xml, self.observe)?;
+                images = rig::textures(&doc, xml, self.observe)?;
             }
             for node in xml.descendants().filter(Node::is_element) {
                 let name = node.tag_name().name();
@@ -1205,7 +1220,7 @@ impl Preparation<'_> {
                     // have different inputs. Check each edge, even if trimmed.
                     if let Some(saved) = ncf::motion::Sample::saved_inputs(node) {
                         ncf::motion::Sample::placement_inputs(
-                            &references[href].doc.xml(),
+                            references[href].xml(),
                             Some(saved),
                             &[],
                         )
@@ -1271,8 +1286,11 @@ impl Preparation<'_> {
         }
         self.stack.remove(&key);
         let file = Arc::new(SceneFile {
-            rig: has_rig.then(|| rig::Rig::prepare(&doc.xml())).transpose()?,
+            rig: has_rig
+                .then(|| rig::Rig::prepare(&tree.get().0))
+                .transpose()?,
             doc,
+            tree,
             picture_source,
             viewport,
             rate,
@@ -1628,11 +1646,11 @@ fn draw_scene(
     pose: Option<&ArtworkPatch>,
     layers: LayerState,
 ) -> Result<()> {
-    let xml = file.doc.xml();
+    let xml = file.xml();
     let frame = file
         .rig
         .as_ref()
-        .map(|rig| rig.frame(&xml, inputs, saved))
+        .map(|rig| rig.frame(xml, inputs, saved))
         .transpose()?;
     let root = xml.root_element();
     let bounds = view_rect(viewport)?;
@@ -2486,7 +2504,7 @@ impl Picker {
                 rate: file.rate.as_ref(),
             },
         };
-        let xml = file.doc.xml();
+        let xml = file.xml();
         let root = xml.root_element();
         if file.spatial {
             spatial_pick::pick(self, &ctx, root, &area)?;
@@ -4546,6 +4564,123 @@ mod tests {
                 expected,
                 "frame {frame}"
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_clip_between_pixels_has_the_soft_edge_of_a_still() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        {
+            let file = std::fs::File::create(dir.path().join("clip.gif"))?;
+            let mut gif = gif::Encoder::new(file, 4, 2, &[255, 0, 0, 0, 255, 0])?;
+            for row in [[0; 8], [1; 8]] {
+                gif.write_frame(&gif::Frame {
+                    delay: 4,
+                    width: 4,
+                    height: 2,
+                    buffer: std::borrow::Cow::Borrowed(&row),
+                    ..Default::default()
+                })?;
+            }
+        }
+        let doc = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            r##"<scene width="8" height="6" frame-rate="25">
+          <sequence href="clip.gif" begin="0f" dur="1f" source-start="0s" translate-x="1.25"/>
+          <shape translate-x="1.25" translate-y="3">
+            <rect anchor-u="0" anchor-v="0" width="4" height="2"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill>
+          </shape>
+        </scene>"##
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let raster = scene.paint_frame(
+            [8, 6],
+            SampleTime::at(0, None, 0),
+            FrameRate(25, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        for (x, coverage) in [(0, 0_u8), (1, 191), (3, 255), (5, 64), (6, 0)] {
+            for (y, source) in [(0, "footage"), (3, "still")] {
+                let found = pixel(&raster, x, y);
+                assert!(
+                    found
+                        .iter()
+                        .zip([coverage, 0, 0, coverage])
+                        .all(|(a, b)| a.abs_diff(b) <= 2),
+                    "{source} at {x}: {found:?}, expected coverage {coverage}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn enlarged_footage_reads_between_pixels_like_a_still() -> Result<()> {
+        // Red, clear, green. The clear pixel is blue underneath.
+        let palette = [0, 0, 255, 255, 0, 0, 0, 255, 0];
+        let dir = tempfile::tempdir()?;
+        {
+            let file = std::fs::File::create(dir.path().join("clip.gif"))?;
+            let mut gif = gif::Encoder::new(file, 3, 1, &palette)?;
+            for row in [[1, 0, 2], [2, 0, 1]] {
+                gif.write_frame(&gif::Frame {
+                    delay: 4,
+                    width: 3,
+                    height: 1,
+                    transparent: Some(0),
+                    dispose: gif::DisposalMethod::Background,
+                    buffer: std::borrow::Cow::Borrowed(&row),
+                    ..Default::default()
+                })?;
+            }
+        }
+        {
+            let file = std::fs::File::create(dir.path().join("still.png"))?;
+            let mut png = png::Encoder::new(file, 3, 1);
+            png.set_color(png::ColorType::Rgba);
+            png.write_header()?
+                .write_image_data(&[255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 255])?;
+        }
+        let doc = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            r#"<scene width="24" height="4" frame-rate="25">
+          <sequence href="clip.gif" begin="0f" dur="1f" source-start="0s" scale-x="8" scale-y="2"/>
+          <shape translate-y="2">
+            <rect anchor-u="0" anchor-v="0" width="24" height="2"/>
+            <fill><paint><image href="still.png"/></paint></fill>
+          </shape>
+        </scene>"#
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(doc, Arc::default(), &mut |_| unreachable!(), &mut |_| {})?;
+        let raster = scene.paint_frame(
+            [24, 4],
+            SampleTime::at(0, None, 0),
+            FrameRate(25, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        for x in 0..24 {
+            // Each source pixel is eight wide, with its center at 4, 12 and 20.
+            let toward = (x as f32 + 0.5 - 12.) / 8.;
+            let coverage = (255. * toward.abs().min(1.)).round() as u8;
+            let expected = match toward < 0. {
+                true => [coverage, 0, 0, coverage],
+                false => [0, coverage, 0, coverage],
+            };
+            for (y, source) in [(1, "footage"), (3, "still")] {
+                let found = pixel(&raster, x, y);
+                assert!(
+                    found.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
+                    "{source} at {x}: {found:?}, expected {expected:?}"
+                );
+            }
         }
         Ok(())
     }

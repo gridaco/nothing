@@ -10,6 +10,8 @@
 - Exported films match the preview. Export applied the Rec. 709 camera curve,
   which crushed shadows. It now keeps the preview's colors and tags the file as
   sRGB. Nothing accepts these files back as footage.
+- Scenes with many keys render faster because Nothing reads each scene file
+  once instead of on every frame.
 
 ## 0.9.9
 

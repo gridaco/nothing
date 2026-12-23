@@ -1,7 +1,7 @@
 use super::UnqualifiedAttributes;
 use anyhow::{Context, Result, ensure};
 use num_bigint::BigInt;
-use num_rational::BigRational;
+use num_rational::{BigRational, Ratio};
 use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
 
@@ -97,9 +97,24 @@ pub fn frames_covering(time: &ExactTime, rate: &FrameRate) -> Result<u32> {
 
 pub(super) fn placement_time(raw: &str, rate: &FrameRate) -> Result<ExactTime> {
     match raw.strip_suffix('f') {
-        Some(frames) => Ok(BigRational::from_integer(integer(frames)?) / rate),
+        Some(frames) => frame_instant(frames, rate),
         None => seconds(raw),
     }
+}
+
+/// The instant of an authored frame, in lowest terms. Sampling a track asks
+/// this of every key, and an ordinary address fits in a machine word.
+fn frame_instant(raw: &str, rate: &FrameRate) -> Result<ExactTime> {
+    if let (Ok(frame), Some(numerator), Some(denominator)) = (
+        raw.parse::<i64>(),
+        rate.numer().to_i64(),
+        rate.denom().to_i64(),
+    ) && let Some(ticks) = frame.checked_mul(denominator)
+    {
+        let (numerator, denominator) = Ratio::new(ticks, numerator).into_raw();
+        return Ok(BigRational::new_raw(numerator.into(), denominator.into()));
+    }
+    Ok(BigRational::from_integer(integer(raw)?) / rate)
 }
 
 pub(super) fn key_time(key: Node, rate: &FrameRate) -> Result<ExactTime> {
@@ -107,7 +122,7 @@ pub(super) fn key_time(key: Node, rate: &FrameRate) -> Result<ExactTime> {
         key.unqualified_attribute("frame"),
         key.unqualified_attribute("time"),
     ) {
-        (Some(frame), None) => Ok(BigRational::from_integer(integer(frame)?) / rate),
+        (Some(frame), None) => frame_instant(frame, rate),
         (None, Some(time)) => seconds(time),
         _ => anyhow::bail!("a key needs exactly one frame or time address"),
     }
@@ -143,4 +158,43 @@ pub fn placement(node: Node, rate: &FrameRate) -> Result<Placement> {
         duration,
         source_start,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_address_is_one_reduced_instant_at_any_size() -> Result<()> {
+        let edge = i64::MAX.to_string();
+        let beyond = format!("{edge}0");
+        let rates = ["1", "24", "24000/1001", "30000/1001", "1/7", &edge, &beyond];
+        for rate in rates.map(ratio) {
+            let rate = rate?;
+            for raw in [
+                "0",
+                "-0",
+                "1",
+                "+7",
+                "-12",
+                "0048",
+                "1001",
+                &edge,
+                &beyond,
+                "-9223372036854775808",
+            ] {
+                let expected = BigRational::from_integer(integer(raw)?) / &rate;
+                let instant = frame_instant(raw, &rate)?;
+                assert_eq!(
+                    (instant.numer(), instant.denom()),
+                    (expected.numer(), expected.denom()),
+                    "frame {raw} at {rate}"
+                );
+            }
+            for raw in ["", "+", "--1", "1.0", " 1", "1f", "\u{0661}"] {
+                assert!(frame_instant(raw, &rate).is_err(), "{raw:?}");
+            }
+        }
+        Ok(())
+    }
 }
