@@ -7,6 +7,9 @@
   project edits. JavaScript exports authoring from `libnothing` and native
   runtime lookup from `libnothing/runtime`. The TypeScript editor kit
   remains a separate package.
+- Exported films match the preview. Export applied the Rec. 709 camera curve,
+  which crushed shadows. It now keeps the preview's colors and tags the file as
+  sRGB. Nothing accepts these files back as footage.
 
 ## 0.9.9
 

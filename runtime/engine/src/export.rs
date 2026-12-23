@@ -20,9 +20,11 @@ pub const SAMPLE_RATE: u32 = 48_000;
 const BYTES_PER_SAMPLE_FRAME: usize = 8;
 const BLOCK: usize = 8192;
 
-// Encode sRGB into 12-bit Y'CbCr 709 before converting the transfer function and subsampling.
-// Merely tagging sRGB input as Rec. 709 changes the appearance of midtones.
-const DELIVERY_COLOR: &str = "scale=out_color_matrix=bt709:out_range=full,format=yuv444p12,colorspace=iall=bt709:itrc=srgb:irange=pc:all=bt709:range=tv:format=yuv420p";
+// Encode sRGB into 12-bit Y'CbCr 709 before reducing its range and subsampling.
+// Keep the sRGB transfer and tag it, so players that follow the tag and players
+// that ignore it both show the preview. The Rec. 709 camera curve crushes shadows,
+// and its tag over sRGB values changes the appearance of midtones.
+const DELIVERY_COLOR: &str = "scale=out_color_matrix=bt709:out_range=full,format=yuv444p12,colorspace=iall=bt709:itrc=srgb:irange=pc:all=bt709:trc=srgb:range=tv:format=yuv420p";
 
 #[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -559,7 +561,7 @@ fn encode_attempt(
             "-colorspace",
             "bt709",
             "-color_trc",
-            "bt709",
+            "iec61966-2-1",
             "-color_primaries",
             "bt709",
             "-c:a",
@@ -639,6 +641,61 @@ fn delivery_digest_matches_the_raw_rgba_input() -> Result<()> {
         digest,
         "47c115548380fad8ce9a00f975f3a9d2adfb9471f19743c9b5ec39840f92dda0"
     );
+    Ok(())
+}
+
+#[test]
+fn delivery_keeps_the_previews_colors() -> Result<()> {
+    let work = tempfile::tempdir()?;
+    let audio = work.path().join("silent.f32le");
+    let fps = FrameRate(24, 1);
+    let colors: [[u8; 3]; 5] = [
+        [10, 10, 10],
+        [20, 22, 39],
+        [40, 40, 40],
+        [128, 128, 128],
+        [196, 165, 107],
+    ];
+    let frames = colors.len() as u32;
+    let samples = sample_boundary(fps, frames)? as usize;
+    std::fs::write(&audio, vec![0; samples * BYTES_PER_SAMPLE_FRAME])?;
+    let (movie, _) = encode_attempt(
+        [64, 64],
+        fps,
+        frames,
+        &audio,
+        &work.path().join("movie.mp4"),
+        |number| {
+            let [r, g, b] = colors[number as usize];
+            Ok(Arc::new([r, g, b, 255].repeat(64 * 64)))
+        },
+    )?;
+    // A player that ignores the transfer tag shows these bytes as they are.
+    let plain = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(movie.path())
+        .args(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
+        .output()?;
+    ensure!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    // Nothing's own reader follows the tag, so an export can return as footage.
+    let source = crate::media::IndexedVideo::open(movie.path(), 64, 64, fps)?;
+    let mut reader = crate::media::VideoReader::default();
+    let center = 4 * (32 * 64 + 32);
+    for (number, color) in colors.iter().enumerate() {
+        let (followed, _) = reader.read(&source, number as u32)?;
+        let ignored = &plain.stdout[number * 4 * 64 * 64..];
+        for shown in [&followed.rgba[center..], &ignored[center..]] {
+            assert!(
+                shown.iter().zip(color).all(|(a, b)| a.abs_diff(*b) <= 2),
+                "{color:?} was delivered as {:?}",
+                &shown[..3]
+            );
+        }
+    }
     Ok(())
 }
 

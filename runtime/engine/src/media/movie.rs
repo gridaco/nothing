@@ -164,10 +164,10 @@ impl Movie {
         let filter = match transfer {
             SourceTransfer::Srgb if same_size => "format=rgba".to_owned(),
             SourceTransfer::Srgb => format!("format=rgba,{resize}"),
-            // The transfer already is sRGB. Decode the limited-range 601 matrix
+            // The transfer already is sRGB. Decode the limited-range matrix
             // directly to full-range RGB; primaries are 709/sRGB throughout.
-            SourceTransfer::Srgb601Limited => {
-                format!("{resize}:in_color_matrix=bt601:in_range=tv:out_range=pc,format=rgba")
+            SourceTransfer::SrgbLimited { matrix } => {
+                format!("{resize}:in_color_matrix={matrix}:in_range=tv:out_range=pc,format=rgba")
             }
             SourceTransfer::Bt709Limited if same_size => BT709_TO_SRGB.to_owned(),
             // Reconstruct full chroma at target size before transfer conversion.
@@ -945,7 +945,7 @@ const BT709_TO_SRGB: &str = "colorspace=iall=bt709:irange=tv:all=bt709:trc=srgb:
 #[derive(Clone, Copy, PartialEq)]
 enum SourceTransfer {
     Srgb,
-    Srgb601Limited,
+    SrgbLimited { matrix: &'static str },
     Bt709Limited,
 }
 
@@ -1021,7 +1021,15 @@ impl Color {
                 Some("iec61966-2-1"),
                 Some("bt709"),
                 Some("tv"),
-            ) => Some(SourceTransfer::Srgb601Limited),
+            ) => Some(SourceTransfer::SrgbLimited { matrix: "bt601" }),
+            // Nothing's own exports carry these tags.
+            (
+                "yuv420p" | "yuv422p" | "yuv444p",
+                Some("bt709"),
+                Some("iec61966-2-1"),
+                Some("bt709"),
+                Some("tv"),
+            ) => Some(SourceTransfer::SrgbLimited { matrix: "bt709" }),
             (
                 "yuv420p" | "yuv422p" | "yuv444p",
                 Some("bt709"),
@@ -1142,62 +1150,59 @@ mod tests {
     }
 
     #[test]
-    fn tagged_srgb_with_a_limited_601_matrix_keeps_its_transfer() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let raw = dir.path().join("patches.yuv");
-        let movie = dir.path().join("patches.mp4");
-        // Planar Y'CbCr: black, sRGB midgray, white, and a red primary.
-        let mut planes = Vec::new();
-        for codes in [
-            [16, 126, 235, 81],
-            [128, 128, 128, 90],
-            [128, 128, 128, 240],
-        ] {
-            let row: Vec<u8> = codes.into_iter().flat_map(|v| [v; 16]).collect();
-            planes.extend(row.repeat(16));
-        }
-        std::fs::write(&raw, planes)?;
-        let output = Command::new("ffmpeg")
-            .args([
-                "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", "64x16", "-r", "1",
-                "-i",
-            ])
-            .arg(&raw)
-            .args([
-                "-c:v",
-                "libx264",
-                "-crf",
-                "0",
-                "-preset",
-                "ultrafast",
-                "-x264-params",
-                "colorprim=bt709:transfer=iec61966-2-1:colormatrix=smpte170m",
-                "-color_range",
-                "tv",
-            ])
-            .arg(&movie)
-            .output()?;
-        ensure!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        for (w, h) in [(64, 16), (32, 8)] {
-            let source = IndexedVideo::open(&movie, w, h, FrameRate(1, 1))?;
-            let (rgba, _) = VideoReader::default().read(&source, 0)?;
-            for (i, rgb) in [[0, 0, 0], [128, 128, 128], [255, 255, 255], [254, 0, 0]]
-                .iter()
-                .enumerate()
-            {
-                let offset = 4 * ((w * h / 2 + w / 8) as usize + i * w as usize / 4);
-                assert!(
-                    rgba.rgba[offset..offset + 3]
-                        .iter()
-                        .zip(rgb)
-                        .all(|(a, b)| a.abs_diff(*b) <= 2),
-                    "at {w}×{h}, patch {i}: {:?}",
-                    &rgba.rgba[offset..offset + 3]
-                );
+    fn tagged_srgb_with_a_limited_matrix_keeps_its_transfer() -> Result<()> {
+        // Planar Y'CbCr: black, sRGB midgray, white, and a red primary, which
+        // the two matrices encode differently.
+        for (matrix, red) in [("smpte170m", [81, 90, 240]), ("bt709", [63, 102, 240])] {
+            let dir = tempfile::tempdir()?;
+            let raw = dir.path().join("patches.yuv");
+            let movie = dir.path().join("patches.mp4");
+            let mut planes = Vec::new();
+            for codes in [
+                [16, 126, 235, red[0]],
+                [128, 128, 128, red[1]],
+                [128, 128, 128, red[2]],
+            ] {
+                let row: Vec<u8> = codes.into_iter().flat_map(|v| [v; 16]).collect();
+                planes.extend(row.repeat(16));
+            }
+            std::fs::write(&raw, planes)?;
+            let output = Command::new("ffmpeg")
+                .args([
+                    "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", "64x16", "-r",
+                    "1", "-i",
+                ])
+                .arg(&raw)
+                .args(["-c:v", "libx264", "-crf", "0", "-preset", "ultrafast"])
+                .arg("-x264-params")
+                .arg(format!(
+                    "colorprim=bt709:transfer=iec61966-2-1:colormatrix={matrix}"
+                ))
+                .args(["-color_range", "tv"])
+                .arg(&movie)
+                .output()?;
+            ensure!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            for (w, h) in [(64, 16), (32, 8)] {
+                let source = IndexedVideo::open(&movie, w, h, FrameRate(1, 1))?;
+                let (rgba, _) = VideoReader::default().read(&source, 0)?;
+                for (i, rgb) in [[0, 0, 0], [128, 128, 128], [255, 255, 255], [254, 0, 0]]
+                    .iter()
+                    .enumerate()
+                {
+                    let offset = 4 * ((w * h / 2 + w / 8) as usize + i * w as usize / 4);
+                    assert!(
+                        rgba.rgba[offset..offset + 3]
+                            .iter()
+                            .zip(rgb)
+                            .all(|(a, b)| a.abs_diff(*b) <= 2),
+                        "{matrix} at {w}×{h}, patch {i}: {:?}",
+                        &rgba.rgba[offset..offset + 3]
+                    );
+                }
             }
         }
         Ok(())
