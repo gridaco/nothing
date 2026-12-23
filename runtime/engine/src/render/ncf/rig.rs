@@ -6,7 +6,7 @@ use super::{
     Scene, attach, child,
     draw::Draw,
     geometry, mesh,
-    moment::{DrawableScope, PictureContext},
+    moment::{DrawableScope, Moment},
     place::transform,
     prepare::reference_path,
     view_rect,
@@ -36,7 +36,7 @@ pub(super) fn textures(
     doc: &nothing_format::ncf::NcfDocument,
     xml: &Document,
     observe: &mut dyn FnMut(&Path),
-) -> Result<BTreeMap<String, super::paint::Picture>> {
+) -> Result<BTreeMap<String, super::paint::StillImage>> {
     let mut seen = HashSet::new();
     let mut jobs = Vec::new();
     for node in xml.descendants().filter(|n| n.has_tag_name("mesh")) {
@@ -53,7 +53,8 @@ pub(super) fn textures(
         .map_or(1, usize::from)
         .min(6)
         .min(jobs.len());
-    let decode = |(_, _, path): &(_, _, std::path::PathBuf)| super::paint::Picture::open_mesh(path);
+    let decode =
+        |(_, _, path): &(_, _, std::path::PathBuf)| super::paint::StillImage::open_mesh(path);
     let mut results = Vec::with_capacity(jobs.len());
     if workers <= 1 {
         results.extend(jobs.iter().map(decode));
@@ -190,7 +191,7 @@ impl Scene {
     }
 }
 
-impl PictureContext<'_> {
+impl Moment<'_> {
     pub(super) fn motion_instant(&self) -> String {
         match (self.sample.time, self.sample.rate) {
             (Some(time), Some(rate)) if (time * rate).is_integer() => {
@@ -217,7 +218,7 @@ impl PictureContext<'_> {
 /// Use the placement clock of the children. Stable sorting keeps the XML
 /// order for ties including signed zero. Open groups carry transforms only.
 pub(super) fn schedule<'a, 'i>(
-    ctx: &PictureContext,
+    ctx: &Moment,
     parent: Node<'a, 'i>,
     scope: &DrawableScope,
     pending: &mut Vec<(Draw<'a, 'i>, DrawableScope)>,
@@ -258,7 +259,7 @@ pub(super) fn schedule<'a, 'i>(
 
 pub(super) fn enter<'a, 'i>(
     canvas: &Canvas,
-    ctx: &PictureContext,
+    ctx: &Moment,
     member: Node<'a, 'i>,
     parent: Node<'a, 'i>,
     scope: &DrawableScope,
@@ -293,7 +294,7 @@ pub(super) fn enter<'a, 'i>(
 
 /// A clip can read a hidden branch that paint traversal never visits. Resolve
 /// the locator against that branch's host, not the clipped drawable's host.
-fn placement(ctx: &PictureContext, sample: &Sample, node: Node) -> Result<Affine> {
+fn placement(ctx: &Moment, sample: &Sample, node: Node) -> Result<Affine> {
     let local = sample
         .transform(node)
         .map_err(|e| ctx.motion_error(node, e))?;
@@ -342,7 +343,7 @@ fn placement(ctx: &PictureContext, sample: &Sample, node: Node) -> Result<Affine
 
 /// Skin in rest space, offset, then alternate group transforms and lattices
 /// up to the outermost warp. The canvas supplies the remaining transforms.
-fn vertices(ctx: &PictureContext, node: Node) -> Result<Vec<[f64; 2]>> {
+fn vertices(ctx: &Moment, node: Node) -> Result<Vec<[f64; 2]>> {
     let frame = ctx.rig.context("missing mesh frame")?;
     let sample = ctx.motion().context("missing mesh sample")?;
     let offset = sample
@@ -380,7 +381,7 @@ fn vertices(ctx: &PictureContext, node: Node) -> Result<Vec<[f64; 2]>> {
 
 fn draw(
     canvas: &Canvas,
-    ctx: &PictureContext,
+    ctx: &Moment,
     node: Node,
     positions: &[[f64; 2]],
     surface: Surface,
@@ -405,12 +406,7 @@ fn draw(
     )
 }
 
-pub(super) fn paint_mesh(
-    canvas: &Canvas,
-    ctx: &PictureContext,
-    node: Node,
-    coverage: bool,
-) -> Result<()> {
+pub(super) fn paint_mesh(canvas: &Canvas, ctx: &Moment, node: Node, coverage: bool) -> Result<()> {
     if coverage {
         return draw(canvas, ctx, node, &vertices(ctx, node)?, Surface::Coverage);
     }
@@ -458,7 +454,7 @@ pub(super) fn paint_mesh(
 
 /// Both meshes live on the same clock. The camera and enclosing placement
 /// cancel in this relative transform, even when the lattices differ.
-fn to_timeline(ctx: &PictureContext, node: Node) -> Result<Affine> {
+fn to_timeline(ctx: &Moment, node: Node) -> Result<Affine> {
     let sample = ctx.motion().context("missing clip sample")?;
     let start = node
         .ancestors()
@@ -479,7 +475,7 @@ fn to_timeline(ctx: &PictureContext, node: Node) -> Result<Affine> {
 
 /// Clip with the union of sampled texture alphas, ignoring the sources'
 /// drawable opacity and their own clips. This also makes cycles harmless.
-pub(super) fn apply_clip(canvas: &Canvas, ctx: &PictureContext, clip: Node) -> Result<()> {
+pub(super) fn apply_clip(canvas: &Canvas, ctx: &Moment, clip: Node) -> Result<()> {
     let owner = clip.parent_element().context("missing clip owner")?;
     let map = to_timeline(ctx, owner)?;
     if map.determinant() == 0. {

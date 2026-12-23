@@ -13,9 +13,9 @@ fn mesh_pixels_match_stills_with_alpha_and_icc_conversion() -> Result<()> {
     // in render::image::tests::pixels_match_original_art_libwebp_and_littlecms.
     for name in ["decal", "opaque-lossy", "alpha-lossy", "linear-rgb"] {
         let path = fixture(name);
-        let mesh = Picture::open_mesh(&path)?;
+        let mesh = StillImage::open_mesh(&path)?;
         assert_eq!(mesh.texture()?.size, [24, 16]);
-        assert!(mesh == Picture::open(&path)?, "{name}");
+        assert!(mesh == StillImage::open(&path)?, "{name}");
         let texture = mesh.texture()?;
         let pixels = texture.accepted.as_bytes();
         assert_eq!(pixels, crate::render::image::paint_image(&path)?.rgba);
@@ -45,7 +45,9 @@ fn one_frame_and_multiframe_animations_are_never_mesh_stills() -> Result<()> {
         .0;
     let check = |data: &[u8]| -> Result<()> {
         fs::write(&file, data)?;
-        let err = Picture::open_mesh(&file).err().expect("animation accepted");
+        let err = StillImage::open_mesh(&file)
+            .err()
+            .expect("animation accepted");
         let diagnostic = format!("{err:#}");
         assert!(
             diagnostic.contains("animated WebP") && diagnostic.contains("texture.WeBp"),
@@ -69,22 +71,22 @@ fn cached_webp_stays_immutable_on_invalid_replacements_and_undo() -> Result<()> 
     let path = dir.path().join("texture.WEBP");
     let valid = fs::read(fixture("linear-rgb"))?;
     fs::write(&path, &valid)?;
-    let original = Picture::open_mesh(&path)?;
+    let original = StillImage::open_mesh(&path)?;
     let mut bad = valid.clone();
     let icc = bad.windows(4).position(|word| word == b"acsp").unwrap();
     bad[icc..icc + 4].fill(0);
     fs::write(&path, bad)?;
-    let err = Picture::open_mesh(&path).err().expect("invalid profile");
+    let err = StillImage::open_mesh(&path).err().expect("invalid profile");
     assert!(format!("{err:#}").contains("ICC"));
     fs::write(&path, &valid[..valid.len() - 2])?;
-    assert!(Picture::open_mesh(&path).is_err());
+    assert!(StillImage::open_mesh(&path).is_err());
     fs::copy(fixture("decal").with_extension("png"), &path)?;
-    assert!(Picture::open_mesh(&path).is_err());
+    assert!(StillImage::open_mesh(&path).is_err());
     let wrong = path.with_extension("png");
     fs::write(&wrong, &valid)?;
-    assert!(Picture::open_mesh(&wrong).is_err());
+    assert!(StillImage::open_mesh(&wrong).is_err());
     fs::write(&path, valid)?;
-    let restored = Picture::open_mesh(&path)?;
+    let restored = StillImage::open_mesh(&path)?;
     assert_eq!(
         original.texture()?.image.unique_id(),
         restored.texture()?.image.unique_id()
@@ -102,8 +104,8 @@ fn mesh_checks_authored_suffix_even_for_a_cached_symlink_target() -> Result<()> 
     let png = source.with_extension("png");
     std::os::unix::fs::symlink(&source, &webp)?;
     std::os::unix::fs::symlink(&source, &png)?;
-    let picture = Picture::open_mesh(&webp)?;
-    assert!(Picture::open_mesh(&png).is_err());
+    let picture = StillImage::open_mesh(&webp)?;
+    assert!(StillImage::open_mesh(&png).is_err());
     assert_eq!(
         picture.texture()?.accepted.as_bytes(),
         crate::render::image::paint_image(&source)?.rgba

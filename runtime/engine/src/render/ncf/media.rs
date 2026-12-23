@@ -21,10 +21,10 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
-pub(super) struct Picture {
+pub(super) struct Footage {
     path: PathBuf,
     revision: Option<FileStamp>,
-    prepared: OnceLock<PreparedPicture>,
+    prepared: OnceLock<PreparedFootage>,
     preparing: Mutex<Preparing>,
 }
 
@@ -73,16 +73,16 @@ enum Preparing {
     Failed(Option<anyhow::Error>),
 }
 
-struct PreparedPicture {
+struct PreparedFootage {
     index: Option<IndexedVideo>,
     has_soundtrack: bool,
 }
 
-impl Picture {
+impl Footage {
     pub(super) fn open(path: &Path) -> Result<Self> {
-        let picture = Self::new(path, Preparing::Full);
-        picture.prepare(false)?;
-        Ok(picture)
+        let footage = Self::new(path, Preparing::Full);
+        footage.prepare(false)?;
+        Ok(footage)
     }
 
     pub(super) fn deferred(path: &Path, probes: &OpeningProbes) -> Self {
@@ -111,7 +111,7 @@ impl Picture {
             .unwrap_or_else(|poison| poison.into_inner())
     }
 
-    fn prepare(&self, sampling: bool) -> Result<&PreparedPicture> {
+    fn prepare(&self, sampling: bool) -> Result<&PreparedFootage> {
         if let Some(prepared) = self.prepared.get() {
             return Ok(prepared);
         }
@@ -139,7 +139,7 @@ impl Picture {
             })?;
             let _ = self.prepared.set(prepared);
         }
-        Ok(self.prepared.get().expect("picture prepared under lock"))
+        Ok(self.prepared.get().expect("footage prepared under lock"))
     }
 
     #[cfg(feature = "host-audio")]
@@ -168,7 +168,7 @@ impl Picture {
         Ok(())
     }
 
-    fn read(&self) -> Result<PreparedPicture> {
+    fn read(&self) -> Result<PreparedFootage> {
         let path = &self.path;
         self.check_revision("before")?;
         check_regular_file(path)?;
@@ -190,7 +190,7 @@ impl Picture {
             ),
         };
         self.check_revision("while")?;
-        Ok(PreparedPicture {
+        Ok(PreparedFootage {
             index,
             has_soundtrack: probe.sound,
         })
@@ -231,12 +231,12 @@ impl Picture {
     }
 
     #[cfg(feature = "host-audio")]
-    fn finish_scan(&self, scan: MovieScan) -> Result<PreparedPicture> {
+    fn finish_scan(&self, scan: MovieScan) -> Result<PreparedFootage> {
         self.check_revision("before")?;
         let has_soundtrack = scan.has_soundtrack();
         let index = scan.finish()?;
         self.check_revision("while")?;
-        Ok(PreparedPicture {
+        Ok(PreparedFootage {
             index: Some(index),
             has_soundtrack,
         })
@@ -353,15 +353,15 @@ fn movie_image(frame: DecodedFrame, size: [u32; 2]) -> Result<Image> {
     images::raster_from_data(&info, pixels, info.min_row_bytes()).context("create NCF movie sample")
 }
 
-impl PartialEq for Picture {
+impl PartialEq for Footage {
     fn eq(&self, other: &Self) -> bool {
         self.path == other.path && self.revision == other.revision
     }
 }
 
-impl Eq for Picture {}
+impl Eq for Footage {}
 
-impl Hash for Picture {
+impl Hash for Footage {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.path.hash(state);
         self.revision.hash(state);
@@ -415,13 +415,13 @@ mod tests {
         for i in 0..OpeningProbes::MAX_PARKED {
             let source = directory.path().join(format!("parked-{i}.mp4"));
             std::fs::copy(&fixture, &source)?;
-            let picture = Picture::deferred(&source, &probes);
-            assert_eq!(picture.size_at(Some(&time))?, Some([64, 36]));
-            assert!(picture.index().is_none());
-            assert!(matches!(*picture.pending(), Preparing::Scanning(..)));
-            parked.push(picture);
+            let footage = Footage::deferred(&source, &probes);
+            assert_eq!(footage.size_at(Some(&time))?, Some([64, 36]));
+            assert!(footage.index().is_none());
+            assert!(matches!(*footage.pending(), Preparing::Scanning(..)));
+            parked.push(footage);
         }
-        let full = Picture::deferred(&fixture, &probes);
+        let full = Footage::deferred(&fixture, &probes);
         assert_eq!(full.size_at(Some(&time))?, Some([64, 36]));
         assert!(full.index().is_some());
         assert!(probes.try_park().is_none());

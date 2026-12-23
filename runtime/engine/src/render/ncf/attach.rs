@@ -1,4 +1,4 @@
-use super::{Element, geometry, moment::PictureContext};
+use super::{Element, geometry, moment::Moment};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
@@ -67,11 +67,7 @@ fn collapsed_box_contour(kind: &str, bounds: Rect) -> Path {
     Path::polygon(&points.map(Point::from), true, None, None)
 }
 
-pub(super) fn transform(
-    ctx: &PictureContext<'_>,
-    node: Element<'_, '_>,
-    local: Matrix,
-) -> Result<Matrix> {
+pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Matrix) -> Result<Matrix> {
     let has = |name: &str| {
         node.unqualified_attribute(name).is_some()
             || super::elements(node).any(|n| {

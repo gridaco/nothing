@@ -17,7 +17,7 @@ pub(super) struct LayerState {
     pub(super) filtered: bool,
 }
 
-pub(super) struct PictureContext<'a> {
+pub(super) struct Moment<'a> {
     pub(super) brushes: Option<&'a BrushBatch<'a>>,
     pub(super) layers: LayerState,
     pub(super) rig: Option<&'a rig::Frame>,
@@ -40,8 +40,8 @@ pub(super) struct DrawableScope {
 }
 
 impl DrawableScope {
-    pub(super) fn context<'a>(&'a self, root: &'a PictureContext<'_>) -> PictureContext<'a> {
-        PictureContext {
+    pub(super) fn context<'a>(&'a self, root: &'a Moment<'_>) -> Moment<'a> {
+        Moment {
             layers: LayerState {
                 discarded: root.layers.discarded || self.layers.discarded,
                 filtered: root.layers.filtered || self.layers.filtered,
@@ -56,7 +56,7 @@ impl DrawableScope {
     }
 }
 
-impl PictureContext<'_> {
+impl Moment<'_> {
     pub(super) fn error(
         &self,
         node: Element<'_, '_>,
@@ -190,8 +190,8 @@ impl PictureContext<'_> {
     }
 
     #[cfg(feature = "host-audio")]
-    pub(super) fn mapped<'a>(&'a self, time: &'a ExactTime) -> PictureContext<'a> {
-        PictureContext {
+    pub(super) fn mapped<'a>(&'a self, time: &'a ExactTime) -> Moment<'a> {
+        Moment {
             brushes: self.brushes,
             layers: self.layers,
             sample: Sample {
@@ -209,8 +209,8 @@ impl PictureContext<'_> {
         }
     }
 
-    pub(super) fn with_host<'a>(&'a self, host: &'a attach::Host) -> PictureContext<'a> {
-        PictureContext { host, ..*self }
+    pub(super) fn with_host<'a>(&'a self, host: &'a attach::Host) -> Moment<'a> {
+        Moment { host, ..*self }
     }
 }
 

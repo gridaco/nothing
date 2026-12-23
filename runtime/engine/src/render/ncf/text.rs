@@ -3,7 +3,7 @@ pub(super) mod measure;
 pub(super) mod outlines;
 
 use super::fonts::{FontEnvironment, ResolvedFace};
-use super::{Element, child, finite_scalar, moment::PictureContext};
+use super::{Element, child, finite_scalar, moment::Moment};
 use anyhow::{Context, Result, ensure};
 use icu_segmenter::LineSegmenter;
 use nothing_format::ncf::{self, NcfDocument, Sample, UnqualifiedAttributes};
@@ -25,7 +25,7 @@ use crate::font_report::{FontReportBuilder, FontUse};
 use crate::render_policy::{self, RenderDiagnostic, RenderSourceLocation};
 
 fn report_text_recovery(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     code: &str,
     recovery: &str,
@@ -65,7 +65,7 @@ struct Paragraph<'a, 'input> {
     fills: Vec<Option<Element<'a, 'input>>>,
 }
 
-pub(super) fn validate_base_fonts(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+pub(super) fn validate_base_fonts(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<()> {
     Paragraph::default().collect(ctx, node, false, None)?;
     Ok(())
 }
@@ -266,7 +266,7 @@ impl FontInventory<'_, '_> {
 impl<'a, 'input> Paragraph<'a, 'input> {
     fn collect(
         &mut self,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         node: Element<'a, 'input>,
         appearance: bool,
         replacement: Option<&str>,
@@ -300,7 +300,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
 
     fn style(
         &mut self,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         node: Element<'a, 'input>,
         parent: Option<&Style>,
         appearance: bool,
@@ -356,7 +356,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
 
     fn append_leaf(
         &mut self,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         node: Element<'a, 'input>,
         style: &Style,
         replacement: Option<&str>,
@@ -399,7 +399,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
 
     fn shape(
         &self,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         range: Range<usize>,
         base: usize,
         scripts: &[Script],
@@ -458,7 +458,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
 
     fn shape_group(
         &self,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         line: &mut Line,
         range: Range<usize>,
         script: Script,
@@ -571,7 +571,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         offset - 3 * self.tabs.partition_point(|&tab| tab + 4 <= offset)
     }
 
-    fn lines(&self, ctx: &PictureContext<'_>, max_width: Option<f64>, level: Level) -> Vec<Line> {
+    fn lines(&self, ctx: &Moment<'_>, max_width: Option<f64>, level: Level) -> Vec<Line> {
         let mut lines = Vec::new();
         let segmenter = LineSegmenter::new_dictionary(Default::default());
         let mut base = 0;
@@ -891,7 +891,7 @@ impl PositionedText<'_, '_> {
 }
 
 fn positioned<'a, 'input>(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'a, 'input>,
     appearance: bool,
     replacement: Option<&str>,
@@ -998,7 +998,7 @@ fn positioned<'a, 'input>(
 }
 
 pub(super) fn geometry<'a, 'input>(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'a, 'input>,
     appearance: bool,
 ) -> Result<TextGeometry<'a, 'input>> {
@@ -1032,7 +1032,7 @@ pub(super) fn geometry<'a, 'input>(
 }
 
 fn outline(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     layout: &PositionedText<'_, '_>,
     ink: &mut [Path],
     appearance: bool,
@@ -1123,7 +1123,7 @@ fn outline(
 /// geometry. Tabs contribute four layout spaces and remain one editable unit.
 #[cfg(feature = "host-audio")]
 pub(super) fn editor_layout(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     replacement: Option<&str>,
 ) -> Result<Option<(String, EditLayout)>> {

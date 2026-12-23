@@ -1,4 +1,4 @@
-use super::{Element, brush::Pieces, elements, moment::PictureContext, text};
+use super::{Element, brush::Pieces, elements, moment::Moment, text};
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::BezPath;
 use nothing_format::ncf::curve;
@@ -38,7 +38,7 @@ pub(super) fn element<'a, 'input>(shape: Element<'a, 'input>) -> Result<Element<
 }
 
 pub(super) fn resolve<'a, 'input>(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'a, 'input>,
     appearance: bool,
 ) -> Result<Geometry<'a, 'input>> {
@@ -155,7 +155,7 @@ pub(crate) struct EditorBoxedGeometry {
 }
 
 pub(super) fn boxed_geometry(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
 ) -> Result<EditorBoxedGeometry> {
     let overrides = ctx
@@ -215,16 +215,13 @@ pub(super) fn boxed_geometry(
     })
 }
 
-pub(super) fn rectangle(
-    ctx: &PictureContext<'_>,
-    node: Element<'_, '_>,
-) -> Result<(Rect, [f32; 4])> {
+pub(super) fn rectangle(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<(Rect, [f32; 4])> {
     let bounds = boxed_geometry(ctx, node)?.bounds;
     let radii = corner_radii(ctx, node)?.map(|r| r as f32);
     Ok((bounds, fit_radii(bounds, radii)))
 }
 
-fn corner_radii(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
+fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
     let read = |key: &str, base| {
         let value = ctx.number(node, key, Some(base))?;
         super::finite_scalar(value)
@@ -247,7 +244,7 @@ fn corner_radii(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64;
 /// Resolve the same sample as the native outline without rounding endpoints
 /// to Skia coordinates. Only scatter needs this path. Even a fraction of a
 /// pixel lost before subtracting two coordinates can remove an entire copy.
-fn scatter_path(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<BezPath> {
+fn scatter_path(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<BezPath> {
     let kind = node.tag_name().name();
     let mut path = BezPath::new();
     match kind {
@@ -359,7 +356,7 @@ struct BooleanFrame<'a, 'input> {
 }
 
 fn boolean_frame<'a, 'input>(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'a, 'input>,
 ) -> Result<BooleanFrame<'a, 'input>> {
     let operation = match ctx.string(node, "type", "")?.as_str() {
@@ -376,7 +373,7 @@ fn boolean_frame<'a, 'input>(
     })
 }
 
-fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
+fn boolean(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Path> {
     // Fold in document order. Complete a nested region in local space before
     // applying its shape transform and resuming the enclosing operation.
     let mut parents = Vec::new();
@@ -434,7 +431,7 @@ pub(super) enum Mark<'a> {
 /// The region a stroke covers. For a brush with tonal artwork it is the
 /// footprint of the mark.
 pub(super) fn stroke(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
 ) -> Result<Path> {
@@ -448,7 +445,7 @@ pub(super) fn stroke(
 /// units, sets the precision of the fit. Without a device use local units
 /// and return a tonal mark as its footprint.
 pub(super) fn stroke_mark<'a>(
-    ctx: &PictureContext<'a>,
+    ctx: &Moment<'a>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
     pixel: Option<f32>,
@@ -620,7 +617,7 @@ enum Selection {
 }
 
 fn select(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
     brush: Option<&super::brush::Brush<'_>>,

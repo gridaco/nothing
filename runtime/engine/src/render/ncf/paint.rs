@@ -1,11 +1,11 @@
-use super::{Element, elements, moment::PictureContext};
+use super::{Element, elements, moment::Moment};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use skia_safe::{BlendMode, Canvas, Color, Paint, Path, Rect, canvas::SaveLayerRec};
 
 mod image;
 mod ramp;
-pub(super) use image::Picture;
+pub(super) use image::StillImage;
 
 #[cfg(test)]
 thread_local! {
@@ -19,7 +19,7 @@ enum Coverage<'a> {
 
 pub(super) fn stack(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     coverage: &Path,
     paint_bounds: Rect,
@@ -46,7 +46,7 @@ pub(super) fn stack(
 /// The stack is laid once in shape coordinates, as through a path.
 pub(super) fn stack_toned(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     mark: &super::brush::ToneMark<'_>,
     paint_bounds: Rect,
@@ -57,7 +57,7 @@ pub(super) fn stack_toned(
     layered(canvas, ctx, owner, Coverage::Tone(mark), paint_bounds)
 }
 
-fn blend_mode(ctx: &PictureContext<'_>, paint: Element<'_, '_>) -> Result<BlendMode> {
+fn blend_mode(ctx: &Moment<'_>, paint: Element<'_, '_>) -> Result<BlendMode> {
     Ok(match ctx.string(paint, "blend-mode", "normal")?.as_str() {
         "normal" => BlendMode::SrcOver,
         "multiply" => BlendMode::Multiply,
@@ -72,7 +72,7 @@ fn blend_mode(ctx: &PictureContext<'_>, paint: Element<'_, '_>) -> Result<BlendM
 /// Assemble the paint stack once, then keep it through the coverage alpha.
 fn layered(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     coverage: Coverage<'_>,
     paint_bounds: Rect,
@@ -178,12 +178,7 @@ fn layered(
     result
 }
 
-fn brush(
-    canvas: &Canvas,
-    ctx: &PictureContext<'_>,
-    paint: Element<'_, '_>,
-    bounds: Rect,
-) -> Result<Paint> {
+fn brush(canvas: &Canvas, ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: Rect) -> Result<Paint> {
     let node = elements(paint)
         .find(|n| !n.has_tag_name("animate"))
         .with_context(|| ctx.error(paint, "expected a paint value"))?;
@@ -227,7 +222,7 @@ fn brush(
 
 fn gradient(
     _canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     brush: &mut Paint,
 ) -> Result<()> {

@@ -1,5 +1,5 @@
 //! NCF source filters operate on an isolated, linear-sRGB picture.
-use super::{Element, elements, geometry, moment::PictureContext};
+use super::{Element, elements, geometry, moment::Moment};
 use anyhow::{Context, Result, bail};
 use skia_safe::{
     BlendMode, Canvas, Color, Color4f, ColorSpace, ImageFilter, Paint, Path,
@@ -9,7 +9,7 @@ use skia_safe::{
 
 pub(super) fn begin(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     filter: Element<'_, '_>,
 ) -> Result<Option<usize>> {
     let mut previous = None;
@@ -77,7 +77,7 @@ struct Shadow {
 }
 
 impl Shadow {
-    fn sample(ctx: &PictureContext<'_>, node: Element<'_, '_>, sigma: f32) -> Result<Self> {
+    fn sample(ctx: &Moment<'_>, node: Element<'_, '_>, sigma: f32) -> Result<Self> {
         Ok(Self {
             sigma,
             offset: (ctx.scalar(node, "dx", 0.)?, ctx.scalar(node, "dy", 0.)?),
@@ -141,7 +141,7 @@ fn to_linear(s: f32) -> f32 {
 
 pub(super) fn box_shadows(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     rect: Element<'_, '_>,
     original: &Path,

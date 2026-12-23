@@ -22,11 +22,11 @@ mod place;
 mod prepare;
 mod rig;
 mod rig_cpu;
-mod spatial;
+mod space;
+#[cfg(feature = "host-audio")]
+mod space_pick;
 #[cfg(feature = "skia-gpu")]
 mod spatial_gpu;
-#[cfg(feature = "host-audio")]
-mod spatial_pick;
 #[cfg(test)]
 mod testing;
 mod text;
@@ -84,7 +84,7 @@ pub struct Scene {
     inputs: Arc<[String]>,
     file: Arc<SceneFile>,
     fonts: Arc<fonts::FontEnvironment>,
-    media: BTreeMap<PathBuf, Arc<media::Picture>>,
+    media: BTreeMap<PathBuf, Arc<media::Footage>>,
 }
 
 impl fmt::Debug for Scene {

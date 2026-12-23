@@ -4,7 +4,7 @@ use super::{
     bounds::drawable_bounds,
     child,
     draw::{begin_mask_layer, geometry_path},
-    moment::PictureContext,
+    moment::Moment,
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
@@ -25,7 +25,7 @@ struct MaskCoverage {
 
 pub(super) fn active_sigma(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     adjustment: Element<'_, '_>,
     geometry: Option<&Path>,
 ) -> Result<Option<f32>> {
@@ -39,7 +39,7 @@ pub(super) fn active_sigma(
 /// Keep the replacement layers open while the owner draws its ordinary source.
 pub(super) fn begin(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     sigma: f32,
     geometry: Option<&Path>,
     owner: Element<'_, '_>,
@@ -79,7 +79,7 @@ pub(super) fn begin(
 
 pub(super) fn begin_group_replacement(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     mask: Option<Element<'_, '_>>,
     opacity: f32,
@@ -112,7 +112,7 @@ pub(super) fn begin_group_replacement(
 
 fn bounded_group_mask(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     mask: Element<'_, '_>,
 ) -> Option<MaskCoverage> {
@@ -157,7 +157,7 @@ fn bounded_group_mask(
 /// Draw against the original backdrop, then replace it through owner coverage.
 fn begin_replacement(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     mask: Option<Element<'_, '_>>,
     clip: Option<Element<'_, '_>>,
     opacity: f32,
@@ -203,7 +203,7 @@ fn save_replacement(canvas: &Canvas) {
     );
 }
 
-pub(super) fn sigma(ctx: &PictureContext<'_>, adjustment: Element<'_, '_>) -> Result<f32> {
+pub(super) fn sigma(ctx: &Moment<'_>, adjustment: Element<'_, '_>) -> Result<f32> {
     let blur = child(adjustment, "blur").context("backdrop-filter needs a blur")?;
     ctx.scalar(blur, "sigma", 0.)
 }
@@ -327,7 +327,7 @@ impl MaskSurface {
     pub(super) fn apply(
         mut self,
         canvas: &Canvas,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         clip: Option<Element<'_, '_>>,
         opacity: f32,
     ) -> Result<()> {
@@ -466,7 +466,7 @@ mod tests {
         let owner = xml.root_element().first_element_child().unwrap();
         let viewport = [96., 72.];
         let host = attach::Host::scene(view_rect(viewport)?);
-        let ctx = PictureContext {
+        let ctx = Moment {
             brushes: None,
             layers: Default::default(),
             file: &scene.file,
@@ -543,7 +543,7 @@ mod tests {
             let mask = child(owner, "mask");
             let viewport = [96., 72.];
             let host = attach::Host::scene(view_rect(viewport)?);
-            let ctx = PictureContext {
+            let ctx = Moment {
                 brushes: None,
                 layers: Default::default(),
                 file: &scene.file,

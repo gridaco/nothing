@@ -1,5 +1,5 @@
 //! Where a drawable stands in what holds it.
-use super::{Element, attach, finite_scalar, moment::PictureContext};
+use super::{Element, attach, finite_scalar, moment::Moment};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf;
 use skia_safe::Matrix;
@@ -15,7 +15,7 @@ pub(crate) const POSE_ATTRIBUTES: [(&str, f64); 8] = [
     ("scale-y", 1.),
 ];
 
-pub(super) fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 8]> {
+pub(super) fn pose_values(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 8]> {
     let mut values = [0.; 8];
     let fields = ctx
         .pose
@@ -32,7 +32,7 @@ pub(super) fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Re
     Ok(values)
 }
 
-pub(super) fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Matrix>> {
+pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Option<Matrix>> {
     if ctx.rig.is_some() && ncf::motion::painted::in_warp(node) {
         // Groups below a warp are baked into the mesh before the lattice bends it.
         return Ok(Some(Matrix::new_identity()));

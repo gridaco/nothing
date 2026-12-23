@@ -2,7 +2,7 @@
 //! but leaves the editing position of a feature fixed.
 use super::{
     Element, attach, elements,
-    moment::PictureContext,
+    moment::Moment,
     pick::{PickArea, Picker},
 };
 use anyhow::Result;
@@ -115,7 +115,7 @@ impl Projection {
 
 pub(super) fn pick(
     picker: &mut Picker,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     root: Element<'_, '_>,
     area: &PickArea,
 ) -> Result<()> {

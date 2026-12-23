@@ -1,6 +1,6 @@
 //! Painted meshes arrive in the enclosing canvas's coordinates. Their rest
 //! points stay in texture pixels, even when the first key has moved them.
-use super::paint::Picture;
+use super::paint::StillImage;
 use anyhow::{Result, ensure};
 use skia_safe::{BlendMode, Canvas, Color, Paint, Point, Rect, canvas::SaveLayerRec, vertices};
 
@@ -21,7 +21,7 @@ pub(super) enum Surface {
 
 pub(super) fn draw(
     canvas: &Canvas,
-    image: &Picture,
+    image: &StillImage,
     positions: &[Pair],
     uv: &[Pair],
     triangles: &[[usize; 3]],
@@ -153,7 +153,7 @@ mod tests {
     use super::*;
     use crate::render::skia_gpu::{Cpu, Painter};
 
-    fn texture() -> Result<Picture> {
+    fn texture() -> Result<StillImage> {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("texture.png");
         let mut encoder = png::Encoder::new(std::fs::File::create(&file)?, 3, 1);
@@ -161,7 +161,7 @@ mod tests {
         let mut writer = encoder.write_header()?;
         writer.write_image_data(&[255, 0, 0, 255, 0, 0, 255, 128, 0, 255, 0, 0])?;
         writer.finish()?;
-        Picture::open(&file)
+        StillImage::open(&file)
     }
 
     #[test]
@@ -194,7 +194,7 @@ mod tests {
         Ok(())
     }
 
-    fn folded(canvas: &Canvas, picture: &Picture) -> Result<()> {
+    fn folded(canvas: &Canvas, picture: &StillImage) -> Result<()> {
         canvas.clear(Color::GREEN);
         let positions = [
             [0., 0.],

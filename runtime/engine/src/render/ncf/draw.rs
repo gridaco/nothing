@@ -3,11 +3,11 @@ use super::{
     BrushBatch, Element, Scene, attach, backdrop, child, elements,
     file::{SceneFile, can_sample_without_pixels},
     filter, finite_scalar, fonts, geometry, is_drawable,
-    moment::{DrawableScope, LayerState, PictureContext},
+    moment::{DrawableScope, LayerState, Moment},
     paint,
     patch::ArtworkPatch,
     place::transform,
-    rig, spatial, view_rect,
+    rig, space, view_rect,
 };
 use crate::{
     MAX_SURFACE_DIMENSION,
@@ -192,7 +192,7 @@ fn draw_scene(
     let root = xml.root_element();
     let bounds = view_rect(viewport)?;
     let host = attach::Host::scene(bounds);
-    let ctx = PictureContext {
+    let ctx = Moment {
         brushes,
         layers,
         file,
@@ -216,7 +216,7 @@ fn draw_scene(
                 drawables == (0..usize::MAX),
                 "a spatial scene needs all of its planes"
             );
-            return spatial::draw(canvas, &ctx, root);
+            return space::draw(canvas, &ctx, root);
         }
         if drawables.start == 0 {
             let background = ctx.color(root, "background")?;
@@ -251,7 +251,7 @@ fn draw_reference(
     canvas: &Canvas,
     file: &SceneFile,
     placement: Node,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     time: &ExactTime,
     reader: &RefCell<VideoReader>,
 ) -> Result<()> {
@@ -321,7 +321,7 @@ thread_local! {
 
 pub(super) fn draw_children(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
 ) -> Result<()> {
     if ctx.rig.is_some() {
@@ -364,11 +364,7 @@ pub(super) enum Draw<'a, 'input> {
     },
 }
 
-pub(super) fn draw_owner(
-    canvas: &Canvas,
-    root: &PictureContext<'_>,
-    node: Element<'_, '_>,
-) -> Result<()> {
+pub(super) fn draw_owner(canvas: &Canvas, root: &Moment<'_>, node: Element<'_, '_>) -> Result<()> {
     draw_steps(
         canvas,
         root,
@@ -378,7 +374,7 @@ pub(super) fn draw_owner(
 
 fn draw_steps<'a, 'input>(
     canvas: &Canvas,
-    root: &PictureContext<'_>,
+    root: &Moment<'_>,
     mut pending: Vec<(Draw<'a, 'input>, DrawableScope)>,
 ) -> Result<()> {
     // Finish each owner's filter and mask only after its children have painted.
@@ -458,7 +454,7 @@ fn draw_steps<'a, 'input>(
 
 fn begin_owner<'a, 'input>(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'a, 'input>,
     scope: &DrawableScope,
     pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
@@ -615,7 +611,7 @@ fn begin_owner<'a, 'input>(
 
 fn paint_owner<'a, 'input>(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     owner: SampledOwner<'a, 'input>,
     mut inner: DrawableScope,
     painted: Option<backdrop::MaskSurface>,
@@ -738,7 +734,7 @@ fn paint_owner<'a, 'input>(
 
 fn draw_shape(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     shape: Element<'_, '_>,
     node: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
@@ -759,7 +755,7 @@ fn draw_shape(
 
 fn draw_stroke(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     stroke: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
@@ -785,11 +781,7 @@ fn draw_stroke(
 }
 
 #[cfg(feature = "host-audio")]
-pub(super) fn draw_mask(
-    canvas: &Canvas,
-    ctx: &PictureContext<'_>,
-    mask: Element<'_, '_>,
-) -> Result<()> {
+pub(super) fn draw_mask(canvas: &Canvas, ctx: &Moment<'_>, mask: Element<'_, '_>) -> Result<()> {
     let state = canvas.save_count();
     let result = begin_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
         .and_then(|source| source.map_or(Ok(()), |source| draw_owner(canvas, ctx, source)));
@@ -801,7 +793,7 @@ pub(super) fn draw_mask(
 /// The caller restores the layer after the source has finished.
 pub(super) fn begin_mask_layer<'a, 'input>(
     canvas: &Canvas,
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     mask: Element<'a, 'input>,
     blend: BlendMode,
     geometry: Option<&Path>,
@@ -840,7 +832,7 @@ pub(super) fn begin_mask_layer<'a, 'input>(
     }
 }
 
-pub(super) fn geometry_path(ctx: &PictureContext<'_>, shape: Element<'_, '_>) -> Result<Path> {
+pub(super) fn geometry_path(ctx: &Moment<'_>, shape: Element<'_, '_>) -> Result<Path> {
     let Some(matrix) = transform(ctx, shape)? else {
         return Ok(Path::new());
     };

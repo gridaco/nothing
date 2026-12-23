@@ -5,10 +5,10 @@ use super::{
     elements,
     file::picture_tokens,
     geometry, is_drawable,
-    moment::{DrawableScope, LayerState, PictureContext},
+    moment::{DrawableScope, LayerState, Moment},
     patch::ArtworkPatch,
     place::{output_scale, pose_values, transform},
-    spatial_pick, text, view_rect,
+    space_pick, text, view_rect,
 };
 use anyhow::Result;
 use nothing_format::ncf::{self, ExactTime, Sample};
@@ -107,7 +107,7 @@ impl Scene {
                 let Some(camera) = ctx.sample.perspective_camera(root, ctx.viewport)? else {
                     return Ok(None);
                 };
-                let Some(projection) = spatial_pick::Projection::new(
+                let Some(projection) = space_pick::Projection::new(
                     &camera,
                     ctx.viewport,
                     ctx.sample.plane_pose(plane)?,
@@ -226,7 +226,7 @@ impl Scene {
         time: &ExactTime,
         standalone: bool,
         patch: Option<&ArtworkPatch>,
-        visit: impl FnOnce(&PictureContext<'_>, Element<'_, '_>, &Matrix) -> Result<T>,
+        visit: impl FnOnce(&Moment<'_>, Element<'_, '_>, &Matrix) -> Result<T>,
     ) -> Result<T> {
         let xml = self.file.xml();
         let root = xml.root_element();
@@ -236,7 +236,7 @@ impl Scene {
             .viewport
             .unwrap_or_else(|| viewport.map(f64::from));
         let host = attach::Host::scene(view_rect(viewport)?);
-        let ctx = PictureContext {
+        let ctx = Moment {
             brushes: None,
             layers: LayerState::default(),
             file: &self.file,
@@ -261,12 +261,12 @@ impl Scene {
 }
 
 pub(super) fn selected<'a, 'input, T>(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     parent: Element<'a, 'input>,
     path: &[usize],
     world: &Matrix,
     visit: impl FnOnce(
-        &PictureContext<'_>,
+        &Moment<'_>,
         Element<'_, '_>,
         &Matrix,
         Matrix,

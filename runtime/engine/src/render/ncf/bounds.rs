@@ -1,7 +1,7 @@
 //! The box a drawable and everything in it covers.
 use super::{
     Element, attach, elements, geometry, is_drawable,
-    moment::{DrawableScope, PictureContext},
+    moment::{DrawableScope, Moment},
     place::transform,
     view_rect,
 };
@@ -10,15 +10,12 @@ use nothing_format::ncf::UnqualifiedAttributes;
 use skia_safe::{M44, Rect};
 use std::rc::Rc;
 
-pub(super) fn drawable_bounds(
-    ctx: &PictureContext<'_>,
-    node: Element<'_, '_>,
-) -> Result<Option<Rect>> {
+pub(super) fn drawable_bounds(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Option<Rect>> {
     drawable_bounds_for(ctx, node, None)
 }
 
 pub(super) fn drawable_bounds_for(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     device: Option<M44>,
 ) -> Result<Option<Rect>> {
@@ -76,7 +73,7 @@ pub(super) fn drawable_bounds_for(
 }
 
 fn own_bounds(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     device: Option<&M44>,
 ) -> Result<(Rect, Option<attach::Host>)> {

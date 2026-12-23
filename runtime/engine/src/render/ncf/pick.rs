@@ -3,9 +3,9 @@ use super::{
     Element, Scene, attach, backdrop, child, draw, elements,
     file::SceneFile,
     fonts, geometry, is_drawable,
-    moment::{DrawableScope, LayerState, PictureContext},
+    moment::{DrawableScope, LayerState, Moment},
     place::{output_scale, transform},
-    spatial_pick, view_rect,
+    space_pick, view_rect,
 };
 use anyhow::{Context, Result};
 use nothing_format::ncf::{ExactTime, Sample, UnqualifiedAttributes};
@@ -106,7 +106,7 @@ impl Picker {
             return Ok(false);
         };
         let host = attach::Host::scene(bounds);
-        let ctx = PictureContext {
+        let ctx = Moment {
             brushes: None,
             layers: LayerState::default(),
             file,
@@ -125,7 +125,7 @@ impl Picker {
         let xml = file.xml();
         let root = xml.root_element();
         if file.spatial {
-            spatial_pick::pick(self, &ctx, root, &area)?;
+            space_pick::pick(self, &ctx, root, &area)?;
             return Ok(ctx.color(root, "background")?.a > 0.);
         }
         let inverse = ctx
@@ -138,7 +138,7 @@ impl Picker {
 
     pub(super) fn children(
         &mut self,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         parent: Element<'_, '_>,
         area: &PickArea,
         include: impl Fn(Element<'_, '_>) -> bool,
@@ -168,7 +168,7 @@ impl Picker {
 
     fn visit<'a, 'input>(
         &mut self,
-        root: &PictureContext<'_>,
+        root: &Moment<'_>,
         step: PickStep<'a, 'input>,
         pending: &mut Vec<PickStep<'a, 'input>>,
     ) -> Result<()> {
@@ -327,14 +327,14 @@ impl Picker {
     }
 }
 
-fn mask_covers(ctx: &PictureContext<'_>, mask: Element<'_, '_>, point: Point) -> Result<bool> {
+fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<bool> {
     if ctx.string(mask, "type", "")? == "geometry" {
         let source =
             child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
         return Ok(draw::geometry_path(ctx, source)?.contains(point));
     }
     let reader = RefCell::default();
-    let ctx = PictureContext {
+    let ctx = Moment {
         reader: Some(&reader),
         ..*ctx
     };

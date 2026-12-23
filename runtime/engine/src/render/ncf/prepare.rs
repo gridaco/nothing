@@ -66,16 +66,16 @@ impl Scene {
 }
 
 /// Checks held by one opening candidate. Rendering initializes only the
-/// pictures it reads, and the same pictures are validated at full acceptance.
+/// footage it reads, and the same footage is validated at full acceptance.
 #[derive(Default)]
 pub(crate) struct OpeningMedia {
-    pictures: BTreeMap<PathBuf, Arc<media::Picture>>,
+    footage: BTreeMap<PathBuf, Arc<media::Footage>>,
     probes: media::OpeningProbes,
     checks: Vec<MediaInterval>,
 }
 
 struct MediaInterval {
-    picture: Arc<media::Picture>,
+    footage: Arc<media::Footage>,
     placement: ncf::Placement,
     muted: bool,
     locations: Vec<String>,
@@ -94,7 +94,7 @@ impl OpeningMedia {
 
     #[cfg(feature = "host-audio")]
     pub(crate) fn require_full_for_direct_movies(&self, project: &crate::Project) {
-        if self.pictures.is_empty() {
+        if self.footage.is_empty() {
             return;
         }
         let clips = project.video_clips();
@@ -105,30 +105,30 @@ impl OpeningMedia {
             .chain(clips.iter().map(|clip| clip.source.as_path()));
         // Direct sampling depends on the completed CFR/VFR classification.
         for path in sources {
-            if let Some(picture) = self.pictures.get(&canonical_path(path)) {
-                picture.require_full_scan();
+            if let Some(footage) = self.footage.get(&canonical_path(path)) {
+                footage.require_full_scan();
             }
         }
     }
 
     #[cfg(feature = "host-audio")]
     pub(crate) fn sampling_failed(&self) -> bool {
-        self.pictures
+        self.footage
             .values()
-            .any(|picture| picture.preparation_failed())
+            .any(|footage| footage.preparation_failed())
     }
 
     #[cfg(feature = "host-audio")]
     pub(crate) fn release_samples(&self) {
-        for picture in self.pictures.values() {
-            picture.release_opening_sample();
+        for footage in self.footage.values() {
+            footage.release_opening_sample();
         }
     }
 
     #[cfg_attr(not(feature = "host-audio"), allow(dead_code))]
     pub(crate) fn finish(self) -> Result<()> {
         for check in self.checks {
-            let mut result = check.picture.validate(&check.placement, check.muted);
+            let mut result = check.footage.validate(&check.placement, check.muted);
             for location in check.locations {
                 result = result.with_context(|| location);
             }
@@ -143,7 +143,7 @@ struct Preparation<'a> {
     observe: &'a mut dyn FnMut(&Path),
     stack: BTreeSet<PathBuf>,
     loaded: BTreeMap<PathBuf, Arc<SceneFile>>,
-    media: BTreeMap<PathBuf, Arc<media::Picture>>,
+    media: BTreeMap<PathBuf, Arc<media::Footage>>,
     previous: Option<&'a Scene>,
     opening: Option<&'a mut OpeningMedia>,
 }
@@ -260,12 +260,12 @@ impl Preparation<'_> {
                         .with_context(|| ncf::location(doc.path(), node))?;
                     }
                 } else if name == "image" && !images.contains_key(href) {
-                    let picture = paint::Picture::open(&path)
+                    let image = paint::StillImage::open(&path)
                         .with_context(|| ncf::location(doc.path(), node))?;
-                    images.insert(href.to_owned(), picture);
+                    images.insert(href.to_owned(), image);
                 } else if let Some(placement) = placement {
                     let media_key = canonical_path(&path);
-                    let picture = match self.media.entry(media_key) {
+                    let footage = match self.media.entry(media_key) {
                         std::collections::btree_map::Entry::Occupied(entry) => {
                             Arc::clone(entry.get())
                         }
@@ -275,12 +275,12 @@ impl Preparation<'_> {
                             let previous = self
                                 .previous
                                 .and_then(|scene| scene.media.get(entry.key()))
-                                .filter(|picture| picture.is_current(&path));
-                            let picture = if let Some(opening) = &mut self.opening {
+                                .filter(|footage| footage.is_current(&path));
+                            let footage = if let Some(opening) = &mut self.opening {
                                 Arc::clone(
-                                    opening.pictures.entry(entry.key().clone()).or_insert_with(
+                                    opening.footage.entry(entry.key().clone()).or_insert_with(
                                         || {
-                                            Arc::new(media::Picture::deferred(
+                                            Arc::new(media::Footage::deferred(
                                                 &path,
                                                 &opening.probes,
                                             ))
@@ -289,29 +289,29 @@ impl Preparation<'_> {
                                 )
                             } else {
                                 match previous {
-                                    Some(picture) => Arc::clone(picture),
+                                    Some(footage) => Arc::clone(footage),
                                     None => Arc::new(
-                                        media::Picture::open(&path)
+                                        media::Footage::open(&path)
                                             .with_context(|| ncf::location(doc.path(), node))?,
                                     ),
                                 }
                             };
-                            Arc::clone(entry.insert(picture))
+                            Arc::clone(entry.insert(footage))
                         }
                     };
                     if let Some(opening) = &mut self.opening {
                         opening.checks.push(MediaInterval {
-                            picture: Arc::clone(&picture),
+                            footage: Arc::clone(&footage),
                             placement: placement.clone(),
                             muted: explicitly_muted(node),
                             locations: vec![ncf::location(doc.path(), node)],
                         });
                     } else {
-                        picture
+                        footage
                             .validate(placement, explicitly_muted(node))
                             .with_context(|| ncf::location(doc.path(), node))?;
                     }
-                    media.insert(href.to_owned(), picture);
+                    media.insert(href.to_owned(), footage);
                 }
             }
             clip_independent = can_sample_without_pixels(root, &references);
@@ -455,7 +455,7 @@ mod tests {
         };
         use std::fs;
 
-        fn nested_movie(document: &AuthoringDocument) -> &Arc<media::Picture> {
+        fn nested_movie(document: &AuthoringDocument) -> &Arc<media::Footage> {
             document
                 .project
                 .graphic_scopes()

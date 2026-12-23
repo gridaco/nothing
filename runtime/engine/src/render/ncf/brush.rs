@@ -16,7 +16,7 @@ mod placement;
 #[path = "../../../../../ncf/shared/progressive.rs"]
 mod progressive;
 
-use super::{Element, child, moment::PictureContext};
+use super::{Element, child, moment::Moment};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use placement::{Overlap, Pattern, Placement, Variation};
@@ -755,7 +755,7 @@ fn authored(stroke: Element<'_, '_>, name: &str) -> bool {
 }
 
 /// The width profile a stroke samples, if it authors one.
-fn profile(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<Option<Profile>> {
+fn profile(ctx: &Moment<'_>, stroke: Element<'_, '_>) -> Result<Option<Profile>> {
     let positions = ctx.sample.optional_string(stroke, POSITIONS)?;
     let Some(widths) = ctx.sample.optional_string(stroke, WIDTHS)? else {
         // Positions need a width profile both in the source and at this sample.
@@ -808,7 +808,7 @@ fn profile(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<Option<P
 }
 
 /// The protected ends a brush names with `slice`, in artwork units.
-fn slice(ctx: &PictureContext<'_>, node: Element<'_, '_>, size: [f32; 2]) -> Result<[f32; 2]> {
+fn slice(ctx: &Moment<'_>, node: Element<'_, '_>, size: [f32; 2]) -> Result<[f32; 2]> {
     let Some(raw) = ctx.sample.optional_string(node, "slice")? else {
         return Ok([0., 0.]);
     };
@@ -840,7 +840,7 @@ fn slice(ctx: &PictureContext<'_>, node: Element<'_, '_>, size: [f32; 2]) -> Res
 
 /// Diagnose a width profile on a stroke without a brush. A band of changing
 /// width would need rules for its caps and joins.
-pub(super) fn unbrushed(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<()> {
+pub(super) fn unbrushed(ctx: &Moment<'_>, stroke: Element<'_, '_>) -> Result<()> {
     ensure!(
         !authored(stroke, WIDTHS) && !authored(stroke, POSITIONS),
         "{}",
@@ -1021,10 +1021,7 @@ pub(super) fn href<'a>(node: Element<'a, '_>) -> Option<&'a str> {
 }
 
 /// The sampled brush of a stroke, if it has one.
-pub(super) fn of<'a>(
-    ctx: &PictureContext<'a>,
-    stroke: Element<'_, '_>,
-) -> Result<Option<Brush<'a>>> {
+pub(super) fn of<'a>(ctx: &Moment<'a>, stroke: Element<'_, '_>) -> Result<Option<Brush<'a>>> {
     let Some(node) = child(stroke, "brush") else {
         return Ok(None);
     };

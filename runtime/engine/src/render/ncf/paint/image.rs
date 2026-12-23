@@ -15,7 +15,7 @@ use std::{
     sync::{Arc, Mutex, Weak},
 };
 
-pub(in crate::render::ncf) struct Picture {
+pub(in crate::render::ncf) struct StillImage {
     artwork: Arc<Artwork>,
     _source: Option<Arc<Source>>,
 }
@@ -85,7 +85,7 @@ fn sample(svg: &Svg, size: [u32; 2], cache: &Mutex<Option<Pixels>>) -> Result<Pi
     Ok(pixels)
 }
 
-impl Picture {
+impl StillImage {
     pub(in crate::render::ncf) fn open_mesh(path: &Path) -> Result<Self> {
         let picture = Self::open(path)?;
         // Refuse an ambiguous grid at the declaring mesh, even if it is hidden.
@@ -147,7 +147,7 @@ impl Picture {
     }
 }
 
-impl PartialEq for Picture {
+impl PartialEq for StillImage {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.artwork, &other.artwork)
             || match (self.artwork.as_ref(), other.artwork.as_ref()) {
@@ -162,9 +162,9 @@ impl PartialEq for Picture {
     }
 }
 
-impl Eq for Picture {}
+impl Eq for StillImage {}
 
-impl Hash for Picture {
+impl Hash for StillImage {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self.artwork.as_ref() {
             Artwork::Pixels(pixels) => {
@@ -229,7 +229,7 @@ fn decode(format: Format, bytes: &[u8]) -> Result<Arc<Artwork>> {
     }))
 }
 
-fn open(path: &Path, format: Format) -> Result<Picture> {
+fn open(path: &Path, format: Format) -> Result<StillImage> {
     // A symlink target may be extensionless. Use the authored suffix above.
     let path = path.canonicalize()?;
     check_regular_file(&path)?;
@@ -262,7 +262,7 @@ fn open(path: &Path, format: Format) -> Result<Picture> {
     } else {
         decode(format, encoded.as_bytes())?
     };
-    Ok(Picture {
+    Ok(StillImage {
         artwork,
         _source: source,
     })
@@ -300,8 +300,8 @@ mod tests {
             texture([2, 1], png::ColorType::Grayscale, &[92, 224])?,
         ] {
             fs::write(&file, bytes)?;
-            let mesh = Picture::open_mesh(&file)?;
-            let ordinary = Picture::open(&file)?;
+            let mesh = StillImage::open_mesh(&file)?;
+            let ordinary = StillImage::open(&file)?;
             assert!(mesh == ordinary);
             assert!(Arc::ptr_eq(&mesh.artwork, &ordinary.artwork));
             let texture = mesh.texture()?;
@@ -324,15 +324,15 @@ mod tests {
         let blue = texture([1, 1], png::ColorType::Rgba, &[0, 0, 255, 255])?;
         assert_eq!(red.len(), blue.len());
         fs::write(&file, &red)?;
-        let original = Picture::open_mesh(&file)?;
+        let original = StillImage::open_mesh(&file)?;
         let owner = Arc::downgrade(original._source.as_ref().unwrap());
         fs::write(&file, blue)?;
-        let replacement = Picture::open_mesh(&file)?;
+        let replacement = StillImage::open_mesh(&file)?;
         assert_eq!(replacement.texture()?.accepted.as_bytes(), [0, 0, 255, 255]);
         assert_eq!(original.texture()?.accepted.as_bytes(), [255, 0, 0, 255]);
         fs::write(&file, red)?;
         fs::create_dir(dir.path().join("nested"))?;
-        let undo = Picture::open_mesh(&dir.path().join("nested/../texture.png"))?;
+        let undo = StillImage::open_mesh(&dir.path().join("nested/../texture.png"))?;
         assert_eq!(
             original.texture()?.image.unique_id(),
             undo.texture()?.image.unique_id()
@@ -351,8 +351,8 @@ mod tests {
         let red =
             r#"<svg viewBox="10 5 4 2"><rect x="10" y="5" width="4" height="2" fill="red"/></svg>"#;
         fs::write(&path, red)?;
-        let mesh = Picture::open_mesh(&path)?;
-        let paint = Picture::open(&path)?;
+        let mesh = StillImage::open_mesh(&path)?;
+        let paint = StillImage::open(&path)?;
         assert!(Arc::ptr_eq(&mesh.artwork, &paint.artwork));
         let texture = mesh.texture()?;
         let bounds = Rect::from_xywh(0., 0., 8., 8.);
@@ -372,16 +372,19 @@ mod tests {
         assert_eq!(texture.size, [4, 2]);
         assert_eq!(mesh.texture()?.image.unique_id(), texture.image.unique_id());
         fs::write(&path, red.replace("red", "blue"))?;
-        let replacement = Picture::open_mesh(&path)?;
+        let replacement = StillImage::open_mesh(&path)?;
         assert!(replacement != mesh);
         assert_eq!(
             &replacement.texture()?.accepted.as_bytes()[..4],
             &[0, 0, 255, 255]
         );
         fs::write(&path, "<svg/>")?;
-        assert!(Picture::open_mesh(&path).is_err());
+        assert!(StillImage::open_mesh(&path).is_err());
         fs::write(&path, red)?;
-        assert!(Arc::ptr_eq(&mesh.artwork, &Picture::open(&path)?.artwork));
+        assert!(Arc::ptr_eq(
+            &mesh.artwork,
+            &StillImage::open(&path)?.artwork
+        ));
         assert_eq!(&texture.accepted.as_bytes()[..4], &[255, 0, 0, 255]);
         Ok(())
     }
@@ -392,8 +395,8 @@ mod tests {
         let file = dir.path().join("texture.png");
         fs::write(&file, texture([1, 1], png::ColorType::Rgb, &[2, 4, 6])?)?;
         let (a, b) = std::thread::scope(|scope| {
-            let a = scope.spawn(|| Picture::open_mesh(&file));
-            let b = scope.spawn(|| Picture::open_mesh(&file));
+            let a = scope.spawn(|| StillImage::open_mesh(&file));
+            let b = scope.spawn(|| StillImage::open_mesh(&file));
             (a.join().unwrap(), b.join().unwrap())
         });
         assert_eq!(
@@ -409,10 +412,10 @@ mod tests {
         let file = dir.path().join("texture.png");
         let bytes = texture([1, 1], png::ColorType::Rgb, &[2, 4, 6])?;
         fs::write(&file, &bytes)?;
-        let original = Picture::open_mesh(&file)?;
+        let original = StillImage::open_mesh(&file)?;
         for invalid in [&bytes[..bytes.len() - 12], b"GIF89a"] {
             fs::write(&file, invalid)?;
-            assert!(Picture::open_mesh(&file).is_err());
+            assert!(StillImage::open_mesh(&file).is_err());
         }
         assert_eq!(original.texture()?.accepted.as_bytes(), [2, 4, 6, 255]);
         Ok(())

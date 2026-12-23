@@ -3,7 +3,7 @@ use super::{
     Element, Scene, attach,
     file::SceneFile,
     fonts,
-    moment::{LayerState, PictureContext},
+    moment::{LayerState, Moment},
     prepare::{enter_reference, is_ncf, reference_path},
     text, view_rect,
 };
@@ -157,12 +157,12 @@ impl Scene {
     pub(super) fn visit_base_text(
         &self,
         file: &SceneFile,
-        mut visit: impl FnMut(&PictureContext<'_>, Element<'_, '_>) -> Result<()>,
+        mut visit: impl FnMut(&Moment<'_>, Element<'_, '_>) -> Result<()>,
     ) -> Result<()> {
         let xml = file.xml();
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
-        let ctx = PictureContext {
+        let ctx = Moment {
             brushes: None,
             layers: LayerState::default(),
             file,

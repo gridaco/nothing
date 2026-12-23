@@ -4,7 +4,7 @@ use super::{
     child,
     draw::draw_children,
     elements, geometry, is_drawable,
-    moment::{DrawableScope, PictureContext},
+    moment::{DrawableScope, Moment},
     place::transform,
     view_rect,
 };
@@ -20,7 +20,7 @@ use std::{collections::HashSet, rc::Rc};
 
 type Point = [f64; 3];
 
-pub(super) fn draw(canvas: &Canvas, ctx: &PictureContext<'_>, root: Element<'_, '_>) -> Result<()> {
+pub(super) fn draw(canvas: &Canvas, ctx: &Moment<'_>, root: Element<'_, '_>) -> Result<()> {
     let camera = ctx
         .sample
         .perspective_camera(root, ctx.viewport)
@@ -81,7 +81,7 @@ pub(super) fn draw(canvas: &Canvas, ctx: &PictureContext<'_>, root: Element<'_, 
         .filter(|_| artwork.len() > 1 && canvas.recorder().is_some())
         .map(super::BrushBatch::for_raster_planes);
     #[cfg(feature = "skia-gpu")]
-    let plane_ctx = PictureContext {
+    let plane_ctx = Moment {
         brushes: raster_batch.as_ref().or(plane_ctx.brushes),
         ..plane_ctx
     };
@@ -145,7 +145,7 @@ impl PlaneBounds {
 }
 
 fn prepare_plane<'a, 'input>(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     node: Element<'a, 'input>,
     volume: &ViewVolume,
     density_at: impl Fn(f64) -> f64,
@@ -221,7 +221,7 @@ struct PlaneArtwork<'a, 'input> {
 
 impl<'a, 'input> PlaneArtwork<'a, 'input> {
     fn new(
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
         node: Element<'a, 'input>,
         pose: PlanePose,
         mut bounds: PlaneBounds,
@@ -275,7 +275,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
             });
     }
 
-    fn paint(&self, canvas: &Canvas, ctx: &PictureContext<'_>) -> Result<()> {
+    fn paint(&self, canvas: &Canvas, ctx: &Moment<'_>) -> Result<()> {
         if self.size == [0; 2] {
             // Still evaluate sampled paints and text diagnostics for offscreen ink.
             canvas.clip_rect(Rect::default(), ClipOp::Intersect, false);
@@ -284,7 +284,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
         draw_children(canvas, ctx, self.node).with_context(|| ctx.error(self.node, "paint plane"))
     }
 
-    fn raster(&self, ctx: &PictureContext<'_>) -> Result<Plane> {
+    fn raster(&self, ctx: &Moment<'_>) -> Result<Plane> {
         let rgba = if self.size == [0; 2] {
             self.paint(&OwnedCanvas::default(), ctx)?;
             Vec::new()
@@ -313,7 +313,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
     fn graphite_image(
         &self,
         destination: &Canvas,
-        ctx: &PictureContext<'_>,
+        ctx: &Moment<'_>,
     ) -> Result<Option<skia_safe::Image>> {
         if destination.recorder().is_none() {
             return Ok(None);
@@ -343,7 +343,7 @@ fn has_backdrop(node: Element<'_, '_>) -> bool {
 }
 
 fn backdrop_padding(
-    ctx: &PictureContext<'_>,
+    ctx: &Moment<'_>,
     parent: Element<'_, '_>,
     matrix: &Matrix,
 ) -> Result<[f64; 2]> {
@@ -651,7 +651,7 @@ mod tests {
         let host = attach::Host::plane();
         for frame in [0, 1] {
             let time = frame_time(frame, 24, 1);
-            let ctx = PictureContext {
+            let ctx = Moment {
                 brushes: None,
                 layers: Default::default(),
                 file: &scene.file,
