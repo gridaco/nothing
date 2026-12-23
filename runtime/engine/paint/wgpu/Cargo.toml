@@ -12,3 +12,11 @@ wgpu = { workspace = true }
 
 [dev-dependencies]
 pollster = "1"
+
+# The engine says which devices it runs on. The tests have to say that
+# themselves where Metal isn't enough.
+[target.'cfg(windows)'.dev-dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
+
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dev-dependencies]
+wgpu = { workspace = true, features = ["vulkan", "gles"] }
