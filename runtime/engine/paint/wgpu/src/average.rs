@@ -6,6 +6,7 @@
 //! really lies in. So a shape whose edge stands between two pixels fills the
 //! one completely and leaves the other alone.
 use crate::{fill::brush::Layouts, pool, sheet::Tiles};
+use std::ops::Range;
 
 /// The format of a painted picture.
 pub(crate) const PICTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -147,21 +148,24 @@ pub(crate) struct Turn {
     below: TilesData,
     scale: [f32; 2],
     share: f32,
-    unused: f32,
+    through: f32,
     shifts: [[f32; 4]; MOST],
 }
 
 impl Turn {
     /// `sheets` has the tiles of all sheets, `here` says which one is painted
-    /// and `size` how large that is. `shifts` belong to the passes of this
-    /// turn, out of `passes`.
+    /// and `size` how large that is. The turn takes these of all passes, which
+    /// move everything by `shifts`.
     pub(crate) fn new(
         sheets: &[Tiles],
         here: usize,
         size: [u32; 2],
         shifts: &[[f32; 2]],
-        passes: usize,
+        these: Range<usize>,
     ) -> Self {
+        let passes = shifts.len();
+        let through = (these.start + these.end) as f32 / (2 * passes) as f32;
+        let shifts = &shifts[these];
         let tiles = |number: usize| {
             let tiles = sheets.get(number).copied().unwrap_or_default();
             TilesData {
@@ -179,7 +183,7 @@ impl Turn {
             below: tiles(here.wrapping_sub(1)),
             scale: [2. / size[0] as f32, -2. / size[1] as f32],
             share: 1. / (passes * 4) as f32,
-            unused: 0.,
+            through,
             shifts: all,
         }
     }

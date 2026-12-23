@@ -212,12 +212,14 @@ impl Painter {
             .collect();
         let shifts = shifts(batch.passes);
         let count = batch.sheets[0].count as usize;
-        let turns = shifts.chunks(count).map(|shifts| {
+        let turns = (0..batch.passes).step_by(count).map(|first| {
+            let these = first..batch.passes.min(first + count);
             let each = sheets.iter().enumerate().map(|(here, sheet)| {
-                let turn = Turn::new(&batch.sheets, here, sheet.size, shifts, batch.passes);
-                turns.push(&turn)
+                let these = these.clone();
+                turns.push(&Turn::new(&batch.sheets, here, sheet.size, &shifts, these))
             });
-            (shifts.len() as u32, each.collect())
+            let each = each.collect();
+            (these.len() as u32, each)
         });
         Sheets {
             turns: turns.collect(),

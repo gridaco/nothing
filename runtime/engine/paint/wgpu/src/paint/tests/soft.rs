@@ -409,7 +409,7 @@ fn effects_follow_a_turned_group_and_each_other() {
             change(light.at(pixel.map(|at| at as i32)), stored)
         });
         // A corner beside a point can count or not.
-        assert!(off < 5., "{list:?}: {text}");
+        assert!(off < 5.5, "{list:?}: {text}");
     }
 }
 

@@ -8,6 +8,10 @@ fn everywhere(@builtin(vertex_index) corner: u32) -> @builtin(position) vec4f {
     return vec4f(at, 0.0, 1.0);
 }
 
+// Turns add up in numbers of 16 bits, which hold all multiples of one part of
+// this. So nothing gets lost in the sum.
+const PARTS = 2048.0;
+
 @fragment
 fn average(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let pixel = vec2i(at.xy);
@@ -18,5 +22,6 @@ fn average(@builtin(position) at: vec4f) -> @location(0) vec4f {
             sum += textureLoad(sheet, there - vec2i(before(tile, sample)), sample);
         }
     }
-    return sum * turn.share;
+    // Turns that round at different points are right together.
+    return floor(sum * turn.share * PARTS + turn.through) / PARTS;
 }
