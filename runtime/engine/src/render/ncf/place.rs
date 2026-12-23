@@ -2,6 +2,7 @@
 use super::{Element, attach, finite_scalar, moment::Moment};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf;
+use nothing_picture::Place;
 use skia_safe::Matrix;
 
 pub(crate) const POSE_ATTRIBUTES: [(&str, f64); 8] = [
@@ -14,6 +15,19 @@ pub(crate) const POSE_ATTRIBUTES: [(&str, f64); 8] = [
     ("scale-x", 1.),
     ("scale-y", 1.),
 ];
+
+/// An affine matrix as a picture holds it.
+pub(super) fn as_data(matrix: &Matrix) -> Place {
+    Place {
+        across: [matrix[0], matrix[1], matrix[2]],
+        down: [matrix[3], matrix[4], matrix[5]],
+    }
+}
+
+pub(super) fn as_matrix(place: &Place) -> Matrix {
+    let ([a, b, c], [d, e, f]) = (place.across, place.down);
+    Matrix::new_all(a, b, c, d, e, f, 0., 0., 1.)
+}
 
 pub(super) fn pose_values(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 8]> {
     let mut values = [0.; 8];

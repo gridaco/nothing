@@ -442,11 +442,11 @@ fn boolean(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Path> {
     }
 }
 
-/// What a stroke draws: coverage as a path, or a brushed mark of tonal
+/// What a stroke draws: the region it covers, or a brushed mark of tonal
 /// artwork.
-pub(super) enum Mark<'a> {
-    Path(Path),
-    Tone(super::brush::ToneMark<'a>),
+pub(super) enum Mark {
+    Region(Region),
+    Tone(super::brush::ToneMark),
 }
 
 /// The region a stroke covers. For a brush with tonal artwork it is the
@@ -457,20 +457,20 @@ pub(super) fn stroke(
     geometry: &Geometry<'_, '_>,
 ) -> Result<Path> {
     Ok(match stroke_mark(ctx, node, geometry, None)? {
-        Mark::Path(path) => path,
-        Mark::Tone(mark) => mark.footprint().clone(),
+        Mark::Region(region) => region.path,
+        Mark::Tone(mark) => mark.footprint.path,
     })
 }
 
 /// What a stroke draws. `pixel`, the length of one device pixel in local
 /// units, sets the precision of the fit. Without a device use local units
 /// and return a tonal mark as its footprint.
-pub(super) fn stroke_mark<'a>(
-    ctx: &Moment<'a>,
+pub(super) fn stroke_mark(
+    ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
     pixel: Option<f32>,
-) -> Result<Mark<'a>> {
+) -> Result<Mark> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
     let brush = super::brush::of(ctx, node)?;
@@ -498,7 +498,7 @@ pub(super) fn stroke_mark<'a>(
         .map(|trim| select(ctx, trim, geometry, brush.as_ref(), pixel.unwrap_or(1.)))
         .transpose()?;
     if width == 0. || geometry.region.path.is_empty() {
-        return Ok(Mark::Path(Path::new()));
+        return Ok(Mark::Region(Region::default()));
     }
     let cap = match ctx.string(node, "stroke-linecap", "butt")?.as_str() {
         "butt" => paint::Cap::Butt,
@@ -550,7 +550,7 @@ pub(super) fn stroke_mark<'a>(
         None => (&geometry.region.path, None),
     };
     if path.is_empty() {
-        return Ok(Mark::Path(Path::new()));
+        return Ok(Mark::Region(Region::default()));
     }
     if let Some(brush) = brush {
         // Artwork replaces the band, its caps and its joins.
@@ -564,9 +564,12 @@ pub(super) fn stroke_mark<'a>(
         #[cfg(feature = "skia-gpu")]
         if pixel.is_none()
             && let Some(batch) = ctx.brushes
-            && let Some(footprint) = batch.layouts().local_footprint(&brush, path, width, window)
+            && let Some(footprint) = batch
+                .cache
+                .layouts
+                .local_footprint(&brush, path, width, window)
         {
-            return Ok(Mark::Path(footprint));
+            return Ok(Mark::Region(footprint));
         }
         let sampled;
         let pieces = if brush.scatters() {
@@ -577,12 +580,7 @@ pub(super) fn stroke_mark<'a>(
         };
         if let Some(pixel) = pixel {
             #[cfg(feature = "skia-gpu")]
-            let layouts = ctx.brushes.map(|batch| {
-                (
-                    batch.layouts(),
-                    batch.mesh_use(ctx.layers.discarded, ctx.layers.filtered),
-                )
-            });
+            let layouts = ctx.brushes.map(|batch| &batch.cache.layouts);
             #[cfg(not(feature = "skia-gpu"))]
             let layouts = None;
             if let Some(mark) =
@@ -593,7 +591,7 @@ pub(super) fn stroke_mark<'a>(
             }
         }
         return super::brush::coverage(&brush, pieces, width, pixel.unwrap_or(1.), window)
-            .map(Mark::Path)
+            .map(|path| Mark::Region(path.into()))
             .map_err(at_brush);
     }
     let mut brush = Paint::default();
@@ -623,9 +621,9 @@ pub(super) fn stroke_mark<'a>(
                 },
             )
             .context("could not align stroke")
-            .map(Mark::Path)
+            .map(|path| Mark::Region(path.into()))
     } else {
-        Ok(Mark::Path(outline))
+        Ok(Mark::Region(outline.into()))
     }
 }
 

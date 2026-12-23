@@ -1,6 +1,6 @@
 //! A single flat source through a device mask. Keep the two RGBA8
 //! roundings of the paint layer and DstIn before normal composition.
-use super::{BrushBatch, Coverage, ToneMark, TonePass, covers_layer, mask_transform};
+use super::{BrushBatch, Coverage, Laid, covers_layer, mask_transform};
 use skia_safe::{
     AlphaType, BlendMode, Canvas, Color4f, ColorType, Data, FilterMode, IRect, Image, ImageInfo,
     Matrix, Paint, Rect, RoundOut, RuntimeEffect, Shader, TileMode,
@@ -87,7 +87,7 @@ fn colorize(canvas: &Canvas, mask: &Image, color: Color4f) -> Option<()> {
 }
 
 impl BrushBatch<'_> {
-    pub(in crate::render::ncf::brush) fn paint_plane_mask(
+    pub(in crate::render::skia::mark) fn paint_plane_mask(
         &self,
         canvas: &Canvas,
         mask: &Image,
@@ -96,7 +96,11 @@ impl BrushBatch<'_> {
         self.recorder.is_none() && colorize(canvas, mask, bottom.color4f()).is_some()
     }
 
-    pub(in crate::render::ncf) fn first_solid(&self, canvas: &Canvas, paint: Paint) -> Paint {
+    pub(in crate::render::skia::mark) fn first_solid(
+        &self,
+        canvas: &Canvas,
+        paint: Paint,
+    ) -> Paint {
         if self.recorder.is_none() {
             fill_layer(canvas, paint)
         } else {
@@ -124,14 +128,13 @@ fn shader(mask: &Image, pixel: [u32; 4]) -> Option<Shader> {
     })
 }
 
-impl ToneMark<'_> {
+impl Laid<'_> {
     /// Keep small marks on the CPU. The isolated layer starts clear,
     /// so it can hold the gray coverage itself. As in tone_alpha, the
     /// first channel already contains the antialiased luminance byte.
-    pub(in crate::render::ncf::brush) fn paint_small_plane(
+    pub(in crate::render::skia::mark) fn paint_small_plane(
         &self,
         canvas: &Canvas,
-        passes: &[TonePass],
         bottom: &Paint,
         area: IRect,
         matrix: &Matrix,
@@ -146,7 +149,9 @@ impl ToneMark<'_> {
         let Some(pixel) = premul(bottom.color4f()) else {
             return false;
         };
-        self.cover(canvas, passes, &Paint::default());
+        if self.cover(canvas, &Paint::default()).is_err() {
+            return false;
+        }
         let Some(layer) = canvas.access_top_layer_pixels() else {
             return false;
         };
@@ -162,7 +167,7 @@ impl ToneMark<'_> {
 
     /// The caller has sampled exactly one solid, normal paint outside
     /// any filter. Draw only the same mask rectangle as the raster path.
-    pub(in crate::render::ncf) fn draw_solid(
+    pub(in crate::render::skia::mark) fn draw_solid(
         &self,
         canvas: &Canvas,
         brushes: &mut Option<&BrushBatch<'_>>,

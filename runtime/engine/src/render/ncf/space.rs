@@ -530,7 +530,7 @@ mod tests {
     #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
     #[test]
     fn large_plane_mask_preserves_every_projected_pixel() -> Result<()> {
-        use super::super::brush::gpu::PLANE_MASKS;
+        use crate::render::skia::mark::PLANE_MASKS;
         use crate::{RenderBackend, RenderPainter};
 
         // The transformed stripe crosses the plane edges. The small foreground

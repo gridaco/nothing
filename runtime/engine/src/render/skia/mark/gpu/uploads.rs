@@ -161,35 +161,29 @@ impl BrushBatch<'_> {
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow::Result<()> {
-    use super::super::{Brush, Kind, MeshUse, ToneMap, tests::test_tone, tone};
+    use super::super::Laid;
     use super::BATCH_BYTES;
+    use crate::render::{
+        ncf::{
+            BrushLayouts,
+            samples::{Stroke, coverage},
+        },
+        skia::Kept,
+    };
     use crate::{RenderBackend, RenderPainter};
-    use skia_safe::{IRect, Matrix, Path};
+    use skia_safe::{IRect, Matrix};
 
     let mut gpu =
         crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-    let art = test_tone(|x, y| (x * 37 + y * 23) as u8);
-    let brush = Brush {
-        art: &art,
-        kind: Kind::Stretch,
-        profile: None,
-        ends: [0., 0.],
-    };
-    let path = Path::from_svg("M-10 48H160").unwrap();
+    let art = coverage(|x, y| (x * 37 + y * 23) as u8);
+    let layouts = BrushLayouts::default();
+    let mark = Stroke::new(&art, "M-10 48H160", 128.).mark(Some(&layouts));
     let area = IRect::from_wh(128, 96);
     let shift = |i: usize| Matrix::translate((i as f32 / 64., 0.));
     let (texture, _) =
         gpu.skia_for_test()
             .paint_srgb([128, 96 * 48], [0; 2], |canvas, batch| {
-                let mark = tone(
-                    &brush,
-                    &path,
-                    128.,
-                    1.,
-                    None,
-                    Some((batch.layouts(), MeshUse::Required)),
-                )?
-                .unwrap();
+                let mark = Laid::new(&mark, &batch.cache.skia);
                 for i in 0..48 {
                     let mask = batch.cover(&mark, area, &shift(i)).unwrap();
                     canvas.draw_image(&mask, (0., (i * 96) as f32), None);
@@ -239,16 +233,14 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
                 assert!(batch.cover(&mark, area, &shift(33)).is_none());
                 Ok(())
             })?;
-    let fresh = tone(&brush, &path, 128., 1., None, None)?.unwrap();
-    let ToneMap::Stretch(passes) = &fresh.map else {
-        unreachable!()
-    };
+    let kept = Kept::default();
+    let fresh = Laid::new(&mark, &kept);
     for (i, rows) in gpu
         .read_texture(&texture)?
         .chunks_exact(128 * 96 * 4)
         .enumerate()
     {
-        let cpu = fresh.cpu_mask(passes, area, &shift(i))?;
+        let cpu = fresh.cpu_mask(area, &shift(i))?;
         let expected = cpu.peek_pixels().unwrap();
         assert!(
             rows.chunks_exact(4)
@@ -264,19 +256,21 @@ fn upload_pages_keep_bindings_separate_and_within_the_drawing_limit() -> anyhow:
 #[test]
 #[ignore = "samples Metal allocations, run in isolation"]
 fn aborted_upload_pages_release_without_a_later_drawing() -> anyhow::Result<()> {
-    use super::super::{Brush, Kind, MeshUse, ToneMap, tests::test_tone, tone};
+    use super::super::Laid;
     use super::SUBMIT_MASKS;
-    use crate::{RenderBackend, RenderPainter};
-    use skia_safe::{IRect, Matrix, Path};
-
-    let art = test_tone(|x, y| (x * 37 + y * 23) as u8);
-    let brush = Brush {
-        art: &art,
-        kind: Kind::Stretch,
-        profile: None,
-        ends: [0., 0.],
+    use crate::render::{
+        ncf::{
+            BrushLayouts,
+            samples::{Stroke, coverage},
+        },
+        skia::Kept,
     };
-    let path = Path::from_svg("M-10 48H160").unwrap();
+    use crate::{RenderBackend, RenderPainter};
+    use skia_safe::{IRect, Matrix};
+
+    let art = coverage(|x, y| (x * 37 + y * 23) as u8);
+    let layouts = BrushLayouts::default();
+    let mark = Stroke::new(&art, "M-10 48H160", 128.).mark(Some(&layouts));
     let area = IRect::from_wh(128, 96);
     let shift = |i: usize| Matrix::translate((i as f32 / 256., 0.));
     for dispatched in [0, SUBMIT_MASKS] {
@@ -290,15 +284,7 @@ fn aborted_upload_pages_release_without_a_later_drawing() -> anyhow::Result<()> 
                 .skia_for_test()
                 .paint_srgb([128, 96], [0; 2], |canvas, batch| {
                     device = Some(batch.device.clone());
-                    let mark = tone(
-                        &brush,
-                        &path,
-                        128.,
-                        1.,
-                        None,
-                        Some((batch.layouts(), MeshUse::Required)),
-                    )?
-                    .unwrap();
+                    let mark = Laid::new(&mark, &batch.cache.skia);
                     for i in 0..dispatched + START + 2 {
                         let mask = batch.cover(&mark, area, &shift(i)).unwrap();
                         canvas.draw_image(&mask, (0., 0.), None);
@@ -337,25 +323,15 @@ fn aborted_upload_pages_release_without_a_later_drawing() -> anyhow::Result<()> 
         let (texture, _) = gpu
             .skia_for_test()
             .paint_srgb([128, 96], [0; 2], |canvas, batch| {
-                let mark = tone(
-                    &brush,
-                    &path,
-                    128.,
-                    1.,
-                    None,
-                    Some((batch.layouts(), MeshUse::Required)),
-                )?
-                .unwrap();
+                let mark = Laid::new(&mark, &batch.cache.skia);
                 let mask = batch.cover(&mark, area, &shift(0)).unwrap();
                 assert_eq!(batch.pending.borrow().len(), 1);
                 canvas.draw_image(&mask, (0., 0.), None);
                 Ok(())
             })?;
-        let fresh = tone(&brush, &path, 128., 1., None, None)?.unwrap();
-        let ToneMap::Stretch(passes) = &fresh.map else {
-            unreachable!()
-        };
-        let expected = fresh.cpu_mask(passes, area, &shift(0))?;
+        let kept = Kept::default();
+        let fresh = Laid::new(&mark, &kept);
+        let expected = fresh.cpu_mask(area, &shift(0))?;
         let actual: Vec<_> = gpu
             .read_texture(&texture)?
             .chunks_exact(4)

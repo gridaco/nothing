@@ -1,22 +1,21 @@
 //! Immutable device-space coverage for an unchanged stretch. The caller
 //! still evaluates the stroke, all paints and the original coverage limits.
-use super::super::layout::FitId;
-use super::{Image, Matrix, ToneMark};
+use super::{Image, Laid, Matrix, Tone};
+use nothing_picture::{Outline, Strips};
 use std::{
     collections::VecDeque,
-    rc::Rc,
     sync::{Arc, Weak},
 };
 
 const BYTES: usize = 64 << 20;
 const ENTRIES: usize = 1024;
 
-/// Each admitted plain stretch layout owns a distinct token. Its key
-/// covers the trimmed path, profile, fit precision and artwork dimensions.
-/// The mesh margin also depends on pixel size. Keep only a weak identity
-/// for the actual tone samples so an edit cannot pin superseded artwork.
+/// An unchanged stroke has the same outline and strips. The margin around
+/// them also depends on the pixel size. Keep only a weak identity for each,
+/// so an edit cannot pin what it replaced.
 pub(super) struct Key {
-    layout: Rc<FitId>,
+    strips: Weak<Strips>,
+    footprint: Weak<Outline>,
     tone: Weak<Vec<u8>>,
     pixel: u32,
     matrix: [u32; 6],
@@ -25,17 +24,25 @@ pub(super) struct Key {
 }
 
 impl Key {
+    /// Nothing for strips that only this picture holds, because nobody can
+    /// bring them back.
     pub(super) fn new(
-        mark: &ToneMark<'_>,
+        mark: &Laid<'_>,
         matrix: &Matrix,
         size: [u32; 2],
         raster: bool,
     ) -> Option<Self> {
-        let (layout, pixel) = mark.layout.as_ref()?;
-        Some(Self {
-            layout: layout.clone(),
-            tone: Arc::downgrade(&mark.tone.alpha),
-            pixel: *pixel,
+        let Tone::Bent(ribbons) = &mark.mark.tone else {
+            return None;
+        };
+        let [ribbon] = ribbons.as_slice() else {
+            return None;
+        };
+        (Arc::strong_count(&ribbon.strips) > 1).then(|| Self {
+            strips: Arc::downgrade(&ribbon.strips),
+            footprint: Arc::downgrade(&mark.mark.footprint),
+            tone: Arc::downgrade(ribbon.artwork.bytes()),
+            pixel: mark.mark.pixel.to_bits(),
             // The affine transform is already relative to the clipped mask.
             matrix: std::array::from_fn(|i| matrix[i].to_bits()),
             size,
@@ -46,7 +53,8 @@ impl Key {
 
 impl PartialEq for Key {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.layout, &other.layout)
+        self.strips.ptr_eq(&other.strips)
+            && self.footprint.ptr_eq(&other.footprint)
             && self.tone.ptr_eq(&other.tone)
             && self.pixel == other.pixel
             && self.matrix == other.matrix
@@ -63,7 +71,7 @@ struct Mask {
 }
 
 #[derive(Default)]
-pub(super) struct Masks {
+pub(in crate::render::skia) struct Masks {
     recent: VecDeque<Mask>,
     bytes: usize,
 }
@@ -106,7 +114,8 @@ mod tests {
     fn both_limits_evict_without_pinning_a_source() {
         let alpha = Arc::new(vec![255u8]);
         let key = |n| Key {
-            layout: Rc::default(),
+            strips: Weak::new(),
+            footprint: Weak::new(),
             tone: Arc::downgrade(&alpha),
             pixel: n,
             matrix: [0; 6],

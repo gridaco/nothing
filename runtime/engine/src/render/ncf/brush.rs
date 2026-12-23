@@ -2,31 +2,23 @@
 //!
 //! Stretch refits each piece by default. Progressive reveal and scatter
 //! select ink or copies along the original contour before overlap.
-#[cfg(feature = "skia-gpu")]
-mod affine;
 mod distance;
-#[cfg(feature = "skia-gpu")]
-mod edges;
-#[cfg(feature = "skia-gpu")]
-pub(crate) mod gpu;
 mod layout;
 pub(crate) use layout::BrushLayouts;
 #[path = "../../../../../ncf/shared/scatter.rs"]
-mod placement;
+pub(in crate::render) mod placement;
 #[path = "../../../../../ncf/shared/progressive.rs"]
 mod progressive;
+mod strips;
 
-use super::{Element, child, moment::Moment};
+use super::{Element, child, moment::Moment, outline::Region, place};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
+use nothing_picture::{Format, Mark, Piece, Pixels, Place, Ribbon};
 use placement::{Overlap, Pattern, Placement, Variation};
-#[cfg(feature = "skia-gpu")]
-use skia_safe::surfaces;
 use skia_safe::{
-    AlphaType, BlendMode, Canvas, Color, ColorSpace, ColorType, ContourMeasure, ContourMeasureIter,
-    Data, FilterMode, IRect, Image, ImageInfo, Matrix, MipmapMode, Paint, Path, PathBuilder,
-    PathFillType, PathOp, PathVerb, Point, Rect, RoundOut, SamplingOptions, TileMode,
-    canvas::SaveLayerRec, images, luma_color_filter, vertices,
+    ContourMeasure, ContourMeasureIter, IRect, Matrix, Path, PathBuilder, PathFillType, PathOp,
+    PathVerb, Point, Rect, RoundOut,
 };
 use std::{
     borrow::Cow,
@@ -36,7 +28,6 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::Path as FilePath,
-    rc::Rc,
     sync::Arc,
 };
 
@@ -53,7 +44,8 @@ const TIGHT: f32 = 0.9;
 /// Most copies one scattered piece may place.
 const COPIES: usize = 65_536;
 /// Most points one brushed stroke may build: fitted outline points,
-/// sections, the points of every scattered copy and tonal mesh vertices.
+/// sections, the points of every scattered copy and the corners of the
+/// triangles that lay tonal artwork.
 pub(super) const POINTS: f64 = 16_777_216.;
 /// Most edge/run intersections one brushed stroke may visit.
 const CLIPS: f64 = 4_294_967_296.;
@@ -72,10 +64,11 @@ const FINE: f32 = 8192.;
 const SVG: &str = "http://www.w3.org/2000/svg";
 /// The PNG signature. Artwork that begins with it is read as tone.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
-/// Fewest and most rows of a tonal mesh across a piece.
-const ROWS: [usize; 2] = [2, 48];
-/// Fit units of stroke width per row of a tonal mesh, before the limits.
-const ROW_SPAN: f32 = 6.;
+/// Most pixels a scattered mark of tonal artwork may cover.
+const SCATTER_PIXELS: usize = 16_777_216;
+/// Most times the copies of a scattered mark may cover a pixel, over all
+/// pixels.
+const SCATTER_VISITS: u64 = 67_108_864;
 
 /// Brush artwork: opaque ink from an SVG file, or tone from a PNG image.
 #[derive(PartialEq, Eq, Hash)]
@@ -89,7 +82,7 @@ impl Artwork {
     fn size(&self) -> [f32; 2] {
         match self {
             Artwork::Ink(art) => art.size,
-            Artwork::Tone(tone) => tone.size,
+            Artwork::Tone(tone) => tone.size(),
         }
     }
 
@@ -111,63 +104,53 @@ impl Artwork {
 /// Brush artwork read as tone. The alpha of each pixel is how much of the
 /// stroke's paint it lays, and its color is not read. The image's pixel
 /// grid is the artwork box, one unit to a pixel.
+#[derive(PartialEq, Eq)]
 pub(super) struct Tone {
-    size: [f32; 2],
-    /// One byte of alpha for each pixel, row by row.
-    alpha: Arc<Vec<u8>>,
-    /// The alpha as an opaque gray picture, which a mark samples.
-    image: Image,
+    artwork: Pixels,
 }
 
 impl Tone {
     fn decode(path: &FilePath) -> Result<Self> {
         let raster = super::super::image::paint_image(path)
             .with_context(|| format!("decode brush artwork {}", path.display()))?;
-        let [width, height] = raster.size;
         // Premultiplying leaves alpha as the file states it.
-        let alpha: Vec<u8> = raster.rgba.chunks_exact(4).map(|pixel| pixel[3]).collect();
-        let image = Self::gray(&alpha, [width as usize, height as usize])?;
-        Ok(Self {
-            size: [width as f32, height as f32],
-            alpha: Arc::new(alpha),
-            image,
-        })
+        let alpha = raster.rgba.chunks_exact(4).map(|pixel| pixel[3]).collect();
+        Self::new(alpha, raster.size)
     }
 
-    fn gray(alpha: &[u8], [width, height]: [usize; 2]) -> Result<Image> {
-        let info = ImageInfo::new(
-            (width as i32, height as i32),
-            ColorType::Gray8,
-            AlphaType::Opaque,
-            ColorSpace::new_srgb(),
-        );
-        images::raster_from_data(&info, Data::new_copy(alpha), width).context("create brush tone")
+    fn new(alpha: Vec<u8>, size: [u32; 2]) -> Result<Self> {
+        let artwork = Pixels::new(size, Format::Coverage, Arc::new(alpha))
+            .context("brush tone needs a byte for each pixel")?;
+        Ok(Self { artwork })
+    }
+
+    fn size(&self) -> [f32; 2] {
+        self.artwork.size().map(|side| side as f32)
+    }
+
+    /// The artwork as far as a reveal has uncovered it.
+    fn limited(&self, reveal: progressive::Window) -> Pixels {
+        let size = self.artwork.size();
+        let alpha = reveal.limit_alpha(self.artwork.bytes(), size.map(|side| side as usize));
+        Pixels::new(size, Format::Coverage, Arc::new(alpha)).expect("a reveal keeps the size")
     }
 
     /// The whole box as ink. Its fitted image is where the tone may lay
     /// paint, and its anti-aliased edge is the edge of the mark.
     fn footprint(&self) -> Art {
-        let [width, height] = self.size;
+        let [width, height] = self.size();
         Art {
-            size: self.size,
+            size: self.size(),
             data: format!("M0 0H{width}V{height}H0Z"),
             reversed: vec![false],
         }
     }
 }
 
-impl PartialEq for Tone {
-    fn eq(&self, other: &Self) -> bool {
-        self.size == other.size && self.alpha == other.alpha
-    }
-}
-
-impl Eq for Tone {}
-
 impl Hash for Tone {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.size.map(f32::to_bits).hash(state);
-        self.alpha.hash(state);
+        self.artwork.size().hash(state);
+        self.artwork.bytes().hash(state);
     }
 }
 
@@ -1254,35 +1237,21 @@ pub(super) fn coverage<'p>(
     coverage_in(brush, &space, window, &mut Budget::default(), None)
 }
 
-/// Keep only the mesh inputs from fitting the footprint. The whole
-/// footprint must pass its work limits and be nonempty before meshing.
+/// What tonal artwork needs besides the footprint.
 #[derive(Default)]
-struct ToneGeometry<'a> {
-    layout: Option<Rc<layout::FitId>>,
-    check_only: Option<u32>,
-    verified: Option<Rc<layout::Layout>>,
-    pieces: Vec<TonePiece<'a>>,
-    copies: Vec<Matrix>,
+struct Laid {
+    /// The columns along each contour, and the reveal that limits the end of
+    /// its artwork.
+    pieces: Vec<(Piece, Option<progressive::Window>)>,
+    copies: Vec<Place>,
 }
 
-struct TonePiece<'a> {
-    contour: ContourMeasure,
-    fit: Fit<'a>,
-    stations: Rc<Stations>,
-}
-
-struct Stations {
-    corners: Vec<Corner>,
-    /// Mesh stations in contour distance. A hidden run has none.
-    runs: Vec<Vec<f32>>,
-}
-
-fn coverage_in<'a>(
-    brush: &'a Brush<'_>,
+fn coverage_in(
+    brush: &Brush<'_>,
     space: &FitSpace,
     window: Option<[f64; 2]>,
     budget: &mut Budget,
-    mut tone: Option<&mut ToneGeometry<'a>>,
+    mut tone: Option<&mut Laid>,
 ) -> Result<Path> {
     let width = space.width;
     let footprint;
@@ -1300,16 +1269,15 @@ fn coverage_in<'a>(
     }
     match brush.kind {
         Kind::Stretch | Kind::Progressive => {
+            let tonal = matches!(brush.art, Artwork::Tone(_));
             stretch_contours(brush, space, window, |contour, fit| {
-                stretch(
-                    (&mut out, tone.as_deref_mut()),
-                    art,
-                    &outline,
-                    contour,
-                    fit,
-                    budget,
-                    matches!(brush.art, Artwork::Tone(_)),
-                )
+                let ends_early = fit.visible[1] < fit.length && brush.ends[1] > 0.;
+                let limit = fit.reveal.filter(|_| ends_early);
+                let piece = stretch(&mut out, art, &outline, &contour, &fit, budget, tonal)?;
+                if let (Some(laid), Some(piece)) = (tone.as_deref_mut(), piece) {
+                    laid.pieces.push((piece, limit));
+                }
+                Ok(())
             })?;
         }
         Kind::Scatter {
@@ -1361,7 +1329,7 @@ fn coverage_in<'a>(
                 .map_err(anyhow::Error::msg)?;
                 if !placements.is_empty() {
                     scatter(
-                        (&mut out, tone.as_deref_mut().map(|g| &mut g.copies)),
+                        (&mut out, tone.as_deref_mut().map(|laid| &mut laid.copies)),
                         art,
                         &outline,
                         contour,
@@ -1381,729 +1349,103 @@ fn coverage_in<'a>(
     Ok(footprint)
 }
 
-/// A brushed mark of tonal artwork, ready to draw its coverage.
-pub(super) struct ToneMark<'a> {
-    #[cfg(feature = "skia-gpu")]
-    layout: Option<(Rc<layout::FitId>, u32)>,
-    tone: &'a Tone,
-    footprint: Path,
-    bounds: Rect,
-    map: ToneMap<'a>,
+/// A brushed mark of tonal artwork, and the region that no part of it leaves.
+pub(super) struct ToneMark {
+    pub(super) footprint: Region,
+    pub(super) mark: Mark,
 }
 
-struct TonePass {
-    image: Image,
-    body: Mesh,
-    fringe: Option<Mesh>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum MeshUse {
-    Required,
-    Discarded,
-    OnMaskMiss,
-}
-
-// This recipe lives only through the current paint stack. The exact fit
-// and pixel margin already passed the work and coordinate checks. Nothing
-// retains vertices, even when the prepared mask survives another draw.
-struct VerifiedStretch<'a> {
-    layout: Rc<layout::Layout>,
-    brush: Brush<'a>,
-    space: FitSpace<'static>,
-    margin: f32,
-    passes: std::cell::OnceCell<Vec<TonePass>>,
-}
-
-impl VerifiedStretch<'_> {
-    fn passes(&self, tone: &Tone) -> Result<&[TonePass]> {
-        if let Some(passes) = self.passes.get() {
-            return Ok(passes);
-        }
-        // Hold the validated stations only for this mark. A miss or
-        // CPU fallback does not need to search the layout cache again.
-        let mut budget = Budget::default();
-        let mut geometry = ToneGeometry::default();
-        if !self
-            .layout
-            .restore(&self.brush, &self.space, &mut budget, &mut geometry)?
-        {
-            geometry.pieces.clear();
-            coverage_in(
-                &self.brush,
-                &self.space,
-                None,
-                &mut budget,
-                Some(&mut geometry),
-            )?;
-        }
-        let passes = stretch_passes(
+impl ToneMark {
+    fn new(footprint: Region, pixel: f32, tone: nothing_picture::Tone) -> Self {
+        let mark = Mark {
+            footprint: footprint.outline(),
+            pixel,
             tone,
-            &self.brush,
-            self.space.unit,
-            self.margin,
-            geometry.pieces,
-            budget,
-        )?;
-        Ok(self.passes.get_or_init(|| passes))
-    }
-}
-
-enum ToneMap<'a> {
-    Verified(Box<VerifiedStretch<'a>>),
-    /// A compound reveal has at most two textures: the original tone on
-    /// preceding contours and a limited tone at the single advancing tip.
-    Stretch(Vec<TonePass>),
-    Scatter {
-        copies: Vec<Matrix>,
-        overlap: Overlap,
-    },
-}
-
-#[cfg(test)]
-thread_local! {
-    pub(super) static STRETCH_MASKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-impl ToneMark<'_> {
-    pub(super) fn footprint(&self) -> &Path {
-        &self.footprint
-    }
-
-    pub(super) fn bounds(&self) -> Rect {
-        self.bounds
-    }
-
-    pub(super) fn needs_device_checks(&self) -> bool {
-        matches!(self.map, ToneMap::Scatter { .. })
-    }
-
-    #[cfg(feature = "skia-gpu")]
-    fn can_compute(&self) -> bool {
-        match &self.map {
-            ToneMap::Verified(_) => true,
-            ToneMap::Stretch(passes) => (1..=2).contains(&passes.len()),
-            ToneMap::Scatter { .. } => false,
-        }
-    }
-
-    fn passes(&self) -> Result<&[TonePass]> {
-        match &self.map {
-            ToneMap::Verified(recipe) => recipe.passes(self.tone),
-            ToneMap::Stretch(passes) => Ok(passes),
-            ToneMap::Scatter { .. } => bail!("expected a tonal stretch"),
-        }
-    }
-
-    /// Apply the coverage straight to the isolated paint layer.
-    /// DstIn leaves pixels outside an image untouched. The image must
-    /// cover every pixel in the isolated layer.
-    #[cfg(feature = "skia-gpu")]
-    pub(super) fn apply_full_mask(
-        &self,
-        canvas: &Canvas,
-        brushes: &mut Option<&gpu::BrushBatch<'_>>,
-        bottom: &Paint,
-        inside: &Paint,
-    ) -> bool {
-        if !self.can_compute() {
-            return false;
-        }
-        let Some(batch) = *brushes else {
-            return false;
         };
-        if !canvas.is_clip_rect() {
-            return false;
-        }
-        let matrix = canvas.local_to_device_as_3x3();
-        if !matrix.is_finite() || matrix.has_perspective() {
-            return false;
-        }
-        let area = if canvas.recorder().is_some() {
-            // Compare the uncut Graphite extent before intersecting the clip.
-            let area: IRect = matrix.map_rect(self.bounds).0.round_out();
-            if canvas.device_clip_bounds() != Some(area) {
-                return false;
-            }
-            area
-        } else {
-            // On raster planes the mask is computed for the actual layer.
-            let Some(area) = batch.plane_area(canvas) else {
-                return false;
-            };
-            if !gpu::compute_plane_mask(area) {
-                let Ok(passes) = self.passes() else {
-                    return false;
-                };
-                return self.paint_small_plane(canvas, passes, bottom, area, &matrix);
-            }
-            area
-        };
-        // A failed attempt can already have reserved batch storage. Keep
-        // the ordinary mask layer and raster fallback, without retrying it.
-        *brushes = None;
-        let Some(image) = batch.cover(self, area, &matrix) else {
-            return false;
-        };
-        #[cfg(test)]
-        STRETCH_MASKS.set(STRETCH_MASKS.get() + 1);
-        if !batch.paint_plane_mask(canvas, &image, bottom) {
-            canvas.draw_paint(bottom);
-            Self::draw_mask_image(canvas, &image, area, Some(inside));
-        }
-        true
+        Self { footprint, mark }
     }
 
-    /// Draw one alpha mask for the entire paint stack. Stretch takes the
-    /// largest tone across folds. Scatter combines each whole copy once.
-    #[cfg(test)]
-    pub(super) fn draw(&self, canvas: &Canvas) -> Result<()> {
-        self.draw_with(canvas, None)
-    }
-
-    pub(super) fn draw_with(
-        &self,
-        canvas: &Canvas,
-        _brushes: Option<&super::BrushBatch<'_>>,
-    ) -> Result<()> {
-        if let ToneMap::Scatter { copies, overlap } = &self.map {
-            return self.draw_copies(canvas, copies, *overlap);
-        }
-        if matches!(&self.map,ToneMap::Stretch(s) if s.is_empty()) {
-            return Ok(());
-        }
-        #[cfg(test)]
-        STRETCH_MASKS.set(STRETCH_MASKS.get() + 1);
-        #[cfg(feature = "skia-gpu")]
-        if canvas.recorder().is_some() {
-            return self.draw_mask(canvas, _brushes);
-        }
-        let mut luma = Paint::default();
-        luma.set_color_filter(luma_color_filter::new());
-        self.cover(canvas, self.passes()?, &luma);
-        Ok(())
-    }
-
-    /// Resolve the mask in device space on both painters. Each copy owns
-    /// one inverse map. A tessellation seam must never add ink twice, and
-    /// averaging the edge samples before overlap would darken coincident
-    /// opaque silhouettes. Retain four floating samples through the last
-    /// copy and quantize only once, on upload.
-    fn draw_copies(&self, canvas: &Canvas, copies: &[Matrix], overlap: Overlap) -> Result<()> {
-        let device = canvas.local_to_device_as_3x3();
-        let Some(clip) = canvas.device_clip_bounds() else {
-            return Ok(());
-        };
-        let Some(area) = IRect::intersect(&device.map_rect(self.bounds).0.round_out(), &clip)
+    /// Refuse scattered copies that a painter would sample too often.
+    /// `visible` is the part of the picture that can show, in pixels.
+    pub(super) fn check_copies(&self, to_pixels: &Matrix, visible: IRect) -> Result<()> {
+        let nothing_picture::Tone::Scattered {
+            artwork, copies, ..
+        } = &self.mark.tone
         else {
             return Ok(());
         };
-        let stride = area.width() as usize;
-        let count = stride.saturating_mul(area.height() as usize);
-        ensure!(count <= 16_777_216, "a scatter mask needs too many pixels");
-        let size = self.tone.size.map(|n| n as usize);
-        let bounds = Rect::from_wh(self.tone.size[0], self.tone.size[1]);
-
-        // Limit repeated visits separately from mask size. Check the total
-        // before sampling, so extremely dense or magnified rows fail early.
-        let mut visits = 0_u64;
-        let mut visible = Vec::new();
+        let covered = |rect| to_pixels.map_rect(rect).0.round_out();
+        let footprint = self.footprint.path.compute_tight_bounds();
+        let Some(area) = IRect::intersect(&covered(footprint), &visible) else {
+            return Ok(());
+        };
+        ensure!(
+            (area.width() as usize).saturating_mul(area.height() as usize) <= SCATTER_PIXELS,
+            "a scatter mask needs too many pixels"
+        );
+        let [width, height] = artwork.size().map(|side| side as f32);
+        let mut visits = 0;
         for copy in copies {
-            let placed = device * *copy;
-            let Some(rect) = IRect::intersect(&placed.map_rect(bounds).0.round_out(), &area) else {
-                continue;
-            };
-            let Some(inverse) = placed.invert() else {
-                continue;
-            };
-            visits += rect.width() as u64 * rect.height() as u64;
-            ensure!(
-                visits <= 67_108_864,
-                "scattered artwork needs too many samples"
-            );
-            visible.push((rect, inverse));
-        }
-        if visible.is_empty() {
-            return Ok(());
-        }
-        let mut mask = vec![[0_f32; 4]; count];
-        for (rect, inverse) in visible {
-            for y in rect.top..rect.bottom {
-                let row = (y - area.top) as usize * stride;
-                for x in rect.left..rect.right {
-                    let samples = &mut mask[row + (x - area.left) as usize];
-                    let (x, y) = (x as f32, y as f32);
-                    let mut points = [
-                        Point::new(x + 0.25, y + 0.25),
-                        Point::new(x + 0.75, y + 0.25),
-                        Point::new(x + 0.25, y + 0.75),
-                        Point::new(x + 0.75, y + 0.75),
-                    ];
-                    inverse.map_points_inplace(&mut points);
-                    for (dst, at) in samples.iter_mut().zip(points) {
-                        let src =
-                            placement::sample(&self.tone.alpha, size, [at.x as f64, at.y as f64]);
-                        *dst = overlap.combine(*dst, src);
-                    }
-                }
+            let placed = *to_pixels * place::as_matrix(copy);
+            let covered: IRect = placed.map_rect(Rect::from_wh(width, height)).0.round_out();
+            if let Some(covered) = IRect::intersect(&covered, &area)
+                && placed.invert().is_some()
+            {
+                visits += covered.width() as u64 * covered.height() as u64;
+                ensure!(
+                    visits <= SCATTER_VISITS,
+                    "scattered artwork needs too many samples"
+                );
             }
         }
-        let alpha: Vec<u8> = mask
-            .into_iter()
-            .map(|v| (v.into_iter().sum::<f32>() * (255. / 4.)).round() as u8)
-            .collect();
-        let info = ImageInfo::new(area.size(), ColorType::Alpha8, AlphaType::Premul, None);
-        let image = images::raster_from_data(&info, Data::new_copy(&alpha), stride)
-            .context("create scattered brush coverage")?;
-        Self::draw_mask_image(canvas, &image, area, None);
         Ok(())
-    }
-
-    fn draw_mask_image(canvas: &Canvas, image: &Image, area: IRect, paint: Option<&Paint>) {
-        canvas.save();
-        canvas.reset_matrix();
-        canvas.draw_image(image, (area.left as f32, area.top as f32), paint);
-        canvas.restore();
-    }
-
-    /// A single Graphite Lighten draw can lose earlier triangles at
-    /// crossings. Resolve the entire mark at device resolution before
-    /// painting it, using the original raster path for unsupported masks.
-    #[cfg(feature = "skia-gpu")]
-    fn draw_mask(&self, canvas: &Canvas, brushes: Option<&gpu::BrushBatch<'_>>) -> Result<()> {
-        let matrix = canvas.local_to_device_as_3x3();
-        let Some(clip) = canvas.device_clip_bounds() else {
-            return Ok(());
-        };
-        let Some(area) = IRect::intersect(&matrix.map_rect(self.bounds).0.round_out(), &clip)
-        else {
-            return Ok(());
-        };
-        let image = match brushes.and_then(|b| b.cover(self, area, &matrix)) {
-            Some(image) => image,
-            None => self.cpu_mask(self.passes()?, area, &matrix)?,
-        };
-        Self::draw_mask_image(canvas, &image, area, None);
-        Ok(())
-    }
-
-    #[cfg(feature = "skia-gpu")]
-    fn cpu_mask(&self, passes: &[TonePass], area: IRect, matrix: &Matrix) -> Result<Image> {
-        let mut surface = surfaces::raster_n32_premul(area.size())
-            .context("allocate the coverage of tonal artwork")?;
-        let pixels = surface.canvas();
-        pixels.translate((-area.left as f32, -area.top as f32));
-        pixels.concat(matrix);
-        self.cover(pixels, passes, &Paint::default());
-        Self::tone_alpha(&mut surface)
-    }
-
-    /// Only opaque Gray8 samples and transparent black enter the isolated
-    /// N32 surface. Lighten and DstOver preserve equal RGB, so luminance
-    /// is that same byte. DstIn scales it just as it would scale alpha.
-    /// Upload one coverage byte per pixel without a luma filter pass.
-    #[cfg(feature = "skia-gpu")]
-    fn tone_alpha(surface: &mut skia_safe::Surface) -> Result<Image> {
-        let map = surface.peek_pixels().context("read tonal coverage")?;
-        let width = map.width() as usize;
-        let mut alpha = Vec::with_capacity(width * map.height() as usize);
-        for row in map
-            .bytes()
-            .context("read tonal pixels")?
-            .chunks(map.row_bytes())
-        {
-            // Both RGBA and BGRA store a gray channel first.
-            alpha.extend(row[..width * 4].chunks_exact(4).map(|p| p[0]));
-        }
-        let info = ImageInfo::new(map.dimensions(), ColorType::Alpha8, AlphaType::Premul, None);
-        images::raster_from_data(&info, Data::new_with_owner(alpha), width)
-            .context("create tonal coverage")
-    }
-
-    fn cover(&self, canvas: &Canvas, passes: &[TonePass], restore: &Paint) {
-        let state = canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(restore));
-        let draw = |image: &Image, mesh: &Mesh| {
-            let mut tone = Paint::default();
-            tone.set_shader(image.to_shader(
-                (TileMode::Clamp, TileMode::Clamp),
-                SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
-                None,
-            ));
-            // On opaque gray, lighten keeps the larger value.
-            tone.set_blend_mode(BlendMode::Lighten);
-            canvas.draw_vertices(&mesh.vertices(), BlendMode::Modulate, &tone);
-        };
-        for pass in passes {
-            draw(&pass.image, &pass.body);
-        }
-        // A real sample, even zero tone, is opaque gray. Only a pixel
-        // center missed by every part may use the extra edge samples for
-        // antialiasing. Otherwise an extended row can win a crossing.
-        if passes.iter().any(|pass| pass.fringe.is_some()) {
-            let mut behind = Paint::default();
-            behind.set_blend_mode(BlendMode::DstOver);
-            let layer =
-                canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(&behind));
-            for pass in passes {
-                if let Some(fringe) = &pass.fringe {
-                    draw(&pass.image, fringe);
-                }
-            }
-            canvas.restore_to_count(layer);
-        }
-        canvas.restore_to_count(state);
-        let mut inside = Paint::default();
-        inside.set_blend_mode(BlendMode::DstIn);
-        let state = canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(&inside));
-        let mut white = Paint::default();
-        white.set_color(Color::WHITE).set_anti_alias(true);
-        canvas.draw_path(&self.footprint, &white);
-        canvas.restore_to_count(state);
     }
 }
 
 /// The mark of a brushed stroke whose artwork is tone, or nothing for ink.
 /// `pixel` is the length of one device pixel in local units.
-/// A discarded draw may validate the mesh without returning triangles.
-pub(super) fn tone<'a, 'p>(
-    brush: &Brush<'a>,
+pub(super) fn tone<'p>(
+    brush: &Brush<'_>,
     pieces: impl Into<Pieces<'p>>,
     width: f32,
     pixel: f32,
     window: Option<[f64; 2]>,
-    reuse: Option<(&BrushLayouts, MeshUse)>,
-) -> Result<Option<ToneMark<'a>>> {
+    layouts: Option<&BrushLayouts>,
+) -> Result<Option<ToneMark>> {
     let Artwork::Tone(tone) = brush.art else {
         return Ok(None);
     };
-    let mut budget = Budget::default();
     let space = FitSpace::new(pieces.into(), width, pixel)?;
-    let mut geometry = ToneGeometry::default();
-    let footprint = if let Some((layouts, demand)) = reuse {
-        geometry.check_only = (demand != MeshUse::Required).then_some(pixel.to_bits());
-        layouts.fit(brush, &space, window, &mut budget, &mut geometry)?
-    } else {
-        coverage_in(brush, &space, window, &mut budget, Some(&mut geometry))?
-    };
-    if let Kind::Scatter { overlap, .. } = brush.kind {
-        return Ok(Some(ToneMark {
-            #[cfg(feature = "skia-gpu")]
-            layout: None,
-            tone,
-            bounds: footprint.compute_tight_bounds(),
-            footprint,
-            map: ToneMap::Scatter {
-                copies: geometry.copies,
-                overlap,
+    // Refit trims are already part of the path. Progressive windows and
+    // scattered placements have inputs of their own.
+    if let (Kind::Stretch, None, Some(layouts)) = (&brush.kind, window, layouts) {
+        let (footprint, strips) = layouts.fit(brush, &space, pixel)?;
+        let artwork = tone.artwork.clone();
+        let tone = nothing_picture::Tone::Bent(vec![Ribbon { artwork, strips }]);
+        return Ok(Some(ToneMark::new(footprint, pixel, tone)));
+    }
+    let mut budget = Budget::default();
+    let mut laid = Laid::default();
+    let footprint = coverage_in(brush, &space, window, &mut budget, Some(&mut laid))?;
+    let tone = if let Kind::Scatter { overlap, .. } = brush.kind {
+        nothing_picture::Tone::Scattered {
+            artwork: tone.artwork.clone(),
+            copies: laid.copies,
+            overlap: match overlap {
+                Overlap::Accumulate => nothing_picture::Overlap::Accumulate,
+                Overlap::Max => nothing_picture::Overlap::Strongest,
             },
-        }));
-    }
-    // The mesh reaches past the footprint, so that its own edge, which is
-    // not anti-aliased, never shows.
-    let margin = 1.5 * pixel;
-    let bounds = footprint
-        .compute_tight_bounds()
-        .with_outset((margin, margin));
-    if let Some(layout) = geometry.verified
-        && let Some((_, MeshUse::OnMaskMiss)) = reuse
-        && let Pieces::Fit(path) = space.pieces
-    {
-        return Ok(Some(ToneMark {
-            #[cfg(feature = "skia-gpu")]
-            layout: Some((layout.id.clone(), pixel.to_bits())),
-            tone,
-            footprint,
-            bounds,
-            map: ToneMap::Verified(Box::new(VerifiedStretch {
-                layout,
-                brush: Brush {
-                    art: brush.art,
-                    kind: Kind::Stretch,
-                    profile: brush.profile.clone(),
-                    ends: brush.ends,
-                },
-                space: FitSpace {
-                    pieces: Pieces::Fit(Cow::Owned(path.into_owned())),
-                    width: space.width,
-                    unit: space.unit,
-                    scatter_step: space.scatter_step,
-                },
-                margin,
-                passes: std::cell::OnceCell::new(),
-            })),
-        }));
-    }
-    let passes = if width > 0. && !footprint.is_empty() {
-        stretch_passes(tone, brush, space.unit, margin, geometry.pieces, budget)?
+        }
     } else {
-        Vec::new()
+        let ribbons = strips::ribbons(tone, space.unit, laid.pieces);
+        if !footprint.is_empty() {
+            for ribbon in &ribbons {
+                strips::check(&ribbon.strips, pixel, &mut budget)?;
+            }
+        }
+        nothing_picture::Tone::Bent(ribbons)
     };
-    if let Some(id) = &geometry.layout
-        && !passes.is_empty()
-    {
-        id.checked_pixel.set(Some(pixel.to_bits()));
-    }
-    Ok(Some(ToneMark {
-        #[cfg(feature = "skia-gpu")]
-        layout: geometry.layout.map(|id| (id, pixel.to_bits())),
-        tone,
-        footprint,
-        bounds,
-        map: ToneMap::Stretch(passes),
-    }))
-}
-
-fn stretch_passes(
-    tone: &Tone,
-    brush: &Brush<'_>,
-    unit: f32,
-    margin: f32,
-    pieces: Vec<TonePiece<'_>>,
-    mut budget: Budget,
-) -> Result<Vec<TonePass>> {
-    let mut body = Mesh::default();
-    let mut fringe = Mesh::default();
-    let mut passes = Vec::new();
-    let mut finish = |body: Mesh, fringe: Mesh, image: Image| -> Result<()> {
-        if let Some(body) = body.finish(unit)? {
-            passes.push(TonePass {
-                image,
-                body,
-                fringe: fringe.finish(unit)?,
-            });
-        }
-        Ok(())
-    };
-    let mut image = tone.image.clone();
-    for piece in pieces {
-        let fit = &piece.fit;
-        if let Some(reveal) = fit.reveal
-            && fit.visible[1] < fit.length
-            && brush.ends[1] > 0.
-        {
-            // Only the last visible contour can end early. Keep the
-            // preceding contours' texture intact, even at crossings.
-            finish(
-                std::mem::take(&mut body),
-                std::mem::take(&mut fringe),
-                tone.image.clone(),
-            )?;
-            let size = tone.size.map(|x| x as usize);
-            let limited = reveal.limit_alpha(&tone.alpha, size);
-            image = Tone::gray(&limited, size)?;
-        }
-        tone_piece(&mut body, &mut fringe, piece, margin / unit, &mut budget)?;
-    }
-    finish(body, fringe, image)?;
-    Ok(passes)
-}
-
-#[derive(Default)]
-struct Mesh {
-    positions: Vec<Point>,
-    texs: Vec<Point>,
-}
-
-impl Mesh {
-    fn finish(mut self, unit: f32) -> Result<Option<Self>> {
-        if self.positions.is_empty() {
-            return Ok(None);
-        }
-        if unit != 1. {
-            for point in &mut self.positions {
-                *point = *point * unit;
-            }
-        }
-        ensure!(
-            self.positions.iter().all(|point| point.is_finite()),
-            "brushed stroke exceeds native coordinates"
-        );
-        Ok(Some(self))
-    }
-
-    fn vertices(&self) -> vertices::Vertices {
-        let mut builder = vertices::Builder::new(
-            vertices::VertexMode::Triangles,
-            self.positions.len(),
-            0,
-            vertices::BuilderFlags::HAS_TEX_COORDS,
-        );
-        builder.positions().copy_from_slice(&self.positions);
-        builder
-            .tex_coords()
-            .expect("texture coordinates were requested")
-            .copy_from_slice(&self.texs);
-        builder.detach()
-    }
-}
-
-/// Triangles that lay tonal artwork along one piece, by the same map as
-/// `stretch`: positions in fit units and texture coordinates in artwork
-/// units. The mesh runs `margin` past the box across the piece and past the
-/// ends of an open piece, where the texture holds its edge values.
-fn tone_piece(
-    body: &mut Mesh,
-    fringe: &mut Mesh,
-    piece: TonePiece<'_>,
-    margin: f32,
-    budget: &mut Budget,
-) -> Result<()> {
-    let TonePiece {
-        contour,
-        fit,
-        stations,
-    } = piece;
-    let Stations { corners, runs } = &*stations;
-    let art_height = fit.size[1];
-    let length = contour.length();
-    // Each row band is mapped by two flat triangles, which miss the bend
-    // inside a slab by about a quarter of the band times the slab's turn.
-    let count = ((fit.widest() / ROW_SPAN).ceil() as usize).clamp(ROWS[0], ROWS[1]);
-    let place = |at: Point, tangent: Point, offset: f32| {
-        Point::new(at.x - tangent.y * offset, at.y + tangent.x * offset)
-    };
-    // A column of the artwork at a distance along the piece, laid at a
-    // point with a direction of travel. Its two outer rows lie `margin`
-    // beyond the box and hold the texture's edge values.
-    let column = |at: Point, tangent: Point, sample: ToneSample| -> Vec<(Point, Point)> {
-        let ToneSample { x, width } = sample;
-        let half = width / 2.;
-        let mut column = Vec::with_capacity(count + 3);
-        column.push((place(at, tangent, -half - margin), Point::new(x, 0.)));
-        column.extend((0..=count).map(|row| {
-            let y = art_height * row as f32 / count as f32;
-            (
-                place(at, tangent, (y - art_height / 2.) * width / art_height),
-                Point::new(x, y),
-            )
-        }));
-        column.push((place(at, tangent, half + margin), Point::new(x, art_height)));
-        column
-    };
-    let mut band = |near: &[(Point, Point)], far: &[(Point, Point)], beyond_end: bool| {
-        for row in 0..near.len() - 1 {
-            let corners = [
-                near[row],
-                near[row + 1],
-                far[row],
-                far[row],
-                near[row + 1],
-                far[row + 1],
-            ];
-            let mesh = if beyond_end || row == 0 || row == count + 1 {
-                &mut *fringe
-            } else {
-                &mut *body
-            };
-            mesh.positions
-                .extend(corners.iter().map(|(position, _)| *position));
-            mesh.texs.extend(corners.iter().map(|(_, tex)| *tex));
-        }
-    };
-
-    let open = !contour.is_closed();
-    let [start, end] = fit.visible;
-    for (run, stations) in runs.iter().enumerate() {
-        if stations.is_empty() {
-            continue;
-        }
-        let last = stations.len() - 1;
-        let (lo, hi) = (stations[0], stations[last]);
-        let entering = run
-            .checked_sub(1)
-            .map(|index| &corners[index])
-            .filter(|c| c.at == lo);
-        let leaving = corners.get(run).filter(|c| c.at == hi);
-        let extend_start = lo == start && (open || start > 0.);
-        let extend_end = hi == end && (open || end < length);
-        let bands = last + usize::from(extend_start) + usize::from(extend_end);
-        budget.spend(6. * (count + 2) as f64 * bands as f64, 0.)?;
-        let mut previous: Option<Vec<_>> = None;
-        for (index, &distance) in stations.iter().enumerate() {
-            let frame = match (entering, leaving) {
-                (Some(corner), _) if index == 0 => Some((corner.vertex, corner.after)),
-                (_, Some(corner)) if index == last => Some((corner.vertex, corner.before)),
-                _ => contour.pos_tan(distance),
-            };
-            let Some((at, tangent)) = frame else { continue };
-            let [incoming, outgoing] = fit.tone_samples(distance);
-            let mut current = column(at, tangent, incoming);
-            if let Some(prev) = previous {
-                band(&prev, &current, false);
-            }
-            if index == last && extend_end {
-                band(
-                    &current,
-                    &column(at + tangent * margin, tangent, incoming),
-                    true,
-                );
-            }
-            // At a jump the next band starts from a fresh column at the
-            // same station. No triangles connect the two sides of the jump.
-            if incoming != outgoing {
-                current = column(at, tangent, outgoing);
-            }
-            if index == 0 && extend_start {
-                band(
-                    &column(at - tangent * margin, tangent, outgoing),
-                    &current,
-                    true,
-                );
-            }
-            previous = Some(current);
-        }
-    }
-    // At a corner the artwork column turns about the vertex.
-    for corner in corners {
-        if !corner.sweep {
-            continue;
-        }
-        let [arrival, sample] = fit.tone_samples(corner.at);
-        let reach = sample.width / 2. + margin;
-        let steps = ((corner.turn.abs() / (8. * CHORD / reach).sqrt()).ceil() as usize).max(1);
-        // A column holds two points a row, and a band two triangles.
-        let fan = steps as f64;
-        budget.spend((fan + 1.) * (2 * count + 6) as f64, 0.)?;
-        let normal = Point::new(-corner.before.y, corner.before.x);
-        let mut columns: Vec<Vec<(Point, Point)>> = (0..=steps)
-            .map(|step| {
-                // The first and last columns are the runs' own.
-                if step == 0 {
-                    return column(corner.vertex, corner.before, sample);
-                }
-                if step == steps {
-                    return column(corner.vertex, corner.after, sample);
-                }
-                let (sin, cos) = (corner.turn * step as f32 / steps as f32).sin_cos();
-                let turned = Point::new(
-                    normal.x * cos - normal.y * sin,
-                    normal.x * sin + normal.y * cos,
-                );
-                // The tangent whose normal is `turned`.
-                column(corner.vertex, Point::new(turned.y, -turned.x), sample)
-            })
-            .collect();
-        // When the protected ends meet at the vertex, every column in
-        // the collapsed middle turns here. At any artwork y, tone is
-        // linear between pixel centers. Its maximum is at one endpoint
-        // or an intervening center. Reuse the fan for each such column.
-        let first = (arrival.x + 0.5).floor() as usize;
-        let end = (sample.x - 0.5).ceil() as usize;
-        let centers = (first..end).map(|i| i as f32 + 0.5);
-        let other = (arrival.x != sample.x).then_some(arrival.x);
-        for x in std::iter::once(sample.x).chain(centers).chain(other) {
-            budget.spend(6. * (count + 2) as f64 * fan, 0.)?;
-            if x != sample.x {
-                for (_, tex) in columns.iter_mut().flatten() {
-                    tex.x = x;
-                }
-            }
-            for pair in columns.windows(2) {
-                band(&pair[0], &pair[1], false);
-            }
-        }
-    }
-    Ok(())
+    Ok(Some(ToneMark::new(footprint.into(), pixel, tone)))
 }
 
 /// A place where the contour's direction jumps.
@@ -2448,18 +1790,18 @@ fn projected_ink(slab: &[Vec<Point>], low: f32, high: f32) -> Vec<[f32; 2]> {
 /// The parts of the mark overlap and never merely share an edge. A fill
 /// loses coverage along an edge that two parts share, and more where many
 /// parts meet at one point.
-fn stretch<'a>(
-    (out, tone): (&mut PathBuilder, Option<&mut ToneGeometry<'a>>),
+fn stretch(
+    out: &mut PathBuilder,
     art: &Art,
     outline: &Path,
-    contour: ContourMeasure,
-    fit: Fit<'a>,
+    contour: &ContourMeasure,
+    fit: &Fit<'_>,
     budget: &mut Budget,
-    footprint: bool,
-) -> Result<()> {
+    tonal: bool,
+) -> Result<Option<Piece>> {
     let length = contour.length();
     let stride = STEP / fit.scale();
-    let corners = corners(&contour, &fit);
+    let corners = corners(contour, fit);
     // Each run keeps a section for each STEP of its length.
     let points = polygon_points(outline, stride, true);
     let runs = corners.len() as f64 + 1.;
@@ -2469,11 +1811,7 @@ fn stretch<'a>(
         // Resolve the cut in artwork space. A later pass at a crossing
         // cannot fill the empty channels in an earlier one. Tone limits
         // are applied to the texture, so its footprint uses a straight cut.
-        let window = if footprint {
-            window.without_tip()
-        } else {
-            window
-        };
+        let window = if tonal { window.without_tip() } else { window };
         let rings: Vec<Vec<[f64; 2]>> = polygons
             .into_iter()
             .map(|ring| {
@@ -2511,10 +1849,8 @@ fn stretch<'a>(
     };
     let knots = fit.knots();
     let artwork_knots: Vec<f32> = knots.iter().map(|&knot| fit.x(knot)).collect();
-    let mut mesh_runs = Vec::new();
-    if tone.is_some() {
-        mesh_runs.reserve(corners.len() + 1);
-    }
+    // The distances along each run where a column of tonal artwork stands.
+    let mut stations = Vec::new();
     // The path of a column point as the column turns about a corner, from
     // one share of the turn to another.
     let steps = |corner: &Corner, offset: f32| {
@@ -2700,27 +2036,27 @@ fn stretch<'a>(
             Ok(())
         };
 
-        let sections = sections(&contour, ends[0], ends[1], fit.widest());
-        if tone.is_some() {
+        let sections = sections(contour, ends[0], ends[1], fit.widest());
+        if tonal {
             // Keep distances before mapping to artwork x. A collapsed slice
-            // cannot be inverted. Never make triangles for a hidden interval.
+            // cannot be inverted. Never lay artwork on a hidden interval.
             let lo = ends[0].max(fit.visible[0]);
             let hi = ends[1].min(fit.visible[1]);
-            let mut stations = Vec::new();
+            let mut run = Vec::new();
             if hi > lo {
-                stations.reserve(sections.len() + 1);
-                stations.extend([lo, hi]);
-                stations.extend(
+                run.reserve(sections.len() + 1);
+                run.extend([lo, hi]);
+                run.extend(
                     sections
                         .iter()
                         .map(|s| s.to)
                         .filter(|&at| at > lo && at < hi),
                 );
-                stations.extend(knots.iter().copied().filter(|&at| at > lo && at < hi));
-                stations.sort_by(f32::total_cmp);
-                stations.dedup();
+                run.extend(knots.iter().copied().filter(|&at| at > lo && at < hi));
+                run.sort_by(f32::total_cmp);
+                run.dedup();
             }
-            mesh_runs.push(stations);
+            stations.push(run);
         }
         // A vertex at every seam keeps the fitted edges short where the run
         // bends, and one at every knot of the width keeps its corners.
@@ -2738,7 +2074,7 @@ fn stretch<'a>(
         seams.dedup();
         let folds: Vec<Fold> = [1., -1.]
             .into_iter()
-            .filter_map(|sign| Fold::new(&sections, &fit, sign))
+            .filter_map(|sign| Fold::new(&sections, fit, sign))
             .collect();
         for polygon in &slabs[slab] {
             let whole = split(polygon, &seams, budget)?;
@@ -2760,23 +2096,14 @@ fn stretch<'a>(
             lay(out, &body, false, budget)?;
         }
     }
-    if let Some(tone) = tone {
-        tone.pieces.push(TonePiece {
-            contour,
-            fit,
-            stations: Rc::new(Stations {
-                corners,
-                runs: mesh_runs,
-            }),
-        });
-    }
-    Ok(())
+    let piece = tonal.then(|| strips::piece(contour, fit, &corners, &stations));
+    Ok(piece.filter(|piece| !(piece.runs.is_empty() && piece.turns.is_empty())))
 }
 
 /// Scale the whole copy to the stroke width. Its tangent comes from the
 /// authored contour even when the trim ends in the middle of a turn.
 fn scatter(
-    (out, mut copies): (&mut PathBuilder, Option<&mut Vec<Matrix>>),
+    (out, mut copies): (&mut PathBuilder, Option<&mut Vec<Place>>),
     art: &Art,
     outline: &Path,
     contour: &distance::Route,
@@ -2805,7 +2132,7 @@ fn scatter(
         matrix.pre_scale((copy_scale, copy_scale), None);
         matrix.pre_translate((-art_width / 2., -art_height / 2.));
         if let Some(copies) = &mut copies {
-            copies.push(matrix);
+            copies.push(place::as_data(&matrix));
         }
         for polygon in &polygons {
             let mut placed = vec![Point::default(); polygon.len()];
@@ -3123,10 +2450,70 @@ fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Result<Vec<Po
 #[cfg(test)]
 mod cases;
 
+/// Strokes for the tests of whoever paints them.
+#[cfg(test)]
+pub(in crate::render) mod samples {
+    use super::*;
+
+    /// Coverage of 100 by 20 pixels.
+    pub(in crate::render) fn coverage(alpha: impl Fn(usize, usize) -> u8) -> Pixels {
+        let bytes = (0..2000).map(|i| alpha(i % 100, i / 100)).collect();
+        Pixels::new([100, 20], Format::Coverage, Arc::new(bytes)).unwrap()
+    }
+
+    /// Artwork that is stretched along a route.
+    pub(in crate::render) struct Stroke<'a> {
+        pub(in crate::render) artwork: &'a Pixels,
+        pub(in crate::render) route: &'a str,
+        pub(in crate::render) width: f32,
+        /// The length of one pixel.
+        pub(in crate::render) pixel: f32,
+        /// How much of the artwork keeps its proportions at either end.
+        pub(in crate::render) ends: [f32; 2],
+        /// How far a reveal has come along the route.
+        pub(in crate::render) reveal: Option<[f64; 2]>,
+    }
+
+    impl<'a> Stroke<'a> {
+        pub(in crate::render) fn new(artwork: &'a Pixels, route: &'a str, width: f32) -> Self {
+            Self {
+                artwork,
+                route,
+                width,
+                pixel: 1.,
+                ends: [0.; 2],
+                reveal: None,
+            }
+        }
+
+        pub(in crate::render) fn mark(&self, layouts: Option<&BrushLayouts>) -> Mark {
+            let art = Artwork::Tone(Tone {
+                artwork: self.artwork.clone(),
+            });
+            let brush = Brush {
+                art: &art,
+                kind: match self.reveal {
+                    Some(_) => Kind::Progressive,
+                    None => Kind::Stretch,
+                },
+                profile: None,
+                ends: self.ends,
+            };
+            let route = Path::from_svg(self.route).unwrap();
+            tone(&brush, &route, self.width, self.pixel, self.reveal, layouts)
+                .unwrap()
+                .unwrap()
+                .mark
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::skia;
     use nothing_format::ncf::curve::{curve, ellipse};
+    use skia_safe::Paint;
 
     fn artwork(width: f32, height: f32, body: &str) -> Art {
         Art::parse(&format!(
@@ -3684,6 +3071,25 @@ mod tests {
         out.iter().map(|sum| sum / (scale * scale) as f32).collect()
     }
 
+    /// Lay black ink through a mark.
+    fn lay(canvas: &skia_safe::Canvas, mark: &ToneMark) {
+        let black = nothing_picture::Color {
+            red: 0.,
+            green: 0.,
+            blue: 0.,
+            alpha: 1.,
+        };
+        let ink = nothing_picture::Ink {
+            fill: nothing_picture::Fill::Color(black),
+            blend: nothing_picture::Blend::Normal,
+        };
+        skia::mark(canvas, &Default::default(), None, false, &mark.mark, &[ink]).unwrap();
+    }
+
+    fn sampled_mark(mark: &ToneMark) -> Vec<f32> {
+        sampled(1, &|canvas| lay(canvas, mark))
+    }
+
     fn sampled_tone(file: &str, route: &str, ends: [f32; 2], profile: Option<Profile>) -> Vec<f32> {
         let path = FilePath::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets")
@@ -3696,130 +3102,13 @@ mod tests {
             ends,
         };
         let path = Path::from_svg(route).unwrap();
-        let mark = tone(&brush, &path, 40., 1., None, None).unwrap().unwrap();
-        sampled(1, &|canvas| mark.draw(canvas).unwrap())
+        sampled_mark(&tone(&brush, &path, 40., 1., None, None).unwrap().unwrap())
     }
 
     pub(super) fn test_tone(alpha: impl Fn(usize, usize) -> u8) -> Artwork {
-        let mut bytes = Vec::with_capacity(2000);
-        for y in 0..20 {
-            for x in 0..100 {
-                bytes.push(alpha(x, y));
-            }
-        }
         Artwork::Tone(Tone {
-            size: [100., 20.],
-            image: Tone::gray(&bytes, [100, 20]).unwrap(),
-            alpha: Arc::new(bytes),
+            artwork: samples::coverage(alpha),
         })
-    }
-
-    #[test]
-    #[cfg(feature = "skia-gpu")]
-    fn isolated_tone_upload_matches_luma_at_edges_and_crossings() -> Result<()> {
-        let art = test_tone(|x, y| (x + 100 * y) as u8);
-        let brush = Brush {
-            art: &art,
-            kind: Kind::Progressive,
-            profile: None,
-            ends: [0., 12.],
-        };
-        let path = Path::from_svg("M10 60H110M50 10L70 120Q140 120 115 45").unwrap();
-        let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]), None)?.unwrap();
-        let ToneMap::Stretch(passes) = &mark.map else {
-            unreachable!()
-        };
-        assert_eq!(passes.len(), 2);
-        for rotation in [0., 17.] {
-            let mut surface = surfaces::raster_n32_premul((151, 143)).unwrap();
-            let canvas = surface.canvas();
-            canvas.translate((-3.25, 1.75));
-            canvas.rotate(rotation, Some(Point::new(75., 70.)));
-            mark.cover(canvas, passes, &Paint::default());
-            let upload = ToneMark::tone_alpha(&mut surface)?;
-            assert_eq!(upload.color_type(), ColorType::Alpha8);
-            surface.canvas().clear(Color::TRANSPARENT);
-            mark.draw(surface.canvas())?;
-            let reference = surface.peek_pixels().unwrap();
-            let alpha = upload.peek_pixels().unwrap();
-            for (rgba, mask) in reference
-                .bytes()
-                .unwrap()
-                .chunks(reference.row_bytes())
-                .zip(alpha.bytes().unwrap().chunks(alpha.row_bytes()))
-            {
-                assert!(
-                    rgba.chunks_exact(4)
-                        .zip(mask)
-                        .all(|(p, &a)| p == [0, 0, 0, a])
-                );
-            }
-        }
-        Ok(())
-    }
-
-    #[cfg(all(target_os = "macos", target_arch = "aarch64", feature = "skia-gpu"))]
-    #[test]
-    fn compute_matches_stretch_mask_at_every_pixel() -> Result<()> {
-        use crate::render::gpu::Gpu;
-        use crate::render_runtime::{RenderBackend, RenderPainter};
-        let mut gpu = Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-        let art = test_tone(|x, y| {
-            if y == 0 || y == 19 {
-                0
-            } else {
-                (x * 37 + y * 61) as u8
-            }
-        });
-        let path = Path::from_svg("M10 60H110M50 10L70 120Q140 120 115 45").unwrap();
-        for kind in [Kind::Stretch, Kind::Progressive] {
-            let brush = Brush {
-                art: &art,
-                kind,
-                profile: None,
-                ends: [0., 12.],
-            };
-            let mark = tone(&brush, &path, 20., 1., Some([0., 0.92]), None)?.unwrap();
-            let ToneMap::Stretch(passes) = &mark.map else {
-                unreachable!()
-            };
-            for (rotation, scale) in [(0., (1., 1.)), (17., (1., 1.)), (-28., (0.85, 1.25))] {
-                let mut reference = None;
-                let (texture, _) =
-                    gpu.skia_for_test()
-                        .paint_srgb([151, 143], [0; 2], |canvas, batch| {
-                            canvas.translate((-3.25, 1.75));
-                            canvas.scale(scale);
-                            canvas.rotate(rotation, Some(Point::new(75., 70.)));
-                            let matrix = canvas.local_to_device_as_3x3();
-                            let area = IRect::intersect(
-                                &matrix.map_rect(mark.bounds).0.round_out(),
-                                &canvas.device_clip_bounds().unwrap(),
-                            )
-                            .unwrap();
-                            reference = Some(mark.cpu_mask(passes, area, &matrix)?);
-                            let mask = batch
-                                .cover(&mark, area, &matrix)
-                                .expect("this case must run the compute shader");
-                            canvas.reset_matrix();
-                            canvas.draw_image(&mask, (0., 0.), None);
-                            Ok(())
-                        })?;
-                let pixels = gpu.read_texture(&texture)?;
-                let reference = reference.unwrap();
-                let alpha = reference.peek_pixels().unwrap();
-                for (y, row) in alpha.bytes().unwrap().chunks(alpha.row_bytes()).enumerate() {
-                    for (x, &a) in row[..alpha.width() as usize].iter().enumerate() {
-                        assert_eq!(
-                            pixels[(151 * y + x) * 4 + 3],
-                            a,
-                            "rotation {rotation} at {x},{y}"
-                        );
-                    }
-                }
-            }
-        }
-        Ok(())
     }
 
     #[test]
@@ -3836,7 +3125,7 @@ mod tests {
         let path = Path::from_svg("M20 50H120M20 140H120").unwrap();
         let render = |range| -> Result<Vec<f32>> {
             let mark = tone(&brush, &path, 20., 1., range, None)?.unwrap();
-            Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
+            Ok(sampled_mark(&mark))
         };
         let partial = render(Some([0.10, 0.75]))?;
         let at = |x: usize, y: usize| partial[y * 200 + x];
@@ -3870,7 +3159,7 @@ mod tests {
         let path = Path::from_svg("M60 100H100V140").unwrap();
         let corner = |window| -> Result<f32> {
             let mark = tone(&brush, &path, 40., 1., Some(window), None)?.unwrap();
-            Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap())[92 * 200 + 108])
+            Ok(sampled_mark(&mark)[92 * 200 + 108])
         };
         assert_eq!(corner([0., 0.5])?, 0.);
         assert_eq!(corner([0.5, 1.])?, 0.);
@@ -3890,7 +3179,7 @@ mod tests {
         let path = Path::from_svg("M20 100H180V20H100V180").unwrap();
         let render = |end| -> Result<Vec<f32>> {
             let mark = tone(&brush, &path, 40., 1., Some([0., end]), None)?.unwrap();
-            Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
+            Ok(sampled_mark(&mark))
         };
         let first = render(0.30)?;
         let both = render(1.)?;
@@ -3926,7 +3215,7 @@ mod tests {
             Ok(sampled(1, &|canvas| {
                 canvas.translate((5., 2.));
                 canvas.scale((scale, scale));
-                mark.draw(canvas).unwrap();
+                lay(canvas, &mark);
             }))
         };
         let native = at(1.)?;
@@ -3965,7 +3254,7 @@ mod tests {
                 ends: [0.; 2],
             };
             let mark = tone(&brush, &route, 20., 1., None, None)?.unwrap();
-            let alpha = sampled(1, &|canvas| mark.draw(canvas).unwrap());
+            let alpha = sampled_mark(&mark);
             // Half of this pixel belongs to both copies. The other half
             // belongs to neither. Combining averages would give 75%.
             assert_eq!(alpha[40 * 200 + 30], 128.);
@@ -3995,13 +3284,11 @@ mod tests {
         };
         let route = curve("M90 100H110").unwrap();
         let mark = tone(&brush, &route, 240., 1., None, None)?.unwrap();
-        let mut surface = skia_safe::surfaces::raster_n32_premul((200, 200)).unwrap();
-        let canvas = surface.canvas();
-        let error = mark.draw(canvas).unwrap_err();
+        let check = |side| mark.check_copies(&Matrix::new_identity(), IRect::from_wh(side, side));
+        let error = check(200).unwrap_err();
         assert!(error.to_string().contains("too many samples"));
-        // Only pixels in the actual device clip should cost visits.
-        canvas.clip_rect(Rect::from_wh(2., 2.), None, false);
-        mark.draw(canvas)
+        // Only pixels that can show should cost visits.
+        check(2)
     }
 
     #[test]
@@ -4024,7 +3311,7 @@ mod tests {
         };
         let route = Path::from_svg("M20 100H180M60 20V180").unwrap();
         let mark = tone(&brush, &route, 40., 1., None, None)?.unwrap();
-        let alpha = sampled(1, &|canvas| mark.draw(canvas).unwrap());
+        let alpha = sampled_mark(&mark);
         for x in [30, 60] {
             assert!((alpha[119 * 200 + x] - 160.).abs() <= 1.);
             assert_eq!(alpha[120 * 200 + x], 0.);
@@ -4365,7 +3652,7 @@ mod tests {
             };
             let window = [(d - 20.) / 512., (d + 20.) / 512.];
             let mark = tone(&brush, &route, 20., 1., Some(window), None)?.unwrap();
-            Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
+            Ok(sampled_mark(&mark))
         };
         let reference = at(0., 96., "1701")?;
         assert!(reference.iter().any(|&a| a > 0.));
@@ -4463,7 +3750,7 @@ mod tests {
             brush.art = &gray;
             let alpha = |range| -> Result<_> {
                 let mark = tone(&brush, &path, 8., pixel, Some(range), None)?.unwrap();
-                Ok(sampled(1, &|canvas| mark.draw(canvas).unwrap()))
+                Ok(sampled_mark(&mark))
             };
             let half = alpha([0., 0.5])?;
             assert_eq!(half[100 * 200 + 20], 128.);
@@ -4479,7 +3766,7 @@ mod tests {
                 orient: true,
             };
             let shifted = tone(&brush, &path, 8., pixel, Some([0., 0.125]), None)?.unwrap();
-            let alpha = sampled(1, &|canvas| shifted.draw(canvas).unwrap());
+            let alpha = sampled_mark(&shifted);
             assert_eq!(alpha[156 * 200 + 156], 128.);
             assert_eq!(alpha[100 * 200 + 180], 0.);
             if let Kind::Scatter { phase, .. } = &mut brush.kind {

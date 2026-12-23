@@ -69,6 +69,8 @@ impl PartialEq for Pixels {
     }
 }
 
+impl Eq for Pixels {}
+
 impl fmt::Debug for Pixels {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Pixels")

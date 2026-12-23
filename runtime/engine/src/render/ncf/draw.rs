@@ -100,7 +100,7 @@ impl Scene {
         skia.paint_image_srgb(size, |canvas, brushes| draw(canvas, Some(brushes)))
     }
 
-    pub(super) fn frame_drawing<'a>(
+    pub(in crate::render) fn frame_drawing<'a>(
         &'a self,
         viewport: RenderViewport,
         time: SampleTime,
@@ -819,22 +819,30 @@ fn draw_stroke(
     };
     let mark = geometry::stroke_mark(ctx, stroke, geometry, Some(pixel))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
-    match &mark {
-        geometry::Mark::Path(coverage) => fill(
-            canvas,
-            ctx,
-            stroke,
-            &coverage.clone().into(),
-            geometry.paint_bounds,
-        ),
-        geometry::Mark::Tone(mark) => {
-            let ctx = &Moment {
-                to_pixels: &canvas.local_to_device(),
-                ..*ctx
-            };
-            paint::stack_toned(canvas, ctx, stroke, mark, geometry.paint_bounds)
+    let mark = match mark {
+        geometry::Mark::Region(region) => {
+            return fill(canvas, ctx, stroke, &region, geometry.paint_bounds);
         }
+        geometry::Mark::Tone(mark) => mark,
+    };
+    if mark.footprint.path.is_empty() {
+        return Ok(());
     }
+    let ctx = &Moment {
+        to_pixels: &canvas.local_to_device(),
+        ..*ctx
+    };
+    let inks = paint::inks(ctx, stroke, geometry.paint_bounds)?;
+    if let Some(visible) = canvas.device_clip_bounds() {
+        let brush = child(stroke, "brush").unwrap_or(stroke);
+        mark.check_copies(&matrix, visible)
+            .map_err(|error| ctx.error(brush, error))?;
+    }
+    if ctx.layers.discarded {
+        return Ok(());
+    }
+    let filtered = ctx.layers.filtered;
+    skia::mark(canvas, ctx.skia, ctx.brushes, filtered, &mark.mark, &inks)
 }
 
 #[cfg(feature = "host-audio")]

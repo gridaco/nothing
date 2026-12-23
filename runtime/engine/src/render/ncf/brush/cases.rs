@@ -4,6 +4,7 @@ use super::*;
 use crate::graphics::{Raster, SampleTime};
 use crate::project::FrameRate;
 use crate::render::ncf::Scene;
+use crate::render::skia::mark::{LAYERS, STRETCH_MASKS};
 use nothing_format::ncf;
 use nothing_format::ncf::NcfDocument;
 use std::cell::RefCell;
@@ -344,13 +345,13 @@ fn hidden_rig_samples_referenced_brushes_without_drawing_stretch_masks() -> Resu
     ] {
         let scene = load(xml)?;
         STRETCH_MASKS.set(0);
-        crate::render::ncf::paint::TONAL_LAYERS.set(0);
+        LAYERS.set(0);
         assert_eq!(center_pixel(&scene, 0)?, [255; 4]);
         assert_eq!(STRETCH_MASKS.get(), 0);
-        assert_eq!(crate::render::ncf::paint::TONAL_LAYERS.get(), 0);
+        assert_eq!(LAYERS.get(), 0);
         assert_eq!(center_pixel(&scene, 1)?, visible);
         assert_eq!(STRETCH_MASKS.get(), 1);
-        assert_eq!(crate::render::ncf::paint::TONAL_LAYERS.get(), 2);
+        assert_eq!(LAYERS.get(), 2);
     }
     // The hidden frame still samples the upper paint and reports its owner.
     let invalid = load(&stacked.replace(

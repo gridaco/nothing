@@ -34,8 +34,9 @@ mod text;
 
 #[cfg(feature = "host-audio")]
 pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, TextPosition};
-#[cfg(feature = "skia-gpu")]
-pub(crate) use brush::gpu::BrushBatch;
+pub(super) use brush::placement;
+#[cfg(all(test, feature = "skia-gpu"))]
+pub(super) use brush::{BrushLayouts, samples};
 #[cfg(feature = "host-audio")]
 pub(crate) use editor::{EditorPose, EditorText};
 pub(crate) use font_inventory::AuthoredFonts;
@@ -49,6 +50,7 @@ pub(crate) use place::POSE_ATTRIBUTES;
 pub(crate) use prepare::OpeningMedia;
 pub use text::measure::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 
+use super::skia::BrushBatch;
 use crate::{
     graphics::{Blend, Content, Graphic},
     media::IndexedVideo,
@@ -74,12 +76,9 @@ use std::{
 #[derive(Default)]
 pub(crate) struct PainterCache {
     pub(super) skia: super::skia::Kept,
-    brushes: brush::gpu::BrushCache,
+    pub(super) layouts: brush::BrushLayouts,
     outlines: text::outlines::Outlines,
 }
-
-#[cfg(not(feature = "skia-gpu"))]
-pub(crate) type BrushBatch<'a> = std::convert::Infallible;
 
 #[derive(Clone)]
 pub struct Scene {

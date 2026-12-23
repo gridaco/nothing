@@ -48,7 +48,7 @@ Keep the layer restore for clipping, opacity and ordered blending. Check
 all coverage bytes and different row strides against the two Skia draws.
 
 Measure submission and readback together with mask generation. The
-[plane cutoff](../../engine/src/render/ncf/brush/gpu.rs) keeps small
+[plane cutoff](../../engine/src/render/skia/mark/gpu.rs) keeps small
 dispatches on the CPU when a device round trip costs more than drawing
 the mesh. Remeasure both paths across sizes after changing transfers or
 [coverage reuse](rendering/tonal-brushes.md#coverage-reuse).

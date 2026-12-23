@@ -2,14 +2,16 @@
 mod bent;
 mod effect;
 mod ink;
+pub(super) mod mark;
 mod outline;
 mod pixels;
 mod ramp;
 
 use anyhow::Result;
 pub(super) use bent::Surface;
-pub(super) use ink::{blend_mode, paint};
-use nothing_picture::{Bent, BoxShadow, Clip, Effect, Ink, Outline, Pixels};
+pub(super) use ink::blend_mode;
+pub(crate) use mark::BrushBatch;
+use nothing_picture::{Bent, BoxShadow, Clip, Effect, Ink, Mark, Outline, Pixels};
 use outline::Paths;
 use pixels::Images;
 use skia_safe::{BlendMode, Canvas, Paint, Rect, canvas::SaveLayerRec};
@@ -20,6 +22,8 @@ use std::sync::Arc;
 pub(crate) struct Kept {
     images: Images,
     paths: Paths,
+    #[cfg(feature = "skia-gpu")]
+    masks: std::cell::RefCell<mark::Masks>,
 }
 
 impl Kept {
@@ -37,6 +41,19 @@ pub(super) fn fill(
     inks: &[Ink],
 ) -> Result<()> {
     ink::fill_outline(canvas, kept, outline, inks)
+}
+
+/// Lay the coats of a stroke through a brush mark. `filtered` says that an
+/// effect applies to what is painted here.
+pub(super) fn mark(
+    canvas: &Canvas,
+    kept: &Kept,
+    brushes: Option<&BrushBatch<'_>>,
+    filtered: bool,
+    mark: &Mark,
+    inks: &[Ink],
+) -> Result<()> {
+    mark::paint(canvas, kept, brushes, filtered, mark, inks)
 }
 
 pub(super) fn box_shadow(canvas: &Canvas, kept: &Kept, shadow: &BoxShadow) -> Result<()> {

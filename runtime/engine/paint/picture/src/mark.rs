@@ -66,7 +66,7 @@ pub struct Piece {
 
 /// Columns along a smooth part of the stroke. Between two of them the artwork
 /// is bent from one to the next.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Run {
     pub columns: Vec<Column>,
     /// Whether the mark ends before the first column and after the last one,
@@ -102,4 +102,44 @@ pub struct Turn {
     /// pixels. More than one where a part of the artwork has no room but the
     /// corner itself.
     pub columns: Vec<f32>,
+}
+
+impl Turn {
+    /// Farthest a flat step may stray from the sweep, in the units of its
+    /// strips.
+    const STRAY: f32 = 0.01;
+
+    /// How many flat steps follow the sweep closely enough, for columns that
+    /// reach `beyond` past the artwork on both sides.
+    pub fn steps(&self, beyond: f32) -> usize {
+        let reach = self.width / 2. + beyond;
+        ((self.angle.abs() / (8. * Self::STRAY / reach).sqrt()).ceil() as usize).max(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wider_mark_turns_in_more_steps() {
+        let turn = |angle, width| Turn {
+            at: [0.; 2],
+            along: [[1., 0.], [0., 1.]],
+            angle,
+            width,
+            columns: vec![0.],
+        };
+        // The middle of a flat step lies reach · (1 - cos(half a step)) inside
+        // the arc.
+        for (width, beyond) in [(2., 0.), (40., 0.), (40., 1.5), (900., 1.5)] {
+            let steps = turn(1.5, width).steps(beyond);
+            let stray =
+                |steps: usize| (width / 2. + beyond) * (1. - (1.5 / steps as f32 / 2.).cos());
+            assert!(stray(steps) <= Turn::STRAY * 1.01);
+            assert!(steps == 1 || stray(steps - 1) > Turn::STRAY * 0.99);
+        }
+        assert_eq!(turn(0., 40.).steps(1.5), 1);
+        assert_eq!(turn(-1.5, 40.).steps(0.), turn(1.5, 40.).steps(0.));
+    }
 }

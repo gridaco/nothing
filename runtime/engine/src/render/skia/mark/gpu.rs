@@ -1,7 +1,8 @@
 //! Graphite consumes batched Alpha8 textures on the same queue. Raster
 //! planes can read back large masks without flushing the enclosing batch.
-use super::super::PainterCache;
-use super::{BrushLayouts, Mesh, MeshUse, ToneMark, TonePass, affine, edges};
+use super::{Laid, mesh::Mesh};
+use crate::render::ncf::PainterCache;
+use nothing_picture::{Pixels, Tone};
 use skia_safe::{
     AlphaType, Canvas, Color, ColorType, Data, IRect, Image, ImageInfo, M44, Matrix, Paint, Point,
     RoundOut, gpu::graphite, images, surfaces,
@@ -9,7 +10,7 @@ use skia_safe::{
 use std::{
     cell::{Cell, OnceCell, RefCell},
     collections::HashMap,
-    sync::mpsc,
+    sync::{Arc, Weak, mpsc},
     time::Duration,
 };
 
@@ -33,22 +34,17 @@ pub(super) fn compute_plane_mask(area: IRect) -> bool {
 
 #[cfg(test)]
 thread_local! {
-    pub(in crate::render::ncf) static PLANE_MASKS: Cell<usize> = const { Cell::new(0) };
+    pub(in crate::render) static PLANE_MASKS: Cell<usize> = const { Cell::new(0) };
 }
 
+mod affine;
+mod edges;
 mod masks;
-mod uploads;
-use uploads::{Region, Uploads};
 mod solid;
-use masks::{Key, Masks};
-
-/// Both caches belong to the same painter, device and queue. Failed
-/// recordings, a cold preview request or a new device drop both together.
-#[derive(Default)]
-pub(in crate::render::ncf) struct BrushCache {
-    layouts: BrushLayouts,
-    masks: RefCell<Masks>,
-}
+mod uploads;
+use masks::Key;
+pub(in crate::render::skia) use masks::Masks;
+use uploads::{Region, Uploads};
 
 struct Dispatch {
     group: wgpu::BindGroup,
@@ -64,10 +60,14 @@ enum Coverage {
     Mask(Image),
 }
 
+/// The bytes of a tone on the device. While the weak reference lives, their
+/// address is not given to another tone.
+type Source = (Weak<Vec<u8>>, wgpu::Buffer);
+
 pub(crate) struct BrushBatch<'a> {
     #[cfg(test)]
     layered_solids: Cell<bool>,
-    pub(in crate::render::ncf) cache: &'a PainterCache,
+    pub(in crate::render) cache: &'a PainterCache,
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
     recorder: Option<&'a RefCell<graphite::Recorder>>,
@@ -75,8 +75,8 @@ pub(crate) struct BrushBatch<'a> {
     pending: RefCell<Vec<Dispatch>>,
     uploads: Uploads,
     remaining: Cell<usize>,
-    // Multiple strokes in the same drawing can sample one immutable tone.
-    sources: RefCell<HashMap<u32, wgpu::Buffer>>,
+    /// Strokes in the same drawing can sample one immutable tone.
+    sources: RefCell<HashMap<*const Vec<u8>, Source>>,
 }
 
 impl<'a> BrushBatch<'a> {
@@ -102,30 +102,16 @@ impl<'a> BrushBatch<'a> {
         }
     }
 
-    pub(in crate::render::ncf) fn mesh_use(&self, discarded: bool, filtered: bool) -> MeshUse {
-        if discarded {
-            MeshUse::Discarded
-        } else if !filtered && self.recorder.is_some() {
-            MeshUse::OnMaskMiss
-        } else {
-            MeshUse::Required
-        }
-    }
-
-    pub(in crate::render::ncf) fn layouts(&self) -> &BrushLayouts {
-        &self.cache.brushes.layouts
-    }
-
     /// The enclosing canvas can have pending masks. Give the plane pass
     /// its own upload budget and never snap or submit that recorder here.
-    pub(in crate::render::ncf) fn for_raster_planes(&self) -> Self {
+    pub(in crate::render) fn for_raster_planes(&self) -> Self {
         Self::new(self.device, self.queue, None, self.pipeline, self.cache)
     }
 
     /// Check before saveLayer. Skia subtracts each raster layer's origin
     /// from the previous device matrix. Subtracting their sum from the
     /// global matrix in one step can round a sample differently.
-    pub(in crate::render::ncf) fn supports_parent(&self, canvas: &Canvas) -> bool {
+    pub(super) fn supports_parent(&self, canvas: &Canvas) -> bool {
         self.recorder.is_some()
             || canvas
                 .access_top_layer_pixels()
@@ -209,7 +195,7 @@ impl<'a> BrushBatch<'a> {
                     .device
                     .create_shader_module(wgpu::ShaderModuleDescriptor {
                         label: Some("NCF tonal coverage"),
-                        source: wgpu::ShaderSource::Wgsl(include_str!("tone.wgsl").into()),
+                        source: wgpu::ShaderSource::Wgsl(include_str!("gpu/tone.wgsl").into()),
                     });
                 let pipeline =
                     self.device
@@ -257,17 +243,12 @@ impl<'a> BrushBatch<'a> {
         Some(buffer)
     }
 
-    fn source(&self, image: &Image) -> Option<wgpu::Buffer> {
+    fn source(&self, tone: &Pixels) -> Option<wgpu::Buffer> {
         let mut sources = self.sources.borrow_mut();
-        let id = image.unique_id();
-        if let Some(buffer) = sources.get(&id) {
+        let bytes = tone.bytes();
+        if let Some((_, buffer)) = sources.get(&Arc::as_ptr(bytes)) {
             return Some(buffer.clone());
         }
-        let pixels = image.peek_pixels()?;
-        if pixels.row_bytes() != image.width() as usize || pixels.color_type() != ColorType::Gray8 {
-            return None;
-        }
-        let bytes = pixels.bytes()?;
         if bytes.len().next_multiple_of(4)
             > self.device.limits().max_storage_buffer_binding_size as usize
         {
@@ -275,13 +256,14 @@ impl<'a> BrushBatch<'a> {
         }
         self.reserve(bytes.len().next_multiple_of(4))?;
         let buffer = self.upload("NCF brush tone", bytes)?;
-        sources.insert(id, buffer.clone());
+        let source = (Arc::downgrade(bytes), buffer.clone());
+        sources.insert(Arc::as_ptr(bytes), source);
         Some(buffer)
     }
 
     /// None leaves the complete mark to the raster painter. Never split a
     /// crossing between painters or composite a partially computed mark.
-    pub(super) fn cover(&self, mark: &ToneMark<'_>, area: IRect, matrix: &Matrix) -> Option<Image> {
+    pub(super) fn cover(&self, mark: &Laid<'_>, area: IRect, matrix: &Matrix) -> Option<Image> {
         // Callers applying DstIn need an actual image to clear existing
         // paint. Keep their raster fallback when there is no texture.
         match self.resolve(mark, area, matrix)? {
@@ -290,7 +272,7 @@ impl<'a> BrushBatch<'a> {
         }
     }
 
-    fn resolve(&self, mark: &ToneMark<'_>, area: IRect, matrix: &Matrix) -> Option<Coverage> {
+    fn resolve(&self, mark: &Laid<'_>, area: IRect, matrix: &Matrix) -> Option<Coverage> {
         // The rounding and edge conventions match Skia's ARM64 raster pipeline.
         if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
             || matrix.has_perspective()
@@ -319,21 +301,24 @@ impl<'a> BrushBatch<'a> {
         let key = Key::new(mark, &ctm, size, self.recorder.is_none());
         if let Some((image, charge)) = key
             .as_ref()
-            .and_then(|key| self.cache.brushes.masks.borrow_mut().find(key))
+            .and_then(|key| self.cache.skia.masks.borrow_mut().find(key))
         {
             // Keep the same source and scratch reservations as a fresh
             // dispatch. A hit must not change a later mark's fallback.
             if charge > self.remaining.get() {
                 return None;
             }
-            // Only plain stretches have a layout token.
-            self.source(&mark.tone.image)?;
+            // A mask with a key shows a single artwork.
+            let Tone::Bent(ribbons) = &mark.mark.tone else {
+                return None;
+            };
+            self.source(&ribbons.first()?.artwork)?;
             self.reserve(charge)?;
             self.uploads.skip(charge);
             return Some(Coverage::Mask(image));
         }
-        let passes = mark.passes().ok()?;
-        let first = &passes.first()?.image;
+        let passes = mark.passes();
+        let first = passes.first()?.artwork;
         let inverse = ctm.invert()?;
         let mut bins = Bins::new(size, limit);
         // The fringe can supply a sample only if *every* body missed.
@@ -348,8 +333,7 @@ impl<'a> BrushBatch<'a> {
                 bins.add(mesh, &ctm, &inverse, index as u32 | ((fringe as u32) << 1))?;
             }
         }
-        let art = [first.width() as u32, first.height() as u32];
-        let Some((triangles, tiles)) = bins.finish(art, stride) else {
+        let Some((triangles, tiles)) = bins.finish(first.size(), stride) else {
             return Some(Coverage::Empty);
         };
         let copies = if self.recorder.is_some() { 1 } else { 2 };
@@ -359,7 +343,7 @@ impl<'a> BrushBatch<'a> {
         }
         let original = self.source(first)?;
         let reveal = if let Some(limited) = passes.get(1) {
-            self.source(&limited.image)?
+            self.source(limited.artwork)?
         } else {
             original.clone()
         };
@@ -367,7 +351,7 @@ impl<'a> BrushBatch<'a> {
         let mask = self.footprint(mark, area, &transform, &tiles)?;
         let image = self.record(size, stride, &triangles, &tiles, mask, [&original, &reveal])?;
         if let Some(key) = key {
-            self.cache.brushes.masks.borrow_mut().insert(
+            self.cache.skia.masks.borrow_mut().insert(
                 key,
                 image.clone(),
                 bytes,
@@ -498,7 +482,7 @@ impl<'a> BrushBatch<'a> {
 
     fn footprint(
         &self,
-        mark: &ToneMark<'_>,
+        mark: &Laid<'_>,
         area: IRect,
         transform: &M44,
         tiles: &[u32],
@@ -526,7 +510,7 @@ impl<'a> BrushBatch<'a> {
 // The CPU painter uses a bounded saveLayer. Its 0.001 inset before
 // rounding can drop a row or change the local origin. Keep that path
 // when drawing in the full scratch would change the mask's grid.
-fn covers_layer(mark: &ToneMark<'_>, ctm: &Matrix, area: IRect) -> bool {
+fn covers_layer(mark: &Laid<'_>, ctm: &Matrix, area: IRect) -> bool {
     let layer: IRect = ctm
         .map_rect(mark.bounds)
         .0
@@ -729,33 +713,89 @@ impl Bins {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::{
+        ncf::samples::{Stroke, coverage},
+        skia::Kept,
+    };
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn compute_matches_stretch_mask_at_every_pixel() -> anyhow::Result<()> {
+        use crate::{RenderBackend, RenderPainter};
+        use skia_safe::Point;
+
+        let mut gpu =
+            crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let art = coverage(|x, y| {
+            if y == 0 || y == 19 {
+                0
+            } else {
+                (x * 37 + y * 61) as u8
+            }
+        });
+        for reveal in [None, Some([0., 0.92])] {
+            let mark = Stroke {
+                ends: [0., 12.],
+                reveal,
+                ..Stroke::new(&art, "M10 60H110M50 10L70 120Q140 120 115 45", 20.)
+            };
+            let (mark, kept) = (mark.mark(None), Kept::default());
+            let mark = Laid::new(&mark, &kept);
+            for (rotation, scale) in [(0., (1., 1.)), (17., (1., 1.)), (-28., (0.85, 1.25))] {
+                let mut reference = None;
+                let (texture, _) =
+                    gpu.skia_for_test()
+                        .paint_srgb([151, 143], [0; 2], |canvas, batch| {
+                            canvas.translate((-3.25, 1.75));
+                            canvas.scale(scale);
+                            canvas.rotate(rotation, Some(Point::new(75., 70.)));
+                            let matrix = canvas.local_to_device_as_3x3();
+                            let area = IRect::intersect(
+                                &matrix.map_rect(mark.bounds).0.round_out(),
+                                &canvas.device_clip_bounds().unwrap(),
+                            )
+                            .unwrap();
+                            reference = Some(mark.cpu_mask(area, &matrix)?);
+                            let mask = batch
+                                .cover(&mark, area, &matrix)
+                                .expect("this case must run the compute shader");
+                            canvas.reset_matrix();
+                            canvas.draw_image(&mask, (0., 0.), None);
+                            Ok(())
+                        })?;
+                let pixels = gpu.read_texture(&texture)?;
+                let reference = reference.unwrap();
+                let alpha = reference.peek_pixels().unwrap();
+                for (y, row) in alpha.bytes().unwrap().chunks(alpha.row_bytes()).enumerate() {
+                    for (x, &a) in row[..alpha.width() as usize].iter().enumerate() {
+                        assert_eq!(
+                            pixels[(151 * y + x) * 4 + 3],
+                            a,
+                            "rotation {rotation} at {x},{y}"
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn a_gap_between_contours_needs_no_solid_or_mask() -> anyhow::Result<()> {
-        use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
         use crate::{RenderBackend, RenderPainter};
-        use skia_safe::Path;
 
         let mut gpu =
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-        let art = test_tone(|_, _| 255);
-        let brush = Brush {
-            art: &art,
-            kind: Kind::Stretch,
-            profile: None,
-            ends: [0., 0.],
-        };
+        let art = coverage(|_, _| 255);
         // Both centerlines span the width. Their combined bounds contain
         // the viewport, but neither stroke reaches it, even with the fringe.
-        let path = Path::from_svg("M-24 -20H120 M-24 84H120").unwrap();
-        let mark = tone(&brush, &path, 8., 1., None, None)?.unwrap();
-        let ToneMap::Stretch(passes) = &mark.map else {
-            unreachable!()
-        };
+        let mark = Stroke::new(&art, "M-24 -20H120 M-24 84H120", 8.).mark(None);
+        let kept = Kept::default();
+        let mark = Laid::new(&mark, &kept);
         let area = IRect::from_wh(96, 64);
         let matrix = Matrix::new_identity();
-        let reference = mark.cpu_mask(passes, area, &matrix)?;
+        let reference = mark.cpu_mask(area, &matrix)?;
         assert!(
             reference
                 .peek_pixels()
@@ -792,51 +832,30 @@ mod tests {
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
-    fn a_verified_mesh_is_only_built_for_a_miss_or_fallback() -> anyhow::Result<()> {
-        use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
-        use crate::{RenderBackend, RenderPainter};
-        use skia_safe::Path;
+    fn triangles_are_only_cut_for_a_miss_or_fallback() -> anyhow::Result<()> {
+        use crate::{RenderBackend, RenderPainter, render::ncf::BrushLayouts};
 
         let mut gpu =
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-        let art = test_tone(|x, y| (x * 7 + y * 13) as u8);
-        let brush = Brush {
-            art: &art,
-            kind: Kind::Stretch,
-            profile: None,
-            ends: [0., 0.],
-        };
-        let path = Path::from_svg("M-16 8H128").unwrap();
+        let art = coverage(|x, y| (x * 7 + y * 13) as u8);
+        let stroke = Stroke::new(&art, "M-16 8H128", 20.);
+        let layouts = BrushLayouts::default();
         let area = IRect::from_wh(80, 16);
         let matrix = Matrix::new_identity();
-        let reference = tone(&brush, &path, 20., 1., None, None)?.unwrap();
-        let ToneMap::Stretch(raw) = &reference.map else {
-            unreachable!()
-        };
-        let mask = reference.cpu_mask(raw, area, &matrix)?;
+        let mask = Laid::new(&stroke.mark(None), &Kept::default()).cpu_mask(area, &matrix)?;
         let expected = mask.peek_pixels().unwrap();
         let render =
             |gpu: &mut crate::render::gpu::Gpu, first: bool, limited: bool| -> anyhow::Result<_> {
                 let (texture, _) =
                     gpu.skia_for_test()
                         .paint_srgb([80, 16], [0; 2], |canvas, batch| {
-                            let mark = tone(
-                                &brush,
-                                &path,
-                                20.,
-                                1.,
-                                None,
-                                Some((batch.layouts(), MeshUse::OnMaskMiss)),
-                            )?
-                            .unwrap();
-                            assert_eq!(matches!(&mark.map, ToneMap::Stretch(_)), first);
+                            let mark = stroke.mark(Some(&layouts));
+                            let mark = Laid::new(&mark, &batch.cache.skia);
                             if limited {
                                 batch.remaining.set(0);
                             }
-                            mark.draw_with(canvas, Some(batch))?;
-                            if let ToneMap::Verified(v) = &mark.map {
-                                assert_eq!(v.passes.get().is_some(), limited);
-                            }
+                            mark.draw(canvas, Some(batch))?;
+                            assert_eq!(mark.passes.get().is_some(), first || limited);
                             assert_eq!(batch.pending.borrow().len(), usize::from(first));
                             Ok(())
                         })?;
@@ -862,27 +881,23 @@ mod tests {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn retained_stretch_uses_exact_device_grid_and_original_work_limits() -> anyhow::Result<()> {
-        use super::super::{Artwork, Brush, Kind, ToneMap, tests::test_tone, tone};
-        use crate::{RenderBackend, RenderPainter};
-        use skia_safe::Path;
+        use crate::{RenderBackend, RenderPainter, render::ncf::BrushLayouts};
 
         let mut gpu =
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
-        let art = test_tone(|x, y| (x * 13 + y * 71) as u8);
-        let replacement = test_tone(|_, _| 91);
-        let path = Path::from_svg("M8 22H112").unwrap();
+        let art = coverage(|x, y| (x * 13 + y * 71) as u8);
+        let replacement = coverage(|_, _| 91);
+        let layouts = BrushLayouts::default();
         let draw = |gpu: &mut crate::render::gpu::Gpu,
-                    source: &Artwork,
+                    source: &Pixels,
                     dx: f32,
                     width: i32,
                     pixel: f32,
                     hit: bool|
          -> anyhow::Result<_> {
-            let brush = Brush {
-                art: source,
-                kind: Kind::Stretch,
-                profile: None,
-                ends: [0., 0.],
+            let stroke = Stroke {
+                pixel,
+                ..Stroke::new(source, "M8 22H112", 20.)
             };
             let area = IRect::from_xywh(16 + dx.floor() as i32, 16, width, 12);
             let matrix = Matrix::translate((dx, 0.));
@@ -890,15 +905,8 @@ mod tests {
             let (texture, _) =
                 gpu.skia_for_test()
                     .paint_srgb([width as u32, 12], [0; 2], |canvas, batch| {
-                        let mark = tone(
-                            &brush,
-                            &path,
-                            20.,
-                            pixel,
-                            None,
-                            Some((batch.layouts(), MeshUse::Required)),
-                        )?
-                        .unwrap();
+                        let mark = stroke.mark(Some(&layouts));
+                        let mark = Laid::new(&mark, &batch.cache.skia);
                         let image = batch
                             .cover(&mark, area, &matrix)
                             .expect("eligible coverage");
@@ -911,11 +919,8 @@ mod tests {
                         Ok(())
                     })?;
             // Independently regenerate coverage on a fresh CPU surface.
-            let fresh = tone(&brush, &path, 20., pixel, None, None)?.unwrap();
-            let ToneMap::Stretch(passes) = &fresh.map else {
-                unreachable!()
-            };
-            let reference = fresh.cpu_mask(passes, area, &matrix)?;
+            let reference =
+                Laid::new(&stroke.mark(None), &Kept::default()).cpu_mask(area, &matrix)?;
             let rgba = gpu.read_texture(&texture)?;
             let alpha: Vec<_> = rgba.chunks_exact(4).map(|p| p[3]).collect();
             assert_eq!(alpha, reference.peek_pixels().unwrap().bytes().unwrap());
@@ -933,21 +938,8 @@ mod tests {
         let failed = gpu
             .skia_for_test()
             .paint_srgb([80, 12], [0; 2], |_, batch| {
-                let brush = Brush {
-                    art: &art,
-                    kind: Kind::Stretch,
-                    profile: None,
-                    ends: [0., 0.],
-                };
-                let mark = tone(
-                    &brush,
-                    &path,
-                    20.,
-                    1.,
-                    None,
-                    Some((batch.layouts(), MeshUse::Required)),
-                )?
-                .unwrap();
+                let mark = Stroke::new(&art, "M8 22H112", 20.).mark(Some(&layouts));
+                let mark = Laid::new(&mark, &batch.cache.skia);
                 let area = IRect::from_xywh(16, 16, 80, 12);
                 let matrix = Matrix::translate((0.25, 0.));
                 assert!(batch.cover(&mark, area, &matrix).is_some());
@@ -965,18 +957,11 @@ mod tests {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn early_dispatch_keeps_limits_and_discards_failed_drawings() -> anyhow::Result<()> {
-        use super::super::{Brush, Kind, ToneMap, tests::test_tone, tone};
-        use crate::{RenderBackend, RenderPainter};
-        use skia_safe::Path;
+        use crate::{RenderBackend, RenderPainter, render::ncf::BrushLayouts};
 
-        let art = test_tone(|x, y| (x * 59 + y * 31) as u8);
-        let brush = Brush {
-            art: &art,
-            kind: Kind::Stretch,
-            profile: None,
-            ends: [0., 0.],
-        };
-        let path = Path::from_svg("M8 22H112").unwrap();
+        let art = coverage(|x, y| (x * 59 + y * 31) as u8);
+        let stroke = Stroke::new(&art, "M8 22H112", 20.);
+        let layouts = BrushLayouts::default();
         let area = IRect::from_xywh(16, 16, 24, 8);
         let mut gpu =
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
@@ -989,15 +974,8 @@ mod tests {
             let result = gpu
                 .skia_for_test()
                 .paint_srgb(size, [0; 2], |canvas, batch| {
-                    let mark = tone(
-                        &brush,
-                        &path,
-                        20.,
-                        1.,
-                        None,
-                        Some((batch.layouts(), MeshUse::Required)),
-                    )?
-                    .unwrap();
+                    let mark = stroke.mark(Some(&layouts));
+                    let mark = Laid::new(&mark, &batch.cache.skia);
                     let mut before = BATCH_BYTES;
                     for i in 0..=SUBMIT_MASKS {
                         let image = batch.cover(&mark, area, &shift(i)).unwrap();
@@ -1022,12 +1000,10 @@ mod tests {
             }
             let (texture, _) = result?;
             let rgba = gpu.read_texture(&texture)?;
-            let fresh = tone(&brush, &path, 20., 1., None, None)?.unwrap();
-            let ToneMap::Stretch(passes) = &fresh.map else {
-                unreachable!()
-            };
+            let (fresh, kept) = (stroke.mark(None), Kept::default());
+            let fresh = Laid::new(&fresh, &kept);
             for (i, rows) in rgba.chunks_exact(24 * 8 * 4).enumerate() {
-                let expected = fresh.cpu_mask(passes, area, &shift(i))?;
+                let expected = fresh.cpu_mask(area, &shift(i))?;
                 let actual: Vec<_> = rows.chunks_exact(4).map(|p| p[3]).collect();
                 assert_eq!(
                     actual,
@@ -1042,19 +1018,13 @@ mod tests {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn small_plane_reuses_the_clear_layer_without_changing_luma() -> anyhow::Result<()> {
-        use super::super::{Brush, Kind, tests::test_tone, tone};
         use crate::{RenderBackend, RenderPainter};
-        use skia_safe::{BlendMode, Color4f, ColorSpace, Path, canvas::SaveLayerRec};
+        use skia_safe::{BlendMode, Color4f, ColorSpace, canvas::SaveLayerRec};
 
-        let art = test_tone(|x, y| (x * 37 + y * 19) as u8);
-        let brush = Brush {
-            art: &art,
-            kind: Kind::Stretch,
-            profile: None,
-            ends: [0., 0.],
-        };
-        let path = Path::from_svg("M-23 12L77 60H14L62 11 M41 8Q21 32 73 43").unwrap();
-        let mark = tone(&brush, &path, 13., 1., None, None)?.unwrap();
+        let art = coverage(|x, y| (x * 37 + y * 19) as u8);
+        let mark = Stroke::new(&art, "M-23 12L77 60H14L62 11 M41 8Q21 32 73 43", 13.).mark(None);
+        let kept = Kept::default();
+        let mark = Laid::new(&mark, &kept);
         let mut gpu =
             crate::render::gpu::Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
         gpu.skia_for_test()
@@ -1093,7 +1063,7 @@ mod tests {
                                             .bounds(&mark.bounds)
                                             .paint(&inside),
                                     );
-                                    mark.draw(c)?;
+                                    mark.draw(c, None)?;
                                 }
                                 c.restore_to_count(state);
                                 Ok(())
@@ -1215,7 +1185,7 @@ mod tests {
     fn only_a_full_device_mask_can_replace_the_coverage_layer() -> anyhow::Result<()> {
         use crate::graphics::SampleTime;
         use crate::project::FrameRate;
-        use crate::render::ncf::{Scene, paint};
+        use crate::render::{ncf::Scene, skia::mark::LAYERS};
         use crate::{RenderBackend, RenderPainter};
         use nothing_format::ncf::NcfDocument;
         use std::{path::Path, sync::Arc};
@@ -1251,7 +1221,7 @@ mod tests {
                     0..usize::MAX,
                     None,
                 )?;
-                paint::TONAL_LAYERS.set(0);
+                LAYERS.set(0);
                 let (texture, _) =
                     gpu.skia_for_test()
                         .paint_srgb(size, [0; 2], |canvas, batch| {
@@ -1263,7 +1233,7 @@ mod tests {
                             assert_eq!(batch.pending.borrow().len(), usize::from(!exhausted));
                             Ok(())
                         })?;
-                assert_eq!(paint::TONAL_LAYERS.get(), layers, "{xml}");
+                assert_eq!(LAYERS.get(), layers, "{xml}");
                 gpu.read_texture(&texture)
             };
         // Keep exercising the original one- and two-layer paths even

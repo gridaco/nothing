@@ -1,18 +1,12 @@
 //! What fills a shape: colors, gradients and pictures.
 use super::{Element, elements, moment::Moment};
-use crate::render::skia;
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_picture::{Blend, Color, Fill, Gradient, Ink, Ramp, Stop};
-use skia_safe::{BlendMode, Canvas, Paint, Rect, canvas::SaveLayerRec};
+use skia_safe::Rect;
 
 mod image;
 pub(super) use image::StillImage;
-
-#[cfg(test)]
-thread_local! {
-    pub(super) static TONAL_LAYERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
 
 const NOTHING: Color = Color {
     red: 0.,
@@ -135,76 +129,4 @@ fn gradient(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Fill> {
         [single] => Fill::Color(single.color),
         _ => Fill::Gradient(Gradient { ramp, stops }),
     })
-}
-
-/// Lay the paint stack of a stroke through a brushed mark of tonal artwork.
-/// The stack is laid once in shape coordinates, as through a path.
-pub(super) fn stack_toned(
-    canvas: &Canvas,
-    ctx: &Moment<'_>,
-    owner: Element<'_, '_>,
-    mark: &super::brush::ToneMark<'_>,
-    paint_bounds: Rect,
-) -> Result<()> {
-    if mark.footprint().is_empty() {
-        return Ok(());
-    }
-    let inks = inks(ctx, owner, paint_bounds)?;
-    // Scatter also has a work limit that needs the device clip inside the layers.
-    if ctx.layers.discarded && !mark.needs_device_checks() {
-        return Ok(());
-    }
-    let (first, upper) = inks.split_first().context("a mark needs ink")?;
-    let bottom = skia::paint(canvas, ctx.skia, first)?;
-    let blend = skia::blend_mode(first.blend);
-    let mut composite = Paint::default();
-    composite.set_blend_mode(blend);
-    #[cfg(feature = "skia-gpu")]
-    let mut brushes = ctx.brushes.filter(|batch| batch.supports_parent(canvas));
-    #[cfg(feature = "skia-gpu")]
-    let solid = !ctx.layers.filtered
-        && blend == BlendMode::SrcOver
-        && upper.is_empty()
-        && bottom.shader().is_none();
-    #[cfg(feature = "skia-gpu")]
-    if solid && mark.draw_solid(canvas, &mut brushes, &bottom) {
-        return Ok(());
-    }
-    let bounds = mark.bounds();
-    let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
-    #[cfg(test)]
-    TONAL_LAYERS.set(TONAL_LAYERS.get() + 1);
-    let result = (|| {
-        #[cfg(feature = "skia-gpu")]
-        let bottom = match brushes.filter(|_| solid) {
-            Some(batch) => batch.first_solid(canvas, bottom),
-            None => bottom,
-        };
-        let mut inside = Paint::default();
-        inside.set_blend_mode(BlendMode::DstIn);
-        #[cfg(not(feature = "skia-gpu"))]
-        let brushes = None;
-        #[cfg(feature = "skia-gpu")]
-        if solid && mark.apply_full_mask(canvas, &mut brushes, &bottom, &inside) {
-            return Ok(());
-        }
-        canvas.draw_paint(&bottom);
-        for ink in upper {
-            let mut upper = skia::paint(canvas, ctx.skia, ink)?;
-            upper.set_blend_mode(skia::blend_mode(ink.blend));
-            canvas.draw_paint(&upper);
-        }
-        canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&inside));
-        #[cfg(test)]
-        TONAL_LAYERS.set(TONAL_LAYERS.get() + 1);
-        // Only mask errors belong to the brush.
-        mark.draw_with(canvas, brushes).map_err(|error| {
-            ctx.error(
-                super::child(owner, "brush").unwrap_or(owner),
-                format!("{error:#}"),
-            )
-        })
-    })();
-    canvas.restore_to_count(state);
-    result
 }

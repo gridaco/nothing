@@ -1,6 +1,6 @@
 //! Where a local vector drawing lands: transparent CPU pixels, or a compositor texture that Skia
 //! draws on the engine's own wgpu device. Both receive the same canvas calls.
-use super::ncf::BrushBatch;
+use super::skia::BrushBatch;
 use crate::graphics::Raster;
 use anyhow::Result;
 use skia_safe::Canvas;
