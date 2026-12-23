@@ -4,7 +4,7 @@
 //! what they should see. It is no painter: it knows no pixels, and it can't say
 //! how much a blur leaves of a color.
 use crate::{
-    Bent, Blend, Bounds, Content, Fill, Gradient, Group, Ink, Iter, Kind, Mask, Merged, Mesh,
+    Bent, Blend, Bounds, Content, Fill, Gradient, Group, Ink, Iter, Kind, Mark, Mask, Merged, Mesh,
     Outline, Picture, Pixels, Place, Ramp, Reading, Rule, Scene, Shape, Tone, Trace, Verb,
 };
 
@@ -133,9 +133,7 @@ impl<'a> Step<'a> {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
                             Shape::Outline(outline) => share(outline.holds(look.edges)),
-                            Shape::Mark(mark) => {
-                                share(mark.footprint.holds(look.edges)) * mark.tone.at(look.colors)
-                            }
+                            Shape::Mark(mark) => mark.at(look),
                         };
                         ink(colors, &drawing.inks, look.colors, shows);
                     }
@@ -390,18 +388,18 @@ impl Pixels {
     }
 }
 
-impl Tone {
-    /// How strong the ink of a brush is.
-    fn at(&self, at: Point) -> f64 {
-        match self {
+impl Mark {
+    /// How strong its ink is.
+    fn at(&self, look: Look) -> f64 {
+        match &self.tone {
             // As if the artwork were solid. How it is bent is the painter's.
-            Self::Bent(_) => 1.,
-            Self::Scattered {
+            Tone::Bent(_) => share(self.footprint.holds(look.edges)),
+            Tone::Scattered {
                 artwork,
                 copies,
                 overlap,
             } => copies.iter().fold(0., |tone, place| {
-                let copy = Look::from(at).stand(place);
+                let copy = Look::from(look.edges).stand(place);
                 let copy = copy.map_or(0., |look| artwork.coverage(look.edges));
                 overlap.combine(tone, copy)
             }) as f64,

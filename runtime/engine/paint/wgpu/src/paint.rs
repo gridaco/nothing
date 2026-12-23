@@ -400,15 +400,13 @@ impl Painting<'_> {
         pass.set_pipeline(self.painter.brushes.pipeline(call.brush));
         pass.set_stencil_reference(call.masks);
         let source = match call.source {
-            Source::Nothing => None,
-            Source::Pixels(number) => Some(self.painter.textures.pixels(number)),
-            Source::Still(texture) => Some(&self.finished[texture].pixels),
-            Source::Shown => Some(&sheets[here + 1].samples),
-            Source::Below => Some(&sheets[here - 1].samples),
+            Source::Nothing => &self.painter.brushes.nothing,
+            Source::Pixels(number) => self.painter.textures.pixels(number),
+            Source::Still(texture) => &self.finished[texture].pixels,
+            Source::Shown => &sheets[here + 1].samples,
+            Source::Below => &sheets[here - 1].samples,
         };
-        if let Some(source) = source {
-            pass.set_bind_group(1, source, &[]);
-        }
+        pass.set_bind_group(1, source, &[]);
         let share = match call.share {
             Share::All => None,
             Share::Tone(texture) => Some(&self.finished[texture].tone),

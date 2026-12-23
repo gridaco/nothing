@@ -5,7 +5,7 @@
 //! painted on the next sheet first. When that one is full, or when an image
 //! needs what lies below it, the first sheet is painted up to there, and goes
 //! on after what was missing.
-use super::{Coat, Draw, Image, Step};
+use super::{Coat, Draw, Image, Lay, Step};
 use crate::{pixels::Block, sheet::Rows};
 use std::ops::Range;
 
@@ -42,11 +42,11 @@ pub(crate) fn taken(block: &Block) -> [u32; 2] {
     block.size.map(|side| side + 1)
 }
 
-/// The image that a draw shows.
+/// The image that a draw shows. No other one shows it.
 fn shown(draw: &Draw<'_>) -> Option<usize> {
-    match draw.coat {
-        Coat::Image(image) => Some(image),
-        Coat::Weight(weight) | Coat::Rest(weight) => Some(weight.image),
+    match (draw.coat, draw.lay) {
+        (Coat::Image(image), _) => Some(image),
+        (Coat::Weight(weight), _) | (_, Lay::Rest(Some(weight))) => Some(weight.image),
         _ => None,
     }
 }
@@ -141,8 +141,7 @@ fn needed(
             let Step::Draw(draw) = step else {
                 continue;
             };
-            // Two steps after each other can show the same image.
-            let Some(other) = shown(draw).filter(|other| needed.last() != Some(other)) else {
+            let Some(other) = shown(draw) else {
                 continue;
             };
             let spot = match images[other].looks_down && at > from {
@@ -171,7 +170,7 @@ fn needed(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Form, Lay};
+    use super::super::Form;
     use super::*;
     use crate::pixels::Area;
 

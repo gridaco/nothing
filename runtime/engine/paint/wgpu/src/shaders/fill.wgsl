@@ -36,8 +36,8 @@ struct Stop {
 @group(2) @binding(0) var tones: texture_2d<f32>;
 @group(2) @binding(0) var weights: texture_multisampled_2d<f32>;
 
-// To multiply takes two steps. This says which one is drawn, or none.
-override multiplies = 0u;
+// Some ways to mix take two steps. This says which one is drawn, or none.
+override step = 0u;
 
 // The second step has to be nearer than the first one, where triangles hide
 // each other.
@@ -58,7 +58,7 @@ fn cover(
 ) -> Corner {
     let on_sheet = at + vec2f(corner(turn.here, tile)) + turn.shifts[tile].xy;
     var out: Corner;
-    let depth = max(coats[coat].depth - select(0.0, NEARER, multiplies == 2u), 0.0);
+    let depth = max(coats[coat].depth - select(0.0, NEARER, step == 2u), 0.0);
     out.at = vec4f(on_sheet * turn.scale + vec2f(-1.0, 1.0), depth, 1.0);
     out.color = coats[coat].color;
     out.coat = coat;
@@ -72,7 +72,7 @@ fn painted(in: Corner) -> vec2f {
 }
 
 fn laid(color: vec4f) -> vec4f {
-    if multiplies == 1u {
+    if step == 1u {
         return vec4f(1.0 - color.a + color.rgb, color.a);
     }
     return color;
@@ -209,17 +209,35 @@ fn with_weight(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) v
     return vec4f(0.0, 0.0, 0.0, weight(coat, color));
 }
 
+// What is below this image, sample by sample.
+fn below(in: Corner, sample: u32) -> vec4f {
+    return textureLoad(sheet, there(turn.below, in, coats[in.coat].from_corner), sample);
+}
+
 @fragment
 fn with_below(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
-    let coat = coats[in.coat];
-    let color = textureLoad(sheet, there(turn.below, in, coat.from_corner), sample);
-    return color * coat.color.a;
+    return below(in, sample);
+}
+
+// What a weight leaves of what is below. Then a pixel that is the same on both
+// stays exactly what it is.
+fn rest(below: vec4f, weight: f32) -> vec4f {
+    // A little less, because half a step of alpha would be rounded up twice.
+    let rest = (1.0 - weight) * (1.0 - 1.0 / 4096.0);
+    if step == 1u {
+        return vec4f(below.rgb * rest, rest);
+    }
+    return vec4f(0.0, 0.0, 0.0, rest * (1.0 - below.a));
 }
 
 @fragment
 fn with_rest(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    return rest(below(in, sample), coats[in.coat].color.a);
+}
+
+@fragment
+fn with_rest_weighed(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
     let coat = coats[in.coat];
-    let below = textureLoad(sheet, there(turn.below, in, coat.from_corner), sample);
     let color = textureLoad(weights, there(turn.shown, in, coat.tone_corner), sample);
-    return below * (1.0 - weight(coat, color));
+    return rest(below(in, sample), weight(coat, color));
 }

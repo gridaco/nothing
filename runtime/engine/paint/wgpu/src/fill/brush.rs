@@ -15,7 +15,8 @@ pub(crate) const SAMPLES: u32 = 4;
 pub(crate) enum Brush {
     Paint {
         color: Color,
-        toned: bool,
+        /// Whether a tone or a weight says how much of it shows.
+        weighed: bool,
         mix: Mix,
         /// Whether triangles hide those that come after them.
         folds: bool,
@@ -36,6 +37,7 @@ pub(crate) enum Color {
     Image,
     Weight,
     Below,
+    /// The same, laid with [`Mix::Rest`].
     Rest,
 }
 
@@ -51,7 +53,11 @@ pub(crate) enum Mix {
     Under,
     Replace,
     Keep,
-    Add,
+    /// The first step to leave only a part of what is there. The color takes
+    /// the rest of it, as if it were opaque.
+    Rest,
+    /// The second step: take away the alpha that is too much then.
+    RestAlpha,
 }
 
 impl Brush {
@@ -68,10 +74,10 @@ impl Brush {
     }
 
     fn entry(&self) -> &'static str {
-        let Self::Paint { color, toned, .. } = self else {
+        let Self::Paint { color, weighed, .. } = self else {
             return "nothing";
         };
-        match (color, toned) {
+        match (color, weighed) {
             (Color::Plain, false) => "plain",
             (Color::Plain, true) => "plain_toned",
             (Color::Gradient, false) => "with_gradient",
@@ -83,17 +89,18 @@ impl Brush {
             (Color::Image, _) => "with_image",
             (Color::Weight, _) => "with_weight",
             (Color::Below, _) => "with_below",
-            (Color::Rest, _) => "with_rest",
+            (Color::Rest, false) => "with_rest",
+            (Color::Rest, true) => "with_rest_weighed",
         }
     }
 }
 
 impl Mix {
-    /// Which of the two steps to multiply it is, or none.
+    /// Which of two steps it is, or none.
     fn step(self) -> u32 {
         match self {
-            Self::Darken => 1,
-            Self::Under => 2,
+            Self::Darken | Self::Rest => 1,
+            Self::Under | Self::RestAlpha => 2,
             _ => 0,
         }
     }
@@ -113,7 +120,14 @@ impl Mix {
             Self::Under => (add(OneMinusDstAlpha, One), over),
             Self::Replace => (add(One, Zero), add(One, Zero)),
             Self::Keep => (add(Zero, SrcAlpha), add(Zero, SrcAlpha)),
-            Self::Add => (add(One, One), add(One, One)),
+            Self::Rest => (over, over),
+            Self::RestAlpha => {
+                let take = wgpu::BlendComponent {
+                    operation: wgpu::BlendOperation::ReverseSubtract,
+                    ..add(One, One)
+                };
+                (add(Zero, One), take)
+            }
         };
         (wgpu::BlendState { color, alpha }, wgpu::ColorWrites::ALL)
     }
@@ -129,6 +143,8 @@ pub(crate) struct Layouts {
     pub(crate) tone: wgpu::BindGroupLayout,
     /// A sheet that is read sample by sample.
     pub(crate) sheet: wgpu::BindGroupLayout,
+    /// For brushes that read less than others.
+    nothing: wgpu::BindGroupLayout,
 }
 
 impl Layouts {
@@ -184,6 +200,7 @@ impl Layouts {
             ),
             tone: layout("a tone", &[(fragment, texture(true, false))]),
             sheet: layout("a sheet", &[(fragment, texture(false, true))]),
+            nothing: layout("nothing", &[]),
         }
     }
 }
@@ -193,6 +210,10 @@ impl Layouts {
 pub(crate) struct Brushes {
     device: wgpu::Device,
     pub(crate) layouts: Layouts,
+    /// Takes the place of what a color comes from. When a brush had no group
+    /// there at all, wgpu 30 would leave the next one where it was for the
+    /// brush before.
+    pub(crate) nothing: wgpu::BindGroup,
     shaders: wgpu::ShaderModule,
     made: HashMap<Brush, wgpu::RenderPipeline>,
 }
@@ -203,8 +224,14 @@ impl Brushes {
             include_str!("../shaders/passes.wgsl"),
             include_str!("../shaders/fill.wgsl"),
         );
+        let layouts = Layouts::new(device);
         Self {
-            layouts: Layouts::new(device),
+            nothing: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("nothing"),
+                layout: &layouts.nothing,
+                entries: &[],
+            }),
+            layouts,
             shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("fill"),
                 source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -229,23 +256,23 @@ impl Brushes {
     fn make(&self, brush: Brush) -> wgpu::RenderPipeline {
         let layouts = &self.layouts;
         let (source, share) = match brush {
-            Brush::Paint { color, toned, .. } => {
+            Brush::Paint { color, weighed, .. } => {
                 let source = match color {
-                    Color::Plain | Color::Gradient | Color::Weight => None,
-                    Color::Pixels | Color::Still => Some(&layouts.pixels),
-                    Color::Image | Color::Below | Color::Rest => Some(&layouts.sheet),
+                    Color::Plain | Color::Gradient | Color::Weight => &layouts.nothing,
+                    Color::Pixels | Color::Still => &layouts.pixels,
+                    Color::Image | Color::Below | Color::Rest => &layouts.sheet,
                 };
                 let share = match color {
-                    Color::Weight | Color::Rest => Some(&layouts.sheet),
-                    _ => toned.then_some(&layouts.tone),
+                    Color::Weight | Color::Rest => &layouts.sheet,
+                    _ => &layouts.tone,
                 };
-                (source, share)
+                (source, weighed.then_some(share))
             }
-            Brush::Mask | Brush::Unmask => (None, None),
+            Brush::Mask | Brush::Unmask => (&layouts.nothing, None),
         };
         let layout = (self.device).create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("fill"),
-            bind_group_layouts: &[Some(&layouts.turn), source, share],
+            bind_group_layouts: &[Some(&layouts.turn), Some(source), share],
             ..Default::default()
         });
         let (target, step, folds) = match brush {
@@ -269,7 +296,7 @@ impl Brushes {
             ),
             Brush::Unmask => stencil(wgpu::CompareFunction::Less, wgpu::StencilOperation::Replace),
         };
-        let constants = [("multiplies", f64::from(step))];
+        let constants = [("step", f64::from(step))];
         let options = || wgpu::PipelineCompilationOptions {
             constants: &constants,
             ..Default::default()

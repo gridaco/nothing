@@ -216,6 +216,10 @@ impl<'a> Fill<'a> {
         let Some((color, source, mut share)) = self.coat(on, draw, &mut data) else {
             return;
         };
+        if let Lay::Rest(Some(weight)) = &draw.lay {
+            self.weight(on, weight, &mut data);
+            share = Share::Weight;
+        }
         if let Some(tone) = draw.tone {
             share = Share::Tone(self.stills[tone.still].texture);
             data.tone_corner = self.in_still(on, tone.still);
@@ -236,14 +240,14 @@ impl<'a> Fill<'a> {
             Lay::Blend(Blend::Multiply) => &[Mix::Darken, Mix::Under],
             Lay::Replace => &[Mix::Replace],
             Lay::Keep => &[Mix::Keep],
-            Lay::Add => &[Mix::Add],
+            Lay::Rest(_) => &[Mix::Rest, Mix::RestAlpha],
         };
         for &mix in mixes {
             self.call(Call {
                 corners: corners.clone(),
                 brush: Brush::Paint {
                     color,
-                    toned: draw.tone.is_some(),
+                    weighed: share != Share::All,
                     mix,
                     folds,
                 },
@@ -299,12 +303,11 @@ impl<'a> Fill<'a> {
             }
             Coat::Below => {
                 data.from_corner = self.in_image(on, self.images[on.image].below);
-                (Colored::Below, Source::Below, Share::All)
-            }
-            Coat::Rest(weight) => {
-                data.from_corner = self.in_image(on, self.images[on.image].below);
-                self.weight(on, &weight, data);
-                (Colored::Rest, Source::Below, Share::Weight)
+                let color = match draw.lay {
+                    Lay::Rest(_) => Colored::Rest,
+                    _ => Colored::Below,
+                };
+                (color, Source::Below, Share::All)
             }
         })
     }

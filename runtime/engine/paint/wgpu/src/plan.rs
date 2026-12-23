@@ -178,8 +178,6 @@ pub(crate) enum Coat<'a> {
     Weight(Weight),
     /// The image that shows this one, as far as it is painted.
     Below,
-    /// The same, except for what a weight, faded as well, lets show instead.
-    Rest(Weight),
 }
 
 /// An image that says how much of a group shows.
@@ -198,15 +196,16 @@ pub(crate) struct Tone {
 }
 
 /// How a draw changes what is there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Lay {
     Blend(Blend),
     /// Takes its place.
     Replace,
     /// Leaves as much of it as the coat is opaque.
     Keep,
-    /// Adds up with it.
-    Add,
+    /// Leaves as much of it as a weight says, if there is one, and no more than
+    /// the draw fades to. The coat takes the rest.
+    Rest(Option<Weight>),
 }
 
 /// The longest side of an image. Its texture has some pixels around it.
@@ -627,17 +626,13 @@ impl<'a> Planner<'a> {
             todo.extend(self.behind(at, group, inside));
         }
         todo.extend(self.inside(at, group, inside));
-        match (self.weight(job.still, at, group, block), below) {
-            (Some(weight), true) => {
-                todo.push(lay(Coat::Weight(weight), Lay::Keep, fade));
-                todo.push(lay(Coat::Rest(weight), Lay::Add, fade));
+        let weight = self.weight(job.still, at, group, block);
+        if below {
+            if weight.is_some() || fade < 1. {
+                todo.push(lay(Coat::Below, Lay::Rest(weight), fade));
             }
-            (Some(weight), false) => todo.push(lay(Coat::Weight(weight), Lay::Keep, 1.)),
-            (None, true) => {
-                todo.push(lay(Coat::Color(SOLID), Lay::Keep, fade));
-                todo.push(lay(Coat::Below, Lay::Add, 1. - fade));
-            }
-            (None, false) => {}
+        } else if let Some(weight) = weight {
+            todo.push(lay(Coat::Weight(weight), Lay::Keep, 1.));
         }
         let image = self.image(job.still, block, None, todo);
         self.plan.images[image].looks_down = below;

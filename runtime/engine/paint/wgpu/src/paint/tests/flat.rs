@@ -128,3 +128,66 @@ fn flat_colors_stay_on_planes() {
         check(&name, cell, Quality::Finished, Content::Space(space));
     }
 }
+
+/// A group that shows only in part starts with what is below it. Where nothing
+/// of it stands, that has to stay as it is, whatever it is mixed with.
+#[test]
+fn a_faded_group_changes_nothing_beside_itself() {
+    let size = [64_u32; 2];
+    let cells = |see_through: bool, group: Option<(f32, Option<f32>)>| {
+        let mut items = Items::default();
+        for number in 0..256_u32 {
+            let [x, y] = [number % 16, number / 16].map(|at| (at * 4) as f32);
+            let part = number as f32 / 255.;
+            let paint = if see_through {
+                color(0.7, 0.2, 1., part)
+            } else {
+                color(part, 1. - part, part * 7. % 1., 1.)
+            };
+            items.push(
+                Place::HERE,
+                drawing(rect([x, y], [x + 4., y + 4.]), plain(paint)),
+            );
+        }
+        if let Some((opacity, masked)) = group {
+            let open = items.open();
+            for corner in [[0.; 2], [0.; 2], [63.; 2]] {
+                let mut inks = plain(color(0.4, 0.5, 0.6, 0.8));
+                inks[0].blend = Blend::Screen;
+                let shape = rect(corner, corner.map(|at| at + 1.));
+                items.push(Place::HERE, drawing(shape, inks));
+            }
+            let about = Group {
+                opacity,
+                ..Group::default()
+            };
+            if let Some(alpha) = masked {
+                let mut mask = Items::default();
+                let everywhere = rect([0.; 2], [64.; 2]);
+                let paint = plain(color(1., 1., 1., alpha));
+                mask.push(Place::HERE, drawing(everywhere, paint));
+                items.close_masked(open, Place::HERE, about, mask, Reading::Alpha);
+            } else {
+                items.close(open, Place::HERE, about);
+            }
+        }
+        paint(&mut painter(), &Picture::of(size, items), Quality::Finished)
+    };
+    for see_through in [false, true] {
+        let before = cells(see_through, None);
+        for opacity in [0.5, 0.25, 0.75, 0.1] {
+            for masked in [None, Some(1.), Some(0.5), Some(0.3)] {
+                let after = cells(see_through, Some((opacity, masked)));
+                let changed = (before.iter().zip(&after).enumerate())
+                    .filter(|(at, (before, after))| !matches!(at, 0 | 4095) && before != after);
+                let changed: Vec<_> = changed.collect();
+                assert!(
+                    changed.is_empty(),
+                    "{see_through} {opacity} {masked:?}: {} like {:?}",
+                    changed.len(),
+                    changed[0]
+                );
+            }
+        }
+    }
+}

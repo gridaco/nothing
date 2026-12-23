@@ -237,3 +237,36 @@ fn copies_are_combined_at_four_points_of_a_pixel() {
         assert!(close > 30 * 22 - 3, "{overlap:?}: {close}");
     }
 }
+
+/// Some have several inks, which are piled first. Each has to find its own
+/// tone after that.
+#[test]
+fn every_mark_keeps_its_own_tone() {
+    let tones = [60, 200, 120, 90, 250, 30];
+    let mut items = Items::default();
+    for (row, tone) in (0..).zip(tones) {
+        let artwork = Pixels::new([1, 1], Format::Coverage, Arc::new(vec![tone])).unwrap();
+        let [top, middle] = [row * 4, row * 4 + 2].map(|at| at as f32);
+        let ribbon = strip(&artwork, [[2., middle], [28., middle]], 4., [true; 2]);
+        let mark = Mark {
+            footprint: rect([4., top], [26., top + 4.]),
+            pixel: 1.,
+            tone: Tone::Bent(vec![ribbon]),
+        };
+        let inks = [plain(color(1., 1., 1., 1.)), plain(color(0., 0., 0., 1.))];
+        let inks = if row % 2 == 0 {
+            inks.concat()
+        } else {
+            inks[1].clone()
+        };
+        let shape = Shape::Mark(mark);
+        items.push(Place::HERE, Kind::Drawing(Drawing { shape, inks }));
+    }
+    let painted = paint(
+        &mut painter(),
+        &Picture::of([30, 24], items),
+        Quality::Draft,
+    );
+    let shown = (0..6).map(|row| painted[(row * 4 + 2) * 30 + 15][3]);
+    assert!(shown.eq(tones));
+}
