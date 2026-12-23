@@ -1,8 +1,10 @@
 //! Pictures that nobody would think of: everything in everything else.
 use super::{
+    marks::strip,
     tree::{Thing, Tree, What},
     *,
 };
+use nothing_picture::{Mark, Tone};
 
 /// Always the same numbers for the same seed.
 pub(super) struct Random(pub(super) u64);
@@ -257,7 +259,15 @@ impl Random {
     fn thing(&mut self, depth: usize, round: bool) -> Thing {
         let place = self.place();
         let what = match self.below(if depth == 0 { 5 } else { 9 }) {
-            0..=2 => What::One(drawing(self.outline(round), self.inks())),
+            0..=2 => {
+                let outline = self.outline(round);
+                let inks = self.inks();
+                What::One(if self.chance(4) {
+                    marked(outline, inks)
+                } else {
+                    drawing(outline, inks)
+                })
+            }
             3 => What::One(Kind::Bent(self.bent())),
             4 => What::One(Kind::Footage(self.pixels())),
             5..=7 => self.group(depth, round),
@@ -287,6 +297,16 @@ impl Random {
             ..self.scene(depth, round)
         }
     }
+}
+
+/// A brush whose artwork is solid and covers everything leaves the shape that
+/// cuts it.
+fn marked(footprint: Shared<Outline>, inks: Vec<Ink>) -> Kind {
+    let solid = Pixels::new([1; 2], Format::Coverage, Arc::new(vec![255])).unwrap();
+    let ends = [[-400., 20.], [400., 20.]];
+    let tone = Tone::Bent(vec![strip(&solid, ends, 800., [true; 2])]);
+    let shape = Shape::Mark(Mark { footprint, tone });
+    Kind::Drawing(Drawing { shape, inks })
 }
 
 /// Every thread has its own painter, and paints many pictures with it.

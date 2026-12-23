@@ -115,6 +115,7 @@ fn a_blur_is_as_wide_as_it_says() {
 }
 
 /// What a picture shows and what lies around it, as light.
+#[derive(Clone)]
 struct Light {
     /// How many pixels there are around the picture.
     around: i32,
@@ -219,9 +220,20 @@ fn mix(a: Shade, b: Shade, part: f64) -> Shade {
 
 #[test]
 fn glass_softens_what_is_below_and_no_more() {
+    glass_softens(1.);
+}
+
+/// Nothing at all shows through between the stripes, or a little.
+#[test]
+fn glass_softens_what_is_see_through() {
+    glass_softens(0.);
+    glass_softens(0.35);
+}
+
+fn glass_softens(paper: f32) {
     // Stripes on a paper that goes to the edge.
     let paper = |items: &mut Items| {
-        let paper = plain(color(0.95, 0.9, 0.8, 1.));
+        let paper = plain(color(0.95, 0.9, 0.8, paper));
         items.push(Place::HERE, drawing(rect([-5., -5.], [50., 50.]), paper));
         for at in [0., 9., 21.] {
             items.push(Place::HERE, red_box([at, 3.5], [at + 5., 25.]));
@@ -449,10 +461,10 @@ fn effects_follow_a_turned_group_and_each_other() {
         vec![outer, inner],
         vec![inner, blur, outer],
     ];
+    let contents = grouped(TURNED, Group::default(), shapes.clone());
+    let sharp = Light::of(contents, size, 40);
     for list in cases {
-        let around = 40;
-        let contents = grouped(TURNED, Group::default(), shapes.clone());
-        let mut light = Light::of(contents, size, around);
+        let mut light = sharp.clone();
         for effect in &list {
             let [width, height] = light.size;
             let pixels = (0..width * height).map(|at| {

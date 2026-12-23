@@ -1,6 +1,11 @@
 //! A picture that is too large for one sheet is painted in windows. Nobody can
 //! see where they meet.
-use super::{random::Random, soft::below, *};
+use super::{
+    random::Random,
+    soft::below,
+    space::{self, crossing, view},
+    *,
+};
 use nothing_picture::{Behind, Mark, Overlap, Tone};
 
 const SIZE: [u32; 2] = [360, 260];
@@ -95,6 +100,36 @@ fn picture(seed: u64) -> Picture {
         down: [0., 0.37, 3.7],
     };
     items.push(small, Kind::Footage(frame.unwrap()));
+
+    // Planes that cross, and shadows without any blur between two pixels.
+    let mut view = view(space::open(4.), crossing());
+    view.background = None;
+    let open = items.open();
+    let space = Kind::Scene(Shared::new(view.picture().scene));
+    let place = Place {
+        across: [0.9, 0., 200.3],
+        down: [0., 0.9, 150.6],
+    };
+    items.push(place, space);
+    let hard = [[21.4, 9.7], [-13.2, 11.9]].map(|by| Effect::DropShadow(shadow(0., by)));
+    items.close(open, Place::HERE, effects(hard.into()));
+
+    // More masks than one image can count.
+    let groups: Vec<_> = (0..300).map(|_| items.open()).collect();
+    items.push(Place::HERE, drawing(rect([200., 0.], [360., 90.]), ink()));
+    for (number, open) in groups.into_iter().enumerate().rev() {
+        let outline = dot(
+            280. + (number as f32).sin(),
+            45. + (number as f32).cos(),
+            44.,
+        );
+        let place = Place::HERE;
+        let about = Group {
+            mask: Some(Mask::Outline { place, outline }),
+            ..Group::default()
+        };
+        items.close(open, Place::HERE, about);
+    }
     Picture::of(SIZE, items)
 }
 
@@ -114,11 +149,11 @@ fn windows_fit_together() {
             });
             // Corners are rounded a little differently on another sheet, so one
             // or two of the 32 points in a pixel can lie on the other side of
-            // an edge.
+            // an edge. The image of a plane depends on how much of it is seen.
             let far: Vec<_> = off.filter(|&off| off > 1).collect();
             let most = far.iter().max();
             assert!(
-                far.len() < 50 && most <= Some(&16),
+                far.len() < 100 && most <= Some(&16),
                 "{seed} in {parts}: {} are off by up to {most:?}",
                 far.len()
             );

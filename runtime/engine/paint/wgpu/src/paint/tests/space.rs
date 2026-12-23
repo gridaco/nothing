@@ -295,6 +295,66 @@ fn planes_show_what_rays_meet() {
     }
 }
 
+/// Which of two planes that cross is in front changes along a line. It has to
+/// be the right one while the camera moves past them.
+#[test]
+fn planes_cross_where_they_should_while_the_camera_moves() {
+    let mut painter = painter();
+    for step in 0..6 {
+        let part = f64::from(step) / 5.;
+        let camera = turned(
+            [48. - 70. * part, 32. + 9. * part, 200. - 60. * part],
+            24. * part,
+            0.,
+        );
+        for radius in [0., 5.] {
+            let lens = Lens {
+                pose: camera,
+                ..open(radius)
+            };
+            let view = view(lens, crossing());
+            let every = if radius > 0. { 13 } else { 3 };
+            let [most, mean] = view.off(&mut painter, Quality::Finished, every);
+            assert!(
+                most < 25. && mean < 1.5,
+                "{step} {radius}: {most:.1} {mean:.2}"
+            );
+        }
+    }
+}
+
+/// Each pixel of the picture shows many of a video there, more and more toward
+/// the far end.
+#[test]
+fn a_video_on_a_plane_is_as_smooth_as_everything_else() {
+    let [width, height] = [600, 400];
+    let bytes = (0..width * height).flat_map(|at| {
+        let [x, y] = [at % width, at / width];
+        let square = (x / 37 + y / 41) % 2 * 90;
+        [x * 160 / width + square, y * 160 / height + square, 60, 255].map(|part| part as u8)
+    });
+    let format = Format::Color(Alpha::Opaque);
+    let frame = Pixels::new([width, height], format, Arc::new(bytes.collect())).unwrap();
+    let mut items = Items::default();
+    let place = Place {
+        across: [0.1, 0., 0.],
+        down: [0., 0.1, 0.],
+    };
+    items.push(place, Kind::Footage(frame));
+    let mut painter = painter();
+    for (radius, about_down, about_right) in [(0., 20., 0.), (0., 65., 25.), (6., 50., 10.)] {
+        let pose = turned([22.3, 12.6, 0.], about_down, about_right);
+        let view = view(open(radius), vec![(pose, items.clone())]);
+        let every = if radius > 0. { 13 } else { 3 };
+        let [most, mean] = view.off(&mut painter, Quality::Finished, every);
+        // The outer edge stands out more than any other in these tests.
+        assert!(
+            most < 28. && mean < 1.5,
+            "{radius} {about_down}: {most:.1} {mean:.2}"
+        );
+    }
+}
+
 /// Rays don't look at all planes of a scene. They still find each one that
 /// shows something, in the right order.
 #[test]
