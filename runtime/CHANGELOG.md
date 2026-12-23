@@ -18,6 +18,8 @@
   still. An enlarged clip used to show square pixels.
 - A scene with a masked group can leave the frame. The frame used to fail with
   "backdrop mask has no viewport".
+- A masked group can be turned while it is scaled down to almost nothing. The
+  frame used to fail with "backdrop mask transform is singular".
 
 ## 0.9.9
 

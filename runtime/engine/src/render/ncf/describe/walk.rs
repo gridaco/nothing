@@ -823,6 +823,33 @@ mod tests {
     }
 
     #[test]
+    fn large_things_in_a_tiny_turned_group_show() -> Result<()> {
+        let half = r#"<shape><rect width="4000000" height="8000000" offset-x="-2000000"/></shape>"#;
+        for (mask, right) in [
+            (String::new(), RED),
+            (format!(r#"<mask type="geometry">{half}</mask>"#), [0; 4]),
+        ] {
+            let scene = source(&format!(
+                r##"<scene width="8" height="8" frame-rate="24">
+                  <group translate-x="4" translate-y="4" rotate="90"
+                      scale-x="0.000002" scale-y="0.000002">{mask}
+                    <group rotate="-90" scale-x="500000" scale-y="500000">
+                      <shape><rect width="8" height="8"/>
+                        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                      </shape>
+                    </group>
+                  </group>
+                </scene>"##
+            ))?;
+            let raster = scene.paint_own_size(0)?;
+            // A quarter turn puts the left half of the mask at the top.
+            assert_eq!(pixel(&raster, 4, 1), RED);
+            assert_eq!(pixel(&raster, 4, 6), right);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn pass_through_opacity_covers_overlapping_strokes_once() -> Result<()> {
         let scene = source(
             r##"<scene width="72" height="48" background="#000000FF">

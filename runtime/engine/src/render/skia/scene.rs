@@ -90,6 +90,8 @@ fn stand(canvas: &Canvas, place: &Place) {
 struct Open<'a> {
     thing: Standing<'a>,
     group: &'a Group,
+    /// Whether it changes what is below it, see [`changes_below`].
+    below: bool,
     state: usize,
     filtered: bool,
 }
@@ -132,6 +134,7 @@ pub(super) fn things(destination: &Canvas, tools: Tools<'_>, items: Iter<'_>) ->
                         let group = Open {
                             thing,
                             group,
+                            below: changes_below(canvas, group),
                             state,
                             filtered,
                         };
@@ -237,21 +240,25 @@ fn open<'a>(
     open: Open<'a>,
     pending: &mut Vec<Step<'a>>,
 ) -> Result<Option<Coverage>> {
-    // Nothing shows past the edges, and nothing of a group that is flat.
-    if canvas.is_clip_empty() || canvas.local_to_device_as_3x3().invert().is_none() {
+    // Nothing shows past the edges.
+    if canvas.is_clip_empty() {
         canvas.restore_to_count(open.state);
         return Ok(None);
     }
     if open.group.opacity == 0. {
-        // Nothing of it shows. But the layer that would hold it ends a pass of
-        // the device, and edges that meet blend differently across two passes.
-        if changes_below(open.group) {
+        // Nothing of it shows. But the layer that would hold it can end a pass
+        // of the device, and edges that meet blend differently across two
+        // passes.
+        if open.below {
             behind::fade(canvas, tools.kept, Some(open.thing.inside), 0.)?;
+        } else {
+            let blend = open.group.merged.as_ref().map(|merged| merged.blend);
+            merge(canvas, blend.unwrap_or(Blend::Normal), 0.);
         }
         canvas.restore_to_count(open.state);
         return Ok(None);
     }
-    if changes_below(open.group)
+    if open.below
         && let Some(mask @ Mask::Painted { .. }) = &open.group.mask
     {
         let mut coverage = Coverage::new(canvas, None)?;
@@ -268,8 +275,31 @@ fn open<'a>(
 /// Whether the mask, the clip and the opacity have to choose between what was
 /// below and what the group made of it. Otherwise it is the same to apply them
 /// to the image of a merged group before that is laid down.
-fn changes_below(group: &Group) -> bool {
-    group.merged.is_none() || group.behind.is_some()
+///
+/// Skia finds the way back from the device to a mask's units only if the group
+/// isn't tiny. A tiny one is always painted on an image of its own, because
+/// what stands in it can be large again.
+fn changes_below(canvas: &Canvas, group: &Group) -> bool {
+    let masked = group.mask.is_some() || group.clip.is_some();
+    (group.merged.is_none() || group.behind.is_some())
+        && (!masked || canvas.local_to_device_as_3x3().invert().is_some())
+}
+
+/// Give a group an image of its own, to be laid on what is below.
+fn merge(canvas: &Canvas, blend: Blend, opacity: f32) {
+    if blend == Blend::Normal {
+        canvas.save_layer_alpha_f(None, opacity);
+    } else {
+        canvas.save_layer(&SaveLayerRec::default().paint(&laid(blend, opacity)));
+    }
+}
+
+fn laid(blend: Blend, opacity: f32) -> Paint {
+    let mut composite = Paint::default();
+    composite
+        .set_blend_mode(blend_mode(blend))
+        .set_alpha_f(opacity);
+    composite
 }
 
 fn fill<'a>(
@@ -280,8 +310,8 @@ fn fill<'a>(
     pending: &mut Vec<Step<'a>>,
 ) -> Result<()> {
     let group = open.group;
-    let below = changes_below(group);
-    if below {
+    let blend = group.merged.as_ref().map(|merged| merged.blend);
+    if open.below {
         behind::begin(
             canvas,
             tools.kept,
@@ -289,26 +319,23 @@ fn fill<'a>(
             open.thing.inside.clone(),
             painted,
         )?;
-    }
-    let mut effects = None;
-    if let Some(merged) = &group.merged {
-        let opacity = if below { 1. } else { group.opacity };
-        let mut composite = Paint::default();
-        composite
-            .set_blend_mode(blend_mode(merged.blend))
-            .set_alpha_f(opacity);
-        if !below && let Some(bent) = only_bent(&open.thing, group) {
-            bent::draw_faded(canvas, tools.kept, bent, &composite, group.clip.as_ref())?;
+        if let Some(blend) = blend {
+            merge(canvas, blend, 1.);
+        }
+    } else {
+        let blend = blend.unwrap_or(Blend::Normal);
+        if let Some(bent) = only_bent(&open.thing, group) {
+            let paint = laid(blend, group.opacity);
+            bent::draw_faded(canvas, tools.kept, bent, &paint, group.clip.as_ref())?;
             canvas.restore_to_count(open.state);
             return Ok(());
         }
-        if merged.blend == Blend::Normal {
-            canvas.save_layer_alpha_f(None, opacity);
-        } else {
-            canvas.save_layer(&SaveLayerRec::default().paint(&composite));
-        }
-        effects = effect::begin(canvas, &merged.effects)?;
+        merge(canvas, blend, group.opacity);
     }
+    let effects = match &group.merged {
+        Some(merged) => effect::begin(canvas, &merged.effects)?,
+        None => None,
+    };
     let filtered = open.filtered || effects.is_some();
     let inside = open.thing.inside.clone();
     pending.push(Step::Inside(open, effects));
@@ -327,7 +354,7 @@ fn close<'a>(
     if let Some(effects) = effects {
         canvas.restore_to_count(effects);
     }
-    if !changes_below(open.group) {
+    if !open.below {
         if let Some(clip) = &open.group.clip {
             bent::clip(canvas, tools.kept, clip)?;
         }
@@ -358,5 +385,68 @@ fn only_bent<'a>(thing: &Standing<'a>, group: &Group) -> Option<&'a Bent> {
             Some(bent)
         }
         _ => None,
+    }
+}
+
+#[cfg(all(
+    test,
+    feature = "skia-gpu",
+    target_os = "macos",
+    target_arch = "aarch64"
+))]
+mod tests {
+    use super::*;
+    use crate::{RenderBackend, RenderPainter, render::gpu::Gpu};
+    use nothing_picture::{Color, Fill, Ink, Items, Merged, Outline, Rule, Shared, Trace, Verb};
+
+    #[test]
+    fn a_hidden_group_ends_a_pass_of_the_device_like_an_empty_one() -> Result<()> {
+        let mut gpu = Gpu::new_for_backend(RenderBackend::Metal, RenderPainter::Gpu)?;
+        let verbs = vec![Verb::Move, Verb::Line, Verb::Line, Verb::Close];
+        let corners = vec![[40., 30.], [110., 39.], [71., 90.]];
+        let edge = Trace::new(verbs, corners, Vec::new(), Rule::NonZero).unwrap();
+        let edge = Shared::new(Outline::Trace(edge));
+        let triangle = |red, blue| {
+            let color = Color {
+                red,
+                green: 0.,
+                blue,
+                alpha: 1.,
+            };
+            Kind::Drawing(Drawing {
+                shape: Shape::Outline(edge.clone()),
+                inks: vec![Ink {
+                    fill: Fill::Color(color),
+                    blend: Blend::Normal,
+                }],
+            })
+        };
+        // Two triangles on the same spot, and a group between them.
+        let mut paint = |between: Option<Group>| -> Result<Vec<u8>> {
+            let mut items = Items::default();
+            items.push(Place::HERE, triangle(1., 0.));
+            if let Some(group) = between {
+                let at = items.open();
+                items.close(at, Place::HERE, group);
+            }
+            items.push(Place::HERE, triangle(0., 1.));
+            let picture = Picture::of([150, 120], items);
+            let (texture, _) = gpu.skia_for_test().paint_picture(&picture, None)?;
+            gpu.read_texture(&texture)
+        };
+        let multiplied = |opacity| Group {
+            merged: Some(Merged::new(Blend::Multiply)),
+            opacity,
+            ..Group::default()
+        };
+        let straight = |opacity| Group {
+            opacity,
+            ..Group::default()
+        };
+        let two_passes = paint(Some(multiplied(1.)))?;
+        assert_ne!(paint(None)?, two_passes);
+        assert!(paint(Some(multiplied(0.)))? == two_passes);
+        assert!(paint(Some(straight(0.)))? == two_passes);
+        Ok(())
     }
 }
