@@ -1,6 +1,6 @@
 //! A picture as one flat list, with all that a decision about painting needs.
 use crate::{
-    cut::{Cuts, Shape},
+    cut::{Cuts, Shape, rough},
     lens::Sight,
     mark::ends_itself,
     pixels::{Area, Block, Growth, ToPixels},
@@ -8,7 +8,7 @@ use crate::{
 };
 use nothing_picture::{
     Bent, Blend, Bounds, BoxShadow, Clip, Content, Effect, Group, Ink, Iter, Kind, Mark, Mask,
-    Merged, Mesh, Outline, Picture, Pixels, Plane, Reading, Scene, Shape as Drawn, Shared,
+    Merged, Mesh, Picture, Pixels, Plane, Reading, Scene, Shape as Drawn, Shared,
 };
 
 /// What a node paints.
@@ -184,7 +184,6 @@ impl<'a> List<'a, '_> {
     fn add(&mut self, thing: nothing_picture::Standing<'a>, around: Around) {
         let place = around.place.stand(&thing.item.place);
         let seen = around.seen;
-        let mut cut = |outline: &Shared<Outline>| self.cuts.want(outline, place.stretch());
         let what = match &thing.item.kind {
             Kind::Drawing(drawing) => {
                 let (outline, mark) = match &drawing.shape {
@@ -195,19 +194,20 @@ impl<'a> List<'a, '_> {
                     return;
                 }
                 What::Shape {
-                    shape: cut(outline),
+                    shape: self.cuts.want(outline, &place, &seen),
                     inks: &drawing.inks,
                     mark,
                 }
             }
-            Kind::BoxShadow(shadow) => What::BoxShadow {
-                shadow,
-                edge: cut(&shadow.edge),
-                caster: shadow
-                    .caster
-                    .as_ref()
-                    .map(|caster| cut(&Shared::new(caster.clone()))),
-            },
+            Kind::BoxShadow(shadow) => {
+                let looks = seen.grown(soften::reads(&Effect::DropShadow(shadow.shadow), &place));
+                What::BoxShadow {
+                    shadow,
+                    edge: self.cuts.want(&shadow.edge, &place, &seen),
+                    caster: (shadow.caster.as_ref())
+                        .map(|caster| self.cuts.want(&Shared::new(caster.clone()), &place, &looks)),
+                }
+            }
             Kind::Footage(frame) => What::Footage(frame),
             Kind::Bent(bent) => What::Bent(bent),
             Kind::Group(group) => {
@@ -232,13 +232,13 @@ impl<'a> List<'a, '_> {
         let glass = group.behind.as_ref().map(|behind| Glass {
             sigma: behind.sigma,
             within: (behind.within.as_ref())
-                .map(|outline| self.cuts.want(outline, place.stretch())),
+                .map(|outline| self.cuts.want(outline, &place, &around.seen)),
             end: around.end,
         });
         let limit = group.mask.as_ref().map(|mask| match mask {
             Mask::Outline { place: at, outline } => {
                 let at = place.stand(at);
-                Limit::Outline(self.cuts.want(outline, at.stretch()), at)
+                Limit::Outline(self.cuts.want(outline, &at, &around.seen), at)
             }
             Mask::Silhouette(mesh) => Limit::Silhouette(mesh),
             Mask::Painted { reading, .. } => Limit::Painted(*reading),
@@ -383,25 +383,6 @@ pub(crate) fn frame(pixels: &Pixels) -> Bounds {
     Bounds {
         min: [0.; 2],
         max: pixels.size().map(|side| side as f32),
-    }
-}
-
-/// A box around an outline. Its curves can stay well inside.
-fn rough(outline: &Outline) -> Bounds {
-    match outline {
-        Outline::Ellipse(bounds) | Outline::Box { bounds, .. } => *bounds,
-        Outline::Trace(trace) => {
-            let edge = |pick: fn(f32, f32) -> f32, from: f32| {
-                let points = trace.points().iter();
-                points.fold([from; 2], |edge, at| {
-                    [pick(edge[0], at[0]), pick(edge[1], at[1])]
-                })
-            };
-            Bounds {
-                min: edge(f32::min, f32::INFINITY),
-                max: edge(f32::max, f32::NEG_INFINITY),
-            }
-        }
     }
 }
 

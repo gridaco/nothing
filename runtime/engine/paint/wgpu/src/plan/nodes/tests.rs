@@ -1,5 +1,7 @@
 use super::*;
-use nothing_picture::{Behind, Color, Drawing, Fill, Grid, Items, Place, Rule, Trace, Verb};
+use nothing_picture::{
+    Behind, Color, Drawing, Fill, Grid, Items, Outline, Place, Rule, Trace, Verb,
+};
 use std::sync::Arc;
 
 const WINDOW: Block = Block {

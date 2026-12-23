@@ -1,16 +1,18 @@
 //! Outlines cut into triangles.
 //!
-//! A line sweeps down over the outline and stops at each corner and at each
-//! crossing. Between two stops the same sides stand beside each other, so what
-//! is inside is made of bands with two straight sides. Nothing here can fail
-//! or lose a part of a shape: where numbers round, a band becomes a hair
-//! wider or narrower than it should be.
+//! Curves become straight lines, and [`sweep`] cuts what is inside into bands
+//! with two straight sides. Nothing here can fail or lose a part of a shape:
+//! where numbers round, a band becomes a hair wider or narrower than it should
+//! be.
 mod flatten;
 mod kept;
+mod sweep;
 
+use crate::pixels::Area;
 use flatten::{Chains, flatten};
 pub(crate) use kept::{Cuts, Shape};
-use nothing_picture::{Bounds, Outline, Rule};
+use nothing_picture::{Bounds, Outline};
+use sweep::{Band, Side, sweep};
 
 /// Triangles that cover the inside of an outline exactly once.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,14 +26,18 @@ pub(crate) struct Cut {
 }
 
 impl Cut {
-    /// No line strays farther than `stray` from the curve it follows.
-    pub(crate) fn new(outline: &Outline, stray: f64) -> Self {
-        let (chains, rule) = flatten(outline, stray);
-        let mut bands = Vec::new();
-        for sides in apart(&chains) {
-            sweep(&sides, rule, &mut bands);
+    /// No line strays farther than `stray` from the curve it follows. Outside
+    /// of what is `near`, all of it may be wrong.
+    pub(crate) fn new(outline: &Outline, stray: f64, near: Option<Area>) -> Self {
+        let (chains, rule) = flatten(outline, stray, near);
+        let mut corners = Vec::new();
+        for chains in apart(&chains) {
+            let mut sides = Vec::new();
+            for points in chains {
+                Side::add(points, &mut sides);
+            }
+            triangles(&sweep(&sides, rule), &mut corners);
         }
-        let corners = triangles(bands);
         let edge = |pick: fn(f32, f32) -> f32, from: f32| {
             let pick = |edge: [f32; 2], at: &[f32; 2]| [pick(edge[0], at[0]), pick(edge[1], at[1])];
             corners.iter().fold([from; 2], pick)
@@ -52,264 +58,92 @@ impl Cut {
     }
 }
 
-/// A line of an outline that isn't level.
-struct Side {
-    top: [f64; 2],
-    bottom: [f64; 2],
-    slope: f64,
-    /// 1 where the outline runs down along it, -1 where it runs up.
-    turn: i32,
-}
-
-impl Side {
-    fn new(from: [f32; 2], to: [f32; 2]) -> Option<Self> {
-        let [from, to] = [from, to].map(|point| point.map(f64::from));
-        let (top, bottom, turn) = if from[1] < to[1] {
-            (from, to, 1)
-        } else if to[1] < from[1] {
-            (to, from, -1)
-        } else {
-            return None;
-        };
-        Some(Self {
-            top,
-            bottom,
-            slope: (bottom[0] - top[0]) / (bottom[1] - top[1]),
-            turn,
-        })
-    }
-
-    /// Where it is at a height. Both ends come out exactly.
-    fn at(&self, y: f64) -> f64 {
-        if y <= self.top[1] {
-            self.top[0]
-        } else if y >= self.bottom[1] {
-            self.bottom[0]
-        } else {
-            self.top[0] + (y - self.top[1]) * self.slope
-        }
-    }
-
-    /// Where two sides that stand beside each other at `y` change places
-    /// farther down. How they stand where the shorter one ends decides
-    /// whether they do. So no crossing is missed, and none comes twice.
-    fn crossing(&self, right: &Self, y: f64) -> f64 {
-        let end = self.bottom[1].min(right.bottom[1]);
-        if self.at(end) <= right.at(end) {
-            return f64::INFINITY;
-        }
-        let gap = right.at(y) - self.at(y);
-        let closing = self.slope - right.slope;
-        if gap > 0. && closing > 0. {
-            (y + gap / closing).min(end)
-        } else {
-            y
-        }
-    }
-
-    /// Whether it stands to the left of another one, just below `y`.
-    fn before(&self, other: &Self, y: f64) -> bool {
-        let end = self.bottom[1].min(other.bottom[1]);
-        let [here, there] = [y, end].map(|y| (self.at(y), other.at(y)));
-        here.0 < here.1 || here.0 == here.1 && there.0 < there.1
-    }
-}
-
-/// A part of the inside between two sides.
-struct Band {
-    /// The heights of its top and its bottom.
-    from: f32,
-    to: f32,
-    /// Its left and its right end, at the top and at the bottom.
-    top: [f32; 2],
-    bottom: [f32; 2],
-}
-
-/// A side that the line crosses right now.
-struct Standing {
-    side: usize,
-    /// The next one to the right, and where the two change places.
-    beside: Option<usize>,
-    crossing: f64,
-    /// The band whose left side it is: the right side, and where it began.
-    band: Option<(usize, f64)>,
-}
-
-/// Cut everything inside of some closed chains into bands.
-fn sweep(sides: &[Side], rule: Rule, bands: &mut Vec<Band>) {
-    let mut end = |left: usize, right: usize, from: f64, to: f64| {
-        if from < to {
-            let at = |y| [left, right].map(|side| sides[side].at(y) as f32);
-            bands.push(Band {
-                from: from as f32,
-                to: to as f32,
-                top: at(from),
-                bottom: at(to),
-            });
-        }
-    };
-    let mut waiting = sides.iter().enumerate().peekable();
-    let mut standing = Vec::<Standing>::new();
-    loop {
-        let next = waiting.peek().map(|(_, side)| side.top[1]);
-        let stops = standing
-            .iter()
-            .map(|it| it.crossing.min(sides[it.side].bottom[1]));
-        let Some(y) = stops.chain(next).reduce(f64::min) else {
-            return;
-        };
-        standing.retain(|it| {
-            let ends = sides[it.side].bottom[1] <= y;
-            if ends && let Some((right, from)) = it.band {
-                end(it.side, right, from, y);
-            }
-            !ends
-        });
-        while let Some((side, new)) = waiting.next_if(|(_, side)| side.top[1] <= y) {
-            let place = standing.partition_point(|it| sides[it.side].before(new, y));
-            standing.insert(
-                place,
-                Standing {
-                    side,
-                    beside: None,
-                    crossing: f64::INFINITY,
-                    band: None,
-                },
-            );
-        }
-        settle(sides, &mut standing, y);
-        for (left, right) in insides(sides, &standing, rule) {
-            let it = &mut standing[left];
-            if let Some((old, from)) = it.band
-                && Some(old) != right
-            {
-                end(it.side, old, from, y);
-                it.band = None;
-            }
-            if it.band.is_none() {
-                it.band = right.map(|right| (right, y));
-            }
-        }
-    }
-}
-
-/// Let sides that cross here change places, and find out where the others do.
-fn settle(sides: &[Side], standing: &mut [Standing], y: f64) {
-    let mut at = 0;
-    while at < standing.len() {
-        let beside = standing.get(at + 1).map(|it| it.side);
-        let it = &mut standing[at];
-        if it.beside != beside {
-            it.beside = beside;
-            it.crossing = beside.map_or(f64::INFINITY, |right| {
-                sides[it.side].crossing(&sides[right], y)
-            });
-        }
-        if it.crossing <= y {
-            standing.swap(at, at + 1);
-            at = at.saturating_sub(1);
-        } else {
-            at += 1;
-        }
-    }
-}
-
-/// For each standing side, the side that ends the inside to its right, if
-/// that begins there.
-fn insides(sides: &[Side], standing: &[Standing], rule: Rule) -> Vec<(usize, Option<usize>)> {
-    let is_inside = |around: i32| match rule {
-        Rule::NonZero => around != 0,
-        Rule::EvenOdd => around % 2 != 0,
-    };
-    let mut found = Vec::with_capacity(standing.len());
-    let mut around = 0;
-    let mut open = None;
-    for (at, it) in standing.iter().enumerate() {
-        let was = is_inside(around);
-        around += sides[it.side].turn;
-        found.push((at, None));
-        match (was, is_inside(around)) {
-            (false, true) => open = Some(at),
-            (true, false) => {
-                let left: usize = open.take().expect("what ends has begun");
-                found[left].1 = Some(it.side);
-            }
-            _ => {}
-        }
-    }
-    found
-}
-
-/// The sides of chains, from the top down, in groups whose boxes are apart.
-/// The letters of a text are swept one by one.
-fn apart(chains: &Chains) -> Vec<Vec<Side>> {
-    struct Part {
-        sides: Vec<Side>,
+/// The chains in groups that are apart. The letters of a text are swept one by
+/// one.
+fn apart(chains: &Chains) -> Vec<Vec<&[[f32; 2]]>> {
+    struct Part<'a> {
+        points: &'a [[f32; 2]],
         min: [f32; 2],
         max: [f32; 2],
     }
-    let mut parts = Vec::with_capacity(chains.ends.len());
-    let mut from = 0;
-    for &end in &chains.ends {
-        let points = &chains.points[from..end];
-        from = end;
-        let next = points.iter().cycle().skip(1);
-        let sides: Vec<_> = points
-            .iter()
-            .zip(next)
-            .filter_map(|(&a, &b)| Side::new(a, b))
-            .collect();
-        if sides.is_empty() {
-            continue;
-        }
-        let edge = |pick: fn(f32, f32) -> f32| {
-            [0, 1].map(|axis| points.iter().map(|at| at[axis]).reduce(pick).unwrap())
-        };
-        parts.push(Part {
-            sides,
-            min: edge(f32::min),
-            max: edge(f32::max),
-        });
-    }
-    parts.sort_by(|a, b| a.min[0].total_cmp(&b.min[0]));
-    let mut groups = Vec::<Part>::new();
-    // Everything before this one ends to the left of what is still to come.
-    let mut done = 0;
-    for mut part in parts {
-        // A group that grows can reach others that were apart before.
-        loop {
-            let touches = |other: &Part| {
-                (0..2).all(|axis| {
-                    other.min[axis] <= part.max[axis] && part.min[axis] <= other.max[axis]
-                })
+    let parts = chains.iter().filter(|points| points.len() > 2);
+    let mut parts: Vec<_> = parts
+        .map(|points| {
+            let edge = |pick: fn(f32, f32) -> f32| {
+                [0, 1].map(|axis| points.iter().map(|at| at[axis]).reduce(pick).unwrap())
             };
-            let Some(at) = groups[done..].iter().position(touches) else {
-                break;
-            };
-            let other = groups.swap_remove(done + at);
-            for axis in 0..2 {
-                part.min[axis] = part.min[axis].min(other.min[axis]);
-                part.max[axis] = part.max[axis].max(other.max[axis]);
+            Part {
+                points,
+                min: edge(f32::min),
+                max: edge(f32::max),
             }
-            part.sides.extend(other.sides);
+        })
+        .collect();
+    // They are compared one after another, the way that they are spread most.
+    let spread = |axis: usize| {
+        let least = parts.iter().map(|part| part.min[axis]).reduce(f32::min);
+        let most = parts.iter().map(|part| part.max[axis]).reduce(f32::max);
+        most.unwrap_or_default() - least.unwrap_or_default()
+    };
+    let along = usize::from(spread(1) > spread(0));
+    parts.sort_by(|a, b| a.min[along].total_cmp(&b.min[along]));
+    // Each one names an earlier one of its group, or itself.
+    let mut earlier: Vec<_> = (0..parts.len()).collect();
+    fn first(earlier: &mut [usize], mut part: usize) -> usize {
+        while earlier[part] != part {
+            earlier[part] = earlier[earlier[part]];
+            part = earlier[part];
         }
-        groups.push(part);
-        // The next one starts here or farther right.
-        let left = groups.last().unwrap().min[0];
-        while groups.get(done).is_some_and(|group| group.max[0] < left) {
-            done += 1;
-        }
+        part
     }
-    let mut groups: Vec<_> = groups.into_iter().map(|part| part.sides).collect();
-    for sides in &mut groups {
-        sides.sort_by(|a, b| a.top[1].total_cmp(&b.top[1]));
+    // The ones before it that reach this far.
+    let mut near = Vec::<usize>::new();
+    for (at, part) in parts.iter().enumerate() {
+        near.retain(|&other| parts[other].max[along] >= part.min[along]);
+        for other in &near {
+            let (it, across) = (&parts[*other], 1 - along);
+            if it.min[across] <= part.max[across] && part.min[across] <= it.max[across] {
+                let [a, b] = [at, *other].map(|part| first(&mut earlier, part));
+                earlier[a.max(b)] = a.min(b);
+            }
+        }
+        near.push(at);
+    }
+    let mut groups = Vec::<Vec<_>>::new();
+    let mut numbers = vec![0; parts.len()];
+    for (at, part) in parts.iter().enumerate() {
+        let first = first(&mut earlier, at);
+        if first == at {
+            numbers[at] = groups.len();
+            groups.push(Vec::new());
+        }
+        groups[numbers[first]].push(part.points);
     }
     groups
 }
 
+/// A box around an outline. Its curves can stay well inside.
+pub(crate) fn rough(outline: &Outline) -> Bounds {
+    match outline {
+        Outline::Ellipse(bounds) | Outline::Box { bounds, .. } => *bounds,
+        Outline::Trace(trace) => {
+            let edge = |pick: fn(f32, f32) -> f32, from: f32| {
+                let points = trace.points().iter();
+                points.fold([from; 2], |edge, at| {
+                    [pick(edge[0], at[0]), pick(edge[1], at[1])]
+                })
+            };
+            Bounds {
+                min: edge(f32::min, f32::INFINITY),
+                max: edge(f32::max, f32::NEG_INFINITY),
+            }
+        }
+    }
+}
+
 /// Cut bands into triangles. Where the corner of one band stands on the top or
 /// the bottom of another, that one gets a corner there too.
-fn triangles(bands: Vec<Band>) -> Vec<[f32; 2]> {
+fn triangles(bands: &[Band], corners: &mut Vec<[f32; 2]>) {
     let ends = bands.iter().flat_map(|band| {
         let [top, bottom] =
             [(band.from, band.top), (band.to, band.bottom)].map(|(y, ends)| ends.map(|x| [y, x]));
@@ -327,9 +161,9 @@ fn triangles(bands: Vec<Band>) -> Vec<[f32; 2]> {
         let xs = [left].into_iter().chain(inner.iter().map(|stop| stop[1]));
         xs.chain(last).map(move |x| [x, y])
     };
-    let mut corners = Vec::with_capacity(bands.len() * 6);
+    corners.reserve(bands.len() * 6);
     let (mut top, mut bottom) = (Vec::new(), Vec::new());
-    for band in &bands {
+    for band in bands {
         top.clear();
         top.extend(between(band.from, band.top));
         bottom.clear();
@@ -355,7 +189,6 @@ fn triangles(bands: Vec<Band>) -> Vec<[f32; 2]> {
             }
         }
     }
-    corners
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 use super::*;
-use nothing_picture::{Trace, Verb};
+use nothing_picture::{Rule, Trace, Verb};
 use std::collections::HashMap;
 
 /// The same numbers every time.
@@ -57,8 +57,8 @@ fn covers(triangle: [[f32; 2]; 3], point: [f64; 2]) -> bool {
     sides.iter().all(|&side| side > 0.) || sides.iter().all(|&side| side < 0.)
 }
 
-fn cut(contours: &[Vec<[f32; 2]>], rule: Rule) -> Vec<[[f32; 2]; 3]> {
-    let cut = Cut::new(&trace(contours, rule), 0.01);
+fn cut(contours: &[Vec<[f32; 2]>], rule: Rule, near: Option<Area>) -> Vec<[[f32; 2]; 3]> {
+    let cut = Cut::new(&trace(contours, rule), 0.01, near);
     cut.corners.as_chunks().0.to_vec()
 }
 
@@ -81,7 +81,7 @@ fn from_outline(contours: &[Vec<[f32; 2]>], [x, y]: [f64; 2]) -> f64 {
 
 /// Inside a shape, two triangles share each of their sides. A corner that
 /// stands on the side of another triangle would leave one that isn't shared.
-fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2]; 3]]) {
+fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2]; 3]], area: &Area) {
     let mut sides = HashMap::<[[u32; 2]; 2], i32>::new();
     for triangle in triangles {
         let clockwise = doubled(*triangle) > 0.;
@@ -96,18 +96,24 @@ fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2];
     for ([a, b], _) in sides.into_iter().filter(|(_, count)| *count > 0) {
         let [a, b] = [a, b].map(|bits| bits.map(|bits| f64::from(f32::from_bits(bits))));
         let middle = [0, 1].map(|axis| (a[axis] + b[axis]) / 2.);
+        let away =
+            (0..2).any(|axis| middle[axis] < area.min[axis] || middle[axis] > area.max[axis]);
         assert!(
-            from_outline(contours, middle) < 1e-5,
+            away || from_outline(contours, middle) < 1e-5,
             "a gap from {a:?} to {b:?} by {rule:?} in {contours:?}"
         );
     }
 }
 
-fn check(contours: &[Vec<[f32; 2]>], reach: f64, dice: &mut Dice) {
+/// Look at points between two corners.
+fn check(contours: &[Vec<[f32; 2]>], area: Area, near: Option<Area>, dice: &mut Dice) {
     for rule in [Rule::NonZero, Rule::EvenOdd] {
-        let triangles = cut(contours, rule);
+        let triangles = cut(contours, rule, near);
         for _ in 0..40 {
-            let point = [0; 2].map(|_| dice.next() as f64 / f64::from(1_u32 << 31) * reach);
+            let point = [0, 1].map(|axis| {
+                let part = dice.next() as f64 / f64::from(1_u32 << 31);
+                area.min[axis] + (area.max[axis] - area.min[axis]) * part
+            });
             let turns = around(contours, point);
             let inside = match rule {
                 Rule::NonZero => turns != 0,
@@ -123,7 +129,14 @@ fn check(contours: &[Vec<[f32; 2]>], reach: f64, dice: &mut Dice) {
                 "{covering} triangles cover {point:?} by {rule:?}: {contours:?}"
             );
         }
-        leaves_no_gap(contours, rule, &triangles);
+        leaves_no_gap(contours, rule, &triangles, &area);
+    }
+}
+
+fn square(min: f64, max: f64) -> Area {
+    Area {
+        min: [min; 2],
+        max: [max; 2],
     }
 }
 
@@ -134,7 +147,7 @@ fn a_box_takes_two_triangles() {
         max: [5., 4.],
     };
     let radii = [[0.; 2]; 4];
-    let cut = Cut::new(&Outline::Box { bounds, radii }, 0.01);
+    let cut = Cut::new(&Outline::Box { bounds, radii }, 0.01, None);
     assert_eq!(cut.corners.len(), 6);
     assert_eq!(cut.bounds, bounds);
 }
@@ -154,7 +167,10 @@ fn what_is_inside_is_covered_once() {
                     (0..corners).map(|_| corner()).collect()
                 })
                 .collect();
-            check(&made, 10., &mut dice);
+            check(&made, square(0., 10.), None, &mut dice);
+            // Farther out anything may be there.
+            let near = square(3., 6.);
+            check(&made, near, Some(near), &mut dice);
         }
     }
 }
@@ -165,7 +181,7 @@ fn many_sides_that_all_cross_are_cut_too() {
     let wild: Vec<_> = (0..120)
         .map(|_| [0; 2].map(|_| dice.below(1 << 20) as f32 / 1e4))
         .collect();
-    check(&[wild], 100., &mut dice);
+    check(&[wild], square(0., 100.), None, &mut dice);
     // A star whose sides cross in one point.
     let star = (0..40).flat_map(|spoke| {
         let angle = spoke as f32 * std::f32::consts::PI / 40.;
@@ -175,7 +191,7 @@ fn many_sides_that_all_cross_are_cut_too() {
             [50. - 40. * x, 50. - 40. * y],
         ]
     });
-    check(&[star.collect()], 100., &mut dice);
+    check(&[star.collect()], square(0., 100.), None, &mut dice);
 }
 
 #[test]
@@ -184,7 +200,7 @@ fn the_area_of_a_circle_comes_out() {
         min: [0.; 2],
         max: [200.; 2],
     });
-    let cut = Cut::new(&circle, 0.01);
+    let cut = Cut::new(&circle, 0.01, None);
     let area: f64 = cut
         .corners
         .as_chunks()
@@ -204,6 +220,6 @@ fn an_empty_outline_leaves_nothing() {
         vec![vec![[1., 1.]]],
         vec![vec![[1., 1.], [5., 1.], [3., 1.]]],
     ] {
-        assert!(cut(&contours, Rule::NonZero).is_empty());
+        assert!(cut(&contours, Rule::NonZero, None).is_empty());
     }
 }

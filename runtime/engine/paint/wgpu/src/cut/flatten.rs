@@ -1,4 +1,5 @@
 //! Curves as short straight lines.
+use crate::pixels::Area;
 use nothing_picture::{Bounds, Outline, Rule, Trace, Verb};
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -7,9 +8,11 @@ type Point = [f64; 2];
 /// Chains of straight lines. A line closes each of them.
 #[derive(Default)]
 pub(super) struct Chains {
-    pub(super) points: Vec<[f32; 2]>,
+    points: Vec<[f32; 2]>,
     /// Where each chain ends in `points`.
-    pub(super) ends: Vec<usize>,
+    ends: Vec<usize>,
+    /// Lines outside of this only have to run around it as often.
+    near: Option<Area>,
 }
 
 /// More lines than this for one curve show nothing that fewer don't.
@@ -18,8 +21,11 @@ const MOST: f64 = 16_384.;
 /// Follow an outline so closely that no line strays farther from it than
 /// `stray`, in the outline's units. An outline with a point that isn't a
 /// finite number has no inside.
-pub(super) fn flatten(outline: &Outline, stray: f64) -> (Chains, Rule) {
-    let mut chains = Chains::default();
+pub(super) fn flatten(outline: &Outline, stray: f64, near: Option<Area>) -> (Chains, Rule) {
+    let mut chains = Chains {
+        near,
+        ..Chains::default()
+    };
     let rule = match outline {
         Outline::Ellipse(Bounds { min, max }) => {
             let radii = [0, 1].map(|axis| (max[axis] - min[axis]) / 2.);
@@ -43,14 +49,43 @@ pub(super) fn flatten(outline: &Outline, stray: f64) -> (Chains, Rule) {
 }
 
 impl Chains {
+    /// The points of each chain.
+    pub(super) fn iter(&self) -> impl Iterator<Item = &[[f32; 2]]> {
+        let starts = [0].into_iter().chain(self.ends.iter().copied());
+        let ends = starts.zip(&self.ends);
+        ends.map(|(start, &end)| &self.points[start..end])
+    }
+
     fn line(&mut self, to: Point) {
+        if let [.., before, last] = self.points[self.start()..]
+            && self.passes(&[before.map(f64::from), last.map(f64::from), to])
+        {
+            // The way past what is near can be as short.
+            self.points.pop();
+        }
         self.points.push(to.map(|at| at as f32));
     }
 
+    /// Where the last chain begins.
+    fn start(&self) -> usize {
+        self.ends.last().copied().unwrap_or_default()
+    }
+
     fn end(&mut self) {
-        if self.points.len() > self.ends.last().copied().unwrap_or_default() {
+        if self.points.len() > self.start() {
             self.ends.push(self.points.len());
         }
+    }
+
+    /// Whether nothing between some points comes near.
+    fn passes(&self, points: &[Point]) -> bool {
+        let Some(Area { min, max }) = self.near else {
+            return false;
+        };
+        (0..2).any(|axis| {
+            points.iter().all(|at| at[axis] < min[axis])
+                || points.iter().all(|at| at[axis] > max[axis])
+        })
     }
 
     /// Clockwise around a box from its top left corner. Each corner is a
@@ -103,7 +138,7 @@ impl Chains {
                 Verb::Quad => {
                     let [bend, to] = [next(), next()];
                     let steps = steps((length(bent(at, bend, to)) / (4. * stray)).sqrt());
-                    self.curve(steps, to, |t| {
+                    self.curve(steps, &[at, bend, to], |t| {
                         let s = 1. - t;
                         weigh([(s * s, at), (2. * s * t, bend), (t * t, to)])
                     });
@@ -113,7 +148,7 @@ impl Chains {
                     let [bend, to] = [next(), next()];
                     let weight = weights.next().expect("a trace holds what its verbs take");
                     let steps = steps(conic_steps(at, bend, to, weight, stray));
-                    self.curve(steps, to, |t| {
+                    self.curve(steps, &[at, bend, to], |t| {
                         let s = 1. - t;
                         let shares = [s * s, 2. * weight * s * t, t * t];
                         let all: f64 = shares.iter().sum();
@@ -126,7 +161,7 @@ impl Chains {
                     let [leave, arrive, to] = [next(), next(), next()];
                     let bent = length(bent(at, leave, arrive)).max(length(bent(leave, arrive, to)));
                     let steps = steps((0.75 * bent / stray).sqrt());
-                    self.curve(steps, to, |t| {
+                    self.curve(steps, &[at, leave, arrive, to], |t| {
                         let s = 1. - t;
                         weigh([
                             (s * s * s, at),
@@ -143,11 +178,14 @@ impl Chains {
         self.end();
     }
 
-    fn curve(&mut self, steps: usize, to: Point, at: impl Fn(f64) -> Point) {
-        for step in 1..steps {
-            self.line(at(step as f64 / steps as f64));
+    /// Follow a curve, which stays between its points.
+    fn curve(&mut self, steps: usize, points: &[Point], at: impl Fn(f64) -> Point) {
+        if !self.passes(points) {
+            for step in 1..steps {
+                self.line(at(step as f64 / steps as f64));
+            }
         }
-        self.line(to);
+        self.line(points[points.len() - 1]);
     }
 }
 
@@ -191,14 +229,12 @@ mod tests {
     use super::*;
 
     fn chains(outline: &Outline, stray: f64) -> Vec<Vec<[f32; 2]>> {
-        let (chains, _) = flatten(outline, stray);
-        let mut from = 0;
-        let parts = chains.ends.iter().map(|&end| {
-            let part = chains.points[from..end].to_vec();
-            from = end;
-            part
-        });
-        parts.collect()
+        chains_near(outline, stray, None)
+    }
+
+    fn chains_near(outline: &Outline, stray: f64, near: Option<Area>) -> Vec<Vec<[f32; 2]>> {
+        let (chains, _) = flatten(outline, stray, near);
+        chains.iter().map(<[_]>::to_vec).collect()
     }
 
     /// The farthest that the middle of a line lies from a circle around zero.
@@ -264,6 +300,25 @@ mod tests {
         let quad = &chains(&Outline::Trace(quad.unwrap()), 0.01)[0];
         let lowest = quad.iter().map(|at| at[1]).fold(0., f32::max);
         assert!((lowest - 5.).abs() < 0.02, "{lowest}");
+    }
+
+    #[test]
+    fn a_curve_is_followed_only_where_it_comes_near() {
+        let circle = Outline::Ellipse(Bounds {
+            min: [-1000.; 2],
+            max: [1000.; 2],
+        });
+        // A part of its right edge.
+        let is_near = |at: &&[f32; 2]| at[0] >= 950. && at[1].abs() <= 50.;
+        let near = Area {
+            min: [950., -50.],
+            max: [1050., 50.],
+        };
+        let whole = &chains(&circle, 0.01)[0];
+        let part = &chains_near(&circle, 0.01, Some(near))[0];
+        let seen: Vec<_> = whole.iter().filter(is_near).collect();
+        assert!(seen.len() > 10 && part.iter().filter(is_near).eq(seen.iter().copied()));
+        assert!(part.len() < seen.len() + 8 && part.len() * 8 < whole.len());
     }
 
     #[test]
