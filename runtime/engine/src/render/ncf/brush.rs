@@ -3089,18 +3089,7 @@ mod tests {
             inks: vec![ink],
         };
         items.push(Place::HERE, nothing_picture::Kind::Drawing(drawing));
-        let picture = nothing_picture::Picture {
-            size: [200; 2],
-            scale: [1.; 2],
-            scene: nothing_picture::Scene {
-                extent: [200.; 2],
-                background: None,
-                content: nothing_picture::Content::Flat {
-                    view: Place::HERE,
-                    items,
-                },
-            },
-        };
+        let picture = nothing_picture::Picture::of([200; 2], items);
         skia::paint(canvas, &Default::default(), None, &picture).unwrap();
     }
 

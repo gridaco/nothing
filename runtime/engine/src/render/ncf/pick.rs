@@ -4,14 +4,18 @@ use super::{
     file::SceneFile,
     filter, fonts, geometry, is_drawable,
     moment::{DrawableScope, Moment},
-    place::{output_scale, transform},
+    pixel_grid::PixelGrid,
+    place::{as_data, output_scale, transform},
     space_pick, view_rect,
 };
 use crate::render::skia;
 use anyhow::{Context, Result};
 use nothing_format::ncf::{ExactTime, Sample, UnqualifiedAttributes};
+use nothing_picture::{
+    Blend, Bounds, Color, Drawing, Fill, Group, Ink, Items, Kind, Outline, Picture, Place, Shape,
+};
 use skia_safe::{Matrix, Path, PathOp, Point};
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 impl Scene {
     pub(crate) fn pick(
@@ -338,14 +342,44 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
             child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
         return Ok(mask_path(ctx, source)?.contains(point));
     }
+    // One white pixel behind the mask shows how much gets through.
+    let place = Matrix::translate((0.5 - point.x, 0.5 - point.y));
+    let mut pixels = PixelGrid::new([1; 2], [1.; 2]);
+    pixels.stand(&place);
     let ctx = &Moment {
         kept: Some(&Kept::default()),
         ..*ctx
     };
-    let coverage = skia::raster(
-        &describe::masked_pixel(ctx, mask, point)?,
-        &skia::Kept::default(),
-    )?;
+    let (mask, painted) = describe::mask(ctx, mask, pixels)?;
+    let white = Drawing {
+        shape: Shape::Outline(Arc::new(Outline::Box {
+            bounds: Bounds {
+                min: [point.x - 1., point.y - 1.],
+                max: [point.x + 1., point.y + 1.],
+            },
+            radii: [0.; 4],
+        })),
+        inks: vec![Ink {
+            fill: Fill::Color(Color {
+                red: 1.,
+                green: 1.,
+                blue: 1.,
+                alpha: 1.,
+            }),
+            blend: Blend::Normal,
+        }],
+    };
+    let mut items = Items::default();
+    let masked = items.open();
+    items.push(Place::HERE, Kind::Drawing(white));
+    let group = Group {
+        blend: Some(Blend::Normal),
+        mask: Some(mask),
+        ..Group::default()
+    };
+    items.close(masked, as_data(&place), group, painted);
+    let picture = Picture::of([1; 2], items);
+    let coverage = skia::raster(&picture, &skia::Kept::default())?;
     Ok(coverage.rgba[3] > 0)
 }
 

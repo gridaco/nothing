@@ -42,6 +42,24 @@ pub struct Picture {
     pub scene: Scene,
 }
 
+impl Picture {
+    /// Nothing but these things, one unit to a pixel.
+    pub fn of(size: [u32; 2], items: Items) -> Self {
+        Self {
+            size,
+            scale: [1.; 2],
+            scene: Scene {
+                extent: size.map(f64::from),
+                background: None,
+                content: Content::Flat {
+                    view: Place::HERE,
+                    items,
+                },
+            },
+        }
+    }
+}
+
 /// What a scene shows inside its own edges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
