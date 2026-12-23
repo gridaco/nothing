@@ -1015,67 +1015,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nothing-editor-hud"
-version = "0.0.0"
-
-[[package]]
-name = "nothing-engine"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "bytemuck",
- "cc",
- "clap",
- "cycles-rs",
- "egui",
- "getrandom",
- "gif",
- "icu_segmenter",
- "kurbo 0.12.0",
- "libc",
- "moxcms",
- "nothing-editor-hud",
- "nothing-format",
- "ncf-image",
- "nothing-openusd",
- "nothing-spatial",
- "nothing-spatial-cycles",
- "nothing-spatial-wgpu",
- "objc2-metal",
- "png 0.18.1",
- "pollster",
- "roxmltree",
- "rustybuzz",
- "sdl2",
- "serde",
- "serde_json",
- "skia-safe",
- "tempfile",
- "unicode-bidi",
- "unicode-script",
- "unicode-segmentation",
- "wgpu",
- "yoke",
-]
-
-[[package]]
-name = "nothing-format"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "kurbo 0.12.0",
- "ncf-image",
- "ncf-motion",
- "num-bigint",
- "num-rational",
- "num-traits",
- "roxmltree",
- "serde",
- "serde_json",
- "svgtypes",
-]
-
-[[package]]
 name = "naga"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1171,6 +1110,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "nothing-editor-hud"
+version = "0.0.0"
+
+[[package]]
+name = "nothing-engine"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "cc",
+ "clap",
+ "cycles-rs",
+ "egui",
+ "getrandom",
+ "gif",
+ "icu_segmenter",
+ "kurbo 0.12.0",
+ "libc",
+ "moxcms",
+ "ncf-image",
+ "nothing-editor-hud",
+ "nothing-format",
+ "nothing-openusd",
+ "nothing-spatial",
+ "nothing-spatial-cycles",
+ "nothing-spatial-wgpu",
+ "objc2-metal",
+ "png 0.18.1",
+ "pollster",
+ "roxmltree",
+ "rustybuzz",
+ "sdl2",
+ "serde",
+ "serde_json",
+ "skia-safe",
+ "tempfile",
+ "unicode-bidi",
+ "unicode-script",
+ "unicode-segmentation",
+ "wgpu",
+ "yoke",
+]
+
+[[package]]
+name = "nothing-format"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "kurbo 0.12.0",
+ "ncf-image",
+ "ncf-motion",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "svgtypes",
+]
+
+[[package]]
 name = "nothing-openusd"
 version = "0.0.0"
 dependencies = [
@@ -1180,6 +1180,10 @@ dependencies = [
  "nothing-spatial",
  "tempfile",
 ]
+
+[[package]]
+name = "nothing-picture"
+version = "0.0.0"
 
 [[package]]
 name = "nothing-spatial"
