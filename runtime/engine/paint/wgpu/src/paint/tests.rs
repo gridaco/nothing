@@ -6,6 +6,7 @@ mod random;
 mod soft;
 mod space;
 mod tree;
+mod windows;
 
 use super::*;
 use nothing_picture::{
@@ -39,9 +40,12 @@ fn painter() -> Painter {
 
 /// The bytes of every pixel.
 fn paint(painter: &mut Painter, picture: &Picture, quality: Quality) -> Vec<[u8; 4]> {
+    bytes(&painter.paint(picture, quality).unwrap())
+}
+
+fn bytes(texture: &wgpu::Texture) -> Vec<[u8; 4]> {
     let (device, queue) = device();
-    let texture = painter.paint(picture, quality).unwrap();
-    let [width, height] = picture.size;
+    let (width, height) = (texture.width(), texture.height());
     let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,

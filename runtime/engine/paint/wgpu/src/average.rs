@@ -5,7 +5,7 @@
 //! passes look at many more points. A sample counts for the pixel that it
 //! really lies in. So a shape whose edge stands between two pixels fills the
 //! one completely and leaves the other alone.
-use crate::{fill::brush::Layouts, pool, sheet::Tiles};
+use crate::{fill::brush::Layouts, pixels::Block, pool, sheet::Tiles};
 use std::ops::Range;
 
 /// The format of a painted picture.
@@ -279,17 +279,25 @@ impl Averager {
         pass.draw(0..3, 0..1);
     }
 
-    /// Turn a finished picture into bytes.
+    /// Turn a finished window into bytes, and put it where it belongs in the
+    /// picture. The first window starts it anew.
     pub(crate) fn settle(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         still: &pool::Finished,
         picture: &wgpu::TextureView,
+        window: &Block,
+        first: bool,
     ) {
-        let mut pass = everywhere(encoder, picture, true);
+        let [x, y] = window.min.map(|at| at as u32);
+        let [width, height] = window.size.map(|side| side as f32);
+        let mut pass = everywhere(encoder, picture, first);
         pass.set_pipeline(&self.settle);
         pass.set_bind_group(0, &still.tone, &[]);
-        pass.draw(0..3, 0..1);
+        pass.set_viewport(x as f32, y as f32, width, height, 0., 1.);
+        // The shader takes the corner out of this number.
+        let corner = y << 16 | x;
+        pass.draw(0..3, corner..corner + 1);
     }
 }
 

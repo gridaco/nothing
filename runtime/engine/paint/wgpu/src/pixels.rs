@@ -288,6 +288,17 @@ impl Block {
         )
     }
 
+    /// Two of about the same size that lie side by side.
+    pub(crate) fn halves(self) -> [Self; 2] {
+        let along = usize::from(self.size[1] > self.size[0]);
+        let half = self.size[along] / 2;
+        let [mut first, mut second] = [self; 2];
+        first.size[along] = half;
+        second.min[along] += half as i32;
+        second.size[along] -= half;
+        [first, second]
+    }
+
     /// How many pixels it has.
     pub(crate) fn count(&self) -> u64 {
         u64::from(self.size[0]) * u64::from(self.size[1])

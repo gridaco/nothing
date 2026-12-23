@@ -5,7 +5,7 @@ use super::{
 };
 
 /// Always the same numbers for the same seed.
-struct Random(u64);
+pub(super) struct Random(pub(super) u64);
 
 impl Random {
     fn next(&mut self) -> u64 {
@@ -280,7 +280,7 @@ impl Random {
         }
     }
 
-    fn picture(&mut self, round: bool) -> Tree {
+    pub(super) fn picture(&mut self, round: bool) -> Tree {
         let depth = self.below(4);
         Tree {
             extent: [36., 28.],

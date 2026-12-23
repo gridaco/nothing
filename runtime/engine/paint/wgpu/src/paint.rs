@@ -8,7 +8,7 @@ use crate::{
     pixels::Block,
     plan::{Plan, batch::Batch, layout::Layout, nodes::nodes},
     pool::{Finished, Kind, Pool, STILL, Sheet},
-    sheet::{ROOM, Shelf},
+    sheet::{LONGEST, ROOM, Shelf},
     textures::Textures,
     works::{From, Workshop},
 };
@@ -49,6 +49,16 @@ impl Painter {
     /// Paint a picture on a texture of its size. The colors are stored sRGB,
     /// multiplied by their alpha.
     pub fn paint(&mut self, picture: &Picture, quality: Quality) -> Result<wgpu::Texture> {
+        self.paint_within(picture, quality, ROOM)
+    }
+
+    /// `room` is how many pixels an image can have.
+    fn paint_within(
+        &mut self,
+        picture: &Picture,
+        quality: Quality,
+        room: u64,
+    ) -> Result<wgpu::Texture> {
         let [width, height] = picture.size;
         ensure!(width > 0 && height > 0, "a picture without pixels");
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -68,36 +78,67 @@ impl Painter {
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let window = Block {
-            min: [0; 2],
-            size: picture.size,
-        };
-        ensure!(
-            window.count() <= ROOM,
-            "a picture of {width} x {height} pixels"
-        );
-        ensure!(
-            self.window(picture, window, quality, &texture),
-            "a picture of {width} x {height} pixels with too much on it"
-        );
+        self.windows(picture, quality, room, &texture)?;
         self.cuts.sweep();
         self.textures.sweep();
         self.pool.rest();
         Ok(texture)
     }
 
-    /// Paint the part of a picture that lies in a window, unless that takes too
-    /// much at once.
+    /// Paint a picture on a texture. Where that takes more room at once than
+    /// there is, it is divided into windows that are painted one by one.
+    fn windows(
+        &mut self,
+        picture: &Picture,
+        quality: Quality,
+        room: u64,
+        texture: &wgpu::Texture,
+    ) -> Result<()> {
+        let to = texture.create_view(&Default::default());
+        let mut first = true;
+        let mut waiting = vec![Block {
+            min: [0; 2],
+            size: picture.size,
+        }];
+        while let Some(window) = waiting.pop() {
+            // Brushes look at two points in a row for each pixel.
+            if window.size.iter().all(|&side| side * 2 <= LONGEST) {
+                // Where a blur reads far around a small window, it would do so
+                // around half of it, too.
+                let is_small = window.count() * 4 <= room;
+                let allowed = if is_small { room * 2 } else { room };
+                if self.window(picture, window, quality, allowed, (&to, first)) {
+                    first = false;
+                    continue;
+                }
+                let [width, height] = picture.size;
+                ensure!(
+                    window.count() * 64 > room,
+                    "a picture of {width} x {height} pixels with too much on it"
+                );
+            }
+            let [one, other] = window.halves();
+            waiting.extend([other, one]);
+        }
+        Ok(())
+    }
+
+    /// Paint the part of a picture that lies in a window, unless an image that
+    /// this takes has no room.
     fn window(
         &mut self,
         picture: &Picture,
         window: Block,
         quality: Quality,
-        texture: &wgpu::Texture,
+        room: u64,
+        (to, first): (&wgpu::TextureView, bool),
     ) -> bool {
         // First everything that needs no device.
         let nodes = nodes(picture, &window, &mut self.cuts);
         let plan = Plan::new(&nodes, window);
+        if !plan.fits(room) {
+            return false;
+        }
         let Some(layout) = Layout::new(&plan, quality, &mut self.textures) else {
             return false;
         };
@@ -196,9 +237,8 @@ impl Painter {
                 painting.shelf(&mut encoder, shelf, to);
             }
         }
-        let picture = &painting.finished[layout.stills[0].texture];
-        let view = texture.create_view(&Default::default());
-        self.averager.settle(&mut encoder, picture, &view);
+        let painted = &painting.finished[layout.stills[0].texture];
+        (self.averager).settle(&mut encoder, painted, to, &window, first);
         self.queue.submit([encoder.finish()]);
         true
     }

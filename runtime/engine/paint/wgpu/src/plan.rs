@@ -16,6 +16,7 @@ use crate::{
     lens::Sight,
     mark::ends_itself,
     pixels::{Area, Block, ToPixels},
+    sheet::LONGEST,
     soften::{self, Spread},
 };
 use nodes::{End, Limit, Node, Together, What, cut, edges, fills_pixels, frame, piles};
@@ -208,6 +209,9 @@ pub(crate) enum Lay {
     Add,
 }
 
+/// The longest side of an image. Its texture has some pixels around it.
+const LONG: u32 = LONGEST - 64;
+
 /// Masks are counted in eight bits. A deeper group gets an image of its own.
 /// Box shadows go one deeper.
 const DEEPEST: u32 = 254;
@@ -238,6 +242,14 @@ impl<'a> Plan<'a> {
         }
         planner.count_rounds();
         planner.plan
+    }
+
+    /// Whether no image takes more than so many pixels, and each fits on a
+    /// texture.
+    pub(crate) fn fits(&self, room: u64) -> bool {
+        let images = self.images.iter().map(|image| &image.block);
+        let mut blocks = images.chain(self.stills.iter().map(|still| &still.block));
+        blocks.all(|block| block.count() <= room && block.size.iter().all(|&side| side <= LONG))
     }
 }
 

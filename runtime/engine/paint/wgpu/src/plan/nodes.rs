@@ -506,7 +506,8 @@ fn measure(nodes: &mut [Node<'_>], at: usize) {
         What::Scene(scene) => {
             let full = scene.background.is_some();
             let edges = place.area(&edges(scene));
-            own = inside.mixes;
+            // Nothing lies below the outermost scene.
+            own = inside.mixes && at > 0;
             once = own || inside.area.is_empty() || !full && inside.once;
             if full {
                 edges
