@@ -27,28 +27,25 @@ fn lay_squares(work: Work) -> @location(0) vec4f {
 }
 
 // Four pixels become one.
-fn four(work: Work, light: bool) -> vec4f {
+@fragment
+fn halve(work: Work) -> @location(0) vec4f {
     let first = vec2i(work.at.xy) * 2;
     var sum = vec4f();
     for (var number = 0; number < 4; number++) {
-        let color = textureLoad(source, first + vec2i(number & 1, number >> 1u), 0);
-        if light {
-            sum += to_light(color);
-        } else {
-            sum += color;
-        }
+        sum += textureLoad(source, first + vec2i(number & 1, number >> 1u), 0);
     }
     return sum / 4.0;
 }
 
-@fragment
-fn halve(work: Work) -> @location(0) vec4f {
-    return four(work, false);
-}
-
+// The same, as light.
 @fragment
 fn halve_light(work: Work) -> @location(0) vec4f {
-    return to_stored(four(work, true));
+    let first = vec2i(work.at.xy) * 2;
+    var sum = vec4f();
+    for (var number = 0; number < 4; number++) {
+        sum += to_light(textureLoad(source, first + vec2i(number & 1, number >> 1u), 0));
+    }
+    return sum / 4.0;
 }
 
 struct Lens {
@@ -65,7 +62,7 @@ struct Lens {
     focus: f32,
     near: f32,
     far: f32,
-    // Whether the rays are averaged as light.
+    // Whether the rays are averaged as light, and the smaller copies hold it.
     light: u32,
     // Where the numbers of the rays and of the planes start, and how many of
     // them there are.
@@ -113,6 +110,7 @@ fn ray(plane: u32, aside: vec2f, through: vec2f) -> Ray {
 
 // What a ray meets.
 struct Met {
+    // As it is stored.
     color: vec4f,
     // 1 if parts of it are dense and the others empty, and 0 if it is as
     // see-through everywhere.
@@ -150,15 +148,27 @@ fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead
     if any(at < vec2f(across.w, down.w) - around) || any(at > more.xy + around) {
         return Met();
     }
-    let size = vec2f(textureDimensions(source));
-    let color = textureSampleLevel(source, evenly, at / size, level);
-    let rest = color.a * (1.0 - color.a);
-    if lens.light == 0u || rest < 0.0001 {
-        return Met(color, 0.0);
+    let place = at / vec2f(textureDimensions(source));
+    if lens.light == 0u {
+        return Met(textureSampleLevel(source, evenly, place, level), 0.0);
     }
-    let beneath = (at + vec2f(0.0, lens.squares)) / size;
+    // Between the pixels of the image itself stored colors mix. So what is in
+    // focus looks as if the lens weren't open.
+    let lower = floor(level);
+    var color = textureSampleLevel(source, evenly, place, lower);
+    if lower == 0.0 {
+        color = to_light(color);
+    }
+    if level > lower {
+        color = mix(color, textureSampleLevel(source, evenly, place, lower + 1.0), level - lower);
+    }
+    let rest = color.a * (1.0 - color.a);
+    if rest < 0.0001 {
+        return Met(to_stored(color), 0.0);
+    }
+    let beneath = place + vec2f(0.0, lens.squares / f32(textureDimensions(source).y));
     let squares = textureSampleLevel(source, evenly, beneath, level).a;
-    return Met(color, saturate((squares - color.a * color.a) / rest));
+    return Met(to_stored(color), saturate((squares - color.a * color.a) / rest));
 }
 
 // What a ray shows, and all that it stands for. Planes cover each other in the

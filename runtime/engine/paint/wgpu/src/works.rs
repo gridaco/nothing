@@ -46,7 +46,7 @@ pub(crate) enum Tool {
     LaySquares,
     /// Makes an album half as large.
     Halve,
-    /// The same, and averages light instead of stored colors.
+    /// The same, and turns stored colors into light.
     HalveLight,
     /// Shows the planes of an album through a lens.
     Follow,

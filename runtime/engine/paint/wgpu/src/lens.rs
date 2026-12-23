@@ -53,9 +53,24 @@ pub(crate) struct Album {
     pub(crate) shelf: Shelf,
     /// How many copies there are. Each is half as large as the one before.
     pub(crate) copies: u32,
-    /// If the copies average light, and not stored colors: how far below each
+    /// If the copies hold light, and not stored colors: how far below each
     /// image the squares of its alpha are.
     pub(crate) light: Option<u32>,
+}
+
+impl Album {
+    /// What makes each of the copies.
+    pub(crate) fn halves(&self) -> impl Iterator<Item = Tool> {
+        let first = if self.light.is_some() {
+            Tool::HalveLight
+        } else {
+            Tool::Halve
+        };
+        let more = std::iter::repeat(Tool::Halve);
+        std::iter::once(first)
+            .chain(more)
+            .take(self.copies as usize)
+    }
 }
 
 impl<'a> Sight<'a> {
@@ -146,7 +161,8 @@ impl<'a> Sight<'a> {
             .map(|[width, height]| u64::from(width) * u64::from(height));
         // For light, the squares of alpha lie beneath all images.
         let light = self.lens.radius > 0.;
-        let times = if light { 2 } else { 1 };
+        let tools = &[Tool::Lay, Tool::LaySquares][..if light { 2 } else { 1 }];
+        let times = tools.len() as u64;
         let across = (area.sum::<u64>() * times * 5 / 4).isqrt() as u32;
         let widest = sizes.map(|[width, _]| width).max().unwrap_or(0);
         let most = LONGEST - gap;
@@ -159,8 +175,8 @@ impl<'a> Sight<'a> {
         }
         let [width, height] = rows.size();
         let mut boxes = Vec::new();
-        for (tool, below) in [(Tool::Lay, 0), (Tool::LaySquares, height)] {
-            for &(part, still, block) in order.iter().filter(|_| light || tool == Tool::Lay) {
+        for (&tool, below) in tools.iter().zip([0, height]) {
+            for &(part, still, block) in &order {
                 works.list.push(Work {
                     tool,
                     size: block.size,

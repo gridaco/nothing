@@ -10,7 +10,7 @@ use crate::{
     pool::{Finished, Kind, Pool, STILL, Sheet},
     sheet::{ROOM, Shelf},
     textures::Textures,
-    works::{From, Tool, Workshop},
+    works::{From, Workshop},
 };
 use anyhow::{Result, ensure};
 use nothing_picture::Picture;
@@ -125,7 +125,7 @@ impl Painter {
             self.workshop.want(work.tool);
         }
         for album in layout.rounds.iter().flat_map(|round| &round.albums) {
-            self.workshop.want(halves(album));
+            album.halves().for_each(|tool| self.workshop.want(tool));
         }
         self.textures.finish(&self.brushes.layouts);
         let mut turns = Turns::new(&self.device);
@@ -451,7 +451,7 @@ impl Painting<'_> {
 
     /// Make the smaller copies of an album.
     fn copies(&self, encoder: &mut wgpu::CommandEncoder, album: &Album, to: usize) {
-        for copy in &self.finished[to].copies {
+        for (tool, copy) in album.halves().zip(&self.finished[to].copies) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("a smaller copy"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -462,20 +462,11 @@ impl Painting<'_> {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(self.painter.workshop.pipeline(halves(album)));
+            pass.set_pipeline(self.painter.workshop.pipeline(tool));
             pass.set_bind_group(0, &self.works, &[]);
             pass.set_bind_group(1, &copy.source, &[]);
             pass.draw(0..3, 0..1);
         }
-    }
-}
-
-/// What makes the copies of an album.
-fn halves(album: &Album) -> Tool {
-    if album.light.is_some() {
-        Tool::HalveLight
-    } else {
-        Tool::Halve
     }
 }
 

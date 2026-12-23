@@ -19,10 +19,10 @@ const READ: f64 = 3.;
 /// leave gaps.
 const HALVINGS: f64 = 8.;
 
-/// How much more of an image each ray reads than its share. So the rays of
-/// neighbors overlap, and a point far out of focus becomes a disk without
-/// spots.
-const OVERLAP: f64 = std::f64::consts::SQRT_2;
+/// How much of its share of a blur a pixel covers that a ray reads. It reads
+/// between pixels, so neighbors still overlap, and a point far out of focus
+/// becomes a disk without spots.
+pub(super) const SHARE: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
 /// The longest side of an image, and of one that takes less than a pixel of
 /// the picture.
@@ -77,7 +77,7 @@ pub(super) struct Width {
 impl Width {
     /// `pixel` is as wide as a pixel is one unit ahead.
     pub(super) fn new(lens: &Lens, pixel: f64) -> Self {
-        let room = std::f64::consts::PI * OVERLAP;
+        let room = std::f64::consts::PI * SHARE;
         Self {
             pixel: pixel / READ.sqrt(),
             opening: lens.radius * room.sqrt(),

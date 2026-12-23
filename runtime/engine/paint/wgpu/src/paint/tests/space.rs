@@ -288,7 +288,7 @@ fn planes_show_what_rays_meet() {
         let every = if view.lens.radius > 0. { 13 } else { 3 };
         let [most, mean] = view.off(&mut painter, Quality::Finished, every);
         // Tilted edges can be a little softer.
-        assert!(most < 25. && mean < 2.5, "{name}: {most:.1} {mean:.2}");
+        assert!(most < 25. && mean < 1.5, "{name}: {most:.1} {mean:.2}");
     }
 }
 
@@ -438,6 +438,43 @@ fn what_is_out_of_focus_keeps_its_light() {
                     "{focus} {quality:?} {blurred:.2}"
                 );
             }
+        }
+    }
+}
+
+/// So do thin lines on something dark, which a blur spreads until hardly
+/// anything of them can be seen.
+#[test]
+fn thin_lines_out_of_focus_keep_their_light() {
+    let mut items = Items::default();
+    let mut add = |min, max, shade| {
+        let paint = plain(color(shade, shade, shade, 1.));
+        items.push(Place::HERE, drawing(rect(min, max), paint));
+    };
+    let [dark, bright] = [0.05, 0.9];
+    add([-200., -200.], [200., 200.], dark);
+    for line in 0..4 {
+        let at = line as f32 * 7.;
+        add([18. + at, 10.], [18.5 + at, 30.], bright);
+    }
+    let [ground, lines] = [dark, bright].map(|shade| change([shade.into(), 0., 0., 1.], light)[0]);
+    let whole = f64::from(SIZE[0] * SIZE[1]);
+    let exact = lines * 40. + ground * (whole - 40.);
+    let mut painter = painter();
+    for focus in [170., 140., 110.] {
+        for quality in [Quality::Draft, Quality::Finished] {
+            let lens = Lens { focus, ..open(20.) };
+            let view = view(lens, vec![(Pose::at([18., 12., 0.]), items.clone())]);
+            let painted = paint(&mut painter, &view.picture(), quality);
+            let shades = (painted.iter()).map(|bytes| bytes.map(|byte| f64::from(byte) / 255.));
+            let kept = shades.map(|shade| change(shade, light)[1]).sum::<f64>() / exact;
+            // Where rays hardly spread, they read the image itself, whose thin
+            // lines mix as they are stored.
+            let least = if focus > 150. { 0.85 } else { 0.97 };
+            assert!(
+                (least..1.03).contains(&kept),
+                "{focus} {quality:?} {kept:.2}"
+            );
         }
     }
 }
