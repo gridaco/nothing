@@ -172,14 +172,22 @@ fn prepare_plane<'a, 'input>(
             }
             _ => false,
         });
-    // Preserve the existing density adjustment for capped, text-free planes.
-    if finite
-        && !has_text
-        && bounds.max_extent() * density_at(bounds.nearest) * 1.25 > TEXTURE_EXTENT_LIMIT
-        && let Some(ink) = super::drawable_bounds(ctx, node)
-            .with_context(|| ctx.error(node, "measure plane artwork"))?
-    {
-        bounds.restrict_to_ink(ink, pose, volume);
+    // Out to the horizon, a capped texture would go to empty ground. Spend it on the ink.
+    if finite && bounds.max_extent() * density_at(bounds.nearest) * 1.25 > TEXTURE_EXTENT_LIMIT {
+        let ink = if has_text {
+            // Glyphs can overhang their line's box, so measure what they paint.
+            // The paint walk reports any error.
+            crate::render_policy::without_recording(|| {
+                super::drawable_bounds_for(ctx, node, Some(M44::new_identity()))
+            })
+            .unwrap_or_default()
+        } else {
+            super::drawable_bounds(ctx, node)
+                .with_context(|| ctx.error(node, "measure plane artwork"))?
+        };
+        if let Some(ink) = ink {
+            bounds.restrict_to_ink(ink, pose, volume);
+        }
     }
     let density = density_at(bounds.nearest);
     let mut plane = PlaneArtwork::new(ctx, node, pose, bounds, density)
@@ -604,7 +612,8 @@ mod tests {
                         <fill><paint><solid color="#FF0000FF"/></paint></fill>
                     </shape>
                     <shape>
-                        <text x="0" y="24" font-size="20" font-family="NCF Arithmetic">A</text>
+                        <text x="0" y="24" font-size="20" line-height="2"
+                              font-family="NCF Arithmetic">A</text>
                         <fill><paint><solid color="#00FF00FF"/></paint></fill>
                     </shape>
                 </plane>
@@ -612,6 +621,11 @@ mod tests {
                     <shape>
                         <rect width="6" height="6"/>
                         <fill><paint><solid color="#0000FFFF"/></paint></fill>
+                    </shape>
+                    <shape>
+                        <text x="20" y="4" font-size="8" line-height="1"
+                              font-family="NCF Arithmetic">A</text>
+                        <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                     </shape>
                 </plane>
             </scene>"##
@@ -671,6 +685,22 @@ mod tests {
                     if frame == 0 {
                         let density = density_at(infinite.nearest);
                         let full = PlaneArtwork::new(&ctx, plane, artwork.pose, infinite, density)?;
+                        if index == 0 {
+                            // The whole view would leave these marks a few coarse texels.
+                            assert!(artwork.pixels_per_unit > 8. * full.pixels_per_unit);
+                            let Texture {
+                                width,
+                                height,
+                                rgba,
+                                ..
+                            } = artwork.raster(&ctx)?.texture;
+                            let ink = |x: usize, y: usize| rgba[4 * (y * width + x) + 3] != 0;
+                            assert!((0..height).any(|y| (0..width).any(|x| ink(x, y))));
+                            // The glyph stands well above and below its two-unit line.
+                            assert!((0..width).all(|x| !ink(x, 0) && !ink(x, height - 1)));
+                            assert!((0..height).all(|y| !ink(0, y) && !ink(width - 1, y)));
+                            continue;
+                        }
                         assert_eq!(artwork.pixels_per_unit, full.pixels_per_unit);
                         assert_eq!(artwork.origin, full.origin);
                         assert_eq!(artwork.to_device, full.to_device);
@@ -711,15 +741,9 @@ mod tests {
             let start = 4 * (y * 256 + x);
             &opening.rgba[start..start + 4]
         };
-        // The tilted plane keeps its capped sampling grid. Probe each mark
-        // by color through the interpolated edge pixels.
-        let red = pixel(128, 57);
-        assert!(red[0] >= 128 && red[1] < 40 && red[2] < 48, "{red:?}");
-        let green = pixel(129, 90);
-        assert!(
-            green[0] < 32 && green[1] >= 96 && green[2] < 48,
-            "{green:?}"
-        );
+        // At 80 degrees both marks still cover whole pixels in their own color.
+        assert_eq!(pixel(128, 57), [255, 0, 0, 255]);
+        assert_eq!(pixel(128, 90), [0, 255, 0, 255]);
         assert_eq!(pixel(128, 72), [0, 0, 255, 255]);
         assert!(
             render(1)?

@@ -10,6 +10,8 @@
 - Exported films match the preview. Export applied the Rec. 709 camera curve,
   which crushed shadows. It now keeps the preview's colors and tags the file as
   sRGB. Nothing accepts these files back as footage.
+- Text on a steeply tilted plane stays readable. A plane too large to draw in
+  full detail spends that detail on its artwork, not on the empty ground.
 - Scenes with many keys render faster because Nothing reads each scene file
   once instead of on every frame.
 
