@@ -5,7 +5,7 @@ Nothing builds from `runtime/`. This layout defines the ownership of each layer.
 | Path | Responsibility |
 | --- | --- |
 | `format/` | Own Nothing project conventions, the Rust readers and writers for film sources, compatibility tests, and migrations. |
-| `engine/` | Evaluate authored projects, schedule playback, render, mix, and export. Keep the editor kernel and HUD painter in `src/editor/`, the [HUD interaction crate](../engine/hud/README.md) in `hud/`, rendering in `src/render/`, and spatial scene data and its wgpu renderer under `spatial/`. |
+| `engine/` | Evaluate authored projects, schedule playback, render, mix, and export. Keep the editor kernel and HUD painter in `src/editor/`, the [HUD interaction crate](../engine/hud/README.md) in `hud/`, rendering in `src/render/`, the [plain description of a 2D frame](../engine/paint/README.md) in `paint/picture/`, and spatial scene data and its wgpu renderer under `spatial/`. |
 | `adapters/` | Runtime integration with FFmpeg, WebP, OpenUSD, and Cycles. The engine decides which source frame to sample or when a rendered Final is valid. |
 | `cli/` | The headless `nothing` executable, including `nothing editor`. |
 | `hosts/native/` | The SDL2 development player and device probe. Wire shared edits through the kernel in process with enough input and presentation to exercise them. |
