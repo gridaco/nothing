@@ -48,7 +48,7 @@ pub(super) struct Stand<'a> {
 }
 
 /// A part of a plane that has an image of its own.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Part {
     /// Counts the planes of the scene.
     pub(crate) plane: usize,

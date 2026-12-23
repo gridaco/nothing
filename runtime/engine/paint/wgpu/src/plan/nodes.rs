@@ -2,6 +2,8 @@
 //!
 //! What would take too much room is painted on a smaller image. For each size
 //! that takes, the list is made once more.
+mod nudged;
+
 use crate::{
     cut::{Cuts, Shape, rough},
     lens::Sight,
@@ -13,6 +15,7 @@ use nothing_picture::{
     Bent, Blend, Bounds, BoxShadow, Clip, Content, Effect, Group, Ink, Iter, Kind, Mark, Mask,
     Merged, Mesh, Picture, Pixels, Plane, Reading, Scene, Shape as Drawn, Shared,
 };
+pub(crate) use nudged::Nudge;
 use std::{cell::OnceCell, ops::Range};
 
 /// What a node paints.
@@ -79,10 +82,28 @@ impl End {
         self.place.area_of(&self.area)
     }
 
-    /// The same on an image that is halved so often.
-    fn halved(&self, times: [u32; 2]) -> Self {
-        let place = ToPixels::halving(times).after(&self.place);
+    fn changed(&self, change: Change) -> Self {
+        let place = change.to_pixels().after(&self.place);
         Self { place, ..*self }
+    }
+}
+
+/// What makes an image different from the whole picture.
+#[derive(Clone, Copy)]
+enum Change {
+    /// So often, across and down.
+    Halved([u32; 2]),
+    /// To the right and down, in pixels.
+    Moved([f64; 2]),
+}
+
+impl Change {
+    /// From the pixels of the picture to its own.
+    fn to_pixels(self) -> ToPixels {
+        match self {
+            Self::Halved(times) => ToPixels::halving(times),
+            Self::Moved(by) => ToPixels::scaled([1.; 2]).moved(by),
+        }
     }
 }
 
@@ -127,14 +148,37 @@ pub(super) const HALVINGS: u32 = 15;
 /// Everything in a picture that can be seen through a window.
 pub(crate) struct Nodes<'p> {
     sizes: Vec<OnceCell<Vec<Node<'p>>>>,
+    /// For the number of each group.
+    nudged: Vec<nudged::Ways<'p>>,
 }
 
-/// All nodes, for images of one size. A node has the same number in each size.
+/// The nodes for images of one size: all of them, or those of a group that is
+/// painted once more. A node always has the same number.
 #[derive(Clone, Copy)]
 pub(crate) struct Size<'a> {
     /// How often the picture is halved for it, across and down.
     pub(crate) halved: [u32; 2],
-    pub(crate) nodes: &'a [Node<'a>],
+    /// How far everything is moved on it. What is halved never is.
+    pub(crate) nudge: Nudge,
+    /// The number of the first node.
+    first: usize,
+    nodes: &'a [Node<'a>],
+}
+
+impl<'a> Size<'a> {
+    pub(crate) fn node(&self, number: usize) -> &'a Node<'a> {
+        &self.nodes[number - self.first]
+    }
+
+    /// The number after the last one.
+    pub(crate) fn end(&self) -> usize {
+        self.first + self.nodes.len()
+    }
+
+    /// Whether the same things stand on the same pixels.
+    pub(crate) fn is_like(&self, other: &Self) -> bool {
+        (self.halved, self.nudge) == (other.halved, other.nudge)
+    }
 }
 
 impl<'p> Nodes<'p> {
@@ -157,8 +201,9 @@ impl<'p> Nodes<'p> {
         cuts.finish();
         let rows = HALVINGS as usize + 1;
         let mut sizes: Vec<_> = (0..rows * rows).map(|_| OnceCell::new()).collect();
-        sizes[0] = OnceCell::from(measured(nodes));
-        Self { sizes }
+        let nudged = nodes.iter().map(|_| OnceCell::new()).collect();
+        sizes[0] = OnceCell::from(measured(nodes, 0));
+        Self { sizes, nudged }
     }
 
     pub(crate) fn whole(&self) -> Size<'_> {
@@ -171,9 +216,15 @@ impl<'p> Nodes<'p> {
         let [across, down] = halved.map(|times| times as usize);
         let nodes = self.sizes[down * (HALVINGS as usize + 1) + across].get_or_init(|| {
             let whole = self.sizes[0].get().into_iter().flatten();
-            measured(whole.map(|node| node.halved(halved)).collect())
+            let change = Change::Halved(halved);
+            measured(whole.map(|node| node.changed(change)).collect(), 0)
         });
-        Size { halved, nodes }
+        Size {
+            halved,
+            nudge: Nudge::default(),
+            first: 0,
+            nodes,
+        }
     }
 }
 
@@ -195,10 +246,9 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// The same on an image that is halved so often. It has to be measured
-    /// again.
-    fn halved(&self, times: [u32; 2]) -> Self {
-        let small = ToPixels::halving(times);
+    /// The same on another image. It has to be measured again.
+    fn changed(&self, change: Change) -> Self {
+        let to = change.to_pixels();
         let what = match &self.what {
             What::Shape { shape, inks, mark } => What::Shape {
                 shape: shape.clone(),
@@ -220,20 +270,26 @@ impl<'a> Node<'a> {
                 glass: group.glass.as_ref().map(|glass| Glass {
                     sigma: glass.sigma,
                     within: glass.within.clone(),
-                    end: glass.end.map(|end| end.halved(times)),
+                    end: glass.end.map(|end| end.changed(change)),
                 }),
                 mask: group.mask.as_ref().map(|mask| match mask {
-                    Limit::Outline(shape, at) => Limit::Outline(shape.clone(), small.after(at)),
+                    Limit::Outline(shape, at) => Limit::Outline(shape.clone(), to.after(at)),
                     Limit::Silhouette(mesh) => Limit::Silhouette(mesh),
                     Limit::Painted(reading) => Limit::Painted(*reading),
                 }),
                 ..*group
             }),
             What::Scene(scene) => What::Scene(scene),
-            What::Space(scene, sight) => What::Space(scene, sight.halved(times)),
+            What::Space(scene, sight) => What::Space(
+                scene,
+                match change {
+                    Change::Halved(times) => sight.halved(times),
+                    Change::Moved(by) => sight.moved(by),
+                },
+            ),
             What::Part => What::Part,
         };
-        let (place, seen) = (small.after(&self.place), small.area_of(&self.seen));
+        let (place, seen) = (to.after(&self.place), to.area_of(&self.seen));
         Self::new(what, place, seen, self.mask..self.next)
     }
 }
@@ -536,17 +592,19 @@ impl Limit<'_> {
     }
 }
 
-fn measured(mut nodes: Vec<Node<'_>>) -> Vec<Node<'_>> {
+/// Find out what each node covers. `first` is the number of the first one.
+fn measured(mut nodes: Vec<Node<'_>>, first: usize) -> Vec<Node<'_>> {
     for at in (0..nodes.len()).rev() {
-        measure(&mut nodes, at);
+        measure(&mut nodes, first, at);
     }
     nodes
 }
 
 /// Find out what a node covers. What stands in it knows already.
-fn measure(nodes: &mut [Node<'_>], at: usize) {
-    let inside = gather(nodes, at + 1..nodes[at].mask);
-    let mask = gather(nodes, nodes[at].mask..nodes[at].next).area;
+fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
+    let [mask, next] = [nodes[at].mask, nodes[at].next].map(|number| number - first);
+    let inside = gather(nodes, first, at + 1..mask);
+    let mask = gather(nodes, first, mask..next).area;
     let node = &nodes[at];
     let place = &node.place;
     let on = |shape: &Shape| place.area(&cut(shape).bounds);
@@ -645,7 +703,7 @@ struct Gathered {
     once: bool,
 }
 
-fn gather(nodes: &[Node<'_>], range: Range<usize>) -> Gathered {
+fn gather(nodes: &[Node<'_>], first: usize, range: Range<usize>) -> Gathered {
     // More than these are hardly ever apart, and it takes long to find out.
     const COMPARED: usize = 64;
     let mut apart: Vec<Area> = Vec::new();
@@ -657,7 +715,7 @@ fn gather(nodes: &[Node<'_>], range: Range<usize>) -> Gathered {
     let mut at = range.start;
     while at < range.end {
         let node = &nodes[at];
-        at = node.next;
+        at = node.next - first;
         if node.area.is_empty() {
             continue;
         }

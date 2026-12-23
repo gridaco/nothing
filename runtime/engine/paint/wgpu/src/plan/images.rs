@@ -152,7 +152,7 @@ impl<'a> Planner<'a, '_> {
                 match next {
                     Todo::Step(step) => self.push(&job, step),
                     Todo::Nodes(at, end, on) if at < end => {
-                        let next = on.size.nodes[at].next;
+                        let next = on.size.node(at).next;
                         job.todo.push(Todo::Nodes(next, end, on));
                         self.node(&mut job, at, on);
                     }
@@ -177,7 +177,7 @@ impl<'a> Planner<'a, '_> {
     }
 
     fn node(&mut self, job: &mut Job<'a>, at: usize, on: On<'a>) {
-        let node = &on.size.nodes[at];
+        let node = on.size.node(at);
         if let Some(glass) = job.until.filter(|&glass| glass < node.next) {
             return self.enter(job, at, glass, on);
         }
@@ -246,7 +246,7 @@ impl<'a> Planner<'a, '_> {
         on: On<'a>,
         (shape, inks, mark): (&'a Shape, &'a [Ink], Option<&'a Mark>),
     ) {
-        let place = on.size.nodes[at].place;
+        let place = on.size.node(at).place;
         let form = match mark {
             Some(mark) if ends_itself(mark) => Form::All,
             _ => Form::Shape(shape, place),
@@ -270,7 +270,7 @@ impl<'a> Planner<'a, '_> {
     /// Paint what stands in a group so far. It holds the glass for which this
     /// is painted, so its mask, clip and opacity don't apply yet.
     fn enter(&mut self, job: &mut Job<'a>, at: usize, glass: usize, on: On<'a>) {
-        match &on.size.nodes[at].what {
+        match &on.size.node(at).what {
             What::Scene(scene) => {
                 let ground = self.ground(at, scene, on);
                 let ground = ground.into_iter().map(|todo| match todo {
@@ -295,7 +295,7 @@ impl<'a> Planner<'a, '_> {
             let draw = on.draw(Form::All, Coat::Color(color), Blend::Normal);
             Todo::Step(Step::Draw(draw))
         });
-        let inside = Todo::Nodes(at + 1, on.size.nodes[at].mask, on);
+        let inside = Todo::Nodes(at + 1, on.size.node(at).mask, on);
         background.into_iter().chain([inside]).collect()
     }
 
@@ -354,7 +354,7 @@ impl<'a> Planner<'a, '_> {
         group: &'a Together<'a>,
         on: On<'a>,
     ) {
-        let mut on = self.limit(job, &on.size.nodes[at], group, on);
+        let mut on = self.limit(job, on.size.node(at), group, on);
         on.fade *= group.opacity;
         let below = self.lay_glass(job.still, at, group, on);
         if let Some(merged) = group.merged
@@ -369,7 +369,7 @@ impl<'a> Planner<'a, '_> {
 
     /// Paint a group on an image of its own first.
     fn own_group(&mut self, job: &mut Job<'a>, at: usize, group: &'a Together<'a>, on: On<'a>) {
-        let node = &on.size.nodes[at];
+        let node = on.size.node(at);
         let on = self.limit(job, node, group, on);
         // What stands in it can need what is below. Then the image starts with
         // that, and in the end takes the place of it.
@@ -417,7 +417,7 @@ impl<'a> Planner<'a, '_> {
     fn inside(&mut self, still: usize, at: usize, group: &'a Together<'a>, on: On<'a>) -> Todo<'a> {
         let effects = group.effects().len();
         if effects == 0 {
-            return Todo::Nodes(at + 1, on.size.nodes[at].mask, on);
+            return Todo::Nodes(at + 1, on.size.node(at).mask, on);
         }
         let coat = Coat::Still(self.show(still, at, Role::after(effects), &on));
         Todo::Step(Step::Draw(on.draw(Form::All, coat, Blend::Normal)))
@@ -431,7 +431,7 @@ impl<'a> Planner<'a, '_> {
         group: &'a Together<'a>,
         on: &On<'a>,
     ) -> Option<Weight> {
-        let node = &on.size.nodes[at];
+        let node = on.size.node(at);
         let clip = group
             .clip
             .map(|clip| self.clip(still, clip, node.place, on));
@@ -479,7 +479,7 @@ impl<'a> Planner<'a, '_> {
         group: &'a Together<'a>,
         on: On<'a>,
     ) -> Option<Todo<'a>> {
-        let node = &on.size.nodes[at];
+        let node = on.size.node(at);
         let glass = group.glass.as_ref()?;
         let on = On {
             cut: on.cut.within(node.softened),
@@ -506,7 +506,7 @@ impl<'a> Planner<'a, '_> {
         edge: &'a Shape,
         caster: Option<&'a Shape>,
     ) {
-        let node = &on.size.nodes[at];
+        let node = on.size.node(at);
         let spread = Spread::new(about.shadow.sigma, &node.place);
         let edge = Form::Shape(edge, node.place);
         let (form, outside, tone) = match caster {

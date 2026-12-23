@@ -48,9 +48,18 @@ impl Spread {
     /// Whether single pixels disappear in it, whichever way they stand beside
     /// each other.
     pub(crate) fn is_wide(&self) -> bool {
+        self.narrowest() >= WIDEST * WIDEST
+    }
+
+    /// Whether it is so narrow that parts of a pixel still show.
+    pub(crate) fn is_fine(&self) -> bool {
+        self.narrowest() < 1.
+    }
+
+    /// How much it varies along the line where it varies least.
+    fn narrowest(&self) -> f64 {
         let [a, b, c] = self.0;
-        let narrowest = (a + c) / 2. - ((a - c) / 2.).hypot(b);
-        narrowest >= WIDEST * WIDEST
+        (a + c) / 2. - ((a - c) / 2.).hypot(b)
     }
 
     /// How far the description lets it read.

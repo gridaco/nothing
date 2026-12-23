@@ -28,7 +28,7 @@ pub(super) struct Tree {
     pub(super) inside: Vec<Thing>,
 }
 
-fn items(things: &[Thing]) -> Items {
+pub(super) fn items(things: &[Thing]) -> Items {
     let mut all = Items::default();
     add(&mut all, things);
     all

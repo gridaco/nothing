@@ -15,19 +15,19 @@ impl Random {
         mixed ^ (mixed >> 31)
     }
 
-    fn below(&mut self, count: usize) -> usize {
+    pub(super) fn below(&mut self, count: usize) -> usize {
         (self.next() % count as u64) as usize
     }
 
-    fn between(&mut self, low: f32, high: f32) -> f32 {
+    pub(super) fn between(&mut self, low: f32, high: f32) -> f32 {
         low + (high - low) * (self.next() % 10_000) as f32 / 9_999.
     }
 
-    fn chance(&mut self, one_in: usize) -> bool {
+    pub(super) fn chance(&mut self, one_in: usize) -> bool {
         self.below(one_in) == 0
     }
 
-    fn point(&mut self, low: f32, high: f32) -> [f32; 2] {
+    pub(super) fn point(&mut self, low: f32, high: f32) -> [f32; 2] {
         [self.between(low, high), self.between(low, high)]
     }
 

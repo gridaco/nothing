@@ -8,7 +8,7 @@ use super::{
 use crate::{
     lens::Part,
     pixels::{Area, Block, ToPixels},
-    soften::{self, Softening},
+    soften::{self, Softening, Spread},
 };
 use nothing_picture::{Blend, Effect, Ink};
 use std::cmp::Reverse;
@@ -55,17 +55,17 @@ impl<'a> Planner<'a, '_> {
                 let What::BoxShadow {
                     caster: Some(caster),
                     ..
-                } = &size.nodes[node].what
+                } = &size.node(node).what
                 else {
                     unreachable!("nothing else casts the shadow of a box");
                 };
-                let form = Form::Shape(caster, size.nodes[node].place);
+                let form = Form::Shape(caster, shade(size.node(node)));
                 Source::Painted(self.painted(here, node, |on| {
                     let white = on.draw(form, Coat::Color(SOLID), Blend::Normal);
                     vec![Todo::Step(Step::Draw(white))]
                 }))
             }
-            Role::Tone => match &size.nodes[node] {
+            Role::Tone => match size.node(node) {
                 Node {
                     what:
                         What::Shape {
@@ -93,14 +93,14 @@ impl<'a> Planner<'a, '_> {
     /// Paint what stands in a node.
     fn inside_of(&mut self, here: &Here<'a>) -> usize {
         let Name { size, node, .. } = here.name;
-        let end = size.nodes[node].mask;
+        let end = size.node(node).mask;
         self.painted(here, node + 1, |on| vec![Todo::Nodes(node + 1, end, on)])
     }
 
     /// The things that paint only themselves.
     fn alone(&mut self, here: &Here<'a>) -> Source<'a> {
         let Name { size, node: at, .. } = here.name;
-        let node = &size.nodes[at];
+        let node = size.node(at);
         match &node.what {
             What::Shape { inks, .. } => Source::Piled(self.pile(here, inks, node.place)),
             What::BoxShadow {
@@ -108,9 +108,9 @@ impl<'a> Planner<'a, '_> {
                 caster: Some(caster),
                 ..
             } => {
-                let softening = Softening::of_shadow(&shadow.shadow, &node.place);
+                let softening = Softening::of_blur(shadow.shadow.sigma, &node.place);
                 self.softened(here, Role::Caster, softening, |size| {
-                    size.nodes[at].place.area(&cut(caster).bounds)
+                    shade(size.node(at)).area(&cut(caster).bounds)
                 })
             }
             What::Footage(pixels) => Source::Footage(pixels, node.place),
@@ -139,19 +139,21 @@ impl<'a> Planner<'a, '_> {
     /// right in front of it.
     fn parts(&mut self, here: &Here<'a>) -> Vec<(&'a Part, Option<usize>)> {
         let Name { size, node, .. } = here.name;
-        let sight_in = |size: Size<'a>| match &size.nodes[node].what {
+        // They have pixels of their own, however the picture is moved.
+        let size = self.nodes.halved(size.halved);
+        let sight_in = |size: Size<'a>| match &size.node(node).what {
             What::Space(_, sight) => sight,
             _ => unreachable!("only a scene in space has parts"),
         };
         let mut parts = Vec::new();
         let mut at = node + 1;
-        while at < size.nodes[node].mask {
+        while at < size.node(node).mask {
             let number = parts.len();
             // The rays read whole pixels then.
             let hides = [sight_in(size).hides(number); 2];
-            let halved = self.halvings(size, hides, &size.nodes[at].area);
+            let halved = self.halvings(size, hides, &size.node(at).area);
             let size = self.smaller(size, halved);
-            let all = Block::around(size.nodes[at].area);
+            let all = Block::around(size.node(at).area);
             let name = Name {
                 // Several pixels of it fall together on one that shows them.
                 rough: true,
@@ -159,7 +161,7 @@ impl<'a> Planner<'a, '_> {
             };
             let still = (!all.is_empty()).then(|| self.worked_on(here, name, all));
             parts.push((&sight_in(size).parts[number], still));
-            at = size.nodes[at].next;
+            at = size.node(at).next;
         }
         parts
     }
@@ -167,17 +169,17 @@ impl<'a> Planner<'a, '_> {
     /// What so many effects leave of a group.
     fn after(&mut self, here: &Here<'a>, count: usize) -> Source<'a> {
         let Name { size, node: at, .. } = here.name;
-        let What::Together(group) = &size.nodes[at].what else {
+        let What::Together(group) = &size.node(at).what else {
             unreachable!("only groups have effects");
         };
         let (before, effect) = (&group.effects()[..count - 1], &group.effects()[count - 1]);
         // Where the ones before it can leave something.
         let there = |size: Size<'a>| {
-            let node = &size.nodes[at];
+            let node = size.node(at);
             let spread = |area: Area, effect| area.grown(soften::spreads(effect, &node.place));
             before.iter().fold(node.inside, spread)
         };
-        let place = &size.nodes[at].place;
+        let place = &size.node(at).place;
         let (shadow, inner) = match effect {
             Effect::Blur { sigma } => {
                 let softening = Softening::of_blur(*sigma, place);
@@ -189,7 +191,10 @@ impl<'a> Planner<'a, '_> {
         let role = Role::after(count - 1);
         let sharp = Block::around(here.shown.area().within(there(size)));
         let softening = Softening::of_shadow(shadow, place);
-        let caster = self.soft(here, role, softening, there, Some(sharp));
+        let caster = match self.crisp(here, count, softening, there) {
+            Some(caster) => caster,
+            None => self.soft(here, role, softening, there, Some(sharp)),
+        };
         Source::Shaded {
             still: self.worked_on(here, Name::new(size, at, role), sharp),
             caster: self.worked_on(here, caster.name, caster.looks),
@@ -217,8 +222,8 @@ impl<'a> Planner<'a, '_> {
     /// What glass shows of all that is below it.
     fn behind(&mut self, here: &Here<'a>) -> Source<'a> {
         let Name { size, node: at, .. } = here.name;
-        let glass_on = |size: Size<'a>| glass(&size.nodes[at]);
-        let (place, glass) = (&size.nodes[at].place, glass_on(size));
+        let glass_on = |size: Size<'a>| glass(size.node(at));
+        let (place, glass) = (&size.node(at).place, glass_on(size));
         let has_edge = (glass.within.as_ref()).is_some_and(|shape| !fills_pixels(shape, place));
         let Soft {
             name: below,
@@ -235,7 +240,7 @@ impl<'a> Planner<'a, '_> {
         let edge = Name::new(size, at, Role::Edge);
         let (below, edge) = if !has_edge {
             (self.worked_on(here, below, looks), None)
-        } else if !below.rough && below.size.halved == size.halved {
+        } else if !below.rough && below.size.is_like(&size) {
             // One image has all that both need.
             let both = self.worked_on(here, edge, looks.with(here.shown));
             (both, Some(both))
@@ -256,7 +261,7 @@ impl<'a> Planner<'a, '_> {
     /// known, and that is painted beneath.
     fn edge(&mut self, here: &Here<'a>) -> Source<'a> {
         let Name { size, node: at, .. } = here.name;
-        let node = &size.nodes[at];
+        let node = size.node(at);
         let shown = self.plan.stills[here.by].block;
         let beneath = soften::beneath(here.shown, shown);
         let by = [0, 1].map(|axis| f64::from(beneath.min[axis] - shown.min[axis]));
@@ -266,6 +271,40 @@ impl<'a> Planner<'a, '_> {
         Source::Painted(self.image_below(here.still, &on, at, edge))
     }
 
+    /// Choose how something is painted whose shadow is no softer than itself.
+    /// So it is painted where that falls, apart from whole pixels. `None` if
+    /// nobody can tell the difference, or if it takes too many images.
+    fn crisp(
+        &self,
+        here: &Here<'a>,
+        count: usize,
+        softening: Softening,
+        there: impl Fn(Size<'a>) -> Area,
+    ) -> Option<Soft<'a>> {
+        let Name { size, node: at, .. } = here.name;
+        let What::Together(group) = &size.node(at).what else {
+            return None;
+        };
+        let place = &size.node(at).place;
+        let hides = |effect: &Effect| match effect {
+            Effect::Blur { sigma } => !Spread::new(*sigma, place).is_fine(),
+            _ => false,
+        };
+        let is_soft = !softening.spread.is_fine();
+        if is_soft || size.halved != [0; 2] || group.effects()[..count - 1].iter().any(hides) {
+            return None;
+        }
+        let falls = falls_together(group.effects(), count - 1, place);
+        let (size, by) = self.nodes.nudged(size, at, falls)?;
+        let softening = Softening { by, ..softening };
+        let looks = softening.looks(here.shown).area().within(there(size));
+        Some(Soft {
+            name: Name::new(size, at, Role::after(count - 1)),
+            looks: Block::around(looks),
+            softening,
+        })
+    }
+
     /// Choose how something of the same node is painted that is softened.
     /// `there` tells where it can be, for an image of any size, and `sharp` what
     /// is needed of it without any softening.
@@ -273,12 +312,20 @@ impl<'a> Planner<'a, '_> {
         &self,
         here: &Here<'a>,
         role: Role,
-        softening: Softening,
+        mut softening: Softening,
         there: impl Fn(Size<'a>) -> Area,
         sharp: Option<Block>,
     ) -> Soft<'a> {
-        let Name { size, node, .. } = here.name;
-        let most = Block::around(size.nodes[node].seen).with(here.shown);
+        let Name { mut size, node, .. } = here.name;
+        if !softening.spread.is_fine() {
+            // It hides where between pixels it falls. So nothing is painted
+            // only for an image that is moved by a part of one.
+            let nudge = size.nudge.by();
+            softening.by = [0, 1].map(|axis| softening.by[axis] + nudge[axis]);
+            size = self.nodes.halved(size.halved);
+        }
+        let sharp = sharp.filter(|_| size.is_like(&here.name.size));
+        let most = Block::around(size.node(node).seen).with(here.shown);
         let all = there(size).within(softening.looks(most).area());
         let hides = softening.spread.halvings();
         let hides = hides.map(|times| times.saturating_sub(self.room.left()));
@@ -311,6 +358,9 @@ impl<'a> Planner<'a, '_> {
 
     /// The nodes for images that are halved more often.
     fn smaller(&self, size: Size<'a>, times: [u32; 2]) -> Size<'a> {
+        if times == [0; 2] {
+            return size;
+        }
         let halved = [0, 1].map(|axis| size.halved[axis] + times[axis]);
         self.nodes.halved(halved)
     }
@@ -333,6 +383,40 @@ impl<'a> Planner<'a, '_> {
             }
         }
     }
+}
+
+/// Where the shadow of a box falls.
+fn shade(node: &Node<'_>) -> ToPixels {
+    let What::BoxShadow { shadow, .. } = &node.what else {
+        unreachable!("nothing else casts the shadow of a box");
+    };
+    node.place.moved(soften::falls(&shadow.shadow, &node.place))
+}
+
+/// How far the shadow of one of some effects falls. More than two that are as
+/// sharp as what casts them all fall on quarters of a pixel, so that a few
+/// images are enough for shadows of shadows of shadows. The first ones together
+/// still fall as far as they should.
+fn falls_together(effects: &[Effect], number: usize, place: &ToPixels) -> [f64; 2] {
+    let falls = effects.iter().map(|effect| match effect {
+        Effect::DropShadow(shadow) | Effect::InnerShadow(shadow)
+            if Spread::new(shadow.sigma, place).is_fine() =>
+        {
+            Some(soften::falls(shadow, place))
+        }
+        _ => None,
+    });
+    let falls: Vec<_> = falls.collect();
+    if falls.iter().flatten().count() <= 2 {
+        return falls[number].unwrap_or_default();
+    }
+    let ends = [number, number + 1].map(|end| {
+        [0, 1].map(|axis| {
+            let sum: f64 = falls[..end].iter().flatten().map(|by| by[axis]).sum();
+            (sum * 4.).round() / 4.
+        })
+    });
+    [0, 1].map(|axis| ends[1][axis] - ends[0][axis])
 }
 
 fn glass<'n>(node: &'n Node<'_>) -> &'n Glass {

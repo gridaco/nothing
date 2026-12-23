@@ -331,7 +331,10 @@ fn soften(
     }
     let (left, columns) = &steps.columns;
     let right = left + columns.len() as i32 - 1;
-    if columns.len() > 1 || *left != 0 {
+    if columns.len() == 1 {
+        // The same pixels stand elsewhere.
+        here = within(steps.across, &|full| full.moved([-left, 0]));
+    } else {
         let next = within(steps.across, &|full| full.grown([right, 0], [-left, 0]));
         let taps: Vec<_> = pairs(*left, columns)
             .map(|(at, share)| ([at, 0.], share))
@@ -339,7 +342,9 @@ fn soften(
         from = gather(works, (from, here), next, [false; 2], &taps);
         here = next;
     }
-    if steps.rows.len() > 1 || steps.rows[0].0 != [0.; 2] {
+    if let [([0., top], _)] = steps.rows[..] {
+        here = within(steps.down, &|full| full.moved([0, -top as i32]));
+    } else {
         // As far as this step looks to one side, the image spreads to the
         // other one.
         let ([x, y], [end_x, end_y]) = (steps.across.min, steps.across.max());

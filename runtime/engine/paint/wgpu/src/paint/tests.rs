@@ -1,6 +1,7 @@
 //! Paints pictures on a device and compares every pixel with what the rules of
 //! the description say.
 mod bent;
+mod crisp;
 mod flat;
 mod footage;
 mod marks;

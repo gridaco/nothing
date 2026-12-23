@@ -27,7 +27,7 @@ const STEP: f64 = std::f64::consts::SQRT_2;
 const REST: f64 = 0.5;
 
 /// A scene whose planes stand in space, as a picture shows it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Sight<'a> {
     lens: &'a Lens,
     /// From pixels of the picture to how far aside a ray through the middle of
@@ -131,6 +131,15 @@ impl<'a> Sight<'a> {
             width: self.width.halved(times),
             planes: self.planes.clone(),
             parts: parts.collect(),
+        }
+    }
+
+    /// The same planes in the same parts, for a picture that is moved.
+    pub(crate) fn moved(&self, by: [f64; 2]) -> Self {
+        let back = ToPixels::scaled([1.; 2]).moved(by.map(|by| -by));
+        Self {
+            aside: self.aside.after(&back),
+            ..self.clone()
         }
     }
 

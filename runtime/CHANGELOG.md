@@ -29,6 +29,8 @@
   flicker and show jagged edges.
 - Planes that are out of a camera's focus blur smoothly. A strong blur used to
   show copies of the picture.
+- A shadow without any blur stays crisp while it moves slowly. It used to jump
+  from pixel to pixel or turn soft in between.
 
 ## 0.9.9
 

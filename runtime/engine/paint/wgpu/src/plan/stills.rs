@@ -8,7 +8,7 @@
 use super::{
     Plan, Room, Source, Still,
     images::{Job, On, Todo},
-    nodes::{Nodes, Size, What},
+    nodes::{Nodes, Nudge, Size, What},
     sources::Here,
 };
 use crate::pixels::{Area, Block};
@@ -67,7 +67,7 @@ impl<'a> Name<'a> {
 
     /// Whether it holds light, because only the next effect reads it.
     fn is_light(&self) -> bool {
-        match (self.role, &self.size.nodes[self.node].what) {
+        match (self.role, &self.size.node(self.node).what) {
             (Role::After(Reverse(count)), What::Together(group)) => {
                 (1..group.effects().len()).contains(&count)
             }
@@ -87,6 +87,7 @@ struct Key {
     node: usize,
     role: Role,
     halved: [u32; 2],
+    nudge: Nudge,
     rough: bool,
 }
 
@@ -99,13 +100,14 @@ impl Key {
             rough,
         } = name;
         let shows_node = !role.is_below();
-        let next = size.nodes[node].next;
+        let next = size.node(node).next;
         Self {
             end: Reverse(if shows_node { next } else { node }),
             shows_node,
             node,
             role,
             halved: size.halved,
+            nudge: size.nudge,
             rough,
         }
     }
@@ -171,7 +173,7 @@ pub(super) fn plan<'a>(nodes: &'a Nodes<'_>, window: Block, room: Room) -> Plan<
     let size = nodes.whole();
     let picture = planner.number();
     let on = On::new(size, window, 0);
-    let all = Todo::Nodes(0, size.nodes.len(), on);
+    let all = Todo::Nodes(0, size.end(), on);
     let image = planner.image(picture, &on, vec![all]);
     planner.finish(picture, window, Source::Painted(image));
     while let Some((key, wants)) = planner.wanted.pop_first() {
