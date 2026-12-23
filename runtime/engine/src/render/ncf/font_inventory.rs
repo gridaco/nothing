@@ -163,6 +163,8 @@ impl Scene {
         let viewport = file.viewport.unwrap_or([1., 1.]);
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = Moment {
+            skia: &crate::render::skia::Kept::default(),
+            to_pixels: &skia_safe::M44::new_identity(),
             brushes: None,
             layers: LayerState::default(),
             file,

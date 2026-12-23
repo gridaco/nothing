@@ -335,7 +335,11 @@ impl MaskSurface {
         // Pass-through children must blend into the original destination.
         // Intersect clip and mask before gating that replacement once.
         if let Some(clip) = clip {
-            super::rig::apply_clip(self.surface.canvas(), ctx, clip)?;
+            crate::render::skia::clip(
+                self.surface.canvas(),
+                ctx.skia,
+                &super::rig::clip(ctx, clip)?,
+            )?;
         }
         let coverage = self
             .surface
@@ -467,6 +471,8 @@ mod tests {
         let viewport = [96., 72.];
         let host = attach::Host::scene(view_rect(viewport)?);
         let ctx = Moment {
+            skia: &crate::render::skia::Kept::default(),
+            to_pixels: &skia_safe::M44::new_identity(),
             brushes: None,
             layers: Default::default(),
             file: &scene.file,
@@ -544,6 +550,8 @@ mod tests {
             let viewport = [96., 72.];
             let host = attach::Host::scene(view_rect(viewport)?);
             let ctx = Moment {
+                skia: &crate::render::skia::Kept::default(),
+                to_pixels: &skia_safe::M44::new_identity(),
                 brushes: None,
                 layers: Default::default(),
                 file: &scene.file,

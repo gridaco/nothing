@@ -88,7 +88,7 @@ fn own_bounds(
         } else {
             geometry
                 .host_bounds
-                .unwrap_or_else(|| geometry.path.compute_tight_bounds())
+                .unwrap_or_else(|| geometry.region.path.compute_tight_bounds())
         };
         for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
             bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());

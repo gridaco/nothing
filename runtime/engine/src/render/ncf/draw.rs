@@ -4,6 +4,7 @@ use super::{
     file::{SceneFile, can_sample_without_pixels},
     filter, finite_scalar, fonts, geometry, is_drawable,
     moment::{DrawableScope, LayerState, Moment},
+    outline::Region,
     paint,
     patch::ArtworkPatch,
     place::transform,
@@ -16,16 +17,18 @@ use crate::{
     project::FrameRate,
     render::{
         path::rasterize_in,
+        skia,
         skia_gpu::{SkiaGpu, Texture},
     },
     render_snapshot::RenderViewport,
 };
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample, UnqualifiedAttributes};
+use nothing_picture::Color;
 use roxmltree::Node;
 use skia_safe::{
-    BlendMode, Canvas, ClipOp, Color, ColorSpace, Image, Paint, Path, Rect, canvas::SaveLayerRec,
-    luma_color_filter,
+    BlendMode, Canvas, ClipOp, Color4f, ColorSpace, Image, M44, Paint, Path, Rect,
+    canvas::SaveLayerRec, luma_color_filter,
 };
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
@@ -192,7 +195,14 @@ fn draw_scene(
     let root = xml.root_element();
     let bounds = view_rect(viewport)?;
     let host = attach::Host::scene(bounds);
+    let kept = skia::Kept::default();
+    #[cfg(feature = "skia-gpu")]
+    let kept = brushes.map_or(&kept, |batch| &batch.cache.skia);
+    #[cfg(not(feature = "skia-gpu"))]
+    let kept = &kept;
     let ctx = Moment {
+        skia: kept,
+        to_pixels: &M44::new_identity(),
         brushes,
         layers,
         file,
@@ -220,9 +230,15 @@ fn draw_scene(
         }
         if drawables.start == 0 {
             let background = ctx.color(root, "background")?;
-            if background.a > 0. {
+            if background.alpha > 0. {
                 let mut brush = Paint::default();
-                brush.set_color4f(background, None);
+                let Color {
+                    red,
+                    green,
+                    blue,
+                    alpha,
+                } = background;
+                brush.set_color4f(Color4f::new(red, green, blue, alpha), None);
                 canvas.draw_rect(bounds, &brush);
             }
         }
@@ -296,7 +312,7 @@ fn draw_reference(
         .new_surface(&info, None)
         .context("allocate referenced backdrop scope")?;
     let target = surface.canvas();
-    target.clear(Color::TRANSPARENT);
+    target.clear(skia_safe::Color::TRANSPARENT);
     target.scale((
         size[0] as f32 / bounds.width(),
         size[1] as f32 / bounds.height(),
@@ -421,7 +437,8 @@ fn draw_steps<'a, 'input>(
                     canvas.restore_to_count(filter);
                 }
                 if let Some(clip) = clip
-                    && let Err(error) = rig::apply_clip(canvas, ctx, clip)
+                    && let Err(error) =
+                        rig::clip(ctx, clip).and_then(|clip| skia::clip(canvas, ctx.skia, &clip))
                 {
                     destination.restore_to_count(initial);
                     return Err(error);
@@ -564,7 +581,7 @@ fn begin_owner<'a, 'input>(
             if stack.has_tag_name("stroke") {
                 draw_stroke(canvas, ctx, stack, geometry)
             } else {
-                paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
+                fill(canvas, ctx, stack, &geometry.region, geometry.paint_bounds)
             }?;
             canvas.restore_to_count(state);
             return Ok(None);
@@ -572,7 +589,12 @@ fn begin_owner<'a, 'input>(
     }
     let sigma = backdrop_filter
         .map(|filter| {
-            backdrop::active_sigma(canvas, ctx, filter, geometry.as_ref().map(|(_, g)| &g.path))
+            backdrop::active_sigma(
+                canvas,
+                ctx,
+                filter,
+                geometry.as_ref().map(|(_, g)| &g.region.path),
+            )
         })
         .transpose()?
         .flatten()
@@ -636,7 +658,7 @@ fn paint_owner<'a, 'input>(
             canvas,
             ctx,
             sigma,
-            geometry.as_ref().map(|(_, g)| &g.path),
+            geometry.as_ref().map(|(_, g)| &g.region.path),
             node,
             opacity,
             painted,
@@ -669,7 +691,7 @@ fn paint_owner<'a, 'input>(
         }
     }
     let filter = source_filter
-        .map(|filter| filter::begin(canvas, ctx, filter))
+        .map(|filter| skia::effects(canvas, &filter::effects(ctx, filter)?))
         .transpose()?
         .flatten();
     inner.layers.filtered |= filter.is_some();
@@ -714,7 +736,9 @@ fn paint_owner<'a, 'input>(
                     .media
                     .get(href)
                     .with_context(|| ctx.error(node, "missing prepared sequence source"))?;
-                picture.draw(canvas, &mut reader.borrow_mut(), source)?;
+                if let Some(pixels) = picture.sample(&mut reader.borrow_mut(), source)? {
+                    skia::footage(canvas, ctx.skia, &pixels)?;
+                }
             }
             return Ok(());
         }
@@ -739,18 +763,43 @@ fn draw_shape(
     node: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    filter::box_shadows(canvas, ctx, shape, node, &geometry.path, false)?;
-    for (coverage, fill) in &geometry.fills {
-        paint::stack(canvas, ctx, *fill, coverage, geometry.paint_bounds)?;
+    for shadow in filter::box_shadows(ctx, shape, node, geometry, false)? {
+        skia::box_shadow(canvas, ctx.skia, &shadow)?;
     }
-    if let Some(fill) = child(shape, "fill").filter(|_| !node.has_tag_name("text")) {
-        paint::stack(canvas, ctx, fill, &geometry.path, geometry.paint_bounds)?;
+    for (region, stack) in &geometry.fills {
+        fill(canvas, ctx, *stack, region, geometry.paint_bounds)?;
     }
-    filter::box_shadows(canvas, ctx, shape, node, &geometry.path, true)?;
+    if let Some(stack) = child(shape, "fill").filter(|_| !node.has_tag_name("text")) {
+        fill(canvas, ctx, stack, &geometry.region, geometry.paint_bounds)?;
+    }
+    for shadow in filter::box_shadows(ctx, shape, node, geometry, true)? {
+        skia::box_shadow(canvas, ctx.skia, &shadow)?;
+    }
     for stroke in elements(shape).filter(|n| n.has_tag_name("stroke")) {
         draw_stroke(canvas, ctx, stroke, geometry)?;
     }
     Ok(())
+}
+
+fn fill(
+    canvas: &Canvas,
+    ctx: &Moment<'_>,
+    stack: Element<'_, '_>,
+    region: &Region,
+    bounds: Rect,
+) -> Result<()> {
+    if region.path.is_empty() {
+        return Ok(());
+    }
+    let ctx = &Moment {
+        to_pixels: &canvas.local_to_device(),
+        ..*ctx
+    };
+    let inks = paint::inks(ctx, stack, bounds)?;
+    if ctx.layers.discarded {
+        return Ok(());
+    }
+    skia::fill(canvas, ctx.skia, &region.outline(), &inks)
 }
 
 fn draw_stroke(
@@ -771,10 +820,18 @@ fn draw_stroke(
     let mark = geometry::stroke_mark(ctx, stroke, geometry, Some(pixel))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
     match &mark {
-        geometry::Mark::Path(coverage) => {
-            paint::stack(canvas, ctx, stroke, coverage, geometry.paint_bounds)
-        }
+        geometry::Mark::Path(coverage) => fill(
+            canvas,
+            ctx,
+            stroke,
+            &coverage.clone().into(),
+            geometry.paint_bounds,
+        ),
         geometry::Mark::Tone(mark) => {
+            let ctx = &Moment {
+                to_pixels: &canvas.local_to_device(),
+                ..*ctx
+            };
             paint::stack_toned(canvas, ctx, stroke, mark, geometry.paint_bounds)
         }
     }
@@ -823,7 +880,9 @@ pub(super) fn begin_mask_layer<'a, 'input>(
                 }
             };
             let mut coverage = Paint::default();
-            coverage.set_color(Color::WHITE).set_anti_alias(true);
+            coverage
+                .set_color(skia_safe::Color::WHITE)
+                .set_anti_alias(true);
             canvas.draw_path(path, &coverage);
             Ok(None)
         }
@@ -843,6 +902,7 @@ pub(super) fn geometry_path(ctx: &Moment<'_>, shape: Element<'_, '_>) -> Result<
         ctx.error(shape, "a geometry mask requires a closed region")
     );
     geometry
+        .region
         .path
         .try_make_transform(&matrix)
         .with_context(|| ctx.error(shape, "transformed geometry exceeds native coordinates"))
@@ -956,11 +1016,11 @@ mod tests {
         )?;
         scene.visit_base_text(&scene.file, |ctx, node| {
             let geometry = crate::render::ncf::text::geometry(ctx, node, true)?;
-            assert!(!geometry.path.is_empty());
+            assert!(!geometry.region.path.is_empty());
             assert_eq!(geometry.fills.len(), 1);
             assert_eq!(
-                geometry.fills[0].0.generation_id(),
-                geometry.path.generation_id()
+                geometry.fills[0].0.path.generation_id(),
+                geometry.region.path.generation_id()
             );
             Ok(())
         })

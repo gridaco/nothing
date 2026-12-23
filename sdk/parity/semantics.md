@@ -242,7 +242,7 @@ without a receipt. Skia counts implicit end stops before choosing its
 Graphite storage-buffer path above eight stops. The pinned validator
 rejects that path's storage pointer argument.
 
-The [N4 painter](../../runtime/engine/src/render/ncf/paint/ramp.rs) now searches
+The [N4 painter](../../runtime/engine/src/render/skia/ramp.rs) now searches
 an ordered table for long GPU ramps. It stores the actual offsets and
 straight colors, interpolates between neighbors and premultiplies once.
 The CPU and short ramps keep Skia interpolation. Oversized tables fail

@@ -261,6 +261,7 @@ mod graphite {
                 return Err(error);
             }
             brushes.submit();
+            self.artwork.skia.sweep();
             Ok(())
         }
 

@@ -3,7 +3,7 @@ pub(super) mod measure;
 pub(super) mod outlines;
 
 use super::fonts::{FontEnvironment, ResolvedFace};
-use super::{Element, child, finite_scalar, moment::Moment};
+use super::{Element, child, finite_scalar, moment::Moment, outline::Region};
 use anyhow::{Context, Result, ensure};
 use icu_segmenter::LineSegmenter;
 use nothing_format::ncf::{self, NcfDocument, Sample, UnqualifiedAttributes};
@@ -861,8 +861,8 @@ impl OutlineBuilder for Outline {
 }
 
 pub(super) struct TextGeometry<'a, 'input> {
-    pub(super) path: Path,
-    pub(super) fills: Vec<(Path, Element<'a, 'input>)>,
+    pub(super) region: Region,
+    pub(super) fills: Vec<(Region, Element<'a, 'input>)>,
     pub(super) bounds: Rect,
 }
 
@@ -1006,26 +1006,28 @@ pub(super) fn geometry<'a, 'input>(
     let layout = positioned(ctx, node, appearance, replacement)?;
     let paragraph = &layout.paragraph;
     let mut ink = vec![Path::new(); paragraph.fills.len()];
-    let mut build = || outline(ctx, &layout, &mut ink, appearance, replacement.is_some());
+    let mut build =
+        || outline(ctx, &layout, &mut ink, appearance, replacement.is_some()).map(Region::from);
     #[cfg(feature = "skia-gpu")]
-    let path = if let Some(batch) = ctx.brushes.filter(|_| appearance && replacement.is_none()) {
+    let region = if let Some(batch) = ctx.brushes.filter(|_| appearance && replacement.is_none()) {
         batch.cache.outlines.resolve(&layout, build)?
     } else {
         build()?
     };
     #[cfg(not(feature = "skia-gpu"))]
-    let path = build()?;
+    let region = build()?;
     // Without a fill override the one paint covers the complete glyph outline.
-    if appearance && let [Some(_)] = paragraph.fills.as_slice() {
-        ink[0] = path.clone();
-    }
-    let fills = ink
-        .into_iter()
-        .zip(paragraph.fills.iter().copied())
-        .filter_map(|(region, node)| node.map(|node| (region, node)))
-        .collect();
+    let fills = if appearance && let [Some(node)] = paragraph.fills.as_slice() {
+        vec![(region.clone(), *node)]
+    } else {
+        ink.into_iter()
+            .map(Region::from)
+            .zip(paragraph.fills.iter().copied())
+            .filter_map(|(region, node)| node.map(|node| (region, node)))
+            .collect()
+    };
     Ok(TextGeometry {
-        path,
+        region,
         fills,
         bounds: layout.bounds,
     })

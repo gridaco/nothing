@@ -53,7 +53,8 @@ pub(super) fn draw(canvas: &Canvas, ctx: &Moment<'_>, root: Element<'_, '_>) -> 
         }
     }
     let bg = ctx.color(root, "background")?;
-    let background = [bg.r * bg.a, bg.g * bg.a, bg.b * bg.a, bg.a]
+    let background = [bg.red, bg.green, bg.blue, 1.]
+        .map(|part| part * bg.alpha)
         .map(|component| (component * 255.).round() as u8);
     #[cfg(feature = "skia-gpu")]
     if let [plane] = artwork.as_slice()
@@ -652,6 +653,8 @@ mod tests {
         for frame in [0, 1] {
             let time = frame_time(frame, 24, 1);
             let ctx = Moment {
+                skia: &crate::render::skia::Kept::default(),
+                to_pixels: &M44::new_identity(),
                 brushes: None,
                 layers: Default::default(),
                 file: &scene.file,

@@ -32,10 +32,10 @@ impl Host {
         let path =
             (!matches!(geometry.kind, "boolean" | "text") && !geometry.is_compound).then(|| {
                 match geometry.host_bounds {
-                    Some(bounds) if geometry.path.is_empty() => {
+                    Some(bounds) if geometry.region.path.is_empty() => {
                         collapsed_box_contour(geometry.kind, bounds)
                     }
-                    _ => geometry.path.clone(),
+                    _ => geometry.region.path.clone(),
                 }
             });
         Self {

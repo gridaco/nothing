@@ -7,9 +7,10 @@ use super::{
     place::{output_scale, transform},
     space_pick, view_rect,
 };
+use crate::render::skia;
 use anyhow::{Context, Result};
 use nothing_format::ncf::{ExactTime, Sample, UnqualifiedAttributes};
-use skia_safe::{Color, ColorSpace, Matrix, Path, PathOp, Point};
+use skia_safe::{Color, ColorSpace, M44, Matrix, Path, PathOp, Point};
 use std::{cell::RefCell, rc::Rc};
 
 impl Scene {
@@ -107,6 +108,8 @@ impl Picker {
         };
         let host = attach::Host::scene(bounds);
         let ctx = Moment {
+            skia: &skia::Kept::default(),
+            to_pixels: &M44::new_identity(),
             brushes: None,
             layers: LayerState::default(),
             file,
@@ -126,14 +129,14 @@ impl Picker {
         let root = xml.root_element();
         if file.spatial {
             space_pick::pick(self, &ctx, root, &area)?;
-            return Ok(ctx.color(root, "background")?.a > 0.);
+            return Ok(ctx.color(root, "background")?.alpha > 0.);
         }
         let inverse = ctx
             .camera_view(root)?
             .invert()
             .context("camera view cannot be inverted")?;
         self.children(&ctx, root, &area.mapped(&inverse)?, |_| true)?;
-        Ok(ctx.color(root, "background")?.a > 0.)
+        Ok(ctx.color(root, "background")?.alpha > 0.)
     }
 
     pub(super) fn children(
@@ -193,9 +196,9 @@ impl Picker {
                     geometry
                         .fills
                         .iter()
-                        .any(|(path, _)| area.clipped(path).is_some())
+                        .any(|(region, _)| area.clipped(&region.path).is_some())
                 } else {
-                    child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
+                    child(node, "fill").is_some() && area.clipped(&geometry.region.path).is_some()
                 };
                 for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
                     if covered {
@@ -210,7 +213,7 @@ impl Picker {
                 } else if let Some(adjustment) = child(node, "backdrop-filter") {
                     // The backdrop lies behind even the attachments below the geometry.
                     pending.push(PickStep {
-                        action: Pick::Backdrop(adjustment, geometry.path),
+                        action: Pick::Backdrop(adjustment, geometry.region.path),
                         node,
                         depth: self.path.len(),
                         area: area.clone(),

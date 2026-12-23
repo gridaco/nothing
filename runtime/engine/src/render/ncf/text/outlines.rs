@@ -1,15 +1,14 @@
 //! Reuse the union of positioned glyph outlines. Paragraph layout,
 //! substitution, diagnostics and the current paint still run each time.
-use super::{PositionedText, ResolvedFace, finite_scalar};
+use super::{PositionedText, Region, ResolvedFace, finite_scalar};
 use anyhow::Result;
-use skia_safe::Path;
 use std::{
     cell::RefCell,
     collections::VecDeque,
     sync::{Arc, Weak},
 };
 
-const BYTES: usize = 512 << 10;
+const BYTES: usize = 1 << 20;
 const ENTRIES: usize = 8;
 const GLYPHS: usize = 1024;
 // Weak references may keep the empty Arc allocation after a face is
@@ -78,7 +77,7 @@ impl Key {
 
 struct Entry {
     key: Key,
-    path: Path,
+    region: Region,
     bytes: usize,
 }
 
@@ -89,33 +88,36 @@ impl Outlines {
     pub(super) fn resolve(
         &self,
         layout: &PositionedText<'_, '_>,
-        build: impl FnOnce() -> Result<Path>,
-    ) -> Result<Path> {
+        build: impl FnOnce() -> Result<Region>,
+    ) -> Result<Region> {
         let Some(key) = Key::new(layout) else {
             return build();
         };
-        if let Some(path) = self.find(&key) {
+        if let Some(region) = self.find(&key) {
             #[cfg(test)]
             HITS.set(HITS.get() + 1);
-            return Ok(path);
+            return Ok(region);
         }
-        let path = build()?;
-        self.remember(key, &path);
-        Ok(path)
+        let region = build()?;
+        self.remember(key, &region);
+        Ok(region)
     }
 
-    fn find(&self, key: &Key) -> Option<Path> {
+    fn find(&self, key: &Key) -> Option<Region> {
         let mut paths = self.0.borrow_mut();
         let i = paths.iter().position(|r| r.key == *key)?;
         let entry = paths.remove(i)?;
-        let path = entry.path.clone();
+        let region = entry.region.clone();
         paths.push_back(entry);
-        Some(path)
+        Some(region)
     }
 
-    fn remember(&self, key: Key, path: &Path) {
-        let bytes =
-            size_of::<Entry>() + key.0.capacity() * PLACED_BYTES + path.approximate_bytes_used();
+    fn remember(&self, key: Key, region: &Region) {
+        // Whoever gets the region later shares this one outline.
+        region.outline();
+        let bytes = size_of::<Entry>()
+            + key.0.capacity() * PLACED_BYTES
+            + 2 * region.path.approximate_bytes_used();
         if bytes > BYTES {
             return;
         }
@@ -126,7 +128,7 @@ impl Outlines {
         }
         paths.push_back(Entry {
             key,
-            path: path.clone(),
+            region: region.clone(),
             bytes,
         });
     }
@@ -151,23 +153,23 @@ mod tests {
         };
         let outlines = Outlines::default();
         for i in 0..ENTRIES {
-            outlines.remember(key(i as u16, false), &Path::new());
+            outlines.remember(key(i as u16, false), &Region::default());
         }
         assert!(outlines.find(&key(0, true)).is_none());
         assert!(outlines.find(&key(0, false)).is_some());
-        outlines.remember(key(80, false), &Path::new());
+        outlines.remember(key(80, false), &Region::default());
         assert!(outlines.find(&key(1, false)).is_none());
         assert_eq!(outlines.0.borrow().len(), ENTRIES);
         let mut large = key(81, false);
         large.0.reserve(BYTES / size_of::<Placed>());
-        outlines.remember(large, &Path::new());
+        outlines.remember(large, &Region::default());
         assert!(outlines.find(&key(81, false)).is_none());
         let mut near = key(82, false);
         near.0.reserve_exact(BYTES / PLACED_BYTES / 2);
-        outlines.remember(near, &Path::new());
+        outlines.remember(near, &Region::default());
         let mut other = key(83, false);
         other.0.reserve_exact(BYTES / PLACED_BYTES / 2);
-        outlines.remember(other, &Path::new());
+        outlines.remember(other, &Region::default());
         assert!(outlines.find(&key(82, false)).is_none());
         assert!(outlines.find(&key(83, false)).is_some());
     }

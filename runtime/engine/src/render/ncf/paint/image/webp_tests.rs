@@ -14,11 +14,11 @@ fn mesh_pixels_match_stills_with_alpha_and_icc_conversion() -> Result<()> {
     for name in ["decal", "opaque-lossy", "alpha-lossy", "linear-rgb"] {
         let path = fixture(name);
         let mesh = StillImage::open_mesh(&path)?;
-        assert_eq!(mesh.texture()?.size, [24, 16]);
+        assert_eq!(mesh.texture()?.size(), [24, 16]);
         assert!(mesh == StillImage::open(&path)?, "{name}");
         let texture = mesh.texture()?;
-        let pixels = texture.accepted.as_bytes();
-        assert_eq!(pixels, crate::render::image::paint_image(&path)?.rgba);
+        let pixels = texture.bytes();
+        assert_eq!(**pixels, crate::render::image::paint_image(&path)?.rgba);
         assert!(
             pixels
                 .chunks_exact(4)
@@ -87,10 +87,10 @@ fn cached_webp_stays_immutable_on_invalid_replacements_and_undo() -> Result<()> 
     assert!(StillImage::open_mesh(&wrong).is_err());
     fs::write(&path, valid)?;
     let restored = StillImage::open_mesh(&path)?;
-    assert_eq!(
-        original.texture()?.image.unique_id(),
-        restored.texture()?.image.unique_id()
-    );
+    assert!(Arc::ptr_eq(
+        original.texture()?.bytes(),
+        restored.texture()?.bytes()
+    ));
     Ok(())
 }
 
@@ -107,7 +107,7 @@ fn mesh_checks_authored_suffix_even_for_a_cached_symlink_target() -> Result<()> 
     let picture = StillImage::open_mesh(&webp)?;
     assert!(StillImage::open_mesh(&png).is_err());
     assert_eq!(
-        picture.texture()?.accepted.as_bytes(),
+        **picture.texture()?.bytes(),
         crate::render::image::paint_image(&source)?.rgba
     );
     Ok(())

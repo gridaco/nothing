@@ -14,6 +14,7 @@ mod geometry;
 mod media;
 mod mesh;
 mod moment;
+mod outline;
 mod paint;
 mod patch;
 #[cfg(feature = "host-audio")]
@@ -72,6 +73,7 @@ use std::{
 #[cfg(feature = "skia-gpu")]
 #[derive(Default)]
 pub(crate) struct PainterCache {
+    pub(super) skia: super::skia::Kept,
     brushes: brush::gpu::BrushCache,
     outlines: text::outlines::Outlines,
 }

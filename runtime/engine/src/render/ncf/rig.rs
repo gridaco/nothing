@@ -1,7 +1,6 @@
 //! Native painting of Level 1 rigs. Sample the authored geometry before issuing
 //! Skia commands. The scene keeps immutable topology and decoded images. Only
 //! the rendering thread holds the evaluator's mutable simulation checkpoints.
-use super::mesh::Surface;
 use super::{
     Scene, attach, child,
     draw::Draw,
@@ -11,6 +10,7 @@ use super::{
     prepare::reference_path,
     view_rect,
 };
+use crate::render::skia::{self, Surface};
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::{Affine, Point};
 use nothing_format::ncf::{
@@ -20,8 +20,9 @@ use nothing_format::ncf::{
         painted::{self, clip, order},
     },
 };
+use nothing_picture::{Bent, Clip, Grid};
 use roxmltree::{Document, Node, NodeId};
-use skia_safe::{BlendMode, Canvas, Paint, Rect, canvas::SaveLayerRec};
+use skia_safe::{BlendMode, Canvas, Paint, canvas::SaveLayerRec};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet},
@@ -79,14 +80,9 @@ pub(super) fn textures(
         .collect()
 }
 
-struct Topology {
-    uv: Vec<[f64; 2]>,
-    triangles: Vec<[usize; 3]>,
-}
-
 pub(super) struct Rig {
     revision: Arc<()>,
-    meshes: HashMap<NodeId, Topology>,
+    meshes: HashMap<NodeId, Arc<Grid>>,
 }
 
 struct Prepared {
@@ -124,13 +120,11 @@ impl Rig {
                 points.len(),
             )
             .map_err(anyhow::Error::msg)?;
-            meshes.insert(
-                node.id(),
-                Topology {
-                    uv: points.into_iter().map(|(x, y)| [x, y]).collect(),
-                    triangles,
-                },
-            );
+            let grid = Grid {
+                rest: points.into_iter().map(|(x, y)| [x, y]).collect(),
+                triangles,
+            };
+            meshes.insert(node.id(), Arc::new(grid));
         }
         Ok(Self {
             revision: Arc::new(()),
@@ -379,14 +373,9 @@ fn vertices(ctx: &Moment, node: Node) -> Result<Vec<[f64; 2]>> {
     Ok(positions.into_iter().map(|p| [p.x, p.y]).collect())
 }
 
-fn draw(
-    canvas: &Canvas,
-    ctx: &Moment,
-    node: Node,
-    positions: &[[f64; 2]],
-    surface: Surface,
-) -> Result<()> {
-    let topology = ctx
+/// The picture of a mesh over the points it has now.
+fn bent(ctx: &Moment, node: Node, points: Vec<[f64; 2]>) -> Result<Bent> {
+    let grid = ctx
         .file
         .rig
         .as_ref()
@@ -396,19 +385,13 @@ fn draw(
         .unqualified_attribute("href")
         .context("missing mesh href")?;
     let image = ctx.file.images.get(href).context("missing mesh image")?;
-    mesh::draw(
-        canvas,
-        image,
-        positions,
-        &topology.uv,
-        &topology.triangles,
-        surface,
-    )
+    mesh::bent(image.texture()?, grid, points)
 }
 
 pub(super) fn paint_mesh(canvas: &Canvas, ctx: &Moment, node: Node, coverage: bool) -> Result<()> {
     if coverage {
-        return draw(canvas, ctx, node, &vertices(ctx, node)?, Surface::Coverage);
+        let bent = bent(ctx, node, vertices(ctx, node)?)?;
+        return skia::bent(canvas, ctx.skia, &bent, Surface::Coverage);
     }
     let opacity = ctx.scalar(node, "opacity", 1.)?;
     ensure!((0. ..=1.).contains(&opacity), "mesh opacity outside [0,1]");
@@ -422,31 +405,20 @@ pub(super) fn paint_mesh(canvas: &Canvas, ctx: &Moment, node: Node, coverage: bo
         value => bail!("unsupported mesh blend mode {value}"),
     };
     let clip = child(node, "clip");
-    let positions = vertices(ctx, node)?;
+    let bent = bent(ctx, node, vertices(ctx, node)?)?;
     if clip.is_none() && opacity == 1. && blend == BlendMode::SrcOver {
-        return draw(canvas, ctx, node, &positions, Surface::Composite);
+        return skia::bent(canvas, ctx.skia, &bent, Surface::Composite);
     }
-    let mut bounds = Rect::from_ltrb(f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for &[x, y] in &positions {
-        let (x, y) = (x as f32, y as f32);
-        ensure!(
-            x.is_finite() && y.is_finite(),
-            "mesh exceeds native coordinates"
-        );
-        bounds.left = bounds.left.min(x);
-        bounds.top = bounds.top.min(y);
-        bounds.right = bounds.right.max(x);
-        bounds.bottom = bounds.bottom.max(y);
-    }
+    let bounds = skia::bent_bounds(&bent);
     if bounds.is_empty() {
         return Ok(());
     }
     let mut composite = Paint::default();
     composite.set_blend_mode(blend).set_alpha_f(opacity);
     let state = canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&composite));
-    draw(canvas, ctx, node, &positions, Surface::Isolated)?;
-    if let Some(clip) = clip {
-        apply_clip(canvas, ctx, clip)?;
+    skia::bent(canvas, ctx.skia, &bent, Surface::Isolated)?;
+    if let Some(node) = clip {
+        skia::clip(canvas, ctx.skia, &self::clip(ctx, node)?)?;
     }
     canvas.restore_to_count(state);
     Ok(())
@@ -475,35 +447,32 @@ fn to_timeline(ctx: &Moment, node: Node) -> Result<Affine> {
 
 /// Clip with the union of sampled texture alphas, ignoring the sources'
 /// drawable opacity and their own clips. This also makes cycles harmless.
-pub(super) fn apply_clip(canvas: &Canvas, ctx: &Moment, clip: Node) -> Result<()> {
+pub(super) fn clip(ctx: &Moment, clip: Node) -> Result<Clip> {
     let owner = clip.parent_element().context("missing clip owner")?;
     let map = to_timeline(ctx, owner)?;
     if map.determinant() == 0. {
-        // A collapsed owner contributes no pixels. Its isolated layer has
-        // already been evaluated, so sample diagnostics are preserved.
-        canvas.clear(skia_safe::Color::TRANSPARENT);
-        return Ok(());
+        // A collapsed owner shows nothing, also with an inverted clip.
+        return Ok(Clip {
+            by: Vec::new(),
+            inverted: false,
+        });
     }
     let inverse = map.inverse();
-    let mut brush = Paint::default();
-    brush.set_blend_mode(if clip.unqualified_attribute("invert") == Some("true") {
-        BlendMode::DstOut
-    } else {
-        BlendMode::DstIn
-    });
-    let state = canvas.save_layer(&SaveLayerRec::default().paint(&brush));
+    let mut by = Vec::new();
     for name in clip::names(clip) {
         let source = clip::source(clip, name).map_err(|e| ctx.motion_error(clip, e))?;
         let map = inverse * to_timeline(ctx, source)?;
-        let mut positions = vertices(ctx, source)?;
-        for p in &mut positions {
+        let mut points = vertices(ctx, source)?;
+        for p in &mut points {
             let mapped = map * Point::new(p[0], p[1]);
             *p = [mapped.x, mapped.y];
         }
-        draw(canvas, ctx, source, &positions, Surface::Composite)?;
+        by.push(bent(ctx, source, points)?);
     }
-    canvas.restore_to_count(state);
-    Ok(())
+    Ok(Clip {
+        by,
+        inverted: clip.unqualified_attribute("invert") == Some("true"),
+    })
 }
 
 #[cfg(test)]

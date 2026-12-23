@@ -1,41 +1,42 @@
-//! The ramp owns the stop interpolation. A diamond changes only the coordinates.
+//! Gradients. The ramp owns the stop interpolation. A diamond changes only
+//! the coordinates.
+use super::outline::color;
 use anyhow::{Context, Result, anyhow, ensure};
+use nothing_picture::{Gradient, Ramp};
 use skia_safe::{Color4f, Data, RuntimeEffect, Shader, TileMode, gradient};
 use std::cell::OnceCell;
 
-pub(super) enum Geometry {
-    Linear((f32, f32), (f32, f32)),
-    Radial((f32, f32), f32),
-    Sweep((f32, f32)),
-    Diamond((f32, f32), (f32, f32)),
-}
-
-pub(super) fn shader(
-    geometry: Geometry,
-    colors: &[Color4f],
-    offsets: &[f32],
-    graphite: bool,
-) -> Result<Shader> {
+pub(super) fn shader(gradient: &Gradient, graphite: bool) -> Result<Shader> {
+    let colors: Vec<_> = gradient.stops.iter().map(|s| color(&s.color)).collect();
+    let offsets: Vec<_> = gradient.stops.iter().map(|stop| stop.at).collect();
+    let (colors, offsets) = (colors.as_slice(), offsets.as_slice());
     // SkGradientBaseShader adds implicit end stops before Graphite chooses
     // between eight inline stops and storage-buffer evaluation. The latter
     // passes storage pointers to functions, unsupported by wgpu 30's Naga.
-    debug_assert!(colors.len() >= 2 && colors.len() == offsets.len());
+    debug_assert!(colors.len() >= 2);
     let padded =
         offsets.len() + usize::from(offsets[0] > 0.) + usize::from(offsets[offsets.len() - 1] < 1.);
     if graphite && padded > 8 {
-        return table(geometry, colors, offsets);
+        return table(&gradient.ramp, colors, offsets);
     }
     let stops = gradient::Colors::new(colors, Some(offsets), TileMode::Clamp, None);
     let ramp = gradient::Gradient::new(stops, gradient::Interpolation::default());
-    match geometry {
-        Geometry::Linear(a, b) => gradient::shaders::linear_gradient((a, b), &ramp, None),
-        Geometry::Radial(center, radius) => {
-            gradient::shaders::radial_gradient((center, radius), &ramp, None)
+    match gradient.ramp {
+        Ramp::Linear {
+            from: [ax, ay],
+            to: [bx, by],
+        } => gradient::shaders::linear_gradient(((ax, ay), (bx, by)), &ramp, None),
+        Ramp::Radial {
+            center: [x, y],
+            radius,
+        } => gradient::shaders::radial_gradient(((x, y), radius), &ramp, None),
+        Ramp::Sweep { center: [x, y] } => {
+            gradient::shaders::sweep_gradient((x, y), (0., 360.), &ramp, None)
         }
-        Geometry::Sweep(center) => {
-            gradient::shaders::sweep_gradient(center, (0., 360.), &ramp, None)
-        }
-        Geometry::Diamond((x, y), (rx, ry)) => {
+        Ramp::Diamond {
+            center: [x, y],
+            radii: [rx, ry],
+        } => {
             let child = gradient::shaders::linear_gradient(((0., 0.), (1., 0.)), &ramp, None)
                 .context("create diamond color ramp")?;
             return effect(&DIAMOND, DIAMOND_SOURCE, &[x, y, rx, ry], child);
@@ -135,13 +136,13 @@ const TABLE_SOURCE: &str = r#"
     }
 "#;
 
-fn table(geometry: Geometry, colors: &[Color4f], offsets: &[f32]) -> Result<Shader> {
+fn table(ramp: &Ramp, colors: &[Color4f], offsets: &[f32]) -> Result<Shader> {
     use skia_safe::{AlphaType, ColorType, FilterMode, ImageInfo, images};
-    let ((x, y), (u, v), kind) = match geometry {
-        Geometry::Linear(a, b) => (a, (b.0 - a.0, b.1 - a.1), 0.),
-        Geometry::Radial(a, r) => (a, (r, r), 1.),
-        Geometry::Sweep(a) => (a, (0., 0.), 2.),
-        Geometry::Diamond(a, r) => (a, r, 3.),
+    let ([x, y], [u, v], kind) = match *ramp {
+        Ramp::Linear { from, to } => (from, [to[0] - from[0], to[1] - from[1]], 0.),
+        Ramp::Radial { center, radius } => (center, [radius; 2], 1.),
+        Ramp::Sweep { center } => (center, [0.; 2], 2.),
+        Ramp::Diamond { center, radii } => (center, radii, 3.),
     };
     let count = offsets.len();
     // Five texels per stop fit in the native 8192-wide surface limit.

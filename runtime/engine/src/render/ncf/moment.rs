@@ -2,10 +2,11 @@
 use super::{
     BrushBatch, Element, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch, rig,
 };
-use crate::media::VideoReader;
+use crate::{media::VideoReader, render::skia};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
-use skia_safe::{Color4f, Matrix};
+use nothing_picture::Color;
+use skia_safe::{M44, Matrix};
 use std::{cell::RefCell, fmt, rc::Rc};
 
 #[derive(Clone, Copy, Default)]
@@ -18,7 +19,10 @@ pub(super) struct LayerState {
 }
 
 pub(super) struct Moment<'a> {
+    pub(super) skia: &'a skia::Kept,
     pub(super) brushes: Option<&'a BrushBatch<'a>>,
+    /// From the units a drawable is written in to pixels.
+    pub(super) to_pixels: &'a M44,
     pub(super) layers: LayerState,
     pub(super) rig: Option<&'a rig::Frame>,
     pub(super) inputs: &'a [String],
@@ -133,9 +137,14 @@ impl Moment<'_> {
         self.sample.string(node, name, default)
     }
 
-    pub(super) fn color(&self, node: Element<'_, '_>, name: &str) -> Result<Color4f> {
-        let [r, g, b, a] = self.sample.colour(node, name)?;
-        Ok(Color4f::new(r as f32, g as f32, b as f32, a as f32))
+    pub(super) fn color(&self, node: Element<'_, '_>, name: &str) -> Result<Color> {
+        let [red, green, blue, alpha] = self.sample.colour(node, name)?.map(|part| part as f32);
+        Ok(Color {
+            red,
+            green,
+            blue,
+            alpha,
+        })
     }
 
     /// Map scene coordinates into its fixed viewport. Positive authored roll
@@ -192,20 +201,11 @@ impl Moment<'_> {
     #[cfg(feature = "host-audio")]
     pub(super) fn mapped<'a>(&'a self, time: &'a ExactTime) -> Moment<'a> {
         Moment {
-            brushes: self.brushes,
-            layers: self.layers,
             sample: Sample {
                 time: Some(time),
                 rate: self.sample.rate,
             },
-            file: self.file,
-            fonts: self.fonts,
-            viewport: self.viewport,
-            host: self.host,
-            reader: self.reader,
-            rig: self.rig,
-            inputs: self.inputs,
-            pose: self.pose,
+            ..*self
         }
     }
 

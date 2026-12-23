@@ -1,7 +1,15 @@
-use super::{Element, brush::Pieces, elements, moment::Moment, text};
+use super::{
+    Element,
+    brush::Pieces,
+    elements,
+    moment::Moment,
+    outline::{self, Region},
+    text,
+};
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::BezPath;
 use nothing_format::ncf::curve;
+use nothing_picture::Outline;
 use skia_safe::{
     ContourMeasure, ContourMeasureIter, Paint, Path, PathBuilder, PathDirection, PathOp, PathVerb,
     Point, RRect, Rect, paint, path_utils,
@@ -9,9 +17,9 @@ use skia_safe::{
 
 pub(super) struct Geometry<'a, 'input> {
     source: Element<'a, 'input>,
-    pub(super) path: Path,
+    pub(super) region: Region,
     pub(super) paint_bounds: Rect,
-    pub(super) fills: Vec<(Path, Element<'a, 'input>)>,
+    pub(super) fills: Vec<(Region, Element<'a, 'input>)>,
     pub(super) kind: &'input str,
     pub(super) is_open: bool,
     pub(super) is_compound: bool,
@@ -46,30 +54,34 @@ pub(super) fn resolve<'a, 'input>(
     let mut is_open = matches!(kind, "line" | "polyline");
     let mut host_bounds = None;
     let mut is_compound = false;
-    let path = match kind {
+    let region = match kind {
         "rect" => {
             let (bounds, radii) = rectangle(ctx, node)?;
             host_bounds = Some(bounds);
             if bounds.is_empty() {
-                Path::new()
+                Region::default()
             } else {
-                rounded_path(bounds, radii)
+                Region::exact(rounded_path(bounds, radii), rounded_box(bounds, radii))
             }
         }
         "circle" | "ellipse" => {
             let bounds = boxed_geometry(ctx, node)?.bounds;
             host_bounds = Some(bounds);
             if bounds.is_empty() {
-                Path::new()
+                Region::default()
             } else {
                 // The contour starts at the rightmost point.
-                Path::oval_with_start_index(bounds, PathDirection::CW, 1)
+                Region::exact(
+                    Path::oval_with_start_index(bounds, PathDirection::CW, 1),
+                    Outline::Ellipse(outline::bounds(bounds)),
+                )
             }
         }
         "line" => Path::line(
             (ctx.required(node, "x1")?, ctx.required(node, "y1")?),
             (ctx.required(node, "x2")?, ctx.required(node, "y2")?),
-        ),
+        )
+        .into(),
         "polyline" | "polygon" => {
             let points = ctx
                 .points(node)?
@@ -81,12 +93,12 @@ pub(super) fn resolve<'a, 'input>(
                     ))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            Path::polygon(&points, kind == "polygon", None, None)
+            Path::polygon(&points, kind == "polygon", None, None).into()
         }
         "path" => {
             let data = ctx.path_data(node)?;
             if data.trim().is_empty() {
-                Path::new()
+                Region::default()
             } else {
                 let path = super::super::path::parse_geometry(&data)?;
                 // Inspect validated path data before Skia coalesces move-only contours.
@@ -106,16 +118,16 @@ pub(super) fn resolve<'a, 'input>(
                         ctx.error(node, format!("unknown path fill-rule {rule}"))
                     ),
                 };
-                path.with_fill_type(rule)
+                path.with_fill_type(rule).into()
             }
         }
-        "boolean" => boolean(ctx, node)?,
+        "boolean" => boolean(ctx, node)?.into(),
         "text" => {
             let text = text::geometry(ctx, node, appearance)?;
-            let bounds = text.path.compute_tight_bounds();
+            let bounds = text.region.path.compute_tight_bounds();
             return Ok(Geometry {
                 source: node,
-                path: text.path,
+                region: text.region,
                 paint_bounds: bounds,
                 fills: text.fills,
                 kind,
@@ -129,6 +141,7 @@ pub(super) fn resolve<'a, 'input>(
             ctx.error(node, format!("unsupported geometry {kind}"))
         ),
     };
+    let path = &region.path;
     ensure!(
         path.is_finite() && path.is_valid(),
         "computed geometry exceeds native coordinates"
@@ -137,7 +150,7 @@ pub(super) fn resolve<'a, 'input>(
     let host_bounds = host_bounds.or_else(|| (!path.is_empty()).then_some(paint_bounds));
     Ok(Geometry {
         source: node,
-        path,
+        region,
         paint_bounds,
         fills: Vec::new(),
         kind,
@@ -340,7 +353,15 @@ pub(super) fn fit_radii(bounds: Rect, radii: [f32; 4]) -> [f32; 4] {
     radii.map(|r| r * scale)
 }
 
-pub(super) fn rounded_path(bounds: Rect, radii: [f32; 4]) -> Path {
+/// The box that `rounded_path` runs around, exactly.
+pub(super) fn rounded_box(bounds: Rect, radii: [f32; 4]) -> Outline {
+    Outline::Box {
+        bounds: outline::bounds(bounds),
+        radii,
+    }
+}
+
+fn rounded_path(bounds: Rect, radii: [f32; 4]) -> Path {
     if radii == [0.; 4] {
         Path::rect(bounds, None)
     } else {
@@ -393,7 +414,7 @@ fn boolean(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Path> {
                 "{}",
                 ctx.error(source, "an open contour cannot be a boolean operand")
             );
-            (shape, geometry.path)
+            (shape, geometry.region.path)
         } else {
             let path = current.region.context("expected boolean operands")?;
             ensure!(
@@ -476,7 +497,7 @@ pub(super) fn stroke_mark<'a>(
     let trimmed = super::child(node, "trim")
         .map(|trim| select(ctx, trim, geometry, brush.as_ref(), pixel.unwrap_or(1.)))
         .transpose()?;
-    if width == 0. || geometry.path.is_empty() {
+    if width == 0. || geometry.region.path.is_empty() {
         return Ok(Mark::Path(Path::new()));
     }
     let cap = match ctx.string(node, "stroke-linecap", "butt")?.as_str() {
@@ -513,7 +534,7 @@ pub(super) fn stroke_mark<'a>(
         // different bands on either side of a pen lift, even after trimming.
         let mixed = geometry.is_open
             && geometry.is_compound
-            && ContourMeasureIter::new(&geometry.path, false, None).any(|c| c.is_closed());
+            && ContourMeasureIter::new(&geometry.region.path, false, None).any(|c| c.is_closed());
         ensure!(
             !mixed,
             "mixed open and closed subpaths require center stroke alignment"
@@ -525,8 +546,8 @@ pub(super) fn stroke_mark<'a>(
     }
     let (path, window) = match trimmed.as_ref() {
         Some(Selection::Pieces(path)) => (path, None),
-        Some(Selection::Window(range)) => (&geometry.path, Some(*range)),
-        None => (&geometry.path, None),
+        Some(Selection::Window(range)) => (&geometry.region.path, Some(*range)),
+        None => (&geometry.region.path, None),
     };
     if path.is_empty() {
         return Ok(Mark::Path(Path::new()));
@@ -594,7 +615,7 @@ pub(super) fn stroke_mark<'a>(
         // path first would lose internal strokes and change trim distances.
         outline
             .op(
-                &geometry.path,
+                &geometry.region.path,
                 if align == "inside" {
                     PathOp::Intersect
                 } else {
@@ -633,14 +654,14 @@ fn select(
     } else {
         4.
     };
-    let mut contours = ContourMeasureIter::new(&geometry.path, false, Some(precision));
+    let mut contours = ContourMeasureIter::new(&geometry.region.path, false, Some(precision));
     let is_compound = geometry.is_compound;
     let single = if is_compound { None } else { contours.next() };
     let closed = !is_compound
         && single.as_ref().map_or_else(
             || {
                 if geometry.kind == "path" {
-                    geometry.path.verbs().last() == Some(&PathVerb::Close)
+                    geometry.region.path.verbs().last() == Some(&PathVerb::Close)
                 } else {
                     !geometry.is_open
                 }
@@ -713,7 +734,7 @@ fn select(
                 return Ok(Selection::Pieces(path.detach()));
             }
         }
-        return Ok(Selection::Pieces(geometry.path.clone()));
+        return Ok(Selection::Pieces(geometry.region.path.clone()));
     }
     if is_compound {
         let contours: Vec<_> = contours.collect();

@@ -10,15 +10,16 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{ExactTime, Placement};
-use skia_safe::{
-    AlphaType, Canvas, ColorSpace, ColorType, Data, FilterMode, Image, ImageInfo, Paint, images,
-};
+use nothing_picture::{Alpha, Format, Pixels};
 #[cfg(feature = "host-audio")]
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 use std::{
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, OnceLock},
+    sync::{Mutex, MutexGuard, OnceLock},
 };
 
 pub(super) struct Footage {
@@ -282,12 +283,12 @@ impl Footage {
         Ok(())
     }
 
-    pub(super) fn draw(
+    /// The picture at a moment. A source of sound has none.
+    pub(super) fn sample(
         &self,
-        canvas: &Canvas,
         reader: &mut VideoReader,
         time: &ExactTime,
-    ) -> Result<()> {
+    ) -> Result<Option<Pixels>> {
         #[cfg(feature = "host-audio")]
         if let Some(MovieSample {
             frame,
@@ -298,59 +299,22 @@ impl Footage {
             if let Some(notice) = color_notice {
                 crate::render_policy::record(notice);
             }
-            draw_sample(canvas, frame, size)?;
-            return Ok(());
+            return pixels(frame, size).map(Some);
         }
-        if let Some(index) = self.prepare(true)?.index.as_ref() {
-            let (frame, _) = reader.read_at(index, time)?;
-            draw_sample(canvas, frame, index.size())?;
-        }
-        Ok(())
+        let Some(index) = self.prepare(true)?.index.as_ref() else {
+            return Ok(None);
+        };
+        let (frame, _) = reader.read_at(index, time)?;
+        pixels(frame, index.size()).map(Some)
     }
 }
 
-struct MoviePixels(Arc<Vec<u8>>);
-
-impl AsRef<[u8]> for MoviePixels {
-    fn as_ref(&self) -> &[u8] {
-        self.0.as_slice()
-    }
-}
-
-/// Paint a sample at its natural size, under the placement's transform. A scaled
-/// or turned clip is as smooth inside and at its edges as a still.
-fn draw_sample(canvas: &Canvas, frame: DecodedFrame, size: [u32; 2]) -> Result<()> {
-    let mut paint = Paint::default();
-    paint.set_anti_alias(true);
-    canvas.draw_image_with_sampling_options(
-        movie_image(frame, size)?,
-        (0., 0.),
-        FilterMode::Linear,
-        Some(&paint),
-    );
-    Ok(())
-}
-
-fn movie_image(frame: DecodedFrame, size: [u32; 2]) -> Result<Image> {
-    let size = size.map(|n| n as i32);
-    let (alpha, rgba) = match frame.alpha {
-        FrameAlpha::Opaque => (AlphaType::Opaque, frame.rgba),
-        // Weigh color by coverage before reading between pixels. The color
-        // hidden in a transparent pixel must not tint the edge beside it.
-        FrameAlpha::Straight => (
-            AlphaType::Premul,
-            Arc::new(ncf_image::premultiply(Arc::unwrap_or_clone(frame.rgba))),
-        ),
-    };
-    let info = ImageInfo::new(
-        (size[0], size[1]),
-        ColorType::RGBA8888,
-        alpha,
-        ColorSpace::new_srgb(),
-    );
-    // Skia's recorder may keep the image after the decoder evicts the sample.
-    let pixels = Data::new_with_owner(MoviePixels(rgba));
-    images::raster_from_data(&info, pixels, info.min_row_bytes()).context("create NCF movie sample")
+fn pixels(frame: DecodedFrame, size: [u32; 2]) -> Result<Pixels> {
+    let format = Format::Color(match frame.alpha {
+        FrameAlpha::Opaque => Alpha::Opaque,
+        FrameAlpha::Straight => Alpha::Straight,
+    });
+    Pixels::new(size, format, frame.rgba).context("create NCF movie sample")
 }
 
 impl PartialEq for Footage {
@@ -376,7 +340,7 @@ mod tests {
     use crate::render::ncf::Scene;
     use crate::render::ncf::testing::*;
     use nothing_format::ncf::NcfDocument;
-    use std::cell::RefCell;
+    use std::{cell::RefCell, sync::Arc};
 
     #[cfg(all(feature = "host-audio", feature = "native-decode"))]
     #[test]
@@ -450,27 +414,20 @@ mod tests {
     }
 
     #[test]
-    fn movie_image_owns_the_decoded_pixels_without_copying() -> Result<()> {
-        let expected = [255, 0, 0, 255, 0, 0, 255, 255];
-        let rgba = Arc::new(expected.to_vec());
-        let allocation = rgba.as_ptr();
-        let owner = Arc::downgrade(&rgba);
-        let image = movie_image(
-            DecodedFrame {
-                rgba,
-                alpha: FrameAlpha::Opaque,
-            },
-            [2, 1],
-        )?;
-        {
-            let pixels = image.peek_pixels().context("peek at the raster image")?;
-            let bytes = pixels.bytes().context("read the image's original pixels")?;
-            assert_eq!(bytes.as_ptr(), allocation);
-            assert_eq!(bytes, expected);
+    fn a_sample_shares_the_decoded_pixels() -> Result<()> {
+        for (alpha, expected) in [
+            (FrameAlpha::Opaque, Alpha::Opaque),
+            (FrameAlpha::Straight, Alpha::Straight),
+        ] {
+            let rgba = Arc::new(vec![255, 0, 0, 255, 0, 0, 255, 255]);
+            let frame = DecodedFrame {
+                rgba: Arc::clone(&rgba),
+                alpha,
+            };
+            let sample = pixels(frame, [2, 1])?;
+            assert_eq!(sample.format(), Format::Color(expected));
+            assert!(Arc::ptr_eq(sample.bytes(), &rgba));
         }
-        assert!(owner.upgrade().is_some());
-        drop(image);
-        assert!(owner.upgrade().is_none());
         Ok(())
     }
 
