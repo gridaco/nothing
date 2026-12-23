@@ -171,7 +171,6 @@ fn glass_shows_what_stands_beyond_the_edge() {
     let inside = nothing_picture::Scene {
         extent: [80.; 2],
         background: None,
-        softens: true,
         content: Content::Flat {
             view: Place::HERE,
             items: group(behind(None), &[shape([5.; 2], Blend::Normal)]),

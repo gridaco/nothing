@@ -12,7 +12,8 @@ type Point = [f64; 3];
 #[derive(Clone, Debug, PartialEq)]
 pub struct Space {
     pub lens: Lens,
-    /// Every plane that the camera can see, in file order.
+    /// Every plane that the camera can see and that holds something, in file
+    /// order.
     pub planes: Vec<Plane>,
 }
 
@@ -41,7 +42,8 @@ impl Pose {
 /// What is `x` to the side and `d` ahead lands `x / d * projection` beside the
 /// middle of the scene. Light reaches a point of the picture through the whole
 /// opening, a flat disk, and all its rays meet at `focus`. What one ray meets
-/// mixes as stored colors, like anything else. The rays are averaged as light.
+/// mixes as stored colors, like anything else, and so do the points of a pixel.
+/// Only what comes through different points of the opening is averaged as light.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     /// Its zero point is the middle of the opening. Unturned it looks straight
@@ -59,26 +61,13 @@ pub struct Lens {
     pub far: f64,
 }
 
-/// A flat sheet of artwork that stands in space. It doesn't change when only
-/// the camera moves.
+/// A flat sheet of artwork that stands in space and has no end. It doesn't
+/// change when only the camera moves.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plane {
     pub pose: Pose,
-    pub sheet: Sheet,
     /// In the plane's units, which are as long as scene units.
     pub items: Items,
-}
-
-/// The part of a plane that the camera can see, and how finely it has to be
-/// painted to look sharp from there. Past its edge it is see-through.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sheet {
-    /// Its top left corner, in the plane's units.
-    pub origin: [f64; 2],
-    pub pixels_per_unit: f64,
-    /// Pixels across and down. Zero when none of the plane's artwork can be
-    /// seen. The plane then holds nothing.
-    pub size: [u32; 2],
 }
 
 impl Lens {

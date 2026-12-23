@@ -26,7 +26,6 @@ pub(super) struct SceneFile {
     pub(super) images: BTreeMap<String, paint::StillImage>,
     pub(super) brushes: BTreeMap<String, brush::Artwork>,
     pub(super) media: BTreeMap<String, Arc<media::Footage>>,
-    pub(super) reads_backdrop: bool,
     pub(super) spatial: bool,
     pub(super) still: bool,
     pub(super) static_prefix: usize,

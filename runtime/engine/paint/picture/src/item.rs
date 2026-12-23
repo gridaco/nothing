@@ -43,8 +43,8 @@ pub enum Kind {
     Bent(Bent),
     Group(Group),
     /// Another scene that is placed here. One of its scene units is one unit
-    /// here. It is painted on an image of its own, like a merged group, so
-    /// nothing in it blends with what is outside or softens it.
+    /// here. What stands in it is put together first, like in a merged group,
+    /// so nothing in it blends with what is outside or softens it.
     Scene(Shared<Scene>),
 }
 

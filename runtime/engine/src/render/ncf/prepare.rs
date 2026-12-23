@@ -168,7 +168,6 @@ impl Preparation<'_> {
         let viewport;
         let rate;
         let picture_source;
-        let reads_backdrop;
         let spatial;
         let still;
         let static_prefix;
@@ -178,9 +177,6 @@ impl Preparation<'_> {
             picture_source = picture_tokens(root, has_rig);
             viewport = ncf::viewport(root)?;
             rate = ncf::scene_rate(root)?;
-            reads_backdrop = root
-                .descendants()
-                .any(|node| node.has_tag_name("backdrop-filter"));
             spatial = elements(root).any(|node| {
                 node.has_tag_name("camera")
                     && matches!(
@@ -329,7 +325,6 @@ impl Preparation<'_> {
             images,
             brushes,
             media,
-            reads_backdrop,
             spatial,
             still,
             static_prefix,

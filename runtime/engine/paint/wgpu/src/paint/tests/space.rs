@@ -1,6 +1,6 @@
 //! Planes in space, against a tracer that follows very many rays one by one.
 use super::*;
-use nothing_picture::{Behind, Lens, Plane, Pose, Sheet, Space};
+use nothing_picture::{Behind, Lens, Plane, Pose, Space};
 
 const SIZE: [u32; 2] = [96, 64];
 
@@ -84,11 +84,6 @@ impl View {
     fn space(&self) -> Space {
         let planes = self.planes.iter().map(|(pose, items)| Plane {
             pose: *pose,
-            sheet: Sheet {
-                origin: [0.; 2],
-                pixels_per_unit: 1.,
-                size: [1; 2],
-            },
             items: items.clone(),
         });
         Space {
@@ -101,7 +96,6 @@ impl View {
         let scene = Scene {
             extent: self.extent,
             background: self.background,
-            softens: false,
             content: Content::Space(self.space()),
         };
         let mut picture = Picture::of(self.size, Items::default());

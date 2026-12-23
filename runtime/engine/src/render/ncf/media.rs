@@ -251,9 +251,9 @@ impl Footage {
         self.prepared.get()?.index.as_ref()
     }
 
-    pub(super) fn size_at(&self, _time: Option<&ExactTime>) -> Result<Option<[u32; 2]>> {
-        #[cfg(feature = "host-audio")]
-        if let Some(time) = _time
+    #[cfg(feature = "host-audio")]
+    pub(super) fn size_at(&self, time: Option<&ExactTime>) -> Result<Option<[u32; 2]>> {
+        if let Some(time) = time
             && let Some(size) = self.with_opening_scan(|scan| scan.sample_size(time))?
         {
             return Ok(Some(size));

@@ -20,11 +20,7 @@ fn cut_tone(
     footprint: Shared<Outline>,
     tone: Tone,
 ) -> impl Fn([u32; 2]) -> f64 {
-    let mark = Mark {
-        footprint,
-        pixel: 1.,
-        tone,
-    };
+    let mark = Mark { footprint, tone };
     let mut items = Items::default();
     let ink = plain(color(0., 0., 0., 1.));
     items.push(
@@ -105,6 +101,37 @@ fn a_strip_shows_its_artwork_and_goes_on_a_little() {
                     (painted - expected).abs() < 1.6,
                     "{size:?} [{x}, {y}]: {painted}, {expected}"
                 );
+            }
+        }
+    }
+}
+
+/// Solid artwork leaves nothing but the shape that cuts it, also where a mark
+/// is much shorter one way than the other, as on a plane that is seen from
+/// the side.
+#[test]
+fn only_the_footprint_cuts_a_mark_that_is_squeezed() {
+    let size = [48, 40];
+    let solid = Pixels::new([1, 1], Format::Coverage, Arc::new(vec![255])).unwrap();
+    let squeezed = [
+        // Across the strip, along it, and aslant.
+        ([1., 0., 0.], [0., 0.12, 14.98]),
+        ([0.12, 0., 20.98], [0., 1., 0.]),
+        ([0.6, 0.55, -4.], [0.5, 0.6, -2.2]),
+    ];
+    for (across, down) in squeezed {
+        let place = Place { across, down };
+        let ends = [[6., 20.], [42., 20.]];
+        let ribbon = strip(&solid, ends, 28., [true; 2]);
+        let outline = rect([6., 6.], [42., 34.]);
+        let mark = cut_tone(size, place, outline.clone(), Tone::Bent(vec![ribbon]));
+        let mut items = Items::default();
+        items.push(place, drawing(outline, plain(color(0., 0., 0., 1.))));
+        let whole = paint(&mut painter(), &Picture::of(size, items), Quality::Draft);
+        for y in 0..size[1] {
+            for x in 0..size[0] {
+                let expected = f64::from(whole[(y * size[0] + x) as usize][3]);
+                assert_eq!(mark([x, y]), expected, "{place:?} [{x}, {y}]");
             }
         }
     }
@@ -293,7 +320,6 @@ fn every_mark_keeps_its_own_tone() {
         let ribbon = strip(&artwork, [[2., middle], [28., middle]], 4., [true; 2]);
         let mark = Mark {
             footprint: rect([4., top], [26., top + 4.]),
-            pixel: 1.,
             tone: Tone::Bent(vec![ribbon]),
         };
         let inks = [plain(color(1., 1., 1., 1.)), plain(color(0., 0., 0., 1.))];

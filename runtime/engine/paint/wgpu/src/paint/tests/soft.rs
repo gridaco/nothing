@@ -1,6 +1,7 @@
 //! Blurs, shadows and glass, compared with integrals and with plain sums over
 //! every pixel.
 use super::*;
+use crate::pixels::ToPixels;
 use nothing_picture::{Behind, BoxShadow};
 
 /// The part of a Gaussian that lies below a point.
@@ -130,7 +131,6 @@ impl Light {
             scene: Scene {
                 extent: size.map(f64::from),
                 background: None,
-                softens: false,
                 content: Content::Flat {
                     view: Place {
                         across: [1., 0., around as f32],
@@ -280,6 +280,64 @@ fn glass_softens_what_is_below_and_no_more() {
         });
         assert!(off < 2.5, "{sigma} {place:?} {}: {text}", within.is_some());
     }
+}
+
+/// A scene that is placed between pixels must not jump when something in it
+/// starts to soften what is below.
+#[test]
+fn glass_that_starts_moves_nothing_beside_it() {
+    let size = [64, 48];
+    let place = Place {
+        across: [1.13, 0.04, 3.3],
+        down: [-0.04, 1.13, 5.7],
+    };
+    let glass = Bounds {
+        min: [30.4, 18.2],
+        max: [41., 27.],
+    };
+    let shown = |glass: Option<Bounds>| {
+        let mut items = Items::default();
+        for at in [0., 9.3, 21.7, 33.] {
+            items.push(Place::HERE, red_box([at, 3.5], [at + 5., 31.2]));
+        }
+        if let Some(glass) = glass {
+            let open = items.open();
+            let behind = Behind {
+                sigma: 2.,
+                within: Some(rect(glass.min, glass.max)),
+            };
+            let about = Group {
+                behind: Some(behind),
+                ..Group::default()
+            };
+            items.close(open, Place::HERE, about);
+        }
+        let scene = Scene {
+            extent: [48.3, 32.6],
+            background: Some(color(0.9, 0.95, 0.8, 1.)),
+            content: Content::Flat {
+                view: Place::HERE,
+                items,
+            },
+        };
+        let mut items = Items::default();
+        items.push(place, Kind::Scene(Shared::new(scene)));
+        paint(&mut painter(), &Picture::of(size, items), Quality::Finished)
+    };
+    let (without, with) = (shown(None), shown(Some(glass)));
+    let there = ToPixels::scaled([1.; 2]).stand(&place).area(&glass);
+    let mut softened = 0;
+    for (at, (without, with)) in without.iter().zip(&with).enumerate() {
+        let pixel = [at % size[0] as usize, at / size[0] as usize].map(|at| at as f64);
+        let beside = (0..2)
+            .any(|axis| pixel[axis] + 1. <= there.min[axis] || pixel[axis] >= there.max[axis]);
+        if beside {
+            assert_eq!(without, with, "{pixel:?}");
+        } else {
+            softened += usize::from(without != with);
+        }
+    }
+    assert!(softened > 80, "{softened}");
 }
 
 /// Sharp and softened mix as light in the pixels that a shape cuts, as

@@ -118,7 +118,7 @@ impl Sight<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nothing_picture::{Items, Lens, Plane, Pose, Sheet, Space};
+    use nothing_picture::{Items, Lens, Plane, Pose, Space};
 
     const SIZE: [u32; 2] = [640, 400];
 
@@ -138,11 +138,6 @@ mod tests {
                 pose: Pose {
                     position,
                     axes: [[b, 0., -a], [a * c, d, b * c], [a * d, -c, b * d]],
-                },
-                sheet: Sheet {
-                    origin: [0.; 2],
-                    pixels_per_unit: 1.,
-                    size: [1; 2],
                 },
                 items: Items::default(),
             }

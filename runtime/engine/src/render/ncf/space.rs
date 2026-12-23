@@ -1,19 +1,14 @@
-//! Planes that stand in space. Works out which part of each one the camera can
-//! see and how finely it has to be painted.
+//! Planes that stand in space. Works out which of them the camera can see and
+//! how finely what stands on them is seen.
 use super::{
-    Element, attach,
-    bounds::{drawable_bounds, drawable_bounds_for},
-    child, describe, elements, filter, geometry, is_drawable,
-    moment::{DrawableScope, Moment},
-    pixel_grid::{PixelGrid, own_size},
+    Element, attach, describe, elements,
+    moment::Moment,
+    pixel_grid::{PixelGrid, PlaneInView},
+    view_rect,
 };
-use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, anyhow, ensure};
-use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_format::ncf::perspective::{Camera, rotation_axes};
-use nothing_picture::{Color, Items, Lens, Plane, Pose, Seen, Sheet, Space, View};
-use skia_safe::{M44, Matrix, Rect};
-use std::{collections::HashSet, rc::Rc};
+use nothing_picture::{Color, Lens, Plane, Pose, Space, View};
 
 /// The background and the planes of a spatial scene. `pixels` is where the
 /// scene itself lands.
@@ -27,34 +22,34 @@ pub(super) fn describe(
         .perspective_camera(root, ctx.viewport)
         .with_context(|| ctx.error(root, "sample perspective camera"))?
         .ok_or_else(|| ctx.error(root, "native spatial scenes require a perspective camera"))?;
-    let units = pixels.units();
+    let units = pixels.units(view_rect(ctx.viewport)?);
     ensure!(
         units.iter().all(|n| n.is_finite()),
         "{}",
         ctx.error(root, "nonfinite spatial output scale")
     );
-    // Skia's lens draws whole pixels, and the sheets are as fine as those. This
-    // goes when that painter goes.
-    let size = own_size(ctx.viewport, units);
-    let output_scale =
-        (f64::from(size[0]) / ctx.viewport[0]).max(f64::from(size[1]) / ctx.viewport[1]);
     let lens = lens(&camera, ctx.viewport);
-    let density_at = |ahead: f64| output_scale * lens.scale(ahead);
     let view =
         view(&lens, ctx.viewport).with_context(|| ctx.error(root, "bound perspective rays"))?;
-    let host = attach::Host::plane();
-    let plane_ctx = ctx.with_host(&host);
-    let mut artwork = Vec::new();
+    let scale = f64::from(units[0].max(units[1]));
+    let mut seen = Vec::new();
     for node in elements(root).filter(|node| node.has_tag_name("plane")) {
-        if let Some(plane) = prepare_plane(&plane_ctx, node, &view, density_at)? {
-            artwork.push(plane);
+        if let Some(plane) = plane_in_view(ctx, node, (lens, scale), view)? {
+            seen.push((node, plane));
         }
     }
     let background = describe::background(ctx, root)?;
-    let planes = artwork
-        .iter()
-        .map(|plane| plane.describe(&plane_ctx))
-        .collect::<Result<_>>()?;
+    let host = attach::Host::plane();
+    let mut planes = Vec::new();
+    for (node, plane) in seen {
+        let pose = plane.pose;
+        // What stands beside the picture can still have mistakes in it.
+        let items = describe::children(&ctx.with_host(&host), node, PixelGrid::on_plane(plane))
+            .with_context(|| ctx.error(node, "paint plane"))?;
+        if !items.is_empty() {
+            planes.push(Plane { pose, items });
+        }
+    }
     if !lens.projection.is_finite() || lens.projection <= 0. {
         return Err(anyhow!("unrepresentable perspective projection"))
             .with_context(|| ctx.error(root, "render perspective scene"));
@@ -89,308 +84,40 @@ fn view(lens: &Lens, extent: [f64; 2]) -> Result<View> {
         .context("view volume exceeds native coordinates")
 }
 
-struct PlaneBounds {
-    min: [f64; 2],
-    max: [f64; 2],
-    nearest: f64,
-}
-
-const TEXTURE_EXTENT_LIMIT: f64 = (MAX_SURFACE_DIMENSION - 3) as f64;
-/// A Gaussian reads next to nothing past this many deviations.
-const BLUR_SUPPORT: f32 = 4.;
-
-impl PlaneBounds {
-    fn new(seen: &Seen) -> Self {
-        let [min, max] = seen.bounds();
-        Self {
-            min,
-            max,
-            nearest: seen.nearest,
-        }
-    }
-
-    fn max_extent(&self) -> f64 {
-        (self.max[0] - self.min[0]).max(self.max[1] - self.min[1])
-    }
-
-    fn restrict_to_ink(&mut self, ink: Rect, pose: &Pose, view: &View) {
-        let low = [f64::from(ink.left), f64::from(ink.top)];
-        let high = [f64::from(ink.right), f64::from(ink.bottom)];
-        let min = std::array::from_fn(|axis| self.min[axis].max(low[axis]));
-        let max = std::array::from_fn(|axis| self.max[axis].min(high[axis]));
-        if (0..2).any(|axis| min[axis] >= max[axis]) {
-            return;
-        }
-        self.min = min;
-        self.max = max;
-        let corners = [min, [max[0], min[1]], [min[0], max[1]], max];
-        let nearest = corners.map(|corner| view.ahead(pose, corner));
-        self.nearest = self
-            .nearest
-            .max(nearest.into_iter().fold(f64::INFINITY, f64::min));
-    }
-}
-
-fn prepare_plane<'a, 'input>(
+/// A plane that the camera can see. `scale` is how many pixels a unit of the
+/// scene takes.
+fn plane_in_view(
     ctx: &Moment<'_>,
-    node: Element<'a, 'input>,
-    view: &View,
-    density_at: impl Fn(f64) -> f64,
-) -> Result<Option<PlaneArtwork<'a, 'input>>> {
+    node: Element<'_, '_>,
+    lens: (Lens, f64),
+    view: View,
+) -> Result<Option<PlaneInView>> {
     let held = ctx
         .sample
         .plane_pose(node)
         .with_context(|| ctx.error(node, "sample plane pose"))?;
     let pose = pose(held.translation, held.rotation);
-    let seen = view
-        .of(&pose)
+    view.of(&pose)
         .map_err(|_| anyhow!("plane exceeds native coordinates"))
-        .with_context(|| ctx.error(node, "bound plane artwork"))?;
-    let Some(mut bounds) = seen.as_ref().map(PlaneBounds::new) else {
-        return Ok(None);
-    };
-
-    let mut has_text = false;
-    let mut has_mask = false;
-    let finite = !node
-        .descendants()
-        .any(|child| match child.tag_name().name() {
-            "filter" | "backdrop-filter" | "box-shadow" => true,
-            "sequence" => child.has_unqualified_attribute("href"),
-            "text" => {
-                has_text = true;
-                false
-            }
-            "mask" => {
-                has_mask = true;
-                false
-            }
-            _ => false,
-        });
-    // Out to the horizon, a capped texture would go to empty ground. Spend it on the ink.
-    if finite && bounds.max_extent() * density_at(bounds.nearest) * 1.25 > TEXTURE_EXTENT_LIMIT {
-        let ink = if has_text {
-            // Glyphs can overhang their line's box, so measure what they paint.
-            // Describing them reports any error.
-            crate::render_policy::without_recording(|| {
-                drawable_bounds_for(ctx, node, Some(M44::new_identity()))
-            })
-            .unwrap_or_default()
-        } else {
-            drawable_bounds(ctx, node).with_context(|| ctx.error(node, "measure plane artwork"))?
-        };
-        if let Some(ink) = ink {
-            bounds.restrict_to_ink(ink, &pose, view);
-        }
-    }
-    let density = density_at(bounds.nearest);
-    let mut plane = PlaneArtwork::new(ctx, node, pose, bounds, density)
-        .with_context(|| ctx.error(node, "prepare plane artwork"))?;
-    if finite && !has_mask {
-        // Describing the plane records the warnings, and reports the error if
-        // it has no bounds.
-        let ink = crate::render_policy::without_recording(|| {
-            drawable_bounds_for(ctx, node, Some(M44::from(&plane.to_device)))
-        });
-        if let Ok(ink) = ink {
-            plane.trim_to_ink(ink);
-        }
-    }
-    // Keep empty ink planes in the list so culling cannot select another painter.
-    Ok(Some(plane))
-}
-
-struct PlaneArtwork<'a, 'input> {
-    node: Element<'a, 'input>,
-    pose: Pose,
-    origin: [f64; 2],
-    pixels_per_unit: f64,
-    size: [u32; 2],
-    to_device: Matrix,
-}
-
-impl<'a, 'input> PlaneArtwork<'a, 'input> {
-    fn new(
-        ctx: &Moment<'_>,
-        node: Element<'a, 'input>,
-        pose: Pose,
-        mut bounds: PlaneBounds,
-        density: f64,
-    ) -> Result<Self> {
-        // Backdrop blur on a plane reads earlier plane paint beyond the viewport.
-        if has_backdrop(node) {
-            let padding = backdrop_padding(ctx, node, &Matrix::new_identity())?;
-            bounds.min = std::array::from_fn(|axis| bounds.min[axis] - padding[axis]);
-            bounds.max = std::array::from_fn(|axis| bounds.max[axis] + padding[axis]);
-        }
-        // Leave one texel at each side for interpolation at the frustum edges.
-        let pixels_per_unit = (density * 1.25).min(TEXTURE_EXTENT_LIMIT / bounds.max_extent());
-        let scale = super::finite_scalar(pixels_per_unit)?;
-        ensure!(scale > 0., "invalid local plane scale");
-        // Keep a stable texel lattice as the camera pans over this plane.
-        let origin = bounds
-            .min
-            .map(|n| ((n * pixels_per_unit).floor() - 1.) / pixels_per_unit);
-        let size = std::array::from_fn(|axis| {
-            (((bounds.max[axis] - origin[axis]) * pixels_per_unit).ceil() as u32 + 1)
-                .min(MAX_SURFACE_DIMENSION)
-        });
-        let offset = origin.map(|n| (-n * pixels_per_unit) as f32);
-        ensure!(
-            offset.iter().all(|n| n.is_finite()),
-            "invalid local plane transform"
-        );
-        Ok(Self {
-            node,
-            pose,
-            origin,
-            pixels_per_unit,
-            size,
-            to_device: Matrix::scale_translate((scale, scale), (offset[0], offset[1])),
+        .with_context(|| ctx.error(node, "bound plane artwork"))?
+        .map(|seen| {
+            PlaneInView::new(lens, view, pose, &seen)
+                .with_context(|| ctx.error(node, "prepare plane artwork"))
         })
-    }
-
-    fn trim_to_ink(&mut self, ink: Option<Rect>) {
-        let texture = Rect::from_wh(self.size[0] as f32, self.size[1] as f32);
-        // Leave room for antialiasing and adjacent bilinear taps. Keep the original
-        // top-left texel so rebasing cannot change how nested float transforms cancel.
-        self.size = ink
-            .map(|ink| ink.with_outset((2., 2.)))
-            .filter(|ink| ink.intersects(texture))
-            .map_or([0; 2], |ink| {
-                [
-                    (ink.right.ceil() as u32).min(self.size[0]),
-                    (ink.bottom.ceil() as u32).min(self.size[1]),
-                ]
-            });
-    }
-
-    fn describe(&self, ctx: &Moment<'_>) -> Result<Plane> {
-        let mut pixels = PixelGrid::new(self.size, [1.; 2]);
-        pixels.stand(&self.to_device);
-        // What stands on a plane out of sight can still have mistakes in it.
-        let items = describe::children(ctx, self.node, pixels)
-            .with_context(|| ctx.error(self.node, "paint plane"))?;
-        Ok(Plane {
-            pose: self.pose,
-            sheet: Sheet {
-                origin: self.origin,
-                pixels_per_unit: self.pixels_per_unit,
-                size: self.size,
-            },
-            items: if self.size == [0; 2] {
-                Items::default()
-            } else {
-                items
-            },
-        })
-    }
-}
-
-fn has_backdrop(node: Element<'_, '_>) -> bool {
-    node.descendants()
-        .any(|descendant| descendant.has_tag_name("backdrop-filter"))
-}
-
-fn backdrop_padding(
-    ctx: &Moment<'_>,
-    parent: Element<'_, '_>,
-    matrix: &Matrix,
-) -> Result<[f64; 2]> {
-    // Mark the relevant branches once. Scanning every nested group's
-    // descendants again would turn a long chain into quadratic work.
-    let mut affected = HashSet::new();
-    for filter in parent
-        .descendants()
-        .filter(|n| n.has_tag_name("backdrop-filter"))
-    {
-        for ancestor in filter.ancestors().skip(1) {
-            if ancestor == parent || !affected.insert(ancestor.id()) {
-                break;
-            }
-        }
-    }
-    let relevant = |n: &Element<'_, '_>| is_drawable(*n) && affected.contains(&n.id());
-    let mut parents: Vec<(_, _, _, [f64; 2])> = Vec::new();
-    let mut children = elements(parent).filter(relevant).peekable();
-    let mut scope = DrawableScope::default();
-    let mut matrix = *matrix;
-    let mut padding = [0.; 2];
-    loop {
-        let Some(node) = children.next() else {
-            let Some((siblings, outer, transform, mut sum)) = parents.pop() else {
-                return Ok(padding);
-            };
-            for axis in 0..2 {
-                sum[axis] += padding[axis];
-            }
-            (children, scope, matrix, padding) = (siblings, outer, transform, sum);
-            continue;
-        };
-        let ctx = &scope.context(ctx);
-        let Some(present) = ctx.visible(node)? else {
-            continue;
-        };
-        let world = Matrix::concat(&matrix, &present.matrix);
-        if let Some(adjustment) = child(node, "backdrop-filter") {
-            let support = f64::from(BLUR_SUPPORT * filter::backdrop_sigma(ctx, adjustment)?);
-            let [x, y] = [(1., 0.), (0., 1.)].map(|axis| world.map_vector(axis));
-            // Earlier backdrop passes can contribute to each later pass.
-            padding[0] += support * (f64::from(x.x.abs()) + f64::from(y.x.abs()));
-            padding[1] += support * (f64::from(x.y.abs()) + f64::from(y.y.abs()));
-        }
-        let mut nested = elements(node).filter(relevant).peekable();
-        if nested.peek().is_none() {
-            continue;
-        }
-        let mut inner = scope.clone();
-        if node.has_tag_name("shape") {
-            let shape = geometry::resolve(ctx, geometry::element(node)?, true)?;
-            inner.host = Some(Rc::new(attach::Host::shape(&shape)));
-        }
-        if let Some(source) = present.source {
-            inner.time = Some(Rc::new(source));
-        }
-        parents.push((children, scope, matrix, padding));
-        (children, scope, matrix, padding) = (nested, inner, world, [0.; 2]);
-    }
+        .transpose()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::render::ncf::testing::*;
-    use crate::render::ncf::{ArtworkPatch, Scene, place::as_data};
-    use crate::{
-        graphics::{Raster, SampleTime},
-        project::FrameRate,
-    };
-    use nothing_format::{
-        fonts::FontBindings,
-        ncf::{NcfDocument, frame_time},
-    };
+    use crate::render::ncf::{ArtworkPatch, Kept, Scene};
+    use crate::{graphics::SampleTime, project::FrameRate};
+    use anyhow::Result;
+    use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
     use std::sync::Arc;
 
-    /// What stands on a plane, painted on its sheet.
-    fn painted(plane: &PlaneArtwork<'_, '_>, ctx: &Moment<'_>) -> Result<Raster> {
-        let picture = nothing_picture::Picture {
-            size: plane.size,
-            scale: [1.; 2],
-            scene: nothing_picture::Scene {
-                extent: plane.size.map(f64::from),
-                background: None,
-                softens: false,
-                content: nothing_picture::Content::Flat {
-                    view: as_data(&plane.to_device),
-                    items: plane.describe(ctx)?.items,
-                },
-            },
-        };
-        paint(&picture)
-    }
-
     #[test]
-    fn perspective_plane_rasters_follow_finite_ink() -> Result<()> {
+    fn small_marks_stay_sharp_on_a_plane_that_goes_to_the_horizon() -> Result<()> {
         let folder = tempfile::tempdir()?;
         std::fs::write(
             folder.path().join("arithmetic.ttf"),
@@ -441,75 +168,6 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )?;
-        let xml = scene.file.doc.xml();
-        let root = xml.root_element();
-        let viewport = [256., 144.];
-        let host = attach::Host::plane();
-        for frame in [0, 1] {
-            let time = frame_time(frame, 24, 1);
-            let ctx = Moment::asked(&scene.file, &scene.fonts, Some(&time), viewport, &host);
-            let camera = ctx
-                .sample
-                .perspective_camera(root, viewport)?
-                .context("fixture camera is missing")?;
-            let lens = lens(&camera, viewport);
-            let view = view(&lens, viewport)?;
-            for output_scale in [1., 0.5] {
-                let density_at = |ahead: f64| output_scale * lens.scale(ahead);
-                for (index, plane) in elements(root)
-                    .filter(|node| node.has_tag_name("plane"))
-                    .enumerate()
-                {
-                    let held = ctx.sample.plane_pose(plane)?;
-                    let seen = view.of(&pose(held.translation, held.rotation)).unwrap();
-                    let seen = seen.context("fixture infinite plane misses the view")?;
-                    let infinite = PlaneBounds::new(&seen);
-                    assert_eq!(
-                        infinite.max_extent() * density_at(infinite.nearest) * 1.25
-                            > TEXTURE_EXTENT_LIMIT,
-                        index == 0,
-                    );
-                    let artwork = prepare_plane(&ctx, plane, &view, density_at)?
-                        .context("fixture plane should retain its render path")?;
-                    if frame == 0 {
-                        let density = density_at(infinite.nearest);
-                        let full = PlaneArtwork::new(&ctx, plane, artwork.pose, infinite, density)?;
-                        if index == 0 {
-                            // The whole view would leave these marks a few coarse texels.
-                            assert!(artwork.pixels_per_unit > 8. * full.pixels_per_unit);
-                            let Raster { size, rgba, .. } = painted(&artwork, &ctx)?;
-                            let [width, height] = size.map(|side| side as usize);
-                            let ink = |x: usize, y: usize| rgba[4 * (y * width + x) + 3] != 0;
-                            assert!((0..height).any(|y| (0..width).any(|x| ink(x, y))));
-                            // The glyph stands well above and below its two-unit line.
-                            assert!((0..width).all(|x| !ink(x, 0) && !ink(x, height - 1)));
-                            assert!((0..height).all(|y| !ink(0, y) && !ink(width - 1, y)));
-                            continue;
-                        }
-                        assert_eq!(artwork.pixels_per_unit, full.pixels_per_unit);
-                        assert_eq!(artwork.origin, full.origin);
-                        assert_eq!(artwork.to_device, full.to_device);
-                        assert!(
-                            (0..2).all(|i| (1..=full.size[i]).contains(&artwork.size[i]))
-                                && artwork.size != full.size,
-                            "plane {index} at {output_scale}: {:?} from {:?}",
-                            artwork.size,
-                            full.size,
-                        );
-                        let full = painted(&full, &ctx)?;
-                        let trimmed = painted(&artwork, &ctx)?;
-                        let mut kept = trimmed.rgba.chunks_exact(trimmed.size[0] as usize * 4);
-                        for row in full.rgba.chunks_exact(full.size[0] as usize * 4) {
-                            let kept = kept.next().unwrap_or_default();
-                            assert_eq!(&row[..kept.len()], kept);
-                            assert!(row[kept.len()..].iter().all(|&byte| byte == 0));
-                        }
-                    } else {
-                        assert_eq!(artwork.size, [0, 0], "plane {index} at {output_scale}");
-                    }
-                }
-            }
-        }
 
         let render = |frame| {
             scene.paint_frame(

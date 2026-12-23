@@ -1,9 +1,10 @@
 //! How what is being described lands on pixels.
-use super::view_rect;
+use super::finite_scalar;
 use crate::MAX_SURFACE_DIMENSION;
-use anyhow::Result;
-use nothing_picture::Effect;
+use anyhow::{Result, ensure};
+use nothing_picture::{Effect, Lens, Pose, Seen, View};
 use skia_safe::{IRect, M44, Matrix, Rect, RoundOut};
+use std::rc::Rc;
 
 /// From the units a thing is written in to the pixels it is painted on. A
 /// scene needs it only to be sharp enough and to bound work: how finely a
@@ -15,6 +16,80 @@ pub(super) struct PixelGrid {
     to_pixels: M44,
     /// The pixels on which anything that stands here can show.
     visible: IRect,
+    /// On a plane that stands in space. Its pixels are those of its nearest
+    /// point, and what is farther away gets fewer.
+    plane: Option<Rc<PlaneInView>>,
+}
+
+/// How a camera sees a plane.
+pub(super) struct PlaneInView {
+    pub(super) pose: Pose,
+    lens: Lens,
+    view: View,
+    /// How many pixels a unit of the scene takes in the picture.
+    scale: f64,
+    /// The box around all that is seen of it, in its own units.
+    seen: [[f64; 2]; 2],
+    /// How far ahead its nearest point is.
+    nearest: f64,
+    /// How many pixels of its own the plane has for a unit.
+    density: f64,
+}
+
+/// Something on a plane can go from the camera to the horizon. That gets no
+/// more pixels than this in a row.
+const LONGEST: f64 = MAX_SURFACE_DIMENSION as f64;
+
+/// The power of two below or above. Then what stands on a plane stays the same
+/// while the camera moves, until it is seen half or twice as large.
+fn power_of_two(density: f64, round: fn(f64) -> f64) -> f64 {
+    2_f64.powi(round(density.log2()) as i32)
+}
+
+impl PlaneInView {
+    /// `scale` is how many pixels a unit of the scene takes in the picture.
+    pub(super) fn new(
+        (lens, scale): (Lens, f64),
+        view: View,
+        pose: Pose,
+        seen: &Seen,
+    ) -> Result<Self> {
+        let mut plane = Self {
+            pose,
+            lens,
+            view,
+            scale,
+            seen: seen.bounds(),
+            nearest: seen.nearest,
+            density: 1.,
+        };
+        plane.density = power_of_two(plane.density_in(plane.seen), f64::floor);
+        ensure!(
+            finite_scalar(plane.density)? > 0.,
+            "invalid local plane scale"
+        );
+        let mut ends = plane.seen.as_flattened().iter();
+        ensure!(
+            ends.all(|end| ((end * plane.density) as f32).is_finite()),
+            "invalid local plane transform"
+        );
+        Ok(plane)
+    }
+
+    /// How many pixels a unit takes in the picture where a box on the plane is
+    /// nearest. What is out of sight counts like the edge next to it.
+    fn density_in(&self, [min, max]: [[f64; 2]; 2]) -> f64 {
+        let [low, high] = self.seen;
+        let [min, max] = [min, max].map(|corner| {
+            let inside = |axis: usize| corner[axis].max(low[axis]).min(high[axis]);
+            [inside(0), inside(1)]
+        });
+        let corners = [min, [max[0], min[1]], [min[0], max[1]], max];
+        let ahead = corners.map(|corner| self.view.ahead(&self.pose, corner));
+        let nearest = ahead.into_iter().fold(f64::INFINITY, f64::min);
+        let longest = (max[0] - min[0]).max(max[1] - min[1]);
+        (self.scale * self.lens.scale(nearest.max(self.nearest))).min(LONGEST / longest)
+    }
 }
 
 impl PixelGrid {
@@ -24,20 +99,52 @@ impl PixelGrid {
         Self {
             to_pixels: M44::scale(scale[0], scale[1], 1.),
             visible: IRect::from_wh(width, height),
+            plane: None,
         }
     }
 
-    /// The pixels of a scene that stands here and that Skia paints by itself.
-    /// It gives such a scene whole pixels of its own, and brushes are cut to
-    /// fit those. This goes when that painter goes.
-    pub(super) fn alone(&self, extent: [f64; 2]) -> Result<Self> {
-        let edges = view_rect(extent)?;
-        let size = own_size(extent, self.units());
-        let scale = [
-            size[0] as f32 / edges.width(),
-            size[1] as f32 / edges.height(),
-        ];
-        Ok(Self::new(size, scale))
+    /// The pixels of a plane. Only as many count as a camera sees.
+    pub(super) fn on_plane(plane: PlaneInView) -> Self {
+        let scale = plane.density as f32;
+        let [min, max] = (plane.seen).map(|corner| corner.map(|at| (at * plane.density) as f32));
+        Self {
+            to_pixels: M44::scale(scale, scale, 1.),
+            visible: Rect::new(min[0], min[1], max[0], max[1]).round_out(),
+            plane: Some(Rc::new(plane)),
+        }
+    }
+
+    /// How much finer than its plane something inside of a box is seen that
+    /// stands here. In a flat scene everything is seen alike.
+    fn nearness(&self, bounds: Rect) -> f64 {
+        self.plane.as_ref().map_or(1., |plane| {
+            let there = self.matrix().map_rect(bounds).0;
+            let corner = |x: f32, y: f32| [x, y].map(|at| f64::from(at) / plane.density);
+            let ends = [
+                corner(there.left, there.top),
+                corner(there.right, there.bottom),
+            ];
+            plane.density_in(ends) / plane.density
+        })
+    }
+
+    /// The pixels for something inside of a box that stands here. On a plane
+    /// they are up to twice as large as those of the picture, never smaller.
+    pub(super) fn near(&self, bounds: Rect) -> Self {
+        let nearness = power_of_two(self.nearness(bounds), f64::floor) as f32;
+        if nearness == 1. {
+            return self.clone();
+        }
+        let mut to_pixels = M44::scale(nearness, nearness, 1.);
+        to_pixels.pre_concat(&self.to_pixels);
+        let visible = Rect::from_irect(self.visible);
+        let [left, top, right, bottom] =
+            [visible.left, visible.top, visible.right, visible.bottom].map(|at| at * nearness);
+        Self {
+            to_pixels,
+            visible: Rect::new(left, top, right, bottom).round_out(),
+            plane: self.plane.clone(),
+        }
     }
 
     /// Use the units of a thing that stands here.
@@ -97,38 +204,30 @@ impl PixelGrid {
         self.visible
     }
 
-    /// How many pixels a unit takes, across and down.
-    pub(super) fn units(&self) -> [f32; 2] {
+    /// How many pixels a unit takes inside of a box, across and down.
+    pub(super) fn units(&self, bounds: Rect) -> [f32; 2] {
+        let nearness = self.nearness(bounds) as f32;
         let matrix = self.matrix();
-        [(1., 0.), (0., 1.)].map(|axis| matrix.map_vector(axis).length())
+        [(1., 0.), (0., 1.)].map(|axis| matrix.map_vector(axis).length() * nearness)
     }
 
-    /// How many pixels a unit takes where it is longest.
-    pub(super) fn density(&self) -> f32 {
-        self.matrix().max_scale()
+    /// How many pixels a unit takes inside of a box, where it is longest. On a
+    /// plane this is up to twice as many as the picture has.
+    pub(super) fn density(&self, bounds: Rect) -> f32 {
+        self.matrix().max_scale() * power_of_two(self.nearness(bounds), f64::ceil) as f32
     }
 
     /// How long a pixel is in units. Even a single magnified axis can expose
     /// facets. The fit stays isotropic, so that a shear or a stretch never
     /// changes the ratios along an outline.
     pub(super) fn pixel(&self) -> f32 {
-        let density = self.density();
+        let density = self.matrix().max_scale();
         if density.is_finite() && density > 0. {
             1. / density
         } else {
             1.
         }
     }
-}
-
-/// The whole pixels that a scene gets when it is painted by itself, where a
-/// unit takes so many.
-pub(super) fn own_size(extent: [f64; 2], units: [f32; 2]) -> [u32; 2] {
-    std::array::from_fn(|axis| {
-        (extent[axis] * f64::from(units[axis]))
-            .ceil()
-            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as u32
-    })
 }
 
 #[cfg(test)]
@@ -183,5 +282,70 @@ mod tests {
         // Nothing is left for an effect to bring in.
         pixels.reach(&[Effect::Blur { sigma: 9. }]);
         assert!(pixels.visible().is_empty());
+    }
+
+    /// The pixels of a floor, as a camera sees it that looks along it from a
+    /// height. Its zero point is right below the camera.
+    fn floor(height: f64) -> PixelGrid {
+        let lens = Lens {
+            pose: Pose::at([0.; 3]),
+            projection: 1000.,
+            radius: 0.,
+            focus: 1.,
+            near: 1.,
+            far: 1e5,
+        };
+        let view = lens.view([-500., -500.], [500., 500.]).unwrap();
+        let pose = Pose {
+            position: [0., height, 0.],
+            axes: [[1., 0., 0.], [0., 0., -1.], [0., -1., 0.]],
+        };
+        let seen = view.of(&pose).unwrap().unwrap();
+        PixelGrid::on_plane(PlaneInView::new((lens, 1.), view, pose, &seen).unwrap())
+    }
+
+    /// A square on the floor that begins so far ahead.
+    fn ahead(distance: f32, side: f32) -> Rect {
+        Rect::from_xywh(-side / 2., distance, side, side)
+    }
+
+    #[test]
+    fn what_is_nearer_on_a_plane_gets_more_pixels() {
+        let floor = floor(100.);
+        for (distance, finest) in [(200., 5.), (300., 3.33), (1000., 1.), (30_000., 0.0333)] {
+            let square = ahead(distance, 10.);
+            let [exact, down] = floor.units(square);
+            assert!((exact / finest - 1.).abs() < 2e-3, "{exact}, not {finest}");
+            assert_eq!(exact, down);
+            let (coarse, fine) = (1. / floor.near(square).pixel(), floor.density(square));
+            assert!(coarse <= exact * 1.0001 && exact < coarse * 2.0001);
+            assert!(fine >= exact * 0.9999 && fine < exact * 2.0001);
+            assert_eq!([coarse, fine].map(|n| n.log2().fract()), [0.; 2]);
+        }
+        // What isn't seen counts like the edge next to it.
+        let below = floor.units(ahead(-50., 10.));
+        assert_eq!(below, floor.units(ahead(200., 0.)));
+        // All of the floor can't be as fine as its nearest point.
+        let whole = floor.units(ahead(200., 1e5))[0];
+        assert!((whole - 8192. / 99_800.).abs() < 1e-3, "{whole}");
+    }
+
+    #[test]
+    fn things_on_a_plane_have_their_own_place_and_pixels() {
+        let mut pixels = floor(100.);
+        let square = ahead(250., 20.);
+        let there = pixels.near(square);
+        let seen = there.visible();
+        pixels.stand(&Matrix::scale((4., 4.)));
+        // The same square, in units that are four times as long.
+        let square = Rect::from_xywh(-2.5, 62.5, 5., 5.);
+        assert_eq!(pixels.units(square), [16.; 2]);
+        let here = pixels.near(square);
+        assert_eq!(here.visible(), seen);
+        assert_eq!(here.pixel(), there.pixel() / 4.);
+        assert_eq!(
+            here.matrix().map_rect(square).0,
+            there.matrix().map_rect(ahead(250., 20.)).0
+        );
     }
 }

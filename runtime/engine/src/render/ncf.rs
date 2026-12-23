@@ -1,5 +1,6 @@
 //! A prepared NCF scene: what the rest of the engine may ask of it.
 mod attach;
+#[cfg(feature = "host-audio")]
 mod bounds;
 mod brush;
 mod describe;

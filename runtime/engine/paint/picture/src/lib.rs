@@ -19,9 +19,8 @@
 //! four values, once for everything that limits it.
 //!
 //! An edge that crosses a pixel covers the share of it that lies inside. That
-//! goes for outlines and for the edges of scenes and footage. Only the
-//! triangles of a [`Mesh`] have hard edges: a pixel belongs to one if its
-//! center lies inside.
+//! goes for outlines, for the triangles of a [`Mesh`], and for the edges of
+//! scenes and footage.
 //!
 //! Only three things work on light, which is linear sRGB multiplied by alpha:
 //! every [`Effect`], what is softened [`Behind`] a group, and the average over
@@ -60,7 +59,7 @@ pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
 pub use point::{Look, Shade};
 pub use shared::Shared;
-pub use space::{Lens, Plane, Pose, Seen, Sheet, Space, TooFar, View};
+pub use space::{Lens, Plane, Pose, Seen, Space, TooFar, View};
 
 /// One frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +81,6 @@ impl Picture {
             scene: Scene {
                 extent: size.map(f64::from),
                 background: None,
-                softens: false,
                 content: Content::Flat {
                     view: Place::HERE,
                     items,
@@ -99,10 +97,6 @@ pub struct Scene {
     pub extent: [f64; 2],
     /// Lies under everything. `None` leaves the scene see-through.
     pub background: Option<Color>,
-    /// Whether something in it softens what is below, in this frame or in
-    /// another one. A painter that gives such a scene an image of its own can
-    /// do so in every frame, so that nothing jumps when the softening starts.
-    pub softens: bool,
     pub content: Content,
 }
 

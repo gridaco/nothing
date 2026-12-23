@@ -225,10 +225,9 @@ pub(super) struct ToneMark {
 }
 
 impl ToneMark {
-    fn new(footprint: Region, pixel: f32, tone: nothing_picture::Tone) -> Self {
+    fn new(footprint: Region, tone: nothing_picture::Tone) -> Self {
         let mark = Mark {
             footprint: footprint.outline(),
-            pixel,
             tone,
         };
         Self { footprint, mark }
@@ -252,10 +251,10 @@ pub(super) fn tone<'p>(
     // Refit trims are already part of the path. Progressive windows and
     // scattered placements have inputs of their own.
     if let (Kind::Stretch, None, Some(layouts)) = (&brush.kind, window, layouts) {
-        let (footprint, strips) = layouts.fit(brush, &space, pixel)?;
+        let (footprint, strips) = layouts.fit(brush, &space)?;
         let artwork = tone.artwork.clone();
         let tone = nothing_picture::Tone::Bent(vec![Ribbon { artwork, strips }]);
-        return Ok(Some(ToneMark::new(footprint, pixel, tone)));
+        return Ok(Some(ToneMark::new(footprint, tone)));
     }
     let mut budget = Budget::default();
     let mut laid = Laid::default();
@@ -270,12 +269,12 @@ pub(super) fn tone<'p>(
         let ribbons = strips::ribbons(tone, space.unit, laid.pieces);
         if !footprint.is_empty() {
             for ribbon in &ribbons {
-                strips::check(&ribbon.strips, pixel, &mut budget)?;
+                strips::check(&ribbon.strips, &mut budget)?;
             }
         }
         nothing_picture::Tone::Bent(ribbons)
     };
-    Ok(Some(ToneMark::new(footprint.into(), pixel, tone)))
+    Ok(Some(ToneMark::new(footprint.into(), tone)))
 }
 
 #[cfg(test)]

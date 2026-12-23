@@ -148,7 +148,6 @@ impl Placed<'_> {
         Ok(nothing_picture::Scene {
             extent: self.viewport,
             background,
-            softens: file.reads_backdrop,
             content,
         })
     }
@@ -216,13 +215,7 @@ fn placed(
         kept,
         first: None,
     };
-    // Planes ask for the pixels of their lens themselves.
-    let pixels = if file.reads_backdrop && !file.spatial {
-        pixels.alone(viewport)?
-    } else {
-        pixels.clone()
-    };
-    let scene = scene.describe(pixels)?;
+    let scene = scene.describe(pixels.clone())?;
     Ok(Some(Kind::Scene(Shared::new(scene))))
 }
 
@@ -238,38 +231,6 @@ mod tests {
             unreachable!("the scene is flat");
         };
         items.iter().deep()
-    }
-
-    #[test]
-    fn a_placed_scene_says_that_it_softens_before_it_does() -> Result<()> {
-        let scene = files(&[
-            (
-                "main.nothing",
-                r#"<scene width="8" height="8" frame-rate="24">
-                  <sequence href="./glass.nothing" begin="0s" dur="1s" source-start="0s"/>
-                </scene>"#,
-            ),
-            (
-                "glass.nothing",
-                r#"<scene width="8" height="8" frame-rate="24"><shape><rect width="8" height="8"/>
-                  <backdrop-filter><blur sigma="0"><animate attributeName="sigma" fill="freeze">
-                    <key frame="0" value="0" ease="hold"/><key frame="12" value="2"/>
-                  </animate></blur></backdrop-filter></shape></scene>"#,
-            ),
-        ])?;
-        for (frame, softening) in [(0, false), (12, true)] {
-            let picture = scene.describe_frame([8, 8], frame)?;
-            let placed = everything(&picture.scene).find_map(|item| match &item.kind {
-                Kind::Scene(placed) => Some(placed),
-                _ => None,
-            });
-            let placed = placed.context("no scene is placed")?;
-            assert!(placed.softens && !picture.scene.softens);
-            let softens =
-                |item: &Item| matches!(&item.kind, Kind::Group(it) if it.behind.is_some());
-            assert_eq!(everything(placed).any(softens), softening, "frame {frame}");
-        }
-        Ok(())
     }
 
     #[test]
@@ -311,6 +272,51 @@ mod tests {
         });
         assert!(first.0 != moved.0, "the view");
         assert!(first.1 == moved.1, "what stands in the scene");
+        Ok(())
+    }
+
+    #[test]
+    fn planes_stay_as_they_are_while_the_camera_moves() -> Result<()> {
+        // Two planes that cross, with things whose detail depends on how near
+        // they are.
+        let scene = files(&[
+            (
+                "main.nothing",
+                r##"<scene width="160" height="90" camera="shot" frame-rate="24">
+                  <camera id="shot" projection="perspective" position-x="0" position-y="0"
+                      position-z="0" focal-length-mm="36" sensor-width-mm="36">
+                    <animate attributeName="position-x" fill="freeze">
+                      <key frame="0" value="-7" ease="linear"/><key frame="12" value="9.3"/>
+                    </animate>
+                    <animate attributeName="position-z" fill="freeze">
+                      <key frame="0" value="20" ease="linear"/><key frame="12" value="40"/>
+                    </animate>
+                  </camera>
+                  <plane translate-z="-100" rotate-y="50">
+                    <shape><path d="M-40 0C-20 -25 0 25 40 0"/><stroke stroke-width="14">
+                      <brush type="stretch" href="./bar.svg"/>
+                      <paint><solid color="#204060FF"/></paint></stroke></shape>
+                  </plane>
+                  <plane translate-z="-100" rotate-y="-50">
+                    <shape><rect width="70" height="30"/>
+                      <fill><paint><image href="./bar.svg"/></paint></fill></shape>
+                  </plane>
+                </scene>"##,
+            ),
+            (
+                "bar.svg",
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+                  <path d="M0 0H100L90 20H0Z"/></svg>"#,
+            ),
+        ])?;
+        let [first, moved] = [0, 12].map(|frame| scene.describe_frame([160, 90], frame));
+        let [first, moved] = [first?, moved?].map(|picture| match picture.scene.content {
+            Content::Space(space) => space,
+            Content::Flat { .. } => unreachable!("the scene stands in space"),
+        });
+        assert_eq!(first.planes.len(), 2);
+        assert!(first.lens != moved.lens, "the lens");
+        assert!(first.planes == moved.planes, "what stands on the planes");
         Ok(())
     }
 
@@ -407,11 +413,10 @@ mod tests {
             )
         };
         let describe = |xml: String| source(&xml)?.describe_frame([8, 8], 0);
-        let Content::Space(space) = describe(aside(mark("center")))?.scene.content else {
-            unreachable!("the scene stands in space");
-        };
-        assert!(space.planes[0].items.is_empty(), "the plane is in view");
-        describe(masked(mark("center")))?;
+        for xml in [masked(mark("center")), aside(mark("center"))] {
+            let shown = paint(&describe(xml)?)?.rgba;
+            assert!(shown.iter().all(|&byte| byte == 0), "it shows");
+        }
         for xml in [masked(mark("inside")), aside(mark("inside"))] {
             let error = format!("{:#}", describe(xml).unwrap_err());
             assert!(error.contains("mixed open and closed"), "{error}");

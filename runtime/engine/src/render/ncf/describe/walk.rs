@@ -371,8 +371,8 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             .flatten();
         let changes_below = blend.is_none() || behind.is_some();
         if opacity == 0. && !changes_below && blend == Some(Blend::Normal) {
-            // Skia skips what stands in such a group, so its brushes cost
-            // nothing, however dense they are.
+            // Films rely on it that brushes can be as dense as they like in a
+            // merged group that is hidden.
             inner.pixels.hide();
         }
         let group = Group {
@@ -585,7 +585,7 @@ fn fill(
         return Ok(None);
     }
     Ok(Some(Drawing {
-        inks: paint::inks(ctx, stack, bounds, pixels.density())?,
+        inks: paint::inks(ctx, stack, bounds, pixels.density(bounds))?,
         shape: Shape::Outline(region.outline()),
     }))
 }
@@ -597,7 +597,8 @@ fn stroke(
     pixels: &PixelGrid,
 ) -> Result<Option<Drawing>> {
     let bounds = geometry.paint_bounds;
-    let mark = stroke::mark(ctx, stroke, geometry, Some(pixels.pixel()))
+    let near = pixels.near(bounds);
+    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel()))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
     let mark = match mark {
         stroke::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),
@@ -606,9 +607,9 @@ fn stroke(
     if mark.footprint.path.is_empty() {
         return Ok(None);
     }
-    let inks = paint::inks(ctx, stroke, bounds, pixels.density())?;
+    let inks = paint::inks(ctx, stroke, bounds, pixels.density(bounds))?;
     let brush = child(stroke, "brush").unwrap_or(stroke);
-    mark.check_copies(&pixels.matrix(), pixels.visible())
+    mark.check_copies(&near.matrix(), near.visible())
         .map_err(|error| ctx.error(brush, error))?;
     Ok(Some(Drawing {
         shape: Shape::Mark(mark.mark),

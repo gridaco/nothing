@@ -1,6 +1,6 @@
 //! A flat color stays exactly what it is, whatever the picture goes through.
 use super::*;
-use nothing_picture::{Behind, Lens, Plane, Pose, Sheet, Space};
+use nothing_picture::{Behind, Lens, Plane, Pose, Space};
 
 /// All colors that a byte can hold, one in each cell of a board.
 fn board(items: &mut Items, cell: u32) {
@@ -95,11 +95,6 @@ fn flat_colors_stay_on_planes() {
         let corner = middle - middle * scale;
         let plane = Plane {
             pose: Pose::at([corner, corner, 200. - ahead]),
-            sheet: Sheet {
-                origin: [0.; 2],
-                pixels_per_unit: 1.,
-                size: [1; 2],
-            },
             items: {
                 let mut scaled = Items::default();
                 let group = scaled.open();

@@ -102,6 +102,7 @@ impl Moment<'_> {
     }
 
     /// The same for all who leave out what is fully see-through.
+    #[cfg(feature = "host-audio")]
     pub(super) fn visible(&self, node: Element<'_, '_>) -> Result<Option<Present>> {
         Ok(self.present(node)?.filter(|it| it.opacity != 0.))
     }

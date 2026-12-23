@@ -62,7 +62,6 @@ impl Tree {
         Scene {
             extent: self.extent,
             background: self.background,
-            softens: false,
             content: Content::Flat {
                 view: self.view,
                 items: items(&self.inside),

@@ -19,9 +19,9 @@ count and estimated CPU storage. A bounds query can read a matching
 footprint at local fit precision. A miss follows the ordinary outline
 path without displacing drawing entries.
 
-The columns alone tell how many triangles a painter needs and how far they
-reach. Check both once for each exact pixel margin, after charging the
-original outline work. A failed check gives no proof for the next attempt.
+The columns alone tell how many triangles they make and how far they
+reach. Both are checked when a stroke is fitted, after the outline work
+has been charged. A stroke that is refused isn't kept.
 Scatter also needs the visible area to check its sample count. Evaluate
 each required paint and blend mode in order, even for a mark that never
 shows.
@@ -67,7 +67,7 @@ cuts and return seeks.
 | Exercise | What must hold |
 | --- | --- |
 | Translate, scale, change profile or conic weight, replace PNG at equal size | Compare with fresh fits. Only geometry may survive a change of tone samples. |
-| Change the length of a pixel, or evict the layout | Compare with fresh fits. The limits count again. |
+| Zoom until a pixel is shorter than a unit, or evict the layout | Compare with fresh fits. The limits count again. |
 | Crossings, corners, folds and partial reveals | `the_strongest_tone_stays_where_a_mark_crosses_itself`, `artwork_sweeps_around_a_corner_of_the_stroke` and the shared brush cases |
 | Hundreds of faint copies | `many_faint_copies_add_up` compares every pixel with a plain product. |
 | Several marks in one picture, at different places and sizes | `every_mark_keeps_its_own_tone` |

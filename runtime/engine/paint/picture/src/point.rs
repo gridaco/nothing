@@ -664,7 +664,7 @@ impl Bent {
 mod tests {
     use super::*;
     use crate::{
-        Alpha, Clip, Drawing, Format, Grid, Items, Lens, Plane, Pose, Shadow, Shared, Sheet, Stop,
+        Alpha, Clip, Drawing, Format, Grid, Items, Lens, Plane, Pose, Shadow, Shared, Stop,
     };
     use std::sync::Arc;
 
@@ -1002,15 +1002,7 @@ mod tests {
             let mut items = Items::default();
             items.push(Place::HERE, side(-25., color(1., 0., 0., 1.)));
             items.push(Place::HERE, side(0., color(0., 0., 1., 1.)));
-            Plane {
-                pose,
-                sheet: Sheet {
-                    origin: [0.; 2],
-                    pixels_per_unit: 1.,
-                    size: [0; 2],
-                },
-                items,
-            }
+            Plane { pose, items }
         };
         let half = std::f64::consts::FRAC_1_SQRT_2;
         let turned = Pose {
@@ -1023,7 +1015,6 @@ mod tests {
             scene: Scene {
                 extent: [100.; 2],
                 background: Some(color(0., 1., 0., 1.)),
-                softens: false,
                 content: Content::Space(Space { lens, planes }),
             },
         };

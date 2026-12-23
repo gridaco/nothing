@@ -1,10 +1,11 @@
 //! Cuts the strips of a mark into triangles.
 use super::{Corner, On};
+use crate::pixels::ToPixels;
 use nothing_picture::{Piece, Ribbon};
 
 /// How many pixels the triangles reach past the artwork, so that their own
 /// edge never shows.
-const MARGIN: f32 = 1.5;
+const MARGIN: f64 = 1.5;
 
 type Point = [f32; 2];
 
@@ -12,17 +13,11 @@ type Point = [f32; 2];
 type Row = Vec<(Point, Point)>;
 
 /// Add the triangles of a ribbon, and those `beyond` it, where the outermost
-/// tone goes on. `pixel` is the length of one pixel in the mark's units.
-pub(super) fn cut(
-    ribbon: &Ribbon,
-    pixel: f32,
-    on: &On,
-    strips: &mut Vec<Corner>,
-    beyond: &mut Vec<Corner>,
-) {
+/// tone goes on.
+pub(super) fn cut(ribbon: &Ribbon, on: &On, strips: &mut Vec<Corner>, beyond: &mut Vec<Corner>) {
     let scale = ribbon.strips.scale;
     let height = ribbon.artwork.size()[1] as f32;
-    let margin = MARGIN * pixel / scale;
+    let margin = margin(&on.place, scale);
     let mut lay = |[a, b]: [&[(Point, Point)]; 2], past: bool| {
         let corners = [a[0], a[1], b[0], b[1]].map(|(at, artwork)| {
             let at = at.map(|at| f64::from(at) * f64::from(scale));
@@ -31,22 +26,38 @@ pub(super) fn cut(
         on.quad(corners, if past { beyond } else { strips });
     };
     for piece in &ribbon.strips.pieces {
-        cut_piece(piece, height, margin, &mut lay);
+        cut_piece(piece, height, &margin, &mut lay);
+    }
+}
+
+/// How far something has to go on straight ahead, in the units of the strips,
+/// to end so many pixels past an edge that runs in a direction. A mark can be
+/// squeezed, so that is another length for each.
+fn margin(place: &ToPixels, scale: f32) -> impl Fn(Point) -> f32 {
+    let ([a, b, _], [d, e, _]) = (place.across, place.down);
+    let area = (a * e - b * d).abs() * f64::from(scale);
+    move |edge| {
+        let [x, y] = edge.map(f64::from);
+        let long = (a * x + b * y).hypot(d * x + e * y);
+        let margin = (MARGIN * long / area) as f32;
+        // What is squeezed to a line shows nothing.
+        if margin.is_finite() { margin } else { 0. }
     }
 }
 
 /// Lay everything between the columns of one contour, in the units of its
-/// strips. The outer rows go `margin` past the artwork, and so do its ends.
+/// strips. The outer rows go on past the artwork, and so do its ends.
 fn cut_piece(
     piece: &Piece,
     height: f32,
-    margin: f32,
+    margin: &impl Fn(Point) -> f32,
     lay: &mut impl FnMut([&[(Point, Point)]; 2], bool),
 ) {
     let rows = piece.rows;
     let row = |at: Point, along: Point, x: f32, width: f32| -> Row {
         let aside = |by: f32| [at[0] - along[1] * by, at[1] + along[0] * by];
         let half = width / 2.;
+        let margin = margin(along);
         let inside = (0..=rows).map(|row| {
             let y = height * row as f32 / rows as f32;
             (aside((y - height / 2.) * width / height), [x, y])
@@ -66,10 +77,12 @@ fn cut_piece(
         let mut before: Option<Row> = None;
         let (columns, ends) = (run.columns(), run.ends());
         for (number, column) in columns.iter().enumerate() {
+            let [x, y] = column.along;
             let here = |by: f32| {
-                let at = [0, 1].map(|axis| column.at[axis] + column.along[axis] * by);
+                let at = [column.at[0] + x * by, column.at[1] + y * by];
                 row(at, column.along, column.x, column.width)
             };
+            let margin = margin([-y, x]);
             let current = here(0.);
             if number == 0 && ends[0] {
                 band(&here(-margin), &current, true);
@@ -84,7 +97,7 @@ fn cut_piece(
         }
     }
     for turn in &piece.turns {
-        let steps = turn.steps(margin);
+        let steps = turn.steps();
         let [before, after] = turn.along;
         let along = |step: usize| match step {
             // The first and the last row are those of the runs.

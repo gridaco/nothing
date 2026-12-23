@@ -23,6 +23,7 @@ pub(super) enum Mark {
 
 /// The region a stroke covers. For a brush with tonal artwork it is the
 /// footprint of the mark.
+#[cfg(feature = "host-audio")]
 pub(super) fn region(
     ctx: &Moment<'_>,
     node: Element<'_, '_>,

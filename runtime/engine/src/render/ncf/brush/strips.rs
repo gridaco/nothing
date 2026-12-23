@@ -16,9 +16,6 @@ use std::mem::take;
 const ROWS: [usize; 2] = [2, 48];
 /// Fit units of stroke width per row, before the limits.
 const ROW_SPAN: f32 = 6.;
-/// Pixels a painter lays the artwork past its own edge, so that the hard edge
-/// of its triangles never shows.
-const MARGIN: f32 = 1.5;
 
 /// The distances along one smooth run where a column stands: its ends, every
 /// change of its bend and every knot of the width. None if a reveal hides it.
@@ -177,46 +174,33 @@ pub(super) fn ribbons(
 }
 
 /// Refuse strips that take too many triangles, or that leave the coordinates
-/// a painter can hold. `pixel` is the length of one pixel in local units.
-pub(super) fn check(strips: &Strips, pixel: f32, budget: &mut Budget) -> Result<()> {
-    let margin = MARGIN * pixel / strips.scale;
+/// a painter can hold.
+pub(super) fn check(strips: &Strips, budget: &mut Budget) -> Result<()> {
     for piece in &strips.pieces {
-        let band = 6. * (piece.rows + 2) as f64;
+        // Two triangles in each row, from one column to the next.
+        let band = 6. * piece.rows as f64;
         for run in &piece.runs {
-            let ends = run.ends().iter().filter(|&&end| end).count();
-            budget.spend(band * (run.columns().len() - 1 + ends) as f64, 0.)?;
+            budget.spend(band * (run.columns().len() - 1) as f64, 0.)?;
         }
         for turn in &piece.turns {
-            let steps = turn.steps(margin) as f64;
-            // A column holds two points a row, and a band two triangles.
-            budget.spend((steps + 1.) * (2 * piece.rows + 6) as f64, 0.)?;
-            budget.spend(band * steps * turn.columns.len() as f64, 0.)?;
+            let bands = turn.steps() as f64 * turn.columns.len() as f64;
+            budget.spend(band * bands, 0.)?;
         }
     }
-    let within = |[x, y]: [f32; 2], [dx, dy]: [f32; 2], beyond: f32, width: f32| {
-        let reach = width / 2. + margin;
-        let (x, y) = (x + dx * beyond, y + dy * beyond);
-        [reach, -reach].iter().all(|offset| {
+    let within = |[x, y]: [f32; 2], [dx, dy]: [f32; 2], width: f32| {
+        [width / 2., -width / 2.].iter().all(|offset| {
             let corner = [x - dy * offset, y + dx * offset];
             corner.iter().all(|n| (n * strips.scale).is_finite())
         })
     };
     let columns_fit = strips.pieces.iter().all(|piece| {
-        let runs = piece.runs.iter().all(|run| {
-            let edges = [run.columns().first(), run.columns().last()];
-            let beyond = edges.into_iter().flatten().zip([-margin, margin]);
-            run.columns()
-                .iter()
-                .all(|column| within(column.at, column.along, 0., column.width))
-                && beyond.zip(run.ends()).all(|((column, beyond), end)| {
-                    !end || within(column.at, column.along, beyond, column.width)
-                })
-        });
-        runs && piece.turns.iter().all(|turn| {
-            turn.along
-                .iter()
-                .all(|&along| within(turn.at, along, 0., turn.width))
-        })
+        let mut columns = piece.runs.iter().flat_map(|run| run.columns());
+        let mut turns = piece.turns.iter();
+        columns.all(|column| within(column.at, column.along, column.width))
+            && turns.all(|turn| {
+                let mut ends = turn.along.iter();
+                ends.all(|&along| within(turn.at, along, turn.width))
+            })
     });
     ensure!(columns_fit, "brushed stroke exceeds native coordinates");
     Ok(())
@@ -361,20 +345,24 @@ mod tests {
             ..Budget::default()
         };
         let mut budget = spent(0.);
-        check(strips, 1., &mut budget).unwrap();
-        // Three bands of columns and two ends in six rows, then the turn.
-        let bands = strips.pieces[0]
-            .runs
-            .iter()
-            .map(|run| run.columns().len() - 1);
-        let bands = bands.sum::<usize>() + 2;
-        let steps = strips.pieces[0].turns[0].steps(MARGIN);
-        let turn = (steps + 1) * 14 + 36 * steps;
-        assert_eq!(budget.points, (36 * bands + turn) as f64);
-        let error = check(strips, 1., &mut spent(super::super::polygons::POINTS)).unwrap_err();
+        check(strips, &mut budget).unwrap();
+        // Each band has four rows. The turn has one band for each step.
+        let piece = &strips.pieces[0];
+        let bands = piece.runs.iter().map(|run| run.columns().len() - 1);
+        let bands = bands.sum::<usize>() + piece.turns[0].steps();
+        assert_eq!(budget.points, (24 * bands) as f64);
+        let error = check(strips, &mut spent(super::super::polygons::POINTS)).unwrap_err();
         assert_eq!(error.to_string(), "a brushed stroke needs too many points");
+        // It is still a number in its own units, but not in those of the shape.
         let straight = bent(Stroke::new(&art, "M10 20H110", 20.).mark(None));
-        let error = check(&straight[0].strips, f32::MAX, &mut spent(0.)).unwrap_err();
+        let mut far = (*straight[0].strips).clone();
+        check(&far, &mut spent(0.)).unwrap();
+        let mut column = far.pieces[0].runs[0].columns()[0];
+        column.at[0] = f32::MAX * 0.75;
+        far.pieces[0].runs[0] = Run::new(vec![column], [true; 2]).unwrap();
+        check(&far, &mut spent(0.)).unwrap();
+        far.scale = 2.;
+        let error = check(&far, &mut spent(0.)).unwrap_err();
         assert_eq!(
             error.to_string(),
             "brushed stroke exceeds native coordinates"

@@ -8,9 +8,6 @@ pub struct Mark {
     /// outside it. It cuts a bent tone. Scattered copies end at their own
     /// edges, so it doesn't cut them once more.
     pub footprint: Shared<Outline>,
-    /// How long one pixel is, in the shape's units. The mark was worked out
-    /// to look right at this size.
-    pub pixel: f32,
     pub tone: Tone,
 }
 
@@ -145,10 +142,9 @@ impl Turn {
     /// strips.
     const STRAY: f32 = 0.01;
 
-    /// How many flat steps follow the sweep closely enough, for columns that
-    /// reach `beyond` past the artwork on both sides.
-    pub fn steps(&self, beyond: f32) -> usize {
-        let reach = self.width / 2. + beyond;
+    /// How many flat steps follow the sweep closely enough.
+    pub fn steps(&self) -> usize {
+        let reach = self.width / 2.;
         ((self.angle.abs() / (8. * Self::STRAY / reach).sqrt()).ceil() as usize).max(1)
     }
 }
@@ -180,14 +176,13 @@ mod tests {
         };
         // The middle of a flat step lies reach · (1 - cos(half a step)) inside
         // the arc.
-        for (width, beyond) in [(2., 0.), (40., 0.), (40., 1.5), (900., 1.5)] {
-            let steps = turn(1.5, width).steps(beyond);
-            let stray =
-                |steps: usize| (width / 2. + beyond) * (1. - (1.5 / steps as f32 / 2.).cos());
+        for width in [2., 40., 43., 903.] {
+            let steps = turn(1.5, width).steps();
+            let stray = |steps: usize| width / 2. * (1. - (1.5 / steps as f32 / 2.).cos());
             assert!(stray(steps) <= Turn::STRAY * 1.01);
             assert!(steps == 1 || stray(steps - 1) > Turn::STRAY * 0.99);
         }
-        assert_eq!(turn(0., 40.).steps(1.5), 1);
-        assert_eq!(turn(-1.5, 40.).steps(0.), turn(1.5, 40.).steps(0.));
+        assert_eq!(turn(0., 40.).steps(), 1);
+        assert_eq!(turn(-1.5, 40.).steps(), turn(1.5, 40.).steps());
     }
 }

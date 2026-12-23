@@ -73,7 +73,6 @@ fn picture(seed: u64) -> Picture {
     });
     let mark = Mark {
         footprint: rect([-50., 0.], [350., 230.]),
-        pixel: 1.,
         tone: Tone::Scattered {
             artwork: grain,
             copies: Shared::new(copies.collect()),

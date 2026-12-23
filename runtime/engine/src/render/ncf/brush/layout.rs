@@ -8,10 +8,7 @@ use super::{
 };
 use anyhow::Result;
 use nothing_picture::{Shared, Strips};
-use std::{
-    cell::{Cell, RefCell},
-    collections::VecDeque,
-};
+use std::{cell::RefCell, collections::VecDeque};
 
 // Count the capacity of the columns and Skia's estimate for the path, and
 // cap even the smallest entries.
@@ -64,10 +61,6 @@ struct Layout {
     key: Key,
     footprint: Region,
     strips: Shared<Strips>,
-    /// What the footprint cost.
-    budget: Budget,
-    /// The length of a pixel for which the strips last passed their checks.
-    checked: Cell<Option<u32>>,
     bytes: usize,
 }
 
@@ -113,13 +106,11 @@ impl BrushLayouts {
         Some(entry.footprint.clone())
     }
 
-    /// Where a stretch brush without a reveal lands. `pixel` is the length of
-    /// one pixel in local units.
+    /// Where a stretch brush without a reveal lands.
     pub(super) fn fit(
         &self,
         brush: &Brush<'_>,
         space: &FitSpace<'_>,
-        pixel: f32,
     ) -> Result<(Region, Shared<Strips>)> {
         let mut recent = self.0.borrow_mut();
         let key = Key::new(brush, space);
@@ -143,30 +134,22 @@ impl BrushLayouts {
             if footprint.path.is_empty() {
                 return Ok((footprint, strips));
             }
+            strips::check(&strips, &mut budget)?;
             let bytes = size_of::<Layout>()
                 + key.as_ref().map_or(0, |key| size_of_val(&*key.0))
                 + 2 * footprint.path.approximate_bytes_used()
                 + strips::bytes(&strips);
             let Some(key) = key.filter(|_| bytes <= BYTES) else {
-                strips::check(&strips, pixel, &mut budget)?;
                 return Ok((footprint, strips));
             };
             recent.insert(Layout {
                 key,
                 footprint,
                 strips,
-                budget,
-                checked: Cell::new(None),
                 bytes,
             });
         }
         let entry = recent.entries.back().unwrap();
-        if entry.checked.get() != Some(pixel.to_bits()) {
-            // Every stroke starts from what its own outline cost.
-            let mut budget = entry.budget;
-            strips::check(&entry.strips, pixel, &mut budget)?;
-            entry.checked.set(Some(pixel.to_bits()));
-        }
         Ok((entry.footprint.clone(), entry.strips.clone()))
     }
 }
@@ -232,30 +215,24 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_stroke_is_checked_again_for_another_pixel_size() -> Result<()> {
+    fn a_stroke_stays_the_same_until_its_pixels_are_shorter_than_a_unit() -> Result<()> {
         let layouts = BrushLayouts::default();
         let path = Path::from_svg("M2 4H25").unwrap();
         let art = test_tone(|_, _| 127);
         let brush = plain(&art);
-        let draw = |width, pixel: f32, window| -> Result<_> {
+        let draw = |width, pixel, window| -> Result<_> {
             let mark = tone(&brush, &path, width, pixel, window, Some(&layouts))?.unwrap();
-            let checked = layouts.0.borrow().entries.back().unwrap().checked.get();
-            Ok((laid(mark), checked == Some(pixel.to_bits())))
+            Ok((laid(mark), layouts.0.borrow().entries.len()))
         };
-        let (first, checked) = draw(8., 1., None)?;
-        assert!(checked);
-        assert_eq!(draw(8., 1., None)?, (first.clone(), true));
-        assert_eq!(draw(8., 2., None)?, (first.clone(), true));
-        assert!(draw(9., 2., None)?.1);
-        assert_eq!(draw(8., 2., Some([0., 1.]))?.0, first);
-        // The outline can fit even when the margin around it overflows. A
-        // failed check must never turn the next attempt into a hit.
-        for _ in 0..2 {
-            let err = draw(8., f32::MAX, None).unwrap_err();
-            assert!(err.to_string().contains("exceeds native coordinates"));
+        let (first, _) = draw(8., 1., None)?;
+        for pixel in [1., 2., 1e9] {
+            assert_eq!(draw(8., pixel, None)?, (first.clone(), 1));
         }
-        assert_eq!(layouts.0.borrow().entries.len(), 2);
-        assert_eq!(draw(8., 2., None)?, (first, true));
+        assert_eq!(draw(9., 2., None)?.1, 2);
+        assert_eq!(draw(8., 2., Some([0., 1.]))?, (first.clone(), 2));
+        let (finer, entries) = draw(8., 0.5, None)?;
+        assert_eq!((finer.1.strips.scale, entries), (0.5, 3));
+        assert_eq!(draw(8., 2., None)?, (first, 3));
         Ok(())
     }
 
@@ -286,14 +263,13 @@ mod tests {
     }
 
     #[test]
-    fn a_kept_stroke_shows_the_tone_it_is_asked_for_and_pays_for_its_outline() -> Result<()> {
+    fn a_kept_stroke_shows_the_tone_it_is_asked_for() -> Result<()> {
         let layouts = BrushLayouts::default();
         let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
         let (a, b) = (test_tone(|_, _| 64), test_tone(|_, _| 200));
         let draw = |art, pixel| tone(&plain(art), &path, 8., pixel, None, Some(&layouts));
         let before = draw(&a, 1.)?.unwrap().mark;
         let after = draw(&b, 2.)?.unwrap().mark;
-        assert_eq!((before.pixel, after.pixel), (1., 2.));
         assert!(Arc::ptr_eq(before.footprint.arc(), after.footprint.arc()));
         let ribbon = |tone| match tone {
             Tone::Bent(mut ribbons) => ribbons.pop().unwrap(),
@@ -303,15 +279,6 @@ mod tests {
         assert!(Arc::ptr_eq(before.strips.arc(), after.strips.arc()));
         assert_eq!(before.artwork.bytes()[0], 64);
         assert_eq!(after.artwork.bytes()[0], 200);
-
-        let mut fresh = Budget::default();
-        let space = FitSpace::new((&path).into(), 8., 2.)?;
-        let mut pieces = Laid::default();
-        coverage_in(&plain(&b), &space, None, &mut fresh, Some(&mut pieces))?;
-        assert_eq!(pieces.pieces.len(), 2);
-        let charged = layouts.0.borrow().entries[0].budget;
-        assert!(charged.points > 0.);
-        assert_eq!((fresh.points, fresh.clips), (charged.points, charged.clips));
         Ok(())
     }
 
@@ -326,7 +293,7 @@ mod tests {
                 .conic_to((8., 1.), (32., 8.), weight)
                 .detach();
             let space = FitSpace::new((&path).into(), width, pixel)?;
-            Ok(layouts.fit(brush, &space, pixel)?.1)
+            Ok(layouts.fit(brush, &space)?.1)
         };
         let original = fit(&brush, 0.5, 4., 1.)?;
         fit(&brush, 0.5f32.next_up(), 4., 1.)?;
@@ -354,7 +321,7 @@ mod tests {
         let path = Path::from_svg("M1 2H7").unwrap();
         let fit = |width| -> Result<_> {
             let space = FitSpace::new((&path).into(), width, 1.)?;
-            let (footprint, strips) = layouts.fit(&brush, &space, 1.)?;
+            let (footprint, strips) = layouts.fit(&brush, &space)?;
             Ok((footprint.path, strips))
         };
         let first = fit(2.)?;

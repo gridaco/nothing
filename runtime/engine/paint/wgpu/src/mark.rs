@@ -145,7 +145,7 @@ impl Tones {
                     let mut past = Vec::new();
                     let corners = &mut self.corners;
                     let from = corners.len() as u32;
-                    strips::cut(ribbon, mark.pixel, on, corners, &mut past);
+                    strips::cut(ribbon, on, corners, &mut past);
                     calls.push(Call {
                         corners: from..corners.len() as u32,
                         lay: Lay::Strips,

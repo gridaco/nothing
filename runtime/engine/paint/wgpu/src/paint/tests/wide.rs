@@ -266,7 +266,6 @@ fn contents() -> Vec<(String, Items)> {
     for (name, tone) in [("strip", Tone::Bent(vec![ribbon])), ("copies", scattered)] {
         let mark = Mark {
             footprint: rect([-30.; 2], [90.; 2]),
-            pixel: 1.,
             tone,
         };
         let shape = Shape::Mark(mark);

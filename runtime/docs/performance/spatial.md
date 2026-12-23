@@ -40,6 +40,9 @@ Measure the two steps apart.
   what is seen of it and no larger. A floor that runs to the horizon needs
   a few images of about the picture's size. Compare their pixels with the
   picture's. Effects on a plane are painted once for each part.
+  [How finely its artwork is described](../../engine/src/render/ncf/pixel_grid.rs)
+  only changes in steps of two, so what stands on a plane stays the same
+  while the camera moves.
 - **Following rays.** A finished frame follows 16 rays for each pixel
   through a sharp lens and 64 through an open one, and a draft a quarter.
   A ray looks only at the planes that its
