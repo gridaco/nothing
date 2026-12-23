@@ -44,6 +44,7 @@ mod mark;
 mod outline;
 mod pixels;
 mod place;
+mod point;
 mod shared;
 mod space;
 
@@ -57,6 +58,7 @@ pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
 pub use outline::{Bounds, Outline, Rule, Trace, Verb};
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
+pub use point::{Look, Shade};
 pub use shared::Shared;
 pub use space::{Lens, Plane, Sheet, Space};
 

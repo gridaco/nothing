@@ -13,7 +13,7 @@ pub struct Color {
 /// How a color `s` with the alpha `u` lies on a color `d` with the alpha `v`.
 /// It leaves the alpha `u + v - u * v`, and in each channel, multiplied by
 /// that alpha, `u * (1 - v) * s + v * (1 - u) * d + u * v * b`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Blend {
     /// Covers it, as far as the color is opaque: `b = s`.
     Normal,

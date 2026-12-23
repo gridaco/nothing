@@ -36,7 +36,9 @@ pub struct Item {
 pub enum Kind {
     Drawing(Drawing),
     BoxShadow(BoxShadow),
-    /// One frame of a video, one unit to a pixel. It ends at its edge.
+    /// One frame of a video, one unit to a pixel. It ends at its edge. Where it
+    /// shrinks, each pixel shows the average of all pixels of the frame that
+    /// fall together on it.
     Footage(Pixels),
     Bent(Bent),
     Group(Group),

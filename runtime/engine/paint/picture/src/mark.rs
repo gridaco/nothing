@@ -35,7 +35,7 @@ pub enum Tone {
 /// What happens where copies overlap. They are combined at each point that is
 /// read, and only then averaged over a pixel. Otherwise two copies that share
 /// an edge would leave too much along it. Four points in a pixel are enough.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Overlap {
     /// Each copy covers its share of what the others left bare.
     Accumulate,
