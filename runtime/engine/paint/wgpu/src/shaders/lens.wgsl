@@ -12,29 +12,38 @@ struct Copy {
 
 @group(0) @binding(0) var<storage, read> copies: array<Copy>;
 
-fn copied(copy: Copy, at: vec2i) -> vec4f {
-    if any(at < vec2i()) || any(at >= copy.size) {
-        return vec4f();
-    }
-    return textureLoad(source, copy.blocks.first + at, 0);
+// The pixels of an image that become one, up to the last ones.
+struct Few {
+    first: vec2i,
+    end: vec2i,
+}
+
+fn few(work: Work, copy: Copy) -> Few {
+    let first = copy.first + pixel(work, copy.blocks) * copy.side;
+    return Few(max(first, vec2i()), min(first + copy.side, copy.size));
 }
 
 // Lay an image beside others.
 @fragment
 fn lay(work: Work) -> @location(0) vec4f {
     let copy = copies[work.number];
-    return copied(copy, copy.first + pixel(work, copy.blocks));
+    let at = copy.first + pixel(work, copy.blocks);
+    if any(at < vec2i()) || any(at >= copy.size) {
+        return vec4f();
+    }
+    return textureLoad(source, copy.blocks.first + at, 0);
 }
 
 // Lay it there with fewer pixels, as light.
 @fragment
 fn lay_light(work: Work) -> @location(0) vec4f {
     let copy = copies[work.number];
-    let first = copy.first + pixel(work, copy.blocks) * copy.side;
+    let few = few(work, copy);
     var sum = vec4f();
-    for (var number = 0; number < copy.side * copy.side; number++) {
-        let at = first + vec2i(number % copy.side, number / copy.side);
-        sum += to_light(copied(copy, at));
+    for (var y = few.first.y; y < few.end.y; y++) {
+        for (var x = few.first.x; x < few.end.x; x++) {
+            sum += to_light(textureLoad(source, copy.blocks.first + vec2i(x, y), 0));
+        }
     }
     return sum / f32(copy.side * copy.side);
 }
@@ -44,12 +53,13 @@ fn lay_light(work: Work) -> @location(0) vec4f {
 @fragment
 fn lay_squares(work: Work) -> @location(0) vec4f {
     let copy = copies[work.number];
-    let first = copy.first + pixel(work, copy.blocks) * copy.side;
+    let few = few(work, copy);
     var sum = 0.0;
-    for (var number = 0; number < copy.side * copy.side; number++) {
-        let at = first + vec2i(number % copy.side, number / copy.side);
-        let alpha = copied(copy, at).a;
-        sum += alpha * alpha;
+    for (var y = few.first.y; y < few.end.y; y++) {
+        for (var x = few.first.x; x < few.end.x; x++) {
+            let alpha = textureLoad(source, copy.blocks.first + vec2i(x, y), 0).a;
+            sum += alpha * alpha;
+        }
     }
     return vec4f(0.0, 0.0, 0.0, sum / f32(copy.side * copy.side));
 }
@@ -89,7 +99,9 @@ struct Lens {
     tiles: u32,
     // How far from each image the squares of its alpha are. Only light needs
     // them.
-    @size(16) squares: vec2f,
+    squares: vec2f,
+    // How many smaller copies there are.
+    @size(8) copies: f32,
 }
 
 @group(0) @binding(0) var<storage, read> lenses: array<Lens>;
@@ -165,7 +177,7 @@ fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead
     let at = vec2f(dot(across.xyz, meets), dot(down.xyz, meets));
 
     // If there are too few rays, each has to read more.
-    let level = max(log2((reads.x + reads.y) / f32(lens.rays)) / 2.0, 0.0);
+    let level = clamp(log2((reads.x + reads.y) / f32(lens.rays)) / 2.0, 0.0, lens.copies);
     let around = exp2(level);
     if any(at < vec2f(across.w, down.w) - around) || any(at > more.xy + around) {
         return Met();

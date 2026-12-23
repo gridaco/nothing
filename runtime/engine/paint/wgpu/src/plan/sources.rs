@@ -149,11 +149,16 @@ impl<'a> Planner<'a, '_> {
         let mut at = node + 1;
         while at < size.node(node).mask {
             let number = parts.len();
+            let met = |size: Size<'a>| {
+                // More can stand there, but only glass reads that.
+                let seen = sight_in(size).parts[number].seen;
+                size.node(at).area.within(seen)
+            };
             // The rays read whole pixels then.
             let hides = [sight_in(size).hides(number); 2];
-            let halved = self.halvings(size, hides, &size.node(at).area);
+            let halved = self.halvings(size, hides, &met(size));
             let size = self.smaller(size, halved);
-            let all = Block::around(size.node(at).area);
+            let all = Block::around(met(size));
             let name = Name {
                 // Several pixels of it fall together on one that shows them.
                 rough: true,

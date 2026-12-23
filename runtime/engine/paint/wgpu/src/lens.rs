@@ -204,7 +204,8 @@ impl<'a> Sight<'a> {
             first_tile as u32,
             tiles.across,
         ]);
-        about.extend(spots.squares.map(|by| (by as f32).to_bits()));
+        let [across, down] = spots.squares;
+        about.extend([across, down, album.copies].map(|n| (n as f32).to_bits()));
         let mut numbers = About::default();
         numbers[..about.len()].copy_from_slice(&about);
         let work = works.add(Work {

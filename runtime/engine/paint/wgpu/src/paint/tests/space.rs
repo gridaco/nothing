@@ -2,7 +2,7 @@
 use super::*;
 use nothing_picture::{Behind, Lens, Plane, Pose, Space};
 
-const SIZE: [u32; 2] = [96, 64];
+pub(super) const SIZE: [u32; 2] = [96, 64];
 
 /// A scene with planes, turned and scaled around the middle of a picture.
 pub(super) struct View {
