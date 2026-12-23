@@ -8,7 +8,7 @@ The [picture crate](picture/src/lib.rs) owns the description of one frame: what 
 
 The engine [describes a scene](../src/render/ncf/describe.rs) at one moment and size, and [walks through what stands in it](../src/render/ncf/describe/walk.rs). It samples values, reads footage, lays out text, solves rigs and cuts brush marks. Every mistake an author can make is reported here, with its file and line. What it [keeps between frames](../src/render/ncf.rs) only saves time. That includes [the start of a scene](../src/render/ncf/describe/first.rs), as long as nothing in it changes. A picture is always the whole frame, with that part in it.
 
-[Skia paints the picture](../src/render/skia.rs), on the graphics card or on the processor. It never goes back to the scene, so after describing only a device can fail. The [compositor](../src/render/gpu.rs) then stacks the painted scenes of a film in linear light.
+[Skia paints the picture](../src/render/skia.rs), on the graphics card or on the processor. It never goes back to the scene, so after describing only a device can fail. Such a failure names no file and line. An author can still cause one: a mask in a group that is stretched very far can need a larger image than the device makes. The [compositor](../src/render/gpu.rs) then stacks the painted scenes of a film in linear light.
 
 Run these from `runtime/`. The first needs only the Rust toolchain. The second paints on Metal as well and the third on the processor alone.
 

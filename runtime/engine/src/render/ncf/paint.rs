@@ -132,6 +132,38 @@ fn gradient(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Fill> {
     Ok(match stops.as_slice() {
         [] => Fill::Color(NOTHING),
         [single] => Fill::Color(single.color),
-        _ => Fill::Gradient(Gradient { ramp, stops }),
+        _ => {
+            if let Ramp::Linear { from, to } = ramp {
+                let length = (to[0] - from[0]).hypot(to[1] - from[1]);
+                ensure!(length.is_finite(), "create gradient");
+            }
+            Fill::Gradient(Gradient { ramp, stops })
+        }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::source;
+
+    #[test]
+    fn a_ramp_too_long_to_measure_is_reported_at_its_gradient() -> anyhow::Result<()> {
+        let describe = |far: &str| {
+            source(&format!(
+                r##"<scene width="8" height="8">
+  <shape opacity="0.5"><rect width="8" height="8"/><fill><paint>
+    <gradient type="linear" x1="-{far}" y1="0" x2="{far}" y2="0">
+      <stop offset="0" stop-color="#FF0000FF"/><stop offset="1" stop-color="#00FF00FF"/>
+    </gradient></paint></fill></shape></scene>"##
+            ))?
+            .describe_frame([8, 8], 0)
+        };
+        describe("1e38")?;
+        let error = format!("{:#}", describe("3e38").unwrap_err());
+        assert!(
+            error.contains("test.nothing:3:5 <gradient>: create gradient"),
+            "{error}"
+        );
+        Ok(())
+    }
 }
