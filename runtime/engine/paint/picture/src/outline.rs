@@ -3,11 +3,11 @@
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outline {
     Ellipse(Bounds),
-    /// A box. Each corner is a quarter circle of its own radius, clockwise
-    /// from the top left. A radius of zero leaves the corner sharp.
+    /// A box. Each corner is a quarter of an ellipse, with a radius across and
+    /// one down, clockwise from the top left. Zeros leave the corner sharp.
     Box {
         bounds: Bounds,
-        radii: [f32; 4],
+        radii: [[f32; 2]; 4],
     },
     Trace(Trace),
 }

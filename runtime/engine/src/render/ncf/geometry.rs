@@ -264,7 +264,7 @@ pub(super) fn fit_radii(bounds: Rect, radii: [f32; 4]) -> [f32; 4] {
 pub(super) fn rounded_box(bounds: Rect, radii: [f32; 4]) -> Outline {
     Outline::Box {
         bounds: outline::bounds(bounds),
-        radii,
+        radii: radii.map(|radius| [radius; 2]),
     }
 }
 

@@ -46,13 +46,10 @@ pub(super) fn outline(path: &Path) -> Outline {
         return Outline::Ellipse(bounds(oval));
     }
     if let Some(round) = path.is_rrect() {
-        let radii = round.radii_ref();
-        if radii.iter().all(|radius| radius.x == radius.y) {
-            return Outline::Box {
-                bounds: bounds(*round.bounds()),
-                radii: radii.map(|radius| radius.x),
-            };
-        }
+        return Outline::Box {
+            bounds: bounds(*round.bounds()),
+            radii: round.radii_ref().map(|radius| [radius.x, radius.y]),
+        };
     }
     let verbs = path
         .verbs()
@@ -78,25 +75,37 @@ pub(super) fn outline(path: &Path) -> Outline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use skia_safe::{PathDirection, PathOp, Point, RRect};
+    use skia_safe::{
+        Matrix, Paint, PaintJoin, PaintStyle, PathBuilder, PathDirection, PathOp, Point, RRect,
+        path_utils,
+    };
 
     #[test]
     fn ellipses_and_round_corners_stay_exact() {
         let oval = Rect::new(1., 2., 9., 6.);
         let ellipse = Outline::Ellipse(bounds(oval));
         let round = RRect::new_rect_radii(oval, &[1., 2., 0., 2.].map(|r| Point::new(r, r)));
-        let corners = Outline::Box {
-            bounds: bounds(oval),
-            radii: [1., 2., 0., 2.],
-        };
+        let round = Path::rrect_with_start_index(round, PathDirection::CW, 0);
+        // A stretched corner is a quarter of an ellipse.
+        let stretched = round.with_transform(&Matrix::scale((3., 0.5)));
         for (path, expected) in [
             (
                 Path::oval_with_start_index(oval, PathDirection::CW, 1),
                 ellipse,
             ),
             (
-                Path::rrect_with_start_index(round, PathDirection::CW, 0),
-                corners,
+                round,
+                Outline::Box {
+                    bounds: bounds(oval),
+                    radii: [[1.; 2], [2.; 2], [0.; 2], [2.; 2]],
+                },
+            ),
+            (
+                stretched,
+                Outline::Box {
+                    bounds: bounds(Rect::new(3., 1., 27., 3.)),
+                    radii: [[3., 0.5], [6., 1.], [0.; 2], [6., 1.]],
+                },
             ),
         ] {
             assert_eq!(outline(&path), expected);
@@ -108,5 +117,28 @@ mod tests {
             panic!("a box without round corners is its four lines");
         };
         assert_eq!(trace.points()[0], [1., 2.]);
+    }
+
+    #[test]
+    fn a_wide_stroke_around_a_box_is_a_box_with_round_corners() {
+        let mut pen = Paint::default();
+        pen.set_style(PaintStyle::Stroke)
+            .set_stroke_width(12.6)
+            .set_stroke_join(PaintJoin::Round);
+        let edge = Path::rect(Rect::from_xywh(74.85, 55.8, 50.3, 8.4), None);
+        let mut stroke = PathBuilder::new();
+        assert!(path_utils::fill_path_with_paint(
+            &edge,
+            &pen,
+            &mut stroke,
+            None,
+            None
+        ));
+        let Outline::Box { radii, .. } = outline(&stroke.detach()) else {
+            panic!("the corners have become curves");
+        };
+        // Skia works them out from points, a rounding error apart.
+        assert!(radii.iter().any(|[across, down]| across != down));
+        assert!(radii.as_flattened().iter().all(|r| (r - 6.3).abs() < 1e-4));
     }
 }

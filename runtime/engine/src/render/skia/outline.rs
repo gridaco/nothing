@@ -26,9 +26,10 @@ pub(super) fn rect(bounds: &Bounds) -> Rect {
 pub(super) fn path(outline: &Outline) -> Path {
     match outline {
         Outline::Ellipse(bounds) => Path::oval_with_start_index(rect(bounds), PathDirection::CW, 1),
-        Outline::Box { bounds, radii } if *radii == [0.; 4] => Path::rect(rect(bounds), None),
+        Outline::Box { bounds, radii } if *radii == [[0.; 2]; 4] => Path::rect(rect(bounds), None),
         Outline::Box { bounds, radii } => {
-            let rounded = RRect::new_rect_radii(rect(bounds), &radii.map(|r| Point::new(r, r)));
+            let rounded =
+                RRect::new_rect_radii(rect(bounds), &radii.map(|[x, y]| Point::new(x, y)));
             Path::rrect_with_start_index(rounded, PathDirection::CW, 0)
         }
         Outline::Trace(trace) => traced(trace),
@@ -122,6 +123,24 @@ mod tests {
         drop((outline, kept));
         paths.sweep();
         assert!(paths.0.borrow().is_empty());
+    }
+
+    #[test]
+    fn boxes_keep_both_radii_of_every_corner() {
+        let radii = [[3., 0.5], [6., 1.], [0.; 2], [2., 2.000_001]];
+        let made = path(&Outline::Box {
+            bounds: Bounds {
+                min: [3., 1.],
+                max: [27., 9.],
+            },
+            radii,
+        });
+        let corners = made
+            .is_rrect()
+            .expect("a rounded box")
+            .radii_ref()
+            .to_owned();
+        assert_eq!(corners.map(|corner| [corner.x, corner.y]), radii);
     }
 
     #[test]

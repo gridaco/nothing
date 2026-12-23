@@ -331,7 +331,7 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
                 min: [point.x - 1., point.y - 1.],
                 max: [point.x + 1., point.y + 1.],
             },
-            radii: [0.; 4],
+            radii: [[0.; 2]; 4],
         })),
         inks: vec![Ink {
             fill: Fill::Color(Color {
