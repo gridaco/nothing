@@ -61,7 +61,7 @@ cargo test --locked -p nothing-installed-fonts
 | --- | --- |
 | Any answer | [Questions that every system gets](src/tests.rs). A Mac and Windows are asked for fonts that they come with. Linux gets a folder with [fonts made from our own](src/fontconfig/tests/fonts.rs). Only one test there reads what is installed, and it passes without any font too. |
 | Core Text | [Weights, languages and the system's own fonts](src/core_text.rs), and [the file that is made of tables](src/core_text/sfnt.rs) |
-| Fontconfig | [Rules that replace a family, the order of families, positions of variable fonts, files that are gone or under a root, and taking turns](src/fontconfig/tests.rs) |
+| Fontconfig | [Rules that replace a family or make a font bolder, the order of families, positions of variable fonts, files that are gone or under a root, and taking turns](src/fontconfig/tests.rs) |
 
 One computer runs one of the three systems, but it can check the code for all of them:
 

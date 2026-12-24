@@ -128,8 +128,8 @@ impl fmt::Debug for InstalledFont {
 /// What a font holds.
 ///
 /// Two fonts that aren't equal can hold the same. If a family has no bold font,
-/// Windows answers 700 with the regular one and would paint it bolder itself.
-/// Nothing in here tells that.
+/// Windows and the rules of many Linux systems answer 700 with the regular one,
+/// and make it bolder where they paint it. Nothing in here tells that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontData {
     pub bytes: Vec<u8>,

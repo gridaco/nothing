@@ -41,6 +41,11 @@ impl Font {
         self
     }
 
+    pub fn with_version(mut self, number: u16) -> Self {
+        self.table(b"head")[4..6].copy_from_slice(&number.to_be_bytes());
+        self
+    }
+
     /// Lets the weight go from 100 to 900 and names a style with one of them.
     /// 400 stays the default.
     pub fn with_style(mut self, weight: u16) -> Self {

@@ -21,34 +21,33 @@ pub struct Folder(TempDir);
 impl Folder {
     /// A family with a font for each weight, a variable one and one more. The
     /// order is that of the files.
+    ///
+    /// The first rule names a family that replaces another. The second suggests
+    /// a family for whatever is asked. A font that has all letters of the
+    /// user's language would come before that, so no language is preferred.
     pub fn new() -> Self {
-        let folder = Self::empty();
+        let folder = Self::empty(
+            r#"<alias binding="same">
+                <family>Replaced</family>
+                <accept><family>Aileron</family></accept>
+            </alias>
+            <match>
+                <edit name="family" mode="append_last"><string>N4 Axis Sans</string></edit>
+                <edit name="lang"><string>und</string></edit>
+            </match>"#,
+        );
         folder.add("1.ttf", &Font::grid_sans("N4 Grid Sans", 700).file());
         folder.add("2.ttc", &variable_and_regular());
         folder.add("3.otf", aileron());
         folder
     }
 
-    /// Only with rules. The first names a family that replaces another. The
-    /// second suggests a family for whatever is asked. A font that has all
-    /// letters of the user's language would come before that, so no language
-    /// is preferred.
-    fn empty() -> Self {
+    /// Only with rules.
+    fn empty(rules: &str) -> Self {
         let folder = Self(tempfile::tempdir().unwrap());
         fs::create_dir(folder.path("fonts")).unwrap();
         let rules = format!(
-            r#"<fontconfig>
-                <dir>{}</dir>
-                <cachedir>{}</cachedir>
-                <alias binding="same">
-                    <family>Replaced</family>
-                    <accept><family>Aileron</family></accept>
-                </alias>
-                <match>
-                    <edit name="family" mode="append_last"><string>N4 Axis Sans</string></edit>
-                    <edit name="lang"><string>und</string></edit>
-                </match>
-            </fontconfig>"#,
+            "<fontconfig><dir>{}</dir><cachedir>{}</cachedir>{rules}</fontconfig>",
             folder.path("fonts").display(),
             folder.path("cache").display(),
         );
@@ -156,10 +155,68 @@ fn weight_axis(value: f32) -> Axis {
     Axis { tag, value }
 }
 
+/// The rules get to know that the font should be upright and that no language
+/// is preferred, but not which character it is. The family of the text only
+/// suggests itself, so the one that a rule names comes before it.
+#[test]
+fn a_rule_can_name_the_family_for_a_character() {
+    let folder = Folder::empty(
+        r#"<match>
+            <test name="lang"><string>und</string></test>
+            <test name="slant"><int>0</int></test>
+            <test name="width"><int>100</int></test>
+            <edit name="family" mode="append_last" binding="strong">
+                <string>N4 Dark Sans</string>
+            </edit>
+        </match>
+        <match>
+            <test name="charset" compare="contains"><charset><int>0x61</int></charset></test>
+            <edit name="family" mode="assign" binding="strong">
+                <string>N4 Late Sans</string>
+            </edit>
+        </match>"#,
+    );
+    for family in ["N4 Grid Sans", "N4 Dark Sans", "N4 Late Sans"] {
+        folder.add(family, &Font::grid_sans(family, 400).file());
+    }
+    let fonts = folder.fonts();
+    let font = fonts.with_character("N4 Grid Sans", 400, 'a').unwrap();
+    assert_eq!(font.family(), "N4 Dark Sans");
+}
+
+/// Many systems have such a rule for families without a bold font.
+#[test]
+fn a_font_that_a_rule_makes_bolder_is_another_one() {
+    let folder = Folder::empty(
+        r#"<match target="font">
+            <test target="pattern" name="weight" compare="more_eq"><const>bold</const></test>
+            <edit name="embolden" mode="assign"><bool>true</bool></edit>
+        </match>"#,
+    );
+    folder.add("1.ttf", &Font::grid_sans("N4 Grid Sans", 400).file());
+    let fonts = folder.fonts();
+    let [regular, bolder] =
+        [400, 700].map(|weight| fonts.of_family("N4 Grid Sans", weight).unwrap());
+    assert_ne!(regular, bolder);
+    assert_eq!(regular.read().unwrap(), bolder.read().unwrap());
+}
+
+/// Two versions of a font can be installed, as part of the system and by hand.
+#[test]
+fn the_newer_version_answers() {
+    let folder = Folder::empty("");
+    let version = |number| Font::grid_sans("N4 Grid Sans", 400).with_version(number);
+    for (name, number) in [("1.ttf", 1), ("2.ttf", 3), ("3.ttf", 2)] {
+        folder.add(name, &version(number).file());
+    }
+    let found = folder.fonts().of_family("N4 Grid Sans", 400).unwrap();
+    assert!(found.read().unwrap().bytes == version(3).file());
+}
+
 /// Other fonts of the family are narrow or slanted, as in DejaVu Sans.
 #[test]
 fn a_family_answers_upright_and_in_normal_width() {
-    let folder = Folder::empty();
+    let folder = Folder::empty("");
     let font = || Font::grid_sans("N4 Grid Sans", 400);
     folder.add("1.ttf", &font().narrow().file());
     folder.add("2.ttf", &font().slanted().file());
@@ -227,7 +284,7 @@ fn a_file_can_lie_under_a_root() {
 
 #[test]
 fn a_font_with_placeholders_is_no_answer() {
-    let folder = Folder::empty();
+    let folder = Folder::empty("");
     folder.add("1.ttf", &Font::grid_sans(".Last Resort", 400).file());
     let fonts = folder.fonts();
     assert_eq!(fonts.of_family(".Last Resort", 400), None);
@@ -239,15 +296,30 @@ fn a_font_with_placeholders_is_no_answer() {
 /// Fontconfig. So this looks at the turns themselves.
 #[test]
 fn only_one_thread_has_its_turn() {
+    let folder = Folder::new();
+    let [fonts, dropped_fonts] = [folder.fonts(), folder.fonts()];
+    let font = fonts.of_family("Aileron", 900).unwrap();
+    let [copy, dropped_copy] = [font.clone(), font.clone()];
+    has_to_wait(|| fonts.of_family("Aileron", 900));
+    has_to_wait(|| font.clone());
+    has_to_wait(|| font == copy);
+    has_to_wait(|| drop(dropped_copy));
+    has_to_wait(|| drop(dropped_fonts));
+}
+
+/// Another thread can't do this as long as it is the turn of this one.
+fn has_to_wait<T>(work: impl FnOnce() -> T + Send) {
     let turn = Turn::wait();
     let (sender, receiver) = mpsc::channel();
     thread::scope(|scope| {
         scope.spawn(move || {
-            let _turn = Turn::wait();
+            // Dropped after the message.
+            let _result = work();
             sender.send(()).unwrap();
         });
-        assert!(receiver.recv_timeout(Duration::from_millis(100)).is_err());
+        let done = receiver.recv_timeout(Duration::from_millis(50));
         drop(turn);
+        assert!(done.is_err());
         receiver.recv().unwrap();
     });
 }
