@@ -190,8 +190,6 @@ impl Painting<'_> {
         there: &There,
         to: &wgpu::TextureView,
     ) {
-        let mut pass = recorder.pass("works", to, true, None);
-        pass.set_bind_group(0, &self.works, &[]);
         let read = |from: From| match from {
             From::Pixels(number) => self.textures.pixels(number),
             _ => {
@@ -199,17 +197,21 @@ impl Painting<'_> {
                 &there.at(place.texture).pixels
             }
         };
-        for &(number, [x, y]) in &shelf.boxes {
-            let work = &self.layout.works.list[number];
-            let [width, height] = work.size;
-            pass.set_pipeline(self.tools.workshop.pipeline(work.tool));
-            pass.set_scissor_rect(x, y, width, height);
-            pass.set_bind_group(1, read(work.from), &[]);
-            if let Some(place) = work.other.and_then(|other| self.layout.place(other)) {
-                pass.set_bind_group(2, &there.at(place.texture).tone, &[]);
+        for (count, turns) in self.layout.works.passes(shelf).into_iter().enumerate() {
+            let mut pass = recorder.pass("works", to, count == 0, None);
+            pass.set_bind_group(0, &self.works, &[]);
+            for (number, [x, y], turn) in turns {
+                let work = &self.layout.works.list[number];
+                let [width, height] = work.size;
+                pass.set_pipeline(self.tools.workshop.pipeline(work.tool));
+                pass.set_scissor_rect(x, y, width, height);
+                pass.set_bind_group(1, read(work.from), &[]);
+                if let Some(place) = work.other.and_then(|other| self.layout.place(other)) {
+                    pass.set_bind_group(2, &there.at(place.texture).tone, &[]);
+                }
+                let number = number as u32;
+                pass.draw(turn * 3..turn * 3 + 3, number..number + 1);
             }
-            let number = number as u32;
-            pass.draw(0..3, number..number + 1);
         }
     }
 

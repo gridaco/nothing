@@ -8,7 +8,8 @@ struct Blocks {
     here: vec2i,
     first: vec2i,
     second: vec2i,
-    unused: vec2i,
+    // In how many turns it is painted.
+    @size(8) turns: u32,
 }
 
 @group(1) @binding(0) var source: texture_2d<f32>;
@@ -18,20 +19,30 @@ struct Blocks {
 struct Work {
     @builtin(position) at: vec4f,
     @location(0) @interpolate(flat) number: u32,
+    @location(1) @interpolate(flat) turn: u32,
 }
 
+// Each turn is a triangle.
 @vertex
 fn everywhere(
-    @builtin(vertex_index) corner: u32,
+    @builtin(vertex_index) index: u32,
     @builtin(instance_index) number: u32,
 ) -> Work {
+    let corner = index % 3u;
     let at = vec2f(vec2u(corner & 1u, corner >> 1u)) * 4.0 - 1.0;
-    return Work(vec4f(at, 0.0, 1.0), number);
+    return Work(vec4f(at, 0.0, 1.0), number, index / 3u);
 }
 
 // The pixel of the block that is painted.
 fn pixel(work: Work, blocks: Blocks) -> vec2i {
     return vec2i(work.at.xy) - blocks.here;
+}
+
+// Whether it is painted in this turn. Each one paints boxes of pixels all over
+// the block, so that no part of the device has to wait for another.
+fn is_due(work: Work, blocks: Blocks) -> bool {
+    let place = vec2u(pixel(work, blocks)) / 8u;
+    return (place.x + place.y * 4u) % blocks.turns == work.turn;
 }
 
 // The middle of that pixel.

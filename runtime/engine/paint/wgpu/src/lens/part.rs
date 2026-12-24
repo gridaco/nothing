@@ -135,6 +135,11 @@ impl<'a> Stand<'a> {
         self.axes.map(|axis| dot(way, axis))
     }
 
+    /// How far ahead a point of the plane is.
+    pub(super) fn ahead(&self, at: [f64; 2]) -> f64 {
+        self.before(at)[2]
+    }
+
     /// The point of the picture that shows it through the middle of the lens.
     fn pixel(&self, at: [f64; 2]) -> [f64; 2] {
         let [right, down, ahead] = self.before(at);
@@ -308,6 +313,18 @@ impl<'a> Stand<'a> {
         // nearer they are, the fewer they are, and the last ones don't count.
         let few = reach / f64::from(rays::count(self.lens, Quality::Draft));
         [(middle - reach).max(few), middle + reach]
+    }
+
+    /// How much one divided by how far ahead rays meet the plane changes from
+    /// one side of a pixel to the other, wherever they go through the opening.
+    /// `aside` is the way of [`Sight`](super::Sight).
+    pub(super) fn slope(&self, aside: &ToPixels) -> f64 {
+        let [x, y, _] = self.axes.map(|axis| axis[2]);
+        let reach = self.lens.radius * x.hypot(y);
+        let least = (self.eye[2].abs() - reach).max(0.);
+        let [across, down, _] = aside.columns();
+        let steep = |[right, lower]: [f64; 2]| (x * right + y * lower).abs();
+        (steep(across) + steep(down)) / least
     }
 
     /// Whether all rays meet both planes at the same distance.

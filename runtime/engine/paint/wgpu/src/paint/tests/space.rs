@@ -446,6 +446,44 @@ fn many_planes_cover_each_other() {
         };
         let [most, mean] = view.off(&mut painter, Quality::Finished, 97);
         assert!(most < 25. && mean < 1.5, "{radius}: {most:.1} {mean:.2}");
+
+        // For an open lens that is so much that the device takes turns.
+        let picture = view.picture();
+        let window = Block { min: [0; 2], size };
+        let nodes = Nodes::new(&picture, &window, &mut painter.cuts);
+        let plan = Plan::new(&nodes, window, Room::of(ROOM));
+        let layout = Layout::new(&plan, Quality::Finished, &mut painter.textures).unwrap();
+        let turns = (0..layout.works.list.len()).map(|work| layout.works.turns(work));
+        let turns = turns.max();
+        assert!(radius == 0. || turns > Some(1), "{turns:?}");
+    }
+}
+
+/// To look at all of these for each ray would keep a device busy for too long.
+/// So a pixel follows fewer rays, and still shows the planes.
+#[test]
+fn hundreds_of_planes_can_cross_each_other() {
+    let red = rect([-900., -900.], [900., 900.]);
+    let mut items = Items::default();
+    items.push(Place::HERE, drawing(red, plain(color(1., 0., 0., 0.02))));
+    let planes = (0..300).map(|number| {
+        let tilted = f64::from(number) * 0.4 - 60.;
+        (turned([48., 32., 0.], tilted, tilted / 3.), items.clone())
+    });
+    let planes: Vec<_> = planes.collect();
+    for lens in [lens(), open(3.)] {
+        let view = View {
+            size: [16, 16],
+            extent: [96., 64.],
+            background: Some(color(0., 1., 0., 1.)),
+            ..view(lens, planes.clone())
+        };
+        let painted = paint(&mut painter(), &view.picture(), Quality::Draft);
+        for pixel in painted {
+            let off = pixel.iter().zip([254, 1, 0, 255]);
+            let off = off.map(|(is, should)| is.abs_diff(should));
+            assert!(off.max() <= Some(2), "{pixel:?}");
+        }
     }
 }
 
@@ -636,7 +674,6 @@ fn thin_lines_out_of_focus_keep_their_light() {
     }
 }
 
-/// Stripes that go into the distance become even, and don't flicker.
 /// Much of what is close to an open lens is far out of focus. Where all of it
 /// together takes too much, it is painted smaller, and still looks the same.
 #[test]
@@ -685,6 +722,7 @@ fn a_floor_close_to_an_open_lens_takes_little_room() {
     }
 }
 
+/// Stripes that go into the distance become even, and don't flicker.
 #[test]
 fn a_floor_goes_on_to_the_horizon() {
     let mut items = Items::default();

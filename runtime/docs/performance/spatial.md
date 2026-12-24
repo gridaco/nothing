@@ -45,10 +45,16 @@ Measure the two steps apart.
   while the camera moves.
 - **Following rays.** A finished frame follows 16 rays for each pixel
   through a sharp lens and 64 through an open one, and a draft a quarter.
-  A ray looks only at the planes that its
+  A ray looks only at the planes on which its
   [tile](../../engine/paint/wgpu/src/lens/tiles.rs) of the picture can
-  meet, from near to far, and stops when nothing shows through any more.
-  See-through planes in front of each other cost the most.
+  meet something, from near to far, and stops when nothing shows through
+  any more. See-through planes in front of each other cost the most.
+- **Taking turns.** What could keep the graphics card busy for longer than
+  about 10 milliseconds is divided into
+  [several passes](../../engine/paint/wgpu/src/works.rs). Each paints small
+  boxes all over the picture, so that every part of the card has something
+  to do. A pixel can't be divided. If hundreds of see-through planes stand
+  behind it, it follows fewer rays, and that spot gets a bit rougher.
 - **Out of focus.** Few rays are enough for a wide blur, because they read
   [smaller copies](../../engine/paint/wgpu/src/lens/album.rs) of the
   images. A part that is only seen far out of focus is painted in fewer

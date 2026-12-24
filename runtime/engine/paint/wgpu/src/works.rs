@@ -119,7 +119,22 @@ pub(crate) struct Works {
     pub(crate) list: Vec<Work>,
     /// What has no room in [`Work::about`], like the taps of a blur.
     pub(crate) numbers: Vec<[f32; 4]>,
+    /// Those that can take a device long.
+    long: HashMap<usize, Turns>,
 }
+
+/// A work that is done in turns. Each fills some of its pixels, in passes of
+/// their own, so that a device can do something else in between.
+#[derive(Clone, Copy, Debug)]
+struct Turns {
+    count: u32,
+    /// How long each takes, see [`BUSY`].
+    each: u64,
+}
+
+/// A device should be busy with a pass for no longer than a ray takes to glance
+/// at a plane so often. An Apple M4 Pro does that in about 10 milliseconds.
+const BUSY: u64 = 1 << 29;
 
 /// The same as `Work` in `works.wgsl`: where the blocks are, on the texture of
 /// the work itself and on those that it reads.
@@ -129,7 +144,8 @@ pub(crate) struct WorkData {
     pub(crate) here: [u32; 2],
     pub(crate) from: [u32; 2],
     pub(crate) other: [u32; 2],
-    pub(crate) unused: [u32; 2],
+    pub(crate) turns: u32,
+    pub(crate) unused: u32,
     pub(crate) about: About,
 }
 
@@ -166,6 +182,45 @@ impl Works {
             other: None,
             about: about(&all),
         })
+    }
+
+    /// Add a work that can take long. `all` is how often its rays glance at a
+    /// plane at most, and `most` the same for a single pixel.
+    pub(crate) fn add_long(&mut self, work: Work, all: u64, most: u64) -> From {
+        // A device works on about 16 boxes of 32 x 32 pixels at the same time,
+        // and isn't done any earlier with fewer.
+        let long = all.max(most * 16 * 32 * 32);
+        let count = long.div_ceil(BUSY).max(1);
+        let turns = Turns {
+            count: count as u32,
+            each: long.div_ceil(count),
+        };
+        self.long.insert(self.list.len(), turns);
+        self.add(work)
+    }
+
+    /// How many turns a work takes.
+    pub(crate) fn turns(&self, work: usize) -> u32 {
+        self.long.get(&work).map_or(1, |turns| turns.count)
+    }
+
+    /// Divide what lies on a shelf into passes. Each has some works, with the
+    /// corner of their block, and which of their turns it is.
+    pub(crate) fn passes(&self, shelf: &Shelf) -> Vec<Vec<(usize, [u32; 2], u32)>> {
+        let mut passes = vec![Vec::new()];
+        let mut left = BUSY;
+        for &(work, corner) in &shelf.boxes {
+            let each = self.long.get(&work).map_or(0, |turns| turns.each);
+            for turn in 0..self.turns(work) {
+                if each > left {
+                    passes.push(Vec::new());
+                    left = BUSY;
+                }
+                left -= each;
+                passes.last_mut().unwrap().push((work, corner, turn));
+            }
+        }
+        passes
     }
 
     /// Find out which works can be done at once. All that they read outside of
@@ -336,5 +391,48 @@ mod tests {
             .collect();
         assert_eq!(turns, [vec![1, 2], vec![3], vec![4]]);
         assert_eq!(shelves[0].size, [20, 20]);
+    }
+
+    #[test]
+    fn no_pass_keeps_a_device_busy_for_long() {
+        let mut works = Works::default();
+        // How long all of it takes, and a single pixel.
+        let long = [
+            (BUSY * 5 / 2, 1),
+            (1, 1),
+            (BUSY / 3, 1),
+            (BUSY / 3, 1),
+            (1000, BUSY / 5000),
+            (BUSY, 1),
+        ];
+        let work = |tool| Work {
+            tool,
+            size: [10, 20],
+            from: From::Image(0),
+            other: None,
+            about: About::default(),
+        };
+        for (all, most) in long {
+            works.add_long(work(Tool::Follow), all, most);
+        }
+        // This one is so fast that it doesn't count.
+        works.add(work(Tool::Gather));
+        let shelf = works.shelves(0..7).remove(0);
+        let passes = works.passes(&shelf);
+        for pass in &passes {
+            let each = pass.iter().filter_map(|(work, ..)| works.long.get(work));
+            assert!(each.map(|turns| turns.each).sum::<u64>() <= BUSY);
+        }
+        // Three turns, some that fit into one pass, four, and one.
+        assert_eq!(
+            [0, 1, 4, 5, 6].map(|work| works.turns(work)),
+            [3, 1, 4, 1, 1]
+        );
+        assert!((8..=9).contains(&passes.len()), "{passes:?}");
+        let all = passes.concat().into_iter();
+        let mut all: Vec<_> = all.map(|(work, _, turn)| (work, turn)).collect();
+        all.sort();
+        let turns = (0..7).flat_map(|work| (0..works.turns(work)).map(move |turn| (work, turn)));
+        assert!(all.into_iter().eq(turns));
     }
 }

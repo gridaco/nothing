@@ -119,8 +119,8 @@ struct Lens {
 // pixels lie beside those of the picture (1) or beneath them (0).
 //
 // For each tile, a box of pixels, where the list of the planes starts and ends
-// that its rays can meet. Each entry tells which plane it is, and how far ahead
-// they can meet it at least and at most. The list is sorted by the first one.
+// on which its rays can meet something. Each entry tells which plane it is, and
+// how far ahead that starts and ends. The list is sorted by where it starts.
 @group(0) @binding(1) var<storage, read> numbers: array<vec4f>;
 
 // Where a ray starts, in the units of a plane: along its right and its lower
@@ -203,14 +203,26 @@ fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead
     return Met(to_stored(color), saturate((squares - color.a * color.a) / rest));
 }
 
-// The sides of a tile, in pixels.
-const TILE: u32 = 64u;
-
 const ENDLESS: f32 = 3e38;
+
+// How often a ray can glance at a plane, on the average of a pixel. To read one
+// takes as long as some glances.
+const GLANCES: u32 = 4096u;
+const READ: u32 = 8u;
 
 // What a ray shows, and all that it stands for. Planes cover each other in the
 // order in which it meets them. For an open lens this is light.
-fn followed(lens: Lens, list: vec2u, edge: vec2f, middle: vec2f, through: vec2f) -> vec4f {
+//
+// `glances` are those that all rays of the pixel have left. Without any, a ray
+// ends before it has met everything.
+fn followed(
+    lens: Lens,
+    list: vec2u,
+    edge: vec2f,
+    middle: vec2f,
+    through: vec2f,
+    glances: ptr<function, u32>,
+) -> vec4f {
     // Some of what it stands for ends at something dense. The rest goes on, and
     // what that has met so far mixes as it is stored.
     var ended = vec4f();
@@ -223,7 +235,10 @@ fn followed(lens: Lens, list: vec2u, edge: vec2f, middle: vec2f, through: vec2f)
         var after = ENDLESS;
         var ahead = 0.0;
         var nearest = 0u;
-        for (var number = first; number < list.y; number++) {
+        var spent = READ;
+        let end = min(list.y, first + *glances);
+        for (var number = first; number < end; number++) {
+            spent++;
             let entry = numbers[number];
             if entry.y >= after {
                 // This one is farther away, and so are all that follow.
@@ -236,13 +251,16 @@ fn followed(lens: Lens, list: vec2u, edge: vec2f, middle: vec2f, through: vec2f)
             let plane = u32(entry.x);
             let there = -start(plane, through).z / way(plane, edge).z;
             let order = there * (1.0 - numbers[plane + 3u].w);
-            if there >= lens.near && there <= lens.far && order > before && order < after {
+            let stands = order >= entry.y && order <= entry.z;
+            let shows = stands && there >= lens.near && there <= lens.far;
+            if shows && order > before && order < after {
                 after = order;
                 ahead = there;
                 nearest = plane;
             }
         }
-        if after == ENDLESS {
+        *glances -= min(*glances, spent);
+        if after == ENDLESS || *glances == 0u {
             break;
         }
         before = after;
@@ -268,10 +286,11 @@ fn followed(lens: Lens, list: vec2u, edge: vec2f, middle: vec2f, through: vec2f)
     return ended + to_light(sum) * left;
 }
 
-@fragment
-fn follow(work: Work) -> @location(0) vec4f {
-    let lens = lenses[work.number];
-    let pixel = pixel(work, lens.blocks);
+// The sides of a tile, in pixels.
+const TILE: u32 = 64u;
+
+// What all rays of a pixel show together.
+fn seen(lens: Lens, pixel: vec2i) -> vec4f {
     let tile = vec2u(pixel) / TILE;
     let list = vec2u(numbers[lens.first_tile + tile.y * lens.tiles + tile.x].xy);
     if list.x == list.y {
@@ -279,16 +298,36 @@ fn follow(work: Work) -> @location(0) vec4f {
     }
     let corner = vec2f(pixel);
     let middle = lens.aside * vec3f(corner + 0.5, 1.0);
+    var glances = lens.rays * GLANCES;
     var sum = vec4f();
-    for (var number = 0u; number < lens.rays; number++) {
-        let ray = numbers[lens.first_ray + number];
+    var count = 0u;
+    while count < lens.rays {
+        let ray = numbers[lens.first_ray + count];
         let edge = lens.aside * vec3f(corner + ray.xy, 1.0);
         let bend = ray.zw * lens.focus;
-        sum += followed(lens, list, edge - bend, middle - bend, ray.zw);
+        let color = followed(lens, list, edge - bend, middle - bend, ray.zw, &glances);
+        if glances == 0u && count > 0u {
+            // This one didn't come to its end, but others did.
+            break;
+        }
+        sum += color;
+        count++;
     }
-    sum /= f32(lens.rays);
+    sum /= f32(count);
     if lens.light != 0u {
         return to_stored(sum);
     }
     return sum;
+}
+
+@fragment
+fn follow(work: Work) -> @location(0) vec4f {
+    let lens = lenses[work.number];
+    var color = vec4f();
+    if is_due(work, lens.blocks) {
+        color = seen(lens, pixel(work, lens.blocks));
+    } else {
+        discard;
+    }
+    return color;
 }

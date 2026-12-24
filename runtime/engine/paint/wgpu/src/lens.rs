@@ -26,6 +26,12 @@ const STEP: f64 = std::f64::consts::SQRT_2;
 /// however far it goes on.
 const REST: f64 = 0.5;
 
+/// How often a ray can glance at a plane, on the average of a pixel. If its rays
+/// need more, the pixel follows fewer of them, because no device can put it aside
+/// for a while. An Apple M4 Pro takes 40 milliseconds if 64 rays need all of it.
+/// `lens.wgsl` knows it, too.
+const GLANCES: u64 = 4096;
+
 /// A scene whose planes stand in space, as a picture shows it.
 #[derive(Clone, Debug)]
 pub(crate) struct Sight<'a> {
@@ -187,8 +193,8 @@ impl<'a> Sight<'a> {
         let tiles = self.tiles(shown, &spots.parts, reads);
         let first_tile = works.numbers.len();
         let first_list = first_tile + tiles.lists.len();
-        let lists = tiles.lists.iter().map(|ends| {
-            let [start, end] = ends.map(|at| (first_list + at) as f32);
+        let lists = tiles.lists.iter().map(|list| {
+            let [start, end] = list.ends.map(|at| (first_list + at) as f32);
             [start, end, 0., 0.]
         });
         works.numbers.extend(lists);
@@ -206,14 +212,18 @@ impl<'a> Sight<'a> {
         ]);
         let [across, down] = spots.squares;
         all.extend([across, down, album.copies].map(|number| bits(number.into())));
-        let work = works.add(Work {
+        let work = Work {
             tool: Tool::Follow,
             size: shown.size,
             from: From::Album(number),
             other: None,
             about: about(&all),
-        });
-        Some((album, work))
+        };
+        let glances = tiles.lists.iter().map(|list| list.glances.min(GLANCES));
+        let most = glances.clone().max().unwrap_or(0);
+        let all = glances.sum::<u64>() * u64::from(tiles::TILE).pow(2);
+        let [all, most] = [all, most].map(|glances| glances * rays.len() as u64);
+        Some((album, works.add_long(work, all, most)))
     }
 }
 

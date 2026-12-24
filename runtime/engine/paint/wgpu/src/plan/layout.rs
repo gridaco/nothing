@@ -215,12 +215,13 @@ impl Layout {
     /// The numbers for each work.
     pub(crate) fn data(&self) -> Vec<WorkData> {
         let corner = |from| self.place(from).unwrap_or_default().at;
-        let works = self.works.list.iter().zip(&self.left);
-        let data = works.map(|(work, left)| WorkData {
+        let works = self.works.list.iter().zip(&self.left).enumerate();
+        let data = works.map(|(number, (work, left))| WorkData {
             here: left.at,
             from: corner(work.from),
             other: work.other.map_or([0; 2], corner),
-            unused: [0; 2],
+            turns: self.works.turns(number),
+            unused: 0,
             about: work.about,
         });
         data.collect()

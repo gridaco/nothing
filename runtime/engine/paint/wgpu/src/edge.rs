@@ -7,7 +7,7 @@ type Point = [f64; 2];
 ///
 /// Where a side of the triangle meets an edge depends only on that side. So
 /// two triangles that share a side still share it afterwards.
-pub(super) fn within(corners: [Point; 3], area: &Area, mut each: impl FnMut([Point; 3])) {
+pub(crate) fn within(corners: [Point; 3], area: &Area, mut each: impl FnMut([Point; 3])) {
     if corners
         .iter()
         .all(|corner| (0..2).all(|axis| (area.min[axis]..=area.max[axis]).contains(&corner[axis])))

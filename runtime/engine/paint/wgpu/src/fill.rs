@@ -1,10 +1,10 @@
 //! Turns the steps of a plan into triangles with coats on them, and gathers
 //! them into few draws.
 mod coat;
-mod edge;
 pub(crate) mod pipelines;
 
 use crate::{
+    edge::within,
     pixels::{Area, ToPixels},
     plan::{
         Coat, Draw, Form, Lay, Plan, Step,
@@ -347,7 +347,7 @@ impl<'a> Fill<'a> {
                     } else {
                         for corners in triangles.iter().filter(|it| near.may_show(*it)) {
                             let part = |part| self.triangle(part, coat);
-                            edge::within(moved(corners), &area, part);
+                            within(moved(corners), &area, part);
                         }
                     }
                 }
@@ -356,7 +356,7 @@ impl<'a> Fill<'a> {
                     for corners in mesh.grid().triangles() {
                         let corners = corners.map(|corner| place.at(mesh.points()[corner]));
                         self.around(on, &corners, &area);
-                        edge::within(corners, &area, |part| self.triangle(part, coat));
+                        within(corners, &area, |part| self.triangle(part, coat));
                     }
                 }
                 Form::Box(bounds, place) => {
@@ -398,7 +398,7 @@ impl<'a> Fill<'a> {
 
     fn quad(&mut self, [a, b, c, d]: [[f64; 2]; 4], area: &Area, coat: u32) {
         for corners in [[a, b, c], [a, c, d]] {
-            edge::within(corners, area, |part| self.triangle(part, coat));
+            within(corners, area, |part| self.triangle(part, coat));
         }
     }
 
@@ -444,7 +444,7 @@ impl<'a> Fill<'a> {
                 let units = sides(rest).after(&back);
                 let index = self.coats.len() as u32;
                 let before = self.corners.len();
-                edge::within(there, &area, |part| self.triangle(part, index));
+                within(there, &area, |part| self.triangle(part, index));
                 if self.corners.len() > before {
                     self.coats.push(CoatData {
                         across: units.across.map(|number| number as f32),

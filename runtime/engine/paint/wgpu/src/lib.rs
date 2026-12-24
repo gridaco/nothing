@@ -2,6 +2,7 @@
 mod average;
 mod bindings;
 mod cut;
+mod edge;
 mod fill;
 mod footage;
 mod lens;
