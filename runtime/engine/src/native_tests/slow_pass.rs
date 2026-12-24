@@ -5,7 +5,11 @@ use std::sync::{Arc, atomic::AtomicBool};
 
 /// The tests of the engine's recovery use failures that no other program
 /// notices. This one is the real thing: a filter that takes far too long, on a
-/// few pixels.
+/// few pixels. Save everything before you run it, from `runtime/`:
+///
+/// ```sh
+/// cargo test --locked -p nothing-engine --lib -- a_pass_that_takes_too_long_is_noticed --ignored
+/// ```
 #[test]
 #[ignore = "it restarts the graphics card for every open program, so run it by hand and only once"]
 fn a_pass_that_takes_too_long_is_noticed() -> Result<()> {
