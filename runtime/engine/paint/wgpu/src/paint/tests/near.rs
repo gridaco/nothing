@@ -57,7 +57,7 @@ fn a_blurred_plane_can_be_painted_smaller() {
         ];
         let picture = view(open(40.), vec![(Pose::at(position), dark())]).picture();
         let [whole, smaller] = [8_650_000, 60_000].map(|room| {
-            let painted = painter().paint_within(&picture, Quality::Finished, room);
+            let painted = squeezed(&mut painter(), &picture, Quality::Finished, room);
             bytes(&painted.unwrap())
         });
         let off = off(&whole, &smaller);

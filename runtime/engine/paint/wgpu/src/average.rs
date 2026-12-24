@@ -5,7 +5,7 @@
 //! passes look at many more points. A sample counts for the pixel that it
 //! really lies in. So a shape whose edge stands between two pixels fills the
 //! one completely and leaves the other alone.
-use crate::{fill::brush::Layouts, pixels::Block, pool, sheet::Tiles};
+use crate::{fill::brush::Layouts, pixels::Block, pool, recorder::Recorder, sheet::Tiles};
 use std::ops::Range;
 
 /// The format of a painted picture.
@@ -265,13 +265,13 @@ impl Averager {
     /// Add up what the passes of one turn left. The first turn starts anew.
     pub(crate) fn average(
         &self,
-        encoder: &mut wgpu::CommandEncoder,
+        recorder: &mut Recorder<'_>,
         turn: (&wgpu::BindGroup, u32),
         sheet: &pool::Sheet,
         still: &pool::Finished,
         first: bool,
     ) {
-        let mut pass = everywhere(encoder, &still.view, first);
+        let mut pass = recorder.pass("average", &still.view, first, None);
         pass.set_pipeline(&self.average);
         pass.set_bind_group(0, turn.0, &[turn.1]);
         pass.set_bind_group(1, &sheet.samples, &[]);
@@ -282,7 +282,7 @@ impl Averager {
     /// picture. The first window starts it anew.
     pub(crate) fn settle(
         &self,
-        encoder: &mut wgpu::CommandEncoder,
+        recorder: &mut Recorder<'_>,
         still: &pool::Finished,
         picture: &wgpu::TextureView,
         window: &Block,
@@ -290,7 +290,7 @@ impl Averager {
     ) {
         let [x, y] = window.min.map(|at| at as u32);
         let [width, height] = window.size.map(|side| side as f32);
-        let mut pass = everywhere(encoder, picture, first);
+        let mut pass = recorder.pass("settle", picture, first, None);
         pass.set_pipeline(&self.settle);
         pass.set_bind_group(0, &still.tone, &[]);
         pass.set_viewport(x as f32, y as f32, width, height, 0., 1.);
@@ -298,30 +298,6 @@ impl Averager {
         let corner = y << 16 | x;
         pass.draw(0..3, corner..corner + 1);
     }
-}
-
-fn everywhere<'e>(
-    encoder: &'e mut wgpu::CommandEncoder,
-    view: &wgpu::TextureView,
-    fresh: bool,
-) -> wgpu::RenderPass<'e> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("average"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: if fresh {
-                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-                } else {
-                    wgpu::LoadOp::Load
-                },
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        ..Default::default()
-    })
 }
 
 #[cfg(test)]

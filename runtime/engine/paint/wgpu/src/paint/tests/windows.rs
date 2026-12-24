@@ -141,7 +141,7 @@ fn windows_fit_together() {
         let picture = picture(seed);
         let one = paint(&mut painter, &picture, Quality::Draft);
         for parts in [2, 5] {
-            let other = painter.paint_within(&picture, Quality::Draft, whole / parts);
+            let other = squeezed(&mut painter, &picture, Quality::Draft, whole / parts);
             let other = bytes(&other.unwrap());
             let off = one.iter().zip(&other).map(|(one, other)| {
                 let parts = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
@@ -180,7 +180,7 @@ fn a_picture_can_be_too_much() {
     };
     let mut painter = painter();
     let mut paint = |times| {
-        let painted = painter.paint_within(&blurred(times), Quality::Draft, 200_000);
+        let painted = squeezed(&mut painter, &blurred(times), Quality::Draft, 200_000);
         painted.map(|texture| bytes(&texture))
     };
     let error = paint(40).unwrap_err().to_string();
@@ -199,7 +199,7 @@ fn a_blur_can_reach_far() {
         items.push(Place::HERE, drawing(left, plain(color(1., 0., 0., 1.))));
         items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma }]));
         let picture = Picture::of([300, 200], items);
-        let texture = painter().paint_within(&picture, Quality::Draft, 1_000_000);
+        let texture = squeezed(&mut painter(), &picture, Quality::Draft, 1_000_000);
         let painted = bytes(&texture.unwrap());
         // Half of the light falls on each side of the edge, where it was.
         let row = &painted[300 * 100..][..300];
@@ -240,7 +240,7 @@ fn many_wide_blurs_can_follow_each_other() {
         Quality::Draft,
     );
     for room in [8_650_000, 1_000_000] {
-        let many = painter.paint_within(&blurred(100., 6), Quality::Draft, room);
+        let many = squeezed(&mut painter, &blurred(100., 6), Quality::Draft, room);
         let many = bytes(&many.unwrap());
         let parts = one.iter().flatten().zip(many.iter().flatten());
         let off = parts.map(|(a, b)| a.abs_diff(*b)).max();
@@ -272,7 +272,7 @@ fn a_shadow_can_fall_far() {
         let falls = vec![falls(3., [by, 4.]), falls(5., [-9., by - 100.])];
         items.close(open, Place::HERE, effects(falls));
         let picture = Picture::of([300, 200], items);
-        let texture = painter.paint_within(&picture, Quality::Finished, 1_000_000);
+        let texture = squeezed(&mut painter, &picture, Quality::Finished, 1_000_000);
         bytes(&texture.unwrap())
     };
     let first = paint(1000.);
@@ -310,7 +310,7 @@ fn glass_can_look_far() {
     };
     all.push(place, Kind::Scene(Shared::new(scene)));
     let picture = Picture::of([300, 200], all);
-    let texture = painter().paint_within(&picture, Quality::Draft, 1_000_000);
+    let texture = squeezed(&mut painter(), &picture, Quality::Draft, 1_000_000);
     let row = &bytes(&texture.unwrap())[300 * 100..][..300];
     for x in [0, 60, 149, 220, 299] {
         let left_of = |edge: f64| below((edge - x as f64 - 0.5) / f64::from(sigma));

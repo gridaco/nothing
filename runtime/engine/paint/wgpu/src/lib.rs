@@ -9,6 +9,7 @@ mod paint;
 mod pixels;
 mod plan;
 mod pool;
+mod recorder;
 mod sheet;
 mod soften;
 mod textures;

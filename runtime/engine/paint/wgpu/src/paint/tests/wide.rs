@@ -177,7 +177,7 @@ fn a_smaller_image_shows_the_same() {
         let picture = Picture::of(SIZE, blurred(&large, 300.));
         // A blur by so much reads almost four million pixels.
         let [whole, smaller] = [ROOM, 2_000_000].map(|room| {
-            let painted = painter().paint_within(&picture, Quality::Finished, room);
+            let painted = squeezed(&mut painter(), &picture, Quality::Finished, room);
             bytes(&painted.unwrap())
         });
         let off = whole.iter().zip(&smaller).map(|(a, b)| {

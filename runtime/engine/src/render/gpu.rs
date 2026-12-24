@@ -590,10 +590,8 @@ impl Gpu {
     /// What a scene's picture looks like before anything is stacked on it.
     #[cfg(test)]
     pub(crate) fn paint_picture(&self, picture: &nothing_picture::Picture) -> Result<Vec<u8>> {
-        let texture = self
-            .scenes
-            .paint(picture, nothing_paint_wgpu::Quality::Finished)?;
-        self.read_texture(&texture)
+        let quality = nothing_paint_wgpu::Quality::Finished;
+        self.read_texture(&self.scenes.paint(picture, quality, "a picture")?)
     }
 
     #[cfg(test)]

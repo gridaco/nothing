@@ -47,7 +47,17 @@ fn painter() -> Painter {
 
 /// The bytes of every pixel.
 fn paint(painter: &mut Painter, picture: &Picture, quality: Quality) -> Vec<[u8; 4]> {
-    bytes(&painter.paint(picture, quality).unwrap())
+    bytes(&painter.paint(picture, quality, "test").unwrap())
+}
+
+/// Paint with room for only so many pixels.
+fn squeezed(
+    painter: &mut Painter,
+    picture: &Picture,
+    quality: Quality,
+    room: u64,
+) -> Result<wgpu::Texture> {
+    painter.paint_within(picture, quality, "test", room)
 }
 
 fn bytes(texture: &wgpu::Texture) -> Vec<[u8; 4]> {

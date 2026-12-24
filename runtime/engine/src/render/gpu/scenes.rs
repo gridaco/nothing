@@ -116,7 +116,8 @@ impl Scenes {
             } else {
                 Quality::Finished
             };
-            self.paint(&picture?, quality)
+            let name = scene.document().path().display().to_string();
+            self.paint(&picture?, quality, &name)
         });
         let texture = texture?;
         stats.raster_paints += 1;
@@ -134,8 +135,14 @@ impl Scenes {
         Ok(texture)
     }
 
-    pub(super) fn paint(&self, picture: &Picture, quality: Quality) -> Result<wgpu::Texture> {
-        let painted = self.painter.borrow_mut().paint(picture, quality);
+    /// The graphics card knows the picture by this name.
+    pub(super) fn paint(
+        &self,
+        picture: &Picture,
+        quality: Quality,
+        name: &str,
+    ) -> Result<wgpu::Texture> {
+        let painted = self.painter.borrow_mut().paint(picture, quality, name);
         painted.map_err(|error| GpuArtworkFault(error).into())
     }
 }

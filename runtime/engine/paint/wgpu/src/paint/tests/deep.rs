@@ -71,9 +71,9 @@ fn thousands_of_groups_can_stand_in_each_other() {
     check(&moved(8192, |_| Group::default()), 8., 1., 0.6);
 }
 
-/// Every group needs an image here, and each one waits for the one inside.
+/// A group that holds nothing but another one needs no image of its own.
 #[test]
-fn hundreds_of_images_can_stand_in_each_other() {
+fn hundreds_of_groups_can_fade_each_other() {
     let faded = |_| Group {
         merged: Some(Merged::new(Blend::Normal)),
         opacity: 0.997,
@@ -90,6 +90,32 @@ fn hundreds_of_images_can_stand_in_each_other() {
         ..effects(vec![Effect::Blur { sigma: 0. }])
     };
     check(&moved(128, glass), 0.125, 1., 8.);
+}
+
+/// Every group needs an image here, and each one waits for the one inside.
+#[test]
+fn hundreds_of_images_can_stand_in_each_other() {
+    let mut items = Items::default();
+    let mut open = Vec::new();
+    for number in 0..300 {
+        open.push(items.open());
+        let part = number as f32 / 300.;
+        let ink = plain(color(part, 1. - part, 0.5, 0.2));
+        let edge = rect([1.3 + part, 2.6 - part], [17.4, 11.2]);
+        items.push(Place::HERE, drawing(edge, ink));
+    }
+    for open in open.into_iter().rev() {
+        let about = Group {
+            merged: Some(Merged::new(Blend::Normal)),
+            opacity: 0.9,
+            ..Group::default()
+        };
+        items.close(open, Place::HERE, about);
+    }
+    let picture = Picture::of(SIZE, items);
+    // Each image is rounded, and the next one shows a tenth less of that.
+    let differs = differs(&mut painter(), &picture, Quality::Draft, STRAIGHT, 5.);
+    assert_eq!(differs, None);
 }
 
 /// Only the part of such a line that can be seen is cut. It has to look like
