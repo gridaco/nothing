@@ -15,7 +15,7 @@ use super::placed;
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{self, ExactTime, UnqualifiedAttributes};
 use nothing_picture::{
-    Blend, Drawing, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading, Shape,
+    Blend, Drawing, Effect, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading, Shape,
 };
 use skia_safe::{Matrix, Rect};
 use std::rc::Rc;
@@ -93,6 +93,9 @@ pub(in crate::render::ncf) fn mask_region(
 struct Scope {
     drawable: DrawableScope,
     pixels: PixelGrid,
+    /// A shader works on a group around it, in a box around everything there,
+    /// also what can't be seen.
+    boxed: bool,
 }
 
 impl Scope {
@@ -100,6 +103,7 @@ impl Scope {
         Self {
             drawable: DrawableScope::default(),
             pixels,
+            boxed: false,
         }
     }
 }
@@ -193,7 +197,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             Step::Member(member, parent) => self.member(ctx, member, parent, scope),
             Step::Owner(node) => self.owner(ctx, node, scope),
             Step::Shape(shape, element, geometry) => {
-                self.shape(ctx, shape, element, &geometry, &scope.pixels)
+                self.shape(ctx, shape, element, &geometry, scope)
             }
             Step::Contents {
                 owner,
@@ -372,7 +376,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         let behind = child(node, "backdrop-filter")
             .map(|adjustment| {
                 let within = geometry.as_ref().map(|(_, geometry)| &geometry.region);
-                filter::behind(ctx, adjustment, within)
+                filter::behind(ctx, adjustment, within, scope.boxed)
             })
             .transpose()?
             .flatten();
@@ -472,8 +476,9 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         mut scope: Scope,
     ) -> Result<()> {
         if let Some(filter) = child(owner, "filter") {
-            let effects = filter::effects(ctx, filter)?;
+            let effects = filter::effects(ctx, filter, scope.boxed)?;
             scope.pixels.reach(&effects, None);
+            scope.boxed |= effects.iter().any(|it| matches!(it, Effect::Look(_)));
             if let Some(merged) = &mut self.group().merged {
                 merged.effects = effects;
             }
@@ -510,10 +515,10 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         shape: Element<'a, 'input>,
         element: Element<'a, 'input>,
         geometry: &Geometry<'a, 'input>,
-        pixels: &PixelGrid,
+        Scope { pixels, boxed, .. }: &Scope,
     ) -> Result<()> {
         let bounds = geometry.paint_bounds;
-        for shadow in filter::box_shadows(ctx, shape, element, geometry, false)? {
+        for shadow in filter::box_shadows(ctx, shape, element, geometry, false, *boxed)? {
             self.items().push(Place::HERE, Kind::BoxShadow(shadow));
         }
         for (region, stack) in &geometry.fills {
@@ -524,7 +529,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             let drawing = fill(ctx, stack, &geometry.region, bounds, pixels)?;
             self.draw(Place::HERE, drawing);
         }
-        for shadow in filter::box_shadows(ctx, shape, element, geometry, true)? {
+        for shadow in filter::box_shadows(ctx, shape, element, geometry, true, *boxed)? {
             self.items().push(Place::HERE, Kind::BoxShadow(shadow));
         }
         for node in elements(shape).filter(|n| n.has_tag_name("stroke")) {

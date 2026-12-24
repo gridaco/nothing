@@ -58,6 +58,21 @@ device. The diagnostic says why. On macOS it also names the pass, with the
 scene file that it paints.
 [How the card is asked](../engine/src/render/gpu/card.rs)
 
+A scene can link [shaders](../../ncf/spec/filters.md#shaders) that somebody
+wrote. A shader is a program, so the engine runs those of a project only if
+its caller says that they may. The CLI says so with `--allow-shaders`.
+Without that, a picture that needs one fails with the code `shader_refused`,
+and every other picture is as usual. `Project::check_shaders` gives the same
+answer at once, for a caller that doesn't want to come to that picture first.
+Reading, checking and inspecting a project run nothing and need no consent.
+
+A mistake that shows only while a shader runs fails the picture with the code
+`shader_failed`. A distance below zero is one, and so is a loop that never
+ends. The graphics card isn't to blame, so nothing is tried on a fresh
+device. For both codes the source location is the shader's file, with the line
+and column if the mistake has them. The message also names the scene and the
+element that links the file.
+
 A successful picture carries its painter, fidelity, and any sampled
 diagnostics. The painter is always `gpu`. A diagnostic has a stable code and phase, a message, an
 optional source location, and the recovery when applicable. Cached artwork

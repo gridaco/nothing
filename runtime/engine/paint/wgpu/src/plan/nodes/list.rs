@@ -171,7 +171,9 @@ impl<'a> List<'a, '_> {
         }
         let seen = around.seen.here;
         let shows = (around.seen.anywhere, around.on_part);
-        let glass = group.behind.as_ref().map(|behind| Glass {
+        // Some glass softens nothing. It is only there for its box.
+        let behind = group.behind.as_ref().filter(|behind| behind.sigma != 0.);
+        let glass = behind.map(|behind| Glass {
             sigma: behind.sigma,
             within: (behind.within.as_ref()).map(|outline| self.cuts.want(outline, &place, &seen)),
             end: around.end,

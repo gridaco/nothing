@@ -1,6 +1,9 @@
 //! The first things of a scene often stay as they are, while it plays or while
 //! something above them is edited. Describing keeps them.
-use super::super::{ArtworkPatch, Scene, file::SceneFile, fonts::FontEnvironment};
+use super::{
+    super::{ArtworkPatch, Scene, file::SceneFile, fonts::FontEnvironment},
+    Shown,
+};
 use crate::{
     RenderDiagnostic, graphics::SampleTime, project::FrameRate, render_policy,
     render_snapshot::RenderViewport,
@@ -65,25 +68,21 @@ pub(super) struct Key {
     fonts: Weak<FontEnvironment>,
     inputs: Arc<[String]>,
     viewport: RenderViewport,
-    scale_to_output: bool,
+    standalone: bool,
+    shaders: bool,
 }
 
 impl Key {
     /// Nothing if every frame has to describe everything.
-    pub(super) fn new(
-        scene: &Scene,
-        viewport: RenderViewport,
-        scale_to_output: bool,
-        moment: (SampleTime, FrameRate),
-        pose: Option<&ArtworkPatch>,
-    ) -> Option<Self> {
+    pub(super) fn new(scene: &Scene, shown: &Shown, pose: Option<&ArtworkPatch>) -> Option<Self> {
         Some(Self {
-            part: scene.first_part(moment, pose)?,
+            part: scene.first_part((shown.time, shown.fps), pose)?,
             file: Arc::downgrade(&scene.file),
             fonts: Arc::downgrade(&scene.fonts),
             inputs: Arc::clone(&scene.inputs),
-            viewport,
-            scale_to_output,
+            viewport: shown.viewport,
+            standalone: shown.standalone,
+            shaders: shown.shaders,
         })
     }
 
@@ -93,7 +92,8 @@ impl Key {
             && self.fonts.ptr_eq(&other.fonts)
             && self.inputs == other.inputs
             && self.viewport == other.viewport
-            && self.scale_to_output == other.scale_to_output
+            && self.standalone == other.standalone
+            && self.shaders == other.shaders
     }
 }
 
@@ -212,7 +212,7 @@ mod tests {
         kept: &Kept,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Picture> {
-        scene.describe([40, 20].into(), true, at(frame), kept, pose)
+        scene.describe(shown([40, 20], true, at(frame)), kept, pose)
     }
 
     /// Where in memory the outline of each shape is.
@@ -314,10 +314,35 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_part_with_a_shader_is_only_for_who_may_run_it() -> Result<()> {
+        let still = r##"<solid color="#FF0000FF"/></paint></fill>"##;
+        let filter = r#"<filter><shader href="keep.wgsl"/></filter>"#;
+        let scene = SCENE.replacen(still, &format!("{still}{filter}"), 1);
+        let keep = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }";
+        let scene = files(&[("main.nothing", &scene), ("keep.wgsl", keep)])?;
+        let kept = Kept::default();
+        let describe = |shaders| {
+            let shown = Shown {
+                shaders,
+                ..shown([40, 20], true, at(0))
+            };
+            scene.describe(shown, &kept, None)
+        };
+        describe(true)?;
+        assert!(describe(false).is_err());
+        // It is still there for the others.
+        assert_eq!(
+            addresses(&describe(true)?)[0],
+            addresses(&describe(true)?)[0]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn only_so_many_parts_are_kept_and_none_of_a_scene_that_is_gone() -> Result<()> {
         let scene = source(SCENE)?;
         let kept = Kept::default();
-        let at_width = |width: u32| scene.describe([width, 20].into(), true, at(0), &kept, None);
+        let at_width = |width: u32| scene.describe(shown([width, 20], true, at(0)), &kept, None);
         // It stays until the end, so that nothing else gets its address.
         let first = at_width(40)?;
         for width in 41..41 + PARTS as u32 {

@@ -2,6 +2,7 @@
 use crate::font_report::AuthoredFontReport;
 use crate::graphics::{Content, Graphic, VideoClip};
 use crate::project_watch::InputOwner;
+use crate::render_policy::{ShaderRefused, into_failure};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -182,7 +183,7 @@ impl AuthoringDocument {
         use crate::render_snapshot::SnapshotSource;
         let root = &self.picture_root;
         let standalone = self.standalone_scene();
-        let (project, end, viewport) = match source {
+        let (mut project, end, viewport) = match source {
             SnapshotSource::Project => (
                 self.project.clone(),
                 standalone.map(|doc| doc.duration()).transpose()?.flatten(),
@@ -272,6 +273,7 @@ impl AuthoringDocument {
                 )
             }
         };
+        project.allow_shaders = self.project.allow_shaders;
         Ok((project, end, viewport))
     }
 
@@ -453,6 +455,10 @@ pub struct Project {
     pub graphics: Vec<crate::graphics::Graphic>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exposure: Option<crate::graphics::Exposure>,
+    /// Whether the shaders that its scenes link may run. They are programs, so
+    /// this is up to whoever opens the project, and never written in it.
+    #[serde(skip)]
+    pub allow_shaders: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -723,6 +729,45 @@ impl Project {
         self.shots.iter().try_fold(0u32, |end, s| {
             end.checked_add(s.duration).context("timeline too long")
         })
+    }
+
+    /// The files of the shaders that its scenes link.
+    pub fn shader_files(&self) -> BTreeSet<&Path> {
+        fn collect<'a>(layers: &'a [Graphic], files: &mut BTreeSet<&'a Path>) {
+            for layer in layers {
+                match &layer.content {
+                    Content::Ncf { scene, .. } => files.extend(scene.shader_files()),
+                    Content::Group { children } | Content::TransformGroup { children } => {
+                        collect(children, files);
+                    }
+                    Content::Scene3d(scene) => {
+                        for surface in scene.models.iter().flat_map(|model| &model.surfaces) {
+                            collect(&surface.layers, files);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut files = BTreeSet::new();
+        for layers in self.graphic_scopes() {
+            collect(layers, &mut files);
+        }
+        files
+    }
+
+    /// Fail if a shader may not run that some frame could need. Painting such
+    /// a frame would fail as well, but only then.
+    pub fn check_shaders(&self) -> Result<()> {
+        if self.allow_shaders {
+            return Ok(());
+        }
+        let files = self.shader_files();
+        let Some(file) = files.first() else {
+            return Ok(());
+        };
+        let refused = ShaderRefused(file.to_path_buf());
+        Err(into_failure(refused.into(), "shader_refused", "open"))
     }
 
     pub(crate) fn graphic_scopes(&self) -> impl Iterator<Item = &[Graphic]> {

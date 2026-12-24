@@ -125,6 +125,12 @@ impl Painter {
         answers.iter().try_for_each(Answer::hear)
     }
 
+    /// Don't ask that about the pictures so far. Whether there was a shader to
+    /// ask about, so that nobody can tell if they are whole.
+    pub fn forget_unfinished(&mut self) -> bool {
+        !std::mem::take(&mut self.answers).is_empty()
+    }
+
     fn paint_within(
         &mut self,
         picture: &Picture,

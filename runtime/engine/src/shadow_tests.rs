@@ -23,6 +23,7 @@ fn render(gpu: &Gpu, layers: Value, frame: u32) -> Result<Vec<u8>> {
                 video_layers: &Default::default(),
                 overlay: None,
                 scopes: vec![(&graphics, frame)],
+                shaders: false,
             },
             None,
             &mut PaintCache::default(),

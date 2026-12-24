@@ -193,6 +193,7 @@ pub(super) fn standalone_in(
         audio,
         graphics: vec![],
         exposure: None,
+        allow_shaders: false,
     };
     Ok(AuthoringDocument {
         project,
@@ -254,5 +255,6 @@ pub(super) fn captured_picture(scene: &Arc<Scene>) -> Result<Project> {
         audio: vec![],
         graphics: vec![],
         exposure: None,
+        allow_shaders: false,
     })
 }

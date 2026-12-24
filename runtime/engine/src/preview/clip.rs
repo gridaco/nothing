@@ -152,6 +152,7 @@ impl Scope {
             audio: vec![],
             graphics: vec![],
             exposure: project.exposure,
+            allow_shaders: project.allow_shaders,
         };
         let local = match self {
             Self::Picture(path) => {

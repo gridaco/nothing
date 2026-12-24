@@ -354,6 +354,41 @@ fn glass_that_starts_moves_nothing_beside_it() {
     assert!(softened > 80, "{softened}");
 }
 
+#[test]
+fn glass_that_softens_nothing_changes_nothing() {
+    for within in [None, Some(rect([12.3, 8.6], [41.7, 30.2]))] {
+        let shown = |behind: Option<f32>| {
+            let mut items = Items::default();
+            for at in [0., 9.3, 21.7, 33.] {
+                items.push(Place::HERE, red_box([at, 3.5], [at + 5., 31.2]));
+            }
+            let open = items.open();
+            items.push(Place::HERE, red_box([14.2, 11.], [30.9, 20.4]));
+            let about = Group {
+                behind: behind.map(|sigma| Behind {
+                    sigma,
+                    within: within.clone(),
+                }),
+                mask: Some(Mask::Outline {
+                    place: Place::HERE,
+                    outline: rect([10.4, 7.], [39.5, 33.3]),
+                }),
+                opacity: 0.7,
+                ..Group::default()
+            };
+            items.close(open, Place::HERE, about);
+            paint(
+                &mut painter(),
+                &Picture::of([48, 36], items),
+                Quality::Finished,
+            )
+        };
+        let without = shown(None);
+        assert!(shown(Some(0.)) == without, "{within:?}");
+        assert!(shown(Some(0.5)) != without, "{within:?}");
+    }
+}
+
 /// The edges of glass can lie on whole pixels except for what numbers round.
 #[test]
 fn glass_takes_no_pixel_that_it_only_touches() {

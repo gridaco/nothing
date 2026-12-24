@@ -176,6 +176,7 @@ fn picture_damage(
         exposure,
         shots,
         overlays,
+        allow_shaders,
         fps: _,
         audio: _,
     } = new;
@@ -183,6 +184,7 @@ fn picture_damage(
         || old.title != *title
         || old.graphics != *graphics
         || old.exposure != *exposure
+        || old.allow_shaders != *allow_shaders
         || changed.contains(&InputOwner::ProjectPicture)
         || old.shots.len() != shots.len()
         || old.overlays.len() != overlays.len()

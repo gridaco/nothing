@@ -3,6 +3,8 @@ mod attach;
 #[cfg(feature = "host-audio")]
 mod bounds;
 mod brush;
+#[cfg(test)]
+mod cases;
 mod describe;
 #[cfg(feature = "host-audio")]
 mod editor;
@@ -34,6 +36,7 @@ mod text;
 
 #[cfg(feature = "host-audio")]
 pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, TextPosition};
+pub(super) use describe::Shown;
 #[cfg(feature = "host-audio")]
 pub(crate) use editor::{EditorPose, EditorText};
 pub(crate) use font_inventory::AuthoredFonts;
@@ -145,17 +148,28 @@ impl Scene {
     }
 
     fn find_file(&self, path: &Path) -> Option<&Arc<SceneFile>> {
+        self.files().find(|file| file.doc.path() == path)
+    }
+
+    /// Its own file and those of the scenes in it, each one once.
+    fn files(&self) -> impl Iterator<Item = &Arc<SceneFile>> {
         let mut pending = vec![&self.file];
         let mut visited = BTreeSet::new();
-        while let Some(file) = pending.pop() {
-            if file.doc.path() == path {
-                return Some(file);
+        std::iter::from_fn(move || {
+            loop {
+                let file = pending.pop()?;
+                if visited.insert(file.doc.path()) {
+                    pending.extend(file.references.values());
+                    return Some(file);
+                }
             }
-            if visited.insert(file.doc.path()) {
-                pending.extend(file.references.values());
-            }
-        }
-        None
+        })
+    }
+
+    /// The files of the shaders that it links.
+    pub(crate) fn shader_files(&self) -> impl Iterator<Item = &Path> {
+        let programs = self.files().flat_map(|file| file.shaders.values());
+        programs.map(|program| program.shader().file.as_path())
     }
 
     pub(crate) fn graphic(self: &Arc<Self>, fps: FrameRate) -> Graphic {

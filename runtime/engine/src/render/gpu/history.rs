@@ -243,6 +243,7 @@ mod tests {
                     video_layers: &HashMap::new(),
                     overlay: None,
                     scopes: vec![(std::slice::from_ref(&layer), 10)],
+                    shaders: false,
                 },
                 None,
                 None,

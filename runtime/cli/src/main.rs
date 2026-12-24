@@ -100,6 +100,10 @@ enum Command {
         /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
         project: PathBuf,
         #[arg(long)]
         frame: u32,
@@ -113,6 +117,10 @@ enum Command {
         /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
         project: PathBuf,
         #[arg(long)]
         out: PathBuf,
@@ -134,6 +142,10 @@ enum Command {
         /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
         project: PathBuf,
         /// Sample a standalone .nothing scene at this output rate (e.g. 60 or 30000/1001).
         #[arg(long, value_parser = parse_rate)]
@@ -164,7 +176,8 @@ fn parse_rate(text: &str) -> Result<FrameRate> {
     Ok(FrameRate(numerator.parse()?, denominator.parse()?))
 }
 
-fn load_project(path: &Path, fps: Option<FrameRate>) -> Result<Project> {
+/// Open a project to paint it. `allow_shaders` is whether its shaders may run.
+fn load_project(path: &Path, fps: Option<FrameRate>, allow_shaders: bool) -> Result<Project> {
     let document = match fps {
         Some(fps) => AuthoringDocument::load_at_rate(path, fps),
         None => AuthoringDocument::load(path, None),
@@ -179,7 +192,11 @@ fn load_project(path: &Path, fps: Option<FrameRate>) -> Result<Project> {
         });
         RenderFailure(vec![diagnostic])
     })?;
-    Ok(document.project)
+    let mut project = document.project;
+    project.allow_shaders = allow_shaders;
+    // Not only once it gets to a frame with one, which can take a while.
+    project.check_shaders()?;
+    Ok(project)
 }
 
 fn warn_missing_families(report: &FontReport) {
@@ -298,14 +315,8 @@ fn print_render_warnings<'a>(diagnostics: impl IntoIterator<Item = &'a RenderDia
 fn print_diagnostic(level: &str, diagnostic: &RenderDiagnostic) {
     let mut stderr = std::io::stderr().lock();
     let _ = write!(stderr, "{level} [{}]", diagnostic.code);
-    if let Some(source) = &diagnostic.source {
-        let _ = write!(stderr, " {}", source.file.display());
-        if let Some(line) = source.line {
-            let _ = write!(stderr, ":{line}");
-        }
-        if let Some(column) = source.column {
-            let _ = write!(stderr, ":{column}");
-        }
+    if let Some(place) = diagnostic.place() {
+        let _ = write!(stderr, " {place}");
     }
     let _ = writeln!(stderr, ": {}", diagnostic.message);
 }
@@ -327,6 +338,9 @@ fn main() -> std::process::ExitCode {
                 }
                 for diagnostic in &diagnostics {
                     print_diagnostic("error", diagnostic);
+                }
+                if diagnostics.iter().any(|it| it.code == "shader_refused") {
+                    eprintln!("If you trust this project, add --allow-shaders.");
                 }
             }
             std::process::ExitCode::FAILURE
@@ -425,13 +439,14 @@ fn run() -> Result<()> {
         }
         Command::Thumbnail {
             strict,
+            allow_shaders,
             project,
             frame,
             width,
             out,
         } => {
             let filmstrip = nothing_engine::preview::Filmstrip::open_with_policy(
-                load_project(&project, None)?,
+                load_project(&project, None, allow_shaders)?,
                 width,
                 mode(strict),
             )?;
@@ -456,8 +471,10 @@ fn run() -> Result<()> {
             out,
             fps,
             strict,
+            allow_shaders,
         } => {
-            let mut engine = Engine::new_with_policy(load_project(&project, fps)?, mode(strict))?;
+            let project = load_project(&project, fps, allow_shaders)?;
+            let mut engine = Engine::new_with_policy(project, mode(strict))?;
             let report = nothing_engine::export::write_mp4(&mut engine, &out)?;
             print_render_warnings(report.diagnostics.iter().map(|entry| &entry.diagnostic));
             println!("{}", serde_json::to_string_pretty(&report)?);
@@ -470,13 +487,14 @@ fn run() -> Result<()> {
         } => run_editor(&project, manual_save),
         Command::Render {
             strict,
+            allow_shaders,
             project,
             fps,
             frames,
             trace_final,
             out,
         } => render_images(
-            load_project(&project, fps)?,
+            load_project(&project, fps, allow_shaders)?,
             frames,
             trace_final,
             out,

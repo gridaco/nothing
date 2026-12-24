@@ -25,7 +25,7 @@ use effect_text::EffectText;
 use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
-use super::ncf::ArtworkPatch;
+use super::ncf::{ArtworkPatch, Shown};
 use super::{LayerSample, sample_layer, sample_mask};
 use crate::graphics::{
     self, Blend, Content, Exposure, Graphic, ObjectMatte, PaintCache, PaintStats, SampleTime,
@@ -35,7 +35,7 @@ use crate::media::{DecodedFrame, FrameAlpha};
 use crate::render_runtime::RenderBackend;
 use anyhow::{Context, Result, ensure};
 pub(crate) use card::Card;
-use scenes::{Scenes, Shown};
+use scenes::Scenes;
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
@@ -656,6 +656,7 @@ impl Gpu {
                 video_layers: &HashMap::new(),
                 overlay,
                 scopes: vec![(graphics, frame)],
+                shaders: false,
             },
             None,
             cache,
@@ -724,6 +725,7 @@ impl Gpu {
             video_layers,
             overlay,
             mut scopes,
+            shaders,
         } = inputs;
         let [width, height] = raster.size;
         let [source_width, source_height] = authored;
@@ -984,6 +986,7 @@ impl Gpu {
                     time: SampleTime::at(clock, exposure, index).with_fraction(fraction),
                     cache,
                     ncf_patch,
+                    shaders,
                     stats: &mut stats,
                 };
                 painter.layers(
@@ -1460,6 +1463,7 @@ impl Gpu {
             })
             .context("wait for offscreen composition")?;
         let longest_pass = self.card.finished()?;
+        self.scenes.finished()?;
         rx.recv_timeout(Duration::from_secs(1))
             .context("wait for frame mapping")?
             .context("map finished frame")?;
@@ -1499,6 +1503,8 @@ pub(crate) struct FrameInputs<'a> {
     pub overlay: Option<Overlay<'a>>,
     /// Ordered artwork and the frame in each owning shot or placement.
     pub scopes: Vec<(&'a [Graphic], u32)>,
+    /// Whether the shaders that scenes link may run.
+    pub shaders: bool,
 }
 
 pub(crate) enum PrimaryPicture<'a> {
@@ -1865,6 +1871,7 @@ struct ScenePainter<'a> {
     time: SampleTime,
     cache: &'a mut PaintCache,
     ncf_patch: Option<&'a ArtworkPatch>,
+    shaders: bool,
     stats: &'a mut PaintStats,
 }
 
@@ -1963,6 +1970,7 @@ impl ScenePainter<'_> {
                         standalone: *standalone,
                         time: self.time.with_frame(frame),
                         fps: *fps,
+                        shaders: self.shaders,
                     };
                     let scenes = &self.gpu.scenes;
                     let texture = scenes.texture(scene, shown, self.ncf_patch, self.stats)?;
@@ -2335,6 +2343,7 @@ mod tests {
                 video_layers: &HashMap::new(),
                 overlay: None,
                 scopes: vec![(layers, 0)],
+                shaders: false,
             };
             Ok(gpu
                 .compose_exposed(inputs, exposure, &mut PaintCache::default())?
@@ -2509,6 +2518,7 @@ mod tests {
                     video_layers: &HashMap::new(),
                     overlay: None,
                     scopes: vec![(std::slice::from_ref(layer), frame)],
+                    shaders: false,
                 },
                 exposure,
                 &mut cache,

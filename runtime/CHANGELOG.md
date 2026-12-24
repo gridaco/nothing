@@ -12,6 +12,13 @@
   every blur and shadow that a layer can have. It works on the finished picture
   of the camera's scene. Past the frame the colors at its edge go on, so a blur
   leaves no dark rim. This is provisional, too.
+- A layer or a camera can have a [shader of your own](../ncf/spec/filters.md#shaders):
+  a WGSL function in a file beside the scene, with numbers and colors that the
+  scene sets and keys. It works in the units of what it is on, wherever that is
+  moved, turned or enlarged. A mistake names the file, the line and the reason,
+  or the control. `nothing check` finds most of them and runs nothing. A shader
+  is a program, so `nothing render`, `thumbnail` and `export` run those of a
+  project only with `--allow-shaders`. The rules are provisional.
 - Exported films match the preview. Export applied the Rec. 709 camera curve,
   which crushed shadows. It now keeps the preview's colors and tags the file as
   sRGB. Nothing accepts these files back as footage.

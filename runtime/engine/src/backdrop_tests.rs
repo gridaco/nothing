@@ -34,6 +34,7 @@ fn picture(
         video_layers: &Default::default(),
         scopes: vec![(&graphics, 0)],
         overlay: None,
+        shaders: false,
     };
     Ok(gpu
         .compose_exposed(inputs, exposure, &mut PaintCache::default())?

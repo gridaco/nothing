@@ -1,7 +1,7 @@
 //! Small scenes for the tests of this module, and how to see them painted. No
 //! other test here names the painter.
 pub(super) use super::Kept;
-use super::{ArtworkPatch, Scene};
+use super::{ArtworkPatch, Scene, Shown};
 use crate::{
     graphics::{Raster, SampleTime},
     project::FrameRate,
@@ -16,6 +16,21 @@ use std::{
     sync::{Arc, LazyLock, Mutex, PoisonError},
 };
 
+/// A moment of a scene whose shaders may run.
+pub(super) fn shown(
+    viewport: impl Into<RenderViewport>,
+    standalone: bool,
+    (time, fps): (SampleTime, FrameRate),
+) -> Shown {
+    Shown {
+        viewport: viewport.into(),
+        standalone,
+        time,
+        fps,
+        shaders: true,
+    }
+}
+
 impl Scene {
     /// Describe a frame at 24 frames per second.
     pub(super) fn describe_frame(
@@ -24,7 +39,7 @@ impl Scene {
         frame: u32,
     ) -> Result<Picture> {
         let moment = (SampleTime::at(frame, None, 0), FrameRate(24, 1));
-        self.describe(viewport.into(), true, moment, &Kept::default(), None)
+        self.describe(shown(viewport, true, moment), &Kept::default(), None)
     }
 
     /// Describe a frame and paint it.
@@ -33,11 +48,11 @@ impl Scene {
         viewport: impl Into<RenderViewport>,
         time: SampleTime,
         fps: FrameRate,
-        scale_to_output: bool,
+        standalone: bool,
         kept: &Kept,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Raster> {
-        let picture = self.describe(viewport.into(), scale_to_output, (time, fps), kept, pose)?;
+        let picture = self.describe(shown(viewport, standalone, (time, fps)), kept, pose)?;
         paint(&picture)
     }
 

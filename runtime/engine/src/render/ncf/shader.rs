@@ -1,14 +1,17 @@
 //! The shaders that authors write: their files, and what a scene says about
 //! them.
-use super::{Element, elements};
-use crate::media::probe::check_regular_file;
+use super::{
+    Element, elements,
+    moment::{Moment, Shaders},
+};
+use crate::{media::probe::check_regular_file, render_policy::ShaderRefused};
 use anyhow::{Context, Result, anyhow, bail};
 use nothing_format::ncf::{
     self, NcfDocument, UnqualifiedAttributes,
     shader::{Control as Value, check_name},
 };
 use nothing_paint_wgpu::look::{Control, Kind, LONGEST, Program};
-use nothing_picture::{Shader, Shared};
+use nothing_picture::{Input, Look, Shader, Shared};
 use std::{
     fs::File,
     io::Read,
@@ -85,6 +88,35 @@ pub(super) fn check(doc: &NcfDocument, shader: Element<'_, '_>, program: &Progra
     Ok(())
 }
 
+/// What a shader does at a moment. Nothing of it runs before this, and it only
+/// gets past here if it may. `None` if it is left out.
+pub(super) fn look(ctx: &Moment<'_>, shader: Element<'_, '_>) -> Result<Option<Look>> {
+    let href = shader.unqualified_attribute("href").unwrap_or_default();
+    let program = ctx.file.shaders.get(href);
+    let program = program.with_context(|| ctx.error(shader, "missing prepared shader"))?;
+    match ctx.shaders {
+        Shaders::Run => {}
+        Shaders::Refused => bail!(ShaderRefused(program.shader().file.clone())),
+        Shaders::LeftOut => return Ok(None),
+    }
+    let input = |Control { name, kind }: &Control| -> Result<Input> {
+        let param = params(shader).find(|param| self::name(*param) == name);
+        let param = param.with_context(|| format!("control {name:?} has no value"))?;
+        let value = match kind {
+            Kind::Number => ctx.required(param, "value").map(Input::Number),
+            Kind::Color => ctx.color(param, "value").map(Input::Color),
+        };
+        value.with_context(|| format!("control {name:?}"))
+    };
+    let inputs: Vec<_> = program
+        .controls()
+        .iter()
+        .map(input)
+        .collect::<Result<_>>()?;
+    let reach = program.reach(&inputs)?;
+    Ok(Some(Look::new(program.shader().clone(), inputs, reach)))
+}
+
 fn params<'a, 'input>(shader: Element<'a, 'input>) -> impl Iterator<Item = Element<'a, 'input>> {
     elements(shader).filter(|node| node.has_tag_name("param"))
 }
@@ -103,8 +135,11 @@ fn names(controls: &[Control]) -> String {
 }
 
 #[cfg(test)]
+mod cases;
+
+#[cfg(test)]
 mod tests {
-    use super::super::{Scene, testing::*};
+    use super::super::Scene;
     use super::*;
     use nothing_format::ncf::NcfDocument;
     use std::{fs, path::PathBuf, sync::Arc};

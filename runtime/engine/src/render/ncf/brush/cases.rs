@@ -3,20 +3,16 @@ use super::super::testing::*;
 use super::*;
 use crate::graphics::{Raster, SampleTime};
 use crate::project::FrameRate;
-use crate::render::ncf::Scene;
+use crate::render::ncf::{Scene, cases};
 use nothing_format::ncf;
 use nothing_format::ncf::NcfDocument;
 use std::{path::Path, sync::Arc};
 
 // Match the innermost source location, ignoring tags mentioned in the
 // explanation or in earlier contexts from the parent drawable.
-fn brush_diagnostic_matches(
-    path: &Path,
-    doc: &roxmltree::Document<'_>,
-    error: &str,
-    want: &str,
-) -> bool {
-    let Some((tag, hint)) = want.strip_prefix("diag ").and_then(|s| s.split_once(' ')) else {
+fn brush_diagnostic_matches(path: &Path, source: &str, error: &str, want: &str) -> bool {
+    let doc = roxmltree::Document::parse(source).expect("a scene that can be read");
+    let Some((tag, hint)) = want.split_once(' ') else {
         return false;
     };
     doc.descendants()
@@ -36,22 +32,14 @@ fn brush_diagnostic_matches(
 #[test]
 fn brush_diagnostics_reject_the_wrong_owner_even_when_mentioned() -> Result<()> {
     let path = Path::new("sample.nothing");
-    let doc = roxmltree::Document::parse("<stroke><brush/></stroke>")?;
+    let source = "<stroke><brush/></stroke>";
+    let doc = roxmltree::Document::parse(source)?;
     let stroke = ncf::location(path, doc.root_element());
     let brush = ncf::location(path, doc.root_element().first_element_child().unwrap());
     let message = format!("{stroke}: {brush}: missing artwork on <stroke>");
-    assert!(brush_diagnostic_matches(
-        path,
-        &doc,
-        &message,
-        "diag <brush> missing artwork"
-    ));
-    assert!(!brush_diagnostic_matches(
-        path,
-        &doc,
-        &message,
-        "diag <stroke> missing artwork"
-    ));
+    let matches = |want| brush_diagnostic_matches(path, source, &message, want);
+    assert!(matches("<brush> missing artwork"));
+    assert!(!matches("<stroke> missing artwork"));
     Ok(())
 }
 
@@ -60,158 +48,29 @@ fn brush_diagnostics_reject_the_wrong_owner_even_when_mentioned() -> Result<()> 
 /// pixel. An observation holds over a disc of radius 1.5, which contains
 /// the pixel under its point.
 fn brush_cases(folder: &str) -> Result<usize> {
-    fn copy(from: &Path, to: &Path) -> Result<()> {
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            let target = to.join(entry.file_name());
-            if entry.file_type()?.is_dir() {
-                copy(&entry.path(), &target)?;
-            } else {
-                std::fs::copy(entry.path(), target)?;
-            }
-        }
-        Ok(())
-    }
-    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes");
-    // An edited scene still sits beside its artwork.
-    let scratch = tempfile::tempdir()?;
-    copy(&corpus, scratch.path())?;
-    let cases = corpus.join(folder);
-    let mut names: Vec<String> = std::fs::read_dir(&cases)?
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            (path.extension()? == "expect")
-                .then(|| path.file_stem()?.to_str().map(str::to_owned))?
-        })
-        .collect();
-    names.sort();
-    ensure!(!names.is_empty(), "no brush cases in {}", cases.display());
-
-    let mut checked = 0;
-    for name in names {
-        let original = std::fs::read_to_string(cases.join(format!("{name}.nothing")))?;
-        let expectations = std::fs::read_to_string(cases.join(format!("{name}.expect")))?;
-        // Each edit applies to the scene as written.
-        let mut variants = vec![(original.clone(), Vec::new())];
-        for line in expectations.lines().map(str::trim) {
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some(edit) = line.strip_prefix("edit: ") {
-                let (old, new) = edit.split_once(" -> ").context("edit: old -> new")?;
-                ensure!(original.matches(old).count() == 1, "{name}: {line}");
-                variants.push((original.replacen(old, new, 1), Vec::new()));
-                continue;
-            }
-            let (frame, observation) = line
-                .strip_prefix("frame ")
-                .and_then(|rest| rest.split_once(": "))
-                .with_context(|| format!("{name}: {line}"))?;
-            let frame: u32 = frame.parse()?;
-            variants.last_mut().unwrap().1.push((frame, observation));
-        }
-
-        for (source, observations) in variants {
-            let path = scratch.path().join(folder).join(format!("{name}.nothing"));
-            std::fs::write(&path, &source)?;
-            let xml = roxmltree::Document::parse(&source);
-            let size = xml.as_ref().ok().and_then(|xml| {
-                let read = |key| {
-                    xml.root_element()
-                        .unqualified_attribute(key)?
-                        .parse::<u32>()
-                        .ok()
-                };
-                Some([read("width")?, read("height")?])
-            });
-            let scene = NcfDocument::open(&path).and_then(|document| {
-                Scene::prepare(
-                    Arc::new(document),
-                    Arc::default(),
-                    &mut |path| NcfDocument::open(path).map(Arc::new),
-                    &mut |_| {},
-                )
-            });
-            let mut frames: Vec<u32> = observations.iter().map(|(frame, _)| *frame).collect();
-            frames.sort_unstable();
-            frames.dedup();
-            for frame in frames {
-                let wanted: Vec<&str> = observations
-                    .iter()
-                    .filter(|(at, _)| *at == frame)
-                    .map(|(_, observation)| *observation)
-                    .collect();
-                let picture = scene
-                    .as_ref()
-                    .map_err(|error| format!("{error:#}"))
-                    .and_then(|scene| {
-                        let size = size.context("canvas size").map_err(|e| e.to_string())?;
-                        scene
-                            .paint_frame(
-                                size,
-                                SampleTime::at(frame, None, 0),
-                                FrameRate(24, 1),
-                                true,
-                                &Kept::default(),
-                                None,
-                            )
-                            .map_err(|error| format!("{error:#}"))
-                    });
-                let refused = wanted.iter().any(|want| want.starts_with("diag "));
-                let raster = match picture {
-                    Err(error) if refused => {
-                        // A refused sample has no picture to observe.
-                        ensure!(
-                            wanted.iter().all(|want| want.starts_with("diag ")),
-                            "{name} frame {frame}"
-                        );
-                        let doc = xml.as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
-                        for want in &wanted {
-                            ensure!(
-                                brush_diagnostic_matches(&path, doc, &error, want),
-                                "{name} frame {frame}: {want}; got {error}"
-                            );
-                        }
-                        checked += wanted.len();
-                        continue;
-                    }
-                    Err(error) => bail!("{name} frame {frame}: {error}"),
-                    Ok(_) if refused => {
-                        bail!("{name} frame {frame}: expected a diagnostic: {wanted:?}")
-                    }
-                    Ok(raster) => raster,
-                };
-                for want in wanted {
-                    let fields: Vec<&str> = want.split_whitespace().collect();
-                    let (x, y): (f64, f64) = (fields[1].parse()?, fields[2].parse()?);
-                    let [r, g, b, a] = pixel(&raster, x.floor() as usize, y.floor() as usize);
-                    let at = format!("{name} frame {frame}: {want}; got {:?}", [r, g, b, a]);
-                    match (fields[0], fields.get(3)) {
-                        ("clear", None) => ensure!(a == 0, "{at}"),
-                        // No paint in these cases is under half opaque.
-                        ("ink", None) => ensure!(a >= 126, "{at}"),
-                        ("ink", Some(color)) => {
-                            let value =
-                                u32::from_str_radix(color.strip_prefix('#').context("color")?, 16)?
-                                    .to_be_bytes();
-                            // The topmost paint over a clear canvas, with
-                            // premultiplied alpha.
-                            let alpha = u32::from(value[3]);
-                            for (got, straight) in [r, g, b].into_iter().zip(value) {
-                                let want = (u32::from(straight) * alpha + 127) / 255;
-                                ensure!(u32::from(got).abs_diff(want) <= 2, "{at}");
-                            }
-                            ensure!(u32::from(a).abs_diff(alpha) <= 2, "{at}");
-                        }
-                        _ => bail!("{name}: unknown expectation: {want}"),
-                    }
-                    checked += 1;
+    let rules = cases::Rules {
+        refuses: brush_diagnostic_matches,
+        shows: |raster, word, [x, y], color| {
+            let there = pixel(raster, x.floor() as usize, y.floor() as usize);
+            let shows = match (word, color) {
+                ("clear", _) => there[3] == 0,
+                // No paint in these cases is under half opaque.
+                (_, None) => there[3] >= 126,
+                // The topmost paint over a clear canvas, with premultiplied
+                // alpha.
+                (_, Some(color)) => {
+                    let alpha = u32::from(color[3]);
+                    let part = |channel: usize| match channel {
+                        3 => alpha,
+                        _ => (u32::from(color[channel]) * alpha + 127) / 255,
+                    };
+                    (0..4).all(|channel| u32::from(there[channel]).abs_diff(part(channel)) <= 2)
                 }
-            }
-        }
-    }
-    Ok(checked)
+            };
+            shows.then_some(()).ok_or_else(|| format!("{there:?}"))
+        },
+    };
+    cases::run("brush-strokes", folder, &rules)
 }
 
 #[test]
@@ -367,13 +226,8 @@ fn hidden_group_preserves_device_checks_through_nested_references() -> Result<()
             },
             &mut |_| {},
         )?;
-        scene.describe(
-            [200; 2].into(),
-            false,
-            (SampleTime::at(0, None, 0), FrameRate(24, 1)),
-            &Kept::default(),
-            None,
-        )
+        let start = (SampleTime::at(0, None, 0), FrameRate(24, 1));
+        scene.describe(shown([200; 2], false, start), &Kept::default(), None)
     };
     let raster = paint(&draw(r#"type="stretch""#)?)?;
     assert!(raster.rgba.chunks_exact(4).all(|p| p == [0, 68, 136, 255]));
@@ -456,9 +310,9 @@ fn scatter_device_work_limit_reports_at_brush() -> Result<()> {
         assert!(
             brush_diagnostic_matches(
                 &path,
-                &roxmltree::Document::parse(&xml)?,
+                &xml,
                 &message,
-                "diag <brush> scattered artwork needs too many samples",
+                "<brush> scattered artwork needs too many samples",
             ),
             "{message}"
         );

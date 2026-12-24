@@ -4,12 +4,12 @@ use crate::{
     GpuArtworkFault, RenderDiagnostic,
     graphics::{PaintStats, SampleTime},
     project::FrameRate,
-    render::ncf::{self, ArtworkPatch, Scene},
+    render::ncf::{self, ArtworkPatch, Scene, Shown},
     render_policy,
     render_snapshot::RenderViewport,
 };
 use anyhow::Result;
-use nothing_paint_wgpu::{Painter, Quality};
+use nothing_paint_wgpu::{Mistake, Painter, Quality};
 use nothing_picture::Picture;
 use std::{
     cell::RefCell,
@@ -29,15 +29,6 @@ pub(super) struct Scenes {
     textures: RefCell<Textures>,
 }
 
-/// How a scene is shown.
-#[derive(Clone, Copy)]
-pub(super) struct Shown {
-    pub(super) viewport: RenderViewport,
-    pub(super) standalone: bool,
-    pub(super) time: SampleTime,
-    pub(super) fps: FrameRate,
-}
-
 impl Scenes {
     pub(super) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         Self {
@@ -55,7 +46,28 @@ impl Scenes {
             scene.media_profiles(&mut movies);
         }
         self.described.begin_frame(movies);
-        self.textures.borrow_mut().sweep();
+        let mut textures = self.textures.borrow_mut();
+        // The frame before broke off, and nobody asked whether it is whole.
+        if self.painter.borrow_mut().forget_unfinished() {
+            textures.0.clear();
+        }
+        textures.sweep();
+    }
+
+    /// Whether every shader that an author wrote came to an end in what was
+    /// painted for this frame. The device has to be through with it.
+    pub(super) fn finished(&self) -> Result<()> {
+        let finished = self.painter.borrow_mut().finished();
+        #[cfg(test)]
+        let finished = finished.and_then(|()| match crate::RENDER_TEST_ENDLESS_SHADER.take() {
+            Some(mistake) => Err(mistake.into()),
+            None => Ok(()),
+        });
+        finished.map_err(|error| {
+            // Any of them may have holes.
+            self.textures.borrow_mut().0.clear();
+            at_fault(error)
+        })
     }
 
     /// Let go of everything that is kept.
@@ -79,6 +91,7 @@ impl Scenes {
             standalone,
             time,
             fps,
+            shaders,
         } = shown;
         let pose = edit.filter(|edit| scene.affected_by(edit));
         let when = if pose.is_some() {
@@ -92,6 +105,7 @@ impl Scenes {
             scene: Arc::downgrade(scene),
             viewport,
             standalone,
+            shaders,
             when,
         });
         if let Some(key) = &key
@@ -107,9 +121,9 @@ impl Scenes {
             raster: viewport.raster.with_draft(false),
             ..viewport
         };
+        let shown = Shown { viewport, ..shown };
         let (texture, diagnostics) = render_policy::capture(|| {
-            let moment = (time, fps);
-            let picture = scene.describe(viewport, standalone, moment, &self.described, pose);
+            let picture = scene.describe(shown, &self.described, pose);
             stats.ncf_part_hits += self.described.take_part_hits();
             let quality = if draft {
                 Quality::Draft
@@ -144,7 +158,16 @@ impl Scenes {
         name: &str,
     ) -> Result<wgpu::Texture> {
         let painted = self.painter.borrow_mut().paint(picture, quality, name);
-        painted.map_err(|error| GpuArtworkFault(error.context(name.to_owned())).into())
+        painted.map_err(|error| at_fault(error.context(name.to_owned())))
+    }
+}
+
+/// Say that the graphics card is to blame, unless it is a shader's author.
+fn at_fault(error: anyhow::Error) -> anyhow::Error {
+    if error.is::<Mistake>() {
+        error
+    } else {
+        GpuArtworkFault(error).into()
     }
 }
 
@@ -162,6 +185,7 @@ struct Key {
     scene: Weak<Scene>,
     viewport: RenderViewport,
     standalone: bool,
+    shaders: bool,
     when: When,
 }
 
@@ -172,6 +196,7 @@ impl Key {
             && self.viewport.authored == wanted.viewport.authored
             && self.viewport.raster.serves(wanted.viewport.raster)
             && self.standalone == wanted.standalone
+            && self.shaders == wanted.shaders
             && self.when == wanted.when
     }
 }

@@ -463,6 +463,29 @@ mod tests {
         Ok(())
     }
 
+    /// Nothing is painted to answer where the pointer is, so nobody can say what
+    /// a shader makes of a mask. What it works on is there.
+    #[test]
+    fn a_shader_in_a_mask_counts_as_if_it_were_not_there() -> Result<()> {
+        let scene = r##"<scene width="80" height="60" frame-rate="24">
+            <group>
+                <mask type="alpha"><shape translate-x="40" translate-y="30"><ellipse rx="10" ry="10"/>
+                    <fill><paint><solid color="#000000FF"/></paint></fill>
+                    <filter><shader href="clear.wgsl"/></filter></shape></mask>
+                <shape translate-x="40" translate-y="30"><rect width="80" height="60"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+            </group>
+        </scene>"##;
+        let clear = "fn effect(p: vec2f, color: vec4f) -> vec4f { return vec4f(); }";
+        let scene = files(&[("main.nothing", scene), ("clear.wgsl", clear)])?;
+        let hits = |x| {
+            let point = PickArea::Point(Point::new(x, 30.));
+            scene.pick([80, 60], &ncf::frame_time(0, 24, 1), true, point, true)
+        };
+        assert_eq!(hits(45.)?, [[0, 1]]);
+        assert!(hits(55.)?.is_empty());
+        Ok(())
+    }
+
     #[test]
     fn linked_movie_picking_follows_placement_time_transform_and_mask() -> Result<()> {
         let dir = tempfile::tempdir()?;

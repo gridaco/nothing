@@ -27,6 +27,8 @@ pub mod transport;
 #[cfg(test)]
 mod backdrop_tests;
 #[cfg(test)]
+mod shader_tests;
+#[cfg(test)]
 mod shadow_tests;
 
 use anyhow::{Context, Result};
@@ -329,6 +331,10 @@ impl Engine {
         layout.place_text_anchors(&mut next, Some(&self.graphics))?;
         let same_profile = next.size == self.project.size && next.fps == self.project.fps;
         let graphics_changed = next.graphic_scopes().ne(self.project.graphic_scopes());
+        if self.project.allow_shaders != next.allow_shaders {
+            // Some of them may show what a shader painted.
+            self.graphics.live_surfaces.clear();
+        }
         // Longer cuts and changed exposure can reveal more of a wiped mask.
         Gpu::validate_backdrop_scratch(&next, &self.graphics)?;
         Gpu::validate_shadow_scratch(&next, &self.graphics)?;
@@ -858,6 +864,7 @@ impl Engine {
             video_layers: &video_layers,
             overlay,
             scopes: project.paint_scopes(shot, shot_frame, frame).collect(),
+            shaders: project.allow_shaders,
         };
         let composition = std::time::Instant::now();
         let (rgba, graphics) = self.gpu.compose_view_at(
@@ -987,6 +994,8 @@ pub(crate) fn zeroed_bytes(len: usize) -> Result<Vec<u8>, std::collections::TryR
 thread_local! {
     static RENDER_TEST_ARTWORK_FAILURE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
     static RENDER_TEST_READBACK_LOSS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What the next frame says about a shader that didn't come to an end.
+    static RENDER_TEST_ENDLESS_SHADER: std::cell::Cell<Option<nothing_paint_wgpu::Mistake>> = const { std::cell::Cell::new(None) };
     /// So many pictures from now on wait for something that never comes.
     #[cfg(target_os = "macos")]
     static RENDER_TEST_STALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };

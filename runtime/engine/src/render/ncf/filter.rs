@@ -1,19 +1,29 @@
-//! Blurs and shadows that a scene asks for.
-use super::{Element, child, elements, geometry, moment::Moment, outline::Region};
+//! Blurs, shadows and shaders that a scene asks for.
+use super::{Element, child, elements, geometry, moment::Moment, outline::Region, shader};
 use anyhow::{Context, Result, bail};
 use nothing_format::ncf;
 use nothing_picture::{Behind, BoxShadow, Effect, Shadow};
 
 /// The steps of a source filter that change anything.
-pub(super) fn effects(ctx: &Moment<'_>, filter: Element<'_, '_>) -> Result<Vec<Effect>> {
+///
+/// A shader paints in a box around all that is there, also what can't be seen.
+/// So a shadow without a color counts before one, and in a group that has one
+/// around it, which `boxed` says.
+pub(super) fn effects(
+    ctx: &Moment<'_>,
+    filter: Element<'_, '_>,
+    boxed: bool,
+) -> Result<Vec<Effect>> {
+    let boxed = boxed || elements(filter).any(|node| node.has_tag_name("shader"));
     let mut effects = Vec::new();
     for node in elements(filter) {
         let sigma = ctx.scalar(node, "sigma", 0.)?;
         let step = || -> Result<_> {
             Ok(match node.tag_name().name() {
                 "blur" => (sigma != 0.).then_some(Effect::Blur { sigma }),
-                "drop-shadow" => shadow(ctx, node, sigma)?.map(Effect::DropShadow),
-                "inner-shadow" => shadow(ctx, node, sigma)?.map(Effect::InnerShadow),
+                "drop-shadow" => shadow(ctx, node, sigma, boxed)?.map(Effect::DropShadow),
+                "inner-shadow" => shadow(ctx, node, sigma, false)?.map(Effect::InnerShadow),
+                "shader" => shader::look(ctx, node)?.map(Effect::Look),
                 name => bail!("unsupported source filter {name}"),
             })
         };
@@ -26,30 +36,37 @@ pub(super) fn effects(ctx: &Moment<'_>, filter: Element<'_, '_>) -> Result<Vec<E
 pub(super) fn of_camera(ctx: &Moment<'_>, scene: Element<'_, '_>) -> Result<Vec<Effect>> {
     let camera = ctx.sample.selected_camera(scene)?;
     match camera.and_then(|camera| child(camera, "filter")) {
-        Some(filter) => effects(ctx, filter),
+        Some(filter) => effects(ctx, filter, false),
         None => Ok(Vec::new()),
     }
 }
 
-/// A sampled shadow, unless its color can't be seen.
-fn shadow(ctx: &Moment<'_>, node: Element<'_, '_>, sigma: f32) -> Result<Option<Shadow>> {
+/// A sampled shadow. One whose color can't be seen only counts if it is `boxed`.
+fn shadow(
+    ctx: &Moment<'_>,
+    node: Element<'_, '_>,
+    sigma: f32,
+    boxed: bool,
+) -> Result<Option<Shadow>> {
     let shadow = Shadow {
         sigma,
         offset: [ctx.scalar(node, "dx", 0.)?, ctx.scalar(node, "dy", 0.)?],
         color: ctx.color(node, "color")?,
     };
-    Ok((shadow.color.alpha != 0.).then_some(shadow))
+    Ok((boxed || shadow.color.alpha != 0.).then_some(shadow))
 }
 
 /// How an owner softens what is below it, if it does now. Only a shape has a
-/// region of its own to stay within.
+/// region of its own to stay within. A blur of nothing only counts if it is
+/// `boxed`.
 pub(super) fn behind(
     ctx: &Moment<'_>,
     adjustment: Element<'_, '_>,
     within: Option<&Region>,
+    boxed: bool,
 ) -> Result<Option<Behind>> {
     let sigma = backdrop_sigma(ctx, adjustment)?;
-    if sigma == 0. || within.is_some_and(|region| region.path.is_empty()) {
+    if sigma == 0. && !boxed || within.is_some_and(|region| region.path.is_empty()) {
         return Ok(None);
     }
     Ok(Some(Behind {
@@ -63,13 +80,15 @@ pub(super) fn backdrop_sigma(ctx: &Moment<'_>, adjustment: Element<'_, '_>) -> R
     ctx.scalar(blur, "sigma", 0.)
 }
 
-/// The outer or the inset shadows of a box, in file order.
+/// The outer or the inset shadows of a box, in file order. Those that can't be
+/// seen only count if they are `boxed`.
 pub(super) fn box_shadows(
     ctx: &Moment<'_>,
     owner: Element<'_, '_>,
     rect: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
     inset: bool,
+    boxed: bool,
 ) -> Result<Vec<BoxShadow>> {
     let mut shadows = Vec::new();
     for node in elements(owner).filter(|node| node.has_tag_name("box-shadow")) {
@@ -81,7 +100,7 @@ pub(super) fn box_shadows(
         }
         let (bounds, corners) = geometry::rectangle(ctx, rect)?;
         let sigma = ctx.scalar(node, "sigma", 0.)?;
-        let Some(shadow) = shadow(ctx, node, sigma)? else {
+        let Some(shadow) = shadow(ctx, node, sigma, boxed)? else {
             continue;
         };
         let spread = ctx.scalar(node, "spread", 0.)? * if inset { -1. } else { 1. };
@@ -100,11 +119,13 @@ pub(super) fn box_shadows(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Scene, testing::*};
+    use super::super::{Scene, Shown, testing::*};
     use super::*;
     use crate::graphics::SampleTime;
     use crate::project::FrameRate;
+    use crate::render_policy::ShaderRefused;
     use nothing_format::ncf::NcfDocument;
+    use nothing_picture::{Content, Group, Kind};
     use std::{path::PathBuf, sync::Arc};
 
     #[test]
@@ -140,8 +161,81 @@ mod tests {
         Ok(())
     }
 
+    /// A shader paints in a box around all that its group has.
     #[test]
-    fn a_step_that_is_not_supported_is_never_left_out() -> Result<()> {
+    fn what_can_not_be_seen_counts_for_the_box_of_a_shader() -> Result<()> {
+        let look = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }";
+        let square = r##"<fill><paint><solid color="#FF0000FF"/></paint></fill>"##;
+        let clear = square.replace("#FF0000FF", "#FF000000");
+        let blur = r#"<backdrop-filter><blur sigma="0"/></backdrop-filter>"#;
+        let shape = |inside: &str| {
+            format!(
+                r#"<shape translate-x="22.5" translate-y="5"><rect width="5" height="4"/>{inside}</shape>"#
+            )
+        };
+        for (more, expected) in [
+            (String::new(), [2., 2., 8., 8.]),
+            (shape(""), [2., 2., 8., 8.]),
+            (shape(&clear), [2., 2., 25., 8.]),
+            (shape(blur), [2., 2., 25., 8.]),
+            (
+                shape(r##"<box-shadow dx="6" dy="9" color="#00000000"/>"##),
+                [2., 2., 31., 16.],
+            ),
+            (
+                shape(r##"<box-shadow inset="true" color="#00000000"/>"##),
+                [2., 2., 25., 8.],
+            ),
+            (
+                format!(
+                    r##"<group><filter><drop-shadow dx="-9" dy="4" color="#00000000"/></filter>{}</group>"##,
+                    shape(square)
+                ),
+                [2., 2., 25., 11.],
+            ),
+            (
+                format!(
+                    r#"<group><mask type="alpha">{}</mask>{blur}</group>"#,
+                    shape(square)
+                ),
+                [2., 2., 25., 8.],
+            ),
+        ] {
+            let scene = format!(
+                r##"<scene format="0" profile="0" width="40" height="30">
+                    <group><filter><shader href="look.wgsl"/></filter>
+                        <shape translate-x="5" translate-y="5"><rect width="6" height="6"/>{square}</shape>
+                        {more}
+                    </group>
+                </scene>"##
+            );
+            let scene = files(&[("main.nothing", &scene), ("look.wgsl", look)])?;
+            let picture = scene.describe_frame([40, 30], 0)?;
+            let Content::Flat { items, .. } = &picture.scene.content else {
+                bail!("the scene is flat");
+            };
+            let first = items.iter().next().context("the group")?;
+            let Kind::Group(Group {
+                merged: Some(merged),
+                ..
+            }) = &first.item.kind
+            else {
+                bail!("the group is one image");
+            };
+            let [Effect::Look(look)] = &merged.effects[..] else {
+                bail!("the group has a shader");
+            };
+            let within = look.within().context("a box")?;
+            let [[left, top], [right, bottom]] = [within.min, within.max];
+            assert_eq!([left, top, right, bottom], expected, "{more}");
+        }
+        Ok(())
+    }
+
+    /// Neither on a layer nor on a camera.
+    #[test]
+    fn a_shader_that_may_not_run_is_never_left_out() -> Result<()> {
+        let moment = (SampleTime::at(0, None, 0), FrameRate(24, 1));
         let shader = r#"<shader href="look.wgsl"/>"#;
         let look = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }";
         for (at, camera, group) in [("2:45 <shader>", shader, ""), ("4:29 <shader>", "", shader)] {
@@ -153,8 +247,22 @@ mod tests {
                 </scene>"##
             );
             let scene = files(&[("main.nothing", &scene), ("look.wgsl", look)])?;
-            let error = format!("{:#}", scene.paint_own_size(0).err().unwrap());
-            assert!(error.contains(at) && error.contains("supported"), "{error}");
+            let describe = |shaders| {
+                let shown = Shown {
+                    shaders,
+                    ..shown([8, 8], true, moment)
+                };
+                scene.describe(shown, &Kept::default(), None)
+            };
+            let error = describe(false).err().context("nobody said that it may")?;
+            assert!(error.is::<ShaderRefused>());
+            let words = format!("{error:#}");
+            let names = |part| words.contains(part);
+            assert!(
+                names(at) && names("look.wgsl: a shader is a program"),
+                "{words}"
+            );
+            describe(true)?;
         }
         Ok(())
     }

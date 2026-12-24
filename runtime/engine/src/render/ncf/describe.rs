@@ -9,8 +9,14 @@ pub(super) use walk::children;
 pub(super) use walk::{mask_region, masked};
 
 use super::{
-    Element, Kept, Scene, attach, elements, file::SceneFile, filter, fonts, is_drawable,
-    moment::Moment, patch::ArtworkPatch, pixel_grid::PixelGrid, place::as_data, space, view_rect,
+    Element, Kept, Scene, attach, elements,
+    file::SceneFile,
+    filter, fonts, is_drawable,
+    moment::{Moment, Shaders},
+    patch::ArtworkPatch,
+    pixel_grid::PixelGrid,
+    place::as_data,
+    space, view_rect,
 };
 use crate::{
     MAX_SURFACE_DIMENSION, graphics::SampleTime, project::FrameRate,
@@ -20,35 +26,51 @@ use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime};
 use nothing_picture::{Color, Content, Items, Kind, Picture, Shared};
 
+/// How a scene is shown.
+#[derive(Clone, Copy)]
+pub(in crate::render) struct Shown {
+    pub(in crate::render) viewport: RenderViewport,
+    /// It is all that the output shows, and fills it.
+    pub(in crate::render) standalone: bool,
+    pub(in crate::render) time: SampleTime,
+    pub(in crate::render) fps: FrameRate,
+    /// Whether the shaders that it links may run.
+    pub(in crate::render) shaders: bool,
+}
+
 impl Scene {
     /// Everything a frame shows.
     pub(in crate::render) fn describe(
         &self,
-        viewport: RenderViewport,
-        scale_to_output: bool,
-        (time, fps): (SampleTime, FrameRate),
+        shown: Shown,
         kept: &Kept,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Picture> {
-        let first = first::Key::new(self, viewport, scale_to_output, (time, fps), pose);
+        let first = first::Key::new(self, &shown, pose);
+        let Shown {
+            viewport,
+            standalone,
+            time,
+            fps,
+            shaders,
+        } = shown;
         let time = time.exact_seconds(fps);
         let inherited = viewport.authored.map(f64::from);
         let authored = self.file.viewport.unwrap_or(inherited);
-        let size = self.raster_size(viewport, scale_to_output, authored)?;
-        let scale = if viewport.raster.fit
-            || (scale_to_output && size != authored.map(|n| n.ceil() as u32))
-        {
-            let scale = std::array::from_fn::<_, 2, _>(|axis| {
-                (f64::from(size[axis]) / authored[axis]) as f32
-            });
-            ensure!(
-                scale.into_iter().all(f32::is_finite),
-                "viewport scale exceeds the native transform range"
-            );
-            scale
-        } else {
-            [1.; 2]
-        };
+        let size = self.raster_size(viewport, standalone, authored)?;
+        let scale =
+            if viewport.raster.fit || (standalone && size != authored.map(|n| n.ceil() as u32)) {
+                let scale = std::array::from_fn::<_, 2, _>(|axis| {
+                    (f64::from(size[axis]) / authored[axis]) as f32
+                });
+                ensure!(
+                    scale.into_iter().all(f32::is_finite),
+                    "viewport scale exceeds the native transform range"
+                );
+                scale
+            } else {
+                [1.; 2]
+            };
         let scene = Placed {
             file: &self.file,
             fonts: &self.fonts,
@@ -58,6 +80,11 @@ impl Scene {
             saved: None,
             pose,
             kept,
+            shaders: if shaders {
+                Shaders::Run
+            } else {
+                Shaders::Refused
+            },
             first,
         }
         .describe(PixelGrid::new(size, scale));
@@ -70,10 +97,10 @@ impl Scene {
     fn raster_size(
         &self,
         viewport: RenderViewport,
-        scale_to_output: bool,
+        standalone: bool,
         authored: [f64; 2],
     ) -> Result<[u32; 2]> {
-        if scale_to_output {
+        if standalone {
             return Ok(viewport.raster.size);
         }
         let scale = viewport.raster.scale(viewport.authored);
@@ -107,6 +134,7 @@ struct Placed<'a> {
     saved: Option<&'a str>,
     pose: Option<&'a ArtworkPatch>,
     kept: &'a Kept,
+    shaders: Shaders,
     /// What the next frames show again, if they do.
     first: Option<first::Key>,
 }
@@ -128,6 +156,7 @@ impl Placed<'_> {
             inputs: self.inputs,
             pose: self.pose,
             kept: Some(self.kept),
+            shaders: self.shaders,
             ..Moment::asked(file, self.fonts, Some(self.time), self.viewport, &host)
         };
         pixels.clip(edges);
@@ -216,6 +245,7 @@ fn placed(
         saved: ncf::motion::Sample::saved_inputs(node),
         pose: ctx.pose,
         kept,
+        shaders: ctx.shaders,
         first: None,
     };
     let scene = scene.describe(pixels.clone())?;

@@ -21,6 +21,18 @@ pub(super) struct Moment<'a> {
     /// Describing keeps work for the next frame. A single question about a
     /// scene keeps nothing.
     pub(super) kept: Option<&'a Kept>,
+    pub(super) shaders: Shaders,
+}
+
+/// What becomes of the shaders that a scene links.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shaders {
+    Run,
+    /// Whoever opened the project didn't say that they may.
+    Refused,
+    /// They count as if they weren't there. A question about a scene has no
+    /// picture that one could change.
+    LeftOut,
 }
 
 /// A drawable that has its turn now.
@@ -75,6 +87,7 @@ impl<'a> Moment<'a> {
             host,
             pose: None,
             kept: None,
+            shaders: Shaders::LeftOut,
         }
     }
 }

@@ -168,6 +168,7 @@ impl<'a> Reader<'a> {
             audio: vec![],
             graphics: vec![],
             exposure: None,
+            allow_shaders: false,
         };
         let mut reader = Self {
             root: root.clone(),

@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn only_the_ordered_outlines_survive_a_paint_change() -> Result<()> {
-        use crate::render::ncf::{Kept, Scene};
+        use crate::render::ncf::{Kept, Scene, testing::shown};
         use crate::{FrameRate, graphics::SampleTime, render_policy};
         use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 
@@ -358,7 +358,7 @@ mod tests {
             let describe = |kept: &Kept| -> Result<_> {
                 let time = (SampleTime::at(frame, None, 0), FrameRate(24, 1));
                 let (picture, said) = render_policy::capture(|| {
-                    scene.describe([200, 80].into(), true, time, kept, None)
+                    scene.describe(shown([200, 80], true, time), kept, None)
                 });
                 Ok((picture?, said))
             };

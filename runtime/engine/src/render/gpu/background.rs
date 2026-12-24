@@ -129,6 +129,7 @@ mod tests {
                         video_layers: &Default::default(),
                         overlay: None,
                         scopes: vec![(shot, frame - 7), (global, frame)],
+                        shaders: false,
                     },
                     exposure,
                     &mut PaintCache::default(),
