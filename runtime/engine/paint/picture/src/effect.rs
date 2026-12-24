@@ -38,6 +38,14 @@ pub struct Shader {
     pub text: String,
 }
 
+/// What the scene gives a [`Shader`] for one of its controls. Those are the
+/// inputs of `effect` after the point and the color there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Input {
+    Number(f32),
+    Color(Color),
+}
+
 /// A Gaussian reads so many deviations far, that of an [`Effect`] as well as
 /// that of glass. Next to nothing is left of it past that.
 pub const GAUSSIAN_DEVIATIONS: f64 = 3.;

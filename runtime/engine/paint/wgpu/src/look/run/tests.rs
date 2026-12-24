@@ -1,0 +1,371 @@
+//! A card runs the same functions, and it knows nothing of the code here.
+use super::*;
+use crate::testing::{device, work};
+use std::fmt::Write;
+use wgpu::{naga, util::DeviceExt};
+
+/// What stands outside of the functions, for all of them.
+const SHARED: &str = "
+    struct Pair { left: vec2f, right: array<mat2x2f, 2> }
+    const TABLE = array<f32, 5>(0.5, 1.5, 2.5, 3.5, 4.5);
+    const PAIR = Pair(vec2f(1.0, 2.0), array(mat2x2f(1.0, 2.0, 3.0, 4.0), mat2x2f()));
+    const LONG = vec3f(TABLE[1]) + vec3f(1.0, 2.0, 3.0);
+    var<private> total: f32 = 10.0;
+    var<private> empty: array<vec3f, 2>;
+    fn add(x: f32) -> f32 { total += x; return total; }
+    fn double(x: ptr<function, f32>) { *x *= 2.0; }
+    fn change(x: ptr<private, f32>) { *x += 0.25; }
+    fn early(x: f32) -> f32 { if x > 0.0 { return 1.0; } return -1.0; }
+    fn nothing_to_say(x: f32) { if x > 100.0 { return; } total += 1.0; }
+    fn whole(m: mat2x2f) -> vec4f { return vec4f(m[0], m[1]); }
+";
+
+/// Each is a `vec4f`, and close to what the card says.
+const NUMBERS: &[&str] = &[
+    "a + b",
+    "a - b * 2.0",
+    "a * b / 3.0",
+    "1.0 / a",
+    "a % b",
+    "-a",
+    "abs(a)",
+    "min(a, b)",
+    "max(a, b)",
+    "clamp(a, vec4f(-1.0), vec4f(1.0))",
+    "saturate(a)",
+    "sign(vec4f(a.xy, 0.0, -0.0))",
+    "cos(a)",
+    "cosh(a)",
+    "sin(a)",
+    "sinh(a)",
+    "tan(a)",
+    "tanh(a)",
+    "acos(a / 3.0)",
+    "asin(a / 3.0)",
+    "atan(a)",
+    "atan2(a, b)",
+    "asinh(a)",
+    "acosh(1.0 + abs(a))",
+    "atanh(a / 3.0)",
+    "radians(a * 100.0)",
+    "degrees(a)",
+    "ceil(a)",
+    "floor(a)",
+    "round(vec4f(0.5, 1.5, -2.5, a.x))",
+    "fract(a)",
+    "trunc(a)",
+    "modf(a).fract + 10.0 * modf(a).whole",
+    "vec4f(modf(a.z).fract, modf(a.z).whole, 0.0, 0.0)",
+    "frexp(a * 100.0).fract",
+    "ldexp(a, i.xxyx)",
+    "exp(a)",
+    "exp2(a)",
+    "log(abs(a))",
+    "log2(abs(a))",
+    "pow(abs(a), b)",
+    "sqrt(abs(a))",
+    "inverseSqrt(abs(a))",
+    "fma(a, b, a)",
+    "mix(a, b, 0.25)",
+    "mix(a, b, abs(a) / 3.0)",
+    "step(a, b)",
+    "smoothstep(vec4f(-2.0), vec4f(3.0), a)",
+    "vec4f(dot(a, b), dot(a.xy, b.xy), length(a), length(a.y))",
+    "vec4f(distance(a, b), distance(a.x, b.x), 0.0, 0.0)",
+    "normalize(a)",
+    "vec4f(cross(a.xyz, b.xyz), 1.0)",
+    "faceForward(a, b, a) + faceForward(b, a, -b)",
+    "reflect(a, normalize(b))",
+    "vec4f(refract(normalize(a.xy), normalize(b.xy), 0.7), refract(normalize(a.xy), b.xy, 9.0))",
+    "quantizeToF16(vec4f(a.x, a.y * 1.0e-5, a.z * 1.0e-7, a.w * 1.0e4))",
+    // Matrices.
+    "whole(mat2x2f(a.xy, b.xy) * mat2x2f(b.zw, a.zw))",
+    "whole(mat2x2f(a.x, a.y, b.x, b.y))",
+    "vec4f(mat2x3f(a.xyz, b.xyz) * a.xy, 0.0)",
+    "vec4f(a.xyz * mat2x3f(a.xyz, b.xyz), 0.0, 1.0)",
+    "vec4f((mat3x2f(a.xy, b.xy, a.zw) * mat2x3f(a.xyz, b.xyz))[1], 0.0, 1.0)",
+    "whole(mat2x2f(a.xy, b.xy) * 2.0 + mat2x2f(b.xy, a.xy) - 3.0 * mat2x2f(a.zw, a.zw))",
+    "vec4f(transpose(mat2x3f(a.xyz, b.xyz))[2], 0.0, 0.0)",
+    "vec4f(determinant(mat2x2f(a.xy, b.xy)), determinant(mat3x3f(a.xyz, b.xyz, a.wzy)), 0.0, 0.0)",
+    "vec4f(determinant(mat4x4f(a, b, a.wxyz, vec4f(1.0, 2.0, 0.5, -1.0))))",
+    // Picking, putting together, turning into something else.
+    "a.wzyx",
+    "vec4f(a.zz, b.yx)",
+    "vec4f(a.xyz.zyx, b[2])",
+    "vec4f(a[i.z], a[u.x % 4u], 0.0, 0.0)",
+    "vec4f(TABLE[u.x % 5u], TABLE[2], LONG.xy)",
+    "vec4f(PAIR.left, PAIR.right[0][1])",
+    "vec4f(empty[1], total)",
+    "select(a, b, a < b)",
+    "select(a, b, a.x < b.x)",
+    "vec4f(i)",
+    "vec4f(u)",
+    "vec4f(a < b)",
+    "vec4f(f32(i.x), f32(u.x), f32(true), f32(a.x < 0.0))",
+    "bitcast<vec4f>(bitcast<vec4u>(a) + 1u)",
+    "vec4f(bitcast<f32>(1065353216), bitcast<f32>(1073741824u), 0.0, 0.0)",
+    "unpack4x8snorm(0x7f80ff01u)",
+    "unpack4x8unorm(0x7f80ff01u)",
+    "vec4f(unpack2x16snorm(0x7fff8001u), unpack2x16unorm(0x7fff8001u))",
+    "vec4f(unpack2x16float(0x3c00c000u), unpack2x16float(0x00010400u) * 1.0e4)",
+];
+
+/// Each is a `vec4u`, and the same to the last bit.
+const BITS: &[&str] = &[
+    "vec4u(i + j)",
+    "vec4u(i - j)",
+    "vec4u(i * j)",
+    "vec4u(i / j)",
+    "vec4u(i % j)",
+    "vec4u(i / i.zzzz) + vec4u(i % i.zzzz)",
+    "u + v",
+    "u - v",
+    "u * v",
+    "u / v",
+    "u % v",
+    "u / u.zzzz + u % u.zzzz",
+    "u & v",
+    "u | v",
+    "u ^ v",
+    "~u",
+    "u << v",
+    "u >> v",
+    "vec4u(i >> v)",
+    "vec4u(i << v)",
+    "vec4u(-i)",
+    "vec4u(abs(i)) + abs(u)",
+    "vec4u(min(i, j)) + min(u, v)",
+    "vec4u(max(i, j)) + max(u, v)",
+    "vec4u(clamp(i, vec4i(-5), vec4i(5))) + clamp(u, vec4u(4u), vec4u(9u))",
+    "vec4u(sign(i))",
+    "vec4u(vec2u(u32(dot(i, j)), dot(u, v)), 0u, 0u)",
+    "vec4u(i < j) + 2u * vec4u(i <= j) + 4u * vec4u(i > j) + 8u * vec4u(i >= j)",
+    "vec4u(u < v) + 2u * vec4u(u <= v) + 4u * vec4u(u > v) + 8u * vec4u(u >= v)",
+    "vec4u(a < b) + 2u * vec4u(a <= b) + 4u * vec4u(a > b) + 8u * vec4u(a >= b)",
+    "vec4u(i == j) + 2u * vec4u(i != j) + 4u * vec4u(a == a) + 8u * vec4u(a != b)",
+    "vec4u(!(a < b)) + 2u * vec4u((a < b) & (i < j)) + 4u * vec4u((a < b) | (i < j))",
+    "vec4u(u32(all(a < b)), u32(any(a < b)), u32(all(a == a)), u32(any(a != a)))",
+    "vec4u(u32(a.x < 0.0 && b.x > 0.0), u32(a.x < 0.0 || b.x > 0.0), u32(!(a.x < 0.0)), 0u)",
+    "vec4u(vec4i(a * 10.0))",
+    "vec4u(abs(a) * 10.0)",
+    "vec4u(vec4i(vec4<bool>(a)))",
+    "vec4u(vec4<bool>(i)) + vec4u(vec4<bool>(u))",
+    "bitcast<vec4u>(i)",
+    "countTrailingZeros(u)",
+    "countLeadingZeros(u)",
+    "countOneBits(u) + vec4u(countOneBits(i))",
+    "reverseBits(u)",
+    "firstTrailingBit(u)",
+    "firstLeadingBit(u)",
+    "vec4u(firstLeadingBit(i))",
+    "extractBits(u, 3u, 7u) + extractBits(u, 0u, 32u) + extractBits(u, v.w - 1u, v.x * 3u)",
+    "vec4u(extractBits(i, 2u, 5u))",
+    "vec4u(extractBits(i, u.x, v.x))",
+    "vec4u(extractBits(i, u.x, u.z))",
+    "insertBits(u, v, 3u, 7u) + insertBits(u, v, 0u, 32u) + insertBits(u, v, v.w + 1u, 1u)",
+    "vec4u(frexp(a * 100.0).exp)",
+    "vec4u(pack4x8snorm(a), pack4x8unorm(a * 0.5), pack2x16snorm(a.xy), pack2x16unorm(a.xy))",
+    "vec4u(pack2x16float(vec2f(1.0, -2.0)), pack2x16float(vec2f(65504.0, 6.0e-8)), 0u, 0u)",
+    "vec4u(pack4xU8(u), pack4xI8(i), pack4xU8Clamp(u), pack4xI8Clamp(i))",
+    "unpack4xU8(0x7f80ff01u) + vec4u(unpack4xI8(0x7f80ff01u))",
+    "vec4u(dot4U8Packed(0x7f80ff01u, 0x02030405u), u32(dot4I8Packed(0x7f80ff01u, 0x02030405u)), 0u, 0u)",
+];
+
+/// Whole bodies, each with a `vec4f` in the end.
+const BODIES: &[&str] = &[
+    // Loops in all their forms.
+    "var sum = 0.0; for (var n = 0; n < 5; n++) { if n == 3 { continue; } sum += f32(n); }
+     return vec4f(sum);",
+    "var n = 0; while n < 7 { n += 2; if n == 6 { break; } } return vec4f(f32(n));",
+    "var n = 0.0; loop { n += 1.0; if n < 3.0 { continue; } n += 10.0;
+     continuing { n += 0.5; break if n > 30.0; } } return vec4f(n);",
+    "for (var y = 0; y < 3; y++) { for (var x = 0; x < 3; x++) {
+     if x * y == 2 { return vec4f(f32(x), f32(y), 0.0, 0.0); } } } return a;",
+    "var sum = a; for (var n = 0u; n < 3u; n++) { switch n { case 0u: { sum += b; }
+     case 1u: { continue; } default: { break; } } sum *= 2.0; } return sum;",
+    // Switches.
+    "switch i.x { case 1, 7: { return a; } case 2: { return b; } default: { return a + b; } }",
+    "var x = 0.0; switch u.x { case 5u: { x = 1.0; } case 9u, default: { x = 2.0; } } return vec4f(x);",
+    "var x = 0.0; switch u.x { default: { x = 2.0; } case 7u: { x = 3.0; if b.x > 0.0 { break; } x = 4.0; } }
+     return vec4f(x);",
+    // Variables and pointers to them, or to a part.
+    "var x = a.x; double(&x); double(&x); change(&total); return vec4f(x, total, 0.0, 0.0);",
+    "var list = array<vec2f, 3>(a.xy, b.xy, a.zw); list[1].y = 5.0; list[u.x % 3u] += vec2f(1.0);
+     let part = &list[2]; (*part).x = 7.0; let copy = list; list[2] = vec2f();
+     return vec4f(list[1], copy[2]);",
+    "var pair: Pair; pair.left = a.xy; pair.right[1][0] = b.xy; pair.right[1][1].y = 3.0;
+     let m = pair.right[1]; return vec4f(pair.left, 0.0, 0.0) + whole(m) + whole(pair.right[0]);",
+    "var m = mat3x2f(); m[1] = a.xy; m[2].x = 4.0; m *= 2.0; return vec4f(m[1], m[2]);",
+    "var c = a; c.y = 2.0; c[2] = 3.0; c[u.x % 4u] = 9.0; c.x += 1.0; return c;",
+    // Past the end is the last one.
+    "var list = array<f32, 3>(1.0, 2.0, 3.0); list[u.w] = 5.0; return vec4f(list[2], list[i.w], 0.0, 0.0);",
+    // Order and early ends.
+    "let x = add(1.0) * 100.0 + add(2.0); return vec4f(x, total, early(a.x), early(a.y));",
+    "nothing_to_say(a.x); nothing_to_say(1000.0); return vec4f(total);",
+    "var n = 0.0; { var n = 5.0; n += 1.0; total = n; } return vec4f(n, total, 0.0, 0.0);",
+    "let safe = i.z != 0 && 10 / i.z > 1; return vec4f(select(1.0, 2.0, safe));",
+];
+
+/// The inputs of every function, as bits.
+const INPUTS: [[f64; 4]; 6] = [
+    [0.3, -1.7, 2.5, 0.9],
+    [1.2, 0.4, -0.6, 3.],
+    [7., -9., 0., 100_000.],
+    [3., -4., 5., -1.],
+    [7., 4_294_967_280., 0., 12_345.],
+    [3., 2., 5., 31.],
+];
+
+fn inputs() -> Vec<Bits> {
+    let bits = |(at, numbers): (usize, &[f64; 4])| {
+        numbers
+            .iter()
+            .map(|&number| match at {
+                0 | 1 => (number as f32).to_bits(),
+                2 | 3 => number as i32 as u32,
+                _ => number as u32,
+            })
+            .collect()
+    };
+    INPUTS.iter().enumerate().map(bits).collect()
+}
+
+const FORM: &str = "(a: vec4f, b: vec4f, i: vec4i, j: vec4i, u: vec4u, v: vec4u)";
+
+/// One function for each, and what it is.
+fn cases() -> (String, Vec<&'static str>) {
+    let mut text = SHARED.to_owned();
+    let numbers = NUMBERS.iter().map(|it| (*it, "vec4f", true));
+    let bits = BITS.iter().map(|it| (*it, "vec4u", true));
+    let bodies = BODIES.iter().map(|it| (*it, "vec4f", false));
+    let mut names = Vec::new();
+    for (case, result, is_plain) in numbers.chain(bits).chain(bodies) {
+        let _ = write!(text, "\nfn case_{}{FORM} -> {result} {{ ", names.len());
+        let _ = match is_plain {
+            true => write!(text, "return {case}; }}"),
+            false => write!(text, "{case} }}"),
+        };
+        names.push(case);
+    }
+    (text, names)
+}
+
+/// What the card says about each.
+fn on_a_card(text: &str, count: usize) -> Vec<[u32; 4]> {
+    let mut text = format!(
+        "{text}
+         struct In {{ a: vec4f, b: vec4f, i: vec4i, j: vec4i, u: vec4u, v: vec4u }}
+         @group(0) @binding(0) var<storage, read> given: In;
+         @group(0) @binding(1) var<storage, read_write> results: array<vec4u>;
+         @compute @workgroup_size(1) fn all_of_them() {{
+         let a = given.a; let b = given.b; let i = given.i;
+         let j = given.j; let u = given.u; let v = given.v;"
+    );
+    for at in 0..count {
+        let _ = write!(
+            text,
+            "total = 10.0; results[{at}] = bitcast<vec4u>(case_{at}(a, b, i, j, u, v));"
+        );
+    }
+    text += "}";
+    let (device, queue) = device();
+    work(device, || {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Wgsl(text.into()),
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: None,
+            layout: None,
+            module: &module,
+            entry_point: None,
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let given: Vec<u32> = inputs().iter().flat_map(|input| input.to_vec()).collect();
+        let given = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&given),
+            usage: wgpu::BufferUsages::STORAGE,
+        });
+        let buffer = |usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: count as u64 * 16,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let results = buffer(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+        let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: given.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: results.as_entire_binding(),
+                },
+            ],
+        });
+        let mut commands = device.create_command_encoder(&Default::default());
+        {
+            let mut pass = commands.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        commands.copy_buffer_to_buffer(&results, 0, &read, 0, None);
+        queue.submit([commands.finish()]);
+        read.map_async(wgpu::MapMode::Read, .., |result| result.unwrap());
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let view = read.get_mapped_range(..).unwrap();
+        bytemuck::pod_collect_to_vec(&view)
+    })
+}
+
+fn checked(text: &str) -> (Module, ModuleInfo) {
+    let module = naga::front::wgsl::parse_str(text).unwrap();
+    let flags = naga::valid::ValidationFlags::all();
+    let mut validator = naga::valid::Validator::new(flags, naga::valid::Capabilities::empty());
+    let info = validator.validate(&module).unwrap();
+    (module, info)
+}
+
+fn function(module: &Module, name: &str) -> Handle<Function> {
+    let mut functions = module.functions.iter();
+    let named = |function: &Function| function.name.as_deref() == Some(name);
+    functions.find(|(_, function)| named(function)).unwrap().0
+}
+
+#[test]
+fn functions_give_what_they_give_on_a_card() {
+    let (text, cases) = cases();
+    let (module, info) = checked(&text);
+    let mut runner = Runner::new(&module, &info).unwrap();
+    let card = on_a_card(&text, cases.len());
+    let mut wrong = String::new();
+    for (at, (case, card)) in cases.iter().zip(card).enumerate() {
+        let name = format!("case_{at}");
+        let here = runner.run(function(&module, &name), inputs(), &mut |_| [0.; 4]);
+        let here: [u32; 4] = here.unwrap()[..].try_into().unwrap();
+        if BITS.contains(case) {
+            if here != card {
+                let _ = writeln!(wrong, "{case}\n  here {here:?}\n  card {card:?}");
+            }
+            continue;
+        }
+        let (here, card) = (here.map(f32::from_bits), card.map(f32::from_bits));
+        let is_close = |(here, card): (&f32, &f32)| {
+            here == card || (here - card).abs() <= 1e-3 * here.abs().max(0.1)
+        };
+        if !here.iter().zip(&card).all(is_close) {
+            let _ = writeln!(wrong, "{case}\n  here {here:?}\n  card {card:?}");
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
+}

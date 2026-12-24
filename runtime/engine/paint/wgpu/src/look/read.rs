@@ -11,7 +11,8 @@ use wgpu::naga::{
     common::wgsl::TypeContext,
     front::wgsl::{Frontend, Options, ParseError},
     valid::{
-        Capabilities, ExpressionError, FunctionError, ValidationError, ValidationFlags, Validator,
+        Capabilities, ExpressionError, FunctionError, ModuleInfo, ValidationError, ValidationFlags,
+        Validator,
     },
 };
 
@@ -29,7 +30,10 @@ const EFFECT: &str = "fn effect(p: vec2f, color: vec4f, ..) -> vec4f";
 #[derive(Debug)]
 pub struct Program {
     shader: Shared<Shader>,
+    pub(super) module: Module,
+    pub(super) info: ModuleInfo,
     controls: Vec<Control>,
+    pub(super) reach: Option<Handle<Function>>,
 }
 
 /// An input of the function `effect` after the point and the color. The scene
@@ -57,21 +61,38 @@ impl Program {
                 return Err(mistake(file, text, at, words));
             }
         }
-        let module = checked(file, text)?;
+        let (module, info) = checked(file, text)?;
         let reader = Reader { file, text, module };
         reader.refuse()?;
         let effect = reader
             .function("effect")
             .ok_or_else(|| anyhow!("{}: there is no `{EFFECT}` in it", file.display()))?;
         let controls = reader.controls(effect)?;
-        if let Some(reach) = reader.function("reach") {
+        let reach = reader.function("reach");
+        if let Some(reach) = reach {
             reader.check_reach(reach, &controls)?;
         }
-        Ok(Self { shader, controls })
+        let module = reader.module;
+        Ok(Self {
+            shader,
+            module,
+            info,
+            controls,
+            reach,
+        })
     }
 
     pub fn shader(&self) -> &Shared<Shader> {
         &self.shader
+    }
+
+    /// Say what is wrong with one of its functions.
+    pub(super) fn wrong(&self, function: Handle<Function>, words: impl Display) -> Error {
+        let name = &self.module.functions[function].name;
+        let name = name.as_deref().unwrap_or_default();
+        let text = text(&self.shader);
+        let at = place_in(&self.module, function, name, text);
+        mistake(&self.shader.file, text, at, words)
     }
 
     /// What the scene has to say, in the order of the function's inputs.
@@ -87,7 +108,7 @@ fn text(shader: &Shader) -> &str {
 }
 
 /// Everything that is wrong in WGSL itself.
-fn checked(file: &Path, text: &str) -> Result<Module> {
+fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
     // An author's function doesn't get more than any device can do.
     let capabilities = Capabilities::empty();
     let parse = |text: &str| {
@@ -106,7 +127,7 @@ fn checked(file: &Path, text: &str) -> Result<Module> {
         mistake(file, text, at, words_of(&error))
     })?;
     let mut validator = Validator::new(ValidationFlags::all(), capabilities);
-    validator.validate(&module).map_err(|error| {
+    let info = validator.validate(&module).map_err(|error| {
         // The last one is the closest.
         let last = error.spans().last().map(|(span, _)| *span);
         let place = condition(error.as_inner(), &module).or(last);
@@ -114,7 +135,7 @@ fn checked(file: &Path, text: &str) -> Result<Module> {
         let at = place.map_or(0, |place| place.start);
         mistake(file, text, at, reason(error.as_inner(), &module))
     })?;
-    Ok(module)
+    Ok((module, info))
 }
 
 /// Where a mistake shows first.
@@ -354,12 +375,8 @@ impl Reader<'_> {
         }
     }
 
-    /// Where a function names something first, which can be itself.
     fn name(&self, function: Handle<Function>, name: &str) -> usize {
-        let span = self.module.functions.get_span(function).to_range();
-        let start = span.map_or(0, |span| span.start);
-        let at = words(&self.text[start..]).find(|(_, word)| *word == name);
-        start + at.map_or(0, |at| at.0)
+        place_in(&self.module, function, name, self.text)
     }
 
     /// Where a function calls another one, also through others.
@@ -389,6 +406,14 @@ impl Reader<'_> {
         let at = span.to_range().map_or(0, |place| place.start);
         mistake(self.file, self.text, at, words)
     }
+}
+
+/// Where a function names something first, which can be itself.
+fn place_in(module: &Module, function: Handle<Function>, name: &str, text: &str) -> usize {
+    let span = module.functions.get_span(function).to_range();
+    let start = span.map_or(0, |span| span.start);
+    let at = words(&text[start..]).find(|(_, word)| *word == name);
+    start + at.map_or(0, |at| at.0)
 }
 
 /// Everything that a block does, also what stands in others inside of it.

@@ -8,7 +8,7 @@ use crate::{
 };
 pub(crate) use kernel::Spread;
 use kernel::{GROWS, Kernel, Line, half_taps};
-use nothing_picture::Shadow;
+use nothing_picture::{Color, Shadow};
 
 /// How far a shadow falls, in pixels.
 pub(crate) fn falls(shadow: &Shadow, place: &ToPixels) -> [f64; 2] {
@@ -168,7 +168,7 @@ pub(crate) fn shaded(
 ) -> From {
     let soft = soften(works, caster, softening, shown.block, None);
     let tool = if inner { Tool::Shade } else { Tool::Drop };
-    finish(works, (tool, light(shadow)), &soft, image, shown)
+    finish(works, (tool, light(&shadow.color)), &soft, image, shown)
 }
 
 /// What glass shows of what is below it. If it ends within pixels, another
@@ -200,9 +200,8 @@ pub(crate) fn beneath(image: Block, shown: Block) -> Block {
     }
 }
 
-/// A shadow's color as light. Its alpha stays apart.
-fn light(shadow: &Shadow) -> [f32; 4] {
-    let color = &shadow.color;
+/// A color as light. Its alpha stays apart.
+pub(crate) fn light(color: &Color) -> [f32; 4] {
     let light = |stored: f32| {
         if stored <= 0.04045 {
             stored / 12.92
