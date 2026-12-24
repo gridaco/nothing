@@ -1,6 +1,9 @@
 //! What stays on the device while a picture is painted, and between pictures.
 use super::*;
-use crate::pool::{Kind as Texture, Pool, STILL};
+use crate::{
+    pool::{Kind as Texture, Pool, STILL},
+    textures::Textures,
+};
 
 const SIZE: [u32; 2] = [300, 200];
 
@@ -123,9 +126,9 @@ fn what_waits_the_longest_goes_when_there_is_no_room() {
     for number in 0..5 {
         still(&painter, &mut pool, size(number));
         pool.rest();
-        // The last two stay anyway: they are five and four times as large.
         assert!(pool.bytes() <= 10 * 64 * 64 * 8);
     }
+    // The first ones went when the last one needed their room.
     let bytes = |numbers: &[u64]| numbers.iter().sum::<u64>() * 64 * 64 * 8;
     assert_eq!(pool.bytes(), bytes(&[4, 5]));
     // What one window needs is there for the next one, however much it is.
@@ -140,4 +143,36 @@ fn what_waits_the_longest_goes_when_there_is_no_room() {
     for (kept, again) in kept.iter().zip(&again) {
         assert!(Arc::ptr_eq(&kept.upgrade().unwrap(), again));
     }
+}
+
+/// A film with many large images could take more memory than there is.
+#[test]
+fn uploads_that_wait_the_longest_go_when_there_is_no_room() {
+    let painter = painter();
+    let layouts = &painter.tools.brushes.layouts;
+    let mut textures = Textures::with_room(&painter.device, &painter.queue, 3 * 16);
+    let image = |color| {
+        let bytes = Arc::new(vec![color; 16]);
+        Pixels::new([2; 2], Format::Color(Alpha::Opaque), bytes).unwrap()
+    };
+    let images: Vec<_> = (0..4).map(image).collect();
+    // The uploads of a picture that shows some of the images.
+    let mut show = |some: &[usize]| {
+        let some: Vec<_> = (some.iter().map(|&number| textures.want(&images[number]))).collect();
+        textures.finish(layouts);
+        let uploads = some.iter().map(|&number| textures.pixels(number).clone());
+        let uploads: Vec<_> = uploads.collect();
+        textures.sweep();
+        uploads
+    };
+    let [first, second, third] = [0, 1, 2].map(|number| show(&[number]));
+    assert_eq!(show(&[0]), first);
+    // Now the second one waits the longest, and there is no room for a fourth.
+    show(&[3]);
+    assert_eq!([show(&[2]), show(&[0])], [third, first]);
+    assert_ne!(show(&[1]), second);
+    // A picture gets all that it shows, and the next one finds it there.
+    let all = show(&[0, 1, 2, 3]);
+    assert_eq!(show(&[0, 1, 2, 3]), all);
+    assert_eq!(textures.bytes(), 4 * 16);
 }

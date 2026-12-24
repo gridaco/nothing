@@ -13,7 +13,7 @@ pub(crate) const STILL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const PATIENCE: u32 = 30;
 
 /// Textures that wait go earlier if all together take more bytes than this.
-/// What the last two windows needed stays.
+/// What this window or the last one used stays.
 const ROOM: u64 = 512 << 20;
 
 /// A texture with all samples of each pixel.
@@ -155,7 +155,7 @@ impl Pool {
     }
 
     /// Let go of what waits the longest, until there is room for so many more
-    /// bytes. What this window or the last one used stays.
+    /// bytes.
     fn make_room(&mut self, bytes: u64) {
         for patience in (1..PATIENCE).rev() {
             if self.bytes() + bytes <= self.room {

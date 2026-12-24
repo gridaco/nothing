@@ -39,7 +39,9 @@ has to let go of them, and a lost device drops them all.
   pictures, or until all together take more than 512 MiB. Their sizes depend
   only on the picture, so what was painted before never changes a pixel.
 - **Images and video frames.** An [upload](../../engine/paint/wgpu/src/textures.rs)
-  stays as long as the engine holds the decoded pixels.
+  stays as long as the engine holds the decoded pixels. If all uploads take more
+  than 512 MiB, the ones that nobody showed for the longest go, except for those
+  of the last picture. They are uploaded again when they are shown again.
 - **Outlines cut into triangles.** They stay as long as the engine holds the
   [outline](../../engine/paint/wgpu/src/cut/kept.rs).
 

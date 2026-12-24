@@ -6,10 +6,16 @@ use std::{
     sync::{Arc, Weak},
 };
 
-/// Pixels that were uploaded stay as long as somebody else holds them.
+/// Pixels that nobody showed for the longest go if all together take more bytes
+/// than this. They are uploaded again when a picture shows them again.
+const ROOM: u64 = 512 << 20;
+
+/// Pixels that were uploaded stay as long as somebody else holds them and there
+/// is room for all.
 pub(crate) struct Textures {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    room: u64,
     evenly: wgpu::Sampler,
     known: HashMap<Key, usize>,
     kept: Vec<Option<Kept>>,
@@ -22,13 +28,27 @@ type Key = (usize, [u32; 2], Format);
 
 struct Kept {
     key: Key,
-    bytes: Weak<Vec<u8>>,
+    owner: Weak<Vec<u8>>,
     group: Option<wgpu::BindGroup>,
+    /// How many pictures were painted since one showed it.
+    waits: u32,
+}
+
+impl Kept {
+    fn bytes(&self) -> u64 {
+        let (_, [width, height], format) = self.key;
+        u64::from(width) * u64::from(height) * u64::from(each(format))
+    }
 }
 
 impl Textures {
     pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        Self::with_room(device, queue, ROOM)
+    }
+
+    pub(crate) fn with_room(device: &wgpu::Device, queue: &wgpu::Queue, room: u64) -> Self {
         Self {
+            room,
             evenly: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("evenly between pixels"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -50,12 +70,16 @@ impl Textures {
         let address = Arc::as_ptr(pixels.bytes()).addr();
         let key = (address, pixels.size(), pixels.format());
         if let Some(&number) = self.known.get(&key) {
+            if let Some(kept) = &mut self.kept[number] {
+                kept.waits = 0;
+            }
             return number;
         }
         let kept = Kept {
             key,
-            bytes: Arc::downgrade(pixels.bytes()),
+            owner: Arc::downgrade(pixels.bytes()),
             group: None,
+            waits: 0,
         };
         let number = match self.kept.iter().position(Option::is_none) {
             Some(free) => {
@@ -107,13 +131,33 @@ impl Textures {
         })
     }
 
-    /// Let go of pixels that nobody can ask for again.
+    /// A picture is painted. Let go of pixels that nobody can ask for again, and
+    /// of others that wait if there is no room. What the picture showed stays.
     pub(crate) fn sweep(&mut self) {
+        self.let_go(|kept| kept.owner.strong_count() == 0);
+        while self.bytes() > self.room {
+            let waits = self.kept.iter().flatten().map(|kept| kept.waits).max();
+            let Some(longest) = waits.filter(|&waits| waits > 0) else {
+                break;
+            };
+            self.let_go(|kept| kept.waits == longest);
+        }
+        for kept in self.kept.iter_mut().flatten() {
+            kept.waits += 1;
+        }
+    }
+
+    fn let_go(&mut self, mut goes: impl FnMut(&Kept) -> bool) {
         for kept in &mut self.kept {
-            if let Some(gone) = kept.take_if(|kept| kept.bytes.strong_count() == 0) {
+            if let Some(gone) = kept.take_if(|kept| goes(kept)) {
                 self.known.remove(&gone.key);
             }
         }
+    }
+
+    /// How much memory all pixels take.
+    pub(crate) fn bytes(&self) -> u64 {
+        self.kept.iter().flatten().map(Kept::bytes).sum()
     }
 
     fn upload(&self, pixels: &Pixels) -> wgpu::TextureView {
@@ -123,9 +167,9 @@ impl Textures {
             height,
             depth_or_array_layers: 1,
         };
-        let (format, each) = match pixels.format() {
-            Format::Color(_) => (wgpu::TextureFormat::Rgba8Unorm, 4),
-            Format::Coverage => (wgpu::TextureFormat::R8Unorm, 1),
+        let format = match pixels.format() {
+            Format::Color(_) => wgpu::TextureFormat::Rgba8Unorm,
+            Format::Coverage => wgpu::TextureFormat::R8Unorm,
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("pixels"),
@@ -150,12 +194,20 @@ impl Textures {
             bytes,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(width * each),
+                bytes_per_row: Some(width * each(pixels.format())),
                 rows_per_image: None,
             },
             size,
         );
         texture.create_view(&Default::default())
+    }
+}
+
+/// How many bytes a pixel takes.
+fn each(format: Format) -> u32 {
+    match format {
+        Format::Color(_) => 4,
+        Format::Coverage => 1,
     }
 }
 
