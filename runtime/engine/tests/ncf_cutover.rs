@@ -1228,6 +1228,89 @@ fn cli_keeps_backdrop_blur_and_source_shadow_independently_editable() -> Result<
     Ok(())
 }
 
+/// The pixels of the scene in the next test while its white stripe is moved
+/// this far, worked out from `ncf/spec/filters.md` alone. Every edge in it lies
+/// between two pixels.
+fn worked_out(moved: usize) -> Vec<[f64; 3]> {
+    const WIDTH: usize = 64;
+    const HEIGHT: usize = 32;
+    let light = |stored: f64| {
+        if stored <= 0.04045 {
+            stored / 12.92
+        } else {
+            ((stored + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let stored = |light: f64| {
+        if light <= 0.0031308 {
+            light * 12.92
+        } else {
+            1.055 * light.powf(1. / 2.4) - 0.055
+        }
+    };
+    let within = |at: [usize; 2], from: [usize; 2], to: [usize; 2]| {
+        (0..2).all(|axis| (from[axis]..to[axis]).contains(&at[axis]))
+    };
+    // What stands behind the glass, as light. All of it is black or full, and
+    // so it is stored like that, too.
+    let behind = |at: [usize; 2]| {
+        if within(at, [20 + moved, 0], [24 + moved, HEIGHT]) {
+            [1.; 3]
+        } else if within(at, [2, 27], [6, 30]) {
+            [1., 0., 0.]
+        } else {
+            [0.; 3]
+        }
+    };
+    let glass = |at: [usize; 2]| within(at, [10, 6], [50, 24]);
+    // The glass softens it with a Gaussian. Past the edges of the scene its
+    // outermost pixels go on.
+    let softened = |[x, y]: [usize; 2]| {
+        let mut sum = [0.; 3];
+        let mut all = 0.;
+        for down in -15..=15_i32 {
+            for across in -15..=15_i32 {
+                let weight = (-f64::from(across.pow(2) + down.pow(2)) / (2. * 3. * 3.)).exp();
+                let there = [
+                    x.saturating_add_signed(across as isize).min(WIDTH - 1),
+                    y.saturating_add_signed(down as isize).min(HEIGHT - 1),
+                ];
+                all += weight;
+                for (sum, light) in sum.iter_mut().zip(behind(there)) {
+                    *sum += weight * light;
+                }
+            }
+        }
+        sum.map(|light| stored(light / all))
+    };
+    let share = f64::from(0x30) / 255.;
+    let tint = [0x30, 0x80, 0xC0].map(|part| light(f64::from(part) / 255.));
+    let pixels = (0..WIDTH * HEIGHT).map(|pixel| {
+        let at @ [x, y] = [pixel % WIDTH, pixel / WIDTH];
+        if within(at, [28, 0], [30, HEIGHT]) {
+            return [255., 255., 0.];
+        }
+        let below = if glass(at) { softened(at) } else { behind(at) };
+        // The tint lies on its own red shadow. Both are mixed as light.
+        let tinted = if glass(at) { share } else { 0. };
+        let shaded = x >= 4 && y >= 2 && glass([x - 4, y - 2]);
+        let shaded = if shaded { share * (1. - tinted) } else { 0. };
+        let alpha = tinted + shaded;
+        let mixed = [0, 1, 2].map(|part| {
+            let red = if part == 0 { shaded } else { 0. };
+            let light = tint[part] * tinted + red;
+            let own = if alpha > 0. {
+                stored(light / alpha)
+            } else {
+                0.
+            };
+            own * alpha + below[part] * (1. - alpha)
+        });
+        mixed.map(|part| part * 255.)
+    });
+    pixels.collect()
+}
+
 #[test]
 fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -1243,6 +1326,8 @@ fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> R
           </animate>"##,
         1,
     );
+    // A round corner would split pixels.
+    let motion = motion.replace("corner-radius=\"3\"", "corner-radius=\"0\"");
     fs::write(&scene, motion)?;
     let output = dir.path().join("frames");
     let receipt = render_receipt(&scene, &output, "0,2,1,0")?;
@@ -1252,6 +1337,18 @@ fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> R
     for (frame, number) in frames.iter().zip([0, 2, 1, 0]) {
         let name = frame["file"].as_str().context("frame file")?;
         let actual = read_png_at_size(&output.join(name), [64, 32])?;
+        let expected = worked_out(number * 6);
+        for (index, (actual, expected)) in actual.chunks_exact(4).zip(expected).enumerate() {
+            let [red, green, blue] = expected;
+            let expected = [red, green, blue, 255.];
+            let mut parts = actual.iter().zip(expected);
+            assert!(
+                parts.all(|(&actual, expected)| (f64::from(actual) - expected).abs() <= 3.),
+                "{name} at ({}, {}): {actual:?} instead of {expected:?}",
+                index % 64,
+                index / 64
+            );
+        }
         // Another program that has seen no other frame paints the same one.
         let alone = dir.path().join(format!("alone-{}", sampled.len()));
         render_receipt(&scene, &alone, &number.to_string())?;
