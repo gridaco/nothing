@@ -28,6 +28,8 @@ A film breaks its lines with the font that answers. Another answer moves words i
 - **On Linux a rule can replace a family.** Arial may be answered with Liberation Sans, if the rules say that one stands for the other. A family that only suggests itself is no answer.
 - **The font for missing glyphs is never an answer.** A Mac has one that covers every character with a placeholder.
 
+One answer differs on purpose. For a weight of 1000 [DirectWrite is asked for 999](src/direct_write.rs), because its documentation calls more than that invalid. Skia asks for 1000 all the same.
+
 The answers were compared with those of Skia, font by font and byte by byte: on macOS 26 in a program that loads AppKit, as ours do, and in containers with the fonts and the rules of Ubuntu 24.04, Ubuntu 22.04 and Debian 12. **Nobody has run the Windows part yet.** It compiles, and it follows the code of Skia step by step.
 
 ## When a new font shows up

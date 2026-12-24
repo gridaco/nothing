@@ -129,9 +129,11 @@ impl Fonts {
     }
 }
 
-/// DirectWrite has the same scale.
+/// DirectWrite has the same scale, but its documentation calls more than 999
+/// invalid. Skia asks for 1000 all the same. This is the only place where we do
+/// something else, because 999 finds the font that was meant.
 fn scaled(weight: u16) -> DWRITE_FONT_WEIGHT {
-    DWRITE_FONT_WEIGHT(weight.min(1000).into())
+    DWRITE_FONT_WEIGHT(weight.min(999).into())
 }
 
 /// Empty if Windows doesn't say.
@@ -279,5 +281,17 @@ impl Eq for Font {}
 impl Hash for Font {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.place().hash(state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scaled;
+
+    #[test]
+    fn weights_have_the_scale_of_direct_write() {
+        let weights = [1, 400, 950, 999, 1000, 2000];
+        let expected = [1, 400, 950, 999, 999, 999];
+        assert_eq!(weights.map(|weight| scaled(weight).0), expected);
     }
 }
