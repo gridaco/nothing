@@ -540,6 +540,63 @@ mod tests {
         Ok(())
     }
 
+    /// Films hold many drawings in one place and show one at a time. A scene
+    /// with 708 textures in masks used to lose the graphics card.
+    /// <https://github.com/gridaco/nothing/issues/212>
+    #[test]
+    fn a_card_holds_hundreds_of_masked_drawings() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/clips/located.nothing");
+        let mask = r#"<mask type="geometry"><shape>
+              <path d="M1 0 L19 1 L20 19 L0 20 Z"/></shape></mask>"#;
+        let drawing = |number: usize, opacity: f32| {
+            let red = number % 256;
+            format!(
+                r##"<group opacity="{opacity}"><group>{mask}
+                  <shape><rect width="20" height="20" anchor-u="0" anchor-v="0"/>
+                    <fill><paint><solid color="#{red:02X}4060FF"/></paint></fill></shape>
+                  <group>{mask}<mesh href="half.png" opacity="0.9"
+                    points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/></group>
+                  <group>{mask}<mesh href="half.png" opacity="0.3"
+                    points="0,9 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/></group>
+                </group></group>"##
+            )
+        };
+        let paint = |card: &dyn Fn(usize) -> String| {
+            let cards = [0, 1, 2].map(|number| {
+                let x = 20 * number;
+                format!(r#"<group translate-x="{x}">{}</group>"#, card(number))
+            });
+            let xml = format!(
+                r##"<scene width="60" height="20" background="#FFFFFFFF">{}</scene>"##,
+                cards.concat()
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            Ok::<_, anyhow::Error>(scene.paint_own_size(0)?.rgba)
+        };
+        let shown = |card: usize| 30 + 40 * card;
+        let held = |card: usize| {
+            let opacity = |number| f32::from(u8::from(number == shown(card)));
+            (0..118)
+                .map(|number| drawing(number, opacity(number)))
+                .collect()
+        };
+        let one = |card: usize| drawing(shown(card), 1.);
+        assert!(paint(&held)? == paint(&one)?);
+        // All at once show the last one, except along the edges of the mask.
+        let all = |_| (0..118).map(|number| drawing(number, 1.)).collect();
+        let last = |_| drawing(117, 1.);
+        let [all, last] = [paint(&all)?, paint(&last)?];
+        let middle = (10 * 60 + 10) * 4..(10 * 60 + 15) * 4;
+        assert_eq!(all[middle.clone()], last[middle]);
+        Ok(())
+    }
+
     #[test]
     fn rig_collapsed_backdrop_masks_preserve_sample_errors() -> Result<()> {
         for backdrop in [
