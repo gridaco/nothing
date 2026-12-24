@@ -53,7 +53,7 @@ Measure the two steps apart.
   about 10 milliseconds is divided into
   [several passes](../../engine/paint/wgpu/src/works.rs). Each paints small
   boxes all over the picture, so that every part of the card has something
-  to do. A pixel can't be divided. If hundreds of see-through planes stand
+  to do. A pixel can't be divided. If dozens of see-through planes cross
   behind it, it follows fewer rays, and that spot gets a bit rougher.
 - **Out of focus.** Few rays are enough for a wide blur, because they read
   [smaller copies](../../engine/paint/wgpu/src/lens/album.rs) of the

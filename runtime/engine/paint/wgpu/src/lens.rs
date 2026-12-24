@@ -26,11 +26,11 @@ const STEP: f64 = std::f64::consts::SQRT_2;
 /// however far it goes on.
 const REST: f64 = 0.5;
 
-/// How often a ray can glance at a plane, on the average of a pixel. If its rays
-/// need more, the pixel follows fewer of them, because no device can put it aside
-/// for a while. An Apple M4 Pro takes 40 milliseconds if 64 rays need all of it.
+/// How often all rays of a pixel together can glance at planes. If they need
+/// more, the pixel follows fewer of them, because no device can put it aside for
+/// a while. An Apple M4 Pro takes up to 25 milliseconds for that many.
 /// `lens.wgsl` knows it, too.
-const GLANCES: u64 = 4096;
+const GLANCES: u64 = 1 << 15;
 
 /// A scene whose planes stand in space, as a picture shows it.
 #[derive(Clone, Debug)]
@@ -99,11 +99,15 @@ impl<'a> Sight<'a> {
                 let far = near * STEP;
                 let is_rest = far < seen.farthest && stand.rises(far, seen.farthest) < REST;
                 let is_last = is_rest || far >= seen.farthest;
-                let part = if is_last && near == seen.nearest {
+                let part = if is_last && near == seen.nearest && lens.radius == 0. {
                     Some(seen.clone())
                 } else {
+                    // Between far ends an open lens sees much more around its
+                    // focus than any ray meets there.
                     let far = if is_last { seen.farthest } else { far };
-                    view(near, far).and_then(|view| view.of(&plane.pose).ok()?)
+                    let more = if lens.radius > 0. { tiles::ROUNDED } else { 0. };
+                    let view = view(near * (1. - more), far * (1. + more));
+                    view.and_then(|view| view.of(&plane.pose).ok()?)
                 };
                 let part = part.map(|seen| stand.part(number, &seen, near, is_rest, width));
                 sight.parts.push(part.unwrap_or(Part::nothing(number)));
@@ -194,15 +198,17 @@ impl<'a> Sight<'a> {
         let first_tile = works.numbers.len();
         let first_list = first_tile + tiles.lists.len();
         let lists = tiles.lists.iter().map(|list| {
-            let [start, end] = list.ends.map(|at| (first_list + at) as f32);
+            let [start, end] = [list.start, list.end].map(|at| (first_list + at * 2) as f32);
             [start, end, 0., 0.]
         });
         works.numbers.extend(lists);
-        let planes = tiles.planes.iter().map(|near| {
-            let plane = (first_plane + near.plane * 4) as f32;
-            [plane, near.nearest as f32, near.farthest as f32, 0.]
-        });
-        works.numbers.extend(planes);
+        for near in &tiles.planes {
+            let plane = &self.planes[near.plane];
+            let first = (first_plane + near.plane * 4) as f32;
+            let ends = [near.nearest, near.farthest, plane.counts()].map(|n| n as f32);
+            works.numbers.push([first, ends[0], ends[1], ends[2]]);
+            works.numbers.push(plane.stand.away());
+        }
         all.extend([
             u32::from(self.lens.radius > 0.),
             first_ray as u32,
@@ -212,6 +218,7 @@ impl<'a> Sight<'a> {
         ]);
         let [across, down] = spots.squares;
         all.extend([across, down, album.copies].map(|number| bits(number.into())));
+        all.push(bits(self.lens.radius));
         let work = Work {
             tool: Tool::Follow,
             size: shown.size,
@@ -219,10 +226,12 @@ impl<'a> Sight<'a> {
             other: None,
             about: about(&all),
         };
-        let glances = tiles.lists.iter().map(|list| list.glances.min(GLANCES));
+        let glances = tiles.lists.iter().map(|list| {
+            let all = tiles::glances(list.len()) * rays.len() as u64;
+            all.min(GLANCES)
+        });
         let most = glances.clone().max().unwrap_or(0);
         let all = glances.sum::<u64>() * u64::from(tiles::TILE).pow(2);
-        let [all, most] = [all, most].map(|glances| glances * rays.len() as u64);
         Some((album, works.add_long(work, all, most)))
     }
 }
@@ -231,8 +240,12 @@ impl Seen<'_> {
     /// What `lens.wgsl` reads about it. `first` is where its parts start.
     fn numbers(&self, first: usize) -> [[f32; 4]; 4] {
         let last = self.parts.len() - 1;
-        let counts = self.lies_on as f64 * tiles::ON_TOP;
-        let others = [self.nearest, first as f64, last as f64, counts];
-        self.stand.numbers(others)
+        self.stand
+            .numbers([self.nearest, first as f64, last as f64, 0.])
+    }
+
+    /// How much farther away it counts because it lies on others.
+    fn counts(&self) -> f64 {
+        self.lies_on as f64 * tiles::ON_TOP
     }
 }

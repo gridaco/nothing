@@ -132,8 +132,9 @@ struct Turns {
     each: u64,
 }
 
-/// A device should be busy with a pass for no longer than a ray takes to glance
-/// at a plane so often. An Apple M4 Pro does that in about 10 milliseconds.
+/// A device should be busy with a pass for no longer than rays take to glance at
+/// planes so often. An Apple M4 Pro does that in about 10 milliseconds, and in 20
+/// if many planes cross.
 const BUSY: u64 = 1 << 29;
 
 /// The same as `Work` in `works.wgsl`: where the blocks are, on the texture of

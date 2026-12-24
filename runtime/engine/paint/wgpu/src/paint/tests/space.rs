@@ -317,7 +317,7 @@ fn planes_cross_where_they_should_while_the_camera_moves() {
         let part = f64::from(step) / 5.;
         let camera = turned(
             [48. - 70. * part, 32. + 9. * part, 200. - 60. * part],
-            24. * part,
+            -24. * part,
             0.,
         );
         for radius in [0., 5.] {
@@ -326,8 +326,12 @@ fn planes_cross_where_they_should_while_the_camera_moves() {
                 ..open(radius)
             };
             let view = view(lens, crossing());
+            let painted = paint(&mut painter, &view.picture(), Quality::Finished);
+            // At least a third of the picture shows them.
+            let wall = painted.iter().filter(|pixel| **pixel == painted[0]);
+            assert!(wall.count() * 3 < painted.len() * 2);
             let every = if radius > 0. { 13 } else { 3 };
-            let [most, mean] = view.off(&mut painter, Quality::Finished, every);
+            let [most, mean] = view.off_from(&painted, every);
             assert!(
                 most < 25. && mean < 1.5,
                 "{step} {radius}: {most:.1} {mean:.2}"
@@ -380,6 +384,71 @@ fn a_card_is_seen_from_its_edge_through_an_open_lens() {
     }
 }
 
+/// A floor that passes through the opening is seen from both sides, and some rays
+/// start right on it. Those don't stand for more of it than others, or they'd
+/// take in what is beside it.
+#[test]
+fn a_floor_through_an_open_lens_keeps_its_light() {
+    let mut items = Items::default();
+    let floor = rect([10., 10.], [790., 790.]);
+    items.push(Place::HERE, drawing(floor, plain(color(0.9, 0.9, 0.9, 1.))));
+    let mut painter = painter();
+    for (radius, below) in [(9., 5.), (18., 1.)] {
+        // From 20 behind the lens to 760 ahead.
+        let pose = turned([-352., 32. + below, -580.], 0., 90.);
+        let view = View {
+            background: Some(color(0.1, 0.1, 0.1, 1.)),
+            ..view(open(radius), vec![(pose, items.clone())])
+        };
+        let [most, mean] = view.off(&mut painter, Quality::Finished, 13);
+        assert!(most < 9. && mean < 2.6, "{radius}: {most:.1} {mean:.2}");
+    }
+}
+
+/// In focus all rays of a point meet the same spot. So however wide the lens is
+/// open, thin lines are as bold there as without an opening.
+#[test]
+fn what_is_in_focus_is_as_bold_as_through_a_closed_lens() {
+    let [black, white] = [0., 1.].map(|shade| color(shade, shade, shade, 1.));
+    let mut painter = painter();
+    for (ground, ink) in [(black, white), (white, black)] {
+        let mut lines = Items::default();
+        for line in 0..18 {
+            let at = line as f32 * 3.3;
+            let line = rect([at, 0.], [at + 0.6, 40.]);
+            lines.push(Place::HERE, drawing(line, plain(ink)));
+        }
+        let mut painted = |lens, pose| {
+            let view = View {
+                background: Some(ground),
+                ..view(lens, vec![(pose, lines.clone())])
+            };
+            let bytes = paint(&mut painter, &view.picture(), Quality::Finished);
+            bytes.into_iter().map(|[red, ..]| red).collect::<Vec<_>>()
+        };
+        let facing = Pose::at([18.3, 12.6, 0.]);
+        let closed = painted(lens(), facing);
+        for radius in [0.5, 20., 2500., 250_000.] {
+            let open = painted(open(radius), facing);
+            let off = closed.iter().zip(&open).map(|(a, b)| a.abs_diff(*b));
+            assert!(off.clone().max() <= Some(2), "{radius}: {:?}", off.max());
+        }
+
+        // All of a plane that leans is in focus only if the lens is hardly open.
+        for (across, down) in [(50., 20.), (10., 20.), (70., 0.), (0., 60.)] {
+            let leaning = turned([18., 12., 0.], across, down);
+            let [closed, open] = [lens(), open(0.05)].map(|lens| {
+                let ground = f64::from(ground.red) * 255.;
+                let ink = painted(lens, leaning).into_iter();
+                ink.map(|byte| (f64::from(byte) - ground).abs())
+                    .sum::<f64>()
+            });
+            let bolder = open / closed;
+            assert!((bolder - 1.).abs() < 0.06, "{across} {down}: {bolder}");
+        }
+    }
+}
+
 /// Each pixel of the picture shows many of a video there, more and more toward
 /// the far end.
 #[test]
@@ -418,7 +487,7 @@ fn a_video_on_a_plane_is_as_smooth_as_everything_else() {
 fn many_planes_cover_each_other() {
     let some = |seed: usize| (seed as f64 * 0.754_877_666).fract();
     let size = [330, 210];
-    let planes = (0..60).map(|number| {
+    let planes = (0..100).map(|number| {
         let some = |which| some(number * 11 + which);
         let position = [0, 1].map(|axis| f64::from(size[axis]) * (some(axis) * 1.4 - 0.3));
         let pose = turned(

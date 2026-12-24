@@ -16,6 +16,9 @@ pub(super) const TILE: u32 = 64;
 /// `lens.wgsl` knows it, too.
 const READ: u64 = 8;
 
+/// So many planes a ray looks for at once.
+const NEXT: usize = 4;
+
 /// So few planes are looked at faster than told apart.
 const FEW: usize = 3;
 
@@ -24,24 +27,15 @@ const FEW: usize = 3;
 pub(super) const ON_TOP: f64 = 1e-6;
 
 /// How far rounded distances can be off.
-const ROUNDED: f64 = 1e-5;
+pub(super) const ROUNDED: f64 = 1e-5;
 
 /// Tells for each tile which planes its rays can meet.
 pub(super) struct Tiles {
     /// How many there are next to each other.
     pub(super) across: u32,
-    /// One for each tile, row by row.
-    pub(super) lists: Vec<List>,
+    /// Where they start and end in `planes`, row by row.
+    pub(super) lists: Vec<Range<usize>>,
     pub(super) planes: Vec<Near>,
-}
-
-/// The planes of a tile.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct List {
-    /// Where they start and end in [`Tiles::planes`].
-    pub(super) ends: [usize; 2],
-    /// See [`glances`].
-    pub(super) glances: u64,
 }
 
 /// A plane where the rays of some pixels can meet something.
@@ -67,21 +61,12 @@ struct Stands<'a> {
     slope: f64,
 }
 
-/// How often a ray glances at a plane at most, if it goes on through all of
-/// them. `followed` in `lens.wgsl` looks for one after the other. Each time it
-/// starts at the first one that goes on behind the last one that it met, and
-/// stops where one starts behind the best that it has found. On its way it also
-/// glances up to three times at each that isn't there.
-fn glances(planes: &[Near]) -> u64 {
-    let mut first = 0;
-    let each = planes.iter().map(|plane| {
-        while planes[first].farthest <= plane.nearest {
-            first += 1;
-        }
-        let end = planes.partition_point(|other| other.nearest < plane.farthest);
-        READ + 3 + (end - first) as u64
-    });
-    each.sum()
+/// How often a ray glances at planes at most, if it goes on through all of so
+/// many. `followed` in `lens.wgsl` looks for the next [`NEXT`] of them until it
+/// finds fewer.
+pub(super) fn glances(planes: usize) -> u64 {
+    let times = planes / NEXT + 1;
+    (times * planes) as u64 + READ * planes as u64
 }
 
 impl Sight<'_> {
@@ -115,7 +100,7 @@ impl Sight<'_> {
         let size = shown.size.map(|side| side.div_ceil(TILE));
         let mut tiles = Tiles {
             across: size[0],
-            lists: vec![List::default(); (size[0] * size[1]) as usize],
+            lists: vec![0..0; (size[0] * size[1]) as usize],
             planes: Vec::new(),
         };
         let all: Vec<_> = (0..self.planes.len()).collect();
@@ -131,16 +116,13 @@ impl Sight<'_> {
                 continue;
             }
             let start = tiles.planes.len();
-            let list = List {
-                ends: [start, start + near.len()],
-                glances: glances(&near),
-            };
             tiles.planes.extend(near);
+            let list = start..tiles.planes.len();
             let ([left, top], [right, bottom]) = (some.min, some.max());
             for y in top as usize..bottom as usize {
                 let row = y * size[0] as usize;
                 let row = row + left as usize..row + right as usize;
-                tiles.lists[row].fill(list);
+                tiles.lists[row].fill(list.clone());
             }
         }
         tiles
@@ -157,7 +139,7 @@ impl Sight<'_> {
                 let nearest = one.start.min(other.start);
                 nearest..one.end.max(other.end)
             })?;
-            let counts = 1. - self.planes[number].lies_on as f64 * ON_TOP;
+            let counts = 1. - self.planes[number].counts();
             Some(Near {
                 plane: number,
                 nearest: met.start * counts * (1. - ROUNDED),
@@ -274,32 +256,34 @@ mod tests {
     fn followed(list: &[Near], ahead: &[f64]) -> (Vec<usize>, u64) {
         let (mut met, mut glances) = (Vec::new(), 0);
         let (mut first, mut before) = (0, 0.);
-        loop {
-            let mut after = f64::INFINITY;
-            let mut nearest = None;
+        for _ in 0..list.len().div_ceil(NEXT) {
+            let mut next = [(f64::INFINITY, 0); NEXT];
             for (number, near) in list.iter().enumerate().skip(first) {
                 glances += 1;
-                if near.nearest >= after {
+                let last = &mut next[NEXT - 1];
+                if near.nearest >= last.0 {
                     break;
                 }
                 if near.farthest <= before {
                     first += usize::from(number == first);
                     continue;
                 }
-                let order = ahead[near.plane];
-                let stands = (near.nearest..=near.farthest).contains(&order);
-                if stands && order > before && order < after {
-                    after = order;
-                    nearest = Some(near.plane);
+                let there = ahead[near.plane];
+                let stands = (near.nearest..=near.farthest).contains(&there);
+                if stands && there > before && there < last.0 {
+                    *last = (there, near.plane);
+                    next.sort_by(|one, other| one.0.total_cmp(&other.0));
                 }
             }
-            let Some(nearest) = nearest else {
-                return (met, glances);
-            };
-            before = after;
-            met.push(nearest);
-            glances += READ;
+            let found = next.iter().filter(|(there, _)| there.is_finite());
+            met.extend(found.map(|(_, plane)| *plane));
+            before = next[NEXT - 1].0;
+            if before == f64::INFINITY {
+                break;
+            }
         }
+        glances += READ * met.len() as u64;
+        (met, glances)
     }
 
     #[test]
@@ -377,10 +361,10 @@ mod tests {
                 let ahead: Vec<_> = ahead.collect();
                 all += stands.len();
                 let [x, y] = at.map(|at| at as usize / TILE as usize);
-                let List { ends, glances } = tiles.lists[y * tiles.across as usize + x];
-                let list = &tiles.planes[ends[0]..ends[1]];
-                let (met, most) = followed(list, &ahead);
-                assert!(most <= glances, "{count} {radius}: {most} of {glances}");
+                let list = tiles.lists[y * tiles.across as usize + x].clone();
+                let list = &tiles.planes[list];
+                let (met, spent) = followed(list, &ahead);
+                assert!(spent <= glances(list.len()));
                 assert!(met.is_sorted_by(|a, b| ahead[*a] < ahead[*b]));
                 for plane in &stands {
                     let near = list.iter().find(|near| near.plane == *plane);
@@ -391,7 +375,7 @@ mod tests {
             }
             assert!(all > 10 * count, "{all}");
             // A tile knows only a part of many planes.
-            let known = tiles.lists.iter().map(|list| list.ends[1] - list.ends[0]);
+            let known = tiles.lists.iter().map(|list| list.len());
             let mean = known.sum::<usize>() / tiles.lists.len();
             assert!(count <= FEW || mean < count / 12, "{count}: {mean}");
         }

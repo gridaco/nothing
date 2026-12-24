@@ -304,15 +304,16 @@ impl<'a> Stand<'a> {
         ToPixels { across, down }
     }
 
-    /// How far away from the plane rays start, at least and at most.
+    /// How far away from the plane rays start, at least and at most, as
+    /// `lens.wgsl` counts it.
     fn starts(&self) -> [f64; 2] {
         let [aside, below, _] = self.axes.map(|axis| axis[2]);
         let reach = self.lens.radius * aside.hypot(below);
         let middle = self.eye[2].abs();
-        // If it goes through the opening, some start right on it. But the
-        // nearer they are, the fewer they are, and the last ones don't count.
-        let few = reach / f64::from(rays::count(self.lens, Quality::Draft));
-        [(middle - reach).max(few), middle + reach]
+        // If it goes through the opening, some start right on it. But none
+        // counts as nearer than the points of a disk are to a line through its
+        // middle, as the root of their average square.
+        [(middle - reach).max(reach / 2.), middle + reach]
     }
 
     /// How much one divided by how far ahead rays meet the plane changes from
@@ -338,6 +339,13 @@ impl<'a> Stand<'a> {
             ways.all(|(way, other)| off(way[2], other[2]) <= near)
                 && off(self.eye[2], other.eye[2]) <= most * near
         })
+    }
+
+    /// How far away from the plane the lens is, and with it a ray, for each unit
+    /// that it goes across, down and ahead.
+    pub(super) fn away(&self) -> [f32; 4] {
+        let [across, down, ahead] = self.axes.map(|axis| axis[2] as f32);
+        [self.eye[2] as f32, across, down, ahead]
     }
 
     /// Where the lens is in the units of the plane, and the ways across, down

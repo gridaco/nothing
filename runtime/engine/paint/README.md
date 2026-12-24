@@ -75,7 +75,7 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | [cover](wgpu/src/shaders/cover.wgsl) | The points of a pixel at which brush marks add up | 2 x 2 |
 | [together](wgpu/src/shaders/together.wgsl) | The pixels of a video that become one | 64 x 64, spread over all of them |
 | [lens](wgpu/src/shaders/lens.wgsl) | The pixels of a plane that become one, far out of focus | 256 x 256 |
-| [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 4,096 for each ray, on average |
+| [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 32,768 for all its rays together |
 
 ## Coverage
 
