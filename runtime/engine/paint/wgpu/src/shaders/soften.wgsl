@@ -21,14 +21,19 @@ struct Light {
 
 @group(0) @binding(0) var<storage, read> lights: array<Light>;
 
-fn lit(about: Light, pixel: vec2i) -> vec4f {
-    var at = pixel;
-    if about.goes_on != 0u {
-        let units = about.back * vec3f(vec2f(pixel) + 0.5, 1.0);
-        let inside = min(max(units, about.low), about.high);
-        at = vec2i(floor(about.there * vec3f(inside, 1.0)));
-        at = clamp(at, vec2i(), about.size - 1);
+// The pixel whose color this one shows.
+fn nearest(about: Light, pixel: vec2i) -> vec2i {
+    if about.goes_on == 0u {
+        return pixel;
     }
+    let units = about.back * vec3f(vec2f(pixel) + 0.5, 1.0);
+    let inside = min(max(units, about.low), about.high);
+    let at = vec2i(floor(about.there * vec3f(inside, 1.0)));
+    return clamp(at, vec2i(), about.size - 1);
+}
+
+fn lit(about: Light, pixel: vec2i) -> vec4f {
+    let at = nearest(about, pixel);
     if any(at < vec2i()) || any(at >= about.size) {
         return vec4f();
     }
@@ -56,6 +61,29 @@ fn light(work: Work) -> @location(0) vec4f {
         }
     }
     return sum;
+}
+
+// How much of a pixel lies inside of a scene. That is painted beneath it.
+fn part_inside(about: Light, at: vec2i) -> f32 {
+    let beneath = at + vec2i(0, about.size.y + 1);
+    return textureLoad(source, beneath + about.blocks.first, 0).a;
+}
+
+// A pixel that the edge of a scene cuts gets the color of the part inside. One
+// that has none shows the nearest that isn't cut.
+@fragment
+fn whole(work: Work) -> @location(0) vec4f {
+    let about = lights[work.number];
+    var at = pixel(work, about.blocks) + about.first;
+    if part_inside(about, at) == 0.0 {
+        at = nearest(about, at);
+    }
+    let part = part_inside(about, at);
+    if part == 0.0 {
+        return vec4f();
+    }
+    let color = textureLoad(source, at + about.blocks.first, 0) / part;
+    return color / max(color.a, 1.0);
 }
 
 struct Finish {

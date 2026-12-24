@@ -2,11 +2,12 @@
 use super::{
     Coat, Form, Planes, Source, Step, fits,
     images::{On, SOLID, Todo, coat},
-    nodes::{Glass, HALVINGS, List, Node, What, cut, filled},
+    nodes::{Glass, HALVINGS, List, Node, What, cut, edges, filled},
     stills::{Name, Planner, Role},
 };
 use crate::{
     effects,
+    end::End,
     lens::{Flat, Sight},
     pixels::{Area, Block, ToPixels},
     soften::{self, Softening, Spread},
@@ -31,6 +32,8 @@ struct Soft<'a> {
     name: Name<'a>,
     looks: Block,
     softening: Softening,
+    /// Past it the outermost colors go on.
+    end: Option<End>,
 }
 
 impl<'a> Planner<'a, '_> {
@@ -49,7 +52,7 @@ impl<'a> Planner<'a, '_> {
                 let on = On::new(list, here.shown, here.from);
                 Source::Painted(self.image_below(here.still, &on, node, None))
             }
-            Role::After(Reverse(0)) => Source::Painted(self.inside_of(here)),
+            Role::After(Reverse(0)) => self.before_effects(here),
             Role::After(Reverse(count)) => self.after(here, count),
             Role::Alone => self.alone(here),
             Role::Caster => {
@@ -98,6 +101,21 @@ impl<'a> Planner<'a, '_> {
         self.painted(here, node + 1, |on| vec![Todo::Nodes(node + 1, end, on)])
     }
 
+    /// What stands in a group, before any effect.
+    fn before_effects(&mut self, here: &Here<'a>) -> Source<'a> {
+        let Name { list, node: at, .. } = here.name;
+        let node = list.node(at);
+        let Some((scene, end)) = node.frame().filter(|(_, end)| end.cuts()) else {
+            return Source::Painted(self.inside_of(here));
+        };
+        let on = On::new(list, here.shown, at + 1);
+        let inside = vec![Todo::Nodes(at + 1, node.mask, on)];
+        let edge = Form::Box(edges(scene), node.place);
+        let edge = covered(edge, here.shown, here.shown);
+        let image = self.image_within(here.still, &on, inside, edge);
+        Source::Cut { image, end }
+    }
+
     /// The things that paint only themselves.
     fn alone(&mut self, here: &Here<'a>) -> Source<'a> {
         let Name { list, node: at, .. } = here.name;
@@ -110,8 +128,8 @@ impl<'a> Planner<'a, '_> {
                 ..
             } => {
                 let softening = Softening::of_blur(shadow.shadow.sigma, &node.place);
-                self.softened(here, Role::Caster, softening, |list| {
-                    shade(list.node(at)).area(&cut(caster).bounds)
+                self.softened(here, Role::Caster, softening, |list, area| {
+                    area.within(shade(list.node(at)).area(&cut(caster).bounds))
                 })
             }
             What::Footage(pixels) => Source::Footage(pixels, node.place),
@@ -187,33 +205,38 @@ impl<'a> Planner<'a, '_> {
         let What::Together(group) = &list.node(at).what else {
             unreachable!("only groups have effects");
         };
-        let (before, effect) = (&group.effects()[..count - 1], &group.effects()[count - 1]);
-        // Where the ones before it can leave something.
-        let there = |list: List<'a>| {
+        let (before, effect) = (&group.effects[..count - 1], &group.effects[count - 1]);
+        // What an area shows of all that the ones before it can leave.
+        let shows = |list: List<'a>, area: Area| {
             let node = list.node(at);
+            if let Some((_, end)) = node.frame() {
+                return end.nearest(area);
+            }
             let leaves = |area, effect| effects::leaves(area, effect, &node.place);
-            before.iter().fold(node.inside, leaves)
+            area.within(before.iter().fold(node.inside, leaves))
         };
-        let place = &list.node(at).place;
+        let node = list.node(at);
+        let end = node.frame().map(|(_, end)| end);
         let (shadow, inner) = match effect {
             Effect::Blur { sigma } => {
-                let softening = Softening::of_blur(*sigma, place);
-                return self.softened(here, Role::after(count - 1), softening, there);
+                let softening = Softening::of_blur(*sigma, &node.place).up_to(end.as_ref());
+                return self.softened(here, Role::after(count - 1), softening, shows);
             }
             Effect::DropShadow(shadow) => (shadow, false),
             Effect::InnerShadow(shadow) => (shadow, true),
         };
         let role = Role::after(count - 1);
-        let sharp = Block::around(here.shown.area().within(there(list)));
-        let softening = Softening::of_shadow(shadow, place);
-        let caster = match self.crisp(here, count, softening, there) {
+        let sharp = Block::around(shows(list, here.shown.area()));
+        let softening = Softening::of_shadow(shadow, &node.place).up_to(end.as_ref());
+        let caster = match self.crisp(here, count, softening, shows) {
             Some(caster) => caster,
-            None => self.soft(here, role, softening, there, Some(sharp)),
+            None => self.soft(here, role, softening, shows, Some(sharp)),
         };
         Source::Shaded {
             still: self.worked_on(here, Name::new(list, at, role), sharp),
             caster: self.worked_on(here, caster.name, caster.looks),
             softening: caster.softening,
+            end: caster.end,
             shadow,
             inner,
         }
@@ -225,12 +248,13 @@ impl<'a> Planner<'a, '_> {
         here: &Here<'a>,
         role: Role,
         softening: Softening,
-        there: impl Fn(List<'a>) -> Area,
+        shows: impl Fn(List<'a>, Area) -> Area,
     ) -> Source<'a> {
-        let soft = self.soft(here, role, softening, there, None);
+        let soft = self.soft(here, role, softening, shows, None);
         Source::Softened {
             still: self.worked_on(here, soft.name, soft.looks),
             softening: soft.softening,
+            end: soft.end,
         }
     }
 
@@ -244,14 +268,14 @@ impl<'a> Planner<'a, '_> {
             name: below,
             looks,
             softening,
+            end,
         } = self.soft(
             here,
             Role::Below,
-            Softening::of_glass(glass.sigma, place, glass.end.as_ref()),
-            |list| (glass_on(list).end).map_or(Area::EVERYWHERE, |end| end.there()),
+            Softening::of_blur(glass.sigma, place).up_to(glass.end.as_ref()),
+            |list, area| (glass_on(list).end).map_or(area, |end| area.within(end.there())),
             has_edge.then_some(here.shown),
         );
-        let end = glass_on(below.list).end;
         let edge = Name::new(list, at, Role::Edge);
         let (below, edge) = if !has_edge {
             (self.worked_on(here, below, looks), None)
@@ -278,10 +302,8 @@ impl<'a> Planner<'a, '_> {
         let Name { list, node: at, .. } = here.name;
         let node = list.node(at);
         let shown = self.plan.stills[here.by].block;
-        let beneath = soften::beneath(here.shown, shown);
-        let by = [0, 1].map(|axis| f64::from(beneath.min[axis] - shown.min[axis]));
         let shape = glass(node).within.as_ref();
-        let edge = shape.map(|shape| (Form::Shape(shape, node.place.moved(by)), beneath));
+        let edge = shape.map(|shape| covered(Form::Shape(shape, node.place), here.shown, shown));
         let on = On::new(list, here.shown, here.from);
         Source::Painted(self.image_below(here.still, &on, at, edge))
     }
@@ -295,7 +317,7 @@ impl<'a> Planner<'a, '_> {
         here: &Here<'a>,
         count: usize,
         softening: Softening,
-        there: impl Fn(List<'a>) -> Area,
+        shows: impl Fn(List<'a>, Area) -> Area,
     ) -> Option<Soft<'a>> {
         let Name { list, node: at, .. } = here.name;
         let What::Together(group) = &list.node(at).what else {
@@ -307,30 +329,31 @@ impl<'a> Planner<'a, '_> {
             _ => false,
         };
         let is_soft = !softening.spread.is_fine();
-        if is_soft || list.halved != [0; 2] || group.effects()[..count - 1].iter().any(hides) {
+        if is_soft || list.halved != [0; 2] || group.effects[..count - 1].iter().any(hides) {
             return None;
         }
-        let falls = falls_together(group.effects(), count - 1, place);
+        let falls = falls_together(group.effects, count - 1, place);
         let (list, by) = self.nodes.nudged(list, at, falls)?;
         let softening = Softening { by, ..softening };
-        let looks = Block::around(softening.looks(here.shown).area().within(there(list)));
+        let looks = Block::around(shows(list, softening.looks(here.shown).area()));
         // What is sharp to its sides can still go on forever.
         fits(looks.size.map(f64::from), self.room.pixels).then(|| Soft {
             name: Name::new(list, at, Role::after(count - 1)),
             looks,
             softening,
+            end: list.node(at).frame().map(|(_, end)| end),
         })
     }
 
     /// Choose how something of the same node is painted that is softened.
-    /// `there` tells where it can be, for an image of any size, and `sharp` what
-    /// is needed of it without any softening.
+    /// `shows` tells what an area shows of it, for an image of any size, and
+    /// `sharp` what is needed of it without any softening.
     fn soft(
         &self,
         here: &Here<'a>,
         role: Role,
         mut softening: Softening,
-        there: impl Fn(List<'a>) -> Area,
+        shows: impl Fn(List<'a>, Area) -> Area,
         sharp: Option<Block>,
     ) -> Soft<'a> {
         let Name { mut list, node, .. } = here.name;
@@ -346,17 +369,17 @@ impl<'a> Planner<'a, '_> {
         let most = Block::around(list.node(node).seen).with(here.shown);
         let mut all = softening.looks(most).area();
         let mut hides = self.room.hides(softening.spread.halvings());
-        let end = match role {
+        let end = |list: List<'a>| match role {
             Role::Below => glass(list.node(node)).end,
-            _ => None,
+            _ => list.node(node).frame().map(|(_, end)| end),
         };
-        match end.filter(|end| !end.goes_on_evenly()) {
+        match end(list).filter(|end| !end.goes_on_evenly()) {
             // Works fill all of it, also past the end. The first one halves it.
             Some(end) => {
                 all = ToPixels::halving([1; 2]).area_of(&all);
                 hides = hides.map(|times| times.min(end.halvings()));
             }
-            None => all = there(list).within(all),
+            None => all = shows(list, all),
         }
         let painted = self.halvings(list, hides, &all, self.room.each);
         let list = self.smaller(list, painted);
@@ -364,7 +387,7 @@ impl<'a> Planner<'a, '_> {
             painted,
             ..softening
         };
-        let looks = Block::around(softening.looks(here.shown).area().within(there(list)));
+        let looks = Block::around(shows(list, softening.looks(here.shown).area()));
 
         // Works leave the same pixels anyway.
         let is_painted = matches!(role, Role::After(Reverse(0)) | Role::Below | Role::Caster);
@@ -382,6 +405,7 @@ impl<'a> Planner<'a, '_> {
             },
             looks,
             softening,
+            end: end(list),
         }
     }
 
@@ -484,6 +508,14 @@ fn falls_together(effects: &[Effect], number: usize, place: &ToPixels) -> [f64; 
         })
     });
     [0, 1].map(|axis| ends[1][axis] - ends[0][axis])
+}
+
+/// Where an image says how much of each shown pixel a form covers, beneath what
+/// it has of the picture.
+fn covered(form: Form<'_>, image: Block, shown: Block) -> (Form<'_>, Block) {
+    let beneath = soften::beneath(image, shown);
+    let by = [0, 1].map(|axis| f64::from(beneath.min[axis] - shown.min[axis]));
+    (form.moved(by), beneath)
 }
 
 fn glass<'n>(node: &'n Node<'_>) -> &'n Glass {

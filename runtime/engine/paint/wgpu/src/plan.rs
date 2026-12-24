@@ -74,6 +74,13 @@ pub(crate) struct Still<'a> {
 pub(crate) enum Source<'a> {
     /// The average of an image over all passes.
     Painted(usize),
+    /// The same for a scene whose edges cut pixels into parts. Those get the
+    /// color of the part inside. Beneath it is painted how large that is, see
+    /// [`beneath`](crate::soften::beneath).
+    Cut {
+        image: usize,
+        end: End,
+    },
     /// Coats that lie on each other all over it. One pass is enough, because
     /// colors are read at the centers of pixels.
     Piled(usize),
@@ -83,10 +90,12 @@ pub(crate) enum Source<'a> {
         sight: &'a Sight<'a>,
         parts: Vec<Flat<'a>>,
     },
-    /// Another still, softened and moved.
+    /// Another still, softened and moved. If it has an end, its outermost colors
+    /// go on past that.
     Softened {
         still: usize,
         softening: Softening,
+        end: Option<End>,
     },
     /// A still with the shadow of another one behind it, or inside of it. Both
     /// show the same.
@@ -94,6 +103,7 @@ pub(crate) enum Source<'a> {
         still: usize,
         caster: usize,
         softening: Softening,
+        end: Option<End>,
         shadow: &'a Shadow,
         inner: bool,
     },
@@ -117,7 +127,7 @@ impl Source<'_> {
     /// The image that has to be painted for it.
     pub(crate) fn image(&self) -> Option<usize> {
         match *self {
-            Self::Painted(image) | Self::Piled(image) => Some(image),
+            Self::Painted(image) | Self::Piled(image) | Self::Cut { image, .. } => Some(image),
             _ => None,
         }
     }
@@ -164,6 +174,18 @@ pub(crate) enum Form<'a> {
     Box(Bounds, ToPixels),
     /// All that its cut leaves.
     All,
+}
+
+impl Form<'_> {
+    /// The same so many pixels farther to the right and down.
+    fn moved(self, by: [f64; 2]) -> Self {
+        match self {
+            Self::Shape(shape, place) => Self::Shape(shape, place.moved(by)),
+            Self::Mesh(mesh, place) => Self::Mesh(mesh, place.moved(by)),
+            Self::Box(bounds, place) => Self::Box(bounds, place.moved(by)),
+            Self::All => Self::All,
+        }
+    }
 }
 
 /// Where a draw takes its color from.

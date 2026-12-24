@@ -40,23 +40,21 @@ impl Softening {
         }
     }
 
-    /// For what lies below glass. Its image ends somewhere, unless this is
-    /// `None`.
-    pub(crate) fn of_glass(sigma: f32, place: &ToPixels, end: Option<&End>) -> Self {
-        let blur = Self::of_blur(sigma, place);
-        match end.filter(|end| !end.goes_on_evenly()) {
-            Some(end) => Self {
-                spread: blur.spread.up_to([end.widest(); 2]),
-                ..blur
-            },
-            None => blur,
-        }
-    }
-
     pub(crate) fn of_shadow(shadow: &Shadow, place: &ToPixels) -> Self {
         Self {
             by: falls(shadow, place),
             ..Self::of_blur(shadow.sigma, place)
+        }
+    }
+
+    /// The same for an image that ends somewhere, unless this is `None`.
+    pub(crate) fn up_to(self, end: Option<&End>) -> Self {
+        match end.filter(|end| !end.goes_on_evenly()) {
+            Some(end) => Self {
+                spread: self.spread.up_to([end.widest(); 2]),
+                ..self
+            },
+            None => self,
         }
     }
 
@@ -147,14 +145,37 @@ struct Soft {
     halved: [u32; 2],
 }
 
+/// Fill all pixels of a scene that its edges cut into parts with the color of
+/// the part inside. What its image is painted `on` also says how large that is,
+/// beneath.
+pub(crate) fn whole(works: &mut Works, on: From, end: &End, block: Block) -> From {
+    let image = Image {
+        from: on,
+        block,
+        // Its colors stay as they are.
+        stored: false,
+    };
+    let uncut = End {
+        whole: false,
+        ..*end
+    };
+    works.add(Work {
+        tool: Tool::Whole,
+        size: block.size,
+        from: on,
+        other: None,
+        about: to_light(&image, block, [false; 2], Some(&uncut)),
+    })
+}
+
 /// Soften and move an image.
 pub(crate) fn softened(
     works: &mut Works,
     image: &Image,
-    softening: &Softening,
+    how: (&Softening, Option<&End>),
     shown: &Shown,
 ) -> From {
-    let soft = soften(works, image, softening, shown.block, None);
+    let soft = soften(works, image, how, shown.block);
     finish(works, (Tool::Grow, [0.; 4]), &soft, image, shown)
 }
 
@@ -162,11 +183,11 @@ pub(crate) fn softened(
 pub(crate) fn shaded(
     works: &mut Works,
     [image, caster]: [&Image; 2],
-    softening: &Softening,
+    how: (&Softening, Option<&End>),
     (shadow, inner): (&Shadow, bool),
     shown: &Shown,
 ) -> From {
-    let soft = soften(works, caster, softening, shown.block, None);
+    let soft = soften(works, caster, how, shown.block);
     let tool = if inner { Tool::Shade } else { Tool::Drop };
     finish(works, (tool, light(&shadow.color)), &soft, image, shown)
 }
@@ -177,11 +198,10 @@ pub(crate) fn shaded(
 pub(crate) fn behind(
     works: &mut Works,
     (below, edge): (&Image, Option<&Image>),
-    softening: &Softening,
-    end: Option<&End>,
+    how: (&Softening, Option<&End>),
     shown: &Shown,
 ) -> From {
-    let soft = soften(works, below, softening, shown.block, end);
+    let soft = soften(works, below, how, shown.block);
     let Some(edge) = edge else {
         return finish(works, (Tool::Grow, [0.; 4]), &soft, below, shown);
     };
@@ -190,8 +210,8 @@ pub(crate) fn behind(
     finish(works, (Tool::Within, [x, y, 0., 0.]), &soft, edge, shown)
 }
 
-/// Where an image says how much of what is shown a glass covers. One row stays
-/// empty above.
+/// Where an image says how much of what is shown a glass or a scene covers. One
+/// row stays empty above.
 pub(crate) fn beneath(image: Block, shown: Block) -> Block {
     let [x, y] = image.min;
     Block {
@@ -222,9 +242,8 @@ pub(crate) fn light(color: &Color) -> [f32; 4] {
 fn soften(
     works: &mut Works,
     image: &Image,
-    softening: &Softening,
+    (softening, end): (&Softening, Option<&End>),
     shown: Block,
-    end: Option<&End>,
 ) -> Soft {
     let steps = Steps::new(softening, shown);
     // Far beside an image nothing is worked out, because all pixels of a row or
@@ -304,21 +323,29 @@ fn to_light(image: &Image, here: Block, halves: [bool; 2], end: Option<&End>) ->
 }
 
 /// The way from the units of an end to the pixels of a block, and back. With
-/// the box of those units that lie only in pixels which the end doesn't cut
-/// into parts.
+/// the box of those units that lie only in pixels that count: the ones which the
+/// end doesn't cut into parts, or all that it touches.
 fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
     let there = end.place.moved(block.min.map(|min| -f64::from(min)));
     let back = there.back()?;
     let inner = if there.is_upright() {
-        let pixels = there.area_of(&end.area);
+        let Area { min, max } = there.area_of(&end.area);
+        let (min, max) = if end.whole {
+            let min = min.map(|at| (at + Area::NEAR).floor());
+            (min, max.map(|at| (at - Area::NEAR).ceil()))
+        } else {
+            (min.map(f64::ceil), max.map(f64::floor))
+        };
         back.area_of(&Area {
-            min: pixels.min.map(|at| at.ceil() + 0.5),
-            max: pixels.max.map(|at| at.floor() - 0.5),
+            min: min.map(|at| at + 0.5),
+            max: max.map(|at| at - 0.5),
         })
     } else {
-        // A pixel goes so far across and down in them.
+        // A pixel goes so far across and down in them. The middle of one that is
+        // only touched lies up to half of that outside.
         let pixel = [back.across, back.down].map(|[a, b, _]| a.abs() + b.abs());
-        end.area.grown(Growth::even(pixel.map(|far| -far)))
+        let much = if end.whole { 0.5 } else { -1. };
+        end.area.grown(Growth::even(pixel.map(|far| far * much)))
     };
     // Something may be thinner than a pixel.
     let middle = [0, 1].map(|axis| (end.area.min[axis] + end.area.max[axis]) / 2.);

@@ -46,19 +46,31 @@ pub(crate) enum What<'a> {
 }
 
 /// A group. One that softens what is below and is merged too takes two nodes,
-/// the merged one inside the other.
+/// the merged one inside the other. A scene whose camera changes its image
+/// stands in one as well.
 pub(crate) struct Together<'a> {
     pub(crate) glass: Option<Glass>,
-    pub(crate) merged: Option<&'a Merged>,
+    /// How it is laid on what is below, all at once. `None` if each thing in it
+    /// is laid there by itself.
+    pub(crate) blend: Option<Blend>,
+    /// What changes its image before that. None of them if all are idle.
+    pub(crate) effects: &'a [Effect],
     pub(crate) clip: Option<&'a Clip>,
     pub(crate) mask: Option<Limit<'a>>,
     pub(crate) opacity: f32,
 }
 
 impl<'a> Together<'a> {
-    /// What changes the image of a merged group.
-    pub(crate) fn effects(&self) -> &'a [Effect] {
-        (self.merged).map_or(&[], |merged| effects::busy(&merged.effects))
+    /// Nothing changes what is in it but this.
+    fn new(merged: Option<&'a Merged>) -> Self {
+        Self {
+            glass: None,
+            blend: merged.map(|merged| merged.blend),
+            effects: merged.map_or(&[], |merged| effects::busy(&merged.effects)),
+            clip: None,
+            mask: None,
+            opacity: 1.,
+        }
     }
 }
 
@@ -94,6 +106,9 @@ impl Change {
 pub(crate) enum Limit<'a> {
     Outline(Shape, ToPixels),
     Silhouette(&'a Mesh),
+    /// The edges of the scene in it, whose camera changes its image. Past them
+    /// the outermost colors of that go on.
+    Frame(&'a Scene),
     /// What paints it follows what stands in the group.
     Painted(Reading),
 }
@@ -244,6 +259,7 @@ impl<'a> Node<'a> {
                 mask: group.mask.as_ref().map(|mask| match mask {
                     Limit::Outline(shape, at) => Limit::Outline(shape.clone(), to.after(at)),
                     Limit::Silhouette(mesh) => Limit::Silhouette(mesh),
+                    Limit::Frame(scene) => Limit::Frame(scene),
                     Limit::Painted(reading) => Limit::Painted(*reading),
                 }),
                 ..*group
@@ -260,6 +276,28 @@ impl<'a> Node<'a> {
         };
         let (place, seen) = (to.after(&self.place), to.area_of(&self.seen));
         Self::new(what, place, seen, self.mask..self.next)
+    }
+
+    /// The scene in it, if its camera changes its image, and where that ends.
+    pub(crate) fn frame(&self) -> Option<(&'a Scene, End)> {
+        let What::Together(group) = &self.what else {
+            return None;
+        };
+        let Some(Limit::Frame(scene)) = group.mask else {
+            return None;
+        };
+        Some((scene, End::of(scene, self.place)))
+    }
+}
+
+impl End {
+    /// Of a scene that stands at this place.
+    fn of(scene: &Scene, place: ToPixels) -> Self {
+        Self {
+            place,
+            area: ToPixels::scaled([1.; 2]).area(&edges(scene)),
+            whole: true,
+        }
     }
 }
 
@@ -291,15 +329,7 @@ pub(crate) fn filled(shape: &Shape, place: &ToPixels) -> Option<Block> {
     if !place.is_upright() || !shape.is_box() {
         return None;
     }
-    let Area { min, max } = place.area(&shape.bounds);
-    let whole = Area {
-        min: min.map(f64::round),
-        max: max.map(f64::round),
-    };
-    // The device rounds corners to a 256th of a pixel.
-    let near =
-        |[at, whole]: [[f64; 2]; 2]| (0..2).all(|axis| (at[axis] - whole[axis]).abs() < 1. / 512.);
-    (near([min, whole.min]) && near([max, whole.max])).then(|| Block::around(whole))
+    place.area(&shape.bounds).filled()
 }
 
 /// Whether several inks have to be piled before the shape cuts them.
@@ -314,6 +344,7 @@ impl Limit<'_> {
         match self {
             Self::Outline(shape, at) => Some(at.area(&cut(shape).bounds)),
             Self::Silhouette(mesh) => Some(place.area(&mesh.bounds())),
+            Self::Frame(scene) => Some(place.area(&edges(scene))),
             Self::Painted(_) => None,
         }
     }

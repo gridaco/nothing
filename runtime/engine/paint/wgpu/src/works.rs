@@ -29,6 +29,8 @@ pub(crate) enum From {
 /// What a work does. Each has an entry point of the same name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Tool {
+    /// Fills the pixels of a scene that its edges cut into parts.
+    Whole,
     /// Turns stored colors into light.
     Light,
     /// Adds up pixels that lie around each one.
@@ -65,6 +67,7 @@ impl Tool {
 
     fn name(self) -> &'static str {
         match self {
+            Self::Whole => "whole",
             Self::Light => "light",
             Self::Gather => "gather",
             Self::Grow => "grow",
@@ -85,7 +88,13 @@ impl Tool {
     /// nothing of a mistake in it.
     fn module(self) -> (&'static str, &'static str) {
         match self {
-            Self::Light | Self::Gather | Self::Grow | Self::Within | Self::Drop | Self::Shade => (
+            Self::Whole
+            | Self::Light
+            | Self::Gather
+            | Self::Grow
+            | Self::Within
+            | Self::Drop
+            | Self::Shade => (
                 "soften",
                 concat!(
                     include_str!("shaders/works.wgsl"),

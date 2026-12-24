@@ -8,6 +8,10 @@
   runtime lookup from `libnothing/runtime`. The TypeScript editor kit
   remains a separate package. Both can link a
   [shader of your own](../ncf/spec/filters.md#shaders), which is provisional.
+- A camera can have a [`<filter>`](../ncf/spec/filters.md#on-a-camera) of its own, with
+  every blur and shadow that a layer can have. It works on the finished picture
+  of the camera's scene. Past the frame the colors at its edge go on, so a blur
+  leaves no dark rim. This is provisional, too.
 - Exported films match the preview. Export applied the Rec. 709 camera curve,
   which crushed shadows. It now keeps the preview's colors and tags the file as
   sRGB. Nothing accepts these files back as footage.

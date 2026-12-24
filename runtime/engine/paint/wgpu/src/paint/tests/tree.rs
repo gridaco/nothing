@@ -62,6 +62,7 @@ impl Tree {
         Scene {
             extent: self.extent,
             background: self.background,
+            effects: Vec::new(),
             content: Content::Flat {
                 view: self.view,
                 items: items(&self.inside),

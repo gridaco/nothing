@@ -100,11 +100,10 @@ impl<'a> On<'a> {
 impl<'a> Planner<'a, '_> {
     /// Start an image for a still. What goes on it is listed in order.
     pub(super) fn image(&mut self, still: usize, on: &On<'a>, todo: Vec<Todo<'a>>) -> usize {
-        self.start(still, on.block(), None, todo)
+        self.start(still, on, None, todo, None)
     }
 
-    /// Start an image of what is below some glass. If the glass has an edge, how
-    /// much of each pixel in a block it covers is painted beneath that.
+    /// Start an image of what is below some glass.
     pub(super) fn image_below(
         &mut self,
         still: usize,
@@ -112,24 +111,38 @@ impl<'a> Planner<'a, '_> {
         glass: usize,
         edge: Option<(Form<'a>, Block)>,
     ) -> usize {
+        let below = vec![Todo::Nodes(on.from, glass, *on)];
+        self.start(still, on, Some(glass), below, edge)
+    }
+
+    /// Start an image of a scene that an edge ends.
+    pub(super) fn image_within(
+        &mut self,
+        still: usize,
+        on: &On<'a>,
+        todo: Vec<Todo<'a>>,
+        edge: (Form<'a>, Block),
+    ) -> usize {
+        self.start(still, on, None, todo, Some(edge))
+    }
+
+    /// If it has an edge, how much of each pixel in a block that covers is
+    /// painted there, beneath everything else.
+    fn start(
+        &mut self,
+        still: usize,
+        on: &On<'a>,
+        until: Option<usize>,
+        mut todo: Vec<Todo<'a>>,
+        edge: Option<(Form<'a>, Block)>,
+    ) -> usize {
         let mut block = on.block();
-        let mut todo = vec![Todo::Nodes(on.from, glass, *on)];
         if let Some((form, beneath)) = edge {
-            let on = On::new(on.list, beneath, glass);
+            let on = On::new(on.list, beneath, on.from);
             let white = on.draw(form, Coat::Color(SOLID), Blend::Normal);
             todo.push(Todo::Step(Step::Draw(white)));
             block = block.with(on.block());
         }
-        self.start(still, block, Some(glass), todo)
-    }
-
-    fn start(
-        &mut self,
-        still: usize,
-        block: Block,
-        until: Option<usize>,
-        mut todo: Vec<Todo<'a>>,
-    ) -> usize {
         let image = self.plan.images.len();
         self.plan.images.push(Image {
             block,
@@ -344,6 +357,7 @@ impl<'a> Planner<'a, '_> {
             Some(Limit::Outline(shape, place)) if place.is_upright() && cut(shape).is_box() => on,
             Some(Limit::Outline(shape, place)) => self.mask(job, Form::Shape(shape, *place), on),
             Some(Limit::Silhouette(mesh)) => self.mask(job, Form::Mesh(mesh, node.place), on),
+            Some(Limit::Frame(scene)) => self.within_edges(job, node, scene, on),
             Some(Limit::Painted(_)) | None => on,
         }
     }
@@ -358,10 +372,8 @@ impl<'a> Planner<'a, '_> {
         let mut on = self.limit(job, on.list.node(at), group, on);
         on.fade *= group.opacity;
         let below = self.lay_glass(job.still, at, group, on);
-        if let Some(merged) = group.merged
-            && merged.blend != Blend::Normal
-        {
-            on.blend = merged.blend;
+        if let Some(blend) = group.blend.filter(|&blend| blend != Blend::Normal) {
+            on.blend = blend;
         }
         let inside = self.inside(job.still, at, group, on);
         job.todo.push(inside);
@@ -374,7 +386,7 @@ impl<'a> Planner<'a, '_> {
         let on = self.limit(job, node, group, on);
         // What stands in it can need what is below. Then the image starts with
         // that, and in the end takes the place of it.
-        let below = node.mixes && group.merged.is_none();
+        let below = node.mixes && group.blend.is_none();
         let inside = on.alone(if below { on.from } else { at + 1 });
         let fade = on.fade * group.opacity;
         let lay = |coat, lay, fade| {
@@ -400,7 +412,7 @@ impl<'a> Planner<'a, '_> {
         }
         let image = self.image(job.still, &inside, todo);
         self.plan.images[image].looks_down = below;
-        let blend = group.merged.map_or(Blend::Normal, |merged| merged.blend);
+        let blend = group.blend.unwrap_or(Blend::Normal);
         let draw = on.draw(Form::All, Coat::Image(image), blend);
         let draw = if below {
             Draw {
@@ -416,7 +428,7 @@ impl<'a> Planner<'a, '_> {
 
     /// What stands in a group, after its effects.
     fn inside(&mut self, still: usize, at: usize, group: &'a Together<'a>, on: On<'a>) -> Todo<'a> {
-        let effects = group.effects().len();
+        let effects = group.effects.len();
         if effects == 0 {
             return Todo::Nodes(at + 1, on.list.node(at).mask, on);
         }

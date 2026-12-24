@@ -147,6 +147,7 @@ impl View {
         let scene = Scene {
             extent: self.extent,
             background: self.background,
+            effects: Vec::new(),
             content: Content::Space(self.space()),
         };
         let mut picture = Picture::of(self.size, Items::default());

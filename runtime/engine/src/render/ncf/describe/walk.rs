@@ -473,7 +473,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
     ) -> Result<()> {
         if let Some(filter) = child(owner, "filter") {
             let effects = filter::effects(ctx, filter)?;
-            scope.pixels.reach(&effects);
+            scope.pixels.reach(&effects, None);
             if let Some(merged) = &mut self.group().merged {
                 merged.effects = effects;
             }

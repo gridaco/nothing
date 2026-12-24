@@ -142,6 +142,8 @@ impl Area {
         min: [f64::MIN; 2],
         max: [f64::MAX; 2],
     };
+    /// A side that is so near to the edge of a pixel lies on it. Numbers round.
+    pub(crate) const NEAR: f64 = 1. / 512.;
 
     pub(crate) fn is_empty(&self) -> bool {
         !(0..2).all(|axis| self.min[axis] < self.max[axis])
@@ -185,6 +187,19 @@ impl Area {
         other.is_empty()
             || (0..2)
                 .all(|axis| self.min[axis] <= other.min[axis] && other.max[axis] <= self.max[axis])
+    }
+
+    /// The pixels that it fills. `None` if it cuts some of them into parts.
+    pub(crate) fn filled(&self) -> Option<Block> {
+        let whole = Self {
+            min: self.min.map(f64::round),
+            max: self.max.map(f64::round),
+        };
+        // The device rounds corners to a 256th of a pixel.
+        let near = |at: [f64; 2], whole: [f64; 2]| {
+            (0..2).all(|axis| (at[axis] - whole[axis]).abs() < Self::NEAR)
+        };
+        (near(self.min, whole.min) && near(self.max, whole.max)).then(|| Block::around(whole))
     }
 
     /// Whether something between some points could be inside. If not, all of

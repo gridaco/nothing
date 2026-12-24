@@ -22,14 +22,12 @@ pub(super) fn effects(ctx: &Moment<'_>, filter: Element<'_, '_>) -> Result<Vec<E
     Ok(effects)
 }
 
-/// Refuses the steps of the camera in use, because nothing applies them yet.
-pub(super) fn of_camera(ctx: &Moment<'_>, scene: Element<'_, '_>) -> Result<()> {
+/// What the camera in use makes of the finished image of its scene.
+pub(super) fn of_camera(ctx: &Moment<'_>, scene: Element<'_, '_>) -> Result<Vec<Effect>> {
     let camera = ctx.sample.selected_camera(scene)?;
     match camera.and_then(|camera| child(camera, "filter")) {
-        Some(filter) if elements(filter).next().is_some() => {
-            Err(ctx.error(filter, "a filter on a camera isn't supported yet"))
-        }
-        _ => Ok(()),
+        Some(filter) => effects(ctx, filter),
+        None => Ok(Vec::new()),
     }
 }
 
@@ -144,13 +142,11 @@ mod tests {
 
     #[test]
     fn a_step_that_is_not_supported_is_never_left_out() -> Result<()> {
-        for (at, camera, group) in [
-            ("2:37 <filter>", "<filter><blur/></filter>", ""),
-            ("4:29 <shader>", "", r#"<shader href="look.wgsl"/>"#),
-        ] {
+        let shader = r#"<shader href="look.wgsl"/>"#;
+        for (at, camera, group) in [("2:45 <shader>", shader, ""), ("4:29 <shader>", "", shader)] {
             let scene = source(&format!(
                 r##"<scene width="8" height="8" frame-rate="24" camera="view">
-                  <camera id="view">{camera}</camera>
+                  <camera id="view"><filter>{camera}</filter></camera>
                   <group><shape><rect width="8" height="8"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
                     <filter>{group}<blur/></filter></group>
                 </scene>"##
@@ -158,6 +154,75 @@ mod tests {
             let error = format!("{:#}", scene.paint_own_size(0).err().unwrap());
             assert!(error.contains(at) && error.contains("supported"), "{error}");
         }
+        Ok(())
+    }
+
+    const DOT: &str = r##"<shape translate-x="32" translate-y="24"><rect width="8" height="6"/>
+      <fill><paint><solid color="#E08030FF"/></paint></fill></shape>"##;
+
+    /// Its lengths are units of the frame, however close the camera is. So it
+    /// looks like the same steps on a group around everything.
+    #[test]
+    fn a_camera_changes_the_finished_picture() -> Result<()> {
+        let steps = r##"<filter><drop-shadow dx="-7" dy="5" sigma="0.8" color="#2030A0FF"/>
+          <blur sigma="0"><animate attributeName="sigma" fill="freeze">
+            <key frame="0" value="0" ease="linear"/><key frame="4" value="3"/></animate></blur></filter>"##;
+        let scene = |camera: &str, inside: &str| {
+            source(&format!(
+                r#"<scene width="64" height="48" frame-rate="24" {camera}>{inside}</scene>"#
+            ))
+        };
+        let close = scene(
+            r#"camera="close""#,
+            &format!(
+                r#"<animate attributeName="camera" fill="freeze">
+                  <key frame="0" value="close" ease="hold"/><key frame="6" value="wide"/></animate>
+                <camera id="close" zoom="2">{steps}</camera><camera id="wide"/>{DOT}"#
+            ),
+        )?;
+        let twice = format!(
+            r#"<group>{steps}<group scale-x="2" scale-y="2" pivot-x="32" pivot-y="24">{DOT}</group></group>"#
+        );
+        let around = scene("", &twice)?;
+        for frame in [0, 2, 5] {
+            let [close, around] = [&close, &around].map(|scene| scene.paint_own_size(frame));
+            assert!(close?.rgba == around?.rgba, "{frame}");
+        }
+        // The other camera has no steps.
+        let plain = scene("", DOT)?.paint_own_size(6)?;
+        assert!(close.paint_own_size(6)?.rgba == plain.rgba);
+        Ok(())
+    }
+
+    /// Also when it looks at planes. It has its own clock, and its colors go on
+    /// past its edges.
+    #[test]
+    fn the_camera_of_a_placed_scene_changes_only_that() -> Result<()> {
+        let child = r##"<scene width="64" height="48" frame-rate="24" camera="shot" background="#408040FF">
+          <camera id="shot" projection="perspective" position-x="0" position-y="0" position-z="0"
+              focal-length-mm="36" sensor-width-mm="36">
+            <filter><blur sigma="0"><animate attributeName="sigma" fill="freeze">
+              <key frame="0" value="0" ease="hold"/><key frame="12" value="3"/></animate></blur></filter>
+          </camera>
+          <plane translate-z="-64"><shape><rect width="8" height="6"/>
+            <fill><paint><solid color="#E08030FF"/></paint></fill></shape></plane>
+        </scene>"##;
+        let flat = format!(
+            r##"<scene width="64" height="48"><group>
+              <shape><rect width="400" height="400"/>
+                <fill><paint><solid color="#408040FF"/></paint></fill></shape>{DOT}
+              <filter><blur sigma="3"/></filter></group></scene>"##
+        );
+        let place = |child: &str| {
+            let parent = r##"<scene width="96" height="80" frame-rate="24" background="#FFFFFFFF">
+              <sequence href="./child.nothing" begin="0f" dur="2f" source-start="0.5s"
+                  translate-x="16" translate-y="16" rotate="30"/></scene>"##;
+            files(&[("main.nothing", parent), ("child.nothing", child)])?.paint_own_size(0)
+        };
+        let [seen, flat] = [place(child)?, place(&flat)?];
+        let far = seen.rgba.iter().zip(&flat.rgba);
+        let far = far.map(|(one, other)| one.abs_diff(*other)).max();
+        assert!(far <= Some(2), "{far:?}");
         Ok(())
     }
 

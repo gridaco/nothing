@@ -72,7 +72,7 @@ impl<'a> Name<'a> {
     fn is_light(&self) -> bool {
         match (self.role, &self.list.node(self.node).what) {
             (Role::After(Reverse(count)), What::Together(group)) => {
-                (1..group.effects().len()).contains(&count)
+                (1..group.effects.len()).contains(&count)
             }
             _ => false,
         }

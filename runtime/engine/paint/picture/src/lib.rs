@@ -85,6 +85,7 @@ impl Picture {
                     view: Place::HERE,
                     items,
                 },
+                effects: Vec::new(),
             },
         }
     }
@@ -98,6 +99,11 @@ pub struct Scene {
     /// Lies under everything. `None` leaves the scene see-through.
     pub background: Option<Color>,
     pub content: Content,
+    /// What its camera makes of the finished image, first to last. Lengths and
+    /// points are in scene units, whatever the view does. The image ends at the
+    /// edges of the scene, and past them its outermost colors go on, for each
+    /// step anew.
+    pub effects: Vec<Effect>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

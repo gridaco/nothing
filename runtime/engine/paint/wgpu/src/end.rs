@@ -1,13 +1,16 @@
 //! Where an image ends whose outermost colors go on.
 use crate::pixels::{Area, ToPixels};
 
-/// The image of a scene, as glass sees it.
+/// The image of a scene, as its camera or glass in it sees it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct End {
     /// From the units of the scene to pixels.
     pub(crate) place: ToPixels,
     /// In the units of the scene.
     pub(crate) area: Area,
+    /// Whether pixels that it cuts into parts have the color of the part inside
+    /// all over. If not, they don't count.
+    pub(crate) whole: bool,
 }
 
 /// An end that is at least so many pixels thick shows the colors of its edges.
@@ -17,6 +20,33 @@ impl End {
     /// Where it is in pixels.
     pub(crate) fn there(&self) -> Area {
         self.place.area_of(&self.area)
+    }
+
+    /// Whether it cuts pixels into parts.
+    pub(crate) fn cuts(&self) -> bool {
+        !self.place.is_upright() || self.there().filled().is_none()
+    }
+
+    /// What an area shows of it. Past it, that is what lies nearest.
+    pub(crate) fn nearest(&self, area: Area) -> Area {
+        let there = self.there();
+        let Some(back) = self.place.back().filter(|_| !area.is_empty()) else {
+            return Area::NOTHING;
+        };
+        let units = back.area_of(&area);
+        let near = |at: [f64; 2]| {
+            [0, 1].map(|axis| at[axis].clamp(self.area.min[axis], self.area.max[axis]))
+        };
+        let Area { min, max } = self.place.area_of(&Area {
+            min: near(units.min),
+            max: near(units.max),
+        });
+        // That can be a line or a point. So a pixel more is taken on each side.
+        let around = Area {
+            min: min.map(|at| at - 1.),
+            max: max.map(|at| at + 1.),
+        };
+        around.within(there)
     }
 
     /// Whether every row and every column of pixels goes on in one color past

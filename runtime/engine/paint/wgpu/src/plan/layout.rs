@@ -276,18 +276,26 @@ impl Layout {
                 albums.push(album);
                 from
             }
-            Source::Softened { still, softening } => {
-                soften::softened(works, &image(*still), softening, &shown)
+            Source::Cut { end, .. } => soften::whole(works, From::Image(still), end, about.block),
+            Source::Softened {
+                still,
+                softening,
+                end,
+            } => {
+                let how = (softening, end.as_ref());
+                soften::softened(works, &image(*still), how, &shown)
             }
             Source::Shaded {
                 still,
                 caster,
                 softening,
+                end,
                 shadow,
                 inner,
             } => {
                 let images = [&image(*still), &image(*caster)];
-                soften::shaded(works, images, softening, (shadow, *inner), &shown)
+                let how = (softening, end.as_ref());
+                soften::shaded(works, images, how, (shadow, *inner), &shown)
             }
             Source::Behind {
                 below,
@@ -296,13 +304,8 @@ impl Layout {
                 edge,
             } => {
                 let (below, edge) = (image(*below), edge.map(image));
-                soften::behind(
-                    works,
-                    (&below, edge.as_ref()),
-                    softening,
-                    end.as_ref(),
-                    &shown,
-                )
+                let how = (softening, end.as_ref());
+                soften::behind(works, (&below, edge.as_ref()), how, &shown)
             }
             Source::Footage(pixels, place) => {
                 footage::shrink(works, textures.want(pixels), pixels, place, about.block)

@@ -9,7 +9,7 @@ use crate::{
     soften::Spread,
 };
 use nothing_picture::{
-    Content, Effect, Group, Iter, Kind, Mask, Picture, Plane, Scene, Shape, Shared, Standing,
+    Blend, Content, Effect, Group, Iter, Kind, Mask, Picture, Plane, Scene, Shape, Shared, Standing,
 };
 
 /// The nodes of a picture. None of them is measured yet.
@@ -142,13 +142,14 @@ impl<'a> List<'a, '_> {
             Mask::Painted { reading, .. } => Limit::Painted(*reading),
         });
         let at = self.nodes.len();
-        let two = glass.is_some() && group.merged.is_some();
+        let merged = group.merged.as_ref();
+        let two = glass.is_some() && merged.is_some();
         let together = Together {
             glass,
-            merged: group.merged.as_ref().filter(|_| !two),
             clip: group.clip.as_ref(),
             mask: limit,
             opacity: group.opacity,
+            ..Together::new(merged.filter(|_| !two))
         };
         self.push(What::Together(together), place, around.seen);
         self.steps.push(Step::End(at));
@@ -156,18 +157,11 @@ impl<'a> List<'a, '_> {
             .push(Step::Things(mask, Around { place, ..around }));
         self.steps.push(Step::Mask(at));
         if two {
-            let merged = Together {
-                glass: None,
-                merged: group.merged.as_ref(),
-                clip: None,
-                mask: None,
-                opacity: 1.,
-            };
-            self.push(What::Together(merged), place, around.seen);
+            self.push(What::Together(Together::new(merged)), place, around.seen);
             self.steps.push(Step::End(at + 1));
             self.steps.push(Step::Mask(at + 1));
         }
-        let steps = group.merged.iter().flat_map(|merged| &merged.effects);
+        let steps = merged.iter().flat_map(|merged| &merged.effects);
         // The scene's units tell where its image ends, also when it is turned.
         let (mut seen, mut end) = (around.seen, around.end);
         let from_scene = end.and_then(|end| Some(end.place.back()?.after(&place)));
@@ -189,14 +183,29 @@ impl<'a> List<'a, '_> {
     /// List a scene that stands at the place around it.
     fn open(&mut self, scene: &'a Scene, around: Around) {
         let Around { place, seen, .. } = around;
-        let edges = edges(scene);
-        let ground = place.area(&edges);
+        let ground = place.area(&edges(scene));
         let mut visible = seen.within(ground);
         if visible.is_empty() {
             return;
         }
+        let end = End::of(scene, place);
+        let effects = effects::busy(&scene.effects);
+        if !effects.is_empty() {
+            let camera = Together {
+                blend: Some(Blend::Normal),
+                effects,
+                mask: Some(Limit::Frame(scene)),
+                ..Together::new(None)
+            };
+            let at = self.nodes.len();
+            self.push(What::Together(camera), place, visible);
+            self.hold(at);
+            for effect in effects.iter().rev() {
+                visible = end.nearest(effects::needs(visible, effect, &place));
+            }
+        }
         if let Content::Flat { view, items } = &scene.content
-            && !seen.holds(&ground)
+            && !visible.holds(&ground)
         {
             // Glass near the edge of what is seen shows what stands beyond.
             let reach = glass_reach(items.iter(), place.stand(view));
@@ -211,8 +220,8 @@ impl<'a> List<'a, '_> {
                     place: place.stand(view),
                     seen: visible,
                     end: Some(End {
-                        place,
-                        area: ToPixels::scaled([1.; 2]).area(&edges),
+                        whole: false,
+                        ..end
                     }),
                     ..around
                 };

@@ -107,6 +107,16 @@ impl Spot {
             || outline.any_curve(|curve| self.reach.meets(curve, self.sample.edges))
     }
 
+    /// Take the nearest points in a box from the zero point on.
+    fn stay_within(&mut self, sides: [f64; 2]) {
+        for point in [&mut self.sample.edges, &mut self.sample.colors] {
+            for (at, side) in point.iter_mut().zip(sides) {
+                // The far edge itself is outside.
+                *at = at.min(side.next_down()).max(0.);
+            }
+        }
+    }
+
     /// The sides of the box that an image is averaged over.
     fn size(&self, least: Point) -> Point {
         let reach = self.reach.size();
@@ -152,6 +162,8 @@ struct Walk<'a> {
 
 enum Step<'a> {
     Scene(&'a Scene, Spot),
+    /// Without what its camera makes of it.
+    Bare(&'a Scene, Spot),
     Things(Iter<'a>, Spot),
     /// A new image starts.
     Start,
@@ -165,10 +177,10 @@ enum Step<'a> {
         spot: Spot,
         shows: f64,
     },
-    /// A new image with what is in a group, after these effects.
+    /// A new image, after these effects.
     Image {
         effects: &'a [Effect],
-        inside: Iter<'a>,
+        inside: Inside<'a>,
         spot: Spot,
     },
     /// The last image gets the shadow that the one before it casts.
@@ -179,10 +191,32 @@ enum Step<'a> {
     Weigh(Shade, f64),
 }
 
+/// What stands on an image that effects change.
+#[derive(Clone)]
+enum Inside<'a> {
+    Group(Iter<'a>),
+    /// Its outermost colors go on past its edges.
+    Scene(&'a Scene),
+}
+
 impl<'a> Walk<'a> {
     fn take(&mut self, step: Step<'a>) {
         match step {
-            Step::Scene(scene, spot) => self.scene(scene, spot),
+            Step::Scene(scene, spot) => {
+                if !spot.sees(&Outline::from(corner(scene.extent))) {
+                    return;
+                }
+                if scene.effects.is_empty() {
+                    return self.scene(scene, spot);
+                }
+                self.steps.push(Step::Lay(Blend::Normal));
+                self.steps.push(Step::Image {
+                    effects: &scene.effects,
+                    inside: Inside::Scene(scene),
+                    spot,
+                });
+            }
+            Step::Bare(scene, spot) => self.scene(scene, spot),
             Step::Things(mut things, spot) => {
                 let Some(thing) = things.next() else {
                     return;
@@ -287,7 +321,7 @@ impl<'a> Walk<'a> {
                         self.steps.push(Step::Lay(*blend));
                         self.steps.push(Step::Image {
                             effects,
-                            inside,
+                            inside: Inside::Group(inside),
                             spot,
                         });
                     }
@@ -325,9 +359,6 @@ impl<'a> Walk<'a> {
     }
 
     fn scene(&mut self, scene: &'a Scene, spot: Spot) {
-        if !spot.sees(&Outline::from(corner(scene.extent))) {
-            return;
-        }
         if let Some(background) = &scene.background {
             self.lay(weighed(background), Blend::Normal);
         }
@@ -364,9 +395,15 @@ impl<'a> Walk<'a> {
 
     /// Start with the last effect, because it says where to look at what the
     /// ones before it left.
-    fn effect(&mut self, effects: &'a [Effect], inside: Iter<'a>, spot: Spot) {
+    fn effect(&mut self, effects: &'a [Effect], inside: Inside<'a>, mut spot: Spot) {
+        if let Inside::Scene(scene) = inside {
+            spot.stay_within(scene.extent);
+        }
         let Some((effect, effects)) = effects.split_last() else {
-            self.steps.push(Step::Things(inside, spot));
+            self.steps.push(match inside {
+                Inside::Group(things) => Step::Things(things, spot),
+                Inside::Scene(scene) => Step::Bare(scene, spot),
+            });
             self.colors.push(NOTHING);
             return;
         };
@@ -838,6 +875,7 @@ mod tests {
                 extent: [100.; 2],
                 background: Some(color(0., 1., 0., 1.)),
                 content: Content::Space(Space { lens, planes }),
+                effects: Vec::new(),
             },
         };
         let (red, green, blue) = ([1., 0., 0., 1.], [0., 1., 0., 1.], [0., 0., 1., 1.]);
@@ -869,5 +907,49 @@ mod tests {
         let spread = picture(open, vec![plane(Pose::at([50., 50., 0.]))]);
         let shown = [22.9, 23.1, 76.9, 77.1].map(|x| spread.at([x, 50.]) != green);
         assert_eq!(shown, [false, true, true, false]);
+    }
+
+    #[test]
+    fn a_camera_shows_the_edge_of_its_scene_past_it() {
+        let shadow = |by| {
+            Effect::DropShadow(Shadow {
+                sigma: 0.,
+                offset: [by, 0.],
+                color: color(1., 0., 0., 1.),
+            })
+        };
+        // Half of the left third of the scene is there, and the right third.
+        let picture = |effects| {
+            let mut items = Items::default();
+            let half = vec![ink(color(0., 0., 1., 0.5), Blend::Normal)];
+            items.push(Place::HERE, boxed(0., 10., half));
+            let right = Place {
+                across: [1., 0., 20.],
+                ..Place::HERE
+            };
+            let full = vec![ink(color(0., 1., 0., 1.), Blend::Normal)];
+            items.push(right, boxed(0., 10., full));
+            let mut picture = Picture::of([30, 10], items);
+            picture.scene.effects = effects;
+            picture
+        };
+        let (blue, green, red) = ([0., 0., 0.5, 0.5], [0., 1., 0., 1.], [1., 0., 0., 1.]);
+        let mixed = [0.25, 0., 0.5, 0.75];
+        for (effects, expected) in [
+            (vec![], [blue, NOTHING, green]),
+            // The shadow comes from the left, where the edge goes on.
+            (vec![shadow(10.)], [mixed, [0.5, 0., 0., 0.5], green]),
+            // And from the right.
+            (vec![shadow(-10.)], [blue, red, green]),
+            (vec![shadow(-100.)], [[0.5, 0., 0.5, 1.], red, green]),
+        ] {
+            let picture = picture(effects);
+            let shown = [5., 15., 25.].map(|x| picture.at([x, 5.]));
+            for (shown, expected) in shown.into_iter().zip(expected) {
+                assert!(near(shown, expected), "{shown:?} {expected:?}");
+            }
+        }
+        // Nothing of it shows past the edge itself.
+        assert_eq!(picture(vec![shadow(10.)]).at([31., 5.]), NOTHING);
     }
 }

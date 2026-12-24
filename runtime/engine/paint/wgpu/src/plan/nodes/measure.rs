@@ -61,7 +61,7 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
                 });
                 painted = painted.with(softened);
             }
-            let steps = group.effects();
+            let steps = group.effects;
             for effect in steps {
                 painted = effects::leaves(painted, effect, place);
             }
@@ -71,20 +71,23 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
             }
             let soft = group.clip.is_some() || matches!(group.mask, Some(Limit::Painted(_)));
             let part = group.opacity < 1.;
-            mixes = match group.merged {
-                Some(merged) => merged.blend != Blend::Normal,
+            mixes = match group.blend {
+                Some(blend) => blend != Blend::Normal,
                 None => inside.mixes || glass,
             };
             let repeats = !inside.once && steps.is_empty() || glass;
             own = soft
-                || group.merged.is_some() && steps.is_empty() && inside.mixes
-                || repeats && (part || group.merged.is_some() && mixes);
+                || group.blend.is_some() && steps.is_empty() && inside.mixes
+                || repeats && (part || group.blend.is_some() && mixes);
             once = own || !repeats;
             if let Some(clip) = group.clip.filter(|clip| !clip.inverted) {
                 let bents = clip.by.iter().map(|bent| place.area(&bent.mesh.bounds()));
                 painted = painted.within(bents.fold(Area::NOTHING, Area::with));
             }
             match &group.mask {
+                // The colors at its edges go on, so a shadow can bring them
+                // anywhere.
+                Some(Limit::Frame(scene)) if !painted.is_empty() => place.area(&edges(scene)),
                 Some(limit) => painted.within(limit.area(place).unwrap_or(mask)),
                 None => painted,
             }
@@ -92,8 +95,9 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
         What::Scene(scene) => {
             let full = scene.background.is_some();
             let edges = place.area(&edges(scene));
-            // Nothing lies below the outermost scene.
-            own = inside.mixes && at > 0;
+            // Nothing lies below the outermost scene, or one on an image of its
+            // own that its camera changes.
+            own = inside.mixes && at > 0 && effects::busy(&scene.effects).is_empty();
             once = own || inside.area.is_empty() || !full && inside.once;
             if full {
                 edges

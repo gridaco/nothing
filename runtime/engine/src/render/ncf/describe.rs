@@ -131,7 +131,8 @@ impl Placed<'_> {
             ..Moment::asked(file, self.fonts, Some(self.time), self.viewport, &host)
         };
         pixels.clip(edges);
-        filter::of_camera(&ctx, root)?;
+        let effects = filter::of_camera(&ctx, root)?;
+        pixels.reach(&effects, Some(edges));
         let (background, content) = if file.spatial {
             let (background, space) = space::describe(&ctx, root, &pixels)?;
             (background, Content::Space(space))
@@ -150,6 +151,7 @@ impl Placed<'_> {
             extent: self.viewport,
             background,
             content,
+            effects,
         })
     }
 }

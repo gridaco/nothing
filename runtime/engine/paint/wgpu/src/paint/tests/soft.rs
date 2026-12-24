@@ -132,6 +132,7 @@ impl Light {
             scene: Scene {
                 extent: size.map(f64::from),
                 background: None,
+                effects: Vec::new(),
                 content: Content::Flat {
                     view: Place {
                         across: [1., 0., around as f32],
@@ -327,6 +328,7 @@ fn glass_that_starts_moves_nothing_beside_it() {
         let scene = Scene {
             extent: [48.3, 32.6],
             background: Some(color(0.9, 0.95, 0.8, 1.)),
+            effects: Vec::new(),
             content: Content::Flat {
                 view: Place::HERE,
                 items,

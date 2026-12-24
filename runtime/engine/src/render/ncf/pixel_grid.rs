@@ -163,8 +163,9 @@ impl PixelGrid {
         self.visible = IRect::default();
     }
 
-    /// Effects show pixels around the ones they read.
-    pub(super) fn reach(&mut self, effects: &[Effect]) {
+    /// Effects show pixels around the ones they read. The image of a scene ends
+    /// at its edges, and past them its outermost colors go on.
+    pub(super) fn reach(&mut self, effects: &[Effect], edges: Option<Rect>) {
         if self.visible.is_empty() {
             return;
         }
@@ -191,6 +192,9 @@ impl PixelGrid {
             } else {
                 read
             };
+            if let Some(edges) = edges {
+                self.visible = nearest(self.visible, &matrix, edges);
+            }
         }
     }
 
@@ -228,6 +232,26 @@ impl PixelGrid {
     }
 }
 
+/// What an area shows of an image that ends at these edges, whose outermost
+/// colors go on.
+fn nearest(area: IRect, to_pixels: &Matrix, edges: Rect) -> IRect {
+    let there: IRect = to_pixels.map_rect(edges).0.round_out();
+    let units = to_pixels
+        .invert()
+        .map(|back| back.map_rect(Rect::from_irect(area)).0);
+    let Some(units) = units.filter(Rect::is_finite) else {
+        return there;
+    };
+    let across = [units.left, units.right].map(|x| x.clamp(edges.left, edges.right));
+    let down = [units.top, units.bottom].map(|y| y.clamp(edges.top, edges.bottom));
+    let near = to_pixels
+        .map_rect(Rect::new(across[0], down[0], across[1], down[1]))
+        .0;
+    // That can be a line or a point.
+    let near = near.with_outset((1., 1.)).round_out();
+    IRect::intersect(&near, &there).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,7 +275,7 @@ mod tests {
         let visible = |effects: &[Effect]| {
             let mut pixels = PixelGrid::new([20, 10], [2., 1.]);
             pixels.stand(&Matrix::translate((5., 5.)));
-            pixels.reach(effects);
+            pixels.reach(effects, None);
             pixels.visible()
         };
         assert_eq!(visible(&[]), IRect::new(0, 0, 20, 10));
@@ -269,6 +293,36 @@ mod tests {
     }
 
     #[test]
+    fn a_camera_can_bring_in_the_farthest_edge_of_its_scene() {
+        // It lies on 8 by 4 pixels, and the picture shows the first two columns.
+        let edges = Rect::from_wh(4., 4.);
+        let visible = |effect: Effect| {
+            let mut pixels = PixelGrid::new([12, 10], [2., 1.]);
+            pixels.stand(&Matrix::translate((5., 5.)));
+            pixels.clip(edges);
+            assert_eq!(pixels.visible(), IRect::new(10, 5, 12, 9));
+            pixels.reach(&[effect], Some(edges));
+            pixels.visible()
+        };
+        let blur = |sigma| Effect::Blur { sigma };
+        assert_eq!(visible(blur(0.3)), IRect::new(10, 5, 15, 9));
+        assert_eq!(visible(blur(300.)), IRect::new(10, 5, 18, 9));
+        // It comes from a hundred units to the right.
+        let shadow = Shadow {
+            sigma: 0.,
+            offset: [-100., 0.],
+            color: Color {
+                red: 0.,
+                green: 0.,
+                blue: 0.,
+                alpha: 1.,
+            },
+        };
+        let shown = visible(Effect::DropShadow(shadow));
+        assert_eq!(shown, IRect::new(10, 5, 18, 9));
+    }
+
+    #[test]
     fn edges_that_miss_the_picture_leave_nothing_to_show() {
         let mut pixels = PixelGrid::new([20, 10], [1.; 2]);
         pixels.stand(&Matrix::translate((15.5, 0.)));
@@ -278,7 +332,7 @@ mod tests {
         pixels.clip(Rect::from_wh(4., 4.));
         assert!(pixels.visible().is_empty());
         // Nothing is left for an effect to bring in.
-        pixels.reach(&[Effect::Blur { sigma: 9. }]);
+        pixels.reach(&[Effect::Blur { sigma: 9. }], None);
         assert!(pixels.visible().is_empty());
     }
 
