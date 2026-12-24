@@ -57,6 +57,17 @@ frame 0: ink 105 73 #20A060
 frame 0: ink 119 87 #20A060
 frame 0: clear 103 73
 frame 0: clear 119 89
+# Inside the clip.
+frame 0: ink 9 105 #20A060
+frame 0: ink 23 119 #20A060
+frame 0: clear 7 105
+frame 0: clear 23 121
+# Around the hole, and over it.
+frame 0: ink 41 105 #20A060
+frame 0: ink 48 112 #20A060
+frame 0: ink 55 119 #20A060
+frame 0: clear 39 105
+frame 0: clear 55 121
 
 # Two units less on every side.
 edit: <param name="width" value="6"/> -> <param name="width" value="4"/>

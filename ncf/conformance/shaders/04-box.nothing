@@ -1,5 +1,5 @@
 <!-- A shader of one color shows the box it paints in. In each cell of 32 units the box is 16 units wide and high, in the middle. -->
-<scene width="128" height="96" frame-rate="24" background="#FFFFFFFF">
+<scene width="128" height="128" frame-rate="24" background="#FFFFFFFF">
   <!-- A stroke counts with half of its width on each side. -->
   <shape translate-x="16" translate-y="16">
     <rect width="12" height="12"/>
@@ -108,4 +108,24 @@
       <shader href="./outline.wgsl"><param name="ink" value="#20A060FF"/><param name="width" value="6"/></shader>
     </filter>
   </shape>
+  <!-- A clip cuts the box down to its mesh. -->
+  <mesh id="window" href="./square.png" x="8" y="104" opacity="0" points="0,0 16,0 16,16 0,16" triangles="0 1 2 0 2 3"/>
+  <group translate-x="16" translate-y="112">
+    <shape>
+      <clip by="window"/>
+      <rect width="28" height="28"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- An inverted clip takes nothing away. -->
+  <mesh id="hole" href="./square.png" x="40" y="104" opacity="0" points="4,4 12,4 12,12 4,12" triangles="0 1 2 0 2 3"/>
+  <group translate-x="48" translate-y="112">
+    <shape>
+      <clip by="hole" invert="true"/>
+      <rect width="16" height="16"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
 </scene>

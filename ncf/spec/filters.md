@@ -122,7 +122,7 @@ A shader paints inside a box and nowhere else. This is the smallest box along th
 | A shadow | A drop shadow and an outer box shadow add the box of the caster, larger by three `sigma` on every side and moved by the offset. Their color makes no difference either. An inner shadow adds nothing. |
 | A shader | The box it paints in, with its reach. |
 | A backdrop blur | The geometry or the mask that limits it. |
-| A mask or a clip | What is common to its own box and the box of what it covers. |
+| A mask or a clip | What is common to its own box and the box of what it covers. An inverted clip takes nothing away. |
 
 The filter of a child is measured along the child's own axes, and its box then counts as a rectangle that is transformed with the child. A drawable with an opacity of 0, a placement that isn't active and a shape without paint add nothing. The viewport doesn't limit the box. If nothing was painted, there is no box and the shader paints nothing. To set the box by hand, draw a rectangle with a transparent fill under the artwork.
 
