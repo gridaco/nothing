@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     Project,
-    graphics::{Content, Graphic, PaintCache, SourceEffect},
+    graphics::{Content, Graphic, PaintCache, ShaderText, SourceEffect},
 };
 use anyhow::{Result, ensure};
 use std::{
@@ -15,7 +15,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-pub(super) const GAUSSIAN: &str = include_str!("gaussian.wgsl");
+pub(super) const GAUSSIAN: ShaderText = ShaderText::engine(include_str!("gaussian.wgsl"));
 
 pub(super) enum SourceKey {
     Raster(wgpu::Texture),
@@ -248,7 +248,9 @@ impl ScenePainter<'_> {
         let kernels = sigma.map(FilterKernel::new);
         let convert_source = color != TexelColor::LinearPremultiplied;
         if convert_source {
-            let convert = self.gpu.effect(ShaderKind::LinearSource, "")?;
+            let convert = self
+                .gpu
+                .effect(ShaderKind::LinearSource, ShaderText::engine(""))?;
             self.filter_pass(Pass {
                 label: "prepare linear premultiplied source for blur",
                 inputs: &[source],

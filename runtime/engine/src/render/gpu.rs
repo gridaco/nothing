@@ -5,6 +5,7 @@ mod backdrop;
 mod background;
 mod card;
 mod effect_layout;
+mod effect_text;
 mod history;
 #[cfg(test)]
 mod knockout_tests;
@@ -20,6 +21,7 @@ pub(crate) mod spatial;
 mod timed_alpha_tests;
 mod turns;
 use effect_layout::EffectLayout;
+use effect_text::EffectText;
 use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
@@ -27,7 +29,7 @@ use super::ncf::ArtworkPatch;
 use super::{LayerSample, sample_layer, sample_mask};
 use crate::graphics::{
     self, Blend, Content, Exposure, Graphic, ObjectMatte, PaintCache, PaintStats, SampleTime,
-    SampledGrade, SourceEffect,
+    SampledGrade, ShaderText, SourceEffect,
 };
 use crate::media::{DecodedFrame, FrameAlpha};
 use crate::render_runtime::RenderBackend;
@@ -92,8 +94,9 @@ pub(crate) struct Gpu {
 }
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
-const IDENTITY_EFFECT: &str =
-    "fn effect(p: vec2<i32>, color: vec4<f32>, amount: f32) -> vec4<f32> { return color; }";
+const IDENTITY_EFFECT: ShaderText = ShaderText::engine(
+    "fn effect(p: vec2<i32>, color: vec4<f32>, amount: f32) -> vec4<f32> { return color; }",
+);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShaderKind {
@@ -145,29 +148,29 @@ impl Gpu {
             )?;
             let background_pipeline = Self::compile_pipeline(
                 &device,
-                concat!(
+                &EffectText::engine(concat!(
                     include_str!("gpu/fullscreen.wgsl"),
                     "\n",
                     include_str!("gpu/background.wgsl")
-                ),
+                )),
                 TARGET_FORMAT,
                 None,
                 EffectLayout::Sampled(0),
             )?;
             let exposure_pipeline = Self::compile_pipeline(
                 &device,
-                include_str!("exposure.wgsl"),
+                &EffectText::engine(include_str!("exposure.wgsl")),
                 TARGET_FORMAT,
                 None,
                 EffectLayout::Inferred,
             )?;
             let shadow_tint = Self::compile_pipeline(
                 &device,
-                concat!(
+                &EffectText::engine(concat!(
                     include_str!("gpu/fullscreen.wgsl"),
                     "\n",
                     include_str!("gpu/shadow.wgsl")
-                ),
+                )),
                 TARGET_FORMAT,
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 EffectLayout::Sampled(1),
@@ -211,11 +214,11 @@ impl Gpu {
     fn make_pipeline(
         device: &wgpu::Device,
         kind: ShaderKind,
-        body: &str,
+        effect: ShaderText<'_>,
         mattes: &[ObjectMatte],
     ) -> Result<wgpu::RenderPipeline> {
         // Authored WGSL is compiled in the same namespace as the built-in helpers.
-        let (source, format) = match kind {
+        let (engine, format) = match kind {
             ShaderKind::Point {
                 blend,
                 features,
@@ -250,7 +253,7 @@ impl Gpu {
                 }
                 (
                     format!(
-                        "{}\n{}\n{blur_mix}\n{grade}\n{matte_helpers}\n{body}\n{fragment}",
+                        "{}\n{}\n{blur_mix}\n{grade}\n{matte_helpers}\n{fragment}",
                         include_str!("gpu/linear_premul.wgsl"),
                         include_str!("overlay.wgsl")
                     ),
@@ -273,35 +276,39 @@ impl Gpu {
                 wgpu::TextureFormat::Rgba16Float,
             ),
             ShaderKind::Sampled => (
-                format!(
-                    "{}\n{}\n{body}",
+                concat!(
                     include_str!("gpu/fullscreen.wgsl"),
+                    "\n",
                     include_str!("gpu/sampled.wgsl")
-                ),
+                )
+                .to_owned(),
                 wgpu::TextureFormat::Rgba16Float,
             ),
             ShaderKind::Backdrop2d => (
-                format!(
-                    "{}\n{}\n{body}",
+                concat!(
                     include_str!("gpu/fullscreen.wgsl"),
+                    "\n",
                     include_str!("gpu/backdrop2d.wgsl")
-                ),
+                )
+                .to_owned(),
                 wgpu::TextureFormat::Rgba16Float,
             ),
             ShaderKind::Temporal => (
-                format!(
-                    "{}\n{}\n{body}",
+                concat!(
                     include_str!("gpu/fullscreen.wgsl"),
+                    "\n",
                     include_str!("gpu/history.wgsl")
-                ),
+                )
+                .to_owned(),
                 wgpu::TextureFormat::Rgba16Float,
             ),
             ShaderKind::Coverage => (
-                format!(
-                    "{}\n{}\n{body}",
+                concat!(
                     include_str!("gpu/fullscreen.wgsl"),
+                    "\n",
                     include_str!("gpu/resolve.wgsl")
-                ),
+                )
+                .to_owned(),
                 TARGET_FORMAT,
             ),
         };
@@ -340,21 +347,19 @@ impl Gpu {
             }
             _ => None,
         };
-        Self::compile_pipeline(device, &source, format, blend, layout)
+        let text = EffectText::new(kind, effect, &engine);
+        Self::compile_pipeline(device, &text, format, blend, layout)
     }
 
     fn compile_pipeline(
         device: &wgpu::Device,
-        shader_source: &str,
+        text: &EffectText<'_>,
         format: wgpu::TextureFormat,
         blend: Option<wgpu::BlendState>,
         inputs: EffectLayout,
     ) -> Result<wgpu::RenderPipeline> {
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Nothing graphics shader"),
-            source: wgpu::ShaderSource::Wgsl(shader_source.into()),
-        });
+        let shader = text.compile(device)?;
         let layout = inputs.create(device);
         let overlay_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Nothing graphics pipeline"),
@@ -381,26 +386,27 @@ impl Gpu {
             multiview_mask: None,
             cache: None,
         });
+        // Some mistakes only show now, such as a constant without a value.
         if let Some(error) = pollster::block_on(errors.pop()) {
-            anyhow::bail!("invalid layer effect: {error}");
+            return Err(text.error(error));
         }
         Ok(overlay_pipeline)
     }
 
-    fn effect(&self, kind: ShaderKind, body: &str) -> Result<wgpu::RenderPipeline> {
-        self.effect_with_mattes(kind, body, &[])
+    fn effect(&self, kind: ShaderKind, effect: ShaderText<'_>) -> Result<wgpu::RenderPipeline> {
+        self.effect_with_mattes(kind, effect, &[])
     }
 
     fn effect_with_mattes(
         &self,
         kind: ShaderKind,
-        body: &str,
+        effect: ShaderText<'_>,
         mattes: &[ObjectMatte],
     ) -> Result<wgpu::RenderPipeline> {
         let mut effects = self.effects.borrow_mut();
         let hit = effects.iter().position(|entry| {
             entry.kind == kind
-                && entry.body == body
+                && entry.body == effect.text
                 && entry.matte_names.iter().eq(mattes.iter().map(|m| &m.name))
         });
         if let Some(index) = hit {
@@ -409,13 +415,13 @@ impl Gpu {
             effects.push_back(entry);
             return Ok(pipeline);
         }
-        let pipeline = Self::make_pipeline(&self.device, kind, body, mattes)?;
+        let pipeline = Self::make_pipeline(&self.device, kind, effect, mattes)?;
         if effects.len() == 32 {
             effects.pop_front();
         }
         effects.push_back(CachedEffect {
             kind,
-            body: body.to_owned(),
+            body: effect.text.to_owned(),
             matte_names: mattes.iter().map(|m| m.name.clone()).collect(),
             pipeline: pipeline.clone(),
         });
@@ -425,13 +431,13 @@ impl Gpu {
     fn point_pipeline(
         &self,
         blend: Blend,
-        shader: &str,
+        effect: ShaderText<'_>,
         features: SourceFeatures,
         mattes: &[ObjectMatte],
     ) -> Result<wgpu::RenderPipeline> {
         if features == SourceFeatures::default()
             && blend == Blend::SourceOver
-            && shader == IDENTITY_EFFECT
+            && effect.text == IDENTITY_EFFECT.text
             && mattes.is_empty()
         {
             Ok(self.overlay_pipeline.clone())
@@ -442,7 +448,7 @@ impl Gpu {
                     features,
                     intermediate: false,
                 },
-                shader,
+                effect,
                 mattes,
             )
         }
@@ -490,9 +496,7 @@ impl Gpu {
                     // A neutral animated effect can remove all optional inputs.
                     // Validate the custom shader against the plain point ABI too.
                     self.point_pipeline(Blend::SourceOver, body, SourceFeatures::default(), mattes)
-                        .with_context(|| {
-                            format!("compile source effect {}", effect.shader.display())
-                        })?;
+                        .context("compile source effect")?;
                     body
                 }
                 None => IDENTITY_EFFECT,
@@ -506,7 +510,7 @@ impl Gpu {
             }
             if features.blur {
                 self.effect(ShaderKind::Sampled, source_blur::GAUSSIAN)?;
-                self.effect(ShaderKind::LinearSource, "")?;
+                self.effect(ShaderKind::LinearSource, ShaderText::engine(""))?;
             }
             if let Content::Footage {
                 history: Some(history),
@@ -514,22 +518,18 @@ impl Gpu {
             {
                 history::check_budget(size, history.frames)?;
                 self.effect(ShaderKind::Temporal, cache.shader(&history.shader)?)
-                    .with_context(|| {
-                        format!("compile source-history shader {}", history.shader.display())
-                    })?;
+                    .context("compile source-history shader")?;
             }
             if let Some(underlay) = &layer.underlay {
                 self.effect(ShaderKind::Sampled, cache.shader(&underlay.shader)?)
-                    .with_context(|| {
-                        format!("compile sampled filter {}", underlay.shader.display())
-                    })?;
+                    .context("compile sampled filter")?;
             }
             if let Content::Backdrop { filter } = &layer.content {
                 self.effect(
                     backdrop::shader_kind(filter),
                     cache.shader(filter.shader())?,
                 )
-                .with_context(|| format!("compile sampled filter {}", filter.shader().display()))?;
+                .context("compile sampled filter")?;
                 let shader = match layer.mask.as_ref().and_then(|m| m.shader.as_ref()) {
                     Some(anim) => cache.shader(&anim.shader)?,
                     None => backdrop::STATIC_COVERAGE,

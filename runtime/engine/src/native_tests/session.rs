@@ -181,7 +181,13 @@ fn source_alpha_underlay_edits_reuse_picture_and_keep_failed_edits_retryable() -
 
     let shader_pointer = "/graphics/0/underlay/shader";
     fs::write(tmp.path().join("edit.wgsl"), "invalid WGSL")?;
-    assert!(session.set(1, shader_pointer, json!("edit.wgsl")).is_err());
+    let error = session
+        .set(1, shader_pointer, json!("edit.wgsl"))
+        .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("edit.wgsl:1:1: "),
+        "{error:#}"
+    );
     assert!(
         session
             .set(1, "/graphics/0/underlay/sigma_px", json!(17))

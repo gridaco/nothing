@@ -1070,6 +1070,20 @@ pub(crate) struct PaintCache {
     shaders: HashMap<PathBuf, String>,
 }
 
+/// Text in WGSL and the file that an author wrote it in. What the engine brings
+/// itself has no file.
+#[derive(Clone, Copy)]
+pub(crate) struct ShaderText<'a> {
+    pub text: &'a str,
+    pub file: Option<&'a Path>,
+}
+
+impl<'a> ShaderText<'a> {
+    pub const fn engine(text: &'a str) -> Self {
+        Self { text, file: None }
+    }
+}
+
 impl PaintCache {
     pub(crate) fn clear_device_resources(&mut self) {
         self.progressive = None;
@@ -1757,7 +1771,7 @@ impl PaintCache {
         self.sample_bytes = self.samples.iter().map(|entry| entry.bytes).sum();
     }
 
-    pub(crate) fn shader(&mut self, path: &Path) -> Result<&str> {
+    pub(crate) fn shader(&mut self, path: &Path) -> Result<ShaderText<'_>> {
         if !self.shaders.contains_key(path) {
             self.shaders.insert(
                 path.to_owned(),
@@ -1765,7 +1779,11 @@ impl PaintCache {
                     .with_context(|| format!("read effect {}", path.display()))?,
             );
         }
-        Ok(&self.shaders[path])
+        let (file, text) = self.shaders.get_key_value(path).expect("it was just read");
+        Ok(ShaderText {
+            text,
+            file: Some(file),
+        })
     }
 
     pub(crate) fn raster(&mut self, content: &Content, stats: &mut PaintStats) -> Result<&Raster> {

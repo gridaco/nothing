@@ -7,13 +7,14 @@ use super::{
 };
 use crate::{
     Project,
-    graphics::{BackdropFilter, Content, Graphic, PaintCache, SampleTime},
+    graphics::{BackdropFilter, Content, Graphic, PaintCache, SampleTime, ShaderText},
     render::{affine::SampledTransform, path, svg},
 };
 use anyhow::{Context, Result};
 
-pub(super) const STATIC_COVERAGE: &str =
-    "fn coverage_amount(local: vec2<f32>, phase: f32, alpha: f32) -> f32 { return alpha; }";
+pub(super) const STATIC_COVERAGE: ShaderText = ShaderText::engine(
+    "fn coverage_amount(local: vec2<f32>, phase: f32, alpha: f32) -> f32 { return alpha; }",
+);
 
 pub(super) fn shader_kind(filter: &BackdropFilter) -> ShaderKind {
     match filter {
