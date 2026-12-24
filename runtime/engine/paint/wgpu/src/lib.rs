@@ -6,6 +6,8 @@ mod average;
 mod bindings;
 mod cut;
 mod edge;
+mod effects;
+mod end;
 mod fill;
 mod footage;
 mod lens;

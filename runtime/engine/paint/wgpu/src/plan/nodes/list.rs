@@ -1,10 +1,12 @@
 //! Lists everything in a picture that can be seen through a window.
-use super::{End, Glass, Limit, Node, Together, What, edges};
+use super::{Glass, Limit, Node, Together, What, edges};
 use crate::{
     cut::{Cuts, rough},
+    effects,
+    end::End,
     lens::Sight,
     pixels::{Area, Block, Growth, ToPixels},
-    soften,
+    soften::Spread,
 };
 use nothing_picture::{
     Content, Effect, Group, Iter, Kind, Mask, Picture, Plane, Scene, Shape, Shared, Standing,
@@ -96,7 +98,7 @@ impl<'a> List<'a, '_> {
                 }
             }
             Kind::BoxShadow(shadow) => {
-                let looks = seen.grown(soften::reads(&Effect::DropShadow(shadow.shadow), &place));
+                let looks = effects::needs(seen, &Effect::DropShadow(shadow.shadow), &place);
                 What::BoxShadow {
                     shadow,
                     edge: self.cuts.want(&shadow.edge, &place, &seen),
@@ -165,14 +167,14 @@ impl<'a> List<'a, '_> {
             self.steps.push(Step::End(at + 1));
             self.steps.push(Step::Mask(at + 1));
         }
-        let effects = group.merged.iter().flat_map(|merged| &merged.effects);
+        let steps = group.merged.iter().flat_map(|merged| &merged.effects);
         // The scene's units tell where its image ends, also when it is turned.
         let (mut seen, mut end) = (around.seen, around.end);
         let from_scene = end.and_then(|end| Some(end.place.back()?.after(&place)));
-        for effect in effects {
-            seen = seen.grown(soften::reads(effect, &place));
+        for effect in steps {
+            seen = effects::needs(seen, effect, &place);
             if let (Some(from_scene), Some(end)) = (&from_scene, &mut end) {
-                end.area = end.area.grown(soften::may_read(effect, from_scene));
+                end.area = effects::may_need(end.area, effect, from_scene);
             }
         }
         let around = Around {
@@ -270,7 +272,7 @@ fn glass_reach(items: Iter<'_>, place: ToPixels) -> Growth {
         if let Kind::Group(group) = &thing.item.kind {
             let place = holder.stand(&thing.item.place);
             if let Some(behind) = &group.behind {
-                reach = reach.then(soften::Spread::new(behind.sigma, &place).reach());
+                reach = reach.then(Spread::new(behind.sigma, &place).reach());
             }
             lists.push((thing.inside, place));
             lists.push((thing.mask, place));

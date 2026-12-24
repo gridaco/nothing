@@ -20,12 +20,13 @@ mod stills;
 use crate::{
     average::Quality,
     cut::Shape,
+    end::End,
     lens::{Flat, Sight},
     pixels::{Area, Block, ToPixels},
     sheet::LONGEST,
     soften::Softening,
 };
-use nodes::{End, HALVINGS, Nodes};
+use nodes::{HALVINGS, Nodes};
 use nothing_picture::{Blend, Bounds, Color, Gradient, Mark, Mesh, Pixels, Reading, Shadow};
 
 /// What a picture takes to paint. The numbers in it count from the start of

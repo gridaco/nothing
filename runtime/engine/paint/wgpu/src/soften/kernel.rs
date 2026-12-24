@@ -112,7 +112,7 @@ impl Spread {
     }
 
     /// How far the description lets it read.
-    pub(super) fn deviations(&self) -> Growth {
+    pub(crate) fn deviations(&self) -> Growth {
         let reach = [self.0[0], self.0[2]].map(|square| GAUSSIAN_DEVIATIONS * square.sqrt());
         Growth::even(reach)
     }

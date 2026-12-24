@@ -2,13 +2,13 @@
 mod kernel;
 
 use crate::{
+    end::End,
     pixels::{Area, Block, Growth, ToPixels},
-    plan::nodes::End,
     works::{About, From, Tool, Work, Works, about, bits, middles},
 };
 pub(crate) use kernel::Spread;
 use kernel::{GROWS, Kernel, Line, half_taps};
-use nothing_picture::{Effect, Shadow};
+use nothing_picture::Shadow;
 
 /// How far a shadow falls, in pixels.
 pub(crate) fn falls(shadow: &Shadow, place: &ToPixels) -> [f64; 2] {
@@ -18,80 +18,6 @@ pub(crate) fn falls(shadow: &Shadow, place: &ToPixels) -> [f64; 2] {
     let [x, y] = shadow.offset.map(f64::from);
     let falls = [place.across, place.down].map(|[a, b, _]| a * x + b * y);
     falls.map(|by| by.clamp(-FAR, FAR))
-}
-
-/// Where the shadow of something falls.
-pub(crate) fn cast(area: Area, shadow: &Shadow, place: &ToPixels) -> Area {
-    area.grown(Spread::new(shadow.sigma, place).reach())
-        .moved(falls(shadow, place))
-}
-
-/// Whether an effect leaves everything as it is.
-fn is_idle(effect: &Effect) -> bool {
-    match effect {
-        Effect::Blur { sigma } => *sigma == 0.,
-        Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => shadow.color.alpha == 0.,
-    }
-}
-
-/// The effects, unless none of them changes anything.
-pub(crate) fn busy(effects: &[Effect]) -> &[Effect] {
-    if effects.iter().all(is_idle) {
-        &[]
-    } else {
-        effects
-    }
-}
-
-/// How much farther an effect paints than the image it changes.
-pub(crate) fn spreads(effect: &Effect, place: &ToPixels) -> Growth {
-    match effect {
-        Effect::Blur { sigma } => Spread::new(*sigma, place).reach(),
-        Effect::DropShadow(shadow) => around(
-            Spread::new(shadow.sigma, place).reach(),
-            falls(shadow, place),
-        ),
-        Effect::InnerShadow(_) => Growth::default(),
-    }
-}
-
-/// How much farther an effect reads than it is seen.
-pub(crate) fn reads(effect: &Effect, place: &ToPixels) -> Growth {
-    reads_by(effect, place, Spread::reach)
-}
-
-/// The same as the description has it.
-pub(crate) fn may_read(effect: &Effect, place: &ToPixels) -> Growth {
-    reads_by(effect, place, Spread::deviations)
-}
-
-fn reads_by(effect: &Effect, place: &ToPixels, reach: fn(&Spread) -> Growth) -> Growth {
-    match effect {
-        Effect::Blur { sigma } => reach(&Spread::new(*sigma, place)),
-        Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => around(
-            reach(&Spread::new(shadow.sigma, place)),
-            falls(shadow, place).map(|by| -by),
-        ),
-    }
-}
-
-/// How much farther something soft goes than what it is made of, when both
-/// count and it has been moved.
-fn around(reach: Growth, by: [f64; 2]) -> Growth {
-    let Growth { min, max } = moved(reach, by);
-    Growth {
-        min: min.map(|by| by.max(0.)),
-        max: max.map(|by| by.max(0.)),
-    }
-}
-
-fn moved(reach: Growth, by: [f64; 2]) -> Growth {
-    // A shadow between two pixels takes some of both.
-    let part = by.map(|by| f64::from(u8::from(by.fract() != 0.)));
-    Growth {
-        min: [0, 1].map(|axis| reach.min[axis] - by[axis] + part[axis]),
-        max: [0, 1].map(|axis| reach.max[axis] + by[axis] + part[axis]),
-    }
 }
 
 /// How something is softened and moved.

@@ -6,6 +6,7 @@ use super::{
     stills::{Name, Planner, Role},
 };
 use crate::{
+    effects,
     lens::{Flat, Sight},
     pixels::{Area, Block, ToPixels},
     soften::{self, Softening, Spread},
@@ -190,8 +191,8 @@ impl<'a> Planner<'a, '_> {
         // Where the ones before it can leave something.
         let there = |list: List<'a>| {
             let node = list.node(at);
-            let spread = |area: Area, effect| area.grown(soften::spreads(effect, &node.place));
-            before.iter().fold(node.inside, spread)
+            let leaves = |area, effect| effects::leaves(area, effect, &node.place);
+            before.iter().fold(node.inside, leaves)
         };
         let place = &list.node(at).place;
         let (shadow, inner) = match effect {

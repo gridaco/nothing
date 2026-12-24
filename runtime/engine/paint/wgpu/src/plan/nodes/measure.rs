@@ -3,9 +3,9 @@
 use super::{Limit, Node, What, cut, edges, filled, piles};
 use crate::{
     cut::Shape,
+    effects,
     mark::ends_itself,
     pixels::{Area, Block},
-    soften,
 };
 use nothing_picture::Blend;
 use std::ops::Range;
@@ -44,7 +44,7 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
             caster,
         } => match caster {
             _ if shadow.inset => on(edge),
-            Some(caster) => soften::cast(on(caster), &shadow.shadow, place),
+            Some(caster) => effects::cast(on(caster), &shadow.shadow, place),
             None => Area::NOTHING,
         },
         What::Footage(frame) => place.area(&super::frame(frame)),
@@ -61,11 +61,11 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
                 });
                 painted = painted.with(softened);
             }
-            let effects = group.effects();
-            for effect in effects {
-                painted = painted.grown(soften::spreads(effect, place));
+            let steps = group.effects();
+            for effect in steps {
+                painted = effects::leaves(painted, effect, place);
             }
-            if !effects.is_empty() {
+            if !steps.is_empty() {
                 // They leave an image of whole pixels.
                 painted = Block::around(painted).area();
             }
@@ -75,9 +75,9 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
                 Some(merged) => merged.blend != Blend::Normal,
                 None => inside.mixes || glass,
             };
-            let repeats = !inside.once && effects.is_empty() || glass;
+            let repeats = !inside.once && steps.is_empty() || glass;
             own = soft
-                || group.merged.is_some() && effects.is_empty() && inside.mixes
+                || group.merged.is_some() && steps.is_empty() && inside.mixes
                 || repeats && (part || group.merged.is_some() && mixes);
             once = own || !repeats;
             if let Some(clip) = group.clip.filter(|clip| !clip.inverted) {

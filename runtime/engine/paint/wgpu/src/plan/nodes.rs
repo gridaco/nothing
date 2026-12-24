@@ -8,9 +8,10 @@ mod nudged;
 
 use crate::{
     cut::{Cuts, Shape},
+    effects,
+    end::End,
     lens::Sight,
     pixels::{Area, Block, ToPixels},
-    soften,
 };
 use measure::measured;
 use nothing_picture::{
@@ -57,7 +58,7 @@ pub(crate) struct Together<'a> {
 impl<'a> Together<'a> {
     /// What changes the image of a merged group.
     pub(crate) fn effects(&self) -> &'a [Effect] {
-        (self.merged).map_or(&[], |merged| soften::busy(&merged.effects))
+        (self.merged).map_or(&[], |merged| effects::busy(&merged.effects))
     }
 }
 
@@ -65,52 +66,9 @@ impl<'a> Together<'a> {
 pub(crate) struct Glass {
     pub(crate) sigma: f32,
     pub(crate) within: Option<Shape>,
-    /// `None` if there is nothing that it can't see.
+    /// Where the image that it looks at ends. `None` if there is nothing that
+    /// it can't see.
     pub(crate) end: Option<End>,
-}
-
-/// Where the image that glass looks at ends. Its outermost colors go on.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct End {
-    /// From the units of the scene to pixels.
-    pub(crate) place: ToPixels,
-    /// In the units of the scene.
-    pub(crate) area: Area,
-}
-
-impl End {
-    /// Where it is in pixels.
-    pub(crate) fn there(&self) -> Area {
-        self.place.area_of(&self.area)
-    }
-
-    /// Whether every row and every column of pixels goes on in one color past
-    /// it.
-    pub(crate) fn goes_on_evenly(&self) -> bool {
-        self.place.is_upright()
-    }
-
-    /// How often it can be halved, so that its outermost pixels still show the
-    /// colors of its edges.
-    pub(super) fn halvings(&self) -> u32 {
-        let thickness = self.place.thickness(&self.area);
-        let times = (thickness / ENOUGH).log2();
-        times.clamp(0., HALVINGS.into()) as u32
-    }
-
-    /// How wide a blur of it can be, in pixels. One that is so much wider than
-    /// the end is thick shows hardly anything but the colors past it, so still
-    /// wider ones look the same.
-    pub(crate) fn widest(&self) -> f64 {
-        const TIMES: f64 = 48.;
-        let thickness = self.place.thickness(&self.area);
-        thickness.max(2. * ENOUGH) * TIMES
-    }
-
-    fn changed(&self, change: Change) -> Self {
-        let place = change.to_pixels().after(&self.place);
-        Self { place, ..*self }
-    }
 }
 
 /// What makes an image different from the whole picture.
@@ -166,9 +124,6 @@ pub(crate) struct Node<'a> {
     /// Whether it touches no point twice.
     pub(crate) once: bool,
 }
-
-/// An end that is at least so many pixels thick shows the colors of its edges.
-const ENOUGH: f64 = 10.;
 
 /// So often a picture can be halved for an image.
 pub(super) const HALVINGS: u32 = 15;
@@ -284,7 +239,7 @@ impl<'a> Node<'a> {
                 glass: group.glass.as_ref().map(|glass| Glass {
                     sigma: glass.sigma,
                     within: glass.within.clone(),
-                    end: glass.end.map(|end| end.changed(change)),
+                    end: glass.end.map(|end| end.on(&to)),
                 }),
                 mask: group.mask.as_ref().map(|mask| match mask {
                     Limit::Outline(shape, at) => Limit::Outline(shape.clone(), to.after(at)),
