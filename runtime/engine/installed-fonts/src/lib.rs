@@ -72,7 +72,7 @@ impl InstalledFonts {
     }
 
     /// A font that has a character, in the style of a family that lacks it.
-    /// None if no installed font has it.
+    /// None if the system finds none. Some installed font may still have it.
     pub fn with_character(
         &self,
         family: &str,
@@ -126,6 +126,10 @@ impl fmt::Debug for InstalledFont {
 }
 
 /// What a font holds.
+///
+/// Two fonts that aren't equal can hold the same. If a family has no bold font,
+/// Windows answers 700 with the regular one and would paint it bolder itself.
+/// Nothing in here tells that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontData {
     pub bytes: Vec<u8>,

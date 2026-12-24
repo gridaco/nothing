@@ -14,7 +14,7 @@ The engine doesn't use this crate yet. It still asks Skia the same questions.
 
 | Owner | Responsibility |
 | --- | --- |
-| `nothing-installed-fonts` | Ask the system for a font, tell whether two found fonts are the same, and read one. It opens no font to choose one, knows no scenes and keeps no answers. |
+| `nothing-installed-fonts` | Ask the system for a font, tell whether two found fonts are the same, and read one. It chooses without reading any, knows no scenes and keeps no answers. |
 | [The engine](../src/render/ncf/fonts.rs) | Open fonts, decide when a text needs another one, and keep what was found. Fonts that a project brings along never come through here. |
 | [`n2/crates/fonts`](../../../n2/crates/fonts/README.md) | Read what fonts can do that somebody already has, and choose among their styles. It finds no installed fonts. The two crates don't know each other. |
 
@@ -30,7 +30,7 @@ A film breaks its lines with the font that answers. Another answer moves words i
 
 One answer differs on purpose. For a weight of 1000 [DirectWrite is asked for 999](src/direct_write.rs), because its documentation calls more than that invalid. Skia asks for 1000 all the same.
 
-The answers were compared with those of Skia, font by font and byte by byte: on macOS 26 in a program that loads AppKit, as ours do, and in containers with the fonts and the rules of Ubuntu 24.04, Ubuntu 22.04 and Debian 12. **Nobody has run the Windows part yet.** It compiles, and it follows the code of Skia step by step.
+The answers were compared with those of Skia, font by font and byte by byte: on macOS 26 in a program that loads AppKit, as ours do, and in containers with the fonts and the rules of Ubuntu 24.04, Ubuntu 22.04 and Debian 12. **Nobody has run the Windows part on Windows yet.** It compiles and follows the code of Skia, and its tests pass against an imitation of DirectWrite.
 
 ## When a new font shows up
 
@@ -58,7 +58,7 @@ cargo test --locked -p nothing-installed-fonts
 
 | Change | Where to verify it |
 | --- | --- |
-| Any answer | [Questions that every system gets](src/tests.rs). A Mac and Windows are asked for fonts that they come with. Linux gets a folder with [fonts made from our own](src/fontconfig/tests/fonts.rs), so nothing depends on what is installed. |
+| Any answer | [Questions that every system gets](src/tests.rs). A Mac and Windows are asked for fonts that they come with. Linux gets a folder with [fonts made from our own](src/fontconfig/tests/fonts.rs). Only one test there reads what is installed, and it passes without any font too. |
 | Core Text | [The weight of the default and of a font for a character](src/core_text.rs), and [the file that is made of tables](src/core_text/sfnt.rs) |
 | Fontconfig | [Rules that replace a family, the order of families, positions of variable fonts, files that are gone or under a root, and taking turns](src/fontconfig/tests.rs) |
 

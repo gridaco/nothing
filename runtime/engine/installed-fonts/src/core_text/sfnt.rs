@@ -13,8 +13,9 @@ type Tag = [u8; 4];
 /// A font file with these tables, in this order.
 pub fn file(format: Option<i32>, tables: &[(Tag, Vec<u8>)]) -> Vec<u8> {
     let count = tables.len() as u16;
-    // Half of what the format asks for if the count is a power of two. Nobody
-    // reads these three numbers, and Skia writes the same ones.
+    // Half of what the format asks for if the count is 2, 4, 8 and so on, or one
+    // more than that. Nobody reads these three numbers, and Skia writes the same
+    // ones.
     let mut selector = 0;
     while 1 << selector < count >> 1 {
         selector += 1;
