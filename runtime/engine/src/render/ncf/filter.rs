@@ -143,14 +143,16 @@ mod tests {
     #[test]
     fn a_step_that_is_not_supported_is_never_left_out() -> Result<()> {
         let shader = r#"<shader href="look.wgsl"/>"#;
+        let look = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }";
         for (at, camera, group) in [("2:45 <shader>", shader, ""), ("4:29 <shader>", "", shader)] {
-            let scene = source(&format!(
+            let scene = format!(
                 r##"<scene width="8" height="8" frame-rate="24" camera="view">
                   <camera id="view"><filter>{camera}</filter></camera>
                   <group><shape><rect width="8" height="8"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
                     <filter>{group}<blur/></filter></group>
                 </scene>"##
-            ))?;
+            );
+            let scene = files(&[("main.nothing", &scene), ("look.wgsl", look)])?;
             let error = format!("{:#}", scene.paint_own_size(0).err().unwrap());
             assert!(error.contains(at) && error.contains("supported"), "{error}");
         }

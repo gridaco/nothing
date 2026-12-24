@@ -23,6 +23,7 @@ mod pixel_grid;
 mod place;
 mod prepare;
 mod rig;
+mod shader;
 mod space;
 #[cfg(feature = "host-audio")]
 mod space_pick;

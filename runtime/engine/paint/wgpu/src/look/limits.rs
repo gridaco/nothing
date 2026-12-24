@@ -12,7 +12,7 @@ use std::{collections::HashMap, ops::Range};
 use wgpu::naga::{Function, Handle, Module, Span, Statement, proc::Layouter};
 
 /// So many bytes in a text.
-const LONGEST: usize = 1 << 20;
+pub const LONGEST: usize = 1 << 20;
 
 /// So deep can things stand inside of each other. Metal takes 256 pairs of
 /// brackets, and a translated text has one around every operator. A sum stands

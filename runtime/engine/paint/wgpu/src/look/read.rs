@@ -6,7 +6,12 @@ use super::{
 };
 use crate::shader::Mistake;
 use nothing_picture::{Shader, Shared};
-use std::{fmt::Display, path::Path};
+use std::{
+    collections::HashSet,
+    fmt::Display,
+    hash::{Hash, Hasher},
+    path::Path,
+};
 use wgpu::naga::{
     AddressSpace, Block, Expression, Function, FunctionArgument, GlobalVariable, Handle, Module,
     ScalarKind, Span, Statement, Type, TypeInner, VectorSize, WithSpan,
@@ -44,6 +49,21 @@ pub struct Program {
     controls: Vec<Control>,
     pub(super) effect: Handle<Function>,
     pub(super) reach: Option<Handle<Function>>,
+}
+
+/// Two of them are the same if the same text stands in the same file.
+impl PartialEq for Program {
+    fn eq(&self, other: &Self) -> bool {
+        self.shader == other.shader
+    }
+}
+
+impl Eq for Program {}
+
+impl Hash for Program {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Shader::hash(&self.shader, state);
+    }
 }
 
 /// An input of the function `effect` after the point and the color. The scene
@@ -171,10 +191,25 @@ fn place(error: &ParseError) -> Option<usize> {
 }
 
 fn words_of(error: &ParseError) -> String {
-    let words = error
-        .message()
-        .replace("found \"\"", "found the end of the file");
-    let notes: Vec<_> = error.notes().collect();
+    // A number that is written without a type gets one of these in the end.
+    let plain = |words: &str| {
+        let words = words.replace("{AbstractInt}", "i32");
+        words.replace("{AbstractFloat}", "f32")
+    };
+    let words = plain(error.message()).replace("found \"\"", "found the end of the file");
+    let mut notes: Vec<_> = error.notes().map(str::to_owned).collect();
+    // The library has a note for each type that a function takes. No device has
+    // to know numbers of other sizes.
+    let mut types = Vec::new();
+    for note in &notes {
+        let ty = note.strip_prefix("allowed type: ").map(plain);
+        types.extend(ty.filter(|ty| !ty.contains("16") && !ty.contains("64")));
+    }
+    let mut seen = HashSet::new();
+    types.retain(|ty| seen.insert(ty.clone()));
+    if let (Some((_, is)), false) = (error.labels().nth(1), types.is_empty()) {
+        notes = vec![plain(is), format!("allowed: {}", types.join(", "))];
+    }
     if notes.is_empty() {
         words
     } else {
@@ -574,6 +609,16 @@ mod tests {
             (
                 with("return mix(color, color);"),
                 "3:10: wrong number of arguments: expected 3, found 2",
+            ),
+            (
+                with("let n = 1; return mix(color, color, n);"),
+                "3:21: wrong type passed as argument #3 to `mix` (argument #3 has type `i32`, \
+                 allowed: f32, vec2<f32>, vec3<f32>, vec4<f32>)",
+            ),
+            (
+                with("return clamp(color, 0, 1);"),
+                "3:10: inconsistent type passed as argument #2 to `clamp` (argument #2 has type \
+                 i32, allowed: vec4<f32>)",
             ),
             (
                 with("var c = color; c.rgb = c.rgb; return c;"),

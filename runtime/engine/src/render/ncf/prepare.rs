@@ -1,8 +1,9 @@
-//! Opening a scene with everything it uses: other scenes, images, brushes and footage.
+//! Opening a scene with everything it uses: other scenes, images, brushes,
+//! shaders and footage.
 use super::{
     Element, Scene, brush, elements,
     file::{SceneFile, SceneTree, picture_tokens},
-    fonts, is_drawable, media, paint, rig, time_dependent,
+    fonts, is_drawable, media, paint, rig, shader, time_dependent,
 };
 use crate::project::normalize;
 use anyhow::{Context, Result, ensure};
@@ -161,6 +162,7 @@ impl Preparation<'_> {
         let mut references = BTreeMap::new();
         let mut images = BTreeMap::new();
         let mut brushes = BTreeMap::new();
+        let mut shaders = BTreeMap::new();
         let mut media = BTreeMap::new();
         let mut placements = BTreeMap::new();
         let tree: Yoke<SceneTree<'static>, _> =
@@ -225,6 +227,17 @@ impl Preparation<'_> {
                 let Some(href) = node.unqualified_attribute("href") else {
                     continue;
                 };
+                if name == "shader" {
+                    let path = reference_path(&doc, node, href)?;
+                    (self.observe)(&path);
+                    if !shaders.contains_key(href) {
+                        let program =
+                            shader::open(&path).with_context(|| ncf::location(doc.path(), node))?;
+                        shaders.insert(href.to_owned(), program);
+                    }
+                    shader::check(&doc, node, &shaders[href])?;
+                    continue;
+                }
                 if !matches!(name, "sequence" | "image") {
                     continue;
                 }
@@ -324,6 +337,7 @@ impl Preparation<'_> {
             references,
             images,
             brushes,
+            shaders,
             media,
             spatial,
             still,

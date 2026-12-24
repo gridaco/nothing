@@ -13,6 +13,7 @@ mod unfinished;
 mod words;
 mod work;
 
+pub use limits::LONGEST;
 pub use read::{Control, Kind, Program};
 pub(crate) use ready::Looks;
 pub(crate) use unfinished::{Answer, Watched};

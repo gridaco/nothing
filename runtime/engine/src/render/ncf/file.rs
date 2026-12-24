@@ -1,6 +1,7 @@
 //! One scene file, parsed once, with the assets it links.
 use super::{Element, brush, elements, media, paint, rig};
 use nothing_format::ncf::{self, FrameRate as AuthoredRate, NcfDocument};
+use nothing_paint_wgpu::look::Program;
 use roxmltree::Document;
 use std::{
     collections::BTreeMap,
@@ -25,6 +26,7 @@ pub(super) struct SceneFile {
     pub(super) references: BTreeMap<String, Arc<SceneFile>>,
     pub(super) images: BTreeMap<String, paint::StillImage>,
     pub(super) brushes: BTreeMap<String, brush::Artwork>,
+    pub(super) shaders: BTreeMap<String, Arc<Program>>,
     pub(super) media: BTreeMap<String, Arc<media::Footage>>,
     pub(super) spatial: bool,
     pub(super) still: bool,
@@ -44,6 +46,7 @@ impl PartialEq for SceneFile {
             && self.references == other.references
             && self.images == other.images
             && self.brushes == other.brushes
+            && self.shaders == other.shaders
             && self.media == other.media
     }
 }
@@ -57,6 +60,7 @@ impl Hash for SceneFile {
         self.references.hash(state);
         self.images.hash(state);
         self.brushes.hash(state);
+        self.shaders.hash(state);
         self.media.hash(state);
     }
 }

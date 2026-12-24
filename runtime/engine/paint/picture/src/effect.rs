@@ -75,7 +75,7 @@ impl Look {
 
 /// A file in which somebody wrote a step of their own, in WGSL. It declares a
 /// function `effect` that says which color belongs at a point.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Shader {
     /// How people know the file. It stands in front of every mistake in it.
     pub file: PathBuf,
