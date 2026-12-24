@@ -1,6 +1,7 @@
 //! How the device draws triangles, for each way to color them and to mix them
 //! with what is there.
 use super::Corner;
+use crate::bindings::Bindings;
 use std::collections::HashMap;
 
 /// The format of every sheet.
@@ -128,83 +129,13 @@ impl Mix {
     }
 }
 
-/// How the shaders of a fill get their data.
-pub(crate) struct Layouts {
-    /// What a whole run shares.
-    pub(crate) turn: wgpu::BindGroupLayout,
-    /// An image that is read between its pixels.
-    pub(crate) pixels: wgpu::BindGroupLayout,
-    /// An image that is read pixel by pixel.
-    pub(crate) tone: wgpu::BindGroupLayout,
-    /// A sheet that is read sample by sample.
-    pub(crate) sheet: wgpu::BindGroupLayout,
-    /// For brushes that read less than others.
-    nothing: wgpu::BindGroupLayout,
-}
-
-impl Layouts {
-    fn new(device: &wgpu::Device) -> Self {
-        let layout = |label, entries: &[(wgpu::ShaderStages, wgpu::BindingType)]| {
-            let entries: Vec<_> = (0..)
-                .zip(entries)
-                .map(|(binding, &(visibility, ty))| wgpu::BindGroupLayoutEntry {
-                    binding,
-                    visibility,
-                    ty,
-                    count: None,
-                })
-                .collect();
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(label),
-                entries: &entries,
-            })
-        };
-        let buffer = |ty, has_dynamic_offset| wgpu::BindingType::Buffer {
-            ty,
-            has_dynamic_offset,
-            min_binding_size: None,
-        };
-        let texture = |filterable, multisampled| wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled,
-        };
-        let read_only = wgpu::BufferBindingType::Storage { read_only: true };
-        let fragment = wgpu::ShaderStages::FRAGMENT;
-        Self {
-            turn: layout(
-                "a turn",
-                &[
-                    (
-                        wgpu::ShaderStages::VERTEX_FRAGMENT,
-                        buffer(wgpu::BufferBindingType::Uniform, true),
-                    ),
-                    (fragment, buffer(read_only, false)),
-                    (fragment, buffer(read_only, false)),
-                ],
-            ),
-            pixels: layout(
-                "pixels",
-                &[
-                    (fragment, texture(true, false)),
-                    (
-                        fragment,
-                        wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    ),
-                ],
-            ),
-            tone: layout("a tone", &[(fragment, texture(true, false))]),
-            sheet: layout("a sheet", &[(fragment, texture(false, true))]),
-            nothing: layout("nothing", &[]),
-        }
-    }
-}
-
 /// Everything that the device needs to draw with a brush. It is made when a
 /// brush is used for the first time.
 pub(crate) struct Brushes {
     device: wgpu::Device,
-    pub(crate) layouts: Layouts,
+    bindings: Bindings,
+    /// For brushes that read less than others.
+    empty: wgpu::BindGroupLayout,
     /// Takes the place of what a color comes from. When a brush had no group
     /// there at all, wgpu 30 would leave the next one where it was for the
     /// brush before.
@@ -214,19 +145,23 @@ pub(crate) struct Brushes {
 }
 
 impl Brushes {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let source = concat!(
             include_str!("../shaders/passes.wgsl"),
             include_str!("../shaders/fill.wgsl"),
         );
-        let layouts = Layouts::new(device);
+        let empty = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("nothing"),
+            entries: &[],
+        });
         Self {
             nothing: device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("nothing"),
-                layout: &layouts.nothing,
+                layout: &empty,
                 entries: &[],
             }),
-            layouts,
+            empty,
+            bindings: bindings.clone(),
             shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("fill"),
                 source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -249,26 +184,26 @@ impl Brushes {
     }
 
     fn make(&self, brush: Brush) -> wgpu::RenderPipeline {
-        let layouts = &self.layouts;
+        let (bindings, empty) = (&self.bindings, &self.empty);
         let (source, share) = match brush {
             Brush::Paint { color, weighed, .. } => {
                 let source = match color {
-                    Color::Plain | Color::Gradient | Color::Weight => &layouts.nothing,
-                    Color::Pixels | Color::Still => &layouts.pixels,
-                    Color::Image | Color::Below | Color::Rest => &layouts.sheet,
+                    Color::Plain | Color::Gradient | Color::Weight => empty,
+                    Color::Pixels | Color::Still => &bindings.pixels,
+                    Color::Image | Color::Below | Color::Rest => &bindings.sheet,
                 };
                 let share = match color {
-                    Color::Weight | Color::Rest => &layouts.sheet,
-                    _ => &layouts.tone,
+                    Color::Weight | Color::Rest => &bindings.sheet,
+                    _ => &bindings.tone,
                 };
                 (source, weighed.then_some(share))
             }
-            Brush::Mask | Brush::Unmask => (&layouts.nothing, None),
-            Brush::Spare => (&layouts.pixels, None),
+            Brush::Mask | Brush::Unmask => (empty, None),
+            Brush::Spare => (&bindings.pixels, None),
         };
         let layout = (self.device).create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("fill"),
-            bind_group_layouts: &[Some(&layouts.turn), Some(source), share],
+            bind_group_layouts: &[Some(&bindings.turn), Some(source), share],
             ..Default::default()
         });
         let (blend, step) = match brush {

@@ -68,8 +68,8 @@ impl Painting<'_> {
         let mut there = There::default();
         for (number, stage) in self.layout.stages.iter().enumerate() {
             let (kind, size) = stage.texture();
-            let layouts = &self.tools.brushes.layouts;
-            let to = self.pool.still(layouts, self.textures, kind, size);
+            let bindings = &self.tools.bindings;
+            let to = self.pool.still(bindings, self.textures, kind, size);
             match stage {
                 Stage::Tones(shelf) => self.tones(recorder, shelf, &to),
                 Stage::Images(batch) => self.batch(recorder, (number, batch), &there, &to),
@@ -93,9 +93,9 @@ impl Painting<'_> {
         there: &There,
         to: &Finished,
     ) {
-        let layouts = &self.tools.brushes.layouts;
+        let bindings = &self.tools.bindings;
         let (kind, size) = (Kind::plain(SPLIT), batch.sheets[0].size);
-        let split = self.pool.still(layouts, self.textures, kind, size);
+        let split = self.pool.still(bindings, self.textures, kind, size);
         let lines = &self.splits[number];
         (self.tools.splitter).split(recorder, &self.lines, lines, &split);
         for (count, turn) in self.turns[number].iter().enumerate() {
@@ -103,7 +103,7 @@ impl Painting<'_> {
             for (run, calls) in batch.runs.iter().zip(&self.calls[number]) {
                 let size = batch.sheets[run.sheet].sheet();
                 if run.fresh {
-                    sheets[run.sheet] = Some(self.pool.sheet(layouts, size));
+                    sheets[run.sheet] = Some(self.pool.sheet(bindings, size));
                 }
                 let depth = self.pool.depth(Kind::sampled(DEPTH), size);
                 let depth = Some(fresh(&depth, Some(0)));

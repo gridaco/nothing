@@ -1,5 +1,5 @@
 //! The pixels of images and videos, on the device.
-use crate::fill::brush::Layouts;
+use crate::bindings::Bindings;
 use nothing_picture::{Alpha, Format, Pixels};
 use std::{
     collections::HashMap,
@@ -46,7 +46,7 @@ impl Textures {
         Self::with_room(device, queue, ROOM)
     }
 
-    pub(crate) fn with_room(device: &wgpu::Device, queue: &wgpu::Queue, room: u64) -> Self {
+    fn with_room(device: &wgpu::Device, queue: &wgpu::Queue, room: u64) -> Self {
         Self {
             room,
             evenly: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -97,10 +97,10 @@ impl Textures {
     }
 
     /// Upload everything that was asked for.
-    pub(crate) fn finish(&mut self, layouts: &Layouts) {
+    pub(crate) fn finish(&mut self, bindings: &Bindings) {
         for (number, pixels) in std::mem::take(&mut self.waiting) {
             let view = self.upload(&pixels);
-            let group = self.group(layouts, &view);
+            let group = self.group(bindings, &view);
             if let Some(kept) = &mut self.kept[number] {
                 kept.group = Some(group);
             }
@@ -114,10 +114,10 @@ impl Textures {
     }
 
     /// How a shader reads a texture between its pixels.
-    pub(crate) fn group(&self, layouts: &Layouts, view: &wgpu::TextureView) -> wgpu::BindGroup {
+    pub(crate) fn group(&self, bindings: &Bindings, view: &wgpu::TextureView) -> wgpu::BindGroup {
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pixels"),
-            layout: &layouts.pixels,
+            layout: &bindings.pixels,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -224,4 +224,64 @@ fn premultiplied(straight: &[u8]) -> Vec<u8> {
         }
     }
     bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::device;
+
+    #[test]
+    fn images_that_somebody_keeps_are_uploaded_once() {
+        let (device, queue) = device();
+        let mut textures = Textures::new(device, queue);
+        let bytes = Arc::new(vec![9; 4]);
+        let pixels = |alpha| Pixels::new([1; 2], Format::Color(alpha), bytes.clone()).unwrap();
+        let image = pixels(Alpha::Premultiplied);
+        let number = textures.want(&image);
+        // The same bytes mean something else here.
+        assert_ne!(textures.want(&pixels(Alpha::Straight)), number);
+        textures.finish(&Bindings::new(device));
+        let first = textures.pixels(number).clone();
+        textures.sweep();
+        assert_eq!(textures.want(&image.clone()), number);
+        assert_eq!(textures.pixels(number), &first);
+        drop((image, bytes));
+        textures.sweep();
+        let another = Pixels::new([1; 2], Format::Coverage, Arc::new(vec![9])).unwrap();
+        assert_eq!(textures.want(&another), number);
+    }
+
+    /// A film with many large images could take more memory than there is.
+    #[test]
+    fn uploads_that_wait_the_longest_go_when_there_is_no_room() {
+        let (device, queue) = device();
+        let bindings = Bindings::new(device);
+        let mut textures = Textures::with_room(device, queue, 3 * 16);
+        let image = |color| {
+            let bytes = Arc::new(vec![color; 16]);
+            Pixels::new([2; 2], Format::Color(Alpha::Opaque), bytes).unwrap()
+        };
+        let images: Vec<_> = (0..4).map(image).collect();
+        // The uploads of a picture that shows some of the images.
+        let mut show = |some: &[usize]| {
+            let some = some.iter().map(|&number| textures.want(&images[number]));
+            let some: Vec<_> = some.collect();
+            textures.finish(&bindings);
+            let uploads = some.iter().map(|&number| textures.pixels(number).clone());
+            let uploads: Vec<_> = uploads.collect();
+            textures.sweep();
+            uploads
+        };
+        let [first, second, third] = [0, 1, 2].map(|number| show(&[number]));
+        assert_eq!(show(&[0]), first);
+        // Now the second one waits the longest, and there is no room for a fourth.
+        show(&[3]);
+        assert_eq!([show(&[2]), show(&[0])], [third, first]);
+        assert_ne!(show(&[1]), second);
+        // A picture gets all that it shows, and the next one finds it there.
+        let all = show(&[0, 1, 2, 3]);
+        assert_eq!(show(&[0, 1, 2, 3]), all);
+        assert_eq!(textures.bytes(), 4 * 16);
+    }
 }

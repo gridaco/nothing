@@ -8,7 +8,7 @@
 //!
 //! The samples of a pixel only differ where a [line](crate::split) splits it.
 //! Everywhere else one sample stands for all of them.
-use crate::{fill::brush::Layouts, pixels::Block, pool, recorder::Recorder, sheet::Tiles};
+use crate::{bindings::Bindings, pixels::Block, pool, recorder::Recorder, sheet::Tiles};
 use std::ops::Range;
 
 /// The format of a painted picture.
@@ -201,7 +201,7 @@ pub(crate) struct Averager {
 }
 
 impl Averager {
-    pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let make = |label, source: &str, groups: &[&wgpu::BindGroupLayout], format, adds: bool| {
             let shaders = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
@@ -253,14 +253,14 @@ impl Averager {
             average: make(
                 "average",
                 &average,
-                &[&layouts.turn, &layouts.sheet, &layouts.tone],
+                &[&bindings.turn, &bindings.sheet, &bindings.tone],
                 pool::STILL,
                 true,
             ),
             settle: make(
                 "settle",
                 include_str!("shaders/settle.wgsl"),
-                &[&layouts.tone],
+                &[&bindings.tone],
                 PICTURE,
                 false,
             ),

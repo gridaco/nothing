@@ -21,12 +21,13 @@ mod wide;
 mod windows;
 
 use super::*;
+use crate::testing::{device, device_with};
 use nothing_picture::{
     Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
     Grid, Group, Ink, Items, Kind, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule,
     Sample, Scene, Shade, Shadow, Shape, Shared, Stop, Trace, Verb,
 };
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// Where the device looks in each pixel, see `passes.wgsl`.
 const SAMPLES: [[f64; 2]; 4] = [
@@ -35,22 +36,6 @@ const SAMPLES: [[f64; 2]; 4] = [
     [0.125, 0.625],
     [0.625, 0.875],
 ];
-
-fn device() -> &'static (wgpu::Device, wgpu::Queue) {
-    static DEVICE: OnceLock<(wgpu::Device, wgpu::Queue)> = OnceLock::new();
-    DEVICE.get_or_init(|| device_with(Default::default()))
-}
-
-/// Another device, which refuses what goes past these limits.
-fn device_with(limits: wgpu::Limits) -> (wgpu::Device, wgpu::Queue) {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let wanted = wgpu::DeviceDescriptor {
-        required_limits: limits,
-        ..Default::default()
-    };
-    pollster::block_on(adapter.request_device(&wanted)).unwrap()
-}
 
 /// How much farther off a device may be that works in software, of 255. It
 /// reads between the pixels of an image and mixes colors in whole bytes.
@@ -289,24 +274,4 @@ fn a_picture_always_gets_the_same_pixels() {
         assert!(paint(picture) == *first);
         assert!(self::paint(&mut painter(), picture, Quality::Draft) == *first);
     }
-}
-
-#[test]
-fn images_that_somebody_keeps_are_uploaded_once() {
-    let mut painter = painter();
-    let bytes = Arc::new(vec![9; 4]);
-    let pixels = |alpha| Pixels::new([1; 2], Format::Color(alpha), bytes.clone()).unwrap();
-    let image = pixels(Alpha::Premultiplied);
-    let number = painter.textures.want(&image);
-    // The same bytes mean something else here.
-    assert_ne!(painter.textures.want(&pixels(Alpha::Straight)), number);
-    painter.textures.finish(&painter.tools.brushes.layouts);
-    let first = painter.textures.pixels(number).clone();
-    painter.textures.sweep();
-    assert_eq!(painter.textures.want(&image.clone()), number);
-    assert_eq!(painter.textures.pixels(number), &first);
-    drop((image, bytes));
-    painter.textures.sweep();
-    let another = Pixels::new([1; 2], Format::Coverage, Arc::new(vec![9])).unwrap();
-    assert_eq!(painter.textures.want(&another), number);
 }

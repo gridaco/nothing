@@ -82,10 +82,7 @@ mod tests {
     /// If a device gets too much at once, it stops working.
     #[test]
     fn thousands_of_passes_reach_the_device() {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let (device, queue) = crate::testing::device_with(Default::default());
         let (lost, stops) = std::sync::mpsc::channel();
         device.set_device_lost_callback(move |_, reason| lost.send(reason).unwrap());
         let texture = device.create_texture(&wgpu::TextureDescriptor {

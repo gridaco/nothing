@@ -1,7 +1,8 @@
 //! Textures that are painted on. A texture goes back to the pool as soon as
 //! nothing reads it any more, and whoever needs its size next gets it again.
 use crate::{
-    fill::brush::{Layouts, SAMPLES, SHEET},
+    bindings::Bindings,
+    fill::brush::{SAMPLES, SHEET},
     textures::Textures,
 };
 use std::{collections::HashMap, sync::Arc};
@@ -88,7 +89,7 @@ impl Pool {
         Self::with_room(device, ROOM)
     }
 
-    pub(crate) fn with_room(device: &wgpu::Device, room: u64) -> Self {
+    fn with_room(device: &wgpu::Device, room: u64) -> Self {
         Self {
             device: device.clone(),
             room,
@@ -98,12 +99,12 @@ impl Pool {
         }
     }
 
-    pub(crate) fn sheet(&mut self, layouts: &Layouts, size: [u32; 2]) -> Arc<Sheet> {
+    pub(crate) fn sheet(&mut self, bindings: &Bindings, size: [u32; 2]) -> Arc<Sheet> {
         let wanted = Wanted::new(Kind::sampled(SHEET), size);
         self.sheets.free(&wanted).unwrap_or_else(|| {
             self.make_room(wanted.bytes());
             let color = view(&wanted.texture(&self.device, USED));
-            let samples = group(&self.device, &layouts.sheet, &color);
+            let samples = group(&self.device, &bindings.sheet, &color);
             self.sheets.add(wanted, Sheet { color, samples })
         })
     }
@@ -111,7 +112,7 @@ impl Pool {
     /// A texture for finished pixels.
     pub(crate) fn still(
         &mut self,
-        layouts: &Layouts,
+        bindings: &Bindings,
         textures: &Textures,
         kind: Kind,
         size: [u32; 2],
@@ -129,11 +130,11 @@ impl Pool {
             };
             let copies = (1..=kind.copies).map(|copy| Copy {
                 view: one(copy),
-                source: textures.group(layouts, &one(copy - 1)),
+                source: textures.group(bindings, &one(copy - 1)),
             });
             let still = Finished {
-                pixels: textures.group(layouts, &view(&texture)),
-                tone: group(&self.device, &layouts.tone, &one(0)),
+                pixels: textures.group(bindings, &view(&texture)),
+                tone: group(&self.device, &bindings.tone, &one(0)),
                 view: one(0),
                 copies: copies.collect(),
             };
@@ -328,4 +329,83 @@ fn group(
             resource: wgpu::BindingResource::TextureView(view),
         }],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::device;
+
+    /// A pool, and what it takes to get stills from it.
+    struct Stills {
+        pool: Pool,
+        bindings: Bindings,
+        textures: Textures,
+    }
+
+    impl Stills {
+        fn with_room(room: u64) -> Self {
+            let (device, queue) = device();
+            Self {
+                pool: Pool::with_room(device, room),
+                bindings: Bindings::new(device),
+                textures: Textures::new(device, queue),
+            }
+        }
+
+        fn get(&mut self, size: [u32; 2]) -> Arc<Finished> {
+            let kind = Kind::plain(STILL);
+            (self.pool).still(&self.bindings, &self.textures, kind, size)
+        }
+    }
+
+    #[test]
+    fn a_texture_waits_a_while_for_its_next_use() {
+        let mut stills = Stills::with_room(ROOM);
+        let first = stills.get([70, 50]);
+        // Somebody holds it, so the next one is another.
+        let second = stills.get([70, 50]);
+        assert!(!Arc::ptr_eq(&first, &second));
+        let kept = Arc::downgrade(&first);
+        drop((first, second));
+        for _ in 0..40 {
+            // Almost as large is the same size.
+            let again = stills.get([66, 60]);
+            assert!(Arc::ptr_eq(&again, &kept.upgrade().unwrap()));
+            drop(again);
+            stills.pool.rest();
+        }
+        // The other one was never needed again.
+        assert_eq!(stills.pool.bytes(), 96 * 64 * 8);
+        for _ in 0..40 {
+            stills.pool.rest();
+        }
+        assert_eq!(stills.pool.bytes(), 0);
+    }
+
+    #[test]
+    fn what_waits_the_longest_goes_when_there_is_no_room() {
+        const ROOM: u64 = 10 * 64 * 64 * 8;
+        let mut stills = Stills::with_room(ROOM);
+        let size = |number: u32| [64, 64 * (number % 5 + 1)];
+        for number in 0..5 {
+            stills.get(size(number));
+            stills.pool.rest();
+            assert!(stills.pool.bytes() <= ROOM);
+        }
+        // The first ones went when the last one needed their room.
+        let bytes = |numbers: &[u64]| numbers.iter().sum::<u64>() * 64 * 64 * 8;
+        assert_eq!(stills.pool.bytes(), bytes(&[4, 5]));
+        // What one window needs is there for the next one, however much it is.
+        let window = |stills: &mut Stills| [0, 1, 2, 3, 4].map(|number| stills.get(size(number)));
+        let held = window(&mut stills);
+        let kept = held.each_ref().map(Arc::downgrade);
+        drop(held);
+        stills.pool.rest();
+        assert_eq!(stills.pool.bytes(), bytes(&[1, 2, 3, 4, 5]));
+        let again = window(&mut stills);
+        for (kept, again) in kept.iter().zip(&again) {
+            assert!(Arc::ptr_eq(&kept.upgrade().unwrap(), again));
+        }
+    }
 }

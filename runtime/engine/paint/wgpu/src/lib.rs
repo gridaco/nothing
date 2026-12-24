@@ -1,5 +1,6 @@
 //! Paints a [Picture] on a graphics card.
 mod average;
+mod bindings;
 mod cut;
 mod fill;
 mod footage;
@@ -14,6 +15,8 @@ mod recorder;
 mod sheet;
 mod soften;
 mod split;
+#[cfg(test)]
+mod testing;
 mod textures;
 mod works;
 

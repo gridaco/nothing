@@ -1,6 +1,6 @@
 //! How the device lays the artwork of brushes.
 use super::{Corner, Lay};
-use crate::fill::brush::Layouts;
+use crate::bindings::Bindings;
 use nothing_picture::Overlap;
 use std::collections::HashMap;
 
@@ -18,7 +18,7 @@ pub(crate) struct Press {
 }
 
 impl Press {
-    pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let source = concat!(
             include_str!("../shaders/density.wgsl"),
             include_str!("../shaders/mark.wgsl"),
@@ -30,7 +30,7 @@ impl Press {
             }),
             layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("marks"),
-                bind_group_layouts: &[Some(&layouts.pixels)],
+                bind_group_layouts: &[Some(&bindings.pixels)],
                 ..Default::default()
             }),
             device: device.clone(),

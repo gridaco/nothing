@@ -3,6 +3,7 @@ mod painting;
 
 use crate::{
     average::{Averager, PICTURE, Quality, TurnData, shifts},
+    bindings::Bindings,
     cut::Cuts,
     fill::{Call, Fill, brush::Brushes},
     mark::Press,
@@ -36,9 +37,10 @@ pub struct Painter {
     pool: Pool,
 }
 
-/// What the device is told to do. Each part of it is made when a picture needs
+/// What the device can be told to do. Each pipeline is made when a picture needs
 /// it for the first time.
 struct Tools {
+    bindings: Bindings,
     brushes: Brushes,
     press: Press,
     workshop: Workshop,
@@ -48,13 +50,14 @@ struct Tools {
 
 impl Tools {
     fn new(device: &wgpu::Device) -> Self {
-        let brushes = Brushes::new(device);
+        let bindings = Bindings::new(device);
         Self {
-            press: Press::new(device, &brushes.layouts),
-            workshop: Workshop::new(device, &brushes.layouts),
+            brushes: Brushes::new(device, &bindings),
+            press: Press::new(device, &bindings),
+            workshop: Workshop::new(device, &bindings),
             splitter: Splitter::new(device),
-            averager: Averager::new(device, &brushes.layouts),
-            brushes,
+            averager: Averager::new(device, &bindings),
+            bindings,
         }
     }
 
@@ -274,7 +277,7 @@ impl Painter {
 
         // Then all that the device needs before it starts.
         self.tools.want(&layout, &draws);
-        self.textures.finish(&self.tools.brushes.layouts);
+        self.textures.finish(&self.tools.bindings);
         let [works, numbers, coats, stops, data] = lists;
         let storage = wgpu::BufferUsages::STORAGE;
         let works = self.buffer("works", works, storage);
@@ -347,7 +350,7 @@ impl Painter {
             .collect();
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("a turn"),
-            layout: &self.tools.brushes.layouts.turn,
+            layout: &self.tools.bindings.turn,
             entries: &entries,
         })
     }

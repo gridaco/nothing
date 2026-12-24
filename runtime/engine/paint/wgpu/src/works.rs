@@ -4,7 +4,7 @@
 //! Works that don't wait for each other lie side by side on one texture. So a
 //! hundred shadows take as many passes over the device as a single one.
 use crate::{
-    fill::brush::Layouts,
+    bindings::Bindings,
     pool::STILL,
     sheet::{Shelf, shelves},
 };
@@ -159,7 +159,7 @@ pub(crate) struct Workshop {
 }
 
 impl Workshop {
-    pub(crate) fn new(device: &wgpu::Device, layouts: &Layouts) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -187,7 +187,7 @@ impl Workshop {
             label: Some("works"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-        let groups = [Some(&shared), Some(&layouts.pixels), Some(&layouts.tone)];
+        let groups = [Some(&shared), Some(&bindings.pixels), Some(&bindings.tone)];
         let layouts = [2, 3].map(|count| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("works"),
