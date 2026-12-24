@@ -70,13 +70,20 @@ impl Fonts {
 
 /// A weight from 1 to 1000 on the scale of Core Text, which goes from -1 to 1.
 /// These are the values of `NSFontWeight`, a hundred apart and with both ends.
+///
+/// AppKit rounds them to 32 bits, and so does this. Core Text has the weights
+/// of its fonts in 64 bits, so the difference decides when two fonts are equally
+/// close: Avenir Next has nothing at 300, and answers with UltraLight instead of
+/// Regular. Skia takes AppKit's values in every program that loads AppKit, as
+/// ours do, and films were laid out with them.
 fn scaled(weight: u16) -> f64 {
-    const HUNDREDS: [f64; 11] = [-1., -0.8, -0.6, -0.4, 0., 0.23, 0.3, 0.4, 0.56, 0.62, 1.];
+    const HUNDREDS: [f32; 11] = [-1., -0.8, -0.6, -0.4, 0., 0.23, 0.3, 0.4, 0.56, 0.62, 1.];
     let below = usize::from(weight / 100);
-    match HUNDREDS.get(below..=below + 1) {
-        Some(&[low, high]) => low + f64::from(weight % 100) * (high - low) / 100.,
-        _ => 1.,
-    }
+    let Some(&[low, high]) = HUNDREDS.get(below..=below + 1) else {
+        return 1.;
+    };
+    let [low, high] = [low, high].map(f64::from);
+    low + f64::from(weight % 100) * (high - low) / 100.
 }
 
 impl Font {
@@ -146,13 +153,39 @@ mod tests {
         assert!(found(400, '\u{fe00}').is_none_or(|font| font.has('\u{fe00}')));
     }
 
+    /// The hundreds are what AppKit has under `NSFontWeight` on macOS 26.
     #[test]
-    fn weights_have_the_scale_of_core_text() {
-        let weights = [0, 100, 350, 400, 450, 700, 999, 1000, 2000];
-        let expected = [-1., -0.8, -0.2, 0., 0.115, 0.4, 0.9962, 1., 1.];
-        for (weight, expected) in weights.into_iter().zip(expected) {
+    fn weights_have_the_scale_of_appkit() {
+        let expected = [
+            (0, -1.),
+            (100, -0.80000001192),
+            (200, -0.60000002384),
+            (300, -0.40000000596),
+            (350, -0.20000000298),
+            (400, 0.),
+            (450, 0.11500000209),
+            (500, 0.23000000417),
+            (600, 0.30000001192),
+            (700, 0.40000000596),
+            (800, 0.56000000238),
+            (900, 0.62000000477),
+            (999, 0.99620000005),
+            (1000, 1.),
+            (2000, 1.),
+        ];
+        for (weight, expected) in expected {
             let scaled = scaled(weight);
-            assert!((scaled - expected).abs() < 1e-9, "{weight} is {scaled}");
+            assert!((scaled - expected).abs() < 1e-10, "{weight} is {scaled}");
         }
+    }
+
+    /// Avenir Next has UltraLight and Regular, and 300 lies between them.
+    #[test]
+    fn a_tie_goes_away_from_regular() {
+        let fonts = Fonts::new().unwrap();
+        let [ultra_light, between, regular] =
+            [100, 300, 400].map(|weight| fonts.of_family("Avenir Next", weight).unwrap());
+        assert!(between == ultra_light);
+        assert!(between != regular);
     }
 }

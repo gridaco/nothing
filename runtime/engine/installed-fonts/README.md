@@ -22,13 +22,13 @@ The engine doesn't use this crate yet. It still asks Skia the same questions.
 
 A film breaks its lines with the font that answers. Another answer moves words in a film that was finished long ago. So this crate [gives the answers that Skia gives](NOTICE.md), also where they look odd:
 
-- **Weights lie on the system's own scale.** Between two hundreds it isn't even. [Mac](src/core_text.rs) · [Linux](src/fontconfig.rs)
+- **Weights lie on the system's own scale.** Its steps aren't even. Avenir Next has fonts for 100 and 400, and on a Mac 300 gets the one for 100. [Mac](src/core_text.rs) · [Linux](src/fontconfig.rs)
 - **On a Mac the bytes aren't those of the font's file.** Core Text hands out one table after the other, and [they are put together](src/core_text/sfnt.rs) as Skia does it.
 - **On Linux a style of a variable font has its number in the upper half of the position.** That's how Fontconfig says it. The engine can't open such a position and goes on to the next font. [Its axis values](src/fontconfig/variation.rs) are right.
 - **On Linux a rule can replace a family.** Arial may be answered with Liberation Sans, if the rules say that one stands for the other. A family that only suggests itself is no answer.
 - **The font for missing glyphs is never an answer.** A Mac has one that covers every character with a placeholder.
 
-The answers were compared with those of Skia, font by font and byte by byte: on macOS 26, and in containers with the fonts and the rules of Ubuntu 24.04, Ubuntu 22.04 and Debian 12. **Nobody has run the Windows part yet.** It compiles, and it follows the code of Skia step by step.
+The answers were compared with those of Skia, font by font and byte by byte: on macOS 26 in a program that loads AppKit, as ours do, and in containers with the fonts and the rules of Ubuntu 24.04, Ubuntu 22.04 and Debian 12. **Nobody has run the Windows part yet.** It compiles, and it follows the code of Skia step by step.
 
 ## When a new font shows up
 
