@@ -117,3 +117,52 @@ fn a_mesh_can_have_more_points_than_sixteen_bits_can_count() {
     items.push(Place::HERE, Kind::Bent(bent(&points, &rest, &triangles)));
     assert_eq!(shown([1, 1], items), [[0, 0, 128, 128]]);
 }
+
+/// The device rounds corners, so bits of a line could still show.
+#[test]
+fn nothing_shows_of_what_is_squeezed_to_a_line() {
+    let ends = (0..24).map(|at| (f64::from(at) * 15.).to_radians().sin_cos());
+    let points: Vec<_> = ends.map(|(y, x)| [x * 20., y * 20.]).collect();
+    let fan: Vec<_> = (1..23).map(|at| [0, at, at + 1]).collect();
+    let mesh = bent(&points, &vec![[0.5; 2]; 24], &fan);
+    let round = || {
+        Shared::new(Outline::Ellipse(Bounds {
+            min: [-20.; 2],
+            max: [20.; 2],
+        }))
+    };
+    let paint = plain(color(1., 1., 1., 1.));
+    for step in 0..60 {
+        let (sin, cos) = (f64::from(step) * 6.5).to_radians().sin_cos();
+        for squeezed in [0., 1e-7] {
+            let place = Place {
+                across: [cos, -sin * squeezed, 23.4].map(|part| part as f32),
+                down: [sin, cos * squeezed, 17.7].map(|part| part as f32),
+            };
+            let mut items = Items::default();
+            items.push(place, drawing(round(), paint.clone()));
+            items.push(place, Kind::Bent(mesh.clone()));
+            for mask in [
+                Mask::Outline {
+                    place,
+                    outline: round(),
+                },
+                Mask::Silhouette(mesh.mesh.clone()),
+            ] {
+                let (inside, at) = match mask {
+                    Mask::Outline { .. } => (Place::HERE, Place::HERE),
+                    _ => (place, place),
+                };
+                let open = items.open();
+                items.push(inside, drawing(rect([-90.; 2], [90.; 2]), paint.clone()));
+                let about = Group {
+                    mask: Some(mask),
+                    ..Group::default()
+                };
+                items.close(open, at, about);
+            }
+            let shown = shown([48, 36], items);
+            assert!(shown.iter().all(|shown| *shown == [0; 4]), "{step}");
+        }
+    }
+}

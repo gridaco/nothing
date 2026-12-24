@@ -288,7 +288,12 @@ impl<'a> Fill<'a> {
     fn cover(&mut self, on: &On, form: &Form<'_>, cut_at: &Area, coat: u32) -> Range<u32> {
         let first = self.corners.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
-        if !area.is_empty() {
+        let hides = match form {
+            Form::Shape(shape, place) => place.hides(&cut(shape).bounds),
+            Form::Mesh(mesh, place) => place.hides(&mesh.bounds()),
+            Form::Box(..) | Form::All => false,
+        };
+        if !area.is_empty() && !hides {
             self.ends(on, &area);
             match form {
                 Form::Shape(shape, place) => {
@@ -390,7 +395,7 @@ impl<'a> Fill<'a> {
     ) -> Range<u32> {
         let first = self.corners.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
-        if area.is_empty() {
+        if area.is_empty() || place.hides(&mesh.bounds()) {
             return first..first;
         }
         let place = place.moved(on.move_by());

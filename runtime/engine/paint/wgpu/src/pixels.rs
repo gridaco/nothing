@@ -83,6 +83,15 @@ impl ToPixels {
         b == 0. && d == 0. || a == 0. && e == 0.
     }
 
+    /// Whether a box that lands here is too thin to be seen. The device rounds
+    /// corners to a 256th of a pixel, so it could still show bits of it.
+    pub(crate) fn hides(&self, bounds: &Bounds) -> bool {
+        let [across, down, _] = self.columns();
+        let side = |axis: usize| f64::from(bounds.max[axis]) - f64::from(bounds.min[axis]);
+        let [[a, d], [b, e]] = [across.map(|n| n * side(0)), down.map(|n| n * side(1))];
+        (a * e - b * d).abs() < (a.hypot(d) + b.hypot(e)) / 1024.
+    }
+
     /// The box around a box that lands here.
     pub(crate) fn area(&self, bounds: &Bounds) -> Area {
         self.area_of(&Area::from(*bounds))
