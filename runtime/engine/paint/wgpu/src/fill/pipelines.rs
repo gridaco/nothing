@@ -3,6 +3,7 @@
 use super::Corner;
 use crate::{
     bindings::Bindings,
+    shader::own_shader,
     sheet::{COUNTED, DEPTH, SAMPLES, SHEET, SPARED},
 };
 use std::collections::HashMap;
@@ -140,10 +141,7 @@ impl Pipelines {
         );
         Self {
             bindings: bindings.clone(),
-            shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("fill"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            }),
+            shaders: own_shader(device, "fill", source),
             made: HashMap::new(),
             device: device.clone(),
         }

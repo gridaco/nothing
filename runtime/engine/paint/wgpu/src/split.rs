@@ -5,7 +5,9 @@
 //! something begins or ends within a pixel. So all lines at which that can
 //! happen are drawn on a texture first, wide enough to come over the middle of
 //! every pixel that they run through.
-use crate::{pixels::Area, pool, portions::Portions, recorder::Recorder, sheet::LONGEST};
+use crate::{
+    pixels::Area, pool, portions::Portions, recorder::Recorder, shader::own_shader, sheet::LONGEST,
+};
 use std::ops::Range;
 
 /// The format of a texture that says which pixels are split.
@@ -72,7 +74,7 @@ pub(crate) struct Splitter {
 
 impl Splitter {
     pub(crate) fn new(device: &wgpu::Device) -> Self {
-        let shaders = device.create_shader_module(wgpu::include_wgsl!("shaders/split.wgsl"));
+        let shaders = own_shader(device, "split", include_str!("shaders/split.wgsl"));
         let line = wgpu::VertexBufferLayout {
             array_stride: size_of::<Line>() as u64,
             step_mode: wgpu::VertexStepMode::Instance,

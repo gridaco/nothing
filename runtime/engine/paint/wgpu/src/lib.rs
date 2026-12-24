@@ -18,6 +18,7 @@ mod plan;
 mod pool;
 mod portions;
 mod recorder;
+mod shader;
 mod sheet;
 mod soften;
 mod split;

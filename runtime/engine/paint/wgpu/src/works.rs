@@ -7,6 +7,7 @@ use crate::{
     bindings::Bindings,
     pixels::Block,
     pool::STILL,
+    shader::own_shader,
     sheet::{Shelf, shelves},
 };
 use std::{collections::HashMap, ops::Range};
@@ -290,10 +291,6 @@ impl Workshop {
             include_str!("shaders/cover.wgsl"),
             include_str!("shaders/lens.wgsl"),
         );
-        let shaders = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("works"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
         let groups = [Some(&shared), Some(&bindings.pixels), Some(&bindings.tone)];
         let layouts = [2, 3].map(|count| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -306,7 +303,7 @@ impl Workshop {
             device: device.clone(),
             shared,
             layouts,
-            shaders,
+            shaders: own_shader(device, "works", source),
             tools: HashMap::new(),
         }
     }

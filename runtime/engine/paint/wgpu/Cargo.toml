@@ -8,10 +8,8 @@ publish = false
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }
 nothing-picture = { path = "../picture" }
-wgpu = { workspace = true }
-
-[dev-dependencies]
 pollster = "1"
+wgpu = { workspace = true }
 
 # The engine says which devices it runs on. The tests have to say that
 # themselves where Metal isn't enough.

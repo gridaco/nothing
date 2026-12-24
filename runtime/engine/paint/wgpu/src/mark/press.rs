@@ -1,6 +1,6 @@
 //! How the device lays the artwork of brushes.
 use super::{Corner, Lay};
-use crate::bindings::Bindings;
+use crate::{bindings::Bindings, shader::own_shader};
 use nothing_picture::Overlap;
 use std::collections::HashMap;
 
@@ -24,10 +24,7 @@ impl Press {
             include_str!("../shaders/mark.wgsl"),
         );
         Self {
-            shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("marks"),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            }),
+            shaders: own_shader(device, "marks", source),
             layout: device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("marks"),
                 bind_group_layouts: &[Some(&bindings.pixels)],
