@@ -1,5 +1,6 @@
 //! Shared rendering outcomes and recovery policy.
 use nothing_paint_wgpu::Mistake;
+use nothing_picture::{Shader, Shared};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -193,13 +194,26 @@ impl std::fmt::Display for ShaderRefused {
 
 impl std::error::Error for ShaderRefused {}
 
-/// The graphics card stopped working, and why.
+/// The graphics card stopped working.
 #[derive(Debug)]
-pub(crate) struct DeviceLost(pub String);
+pub(crate) struct DeviceLost {
+    reason: String,
+    /// The shaders of authors that it may have given up on.
+    pub(crate) shaders: Vec<Shared<Shader>>,
+}
+
+impl DeviceLost {
+    pub(crate) fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            shaders: Vec::new(),
+        }
+    }
+}
 
 impl std::fmt::Display for DeviceLost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.reason)
     }
 }
 

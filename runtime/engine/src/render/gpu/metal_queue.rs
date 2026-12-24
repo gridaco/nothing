@@ -144,6 +144,17 @@ pub(super) struct Ended {
     pub(super) error: Option<String>,
 }
 
+impl Ended {
+    /// Whether it was given up, and only because of something else: a pass
+    /// before it, or another program.
+    pub(super) fn is_victim(&self) -> bool {
+        // Metal has no number for that. Its words end with one of these names.
+        let words = self.error.as_deref().unwrap_or_default();
+        let names = ["InnocentVictim", "SubmissionsIgnored"];
+        names.iter().any(|name| words.contains(name))
+    }
+}
+
 impl MetalQueue {
     /// Open a device that hands its work to a queue of ours.
     pub(super) fn open(

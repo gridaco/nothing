@@ -33,6 +33,7 @@ mod shadow_tests;
 
 use anyhow::{Context, Result};
 use media::{IndexedVideo, assets::SourceProfiles};
+use nothing_picture::{Shader, Shared};
 use render::{gpu::Gpu, text};
 use render_policy::{
     GpuArtworkFault, RenderDiagnostic, RenderFailure, RenderFidelity, RenderMetadata, RenderPolicy,
@@ -113,6 +114,9 @@ struct RenderSelection {
     recovery: Option<RenderDiagnostic>,
     recovered_during_prepare: bool,
     device_generation: u64,
+    /// The shaders that the graphics card may have given up on, if the last try
+    /// to paint a picture was lost with it.
+    suspects: Vec<Shared<Shader>>,
 }
 
 #[derive(Default)]
@@ -146,6 +150,7 @@ impl RenderSelection {
             recovery: None,
             recovered_during_prepare: false,
             device_generation: 0,
+            suspects: Vec::new(),
         };
         let gpu = match open_device(backend) {
             Ok(gpu) => gpu,
@@ -694,6 +699,20 @@ impl Engine {
         Some(trouble)
     }
 
+    /// A try to paint a picture is over. If this one and the one before it were
+    /// lost, the shaders that can be the reason both times are left alone from
+    /// now on: each time costs every program on the computer its graphics.
+    fn judge_shaders(&mut self, trouble: Option<&anyhow::Error>) {
+        let lost = trouble.and_then(|error| error.downcast_ref::<render_policy::DeviceLost>());
+        let suspects = lost.map_or_else(Vec::new, |lost| lost.shaders.clone());
+        let before = std::mem::replace(&mut self.render_selection.suspects, suspects);
+        for shader in &self.render_selection.suspects {
+            if before.contains(shader) {
+                nothing_paint_wgpu::look::give_up(shader.clone());
+            }
+        }
+    }
+
     fn device_dirty(&mut self) {
         self.graphics.finals.take_pending();
         self.graphics.clear_device_resources();
@@ -731,7 +750,9 @@ impl Engine {
                 .into())
             })
         });
-        if let Some(trouble) = self.take_trouble() {
+        let trouble = self.take_trouble();
+        self.judge_shaders(trouble.as_ref());
+        if let Some(trouble) = trouble {
             // Whatever else went wrong says nothing about the picture.
             return Err(trouble);
         }
@@ -910,11 +931,9 @@ impl Engine {
 }
 
 fn recovery_failure(initial: &RenderDiagnostic, recovery: anyhow::Error) -> anyhow::Error {
+    let failure = render_policy::into_failure(recovery, "render_recovery_failed", "render");
     let mut diagnostics = vec![initial.clone()];
-    let failure =
-        RenderDiagnostic::new("render_recovery_failed", "render", format!("{recovery:#}"));
-    diagnostics.extend(render_policy::diagnostics(&recovery));
-    diagnostics.push(failure);
+    diagnostics.extend(render_policy::diagnostics(&failure));
     RenderFailure(diagnostics).into()
 }
 
@@ -993,12 +1012,14 @@ pub(crate) fn zeroed_bytes(len: usize) -> Result<Vec<u8>, std::collections::TryR
 #[cfg(test)]
 thread_local! {
     static RENDER_TEST_ARTWORK_FAILURE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
-    static RENDER_TEST_READBACK_LOSS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// So many pictures from now on are lost, and nobody knows on what pass.
+    static RENDER_TEST_READBACK_LOSSES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// What the next frame says about a shader that didn't come to an end.
     static RENDER_TEST_ENDLESS_SHADER: std::cell::Cell<Option<nothing_paint_wgpu::Mistake>> = const { std::cell::Cell::new(None) };
-    /// So many pictures from now on wait for something that never comes.
+    /// Each picture from now on takes the last of these names for a pass that
+    /// waits for something that never comes.
     #[cfg(target_os = "macos")]
-    static RENDER_TEST_STALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static RENDER_TEST_STALLS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -1025,7 +1046,7 @@ mod render_policy_tests {
                 RenderSelection::open_with(RenderBackend::Metal, RenderPolicy::Strict, |backend| {
                     attempts += 1;
                     if attempts <= losses {
-                        Err(render_policy::DeviceLost("gone".into()).into())
+                        Err(render_policy::DeviceLost::new("gone").into())
                     } else {
                         Gpu::new_for_backend(backend)
                     }
@@ -1124,7 +1145,7 @@ mod render_policy_tests {
             evaluator.project(),
             render_runtime::RenderSize::Fit([24, 24]),
         )?;
-        RENDER_TEST_READBACK_LOSS.set(true);
+        RENDER_TEST_READBACK_LOSSES.set(1);
         let recovered = evaluator.render_at_size(0, target)?;
         let again = evaluator.render_at_size(0, target)?;
         assert_eq!(recovered.size, [24, 14]);
@@ -1138,7 +1159,7 @@ mod render_policy_tests {
         assert!(again.diagnostics.is_empty());
 
         let mut cancelled = options(&path, RenderPolicy::BestEffort)?;
-        RENDER_TEST_READBACK_LOSS.set(true);
+        RENDER_TEST_READBACK_LOSSES.set(1);
         let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let error =
             render_runtime::with_retry_cancelled(flag, || cancelled.render_at_size(0, target))
@@ -1163,13 +1184,14 @@ mod render_policy_tests {
             r##"<scene width="64" height="36" background="#880044FF"/>"##,
         )?;
         let mut evaluator = options(&path, RenderPolicy::Strict)?;
-        RENDER_TEST_STALLS.set(1);
+        RENDER_TEST_STALLS.set(vec!["it waits".into()]);
         let recovered = evaluator.render(0)?;
         assert_eq!(recovered.rgba[..4], [0x88, 0, 0x44, 0xFF]);
         let notice = &recovered.diagnostics[0];
         assert_eq!(notice.code, "render_device_lost");
         assert_eq!(notice.recovery.as_deref(), Some("device_recreated"));
-        let gave_up = notice.message.starts_with("the graphics card gave up on");
+        let gave_up = "the graphics card gave up on \"it waits\" (";
+        let gave_up = notice.message.starts_with(gave_up);
         assert!(gave_up, "{}", notice.message);
         assert!(recovered.trace.graphics.longest_pass_us.is_some());
         assert_eq!(evaluator.render_selection.device_generation, 1);
@@ -1185,7 +1207,7 @@ mod render_policy_tests {
             r##"<scene width="64" height="36" background="#880044FF"/>"##,
         )?;
         let mut evaluator = options(&path, RenderPolicy::Strict)?;
-        RENDER_TEST_STALLS.set(2);
+        RENDER_TEST_STALLS.set(vec!["it waits".into(); 2]);
         let error = evaluator.render(0).err();
         let error = error.context("a broken picture was handed out")?;
         let diagnostics = render_policy::diagnostics(&error);
@@ -1210,7 +1232,7 @@ mod render_policy_tests {
         let mut evaluator = options(&path, RenderPolicy::Strict)?;
         let target = RasterTarget::native([64, 36]);
         let mut recovery = PictureRecovery::default();
-        RENDER_TEST_READBACK_LOSS.set(true);
+        RENDER_TEST_READBACK_LOSSES.set(1);
         let first =
             evaluator.render_view_with_recovery(0, None, None, None, target, &mut recovery)?;
         assert_eq!(
@@ -1225,7 +1247,7 @@ mod render_policy_tests {
         let second =
             evaluator.render_view_with_recovery(0, None, None, None, target, &mut recovery)?;
         assert_eq!(first.diagnostics, second.diagnostics);
-        RENDER_TEST_READBACK_LOSS.set(true);
+        RENDER_TEST_READBACK_LOSSES.set(1);
         let error = evaluator
             .render_view_with_recovery(0, None, None, None, target, &mut recovery)
             .err()

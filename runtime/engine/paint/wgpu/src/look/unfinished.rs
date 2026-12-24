@@ -10,6 +10,7 @@ use crate::{
     works::{Tool, Work},
 };
 use anyhow::{Result, bail};
+use nothing_picture::{Shader, Shared};
 use std::{
     sync::{
         Arc,
@@ -127,6 +128,11 @@ impl Watched {
 }
 
 impl Answer {
+    /// The shaders that it is about.
+    pub(crate) fn shaders(&self) -> impl Iterator<Item = &Shared<Shader>> {
+        self.looks.iter().map(|one| one.program.shader())
+    }
+
     /// Fail with the first look that isn't finished, or if nobody knows.
     pub(crate) fn hear(&self) -> Result<()> {
         if self.is_there.recv_timeout(PATIENCE).is_err() {

@@ -32,6 +32,7 @@ use crate::graphics::{
     SampledGrade, ShaderText, SourceEffect,
 };
 use crate::media::{DecodedFrame, FrameAlpha};
+use crate::render_policy::DeviceLost;
 use crate::render_runtime::RenderBackend;
 use anyhow::{Context, Result, ensure};
 pub(crate) use card::Card;
@@ -582,8 +583,11 @@ impl Gpu {
     /// time. What is kept may miss what the card refused to do, so all of it
     /// goes.
     pub(crate) fn take_trouble(&mut self) -> Option<anyhow::Error> {
-        let trouble = self.card.trouble()?;
+        let mut trouble = self.card.trouble()?;
         self.card.forgive();
+        if let Some(lost) = trouble.downcast_mut::<DeviceLost>() {
+            lost.shaders = self.scenes.suspects(self.card.gave_up_on());
+        }
         let _turn = self.card.turn(&self.device);
         self.scenes = Scenes::new(&self.device, &self.queue);
         self.background.take();
@@ -1440,9 +1444,8 @@ impl Gpu {
             extent,
         );
         #[cfg(all(test, target_os = "macos"))]
-        if let Some(left) = crate::RENDER_TEST_STALLS.get().checked_sub(1) {
-            crate::RENDER_TEST_STALLS.set(left);
-            self.card.stall(&self.queue);
+        if let Some(pass) = crate::RENDER_TEST_STALLS.with_borrow_mut(Vec::pop) {
+            self.card.stall(&pass);
         }
         let submission = self.queue.submit([commands.finish()]);
         let submission = self.card.started(submission)?;
@@ -1453,7 +1456,8 @@ impl Gpu {
                 let _ = tx.send(result);
             });
         #[cfg(test)]
-        if crate::RENDER_TEST_READBACK_LOSS.replace(false) {
+        if let Some(left) = crate::RENDER_TEST_READBACK_LOSSES.get().checked_sub(1) {
+            crate::RENDER_TEST_READBACK_LOSSES.set(left);
             self.card.lose("injected readback failure".into());
         }
         self.device

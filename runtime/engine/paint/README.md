@@ -57,6 +57,7 @@ A *look* is a step among a group's or a camera's effects that an author wrote: a
 4. **[Linking](wgpu/src/look/link.rs).** The author's functions meet [ours](wgpu/src/shaders/look.wgsl) only after both have been read. So no name of theirs clashes with one of ours, and every mistake is in their text.
 5. **[Points](wgpu/src/look/work.rs).** A pixel is looked at in as many points as a shape's edge, so that an edge which a look draws is as smooth. Where the first few points and the corners show nearly the same color, there are no more. A look that takes long gets fewer. Between the middles of two pixels, colors change evenly, but never past what is there: a look that finds bright spots must not find any along a dark edge.
 6. **[What it reads](wgpu/src/plan/looks.rs).** A look can ask for any point of its input. What the picture shows is as fine as the picture there, with some pixels around it. All that there is stands on a second image, which is coarser and has no more pixels than the first.
+7. **[Giving up](wgpu/src/look/given_up.rs).** No limit fits every card. If one gives up on a look twice in a row, no painter of the same process asks that look again until its file has changed. The engine says so, because only it knows [what the card gave up on](../src/render/gpu/card.rs).
 
 ### Rules
 

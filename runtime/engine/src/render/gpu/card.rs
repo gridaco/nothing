@@ -5,7 +5,7 @@
 //! Linux the system takes the whole card away when it gives up, and wgpu says
 //! so. We couldn't try whether that always comes.
 #[cfg(target_os = "macos")]
-use super::metal_queue::MetalQueue;
+use super::metal_queue::{Ended, MetalQueue};
 use super::turns::{self, Turns};
 use crate::render_policy::{DeviceLost, GpuArtworkFault};
 use anyhow::{Context, Result, anyhow};
@@ -31,11 +31,48 @@ pub(crate) struct Card {
 
 #[derive(Default)]
 struct Trouble {
-    /// Why the card stopped working.
-    loss: OnceLock<String>,
+    loss: OnceLock<Loss>,
     /// The first thing that it refused to do since somebody asked. What it
     /// refuses after that is most often a consequence.
     refusal: Mutex<Option<String>>,
+}
+
+/// The card stopped working.
+#[derive(Debug, PartialEq)]
+struct Loss {
+    reason: String,
+    /// The passes that it gave up on, by name. What was only lost with them, or
+    /// because of another program, isn't here. `None` if the system doesn't say.
+    passes: Option<Vec<String>>,
+}
+
+impl Loss {
+    fn new(reason: String) -> Self {
+        let passes = None;
+        Self { reason, passes }
+    }
+
+    /// What the card gave up on among all these passes, if it did.
+    #[cfg(target_os = "macos")]
+    fn among(ended: &[Ended]) -> Option<Self> {
+        let failed = || ended.iter().filter(|pass| pass.error.is_some());
+        let pass = failed().max_by_key(|pass| (!pass.is_victim(), pass.took))?;
+        let others = match failed().count() {
+            1 => String::new(),
+            count => format!(" and {} more", count - 1),
+        };
+        let reason = format!(
+            "the graphics card gave up on \"{}\" ({} ms){others}: {}",
+            pass.name,
+            pass.took.as_millis(),
+            pass.error.as_deref().unwrap_or_default(),
+        );
+        let causes = failed().filter(|pass| !pass.is_victim());
+        Some(Self {
+            reason,
+            passes: Some(causes.map(|pass| pass.name.clone()).collect()),
+        })
+    }
 }
 
 impl Trouble {
@@ -97,7 +134,8 @@ impl Card {
         let trouble = Arc::new(Trouble::default());
         let lost = Arc::clone(&trouble);
         device.set_device_lost_callback(move |_, reason| {
-            let _ = (lost.loss).set(format!("the graphics card was lost: {reason}"));
+            let reason = format!("the graphics card was lost: {reason}");
+            let _ = lost.loss.set(Loss::new(reason));
         });
         let refused = Arc::clone(&trouble);
         device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
@@ -136,7 +174,12 @@ impl Card {
 
     /// The card stopped working, for this reason. The first reason counts.
     pub(super) fn lose(&self, reason: String) {
-        let _ = self.trouble.loss.set(reason);
+        let _ = self.trouble.loss.set(Loss::new(reason));
+    }
+
+    /// The names of the passes that made it stop, if the system says that.
+    pub(super) fn gave_up_on(&self) -> Option<&[String]> {
+        self.trouble.loss.get()?.passes.as_deref()
     }
 
     pub(super) fn is_lost(&self) -> bool {
@@ -146,8 +189,8 @@ impl Card {
     /// What went wrong, if anything did. What the card refused stays until
     /// somebody forgives it. A card that stopped working never works again.
     pub(super) fn trouble(&self) -> Option<anyhow::Error> {
-        if let Some(reason) = self.trouble.loss.get() {
-            return Some(DeviceLost(reason.clone()).into());
+        if let Some(loss) = self.trouble.loss.get() {
+            return Some(DeviceLost::new(&loss.reason).into());
         }
         let refusal = self.trouble.refusal().clone()?;
         Some(GpuArtworkFault(anyhow!(refusal)).into())
@@ -158,19 +201,20 @@ impl Card {
         *self.trouble.refusal() = None;
     }
 
-    /// Let the next work wait for a signal that nobody sends. Metal gives up
-    /// on it after five seconds, and nothing else on the computer notices.
+    /// Hand in a pass with this name that waits for a signal, and nobody sends
+    /// that. Metal gives up on it after five seconds, and nothing else on the
+    /// computer notices.
     #[cfg(all(test, target_os = "macos"))]
-    pub(super) fn stall(&self, queue: &wgpu::Queue) {
-        use objc2_metal::{MTLCommandQueue, MTLDevice};
+    pub(super) fn stall(&self, name: &str) {
+        use objc2_foundation::NSString;
+        use objc2_metal::{MTLCommandBuffer, MTLCommandQueue, MTLDevice};
         let signal = self.queue.device().newSharedEvent().unwrap();
+        let pass = self.queue.commandBuffer().unwrap();
+        pass.setLabel(Some(&NSString::from_str(name)));
+        pass.encodeWaitForEvent_value((*signal).as_ref(), 1);
+        pass.commit();
         // Metal doesn't wait for a signal that is gone.
-        std::mem::forget(signal.clone());
-        // SAFETY: the queue only gets something to wait for.
-        unsafe {
-            let queue = queue.as_hal::<wgpu::hal::api::Metal>().unwrap();
-            queue.add_wait_event(signal, 1);
-        }
+        std::mem::forget(signal);
     }
 
     /// What to wait for, if the card started with the work at all. It doesn't
@@ -185,7 +229,7 @@ impl Card {
             self.trouble().unwrap_or_else(|| {
                 let reason = "the graphics card was lost: it didn't start with its work";
                 self.lose(reason.into());
-                DeviceLost(reason.into()).into()
+                DeviceLost::new(reason).into()
             })
         })
     }
@@ -197,18 +241,8 @@ impl Card {
         #[cfg(target_os = "macos")]
         let longest = {
             let ended = self.queue.ended();
-            let failed = || ended.iter().filter(|pass| pass.error.is_some());
-            if let Some(pass) = failed().max_by_key(|pass| pass.took) {
-                let others = match failed().count() {
-                    1 => String::new(),
-                    count => format!(" and {} more", count - 1),
-                };
-                self.lose(format!(
-                    "the graphics card gave up on \"{}\" ({} ms){others}: {}",
-                    pass.name,
-                    pass.took.as_millis(),
-                    pass.error.as_deref().unwrap_or_default(),
-                ));
+            if let Some(loss) = Loss::among(&ended) {
+                let _ = self.trouble.loss.set(loss);
             }
             ended.iter().map(|pass| pass.took).max()
         };
@@ -232,6 +266,12 @@ fn reason(error: &wgpu::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    use nothing_paint_wgpu::{Painter, Quality};
+    #[cfg(target_os = "macos")]
+    use nothing_picture::{Color, Content, Effect, Items, Look, Picture, Place, Shader, Shared};
+    #[cfg(target_os = "macos")]
+    use std::slice;
 
     /// Record a pass that only clears a texture.
     fn pass(encoder: &mut wgpu::CommandEncoder, name: &str, on: &wgpu::Texture) {
@@ -263,6 +303,80 @@ mod tests {
             view_formats: &[],
             texture_binding_view_dimension: None,
         })
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn whoever_only_lost_work_is_not_to_blame() {
+        let pass = |name: &str, took, error: Option<&str>| Ended {
+            name: name.into(),
+            took: Duration::from_millis(took),
+            error: error.map(str::to_owned),
+        };
+        // In Metal's own words.
+        let hang = "Caused GPU Hang Error (00000003:kIOGPUCommandBufferCallbackErrorHang)";
+        let victim = "Discarded (victim of GPU error/recovery) \
+                      (00000005:kIOGPUCommandBufferCallbackErrorInnocentVictim)";
+        let fine = pass("fine", 30, None);
+        assert_eq!(Loss::among(slice::from_ref(&fine)), None);
+        let slow = pass("slow", 400, Some(hang));
+        let [before, after] = [500, 0].map(|took| pass("other", took, Some(victim)));
+        let loss = Loss {
+            reason: format!("the graphics card gave up on \"slow\" (400 ms) and 2 more: {hang}"),
+            passes: Some(vec!["slow".into()]),
+        };
+        assert_eq!(Loss::among(&[fine, before, slow, after]), Some(loss));
+        let loss = Loss {
+            reason: format!("the graphics card gave up on \"other\" (7 ms): {victim}"),
+            passes: Some(Vec::new()),
+        };
+        let other = pass("other", 7, Some(victim));
+        assert_eq!(Loss::among(&[other]), Some(loss));
+    }
+
+    /// On the way through wgpu and Metal, the name of a pass stays as it is.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_name_of_a_pass_leads_to_the_shader_in_it() -> Result<()> {
+        let (_turn, card, device, queue) = Card::open(wgpu::Backends::METAL)?;
+        let shader = Shared::new(Shader {
+            file: "looks/mine.wgsl".into(),
+            text: "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }".into(),
+        });
+        let look = Look::new(shader.clone(), Vec::new(), 0.);
+        let picture = Picture {
+            size: [16, 8],
+            scale: [1.; 2],
+            scene: nothing_picture::Scene {
+                extent: [16., 8.],
+                background: Some(Color {
+                    red: 1.,
+                    green: 0.5,
+                    blue: 0.,
+                    alpha: 1.,
+                }),
+                effects: vec![Effect::Look(look)],
+                content: Content::Flat {
+                    view: Place::HERE,
+                    items: Items::default(),
+                },
+            },
+        };
+        let mut painter = Painter::new(&device, &queue);
+        painter.paint(&picture, Quality::Draft, "a picture")?;
+        let passes: Vec<_> = card.queue.ended().into_iter().map(|it| it.name).collect();
+        let runs_it = |pass: &&String| !painter.suspects(Some(slice::from_ref(pass))).is_empty();
+        let (with, without): (Vec<_>, Vec<_>) = passes.iter().partition(runs_it);
+        assert!(!with.is_empty() && !without.is_empty(), "{passes:?}");
+        for pass in with {
+            assert_eq!(pass, "a picture: looks/mine.wgsl");
+        }
+        // Without a name it can be each one that ran since somebody asked.
+        assert_eq!(painter.suspects(None), [shader]);
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+        painter.finished()?;
+        assert_eq!(painter.suspects(None), []);
+        Ok(())
     }
 
     #[test]

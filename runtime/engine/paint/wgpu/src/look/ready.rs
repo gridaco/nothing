@@ -1,5 +1,5 @@
 //! Authors' shaders that a graphics card can run.
-use super::{Looked, Program, link::linked, unfinished};
+use super::{Looked, Program, given_up, link::linked, unfinished};
 use crate::{
     pixels::Area,
     shader::{Mistake, card_shader},
@@ -66,6 +66,7 @@ impl Looks {
     /// Make a look ready, unless something is wrong with its shader.
     pub(crate) fn want(&mut self, looked: &Looked<'_>) -> Result<Ready, Mistake> {
         let shader = &looked.look.shader;
+        given_up::check(shader)?;
         let is_it = |kept: &Option<Kept>| kept.as_ref().is_some_and(|kept| kept.shader == *shader);
         let number = match self.kept.iter().position(is_it) {
             Some(number) => number,

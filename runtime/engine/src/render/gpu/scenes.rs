@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::Result;
 use nothing_paint_wgpu::{Mistake, Painter, Quality};
-use nothing_picture::Picture;
+use nothing_picture::{Picture, Shader, Shared};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -68,6 +68,12 @@ impl Scenes {
             self.textures.borrow_mut().0.clear();
             at_fault(error)
         })
+    }
+
+    /// The shaders of authors that the graphics card may have given up on in
+    /// this frame. See [`Painter::suspects`].
+    pub(super) fn suspects(&self, passes: Option<&[String]>) -> Vec<Shared<Shader>> {
+        self.painter.borrow().suspects(passes)
     }
 
     /// Let go of everything that is kept.

@@ -3,10 +3,16 @@
 use crate::{
     AuthoringDocument, Engine, Project,
     render_policy::{RenderDiagnostic, RenderSourceLocation, diagnostics},
+    render_runtime::with_retry_cancelled,
 };
 use anyhow::{Context, Result};
 use nothing_paint_wgpu::Mistake;
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::Path,
+    sync::{Arc, atomic::AtomicBool},
+};
 
 /// Paints a color over all that is there.
 const FILL: &str = "fn effect(p: vec2f, color: vec4f, ink: vec4f) -> vec4f { return ink; }\n";
@@ -203,6 +209,113 @@ fn a_picture_whose_shader_did_not_come_to_an_end_is_not_shown() -> Result<()> {
     Ok(())
 }
 
+/// What a picture says that was lost with the graphics card, and what its second
+/// try says.
+fn told_twice<T>(result: Result<T>) -> Result<[String; 2]> {
+    let error = result.err().context("a failure was hidden")?;
+    let codes: Vec<_> = diagnostics(&error).into_iter().map(|it| it.code).collect();
+    codes
+        .try_into()
+        .map_err(|codes| anyhow::anyhow!("{codes:?} for {error:#}"))
+}
+
+const LOST_TWICE: [&str; 2] = ["render_device_lost", "render_recovery_failed"];
+
+/// Each time that a graphics card gives up, all programs on the computer lose
+/// what they have on it. So nobody tries the same shader again and again.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_shader_that_the_card_gave_up_on_twice_is_left_alone() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    // The shader runs in every frame of the second scene.
+    let scenes = [
+        ("green.nothing", scene("").replace("#FF0000FF", "#00FF00FF")),
+        ("far.nothing", scene(&wrong_at(90))),
+    ];
+    let rows = "[0,4) V1 green.nothing\n[4,8) V1 far.nothing\n";
+    let film = allowed(project(root, rows, &scenes)?);
+    let mut engine = Engine::new(film.clone())?;
+    let file = root.join("looks/far.wgsl");
+    let scene = root.join("far.nothing");
+    let pass = format!("{}: {}", scene.display(), file.display());
+
+    // Something else was the reason the second time.
+    crate::RENDER_TEST_STALLS.set(vec!["another pass".into(), pass.clone()]);
+    assert_eq!(told_twice(engine.render(4))?, LOST_TWICE);
+    assert_eq!(engine.render(5)?.rgba[..4], RED);
+
+    crate::RENDER_TEST_STALLS.set(vec![pass; 2]);
+    assert_eq!(told_twice(engine.render(6))?, LOST_TWICE);
+    // The device is still gone at first.
+    let codes = ["render_device_lost", "shader_failed"];
+    assert_eq!(told_twice(engine.render(5))?, codes);
+    let generation = engine.render_selection.device_generation;
+    for engine in [&mut engine, &mut Engine::new(film)?] {
+        let found = failure(engine.render(5))?;
+        assert_eq!(found.code, "shader_failed");
+        let words = format!("{}: the graphics card gave up twice", file.display());
+        assert!(found.message.contains(&words), "{}", found.message);
+        assert_eq!(engine.render(0)?.rgba[..4], GREEN);
+    }
+    assert_eq!(engine.render_selection.device_generation, generation);
+
+    fs::write(&file, format!("// Faster now.\n{FAR}"))?;
+    engine.replace_project(allowed(AuthoringDocument::load(root, None)?.project))?;
+    assert_eq!(engine.render(5)?.rgba[..4], RED);
+    Ok(())
+}
+
+/// Whoever drags along the timeline doesn't wait for a second try. Then the next
+/// picture counts as one.
+#[test]
+fn a_second_try_that_nobody_waited_for_is_the_next_picture() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    // The shader runs in every frame of this scene.
+    let scenes = [("far.nothing", scene(&wrong_at(90)))];
+    let film = project(folder.path(), "[0,8) V1 far.nothing\n", &scenes)?;
+    let mut engine = Engine::new(allowed(film))?;
+    let lose_one = |engine: &mut Engine| {
+        crate::RENDER_TEST_READBACK_LOSSES.set(1);
+        let nobody_waits = Arc::new(AtomicBool::new(true));
+        let lost = with_retry_cancelled(nobody_waits, || engine.render(0));
+        assert_eq!(failure(lost)?.code, "render_device_lost");
+        anyhow::Ok(())
+    };
+    // A picture that comes out well speaks for the shader.
+    for _ in 0..2 {
+        lose_one(&mut engine)?;
+        assert_eq!(engine.render(1)?.rgba[..4], RED);
+    }
+    lose_one(&mut engine)?;
+    crate::RENDER_TEST_READBACK_LOSSES.set(1);
+    assert_eq!(told_twice(engine.render(1))?, LOST_TWICE);
+    let codes = ["render_device_lost", "shader_failed"];
+    assert_eq!(told_twice(engine.render(2))?, codes);
+    assert_eq!(failure(engine.render(3))?.code, "shader_failed");
+    Ok(())
+}
+
+/// Windows and Linux only say that the card is gone.
+#[test]
+fn if_nobody_names_a_pass_each_shader_of_the_picture_can_be_the_reason() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let scenes = [
+        ("green.nothing", scene(GREEN_FILL)),
+        ("far.nothing", scene(&wrong_at(90))),
+    ];
+    let rows = "[0,4) V1 green.nothing\n[4,8) V1 far.nothing\n";
+    let film = allowed(project(folder.path(), rows, &scenes)?);
+    let mut engine = Engine::new(film)?;
+    engine.render(4)?;
+    crate::RENDER_TEST_READBACK_LOSSES.set(2);
+    assert_eq!(told_twice(engine.render(0))?, LOST_TWICE);
+    // This one wasn't there.
+    assert_eq!(engine.render(5)?.rgba[..4], RED);
+    assert_eq!(failure(engine.render(0))?.code, "shader_failed");
+    Ok(())
+}
+
 /// The first scene is painted before the second one fails. Then nobody waits for
 /// the graphics card, so nobody knows whether the first shader came to an end.
 #[test]
@@ -221,5 +334,62 @@ fn a_frame_that_broke_off_leaves_no_picture_behind() -> Result<()> {
     assert_eq!(failure(engine.render(0))?.code, "shader_failed");
     assert_eq!(painted(&mut engine, 1)?, 2);
     assert_eq!(painted(&mut engine, 2)?, 1);
+    Ok(())
+}
+
+/// The other tests here use failures that no other program notices. This one is
+/// the real thing, on a few pixels: a shader that takes as long as the
+/// [limits](nothing_paint_wgpu::look) let it. They are far from what a fast
+/// card gives up on, but nobody knows every card. If this one gives up, all
+/// open programs lose what they have on it. So save everything before you run
+/// it, from `runtime/`:
+///
+/// ```sh
+/// cargo test --locked -p nothing-engine --lib -- a_shader_that_takes_as_long_as_it_can --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "it can restart the graphics card for every open program, so run it by hand and only once"]
+fn a_shader_that_takes_as_long_as_it_can_names_its_file() -> Result<()> {
+    // Nobody tries the points where the loop has no end.
+    let slow = "fn effect(p: vec2f, color: vec4f, ink: vec4f) -> vec4f {
+        var sum = color;
+        if all(p > vec2f(3.0)) && all(p < vec2f(5.0)) {
+            for (var i = 0u; sum.a > -1.0; i++) {
+                let far = 200.0 * sin(sum.xy + vec2f(f32(i & 255u), f32(i & 127u)));
+                sum += abs(source(far)) + abs(sin(sum * 12.9898));
+            }
+        }
+        return ink + 0.0 * sum;
+    }";
+    let folder = tempfile::tempdir()?;
+    let scenes = [("green.nothing", scene(GREEN_FILL))];
+    let film = "[0,4) V1 green.nothing\n";
+    project(folder.path(), film, &scenes)?;
+    let file = folder.path().join("looks/fill.wgsl");
+    fs::write(&file, slow)?;
+    let film = AuthoringDocument::load(folder.path(), None)?.project;
+    let mut engine = Engine::new(allowed(film))?;
+    // Once is enough, so it isn't tried again on a fresh device.
+    let nobody_waits = Arc::new(AtomicBool::new(true));
+    let found = failure(with_retry_cancelled(nobody_waits, || engine.render(0)))?;
+    println!("{}: {}", found.code, found.message);
+    let file = file.display();
+    match found.code.as_str() {
+        // The limits held.
+        "shader_failed" => {
+            let words = format!("{file}:1:4: `effect` takes too long at (3, 3).");
+            assert!(found.message.contains(&words), "{}", found.message);
+        }
+        // They didn't.
+        "render_device_lost" => {
+            let scene = folder.path().join("green.nothing");
+            let pass = format!(
+                "the graphics card gave up on \"{}: {file}\"",
+                scene.display()
+            );
+            assert!(found.message.starts_with(&pass), "{}", found.message);
+        }
+        code => panic!("{code}: {}", found.message),
+    }
     Ok(())
 }

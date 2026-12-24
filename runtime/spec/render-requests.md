@@ -73,6 +73,13 @@ device. For both codes the source location is the shader's file, with the line
 and column if the mistake has them. The message also names the scene and the
 element that links the file.
 
+If the graphics card gives up on a shader, in a picture and in its second
+try, the shader has had its chance. Until its file changes, every picture
+that needs it fails with `shader_failed`, in all sessions of the process.
+Each further try would cost every open program its graphics. If the system
+doesn't say which pass it was, that goes for each shader of the picture. A
+second try that nobody waited for is the next picture.
+
 A successful picture carries its painter, fidelity, and any sampled
 diagnostics. The painter is always `gpu`. A diagnostic has a stable code and phase, a message, an
 optional source location, and the recovery when applicable. Cached artwork

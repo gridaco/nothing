@@ -14,6 +14,17 @@ pub(crate) struct Recorder<'p> {
     passes: usize,
 }
 
+/// The name of a pass.
+fn name(of_picture: &str, label: &str) -> String {
+    format!("{of_picture}: {label}")
+}
+
+/// Whether a pass with this name got this label.
+pub(crate) fn is_labeled(pass: &str, label: &str) -> bool {
+    let of_picture = pass.strip_suffix(label);
+    of_picture.is_some_and(|it| it.ends_with(&name("", "")))
+}
+
 impl<'p> Recorder<'p> {
     pub(crate) fn new(device: &'p wgpu::Device, queue: &'p wgpu::Queue, name: &'p str) -> Self {
         Self {
@@ -38,10 +49,10 @@ impl<'p> Recorder<'p> {
             self.hand_in();
         }
         self.passes += 1;
-        let name = self.name;
+        let name = name(self.name, label);
         self.encoder()
             .begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(&format!("{name}: {label}")),
+                label: Some(&name),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view,
                     depth_slice: None,

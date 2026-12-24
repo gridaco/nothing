@@ -659,7 +659,7 @@ fn delivery_keeps_the_previews_colors() -> Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        RENDER_TEST_ARTWORK_FAILURE, RENDER_TEST_READBACK_LOSS,
+        RENDER_TEST_ARTWORK_FAILURE, RENDER_TEST_READBACK_LOSSES,
         render_policy::RenderPolicy,
         render_runtime::RenderBackend,
         render_snapshot::{SnapshotSource, SourceSnapshot},
@@ -691,7 +691,7 @@ mod tests {
         let report = write_mp4_with_progress(&mut engine, &path, None, |number| {
             assert!(!path.exists());
             if number == 1 {
-                RENDER_TEST_READBACK_LOSS.set(true);
+                RENDER_TEST_READBACK_LOSSES.set(1);
             }
             requested.push(number);
             Ok(())

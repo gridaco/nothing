@@ -18,7 +18,8 @@
   moved, turned or enlarged. A mistake names the file, the line and the reason,
   or the control. `nothing check` finds most of them and runs nothing. A shader
   is a program, so `nothing render`, `thumbnail` and `export` run those of a
-  project only with `--allow-shaders`. The rules are provisional.
+  project only with `--allow-shaders`. One that takes too long ends with an
+  error, and isn't tried again and again. The rules are provisional.
 - Exported films match the preview. Export applied the Rec. 709 camera curve,
   which crushed shadows. It now keeps the preview's colors and tags the file as
   sRGB. Nothing accepts these files back as footage.

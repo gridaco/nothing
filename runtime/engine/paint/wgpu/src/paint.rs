@@ -17,14 +17,14 @@ use crate::{
     },
     pool::Pool,
     portions::Portions,
-    recorder::Recorder,
+    recorder::{self, Recorder},
     sheet::{LONGEST, ROOM},
     split::Splitter,
     textures::Textures,
     works::{Tool, Workshop},
 };
 use anyhow::{Error, Result, bail, ensure};
-use nothing_picture::Picture;
+use nothing_picture::{Picture, Shader, Shared};
 use painting::{Painting, Turn};
 use std::ops::Range;
 use wgpu::util::DeviceExt;
@@ -123,6 +123,24 @@ impl Painter {
     pub fn finished(&mut self) -> Result<()> {
         let answers = std::mem::take(&mut self.answers);
         answers.iter().try_for_each(Answer::hear)
+    }
+
+    /// The authors' shaders that the device may have given up on, in the
+    /// pictures since [`Self::finished`] was asked the last time. `passes` are
+    /// the names of what it gave up on. If nobody knows them, it can be each.
+    pub fn suspects(&self, passes: Option<&[String]>) -> Vec<Shared<Shader>> {
+        let mut suspects = Vec::new();
+        for shader in self.answers.iter().flat_map(Answer::shaders) {
+            let label = shader.file.display().to_string();
+            let is_one = passes.is_none_or(|passes| {
+                let mut passes = passes.iter();
+                passes.any(|pass| recorder::is_labeled(pass, &label))
+            });
+            if is_one && !suspects.contains(shader) {
+                suspects.push(shader.clone());
+            }
+        }
+        suspects
     }
 
     /// Don't ask that about the pictures so far. Whether there was a shader to
