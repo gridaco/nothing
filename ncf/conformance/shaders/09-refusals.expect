@@ -1,0 +1,89 @@
+# Each edit makes one mistake. A reader reports it at the element that has it.
+
+# The link.
+edit: <shader href="./mix.wgsl"> -> <shader>
+diag 12:7 missing required attribute href
+edit: href="./mix.wgsl" -> href="./mix.frag"
+diag 12:7 a .wgsl file
+edit: href="./mix.wgsl" -> href="https://example.com/mix.wgsl"
+diag 12:7 local relative
+edit: href="./mix.wgsl" -> href="/shaders/mix.wgsl"
+diag 12:7 local relative
+edit: href="./mix.wgsl" -> href=""
+diag 12:7 local relative
+edit: <param name="ink" value="#20A060FF"/> -> <animate attributeName="href"><key frame="0" value="a.wgsl" ease="hold"/><key frame="8" value="b.wgsl"/></animate>
+diag 19:9 invalid animation target shader.href
+edit: href="./mix.wgsl" -> href="./mix.wgsl" label="paper"
+diag 12:7 attribute "label" does not belong on <shader>
+
+# The controls.
+edit: <param name="amount" value="0"> -> <param value="0">
+diag 13:9 missing required attribute name
+edit: <param name="ink" value="#20A060FF"/> -> <param name="ink"/>
+diag 19:9 missing required attribute value
+edit: name="ink" -> name="amount"
+diag 19:9 already has a control named "amount"
+edit: value="#20A060FF" -> value="green"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "green"
+edit: value="#20A060FF" -> value="#20A060"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "#20A060"
+edit: value="#20A060FF" -> value="#20A0"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "#20A0"
+edit: value="#20A060FF" -> value=""
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got ""
+edit: value="#20A060FF" -> value="NaN"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "NaN"
+edit: value="#20A060FF" -> value="1e999"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "1e999"
+edit: value="#20A060FF" -> value="1e39"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "1e39"
+edit: value="#20A060FF" -> value="4px"
+diag 19:9 control "ink": expected a finite number or #RRGGBBAA, got "4px"
+edit: name="ink" -> name="ink" unit="px"
+diag 19:9 attribute "unit" does not belong on <param>
+
+# Names that a function can't take, or that a shader has already.
+edit: name="ink" -> name="2nd"
+diag 19:9 "2nd" cannot name a control
+edit: name="ink" -> name="line-width"
+diag 19:9 "line-width" cannot name a control
+edit: name="ink" -> name="ink color"
+diag 19:9 "ink color" cannot name a control
+edit: name="ink" -> name="_"
+diag 19:9 "_" cannot name a control
+edit: name="ink" -> name=""
+diag 19:9 "" cannot name a control
+edit: name="ink" -> name="__ink"
+diag 19:9 "__ink" cannot name a control…reserves it
+edit: name="ink" -> name="filter"
+diag 19:9 "filter" cannot name a control…reserves it
+edit: name="ink" -> name="while"
+diag 19:9 "while" cannot name a control…reserves it
+edit: name="ink" -> name="p"
+diag 19:9 "p" cannot name a control…the point
+edit: name="ink" -> name="color"
+diag 19:9 "color" cannot name a control…the color there
+edit: name="ink" -> name="source"
+diag 19:9 "source" cannot name a control…the picture under
+
+# The keys.
+edit: frame="8" value="1" -> frame="8" value="#20A060FF"
+diag 16:13 control "amount" holds a number, but this key a color
+edit: frame="8" value="1" -> frame="8" value="half"
+diag 16:13 control "amount": expected a finite number or #RRGGBBAA
+edit: attributeName="value" -> attributeName="name"
+diag 14:11 invalid animation target param.name
+
+# The places.
+edit: <param name="ink" value="#20A060FF"/> -> <blur/>
+diag 19:9 under <shader>
+edit: <blur sigma="1"/> -> <blur sigma="1"/><shader href="./swap.wgsl"/>
+diag 26:24 under <backdrop-filter>
+edit: <rect width="4" height="4"/> -> <rect width="4" height="4"/><param name="ink" value="1"/>
+diag 24:62 under <shape>
+edit: <camera id="view"> -> <camera id="view"><param name="ink" value="1"/>
+diag 3:21 under <camera>
+edit: <camera id="view"> -> <camera id="view"><filter/>
+diag 3:3 at most one filter
+edit: <camera id="view"> -> <camera id="view"><shader href="./swap.wgsl"/>
+diag 3:21 under <camera>

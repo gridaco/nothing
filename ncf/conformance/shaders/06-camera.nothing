@@ -1,0 +1,30 @@
+<!-- The filter of the camera in use works on the finished picture. -->
+<scene width="48" height="32" frame-rate="24" camera="close" background="#FFFFFFFF">
+  <animate attributeName="camera" fill="freeze">
+    <key frame="0" value="close" ease="hold"/>
+    <key frame="4" value="wide"/>
+  </animate>
+  <camera id="close" zoom="2">
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="12"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </camera>
+  <camera id="wide">
+    <filter/>
+  </camera>
+  <!-- Twice as large, the plate covers x = 8 to 40. -->
+  <shape translate-x="24" translate-y="16">
+    <rect width="16" height="8"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+  </shape>
+  <!-- The placed scene's own camera painted its stripe before the placement grew it. -->
+  <sequence href="./placed/graded.nothing" begin="4f" dur="4f" source-start="0s" translate-x="0" translate-y="0">
+    <filter>
+      <shader href="./swap.wgsl"/>
+    </filter>
+  </sequence>
+</scene>

@@ -1,0 +1,7 @@
+<!-- A dot in the middle of an empty frame. -->
+<scene width="16" height="16" frame-rate="24">
+  <shape>
+    <rect offset-x="8" offset-y="8" width="2" height="2"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+  </shape>
+</scene>

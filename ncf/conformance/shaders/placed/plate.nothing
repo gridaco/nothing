@@ -1,0 +1,7 @@
+<!-- A gray plate that fills its frame. -->
+<scene width="16" height="16" frame-rate="24">
+  <shape>
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+  </shape>
+</scene>

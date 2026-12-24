@@ -1,0 +1,17 @@
+# Nothing comes in from past the edge, and nothing goes out of the box.
+frame 0: clear 6 12
+frame 0: ink 12 12 #D02020
+frame 0: ink 18 12 #2020D0
+frame 0: clear 22 12
+# Turned by a quarter, "farther on" is down and "down" is to the left.
+frame 0: clear 28 28
+frame 0: ink 28 34 #D02020
+frame 0: ink 28 39 #2020D0
+frame 0: clear 28 42
+frame 0: clear 36 34
+
+# Not moved at all, it is the picture itself.
+edit: <param name="x" value="4"/> -> <param name="x" value="0"/>
+frame 0: ink 6 12 #D02020
+frame 0: ink 14 12 #2020D0
+frame 0: ink 18 12 #2020D0

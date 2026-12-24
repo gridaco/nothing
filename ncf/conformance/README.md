@@ -892,6 +892,42 @@ In [scopes](backdrop/scopes.nothing) the referenced [window](backdrop/window.not
 
 In the [zoomed half-plane](backdrop/camera.nothing), camera zoom 2 maps the plate edge to picture x=32 and local sigma 2 to four picture pixels. Along y=16, alpha at x=0 stays 128 because the viewport edge clamps. At x=35 a Gaussian with sigma 4 yields alpha about 24 (allow 5 for kernel discretization). At x=63 the pixel stays clear. The partially transparent white remains white wherever alpha is nonzero.
 
+## Shaders
+
+The [shader cases](shaders/) cover the provisional [shaders](../spec/filters.md#shaders)
+of Level 2 and the filters [on a camera](../spec/filters.md#on-a-camera). Each scene
+has an `.expect` file beside it, in the form of the [shape keys](#shape-keys).
+
+- `diag L:C TEXT` needs only the document. Every reader refuses the edited scene
+  there, even one that can't run a shader. The [refusals](shaders/09-refusals.expect)
+  hold one of these for each rule.
+- `frame N: …` needs a reader that runs shaders. `ink` and `clear` give the color
+  of the four pixels around a corner, within 2 of 255. `diag` refuses that sample,
+  and its text names the shader file and the line, or the control.
+  The [mistakes](shaders/10-mistakes.expect) go through what a file can get wrong.
+
+| Case | What it settles |
+| --- | --- |
+| [Points](shaders/01-points.nothing) | Points are the owner's units, also when it is stretched, turned, mirrored, inside a smaller group, placed, or seen closer. |
+| [Colors](shaders/02-colors.nothing) | Half of the light between black and white is #BC. A color control paints like the same color in a fill. The result is limited to what a picture can hold. |
+| [Nearby points](shaders/03-nearby.nothing) | Past its edge a drawable is transparent, and what leaves the box isn't painted. |
+| [Box](shaders/04-box.nothing) | Strokes, turned children, blurs, shadows, earlier shaders, placed scenes and masks give the box its size. Whatever isn't painted adds nothing. |
+| [Steps](shaders/05-steps.nothing) | A shader stands anywhere among the named operations. The owner's mask and opacity come last. |
+| [Camera](shaders/06-camera.nothing) | Only the camera in use applies, to the background as well. Its points are those of the frame at any zoom. |
+| [Frame edge](shaders/07-frame-edge.nothing) | Every step on a camera repeats the edge of the frame. |
+| [Controls](shaders/08-controls.nothing) | Keys on numbers and colors, and the clock that they run on. |
+
+The standalone preview writes SVG, which can't hold a shader. The runner checks
+that it refuses the documents above, that it names the first `shader` or camera
+`filter` it can't paint, and that `--best-effort` paints everything else as if
+each shader were a blur of nothing.
+
+```sh
+python3 ncf/conformance/check_shaders.py ncf/target/debug/ncf-preview
+```
+
+The [lake](../examples/shaders/README.md) puts two shaders to use in one scene.
+
 ## Drawable blending
 
 In the [mode plate](blending/plate.nothing), read (8,4), (24,4) and (40,4). The opaque gray channel values are 64, 128 and 192 respectively (allow one code value for rounding). They distinguish an enclosing gray destination, an isolated group and the bottom Screen paint of a pass-through shape. At y=20, x=8,24,40 all give 96 within one code value. The middle sample includes both black children. The group mask and opacity cover their combined contribution once.

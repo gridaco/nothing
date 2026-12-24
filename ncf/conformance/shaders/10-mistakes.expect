@@ -1,0 +1,54 @@
+# Without a mistake.
+frame 0: ink 8 8 #2020D0
+
+# The file isn't there.
+edit: href="./swap.wgsl" -> href="./gone.wgsl"
+frame 0: diag 7:7 gone.wgsl
+
+# A name that nobody declared, on line 3.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/word.wgsl"/>
+frame 0: diag 7:7 mistakes/word.wgsl:3…colour
+
+# `effect` is misspelled. A comment doesn't declare it.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/no-effect.wgsl"/>
+frame 0: diag 7:7 mistakes/no-effect.wgsl…effect
+
+# It gives back three numbers.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/result.wgsl"/>
+frame 0: diag 7:7 mistakes/result.wgsl:1…vec4f
+
+# A control is a number or a color.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/integer.wgsl"><param name="steps" value="2"/></shader>
+frame 0: diag 7:7 mistakes/integer.wgsl:1…steps
+
+# What a shader file can't declare or call.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/entry-point.wgsl"/>
+frame 0: diag 7:7 mistakes/entry-point.wgsl…paint
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/binding.wgsl"/>
+frame 0: diag 7:7 mistakes/binding.wgsl:1…other
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/override.wgsl"/>
+frame 0: diag 7:7 mistakes/override.wgsl:1…amount
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/derivative.wgsl"/>
+frame 0: diag 7:7 mistakes/derivative.wgsl:2
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/discard.wgsl"/>
+frame 0: diag 7:7 mistakes/discard.wgsl:3…discard
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/own-source.wgsl"/>
+frame 0: diag 7:7 mistakes/own-source.wgsl:1…source
+
+# `reach` takes the same controls, reads no picture and gives a distance.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-controls.wgsl"><param name="width" value="1"/></shader>
+frame 0: diag 7:7 mistakes/reach-controls.wgsl:5…distance
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-source.wgsl"/>
+frame 0: diag 7:7 mistakes/reach-source.wgsl:6…source
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-back.wgsl"/>
+frame 0: diag 7:7 mistakes/reach-back.wgsl…reach…-1
+
+# The scene gives every control a value of its kind, and no others.
+edit: <param name="ink" value="#20A060FF"/> -> <!-- no ink -->
+frame 0: diag 8:7 mix.wgsl…ink
+edit: name="amount" -> name="amuont"
+frame 0: diag 9:9 mix.wgsl…amuont
+edit: value="0" -> value="#000000FF"
+frame 0: diag 9:9 amount…number
+edit: value="#20A060FF" -> value="1"
+frame 0: diag 10:9 ink…color

@@ -1,0 +1,111 @@
+<!-- A shader of one color shows the box it paints in. In each cell of 32 units the box is 16 units wide and high, in the middle. -->
+<scene width="128" height="96" frame-rate="24" background="#FFFFFFFF">
+  <!-- A stroke counts with half of its width on each side. -->
+  <shape translate-x="16" translate-y="16">
+    <rect width="12" height="12"/>
+    <stroke stroke-width="4"><paint><solid color="#000000FF"/></paint></stroke>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </shape>
+  <!-- A child that is turned by an eighth reaches 8 units from its middle. -->
+  <group translate-x="48" translate-y="16">
+    <shape rotate="45">
+      <rect width="11.3137085" height="11.3137085"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- A blur adds three sigma. -->
+  <shape translate-x="80" translate-y="16">
+    <rect width="4" height="4"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <blur sigma="2"/>
+      <shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader>
+    </filter>
+  </shape>
+  <!-- A shadow adds itself where it falls, seen or not. -->
+  <shape translate-x="108" translate-y="12">
+    <rect width="8" height="8"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <drop-shadow dx="8" dy="8" sigma="0" color="#00000000"/>
+      <shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader>
+    </filter>
+  </shape>
+  <!-- The shader before it went 4 units past the shape. -->
+  <shape translate-x="16" translate-y="48">
+    <rect width="8" height="8"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <shader href="./outline.wgsl"><param name="ink" value="#000000FF"/><param name="width" value="4"/></shader>
+      <shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader>
+    </filter>
+  </shape>
+  <!-- A transparent rectangle sets the box by hand. -->
+  <group translate-x="48" translate-y="48">
+    <shape>
+      <rect width="16" height="16"/>
+      <fill><paint><solid color="#00000000"/></paint></fill>
+    </shape>
+    <shape>
+      <rect width="2" height="2"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- What isn't painted adds nothing. -->
+  <group translate-x="80" translate-y="48">
+    <shape>
+      <rect width="28" height="28"/>
+    </shape>
+    <shape opacity="0">
+      <rect width="28" height="28"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <sequence href="./placed/plate.nothing" begin="4f" dur="4f" source-start="0s" translate-x="-14" translate-y="-14"/>
+    <shape>
+      <rect width="16" height="16"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- A placed scene counts with its whole frame. -->
+  <sequence href="./placed/dot.nothing" begin="0f" dur="8f" source-start="0s" translate-x="104" translate-y="40">
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </sequence>
+  <!-- A mask cuts the box down to its own. -->
+  <group translate-x="16" translate-y="80">
+    <group>
+      <mask type="geometry"><shape><circle r="8"/></shape></mask>
+      <shape>
+        <rect width="28" height="28"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- A child's own blur is measured before the child is turned. -->
+  <group translate-x="48" translate-y="80">
+    <shape rotate="45">
+      <rect width="4" height="4"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <filter><blur sigma="1.2189514"/></filter>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- With nothing painted there is no box. -->
+  <group translate-x="80" translate-y="80">
+    <shape>
+      <rect width="16" height="16"/>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- A shader that goes 6 units past the shape. -->
+  <shape translate-x="112" translate-y="80">
+    <rect width="4" height="4"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <shader href="./outline.wgsl"><param name="ink" value="#20A060FF"/><param name="width" value="6"/></shader>
+    </filter>
+  </shape>
+</scene>

@@ -1,0 +1,65 @@
+# A box covers 8 to 24 of its cell on each axis. Just inside two corners it is
+# painted, and just outside it is not.
+# The stroke.
+frame 0: ink 9 9 #20A060
+frame 0: ink 23 23 #20A060
+frame 0: clear 7 9
+frame 0: clear 23 25
+# The turned child.
+frame 0: ink 41 9 #20A060
+frame 0: ink 55 23 #20A060
+frame 0: clear 39 9
+frame 0: clear 55 25
+# The blur.
+frame 0: ink 73 9 #20A060
+frame 0: ink 87 23 #20A060
+frame 0: clear 71 9
+frame 0: clear 87 25
+# The shadow, although its color is transparent.
+frame 0: ink 105 9 #20A060
+frame 0: ink 119 23 #20A060
+frame 0: clear 103 9
+frame 0: clear 119 25
+# The shader before it.
+frame 0: ink 9 41 #20A060
+frame 0: ink 23 55 #20A060
+frame 0: clear 7 41
+frame 0: clear 23 57
+# The rectangle by hand.
+frame 0: ink 41 41 #20A060
+frame 0: ink 55 55 #20A060
+frame 0: clear 39 41
+frame 0: clear 55 57
+# Without what isn't painted.
+frame 0: ink 73 41 #20A060
+frame 0: ink 87 55 #20A060
+frame 0: clear 71 41
+frame 0: clear 87 57
+# The frame of the placed scene.
+frame 0: ink 105 41 #20A060
+frame 0: ink 119 55 #20A060
+frame 0: clear 103 41
+frame 0: clear 119 57
+# Inside the mask.
+frame 0: ink 9 73 #20A060
+frame 0: ink 23 87 #20A060
+frame 0: clear 7 73
+frame 0: clear 23 89
+# The turned blur.
+frame 0: ink 41 73 #20A060
+frame 0: ink 55 87 #20A060
+frame 0: clear 39 73
+frame 0: clear 55 89
+# Nothing.
+frame 0: clear 80 80
+# With its reach.
+frame 0: ink 105 73 #20A060
+frame 0: ink 119 87 #20A060
+frame 0: clear 103 73
+frame 0: clear 119 89
+
+# Two units less on every side.
+edit: <param name="width" value="6"/> -> <param name="width" value="4"/>
+frame 0: ink 107 75 #20A060
+frame 0: clear 105 75
+frame 0: clear 119 87

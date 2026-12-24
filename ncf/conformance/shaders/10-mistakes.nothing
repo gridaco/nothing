@@ -1,0 +1,14 @@
+<!-- Mistakes that a reader finds once it opens the shader files. -->
+<scene width="16" height="16" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#D02020FF"/></paint></fill>
+    <filter>
+      <shader href="./swap.wgsl"/>
+      <shader href="./mix.wgsl">
+        <param name="amount" value="0"/>
+        <param name="ink" value="#20A060FF"/>
+      </shader>
+    </filter>
+  </shape>
+</scene>

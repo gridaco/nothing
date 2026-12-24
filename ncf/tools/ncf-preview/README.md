@@ -241,7 +241,7 @@ The preview reads and checks a [shader](../../spec/filters.md#shaders) and its
 controls, but an SVG can't hold one. The same goes for every step in a
 [camera's `filter`](../../spec/filters.md#on-a-camera). The preview refuses the
 sample and names the `shader` or the camera's `filter`. With `--best-effort` it
-leaves that one out, says so, and draws the rest.
+leaves that one out, says so, and draws the rest. [Cases](../../conformance/README.md#shaders)
 
 The text profile shapes horizontal left-to-right Unicode text in script runs.
 It supports extended grapheme clusters, held copy, nested span styles and solid

@@ -1,0 +1,35 @@
+<!-- A shader that shows its picture farther on. Half of each picture is red and half blue. -->
+<scene width="48" height="44" frame-rate="24" background="#FFFFFFFF">
+  <group translate-x="4" translate-y="4">
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="8" height="16"/>
+      <fill><paint><solid color="#D02020FF"/></paint></fill>
+    </shape>
+    <shape translate-x="8">
+      <rect anchor-u="0" anchor-v="0" width="8" height="16"/>
+      <fill><paint><solid color="#2020D0FF"/></paint></fill>
+    </shape>
+    <filter>
+      <shader href="./shift.wgsl">
+        <param name="x" value="4"/>
+        <param name="y" value="0"/>
+      </shader>
+    </filter>
+  </group>
+  <group translate-x="40" translate-y="24" rotate="90">
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="8" height="16"/>
+      <fill><paint><solid color="#D02020FF"/></paint></fill>
+    </shape>
+    <shape translate-x="8">
+      <rect anchor-u="0" anchor-v="0" width="8" height="16"/>
+      <fill><paint><solid color="#2020D0FF"/></paint></fill>
+    </shape>
+    <filter>
+      <shader href="./shift.wgsl">
+        <param name="x" value="6"/>
+        <param name="y" value="8"/>
+      </shader>
+    </filter>
+  </group>
+</scene>

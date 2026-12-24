@@ -1,0 +1,17 @@
+<!-- Past the edge of a camera's picture, each step finds the edge again. -->
+<scene width="48" height="32" frame-rate="24" camera="view" background="#808080FF">
+  <camera id="view">
+    <filter>
+      <blur sigma="4"/>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="0"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+      <shader href="./shift.wgsl">
+        <param name="x" value="8"/>
+        <param name="y" value="0"/>
+      </shader>
+    </filter>
+  </camera>
+</scene>

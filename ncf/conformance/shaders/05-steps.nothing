@@ -1,0 +1,74 @@
+<!-- A shader is one step among others. Each receives the whole result of the one before. -->
+<scene width="96" height="64" frame-rate="24" background="#FFFFFFFF">
+  <!-- Red and blue trade places before the shadow falls. -->
+  <shape translate-x="12" translate-y="12">
+    <rect width="8" height="8"/>
+    <fill><paint><solid color="#D02020FF"/></paint></fill>
+    <filter>
+      <shader href="./swap.wgsl"/>
+      <drop-shadow dx="8" dy="8" sigma="0" color="#D02020FF"/>
+    </filter>
+  </shape>
+  <!-- The same steps the other way round change the shadow as well. -->
+  <shape translate-x="44" translate-y="12">
+    <rect width="8" height="8"/>
+    <fill><paint><solid color="#D02020FF"/></paint></fill>
+    <filter>
+      <drop-shadow dx="8" dy="8" sigma="0" color="#D02020FF"/>
+      <shader href="./swap.wgsl"/>
+    </filter>
+  </shape>
+  <!-- One shader moves the stripe that the other painted. -->
+  <shape translate-x="72" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="24"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+      <shader href="./shift.wgsl">
+        <param name="x" value="4"/>
+        <param name="y" value="0"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- A child's shader, and then the one of its group. -->
+  <group translate-x="4" translate-y="36">
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="24" height="24"/>
+      <fill><paint><solid color="#808080FF"/></paint></fill>
+      <filter>
+        <shader href="./stripe.wgsl">
+          <param name="left" value="8"/>
+          <param name="right" value="16"/>
+          <param name="ink" value="#D02020FF"/>
+        </shader>
+      </filter>
+    </shape>
+    <filter>
+      <shader href="./swap.wgsl"/>
+    </filter>
+  </group>
+  <!-- The mask and the opacity of the owner come after its filter. -->
+  <group translate-x="36" translate-y="36" opacity="0.5">
+    <mask type="geometry"><shape><rect anchor-u="0" anchor-v="0" width="12" height="24"/></shape></mask>
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="24" height="24"/>
+      <fill><paint><solid color="#808080FF"/></paint></fill>
+    </shape>
+    <filter>
+      <shader href="./fill.wgsl"><param name="ink" value="#000000FF"/></shader>
+    </filter>
+  </group>
+  <!-- An inner shadow stays inside what the shader painted. -->
+  <shape translate-x="68" translate-y="36">
+    <rect anchor-u="0" anchor-v="0" width="24" height="24"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./swap.wgsl"/>
+      <inner-shadow dx="8" dy="0" sigma="0" color="#D02020FF"/>
+    </filter>
+  </shape>
+</scene>

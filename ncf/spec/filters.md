@@ -148,7 +148,7 @@ A shader repaints a finished picture. It never moves shapes. It has no access to
 
 The function follows SwiftUI, where a color effect receives a position, a color and then the author's own arguments, and a layer effect may also read nearby points. A distance past the edge has its precedent in the same place, `maxSampleOffset`. [Color effects](https://developer.apple.com/documentation/swiftui/view/coloreffect%28_:isenabled:%29) · [Layer effects](https://developer.apple.com/documentation/swiftui/view/layereffect%28_:maxsampleoffset:isenabled:%29)
 
-In the [lake](../examples/shaders/README.md), one shader ripples a mirrored placement and another turns the whole frame to dusk.
+In the [lake](../examples/shaders/README.md), one shader ripples a mirrored placement and another turns the whole frame to dusk. [Conformance cases](../conformance/README.md#shaders)
 
 ## Outer box shadows
 

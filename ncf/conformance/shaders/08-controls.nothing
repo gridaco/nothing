@@ -1,0 +1,67 @@
+<!-- Keys on the controls are the only thing that moves a shader. Every plate is 16 units wide. -->
+<scene width="64" height="48" frame-rate="24" background="#FFFFFFFF">
+  <!-- A number. -->
+  <shape translate-x="4" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="0"/>
+        <param name="right" value="0">
+          <animate attributeName="value" fill="freeze">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="8" value="16"/>
+          </animate>
+        </param>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- A color. -->
+  <shape translate-x="24" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./fill.wgsl">
+        <param name="ink" value="#000000FF">
+          <animate attributeName="value" fill="freeze">
+            <key frame="0" value="#000000FF" ease="linear"/>
+            <key frame="8" value="#FFFFFFFF"/>
+          </animate>
+        </param>
+      </shader>
+    </filter>
+  </shape>
+  <!-- A number that waits and then jumps. -->
+  <shape translate-x="44" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="ink" value="#D02020FF"/>
+        <param name="right" value="4">
+          <animate attributeName="value" fill="freeze">
+            <key frame="0" value="4" ease="hold"/>
+            <key frame="4" value="12"/>
+          </animate>
+        </param>
+        <param name="left" value="0"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- The filter of a placement runs on the clock that the placement stands on. -->
+  <sequence href="./placed/plate.nothing" begin="4f" dur="8f" source-start="0s" translate-x="4" translate-y="24">
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="0"/>
+        <param name="right" value="0">
+          <animate attributeName="value" fill="freeze">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="8" value="16"/>
+          </animate>
+        </param>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </sequence>
+</scene>

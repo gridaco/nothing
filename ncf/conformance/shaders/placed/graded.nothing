@@ -1,0 +1,12 @@
+<!-- This scene's own camera paints a stripe over its picture. -->
+<scene width="16" height="16" frame-rate="24" camera="view" background="#808080FF">
+  <camera id="view" zoom="3">
+    <filter>
+      <shader href="../stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </camera>
+</scene>
