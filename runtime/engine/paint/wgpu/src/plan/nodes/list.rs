@@ -1,0 +1,280 @@
+//! Lists everything in a picture that can be seen through a window.
+use super::{End, Glass, Limit, Node, Together, What, edges};
+use crate::{
+    cut::{Cuts, rough},
+    lens::Sight,
+    pixels::{Area, Block, Growth, ToPixels},
+    soften,
+};
+use nothing_picture::{
+    Content, Effect, Group, Iter, Kind, Mask, Picture, Plane, Scene, Shape, Shared, Standing,
+};
+
+/// The nodes of a picture. None of them is measured yet.
+pub(super) fn listed<'p>(picture: &'p Picture, window: &Block, cuts: &mut Cuts) -> Vec<Node<'p>> {
+    let mut list = List {
+        nodes: Vec::new(),
+        steps: Vec::new(),
+        cuts,
+    };
+    let picture_itself = Around {
+        place: ToPixels::scaled(picture.scale.map(f64::from)),
+        seen: window.area(),
+        end: None,
+        on_part: false,
+    };
+    list.open(&picture.scene, picture_itself);
+    list.finish();
+    list.nodes
+}
+
+/// Scenes nest thousands of groups, so what is still to do waits on the heap.
+struct List<'a, 'c> {
+    nodes: Vec<Node<'a>>,
+    steps: Vec<Step<'a>>,
+    cuts: &'c mut Cuts,
+}
+
+enum Step<'a> {
+    Things(Iter<'a>, Around),
+    /// What can be seen of a plane, on an image at this place.
+    Part(&'a Plane, ToPixels, Area),
+    /// Everything that stands in a node is listed, its mask is next.
+    Mask(usize),
+    /// Its mask is listed too.
+    End(usize),
+}
+
+/// What holds a thing.
+#[derive(Clone, Copy)]
+struct Around {
+    place: ToPixels,
+    seen: Area,
+    end: Option<End>,
+    /// Whether all of this stands on a plane.
+    on_part: bool,
+}
+
+impl<'a> List<'a, '_> {
+    fn finish(&mut self) {
+        while let Some(step) = self.steps.pop() {
+            match step {
+                Step::Things(mut things, around) => {
+                    if let Some(thing) = things.next() {
+                        self.steps.push(Step::Things(things, around));
+                        self.add(thing, around);
+                    }
+                }
+                Step::Part(plane, place, seen) => self.part(plane, place, seen),
+                Step::Mask(at) => self.nodes[at].mask = self.nodes.len(),
+                Step::End(at) => self.nodes[at].next = self.nodes.len(),
+            }
+        }
+    }
+
+    fn push(&mut self, what: What<'a>, place: ToPixels, seen: Area) {
+        let next = self.nodes.len() + 1;
+        self.nodes.push(Node::new(what, place, seen, next..next));
+    }
+
+    fn add(&mut self, thing: Standing<'a>, around: Around) {
+        let place = around.place.stand(&thing.item.place);
+        let seen = around.seen;
+        let what = match &thing.item.kind {
+            Kind::Drawing(drawing) => {
+                let (outline, mark) = match &drawing.shape {
+                    Shape::Outline(outline) => (outline, None),
+                    Shape::Mark(mark) => (&mark.footprint, Some(mark)),
+                };
+                if place.area(&rough(outline)).within(seen).is_empty() {
+                    return;
+                }
+                What::Shape {
+                    shape: self.cuts.want(outline, &place, &seen),
+                    inks: &drawing.inks,
+                    mark,
+                }
+            }
+            Kind::BoxShadow(shadow) => {
+                let looks = seen.grown(soften::reads(&Effect::DropShadow(shadow.shadow), &place));
+                What::BoxShadow {
+                    shadow,
+                    edge: self.cuts.want(&shadow.edge, &place, &seen),
+                    caster: (shadow.caster.as_ref())
+                        .map(|caster| self.cuts.want(&Shared::new(caster.clone()), &place, &looks)),
+                }
+            }
+            Kind::Footage(frame) => What::Footage(frame),
+            Kind::Bent(bent) => What::Bent(bent),
+            Kind::Group(group) => {
+                return self.group(group, thing.inside, thing.mask, place, around);
+            }
+            Kind::Scene(scene) => return self.open(scene, Around { place, ..around }),
+        };
+        self.push(what, place, seen);
+    }
+
+    fn group(
+        &mut self,
+        group: &'a Group,
+        inside: Iter<'a>,
+        mask: Iter<'a>,
+        place: ToPixels,
+        around: Around,
+    ) {
+        if group.opacity <= 0. {
+            return;
+        }
+        let glass = group.behind.as_ref().map(|behind| Glass {
+            sigma: behind.sigma,
+            within: (behind.within.as_ref())
+                .map(|outline| self.cuts.want(outline, &place, &around.seen)),
+            end: around.end,
+        });
+        let limit = group.mask.as_ref().map(|mask| match mask {
+            Mask::Outline { place: at, outline } => {
+                let at = place.stand(at);
+                Limit::Outline(self.cuts.want(outline, &at, &around.seen), at)
+            }
+            Mask::Silhouette(mesh) => Limit::Silhouette(mesh),
+            Mask::Painted { reading, .. } => Limit::Painted(*reading),
+        });
+        let at = self.nodes.len();
+        let two = glass.is_some() && group.merged.is_some();
+        let together = Together {
+            glass,
+            merged: group.merged.as_ref().filter(|_| !two),
+            clip: group.clip.as_ref(),
+            mask: limit,
+            opacity: group.opacity,
+        };
+        self.push(What::Together(together), place, around.seen);
+        self.steps.push(Step::End(at));
+        self.steps
+            .push(Step::Things(mask, Around { place, ..around }));
+        self.steps.push(Step::Mask(at));
+        if two {
+            let merged = Together {
+                glass: None,
+                merged: group.merged.as_ref(),
+                clip: None,
+                mask: None,
+                opacity: 1.,
+            };
+            self.push(What::Together(merged), place, around.seen);
+            self.steps.push(Step::End(at + 1));
+            self.steps.push(Step::Mask(at + 1));
+        }
+        let effects = group.merged.iter().flat_map(|merged| &merged.effects);
+        // The scene's units tell where its image ends, also when it is turned.
+        let (mut seen, mut end) = (around.seen, around.end);
+        let from_scene = end.and_then(|end| Some(end.place.back()?.after(&place)));
+        for effect in effects {
+            seen = seen.grown(soften::reads(effect, &place));
+            if let (Some(from_scene), Some(end)) = (&from_scene, &mut end) {
+                end.area = end.area.grown(soften::may_read(effect, from_scene));
+            }
+        }
+        let around = Around {
+            place,
+            seen,
+            end,
+            ..around
+        };
+        self.steps.push(Step::Things(inside, around));
+    }
+
+    /// List a scene that stands at the place around it.
+    fn open(&mut self, scene: &'a Scene, around: Around) {
+        let Around { place, seen, .. } = around;
+        let edges = edges(scene);
+        let ground = place.area(&edges);
+        let mut visible = seen.within(ground);
+        if visible.is_empty() {
+            return;
+        }
+        if let Content::Flat { view, items } = &scene.content
+            && !seen.holds(&ground)
+        {
+            // Glass near the edge of what is seen shows what stands beyond.
+            let reach = glass_reach(items.iter(), place.stand(view));
+            visible = visible.grown(reach).within(ground);
+        }
+        let at = self.nodes.len();
+        match &scene.content {
+            Content::Flat { view, items } => {
+                self.push(What::Scene(scene), place, visible);
+                self.hold(at);
+                let around = Around {
+                    place: place.stand(view),
+                    seen: visible,
+                    end: Some(End {
+                        place,
+                        area: ToPixels::scaled([1.; 2]).area(&edges),
+                    }),
+                    ..around
+                };
+                self.steps.push(Step::Things(items.iter(), around));
+            }
+            Content::Space(space) => {
+                let stands = (place, around.on_part);
+                let Some(sight) = Sight::new(space, scene.extent, stands, visible) else {
+                    return;
+                };
+                let parts = sight.parts.iter().rev();
+                let parts = parts
+                    .map(|part| Step::Part(&space.planes[part.plane], part.place, part.seen))
+                    .collect::<Vec<_>>();
+                self.push(What::Space(scene, sight), place, visible);
+                self.hold(at);
+                self.steps.extend(parts);
+            }
+        }
+    }
+
+    /// Whatever is listed next stands in a node, and nothing paints a mask for
+    /// it.
+    fn hold(&mut self, at: usize) {
+        self.steps.push(Step::End(at));
+        self.steps.push(Step::Mask(at));
+    }
+
+    fn part(&mut self, plane: &'a Plane, place: ToPixels, seen: Area) {
+        // Glass near the edge of what is seen shows what stands beyond.
+        let seen = seen.grown(glass_reach(plane.items.iter(), place));
+        let at = self.nodes.len();
+        self.push(What::Part, place, seen);
+        self.hold(at);
+        if !seen.is_empty() {
+            let around = Around {
+                place,
+                seen,
+                end: None,
+                on_part: true,
+            };
+            self.steps.push(Step::Things(plane.items.iter(), around));
+        }
+    }
+}
+
+/// How far all glass in a scene looks, added up, because glass can show other
+/// glass.
+fn glass_reach(items: Iter<'_>, place: ToPixels) -> Growth {
+    let mut reach = Growth::default();
+    let mut lists = vec![(items, place)];
+    while let Some((mut things, holder)) = lists.pop() {
+        let Some(thing) = things.next() else {
+            continue;
+        };
+        lists.push((things, holder));
+        if let Kind::Group(group) = &thing.item.kind {
+            let place = holder.stand(&thing.item.place);
+            if let Some(behind) = &group.behind {
+                reach = reach.then(soften::Spread::new(behind.sigma, &place).reach());
+            }
+            lists.push((thing.inside, place));
+            lists.push((thing.mask, place));
+        }
+    }
+    reach
+}

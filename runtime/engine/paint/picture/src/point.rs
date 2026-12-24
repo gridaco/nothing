@@ -3,15 +3,15 @@
 //! It answers what somebody points at, and it tells the tests of a painter
 //! what they should see. It is no painter: it knows no pixels, and it can't say
 //! how much a blur leaves of a color.
+mod color;
 mod inside;
 mod reach;
 
 use crate::{
-    Bent, Blend, Bounds, BoxShadow, Color, Content, Effect, Fill, Gradient, Group, Ink, Iter, Kind,
-    Mark, Mask, Merged, Mesh, Outline, Picture, Pixels, Place, Ramp, Reading, Scene, Shape, Space,
-    Tone,
+    Blend, Bounds, BoxShadow, Color, Content, Effect, Group, Ink, Iter, Kind, Mask, Merged,
+    Outline, Picture, Place, Reading, Scene, Shape, Space,
 };
-use inside::plain;
+use color::weighed;
 use reach::Reach;
 
 type Point = [f64; 2];
@@ -445,12 +445,6 @@ impl From<Bounds> for Outline {
     }
 }
 
-fn weighed(color: &Color) -> Shade {
-    let alpha = f64::from(color.alpha);
-    let part = |part: f32| f64::from(part) * alpha;
-    [part(color.red), part(color.green), part(color.blue), alpha]
-}
-
 /// The formula of [`Blend`].
 fn blended(color: Shade, below: Shade, blend: Blend) -> Shade {
     let (u, v) = (color[3], below[3]);
@@ -487,184 +481,12 @@ impl BoxShadow {
     }
 }
 
-impl Fill {
-    fn at(&self, spot: Spot) -> Shade {
-        match self {
-            Self::Color(color) => weighed(color),
-            Self::Gradient(gradient) => gradient.around(spot),
-            Self::Image { pixels, place } => match spot.stand(place) {
-                Some(spot) => pixels.color(spot.look.colors, spot.size([1.; 2])),
-                None => NOTHING,
-            },
-        }
-    }
-}
-
-impl Gradient {
-    /// The average of points all over the reach.
-    fn around(&self, spot: Spot) -> Shade {
-        let points = spot.reach.spread(spot.look.colors);
-        let part = 1. / points.len() as f64;
-        (points.into_iter()).fold(NOTHING, |sum, point| {
-            let color = self.at(point);
-            [0, 1, 2, 3].map(|n| sum[n] + color[n] * part)
-        })
-    }
-
-    fn at(&self, [x, y]: Point) -> Shade {
-        let from = |center: [f32; 2]| [x - f64::from(center[0]), y - f64::from(center[1])];
-        let t = match self.ramp {
-            Ramp::Linear { from: start, to } => {
-                let [dx, dy] = [0, 1].map(|axis| f64::from(to[axis]) - f64::from(start[axis]));
-                let [x, y] = from(start);
-                (x * dx + y * dy) / (dx * dx + dy * dy)
-            }
-            Ramp::Radial { center, radius } => {
-                let [x, y] = from(center);
-                x.hypot(y) / f64::from(radius)
-            }
-            Ramp::Sweep { center } => {
-                let [x, y] = from(center);
-                (y.atan2(x) / std::f64::consts::TAU).rem_euclid(1.)
-            }
-            Ramp::Diamond { center, radii } => {
-                let [x, y] = from(center);
-                x.abs() / f64::from(radii[0]) + y.abs() / f64::from(radii[1])
-            }
-        };
-        let after = self.stops.iter().position(|stop| f64::from(stop.at) > t);
-        let mix = |last: &crate::Stop, next: &crate::Stop| {
-            let share = (t - f64::from(last.at)) / (f64::from(next.at) - f64::from(last.at));
-            let part = |of: fn(&crate::Color) -> f32| {
-                let [last, next] = [last, next].map(|stop| f64::from(of(&stop.color)));
-                last + (next - last) * share
-            };
-            let alpha = part(|color| color.alpha);
-            [
-                part(|color| color.red) * alpha,
-                part(|color| color.green) * alpha,
-                part(|color| color.blue) * alpha,
-                alpha,
-            ]
-        };
-        match (after, self.stops.first(), self.stops.last()) {
-            (Some(0), Some(first), _) => weighed(&first.color),
-            (Some(next), ..) => mix(&self.stops[next - 1], &self.stops[next]),
-            (None, _, Some(last)) => weighed(&last.color),
-            _ => NOTHING,
-        }
-    }
-}
-
-impl Pixels {
-    /// The average of all pixels that a box around a point covers, or the
-    /// nearest ones if it covers none. A box as large as a pixel changes evenly
-    /// from one to the next.
-    fn color(&self, at: Point, size: [f64; 2]) -> Shade {
-        let axis = |axis: usize| {
-            let last = f64::from(self.size()[axis].saturating_sub(1));
-            let low = (at[axis] - size[axis] / 2.).clamp(0., last);
-            let high = (at[axis] + size[axis] / 2.).clamp(1., last + 1.);
-            let covered = |start: f64| high.min(start + 1.) - low.max(start);
-            let all = low as usize..high.ceil() as usize;
-            let parts = all.map(|start| (start, covered(start as f64) / (high - low)));
-            parts.collect::<Vec<_>>()
-        };
-        let (rows, columns) = (axis(1), axis(0));
-        let mut color = NOTHING;
-        for (y, down) in rows {
-            for &(x, across) in &columns {
-                let first = (y * self.size()[0] as usize + x) * 4;
-                let Some(pixel) = self.bytes().get(first..first + 4) else {
-                    continue;
-                };
-                let stored = [0, 1, 2, 3].map(|n| f64::from(pixel[n]) / 255.);
-                let alpha = match self.format() {
-                    crate::Format::Color(crate::Alpha::Straight) => stored[3],
-                    _ => 1.,
-                };
-                for (n, part) in color.iter_mut().enumerate() {
-                    let weight = if n < 3 { alpha } else { 1. };
-                    *part += stored[n] * weight * across * down;
-                }
-            }
-        }
-        color
-    }
-}
-
-impl Mark {
-    /// How strong its ink is.
-    fn at(&self, spot: Spot) -> f64 {
-        match &self.tone {
-            Tone::Scattered {
-                artwork,
-                copies,
-                overlap,
-            } if spot.reach.is_point() => copies.iter().fold(0., |tone, place| {
-                let copy = spot.stand(place);
-                let copy = copy.map_or(0., |spot| artwork.coverage(spot.look.edges));
-                overlap.combine(tone, copy)
-            }) as f64,
-            // As if the artwork were solid. How it is bent is the painter's.
-            _ => share(spot.sees(&self.footprint)),
-        }
-    }
-}
-
-impl Mesh {
-    /// The last triangle that a spot sees.
-    fn triangle(&self, spot: Spot) -> Option<[usize; 3]> {
-        let at = spot.look.edges;
-        let triangles = self.grid().triangles().iter().rev().copied();
-        let holds = |corners: &[usize; 3]| {
-            (self.along(corners, at)).is_some_and(|[u, v]| u >= 0. && v >= 0. && u + v <= 1.)
-        };
-        let near = |corners: &[usize; 3]| {
-            let solid = self.along(corners, at).is_some();
-            let corners = corners.map(|corner| plain(self.points()[corner]));
-            let sides = [[0, 1], [1, 2], [2, 0]];
-            solid && (sides.iter()).any(|side| spot.reach.meets(&side.map(|n| corners[n]), at))
-        };
-        (triangles.clone().find(holds)).or_else(|| triangles.clone().find(near))
-    }
-
-    /// How far along the first and the second side of a triangle a point is.
-    fn along(&self, corners: &[usize; 3], at: Point) -> Option<Point> {
-        let [a, b, c] = corners.map(|corner| self.points()[corner]);
-        let [b, c, at] = [b, c, at].map(|point| [point[0] - a[0], point[1] - a[1]]);
-        let cross = |a: Point, b: Point| a[0] * b[1] - a[1] * b[0];
-        let area = cross(b, c);
-        (area != 0.).then(|| [cross(at, c) / area, cross(b, at) / area])
-    }
-}
-
-impl Bent {
-    fn at(&self, spot: Spot) -> Shade {
-        let Some(triangle) = self.mesh.triangle(spot) else {
-            return NOTHING;
-        };
-        let [a, b, c] = triangle.map(|corner| self.mesh.grid().rest()[corner]);
-        let on_image = |at: Point| {
-            let [u, v] = self.mesh.along(&triangle, at).unwrap_or_default();
-            [0, 1].map(|axis| a[axis] + (b[axis] - a[axis]) * u + (c[axis] - a[axis]) * v)
-        };
-        let zero = on_image([0.; 2]);
-        let along = |at: Point| {
-            let end = on_image(at);
-            [end[0] - zero[0], end[1] - zero[1]]
-        };
-        let size = spot.reach.mapped(along).size();
-        let size = size.map(|side| side.max(1.));
-        self.image.color(on_image(spot.look.colors), size)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        Alpha, Clip, Drawing, Format, Grid, Items, Lens, Plane, Pose, Shadow, Shared, Stop,
+        Alpha, Bent, Clip, Drawing, Fill, Format, Gradient, Grid, Items, Lens, Mesh, Pixels, Plane,
+        Pose, Ramp, Shadow, Shared, Stop,
     };
     use std::sync::Arc;
 

@@ -1,6 +1,7 @@
 use super::*;
 use nothing_picture::{
-    Behind, Color, Drawing, Fill, Grid, Items, Outline, Place, Rule, Trace, Verb,
+    Behind, Color, Content, Drawing, Fill, Grid, Group, Items, Kind, Mask, Outline, Place, Rule,
+    Shape, Shared, Trace, Verb,
 };
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ fn shape([x, y]: [f32; 2], blend: Blend) -> Kind {
         alpha: 1.,
     };
     Kind::Drawing(Drawing {
-        shape: Drawn::Outline(Shared::new(Outline::Box {
+        shape: Shape::Outline(Shared::new(Outline::Box {
             bounds: Bounds {
                 min: [x, y],
                 max: [x + 10., y + 10.],
@@ -201,7 +202,7 @@ fn a_shape_with_two_corners_covers_nothing() {
     let Kind::Drawing(mut drawing) = shape([0.; 2], Blend::Normal) else {
         unreachable!();
     };
-    drawing.shape = Drawn::Outline(Shared::new(Outline::Trace(line.unwrap())));
+    drawing.shape = Shape::Outline(Shared::new(Outline::Trace(line.unwrap())));
     let mut items = Items::default();
     items.push(Place::HERE, Kind::Drawing(drawing));
     assert!(listed(items, WINDOW, |nodes| nodes[1].area.is_empty()));
