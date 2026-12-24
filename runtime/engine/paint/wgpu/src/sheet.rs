@@ -100,16 +100,21 @@ pub(crate) fn shelves(mut boxes: Vec<(usize, [u32; 2])>) -> Vec<Shelf> {
     shelves
 }
 
-/// How large a texture for some boxes can be. It has room for the largest one.
+/// How large a texture for some boxes can be. It has room for the first one,
+/// which has to be the tallest.
 pub(crate) fn around(sizes: impl Iterator<Item = [u32; 2]> + Clone) -> [u32; 2] {
-    let most = |axis: usize| sizes.clone().map(|size| size[axis]).max().unwrap_or(1);
-    let area: u64 = (sizes.clone())
+    let first = sizes.clone().next().unwrap_or_default();
+    let [width, height] = first.map(|side| side.max(1));
+    let widest = sizes.clone().map(|size| size[0]).max().unwrap_or(1);
+    let area: u64 = sizes
         .map(|[width, height]| u64::from(width) * u64::from(height))
         .sum();
     let across = (area * 5 / 4).isqrt().min(LONGEST.into()) as u32;
-    let across = across.max(most(0));
+    // Something wide and something tall can take too much side by side.
+    let most = (ROOM / u64::from(height)).min(LONGEST.into()) as u32;
+    let across = across.max(widest).min(most).max(width);
     let down = (ROOM / u64::from(across)).min(LONGEST.into()) as u32;
-    [across, down.max(most(1))]
+    [across, down.max(height)]
 }
 
 /// The same block of images several times over, once for each pass that is
@@ -185,6 +190,30 @@ mod tests {
             |sizes: &mut dyn Iterator<Item = [u32; 2]>| sizes.map(|[w, h]| w * h).sum::<u32>();
         let used = area(&mut placed.iter().map(|(_, size)| *size));
         assert!(used * 10 > area(&mut [limit].into_iter()) * 6, "{used}");
+    }
+
+    #[test]
+    fn something_wide_and_something_tall_take_no_more_than_there_is() {
+        let mut random = 7_u32;
+        let mut next = |below: u32| {
+            random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (random >> 16) % below + 1
+        };
+        let mut boxes = vec![(0, [8000, 40]), (1, [40, 8000]), (2, [0; 2])];
+        for number in 3..60 {
+            let long = next(8000);
+            let short = next((ROOM / u64::from(long)).min(8000) as u32);
+            let mut size = [long, short];
+            if next(2) == 1 {
+                size.reverse();
+            }
+            boxes.push((number, size));
+        }
+        let shelves = shelves(boxes);
+        let pixels = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height);
+        assert!(shelves.iter().all(|shelf| pixels(shelf.size) <= ROOM));
+        let count = shelves.iter().map(|shelf| shelf.boxes.len()).sum::<usize>();
+        assert_eq!(count, 60);
     }
 
     #[test]
