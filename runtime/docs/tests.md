@@ -150,6 +150,7 @@ Run `just fixtures` before calling engine or Python tests that use shared media.
 | Authored syntax, validation, or source-preserving writes | `cargo test --locked -p nothing-format`. Runs without a graphics or audio device. |
 | What a described picture can hold | `cargo test --locked -p nothing-picture`. Uses only the Rust toolchain. [How scenes become pixels](../engine/paint/README.md) |
 | How a described picture is painted | `cargo test --locked -p nothing-paint-wgpu`. Paints without opening a window, and compares every pixel with the rules of the description. Contributor CI runs it on Metal and on Mesa's software driver. One in software mixes in whole bytes, so a few tests let it be off by one more of 255. |
+| Which installed font answers a question | `cargo test --locked -p nothing-installed-fonts`. Asks a Mac and Windows for fonts that they come with. Linux needs `libfontconfig-dev` and gets fonts of our own. [Installed fonts](../engine/installed-fonts/README.md) |
 | Editor commands, geometry, selection, or history | `just editor-test`. Uses Metal without opening a window. Run the affected Rust test separately if it is outside this recipe. |
 | HUD control layout and pointer routing | `cargo test --locked -p nothing-editor-hud`. Uses only the Rust toolchain. [HUD design](../engine/hud/README.md) |
 | Wire protocol, reload, timeline, or kit behavior | `just host-test`. Uses the native sidecar and Node. Run `just electron-editor-test` for the windowed transform and HUD regressions. |
