@@ -40,7 +40,7 @@ The answers were compared with those of Skia, font by font and byte by byte: on 
 
 ## Several threads
 
-They can share one `InstalledFonts` and get the same answers as a single one. On Linux they take turns, because Fontconfig isn't safe with several threads before 2.13.93. Ubuntu 22.04 has 2.13.1.
+They can share one `InstalledFonts` and get the same answers as a single one. On Linux they take turns, because Fontconfig isn't safe with several threads before 2.13.93. Ubuntu 22.04 has 2.13.1. Turns only work among users of this crate: another part of the program that asks Fontconfig itself, as Skia does, doesn't wait for one.
 
 ## What it needs
 

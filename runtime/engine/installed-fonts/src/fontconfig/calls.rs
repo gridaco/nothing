@@ -3,6 +3,7 @@
 use std::{
     collections::HashSet,
     ffi::{CStr, CString, c_char, c_int, c_uint},
+    marker::PhantomData,
     ptr::{self, NonNull},
     sync::{Mutex, MutexGuard, PoisonError},
 };
@@ -12,8 +13,14 @@ use std::{
 /// Fontconfig isn't safe with several threads before 2.13.93, and Ubuntu 22.04
 /// has such a release. Newer ones could do without turns, but this way there is
 /// only one case.
+///
+/// Turns only work among users of this crate. What else calls Fontconfig in the
+/// same program, such as Skia, doesn't wait for one.
 pub struct Turn {
     _only_one: MutexGuard<'static, ()>,
+    /// Keeps it from being shared with a second thread, which would then call
+    /// Fontconfig at the same time.
+    _of_this_thread: PhantomData<*const ()>,
 }
 
 impl Turn {
@@ -23,6 +30,7 @@ impl Turn {
         static FONTCONFIG: Mutex<()> = Mutex::new(());
         Self {
             _only_one: FONTCONFIG.lock().unwrap_or_else(PoisonError::into_inner),
+            _of_this_thread: PhantomData,
         }
     }
 }
@@ -30,8 +38,9 @@ impl Turn {
 /// The rules and the fonts of a computer (`FcConfig`).
 pub struct Config(NonNull<FcConfig>);
 
-// SAFETY: a configuration isn't tied to a thread, and whoever uses it has the
-// only turn.
+// SAFETY: a configuration isn't tied to a thread. Nobody outside of this crate
+// has it, and whoever uses it here has the only turn. The program mustn't call
+// an old Fontconfig in other ways at the same time, see `Turn`.
 unsafe impl Send for Config {}
 // SAFETY: as above.
 unsafe impl Sync for Config {}
@@ -255,8 +264,9 @@ impl Drop for Pattern<'_> {
 /// A pattern that outlives its turn and never changes again.
 pub struct Kept(NonNull<FcPattern>);
 
-// SAFETY: a pattern isn't tied to a thread, and whoever uses it has the only
-// turn.
+// SAFETY: a pattern isn't tied to a thread. Nobody outside of this crate has
+// it, and whoever uses it here has the only turn. The program mustn't call an
+// old Fontconfig in other ways at the same time, see `Turn`.
 unsafe impl Send for Kept {}
 // SAFETY: as above.
 unsafe impl Sync for Kept {}

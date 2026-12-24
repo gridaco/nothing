@@ -38,6 +38,9 @@ compile_error!("only macOS, Linux and Windows can be asked for installed fonts")
 mod tests;
 
 /// The fonts of this computer. It can be asked from several threads at once.
+///
+/// On Linux that only covers users of this crate. Before Fontconfig 2.13.93,
+/// nothing else in the program may call Fontconfig at the same time.
 pub struct InstalledFonts(system::Fonts);
 
 impl InstalledFonts {
