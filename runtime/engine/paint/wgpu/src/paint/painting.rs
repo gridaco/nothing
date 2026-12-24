@@ -195,10 +195,10 @@ impl Painting<'_> {
                 &there.at(place.texture).pixels
             }
         };
-        for (count, turns) in self.layout.works.passes(shelf).into_iter().enumerate() {
-            let mut pass = recorder.pass("works", to, count == 0, None);
+        for (count, works) in self.layout.works.passes(shelf).into_iter().enumerate() {
+            let mut pass = recorder.pass(works.name, to, count == 0, None);
             pass.set_bind_group(0, &self.works, &[]);
-            for (number, [x, y], turn) in turns {
+            for (number, [x, y], turn) in works.turns {
                 let work = &self.layout.works.list[number];
                 let [width, height] = work.size;
                 pass.set_pipeline(self.tools.workshop.pipeline(work.tool));

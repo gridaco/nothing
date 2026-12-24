@@ -245,7 +245,7 @@ impl<'a> Sight<'a> {
         });
         let most = glances.clone().max().unwrap_or(0);
         let all = glances.sum::<u64>() * u64::from(tiles::TILE).pow(2);
-        Some((album, works.add_long(work, all, most)))
+        Some((album, works.add_long(work, "lens", all, most)))
     }
 }
 

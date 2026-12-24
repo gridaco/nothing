@@ -165,11 +165,23 @@ pub(crate) struct Works {
 
 /// A work that is done in turns. Each fills some of its pixels, in passes of
 /// their own, so that a device can do something else in between.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Turns {
     count: u32,
     /// How long each takes, see [`BUSY`].
     each: u64,
+    /// What a device calls the work if it gives up on it.
+    name: String,
+}
+
+/// A pass over a texture that does works of one name.
+#[derive(Debug)]
+pub(crate) struct Pass<'w> {
+    pub(crate) name: &'w str,
+    /// Each work with the corner of its block, and which of its turns it is.
+    pub(crate) turns: Vec<(usize, [u32; 2], u32)>,
+    /// How much longer it can take.
+    left: u64,
 }
 
 /// A device should be busy with a pass for no longer than rays take to glance at
@@ -225,9 +237,10 @@ impl Works {
         })
     }
 
-    /// Add a work that can take long. `all` is how often its rays glance at a
-    /// plane at most, and `most` the same for a single pixel.
-    pub(crate) fn add_long(&mut self, work: Work, all: u64, most: u64) -> From {
+    /// Add a work that can take long, and has passes with a name of its own.
+    /// `all` is how often its rays glance at a plane at most, and `most` the
+    /// same for a single pixel.
+    pub(crate) fn add_long(&mut self, work: Work, name: &str, all: u64, most: u64) -> From {
         // A device works on about 16 boxes of 32 x 32 pixels at the same time,
         // and isn't done any earlier with fewer.
         let long = all.max(most * 16 * 32 * 32);
@@ -235,6 +248,7 @@ impl Works {
         let turns = Turns {
             count: count as u32,
             each: long.div_ceil(count),
+            name: name.to_owned(),
         };
         self.long.insert(self.list.len(), turns);
         self.add(work)
@@ -245,20 +259,26 @@ impl Works {
         self.long.get(&work).map_or(1, |turns| turns.count)
     }
 
-    /// Divide what lies on a shelf into passes. Each has some works, with the
-    /// corner of their block, and which of their turns it is.
-    pub(crate) fn passes(&self, shelf: &Shelf) -> Vec<Vec<(usize, [u32; 2], u32)>> {
-        let mut passes = vec![Vec::new()];
-        let mut left = BUSY;
+    /// Divide what lies on a shelf into passes.
+    pub(crate) fn passes(&self, shelf: &Shelf) -> Vec<Pass<'_>> {
+        let mut passes: Vec<Pass<'_>> = Vec::new();
         for &(work, corner) in &shelf.boxes {
-            let each = self.long.get(&work).map_or(0, |turns| turns.each);
+            let long = self.long.get(&work);
+            let (name, each) = long.map_or(("works", 0), |turns| (&*turns.name, turns.each));
             for turn in 0..self.turns(work) {
-                if each > left {
-                    passes.push(Vec::new());
-                    left = BUSY;
+                let last = passes.iter_mut().rfind(|pass| pass.name == name);
+                let turn = (work, corner, turn);
+                match last.filter(|pass| pass.left >= each) {
+                    Some(pass) => {
+                        pass.left -= each;
+                        pass.turns.push(turn);
+                    }
+                    None => passes.push(Pass {
+                        name,
+                        turns: vec![turn],
+                        left: BUSY.saturating_sub(each),
+                    }),
                 }
-                left -= each;
-                passes.last_mut().unwrap().push((work, corner, turn));
             }
         }
         passes
@@ -444,14 +464,17 @@ mod tests {
             about: About::default(),
         };
         for (all, most) in long {
-            works.add_long(work(Tool::Follow), all, most);
+            works.add_long(work(Tool::Follow), "lens", all, most);
         }
         // This one is so fast that it doesn't count.
         works.add(work(Tool::Gather));
         let shelf = works.shelves(0..7).remove(0);
         let passes = works.passes(&shelf);
         for pass in &passes {
-            let each = pass.iter().filter_map(|(work, ..)| works.long.get(work));
+            let each = pass
+                .turns
+                .iter()
+                .filter_map(|(work, ..)| works.long.get(work));
             assert!(each.map(|turns| turns.each).sum::<u64>() <= BUSY);
         }
         // Three turns, some that fit into one pass, four, and one.
@@ -459,11 +482,49 @@ mod tests {
             [0, 1, 4, 5, 6].map(|work| works.turns(work)),
             [3, 1, 4, 1, 1]
         );
-        assert!((8..=9).contains(&passes.len()), "{passes:?}");
-        let all = passes.concat().into_iter();
-        let mut all: Vec<_> = all.map(|(work, _, turn)| (work, turn)).collect();
+        let lens = passes.iter().filter(|pass| pass.name == "lens").count();
+        assert!((8..=9).contains(&lens), "{passes:?}");
+        let all = passes.iter().flat_map(|pass| &pass.turns);
+        let mut all: Vec<_> = all.map(|&(work, _, turn)| (work, turn)).collect();
         all.sort();
         let turns = (0..7).flat_map(|work| (0..works.turns(work)).map(move |turn| (work, turn)));
         assert!(all.into_iter().eq(turns));
+    }
+
+    /// A device names the pass that it gave up on. So the name has to say whose
+    /// work that was.
+    #[test]
+    fn works_of_different_names_share_no_pass() {
+        let mut works = Works::default();
+        let work = || Work {
+            tool: Tool::Gather,
+            size: [10, 20],
+            from: From::Image(0),
+            other: None,
+            about: About::default(),
+        };
+        works.add_long(work(), "one", BUSY / 4, 1);
+        works.add(work());
+        works.add_long(work(), "other", BUSY / 4, 1);
+        works.add_long(work(), "one", BUSY / 4, 1);
+        works.add(work());
+        let shelf = works.shelves(0..5).remove(0);
+        let mut named: Vec<_> = (works.passes(&shelf).iter())
+            .map(|pass| {
+                let mut works: Vec<_> = pass.turns.iter().map(|(work, ..)| *work).collect();
+                works.sort();
+                (pass.name.to_owned(), works)
+            })
+            .collect();
+        named.sort();
+        let expected = [
+            ("one", vec![0, 3]),
+            ("other", vec![2]),
+            ("works", vec![1, 4]),
+        ];
+        assert_eq!(
+            named,
+            expected.map(|(name, works)| (name.to_owned(), works))
+        );
     }
 }
