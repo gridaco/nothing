@@ -80,19 +80,17 @@ impl Config {
     pub fn families(&self, turn: &Turn) -> Vec<CString> {
         let mut families = Vec::new();
         let mut known = HashSet::new();
-        for set in [SYSTEM, APPLICATION] {
-            // SAFETY: it's our turn. The set is null or belongs to the
-            // configuration, which doesn't change.
-            let Some(set) = (unsafe { FcConfigGetFonts(self.0.as_ptr(), set).as_ref() }) else {
-                continue;
-            };
-            for index in 0..set.count as usize {
-                // SAFETY: the set has `count` patterns. They live as long as
-                // it does and don't change.
-                for family in unsafe { families_of(*set.patterns.add(index), turn) } {
-                    if known.insert(family.name) {
-                        families.push(family.name.to_owned());
-                    }
+        // SAFETY: it's our turn. The set is null or belongs to the
+        // configuration, which doesn't change.
+        let Some(set) = (unsafe { FcConfigGetFonts(self.0.as_ptr(), INSTALLED).as_ref() }) else {
+            return families;
+        };
+        for index in 0..set.count as usize {
+            // SAFETY: the set has `count` patterns. They live as long as it
+            // does and don't change.
+            for family in unsafe { families_of(*set.patterns.add(index), turn) } {
+                if known.insert(family.name) {
+                    families.push(family.name.to_owned());
                 }
             }
         }
@@ -350,9 +348,9 @@ const CHARACTERS: &CStr = c"charset";
 const FILE: &CStr = c"file";
 const INDEX: &CStr = c"index";
 
-/// `FcSetSystem` and `FcSetApplication`
-const SYSTEM: c_int = 0;
-const APPLICATION: c_int = 1;
+/// `FcSetSystem`. The other set is for fonts that a program adds to its
+/// configuration, and nobody adds any to ours.
+const INSTALLED: c_int = 0;
 /// `FcMatchPattern`
 const FOR_REQUESTS: c_int = 0;
 /// `FcResultMatch`

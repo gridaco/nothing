@@ -100,7 +100,7 @@ impl Fonts {
     /// None if its file is gone or can't be opened.
     fn font(&self, found: Pattern) -> Option<Font> {
         let name = found.file()?.to_bytes();
-        // Files that an application adds can lie outside of the root.
+        // Like Skia, look outside of the root for what isn't below it.
         let file = [&self.root[..], &[]]
             .map(|root| PathBuf::from(OsString::from_vec([root, name].concat())))
             .into_iter()

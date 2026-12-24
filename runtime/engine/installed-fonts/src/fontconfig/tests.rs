@@ -266,7 +266,7 @@ fn two_files_are_two_fonts() {
 }
 
 /// Some systems keep all files under another folder, which the paths leave out.
-/// What an application adds can lie elsewhere.
+/// What isn't there counts all the same.
 #[test]
 fn a_file_can_lie_under_a_root() {
     let folder = Folder::new();
