@@ -7,7 +7,7 @@ use crate::{
     works::{About, From, Tool, Work, Works},
 };
 pub(crate) use kernel::Spread;
-use kernel::{GROWS, Kernel, half_taps, line, pairs};
+use kernel::{GROWS, Kernel, Line, Tap, half_taps};
 use nothing_picture::{Effect, Shadow};
 
 /// How far a shadow falls, in pixels.
@@ -126,17 +126,12 @@ impl Softening {
 
 /// What the works leave one after another while they soften something.
 struct Steps {
-    kernel: Kernel,
-    /// What lies on a line across is added up first, see [`line()`].
-    columns: (i32, Vec<f64>),
-    /// And then what lies on a line down, which can go to the right with each
-    /// row.
-    rows: Vec<([f64; 2], f64)>,
+    halved: [u32; 2],
     /// Which ways the image is halved each time, and what that leaves. The
     /// first one also makes it light, even if nothing has to be halved.
     halvings: Vec<([bool; 2], Block)>,
-    across: Block,
-    down: Block,
+    /// What is added up then, and what that leaves.
+    lines: Vec<(Line, Block)>,
 }
 
 impl Steps {
@@ -146,25 +141,23 @@ impl Steps {
             by,
             painted,
         } = softening;
-        let kernel = spread.kernel(*painted);
-        let times = kernel.halved;
-        let middle = [0, 1].map(|axis| -by[axis] / f64::from(1_u32 << times[axis]));
-        let columns = line(kernel.across, middle[0]);
-        let (top, rows) = line(kernel.down, middle[1]);
-        let slanted = |row: i32| (f64::from(row) - middle[1]) * kernel.slant;
-        let bottom = top + rows.len() as i32 - 1;
-        let right = columns.0 + columns.1.len() as i32 - 1;
+        let Kernel { halved, lines } = spread.kernel(*painted, *by);
 
         // From the last step back.
-        let grows = times.map(|times| if times > 0 { GROWS } else { 0 });
-        let down = shown.halved(times).grown(grows, grows);
-        let slants = [slanted(top), slanted(bottom)];
-        let across = down.grown(
-            [-slants[0].min(slants[1]).floor() as i32, -top],
-            [slants[0].max(slants[1]).ceil() as i32, bottom],
-        );
-        let mut block = across.grown([-columns.0, 0], [right, 0]);
-        let left = [0, 1].map(|axis| times[axis].saturating_sub(painted[axis]));
+        let grows = halved.map(|times| if times > 0 { GROWS } else { 0 });
+        let mut block = shown.halved(halved).grown(grows, grows);
+        let mut leaves = |takes: &Line| {
+            let left = block;
+            block = block.grown(takes.min.map(|at| -at), takes.max);
+            left
+        };
+        let lines = lines.into_iter().rev().map(|line| {
+            let left = leaves(&line);
+            (line, left)
+        });
+        let mut lines: Vec<_> = lines.collect();
+        lines.reverse();
+        let left = [0, 1].map(|axis| halved[axis] - painted[axis]);
         let count = left[0].max(left[1]).max(1);
         let mut halvings = Vec::new();
         for step in (0..count).rev() {
@@ -173,23 +166,10 @@ impl Steps {
             block = before(block, halves);
         }
         halvings.reverse();
-        let rows = if kernel.slant == 0. {
-            pairs(top, &rows)
-                .map(|(at, share)| ([0., at], share))
-                .collect()
-        } else {
-            (top..)
-                .zip(&rows)
-                .map(|(row, &share)| ([slanted(row), f64::from(row)], share))
-                .collect()
-        };
         Self {
-            kernel,
-            columns,
-            rows,
+            halved,
             halvings,
-            across,
-            down,
+            lines,
         }
     }
 }
@@ -329,36 +309,21 @@ fn soften(
         from = gather(works, (from, here), next, halves, &half_taps(halves));
         here = next;
     }
-    let (left, columns) = &steps.columns;
-    let right = left + columns.len() as i32 - 1;
-    if columns.len() == 1 {
-        // The same pixels stand elsewhere.
-        here = within(steps.across, &|full| full.moved([-left, 0]));
-    } else {
-        let next = within(steps.across, &|full| full.grown([right, 0], [-left, 0]));
-        let taps: Vec<_> = pairs(*left, columns)
-            .map(|(at, share)| ([at, 0.], share))
-            .collect();
-        from = gather(works, (from, here), next, [false; 2], &taps);
-        here = next;
-    }
-    if let [([0., top], _)] = steps.rows[..] {
-        here = within(steps.down, &|full| full.moved([0, -top as i32]));
-    } else {
+    for (line, block) in &steps.lines {
         // As far as this step looks to one side, the image spreads to the
         // other one.
-        let ([x, y], [end_x, end_y]) = (steps.across.min, steps.across.max());
-        let ([left, top], [right, bottom]) = (steps.down.min, steps.down.max());
-        let next = within(steps.down, &|full| {
-            full.grown([end_x - right, end_y - bottom], [left - x, top - y])
-        });
-        from = gather(works, (from, here), next, [false; 2], &steps.rows);
+        let spread = |full: Block| full.grown(line.max, line.min.map(|at| -at));
+        let next = within(*block, &spread);
+        // Otherwise the same pixels only stand elsewhere.
+        if !line.is_single() {
+            from = gather(works, (from, here), next, [false; 2], &line.taps);
+        }
         here = next;
     }
     Soft {
         from,
         block: here,
-        halved: steps.kernel.halved,
+        halved: steps.halved,
     }
 }
 
@@ -455,10 +420,10 @@ fn gather(
     (from, read): (From, Block),
     here: Block,
     halves: [bool; 2],
-    taps: &[([f64; 2], f64)],
+    taps: &[Tap],
 ) -> From {
     let first = works.numbers.len() as u32;
-    let tap = |&([x, y], share): &([f64; 2], f64)| [x, y, share, 0.].map(|n| n as f32);
+    let tap = |&([x, y], share): &Tap| [x, y, share, 0.].map(|n| n as f32);
     works.numbers.extend(taps.iter().map(tap));
     let scale = halves.map(|halves| if halves { 2. } else { 1. });
     let offset =

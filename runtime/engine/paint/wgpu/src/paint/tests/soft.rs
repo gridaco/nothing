@@ -55,7 +55,7 @@ fn worst(picture: &Picture, expected: impl Fn([f64; 2]) -> Shade) -> (f64, Strin
     worst
 }
 
-fn grouped(place: Place, about: Group, inside: Vec<(Place, Kind)>) -> Items {
+pub(super) fn grouped(place: Place, about: Group, inside: Vec<(Place, Kind)>) -> Items {
     let mut items = Items::default();
     let open = items.open();
     for (place, kind) in inside {
@@ -116,7 +116,7 @@ fn a_blur_is_as_wide_as_it_says() {
 
 /// What a picture shows and what lies around it, as light.
 #[derive(Clone)]
-struct Light {
+pub(super) struct Light {
     /// How many pixels there are around the picture.
     around: i32,
     size: [i32; 2],
@@ -124,7 +124,7 @@ struct Light {
 }
 
 impl Light {
-    fn of(items: Items, size: [u32; 2], around: u32) -> Self {
+    pub(super) fn of(items: Items, size: [u32; 2], around: u32) -> Self {
         let size = size.map(|side| side + 2 * around);
         let picture = Picture {
             size,
@@ -157,7 +157,7 @@ impl Light {
         }
     }
 
-    fn at(&self, [x, y]: [i32; 2]) -> Shade {
+    pub(super) fn at(&self, [x, y]: [i32; 2]) -> Shade {
         let [x, y] = [x + self.around, y + self.around];
         let [width, height] = self.size;
         if (0..width).contains(&x) && (0..height).contains(&y) {
