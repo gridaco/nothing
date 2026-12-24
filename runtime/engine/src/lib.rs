@@ -433,6 +433,13 @@ impl Engine {
         self.render_at_size(frame, RasterTarget::native(self.project.size))
     }
 
+    /// Render a picture that is shown while something moves. Its scenes are painted in
+    /// fewer passes, and its fidelity is [`RenderFidelity::Draft`] if it shows any.
+    pub fn render_draft(&mut self, frame: u32) -> Result<Frame> {
+        let target = RasterTarget::native(self.project.size);
+        self.render_at_size(frame, target.with_draft(true))
+    }
+
     pub(crate) fn render_at_size(&mut self, frame: u32, target: RasterTarget) -> Result<Frame> {
         self.graphics.finals.take_pending();
         self.render_view_at(frame, None, None, None, target)
@@ -870,7 +877,7 @@ impl Engine {
             diagnostics: Vec::new(),
             render: RenderMetadata {
                 painter: Some(RenderPainter::Gpu),
-                fidelity: if graphics.path_traced_draft > 0 || graphics.path_traced_preview > 0 {
+                fidelity: if graphics.shows_draft() {
                     RenderFidelity::Draft
                 } else if graphics.path_traced_final > 0 {
                     RenderFidelity::Final

@@ -26,7 +26,7 @@ const BYTES: usize = 64 << 20;
 pub(super) struct Scenes {
     described: ncf::Kept,
     painter: RefCell<Painter>,
-    finished: RefCell<Finished>,
+    textures: RefCell<Textures>,
 }
 
 /// How a scene is shown.
@@ -43,7 +43,7 @@ impl Scenes {
         Self {
             described: Default::default(),
             painter: RefCell::new(Painter::new(device, queue)),
-            finished: Default::default(),
+            textures: Default::default(),
         }
     }
 
@@ -55,13 +55,13 @@ impl Scenes {
             scene.media_profiles(&mut movies);
         }
         self.described.begin_frame(movies);
-        self.finished.borrow_mut().sweep();
+        self.textures.borrow_mut().sweep();
     }
 
     /// Let go of everything that is kept.
     pub(super) fn clear(&mut self) {
         self.described = Default::default();
-        self.finished = Default::default();
+        self.textures = Default::default();
         self.painter.get_mut().clear();
     }
 
@@ -94,33 +94,48 @@ impl Scenes {
             standalone,
             when,
         });
-        if let Some(texture) = (key.as_ref()).and_then(|key| self.finished.borrow_mut().get(key)) {
+        if let Some(key) = &key
+            && let Some(entry) = self.textures.borrow_mut().get(key)
+        {
             stats.raster_hits += 1;
-            return Ok(texture);
+            stats.ncf_drafts += u32::from(entry.key.viewport.raster.draft);
+            return Ok(entry.texture.clone());
         }
+        let draft = viewport.raster.draft;
+        // A draft is described like any other picture, and only painted in fewer passes.
+        let viewport = RenderViewport {
+            raster: viewport.raster.with_draft(false),
+            ..viewport
+        };
         let (texture, diagnostics) = render_policy::capture(|| {
             let moment = (time, fps);
             let picture = scene.describe(viewport, standalone, moment, &self.described, pose);
             stats.ncf_part_hits += self.described.take_part_hits();
-            self.paint(&picture?)
+            let quality = if draft {
+                Quality::Draft
+            } else {
+                Quality::Finished
+            };
+            self.paint(&picture?, quality)
         });
         let texture = texture?;
         stats.raster_paints += 1;
         stats.graphic_uploads += 1;
         stats.ncf_gpu_paints += 1;
+        stats.ncf_drafts += u32::from(draft);
         if let Some(key) = key {
             let entry = Entry {
                 key,
                 texture: texture.clone(),
                 diagnostics,
             };
-            self.finished.borrow_mut().keep(entry);
+            self.textures.borrow_mut().keep(entry);
         }
         Ok(texture)
     }
 
-    pub(super) fn paint(&self, picture: &Picture) -> Result<wgpu::Texture> {
-        let painted = self.painter.borrow_mut().paint(picture, Quality::Finished);
+    pub(super) fn paint(&self, picture: &Picture, quality: Quality) -> Result<wgpu::Texture> {
+        let painted = self.painter.borrow_mut().paint(picture, quality);
         painted.map_err(|error| GpuArtworkFault(error).into())
     }
 }
@@ -143,11 +158,13 @@ struct Key {
 }
 
 impl Key {
-    fn is(&self, other: &Self) -> bool {
-        self.scene.ptr_eq(&other.scene)
-            && self.viewport == other.viewport
-            && self.standalone == other.standalone
-            && self.when == other.when
+    /// Whether what this names can be shown where `wanted` is asked for.
+    fn serves(&self, wanted: &Self) -> bool {
+        self.scene.ptr_eq(&wanted.scene)
+            && self.viewport.authored == wanted.viewport.authored
+            && self.viewport.raster.serves(wanted.viewport.raster)
+            && self.standalone == wanted.standalone
+            && self.when == wanted.when
     }
 }
 
@@ -164,27 +181,28 @@ impl Entry {
     }
 }
 
-/// Finished textures. The one that was used last is at the end.
+/// Painted textures. The one that was used last is at the end.
 #[derive(Default)]
-struct Finished(VecDeque<Entry>);
+struct Textures(VecDeque<Entry>);
 
-impl Finished {
-    fn get(&mut self, key: &Key) -> Option<wgpu::Texture> {
-        let index = self.0.iter().position(|entry| entry.key.is(key))?;
+impl Textures {
+    fn get(&mut self, wanted: &Key) -> Option<&Entry> {
+        let index = self.0.iter().position(|entry| entry.key.serves(wanted))?;
         let entry = self.0.remove(index)?;
         for diagnostic in &entry.diagnostics {
             render_policy::record(diagnostic.clone());
         }
-        let texture = entry.texture.clone();
         self.0.push_back(entry);
-        Some(texture)
+        self.0.back()
     }
 
-    /// Keep a texture, unless it takes all the memory alone.
+    /// Keep a texture, unless it takes all the memory alone. The draft of what
+    /// is finished now can go.
     fn keep(&mut self, entry: Entry) {
         if entry.bytes() > BYTES {
             return;
         }
+        self.0.retain(|draft| !entry.key.serves(&draft.key));
         self.0.push_back(entry);
         let mut bytes: usize = self.0.iter().map(Entry::bytes).sum();
         while bytes > BYTES || self.0.len() > TEXTURES {

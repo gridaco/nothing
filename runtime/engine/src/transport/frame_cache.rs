@@ -1,6 +1,8 @@
-//! Recently presented full-quality pictures within one render revision.
+//! Recently presented pictures within one render revision.
 use crate::{
-    Engine, Frame, RevisionChange, graphics::PaintStats, render_policy::RenderPolicy,
+    Engine, Frame, RevisionChange,
+    graphics::PaintStats,
+    render_policy::{RenderFidelity, RenderPolicy},
     render_snapshot::RasterTarget,
 };
 use anyhow::{Result, ensure};
@@ -103,7 +105,7 @@ impl ComposedFrameCache {
     pub(crate) fn get(&self, frame: u32, target: RasterTarget) -> Option<Frame> {
         let mut pictures = self.pictures.lock().unwrap();
         let Some(index) = pictures.lru.iter().position(|(key, picture)| {
-            *key == target
+            key.serves(target)
                 && picture.trace.request.timeline_frame == frame
                 && eligible(picture, pictures.policy)
         }) else {
@@ -126,11 +128,16 @@ impl ComposedFrameCache {
         if !eligible(picture, pictures.policy) {
             return;
         }
-        // A concurrently finishing candidate render takes precedence over a transferred picture.
-        if let Some(index) = pictures.lru.iter().position(|(key, cached)| {
-            *key == target
-                && cached.trace.request.timeline_frame == picture.trace.request.timeline_frame
-        }) {
+        // A concurrently finishing candidate render takes precedence over a transferred picture,
+        // and a finished picture over its draft, whichever comes first.
+        let frame = |picture: &Frame| picture.trace.request.timeline_frame;
+        let place = pictures.lru.iter().position(|(key, cached)| {
+            (target.serves(*key) || key.serves(target)) && frame(cached) == frame(picture)
+        });
+        if let Some(index) = place {
+            if pictures.lru[index].0 != target && target.draft {
+                return;
+            }
             pictures.bytes -= pictures.lru.remove(index).unwrap().1.rgba.capacity();
         }
         while pictures.lru.len() >= MAX_PICTURES || bytes > self.budget - pictures.bytes {
@@ -163,7 +170,7 @@ impl ComposedFrameCache {
                 picture.trace.request = engine.resolved_request(frame)?;
                 picture.trace.revision = self.revision;
                 picture.trace.worker = engine.worker;
-                self.put(&picture, target);
+                self.retain_picture(&picture, target);
             }
             return Ok(picture);
         }
@@ -177,7 +184,9 @@ impl ComposedFrameCache {
     pub(crate) fn retain_picture(&self, picture: &Frame, target: RasterTarget) {
         // A Draft of a path-traced scene is superseded as soon as its Final is traced.
         if picture.trace.graphics.path_traced_draft == 0 {
-            self.put(picture, target);
+            // Where a draft was allowed, the picture can be finished all the same.
+            let draft = picture.render.fidelity == RenderFidelity::Draft;
+            self.put(picture, target.with_draft(draft));
         }
     }
 
@@ -229,7 +238,7 @@ impl ComposedFrameCache {
             if !eligible(&picture, pictures.policy)
                 || bytes > self.budget - pictures.bytes
                 || pictures.lru.iter().any(|(key, cached)| {
-                    *key == target
+                    key.serves(target)
                         && cached.trace.request.timeline_frame
                             == picture.trace.request.timeline_frame
                 })
@@ -351,6 +360,41 @@ mod tests {
         assert!(strict.get(0, target).is_none());
         kept.select(RenderPolicy::Strict);
         assert!(kept.get(0, target).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_finished_picture_takes_the_place_of_its_draft() -> Result<()> {
+        let project: Project = serde_json::from_value(json!({
+            "size":[2,1], "fps":[30,1], "shots":[{"duration":3,"background":{"color":[0,0,0]}}]
+        }))?;
+        let mut engine = Engine::new(project.clone())?;
+        let finished = engine.render(1)?;
+        let mut draft = engine.render(1)?;
+        draft.render.fidelity = RenderFidelity::Draft;
+        let target = RasterTarget::native(project.size);
+        let moving = target.with_draft(true);
+        let shown = |cache: &ComposedFrameCache, target| {
+            cache.get(1, target).map(|picture| picture.render.fidelity)
+        };
+
+        let cache = ComposedFrameCache::new(0);
+        cache.retain_picture(&draft, moving);
+        assert_eq!(shown(&cache, target), None);
+        assert_eq!(shown(&cache, moving), Some(RenderFidelity::Draft));
+        cache.retain_picture(&finished, target);
+        assert_eq!(cache.stats().entries, 1);
+        assert_eq!(shown(&cache, target), Some(RenderFidelity::Raster));
+        assert_eq!(shown(&cache, moving), Some(RenderFidelity::Raster));
+        // A draft that comes late changes nothing.
+        cache.retain_picture(&draft, moving);
+        assert_eq!(cache.stats().entries, 1);
+        assert_eq!(shown(&cache, moving), Some(RenderFidelity::Raster));
+
+        // Where nothing had to be a draft, the picture is finished although it could have been.
+        let cache = ComposedFrameCache::new(0);
+        cache.retain_picture(&finished, moving);
+        assert_eq!(shown(&cache, target), Some(RenderFidelity::Raster));
         Ok(())
     }
 

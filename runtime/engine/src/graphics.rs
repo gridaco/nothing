@@ -973,6 +973,9 @@ pub struct PaintStats {
     /// First parts of these that stay as they are and were described before.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub ncf_part_hits: u32,
+    /// NCF scenes shown as a draft, newly painted or not.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ncf_drafts: u32,
     pub spatial_passes: u32,
     /// Largest real-time spatial attachment extent used on each axis.
     #[serde(default)]
@@ -1020,6 +1023,13 @@ pub struct PaintStats {
     /// Path-traced scenes composited from intermediate Cycles samples.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub path_traced_preview: u32,
+}
+
+impl PaintStats {
+    /// Whether a better picture of the same moment can follow.
+    pub(crate) fn shows_draft(&self) -> bool {
+        self.ncf_drafts + self.path_traced_draft + self.path_traced_preview > 0
+    }
 }
 
 fn is_zero(count: &u32) -> bool {

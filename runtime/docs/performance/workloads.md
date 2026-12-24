@@ -18,7 +18,7 @@ Final may take.
 | Skim or scrub | Freshness, distinct results and stop to correct picture | [Slow, fast and reversing input](interaction.md#skim-scrub-and-restore), stale responses and restoration |
 | Animate a rig | First and repeated evaluation at explicit times | [Rig probe](evaluation.md#measure-a-rig), direct seek, reverse order and repeat |
 | Seek or play media | Source identity, delivery against audio, competing jobs | [Media](media.md), native player and `nothing-host`, first visit and return |
-| Render a sequence | Time per completed full-quality frame and total work | [Frame cost](../../engine/examples/frame_cost.rs), [painting](rendering.md), cuts and repeated addresses |
+| Render a sequence | Time per completed frame, as a draft and finished, and total work | [Frame cost](../../engine/examples/frame_cost.rs), [painting](rendering.md), cuts and repeated addresses |
 | Change a view or cover | First and warm latency by size, actual readback and bytes | [Fitted rendering](resources.md#measure-fitted-rendering), native recovery and target switches |
 | Navigate or relight a scene | Time to useful view, update cost, time to required Final | [Spatial checks](spatial.md), occlusion, camera return and interrupted trace |
 | Export | Ordered delivery, pre-encode samples, wall time and memory | [Native consumers](../../spec/render-requests.md#native-consumers), concurrent viewer, cancellation and failure |
@@ -28,7 +28,8 @@ Use the built [CLI](../../cli/README.md) with `nothing render`, explicit
 `--frames` and a fresh `--out` directory for exact pictures. Inspect
 `receipt.json` for frame addresses, `compose_us` and the portion spent in
 submission and readback. Use `frame_cost` for an ordered sequence without
-PNG encoding or a presentation clock. A sidecar response or completed
+PNG encoding or a presentation clock, and add `--draft` for the pictures
+that hosts show while something moves. A sidecar response or completed
 RGBA buffer cannot establish what a window presented. Use SDL for the
 native player and Electron for the desktop interaction.
 

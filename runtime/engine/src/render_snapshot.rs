@@ -46,19 +46,36 @@ pub(crate) struct SamplePlan {
 pub(crate) struct RasterTarget {
     pub(crate) size: [u32; 2],
     pub(crate) fit: bool,
+    /// Its scenes may be painted in fewer passes, because something moves.
+    pub(crate) draft: bool,
 }
 
 impl RasterTarget {
     pub(crate) fn native(size: [u32; 2]) -> Self {
-        Self { size, fit: false }
+        Self {
+            size,
+            fit: false,
+            draft: false,
+        }
+    }
+
+    /// The same pixels, as a draft or finished.
+    pub(crate) fn with_draft(self, draft: bool) -> Self {
+        Self { draft, ..self }
+    }
+
+    /// Whether a picture that was made for this target can be shown where
+    /// `wanted` is asked for. A finished one also does where a draft would.
+    pub(crate) fn serves(self, wanted: Self) -> bool {
+        self == wanted || self == wanted.with_draft(false)
     }
 
     /// Thumbnail callers with a width contract calculate their integer extent
     /// first, then use it as the same direct raster grid as a fitted request.
     pub(crate) fn for_extent(authored: [u32; 2], size: [u32; 2]) -> Self {
         Self {
-            size,
             fit: size != authored,
+            ..Self::native(size)
         }
     }
 
@@ -84,8 +101,8 @@ impl RasterTarget {
         );
         let size = fit(viewport, bounds)?;
         Ok(Self {
-            size,
             fit: fractional || size != native,
+            ..Self::native(size)
         })
     }
 
@@ -276,6 +293,7 @@ impl SourceSnapshot {
         &self,
         time: &SampleTime,
         size: RenderSize,
+        draft: bool,
     ) -> Result<SamplePlan> {
         let fps = self.project.fps;
         let sample = match time {
@@ -312,7 +330,7 @@ impl SourceSnapshot {
         Ok(SamplePlan {
             frame,
             fraction,
-            target,
+            target: target.with_draft(draft),
         })
     }
 
@@ -441,7 +459,7 @@ mod tests {
         time: SampleTime,
         bounds: [u32; 2],
     ) -> Result<Frame> {
-        let plan = snapshot.validate_sample(&time, RenderSize::Fit(bounds))?;
+        let plan = snapshot.validate_sample(&time, RenderSize::Fit(bounds), false)?;
         Ok(snapshot.render_prepared(worker, plan)?.0)
     }
 
@@ -538,7 +556,7 @@ mod tests {
             assert_eq!(same_size_fit.size, legacy.size);
             assert_eq!(pixel(&same_size_fit, 3, 7), BLUE);
             assert_ne!(same_size_fit.rgba, legacy.rgba);
-            let native = source.validate_sample(&time, RenderSize::Native)?;
+            let native = source.validate_sample(&time, RenderSize::Native, false)?;
             let (native, _) = source.render_prepared(&mut worker, native)?;
             assert_eq!(native.size, [4, 8]);
             assert_eq!(native.rgba, legacy.rgba);
@@ -603,7 +621,7 @@ mod tests {
         let source = SourceSnapshot::open(root, &SnapshotSource::Project)?;
         let time = SampleTime::Frame(0);
         let mut worker = source.prepare(RenderBackend::Auto)?;
-        let native = source.validate_sample(&time, RenderSize::Native)?;
+        let native = source.validate_sample(&time, RenderSize::Native, false)?;
         let first = source.render_prepared(&mut worker, native)?.0;
         let fitted = sample(&source, &mut worker, time.clone(), [65, 65])?;
         assert_eq!(fitted.size, [65, 40]);
@@ -656,7 +674,7 @@ mod tests {
         let smaller = sample(&source, &mut worker, time.clone(), [39, 39])?;
         assert_eq!(smaller.trace.graphics.ncf_artwork_extent, [39, 24]);
         assert_eq!(smaller.trace.graphics.raster_paints, 1);
-        let native = source.validate_sample(&time, RenderSize::Native)?;
+        let native = source.validate_sample(&time, RenderSize::Native, false)?;
         let again = source.render_prepared(&mut worker, native)?.0;
         assert_eq!(again.rgba, first.rgba);
         assert_eq!(again.trace.graphics.ncf_artwork_extent, [130, 80]);
@@ -664,6 +682,50 @@ mod tests {
         let fitted_again = sample(&source, &mut worker, time.clone(), [65, 60])?;
         assert_eq!(fitted_again.rgba, fitted.rgba);
         assert_eq!(fitted_again.trace.graphics.raster_hits, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_draft_is_kept_until_the_finished_picture_is_there() -> Result<()> {
+        use crate::RenderFidelity::{Draft, Raster};
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("badge.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="96" height="64" frame-rate="24" background="#102030FF">
+                <shape translate-x="47.3" translate-y="31.6"><ellipse rx="30.5" ry="18.5"/>
+                <fill><paint><solid color="#FFC070FF"/></paint></fill></shape>
+            </scene>"##,
+        )?;
+        let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
+        let mut worker = source.prepare(RenderBackend::Auto)?;
+        let mut show = |draft| -> Result<_> {
+            let time = SampleTime::Frame(0);
+            let plan = source.validate_sample(&time, RenderSize::Native, draft)?;
+            let frame = source.render_prepared(&mut worker, plan)?.0;
+            let stats = &frame.trace.graphics;
+            let work = (stats.raster_paints, stats.raster_hits, stats.ncf_drafts);
+            Ok((frame.rgba, frame.render.fidelity, work))
+        };
+        let draft = show(true)?;
+        assert_eq!((draft.1, draft.2), (Draft, (1, 0, 1)));
+        let again = show(true)?;
+        assert_eq!((again.1, again.2), (Draft, (0, 1, 1)));
+        assert_eq!(again.0, draft.0);
+        let finished = show(false)?;
+        assert_eq!((finished.1, finished.2), (Raster, (1, 0, 0)));
+        // Only the edge of the curve is a little finer.
+        let apart = draft
+            .0
+            .iter()
+            .zip(&*finished.0)
+            .map(|(a, b)| a.abs_diff(*b));
+        let apart = apart.max().unwrap();
+        assert!((1..=24).contains(&apart), "{apart}");
+        // What is finished also does while something moves.
+        let moving = show(true)?;
+        assert_eq!((moving.1, moving.2), (Raster, (0, 1, 0)));
+        assert_eq!(moving.0, finished.0);
         Ok(())
     }
 
@@ -799,7 +861,7 @@ mod tests {
         let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
         let time = SampleTime::Frame(0);
         let mut worker = source.prepare(RenderBackend::Auto)?;
-        let plan = source.validate_sample(&time, RenderSize::Native)?;
+        let plan = source.validate_sample(&time, RenderSize::Native, false)?;
         let frame = source.render_prepared(&mut worker, plan)?.0;
         assert_eq!(frame.trace.graphics.ncf_gpu_paints, 1);
         // The second piece is drawn later. Its clear edge rows cross the
@@ -935,10 +997,16 @@ mod tests {
         assert_eq!(pixel(&b, 10, 8), RED);
         assert_ne!(a.rgba, b.rgba);
         assert_eq!(render(&child, at("7/48s")?, bounds)?.rgba, b.rgba);
-        assert!(film.validate_sample(&at("1/4s")?, bounds.into()).is_err());
-        assert!(film.validate_sample(&at("-1/48s")?, bounds.into()).is_err());
         assert!(
-            film.validate_sample(&SampleTime::Frame(0), [0, 16].into())
+            film.validate_sample(&at("1/4s")?, bounds.into(), false)
+                .is_err()
+        );
+        assert!(
+            film.validate_sample(&at("-1/48s")?, bounds.into(), false)
+                .is_err()
+        );
+        assert!(
+            film.validate_sample(&SampleTime::Frame(0), [0, 16].into(), false)
                 .is_err()
         );
         assert_eq!(

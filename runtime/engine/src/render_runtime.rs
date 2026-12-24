@@ -128,6 +128,7 @@ pub struct RenderSession {
 }
 
 /// Latest-only delivery within this stream. Each accepted replacement settles older requests.
+/// Only a stream can ask for drafts. What a session submits is always finished.
 pub struct RenderStream {
     shared: Arc<Shared>,
     session: SessionId,
@@ -360,8 +361,9 @@ impl RenderSession {
         sample: SampleTime,
         size: impl Into<RenderSize>,
     ) -> Result<RenderRequest, AdmissionError> {
+        let size = size.into();
         self.shared
-            .submit(self.id, None, snapshot, sample, size.into())
+            .submit(self.id, None, snapshot, sample, size, false)
     }
 
     pub fn close(&self) {
@@ -386,8 +388,30 @@ impl RenderStream {
         sample: SampleTime,
         size: impl Into<RenderSize>,
     ) -> Result<RenderRequest, AdmissionError> {
+        self.replace(snapshot, sample, size.into(), false)
+    }
+
+    /// Ask for a picture on the way to another one. It may be a draft, and its
+    /// fidelity says so if it is one.
+    pub fn submit_draft(
+        &self,
+        snapshot: &RenderSnapshot,
+        sample: SampleTime,
+        size: impl Into<RenderSize>,
+    ) -> Result<RenderRequest, AdmissionError> {
+        self.replace(snapshot, sample, size.into(), true)
+    }
+
+    fn replace(
+        &self,
+        snapshot: &RenderSnapshot,
+        sample: SampleTime,
+        size: RenderSize,
+        draft: bool,
+    ) -> Result<RenderRequest, AdmissionError> {
+        let stream = Some(self.id);
         self.shared
-            .submit(self.session, Some(self.id), snapshot, sample, size.into())
+            .submit(self.session, stream, snapshot, sample, size, draft)
     }
 
     pub fn close(&self) {
@@ -518,6 +542,7 @@ impl Shared {
         snapshot: &RenderSnapshot,
         sample: SampleTime,
         size: RenderSize,
+        draft: bool,
     ) -> Result<RenderRequest, AdmissionError> {
         if snapshot.id.session != session {
             return Err(AdmissionError::Invalid(anyhow!(
@@ -526,7 +551,7 @@ impl Shared {
         }
         let plan = snapshot
             .source
-            .validate_sample(&sample, size)
+            .validate_sample(&sample, size, draft)
             .map_err(AdmissionError::Invalid)?;
         let source = Arc::clone(&snapshot.source);
         let backend = self.backend;
