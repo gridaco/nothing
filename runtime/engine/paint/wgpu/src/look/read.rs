@@ -48,7 +48,15 @@ pub struct Program {
     pub(super) left: Handle<GlobalVariable>,
     controls: Vec<Control>,
     pub(super) effect: Handle<Function>,
-    pub(super) reach: Option<Handle<Function>>,
+    pub(super) reach: Option<Reach>,
+}
+
+/// The function that says how far a shader goes past its box.
+#[derive(Debug)]
+pub(super) struct Reach {
+    pub(super) function: Handle<Function>,
+    /// The place of each of its inputs among the controls.
+    pub(super) takes: Vec<usize>,
 }
 
 /// Two of them are the same if the same text stands in the same file.
@@ -107,9 +115,8 @@ impl Program {
             .ok_or_else(|| Mistake::new(file, format_args!("there is no `{EFFECT}` in it")))?;
         let controls = reader.controls(effect)?;
         let reach = reader.function("reach");
-        if let Some(reach) = reach {
-            reader.check_reach(reach, &controls)?;
-        }
+        let reach = reach.map(|function| reader.reach(function, &controls));
+        let reach = reach.transpose()?;
         let mut module = reader.module;
         let left = stop::counting(&mut module, &info);
         let info = validated(&module).map_err(|error| {
@@ -385,19 +392,21 @@ impl Reader<'_> {
         controls.collect()
     }
 
-    fn check_reach(&self, reach: Handle<Function>, controls: &[Control]) -> Result<(), Mistake> {
+    /// It takes the same controls as `effect`. Their names say which is which, as
+    /// they do in the scene, so it can have them in another order.
+    fn reach(&self, reach: Handle<Function>, controls: &[Control]) -> Result<Reach, Mistake> {
         let function = &self.module.functions[reach];
-        let is = |input: &FunctionArgument, control: &Control| {
-            input.name.as_ref() == Some(&control.name) && self.kind(input.ty) == Some(control.kind)
+        let place = |input: &FunctionArgument| {
+            controls.iter().position(|control| {
+                input.name.as_ref() == Some(&control.name)
+                    && self.kind(input.ty) == Some(control.kind)
+            })
         };
         let result = function.result.as_ref().map(|result| result.ty);
         let gives_a_number = result.and_then(|ty| self.kind(ty)) == Some(Kind::Number);
         let inputs = &function.arguments;
-        let same = inputs.iter().zip(controls);
-        let same = same
-            .take_while(|(input, control)| is(input, control))
-            .count();
-        if same < controls.len() || same < inputs.len() || !gives_a_number {
+        let takes: Vec<_> = inputs.iter().map_while(place).collect();
+        if takes.len() < controls.len() || takes.len() < inputs.len() || !gives_a_number {
             let wanted = controls.iter().map(|control| {
                 let kind = match control.kind {
                     Kind::Number => "f32",
@@ -407,8 +416,9 @@ impl Reader<'_> {
             });
             let wanted: Vec<_> = wanted.collect();
             let form = format!("fn reach({}) -> f32", wanted.join(", "));
-            // The first one that differs, if it is there.
-            let differs = inputs.get(same).and_then(|input| input.name.as_deref());
+            // The first one that isn't a control, if there is one.
+            let differs = inputs.get(takes.len());
+            let differs = differs.and_then(|input| input.name.as_deref());
             let (at, words) = match differs {
                 Some(name) => (
                     name,
@@ -431,7 +441,8 @@ impl Reader<'_> {
             let words = "`reach` can't call `source`. It is asked before there is a picture";
             return Err(self.wrong(at, words));
         }
-        Ok(())
+        let function = reach;
+        Ok(Reach { function, takes })
     }
 
     fn is_point(&self, ty: Handle<Type>) -> bool {
@@ -817,11 +828,6 @@ mod tests {
             ("(wide: f32, ink: vec4f) -> vec4f { return ink; }", 4, None),
             ("(wide: f32, ink: vec4f) { }", 4, None),
             (
-                "(ink: vec4f, wide: f32) -> f32 { return 1.0; }",
-                10,
-                Some("ink"),
-            ),
-            (
                 "(wide: f32, tint: vec4f) -> f32 { return 1.0; }",
                 21,
                 Some("tint"),
@@ -834,6 +840,11 @@ mod tests {
             (
                 "(wide: f32, ink: vec4f, more: f32) -> f32 { return 1.0; }",
                 33,
+                Some("more"),
+            ),
+            (
+                "(ink: vec4f, more: f32, wide: f32) -> f32 { return 1.0; }",
+                22,
                 Some("more"),
             ),
         ] {

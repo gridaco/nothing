@@ -1,6 +1,7 @@
 //! What the engine asks an author's shader before a graphics card runs it.
 use super::{
     Program,
+    read::Reach,
     run::{Bits, Runner, Stop},
     stop,
 };
@@ -30,11 +31,13 @@ const COLORS: [[f32; 4]; 3] = [[0.; 4], [1.; 4], [0.5, 0.25, 0., 0.5]];
 impl Program {
     /// How far past its box the shader paints, in the units of its points.
     pub fn reach(&self, inputs: &[Input]) -> Result<f32, Mistake> {
-        let Some(reach) = self.reach else {
+        let Some(Reach { function, takes }) = &self.reach else {
             return Ok(0.);
         };
+        let reach = *function;
         let mut runner = self.runner(reach)?;
-        let answer = runner.run(reach, given(inputs).collect(), &mut |_| [0.; 4]);
+        let inputs = takes.iter().map(|&control| given(&inputs[control]));
+        let answer = runner.run(reach, inputs.collect(), &mut |_| [0.; 4]);
         let answer = answer.and_then(|answer| match runner.variable(self.left) {
             0 => Err(Stop::TooLong),
             _ => Ok(answer),
@@ -68,7 +71,7 @@ impl Program {
             };
             let mut reads = 0;
             let here = [point.as_slice().into(), picture(point).as_slice().into()];
-            let inputs = here.into_iter().chain(given(inputs)).collect();
+            let inputs = here.into_iter().chain(inputs.iter().map(given)).collect();
             let answer = runner.run(self.effect, inputs, &mut |at| {
                 reads += 1;
                 picture(at)
@@ -121,11 +124,11 @@ impl Program {
 }
 
 /// What the scene says, as the shader gets it.
-fn given(inputs: &[Input]) -> impl Iterator<Item = Bits> {
-    inputs.iter().map(|input| match input {
+fn given(input: &Input) -> Bits {
+    match input {
         Input::Number(number) => number.to_bits().into(),
         Input::Color(_) => row(input).as_slice().into(),
-    })
+    }
 }
 
 /// The same as four numbers. A color is light, multiplied by its alpha.
@@ -179,6 +182,22 @@ mod tests {
                 "{far}"
             );
         }
+    }
+
+    #[test]
+    fn the_controls_of_reach_go_by_name() {
+        let program = program(
+            "fn effect(p: vec2f, color: vec4f, a: f32, ink: vec4f, b: f32) -> vec4f { return color; }
+             fn reach(b: f32, a: f32, ink: vec4f) -> f32 { return b * 100.0 + a * 10.0 + ink.g; }",
+        );
+        let green = Color {
+            red: 0.,
+            green: 1.,
+            blue: 0.,
+            alpha: 1.,
+        };
+        let inputs = [Input::Number(2.), Input::Color(green), Input::Number(3.)];
+        assert_eq!(program.reach(&inputs).unwrap(), 321.);
     }
 
     #[test]
