@@ -1,6 +1,6 @@
 //! What each node covers, and what it needs for that: whether it depends on
 //! what is below, and whether it takes an image of its own.
-use super::{Limit, Node, What, cut, edges, piles};
+use super::{Limit, Node, What, cut, edges, filled, piles};
 use crate::{
     cut::Shape,
     mark::ends_itself,
@@ -55,7 +55,10 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
             if let Some(glass) = &group.glass {
                 // Its image already shows how much of a pixel a shape covers.
                 let shape = glass.within.as_ref();
-                softened = shape.map_or(node.seen, |shape| Block::around(on(shape)).area());
+                softened = shape.map_or(node.seen, |shape| {
+                    let filled = filled(shape, place);
+                    filled.unwrap_or_else(|| Block::around(on(shape))).area()
+                });
                 painted = painted.with(softened);
             }
             let effects = group.effects();

@@ -329,13 +329,22 @@ pub(crate) fn cut(shape: &Shape) -> &crate::cut::Cut {
     shape.get().expect("every shape of a picture is cut")
 }
 
-/// Whether a shape at some place is a box that cuts no pixel into parts.
-pub(crate) fn fills_pixels(shape: &Shape, place: &ToPixels) -> bool {
+/// The pixels that a shape at some place fills. `None` if it cuts some of them
+/// into parts.
+pub(crate) fn filled(shape: &Shape, place: &ToPixels) -> Option<Block> {
     let shape = cut(shape);
-    let area = place.area(&shape.bounds);
-    let mut sides = area.min.into_iter().chain(area.max);
+    if !place.is_upright() || !shape.is_box() {
+        return None;
+    }
+    let Area { min, max } = place.area(&shape.bounds);
+    let whole = Area {
+        min: min.map(f64::round),
+        max: max.map(f64::round),
+    };
     // The device rounds corners to a 256th of a pixel.
-    place.is_upright() && shape.is_box() && sides.all(|at| (at - at.round()).abs() < 1. / 512.)
+    let near =
+        |[at, whole]: [[f64; 2]; 2]| (0..2).all(|axis| (at[axis] - whole[axis]).abs() < 1. / 512.);
+    (near([min, whole.min]) && near([max, whole.max])).then(|| Block::around(whole))
 }
 
 /// Whether several inks have to be piled before the shape cuts them.

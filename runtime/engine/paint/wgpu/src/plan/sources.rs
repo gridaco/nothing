@@ -2,7 +2,7 @@
 use super::{
     Coat, Form, Source, Step, fits,
     images::{On, SOLID, Todo, coat},
-    nodes::{Glass, HALVINGS, Node, Size, What, cut, fills_pixels},
+    nodes::{Glass, HALVINGS, Node, Size, What, cut, filled},
     stills::{Name, Planner, Role},
 };
 use crate::{
@@ -229,7 +229,7 @@ impl<'a> Planner<'a, '_> {
         let Name { size, node: at, .. } = here.name;
         let glass_on = |size: Size<'a>| glass(size.node(at));
         let (place, glass) = (&size.node(at).place, glass_on(size));
-        let has_edge = (glass.within.as_ref()).is_some_and(|shape| !fills_pixels(shape, place));
+        let has_edge = (glass.within.as_ref()).is_some_and(|shape| filled(shape, place).is_none());
         let Soft {
             name: below,
             looks,

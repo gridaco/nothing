@@ -352,6 +352,43 @@ fn glass_that_starts_moves_nothing_beside_it() {
     assert!(softened > 80, "{softened}");
 }
 
+/// The edges of glass can lie on whole pixels except for what numbers round.
+#[test]
+fn glass_takes_no_pixel_that_it_only_touches() {
+    let shown = |place: Place, within: Shared<Outline>| {
+        let mut items = Items::default();
+        items.push(Place::HERE, red_box([0., 0.], [21., 13.]));
+        let open = items.open();
+        let behind = Behind {
+            sigma: 2. / place.across[0],
+            within: Some(within),
+        };
+        let about = Group {
+            behind: Some(behind),
+            ..Group::default()
+        };
+        items.close(open, place, about);
+        paint(
+            &mut painter(),
+            &Picture::of([40, 26], items),
+            Quality::Finished,
+        )
+    };
+    let exact = shown(Place::HERE, rect([8., 4.], [32., 20.]));
+    for off in [0., 1e-3, -1e-3] {
+        let scaled = Place {
+            across: [0.8, 0., off],
+            down: [0., 0.8, off],
+        };
+        let near = shown(scaled, rect([10., 5.], [40., 25.]));
+        for (at, (near, exact)) in near.iter().zip(&exact).enumerate() {
+            let far = (0..4).map(|part| near[part].abs_diff(exact[part])).max();
+            let pixel = [at % 40, at / 40];
+            assert!(far <= Some(1), "{off} {pixel:?}: {near:?} {exact:?}");
+        }
+    }
+}
+
 /// Sharp and softened mix as light in the pixels that a shape cuts, as
 /// `ncf/spec/filters.md` says. All other edges mix stored colors.
 #[test]
