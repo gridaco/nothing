@@ -175,16 +175,16 @@ impl Layouts {
             multisampled,
         };
         let read_only = wgpu::BufferBindingType::Storage { read_only: true };
-        let (both, fragment) = (
-            wgpu::ShaderStages::VERTEX_FRAGMENT,
-            wgpu::ShaderStages::FRAGMENT,
-        );
+        let fragment = wgpu::ShaderStages::FRAGMENT;
         Self {
             turn: layout(
                 "a turn",
                 &[
-                    (both, buffer(wgpu::BufferBindingType::Uniform, true)),
-                    (both, buffer(read_only, false)),
+                    (
+                        wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        buffer(wgpu::BufferBindingType::Uniform, true),
+                    ),
+                    (fragment, buffer(read_only, false)),
                     (fragment, buffer(read_only, false)),
                 ],
             ),
@@ -312,7 +312,11 @@ impl Brushes {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: size_of::<Corner>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Uint32],
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x2,
+                            1 => Uint32,
+                            2 => Float32,
+                        ],
                     })],
                 },
                 fragment: Some(wgpu::FragmentState {

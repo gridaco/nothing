@@ -6,10 +6,8 @@ struct Coat {
     // What to do, see the constants.
     how: u32,
     down: vec3f,
-    // Nearer things hide farther ones, where that is looked at.
-    depth: f32,
     // The color, multiplied by its alpha. Others use only the alpha.
-    color: vec4f,
+    @align(16) color: vec4f,
     // Where the tile's corner is in the texture, or a range of stops.
     from_corner: vec2i,
     // Where it is in the texture of the tone or the weight.
@@ -45,22 +43,23 @@ const NEARER = 1.0 / 8388608.0;
 
 struct Corner {
     @builtin(position) at: vec4f,
-    @location(0) @interpolate(flat) color: vec4f,
-    @location(1) @interpolate(flat) coat: u32,
-    @location(2) @interpolate(flat) tile: u32,
+    @location(0) @interpolate(flat) coat: u32,
+    @location(1) @interpolate(flat) tile: u32,
 }
 
+// Some devices have no storage for this stage, so it can't read coats. Nearer
+// corners hide farther ones, where that is looked at.
 @vertex
 fn cover(
     @location(0) at: vec2f,
     @location(1) coat: u32,
+    @location(2) depth: f32,
     @builtin(instance_index) tile: u32,
 ) -> Corner {
     let on_sheet = at + vec2f(corner(turn.here, tile)) + turn.shifts[tile].xy;
+    let nearer = max(depth - select(0.0, NEARER, step == 2u), 0.0);
     var out: Corner;
-    let depth = max(coats[coat].depth - select(0.0, NEARER, step == 2u), 0.0);
-    out.at = vec4f(on_sheet * turn.scale + vec2f(-1.0, 1.0), depth, 1.0);
-    out.color = coats[coat].color;
+    out.at = vec4f(on_sheet * turn.scale + vec2f(-1.0, 1.0), nearer, 1.0);
     out.coat = coat;
     out.tile = tile;
     return out;
@@ -147,13 +146,14 @@ fn nothing() {}
 
 @fragment
 fn plain(in: Corner) -> @location(0) vec4f {
-    return laid(in.color);
+    return laid(coats[in.coat].color);
 }
 
 @fragment
 fn plain_toned(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
     let pixel = painted(in) + before(in.tile, sample);
-    return laid(in.color * tone(coats[in.coat], pixel));
+    let coat = coats[in.coat];
+    return laid(coat.color * tone(coat, pixel));
 }
 
 @fragment

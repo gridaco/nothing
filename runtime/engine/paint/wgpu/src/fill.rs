@@ -23,6 +23,8 @@ use std::ops::Range;
 pub(crate) struct Corner {
     pub(crate) at: [f32; 2],
     pub(crate) coat: u32,
+    /// Of 0 to 1. Only bent images look at it.
+    pub(crate) depth: f32,
 }
 
 /// The same as `Coat` in `fill.wgsl`.
@@ -32,7 +34,7 @@ pub(crate) struct CoatData {
     across: [f32; 3],
     how: u32,
     down: [f32; 3],
-    depth: f32,
+    unused: f32,
     color: [f32; 4],
     from_corner: [i32; 2],
     tone_corner: [i32; 2],
@@ -408,6 +410,7 @@ impl<'a> Fill<'a> {
         self.corners.extend(corners.map(|at| Corner {
             at: at.map(|number| number as f32),
             coat,
+            depth: 0.,
         }));
     }
 
@@ -445,11 +448,13 @@ impl<'a> Fill<'a> {
                     self.coats.push(CoatData {
                         across: units.across.map(|number| number as f32),
                         down: units.down.map(|number| number as f32),
-                        depth,
                         ..coat
                     });
                 }
             }
+        }
+        for corner in &mut self.corners[first as usize..] {
+            corner.depth = depth;
         }
         first..self.corners.len() as u32
     }
