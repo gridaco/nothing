@@ -138,7 +138,9 @@ struct Lens {
 // For each part of a plane the way from there to the pixels of the album, as
 // two rows, with the upper left corner of its image; then the other corner, how
 // many pixels a square of the plane has with sides of one unit, and whether its
-// pixels lie beside those of the picture (1) or beneath them (0).
+// pixels lie beside those of the picture (1) or beneath them (0). An open lens
+// asks something else there: whether the image itself is there (1) or only its
+// copies (0).
 //
 // For each tile, a box of pixels, where the list of the planes starts and ends
 // on which its rays can meet something. Each entry has two rows: which plane it
@@ -290,7 +292,8 @@ fn met(lens: Lens, entry: u32, ray: Ray, ahead: f32) -> Met {
     // The others stand for one point of the opening each. What that shows lies
     // beneath a single pixel. So the ray looks at three more points of it, each a
     // quarter turn farther. But where the plane ends between them it only looks
-    // at its own: others pass there that meet nothing.
+    // at its own: others pass there that meet nothing. It does the same where one
+    // of them lies on a part of which there are only copies.
     let one = lens.aside * vec3f(ray.spot, 0.0) * spread;
     let two = lens.aside * vec3f(-ray.spot.y, ray.spot.x, 0.0) * spread;
     let ways = array(ray.middle + two, ray.middle - one, ray.middle - two);
@@ -300,9 +303,12 @@ fn met(lens: Lens, entry: u32, ray: Ray, ahead: f32) -> Met {
         how_far(away_from, ray.through, ways[2]),
     );
     let stand = others * (1.0 - near.w);
+    let stands = all(stand >= vec3f(near.y)) && all(stand <= vec3f(near.z));
+    let parts = parts_at(plane, others);
+    let last = parts + 2u;
+    let there = vec3f(numbers[last.x].w, numbers[last.y].w, numbers[last.z].w);
     var colors = four(shown(part, at, 0.0, here));
-    if all(stand >= vec3f(near.y)) && all(stand <= vec3f(near.z)) {
-        let parts = parts_at(plane, others);
+    if stands && all(there == vec3f(1.0)) {
         colors[1] = shown(parts.x, meets(plane, parts.x, start, ways[0]), 0.0, here);
         colors[2] = shown(parts.y, meets(plane, parts.y, start, ways[1]), 0.0, here);
         colors[3] = shown(parts.z, meets(plane, parts.z, start, ways[2]), 0.0, here);

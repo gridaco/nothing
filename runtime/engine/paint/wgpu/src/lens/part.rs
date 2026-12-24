@@ -436,11 +436,23 @@ impl Part {
         times.floor().clamp(0., HALVINGS) as u32
     }
 
-    /// What `lens.wgsl` reads about it, and about its spot on the album.
-    pub(super) fn numbers(&self, spot: Option<&Spot>) -> [[f32; 4]; 3] {
-        let Some(Spot { block, by }) = spot else {
+    /// What `lens.wgsl` reads about it, and about its spot on the album. An open
+    /// lens has to know whether the image itself is there, any other one how its
+    /// pixels lie.
+    pub(super) fn numbers(&self, spot: Option<&Spot>, is_light: bool) -> [[f32; 4]; 3] {
+        let Some(Spot {
+            block,
+            by,
+            is_hidden,
+        }) = spot
+        else {
             // No point lies in such a box.
-            return [[0., 0., 0., 1.], [0., 0., 0., 1.], [0.; 4]];
+            return [[0., 0., 0., 1.]; 3];
+        };
+        let last = if is_light {
+            f64::from(!is_hidden)
+        } else {
+            self.loose
         };
         let place = self.place.moved(by.map(f64::from));
         let Area { min, max } = block.area();
@@ -448,7 +460,7 @@ impl Part {
         [
             [a, b, c, min[0]],
             [d, e, f, min[1]],
-            [max[0], max[1], self.per_square, self.loose],
+            [max[0], max[1], self.per_square, last],
         ]
         .map(|row| row.map(|n| n as f32))
     }

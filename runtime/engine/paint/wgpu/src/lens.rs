@@ -202,8 +202,9 @@ impl<'a> Sight<'a> {
             let first = first_part + plane.parts.start * 3;
             works.numbers.extend(plane.numbers(first));
         }
+        let is_light = self.lens.radius > 0.;
         for (part, spot) in &spots.parts {
-            works.numbers.extend(part.numbers(spot.as_ref()));
+            works.numbers.extend(part.numbers(spot.as_ref(), is_light));
         }
         let reads = |part: &Part| f64::from(1_u32 << part.halvings(rays.len() as u32)) + 1.;
         let tiles = self.tiles(shown, &spots.parts, reads);
@@ -222,7 +223,7 @@ impl<'a> Sight<'a> {
             works.numbers.push(plane.stand.away());
         }
         all.extend([
-            u32::from(self.lens.radius > 0.),
+            u32::from(is_light),
             first_ray as u32,
             rays.len() as u32,
             first_tile as u32,

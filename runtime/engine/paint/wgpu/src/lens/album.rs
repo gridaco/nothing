@@ -60,6 +60,8 @@ pub(super) struct Spot {
     pub(super) block: Block,
     /// How far all of the part was moved to get there.
     pub(super) by: [i32; 2],
+    /// Whether only copies of the image are there.
+    pub(super) is_hidden: bool,
 }
 
 /// An image on its way to an album. Everything is in the pixels of its part.
@@ -208,7 +210,11 @@ impl Album {
             let min = it.smallest().min.map(|at| at - GAP as i32);
             let by = [0, 1].map(|axis| corner[axis] as i32 - (min[axis] << it.copies));
             let block = it.shows.coarser(it.side()).moved(by);
-            parts[it.part].1 = Some(Spot { block, by });
+            parts[it.part].1 = Some(Spot {
+                block,
+                by,
+                is_hidden: it.hidden > 0,
+            });
         }
 
         let mut before = Vec::new();

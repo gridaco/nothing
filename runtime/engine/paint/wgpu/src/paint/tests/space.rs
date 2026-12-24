@@ -60,6 +60,16 @@ pub(super) fn turned(position: [f64; 3], about_down: f64, about_right: f64) -> P
     }
 }
 
+/// The same plane, moved so that a point of it lies where its zero point was.
+fn around(point: [f64; 2], pose: Pose) -> Pose {
+    let [across, down, _] = pose.axes;
+    let there = |axis: usize| across[axis] * point[0] + down[axis] * point[1];
+    Pose {
+        position: [0, 1, 2].map(|axis| pose.position[axis] - there(axis)),
+        ..pose
+    }
+}
+
 /// A board of 60 x 40 units with colored squares, one of them see-through, and
 /// a white dot.
 fn board(paint: Color) -> Items {
@@ -463,6 +473,75 @@ fn a_floor_through_an_open_lens_keeps_its_light() {
         };
         let [most, mean] = view.off(&mut painter, Quality::Finished, 13);
         assert!(most < 9. && mean < 2.6, "{radius}: {most:.1} {mean:.2}");
+    }
+}
+
+/// A plane that leans is painted in parts, and of those that are far out of focus
+/// there are only copies. If a ray looked for more than that, something solid
+/// would get holes where such a part ends.
+#[test]
+fn solid_things_stay_solid_on_planes_that_lean() {
+    let [ground, ink] = [color(1., 1., 1., 1.), color(0.6, 0.2, 0.8, 1.)];
+    let size = [72, 48];
+    let mut painter = painter();
+    let turns = [
+        (68., 60.),
+        (-52., 52.),
+        (0., 70.),
+        (65., -38.),
+        (45., 0.),
+        (30., 80.),
+    ];
+    for (across, down) in turns {
+        for number in 0..8_u32 {
+            let some =
+                |bit: u32, one: f64, other: f64| if number >> bit & 1 == 0 { one } else { other };
+            let radius = some(0, 2., 8.);
+            let lens = Lens {
+                pose: Pose::at([36., 24., 200.]),
+                focus: some(1, 200., 420.),
+                ..open(radius)
+            };
+            let middle = turned([36., 24., some(2, 0., 60.)], across, down);
+            // A square that reaches so far to all sides.
+            let square = |half: f32| {
+                let shape = rect([300. - half; 2], [300. + half; 2]);
+                let mut items = Items::default();
+                items.push(Place::HERE, drawing(shape, plain(ink)));
+                View {
+                    size,
+                    extent: size.map(f64::from),
+                    background: Some(ground),
+                    ..view(lens, vec![(around([300.; 2], middle), items)])
+                }
+            };
+            // Which pixels show a smaller one from all their corners and through
+            // the whole opening.
+            let smaller = square(150.);
+            let flat = [Flat::of(&smaller.planes[0].1)];
+            let is_inside = |pixel: &usize| {
+                let [x, y] = [pixel % 72, pixel / 72].map(|at| at as f64);
+                (0..32).all(|ray| {
+                    let corner = [x + f64::from(ray % 2), y + f64::from(ray / 2 % 2)];
+                    let turn = f64::from(ray / 4) * std::f64::consts::FRAC_PI_4;
+                    let through = [turn.cos(), turn.sin()].map(|part| part * radius * 1.09);
+                    smaller.ray(&flat, corner, through)[1] < 0.5
+                })
+            };
+            let inside: Vec<_> = (0..72 * 48).filter(is_inside).collect();
+            assert!(
+                inside.len() > 500,
+                "{across} {down} {number}: {}",
+                inside.len()
+            );
+            let picture = square(250.).picture();
+            for quality in [Quality::Draft, Quality::Finished] {
+                let painted = paint(&mut painter, &picture, quality);
+                let is_hole = |at: &&usize| painted[**at] != [153, 51, 204, 255];
+                let holes = inside.iter().filter(is_hole).count();
+                assert!(holes == 0, "{across} {down} {number} {quality:?}: {holes}");
+            }
+        }
     }
 }
 

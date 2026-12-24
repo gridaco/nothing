@@ -83,7 +83,7 @@ impl Sight<'_> {
             let slope = plane.stand.slope(&self.aside);
             let parts = (0..).zip(&spots[plane.parts.clone()]);
             let parts = parts.filter_map(|(number, (part, spot))| {
-                let Spot { block, by } = spot.as_ref()?;
+                let Spot { block, by, .. } = spot.as_ref()?;
                 let there = block.area().moved(by.map(|by| -f64::from(by)));
                 Some(Stands {
                     plane,
@@ -307,7 +307,11 @@ mod tests {
                     let part = part.halved([0; 2], &space.lens);
                     let seen = part.place.area_of(&card).within(part.seen);
                     let block = Block::around(seen);
-                    let spot = Spot { block, by: [0; 2] };
+                    let spot = Spot {
+                        block,
+                        by: [0; 2],
+                        is_hidden: false,
+                    };
                     (part, (!block.is_empty()).then_some(spot))
                 })
                 .collect();
