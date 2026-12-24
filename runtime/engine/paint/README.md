@@ -8,7 +8,7 @@ The [picture crate](picture/src/lib.rs) owns the description of one frame: what 
 
 The engine [describes a scene](../src/render/ncf/describe.rs) at one moment and size, and [walks through what stands in it](../src/render/ncf/describe/walk.rs). It samples values, reads footage, lays out text, solves rigs and cuts brush marks. Every mistake an author can make is reported here, with its file and line. What it [keeps between frames](../src/render/ncf.rs) only saves time. That includes [the start of a scene](../src/render/ncf/describe/first.rs), as long as nothing in it changes. A picture is always the whole frame, with that part in it.
 
-The [painter crate](wgpu/src/lib.rs) paints a picture on the graphics card with wgpu. It is the only painter, in previews and in exports. It never goes back to the scene, so after describing only a device can fail. Such a failure names no file and line. An author can still cause one: a picture can hold more than the device has room for, even when it is painted in small windows. [Why there is one painter](../../wg/rfcs/0019-painter-cutover.md)
+The [painter crate](wgpu/src/lib.rs) paints a picture on the graphics card with wgpu. It is the only painter, in previews and in exports. It never goes back to the scene, so after describing only a device can fail. Such a failure names the scene, but no line. An author can still cause one: a picture can hold more than the device has room for, even when it is painted in small windows. [Why there is one painter](../../wg/rfcs/0019-painter-cutover.md)
 
 The compositor [asks for the scenes of a film](../src/render/gpu/scenes.rs), keeps those that are finished, and [stacks them](../src/render/gpu.rs) in linear light.
 

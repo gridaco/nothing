@@ -135,7 +135,8 @@ impl Scenes {
         Ok(texture)
     }
 
-    /// The graphics card knows the picture by this name.
+    /// The graphics card knows the picture by this name, and a failure starts
+    /// with it.
     pub(super) fn paint(
         &self,
         picture: &Picture,
@@ -143,7 +144,7 @@ impl Scenes {
         name: &str,
     ) -> Result<wgpu::Texture> {
         let painted = self.painter.borrow_mut().paint(picture, quality, name);
-        painted.map_err(|error| GpuArtworkFault(error).into())
+        painted.map_err(|error| GpuArtworkFault(error.context(name.to_owned())).into())
     }
 }
 

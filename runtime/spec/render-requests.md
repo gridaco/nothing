@@ -47,7 +47,8 @@ and it uses the same accepted inputs, sample, dimensions, and fidelity.
 Cancellation takes precedence over retry when the request is no longer
 wanted. A picture that the painter can't draw, or that needs something the
 graphics card refuses, fails with the code `gpu_artwork_failed` and its
-reason. The next picture is tried as usual.
+reason. If a scene has too much on it for the painter, the reason names its
+file. The next picture is tried as usual.
 
 A picture is handed out only if the graphics card finished all work for it.
 macOS lets the card give up on a single pass and go on without a word, so

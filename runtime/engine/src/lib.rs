@@ -1080,6 +1080,28 @@ mod render_policy_tests {
     }
 
     #[test]
+    fn a_scene_with_too_much_on_it_says_which_one_it_is() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("crowded.nothing");
+        // Each of them reads farther out than the one around it.
+        let blur = r#"<group><filter><blur sigma="1000000000"/></filter>"#;
+        let [open, close] = [blur, "</group>"].map(|one| one.repeat(200));
+        let shape = r##"<shape><path d="M0 0H64V36Z"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>"##;
+        std::fs::write(
+            &path,
+            format!(r#"<scene width="64" height="36">{open}{shape}{close}</scene>"#),
+        )?;
+        let mut evaluator = options(&path, RenderPolicy::BestEffort)?;
+        let error = evaluator.render(0).err().context("a failure was hidden")?;
+        let diagnostics = render_policy::diagnostics(&error);
+        assert_eq!(diagnostics[0].code, "gpu_artwork_failed");
+        let message = &diagnostics[0].message;
+        let reason = "crowded.nothing: a picture of 64 x 36 pixels with too much on it";
+        assert!(message.ends_with(reason), "{message}");
+        Ok(())
+    }
+
+    #[test]
     fn a_lost_device_is_replaced_once_and_paints_the_same_pixels() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("sample.nothing");
