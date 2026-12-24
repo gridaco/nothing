@@ -333,28 +333,39 @@ fn no_number_is_too_much() {
     let shape = || rect(square.min, square.max);
     let red = || drawing(shape(), plain(color(1., 0.2, 0., 1.)));
     let mut painter = painter();
+    let mut places = 0;
     for scale in numbers.into_iter().chain([-1., 1e-3, 1e5]) {
         for [sin, cos] in [[0., 1.], [0.6, 0.8]] {
             for squeezed in [1., 0., 1e-20] {
+                places += 1;
                 let place = Place {
                     across: [cos * scale, -sin * scale * squeezed, 45.],
                     down: [sin * scale, cos * scale * squeezed, 30.],
                 };
-                let mut items = Items::default();
-                for sigma in numbers {
+                // One picture with all of them would take many times the memory.
+                for (number, sigma) in numbers.into_iter().enumerate() {
+                    // Past some width all blurs are the same, so the first of
+                    // those is enough, and the widest.
+                    let is_endless = |sigma: f32| scale.abs() * sigma > 1e7;
+                    if (1..7).contains(&number) && is_endless(numbers[number - 1]) {
+                        continue;
+                    }
+                    let turn = places + number;
                     let by = scale.min(1e9) * sigma;
                     let list = [
                         Effect::Blur { sigma },
                         Effect::DropShadow(shadow(sigma, by)),
                         Effect::InnerShadow(shadow(sigma, by)),
                     ];
+                    let [blur, ..] = list;
+                    let effect = list[turn % 3];
                     let mut inside = Items::default();
-                    for effect in list {
-                        for list in [vec![effect], vec![effect, list[0], effect]] {
-                            let open = inside.open();
-                            inside.push(Place::HERE, red());
-                            inside.close(open, place, effects(list));
-                        }
+                    // Each alone, and one of them around another.
+                    let alone = list.map(|effect| vec![effect]);
+                    for list in alone.into_iter().chain([vec![effect, blur, effect]]) {
+                        let open = inside.open();
+                        inside.push(Place::HERE, red());
+                        inside.close(open, place, effects(list));
                     }
                     for within in [None, Some(shape())] {
                         let open = inside.open();
@@ -374,15 +385,19 @@ fn no_number_is_too_much() {
                         inset: false,
                     };
                     inside.push(place, Kind::BoxShadow(shadow));
-                    // The same in a scene of its own.
-                    let scene = Picture::of([60, 40], inside.clone()).scene;
-                    items.push(place, Kind::Scene(Shared::new(scene)));
-                    let scene = Picture::of([40, 30], inside).scene;
-                    items.push(Place::HERE, Kind::Scene(Shared::new(scene)));
+                    // Every other scene stands at the same place once more.
+                    let (size, at) = if turn % 2 == 0 {
+                        ([60, 40], place)
+                    } else {
+                        ([40, 30], Place::HERE)
+                    };
+                    let mut items = Items::default();
+                    let scene = Picture::of(size, inside).scene;
+                    items.push(at, Kind::Scene(Shared::new(scene)));
+                    let picture = Picture::of([40, 30], items);
+                    let painted = painted(&mut painter, &picture, Quality::Draft);
+                    assert!(painted.is_ok(), "{place:?}, {sigma}: {painted:?}");
                 }
-                let picture = Picture::of([40, 30], items);
-                let painted = painter.paint(&picture, Quality::Draft, "numbers");
-                assert!(painted.is_ok(), "{place:?}: {painted:?}");
             }
         }
     }

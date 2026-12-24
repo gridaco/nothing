@@ -21,7 +21,7 @@ mod wide;
 mod windows;
 
 use super::*;
-use crate::testing::{device, device_with};
+use crate::testing::{device, device_with, work};
 use nothing_picture::{
     Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
     Grid, Group, Ink, Items, Kind, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule,
@@ -45,13 +45,34 @@ fn coarse() -> f64 {
 }
 
 fn painter() -> Painter {
-    let (device, queue) = device();
-    Painter::new(device, queue)
+    painter_on(device())
+}
+
+fn painter_on((device, queue): &(wgpu::Device, wgpu::Queue)) -> Painter {
+    work(device, || Painter::new(device, queue))
+}
+
+fn painted(painter: &mut Painter, picture: &Picture, quality: Quality) -> Result<wgpu::Texture> {
+    let device = painter.device.clone();
+    work(&device, || painter.paint(picture, quality, "test"))
 }
 
 /// The bytes of every pixel.
 fn paint(painter: &mut Painter, picture: &Picture, quality: Quality) -> Vec<[u8; 4]> {
-    bytes(&painter.paint(picture, quality, "test").unwrap())
+    bytes(&painted(painter, picture, quality).unwrap())
+}
+
+/// Paint with only so much room.
+fn within(
+    painter: &mut Painter,
+    picture: &Picture,
+    quality: Quality,
+    room: Room,
+) -> Result<wgpu::Texture> {
+    let device = painter.device.clone();
+    work(&device, || {
+        painter.paint_within(picture, quality, "test", room)
+    })
 }
 
 /// Paint with room for only so many pixels.
@@ -61,7 +82,7 @@ fn squeezed(
     quality: Quality,
     room: u64,
 ) -> Result<wgpu::Texture> {
-    painter.paint_within(picture, quality, "test", Room::of(room))
+    within(painter, picture, quality, Room::of(room))
 }
 
 fn bytes(texture: &wgpu::Texture) -> Vec<[u8; 4]> {
@@ -93,11 +114,12 @@ fn bytes_on(
         },
         texture.size(),
     );
-    queue.submit([encoder.finish()]);
-    buffer
-        .slice(..)
-        .map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
-    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    work(device, || {
+        queue.submit([encoder.finish()]);
+        let slice = buffer.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    });
     let bytes = buffer.slice(..).get_mapped_range().unwrap();
     (bytes.chunks(row as usize))
         .flat_map(|row| row[..width as usize * 4].as_chunks::<4>().0.to_vec())

@@ -82,8 +82,8 @@ fn no_buffer_has_to_hold_everything() {
         max_buffer_size: (most * size_of::<Corner>()) as u64,
         ..Default::default()
     });
-    let mut painter = Painter::new(&small.0, &small.1);
-    let other = painter.paint(&picture, Quality::Draft, "test").unwrap();
+    let mut painter = painter_on(&small);
+    let other = painted(&mut painter, &picture, Quality::Draft).unwrap();
     assert!(bytes_on(&small, &other) == one);
 }
 
@@ -91,7 +91,7 @@ fn no_buffer_has_to_hold_everything() {
 /// is.
 fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
     let mut painter = painter();
-    let painted = painter.paint(picture, Quality::Draft, "test").unwrap();
+    let painted = painted(&mut painter, picture, Quality::Draft).unwrap();
     let to = Destination {
         name: "test",
         view: painted.create_view(&Default::default()),
@@ -100,7 +100,9 @@ fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
         min: [0; 2],
         size: picture.size,
     };
-    let window = painter.window(picture, (whole, None), Quality::Draft, room, (&to, true));
+    let window = work(&device().0, || {
+        painter.window(picture, (whole, None), Quality::Draft, room, (&to, true))
+    });
     window.err().map(|full| full.much)
 }
 
@@ -134,8 +136,7 @@ fn windows_take_turns_with_their_textures() {
     );
     for (picture, room) in [pixels, things, bytes] {
         let mut painter = painter();
-        let painted = painter.paint_within(&picture, Quality::Draft, "test", room);
-        painted.unwrap();
+        within(&mut painter, &picture, Quality::Draft, room).unwrap();
         let load = &painter.pool.load;
         assert!(load.most < load.all / 3, "{} of {}", load.most, load.all);
     }
@@ -195,7 +196,7 @@ fn many_images_take_turns() {
         let picture = softened(80, sigma);
         let one = paint(&mut painter(), &picture, Quality::Draft);
         let mut painter = painter();
-        let other = painter.paint_within(&picture, Quality::Draft, "test", room);
+        let other = within(&mut painter, &picture, Quality::Draft, room);
         // The textures of the last window are still there.
         assert_eq!(painter.pool.bytes() <= room.bytes, helps);
         for (one, other) in one.iter().zip(bytes(&other.unwrap())) {
@@ -235,7 +236,7 @@ fn no_number_of_planes_is_too_much() {
             let picture = panes(100, radius, lean);
             let one = paint(&mut painter(), &picture, Quality::Draft);
             let mut painter = painter();
-            let other = painter.paint_within(&picture, Quality::Draft, "test", room);
+            let other = within(&mut painter, &picture, Quality::Draft, room);
             // How far each box of 16 x 16 pixels is off. Leaning stripes fall on
             // other pixels in each window.
             let mut boxes = [[0.; 4]; 24];
@@ -260,11 +261,10 @@ fn no_number_of_planes_is_too_much() {
 /// small part of a picture, the picture says so, and does no harm.
 #[test]
 fn a_picture_can_be_too_crowded() {
-    let (device, queue) = device_with(wgpu::Limits {
+    let mut painter = painter_on(&device_with(wgpu::Limits {
         max_storage_buffer_binding_size: 1 << 14,
         ..Default::default()
-    });
-    let mut painter = Painter::new(&device, &queue);
+    }));
     let red = || plain(color(1., 0., 0., 1.));
     let dots = |count: usize, side: f32| {
         let mut items = Items::default();
@@ -330,7 +330,7 @@ fn a_picture_can_be_too_crowded() {
         Picture::of([100; 2], items)
     };
     let mut says = |picture| {
-        let painted = painter.paint(&picture, Quality::Finished, "test");
+        let painted = painted(&mut painter, &picture, Quality::Finished);
         painted.err().map(|error| error.to_string())
     };
     // Coats, works, the stops of gradients, turns, and the rays of lenses.

@@ -78,11 +78,12 @@ impl<'p> Recorder<'p> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{device_with, work};
 
     /// If a device gets too much at once, it stops working.
     #[test]
     fn thousands_of_passes_reach_the_device() {
-        let (device, queue) = crate::testing::device_with(Default::default());
+        let (device, queue) = device_with(Default::default());
         let (lost, stops) = std::sync::mpsc::channel();
         device.set_device_lost_callback(move |_, reason| lost.send(reason).unwrap());
         let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -96,12 +97,14 @@ mod tests {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
-        let mut recorder = Recorder::new(&device, &queue, "many passes");
-        for _ in 0..5000 {
-            recorder.pass("one of them", &view, true, None);
-        }
-        recorder.hand_in();
-        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        work(&device, || {
+            let mut recorder = Recorder::new(&device, &queue, "many passes");
+            for _ in 0..5000 {
+                recorder.pass("one of them", &view, true, None);
+            }
+            recorder.hand_in();
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        });
         assert_eq!(stops.try_recv().ok(), None);
     }
 }
