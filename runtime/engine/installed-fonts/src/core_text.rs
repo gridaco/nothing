@@ -18,8 +18,8 @@ impl Fonts {
     /// family know fonts that were installed later.
     pub fn new() -> io::Result<Self> {
         let families = calls::families()
+            .ok_or_else(|| io::Error::other("Core Text doesn't list the installed fonts"))?
             .iter()
-            .flat_map(|names| names.iter())
             .map(|name| name.to_string())
             .collect();
         Ok(Self { families })
