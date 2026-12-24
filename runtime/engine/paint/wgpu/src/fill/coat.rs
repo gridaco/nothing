@@ -46,8 +46,7 @@ impl<'a> Fill<'a> {
         data: &mut CoatData,
     ) -> Option<(Colored, Source, Share)> {
         let mut units = |place: ToPixels| {
-            [data.across, data.down] =
-                [place.across, place.down].map(|row| row.map(|number| number as f32));
+            [data.across, data.down] = [place.across, place.down].map(countable);
         };
         Some(match draw.coat {
             Coat::Color(color) => {
@@ -157,6 +156,14 @@ fn weighed(color: &Color, fade: f32) -> [f32; 4] {
         color.blue * alpha,
         alpha,
     ]
+}
+
+/// A row of units for the shader, which can't count as far. What is over
+/// within so small a part of a pixel looks the same if it takes a little longer.
+fn countable(row: [f64; 3]) -> [f32; 3] {
+    const STEEP: f64 = 1e15;
+    let steep = row[0].abs().max(row[1].abs());
+    row.map(|number| (number * (STEEP / steep).min(1.)) as f32)
 }
 
 /// From the units of a ramp to those that the shader reads it in: how far

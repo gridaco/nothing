@@ -264,6 +264,58 @@ fn a_thing_stays_with_its_endless_shadow() {
     }
 }
 
+/// However short a ramp is, it shows its last color after its end.
+#[test]
+fn a_ramp_can_be_as_short_as_a_number() {
+    let stops = [(0., [1., 0., 0.]), (0.5, [0., 1., 0.]), (1., [0., 0.4, 1.])];
+    let stops = stops.map(|(at, [red, green, blue])| Stop {
+        at,
+        color: color(red, green, blue, 1.),
+    });
+    let mut painter = painter();
+    for short in [1e-45, 1e-38, 1e-37, 1e-30, 1e-19, 1e-9, 0.1, 9.] {
+        let center = [0.; 2];
+        let ramps = [
+            Ramp::Linear {
+                from: center,
+                to: [short, short / 3.],
+            },
+            Ramp::Radial {
+                center,
+                radius: short,
+            },
+            Ramp::Diamond {
+                center,
+                radii: [short; 2],
+            },
+            Ramp::Diamond {
+                center,
+                radii: [7., short],
+            },
+        ];
+        for ramp in ramps {
+            for scale in [0.01, 1., 300.] {
+                let place = Place {
+                    across: [0.8 * scale, -0.6 * scale, 10.2],
+                    down: [0.6 * scale, 0.8 * scale, 7.7],
+                };
+                let fill = Fill::Gradient(Gradient {
+                    ramp: ramp.clone(),
+                    stops: stops.to_vec(),
+                });
+                let blend = Blend::Normal;
+                let far = 40. / scale;
+                let shape = rect([-far; 2], [far; 2]);
+                let mut items = Items::default();
+                items.push(place, drawing(shape, vec![Ink { fill, blend }]));
+                let picture = Picture::of([24, 16], items);
+                let differs = differs(&mut painter, &picture, Quality::Draft, 0., 1.5 + coarse());
+                assert_eq!(differs, None, "{ramp:?} {scale}");
+            }
+        }
+    }
+}
+
 /// Nothing that the format accepts fails, or is too much for the device.
 #[test]
 fn no_number_is_too_much() {
