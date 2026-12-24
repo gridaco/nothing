@@ -104,6 +104,9 @@ pub(crate) struct Fill<'a> {
     first: usize,
     /// How many draws this run has so far.
     draws: u32,
+    /// How many corners the window can show, and how many it shows so far.
+    most: usize,
+    shown: usize,
 }
 
 /// The image that is painted.
@@ -125,11 +128,13 @@ impl On {
 }
 
 impl<'a> Fill<'a> {
+    /// If the window shows more than `most` corners, the rest is left out.
     pub(crate) fn new(
         plan: &'a Plan<'a>,
         images: &'a [Spot],
         stills: &'a [Place],
         textures: &'a mut Textures,
+        most: usize,
     ) -> Self {
         Self {
             plan,
@@ -144,7 +149,20 @@ impl<'a> Fill<'a> {
             calls: Vec::new(),
             first: 0,
             draws: 0,
+            most,
+            shown: 0,
         }
+    }
+
+    /// Whether the window shows so much that something was left out.
+    pub(crate) fn is_crowded(&self) -> bool {
+        self.shown > self.most
+    }
+
+    /// How many corners some calls draw.
+    pub(crate) fn corners_of(&self, calls: &Range<usize>) -> usize {
+        let calls = &self.calls[calls.clone()];
+        calls.iter().map(|call| call.corners.len()).sum()
     }
 
     /// The draws of one run.
@@ -167,8 +185,20 @@ impl<'a> Fill<'a> {
                 }
             }
             let masks = masks.into_iter().map(|(_, step)| step);
+            // What a blur reads can reach far past the window. A smaller window
+            // would need nearly as much of it, so it doesn't count.
+            let window = self.plan.stills[0].block.size;
+            let sides = about.block.size.into_iter().zip(window);
+            let counts = sides.into_iter().all(|(side, shown)| side <= 2 * shown);
             for step in masks.chain(&about.steps[steps.clone()]) {
+                if self.is_crowded() {
+                    break;
+                }
+                let before = self.corners.len();
                 self.step(&on, step);
+                if counts {
+                    self.shown += self.corners.len() - before;
+                }
             }
         }
         self.first..self.calls.len()
@@ -299,22 +329,23 @@ impl<'a> Fill<'a> {
                 Form::Shape(shape, place) => {
                     let place = place.moved(on.move_by());
                     let shape = cut(shape);
+                    let near = near(&place, &area, shape.astray());
                     let astray = shape.astray() * place.stretch();
-                    for line in shape.lines() {
+                    for line in shape.lines().filter(|line| near.may_show(line)) {
                         let line = line.map(|end| place.at(end.map(f64::from)));
                         self.line(on, line, &area, astray);
                     }
                     let (triangles, _) = shape.corners.as_chunks::<3>();
-                    let triangles = triangles
-                        .iter()
-                        .map(|corners| corners.map(|corner| place.at(corner.map(f64::from))));
+                    let moved =
+                        |corners: &[[f32; 2]; 3]| corners.map(|at| place.at(at.map(f64::from)));
                     if area.holds(&place.area(&shape.bounds)) {
                         for corners in triangles {
-                            self.triangle(corners, coat);
+                            self.triangle(moved(corners), coat);
                         }
                     } else {
-                        for corners in triangles {
-                            edge::within(corners, &area, |part| self.triangle(part, coat));
+                        for corners in triangles.iter().filter(|it| near.may_show(*it)) {
+                            let part = |part| self.triangle(part, coat);
+                            edge::within(moved(corners), &area, part);
                         }
                     }
                 }
@@ -423,6 +454,18 @@ impl<'a> Fill<'a> {
         }
         first..self.corners.len() as u32
     }
+}
+
+/// Where a shape at a place may show in an area, in the shape's units. A small
+/// window shows little of a large shape, and what is not even near can be left
+/// out before it is moved. `astray` is how far its triangles may stray.
+fn near(place: &ToPixels, area: &Area, astray: f64) -> Area {
+    let near = place.back().map(|back| back.area_of(area));
+    near.map_or(Area::EVERYWHERE, |near| {
+        let [width, height] = [0, 1].map(|axis| near.max[axis] - near.min[axis]);
+        // The way back isn't exact.
+        near.wider(width.max(height) / 16. + astray)
+    })
 }
 
 /// From how far along two sides of a triangle a point is to where it is.

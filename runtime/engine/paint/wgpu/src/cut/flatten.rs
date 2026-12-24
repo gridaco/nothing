@@ -18,6 +18,9 @@ pub(super) struct Chains {
 /// More lines than this for one curve show nothing that fewer don't.
 const MOST: f64 = 16_384.;
 
+/// What is left out of a chain strays by so much of what a curve may.
+const FINER: f64 = 1. / 16.;
+
 /// Follow an outline so closely that no line strays farther from it than
 /// `stray`, in the outline's units. An outline with a point that isn't a
 /// finite number has no inside.
@@ -45,7 +48,12 @@ pub(super) fn flatten(outline: &Outline, stray: f64, near: Option<Area>) -> (Cha
         }
     };
     let finite = chains.points.as_flattened().iter().all(|at| at.is_finite());
-    (if finite { chains } else { Chains::default() }, rule)
+    let chains = if finite {
+        chains.thinned(stray)
+    } else {
+        Chains::default()
+    };
+    (chains, rule)
 }
 
 impl Chains {
@@ -75,6 +83,33 @@ impl Chains {
         if self.points.len() > self.start() {
             self.ends.push(self.points.len());
         }
+    }
+
+    /// The same chains, but with fewer points where a pixel shows many of them.
+    /// The edge of a stroke has thousands if it is much larger in its own units
+    /// than in the picture.
+    fn thinned(self, stray: f64) -> Self {
+        let is_dense = |points: &[[f32; 2]]| {
+            let lines = points.windows(2);
+            let long: f64 = lines.map(|ends| length(way(ends[0], ends[1]))).sum();
+            points.len() > 3 && long < stray * points.len() as f64
+        };
+        if !self.iter().any(is_dense) {
+            return self;
+        }
+        let mut chains = Self {
+            near: self.near,
+            ..Self::default()
+        };
+        for points in self.iter() {
+            if is_dense(points) {
+                thin(points, stray * FINER, &mut chains.points);
+            } else {
+                chains.points.extend(points);
+            }
+            chains.end();
+        }
+        chains
     }
 
     /// Whether nothing between some points comes near.
@@ -187,6 +222,65 @@ impl Chains {
         }
         self.line(points[points.len() - 1]);
     }
+}
+
+/// Pick points of a chain, so that the lines between them stray no farther than
+/// `close` from the others.
+fn thin(points: &[[f32; 2]], close: f64, picked: &mut Vec<[f32; 2]>) {
+    let mut last = points[0];
+    picked.push(last);
+    let mut sight = Sight::default();
+    for pair in points.windows(2) {
+        if !sight.passes(way(last, pair[1]), close) {
+            last = pair[0];
+            picked.push(last);
+            sight = Sight::default();
+            sight.passes(way(last, pair[1]), close);
+        }
+    }
+    picked.push(points[points.len() - 1]);
+}
+
+/// Which ways a line can go from a point so that it passes all that follow.
+struct Sight {
+    /// The way to the first of them that isn't right there.
+    ahead: Option<Point>,
+    /// The angles to both sides of it.
+    between: [f64; 2],
+    /// How far away the farthest of them is.
+    far: f64,
+}
+
+impl Default for Sight {
+    fn default() -> Self {
+        Self {
+            ahead: None,
+            between: [-PI, PI],
+            far: 0.,
+        }
+    }
+}
+
+impl Sight {
+    /// Whether a line that goes this way ends no nearer than the points before
+    /// and passes them so closely. It has to pass this end too from then on.
+    fn passes(&mut self, to: Point, close: f64) -> bool {
+        let far = length(to);
+        if far <= close && self.ahead.is_none() {
+            return true;
+        }
+        let [x, y] = *self.ahead.get_or_insert(to);
+        let angle = (x * to[1] - y * to[0]).atan2(x * to[0] + y * to[1]);
+        let [least, most] = self.between;
+        let slack = (close / far).min(1.).asin();
+        self.between = [least.max(angle - slack), most.min(angle + slack)];
+        self.far = self.far.max(far);
+        (least..=most).contains(&angle) && far + close >= self.far
+    }
+}
+
+fn way(from: [f32; 2], to: [f32; 2]) -> Point {
+    [0, 1].map(|axis| f64::from(to[axis]) - f64::from(from[axis]))
 }
 
 fn steps(needed: f64) -> usize {
@@ -319,6 +413,52 @@ mod tests {
         let seen: Vec<_> = whole.iter().filter(is_near).collect();
         assert!(seen.len() > 10 && part.iter().filter(is_near).eq(seen.iter().copied()));
         assert!(part.len() < seen.len() + 8 && part.len() * 8 < whole.len());
+    }
+
+    /// A coast with many bays, a few lines that go there and back, and far more
+    /// points than anybody can see.
+    #[test]
+    fn many_points_in_a_pixel_become_few() {
+        let count = 200_000;
+        let coast = (0..count).map(|number| {
+            let angle = f64::from(number) / f64::from(count) * 2. * PI;
+            let spike = if number % 50_000 < 40 { 3. } else { 0. };
+            let radius = 20. + (angle * 9.).sin() + spike;
+            [radius * angle.cos(), radius * angle.sin()].map(|at| at as f32)
+        });
+        let coast: Vec<_> = coast.collect();
+        let mut verbs = vec![Verb::Move];
+        verbs.resize(coast.len(), Verb::Line);
+        let trace = Trace::new(verbs, coast.clone(), Vec::new(), Rule::NonZero).unwrap();
+        let outline = Outline::Trace(trace);
+        let stray = 1. / 64.;
+        let few = &chains(&outline, stray)[0];
+        assert!(few.len() < 1500, "{} points", few.len());
+        assert_eq!(
+            [few[0], few[few.len() - 1]],
+            [coast[0], coast[coast.len() - 1]]
+        );
+        let mut lines = few.windows(2);
+        let mut line = lines.next().unwrap();
+        for &at in &coast {
+            // Every point lies on the line that takes its place.
+            while at == line[1]
+                && let Some(next) = lines.next()
+            {
+                line = next;
+            }
+            let [along, to] = [way(line[0], line[1]), way(line[0], at)];
+            let far = length(along);
+            let share = ((to[0] * along[0] + to[1] * along[1]) / (far * far)).clamp(0., 1.);
+            let off = [0, 1].map(|axis| to[axis] - share * along[axis]);
+            assert!(
+                length(off) < 1.5 * FINER * stray,
+                "{at:?} is off by {off:?}"
+            );
+        }
+        // Fewer points are all needed.
+        let seen = 1. / 8192.;
+        assert_eq!(chains(&outline, seen)[0], coast);
     }
 
     #[test]

@@ -14,6 +14,7 @@ use crate::{
         nodes::Nodes,
     },
     pool::Pool,
+    portions::Portions,
     recorder::Recorder,
     sheet::{LONGEST, ROOM},
     split::Splitter,
@@ -145,8 +146,8 @@ impl Painter {
     }
 
     /// Paint a picture on a texture. Where that takes more room at once than
-    /// there is, it is divided into windows that are painted one by one, unless
-    /// that doesn't help.
+    /// there is, it is divided into windows that are painted one by one, as long
+    /// as that helps.
     fn windows(
         &mut self,
         picture: &Picture,
@@ -162,12 +163,14 @@ impl Painter {
         while let Some(window) = waiting.pop() {
             // Brushes look at two points in a row for each pixel.
             if window.size.iter().all(|&side| side * 2 <= LONGEST) {
-                if self.window(picture, window, quality, room, (to, first)) {
-                    first = false;
-                    continue;
-                }
-                if room.is_plenty(&window) {
-                    return false;
+                match self.window(picture, window, quality, room, (to, first)) {
+                    Ok(()) => {
+                        first = false;
+                        continue;
+                    }
+                    Err(TooMuch::Pixels) if room.is_plenty(&window) => return false,
+                    Err(TooMuch::Things) if window.count() <= DENSE => return false,
+                    Err(_) => {}
                 }
             }
             let [one, other] = window.halves();
@@ -176,8 +179,8 @@ impl Painter {
         true
     }
 
-    /// Paint the part of a picture that lies in a window, unless an image that
-    /// this takes has no room.
+    /// Paint the part of a picture that lies in a window, unless that takes too
+    /// much at once.
     fn window(
         &mut self,
         picture: &Picture,
@@ -185,30 +188,41 @@ impl Painter {
         quality: Quality,
         room: Room,
         (to, first): (&Destination<'_>, bool),
-    ) -> bool {
+    ) -> Result<(), TooMuch> {
         // First everything that needs no device.
         let nodes = Nodes::new(picture, &window, &mut self.cuts);
         let plan = Plan::new(&nodes, window, room);
         if !plan.fits(room) {
-            return false;
+            return Err(TooMuch::Pixels);
         }
-        let Some(mut layout) = Layout::new(&plan, quality, &mut self.textures) else {
-            return false;
+        let layout = Layout::new(&plan, quality, &mut self.textures);
+        let mut layout = layout.ok_or(TooMuch::Pixels)?;
+        let most = room.corners();
+        let limit = if window.count() > DENSE {
+            most
+        } else {
+            usize::MAX
         };
-        let mut fill = Fill::new(&plan, &layout.images, &layout.stills, &mut self.textures);
+        let (images, stills) = (&layout.images, &layout.stills);
+        let mut fill = Fill::new(&plan, images, stills, &mut self.textures, limit);
         let runs = layout.stages.iter_mut().map(|stage| {
             let Stage::Images(batch) = stage else {
                 return Default::default();
             };
             let first = fill.lines.len() as u32;
-            let calls = batch.runs.iter().map(|run| fill.run(run)).collect();
+            let calls: Vec<_> = batch.runs.iter().map(|run| fill.run(run)).collect();
             let lines = first..fill.lines.len() as u32;
             if lines.is_empty() {
                 batch.paint_once();
             }
+            let corners = calls.iter().map(|calls| fill.corners_of(calls)).max();
+            batch.ease(corners.unwrap_or(0));
             (calls, lines)
         });
         let (calls, splits) = runs.unzip();
+        if fill.is_crowded() {
+            return Err(TooMuch::Things);
+        }
         let Fill {
             corners,
             coats,
@@ -218,28 +232,45 @@ impl Painter {
             ..
         } = fill;
 
-        // Then all that the device needs before it starts.
-        self.tools.want(&layout, &draws);
-        self.textures.finish(&self.tools.brushes.layouts);
         let mut data = Turns::new(&self.device);
         let turns = layout.stages.iter().map(|stage| match stage {
             Stage::Images(batch) => data.turns(batch),
             _ => Vec::new(),
         });
         let turns = turns.collect();
+        // Every draw can read all of these, so none can be divided.
+        let (works, numbers) = (layout.data(), &layout.works.numbers);
+        let lists: [&[u8]; 5] = [
+            bytemuck::cast_slice(&works),
+            bytemuck::cast_slice(numbers),
+            bytemuck::cast_slice(&coats),
+            bytemuck::cast_slice(&stops),
+            &data.bytes,
+        ];
+        let limits = self.device.limits();
+        let largest = (limits.max_storage_buffer_binding_size).min(limits.max_buffer_size);
+        if lists.iter().any(|list| list.len() as u64 > largest) {
+            return Err(TooMuch::Things);
+        }
+
+        // Then all that the device needs before it starts.
+        self.tools.want(&layout, &draws);
+        self.textures.finish(&self.tools.brushes.layouts);
+        let [works, numbers, coats, stops, data] = lists;
         let storage = wgpu::BufferUsages::STORAGE;
-        let works = self.buffer("works", &layout.data(), storage);
-        let numbers = self.buffer("numbers", &layout.works.numbers, storage);
+        let works = self.buffer("works", works, storage);
+        let numbers = self.buffer("numbers", numbers, storage);
+        let device = &self.device;
         let painting = Painting {
             layout: &layout,
             draws: &draws,
-            corners: self.buffer("corners", &corners, wgpu::BufferUsages::VERTEX),
-            lines: self.buffer("lines", &lines, wgpu::BufferUsages::VERTEX),
-            artwork: self.buffer("artwork", &layout.tones.corners, wgpu::BufferUsages::VERTEX),
+            corners: Portions::new(device, "corners", &corners, most),
+            lines: Portions::new(device, "lines", &lines, most),
+            artwork: Portions::new(device, "artwork", &layout.tones.corners, most),
             turn: self.turn(
-                &self.buffer("turns", &data.bytes, wgpu::BufferUsages::UNIFORM),
-                &self.buffer("coats", &coats, storage),
-                &self.buffer("stops", &stops, storage),
+                &self.buffer("turns", data, wgpu::BufferUsages::UNIFORM),
+                &self.buffer("coats", coats, storage),
+                &self.buffer("stops", stops, storage),
             ),
             works: self.tools.workshop.shared(&works, &numbers),
             calls,
@@ -256,17 +287,12 @@ impl Painter {
         averager.settle(&mut recorder, &painted, &to.view, &window, first);
         recorder.hand_in();
         self.pool.rest();
-        true
+        Ok(())
     }
 
-    fn buffer<T: bytemuck::Pod>(
-        &self,
-        label: &str,
-        contents: &[T],
-        usage: wgpu::BufferUsages,
-    ) -> wgpu::Buffer {
+    fn buffer(&self, label: &str, contents: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
         // A device refuses to bind nothing at all, or less than one thing.
-        let contents = match bytemuck::cast_slice(contents) {
+        let contents = match contents {
             [] => &[0; 256],
             bytes => bytes,
         };
@@ -306,6 +332,20 @@ impl Painter {
         })
     }
 }
+
+/// Why a window isn't painted at once.
+#[derive(Debug, PartialEq)]
+enum TooMuch {
+    /// An image has no room. In a small window it takes hardly less than in a
+    /// tiny one.
+    Pixels,
+    /// It shows too many things. Each half of it shows fewer.
+    Things,
+}
+
+/// Windows with so few pixels aren't divided because of what they show. All of
+/// it may lie on the same spot.
+const DENSE: u64 = 64 * 64;
 
 /// Where a picture goes, and what it is called.
 struct Destination<'p> {

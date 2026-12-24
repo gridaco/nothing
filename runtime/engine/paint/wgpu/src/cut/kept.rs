@@ -24,12 +24,13 @@ pub(crate) type Shape = Arc<OnceLock<Cut>>;
 #[derive(Default)]
 pub(crate) struct Cuts {
     /// By the address of the outline, which nothing else has while it lives.
-    kept: HashMap<(usize, Piece), Kept>,
+    kept: HashMap<usize, Vec<Kept>>,
     waiting: Vec<(Shared<Outline>, Piece, Shape)>,
 }
 
 struct Kept {
     owner: Weak<Outline>,
+    piece: Piece,
     shape: Shape,
     /// Whether the picture that is painted now asked for it.
     used: bool,
@@ -38,7 +39,7 @@ struct Kept {
 /// How an outline is cut. Pictures that differ only a little ask for the same
 /// piece. And the same picture always gets the same triangles, whatever was
 /// painted before.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Piece {
     /// Its units take up to so many pixels, as a power of two.
     fineness: i32,
@@ -47,7 +48,7 @@ struct Piece {
 }
 
 /// A few tiles side by side, each with sides of a power of two.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Tiles {
     side: [i32; 2],
     min: [i64; 2],
@@ -88,24 +89,37 @@ impl Cuts {
         let near = place.back().filter(|_| points(outline) > LARGE);
         let near = near.map(|back| back.area_of(seen));
         let near = near.filter(|near| !near.is_empty());
-        let near = near.map(|near| Tiles::around(&near));
+        let tiles = near.map(|near| Tiles::around(&near));
         let piece = Piece {
             // Beyond these nothing can be seen, or nothing can be told apart.
             fineness: place.stretch().log2().ceil().clamp(-64., 64.) as i32,
-            near: near.filter(|near| !near.area().holds(&rough(outline).into())),
+            near: tiles.filter(|near| !near.area().holds(&rough(outline).into())),
         };
-        let key = (Arc::as_ptr(outline.arc()).addr(), piece);
-        let kept = self.kept.entry(key).or_insert_with(|| {
+        let address = Arc::as_ptr(outline.arc()).addr();
+        let pieces = self.kept.entry(address).or_default();
+        // A window needs less than a larger one of the same picture did.
+        let holds = |kept: &Kept| {
+            let area = kept.piece.near.map(|tiles| tiles.area());
+            kept.piece.fineness == piece.fineness
+                && area.is_none_or(|area| near.is_some_and(|near| area.holds(&near)))
+        };
+        let numbers = 0..pieces.len();
+        let shown = (numbers.clone()).filter(|&at| pieces[at].used && holds(&pieces[at]));
+        let kept = shown.min_by_key(|&at| pieces[at].piece);
+        let kept = kept.or_else(|| numbers.clone().find(|&at| pieces[at].piece == piece));
+        let at = kept.unwrap_or_else(|| {
             let shape = Shape::default();
             self.waiting.push((outline.clone(), piece, shape.clone()));
-            Kept {
+            pieces.push(Kept {
                 owner: Arc::downgrade(outline.arc()),
+                piece,
                 shape,
                 used: true,
-            }
+            });
+            numbers.end
         });
-        kept.used = true;
-        kept.shape.clone()
+        pieces[at].used = true;
+        pieces[at].shape.clone()
     }
 
     /// Cut everything that was asked for.
@@ -142,9 +156,12 @@ impl Cuts {
     /// Let go of what nobody can ask for again once a picture is painted, and
     /// of parts that it didn't show.
     pub(crate) fn sweep(&mut self) {
-        self.kept.retain(|(_, piece), kept| {
-            let used = std::mem::take(&mut kept.used);
-            kept.owner.strong_count() > 0 && (used || piece.near.is_none())
+        self.kept.retain(|_, pieces| {
+            pieces.retain_mut(|kept| {
+                let used = std::mem::take(&mut kept.used);
+                kept.owner.strong_count() > 0 && (used || kept.piece.near.is_none())
+            });
+            !pieces.is_empty()
         });
     }
 }
@@ -174,6 +191,10 @@ mod tests {
         }))
     }
 
+    fn count(cuts: &Cuts) -> usize {
+        cuts.kept.values().map(Vec::len).sum()
+    }
+
     #[test]
     fn an_outline_is_cut_once_for_each_size() {
         let mut cuts = Cuts::default();
@@ -191,7 +212,7 @@ mod tests {
         ));
         // It lives as long as the outline.
         cuts.sweep();
-        assert_eq!(cuts.kept.len(), 2);
+        assert_eq!(count(&cuts), 2);
         drop(outline);
         cuts.sweep();
         assert!(cuts.kept.is_empty());
@@ -240,17 +261,26 @@ mod tests {
             cut.corners.len()
         );
         assert!(cut.bounds.min[0] < 490. && cut.bounds.max[0] > 510.);
+        // So does a smaller window of the same picture.
+        let window = Area {
+            min: [-90., 0.],
+            max: [10., 100.],
+        };
+        assert!(Arc::ptr_eq(
+            &here,
+            &cuts.want(&outline, &camera(5000.), &window)
+        ));
         // Another picture shows only one of the two.
         cuts.sweep();
         cuts.want(&outline, &camera(5000.), &SEEN);
         cuts.sweep();
-        assert_eq!(cuts.kept.len(), 1);
+        assert_eq!(count(&cuts), 1);
         // From far away all of it can be seen, and that is kept.
         let whole = cuts.want(&outline, &ToPixels::scaled([0.005; 2]), &SEEN);
         cuts.finish();
         assert_eq!(whole.get().unwrap().corners.len(), LARGE * 6);
         cuts.sweep();
         cuts.sweep();
-        assert_eq!(cuts.kept.len(), 1);
+        assert_eq!(count(&cuts), 1);
     }
 }

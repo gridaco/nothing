@@ -247,6 +247,11 @@ impl Room {
         window.count() * 64 <= self.pixels
     }
 
+    /// How many corners a buffer holds, and a window can show.
+    pub(crate) fn corners(&self) -> usize {
+        self.pixels as usize
+    }
+
     /// How often something can be painted smaller that a blur halves so often.
     fn hides(&self, halvings: [u32; 2]) -> [u32; 2] {
         halvings.map(|times| (self.left).map_or(HALVINGS, |left| times.saturating_sub(left)))

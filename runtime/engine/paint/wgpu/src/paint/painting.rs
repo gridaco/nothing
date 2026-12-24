@@ -12,6 +12,7 @@ use crate::{
         layout::{Layout, Stage},
     },
     pool::{Finished, Kind, Pool, Sheet},
+    portions::Portions,
     recorder::Recorder,
     sheet::{LONGEST, Shelf},
     split::SPLIT,
@@ -27,11 +28,11 @@ pub(super) struct Painting<'p> {
     pub(super) pool: &'p mut Pool,
     pub(super) layout: &'p Layout,
     pub(super) draws: &'p [Call],
-    pub(super) corners: wgpu::Buffer,
+    pub(super) corners: Portions,
     /// Where all that is painted begins and ends.
-    pub(super) lines: wgpu::Buffer,
+    pub(super) lines: Portions,
     /// The corners of all marks.
-    pub(super) artwork: wgpu::Buffer,
+    pub(super) artwork: Portions,
     /// What all draws share.
     pub(super) turn: wgpu::BindGroup,
     /// What all works share.
@@ -97,7 +98,7 @@ impl Painting<'_> {
         let layouts = &self.tools.brushes.layouts;
         let (kind, size) = (Kind::plain(SPLIT), batch.sheets[0].size);
         let split = self.pool.still(layouts, self.textures, kind, size);
-        let lines = self.splits[number].clone();
+        let lines = &self.splits[number];
         (self.tools.splitter).split(recorder, &self.lines, lines, &split);
         for (count, turn) in self.turns[number].iter().enumerate() {
             let mut sheets: Vec<Option<Arc<Sheet>>> = batch.sheets.iter().map(|_| None).collect();
@@ -118,10 +119,14 @@ impl Painting<'_> {
                 let side = LONGEST as f32;
                 pass.set_viewport(0., 0., side, side, 0., 1.);
                 pass.set_bind_group(0, &self.turn, &[turn.data[run.sheet]]);
-                pass.set_vertex_buffer(0, self.corners.slice(..));
+                let mut set = None;
                 for call in &self.draws[calls.clone()] {
                     let sheets = (&*sheets, run.sheet);
-                    self.draw(&mut pass, call, sheets, (there, &split), turn.passes);
+                    self.prepare(&mut pass, call, sheets, (there, &split));
+                    let passes = 0..turn.passes;
+                    (self.corners).draw(&mut pass, &call.corners, &mut set, |pass, corners| {
+                        pass.draw(corners, passes.clone());
+                    });
                 }
                 // No other image shows what these have shown.
                 if let Some(shown) = sheets.get_mut(run.sheet + 1) {
@@ -135,13 +140,13 @@ impl Painting<'_> {
         }
     }
 
-    fn draw(
+    /// Set all that a call needs, except for its corners.
+    fn prepare(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         call: &Call,
         (sheets, here): (&[Option<Arc<Sheet>>], usize),
         (there, split): (&There, &Finished),
-        passes: u32,
     ) {
         pass.set_pipeline(self.tools.brushes.pipeline(call.brush));
         pass.set_stencil_reference(call.masks);
@@ -162,7 +167,6 @@ impl Painting<'_> {
         if let Some(share) = share {
             pass.set_bind_group(2, share, &[]);
         }
-        pass.draw(call.corners.clone(), 0..passes);
     }
 
     /// Lay the artwork of all marks of a shelf.
@@ -171,13 +175,15 @@ impl Painting<'_> {
         let mut pass = recorder.pass("tones", &to.view, true, Some(fresh(&taken, None)));
         let [width, height] = shelf.size;
         pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
-        pass.set_vertex_buffer(0, self.artwork.slice(..));
+        let mut set = None;
         for (number, [x, y], [width, height]) in self.layout.tones.boxes(shelf) {
             pass.set_scissor_rect(x, y, width, height);
             for call in &self.layout.tones.calls[number] {
                 pass.set_pipeline(self.tools.press.pipeline(call.lay));
                 pass.set_bind_group(0, self.textures.pixels(call.artwork), &[]);
-                pass.draw(call.corners.clone(), 0..1);
+                (self.artwork).draw(&mut pass, &call.corners, &mut set, |pass, corners| {
+                    pass.draw(corners, 0..1);
+                });
             }
         }
     }

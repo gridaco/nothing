@@ -5,7 +5,7 @@
 //! something begins or ends within a pixel. So all lines at which that can
 //! happen are drawn on a texture first, wide enough to come over the middle of
 //! every pixel that they run through.
-use crate::{pixels::Area, pool, recorder::Recorder, sheet::LONGEST};
+use crate::{pixels::Area, pool, portions::Portions, recorder::Recorder, sheet::LONGEST};
 use std::ops::Range;
 
 /// The format of a texture that says which pixels are split.
@@ -110,8 +110,8 @@ impl Splitter {
     pub(crate) fn split(
         &self,
         recorder: &mut Recorder<'_>,
-        lines: &wgpu::Buffer,
-        these: Range<u32>,
+        lines: &Portions,
+        these: &Range<u32>,
         to: &pool::Finished,
     ) {
         let mut pass = recorder.pass("split", &to.view, true, None);
@@ -119,7 +119,8 @@ impl Splitter {
         let side = LONGEST as f32;
         pass.set_viewport(0., 0., side, side, 0., 1.);
         pass.set_pipeline(&self.pipeline);
-        pass.set_vertex_buffer(0, lines.slice(..));
-        pass.draw(0..4, these);
+        lines.draw(&mut pass, these, &mut None, |pass, these| {
+            pass.draw(0..4, these);
+        });
     }
 }

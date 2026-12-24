@@ -187,6 +187,17 @@ impl Area {
                 .all(|axis| self.min[axis] <= other.min[axis] && other.max[axis] <= self.max[axis])
     }
 
+    /// Whether something between some points could be inside. If not, all of
+    /// them are beyond the same side.
+    pub(crate) fn may_show(&self, points: &[[f32; 2]]) -> bool {
+        (0..2).all(|axis| {
+            let reaches = |inside: &dyn Fn(f64) -> bool| {
+                points.iter().any(|point| inside(f64::from(point[axis])))
+            };
+            reaches(&|at| at >= self.min[axis]) && reaches(&|at| at <= self.max[axis])
+        })
+    }
+
     pub(crate) fn moved(self, by: [f64; 2]) -> Self {
         Self {
             min: [0, 1].map(|axis| self.min[axis] + by[axis]),

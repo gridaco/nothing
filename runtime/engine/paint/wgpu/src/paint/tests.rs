@@ -2,6 +2,7 @@
 //! the description say.
 mod bent;
 mod crisp;
+mod crowded;
 mod deep;
 mod endless;
 mod flat;
@@ -37,11 +38,18 @@ const SAMPLES: [[f64; 2]; 4] = [
 
 fn device() -> &'static (wgpu::Device, wgpu::Queue) {
     static DEVICE: OnceLock<(wgpu::Device, wgpu::Queue)> = OnceLock::new();
-    DEVICE.get_or_init(|| {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        pollster::block_on(adapter.request_device(&Default::default())).unwrap()
-    })
+    DEVICE.get_or_init(|| device_with(Default::default()))
+}
+
+/// Another device, which refuses what goes past these limits.
+fn device_with(limits: wgpu::Limits) -> (wgpu::Device, wgpu::Queue) {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let wanted = wgpu::DeviceDescriptor {
+        required_limits: limits,
+        ..Default::default()
+    };
+    pollster::block_on(adapter.request_device(&wanted)).unwrap()
 }
 
 /// How much farther off a device may be that works in software, of 255. It
@@ -72,7 +80,13 @@ fn squeezed(
 }
 
 fn bytes(texture: &wgpu::Texture) -> Vec<[u8; 4]> {
-    let (device, queue) = device();
+    bytes_on(device(), texture)
+}
+
+fn bytes_on(
+    (device, queue): &(wgpu::Device, wgpu::Queue),
+    texture: &wgpu::Texture,
+) -> Vec<[u8; 4]> {
     let (width, height) = (texture.width(), texture.height());
     let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
