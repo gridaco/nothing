@@ -206,6 +206,13 @@ pub(crate) struct Image {
     pub(crate) stored: bool,
 }
 
+/// What is asked for in the end.
+pub(crate) struct Shown {
+    pub(crate) block: Block,
+    /// Whether it takes stored colors, and not light.
+    pub(crate) stored: bool,
+}
+
 /// An image that was softened, but is still small.
 struct Soft {
     from: From,
@@ -214,15 +221,14 @@ struct Soft {
     halved: [u32; 2],
 }
 
-/// Soften and move an image. This and the others fill a block with stored
-/// colors, or with light.
+/// Soften and move an image.
 pub(crate) fn softened(
     works: &mut Works,
     image: &Image,
     softening: &Softening,
-    shown: (Block, bool),
+    shown: &Shown,
 ) -> From {
-    let soft = soften(works, image, softening, shown.0, None);
+    let soft = soften(works, image, softening, shown.block, None);
     finish(works, (Tool::Grow, [0.; 4]), &soft, image, shown)
 }
 
@@ -232,9 +238,9 @@ pub(crate) fn shaded(
     [image, caster]: [&Image; 2],
     softening: &Softening,
     (shadow, inner): (&Shadow, bool),
-    shown: (Block, bool),
+    shown: &Shown,
 ) -> From {
-    let soft = soften(works, caster, softening, shown.0, None);
+    let soft = soften(works, caster, softening, shown.block, None);
     let tool = if inner { Tool::Shade } else { Tool::Drop };
     finish(works, (tool, light(shadow)), &soft, image, shown)
 }
@@ -247,14 +253,14 @@ pub(crate) fn behind(
     (below, edge): (&Image, Option<&Image>),
     softening: &Softening,
     end: Option<&End>,
-    shown: (Block, bool),
+    shown: &Shown,
 ) -> From {
-    let soft = soften(works, below, softening, shown.0, end);
+    let soft = soften(works, below, softening, shown.block, end);
     let Some(edge) = edge else {
         return finish(works, (Tool::Grow, [0.; 4]), &soft, below, shown);
     };
-    let covers = beneath(edge.block, shown.0);
-    let [x, y] = [0, 1].map(|axis| (covers.min[axis] - shown.0.min[axis]) as f32);
+    let covers = beneath(edge.block, shown.block);
+    let [x, y] = [0, 1].map(|axis| (covers.min[axis] - shown.block.min[axis]) as f32);
     finish(works, (Tool::Within, [x, y, 0., 0.]), &soft, edge, shown)
 }
 
@@ -412,22 +418,22 @@ fn finish(
     (tool, color): (Tool, [f32; 4]),
     soft: &Soft,
     image: &Image,
-    (shown, stores): (Block, bool),
+    Shown { block, stored }: &Shown,
 ) -> From {
     let scale = soft.halved.map(|times| 1. / f64::from(1_u32 << times));
     let offset = [0, 1]
-        .map(|axis| f64::from(shown.min[axis]) * scale[axis] - f64::from(soft.block.min[axis]));
+        .map(|axis| f64::from(block.min[axis]) * scale[axis] - f64::from(soft.block.min[axis]));
     let numbers = [scale, offset].concat();
     let mut all: Vec<_> = numbers.into_iter().map(bits).collect();
     all.extend(middles(soft.block).map(bits));
     all.extend(color.map(f32::to_bits));
-    all.extend([0, 1].map(|axis| (shown.min[axis] - image.block.min[axis]) as u32));
+    all.extend([0, 1].map(|axis| (block.min[axis] - image.block.min[axis]) as u32));
     all.extend(image.block.size);
-    all.extend([u32::from(image.stored), u32::from(stores)]);
+    all.extend([image.stored, *stored].map(u32::from));
     all.extend(soft.halved);
     works.add(Work {
         tool,
-        size: shown.size,
+        size: block.size,
         from: soft.from,
         other: tool.reads_two().then_some(image.from),
         about: about(&all),

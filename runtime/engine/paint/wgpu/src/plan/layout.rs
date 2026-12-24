@@ -11,7 +11,7 @@ use crate::{
     mark::{self, TONE, Tones},
     pool::{Kind, STILL, Taken},
     sheet::{LONGEST, SHEET, Shelf},
-    soften::{self, Image},
+    soften::{self, Image, Shown},
     split::SPLIT,
     textures::Textures,
     works::{From, WorkData, Works},
@@ -238,7 +238,10 @@ impl Layout {
     ) -> Option<From> {
         let works = &mut self.works;
         let about = &plan.stills[still];
-        let shown = (about.block, !about.light);
+        let shown = Shown {
+            block: about.block,
+            stored: !about.light,
+        };
         let results = &self.results;
         let image = |still: usize| Image {
             from: results[still],
@@ -258,13 +261,13 @@ impl Layout {
                 });
                 let parts: Vec<_> = parts.collect();
                 let number = self.albums.len() + albums.len();
-                let shown = (about.block, quality);
-                let (album, from) = sight.follow(works, &parts, *background, shown, number)?;
+                let rays = (about.block, quality);
+                let (album, from) = sight.follow(works, &parts, *background, rays, number)?;
                 albums.push(album);
                 from
             }
             Source::Softened { still, softening } => {
-                soften::softened(works, &image(*still), softening, shown)
+                soften::softened(works, &image(*still), softening, &shown)
             }
             Source::Shaded {
                 still,
@@ -274,7 +277,7 @@ impl Layout {
                 inner,
             } => {
                 let images = [&image(*still), &image(*caster)];
-                soften::shaded(works, images, softening, (shadow, *inner), shown)
+                soften::shaded(works, images, softening, (shadow, *inner), &shown)
             }
             Source::Behind {
                 below,
@@ -288,7 +291,7 @@ impl Layout {
                     (&below, edge.as_ref()),
                     softening,
                     end.as_ref(),
-                    shown,
+                    &shown,
                 )
             }
             Source::Footage(pixels, place) => {
