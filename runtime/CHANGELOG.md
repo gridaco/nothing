@@ -25,7 +25,7 @@
   Without a graphics card, a driver that works in software still renders, such
   as Mesa's on Linux. That is much slower than the processor painter was: a
   large frame can take seconds. A frame that can't be painted fails and says
-  why.
+  why, and in which scene.
 - Previews show a draft while something moves: while a film plays, while you
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports
@@ -45,6 +45,10 @@
   show copies of the picture.
 - A shadow without any blur stays crisp while it moves slowly. It used to jump
   from pixel to pixel or turn soft in between.
+- Blurs, shadows and glass look right on a steeply tilted plane. All of the
+  plane used to smear, or it vanished.
+- A blur or a shadow can be as wide as you like. Those wider than 532 pixels
+  used to look as if they had 532.
 
 ## 0.9.9
 
