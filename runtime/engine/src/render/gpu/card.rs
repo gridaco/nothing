@@ -6,6 +6,7 @@
 //! so. We couldn't try whether that always comes.
 #[cfg(target_os = "macos")]
 use super::metal_queue::MetalQueue;
+use super::turns::{self, Turns};
 use crate::render_policy::{DeviceLost, GpuArtworkFault};
 use anyhow::{Context, Result, anyhow};
 use std::{
@@ -14,8 +15,13 @@ use std::{
     time::Duration,
 };
 
-pub(super) struct Card {
+/// Engines that work in software do it one after the other.
+static TURNS: Turns = Turns::new();
+
+pub(crate) struct Card {
     name: String,
+    /// Whether processors do the work of a card.
+    is_software: bool,
     /// How long a frame may take before we stop waiting for it.
     pub(super) patience: Duration,
     trouble: Arc<Trouble>,
@@ -38,9 +44,32 @@ impl Trouble {
     }
 }
 
+/// While an engine has this, no other one works in software.
+pub(crate) struct Turn {
+    device: wgpu::Device,
+    patience: Duration,
+    _turn: turns::Turn<'static>,
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // A frame that was broken off may have left work behind.
+        let _ = self.device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(self.patience),
+        });
+    }
+}
+
 impl Card {
-    /// Open the card that the system prefers, with one of these backends.
-    pub(super) fn open(backends: wgpu::Backends) -> Result<(Self, wgpu::Device, wgpu::Queue)> {
+    /// Open the card that the system prefers, with one of these backends. In
+    /// software that is a turn, which goes on until the caller lets go of it.
+    pub(crate) fn open(
+        backends: wgpu::Backends,
+    ) -> Result<(Option<Turn>, Self, wgpu::Device, wgpu::Queue)> {
+        // Looking for a card disturbs others already. So everybody waits here,
+        // and whoever finds a real card never waits again.
+        let turn = TURNS.wait();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -49,12 +78,11 @@ impl Card {
             .context("request an offscreen GPU adapter")?;
         let info = adapter.get_info();
         let name = format!("{} ({:?})", info.name, info.backend);
+        let is_software = info.device_type == wgpu::DeviceType::Cpu;
+        let turn = is_software.then_some(turn);
         // A card that takes this long for a frame hangs. One in software can be
         // that slow.
-        let patience = Duration::from_secs(match info.device_type {
-            wgpu::DeviceType::Cpu => 600,
-            _ => 30,
-        });
+        let patience = Duration::from_secs(if is_software { 600 } else { 30 });
         let wanted = wgpu::DeviceDescriptor {
             label: Some("Nothing compositor"),
             ..Default::default()
@@ -78,12 +106,28 @@ impl Card {
         }));
         let card = Self {
             name,
+            is_software,
             patience,
             trouble,
             #[cfg(target_os = "macos")]
             queue,
         };
-        Ok((card, device, handle))
+        let turn = turn.map(|turn| card.work(turn, &device));
+        Ok((turn, card, device, handle))
+    }
+
+    /// Work with the card. In software an engine waits for its turn, which goes
+    /// on until everything is finished that it gave the device to do.
+    pub(super) fn turn(&self, device: &wgpu::Device) -> Option<Turn> {
+        self.is_software.then(|| self.work(TURNS.wait(), device))
+    }
+
+    fn work(&self, turn: turns::Turn<'static>, device: &wgpu::Device) -> Turn {
+        Turn {
+            device: device.clone(),
+            patience: self.patience,
+            _turn: turn,
+        }
     }
 
     pub(super) fn name(&self) -> &str {
@@ -205,7 +249,7 @@ mod tests {
 
     #[test]
     fn a_refusal_is_told_once_with_its_first_reason() -> Result<()> {
-        let (card, device, _) = Card::open(wgpu::Backends::all())?;
+        let (_turn, card, device, _) = Card::open(wgpu::Backends::all())?;
         assert!(card.trouble().is_none());
         for width in [70_000, 80_000] {
             let _ = texture(&device, width);
@@ -226,7 +270,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn every_pass_tells_which_picture_it_is_for() -> Result<()> {
-        let (card, device, queue) = Card::open(wgpu::Backends::all())?;
+        let (_turn, card, device, queue) = Card::open(wgpu::Backends::all())?;
         let picture = nothing_picture::Picture::of([8, 8], Default::default());
         let quality = nothing_paint_wgpu::Quality::Finished;
         nothing_paint_wgpu::Painter::new(&device, &queue).paint(&picture, quality, "disc")?;
@@ -245,7 +289,7 @@ mod tests {
     /// Metal hands out only so much work that is neither done nor gone.
     #[test]
     fn frames_that_are_broken_off_leave_nothing_behind() -> Result<()> {
-        let (card, device, queue) = Card::open(wgpu::Backends::all())?;
+        let (_turn, card, device, queue) = Card::open(wgpu::Backends::all())?;
         let texture = texture(&device, 1);
         for _ in 0..5000 {
             let mut encoder = device.create_command_encoder(&Default::default());
@@ -265,7 +309,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn what_is_still_written_down_counts_later() -> Result<()> {
-        let (card, device, queue) = Card::open(wgpu::Backends::all())?;
+        let (_turn, card, device, queue) = Card::open(wgpu::Backends::all())?;
         let texture = texture(&device, 1);
         let mut encoder = device.create_command_encoder(&Default::default());
         pass(&mut encoder, "early", &texture);

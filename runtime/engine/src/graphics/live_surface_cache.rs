@@ -91,8 +91,8 @@ impl LiveSurfaceCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graphics::SurfaceRole;
-    use anyhow::{Context, Result};
+    use crate::{graphics::SurfaceRole, render::gpu::Card};
+    use anyhow::Result;
     #[cfg(all(nothing_openusd, feature = "native-decode"))]
     #[test]
     fn changing_fps_discards_prepared_live_video_samples() -> Result<()> {
@@ -126,10 +126,7 @@ mod tests {
 
     #[test]
     fn live_surfaces_bound_entries_and_bytes_and_keep_active_views_valid() -> Result<()> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default()))
-            .context("request render device")?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+        let (_turn, _card, device, queue) = Card::open(wgpu::Backends::all())?;
         let view = |size: u32| {
             device
                 .create_texture(&wgpu::TextureDescriptor {

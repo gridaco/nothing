@@ -49,6 +49,11 @@ seconds more, because the driver compiles the shaders. The engine waits ten
 minutes for a frame there, and half a minute for one of a
 [graphics card](../../engine/src/render/gpu/card.rs).
 
+Engines [take turns](../../engine/src/render/gpu/turns.rs) in software. Each
+frame uses all processors already, and Mesa's driver breaks if two devices work
+at the same time. So a preview waits until an export has finished its current
+frame.
+
 ## Source blur and a moving focus band
 
 Compare the sharp source, full blur, and moving focus band at matching

@@ -311,7 +311,7 @@ jobs:
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
-            render::ncf:: render_snapshot:: render::gpu::card:: render::gpu::metal_queue:: \
+            render::ncf:: render_snapshot:: render::gpu::card:: render::gpu::metal_queue:: render::gpu::turns:: \
             render_policy_tests:: transport:: export:: host::tests:: editor::preview:: fitted_cover
           cargo test --locked -p nothing-engine --features device-probe,native-decode --test rig_drafts
       - name: Reopen the archived libnothing examples in the native renderer and editor
@@ -412,7 +412,7 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
           cargo build --locked -p nothing-engine --no-default-features --example rig_cases
           python3 tools/check-rigs.py
-      - name: Test engine project, image, and media behavior
+      - name: Test engine project, image, media, and device behavior
         run: |
           cargo test --locked -p nothing-engine --no-default-features --lib project::
           cargo test --locked -p nothing-engine --no-default-features --lib project_watch::
@@ -421,3 +421,4 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib render::ncf::
           cargo test --locked -p nothing-engine --no-default-features --lib media::
           cargo test --locked -p nothing-engine --no-default-features --lib export::
+          cargo test --locked -p nothing-engine --no-default-features --lib -- render::gpu::card:: render::gpu::turns::
