@@ -39,6 +39,10 @@ struct Made {
     buffers: Vec<Buffer>,
     /// How many of them are too many.
     many: usize,
+    /// The longest one of those that went well and aren't kept any more.
+    longest: Option<Ended>,
+    /// When the last one ended.
+    last: f64,
 }
 
 define_class!(
@@ -134,7 +138,7 @@ unsafe impl Sync for MetalQueue {}
 pub(super) struct Ended {
     /// The name of the pass.
     pub(super) name: String,
-    /// How long the graphics card worked on it.
+    /// How long the graphics card worked on it, and on none before it.
     pub(super) took: Duration,
     /// What Metal says if it gave up.
     pub(super) error: Option<String>,
@@ -182,6 +186,8 @@ impl MetalQueue {
         let made = Mutex::new(Made {
             buffers: Vec::new(),
             many: MANY,
+            longest: None,
+            last: 0.,
         });
         let this = Self::alloc().set_ivars(Kept { real, made });
         // SAFETY: `init` of `NSObject` asks for nothing.
@@ -200,10 +206,18 @@ impl MetalQueue {
     fn remember(&self, buffer: Option<Buffer>) -> Option<Buffer> {
         let mut made = self.made();
         if made.buffers.len() >= made.many {
-            // What went well and what nobody can hand in any more is of no
-            // interest. What failed waits until somebody asks.
-            made.buffers
-                .retain(|buffer| stage(buffer) != Stage::Gone && !is_done(buffer));
+            // What nobody can hand in any more is of no interest, and only the
+            // longest one of those that went well. What failed waits until
+            // somebody asks.
+            let kept = mem::take(&mut made.buffers).into_iter();
+            let (done, kept): (Vec<_>, Vec<_>) = kept.partition(is_done);
+            let done = autoreleasepool(|_| done.iter().map(end).collect());
+            let longest = made.alone(done).into_iter();
+            made.longest = longest
+                .chain(made.longest.take())
+                .max_by_key(|one| one.took);
+            made.buffers = kept;
+            made.buffers.retain(|buffer| stage(buffer) != Stage::Gone);
             made.many = MANY.max(made.buffers.len() * 2);
         }
         made.buffers.extend(buffer.clone());
@@ -211,7 +225,8 @@ impl MetalQueue {
     }
 
     /// How everything ended that was handed in and that nobody asked for yet.
-    /// Waits for what still runs.
+    /// Waits for what still runs. Of very many that went well, some are missing,
+    /// but never the longest one.
     pub(super) fn ended(&self) -> Vec<Ended> {
         let buffers = mem::take(&mut self.made().buffers);
         let mut ended = Vec::with_capacity(buffers.len());
@@ -225,8 +240,29 @@ impl MetalQueue {
                 }
             }
         });
-        self.made().buffers.append(&mut writing);
+        let mut made = self.made();
+        made.buffers.append(&mut writing);
+        let mut ended = made.alone(ended);
+        ended.extend(made.longest.take());
         ended
+    }
+}
+
+impl Made {
+    /// Tell how long the card worked on each of some passes. One can start while
+    /// others still run, and wait for them. So what counts is the time since the
+    /// last one before it has ended.
+    fn alone(&mut self, mut passes: Vec<(Ended, [f64; 2])>) -> Vec<Ended> {
+        passes.sort_by(|(_, a), (_, b)| a[1].total_cmp(&b[1]));
+        let passes = passes.into_iter().map(|(pass, [start, end])| {
+            let took = end - start.max(self.last);
+            self.last = self.last.max(end);
+            Ended {
+                took: Duration::try_from_secs_f64(took).unwrap_or_default(),
+                ..pass
+            }
+        });
+        passes.collect()
     }
 }
 
@@ -252,9 +288,10 @@ fn is_done(buffer: &Buffer) -> bool {
     buffer.status() == Status::Completed
 }
 
-fn end(buffer: &Buffer) -> Ended {
+/// How a command buffer ended, and when the card started and stopped working on
+/// it. See [`Made::alone`] for how long that took.
+fn end(buffer: &Buffer) -> (Ended, [f64; 2]) {
     buffer.waitUntilCompleted();
-    let took = buffer.GPUEndTime() - buffer.GPUStartTime();
     let error = (!is_done(buffer)).then(|| {
         let error = buffer.error();
         error.map_or_else(
@@ -262,11 +299,41 @@ fn end(buffer: &Buffer) -> Ended {
             |error| error.localizedDescription().to_string(),
         )
     });
-    Ended {
+    let ended = Ended {
         name: buffer
             .label()
             .map_or_else(String::new, |label| label.to_string()),
-        took: Duration::try_from_secs_f64(took).unwrap_or_default(),
+        took: Duration::ZERO,
         error,
+    };
+    (ended, [buffer.GPUStartTime(), buffer.GPUEndTime()])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pass_that_waits_for_others_takes_no_longer() {
+        let mut made = Made {
+            buffers: Vec::new(),
+            many: MANY,
+            longest: None,
+            last: 0.,
+        };
+        // The second one ends after the third one, and waits for it.
+        let times = [[1., 3.], [1.5, 8.], [1., 4.], [9., 9.5]];
+        let passes = times.into_iter().enumerate().map(|(number, times)| {
+            let pass = Ended {
+                name: number.to_string(),
+                took: Duration::ZERO,
+                error: None,
+            };
+            (pass, times)
+        });
+        let ended = made.alone(passes.collect()).into_iter();
+        let took: Vec<_> = ended.map(|it| (it.name, it.took.as_secs_f64())).collect();
+        let expected = [("0", 2.), ("2", 1.), ("1", 4.), ("3", 0.5)];
+        assert_eq!(took, expected.map(|(name, took)| (name.to_owned(), took)));
     }
 }

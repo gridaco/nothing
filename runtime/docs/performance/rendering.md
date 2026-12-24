@@ -36,8 +36,8 @@ every open program feels it. On an M4 Pro, one spot of the picture that took
 about a tenth of a second was enough. So every loop in a shader has a firm
 limit, and what still takes long is divided into several passes. On macOS
 `longest_pass_us` in the graphics timings shows the longest pass of a
-frame. Compare it before and after changing a shader, and leave room for a
-slower card.
+frame, without the time in which it waited for others. Compare it before and
+after changing a shader, and leave room for a slower card.
 
 Without a graphics card, a driver runs the same passes in software. The
 pictures are the same, but a frame takes far longer. With Mesa's driver and
