@@ -6,39 +6,62 @@ use super::{
 };
 use crate::{
     average::Quality,
+    fill::Call,
     footage,
     lens::{Album, Flat},
-    mark::{self, Tones},
+    mark::{self, TONE, Tones},
+    pool::{Kind, STILL},
     sheet::Shelf,
     soften::{self, Image},
     textures::Textures,
     works::{From, WorkData, Works},
 };
+use std::ops::Range;
 
 /// Where some finished pixels are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Place {
-    /// Counts all textures with finished pixels, in the order in which they
-    /// are painted.
+    /// Counts the stages that finish the textures.
     pub(crate) texture: usize,
     /// The corner of their block.
     pub(crate) at: [u32; 2],
 }
 
-/// What can be done once the rounds before are finished.
-pub(crate) struct Round {
-    /// Images to paint. Each batch finishes one texture.
-    pub(crate) batches: Vec<Batch>,
-    /// What lenses look at. Each album is a texture.
-    pub(crate) albums: Vec<Album>,
-    /// Works on these images. Each shelf is a texture too.
-    pub(crate) shelves: Vec<Shelf>,
+/// What finishes one texture. It reads only textures that others before it have
+/// finished.
+pub(crate) enum Stage {
+    /// Shows how strong the ink of brush marks is.
+    Tones(Shelf),
+    /// Paints images and averages them.
+    Images(Batch),
+    /// Lays out what a lens looks at.
+    Album(Album),
+    /// Works on pixels that are there.
+    Works(Shelf),
+}
+
+impl Stage {
+    /// What kind of texture it takes, and of which size.
+    pub(crate) fn texture(&self) -> (Kind, [u32; 2]) {
+        match self {
+            Self::Tones(shelf) => (Kind::plain(TONE), shelf.size),
+            Self::Images(batch) => (Kind::plain(STILL), batch.sheets[0].size),
+            Self::Album(album) => {
+                let copies = album.copies;
+                let kind = Kind {
+                    copies,
+                    ..Kind::plain(STILL)
+                };
+                (kind, album.size)
+            }
+            Self::Works(shelf) => (Kind::plain(STILL), shelf.size),
+        }
+    }
 }
 
 pub(crate) struct Layout {
-    /// How strong the ink of brushes is. They wait for nothing.
     pub(crate) tones: Tones,
-    pub(crate) rounds: Vec<Round>,
+    pub(crate) stages: Vec<Stage>,
     /// Where each image is on its sheet.
     pub(crate) images: Vec<Spot>,
     /// Where each still can be read once its round is done.
@@ -63,9 +86,10 @@ impl Layout {
                 _ => None,
             })
             .unzip();
+        let (tones, shelves) = Tones::new(&marks, textures);
         let mut layout = Self {
-            tones: Tones::new(&marks, textures),
-            rounds: Vec::new(),
+            tones,
+            stages: Vec::new(),
             images: vec![Spot::default(); plan.images.len()],
             stills: vec![Place::default(); plan.stills.len()],
             works: Works::default(),
@@ -74,21 +98,21 @@ impl Layout {
             left: Vec::new(),
             albums: Vec::new(),
         };
-        let mut texture = 0;
-        for shelf in &layout.tones.shelves {
+        for shelf in shelves {
+            let texture = layout.stages.len();
             for &(number, at) in &shelf.boxes {
                 layout.painted[stills[number]] = Place { texture, at };
             }
-            texture += 1;
+            layout.stages.push(Stage::Tones(shelf));
         }
         for round in 0..=plan.stills[0].round {
-            let batches = batches(plan, round, quality, &mut layout.images);
-            for batch in &batches {
+            for batch in batches(plan, round, quality, &mut layout.images) {
+                let texture = layout.stages.len();
                 for &(still, image) in &batch.stills {
                     let at = layout.images[image].at;
                     layout.painted[still] = Place { texture, at };
                 }
-                texture += 1;
+                layout.stages.push(Stage::Images(batch));
             }
             let first = layout.works.list.len();
             let mut albums = Vec::new();
@@ -101,31 +125,59 @@ impl Layout {
             }
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
-            for album in &albums {
+            for album in albums {
+                let texture = layout.stages.len();
                 for &(work, at) in album.shelves.iter().flat_map(|shelf| &shelf.boxes) {
                     layout.left[work] = Place { texture, at };
                 }
                 layout.albums.push(texture);
-                texture += 1;
+                layout.stages.push(Stage::Album(album));
             }
-            let shelves = layout.works.shelves(first..works);
-            for shelf in &shelves {
+            for shelf in layout.works.shelves(first..works) {
+                let texture = layout.stages.len();
                 for &(work, at) in &shelf.boxes {
                     layout.left[work] = Place { texture, at };
                 }
-                texture += 1;
+                layout.stages.push(Stage::Works(shelf));
             }
             for still in these() {
                 let place = layout.place(layout.results[still]);
                 layout.stills[still] = place.unwrap_or_default();
             }
-            layout.rounds.push(Round {
-                batches,
-                albums,
-                shelves,
-            });
         }
         Some(layout)
+    }
+
+    /// Which textures nothing reads any more, once a stage is done. The picture
+    /// itself is never among them. `calls` are what each stage draws, of all
+    /// `draws`.
+    pub(crate) fn done(&self, calls: &[Vec<Range<usize>>], draws: &[Call]) -> Vec<Vec<usize>> {
+        let mut last = vec![None; self.stages.len()];
+        for (number, stage) in self.stages.iter().enumerate() {
+            let mut reads = |texture: usize| last[texture] = Some(number);
+            for call in calls[number].iter().flat_map(|calls| &draws[calls.clone()]) {
+                call.reads().for_each(&mut reads);
+            }
+            let shelves = match stage {
+                Stage::Album(album) => &album.shelves[..],
+                Stage::Works(shelf) => std::slice::from_ref(shelf),
+                Stage::Tones(_) | Stage::Images(_) => &[],
+            };
+            for &(work, _) in shelves.iter().flat_map(|shelf| &shelf.boxes) {
+                let work = &self.works.list[work];
+                let places = [Some(work.from), work.other].into_iter().flatten();
+                let places = places.filter_map(|from| self.place(from));
+                places.for_each(|place| reads(place.texture));
+            }
+        }
+        last[self.stills[0].texture] = None;
+        let mut done = vec![Vec::new(); self.stages.len()];
+        for (texture, last) in last.into_iter().enumerate() {
+            if let Some(last) = last {
+                done[last].push(texture);
+            }
+        }
+        done
     }
 
     /// Where a work finds what it reads, unless that was uploaded.

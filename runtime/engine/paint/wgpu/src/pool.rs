@@ -1,7 +1,7 @@
-//! Textures that are painted on. They are kept for the next picture.
+//! Textures that are painted on. A texture goes back to the pool as soon as
+//! nothing reads it any more, and whoever needs its size next gets it again.
 use crate::{
-    fill::brush::{DEPTH, Layouts, SAMPLES, SHEET},
-    mark::TAKEN,
+    fill::brush::{Layouts, SAMPLES, SHEET},
     textures::Textures,
 };
 use std::sync::Arc;
@@ -9,22 +9,22 @@ use std::sync::Arc;
 /// The format of finished stills. Bytes would leave steps in a soft shadow.
 pub(crate) const STILL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// How many pictures a texture waits for before it goes.
+/// A texture goes when so many windows were painted without it.
 const PATIENCE: u32 = 30;
+
+/// Textures that wait go earlier if all together take more bytes than this.
+/// What the last two windows needed stays.
+const ROOM: u64 = 512 << 20;
 
 /// A texture with all samples of each pixel.
 pub(crate) struct Sheet {
-    pub(crate) size: [u32; 2],
     pub(crate) color: wgpu::TextureView,
-    pub(crate) depth: wgpu::TextureView,
     /// How a shader reads its samples.
     pub(crate) samples: wgpu::BindGroup,
 }
 
 /// A texture with finished pixels.
 pub(crate) struct Finished {
-    kind: Kind,
-    pub(crate) size: [u32; 2],
     pub(crate) view: wgpu::TextureView,
     /// How a shader reads it as the color of something, together with its
     /// copies.
@@ -42,52 +42,69 @@ pub(crate) struct Copy {
     pub(crate) source: wgpu::BindGroup,
 }
 
-/// What a texture for finished pixels is made for.
+/// What a texture is made for. Two of the same kind and size can stand in for
+/// each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Kind {
     pub(crate) format: wgpu::TextureFormat,
+    /// How many samples each pixel has.
+    pub(crate) samples: u32,
     /// How many smaller copies it has.
     pub(crate) copies: u32,
 }
 
+impl Kind {
+    /// Finished pixels without smaller copies.
+    pub(crate) fn plain(format: wgpu::TextureFormat) -> Self {
+        Self {
+            format,
+            samples: 1,
+            copies: 0,
+        }
+    }
+}
+
 pub(crate) struct Pool {
     device: wgpu::Device,
-    sheets: Vec<(Arc<Sheet>, u32)>,
-    stills: Vec<(Arc<Finished>, u32)>,
+    /// How many bytes all sheets and stills can take while some of them wait.
+    room: u64,
+    sheets: Kept<Sheet>,
+    stills: Kept<Finished>,
+    /// What tells which triangles hide others. Most devices need no memory for
+    /// it, because nothing of it is left after a pass.
+    depths: Kept<wgpu::TextureView>,
 }
 
 impl Pool {
     pub(crate) fn new(device: &wgpu::Device) -> Self {
+        Self::with_room(device, ROOM)
+    }
+
+    pub(crate) fn with_room(device: &wgpu::Device, room: u64) -> Self {
         Self {
             device: device.clone(),
-            sheets: Vec::new(),
-            stills: Vec::new(),
+            room,
+            sheets: Kept::default(),
+            stills: Kept::default(),
+            depths: Kept::default(),
         }
     }
 
-    /// A sheet that nobody holds.
     pub(crate) fn sheet(&mut self, layouts: &Layouts, size: [u32; 2]) -> Arc<Sheet> {
-        take(
-            &mut self.sheets,
-            size,
-            STEP,
-            |sheet| Some(sheet.size),
-            |size| {
-                let color = view(&texture(&self.device, SHEET, size, (SAMPLES, 1), USED));
-                let depth = texture(&self.device, DEPTH, size, (SAMPLES, 1), ONCE);
-                let depth = view(&depth);
-                let samples = group(&self.device, &layouts.sheet, &color);
-                Sheet {
-                    size,
-                    color,
-                    depth,
-                    samples,
-                }
-            },
-        )
+        let kind = Kind {
+            samples: SAMPLES,
+            ..Kind::plain(SHEET)
+        };
+        let wanted = Wanted::new(kind, size);
+        self.sheets.free(&wanted).unwrap_or_else(|| {
+            self.make_room(wanted.bytes());
+            let color = view(&wanted.texture(&self.device, USED));
+            let samples = group(&self.device, &layouts.sheet, &color);
+            self.sheets.add(wanted, Sheet { color, samples })
+        })
     }
 
-    /// A texture for finished pixels that nobody holds.
+    /// A texture for finished pixels.
     pub(crate) fn still(
         &mut self,
         layouts: &Layouts,
@@ -95,54 +112,161 @@ impl Pool {
         kind: Kind,
         size: [u32; 2],
     ) -> Arc<Finished> {
-        let Kind { format, copies } = kind;
-        take(
-            &mut self.stills,
-            size,
-            // The smallest copy has whole pixels, too.
-            STEP.max(1 << copies),
-            |still| (still.kind == kind).then_some(still.size),
-            |size| {
-                let texture = texture(&self.device, format, size, (1, copies + 1), USED);
-                let one = |copy: u32| {
-                    texture.create_view(&wgpu::TextureViewDescriptor {
-                        base_mip_level: copy,
-                        mip_level_count: Some(1),
-                        ..Default::default()
-                    })
-                };
-                let copies = (1..=copies).map(|copy| Copy {
-                    view: one(copy),
-                    source: textures.group(layouts, &one(copy - 1)),
-                });
-                Finished {
-                    kind,
-                    size,
-                    pixels: textures.group(layouts, &view(&texture)),
-                    tone: group(&self.device, &layouts.tone, &one(0)),
-                    view: one(0),
-                    copies: copies.collect(),
-                }
-            },
-        )
+        let wanted = Wanted::new(kind, size);
+        self.stills.free(&wanted).unwrap_or_else(|| {
+            self.make_room(wanted.bytes());
+            let texture = wanted.texture(&self.device, USED);
+            let one = |copy: u32| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    base_mip_level: copy,
+                    mip_level_count: Some(1),
+                    ..Default::default()
+                })
+            };
+            let copies = (1..=kind.copies).map(|copy| Copy {
+                view: one(copy),
+                source: textures.group(layouts, &one(copy - 1)),
+            });
+            let still = Finished {
+                pixels: textures.group(layouts, &view(&texture)),
+                tone: group(&self.device, &layouts.tone, &one(0)),
+                view: one(0),
+                copies: copies.collect(),
+            };
+            self.stills.add(wanted, still)
+        })
     }
 
-    /// Tells which triangles of a mark come before others. It is only used
-    /// within one pass.
-    pub(crate) fn taken(&self, size: [u32; 2]) -> wgpu::TextureView {
-        view(&texture(&self.device, TAKEN, size, (1, 1), ONCE))
+    /// The depths for one pass on a texture of the same size.
+    pub(crate) fn depth(&mut self, kind: Kind, size: [u32; 2]) -> Arc<wgpu::TextureView> {
+        let wanted = Wanted::new(kind, size);
+        self.depths.free(&wanted).unwrap_or_else(|| {
+            let depth = view(&wanted.texture(&self.device, ONCE));
+            self.depths.add(wanted, depth)
+        })
     }
 
-    /// A picture is done. Let go of textures that none has used for long.
+    /// A window is painted.
     pub(crate) fn rest(&mut self) {
-        fn rest<T>(kept: &mut Vec<(T, u32)>) {
-            for (_, waits) in kept.iter_mut() {
-                *waits += 1;
+        self.sheets.rest(PATIENCE);
+        self.stills.rest(PATIENCE);
+        self.depths.rest(1);
+        self.make_room(0);
+    }
+
+    /// Let go of what waits the longest, until there is room for so many more
+    /// bytes. What this window or the last one used stays.
+    fn make_room(&mut self, bytes: u64) {
+        for patience in (1..PATIENCE).rev() {
+            if self.bytes() + bytes <= self.room {
+                break;
             }
-            kept.retain(|(_, waits)| *waits <= PATIENCE);
+            self.sheets.let_go(patience);
+            self.stills.let_go(patience);
         }
-        rest(&mut self.sheets);
-        rest(&mut self.stills);
+    }
+
+    /// How much memory all sheets and stills take.
+    pub(crate) fn bytes(&self) -> u64 {
+        self.sheets.bytes() + self.stills.bytes()
+    }
+}
+
+/// Textures of one sort, those in use and those that wait.
+struct Kept<T>(Vec<One<T>>);
+
+struct One<T> {
+    is: Wanted,
+    texture: Arc<T>,
+    /// How many windows were painted since it was used.
+    waits: u32,
+}
+
+impl<T> Default for Kept<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> Kept<T> {
+    /// A texture that fits and that nobody holds.
+    fn free(&mut self, wanted: &Wanted) -> Option<Arc<T>> {
+        let fits = |one: &&mut One<T>| one.is == *wanted && Arc::strong_count(&one.texture) == 1;
+        let one = self.0.iter_mut().find(fits)?;
+        one.waits = 0;
+        Some(Arc::clone(&one.texture))
+    }
+
+    fn add(&mut self, is: Wanted, texture: T) -> Arc<T> {
+        let texture = Arc::new(texture);
+        self.0.push(One {
+            is,
+            texture: Arc::clone(&texture),
+            waits: 0,
+        });
+        texture
+    }
+
+    fn rest(&mut self, patience: u32) {
+        for one in &mut self.0 {
+            one.waits += 1;
+        }
+        self.let_go(patience);
+    }
+
+    /// Let go of those that wait for longer.
+    fn let_go(&mut self, patience: u32) {
+        self.0.retain(|one| one.waits <= patience);
+    }
+
+    fn bytes(&self) -> u64 {
+        self.0.iter().map(|one| one.is.bytes()).sum()
+    }
+}
+
+/// A texture that is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Wanted {
+    kind: Kind,
+    size: [u32; 2],
+}
+
+impl Wanted {
+    /// Sides grow in steps of a sixteenth or less, so that what changes a
+    /// little finds its texture again. It never depends on what is there
+    /// already, so the same picture is painted on the same sizes every time.
+    fn new(kind: Kind, size: [u32; 2]) -> Self {
+        // The smallest copy has whole pixels, too.
+        let least = 32.max(1 << kind.copies);
+        let size = size.map(|side| {
+            let side = side.max(1);
+            side.next_multiple_of((side.next_power_of_two() / 32).max(least))
+        });
+        Self { kind, size }
+    }
+
+    fn bytes(&self) -> u64 {
+        let pixels = u64::from(self.size[0]) * u64::from(self.size[1]);
+        let each = self.kind.format.block_copy_size(None).unwrap_or(4) * self.kind.samples;
+        let copies = (0..=self.kind.copies).map(|copy| pixels >> (2 * copy));
+        copies.sum::<u64>() * u64::from(each)
+    }
+
+    fn texture(&self, device: &wgpu::Device, usage: wgpu::TextureUsages) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("painted on"),
+            size: wgpu::Extent3d {
+                width: self.size[0],
+                height: self.size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: self.kind.copies + 1,
+            sample_count: self.kind.samples,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.kind.format,
+            usage,
+            view_formats: &[],
+        })
     }
 }
 
@@ -152,61 +276,6 @@ const USED: wgpu::TextureUsages =
 /// Only of use while it is painted on.
 const ONCE: wgpu::TextureUsages =
     wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::TRANSIENT_ATTACHMENT);
-
-/// Sides grow in steps of so many pixels, so that what grows or shrinks a
-/// little finds its texture again.
-const STEP: u32 = 32;
-
-/// Take a texture that is free and only a little too large, or make one. Those
-/// without a size are for something else.
-fn take<T>(
-    kept: &mut Vec<(Arc<T>, u32)>,
-    size: [u32; 2],
-    step: u32,
-    size_of: impl Fn(&T) -> Option<[u32; 2]>,
-    make: impl FnOnce([u32; 2]) -> T,
-) -> Arc<T> {
-    let pixels = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height);
-    let size = size.map(|side| side.max(1).next_multiple_of(step));
-    let fits = |(texture, _): &&mut (Arc<T>, u32)| {
-        size_of(texture).is_some_and(|other| {
-            Arc::strong_count(texture) == 1
-                && (0..2).all(|axis| other[axis] >= size[axis])
-                && pixels(other) * 4 <= pixels(size) * 5
-        })
-    };
-    let free = kept.iter_mut().filter(fits);
-    if let Some((texture, waits)) = free.min_by_key(|(texture, _)| size_of(texture).map(pixels)) {
-        *waits = 0;
-        return Arc::clone(texture);
-    }
-    let texture = Arc::new(make(size));
-    kept.push((Arc::clone(&texture), 0));
-    texture
-}
-
-fn texture(
-    device: &wgpu::Device,
-    format: wgpu::TextureFormat,
-    [width, height]: [u32; 2],
-    (sample_count, mip_level_count): (u32, u32),
-    usage: wgpu::TextureUsages,
-) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("painted on"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count,
-        sample_count,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage,
-        view_formats: &[],
-    })
-}
 
 fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
     texture.create_view(&Default::default())

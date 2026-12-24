@@ -27,6 +27,25 @@ and close. Record elapsed time after close and whether the device remains
 alive. A sampled maximum can miss transients. A fixed wait alone proves
 neither settlement nor a leak. Report unavailable counters as unknown.
 
+## What the painter keeps
+
+The painter keeps three things on the device between pictures. Nothing else
+has to let go of them, and a lost device drops them all.
+
+- **Textures that it paints on.** A texture goes back to the
+  [pool](../../engine/paint/wgpu/src/pool.rs) as soon as nothing in the picture
+  reads it any more. So a hundred groups in each other take no more than three
+  do. What the last two pictures used stays. Other textures wait for 30
+  pictures, or until all together take more than 512 MiB. Their sizes depend
+  only on the picture, so what was painted before never changes a pixel.
+- **Images and video frames.** An [upload](../../engine/paint/wgpu/src/textures.rs)
+  stays as long as the engine holds the decoded pixels.
+- **Outlines cut into triangles.** They stay as long as the engine holds the
+  [outline](../../engine/paint/wgpu/src/cut/kept.rs).
+
+Large groups, blurs and glass take the most. Measure the peak of a passage
+with `frame_cost --gpu-memory`, over frames from different scenes.
+
 ## Measure fitted rendering
 
 From `runtime/`, run the release probe with Metal access. It opens Route Card and

@@ -43,10 +43,9 @@ pub(crate) struct Call {
     pub(crate) artwork: usize,
 }
 
-/// The tones of all marks of a picture, side by side on a few textures.
+/// What lays the tones of all marks of a picture.
 #[derive(Debug, Default)]
 pub(crate) struct Tones {
-    pub(crate) shelves: Vec<Shelf>,
     pub(crate) corners: Vec<Corner>,
     /// What lays each mark.
     pub(crate) calls: Vec<Vec<Call>>,
@@ -93,20 +92,23 @@ pub(crate) fn ends_itself(mark: &Mark) -> bool {
 }
 
 impl Tones {
-    /// Lay out marks that stand somewhere and are seen on a block of pixels.
-    pub(crate) fn new(marks: &[(&Mark, ToPixels, Block)], textures: &mut Textures) -> Self {
+    /// Lay marks that stand somewhere and are seen on a block of pixels, side by
+    /// side on a few shelves.
+    pub(crate) fn new(
+        marks: &[(&Mark, ToPixels, Block)],
+        textures: &mut Textures,
+    ) -> (Self, Vec<Shelf>) {
         let sizes = marks.iter().map(|(mark, _, block)| {
             let points = points(mark, block);
             block.size.map(|side| side * points)
         });
         let sizes: Vec<_> = sizes.collect();
+        let shelves = shelves(sizes.iter().copied().enumerate().collect());
         let mut tones = Self {
-            shelves: shelves(sizes.iter().copied().enumerate().collect()),
             sizes,
             corners: Vec::new(),
             calls: marks.iter().map(|_| Vec::new()).collect(),
         };
-        let shelves = std::mem::take(&mut tones.shelves);
         for shelf in &shelves {
             for &(number, at) in &shelf.boxes {
                 let (mark, place, block) = &marks[number];
@@ -125,8 +127,7 @@ impl Tones {
                 tones.calls[number] = tones.lay(mark, &on, textures);
             }
         }
-        tones.shelves = shelves;
-        tones
+        (tones, shelves)
     }
 
     /// The marks of a shelf, each with its corner and its size.

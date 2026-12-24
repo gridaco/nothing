@@ -5,6 +5,7 @@ mod crisp;
 mod deep;
 mod flat;
 mod footage;
+mod kept;
 mod marks;
 mod near;
 mod past;
@@ -275,7 +276,7 @@ fn images_that_somebody_keeps_are_uploaded_once() {
     let number = painter.textures.want(&image);
     // The same bytes mean something else here.
     assert_ne!(painter.textures.want(&pixels(Alpha::Straight)), number);
-    painter.textures.finish(&painter.brushes.layouts);
+    painter.textures.finish(&painter.tools.brushes.layouts);
     let first = painter.textures.pixels(number).clone();
     painter.textures.sweep();
     assert_eq!(painter.textures.want(&image.clone()), number);

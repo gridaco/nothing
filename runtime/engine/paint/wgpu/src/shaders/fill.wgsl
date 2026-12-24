@@ -41,6 +41,10 @@ override step = 0u;
 // each other.
 const NEARER = 1.0 / 8388608.0;
 
+// Every sheet counts as this large when corners are placed on it, whatever size
+// it has. So they land on exactly the same points every time.
+const SIDE = 8192.0;
+
 struct Corner {
     @builtin(position) at: vec4f,
     @location(0) @interpolate(flat) coat: u32,
@@ -59,7 +63,8 @@ fn cover(
     let on_sheet = at + vec2f(corner(turn.here, tile)) + turn.shifts[tile].xy;
     let nearer = max(depth - select(0.0, NEARER, step == 2u), 0.0);
     var out: Corner;
-    out.at = vec4f(on_sheet * turn.scale + vec2f(-1.0, 1.0), nearer, 1.0);
+    let across = on_sheet * 2.0 / SIDE - 1.0;
+    out.at = vec4f(across.x, -across.y, nearer, 1.0);
     out.coat = coat;
     out.tile = tile;
     return out;

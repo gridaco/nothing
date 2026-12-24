@@ -14,14 +14,12 @@ struct Turn {
     shown: Tiles,
     // The sheet with the images that show it.
     below: Tiles,
-    // From pixels of the sheet to its corners at -1 and 1.
-    scale: vec2f,
     // What one sample counts for.
     share: f32,
     // How far through all passes this turn is, from 0 to 1.
     through: f32,
     // How far each pass moves everything, from 0 to 1.
-    shifts: array<vec4f, 64>,
+    @align(16) shifts: array<vec4f, 64>,
 }
 
 @group(0) @binding(0) var<uniform> turn: Turn;

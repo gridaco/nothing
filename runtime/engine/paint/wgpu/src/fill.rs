@@ -95,6 +95,21 @@ pub(crate) struct Call {
     pub(crate) share: Share,
 }
 
+impl Call {
+    /// The textures with finished pixels that it reads.
+    pub(crate) fn reads(&self) -> impl Iterator<Item = usize> {
+        let source = match self.source {
+            Source::Still(texture) => Some(texture),
+            _ => None,
+        };
+        let share = match self.share {
+            Share::Tone(texture) => Some(texture),
+            _ => None,
+        };
+        source.into_iter().chain(share)
+    }
+}
+
 /// Collects the triangles of all runs.
 pub(crate) struct Fill<'a> {
     plan: &'a Plan<'a>,

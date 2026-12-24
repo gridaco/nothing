@@ -141,24 +141,23 @@ impl From<Tiles> for TilesData {
 /// some passes are painted.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct Turn {
+pub(crate) struct TurnData {
     here: TilesData,
     shown: TilesData,
     below: TilesData,
-    scale: [f32; 2],
     share: f32,
     through: f32,
+    unused: [f32; 2],
     shifts: [[f32; 4]; MOST],
 }
 
-impl Turn {
-    /// `sheets` has the tiles of all sheets, `here` says which one is painted
-    /// and `size` how large that is. The turn takes these of all passes, which
-    /// move everything by `shifts`.
+impl TurnData {
+    /// `sheets` has the tiles of all sheets, and `here` says which one is
+    /// painted. The turn takes these of all passes, which move everything by
+    /// `shifts`.
     pub(crate) fn new(
         sheets: &[Tiles],
         here: usize,
-        size: [u32; 2],
         shifts: &[[f32; 2]],
         these: Range<usize>,
     ) -> Self {
@@ -180,9 +179,9 @@ impl Turn {
             here: tiles(here),
             shown: tiles(here + 1),
             below: tiles(here.wrapping_sub(1)),
-            scale: [2. / size[0] as f32, -2. / size[1] as f32],
             share: 1. / (passes * 4) as f32,
             through,
+            unused: [0.; 2],
             shifts: all,
         }
     }
