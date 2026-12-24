@@ -16,6 +16,8 @@ use std::{
 
 pub(super) struct Card {
     name: String,
+    /// How long a frame may take before we stop waiting for it.
+    pub(super) patience: Duration,
     trouble: Arc<Trouble>,
     #[cfg(target_os = "macos")]
     queue: objc2::rc::Retained<MetalQueue>,
@@ -47,6 +49,12 @@ impl Card {
             .context("request an offscreen GPU adapter")?;
         let info = adapter.get_info();
         let name = format!("{} ({:?})", info.name, info.backend);
+        // A card that takes this long for a frame hangs. One in software can be
+        // that slow.
+        let patience = Duration::from_secs(match info.device_type {
+            wgpu::DeviceType::Cpu => 600,
+            _ => 30,
+        });
         let wanted = wgpu::DeviceDescriptor {
             label: Some("Nothing compositor"),
             ..Default::default()
@@ -70,6 +78,7 @@ impl Card {
         }));
         let card = Self {
             name,
+            patience,
             trouble,
             #[cfg(target_os = "macos")]
             queue,

@@ -1424,7 +1424,7 @@ impl Gpu {
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(submission),
-                timeout: Some(Duration::from_secs(30)),
+                timeout: Some(self.card.patience),
             })
             .context("wait for offscreen composition")?;
         let longest_pass = self.card.finished()?;

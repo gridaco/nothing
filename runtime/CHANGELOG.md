@@ -23,7 +23,8 @@
 - Nothing paints scenes with a painter of its own, always on the graphics card.
   The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an error now.
   Without a graphics card, a driver that works in software still renders, such
-  as Mesa's on Linux. A frame that can't be painted fails and says why.
+  as Mesa's on Linux. That takes longer than the processor painter did. A frame
+  that can't be painted fails and says why.
 - Previews show a draft while something moves: while a film plays, while you
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports
