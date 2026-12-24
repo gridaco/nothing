@@ -25,7 +25,9 @@ fn preview(editor: &mut EditorSession, state: &Value) -> Result<Frame> {
     let frame = state["frame"].as_u64().context("parked frame")? as u32;
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if let Some(result) = editor.take_editor_preview(revision, frame, session, sequence - 1) {
+        if let Some(result) =
+            editor.take_editor_preview(revision, frame, session, sequence - 1, false)
+        {
             let (actual, picture) =
                 result.map_err(|error| anyhow::anyhow!("{}: {}", error.code, error.message))?;
             assert_eq!(actual, sequence);

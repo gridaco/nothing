@@ -658,11 +658,15 @@ export class NativeSession implements ViewerBridge {
     }
   }
 
-  async editorPreview(revision: number, frame: number, gesture: number, after: number, measure = false): Promise<TransformPicture | null> {
+  async editorPreview(
+    revision: number, frame: number, gesture: number, after: number, measure = false, draft = false,
+  ): Promise<TransformPicture | null> {
     const { editable, sessionId, size } = this.document;
     if (!editable) throw new Error('Editor session is unavailable');
     const began = measure ? performance.now() : 0;
-    const reply = await this.request('editorpreview', { revision, frame, gesture, after, ...(measure && { measure }) });
+    const reply = await this.request('editorpreview', {
+      revision, frame, gesture, after, ...(measure && { measure }), ...(draft && { draft }),
+    });
     const nativePullMs = measure ? performance.now() - began : 0;
     const { fields } = reply;
     if (fields.empty === true && !reply.rgba) return null;
@@ -710,8 +714,10 @@ export class NativeSession implements ViewerBridge {
       width: shown.width, height: shown.height, rgba: shown.rgba, ...renderResult(reply.fields) };
   }
 
-  async seek(frame: number, generation = 1, previewOnly = false, target?: PictureTargetRequest) {
-    return picture(await this.request('seek', { frame, generation, ...(previewOnly && { previewOnly }), ...target }), generation, frame);
+  async seek(frame: number, generation = 1, previewOnly = false, target?: PictureTargetRequest, draft = false) {
+    return picture(await this.request('seek', {
+      frame, generation, ...(previewOnly && { previewOnly }), ...target, ...(draft && { draft }),
+    }), generation, frame);
   }
   async clearSkim(generation: number) { await this.request('clearskim', { generation, revision: undefined }); }
   async audition({ frame, sequence, revision }: AudioSkimRequest) {
@@ -756,9 +762,11 @@ export class NativeSession implements ViewerBridge {
       throw new Error('Host returned a mismatched loop playback acknowledgement');
     return fields.loopPlayback;
   }
-  async play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number]) {
+  async play(
+    frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number], draft = false,
+  ) {
     if (range && !this.document.supportsPlaybackRange) throw new Error('Bounded playback is unavailable');
-    await this.request('play', { frame, generation, ...target, ...(range && { range }) });
+    await this.request('play', { frame, generation, ...target, ...(range && { range }), ...(draft && { draft }) });
   }
   async pause(generation: number) { await this.request('pause', { generation }); }
   async next(generation: number): Promise<PlaybackSample> {

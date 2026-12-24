@@ -169,6 +169,25 @@ A document with `nativePictureOnly: true` requires native sampling. This
 applies to the fractional-viewport spatial studio trial. A viewer can
 display it at any zoom by scaling the delivered native raster.
 
+### Drafts while something moves
+
+`seek`, `play` and `editorpreview` accept `draft: true`. It permits a
+picture whose scenes are painted in fewer passes, which suits a pointer that
+moves, a hover and playback. `render.fidelity` is `draft` if the picture is
+one. The host returns a finished picture instead if it has kept one.
+
+Without the field, pictures are finished. So a client that doesn't know it
+sees no drafts, and an older host that ignores it sends finished pictures.
+
+Ask for the picture that stays without `draft`, once the pointer rests or
+lets go. The editor kit waits until nothing has moved for 150 ms. For a
+tentative picture, repeat the request with an `after` that is one less than
+the sequence shown. When playback stops, seek to the parked frame. After a
+`picturetarget` update, a parked or hovered picture is finished, and a
+playback goes on as it began. A path-traced scene can answer with `draft`
+although the request doesn't permit one, so repeat only what was permitted
+to be a draft. [Drafts and finished pictures](render-requests.md#drafts-and-finished-pictures)
+
 ### Timeline hover
 
 A `seek` with `previewOnly: true` samples the accepted project for timeline

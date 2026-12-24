@@ -71,7 +71,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{},fontReport:{missingFamilies:[]}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration,enabled}=JSON.parse(line);
+        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration,enabled,previewOnly,draft,range}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
@@ -513,6 +513,42 @@ test('tentative pictures carry their own identity without advancing the accepted
       await assert.rejects(session.editorPreview(0, 0, 12, 2), /mismatched editor preview/);
       assert.equal(await session.editorPreview(0, 0, 12, 3), null);
     } finally { await session.close(); }
+  });
+});
+
+test('a request says whether its pictures may be drafts, and is quiet where they may not', async t => {
+  await fake(`
+    const { openingPicture, ...said } = JSON.parse(line);
+    if (op === 'inspect') send({...doc,editable:true,supportsPlaybackRange:true});
+    if (op === 'seek' || op === 'editorpreview') {
+      send({sessionId:doc.sessionId,revision:0,frame,generation:generation ?? 0,width:1,height:1,bytes:4,
+        pictureTargetGeneration, gesture, sequence:2,
+        render:{painter:'gpu',fidelity:draft === true ? 'draft' : 'draft' in said ? 'refused' : 'raster'}});
+      writeSync(3, Buffer.from([previewOnly ? 1 : 0, 0, 0, 255]));
+    }
+    if (op === 'play') send(draft === true && (!range || range[1] === 9) ? {} : {ok:false,error:'no drafts'});
+    if (op === 'close') { send({}); break; }
+  `, async script => {
+    const { executable } = await executableFixture(t, script, false);
+    const bridge = fixtureBinding(executable);
+    const fidelity = async (op: string, ...args: unknown[]) => (await bridge.invoke(op, ...args)).render.fidelity;
+    const target = { pictureTarget: { kind: 'native' }, pictureTargetGeneration: 1 };
+    try {
+      await bridge.invoke('inspect');
+      assert.equal(await fidelity('seek', 3, 1), 'raster');
+      assert.equal(await fidelity('seek', 3, 1, true, target), 'raster');
+      assert.equal(await fidelity('seek', 3, 1, { draft: true }), 'draft');
+      const hovered = await bridge.invoke('seek', 3, 1, true, { ...target, draft: true });
+      assert.deepEqual([hovered.render.fidelity, hovered.pictureTargetGeneration, hovered.rgba[0]], ['draft', 1, 1]);
+      assert.equal(await fidelity('editorPreview', 0, 3, 7, 0), 'raster');
+      assert.equal(await fidelity('editorPreview', 0, 3, 7, 0, true), 'raster');
+      assert.equal(await fidelity('editorPreview', 0, 3, 7, 0, false, true), 'draft');
+      await bridge.invoke('play', 3, 2, { ...target, draft: true });
+      await bridge.invoke('play', 3, 2, 0, 9, { draft: true });
+      await assert.rejects(bridge.invoke('play', 3, 2, target), /no drafts/);
+      await assert.rejects(bridge.invoke('seek', 3, 1, {}), /Invalid viewer picture target/);
+      await assert.rejects(bridge.invoke('editorPreview', 0, 3, 7, 0, false, true, true), /Invalid viewer arguments/);
+    } finally { await bridge.dispose(); }
   });
 });
 

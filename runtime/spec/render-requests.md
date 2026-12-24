@@ -68,6 +68,22 @@ composition and its readback. Failure while extracting live material textures
 for path tracing is a Final error.
 [Recovery contract](../wg/rfcs/0014-render-requests.md#recovery-and-strict-rendering) · [Native diagnostic transport](host-protocol.md#render-diagnostics)
 
+## Drafts and finished pictures
+
+A picture is finished unless its request permits a draft. A draft paints
+scenes in half as many passes. Edges are a little coarser, and everything
+else is the same. The picture says which one it is: its fidelity is `draft`
+or `raster`. A request that permits a draft can still get a finished
+picture, because one was kept or because the frame shows no scene.
+
+A host permits drafts while something moves, and asks once more for the
+picture that stays. `RenderStream::submit_draft` permits one. Everything
+that `RenderSession::submit` returns is finished, and so is everything that
+is written to a file: `nothing render`, thumbnails and exports. Drafts of
+path-traced scenes are a matter of their own. They come without being asked
+for, and a Final follows them.
+[Passes](../docs/performance/rendering.md#passes) · [Drafts in the host protocol](host-protocol.md#drafts-while-something-moves)
+
 ## Output resolution and current support
 
 `RenderSize::Fit([width, height])` expresses bounds in output pixels. It can
@@ -135,7 +151,7 @@ fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion;
 
 The CLI `nothing render` submits exact samples and writes its PNGs and receipt
 in the requested order, including repeated frame numbers. The output directory
-is published after every frame succeeds. The optional `--final` mode follows
+is published after every frame succeeds. Its frames are never drafts. The optional `--final` mode follows
 the Cycles Final evaluator. [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
 
 The CLI `render`, `thumbnail`, and `export` commands accept `--strict`.

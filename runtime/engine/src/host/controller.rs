@@ -1,17 +1,24 @@
 //! The UI thread polls the worker. Displaying intermediate scrub results never blocks pointer input.
 use super::sound::Sound;
 use crate::{
-    Frame, FrameRate, export,
+    Frame, FrameRate, RenderFidelity, export,
     render_runtime::RenderSize,
     render_snapshot::RasterTarget,
     transport::{ComposedFrameCache, ExportJob, Transport},
 };
 use anyhow::{Context, Result};
-use std::{ops::Range, path::PathBuf, sync::mpsc};
+use std::{
+    ops::Range,
+    path::PathBuf,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 // Mild picture overload drops frames against the sound clock. A longer stall
 // holds the mix instead of letting the rest of the edit elapse unseen.
 const MAX_AUDIO_LEAD: u64 = export::SAMPLE_RATE as u64 / 4;
+/// A pointer that is held but hasn't moved for so long gets the finished frame.
+const REST: Duration = Duration::from_millis(150);
 
 fn due_frame(fps: FrameRate, sample: u64, duration: u32) -> u32 {
     fps.frame_at_sample(sample, duration)
@@ -49,13 +56,25 @@ pub struct Controller {
     picture_target: Option<RasterTarget>,
     picture_target_generation: u64,
     sound: Option<Sound>,
-    seeking: Option<u32>,
+    seeking: Option<Seek>,
     upcoming: Option<Frame>,
     playback_target_pending: bool,
+    /// The pictures of this playback may be drafts.
+    playback_drafts: bool,
     /// The parked picture is a Draft of a path-traced scene and its Final may still arrive.
     awaiting_final: bool,
     /// The picture last handed to the host is a Draft.
     draft_shown: bool,
+    /// When the pointer moved the cursor last, unless the finished frame is asked for since.
+    dragged: Option<Instant>,
+}
+
+/// A picture that is on its way.
+#[derive(Clone, Copy)]
+struct Seek {
+    frame: u32,
+    /// The cursor stays there. The picture is finished, and a Final can follow it.
+    lands: bool,
 }
 
 impl Controller {
@@ -100,8 +119,10 @@ impl Controller {
             seeking: None,
             upcoming: None,
             playback_target_pending: false,
+            playback_drafts: false,
             awaiting_final: false,
             draft_shown: false,
+            dragged: None,
         }
     }
     pub fn reopened(
@@ -119,7 +140,7 @@ impl Controller {
             sound,
             // The new transport follows the parked Draft it just delivered with its Final.
             awaiting_final: parked.trace.graphics.path_traced_draft > 0,
-            draft_shown: parked.trace.graphics.path_traced_draft > 0,
+            draft_shown: parked.render.fidelity == RenderFidelity::Draft,
             ..Self::new(duration, fps)
         }
     }
@@ -141,6 +162,10 @@ impl Controller {
     }
     pub fn dragging(&self) -> bool {
         self.mode == Mode::Dragging
+    }
+    /// Whether a picture that was asked for is still on its way.
+    pub fn seeking(&self) -> bool {
+        self.seeking.is_some()
     }
     pub fn sample(&self) -> u64 {
         self.sound.as_ref().map_or(0, Sound::current_sample)
@@ -164,7 +189,7 @@ impl Controller {
         if self.mode == Mode::Starting {
             self.play_command()
         } else {
-            self.seek(self.cursor)
+            self.seek(self.cursor, self.dragging())
         }
     }
     pub(super) fn picture_size(&self) -> RenderSize {
@@ -197,13 +222,16 @@ impl Controller {
             self.cursor
         };
         if let Some(worker) = &self.transport {
-            worker.play_sized(
-                start..self.playback_range.end,
-                self.picture_target().expect("open transport"),
-            )?;
+            worker.play_sized(start..self.playback_range.end, self.playback_target())?;
             self.playback_target_pending = true;
         }
         Ok(())
+    }
+
+    fn playback_target(&self) -> RasterTarget {
+        self.picture_target()
+            .expect("open transport")
+            .with_draft(self.playback_drafts)
     }
 
     pub fn frame_cache(&self) -> Option<ComposedFrameCache> {
@@ -215,16 +243,11 @@ impl Controller {
         revision: u64,
         patch: std::sync::Arc<crate::render::ncf::ArtworkPatch>,
         frame: u32,
+        draft: bool,
     ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
-        self.transport
-            .as_ref()
-            .context("transport is not open")?
-            .request_artwork_preview(
-                revision,
-                patch,
-                frame,
-                self.picture_target().expect("open transport"),
-            )
+        let transport = self.transport.as_ref().context("transport is not open")?;
+        let target = self.picture_target().expect("open transport");
+        transport.request_artwork_preview(revision, patch, frame, target.with_draft(draft))
     }
 
     /// Detach the parked device only when the successor has passed validation.
@@ -277,32 +300,27 @@ impl Controller {
         self.seeking = None;
         self.awaiting_final = false;
     }
-    fn seek(&mut self, frame: u32) -> Result<()> {
-        let dragging = self.dragging();
+    fn seek(&mut self, frame: u32, draft: bool) -> Result<()> {
+        let lands = !draft && !self.dragging();
         if let Some(worker) = &self.transport {
-            worker.seek_sized(
-                frame,
-                self.picture_target().expect("open transport"),
-                !dragging,
-            )?;
-            self.seeking = Some(frame);
+            let target = self.picture_target().expect("open transport");
+            worker.seek_sized(frame, target.with_draft(draft), lands)?;
+            self.seeking = Some(Seek { frame, lands });
             self.awaiting_final = false;
         }
         Ok(())
     }
     fn play_command(&mut self) -> Result<()> {
         if let Some(worker) = &self.transport {
-            worker.play_sized(
-                self.cursor..self.playback_range.end,
-                self.picture_target().expect("open transport"),
-            )?;
+            worker.play_sized(self.cursor..self.playback_range.end, self.playback_target())?;
         }
         Ok(())
     }
     /// A remote client can request pixels even when the cursor is already there.
-    pub fn seek_exact(&mut self, frame: u32) -> Result<()> {
+    /// While its pointer moves, it can permit a draft.
+    pub fn seek_exact(&mut self, frame: u32, draft: bool) -> Result<()> {
         self.park_for_external_picture(frame);
-        self.seek(frame)?;
+        self.seek(frame, draft)?;
         if let Some(sound) = &mut self.sound {
             sound.stop_audition();
             sound.clear_audio_levels();
@@ -313,7 +331,7 @@ impl Controller {
     /// Redraw the parked picture after a presentation-only change.
     pub fn refresh_parked_picture(&mut self) -> Result<()> {
         self.park_for_external_picture(self.cursor);
-        self.seek(self.cursor)
+        self.seek(self.cursor, false)
     }
 
     /// Park at a frame being rendered independently of the playback transport.
@@ -327,13 +345,16 @@ impl Controller {
         self.awaiting_final = false;
     }
 
+    /// Play to the end. The pictures may be drafts, and the frame that it stops
+    /// at is finished.
     pub fn play_at(&mut self, frame: u32) -> Result<()> {
-        self.play_in(frame, 0..self.duration)
+        self.play_in(frame, 0..self.duration, true)
     }
 
-    pub(super) fn play_in(&mut self, frame: u32, range: Range<u32>) -> Result<()> {
+    pub(super) fn play_in(&mut self, frame: u32, range: Range<u32>, drafts: bool) -> Result<()> {
         self.pause_output();
         self.playback_range = range;
+        self.playback_drafts = drafts;
         self.start_pass(frame)
     }
 
@@ -379,19 +400,18 @@ impl Controller {
         let target = target.min(self.duration - 1);
         if self.mode == Mode::Parked
             && self.cursor == target
-            && (self.awaiting_final || self.seeking == Some(target))
+            && (self.awaiting_final
+                || (self.seeking).is_some_and(|seek| seek.lands && seek.frame == target))
         {
             return Ok(());
         }
         self.pause_output();
         self.mode = Mode::Parked;
         self.cursor = target;
-        // A Draft reached by playing or dragging has no Final on its way: the transport traces
-        // one only for a frame it was parked on. Ask for the frame again.
-        let stale_draft =
-            self.draft_shown && !self.awaiting_final && self.seeking != Some(self.cursor);
-        if self.displayed != Some(self.cursor) || stale_draft {
-            self.seek(self.cursor)?;
+        // Playing or dragging can end on a draft, and nothing better is on its way: the transport
+        // finishes a picture only for a frame it was parked on. Ask for the frame again.
+        if self.displayed != Some(self.cursor) || self.draft_shown {
+            self.seek(self.cursor, false)?;
         }
         Ok(())
     }
@@ -406,12 +426,17 @@ impl Controller {
     pub fn begin_drag(&mut self, target: u32) -> Result<()> {
         self.pause_output();
         self.mode = Mode::Dragging;
+        self.dragged = Some(Instant::now());
         self.drag(target)
     }
     pub fn drag(&mut self, target: u32) -> Result<()> {
-        self.cursor = target.min(self.duration - 1);
+        let target = target.min(self.duration - 1);
+        if self.cursor != target {
+            self.cursor = target;
+            self.dragged = Some(Instant::now());
+        }
         if self.seeking.is_none() && self.displayed != Some(self.cursor) {
-            self.seek(self.cursor)?;
+            self.seek(self.cursor, true)?;
         }
         Ok(())
     }
@@ -421,8 +446,7 @@ impl Controller {
         let frame = self.next_picture()?;
         if let Some(frame) = &frame {
             self.playback_target_pending = false;
-            let paint = &frame.trace.graphics;
-            self.draft_shown = paint.path_traced_draft > 0 || paint.path_traced_preview > 0;
+            self.draft_shown = frame.render.fidelity == RenderFidelity::Draft;
         }
         Ok(frame)
     }
@@ -439,18 +463,23 @@ impl Controller {
         match self.mode {
             Mode::Parked | Mode::Dragging => {
                 if self.seeking.is_none() && !self.awaiting_final {
+                    let rests = |moved: &mut Instant| moved.elapsed() >= REST;
+                    if self.dragging() && self.draft_shown && self.dragged.take_if(rests).is_some()
+                    {
+                        self.seek(self.cursor, false)?;
+                    }
                     return Ok(None);
                 }
                 let Some(frame) = worker.try_next()? else {
                     return Ok(None);
                 };
-                self.seeking = None;
+                let seek = self.seeking.take();
                 // The transport can follow a parked Draft with progressive samples and a Final.
                 let paint = &frame.trace.graphics;
-                self.awaiting_final = !self.dragging()
+                self.awaiting_final = seek.map_or(self.awaiting_final, |seek| seek.lands)
                     && (paint.path_traced_draft > 0 || paint.path_traced_preview > 0);
                 if self.dragging() && self.cursor != frame.trace.request.timeline_frame {
-                    self.seek(self.cursor)?;
+                    self.seek(self.cursor, true)?;
                 }
                 Ok(Some(frame))
             }

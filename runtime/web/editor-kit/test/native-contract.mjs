@@ -418,6 +418,63 @@ async function checkPictureTargets() {
   }
 }
 
+/** Where a client permits drafts, only pictures on the way are drafts. The one that stays is finished. */
+async function checkDrafts() {
+  const project = join(temp, 'drafts');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 160x96\n[0,24) V1 disc.nothing\n');
+  writeFileSync(join(project, 'disc.nothing'), `<scene frame-rate="24" background="#102030ff">
+    <shape translate-y="46.6"><ellipse rx="30.5" ry="28.5"/><fill><paint><solid color="#ffc070ff"/></paint></fill>
+      <animate attributeName="translate-x">
+        <key frame="0" value="40.3" ease="linear"/><key frame="24" value="110.9"/>
+      </animate></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  const shown = (picture, frame, fidelity) => {
+    assert.deepEqual([picture.frame, picture.render.fidelity], [frame, fidelity]);
+    return digest(picture.rgba);
+  };
+  const native = generation => ({pictureTargetGeneration: generation, pictureTarget: {kind: 'native'}});
+  try {
+    const {revision} = session.document;
+    const scrubbed = shown(await session.seek(3, 1, false, native(1), true), 3, 'draft');
+    const finished = shown(await session.seek(3, 2), 3, 'raster');
+    assert.notEqual(scrubbed, finished);
+    assert.equal(shown(await session.seek(3, 3, false, undefined, true), 3, 'raster'), finished);
+    shown(await session.seek(7, 4, true, undefined, true), 7, 'draft');
+    shown(await session.seek(7, 5, true), 7, 'raster');
+    await session.clearSkim(6);
+
+    const edit = async command => {
+      const reply = await session.editor({revision, ...command});
+      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+      return reply.result;
+    };
+    const {transform: {gesture}} = await edit({op: 'beginTransform', frame: 3, point: [48, 46]});
+    const move = async x => (await edit({op: 'updateTransform', point: [x, 46]})).state.transform.sequence;
+    const first = await move(52);
+    await session.editorPreview(revision, 3, gesture, first - 1, false, true);
+    const sequence = await move(57.5);
+    const preview = draft => session.editorPreview(revision, 3, gesture, sequence - 1, false, draft);
+    const dragged = shown(await preview(true), 3, 'draft');
+    assert.notEqual(shown(await preview(false), 3, 'raster'), dragged);
+    await edit({op: 'cancelTransform'});
+
+    await session.play(10, 7, undefined, undefined, true);
+    shown(await waitForPicture(session, 7), 10, 'draft');
+    await session.pause(8);
+    shown(await session.seek(10, 9), 10, 'raster');
+    await session.play(12, 10);
+    shown(await waitForPicture(session, 10), 12, 'raster');
+    await session.pause(11);
+    // Dragging the playhead there again finds the picture that playback finished.
+    shown(await session.seek(12, 12, false, undefined, true), 12, 'raster');
+    assert.equal(shown(await session.seek(3, 13), 3, 'raster'), finished);
+    console.log('Checked drafts and finished pictures while scrubbing, hovering, dragging and playing');
+  } finally {
+    await session.close();
+  }
+}
+
 async function checkFractionalSpatialTarget() {
   const directory = join(temp, 'fractional-spatial');
   mkdirSync(directory);
@@ -783,6 +840,7 @@ try {
   await checkPathMorphReload();
   await checkReplacedFootage();
   await checkPictureTargets();
+  await checkDrafts();
   await checkFractionalSpatialTarget();
 } finally {
   rmSync(temp, {recursive: true, force: true});

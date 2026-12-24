@@ -313,8 +313,8 @@ impl Gesture {
             .poll(viewer, self.frame, self.state.sequence, &self.pose);
     }
 
-    pub(super) fn preview(&self) -> &ArtworkPreview {
-        &self.preview
+    pub(super) fn preview(&mut self) -> &mut ArtworkPreview {
+        &mut self.preview
     }
 
     pub(super) fn pose(&self, frame: u32) -> Option<&ArtworkPatch> {

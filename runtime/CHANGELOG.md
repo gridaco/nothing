@@ -24,6 +24,10 @@
   The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an error now.
   Without a graphics card, a driver that works in software still renders, such
   as Mesa's on Linux. A frame that can't be painted fails and says why.
+- Previews show a draft while something moves: while a film plays, while you
+  scrub or hover over the timeline, and while you drag a layer. The finished
+  frame follows as soon as it stops. `nothing render`, thumbnails and exports
+  are always finished.
 - No thin line shines through where shapes meet or cover each other exactly.
 - Footage inside a scene stays smooth when it shrinks. Small clips used to
   flicker and show jagged edges.

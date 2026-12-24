@@ -13,9 +13,13 @@ function document(revision: number, audio = false): ViewerDocument {
   } };
 }
 function rig(sized = false, audio = false, source = false, editable = source) {
-  const seeks: { frame: number; previewOnly?: boolean; target?: PictureTargetRequest; deliver: (p: Picture) => void; fail: (error: Error) => void }[] = [];
+  const seeks: {
+    frame: number; previewOnly?: boolean; target?: PictureTargetRequest; draft?: boolean;
+    deliver: (p: Picture) => void; fail: (error: Error) => void;
+  }[] = [];
   const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
+  const playedDrafts: (boolean | undefined)[] = [];
   const playbackChanges: boolean[] = [];
   const playbackEnds: true[] = [];
   const clearedSkims: number[] = [];
@@ -33,13 +37,16 @@ function rig(sized = false, audio = false, source = false, editable = source) {
     async reopen() { return {
       ...document(2), parked: picture(0, 2), change: {fromRevision: 1, toRevision: 2, timeline: {kind: 'unknown'}, damage: {picture: {kind: 'all'}, audio: {kind: 'all'}}},
     }; },
-    seek(frame, _generation, previewOnly, target) { return new Promise((deliver, fail) => seeks.push({frame, previewOnly, target, deliver, fail})); },
+    seek(frame, _generation, previewOnly, target, draft) {
+      return new Promise((deliver, fail) => seeks.push({frame, previewOnly, target, draft, deliver, fail}));
+    },
     async clearSkim(generation) { clearedSkims.push(generation); },
     ...(audio && { audition: (request: AudioSkimRequest) => new Promise<void>(finish => auditions.push({ request, finish })) }),
     ...(sized && { setPictureTarget: target => new Promise<Picture | null>(deliver => targets.push({ target, deliver })) }),
     ...(source && { mediaPicture: (_source: string, frame: number) => new Promise<MediaPicture>(deliver => sourceRequests.push({ frame, deliver })) }),
     async thumbnail() { throw Error('unexpected thumbnail'); },
-    async play(frame, _generation, _target, range) { starts.push(frame); ranges.push(range); }, async pause() {},
+    async play(frame, _generation, _target, range, draft) { starts.push(frame); ranges.push(range); playedDrafts.push(draft); },
+    async pause() {},
     next() { return new Promise(done => { sendSample = done; }); },
     async presented(frame) { ack.push(frame); },
   };
@@ -52,7 +59,7 @@ function rig(sized = false, audio = false, source = false, editable = source) {
       seeking(active) { seeking.push(active); }, error(e, origin) { (origin === 'parkedPicture' ? parkedErrors : errors).push(e); } },
     (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
     () => setImmediate(), picture => shownSource.push(picture?.frame));
-  return {player, seeks, targets, starts, ranges, playbackChanges, playbackEnds, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors, sourceRequests, shownSource,
+  return {player, seeks, targets, starts, playedDrafts, ranges, playbackChanges, playbackEnds, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors, sourceRequests, shownSource,
     pendingSample: () => sendSample!,
     send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
@@ -62,6 +69,7 @@ const native = { kind: 'native' } as const;
 function sampled(frame: number, pictureTargetGeneration: number) {
   return { ...picture(frame, 1), pictureTargetGeneration };
 }
+const drafted = (frame: number): Picture => ({ ...picture(frame, 1), render: { painter: 'gpu', fidelity: 'draft' } });
 
 test('unused source preview coalesces frames and restores the independently parked film', async () => {
   const r = rig(false, false, true);
@@ -320,6 +328,67 @@ test('scrub queues one latest target and discards a late result across exact lan
   assert.deepEqual(r.seeks.map(s=>s.frame), [1,7]);
   r.seeks[1].deliver(picture(7,1)); await setImmediate();
   assert.deepEqual(r.drawn,[7]);
+});
+test('a moving pointer takes drafts, and one that rests gets the finished picture', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, seeks, drawn } = rig();
+  const asked = () => seeks.map(seek => [seek.frame, seek.previewOnly, seek.draft]);
+  player.seek(3, 'scrub');
+  seeks[0].deliver(drafted(3));
+  await setImmediate();
+  t.mock.timers.tick(100);
+  player.seek(4, 'scrub');
+  seeks[1].deliver(drafted(4));
+  await setImmediate();
+  t.mock.timers.tick(149);
+  assert.deepEqual(asked(), [[3, false, true], [4, false, true]]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(asked().at(-1), [4, false, false]);
+  seeks[2].deliver(picture(4, 1));
+  await setImmediate();
+  player.skim(6);
+  seeks[3].deliver(drafted(6));
+  await setImmediate();
+  t.mock.timers.tick(150);
+  assert.deepEqual(asked().slice(3), [[6, true, true], [6, true, false]]);
+  seeks[4].deliver(picture(6, 1));
+  await setImmediate();
+  // The parked frame is finished, and so was this one from the start.
+  player.skim(7);
+  seeks[5].deliver(picture(7, 1));
+  await setImmediate();
+  player.clearSkim();
+  t.mock.timers.tick(1000);
+  assert.equal(seeks.length, 6);
+  assert.deepEqual(drawn, [3, 4, 4, 6, 6, 7, 4]);
+});
+test('a picture that cannot get better than a draft is not asked for again', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { player, seeks } = rig();
+  player.seek(3, 'exact');
+  seeks[0].deliver(drafted(3));
+  await setImmediate();
+  t.mock.timers.tick(1000);
+  player.skim(5);
+  seeks[1].deliver(picture(5, 1));
+  await setImmediate();
+  player.clearSkim();
+  assert.deepEqual(seeks.map(seek => [seek.frame, seek.draft]), [[3, false], [5, true]]);
+});
+test('playback takes drafts, and the frame it stops at is finished', async () => {
+  const r = rig();
+  const playing = r.player.play(4);
+  await setImmediate();
+  assert.deepEqual(r.playedDrafts, [true]);
+  r.send(drafted(4));
+  await setImmediate();
+  r.player.pause();
+  r.pendingSample()({ picture: null, playing: false });
+  await playing;
+  assert.deepEqual(r.seeks.map(seek => [seek.frame, seek.previewOnly, seek.draft]), [[4, false, false]]);
+  r.seeks[0].deliver(picture(4, 1));
+  await setImmediate();
+  assert.deepEqual(r.drawn, [4, 4]);
 });
 test('replacing a document discards in-flight seeks',async () => {
   const r = rig();

@@ -16,7 +16,9 @@ The painter draws a scene several times, moved by less than a pixel each
 time, and averages the results. Every shape gets the same smooth edge that
 way, whatever stands on what. A finished frame takes 16 passes of 4 samples,
 a draft takes 8. Colors, gradients and images are read at the middle of the
-pixel in every pass, so only edges change with the passes.
+pixel in every pass, so only edges change with the passes. Hosts show drafts
+while something moves, and the finished frame when it stops.
+[Drafts](../../spec/render-requests.md#drafts-and-finished-pictures)
 
 Costs that grow with the passes are the pixels that shapes cover and the
 images that groups need for themselves. A group needs one only for a soft

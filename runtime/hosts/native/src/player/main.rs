@@ -456,6 +456,7 @@ fn run(args: Args) -> Result<()> {
             || reopen.pending()
             || control.wants_play()
             || control.dragging()
+            || control.seeking()
             || control.displayed != Some(control.cursor)
             || strip.is_some()
         {

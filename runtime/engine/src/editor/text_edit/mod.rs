@@ -159,8 +159,8 @@ impl TextEdit {
         }
     }
 
-    pub(super) fn preview(&self) -> &ArtworkPreview {
-        &self.preview
+    pub(super) fn preview(&mut self) -> &mut ArtworkPreview {
+        &mut self.preview
     }
 
     fn move_to(&mut self, position: TextPosition, extend: bool) -> bool {

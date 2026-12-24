@@ -81,6 +81,9 @@ enum Command {
         generation: u64,
         #[serde(default, rename = "previewOnly")]
         preview_only: bool,
+        /// The picture may be a draft, because the client's pointer moves.
+        #[serde(default)]
+        draft: bool,
     },
     ClearSkim {
         generation: u64,
@@ -99,6 +102,8 @@ enum Command {
         after: u64,
         #[serde(default)]
         measure: bool,
+        #[serde(default)]
+        draft: bool,
     },
     Hud {
         frame: u32,
@@ -121,6 +126,9 @@ enum Command {
         frame: u32,
         generation: u64,
         range: Option<[u32; 2]>,
+        /// The pictures of this playback may be drafts.
+        #[serde(default)]
+        draft: bool,
     },
     SetLoopPlayback {
         enabled: bool,
@@ -242,6 +250,7 @@ struct PreviewTarget {
     gesture: u64,
     after: u64,
     measure: bool,
+    draft: bool,
 }
 
 struct PendingSeek {
@@ -270,7 +279,7 @@ impl SkimRenderer {
         })
     }
 
-    fn submit(&mut self, viewer: &Viewer, frame: u32) -> Result<RenderRequest> {
+    fn submit(&mut self, viewer: &Viewer, frame: u32, draft: bool) -> Result<RenderRequest> {
         if self
             .snapshot
             .as_ref()
@@ -282,9 +291,12 @@ impl SkimRenderer {
             self.snapshot = Some(snapshot);
         }
         let snapshot = self.snapshot.as_ref().expect("accepted skim snapshot");
-        Ok(self
-            .stream
-            .submit(snapshot, SampleTime::Frame(frame), viewer.picture_size())?)
+        let (sample, size) = (SampleTime::Frame(frame), viewer.picture_size());
+        Ok(if draft {
+            self.stream.submit_draft(snapshot, sample, size)?
+        } else {
+            self.stream.submit(snapshot, sample, size)?
+        })
     }
 }
 
@@ -566,7 +578,7 @@ impl Service {
             generation: self.generation,
         };
         if self.skim_frame.is_some() || self.export.is_some() {
-            return self.seek_independent(request, self.skim_frame.is_some());
+            return self.seek_independent(request, self.skim_frame.is_some(), false);
         }
 
         self.session
@@ -701,6 +713,7 @@ impl Service {
             request.frame,
             request.gesture,
             request.after,
+            request.draft,
         ) else {
             return Ok(());
         };
@@ -787,17 +800,17 @@ impl Service {
         reply(id, fields)
     }
 
-    fn seek_independent(&mut self, target: Target, skimming: bool) -> Result<()> {
+    fn seek_independent(&mut self, target: Target, skimming: bool, draft: bool) -> Result<()> {
         ensure!(target.generation >= self.generation, "stale generation");
         let viewer = self.session.viewer();
         viewer.check_frame(target.frame)?;
-        let retained = viewer.retained_picture(target.frame);
+        let retained = viewer.retained_picture(target.frame, draft);
         let skim = if retained.is_none() {
             if self.skim_renderer.is_none() {
                 self.skim_renderer = Some(SkimRenderer::new(self.render_policy)?);
             }
             let renderer = self.skim_renderer.as_mut().expect("skim renderer");
-            Some(renderer.submit(viewer, target.frame)?)
+            Some(renderer.submit(viewer, target.frame, draft)?)
         } else {
             None
         };
@@ -965,6 +978,7 @@ impl Service {
                 gesture,
                 after,
                 measure,
+                draft,
             } => {
                 let Session::Editable(editor) = &self.session else {
                     bail!("the native session is read-only");
@@ -981,6 +995,7 @@ impl Service {
                     gesture,
                     after,
                     measure,
+                    draft,
                 }) {
                     reply(prior.id, json!({"empty":true}))?;
                 }
@@ -996,6 +1011,7 @@ impl Service {
                 frame,
                 generation,
                 preview_only,
+                draft,
             } => {
                 ensure!(generation >= self.generation, "stale generation");
                 if preview_only {
@@ -1013,9 +1029,14 @@ impl Service {
                             generation,
                         };
                         if preview_only {
-                            return service.seek_independent(target, true);
+                            return service.seek_independent(target, true, draft);
                         }
-                        service.session.viewer_mut().seek(frame)?;
+                        let viewer = service.session.viewer_mut();
+                        if draft {
+                            viewer.scrub(frame)?;
+                        } else {
+                            viewer.seek(frame)?;
+                        }
                         service.advance(generation)?;
                         service.session.set_playhead(frame)?;
                         service.seek = Some(PendingSeek { target, skim: None });
@@ -1058,15 +1079,16 @@ impl Service {
                 frame,
                 generation,
                 range,
+                draft,
             } => {
                 self.session.check_playback(frame)?;
                 ensure!(generation >= self.generation, "stale generation");
                 self.with_picture_target(req.picture_target, req.picture_target_generation, |service, _| {
                     let viewer = service.session.viewer_mut();
                     if let Some([start, end]) = range {
-                        viewer.play_in(frame, start..end)?;
+                        viewer.play_in(frame, start..end, draft)?;
                     } else {
-                        viewer.play(frame)?;
+                        viewer.play(frame, draft)?;
                     }
                     service.advance(generation)?;
                     service.session.set_playhead(frame)?;

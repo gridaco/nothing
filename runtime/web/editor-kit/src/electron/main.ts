@@ -193,8 +193,10 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           !options.editor) throw new Error('Editor session is unavailable');
       const tail = args.at(-1);
       const supportsTarget = op === 'setPictureTarget' || op === 'seek' || op === 'play';
-      const target = supportsTarget && typeof tail === 'object' && tail !== null
-        ? pictureTargetRequest(args.pop() as object) : undefined;
+      const pictures = supportsTarget && typeof tail === 'object' && tail !== null
+        ? args.pop() as Partial<PictureTargetRequest> & { draft?: unknown } : undefined;
+      const draft = pictures?.draft === true;
+      const target = pictures && (pictures.pictureTarget !== undefined || !draft) ? pictureTargetRequest(pictures) : undefined;
       if (op === 'setPictureTarget' && !target) throw new Error('Missing viewer picture target');
       const last = args[2];
       const placement = op === 'thumbnail' && args.length === 3 && typeof last === 'string' && last.length > 0
@@ -203,8 +205,10 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       // The native session checks the numbers of a view. Only its shape is checked here.
       const view = op === 'hud' && args.length === 3 && typeof last === 'object' && last !== null
         ? last as HudView : undefined;
-      const measure = op === 'editorPreview' && args.length === 5 && typeof args[4] === 'boolean' ? args[4] : undefined;
-      const numbers = measure !== undefined ? args.slice(0, 4) :
+      // Whether to measure a tentative picture, and whether it may be a draft.
+      const flags = op === 'editorPreview' && args.slice(4).every(flag => typeof flag === 'boolean')
+        ? args.splice(4, 2) as boolean[] : [];
+      const numbers =
         placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
       const arity = op === 'editorPreview' || op === 'play' && args.length === 4 ? 4 :
         op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
@@ -257,7 +261,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
             movieSources = new Set(reply.result.items.filter(item => item.kind === 'movie').map(item => item.source));
           return reply;
         }
-        case 'editorPreview': return session.editorPreview(Number(args[0]), Number(args[1]), Number(args[2]), Number(args[3]), measure);
+        case 'editorPreview': return session.editorPreview(Number(args[0]), Number(args[1]), Number(args[2]), Number(args[3]), ...flags);
         case 'hud':
           try {
             return await session.hud(Number(args[0]), Number(args[1]), view);
@@ -281,7 +285,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           });
           return worker.picture(source, frame, width);
         }
-        case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly, target);
+        case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly, target, draft);
         case 'clearSkim': return session.clearSkim(Number(args[0]));
         case 'audition': return session.audition(audioSkimRequest(args[0]));
         case 'setPictureTarget': return session.setPictureTarget(target!);
@@ -299,11 +303,11 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         case 'setLoopPlayback': return session.setLoopPlayback(args[0] as boolean, args[1] as string);
         case 'play': {
           const [frame, generation, start, end] = args;
-          if (args.length === 2) return session.play(Number(frame), Number(generation), target);
+          if (args.length === 2) return session.play(Number(frame), Number(generation), target, undefined, draft);
           if (args.length !== 4 || typeof start !== 'number' || typeof end !== 'number' ||
               !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > 0xffffffff)
             throw new Error('Invalid playback range');
-          return session.play(Number(frame), Number(generation), target, [start, end]);
+          return session.play(Number(frame), Number(generation), target, [start, end], draft);
         }
         case 'next': return session.next(Number(args[0]));
         case 'pause': return session.pause(Number(args[0]));

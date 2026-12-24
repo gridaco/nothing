@@ -461,11 +461,9 @@ impl Viewer {
 
     /// Get an accepted composed picture for an independent presentation worker.
     #[doc(hidden)]
-    pub fn retained_picture(&self, frame: u32) -> Option<Frame> {
-        let mut picture = self
-            .controller
-            .frame_cache()?
-            .get(frame, self.controller.picture_target()?)?;
+    pub fn retained_picture(&self, frame: u32, draft: bool) -> Option<Frame> {
+        let target = self.controller.picture_target()?.with_draft(draft);
+        let mut picture = self.controller.frame_cache()?.get(frame, target)?;
         picture.trace.revision = self.snapshot.revision;
         Some(picture)
     }
@@ -592,9 +590,10 @@ impl Viewer {
         &self,
         pose: Arc<crate::render::ncf::ArtworkPatch>,
         frame: u32,
+        draft: bool,
     ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
         self.controller
-            .request_artwork_preview(self.snapshot.revision, pose, frame)
+            .request_artwork_preview(self.snapshot.revision, pose, frame, draft)
     }
 
     fn ensure_sound(&mut self) -> Result<()> {
@@ -608,12 +607,13 @@ impl Viewer {
     }
 
     /// The device is opened on demand. Picture-only requests need no audio output.
-    pub fn play(&mut self, frame: u32) -> Result<()> {
-        self.play_in(frame, 0..self.inspection.duration)
+    pub fn play(&mut self, frame: u32, drafts: bool) -> Result<()> {
+        self.play_in(frame, 0..self.inspection.duration, drafts)
     }
 
-    /// Play within a half-open range of project frames, starting at `frame`.
-    pub fn play_in(&mut self, frame: u32, range: Range<u32>) -> Result<()> {
+    /// Play within a half-open range of project frames, starting at `frame`. With `drafts`
+    /// the pictures may be drafts.
+    pub fn play_in(&mut self, frame: u32, range: Range<u32>, drafts: bool) -> Result<()> {
         ensure!(
             range.contains(&frame) && range.end <= self.inspection.duration,
             "frame {frame} is not in a valid project playback range {range:?}"
@@ -623,7 +623,7 @@ impl Viewer {
         }
         self.ensure_sound()?;
         self.audition_output_unavailable = false;
-        self.controller.play_in(frame, range)
+        self.controller.play_in(frame, range, drafts)
     }
 
     /// Audition the accepted mix while parked, returning false if there is no cue to play.
@@ -654,7 +654,13 @@ impl Viewer {
 
     pub fn seek(&mut self, frame: u32) -> Result<()> {
         self.check_frame(frame)?;
-        self.controller.seek_exact(frame)
+        self.controller.seek_exact(frame, false)
+    }
+
+    /// Show a frame on the way to another one. Its picture may be a draft.
+    pub fn scrub(&mut self, frame: u32) -> Result<()> {
+        self.check_frame(frame)?;
+        self.controller.seek_exact(frame, true)
     }
 
     pub fn poll(&mut self) -> Result<Option<Frame>> {
@@ -845,6 +851,84 @@ mod tests {
         assert!(!another.survives(&dirty, 3));
         Ok(())
     }
+    /// A viewer of a disc that moves for eight frames.
+    fn moving_disc(folder: &Path) -> Result<Viewer> {
+        let project = folder.join("disc.nothing");
+        fs::write(
+            &project,
+            r##"<scene width="96" height="64" frame-rate="24" background="#102030FF">
+                <sequence begin="0f" dur="8f" source-start="0s">
+                    <shape translate-x="40.3" translate-y="31.6"><ellipse rx="20.5" ry="18.5"/>
+                    <fill><paint><solid color="#FFC070FF"/></paint></fill>
+                    <animate attributeName="translate-x"><key frame="0" value="40.3" ease="linear"/>
+                    <key frame="8" value="56.9"/></animate></shape>
+                </sequence>
+            </scene>"##,
+        )?;
+        Viewer::open(&project, 0)
+    }
+
+    fn shown(frame: &Frame) -> (u32, crate::RenderFidelity, bool) {
+        let trace = &frame.trace;
+        let number = trace.request.timeline_frame;
+        (number, frame.render.fidelity, trace.reused_composite)
+    }
+
+    #[test]
+    fn a_frame_on_the_way_is_a_draft_and_the_one_that_stays_is_finished() -> Result<()> {
+        use crate::RenderFidelity::{Draft, Raster};
+        let temp = tempfile::tempdir()?;
+        let mut viewer = moving_disc(temp.path())?;
+        assert_eq!(shown(&await_picture(|| viewer.poll())?), (0, Raster, false));
+        viewer.scrub(3)?;
+        let draft = await_picture(|| viewer.poll())?;
+        assert_eq!(shown(&draft), (3, Draft, false));
+        viewer.scrub(3)?;
+        assert_eq!(shown(&await_picture(|| viewer.poll())?), (3, Draft, true));
+        viewer.seek(3)?;
+        let finished = await_picture(|| viewer.poll())?;
+        assert_eq!(shown(&finished), (3, Raster, false));
+        assert_ne!(finished.rgba, draft.rgba);
+        viewer.scrub(3)?;
+        assert_eq!(shown(&await_picture(|| viewer.poll())?), (3, Raster, true));
+        Ok(())
+    }
+
+    #[test]
+    fn a_pointer_that_rests_or_lets_go_gets_the_finished_frame() -> Result<()> {
+        use crate::RenderFidelity::{Draft, Raster};
+        let temp = tempfile::tempdir()?;
+        let mut viewer = moving_disc(temp.path())?;
+        await_picture(|| viewer.poll())?;
+        let control = &mut viewer.controller;
+        let next = |control: &mut Controller| -> Result<_> {
+            let picture = await_picture(|| control.poll())?;
+            control.receiving(picture.trace.request.timeline_frame);
+            Ok(shown(&picture))
+        };
+        control.begin_drag(2)?;
+        assert_eq!(next(control)?, (2, Draft, false));
+        let stopped = Instant::now();
+        control.drag(3)?;
+        assert_eq!(next(control)?, (3, Draft, false));
+        control.drag(3)?;
+        assert_eq!(next(control)?, (3, Raster, false));
+        assert!(stopped.elapsed() >= Duration::from_millis(150));
+        // It moves on, and lets go before it rests.
+        control.drag(5)?;
+        assert_eq!(next(control)?, (5, Draft, false));
+        control.park(5)?;
+        assert_eq!(next(control)?, (5, Raster, false));
+        control.park(5)?;
+        assert!(control.poll()?.is_none());
+        // What is finished already comes back as it is.
+        control.begin_drag(3)?;
+        assert_eq!(next(control)?, (3, Raster, true));
+        control.park(3)?;
+        assert!(!control.seeking());
+        Ok(())
+    }
+
     #[test]
     fn scene_draft_checks_inputs_before_publishing_and_inherits_unaffected_frames() -> Result<()> {
         use crate::project::Drafts;

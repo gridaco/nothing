@@ -718,7 +718,11 @@ export interface ViewerBridge {
   inspectCurrent?(): Promise<ViewerDocument | undefined>;
   /** Release the active session. The host may keep the underlying project grant. */
   close?(): Promise<void>;
-  seek(frame: number, generation: number, previewOnly?: boolean, target?: PictureTargetRequest): Promise<Picture>;
+  /**
+   * While something moves, `draft` permits a picture that is painted in fewer passes.
+   * Its `render.fidelity` is `draft`. Without it the picture is finished.
+   */
+  seek(frame: number, generation: number, previewOnly?: boolean, target?: PictureTargetRequest, draft?: boolean): Promise<Picture>;
   /** End the hover in this transport generation while retaining the parked picture. */
   clearSkim?(generation: number): Promise<void>;
   /** Replace or stop the current timeline audio cue, independently of picture requests. */
@@ -731,15 +735,18 @@ export interface ViewerBridge {
   thumbnail(frame: number, generation: number, placement?: string): Promise<Picture | null>;
   /** Set the loop preference on the named session and return the accepted value. */
   setLoopPlayback?(enabled: boolean, sessionId: string): Promise<boolean>;
-  /** A supplied range is half-open and expressed in project frames. */
-  play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number]): Promise<void>;
+  /** A supplied range is half-open and expressed in project frames. With `draft`, the pictures may be drafts. */
+  play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number], draft?: boolean): Promise<void>;
   next(generation: number): Promise<PlaybackSample>;
   presented(frame: number, generation: number): Promise<void>;
   pause(generation: number): Promise<void>;
   reopen(frame?: number): Promise<ReopenedDocument>;
   editor?<C extends EditorCommand>(command: C): Promise<EditorReply<C>>;
-  /** The next available tentative picture, or null once superseded. The viewer needs it for canvas text editing. */
-  editorPreview?(revision: number, frame: number, gesture: number, after: number, measure?: boolean): Promise<TransformPicture | null>;
+  /**
+   * The next available tentative picture, or null once superseded. The viewer needs it for canvas text editing.
+   * With `draft` it may be one. To finish it, ask again with the `after` before it and without `draft`.
+   */
+  editorPreview?(revision: number, frame: number, gesture: number, after: number, measure?: boolean, draft?: boolean): Promise<TransformPicture | null>;
   hud?(revision: number, frame: number, view?: HudView): Promise<HudSample>;
   /** Where a file dragged in from outside the window is on disk. Empty where it has no path. */
   pathForFile?(file: File): string;

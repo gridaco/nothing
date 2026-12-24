@@ -73,6 +73,11 @@ Read `editor.state` and call session commands after mounting a preview.
 availability, including history changes within a single document revision.
 `seek(frame)` schedules the exact picture and `pause()` stops playback at the
 parked frame. `play()` resolves when that playback ends or is interrupted.
+The preview takes drafts during playback, while the pointer moves over the
+timeline and while it drags a layer. The finished picture follows once
+nothing has moved for 150 ms. A bridge has to pass on the `draft` argument of
+`seek`, `play` and `editorPreview`. Without it, every picture is finished.
+[Drafts](../../spec/host-protocol.md#drafts-while-something-moves)
 `undo()`, `redo()`, and `save()` await the shared edit queue and reject for
 read-only films. These commands use the preview even while the timeline is absent.
 
