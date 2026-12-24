@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SHARED = ROOT / "spec/vocabulary.tsv"
 OUTPUT = ROOT / "docs/vocabulary.md"
 PERFORMANCE_ELEMENTS = {"action", "play", "performance", "follow", "aim"}
+SHADER_ELEMENTS = {"shader", "param"}
+# Host metadata on these has to be namespaced.
+STRICT_ELEMENTS = PERFORMANCE_ELEMENTS | SHADER_ELEMENTS
 ACTION_TRACK_OWNERS = {"shape", "group", "morph", "mesh", "warp", "ik", "follow", "aim"}
 RIG_ELEMENTS = {
     "morph", "morph-target", "drive", "combine", "ik", "skin",
@@ -46,6 +49,9 @@ def render(rows):
         "`fade-in`, `fade-out`, `axis` and `action` stay opaque on older owners "
         "even in a rig. On `animate`, `action` becomes a reference only when the "
         "scene declares an action. Namespaced attributes always remain metadata.",
+        "",
+        "A [shader](../spec/filters.md#shaders) and a `filter` on a camera belong to Level 2 "
+        "and are provisional. The control's `name` stays opaque on every other element.",
         "",
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
@@ -121,7 +127,7 @@ def check_spellings(rows, documents, extra_host_names):
     # as labels. A performance on a placement does not turn on rig syntax.
     scoped = core_names - {
         name for owner, name in attributes
-        if owner not in PERFORMANCE_ELEMENTS and (owner, name) != ("animate", "action")
+        if owner not in STRICT_ELEMENTS and (owner, name) != ("animate", "action")
     }
     rig_names = core_names - scoped - {
         name for owner, name in attributes
@@ -136,7 +142,7 @@ def check_spellings(rows, documents, extra_host_names):
         actions = root.tag == "scene" and root.find("action") is not None
 
         def host_field(owner, name):
-            if owner in PERFORMANCE_ELEMENTS:
+            if owner in STRICT_ELEMENTS:
                 return name in host_names and name.startswith("{")
             if name in scoped:
                 return not (actions and owner == "animate" and name == "action")
@@ -166,6 +172,7 @@ def check_spellings(rows, documents, extra_host_names):
                                             "action", "play", "performance", "animate", "key"}
                             or (node.tag == "morph" and name != "weight")
                             or (node.tag in {"ik", "follow", "aim"} and name != "mix")
+                            or node.tag == "shader" or (node.tag == "param" and name != "value")
                             or (actions and "action" in child.attrib and node.tag not in ACTION_TRACK_OWNERS)
                             or node.tag == "morph-target"):
                         raise SystemExit(f"{path}: unlisted animation target {node.tag}.{name}")

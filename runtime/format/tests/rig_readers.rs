@@ -55,8 +55,9 @@ fn host_fields_survive_an_unrelated_edit() -> anyhow::Result<()> {
 }
 
 #[test]
-fn performance_fields_remain_host_metadata_on_legacy_owners() -> anyhow::Result<()> {
-    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+fn fields_of_performances_and_shaders_remain_host_metadata_on_legacy_owners() -> anyhow::Result<()>
+{
+    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z" name="left hand""#;
     for (id, expected_rig) in [("", false), ("id='body'", true)] {
         let source = format!("<scene><group {id} {fields}/></scene>");
         let doc = NcfDocument::parse("old.nothing", source)?;

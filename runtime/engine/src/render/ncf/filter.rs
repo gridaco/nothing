@@ -22,6 +22,17 @@ pub(super) fn effects(ctx: &Moment<'_>, filter: Element<'_, '_>) -> Result<Vec<E
     Ok(effects)
 }
 
+/// Refuses the steps of the camera in use, because nothing applies them yet.
+pub(super) fn of_camera(ctx: &Moment<'_>, scene: Element<'_, '_>) -> Result<()> {
+    let camera = ctx.sample.selected_camera(scene)?;
+    match camera.and_then(|camera| child(camera, "filter")) {
+        Some(filter) if elements(filter).next().is_some() => {
+            Err(ctx.error(filter, "a filter on a camera isn't supported yet"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// A sampled shadow, unless its color can't be seen.
 fn shadow(ctx: &Moment<'_>, node: Element<'_, '_>, sigma: f32) -> Result<Option<Shadow>> {
     let shadow = Shadow {
@@ -127,6 +138,25 @@ mod tests {
             } else {
                 assert!(edge[0] > 0 && edge[2] < 255, "{frame}: {edge:?}");
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_step_that_is_not_supported_is_never_left_out() -> Result<()> {
+        for (at, camera, group) in [
+            ("2:37 <filter>", "<filter><blur/></filter>", ""),
+            ("4:29 <shader>", "", r#"<shader href="look.wgsl"/>"#),
+        ] {
+            let scene = source(&format!(
+                r##"<scene width="8" height="8" frame-rate="24" camera="view">
+                  <camera id="view">{camera}</camera>
+                  <group><shape><rect width="8" height="8"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+                    <filter>{group}<blur/></filter></group>
+                </scene>"##
+            ))?;
+            let error = format!("{:#}", scene.paint_own_size(0).err().unwrap());
+            assert!(error.contains(at) && error.contains("supported"), "{error}");
         }
         Ok(())
     }

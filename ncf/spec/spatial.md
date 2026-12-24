@@ -40,6 +40,11 @@ viewport may come into view. The scene background fills the fixed viewport
 beneath the transformed artwork. Audio and scene time follow their existing
 rules. [Canvas and clock](README.md#canvas-and-clock)
 
+At Level 2 a camera may own one [`filter`](filters.md#on-a-camera), provisional
+until the format owner has reviewed it. It takes the same operations as a
+drawable's, works on the scene's finished picture and repeats the edge of the
+frame beyond it.
+
 A referenced scene resolves its own viewport and camera at its mapped source
 time. Its placement transforms and masks that projected picture in the
 enclosing scene, which may have a camera of its own. Groups and inline

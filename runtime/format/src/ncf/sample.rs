@@ -282,8 +282,8 @@ pub(super) fn parse_points(raw: &str) -> Result<Vec<[f64; 2]>> {
 type Interpolation<T> = fn(&T, &T, f64) -> Result<T>;
 
 impl Sample<'_> {
-    /// Resolve camera selection in the scene clock, with defaults from the resolved viewport.
-    fn selected_camera<'n, 'd>(&self, scene: Node<'n, 'd>) -> Result<Option<Node<'n, 'd>>> {
+    /// The camera that the scene selects now, on the scene's clock.
+    pub fn selected_camera<'n, 'd>(&self, scene: Node<'n, 'd>) -> Result<Option<Node<'n, 'd>>> {
         let cameras = || scene.children().filter(|node| node.has_tag_name("camera"));
         if cameras().next().is_none() && !scene.has_unqualified_attribute("camera") {
             return Ok(None);

@@ -8,7 +8,7 @@ The preview and [Nothing](../runtime/docs/tests.md#character-and-rig-motion) rea
 
 ## Start with the owner
 
-Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. Strict readers reject malformed XML, unknown elements, unsupported operations, invalid owners or values and missing resources at their source location. Best-effort readers identify each degradation. Host metadata survives unrelated edits and has no rendering effect. Use a namespace for metadata on `action`, `play`, `performance`, `follow` and `aim`. Elsewhere, extra names outside the vocabulary can also carry metadata. A host spelling list affects lint only. [Source and diagnostics](spec/README.md)
+Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. Strict readers reject malformed XML, unknown elements, unsupported operations, invalid owners or values and missing resources at their source location. Best-effort readers identify each degradation. Host metadata survives unrelated edits and has no rendering effect. Use a namespace for metadata on `action`, `play`, `performance`, `follow`, `aim`, `shader` and `param`. Elsewhere, extra names outside the vocabulary can also carry metadata. A host spelling list affects lint only. [Source and diagnostics](spec/README.md)
 
 For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Set `background="#142838FF"` on the scene for a solid canvas, transparent by default. It follows the resolved viewport on resize. Animate `background` directly on the scene to change the color on its clock. Scene children draw over the background in source order by default.
 
@@ -322,7 +322,31 @@ For the first SVG interchange case, give both scenes the same fixed viewport. Wr
 
 Plain groups pass through. Set blend-mode="normal" on a group to isolate its children, or blend-mode="multiply" to multiply its assembled result. A nonempty source filter always assembles its source on transparency, including at zero sigma. For a blur or an alpha-based shadow, put `blur`, `drop-shadow`, or `inner-shadow` children inside one `filter` on the shape, group or sequence. They run top to bottom and may repeat. To shadow a rectangle independently of its paint, put `box-shadow` directly under its shape. Use `sigma` for Gaussian softness, `dx` and `dy` for offset, and `spread` for box shadows. Use `inset="true"` on a box shadow to shade the interior above the fill. Use `inner-shadow` in a filter to shade the input alpha and preserve transparent holes. For frosted glass, put `<backdrop-filter><blur sigma="4"/></backdrop-filter>` on the panel shape. Its geometry bounds the effect even without fill. Give a group or sequence an explicit mask to bound its backdrop blur. [Image effects](spec/filters.md)
 
-To study these owners together, edit one panel and a caption in the [moving card](examples/composition-card.nothing) and compare [expected samples](conformance/composition-card.md). An editor can produce timing from a transcript or generate keys from a preset. The scene stores the resulting copy, sources, properties and keys. Automatic fit constraints, selectors over generated lines, arbitrary geometry branches, and host shaders remain open.
+To repaint a drawable your own way, add a shader to its `filter`. Level 2, provisional. Write a WGSL file with one function. Its first two inputs are the point in the owner's local units and the color there. Every input after them is a control, `f32` for a number or `vec4f` for a color. The scene gives each control one `param`, and keys on its `value` are the only way to make a shader move.
+
+```xml
+<filter>
+  <shader href="./ripple.wgsl">
+    <param name="height" value="5"/>
+    <param name="phase" value="0">
+      <animate attributeName="value">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="96" value="18"/>
+      </animate>
+    </param>
+  </shader>
+</filter>
+```
+
+```wgsl
+fn effect(p: vec2f, color: vec4f, height: f32, phase: f32) -> vec4f {
+    return source(p + vec2f(height * sin(p.y / 9.0 + phase), 0.0));
+}
+```
+
+Colors are linear and premultiplied, going in and coming out. `source(q)` reads the same picture at another point. A shader paints inside the box around the picture it receives. To go past it, add `fn reach` with the same controls and return the distance. For a grade on the whole frame, put the `filter` in the `camera`, where points count from the top left corner of the frame. A misspelled or missing control is an error. A shader can't read what is behind its owner or an earlier frame. [Shaders](spec/filters.md#shaders)
+
+To study these owners together, edit one panel and a caption in the [moving card](examples/composition-card.nothing) and compare [expected samples](conformance/composition-card.md). An editor can produce timing from a transcript or generate keys from a preset. The scene stores the resulting copy, sources, properties and keys. Automatic fit constraints, selectors over generated lines and arbitrary geometry branches remain open.
 
 ## References
 

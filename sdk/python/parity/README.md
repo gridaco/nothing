@@ -15,7 +15,7 @@ these probes. No count here certifies author control or playback.
 The [playback comparison](../../../runtime/wg/sdk-harness/authoring-playback.md)
 follows individual revisions from Python to strict pictures and sound.
 Repeat selected cases in the [development harness](../harness/README.md).
-The final `~ trial` section lists excluded syntax, including trial
+The final `~ trial` section lists excluded syntax, including provisional and trial
 fields on otherwise supported elements. These rows earn no credit.
 
 ## Run from the runtime workspace

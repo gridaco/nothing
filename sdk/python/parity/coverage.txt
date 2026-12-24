@@ -836,15 +836,21 @@ L2 track    10 of  10
 + L1 field   warp.x  double optional defaultValue=0 unit=parent units
 + L1 field   warp.y  double optional defaultValue=0 unit=parent units
 
-Trial syntax outside the authoring profile (44 rows, no coverage credit)
+Trial and provisional syntax outside the authoring profile (54 rows, no coverage credit)
+~ trial child   camera/filter  0..1
+~ trial child   filter/shader  0..*
+~ trial child   param/animate  0..*
 ~ trial child   plane/animate  0..*
 ~ trial child   plane/group  0..* among group,sequence,shape
 ~ trial child   plane/sequence  0..* among group,sequence,shape
 ~ trial child   plane/shape  0..* among group,sequence,shape
 ~ trial child   scene/plane  0..*
+~ trial child   shader/param  0..*
 ~ trial choice  camera.projection=2d
 ~ trial choice  camera.projection=perspective
+~ trial element param
 ~ trial element plane
+~ trial element shader
 ~ trial field   camera.clip-far  double optional defaultValue=100000 unit=scene units
 ~ trial field   camera.clip-near  double optional defaultValue=0.1 unit=scene units
 ~ trial field   camera.f-stop  double optional defaultValue=0 unit=dimensionless f-number
@@ -857,6 +863,8 @@ Trial syntax outside the authoring profile (44 rows, no coverage credit)
 ~ trial field   camera.rotate-x  double optional defaultValue=0 unit=degrees
 ~ trial field   camera.rotate-y  double optional defaultValue=0 unit=degrees
 ~ trial field   camera.sensor-width-mm  double optional defaultValue=36 unit=millimeters
+~ trial field   param.name  DOMString required grammar=Name that WGSL allows for an input
+~ trial field   param.value  DOMString required grammar=Finite number or #RRGGBBAA
 ~ trial field   plane.rotate  double optional defaultValue=0 unit=degrees
 ~ trial field   plane.rotate-x  double optional defaultValue=0 unit=degrees
 ~ trial field   plane.rotate-y  double optional defaultValue=0 unit=degrees
@@ -864,6 +872,7 @@ Trial syntax outside the authoring profile (44 rows, no coverage credit)
 ~ trial field   plane.translate-y  double optional defaultValue=0 unit=scene units
 ~ trial field   plane.translate-z  double optional defaultValue=0 unit=scene units
 ~ trial field   scene.meters-per-unit  double optional defaultValue=0.001 unit=meters per scene unit
+~ trial field   shader.href  DOMString required grammar=Local reference to a .wgsl file, relative to the declaring document
 ~ trial track   camera.clip-far  Scalar
 ~ trial track   camera.clip-near  Scalar
 ~ trial track   camera.f-stop  Focus
@@ -875,6 +884,7 @@ Trial syntax outside the authoring profile (44 rows, no coverage credit)
 ~ trial track   camera.rotate-x  Scalar
 ~ trial track   camera.rotate-y  Scalar
 ~ trial track   camera.sensor-width-mm  Scalar
+~ trial track   param.value  Control
 ~ trial track   plane.rotate  Scalar
 ~ trial track   plane.rotate-x  Scalar
 ~ trial track   plane.rotate-y  Scalar

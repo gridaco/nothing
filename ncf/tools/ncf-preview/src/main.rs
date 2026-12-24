@@ -8,6 +8,8 @@ mod render;
 #[path = "../../../shared/scatter.rs"]
 mod scatter;
 mod schema;
+#[path = "../../../shared/shader.rs"]
+mod shader;
 mod text;
 #[path = "../../../shared/xml.rs"]
 mod xml;

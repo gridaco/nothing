@@ -99,6 +99,7 @@ impl Inputs {
                     }
                     "sequence" => "media",
                     "brush" => "brush artwork",
+                    "shader" => "shader",
                     "image" | "mesh" => ncf_image::Format::for_path(&target)
                         .map_or("image", ncf_image::Format::name),
                     _ => continue,

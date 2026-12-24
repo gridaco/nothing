@@ -9,8 +9,8 @@ pub(super) use walk::children;
 pub(super) use walk::{mask_region, masked};
 
 use super::{
-    Element, Kept, Scene, attach, elements, file::SceneFile, fonts, is_drawable, moment::Moment,
-    patch::ArtworkPatch, pixel_grid::PixelGrid, place::as_data, space, view_rect,
+    Element, Kept, Scene, attach, elements, file::SceneFile, filter, fonts, is_drawable,
+    moment::Moment, patch::ArtworkPatch, pixel_grid::PixelGrid, place::as_data, space, view_rect,
 };
 use crate::{
     MAX_SURFACE_DIMENSION, graphics::SampleTime, project::FrameRate,
@@ -131,6 +131,7 @@ impl Placed<'_> {
             ..Moment::asked(file, self.fonts, Some(self.time), self.viewport, &host)
         };
         pixels.clip(edges);
+        filter::of_camera(&ctx, root)?;
         let (background, content) = if file.spatial {
             let (background, space) = space::describe(&ctx, root, &pixels)?;
             (background, Content::Space(space))

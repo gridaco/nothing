@@ -16,7 +16,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Graphics](graphics.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
 | [Still images](still-images.md) | Image paints and mesh textures share PNG, JPEG, static WebP, single-image GIF and static SVG, including `viewBox` sizing, color and alpha. [Level 1 decision](../conformance/still-images/README.md#level-1-ratification) |
 | [Boxed geometry](boxed-geometry.md) | Registration, contour displacement and resize behavior for rectangles, circles and ellipses |
-| [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
+| [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, outer and inset rectangle shadows, and an author's own shaders |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
 | [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
@@ -55,6 +55,7 @@ Level 1 defines the 2D camera. A separate perspective trial exercises the ratifi
 A Level 1 brush stretches opaque artwork to fit each trimmed piece.
 [Level 2](#level-2) adds tonal PNG artwork, width profiles, protected ends,
 closing loops, progressive reveal and scattered copies. [Brush strokes](brush-strokes.md)
+An author's own [shaders](filters.md#shaders) are provisional there.
 
 The [scene format type model](type-model.md) describes the 50 Level 1
 elements and the spatial trial. The [shared inventory](vocabulary.tsv)
@@ -92,10 +93,10 @@ content. A DTD, processing instruction, or unknown element requires a diagnostic
 
 Hosts can add namespaced metadata to any element. A namespaced attribute
 has a distinct expanded name even when its local spelling matches a core
-field. On `action`, `play`, `performance`, `follow` and `aim`, every
-unqualified attribute must be defined for that element. Other elements
-also permit unqualified metadata outside the vocabulary of Level 1 and
-[Level 2](#level-2). Apply the [rig activation rules](#rig-syntax-and-host-attributes)
+field. On `action`, `play`, `performance`, `follow`, `aim`, `shader` and
+`param`, every unqualified attribute must be defined for that element.
+Other elements also permit unqualified metadata outside the vocabulary of
+Level 1 and [Level 2](#level-2). Apply the [rig activation rules](#rig-syntax-and-host-attributes)
 and [owner-specific exceptions](performances.md#compatibility) before
 checking core attribute owners and values.
 
@@ -280,6 +281,18 @@ under the [ordinary rules](#source-and-names). Only a producer that knows
 it wrote the experiment should convert its progressive values to
 `type="stretch-progressive"`, combining any held changes on the `type` track.
 
+### Shaders
+
+**Provisional.** On 2026-12-23 the format owner approved two additions for
+building: an author's own [shader](filters.md#shaders) as an operation in a
+`filter`, and a `filter` [on a camera](filters.md#on-a-camera). They review
+these rules once they have seen them work, and may change them.
+
+An older strict reader reports the `shader` or the camera's `filter` as an
+unexpected element. No saved scene changes its meaning. `name` becomes a core
+name on `param` only, so a host label of that name stays metadata everywhere
+else. A picture of the result carries the look to a reader without shaders.
+
 ## Scope under review
 
 | Area                       | Defined here                                                                          | Decision still needed                                                                    |
@@ -287,7 +300,7 @@ it wrote the experiment should convert its progressive values to
 | Content and geometry       | Basic shapes, per-corner rectangle radii, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
-| Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
+| Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows, and [shaders](filters.md#shaders) at Level 2, provisional     | Additional blend modes and general filters                              |
 | Geometry modifiers | Independent strokes, contour trim and [brush artwork](brush-strokes.md), including progressive reveal and scattered copies at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md) and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, [reusable actions](performances.md#actions), unit-speed nested sequences, fixed-viewport rectangle exchange | Cross-rig motion libraries, keyed time remapping and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 | Character rigs | Shape keys, skinned contours, correctives, two-bone IK, fixed-step springs, following, aiming and per-placement performances | Multi-parameter grids, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |

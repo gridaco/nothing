@@ -253,6 +253,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
 - [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. `Asset reference relative to the declaring document`. Required. Static.
+- [`<shader>`](./shader.md#href) · Level 2, provisional. Path to a UTF-8 file of WGSL. A document reader checks the reference without opening the file. `Local reference to a .wgsl file, relative to the declaring document`. Required. Static.
 - [`<image>`](./image.md#href) · Path to a PNG, JPEG, static WebP, single-image GIF or static SVG. `Local still image relative to the declaring document`. Match the suffix to the contents. Animated images, including APNG, are invalid. Required. Static.
 - [`<mesh>`](./mesh.md#href) · Path to a PNG, JPEG, static WebP, single-image GIF or static SVG. `Local still image relative to the declaring document`. Match the suffix to the contents. Animated images, including APNG, are invalid. Give an SVG texture a viewBox or explicit dimensions. Required. Static.
 
@@ -317,6 +318,10 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 - [`<combine>`](./combine.md#morphs) · The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group. `Two or more morph IDs separated by whitespace. An ID may repeat`. Required. Static.
 - [`<spring>`](./spring.md#morphs) · One reachable output per link, outermost first. Each output gets its weight only from this spring. `One or more distinct morph IDs separated by whitespace`. Static.
+
+## `name`
+
+- [`<param>`](./param.md#name) · Level 2, provisional. Name of the control in the shader file. `Name that WGSL allows for an input`. Once in a shader. p, color and source are taken. Required. Static.
 
 ## `offset`
 
@@ -591,6 +596,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `value`
 
+- [`<param>`](./param.md#value) · Level 2, provisional. A number for an f32 control or a color for a vec4f control. `Finite number or #RRGGBBAA`. Every key gives the same kind of value as the base. Required. Keys use scalar or color channels interpolation.
 - [`<key>`](./key.md#value) · Value at the addressed instant. `Target property's grammar, units and range`. Required. Static.
 
 ## `vertex`

@@ -41,6 +41,8 @@ Use directly under a keyable property owner. The selected property must support 
 
 The spatial trial also allows [`<plane>`](./plane.md) as a property owner.
 
+Provisional Level 2 owners are [`<param>`](./param.md).
+
 The selected property needs a valid base. Some bases are mandatory even when the property can be omitted without a track. For an ordinary track, activation is its first key time. For each play, add the first local key time divided by the play rate to the delayed play start. Later activations apply last. Break ties by track order, then play order for the same track. A [fading play](../../spec/performances.md#priority-and-transitions) can reveal lower contributions.
 
 ## Attributes

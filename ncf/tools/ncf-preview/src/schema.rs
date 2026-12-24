@@ -184,6 +184,7 @@ pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
                 .ok_or("missing required attribute href")?;
             ncf_image::reference(href)?;
         }
+        "shader" | "param" => crate::shader::check(n)?,
         "mesh" => crate::graphics::mesh::check(n)?,
         "clip" => crate::graphics::clip::check(n)?,
         "warp" => crate::graphics::mesh::check_warp(n)?,
@@ -218,6 +219,7 @@ pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
                 || (matches!(owner, "group" | "mesh") && target == "id")
                 || (owner == "mesh" && target == "triangles")
                 || (owner == "warp" && target != "points")
+                || (owner == "param" && target != "value")
                 || matches!(owner, "animate" | "key" | "clip")
                 || matches!(target, "href" | "begin" | "dur" | "source-start")
                 || !(VOCAB.attributes.contains_key(&(owner, target))
@@ -260,6 +262,9 @@ pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
             let owner = track.parent_element().map(tag).unwrap_or("");
             if let Some(value) = n.unqualified_attribute("value") {
                 check_brush_value(owner, target, value)?;
+                if owner == "param" {
+                    crate::shader::check_key(track.parent_element().unwrap(), value)?;
+                }
             }
             if let Some(choices) = VOCAB.attributes.get(&(owner, target))
                 && (target != "orient" || owner == "brush")
@@ -274,8 +279,10 @@ pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
         }
         _ => {}
     }
-    if matches!(kind, "shape" | "group" | "sequence") {
+    if matches!(kind, "shape" | "group" | "sequence" | "camera") {
         check_count(count("filter") <= 1, "expected at most one filter")?;
+    }
+    if matches!(kind, "shape" | "group" | "sequence") {
         check_count(count("mask") <= 1, "expected at most one mask")?;
         check_count(
             count("backdrop-filter") <= 1,

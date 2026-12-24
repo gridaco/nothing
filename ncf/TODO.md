@@ -6,7 +6,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 - [x] **Group and shared transforms.** Ordered children, parent-local scale, X-skew, rotation, pivot, placement and isolated opacity. [Spatial contract](spec/spatial.md)
 - [x] **Editable text.** Mixed literal copy, nested spans, exact font inputs, wrapping and held replacements. [Text contract](spec/text.md)
-- [ ] **Host-defined shaders or custom effects.** Define how a document references a host-provided shader or effect, authors and animates its parameters, and reports an unavailable effect.
+- [ ] **Shaders.** Review the provisional rules for an author's own WGSL function in a `filter`, its controls, and a `filter` on a camera. They say how a scene links a shader, keys its controls and reports one that can't run. [Shaders](spec/filters.md#shaders) · [Example](examples/shaders/README.md)
 
 ## Geometry and drawable content
 
@@ -46,7 +46,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [ ] **A rough edge on a shape.** A filled shape whose edge wobbles, dries or tears at a small scale, the same in every reader, and varies from step to step without a new outline. Four of five passages of brush-heavy animation needed it, and a stand-in took three elements for each shape. [gridaco/nothing#186](https://github.com/gridaco/nothing/issues/186) · [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 - [ ] Tiled pattern paint.
 - [ ] **Texture placement.** Place a texture picture inside a shape at its own scale and position, so a shape whose outline is keyed uncovers more of the texture instead of stretching it. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
-- [ ] User-authored shader paint across primitives.
+- [ ] User-authored shader paint across primitives. A [shader](spec/filters.md#shaders) repaints a finished drawable. It can't be the paint of a fill or a stroke.
 
 ## Composition
 
@@ -56,7 +56,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [x] Drawable blend modes and pass-through groups and shapes. [Compositing contract](spec/spatial.md#compositing-and-coverage)
 - [x] Ordered source filters with editable Gaussian blur, alpha drop and inner shadows, and independent outer and inset box shadows. [Effects](spec/filters.md)
 - [x] Drawable-owned Gaussian backdrop blur, including isolated groups and referenced scenes. [Contract](spec/filters.md#backdrop-blur) · [Conformance cases](conformance/README.md#layer-effects)
-- [ ] RGB grading.
+- [ ] RGB grading. Until then a [shader on a camera](spec/filters.md#on-a-camera) can grade a frame.
 - [ ] **Levels.** Set the black point, the white point and the midtones of a finished picture or group, as a levels control does. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 
 ## Layout

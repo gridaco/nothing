@@ -122,7 +122,7 @@ def report(model, files, *, including_trials):
     # or child slot without introducing a new element.
     full = rules(including_trials)
     excluded = full.keys() - index.keys()
-    lines.extend(["", f"Trial syntax outside the authoring profile ({len(excluded)} rows, no coverage credit)"])
+    lines.extend(["", f"Trial and provisional syntax outside the authoring profile ({len(excluded)} rows, no coverage credit)"])
     for key in sorted(excluded):
         kind, address = key
         lines.append(f"~ trial {kind:7} {address}  {full[key]}".rstrip())

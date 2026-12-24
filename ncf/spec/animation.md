@@ -130,7 +130,7 @@ The property type supplies the interpolation rule.
   segments. This covers a gradient endpoint, a stop offset, and a stroke
   width, a trim endpoint, or a pivot coordinate using each property's units and range.
 - **Colors.** `scene.background`, `solid.color`, and `stop.stop-color` support hold, linear,
-  and spline. Decode each byte of `#RRGGBBAA` to a value from 0 to 1.
+  and spline. So does the `value` of a [shader control](filters.md#controls) that holds a color. Decode each byte of `#RRGGBBAA` to a value from 0 to 1.
   Interpolate the three straight, encoded sRGB components and alpha
   independently with the same eased fraction. Preserve intermediate precision
   when passing the sampled color to a gradient or compositing operation.

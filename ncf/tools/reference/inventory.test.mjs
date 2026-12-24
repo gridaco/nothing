@@ -9,7 +9,7 @@ const model = resolveModel(source);
 test('the shared reader inventory matches every WebIDL owner, including painted rigs', () => {
   const shared = readFileSync(new URL('../../spec/vocabulary.tsv', import.meta.url), 'utf8');
   assert.equal(vocabulary, shared);
-  assert.equal(compareVocabulary(model.elements, shared), 370);
+  assert.equal(compareVocabulary(model.elements, shared), 376);
 });
 
 test('performance elements preserve the clock, placement and helper boundaries', () => {
@@ -29,6 +29,25 @@ test('performance elements preserve the clock, placement and helper boundaries',
     assert.equal(owner(name).attributes.get('mix').keys, 'Scalar');
     assert.equal(owner(name).attributes.get('mix').defaultValue, '1');
   }
+});
+
+test('provisional shaders stand in a source filter and give each control one kind of value', () => {
+  const { elements } = model;
+  const pages = renderPages(model);
+  const shader = elements.get('shader');
+  const param = elements.get('param');
+  assert.deepEqual([...elements.values()].filter(({ status }) => status === 'Provisional'), [shader, param]);
+  assert.deepEqual(shader.parents, ['filter']);
+  assert.deepEqual(param.parents, ['shader']);
+  assert.equal(elements.get('camera').children.get('filter').status, 'Provisional');
+  assert.equal(elements.get('camera').children.get('filter').occurs, '0..1');
+  assert.equal(elements.get('group').children.get('filter').status, undefined);
+  assert.equal(shader.attributes.get('href').keys, undefined);
+  assert.equal(param.attributes.get('name').keys, undefined);
+  assert.equal(param.attributes.get('value').keys, 'Control');
+  assert.match(pages.get('param.md'), /\*\*Keys\*\* Scalar or color channels\n\nLevel 2, provisional\./);
+  assert.match(pages.get('camera.md'), /\| Level 2, provisional\. Operations on the picture/);
+  assert.match(pages.get('animate.md'), /Provisional Level 2 owners are \[`<param>`\]\(\.\/param\.md\)/);
 });
 
 test('rig slots preserve the distinct mask, clip, warp and spring contracts', () => {

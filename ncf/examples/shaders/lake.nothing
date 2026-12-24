@@ -1,0 +1,38 @@
+<!-- A shader on a placed scene ripples the reflection. One on the camera turns the whole picture to dusk. -->
+<scene width="480" height="270" frame-rate="24" camera="view" background="#BFDCEBFF">
+  <camera id="view">
+    <filter>
+      <shader href="./dusk.wgsl">
+        <param name="amount" value="0">
+          <animate attributeName="value" fill="freeze">
+            <key frame="24" value="0" ease="spline" keySplines="0.4 0 0.6 1"/>
+            <key frame="72" value="1"/>
+          </animate>
+        </param>
+        <param name="night" value="#4A63A8FF"/>
+      </shader>
+    </filter>
+  </camera>
+  <shape>
+    <circle offset-x="356" offset-y="40" r="15"/>
+    <fill><paint><solid color="#FFF8E2FF"/></paint></fill>
+  </shape>
+  <sequence href="./shore.nothing" begin="0f" dur="96f" source-start="0s" translate-x="-10"/>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-y="150" width="480" height="120"/>
+    <fill><paint><solid color="#9CC3D3FF"/></paint></fill>
+  </shape>
+  <sequence href="./shore.nothing" begin="0f" dur="96f" source-start="0s" translate-x="-10" translate-y="300" scale-y="-1" opacity="0.7">
+    <filter>
+      <shader href="./ripple.wgsl">
+        <param name="height" value="5"/>
+        <param name="phase" value="0">
+          <animate attributeName="value">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="96" value="18"/>
+          </animate>
+        </param>
+      </shader>
+    </filter>
+  </sequence>
+</scene>

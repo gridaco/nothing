@@ -153,6 +153,33 @@ fn exports_protect_inactive_textures_before_writing_any_frame() {
 }
 
 #[test]
+fn an_output_cannot_replace_a_linked_shader() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("scene.nothing");
+    fs::write(
+        &scene,
+        r#"<scene width="32" height="32" camera="view">
+      <camera id="view"><filter><shader href="look.wgsl"/></filter></camera>
+    </scene>"#,
+    )
+    .unwrap();
+    let shader = dir.path().join("look.wgsl");
+    fs::write(&shader, "original").unwrap();
+    let output = cli(&scene)
+        .args(["--best-effort", "-o"])
+        .arg(&shader)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains(r#"<shader>: output would overwrite shader "look.wgsl""#),
+        "{error}"
+    );
+    assert_eq!(fs::read_to_string(&shader).unwrap(), "original");
+}
+
+#[test]
 fn output_protection_walks_placed_scenes_and_stops_at_cycles() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("root.nothing");
@@ -1018,10 +1045,10 @@ fn card_frame_matches_exact_time_and_resolves_source_files() {
 }
 
 #[test]
-fn performance_fields_remain_host_metadata_on_legacy_owners() {
+fn fields_of_performances_and_shaders_remain_host_metadata_on_legacy_owners() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("labels.nothing");
-    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z" name="left hand""#;
     for group in ["<group>", "<group id='body'>"] {
         let scene = format!(
             r##"<scene width="32" height="16" frame-rate="24">{group}

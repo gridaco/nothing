@@ -9,6 +9,8 @@ mod path_data;
 pub mod perspective;
 pub mod rig;
 mod sample;
+#[path = "../../../ncf/shared/shader.rs"]
+pub mod shader;
 mod time;
 mod validation;
 pub use ncf_motion as motion;

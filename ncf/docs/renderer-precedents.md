@@ -24,7 +24,7 @@ directly. Its element names and nesting express what the artist edits.
 
 - **Source-preserving editing.** Identify the original paint, key, mask or drawable for each edit and preserve unrelated source bytes through a real editor save.
 - **Time.** The draft defines frame-addressed and exact-time tracks, including straight RGBA color interpolation, and sampling across nested audiovisual compositions. A styled span stays attached to copy through reflow. A held key can replace a leaf's copy. Choreography over layout-generated lines or words still requires a selector contract. [Property animation](../spec/animation.md) · [Sequences](../spec/sequences.md) · [Editable text](../spec/text.md)
-- **Host-defined behavior.** Identify a shader or effect, its typed and animatable inputs, its coordinate and color spaces, and the diagnostic when the host lacks it.
+- **An author's own effect.** Name its typed and animatable inputs, its coordinate and color spaces, and the diagnostic when a reader can't run it. The provisional [shaders](../spec/filters.md#shaders) settle this for a WGSL file that a scene links.
 - **Interchange loss.** Track shared SVG resources localized to consumers, ordered paint stacks exported to SVG, and color/coverage behavior where inputs use different spaces.
 
 The format chapters own these decisions and examples. [Working contract](../spec/graphics.md) · [Animation](../spec/animation.md) · [SVG crosswalk](svg-crosswalk.md)

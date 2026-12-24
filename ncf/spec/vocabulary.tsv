@@ -28,6 +28,9 @@ element	shape group sequence	backdrop-filter		Blur the accumulated picture throu
 element	filter backdrop-filter	blur		Isotropic Gaussian blur of the previous image.
 element	filter	drop-shadow		Composite the previous image over a tinted, offset blur of its alpha.
 element	filter	inner-shadow		Tint the previous image inside its alpha silhouette, preserving alpha.
+element	filter	shader		Level 2, provisional. Repaint the previous image with an author's WGSL function.
+element	shader	param		Level 2, provisional. A value for one control of the function. One for each, in any order.
+element	camera	filter		Level 2, provisional. Ordered operations on the scene's finished picture while this camera is in use. Each repeats the edge of the frame. At most one.
 element	shape	box-shadow		Independent outer or inset shadow of the rectangle geometry.
 element	shape group sequence	mask		Apply coverage from one source shape or mesh.
 element	scene plane group sequence shape	sequence		Place referenced media, a scene, or inline content in time.
@@ -129,6 +132,9 @@ attribute	box-shadow	inset	false true	Paint inside the rectangle above its fill 
 attribute	box-shadow	spread		Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening.
 attribute	solid drop-shadow inner-shadow box-shadow	color		Eight-digit hexadecimal RGBA.
 attribute	sequence brush	href		Source reference relative to the declaring file.
+attribute	shader	href		Level 2, provisional. Local .wgsl file relative to the declaring file. Static.
+attribute	param	name		Level 2, provisional. The control's name in the function, once in a shader. Any name WGSL allows, except p, color and source. Static.
+attribute	param	value		Level 2, provisional. A finite number or #RRGGBBAA. Scalar or color keys, all of the same kind.
 attribute	image mesh	href		Local PNG, JPEG, static WebP, single-image GIF or static SVG relative to the declaring file. Static.
 attribute	image	preserveAspectRatio		Center and cover using xMidYMid slice, also the default. Held keys.
 attribute	gradient	type	linear radial sweep diamond	How the ramp maps onto the shape.

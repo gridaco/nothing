@@ -30,6 +30,17 @@ The [progressive example](examples/brush-strokes/progressive/progressive.nothing
 compares refitting with a straight cut and a protected bristle reveal.
 The [shared cases](conformance/README.md#brushed-strokes) cover 828 expectations in 53 scenes, including selections within tolerance across the seam and metadata that must leave the brush type unchanged.
 
+## Provisional shaders
+
+An author can add a [shader](spec/filters.md#shaders) to a `filter` and give a
+camera a `filter` of its own. The format owner has yet to review both, so the
+rules may change. Older strict readers reject the new elements.
+[Compatibility](spec/README.md#shaders)
+
+The standalone preview and Nothing check the link, the controls and their keys
+alike, and report a mistake at its element. The preview writes SVG and can't
+paint a shader.
+
 ## What the hosts exercise
 
 | Operation | Standalone preview | Nothing runtime |
