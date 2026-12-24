@@ -10,10 +10,17 @@ use crate::{
     works::{Tool, Work},
 };
 use anyhow::{Result, bail};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    sync::{
+        Arc,
+        mpsc::{Receiver, sync_channel},
+    },
+    time::Duration,
 };
+
+/// Who waits for a device also delivers the answers of others that share it,
+/// and can be a little late with them.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// The looks of a window, and where the device writes down which of them it
 /// can't finish.
@@ -38,7 +45,7 @@ struct One {
 /// What the device says about them.
 pub(crate) struct Answer {
     copy: wgpu::Buffer,
-    is_there: Arc<AtomicBool>,
+    is_there: Receiver<()>,
     looks: Vec<One>,
 }
 
@@ -106,10 +113,10 @@ impl Looks {
 impl Watched {
     /// Let the device answer once it is through with all that was recorded.
     pub(crate) fn ask(self, recorder: &mut Recorder<'_>) -> Answer {
-        let is_there = Arc::new(AtomicBool::new(false));
-        let there = Arc::clone(&is_there);
+        let (there, is_there) = sync_channel(1);
         recorder.read(&self.written, &self.copy, move || {
-            there.store(true, Ordering::Release);
+            // If this fails, nobody wants to know any more.
+            let _ = there.send(());
         });
         Answer {
             copy: self.copy,
@@ -122,13 +129,11 @@ impl Watched {
 impl Answer {
     /// Fail with the first look that isn't finished, or if nobody knows.
     pub(crate) fn hear(&self) -> Result<()> {
-        let range = self.is_there.load(Ordering::Acquire).then(|| {
-            let range = self.copy.slice(..).get_mapped_range();
-            range.expect("it stays mapped once it is")
-        });
-        let Some(range) = range else {
+        if self.is_there.recv_timeout(PATIENCE).is_err() {
             bail!("the graphics card hasn't said whether it could finish every shader");
-        };
+        }
+        let range = self.copy.slice(..).get_mapped_range();
+        let range = range.expect("it stays mapped once it is");
         let numbers = range.as_chunks::<4>().0;
         for One {
             work,
@@ -145,5 +150,58 @@ impl Answer {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{device, work};
+    use std::{sync::mpsc::SyncSender, thread};
+
+    /// An answer about nothing, and who says that it is there.
+    fn answer() -> (Answer, SyncSender<()>) {
+        let (device, _) = device();
+        let copy = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 4,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        copy.map_async(wgpu::MapMode::Read, .., |mapped| mapped.unwrap());
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let (there, is_there) = sync_channel(1);
+        let looks = Vec::new();
+        let answer = Answer {
+            copy,
+            is_there,
+            looks,
+        };
+        (answer, there)
+    }
+
+    #[test]
+    fn an_answer_can_be_a_little_late() {
+        let (device, _) = device();
+        work(device, || {
+            let (answer, there) = answer();
+            let other = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(50));
+                there.send(())
+            });
+            assert!(answer.hear().is_ok());
+            assert!(other.join().unwrap().is_ok());
+        });
+    }
+
+    #[test]
+    fn nobody_waits_for_an_answer_that_never_comes() {
+        let (device, _) = device();
+        work(device, || {
+            let (answer, there) = answer();
+            drop(there);
+            let error = answer.hear().expect_err("nobody said anything");
+            assert!(error.to_string().contains("hasn't said"), "{error}");
+        });
     }
 }
