@@ -680,10 +680,10 @@ impl Engine {
         }
     }
 
-    /// What the graphics card says went wrong since somebody asked. Then
-    /// nothing that lies on it is used again.
-    fn trouble(&mut self) -> Option<anyhow::Error> {
-        let trouble = self.gpu.trouble()?;
+    /// What the graphics card says went wrong since this was asked the last
+    /// time. Then nothing that lies on it is used again.
+    fn take_trouble(&mut self) -> Option<anyhow::Error> {
+        let trouble = self.gpu.take_trouble()?;
         self.device_dirty();
         Some(trouble)
     }
@@ -701,7 +701,7 @@ impl Engine {
         fraction: Option<(u32, u32)>,
         target: RasterTarget,
     ) -> Result<Frame> {
-        if let Some(trouble) = self.trouble()
+        if let Some(trouble) = self.take_trouble()
             && self.gpu.is_lost()
         {
             return Err(trouble);
@@ -725,7 +725,7 @@ impl Engine {
                 .into())
             })
         });
-        if let Some(trouble) = self.trouble() {
+        if let Some(trouble) = self.take_trouble() {
             // Whatever else went wrong says nothing about the picture.
             return Err(trouble);
         }

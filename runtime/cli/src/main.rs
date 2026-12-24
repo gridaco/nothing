@@ -97,7 +97,7 @@ enum Command {
     },
     /// Inspect a media source or composed shot thumbnail at a project frame.
     Thumbnail {
-        /// Reject renderer and font substitutions for the requested output.
+        /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
         project: PathBuf,
@@ -110,7 +110,7 @@ enum Command {
     },
     /// Export the pinned edit to a new H.264/AAC MP4.
     Export {
-        /// Reject renderer and font substitutions for the requested output.
+        /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
         project: PathBuf,
@@ -131,7 +131,7 @@ enum Command {
     },
     /// Render exactly the requested frames, in order, through one engine instance.
     Render {
-        /// Reject renderer and font substitutions for the requested output.
+        /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
         project: PathBuf,

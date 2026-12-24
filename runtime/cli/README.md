@@ -26,8 +26,8 @@ Use the returned source or the [Python SDK](../../sdk/python/README.md) to publi
 
 `render`, `thumbnail`, and `export` use best-effort rendering. Successful
 results can include structured diagnostics, and the CLI prints a summary to
-stderr. Use `--strict` to fail if the requested sample needs a substituted
-painter, a substitute for a missing font family, or a missing-glyph mark.
+stderr. Use `--strict` to fail if the requested sample needs a substitute
+for a missing font family, or a missing-glyph mark.
 Use `inspect PROJECT --check-inputs` for a handoff or an input audit.
 It runs CPU asset checks and adds an `inputs` array to the full inspection.
 These are absolute paths observed by the loader, including nested artwork,

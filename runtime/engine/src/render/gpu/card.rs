@@ -99,8 +99,8 @@ impl Card {
         self.trouble.loss.get().is_some()
     }
 
-    /// What went wrong since somebody took it, if anything did. A card that
-    /// stopped working never works again.
+    /// What went wrong, if anything did. What the card refused stays until
+    /// somebody forgives it. A card that stopped working never works again.
     pub(super) fn trouble(&self) -> Option<anyhow::Error> {
         if let Some(reason) = self.trouble.loss.get() {
             return Some(DeviceLost(reason.clone()).into());

@@ -132,3 +132,42 @@ fn a_see_through_shape_shows_once() {
         }
     }
 }
+
+/// A line that is thinner than a pixel gets faint. It doesn't fall apart into
+/// dots.
+#[test]
+fn a_thin_line_shows_all_along() {
+    const WIDTH: f32 = 0.25;
+    let mut painter = painter();
+    for (quality, off) in [(Quality::Draft, 0.45), (Quality::Finished, 0.3)] {
+        for turn in 0..36 {
+            let (sine, cosine) = (turn as f32 * 5. + 0.6).to_radians().sin_cos();
+            let place = Place {
+                across: [cosine, -sine, 32. + turn as f32 / 37.],
+                down: [sine, cosine, 32. + turn as f32 / 23.],
+            };
+            let ink = plain(color(1., 1., 1., 1.));
+            let line = drawing(rect([-24., -WIDTH / 2.], [24., WIDTH / 2.]), ink);
+            let mut items = Items::default();
+            items.push(place, line);
+            let painted = paint(&mut painter, &Picture::of([64; 2], items), quality);
+            // A line of pixels that crosses it shows as much as every other.
+            let steep = sine.abs() > cosine.abs();
+            for along in 20..44 {
+                let shown = (0..64).map(|aside| {
+                    let [x, y] = if steep {
+                        [aside, along]
+                    } else {
+                        [along, aside]
+                    };
+                    f32::from(painted[y * 64 + x][3]) / 255.
+                });
+                let share = shown.sum::<f32>() * sine.abs().max(cosine.abs()) / WIDTH;
+                assert!(
+                    (share - 1.).abs() < off,
+                    "{quality:?} {turn} {along}: {share}"
+                );
+            }
+        }
+    }
+}

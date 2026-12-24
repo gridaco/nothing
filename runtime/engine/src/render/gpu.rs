@@ -561,9 +561,10 @@ impl Gpu {
         self.card.is_lost()
     }
 
-    /// What the graphics card says went wrong since somebody asked. What is
-    /// kept may miss what the card refused to do, so all of it goes.
-    pub(crate) fn trouble(&mut self) -> Option<anyhow::Error> {
+    /// What the graphics card says went wrong since this was asked the last
+    /// time. What is kept may miss what the card refused to do, so all of it
+    /// goes.
+    pub(crate) fn take_trouble(&mut self) -> Option<anyhow::Error> {
         let trouble = self.card.trouble()?;
         self.card.forgive();
         self.scenes = Scenes::new(&self.device, &self.queue);

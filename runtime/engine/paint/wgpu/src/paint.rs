@@ -38,8 +38,8 @@ pub struct Painter {
     pool: Pool,
 }
 
-/// What the device can be told to do. Each pipeline is made when a picture needs
-/// it for the first time.
+/// What the device can be told to do. Pipelines that only some pictures need are
+/// made when one of them does.
 struct Tools {
     bindings: Bindings,
     pipelines: Pipelines,
