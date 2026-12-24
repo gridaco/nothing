@@ -14,9 +14,10 @@ from ._attachment import _check_id, _on_timeline
 from ._batches import _pair_values
 from ._geometry import _Container, _check_masks
 from ._constraints import _check_constraints
+from ._effects import _Filters
 from ._mesh import _check_meshes
 from ._properties import (
-    _Fill, _HeldProperty, _Keyable, _Keys, _Numbers, _Track, _U32_MAX, _address,
+    _Clock, _Fill, _HeldProperty, _Keyable, _Keys, _Numbers, _Track, _U32_MAX, _address,
     _check_fill, _color, _identifier, _integer, _number, _positive_number, _read_span, _resolve, _span, _zoom,
 )
 from ._skin import _check_skins
@@ -156,8 +157,12 @@ class _Action:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class _Camera:
+class _Camera(_Filters):
     """A named 2D view. Its tracks run on the scene clock throughout a cut.
+
+    Its filter works on the scene's finished picture while the scene shows
+    this camera (provisional). Points and lengths there are viewport units
+    from the top left corner, and a zoom leaves them alone.
 
     center_x — Horizontal coordinate of the camera center in scene units.
     center_y — Vertical coordinate of the camera center in scene units.
@@ -165,7 +170,8 @@ class _Camera:
     roll — Clockwise rotation of the camera in degrees.
     """
 
-    _node: ET.Element
+    _root: ET.Element
+    _timed: _Clock
     center_x: _Keyable[float]
     center_y: _Keyable[float]
     zoom: _Keyable[float]
@@ -255,7 +261,7 @@ class Scene(_Container):
         self._root.attrib.setdefault("camera", name)
         self._root.append(node)
         return _Camera(
-            node,
+            node, self._timed,
             _Keyable(node, self._timed, "center-x", partial(_number, "center-x")),
             _Keyable(node, self._timed, "center-y", partial(_number, "center-y")),
             _Keyable(node, self._timed, "zoom", _zoom),
@@ -265,9 +271,9 @@ class Scene(_Container):
     def _camera_id(self, view: _Camera) -> str:
         if type(view) is not _Camera:
             raise TypeError("use a camera handle")
-        if view._node not in self._root:
+        if view._root not in self._root:
             raise ValueError("camera must belong to this scene")
-        return view._node.attrib["id"]
+        return view._root.attrib["id"]
 
     @property
     def view(self) -> _HeldProperty[_Camera]:

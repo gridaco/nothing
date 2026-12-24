@@ -237,6 +237,11 @@ class _HeldProperty(Generic[_T]):
     _name: str
     _encode: Callable[[_T], str]
 
+    @property
+    def _label(self) -> str:
+        """What messages call this property. A shader's control goes by its own name."""
+        return self._name
+
     def hold(
         self, keys: _Keys[_T], *, fill: _Fill = "remove",
         repeat: int | None = None, overlap: bool = False,
@@ -257,7 +262,7 @@ class _HeldProperty(Generic[_T]):
             return self._encode(value)
         except (TypeError, ValueError) as error:
             label, address = _address(at)
-            where = f"{self._owner.tag}.{self._name} key at {label} {address}"
+            where = f"{self._owner.tag}.{self._label} key at {label} {address}"
             raise type(error)(f"{where}: {error}") from error
 
     def _check_interval(self, left: str, right: str) -> None:
@@ -268,7 +273,7 @@ class _HeldProperty(Generic[_T]):
         repeat: int | None, overlap: bool, *, action: _Action | None = None,
     ) -> _Track[_T]:
         if self._timed is None:
-            raise ValueError(f"a {self._name} track requires a scene fps")
+            raise ValueError(f"a {self._label} track requires a scene fps")
         if type(overlap) is not bool:
             raise TypeError("overlap must be a bool")
         if self._owner.find(f"morph-target[@{self._name}]") is not None:
@@ -276,9 +281,9 @@ class _HeldProperty(Generic[_T]):
         if self._name in ("d", "points") and self._owner.find("skin") is not None:
             raise ValueError(f"skinned {self._name} takes morph targets instead of tracks")
         _check_fill("track", fill)
-        batch = _batch(f"{self._name} keys", keys, form="(frame or seconds, value) pairs")
+        batch = _batch(f"{self._label} keys", keys, form="(frame or seconds, value) pairs")
         if len(batch) < 2:
-            raise ValueError(f"expected at least two {self._name} keys")
+            raise ValueError(f"expected at least two {self._label} keys")
         track = ET.Element("animate", attributeName=self._name, fill=fill)
         if repeat is not None:
             track.set("repeatCount", _integer("track repeat", repeat, 1))
@@ -289,29 +294,29 @@ class _HeldProperty(Generic[_T]):
         else:
             segments = _batch("ease", ease, form="hold, linear or Spline values")
         if len(segments) != len(batch) - 1:
-            raise ValueError(f"{self._name} needs one outgoing ease per interval "
+            raise ValueError(f"{self._label} needs one outgoing ease per interval "
                              f"({len(batch) - 1} for {len(batch)} keys)")
         first = previous = Fraction(0)
         for i, row in enumerate(batch):
-            pair = _pair_values(f"{self._name} keys[{i}] (frame or seconds, value)", row)
+            pair = _pair_values(f"{self._label} keys[{i}] (frame or seconds, value)", row)
             # List pairs lose positional typing. Each encoder checks its own slot.
             at = cast(_Address, pair[0])
             value = cast(_T, pair[1])
-            with _item(f"{self._name} keys[{i}].time"):
+            with _item(f"{self._label} keys[{i}].time"):
                 label, address = _address(at)
             instant = _resolve(at, self._timed)
             if i == 0:
                 first = instant
             elif instant <= previous:
                 raise ValueError(
-                    f"{self._name} key times must be strictly increasing. "
+                    f"{self._label} key times must be strictly increasing. "
                     f"keys[{i - 1}] at {previous}s and keys[{i}] at {instant}s "
                     f"resolve at {self._timed} fps."
                 )
             with _item(f"keys[{i}].value"):
                 encoded = self._encode_key(at, value)
             if i:
-                with _item(f"{self._name} ease[{i - 1}]"):
+                with _item(f"{self._label} ease[{i - 1}]"):
                     _outgoing(track[-1], segments[i - 1])
                 if track[-1].get("ease") != "hold":
                     with _item(f"keys[{i - 1}] to keys[{i}]"):
@@ -326,7 +331,7 @@ class _HeldProperty(Generic[_T]):
                 )
             track.set("action", action._node.attrib["id"])
         if not overlap and self._track() is not None:
-            raise ValueError(f"{self._name} already has a track. Use overlap=True to add another.")
+            raise ValueError(f"{self._label} already has a track. Use overlap=True to add another.")
         self._owner.append(track)
         return _Track(self, track)
 
@@ -361,7 +366,7 @@ class _HeldProperty(Generic[_T]):
             if len(tracks) > 1:
                 paint = " on this solid fill or stroke" if self._owner.tag == "solid" else ""
                 raise ValueError(
-                    f"multiple {self._name} tracks{paint}. "
+                    f"multiple {self._label} tracks{paint}. "
                     "Keep the returned track at creation (e.g. track = prop.hold(keys)) "
                     "and call track.set_key. If you lost it, rebuild from your script "
                     "and share the new tracks."
@@ -370,7 +375,7 @@ class _HeldProperty(Generic[_T]):
                 track = tracks[0]
                 if (action := track.get("action")) is not None:
                     raise ValueError(
-                        f"The {self._name} track belongs to action {action!r}. "
+                        f"The {self._label} track belongs to action {action!r}. "
                         "Keep the returned track when binding the action and call its set_key."
                     )
         if track is not None:
@@ -383,7 +388,7 @@ class _HeldProperty(Generic[_T]):
                         self._check_interval(encoded, track[i + 1].attrib["value"])
                     key.set("value", encoded)
                     return
-        message = f"no {self._name} key at {label} {address}"
+        message = f"no {self._label} key at {label} {address}"
         if track is None:
             message += (
                 ". This property has no track. set_key only replaces existing keys. "

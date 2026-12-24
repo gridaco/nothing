@@ -1,4 +1,4 @@
-"""Ordered image filters, backdrop blur and rectangle box shadows."""
+"""Ordered image filters, an author's own shaders, backdrop blur and rectangle box shadows."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from functools import partial
 from xml.etree import ElementTree as ET
 
 from ._properties import _Clock, _HeldProperty, _Keyable, _Property, _color, _number
+from ._shader import _Shader, _Value, _shader
 
 _sigma = partial(_number, "sigma", length=True)
 
@@ -68,7 +69,9 @@ def _shadow(tag: str, color: str, dx: float, dy: float, sigma: float) -> ET.Elem
     )
 
 
-class _Effects:
+class _Filters:
+    """The ordered operations on one finished picture, a drawable's or a camera's."""
+
     __slots__ = ()
     _root: ET.Element
     _timed: _Clock
@@ -104,6 +107,28 @@ class _Effects:
         operation = _shadow("inner-shadow", color, dx, dy, sigma)
         self._append_filter(operation)
         return _Shadow(operation, self._timed)
+
+    def shader(self, href: str, /, **controls: _Value) -> _Shader:
+        """Repaint the result so far with your own function in a WGSL file (provisional).
+
+        Give the path relative to the .nothing file and a value for each
+        control of the function by name, a number or a color. Keep the
+        returned handle to key them. This call leaves the file closed. A
+        missing or misspelled control shows when the drawing is checked or
+        painted.
+
+            pencil = knitter.shader("../looks/pencil.wgsl", amount=0, paper="#F6EFE0FF")
+            pencil.amount.linear([(46, 0), (64, 1)], fill="freeze")
+        """
+        operation = _shader(href, controls)
+        self._append_filter(operation)
+        return _Shader(operation, self._timed)
+
+
+class _Effects(_Filters):
+    """What a drawable can do beyond the filter that it shares with a camera."""
+
+    __slots__ = ()
 
     def backdrop_blur(self, sigma: float) -> _Blur:
         """Blur earlier painting under this shape or an explicit owner mask."""

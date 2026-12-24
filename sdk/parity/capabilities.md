@@ -3,7 +3,9 @@
 **Ratified for internal development · 18 December 2026 · dev30**
 
 The [dev31 regression results](semantics.md#regression-results) update the
-playback and edit evidence. The structural scope and baseline counts are unchanged.
+playback and edit evidence. On 24 December the
+[provisional shader](../../ncf/spec/filters.md#shaders) added ten Level 2 rows
+to Python.
 
 This is the scope of the [SDK parity checks](README.md). Start here to
 decide which writer owes a capability and which result to verify. The
@@ -13,8 +15,9 @@ The [Nothing contracts](../../runtime/spec/README.md) define native behavior.
 
 ## What counts as complete?
 
-- **Python** must expose all ratified Level 1 operations and the six
-  approved Level 2 brush rules through documented calls. Keep the editable
+- **Python** must expose all ratified Level 1 operations, the six
+  approved Level 2 brush rules and the provisional shader through
+  documented calls. Keep the editable
   relationship. Handwriting XML or baking the result loses that evidence.
 - **TypeScript** targets the explicit subset below. Check its declarations
   with a strict consumer and its JavaScript behavior at runtime. The rest
@@ -47,7 +50,7 @@ address, including the actual files that exercise it. This table counts
 | Profile | Elements | Children | Fields | Choices | Tracks | Morph targets | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Python L1 | 50 | 141 | 226 | 70 | 151 | 109 | 747 |
-| Python L2 | 0 | 0 | 10 | 6 | 10 | 0 | 26 |
+| Python L2 | 2 | 4 | 13 | 6 | 11 | 0 | 36 |
 | TypeScript L1 | 16 | 19 | 52 | 7 | 10 | 0 | 104 |
 
 Python's two rows cover the whole target. The 104 TypeScript entries
@@ -82,7 +85,7 @@ consumer has a separate [sample result](#structural-baseline).
 | Ink | stroke trim brush | Stroke, trim and brush controls | Outside | Open | [Width, reveal, lap and scatter](../python/parity/test_pictures.py) | — |
 | Lettering | text span | Text, spans, styles and copy keys | Centered single line and colored spans | Open | [Inherited size after release](../python/parity/test_pictures.py), [project fonts](../python/harness/measurement_pictures.py) | — |
 | View | camera | `camera` and `cut` | Outside | Open | [Pick and render the camera cut](../../runtime/engine/tests/ncf_cutover.rs) | — |
-| Effects | filter backdrop-filter blur box-shadow inner-shadow drop-shadow | Source effects and backdrop blur | Outside | Open | [Placement scope and isolation](../python/parity/test_pictures.py) | [Backdrop frame 1 matches direct seek](../../runtime/engine/tests/ncf_cutover.rs) |
+| Effects | filter backdrop-filter blur box-shadow inner-shadow drop-shadow shader param | Source effects, backdrop blur and the author's own shader | Outside | Open | [Placement scope and isolation](../python/parity/test_pictures.py) | [Backdrop frame 1 matches direct seek](../../runtime/engine/tests/ncf_cutover.rs) |
 | Coverage | mask clip | Masks and mesh clips | Outside | Open | [Held mask modes and invisible mesh ink](../python/parity/test_pictures.py) | — |
 | Tracks | animate key | Exact keys, easing and retained tracks | Linear and hold on ten targets | Open | [Overlaps, repeats and release](../python/parity/test_pictures.py) | — |
 | Actions | action play | Bind and replay a local gesture | Numeric group gesture, exact play retiming | Open | [Fades against underlying motion](../python/parity/test_pictures.py) | — |

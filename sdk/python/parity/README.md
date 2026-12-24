@@ -15,7 +15,7 @@ these probes. No count here certifies author control or playback.
 The [playback comparison](../../../runtime/wg/sdk-harness/authoring-playback.md)
 follows individual revisions from Python to strict pictures and sound.
 Repeat selected cases in the [development harness](../harness/README.md).
-The final `~ trial` section lists excluded syntax, including provisional and trial
+The final `~ trial` section lists excluded syntax, including trial
 fields on otherwise supported elements. These rows earn no credit.
 
 ## Run from the runtime workspace
@@ -131,8 +131,8 @@ values. An example of any one satisfies the field row. The
 3. Check the profile. The [format adapter](model.mjs) resolves the
    inventory with and without trial entries after inheritance. Review
    any move between the two sections, even if all examples still pass.
-   The ten Level 2 fields
-   and two additional brush types are marked in [report.py](report.py)
+   The ten Level 2 fields of strokes and brushes, two additional brush
+   types and the provisional shader are marked in [report.py](report.py)
    because the [level decision](../../../ncf/spec/README.md#level-2)
    is in prose. Their child choices and keyability follow the field.
    Other nontrial entries default to Level 1. Remove the exception list

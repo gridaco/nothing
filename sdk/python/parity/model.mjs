@@ -6,8 +6,8 @@ const source = readFileSync(new URL('../../../ncf/spec/scene.webidl', import.met
 const { elements } = resolveModel(source);
 compareVocabulary(elements, vocabulary);
 const includeTrials = process.argv.includes('--include-trials');
-// Leave out trials, and provisional syntax that this SDK doesn't write yet.
-const skip = item => !includeTrials && item.status;
+// Provisional syntax counts, because the SDK writes it. Trials don't.
+const skip = item => !includeTrials && item.status === 'Trial';
 
 // Resolve inheritance and overrides first. Keep shared slots together (e.g. follow OR aim).
 const owners = {};

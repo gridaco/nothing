@@ -3,7 +3,7 @@
 const topics = {
   python: {
     drawing: ['Scenes and shapes', '_scene.py', '_geometry.py'],
-    transform: ['Transforms and effects', '_transform.py', '_effects.py'],
+    transform: ['Transforms and effects', '_transform.py', '_effects.py', '_shader.py'],
     paint: ['Paint, strokes and brushes', 'paint.py', '_brush.py'],
     animation: ['Animation and timing', '_properties.py', 'animation.py', 'timing.py', 'exposure.py'],
     lettering: ['Text and choreography', '_text.py', 'typography.py', 'recipes.py'],

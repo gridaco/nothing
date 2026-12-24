@@ -98,7 +98,7 @@ access to a running editor.
 ## What parity can guarantee
 
 The [current matrix](../../../sdk/parity/capabilities.md) covers 747
-Level 1 and 26 Level 2 observations in Python and 104 Level 1 observations
+Level 1 and 36 Level 2 observations in Python and 104 Level 1 observations
 in TypeScript. Compare [behavior](../../../sdk/parity/semantics.md)
 separately. A structural count cannot establish edit or playback parity.
 

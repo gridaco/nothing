@@ -526,6 +526,7 @@
           "Rect.blur",
           "Text.blur",
           "Boolean.blur",
+          "Camera.blur",
           "Circle.blur",
           "Ellipse.blur",
           "Line.blur",
@@ -566,6 +567,7 @@
           "Rect.drop_shadow",
           "Text.drop_shadow",
           "Boolean.drop_shadow",
+          "Camera.drop_shadow",
           "Circle.drop_shadow",
           "Ellipse.drop_shadow",
           "Line.drop_shadow",
@@ -587,6 +589,7 @@
           "Rect.inner_shadow",
           "Text.inner_shadow",
           "Boolean.inner_shadow",
+          "Camera.inner_shadow",
           "Circle.inner_shadow",
           "Ellipse.inner_shadow",
           "Line.inner_shadow",
@@ -835,6 +838,28 @@
           "InlineSequence.scale_y",
           "LinkedSequence.scale_y",
           "PathMask.scale_y"
+        ]
+      },
+      {
+        "name": "Group.shader",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "shader(href: str, /, **controls: float | str) -> Shader",
+        "help": "Repaint the result so far with your own function in a WGSL file (provisional).\n\nGive the path relative to the .nothing file and a value for each\ncontrol of the function by name, a number or a color. Keep the\nreturned handle to key them. This call leaves the file closed. A\nmissing or misspelled control shows when the drawing is checked or\npainted.\n\n    pencil = knitter.shader(\"../looks/pencil.wgsl\", amount=0, paper=\"#F6EFE0FF\")\n    pencil.amount.linear([(46, 0), (64, 1)], fill=\"freeze\")",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Placement.shader",
+          "Path.shader",
+          "Rect.shader",
+          "Text.shader",
+          "Boolean.shader",
+          "Camera.shader",
+          "Circle.shader",
+          "Ellipse.shader",
+          "Line.shader",
+          "PointList.shader",
+          "InlineSequence.shader",
+          "LinkedSequence.shader"
         ]
       },
       {
