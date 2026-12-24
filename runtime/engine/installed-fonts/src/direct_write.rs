@@ -289,12 +289,56 @@ impl Hash for Font {
 
 #[cfg(test)]
 mod tests {
-    use super::scaled;
+    use super::{Fonts, scaled};
 
     #[test]
     fn weights_have_the_scale_of_direct_write() {
         let weights = [1, 400, 950, 999, 1000, 2000];
         let expected = [1, 400, 950, 999, 999, 999];
         assert_eq!(weights.map(|weight| scaled(weight).0), expected);
+    }
+
+    /// Whatever the default is, it has a bold font.
+    #[test]
+    fn the_default_minds_the_weight() {
+        let fonts = Fonts::new().unwrap();
+        assert!(fonts.default(400).unwrap() != fonts.default(700).unwrap());
+    }
+
+    /// Chinese characters look different in Japan, so their font depends on
+    /// the language. We name none, and don't take the one of the user.
+    #[test]
+    fn a_character_comes_without_a_language() {
+        let mut fonts = Fonts::new().unwrap();
+        let answers = ["ja-JP", "ko-KR", "zh-CN"].map(|language| {
+            fonts.language = language.into();
+            let font = fonts.with_character("Arial", 400, '骨');
+            font.map(|font| font.family())
+        });
+        assert!(
+            answers.iter().all(|font| *font == answers[0]),
+            "{answers:?}"
+        );
+    }
+
+    /// Nobody names a font in Klingon.
+    #[test]
+    fn a_family_has_a_name_in_any_language() {
+        let mut fonts = Fonts::new().unwrap();
+        fonts.language = "tlh".into();
+        let mut families = fonts.of_every_family(400).map(|font| font.family());
+        assert!(families.any(|family| family == "Arial"));
+    }
+
+    /// This family has no bold font.
+    #[test]
+    fn a_font_that_windows_makes_bolder_is_another_one() {
+        let fonts = Fonts::new().unwrap();
+        let [regular, bolder] =
+            [400, 700].map(|weight| fonts.of_family("Lucida Console", weight).unwrap());
+        assert!(regular != bolder);
+        // What counts on a Windows that can't compare fonts itself.
+        assert!(regular.place() != bolder.place());
+        assert_eq!(regular.read().unwrap(), bolder.read().unwrap());
     }
 }

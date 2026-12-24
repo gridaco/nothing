@@ -95,3 +95,34 @@ unsafe fn give(part: &[u16], start: *mut *mut u16, length: *mut u32) {
         *length = part.len() as u32;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::of_character;
+    use std::ptr;
+    use windows::{Win32::Graphics::DirectWrite::*, core::HSTRING};
+
+    /// DirectWrite may also ask for places that lie outside of the text.
+    #[test]
+    fn outside_of_the_text_there_is_nothing() {
+        let language = HSTRING::from("und");
+        // SAFETY: the language ends with a NUL. The other calls only write to
+        // the two variables.
+        unsafe {
+            let factory: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).unwrap();
+            let none = DWRITE_NUMBER_SUBSTITUTION_METHOD_NONE;
+            let digits = factory.CreateNumberSubstitution(none, &language, true);
+            // Two units long.
+            let text = of_character('𐌰', &language, digits.unwrap());
+            for (position, before, after) in [(0, 0, 2), (1, 1, 1), (2, 0, 0), (u32::MAX, 0, 0)] {
+                let (mut start, mut length) = (ptr::dangling_mut(), 7);
+                text.GetTextBeforePosition(position, &mut start, &mut length)
+                    .unwrap();
+                assert_eq!((start.is_null(), length), (before == 0, before));
+                text.GetTextAtPosition(position, &mut start, &mut length)
+                    .unwrap();
+                assert_eq!((start.is_null(), length), (after == 0, after));
+            }
+        }
+    }
+}
