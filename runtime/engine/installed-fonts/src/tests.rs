@@ -1,10 +1,12 @@
-//! Questions about fonts that every Mac comes with.
+//! The same questions on every system. A Mac is asked for fonts that it comes
+//! with, and Linux gets a folder with our own.
 
 use crate::{InstalledFont, InstalledFonts};
 use here::{Computer, FAMILY, LACKING, VARIABLE};
 use std::{collections::HashSet, thread};
 use ttf_parser::Face;
 
+#[cfg(not(target_os = "linux"))]
 mod here {
     use crate::InstalledFonts;
 
@@ -27,6 +29,15 @@ mod here {
             InstalledFonts::new().unwrap()
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+mod here {
+    pub const FAMILY: &str = "N4 Grid Sans";
+    pub const LACKING: char = 'ß';
+    pub const VARIABLE: &str = "N4 Axis Sans";
+
+    pub use crate::fontconfig::tests::Folder as Computer;
 }
 
 fn open<T>(font: &InstalledFont, look: impl FnOnce(&Face) -> T) -> T {

@@ -1,9 +1,9 @@
 //! The fonts that are installed on this computer.
 //!
 //! [`InstalledFonts`] asks the system itself, which finds fonts by its own
-//! rules: Core Text on a Mac. It answers three questions: which font a family
-//! has, which font to take without one, and which font has a character that a
-//! family lacks.
+//! rules: Core Text on a Mac and Fontconfig on Linux. It answers three
+//! questions: which font a family has, which font to take without one, and
+//! which font has a character that a family lacks.
 //!
 //! Finding a font doesn't read it. [`InstalledFont::read`] does, and some
 //! fonts are larger than 100 MB. Two found fonts can be compared before that.
@@ -21,8 +21,13 @@ mod core_text;
 #[cfg(target_os = "macos")]
 use core_text as system;
 
-#[cfg(not(target_os = "macos"))]
-compile_error!("only macOS can be asked for installed fonts");
+#[cfg(target_os = "linux")]
+mod fontconfig;
+#[cfg(target_os = "linux")]
+use fontconfig as system;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+compile_error!("only macOS and Linux can be asked for installed fonts");
 
 #[cfg(test)]
 mod tests;
@@ -41,7 +46,8 @@ impl InstalledFonts {
     /// The font of a family that comes closest to a weight from 1 to 1000.
     /// None if there is no such family.
     ///
-    /// The system decides which names a family has.
+    /// The system decides which names a family has. On Linux its rules can
+    /// also name another family that replaces a missing one.
     pub fn of_family(&self, family: &str, weight: u16) -> Option<InstalledFont> {
         self.0.of_family(family, weight).and_then(usable)
     }
@@ -84,7 +90,8 @@ fn usable(font: system::Font) -> Option<InstalledFont> {
 /// A font that was found, but not read.
 ///
 /// Two of them are equal if the system calls them the same font with the same
-/// axis values.
+/// axis values. Fontconfig can also tell two uses of one file apart, because
+/// its rules treat them differently.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct InstalledFont {
     family: String,
@@ -113,7 +120,9 @@ impl fmt::Debug for InstalledFont {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontData {
     pub bytes: Vec<u8>,
-    /// Which font of the bytes it is. They can hold several.
+    /// Which font of the bytes it is. They can hold several. On Linux the
+    /// upper half is the number of a style, if a variable font names one, and
+    /// few font readers understand that.
     pub index: u32,
     /// Where a variable font stands on each of its axes. Empty for others.
     pub axes: Vec<Axis>,

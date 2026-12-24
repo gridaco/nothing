@@ -11,6 +11,7 @@ tables are modified and translated to Rust from these files of
 | Here | Files of Skia |
 | --- | --- |
 | [`src/core_text.rs`](src/core_text.rs), [`calls.rs`](src/core_text/calls.rs) and [`sfnt.rs`](src/core_text/sfnt.rs) | [`src/ports/SkFontMgr_mac_ct.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkFontMgr_mac_ct.cpp), [`src/ports/SkTypeface_mac_ct.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkTypeface_mac_ct.cpp), [`src/utils/mac/SkCTFont.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/utils/mac/SkCTFont.cpp) |
+| [`src/fontconfig.rs`](src/fontconfig.rs) and [`calls.rs`](src/fontconfig/calls.rs) | [`src/ports/SkFontMgr_fontconfig.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkFontMgr_fontconfig.cpp) |
 
 The upstream license is
 [`LICENSE`](https://github.com/rust-skia/skia/blob/m158.4/LICENSE):
@@ -50,4 +51,5 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 The files also carry these notices:
 
 - Copyright 2006 The Android Open Source Project
+- Copyright 2014 Google Inc.
 - Copyright 2020 Google LLC
