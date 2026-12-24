@@ -103,9 +103,16 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
     }
     let first = u32(coat.from_corner.x);
     let count = u32(coat.from_corner.y);
+    // The first stop that is farther along.
     var next = 0u;
-    while next < count && stops[first + next].at <= t {
-        next += 1u;
+    var end = count;
+    for (var halving = 0u; halving < 32u && next < end; halving += 1u) {
+        let middle = (next + end) / 2u;
+        if stops[first + middle].at <= t {
+            next = middle + 1u;
+        } else {
+            end = middle;
+        }
     }
     let after = stops[first + min(next, count - 1u)];
     var color = after.color;

@@ -170,3 +170,40 @@ fn a_picture_can_be_too_crowded() {
         [(); 3].map(|()| Some(too_much.clone()))
     );
 }
+
+/// Each pixel finds its two stops among a thousand, some of which stand at the
+/// same place.
+#[test]
+fn a_gradient_can_have_many_stops() {
+    let mut random = Random(11);
+    let mut stops: Vec<Stop> = Vec::new();
+    for number in 0..1026 {
+        let last = stops.last().map_or(0., |stop| stop.at);
+        let at = match number {
+            0..3 => 0.,
+            500..600 => last,
+            1020.. => 1.,
+            _ if number % 7 == 0 => last,
+            _ => random.between(last, (number + 1) as f32 / 1026.),
+        };
+        let mut next = || random.between(0., 1.);
+        let color = color(next(), next(), next(), 0.5 + next() / 2.);
+        stops.push(Stop { at, color });
+    }
+    let gradient = Gradient {
+        ramp: Ramp::Linear {
+            from: [40., 0.],
+            to: [1160., 3.],
+        },
+        stops,
+    };
+    let ink = Ink {
+        fill: Fill::Gradient(gradient),
+        blend: Blend::Normal,
+    };
+    let mut items = Items::default();
+    items.push(Place::HERE, drawing(rect([0.; 2], [1200., 4.]), vec![ink]));
+    let picture = Picture::of([1200, 4], items);
+    let differs = differs(&mut painter(), &picture, Quality::Draft, 0., 1.5 + coarse());
+    assert_eq!(differs, None);
+}
