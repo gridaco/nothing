@@ -2,9 +2,9 @@
 //! that they come with, and Linux gets a folder with our own.
 
 use crate::{InstalledFont, InstalledFonts};
-use here::{Computer, FAMILY, LACKING, VARIABLE};
+use here::{Computer, FAMILY, LACKING, SECOND, VARIABLE};
 use std::{collections::HashSet, thread};
-use ttf_parser::Face;
+use ttf_parser::{Face, name_id};
 
 #[cfg(not(target_os = "linux"))]
 mod here {
@@ -17,6 +17,12 @@ mod here {
     pub const LACKING: char = '𐌰';
     /// Can change its weight.
     pub const VARIABLE: &str = if cfg!(windows) { "Bahnschrift" } else { "Skia" };
+    /// Its regular font isn't the first in its file.
+    pub const SECOND: &str = if cfg!(windows) {
+        "Cambria Math"
+    } else {
+        "Avenir Next"
+    };
 
     pub struct Computer;
 
@@ -36,6 +42,7 @@ mod here {
     pub const FAMILY: &str = "N4 Grid Sans";
     pub const LACKING: char = 'ß';
     pub const VARIABLE: &str = "N4 Axis Sans";
+    pub const SECOND: &str = FAMILY;
 
     pub use crate::fontconfig::tests::Folder as Computer;
 }
@@ -55,6 +62,32 @@ fn a_family_has_a_font_for_each_weight() {
         let style = open(&font, |face| (face.weight().to_number(), face.is_italic()));
         assert_eq!(style, (weight, false));
         assert_eq!(font.read().unwrap().axes, []);
+    }
+}
+
+/// A file can hold several fonts.
+#[test]
+fn the_position_is_that_of_the_font() {
+    let computer = Computer::new();
+    let font = computer.fonts().of_family(SECOND, 400).unwrap();
+    let families: Vec<_> = open(&font, |face| {
+        let names = face.names().into_iter();
+        names
+            .filter(|name| name.name_id == name_id::FAMILY)
+            .filter_map(|name| name.to_string())
+            .collect()
+    });
+    assert!(families.contains(&SECOND.to_owned()), "{families:?}");
+}
+
+#[test]
+fn every_question_minds_the_weight() {
+    let computer = Computer::new();
+    let fonts = computer.fonts();
+    let mut families = fonts.defaults(700).skip(1);
+    let of_the_walk = families.find(|font| font.family() == FAMILY);
+    for font in [of_the_walk, fonts.with_character(FAMILY, 700, 'a')] {
+        assert_eq!(open(&font.unwrap(), |face| face.weight().to_number()), 700);
     }
 }
 
@@ -115,6 +148,12 @@ fn a_variable_font_comes_with_its_values() {
     let fonts = computer.fonts();
     let [light, bold] = [300, 700].map(|weight| {
         let data = fonts.of_family(VARIABLE, weight).unwrap().read().unwrap();
+        // The upper half is the number of a style, which is no position.
+        let face = Face::parse(&data.bytes, data.index & 0xffff).unwrap();
+        // Windows also knows axes that the font doesn't have.
+        let tags: HashSet<_> = data.axes.iter().map(|axis| axis.tag).collect();
+        let expected = face.variation_axes().into_iter();
+        assert_eq!(tags, expected.map(|axis| axis.tag.to_bytes()).collect());
         let mut axes = data.axes.into_iter();
         axes.find(|axis| axis.tag == *b"wght").unwrap().value
     });
@@ -131,6 +170,17 @@ fn the_same_font_is_equal() {
     assert_eq!(answers[0], answers[2]);
     assert_ne!(answers[0], answers[1]);
     assert_eq!(HashSet::from(answers).len(), 2);
+}
+
+#[test]
+fn a_copy_outlives_its_font() {
+    let computer = Computer::new();
+    let fonts = computer.fonts();
+    let font = fonts.of_family(FAMILY, 400).unwrap();
+    let copies = vec![font.clone(); 20];
+    drop(font);
+    let again = fonts.of_family(FAMILY, 400).unwrap();
+    assert!(copies.iter().all(|copy| *copy == again));
 }
 
 #[test]
