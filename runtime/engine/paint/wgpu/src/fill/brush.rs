@@ -66,18 +66,6 @@ pub(crate) enum Mix {
 }
 
 impl Brush {
-    /// Whether draws after each other can become one. Two steps have to follow
-    /// each other for every shape.
-    pub(super) fn goes_on(&self) -> bool {
-        !matches!(
-            self,
-            Self::Paint {
-                mix: Mix::Darken | Mix::Under,
-                ..
-            }
-        )
-    }
-
     fn entry(&self) -> &'static str {
         let (color, weighed) = match self {
             Self::Paint { color, weighed, .. } => (color, weighed),
@@ -112,7 +100,7 @@ impl Mix {
         }
     }
 
-    fn blend(self) -> (wgpu::BlendState, wgpu::ColorWrites) {
+    fn blend(self) -> wgpu::BlendState {
         use wgpu::BlendFactor::*;
         let add = |src_factor, dst_factor| wgpu::BlendComponent {
             src_factor,
@@ -136,7 +124,7 @@ impl Mix {
                 (add(Zero, One), take)
             }
         };
-        (wgpu::BlendState { color, alpha }, wgpu::ColorWrites::ALL)
+        wgpu::BlendState { color, alpha }
     }
 }
 
@@ -283,7 +271,7 @@ impl Brushes {
             bind_group_layouts: &[Some(&layouts.turn), Some(source), share],
             ..Default::default()
         });
-        let (target, step) = match brush {
+        let (blend, step) = match brush {
             Brush::Paint { mix, .. } => (Some(mix.blend()), mix.step()),
             Brush::Mask | Brush::Unmask | Brush::Spare => (None, 0),
         };
@@ -343,15 +331,18 @@ impl Brushes {
                     compilation_options: options(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: SHEET,
-                        blend: target.map(|(blend, _)| blend),
-                        write_mask: target.map_or(wgpu::ColorWrites::empty(), |(_, writes)| writes),
+                        blend,
+                        write_mask: match blend {
+                            Some(_) => wgpu::ColorWrites::ALL,
+                            None => wgpu::ColorWrites::empty(),
+                        },
                     })],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(target.is_some()),
-                    depth_compare: Some(match target {
+                    depth_write_enabled: Some(blend.is_some()),
+                    depth_compare: Some(match blend {
                         Some(_) => wgpu::CompareFunction::Less,
                         None => wgpu::CompareFunction::Always,
                     }),

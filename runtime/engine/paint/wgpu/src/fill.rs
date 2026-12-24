@@ -256,8 +256,9 @@ impl<'a> Fill<'a> {
         if call.corners.is_empty() {
             return;
         }
+        // Two steps of a draw are never the same, so they stay apart, and the
+        // next draw starts with the first one again.
         if let Some(last) = self.calls[self.first..].last_mut()
-            && last.brush.goes_on()
             && last.corners.end == call.corners.start
             && (last.brush, last.masks, last.source, last.share)
                 == (call.brush, call.masks, call.source, call.share)
