@@ -197,6 +197,17 @@ fn a_font_that_is_gone_says_so() {
     assert_eq!(fonts.of_family("Aileron", 900), None);
 }
 
+/// Fontconfig itself ignores the case of a path when it compares.
+#[test]
+fn two_files_are_two_fonts() {
+    let folder = Folder::new();
+    let font = folder.fonts().0.of_family("Aileron", 900).unwrap();
+    let mut other = font.clone();
+    assert!(font == other);
+    other.file = folder.path("fonts/3.OTF");
+    assert!(font != other);
+}
+
 /// Some systems keep all files under another folder, which the paths leave out.
 /// What an application adds can lie elsewhere.
 #[test]

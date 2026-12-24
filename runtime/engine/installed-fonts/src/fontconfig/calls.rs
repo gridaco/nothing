@@ -3,7 +3,6 @@
 use std::{
     collections::HashSet,
     ffi::{CStr, CString, c_char, c_int, c_uint},
-    hash::{Hash, Hasher},
     ptr::{self, NonNull},
     sync::{Mutex, MutexGuard, PoisonError},
 };
@@ -289,14 +288,6 @@ impl PartialEq for Kept {
 
 impl Eq for Kept {}
 
-impl Hash for Kept {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        let _turn = Turn::wait();
-        // SAFETY: it's our turn, and the pattern is alive.
-        state.write_u32(unsafe { FcPatternHash(self.0.as_ptr()) });
-    }
-}
-
 /// Whether Fontconfig takes both for the same name. It ignores case.
 pub fn same_name(a: &CStr, b: &CStr, _: &Turn) -> bool {
     // SAFETY: it's our turn.
@@ -431,7 +422,6 @@ unsafe extern "C" {
     fn FcPatternReference(pattern: *mut FcPattern);
     fn FcPatternDestroy(pattern: *mut FcPattern);
     fn FcPatternEqual(a: *const FcPattern, b: *const FcPattern) -> c_int;
-    fn FcPatternHash(pattern: *const FcPattern) -> c_uint;
     fn FcPatternAddString(
         pattern: *mut FcPattern,
         object: *const c_char,

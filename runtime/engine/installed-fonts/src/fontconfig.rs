@@ -145,10 +145,11 @@ pub struct Font {
     pattern: Kept,
 }
 
-// Everything else about a font follows from its pattern.
+// Fontconfig compares patterns without regard to case, and their paths too. Two
+// files whose paths only differ in case are two fonts all the same.
 impl PartialEq for Font {
     fn eq(&self, other: &Self) -> bool {
-        self.pattern == other.pattern
+        (self.index, &self.file) == (other.index, &other.file) && self.pattern == other.pattern
     }
 }
 
@@ -156,7 +157,7 @@ impl Eq for Font {}
 
 impl Hash for Font {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.pattern.hash(state);
+        (self.index, &self.file).hash(state);
     }
 }
 
