@@ -28,6 +28,10 @@ pub struct Shadow {
     pub color: Color,
 }
 
+/// A Gaussian reads so many deviations far, that of an [`Effect`] as well as
+/// that of glass. Next to nothing is left of it past that.
+pub const GAUSSIAN_DEVIATIONS: f64 = 3.;
+
 /// How a group softens what is painted below it. The blur works on light.
 ///
 /// It reads all that is painted so far on the image the group stands on: the
@@ -37,8 +41,8 @@ pub struct Shadow {
 /// That image ends at the edges of the scene, and past its end its outermost
 /// colors go on. Inside a group with effects, in the same scene, it goes on
 /// past those edges as far as the effects read, and what really stands there
-/// counts. A shadow reads as far away as it falls, and a Gaussian three
-/// deviations farther. On a plane the image has no end.
+/// counts. A shadow reads as far away as it falls, and a Gaussian
+/// [`GAUSSIAN_DEVIATIONS`] farther. On a plane the image has no end.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Behind {
     /// The standard deviation of the Gaussian, in the group's units. It is

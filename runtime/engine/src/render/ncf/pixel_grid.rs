@@ -2,7 +2,7 @@
 use super::finite_scalar;
 use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Result, ensure};
-use nothing_picture::{Effect, Lens, Pose, Seen, View};
+use nothing_picture::{Effect, GAUSSIAN_DEVIATIONS, Lens, Pose, Seen, View};
 use skia_safe::{IRect, M44, Matrix, Rect, RoundOut};
 use std::rc::Rc;
 
@@ -165,8 +165,6 @@ impl PixelGrid {
 
     /// Effects show pixels around the ones they read.
     pub(super) fn reach(&mut self, effects: &[Effect]) {
-        // A Gaussian reads next to nothing past this many deviations.
-        const SUPPORT: f32 = 3.;
         if self.visible.is_empty() {
             return;
         }
@@ -178,7 +176,7 @@ impl PixelGrid {
                     (shadow.sigma, shadow.offset, true)
                 }
             };
-            let support = SUPPORT * sigma;
+            let support = GAUSSIAN_DEVIATIONS as f32 * sigma;
             let spread = Rect::new(-support, -support, support, support).with_offset((-dx, -dy));
             let spread = matrix.map_rect(spread).0;
             let shift = matrix.map_origin();

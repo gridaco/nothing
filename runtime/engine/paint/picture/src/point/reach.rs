@@ -5,7 +5,8 @@ use super::{
 };
 use crate::{Lens, Plane, Pose};
 
-/// A Gaussian reads this many deviations far.
+/// A Gaussian reads this many deviations far. The number stands here once more
+/// because what this says checks those that paint.
 const DEVIATIONS: f64 = 3.;
 
 /// An ellipse around a point. The numbers are `x x`, `x y` and `y y`, each

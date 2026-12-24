@@ -3,9 +3,7 @@ use crate::{
     pixels::{Growth, ToPixels},
     works::Tap,
 };
-
-/// A Gaussian reads next to nothing past this many deviations.
-const DEVIATIONS: f64 = 3.;
+use nothing_picture::GAUSSIAN_DEVIATIONS;
 
 /// An image is halved before it is softened by more pixels than this.
 const WIDEST: f64 = 8.;
@@ -70,7 +68,7 @@ impl Spread {
         let both = square * (a * d + b * e);
         // How far it leans aside where it ends. No device reads closer to a
         // point than this.
-        let aside = DEVIATIONS * both.abs() / across.max(down).sqrt();
+        let aside = GAUSSIAN_DEVIATIONS * both.abs() / across.max(down).sqrt();
         let both = if aside >= 1. / 512. { both } else { 0. };
         Self([across, both, down])
     }
@@ -113,7 +111,7 @@ impl Spread {
 
     /// How far the description lets it read.
     pub(super) fn deviations(&self) -> Growth {
-        let reach = [self.0[0], self.0[2]].map(|square| DEVIATIONS * square.sqrt());
+        let reach = [self.0[0], self.0[2]].map(|square| GAUSSIAN_DEVIATIONS * square.sqrt());
         Growth::even(reach)
     }
 
@@ -283,7 +281,7 @@ fn softened(painted: u32, halved: u32) -> f64 {
 
 /// How many whole pixels a Gaussian goes to each side.
 fn radius(sigma: f64) -> f64 {
-    (DEVIATIONS * sigma).ceil()
+    (GAUSSIAN_DEVIATIONS * sigma).ceil()
 }
 
 /// The pixels that a Gaussian adds up on a line, from the first one on, and
