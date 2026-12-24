@@ -1,6 +1,9 @@
 //! Reads an author's shader: what it declares, and what is wrong with it. That
 //! needs no device, and nothing of the shader runs.
-use super::words::{declared, words};
+use super::{
+    limits,
+    words::{declared, words},
+};
 use crate::shader::mistake;
 use anyhow::{Error, Result, anyhow};
 use nothing_picture::{Shader, Shared};
@@ -55,6 +58,7 @@ impl Program {
     /// and the reason.
     pub fn read(shader: Shared<Shader>) -> Result<Self> {
         let (file, text) = (&*shader.file, text(&shader));
+        limits::in_text(text).map_err(|(at, words)| mistake(file, text, at, words))?;
         for (at, name) in declared(text) {
             if name == "source" || OURS.contains(&name) {
                 let words = format!("`{name}` is already there. Yours needs another name");
@@ -64,6 +68,7 @@ impl Program {
         let (module, info) = checked(file, text)?;
         let reader = Reader { file, text, module };
         reader.refuse()?;
+        limits::in_variables(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
         let effect = reader
             .function("effect")
             .ok_or_else(|| anyhow!("{}: there is no `{EFFECT}` in it", file.display()))?;

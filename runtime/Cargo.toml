@@ -21,3 +21,6 @@ wgpu = { version = "=31.0.1", default-features = false, features = ["std", "meta
 opt-level = 2
 [profile.dev.package.nothing-paint-wgpu]
 opt-level = 2
+# Reads shaders, and takes twenty times as much of the stack without this.
+[profile.dev.package.naga]
+opt-level = 2

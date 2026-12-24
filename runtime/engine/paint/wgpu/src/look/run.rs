@@ -13,23 +13,28 @@ use wgpu::naga::{
 };
 
 /// So much for one point is a mistake. A statement counts one, and so does each
-/// expression and each number that it gives or that a variable begins with.
+/// expression and each number that it gives, that is stored or that a variable
+/// begins with.
 const MOST_STEPS: u32 = 1 << 20;
 
-/// And so many numbers in one value.
+/// And so many numbers in one value, or in all constants outside of functions.
 const MOST_NUMBERS: usize = 1 << 16;
 
-/// And so many calls inside of each other. Each takes some of our own stack.
-const MOST_CALLS: usize = 100;
+/// And so many calls and blocks inside of each other. Each takes up to 1 KB of
+/// our own stack.
+const MOST_DEEP: usize = 400;
+
+/// To make room for so many expressions of a function takes as long as a step.
+const ROOMS: usize = 16;
 
 /// Why a function has no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Stop {
     /// It takes more than [`MOST_STEPS`].
     TooLong,
-    /// A value in it has more than [`MOST_NUMBERS`].
+    /// Its values have more than [`MOST_NUMBERS`].
     TooLarge,
-    /// It goes deeper than [`MOST_CALLS`].
+    /// It goes deeper than [`MOST_DEEP`].
     TooDeep,
     /// It has something that only a whole pass has. [`super::read`] refuses
     /// what is known today.
@@ -52,7 +57,8 @@ pub(super) struct Runner<'a> {
     globals: Vec<u32>,
     /// All variables, those of a function behind those of its caller.
     memory: Vec<u32>,
-    calls: usize,
+    /// How many calls and blocks are open.
+    deep: usize,
     steps: u32,
 }
 
@@ -84,7 +90,7 @@ impl<'a> Runner<'a> {
             constants: Vec::with_capacity(module.constants.len()),
             globals: Vec::with_capacity(module.global_variables.len()),
             memory: Vec::new(),
-            calls: 0,
+            deep: 0,
             steps: 0,
         };
         // Each stands behind those that it is made of.
@@ -95,8 +101,13 @@ impl<'a> Runner<'a> {
             }
             runner.sizes.push(size);
         }
+        let mut numbers = 0;
         for (_, constant) in module.constants.iter() {
             let value = runner.constant(constant.init)?;
+            numbers += value.len();
+            if numbers > MOST_NUMBERS {
+                return Err(Stop::TooLarge);
+            }
             runner.constants.push(value);
         }
         Ok(runner)
@@ -110,7 +121,7 @@ impl<'a> Runner<'a> {
         inputs: Vec<Bits>,
         picture: Picture,
     ) -> Result<Bits> {
-        (self.calls, self.steps) = (0, 0);
+        (self.deep, self.steps) = (0, 0);
         self.memory.clear();
         self.globals.clear();
         for (_, variable) in self.module.global_variables.iter() {
@@ -137,6 +148,7 @@ impl<'a> Runner<'a> {
             let color = picture([f32::from_bits(at[0]), f32::from_bits(at[1])]);
             return Ok(color.as_slice().into());
         }
+        self.step(function.expressions.len() / ROOMS)?;
         let mut call = Call {
             function,
             info,
@@ -144,10 +156,6 @@ impl<'a> Runner<'a> {
             variables: Vec::with_capacity(function.local_variables.len()),
             results: vec![None; function.expressions.len()],
         };
-        self.calls += 1;
-        if self.calls > MOST_CALLS {
-            return Err(Stop::TooDeep);
-        }
         let before = self.memory.len();
         for (_, variable) in function.local_variables.iter() {
             let value = match variable.init {
@@ -160,7 +168,6 @@ impl<'a> Runner<'a> {
         }
         let then = self.block(&mut call, &function.body, picture)?;
         self.memory.truncate(before);
-        self.calls -= 1;
         Ok(match then {
             Then::Return(value) => value,
             _ => Bits::zeros(0),
@@ -168,6 +175,22 @@ impl<'a> Runner<'a> {
     }
 
     fn block(&mut self, call: &mut Call<'a>, block: &'a Block, picture: Picture) -> Result<Then> {
+        // A function has at least one, so this counts calls, too.
+        self.deep += 1;
+        if self.deep > MOST_DEEP {
+            return Err(Stop::TooDeep);
+        }
+        let then = self.statements(call, block, picture)?;
+        self.deep -= 1;
+        Ok(then)
+    }
+
+    fn statements(
+        &mut self,
+        call: &mut Call<'a>,
+        block: &'a Block,
+        picture: Picture,
+    ) -> Result<Then> {
         for statement in block.iter() {
             self.step(1)?;
             let then = match statement {
@@ -241,6 +264,7 @@ impl<'a> Runner<'a> {
                 Statement::Store { pointer, value } => {
                     let at = self.value(call, *pointer)?[0] as usize;
                     let value = self.value(call, *value)?;
+                    self.step(value.len())?;
                     self.memory[at..at + value.len()].copy_from_slice(&value);
                     Then::Next
                 }

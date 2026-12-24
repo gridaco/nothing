@@ -16,6 +16,7 @@ impl<'a> Runner<'a> {
             return Ok(value.clone());
         }
         let value = self.work_out(call, expression)?;
+        self.step(value.len())?;
         call.results[expression.index()] = Some(value.clone());
         Ok(value)
     }

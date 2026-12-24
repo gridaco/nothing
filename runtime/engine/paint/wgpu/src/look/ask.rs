@@ -37,7 +37,7 @@ impl Program {
             match stop {
                 Stop::TooLong => format!("`{name}` takes too long. Maybe a loop in it never ends"),
                 Stop::TooLarge => format!("`{name}` works with something that is too large"),
-                Stop::TooDeep => format!("`{name}` calls too many functions inside of each other"),
+                Stop::TooDeep => format!("`{name}` goes too many functions and blocks deep"),
                 Stop::Unknown => format!("`{name}` has something in it that can't run here"),
             },
         )
@@ -136,47 +136,108 @@ mod tests {
 
     #[test]
     fn a_huge_value_never_takes_the_memory() {
-        let list = |many: u32, turns: u32| {
-            program(&format!(
-                "{PLAIN}fn reach() -> f32 {{
-                     var sum = 0.0;
-                     for (var x = 0; x < {turns}; x++) {{ sum += pick(x); }}
-                     return sum;
-                 }}
-                 fn pick(x: i32) -> f32 {{ var list: array<f32, {many}>; return list[x]; }}"
-            ))
+        let error = |text: &str| {
+            let program = program(&format!("{PLAIN}{text}"));
+            program.reach(&[]).unwrap_err().to_string()
         };
-        assert_eq!(list(1000, 10).reach(&[]).unwrap(), 0.);
-        for (program, words) in [
-            (list(1 << 28, 1), "works with something that is too large"),
-            (
-                list(1 << 16, 1000),
-                "takes too long. Maybe a loop in it never ends",
-            ),
-        ] {
-            let error = program.reach(&[]).unwrap_err().to_string();
-            assert_eq!(error, format!("looks/mine.wgsl:2:4: `reach` {words}"));
-        }
+        let list = |many: u32| format!("array<f32, {many}>()");
+        let one = |many| {
+            let list = list(many);
+            format!("fn reach() -> f32 {{ let x = 1; let list = {list}; return list[x]; }}")
+        };
+        assert_eq!(
+            program(&(PLAIN.to_owned() + &one(1 << 16)))
+                .reach(&[])
+                .unwrap(),
+            0.
+        );
+        let words = "looks/mine.wgsl:2:4: `reach` works with something that is too large";
+        assert_eq!(error(&one(1 << 28)), words);
+        let many: String = (0..900)
+            .map(|at| format!("const A{at} = {};", list(1 << 12)))
+            .collect();
+        assert_eq!(
+            error(&format!("fn reach() -> f32 {{ return 1.0; }} {many}")),
+            words
+        );
     }
 
     #[test]
-    fn deep_calls_never_take_the_stack() {
-        let nested = |depth: usize| {
-            let calls = (0..depth).map(|at| {
-                let next = if at + 1 < depth {
+    fn nothing_deep_takes_the_stack() {
+        // Functions that call each other, each from inside of some blocks.
+        let nested = |calls: usize, blocks: usize| {
+            let functions = (0..calls).map(|at| {
+                let next = if at + 1 < calls {
                     format!("step_{}(x)", at + 1)
                 } else {
                     "x".to_owned()
                 };
-                format!("fn step_{at}(x: f32) -> f32 {{ return {next}; }}\n")
+                let (open, close) = ("if x > 0.0 { ".repeat(blocks), "}".repeat(blocks));
+                format!(
+                    "fn step_{at}(x: f32) -> f32 {{ {open} return {next}; {close} return 0.0; }}\n"
+                )
             });
-            let calls: String = calls.collect();
-            program(&format!(
-                "{PLAIN}{calls}fn reach() -> f32 {{ return step_0(2.0); }}"
-            ))
+            let functions: String = functions.collect();
+            let program = program(&format!(
+                "{PLAIN}{functions}fn reach() -> f32 {{ return step_0(2.0); }}"
+            ));
+            program.reach(&[]).map_err(|error| error.to_string())
         };
-        assert_eq!(nested(90).reach(&[]).unwrap(), 2.);
-        let error = nested(2000).reach(&[]).unwrap_err().to_string();
-        assert!(error.ends_with("`reach` calls too many functions inside of each other"));
+        let tried = move || {
+            for (calls, blocks) in [(390, 0), (3, 110), (30, 12)] {
+                assert_eq!(nested(calls, blocks), Ok(2.));
+            }
+            for (calls, blocks) in [(900, 0), (90, 60), (4, 110)] {
+                let error = nested(calls, blocks).unwrap_err();
+                let words = "`reach` goes too many functions and blocks deep";
+                assert!(error.ends_with(words), "{error}");
+            }
+        };
+        // The main thread has so much on Windows, and others twice that.
+        let small = std::thread::Builder::new().stack_size(1 << 20);
+        small.spawn(tried).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn whatever_takes_long_is_found_soon() {
+        let long: String = (0..4000)
+            .map(|at| format!("if x > {at}.0 {{ return 1.0; }}"))
+            .collect();
+        for (begins, each) in [
+            ("", "for (var y = 0; y < 5; y++) { n += 1.0; }"),
+            ("var a: SMALL;", "a = SMALL();"),
+            ("var a: SMALL; var b: SMALL;", "a = b;"),
+            ("", "var a: SMALL; n += a[3];"),
+            ("", "let a = LARGE(); n += a[3];"),
+            ("let a = LARGE();", "n += take(a);"),
+            ("", "n += give()[3];"),
+            ("", "n += long(-1.0);"),
+        ] {
+            let text = format!(
+                "{PLAIN}fn give() -> LARGE {{ return LARGE(); }}
+                 fn take(list: LARGE) -> f32 {{ return list[1]; }}
+                 fn long(x: f32) -> f32 {{ if x < 0.0 {{ return 2.0; }} {long} return 3.0; }}
+                 fn reach() -> f32 {{
+                     {begins} var n = 0.0;
+                     for (var x = 0; x < 300000; x++) {{ {each} }}
+                     return n;
+                 }}"
+            );
+            let lists = [
+                ("SMALL", "array<f32, 1000>"),
+                ("LARGE", "array<f32, 65536>"),
+            ];
+            let text = lists
+                .iter()
+                .fold(text, |text, (name, ty)| text.replace(name, ty));
+            let program = program(&text);
+            let started = std::time::Instant::now();
+            let error = program.reach(&[]).unwrap_err().to_string();
+            let words = "`reach` takes too long. Maybe a loop in it never ends";
+            assert!(error.ends_with(words), "{each}: {error}");
+            // It takes some milliseconds. Computers differ, and what else they do.
+            let took = started.elapsed().as_secs_f32();
+            assert!(took < 1., "{each} takes {took} seconds");
+        }
     }
 }
