@@ -79,6 +79,7 @@ impl Gpu {
                     format: TARGET_FORMAT,
                     usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 }),
                 output: linear_surface(&self.device, "temporal source result", current.size()),
                 residents: vec![Weak::new(); previous.len() + 1],

@@ -37,6 +37,7 @@ pub(super) fn linear_surface(
         format: wgpu::TextureFormat::Rgba16Float,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
 
@@ -83,6 +84,7 @@ impl Scratch {
                     format,
                     usage: usage | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
             };
             let render = wgpu::TextureUsages::RENDER_ATTACHMENT;

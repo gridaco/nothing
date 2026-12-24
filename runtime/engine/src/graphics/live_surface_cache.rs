@@ -92,7 +92,7 @@ impl LiveSurfaceCache {
 mod tests {
     use super::*;
     use crate::{graphics::SurfaceRole, render::gpu::Card};
-    use anyhow::Result;
+    use anyhow::{Context, Result};
     #[cfg(all(nothing_openusd, feature = "native-decode"))]
     #[test]
     fn changing_fps_discards_prepared_live_video_samples() -> Result<()> {
@@ -142,6 +142,7 @@ mod tests {
                     format: wgpu::TextureFormat::Rgba8UnormSrgb,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
                 .create_view(&Default::default())
         };
@@ -209,7 +210,9 @@ mod tests {
                 ..Default::default()
             });
         }
-        let id = queue.submit([encoder.finish()]);
+        let id = queue
+            .submit([encoder.finish()])
+            .context("the view is gone")?;
         device.poll(wgpu::PollType::Wait {
             submission_index: Some(id),
             timeout: None,

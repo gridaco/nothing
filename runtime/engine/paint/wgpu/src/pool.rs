@@ -330,6 +330,7 @@ impl Wanted {
             format: self.kind.format,
             usage,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     }
 }

@@ -36,6 +36,7 @@ fn texture(
         format,
         usage,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
 
@@ -334,7 +335,9 @@ fn main() -> Result<()> {
             finished.size(),
         );
     }
-    let submission = queue.submit([commands.finish()]);
+    let submission = queue
+        .submit([commands.finish()])
+        .context("the graphics card was lost")?;
     let (send, receive) = mpsc::sync_channel(1);
     staging
         .slice(..)

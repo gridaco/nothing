@@ -13,7 +13,7 @@ members = [
 resolver = "3"
 
 [workspace.dependencies]
-wgpu = { version = "=30.0.1", default-features = false, features = ["std", "metal", "wgsl"] }
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "metal", "wgsl"] }
 
 # The painter's tests compute every pixel once more by themselves. Without this
 # they take minutes. All checks stay on.

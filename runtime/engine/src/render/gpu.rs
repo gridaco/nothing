@@ -882,6 +882,7 @@ impl Gpu {
                 dimension: wgpu::TextureDimension::D2,
                 format: TARGET_FORMAT,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             })
         });
@@ -1090,6 +1091,7 @@ impl Gpu {
             dimension: wgpu::TextureDimension::D2,
             format: TARGET_FORMAT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC
@@ -1146,6 +1148,7 @@ impl Gpu {
             format,
             usage: usage | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         self.queue.write_texture(
             tex.as_image_copy(),
@@ -1202,6 +1205,7 @@ impl Gpu {
                 format: TARGET_FORMAT,
                 usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
         }
         let snapshot = slot.as_ref().expect("Multiply snapshot reserved");
@@ -1432,6 +1436,7 @@ impl Gpu {
             self.card.stall(&self.queue);
         }
         let submission = self.queue.submit([commands.finish()]);
+        let submission = self.card.started(submission)?;
         let (tx, rx) = mpsc::sync_channel(1);
         buffer
             .slice(..)
@@ -2287,6 +2292,19 @@ mod tests {
         assert_eq!(&frame[changed + 4..], &plate[changed + 4..]);
         Ok(())
     }
+    /// To wait without saying for what would mean the frame before.
+    #[test]
+    fn a_frame_that_never_started_is_not_waited_for() -> Result<()> {
+        let gpu = Gpu::new()?;
+        let plate = [0, 0, 0, 255].repeat(4);
+        gpu.compose(2, 2, &plate, None)?;
+        gpu.device.destroy();
+        let error = gpu.compose(2, 2, &plate, None).err();
+        let error = error.context("a frame came out")?.to_string();
+        assert!(error.ends_with("it didn't start with its work"), "{error}");
+        Ok(())
+    }
+
     #[test]
     fn a_backmost_plate_keeps_a_pristine_source_for_a_later_nested_footage_read() -> Result<()> {
         use serde_json::json;

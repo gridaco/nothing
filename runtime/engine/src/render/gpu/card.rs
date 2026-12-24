@@ -173,6 +173,23 @@ impl Card {
         }
     }
 
+    /// What to wait for, if the card started with the work at all. It doesn't
+    /// if it refused a part of it, or if it is gone.
+    pub(super) fn started(
+        &self,
+        work: Option<wgpu::SubmissionIndex>,
+    ) -> Result<wgpu::SubmissionIndex> {
+        // Whoever waits for nothing in particular waits for what came last, and
+        // then takes a picture for finished that was never painted.
+        work.ok_or_else(|| {
+            self.trouble().unwrap_or_else(|| {
+                let reason = "the graphics card was lost: it didn't start with its work";
+                self.lose(reason.into());
+                DeviceLost(reason.into()).into()
+            })
+        })
+    }
+
     /// Whether everything is there that the card was given to do. Ask after
     /// waiting for it, and before a picture is handed out. Says how long the
     /// longest pass took, if the system tells.
@@ -244,6 +261,7 @@ mod tests {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     }
 
@@ -264,6 +282,25 @@ mod tests {
         card.forgive();
         card.finished()?;
         assert!(!card.is_lost());
+        Ok(())
+    }
+
+    #[test]
+    fn work_that_never_started_was_refused_or_the_card_is_lost() -> Result<()> {
+        let (_turn, card, device, queue) = Card::open(wgpu::Backends::all())?;
+        let hand_in = |width| {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            pass(&mut encoder, "test", &texture(&device, width));
+            queue.submit([encoder.finish()])
+        };
+        card.started(hand_in(1))?;
+        let refused = card.started(hand_in(70_000)).err().context("it started")?;
+        assert!(refused.is::<GpuArtworkFault>(), "{refused}");
+        card.forgive();
+        card.started(hand_in(1))?;
+        device.destroy();
+        let lost = card.started(hand_in(1)).err().context("it started")?;
+        assert!(lost.is::<DeviceLost>() && card.is_lost(), "{lost}");
         Ok(())
     }
 

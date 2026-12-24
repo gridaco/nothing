@@ -369,6 +369,7 @@ impl Renderer {
                     format,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
             };
             self.surfaces = Some(Surfaces {
@@ -450,6 +451,7 @@ impl MattePipelines {
                 format: MATTE_FORMAT,
                 usage,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         self.surfaces = Some(MatteSurfaces {

@@ -54,6 +54,7 @@ impl SpatialPass {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             }));
         }
     }
@@ -136,6 +137,7 @@ fn final_textures(gpu: &Gpu, picture: &FinalPicture) -> (wgpu::Texture, Option<w
         format: nothing_spatial_wgpu::MATTE_FORMAT,
         usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let bytes: Vec<u8> = picture.mattes.concat();
     gpu.queue.write_texture(
