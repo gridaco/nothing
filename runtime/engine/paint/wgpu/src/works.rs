@@ -25,7 +25,7 @@ pub(crate) enum From {
     Album(usize),
 }
 
-/// What a work does. Each has a shader of the same name.
+/// What a work does. Each has an entry point of the same name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Tool {
     /// Turns stored colors into light.
@@ -77,6 +77,45 @@ impl Tool {
             Self::LaySquares => "lay_squares",
             Self::Halve => "halve",
             Self::Follow => "follow",
+        }
+    }
+
+    /// The module that has it, by name and text. Tools of other modules know
+    /// nothing of a mistake in it.
+    fn module(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Light | Self::Gather | Self::Grow | Self::Within | Self::Drop | Self::Shade => (
+                "soften",
+                concat!(
+                    include_str!("shaders/works.wgsl"),
+                    include_str!("shaders/light.wgsl"),
+                    include_str!("shaders/soften.wgsl"),
+                ),
+            ),
+            Self::Shrink => (
+                "footage",
+                concat!(
+                    include_str!("shaders/works.wgsl"),
+                    include_str!("shaders/together.wgsl"),
+                    include_str!("shaders/footage.wgsl"),
+                ),
+            ),
+            Self::Cover => (
+                "cover",
+                concat!(
+                    include_str!("shaders/works.wgsl"),
+                    include_str!("shaders/density.wgsl"),
+                    include_str!("shaders/cover.wgsl"),
+                ),
+            ),
+            Self::Lay | Self::LayLight | Self::LaySquares | Self::Halve | Self::Follow => (
+                "lens",
+                concat!(
+                    include_str!("shaders/works.wgsl"),
+                    include_str!("shaders/light.wgsl"),
+                    include_str!("shaders/lens.wgsl"),
+                ),
+            ),
         }
     }
 }
@@ -255,14 +294,14 @@ impl Works {
     }
 }
 
-/// How the device does the works. Each tool is made when it is used for the
-/// first time.
+/// How the device does the works. Each tool, and the module that has it, is made
+/// when it is used for the first time.
 pub(crate) struct Workshop {
     device: wgpu::Device,
     shared: wgpu::BindGroupLayout,
     /// For tools that read one texture, and for those that read two.
     layouts: [wgpu::PipelineLayout; 2],
-    shaders: wgpu::ShaderModule,
+    modules: HashMap<&'static str, wgpu::ShaderModule>,
     tools: HashMap<Tool, wgpu::RenderPipeline>,
 }
 
@@ -282,15 +321,6 @@ impl Workshop {
             label: Some("works"),
             entries: &[entry(0), entry(1)],
         });
-        let source = concat!(
-            include_str!("shaders/works.wgsl"),
-            include_str!("shaders/soften.wgsl"),
-            include_str!("shaders/together.wgsl"),
-            include_str!("shaders/footage.wgsl"),
-            include_str!("shaders/density.wgsl"),
-            include_str!("shaders/cover.wgsl"),
-            include_str!("shaders/lens.wgsl"),
-        );
         let groups = [Some(&shared), Some(&bindings.pixels), Some(&bindings.tone)];
         let layouts = [2, 3].map(|count| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -303,7 +333,7 @@ impl Workshop {
             device: device.clone(),
             shared,
             layouts,
-            shaders: own_shader(device, "works", source),
+            modules: HashMap::new(),
             tools: HashMap::new(),
         }
     }
@@ -320,19 +350,22 @@ impl Workshop {
         &self.tools[&tool]
     }
 
-    fn make(&self, tool: Tool) -> wgpu::RenderPipeline {
+    fn make(&mut self, tool: Tool) -> wgpu::RenderPipeline {
+        let (name, text) = tool.module();
+        let module =
+            (self.modules.entry(name)).or_insert_with(|| own_shader(&self.device, name, text));
         self.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(tool.name()),
                 layout: Some(&self.layouts[usize::from(tool.reads_two())]),
                 vertex: wgpu::VertexState {
-                    module: &self.shaders,
+                    module,
                     entry_point: Some("everywhere"),
                     compilation_options: Default::default(),
                     buffers: &[],
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &self.shaders,
+                    module,
                     entry_point: Some(tool.name()),
                     compilation_options: Default::default(),
                     targets: &[Some(STILL.into())],
