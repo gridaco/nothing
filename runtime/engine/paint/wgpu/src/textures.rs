@@ -131,10 +131,13 @@ impl Textures {
         })
     }
 
-    /// A picture is painted. Let go of pixels that nobody can ask for again, and
-    /// of others that wait if there is no room. What the picture showed stays.
+    /// A picture is painted, or it can't be. Let go of pixels that nobody can ask
+    /// for again, and of others that wait if there is no room. What the picture
+    /// showed stays.
     pub(crate) fn sweep(&mut self) {
-        self.let_go(|kept| kept.owner.strong_count() == 0);
+        // Without a picture nobody uploads what it asked for.
+        self.waiting.clear();
+        self.let_go(|kept| kept.group.is_none() || kept.owner.strong_count() == 0);
         while self.bytes() > self.room {
             let waits = self.kept.iter().flatten().map(|kept| kept.waits).max();
             let Some(longest) = waits.filter(|&waits| waits > 0) else {
@@ -284,5 +287,24 @@ mod tests {
         let all = show(&[0, 1, 2, 3]);
         assert_eq!(show(&[0, 1, 2, 3]), all);
         assert_eq!(textures.bytes(), 4 * 16);
+    }
+
+    #[test]
+    fn pixels_that_were_never_uploaded_go_with_their_picture() {
+        let (device, queue) = device();
+        let mut textures = Textures::new(device, queue);
+        for color in 0..5 {
+            let bytes = Arc::new(vec![color; 16]);
+            let pixels = Pixels::new([2; 2], Format::Color(Alpha::Opaque), bytes).unwrap();
+            textures.want(&pixels);
+            textures.sweep();
+            assert_eq!((textures.bytes(), textures.waiting.len()), (0, 0));
+            // Somebody still holds them, and the next picture can show them.
+            let number = textures.want(&pixels);
+            textures.finish(&Bindings::new(device));
+            textures.pixels(number);
+        }
+        textures.sweep();
+        assert_eq!(textures.bytes(), 0);
     }
 }

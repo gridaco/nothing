@@ -22,7 +22,7 @@ use crate::{
     textures::Textures,
     works::{Tool, Workshop},
 };
-use anyhow::{Error, Result, ensure};
+use anyhow::{Error, Result, bail, ensure};
 use nothing_picture::Picture;
 use painting::{Painting, Turn};
 use std::ops::Range;
@@ -139,27 +139,37 @@ impl Painter {
             texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&Default::default());
-        let to = Destination { name, view };
+        let painted = self.on(&Destination { name, view }, picture, quality, room);
+        // A picture that isn't painted must leave nothing behind either.
+        self.cuts.sweep();
+        self.textures.sweep();
+        painted.map(|()| texture)
+    }
+
+    /// Paint a picture on a texture. If it takes too much room, there is less
+    /// for what can do with less.
+    fn on(
+        &mut self,
+        to: &Destination<'_>,
+        picture: &Picture,
+        quality: Quality,
+        room: Room,
+    ) -> Result<()> {
         let mut room = Some(room);
         while let Some(some) = room {
-            match self.windows(picture, quality, some, &to) {
-                Ok(()) => break,
+            match self.windows(picture, quality, some, to) {
+                Ok(()) => return Ok(()),
                 Err(Unpainted::Full(full)) => room = some.less(full.saves),
                 Err(Unpainted::Wrong(error)) => return Err(error),
             }
         }
-        self.cuts.sweep();
-        self.textures.sweep();
-        ensure!(
-            room.is_some(),
-            "a picture of {width} x {height} pixels with too much on it"
-        );
-        Ok(texture)
+        let [width, height] = picture.size;
+        bail!("a picture of {width} x {height} pixels with too much on it")
     }
 
-    /// Paint a picture on a texture. Where that takes more room at once than
-    /// there is, it is divided into windows that are painted one by one, as long
-    /// as that helps. If it doesn't, this says what is too much.
+    /// The same with only so much room. Where a picture takes more at once, it is
+    /// divided into windows that are painted one by one, as long as that helps.
+    /// If it doesn't, this says what is too much.
     fn windows(
         &mut self,
         picture: &Picture,
