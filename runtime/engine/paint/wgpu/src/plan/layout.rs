@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     average::Quality,
-    fill::{Call, brush::SHEET},
+    fill::{Call, pipelines::SHEET},
     footage,
     lens::{Album, Flat},
     mark::{self, TONE, Tones},

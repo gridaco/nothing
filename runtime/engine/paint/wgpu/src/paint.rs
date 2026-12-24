@@ -5,7 +5,7 @@ use crate::{
     average::{Averager, PICTURE, Quality, TurnData, shifts},
     bindings::Bindings,
     cut::Cuts,
-    fill::{Call, Fill, brush::Brushes},
+    fill::{Call, Fill, pipelines::Pipelines},
     mark::Press,
     pixels::Block,
     plan::{
@@ -41,7 +41,7 @@ pub struct Painter {
 /// it for the first time.
 struct Tools {
     bindings: Bindings,
-    brushes: Brushes,
+    pipelines: Pipelines,
     press: Press,
     workshop: Workshop,
     splitter: Splitter,
@@ -52,7 +52,7 @@ impl Tools {
     fn new(device: &wgpu::Device) -> Self {
         let bindings = Bindings::new(device);
         Self {
-            brushes: Brushes::new(device, &bindings),
+            pipelines: Pipelines::new(device, &bindings),
             press: Press::new(device, &bindings),
             workshop: Workshop::new(device, &bindings),
             splitter: Splitter::new(device),
@@ -64,7 +64,7 @@ impl Tools {
     /// Make ready what a window needs.
     fn want(&mut self, layout: &Layout, draws: &[Call]) {
         for draw in draws {
-            self.brushes.want(draw.brush);
+            self.pipelines.want(draw.pipeline);
         }
         for call in layout.tones.calls.iter().flatten() {
             self.press.want(call.lay);

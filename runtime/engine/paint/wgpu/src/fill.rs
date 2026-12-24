@@ -1,8 +1,8 @@
 //! Turns the steps of a plan into triangles with coats on them, and gathers
 //! them into few draws.
-pub(crate) mod brush;
 mod coat;
 mod edge;
+pub(crate) mod pipelines;
 
 use crate::{
     pixels::{Area, ToPixels},
@@ -15,9 +15,9 @@ use crate::{
     split::Line,
     textures::Textures,
 };
-use brush::{Brush, Mix, SPARED};
 use coat::{CoatData, StopData};
 use nothing_picture::{Blend, Mesh};
+use pipelines::{Mix, Pipeline, SPARED};
 use std::ops::Range;
 
 /// One corner of a triangle, in pixels of its tile.
@@ -64,7 +64,7 @@ const NEARER: f32 = 1. / (1 << 23) as f32;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Call {
     pub(crate) corners: Range<u32>,
-    pub(crate) brush: Brush,
+    pub(crate) pipeline: Pipeline,
     /// How many masks are around them, or what a sample is told.
     pub(crate) masks: u32,
     pub(crate) source: Source,
@@ -229,7 +229,7 @@ impl<'a> Fill<'a> {
         });
         self.call(Call {
             corners: first..self.corners.len() as u32,
-            brush: Brush::Spare,
+            pipeline: Pipeline::Spare,
             masks: SPARED,
             source: Source::Split,
             share: Share::All,
@@ -237,15 +237,15 @@ impl<'a> Fill<'a> {
     }
 
     fn step(&mut self, on: &On, step: &Step<'a>) {
-        let (form, cut, brush, masks) = match step {
+        let (form, cut, pipeline, masks) = match step {
             Step::Draw(draw) => return self.draw(on, draw),
-            Step::Mask { form, cut, depth } => (form, cut, Brush::Mask, *depth),
-            Step::Unmask { cut, depth } => (&Form::All, cut, Brush::Unmask, *depth),
+            Step::Mask { form, cut, depth } => (form, cut, Pipeline::Mask, *depth),
+            Step::Unmask { cut, depth } => (&Form::All, cut, Pipeline::Unmask, *depth),
         };
         let corners = self.cover(on, form, cut, 0);
         self.call(Call {
             corners,
-            brush,
+            pipeline,
             masks,
             source: Source::Nothing,
             share: Share::All,
@@ -260,8 +260,8 @@ impl<'a> Fill<'a> {
         // next draw starts with the first one again.
         if let Some(last) = self.calls[self.first..].last_mut()
             && last.corners.end == call.corners.start
-            && (last.brush, last.masks, last.source, last.share)
-                == (call.brush, call.masks, call.source, call.share)
+            && (last.pipeline, last.masks, last.source, last.share)
+                == (call.pipeline, call.masks, call.source, call.share)
         {
             last.corners.end = call.corners.end;
         } else {
@@ -274,7 +274,7 @@ impl<'a> Fill<'a> {
             color: [0., 0., 0., draw.fade],
             ..CoatData::default()
         };
-        let Some((color, source, mut share)) = self.coat(on, draw, &mut data) else {
+        let Some((colored, source, mut share)) = self.coat(on, draw, &mut data) else {
             return;
         };
         if let Lay::Rest(Some(weight)) = &draw.lay {
@@ -303,8 +303,8 @@ impl<'a> Fill<'a> {
         for &mix in mixes {
             self.call(Call {
                 corners: corners.clone(),
-                brush: Brush::Paint {
-                    color,
+                pipeline: Pipeline::Paint {
+                    colored,
                     weighed: share != Share::All,
                     mix,
                 },

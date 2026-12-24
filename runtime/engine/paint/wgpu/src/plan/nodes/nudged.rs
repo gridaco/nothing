@@ -4,7 +4,7 @@
 //! took some of both, its edge would be softer than that of what casts it. So
 //! that is painted again where the shadow falls, and all that is left to do is
 //! to move it by whole pixels.
-use super::{Change, Node, Nodes, Size, What, measured};
+use super::{Change, List, Node, Nodes, What, measured};
 use std::{cell::OnceCell, iter::successors};
 
 /// A group isn't painted in more ways than this. Shadows of shadows in many
@@ -51,11 +51,11 @@ impl<'p> Nodes<'p> {
     /// whole pixels. `None` if it is painted in too many ways already.
     pub(crate) fn nudged(
         &self,
-        size: Size<'_>,
+        list: List<'_>,
         group: usize,
         by: [f64; 2],
-    ) -> Option<(Size<'_>, [f64; 2])> {
-        let before = size.nudge.by();
+    ) -> Option<(List<'_>, [f64; 2])> {
+        let before = list.nudge.by();
         let (whole, nudge) = Nudge::split([0, 1].map(|axis| before[axis] + by[axis]));
         if nudge == Nudge::default() {
             return Some((self.whole(), whole));
@@ -72,13 +72,13 @@ impl<'p> Nodes<'p> {
                 end.get_or_init(|| Box::new(self.nudge(group, nudge)))
             }
         };
-        let size = Size {
+        let list = List {
             halved: [0; 2],
             nudge,
             first: group,
             nodes: &way.nodes,
         };
-        Some((size, whole))
+        Some((list, whole))
     }
 
     fn nudge(&self, group: usize, nudge: Nudge) -> Way<'p> {

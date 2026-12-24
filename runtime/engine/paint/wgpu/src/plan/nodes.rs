@@ -183,7 +183,7 @@ pub(crate) struct Nodes<'p> {
 /// The nodes for images of one size: all of them, or those of a group that is
 /// painted once more. A node always has the same number.
 #[derive(Clone, Copy)]
-pub(crate) struct Size<'a> {
+pub(crate) struct List<'a> {
     /// How often the picture is halved for it, across and down.
     pub(crate) halved: [u32; 2],
     /// How far everything is moved on it. What is halved never is.
@@ -193,7 +193,7 @@ pub(crate) struct Size<'a> {
     nodes: &'a [Node<'a>],
 }
 
-impl<'a> Size<'a> {
+impl<'a> List<'a> {
     pub(crate) fn node(&self, number: usize) -> &'a Node<'a> {
         &self.nodes[number - self.first]
     }
@@ -220,12 +220,12 @@ impl<'p> Nodes<'p> {
         Self { sizes, nudged }
     }
 
-    pub(crate) fn whole(&self) -> Size<'_> {
+    pub(crate) fn whole(&self) -> List<'_> {
         self.halved([0; 2])
     }
 
     /// For images that are halved so often.
-    pub(crate) fn halved(&self, times: [u32; 2]) -> Size<'_> {
+    pub(crate) fn halved(&self, times: [u32; 2]) -> List<'_> {
         let halved = times.map(|times| times.min(HALVINGS));
         let [across, down] = halved.map(|times| times as usize);
         let nodes = self.sizes[down * (HALVINGS as usize + 1) + across].get_or_init(|| {
@@ -233,7 +233,7 @@ impl<'p> Nodes<'p> {
             let change = Change::Halved(halved);
             measured(whole.map(|node| node.changed(change)).collect(), 0)
         });
-        Size {
+        List {
             halved,
             nudge: Nudge::default(),
             first: 0,

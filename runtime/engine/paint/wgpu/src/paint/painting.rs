@@ -1,7 +1,7 @@
 //! Records what the device has to do for a window, stage by stage.
 use super::Tools;
 use crate::{
-    fill::{Call, Share, Source, brush::DEPTH},
+    fill::{Call, Share, Source, pipelines::DEPTH},
     lens::Album,
     mark::TAKEN,
     plan::{
@@ -142,10 +142,10 @@ impl Painting<'_> {
         (sheets, here): (&[Option<Arc<Sheet>>], usize),
         (there, split): (&There, &Finished),
     ) {
-        pass.set_pipeline(self.tools.brushes.pipeline(call.brush));
+        pass.set_pipeline(self.tools.pipelines.get(call.pipeline));
         pass.set_stencil_reference(call.masks);
         let source = match call.source {
-            Source::Nothing => &self.tools.brushes.nothing,
+            Source::Nothing => &self.tools.pipelines.nothing,
             Source::Pixels(number) => self.textures.pixels(number),
             Source::Still(texture) => &there.at(texture).pixels,
             Source::Shown => &sheet(sheets, here + 1).samples,

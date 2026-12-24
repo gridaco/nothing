@@ -18,9 +18,9 @@ pub(crate) const SPARED: u32 = 0x80;
 /// One way to draw. Nothing paints a sample twice where its triangles lie on
 /// each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Brush {
+pub(crate) enum Pipeline {
     Paint {
-        color: Color,
+        colored: Colored,
         /// Whether a tone or a weight says how much of it shows.
         weighed: bool,
         mix: Mix,
@@ -35,7 +35,7 @@ pub(crate) enum Brush {
 
 /// Where the color comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Color {
+pub(crate) enum Colored {
     Plain,
     Gradient,
     Pixels,
@@ -66,27 +66,29 @@ pub(crate) enum Mix {
     RestAlpha,
 }
 
-impl Brush {
+impl Pipeline {
     fn entry(&self) -> &'static str {
-        let (color, weighed) = match self {
-            Self::Paint { color, weighed, .. } => (color, weighed),
+        let (colored, weighed) = match self {
+            Self::Paint {
+                colored, weighed, ..
+            } => (colored, weighed),
             Self::Mask | Self::Unmask => return "nothing",
             Self::Spare => return "spare",
         };
-        match (color, weighed) {
-            (Color::Plain, false) => "plain",
-            (Color::Plain, true) => "plain_toned",
-            (Color::Gradient, false) => "with_gradient",
-            (Color::Gradient, true) => "with_gradient_toned",
-            (Color::Pixels, false) => "with_pixels",
-            (Color::Pixels, true) => "with_pixels_toned",
-            (Color::Still, false) => "with_still",
-            (Color::Still, true) => "with_still_toned",
-            (Color::Image, _) => "with_image",
-            (Color::Weight, _) => "with_weight",
-            (Color::Below, _) => "with_below",
-            (Color::Rest, false) => "with_rest",
-            (Color::Rest, true) => "with_rest_weighed",
+        match (colored, weighed) {
+            (Colored::Plain, false) => "plain",
+            (Colored::Plain, true) => "plain_toned",
+            (Colored::Gradient, false) => "with_gradient",
+            (Colored::Gradient, true) => "with_gradient_toned",
+            (Colored::Pixels, false) => "with_pixels",
+            (Colored::Pixels, true) => "with_pixels_toned",
+            (Colored::Still, false) => "with_still",
+            (Colored::Still, true) => "with_still_toned",
+            (Colored::Image, _) => "with_image",
+            (Colored::Weight, _) => "with_weight",
+            (Colored::Below, _) => "with_below",
+            (Colored::Rest, false) => "with_rest",
+            (Colored::Rest, true) => "with_rest_weighed",
         }
     }
 }
@@ -129,22 +131,22 @@ impl Mix {
     }
 }
 
-/// Everything that the device needs to draw with a brush. It is made when a
-/// brush is used for the first time.
-pub(crate) struct Brushes {
+/// How the device draws in each of these ways. A pipeline is made when it is
+/// used for the first time.
+pub(crate) struct Pipelines {
     device: wgpu::Device,
     bindings: Bindings,
-    /// For brushes that read less than others.
+    /// For pipelines that read less than others.
     empty: wgpu::BindGroupLayout,
-    /// Takes the place of what a color comes from. When a brush had no group
+    /// Takes the place of what a color comes from. When a pipeline had no group
     /// there at all, wgpu 30 would leave the next one where it was for the
-    /// brush before.
+    /// pipeline before.
     pub(crate) nothing: wgpu::BindGroup,
     shaders: wgpu::ShaderModule,
-    made: HashMap<Brush, wgpu::RenderPipeline>,
+    made: HashMap<Pipeline, wgpu::RenderPipeline>,
 }
 
-impl Brushes {
+impl Pipelines {
     pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let source = concat!(
             include_str!("../shaders/passes.wgsl"),
@@ -171,44 +173,46 @@ impl Brushes {
         }
     }
 
-    /// Make a brush ready.
-    pub(crate) fn want(&mut self, brush: Brush) {
-        if !self.made.contains_key(&brush) {
-            let pipeline = self.make(brush);
-            self.made.insert(brush, pipeline);
+    /// Make a pipeline ready.
+    pub(crate) fn want(&mut self, which: Pipeline) {
+        if !self.made.contains_key(&which) {
+            let pipeline = self.make(which);
+            self.made.insert(which, pipeline);
         }
     }
 
-    pub(crate) fn pipeline(&self, brush: Brush) -> &wgpu::RenderPipeline {
-        &self.made[&brush]
+    pub(crate) fn get(&self, which: Pipeline) -> &wgpu::RenderPipeline {
+        &self.made[&which]
     }
 
-    fn make(&self, brush: Brush) -> wgpu::RenderPipeline {
+    fn make(&self, which: Pipeline) -> wgpu::RenderPipeline {
         let (bindings, empty) = (&self.bindings, &self.empty);
-        let (source, share) = match brush {
-            Brush::Paint { color, weighed, .. } => {
-                let source = match color {
-                    Color::Plain | Color::Gradient | Color::Weight => empty,
-                    Color::Pixels | Color::Still => &bindings.pixels,
-                    Color::Image | Color::Below | Color::Rest => &bindings.sheet,
+        let (source, share) = match which {
+            Pipeline::Paint {
+                colored, weighed, ..
+            } => {
+                let source = match colored {
+                    Colored::Plain | Colored::Gradient | Colored::Weight => empty,
+                    Colored::Pixels | Colored::Still => &bindings.pixels,
+                    Colored::Image | Colored::Below | Colored::Rest => &bindings.sheet,
                 };
-                let share = match color {
-                    Color::Weight | Color::Rest => &bindings.sheet,
+                let share = match colored {
+                    Colored::Weight | Colored::Rest => &bindings.sheet,
                     _ => &bindings.tone,
                 };
                 (source, weighed.then_some(share))
             }
-            Brush::Mask | Brush::Unmask => (empty, None),
-            Brush::Spare => (&bindings.pixels, None),
+            Pipeline::Mask | Pipeline::Unmask => (empty, None),
+            Pipeline::Spare => (&bindings.pixels, None),
         };
         let layout = (self.device).create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("fill"),
             bind_group_layouts: &[Some(&bindings.turn), Some(source), share],
             ..Default::default()
         });
-        let (blend, step) = match brush {
-            Brush::Paint { mix, .. } => (Some(mix.blend()), mix.step()),
-            Brush::Mask | Brush::Unmask | Brush::Spare => (None, 0),
+        let (blend, step) = match which {
+            Pipeline::Paint { mix, .. } => (Some(mix.blend()), mix.step()),
+            Pipeline::Mask | Pipeline::Unmask | Pipeline::Spare => (None, 0),
         };
         let stencil = |compare, pass_op| wgpu::StencilFaceState {
             compare,
@@ -216,26 +220,28 @@ impl Brushes {
             depth_fail_op: wgpu::StencilOperation::Keep,
             pass_op,
         };
-        let stencil = match brush {
-            Brush::Paint { .. } => {
+        let stencil = match which {
+            Pipeline::Paint { .. } => {
                 stencil(wgpu::CompareFunction::Equal, wgpu::StencilOperation::Keep)
             }
             // Where triangles lie on each other, only the first one counts.
-            Brush::Mask => stencil(
+            Pipeline::Mask => stencil(
                 wgpu::CompareFunction::Equal,
                 wgpu::StencilOperation::IncrementClamp,
             ),
-            Brush::Unmask => stencil(wgpu::CompareFunction::Less, wgpu::StencilOperation::Replace),
-            Brush::Spare => stencil(
+            Pipeline::Unmask => {
+                stencil(wgpu::CompareFunction::Less, wgpu::StencilOperation::Replace)
+            }
+            Pipeline::Spare => stencil(
                 wgpu::CompareFunction::Always,
                 wgpu::StencilOperation::Replace,
             ),
         };
         // What is spared stays so. No count is the same there.
-        let (read, write) = match brush {
-            Brush::Paint { .. } | Brush::Mask => (COUNTED | SPARED, COUNTED),
-            Brush::Unmask => (COUNTED, COUNTED),
-            Brush::Spare => (SPARED, SPARED),
+        let (read, write) = match which {
+            Pipeline::Paint { .. } | Pipeline::Mask => (COUNTED | SPARED, COUNTED),
+            Pipeline::Unmask => (COUNTED, COUNTED),
+            Pipeline::Spare => (SPARED, SPARED),
         };
         let constants = [("step", f64::from(step))];
         let options = || wgpu::PipelineCompilationOptions {
@@ -244,7 +250,7 @@ impl Brushes {
         };
         self.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(brush.entry()),
+                label: Some(which.entry()),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &self.shaders,
@@ -262,7 +268,7 @@ impl Brushes {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &self.shaders,
-                    entry_point: Some(brush.entry()),
+                    entry_point: Some(which.entry()),
                     compilation_options: options(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: SHEET,

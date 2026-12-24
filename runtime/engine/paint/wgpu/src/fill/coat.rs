@@ -1,6 +1,6 @@
 //! What the shader is told about a coat: its color, or where it reads one, and
 //! how much of it shows.
-use super::{Fill, On, Share, Source, brush::Color as Colored};
+use super::{Fill, On, Share, Source, pipelines::Colored};
 use crate::{
     pixels::ToPixels,
     plan::{Coat, Draw, Lay, Tone, Weight},

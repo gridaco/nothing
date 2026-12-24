@@ -8,7 +8,7 @@
 use super::{
     Plan, Room, Source, Still,
     images::{Job, On, Todo},
-    nodes::{Nodes, Nudge, Size, What},
+    nodes::{List, Nodes, Nudge, What},
     sources::Here,
 };
 use crate::pixels::{Area, Block};
@@ -48,7 +48,7 @@ impl Role {
 /// Tells a still from all others.
 #[derive(Clone, Copy)]
 pub(super) struct Name<'a> {
-    pub(super) size: Size<'a>,
+    pub(super) list: List<'a>,
     pub(super) node: usize,
     pub(super) role: Role,
     /// Whether nobody can tell its pixels apart, see [`Still::rough`].
@@ -56,9 +56,9 @@ pub(super) struct Name<'a> {
 }
 
 impl<'a> Name<'a> {
-    pub(super) fn new(size: Size<'a>, node: usize, role: Role) -> Self {
+    pub(super) fn new(list: List<'a>, node: usize, role: Role) -> Self {
         Self {
-            size,
+            list,
             node,
             role,
             rough: false,
@@ -67,7 +67,7 @@ impl<'a> Name<'a> {
 
     /// Whether it holds light, because only the next effect reads it.
     fn is_light(&self) -> bool {
-        match (self.role, &self.size.node(self.node).what) {
+        match (self.role, &self.list.node(self.node).what) {
             (Role::After(Reverse(count)), What::Together(group)) => {
                 (1..group.effects().len()).contains(&count)
             }
@@ -94,20 +94,20 @@ struct Key {
 impl Key {
     fn new(name: &Name<'_>) -> Self {
         let &Name {
-            size,
+            list,
             node,
             role,
             rough,
         } = name;
         let shows_node = !role.is_below();
-        let next = size.node(node).next;
+        let next = list.node(node).next;
         Self {
             end: Reverse(if shows_node { next } else { node }),
             shows_node,
             node,
             role,
-            halved: size.halved,
-            nudge: size.nudge,
+            halved: list.halved,
+            nudge: list.nudge,
             rough,
         }
     }
@@ -170,10 +170,10 @@ pub(super) fn plan<'a>(nodes: &'a Nodes<'_>, window: Block, room: Room) -> Plan<
         last: None,
         reads: Vec::new(),
     };
-    let size = nodes.whole();
+    let list = nodes.whole();
     let picture = planner.number();
-    let on = On::new(size, window, 0);
-    let all = Todo::Nodes(0, size.end(), on);
+    let on = On::new(list, window, 0);
+    let all = Todo::Nodes(0, list.end(), on);
     let image = planner.image(picture, &on, vec![all]);
     planner.finish(picture, window, Source::Painted(image));
     while let Some((key, wants)) = planner.wanted.pop_first() {
