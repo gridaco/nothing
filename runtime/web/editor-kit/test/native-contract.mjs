@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { NativeSession } from '@nothing/host-kit/client';
+import { PreviewController } from '../src/view/preview.ts';
 import { PreviewViewport } from '../src/view/viewport.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -45,6 +46,8 @@ async function withAudioHost(project, driver, check, {editable = true} = {}) {
     stdio: ['pipe', 'pipe', 'inherit', 'pipe'],
     env: {...process.env, SDL_AUDIODRIVER: driver},
     timeout: 30_000,
+    // SDL keeps SIGTERM for itself, so a check that fails would wait for good.
+    killSignal: 'SIGKILL',
   });
   const closed = once(host, 'close');
   const stdout = createInterface({input: host.stdout});
@@ -722,6 +725,31 @@ async function checkLoopPlayback() {
     await presented(await picture(8, 1));
     await send({op: 'export', path: join(temp, 'interrupted-playback.mp4')});
     await stopped(8);
+    const exported = () => waitUntil(async () => (await send({op: 'exportstatus'})).status,
+      ({state}) => state === 'completed', 'The export did not finish');
+    await exported();
+
+    // The picture that was sent last can still be acknowledged, and a seek works.
+    await play(0, 9);
+    const {frame} = await picture(9, 0);
+    const [exporting, late, replay, parked] = await exchange(
+      {op: 'export', path: join(temp, 'late-acknowledgement.mp4')},
+      {op: 'presented', frame, generation: 9},
+      {op: 'play', frame, generation: 10},
+      {op: 'seek', frame: 1, generation: 10});
+    assert.deepEqual([exporting, late, replay, parked].map(({ok}) => ok), [true, true, false, true]);
+    assert.equal(replay.error, 'export in progress');
+    assert.equal(parked.frame, 1);
+    assert.equal((await editorState()).frame, 1);
+    await exported();
+
+    // An export can start before a seek has its picture.
+    const [sought, overtaking] = await exchange(
+      {op: 'seek', frame: 0, generation: 11, pictureTarget: {kind: 'fit', width: 24, height: 24}, pictureTargetGeneration: 2},
+      {op: 'export', path: join(temp, 'overtaken-seek.mp4')});
+    assert.equal(overtaking.ok, true);
+    assert.deepEqual([sought.ok, sought.frame, sought.width, sought.height], [true, 0, 24, 24], sought.error);
+    await exported();
   });
 
   writeFileSync(index, header + '[0,1) V1 picture.nothing\n');
@@ -744,6 +772,41 @@ async function checkLoopPlayback() {
     await stopped(2, true);
   }, {editable: false});
   console.log('Checked native loop playback, completion, presentation and audio gating, reload and interruptions');
+}
+
+/** Playback shows drafts. When an export ends it, the finished picture follows. */
+async function checkExportDuringPlayback() {
+  const project = join(temp, 'export-during-playback');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 64x64\n[0,96) V1 disc.nothing\n');
+  writeFileSync(join(project, 'disc.nothing'), `<scene frame-rate="24" background="#102030ff">
+    <shape translate-y="30.6"><ellipse rx="20.5" ry="18.5"/><fill><paint><solid color="#ffc070ff"/></paint></fill>
+      <animate attributeName="translate-x">
+        <key frame="0" value="0.3" ease="linear"/><key frame="96" value="60.9"/>
+      </animate></shape></scene>`);
+  const session = await NativeSession.open(bin, project);
+  const errors = [];
+  let shown;
+  const player = new PreviewController(session, session.document,
+    {picture() {}, playback() {}, error(error) { errors.push(error.message); }},
+    picture => { shown = picture; }, () => delay(8));
+  try {
+    for (const [start, pauses] of [[2, false], [40, true]]) {
+      const playing = player.play(start);
+      await waitUntil(() => shown, picture => picture?.frame > start + 1, 'Playback did not start');
+      assert.equal(shown.render.fidelity, 'draft');
+      if (pauses) player.pause();
+      await session.startExport(join(temp, `export-during-playback-${pauses}.mp4`));
+      await playing;
+      await waitUntil(() => session.exportStatus(), ({state}) => state === 'completed', 'The export did not finish');
+      await waitUntil(() => shown, ({render}) => render.fidelity !== 'draft', 'The export left a draft on the screen');
+      assert.deepEqual(errors, []);
+    }
+  } finally {
+    await player.dispose();
+    await session.close();
+  }
+  console.log('Checked the finished picture after an export that ends playback');
 }
 
 try {
@@ -841,6 +904,7 @@ try {
   await checkReplacedFootage();
   await checkPictureTargets();
   await checkDrafts();
+  await checkExportDuringPlayback();
   await checkFractionalSpatialTarget();
 } finally {
   rmSync(temp, {recursive: true, force: true});

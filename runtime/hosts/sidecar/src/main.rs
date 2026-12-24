@@ -800,6 +800,8 @@ impl Service {
         reply(id, fields)
     }
 
+    /// Show a frame without the transport, which only does one thing at a time.
+    /// While a pointer skims, the playhead stays where it is.
     fn seek_independent(&mut self, target: Target, skimming: bool, draft: bool) -> Result<()> {
         ensure!(target.generation >= self.generation, "stale generation");
         let viewer = self.session.viewer();
@@ -814,13 +816,17 @@ impl Service {
         } else {
             None
         };
-        let accepted_frame = viewer.controller.cursor;
+        let playhead = if skimming {
+            viewer.controller.cursor
+        } else {
+            target.frame
+        };
         self.advance(target.generation)?;
         self.skim_frame = skimming.then_some(target.frame);
         self.session
             .viewer_mut()
             .controller
-            .park_for_external_picture(accepted_frame);
+            .park_for_external_picture(playhead);
         if let Some(picture) = retained {
             self.receive_seek(target, picture)?;
         } else {
@@ -914,10 +920,7 @@ impl Service {
         }
         if matches!(
             &req.command,
-            Command::Seek { .. }
-                | Command::Play { .. }
-                | Command::Reopen { .. }
-                | Command::Export { .. }
+            Command::Play { .. } | Command::Reopen { .. } | Command::Export { .. }
         ) {
             ensure!(self.export.is_none(), "export in progress");
         }
@@ -1030,6 +1033,11 @@ impl Service {
                         };
                         if preview_only {
                             return service.seek_independent(target, true, draft);
+                        }
+                        if service.export.is_some() {
+                            // The transport paints the film.
+                            service.session.set_playhead(frame)?;
+                            return service.seek_independent(target, false, draft);
                         }
                         let viewer = service.session.viewer_mut();
                         if draft {
@@ -1165,15 +1173,20 @@ impl Service {
                 path,
                 render_policy,
             } => {
-                self.advance(self.generation)?;
                 let policy = render_policy
                     .map(RenderPolicy::from)
                     .unwrap_or(self.render_policy);
-                self.export = Some(
-                    self.session
-                        .viewer_mut()
-                        .export_mp4_with_policy(path, policy)?,
-                );
+                let viewer = self.session.viewer_mut();
+                let export = viewer.export_mp4_with_policy(path, policy);
+                // The transport has dropped the picture that was on its way.
+                // Somebody still waits for it.
+                if let Some(PendingSeek { target, .. }) =
+                    self.seek.take_if(|seek| seek.skim.is_none())
+                    && let Err(error) = self.seek_independent(target, false, false)
+                {
+                    reject(target.id, error)?;
+                }
+                self.export = Some(export?);
                 self.export_policy = Some(policy);
                 self.export_status(id)?;
             }

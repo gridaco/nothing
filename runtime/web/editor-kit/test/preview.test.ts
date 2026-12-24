@@ -390,6 +390,23 @@ test('playback takes drafts, and the frame it stops at is finished', async () =>
   await setImmediate();
   assert.deepEqual(r.drawn, [4, 4]);
 });
+test('the frame that an export stops playback at is finished', async () => {
+  const r = rig();
+  const playing = r.player.play(4);
+  await setImmediate();
+  r.send(drafted(4));
+  await setImmediate();
+  await setImmediate();
+  r.pendingSample()({ picture: null, playing: false });
+  await playing;
+  assert.deepEqual(r.ack, [4]);
+  assert.deepEqual(r.playbackEnds, []);
+  assert.deepEqual(r.seeks.map(seek => [seek.frame, seek.previewOnly, seek.draft]), [[4, false, false]]);
+  r.seeks[0].deliver(picture(4, 1));
+  await setImmediate();
+  assert.deepEqual(r.drawn, [4, 4]);
+  assert.deepEqual([...r.errors, ...r.parkedErrors], []);
+});
 test('replacing a document discards in-flight seeks',async () => {
   const r = rig();
   r.player.seek(2,'exact'); r.player.replace(document(2), picture(2,2)); r.player.seek(3,'exact');

@@ -257,6 +257,12 @@ An `editor` interaction can return `result.feedback` with the resulting state an
 
 `export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
 
+An export ends playback: `next` replies `playing: false`. A picture that was
+already sent can still be acknowledged. `seek` works while an export runs, so
+the finished picture of the frame where playback stopped comes as usual. So
+does one that was asked for right before the export. `play`, `reopen`,
+another `export` and edits fail with `export in progress` until it has ended.
+
 ### Artwork previews
 
 In protocol 6, `updateTransform` and viewport transform moves acknowledge the tentative state on the starting revision. A changed `finishTransform` or viewport release returns the normal accepted transition. Hosts can request `editorpreview` with `revision`, `frame`, `gesture`, and `after`, the last tentative sequence already shown (zero to start). Keep one pull outstanding. The sidecar responds with a newer completed picture and its `sessionId`, `revision`, `frame`, `gesture`, and `sequence`. Consume the RGBA bytes even if the visible gesture has since ended. A superseded or inactive pull returns `empty: true` without picture bytes.

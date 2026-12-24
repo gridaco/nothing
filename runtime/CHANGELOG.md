@@ -30,6 +30,8 @@
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports
   are always finished.
+- Hosts can seek while an export runs. `seek` used to fail with "export in
+  progress", so a film that an export stopped would have kept its draft.
 - A frame that the graphics card gave up on is painted again on a fresh start
   of the card. If that fails too, the error says why and which scene it was.
   On a Mac such a frame used to be shown or exported with parts missing.
