@@ -1,6 +1,12 @@
 //! Pictures with very much on them.
-use super::{random::Random, *};
+use super::{
+    marks::artwork,
+    random::Random,
+    space::{View, open, view},
+    *,
+};
 use crate::{cut::Cut, fill::Corner};
+use nothing_picture::{Mark, Overlap, Pose, Tone};
 
 fn leaf() -> Outline {
     Outline::Ellipse(Bounds {
@@ -46,10 +52,30 @@ fn corners(count: usize) -> usize {
     Cut::new(&leaf(), 1. / 64., None).corners.len() * 3 * count
 }
 
-/// More than one buffer holds lies in several.
+/// What one buffer has no room for lies in several: the corners, the lines that
+/// split pixels, and the artwork of brushes.
 #[test]
-fn no_buffer_has_to_hold_all_corners() {
-    let picture = leaves(800, 4.);
+fn no_buffer_has_to_hold_everything() {
+    let mut items = Items::default();
+    let leaves = leaves(800, 4.);
+    let size = leaves.size;
+    items.push(Place::HERE, Kind::Scene(Shared::new(leaves.scene)));
+    let copies = (0..8000).map(|copy| Place {
+        across: [0.5, 0.1, (copy % 97) as f32 * 3.],
+        down: [-0.1, 0.5, (copy % 83) as f32 * 2.3],
+    });
+    let mark = Mark {
+        footprint: rect([0.; 2], [300., 200.]),
+        tone: Tone::Scattered {
+            artwork: artwork([9, 7]),
+            copies: Shared::new(copies.collect()),
+            overlap: Overlap::Strongest,
+        },
+    };
+    let shape = Shape::Mark(mark);
+    let inks = plain(color(0.9, 0.3, 0.1, 0.8));
+    items.push(Place::HERE, Kind::Drawing(Drawing { shape, inks }));
+    let picture = Picture::of(size, items);
     let one = paint(&mut painter(), &picture, Quality::Draft);
     let most = corners(800) / 10;
     let small = device_with(wgpu::Limits {
@@ -195,17 +221,48 @@ fn a_picture_can_be_too_crowded() {
         items.push(Place::HERE, drawing(rect([0.; 2], [100.; 2]), vec![ink]));
         Picture::of([100; 2], items)
     };
+    let nested = |count: usize| {
+        let mut items = Items::default();
+        let groups: Vec<_> = (0..count).map(|_| items.open()).collect();
+        items.push(Place::HERE, drawing(rect([10.; 2], [90.; 2]), red()));
+        for open in groups.into_iter().rev() {
+            items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma: 1. }]));
+        }
+        Picture::of([100; 2], items)
+    };
+    let lenses = |count: usize| {
+        let mut plane = Items::default();
+        plane.push(Place::HERE, drawing(rect([10.; 2], [90.; 2]), red()));
+        let view = View {
+            size: [100; 2],
+            extent: [100.; 2],
+            ..view(open(20.), vec![(Pose::at([0.; 3]), plane)])
+        };
+        let mut items = Items::default();
+        let scene = Shared::new(view.picture().scene);
+        for _ in 0..count {
+            items.push(Place::HERE, Kind::Scene(scene.clone()));
+        }
+        Picture::of([100; 2], items)
+    };
     let mut says = |picture| {
-        let painted = painter.paint(&picture, Quality::Draft, "test");
+        let painted = painter.paint(&picture, Quality::Finished, "test");
         painted.err().map(|error| error.to_string())
     };
-    let small = [dots(800, 100.), soft(5), stripes(500)];
-    assert_eq!(small.map(&mut says), [None, None, None]);
+    // Coats, works, the stops of gradients, turns, and the rays of lenses.
+    let some = [dots(800, 100.), soft(5), stripes(500), nested(8), lenses(3)];
+    assert_eq!(some.map(&mut says), [const { None }; 5]);
     let too_much = "a picture of 100 x 100 pixels with too much on it".to_owned();
-    let much = [dots(3000, 100.), soft(200), stripes(600)];
+    let many = [
+        dots(3000, 100.),
+        soft(200),
+        stripes(600),
+        nested(20),
+        lenses(20),
+    ];
     assert_eq!(
-        much.map(&mut says),
-        [(); 3].map(|()| Some(too_much.clone()))
+        many.map(&mut says),
+        [(); 5].map(|()| Some(too_much.clone()))
     );
 }
 

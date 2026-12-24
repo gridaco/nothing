@@ -300,7 +300,7 @@ fn a_ramp_can_be_as_short_as_a_number() {
                     down: [0.6 * scale, 0.8 * scale, 7.7],
                 };
                 let fill = Fill::Gradient(Gradient {
-                    ramp: ramp.clone(),
+                    ramp,
                     stops: stops.to_vec(),
                 });
                 let blend = Blend::Normal;

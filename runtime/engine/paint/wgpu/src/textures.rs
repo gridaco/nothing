@@ -160,6 +160,8 @@ impl Textures {
         self.kept.iter().flatten().map(Kept::bytes).sum()
     }
 
+    /// The engine opens no image and no video with a side that is longer than a
+    /// texture can be on every device.
     fn upload(&self, pixels: &Pixels) -> wgpu::TextureView {
         let [width, height] = pixels.size();
         let size = wgpu::Extent3d {
