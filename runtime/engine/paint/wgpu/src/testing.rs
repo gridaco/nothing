@@ -8,10 +8,6 @@ use std::sync::{OnceLock, PoisonError, RwLock};
 
 type Opened = (wgpu::Device, wgpu::Queue);
 
-/// All devices come from here. Those of two instances can't be told apart: the
-/// first of each has the same number.
-static INSTANCE: OnceLock<wgpu::Instance> = OnceLock::new();
-
 static SHARED: OnceLock<Opened> = OnceLock::new();
 
 /// Those who work on the shared device read, and whoever works alone writes.
@@ -24,9 +20,7 @@ pub(crate) fn device() -> &'static Opened {
 /// Another device, which refuses what goes past these limits.
 pub(crate) fn device_with(limits: wgpu::Limits) -> Opened {
     alone(|| {
-        let instance = INSTANCE.get_or_init(|| {
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle())
-        });
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
         let wanted = wgpu::DeviceDescriptor {
             required_limits: limits,

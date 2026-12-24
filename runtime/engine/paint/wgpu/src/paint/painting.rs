@@ -145,12 +145,12 @@ impl Painting<'_> {
         pass.set_pipeline(self.tools.pipelines.get(call.pipeline));
         pass.set_stencil_reference(call.masks);
         let source = match call.source {
-            Source::Nothing => &self.tools.pipelines.nothing,
-            Source::Pixels(number) => self.textures.pixels(number),
-            Source::Still(texture) => &there.at(texture).pixels,
-            Source::Shown => &sheet(sheets, here + 1).samples,
-            Source::Below => &sheet(sheets, here - 1).samples,
-            Source::Split => &split.pixels,
+            Source::Nothing => None,
+            Source::Pixels(number) => Some(self.textures.pixels(number)),
+            Source::Still(texture) => Some(&there.at(texture).pixels),
+            Source::Shown => Some(&sheet(sheets, here + 1).samples),
+            Source::Below => Some(&sheet(sheets, here - 1).samples),
+            Source::Split => Some(&split.pixels),
         };
         pass.set_bind_group(1, source, &[]);
         let share = match call.share {
@@ -158,9 +158,7 @@ impl Painting<'_> {
             Share::Tone(texture) => Some(&there.at(texture).tone),
             Share::Weight => Some(&sheet(sheets, here + 1).samples),
         };
-        if let Some(share) = share {
-            pass.set_bind_group(2, share, &[]);
-        }
+        pass.set_bind_group(2, share, &[]);
     }
 
     /// Lay the artwork of all marks of a shelf.

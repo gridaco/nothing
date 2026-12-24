@@ -128,12 +128,6 @@ impl Mix {
 pub(crate) struct Pipelines {
     device: wgpu::Device,
     bindings: Bindings,
-    /// For pipelines that read less than others.
-    empty: wgpu::BindGroupLayout,
-    /// Takes the place of what a color comes from. When a pipeline had no group
-    /// there at all, wgpu 30 would leave the next one where it was for the
-    /// pipeline before.
-    pub(crate) nothing: wgpu::BindGroup,
     shaders: wgpu::ShaderModule,
     made: HashMap<Pipeline, wgpu::RenderPipeline>,
 }
@@ -144,17 +138,7 @@ impl Pipelines {
             include_str!("../shaders/passes.wgsl"),
             include_str!("../shaders/fill.wgsl"),
         );
-        let empty = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("nothing"),
-            entries: &[],
-        });
         Self {
-            nothing: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("nothing"),
-                layout: &empty,
-                entries: &[],
-            }),
-            empty,
             bindings: bindings.clone(),
             shaders: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("fill"),
@@ -178,15 +162,15 @@ impl Pipelines {
     }
 
     fn make(&self, which: Pipeline) -> wgpu::RenderPipeline {
-        let (bindings, empty) = (&self.bindings, &self.empty);
+        let bindings = &self.bindings;
         let (source, share) = match which {
             Pipeline::Paint {
                 colored, weighed, ..
             } => {
                 let source = match colored {
-                    Colored::Plain | Colored::Gradient | Colored::Weight => empty,
-                    Colored::Pixels | Colored::Still => &bindings.pixels,
-                    Colored::Image | Colored::Below | Colored::Rest => &bindings.sheet,
+                    Colored::Plain | Colored::Gradient | Colored::Weight => None,
+                    Colored::Pixels | Colored::Still => Some(&bindings.pixels),
+                    Colored::Image | Colored::Below | Colored::Rest => Some(&bindings.sheet),
                 };
                 let share = match colored {
                     Colored::Weight | Colored::Rest => &bindings.sheet,
@@ -194,12 +178,12 @@ impl Pipelines {
                 };
                 (source, weighed.then_some(share))
             }
-            Pipeline::Mask | Pipeline::Unmask => (empty, None),
-            Pipeline::Spare => (&bindings.pixels, None),
+            Pipeline::Mask | Pipeline::Unmask => (None, None),
+            Pipeline::Spare => (Some(&bindings.pixels), None),
         };
         let layout = (self.device).create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("fill"),
-            bind_group_layouts: &[Some(&bindings.turn), Some(source), share],
+            bind_group_layouts: &[Some(&bindings.turn), source, share],
             ..Default::default()
         });
         let (blend, step) = match which {
