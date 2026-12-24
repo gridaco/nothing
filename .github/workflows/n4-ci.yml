@@ -305,13 +305,14 @@ jobs:
       - name: Compare painted pictures with the rules of their description on Metal
         if: steps.metal.outputs.available == 'true'
         run: cargo test --locked -p nothing-paint-wgpu
-      - name: Check scenes, brushes and what the renderer keeps on Metal
+      - name: Check scenes, movies, what the renderer keeps, and failures of the device on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
-            render::ncf:: render_snapshot::
+            render::ncf:: render_snapshot:: render::gpu::card:: render_policy_tests:: transport:: export::
+          cargo test --locked -p nothing-engine --features device-probe,native-decode --test rig_drafts
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
         env:
@@ -418,4 +419,4 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib render::image::tests
           cargo test --locked -p nothing-engine --no-default-features --lib render::ncf::
           cargo test --locked -p nothing-engine --no-default-features --lib media::
-          cargo test --locked -p nothing-engine --no-default-features --lib export::delivery_
+          cargo test --locked -p nothing-engine --no-default-features --lib export::
