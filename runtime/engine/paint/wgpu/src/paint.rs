@@ -6,10 +6,11 @@ use crate::{
     bindings::Bindings,
     cut::Cuts,
     fill::{Call, Fill, pipelines::Pipelines},
+    look::Answer,
     mark::Press,
     pixels::Block,
     plan::{
-        Plan, Room,
+        Plan, Room, Saves,
         batch::Batch,
         layout::{Layout, Stage},
         nodes::Nodes,
@@ -36,6 +37,9 @@ pub struct Painter {
     cuts: Cuts,
     textures: Textures,
     pool: Pool,
+    /// What the device says about authors' shaders in the pictures since
+    /// somebody asked.
+    answers: Vec<Answer>,
 }
 
 /// What the device can be told to do. Pipelines that only some pictures need are
@@ -63,7 +67,7 @@ impl Tools {
     }
 
     /// Make ready what a window needs.
-    fn want(&mut self, layout: &Layout, draws: &[Call]) -> Result<()> {
+    fn want(&mut self, layout: &Layout, draws: &[Call]) {
         for draw in draws {
             self.pipelines.want(draw.pipeline);
         }
@@ -71,12 +75,11 @@ impl Tools {
             self.press.want(call.lay);
         }
         for work in &layout.works.list {
-            self.workshop.want(work.tool)?;
+            self.workshop.want(work.tool);
         }
         if (layout.stages.iter()).any(|stage| matches!(stage, Stage::Album(_))) {
-            self.workshop.want(Tool::Halve)?;
+            self.workshop.want(Tool::Halve);
         }
-        Ok(())
     }
 }
 
@@ -87,6 +90,7 @@ impl Painter {
             cuts: Cuts::default(),
             textures: Textures::new(device, queue),
             pool: Pool::new(device),
+            answers: Vec::new(),
             device: device.clone(),
             queue: queue.clone(),
         }
@@ -102,6 +106,8 @@ impl Painter {
     /// Paint a picture on a texture of its size. The colors are stored sRGB,
     /// multiplied by their alpha. The device knows the work by `name`, and may
     /// tell it if something goes wrong.
+    ///
+    /// Before anybody sees it, wait for the device and ask [`Self::finished`].
     pub fn paint(
         &mut self,
         picture: &Picture,
@@ -109,6 +115,14 @@ impl Painter {
         name: &str,
     ) -> Result<wgpu::Texture> {
         self.paint_within(picture, quality, name, Room::of(ROOM))
+    }
+
+    /// Whether every author's shader came to an end in the pictures since this
+    /// was asked the last time. If one didn't, all of them may have holes. The
+    /// device has to be through with them.
+    pub fn finished(&mut self) -> Result<()> {
+        let answers = std::mem::take(&mut self.answers);
+        answers.iter().try_for_each(Answer::hear)
     }
 
     fn paint_within(
@@ -143,6 +157,7 @@ impl Painter {
         // A picture that isn't painted must leave nothing behind either.
         self.cuts.sweep();
         self.textures.sweep();
+        self.tools.workshop.looks.sweep();
         painted.map(|()| texture)
     }
 
@@ -196,6 +211,7 @@ impl Painter {
                     Err(Unpainted::Full(full)) => {
                         let much = full.much;
                         let is_hopeless = match much {
+                            _ if full.saves.looks => true,
                             TooMuch::Pixels(_) => room.is_plenty(&window) && much.stays(before),
                             TooMuch::Things => window.count() <= DENSE,
                             TooMuch::Bytes(_) => much.stays(before),
@@ -234,7 +250,8 @@ impl Painter {
         if !plan.fits(room) {
             return Err(full(pixels));
         }
-        let layout = Layout::new(&plan, quality, room, &mut self.textures);
+        let kept = (&mut self.textures, &mut self.tools.workshop.looks);
+        let layout = Layout::new(&plan, quality, room, kept)?;
         let mut layout = layout.ok_or(full(pixels))?;
         let most = room.corners();
         let limit = if window.count() > DENSE {
@@ -279,7 +296,7 @@ impl Painter {
         let done = layout.done(&drawn);
         let bytes = layout.bytes(&done);
         let much = TooMuch::Bytes(bytes);
-        if bytes > room.bytes && (saves || !much.stays(before)) {
+        if bytes > room.bytes && (saves.any() || !much.stays(before)) {
             return Err(full(much));
         }
 
@@ -309,12 +326,13 @@ impl Painter {
         if window.size != picture.size {
             self.pool.clear();
         }
-        self.tools.want(&layout, &draws)?;
+        self.tools.want(&layout, &draws);
         self.textures.finish(&self.tools.bindings);
         let [works, numbers, coats, stops, data] = lists;
         let storage = wgpu::BufferUsages::STORAGE;
         let works = self.buffer("works", works, storage);
         let numbers = self.buffer("numbers", numbers, storage);
+        let watched = self.tools.workshop.looks.watch(&layout.works.list);
         let device = &self.device;
         let painting = Painting {
             layout: &layout,
@@ -328,6 +346,7 @@ impl Painter {
                 &self.buffer("stops", stops, storage),
             ),
             works: self.tools.workshop.shared(&works, &numbers),
+            watched: watched.as_ref(),
             calls,
             done,
             splits,
@@ -341,6 +360,8 @@ impl Painter {
         let painted = painting.record(&mut recorder);
         let averager = &self.tools.averager;
         averager.settle(&mut recorder, &painted, &to.view, &window, first);
+        let answer = watched.map(|watched| watched.ask(&mut recorder));
+        self.answers.extend(answer);
         recorder.hand_in();
         self.pool.rest();
         Ok(())
@@ -406,8 +427,7 @@ impl From<Error> for Unpainted {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Full {
     much: TooMuch,
-    /// See [`Plan::saves`].
-    saves: bool,
+    saves: Saves,
 }
 
 /// What is too much.

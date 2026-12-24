@@ -663,7 +663,7 @@ fn many_planes_cover_each_other() {
         let nodes = Nodes::new(&picture, &window, &mut painter.cuts);
         let room = Room::of(ROOM);
         let plan = Plan::new(&nodes, window, Quality::Finished, room);
-        let layout = Layout::new(&plan, Quality::Finished, room, &mut painter.textures).unwrap();
+        let layout = laid_out(&mut painter, &plan, room);
         let turns = (0..layout.works.list.len()).map(|work| layout.works.turns(work));
         let turns = turns.max();
         assert!(radius == 0. || turns > Some(1), "{turns:?}");

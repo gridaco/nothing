@@ -57,25 +57,31 @@ fn comment(text: &str) -> usize {
     at
 }
 
-/// The names that a text declares for all of its functions, and where.
-pub(super) fn declared(text: &str) -> impl Iterator<Item = (usize, &str)> {
+/// A name that all functions of a text see.
+pub(super) struct Declared<'t> {
+    /// The word that begins its declaration.
+    pub(super) kind: &'t str,
+    pub(super) at: usize,
+    pub(super) name: &'t str,
+}
+
+/// The names that a text declares for all of its functions.
+pub(super) fn declared(text: &str) -> impl Iterator<Item = Declared<'_>> {
     let mut words = words(text).peekable();
     let mut depth = 0;
     std::iter::from_fn(move || {
         loop {
-            let (_, word) = words.next()?;
-            match word {
+            let (_, kind) = words.next()?;
+            match kind {
                 "{" => depth += 1,
                 "}" => depth -= 1,
-                "alias" | "const" | "fn" | "override" | "struct" if depth == 0 => {
-                    return words.next();
-                }
-                "var" if depth == 0 => {
+                "alias" | "const" | "fn" | "override" | "struct" | "var" if depth == 0 => {
                     // `var<private> name`
                     if words.next_if(|(_, word)| *word == "<").is_some() {
                         words.find(|(_, word)| *word == ">");
                     }
-                    return words.next();
+                    let (at, name) = words.next()?;
+                    return Some(Declared { kind, at, name });
                 }
                 _ => {}
             }
@@ -104,10 +110,12 @@ mod tests {
                     var<private, read_write> tone: Tone; var plain = 1.0; const fn_ = 2;\n\
                     @must_use fn half(x: f32) -> f32 { const two = 2.0; var y = x; return y; }\n\
                     override last = 1; // fn no() {}";
-        let names: Vec<_> = declared(text).map(|(_, name)| name).collect();
-        assert_eq!(
-            names,
-            ["Ink", "Tone", "tone", "plain", "fn_", "half", "last"]
-        );
+        let found: Vec<_> = declared(text).map(|it| [it.kind, it.name]).collect();
+        let expected = "alias Ink struct Tone var tone var plain const fn_ fn half override last";
+        let expected: Vec<_> = expected.split(' ').collect();
+        assert_eq!(found.concat(), expected);
+        for Declared { at, name, .. } in declared(text) {
+            assert!(text[at..].starts_with(name));
+        }
     }
 }

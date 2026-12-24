@@ -8,6 +8,7 @@ use crate::{
     average::Quality,
     footage,
     lens::Album,
+    look::{Looks, looked},
     mark::{self, TONE, Tones},
     pool::{Kind, STILL, Taken},
     sheet::{LONGEST, SHEET, Shelf},
@@ -16,6 +17,7 @@ use crate::{
     textures::Textures,
     works::{From, WorkData, Works},
 };
+use anyhow::Result;
 
 /// Where some finished pixels are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,13 +79,14 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    /// `None` if something is too large.
+    /// `None` if something is too large. This fails if there is a mistake in an
+    /// author's shader.
     pub(crate) fn new(
         plan: &Plan<'_>,
         quality: Quality,
         room: Room,
-        textures: &mut Textures,
-    ) -> Option<Self> {
+        (textures, looks): (&mut Textures, &mut Looks),
+    ) -> Result<Option<Self>> {
         let (stills, marks): (Vec<_>, Vec<_>) = (plan.stills.iter().enumerate())
             .filter_map(|(still, about)| match about.source {
                 Source::Tone(mark, place) => Some((still, (mark, place, about.block))),
@@ -126,7 +129,11 @@ impl Layout {
             };
             for still in these() {
                 let how = (quality, room);
-                layout.results[still] = layout.work(plan, still, how, textures, &mut albums)?;
+                let kept = (&mut *textures, &mut *looks);
+                match layout.work(plan, still, how, kept, &mut albums)? {
+                    Some(from) => layout.results[still] = from,
+                    None => return Ok(None),
+                }
             }
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
@@ -147,7 +154,7 @@ impl Layout {
             }
         }
         let mut sides = layout.stages.iter().flat_map(|stage| stage.texture().1);
-        sides.all(|side| side <= LONGEST).then_some(layout)
+        Ok(sides.all(|side| side <= LONGEST).then_some(layout))
     }
 
     /// Add a stage that does some works.
@@ -245,9 +252,9 @@ impl Layout {
         plan: &Plan<'_>,
         still: usize,
         (quality, room): (Quality, Room),
-        textures: &mut Textures,
+        (textures, looks): (&mut Textures, &mut Looks),
         albums: &mut Vec<Album>,
-    ) -> Option<From> {
+    ) -> Result<Option<From>> {
         let works = &mut self.works;
         let about = &plan.stills[still];
         let shown = Shown {
@@ -260,7 +267,7 @@ impl Layout {
             block: plan.stills[still].block,
             stored: !plan.stills[still].light,
         };
-        Some(match &about.source {
+        let from = match &about.source {
             Source::Painted(_) | Source::Piled(_) => From::Image(still),
             Source::Seen {
                 background,
@@ -272,7 +279,10 @@ impl Layout {
                 let rays = (about.block, quality);
                 let album = (number, room.album());
                 let images = (&parts[..], &blocks[..]);
-                let (album, from) = sight.follow(works, images, *background, rays, album)?;
+                let seen = sight.follow(works, images, *background, rays, album);
+                let Some((album, from)) = seen else {
+                    return Ok(None);
+                };
                 albums.push(album);
                 from
             }
@@ -297,6 +307,12 @@ impl Layout {
                 let how = (softening, end.as_ref());
                 soften::shaded(works, images, how, (shadow, *inner), &shown)
             }
+            Source::Look(about) => {
+                let ready = looks.want(about)?;
+                let coarse = about.coarse.map(|(still, _)| image(still));
+                let images = (&image(about.fine), coarse.as_ref());
+                looked(works, (about, &ready), images, (quality, &shown))
+            }
             Source::Behind {
                 below,
                 softening,
@@ -311,6 +327,7 @@ impl Layout {
                 footage::shrink(works, textures.want(pixels), pixels, place, about.block)
             }
             Source::Tone(mark, _) => mark::finish(works, From::Image(still), mark, about.block),
-        })
+        };
+        Ok(Some(from))
     }
 }

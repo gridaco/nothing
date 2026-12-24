@@ -4,8 +4,12 @@
 //! for everything that stands inside of something else, and a stack that is full
 //! ends the program. Compilers of graphics cards have limits, too. WGSL leaves
 //! all of them to its readers.
-use super::words::{declared, words};
-use wgpu::naga::{Module, Span, proc::Layouter};
+use super::{
+    statements,
+    words::{declared, words},
+};
+use std::{collections::HashMap, ops::Range};
+use wgpu::naga::{Function, Handle, Module, Span, Statement, proc::Layouter};
 
 /// So many bytes in a text.
 const LONGEST: usize = 1 << 20;
@@ -14,17 +18,31 @@ const LONGEST: usize = 1 << 20;
 /// brackets, and a translated text has one around every operator. A sum stands
 /// inside of its last `+`, and all that follows an `else` stands inside of that.
 const DEEPEST: usize = 240;
-/// A pair of brackets counts twice, because there can be one more thing in it
-/// that isn't counted, such as a `<`. An `else` needs as much of the stack.
+/// A pair of brackets counts twice, because it needs more of the stack. So does
+/// an `else`, and so do the angle brackets of a type.
 const BRACKETS: usize = 2;
 
 /// So many declarations outside of functions. One can need another, which needs
 /// the next.
 const MOST: usize = 1000;
 
+/// So many numbers do all constants outside of functions have together. A
+/// constant is written out wherever something names it, and counts again there.
+/// So one that names another twice has twice as many.
+const NUMBERS: u32 = 1 << 18;
+
 /// So many bytes for the variables of a function, and for those outside of
 /// functions. WGSL doesn't promise that a device has more.
 const ROOM: u32 = 8192;
+
+/// So many expressions and statements, with those of the functions that one
+/// calls. A compiler writes a function wherever it is called, which takes it
+/// some seconds for this much. A few functions that call each other twice would
+/// keep it busy for hours.
+const LARGEST: u32 = 1 << 18;
+
+/// So many are in what `source` stands for, see `nearby` in `look.wgsl`.
+pub(super) const SOURCE: u32 = 1800;
 
 const TOO_DEEP: &str =
     "too much stands inside of each other here. Give a part of it a name of its own";
@@ -36,13 +54,17 @@ pub(super) fn in_text(text: &str) -> Result<(), (usize, String)> {
         let words = format!("a shader has {} MB at most", LONGEST >> 20);
         return Err((0, words));
     }
-    if let Some((at, _)) = declared(text).nth(MOST) {
-        return Err((at, format!("a shader declares {MOST} things at most")));
+    if let Some(last) = declared(text).nth(MOST) {
+        return Err((last.at, format!("a shader declares {MOST} things at most")));
     }
-    match too_deep(text) {
-        Some(at) => Err((at, TOO_DEEP.to_owned())),
-        None => Ok(()),
+    if let Some(at) = too_deep(text) {
+        return Err((at, TOO_DEEP.to_owned()));
     }
+    if let Some(at) = too_many(text) {
+        let words = format!("a shader takes {NUMBERS} numbers from its constants at most");
+        return Err((at, words));
+    }
+    Ok(())
 }
 
 /// How deep a statement goes, up to where we are in it.
@@ -52,6 +74,8 @@ struct Depth {
     around: usize,
     /// Everything in these brackets that can hold what came before it.
     here: usize,
+    /// As much of that as counts for each `else`.
+    elses: usize,
     /// The deepest of the brackets in there.
     inside: usize,
 }
@@ -67,8 +91,13 @@ fn too_deep(text: &str) -> Option<usize> {
         let mut is_over = matches!(word, "," | ";");
         match word {
             "(" | "[" | "{" => {
-                // Whatever is read out of a list holds the list.
-                depth.here += usize::from(word == "[");
+                match word {
+                    // Whatever is read out of a list holds the list.
+                    "[" => depth.here += 1,
+                    // A condition doesn't hold what it is for.
+                    "{" => depth.here = depth.elses,
+                    _ => {}
+                }
                 let around = depth.around + depth.here + BRACKETS;
                 open.push(depth);
                 depth = Depth {
@@ -83,8 +112,14 @@ fn too_deep(text: &str) -> Option<usize> {
                 let goes_on = words.peek().is_some_and(|(_, next)| *next == "else");
                 is_over = word == "}" && !goes_on;
             }
-            "else" => depth.here += BRACKETS,
-            "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "!" | "~" => depth.here += 1,
+            "else" => {
+                depth.here += BRACKETS;
+                depth.elses += BRACKETS;
+            }
+            "<" => depth.here += BRACKETS,
+            "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "!" | "~" | "=" | ">" => {
+                depth.here += 1;
+            }
             // A part of something, not of a number.
             "." if !is_number => depth.here += 1,
             _ => {}
@@ -93,11 +128,107 @@ fn too_deep(text: &str) -> Option<usize> {
             return Some(at);
         }
         if is_over {
-            (depth.here, depth.inside) = (0, 0);
+            depth = Depth {
+                around: depth.around,
+                ..Depth::default()
+            };
         }
         is_number = word.starts_with(|first: char| first.is_ascii_digit());
     }
     None
+}
+
+/// Where a text names constants for more than [`NUMBERS`].
+fn too_many(text: &str) -> Option<usize> {
+    let sizes = constants(text);
+    let mut sum = 0_u32;
+    let mut all = words(text).filter_map(|(at, word)| Some((at, sizes.get(word)?)));
+    let last = all.find(|(_, size)| {
+        sum = sum.saturating_add(**size);
+        sum > NUMBERS
+    });
+    last.map(|(at, _)| at)
+}
+
+/// How many numbers each constant has, with those of the others that it names.
+fn constants(text: &str) -> HashMap<&str, u32> {
+    // What stands behind each name.
+    let constants = declared(text).filter(|it| it.kind == "const").map(|it| {
+        let start = it.at + it.name.len();
+        let end = words(&text[start..]).find(|(_, word)| *word == ";");
+        (it.name, start..end.map_or(text.len(), |(at, _)| start + at))
+    });
+    let constants: HashMap<&str, Range<usize>> = constants.collect();
+    let mut sizes = HashMap::new();
+    for (&name, range) in &constants {
+        if sizes.contains_key(name) {
+            continue;
+        }
+        // Each of these waits for the one behind it, and goes on where it
+        // stopped. So a long chain takes nothing of the stack.
+        let mut waiting = vec![(name, range.start, 1_u32)];
+        while let Some((name, start, mut size)) = waiting.pop() {
+            let mut needs = None;
+            for (at, word) in words(&text[start..constants[name].end]) {
+                let more = match (word, constants.get(word)) {
+                    ("(" | ",", _) => 1,
+                    (_, None) => 0,
+                    (_, Some(range)) => match sizes.get(word) {
+                        Some(&size) => size,
+                        None => {
+                            needs = Some((start + at, word, range.start));
+                            break;
+                        }
+                    },
+                };
+                size = size.saturating_add(more);
+            }
+            match needs {
+                Some((at, word, begins)) => {
+                    waiting.extend([(name, at, size), (word, begins, 1)]);
+                    // One that needs itself is a mistake, and others tell it.
+                    sizes.insert(word, 0);
+                }
+                None => {
+                    sizes.insert(name, size);
+                }
+            }
+        }
+    }
+    sizes
+}
+
+/// Which function is too large with everything that it calls.
+pub(super) fn in_calls(module: &Module) -> Result<(), (Handle<Function>, String)> {
+    let sizes = module.functions.iter().zip(sizes(module));
+    let mut large = sizes.filter(|(_, size)| *size > LARGEST);
+    large.next().map_or(Ok(()), |((handle, function), _)| {
+        let name = function.name.as_deref().unwrap_or_default();
+        let words = format!("`{name}` is too long. Each call adds all that it calls");
+        Err((handle, words))
+    })
+}
+
+/// How large each function is with everything that it calls, each time that it
+/// does. One can only call those before it.
+pub(super) fn sizes(module: &Module) -> Vec<u32> {
+    let mut sizes = Vec::with_capacity(module.functions.len());
+    for (_, function) in module.functions.iter() {
+        if function.name.as_deref() == Some("source") {
+            sizes.push(SOURCE);
+            continue;
+        }
+        let mut size = function.expressions.len() as u32;
+        statements(&function.body, &mut |statement, _| {
+            let more = match statement {
+                Statement::Call { function, .. } => sizes[function.index()],
+                _ => 1,
+            };
+            size = size.saturating_add(more);
+        });
+        sizes.push(size);
+    }
+    sizes
 }
 
 /// Which variable takes too much room, together with those before it.
@@ -154,7 +285,21 @@ mod tests {
             "calls" => around("abs(", ")"),
             "arguments" => around("min(x, ", ")"),
             "both" => around("abs(-(", "))"),
+            // WGSL has no such rows, but the library reads them.
+            "comparisons" => format!(
+                "{HEAD}{{ let a = true{}; return color; }}",
+                " == true".repeat(many)
+            ),
+            "shifts" => format!(
+                "{HEAD}{{ let a = 1u{}; return color; }}",
+                " << 0u".repeat(many)
+            ),
             "choices" => around("select(1.0, 2.0, 0.0 < ", ")"),
+            "types" => format!(
+                "{HEAD}{{ var a: {}f32{}; return color; }}",
+                "array<".repeat(many),
+                ", 1>".repeat(many)
+            ),
             "parts" => format!("{HEAD}{{ return color{}; }}", ".wzyx".repeat(many)),
             "lists" => format!(
                 "{HEAD}{{ var a = array<i32, 2>(0, 1); return color * f32({}0{}); }}",
@@ -226,6 +371,9 @@ mod tests {
             "arguments",
             "choices",
             "both",
+            "comparisons",
+            "shifts",
+            "types",
             "parts",
             "lists",
             "blocks",
@@ -248,13 +396,88 @@ mod tests {
         }
     }
 
+    fn read(text: String) -> anyhow::Result<()> {
+        let file = "looks/mine.wgsl".into();
+        Program::read(Shared::new(Shader { file, text })).map(|_| ())
+    }
+
+    /// Nothing here is compiled. That would take too long for a test.
+    #[test]
+    fn functions_that_call_each_other_twice_end_somewhere() {
+        let twice = |levels: usize| {
+            let calls = (1..=levels).map(|at| {
+                let before = at - 1;
+                format!(
+                    "fn to_{at}(x: f32) -> f32 {{ return to_{before}(x) + to_{before}(-x); }}\n"
+                )
+            });
+            let calls: String = calls.collect();
+            format!(
+                "fn to_0(x: f32) -> f32 {{ return source(vec2f(x)).a; }}\n{calls}\
+                 {HEAD}{{ return color * to_{levels}(x); }}"
+            )
+        };
+        read(twice(6)).unwrap();
+        for levels in [8, 40, 900] {
+            assert_eq!(
+                read(twice(levels)).unwrap_err().to_string(),
+                "looks/mine.wgsl:9:4: `to_8` is too long. Each call adds all that it calls",
+            );
+        }
+        let reads = "sum += source(p);\n".repeat(120);
+        read(format!("{HEAD}{{ var sum = color; {reads} return sum; }}")).unwrap();
+    }
+
+    /// The library writes every constant out wherever something names it.
+    #[test]
+    fn constants_that_double_end_somewhere() {
+        let doubled = |levels: usize, back: bool| {
+            let declared = (1..levels).map(|at| {
+                let before = at - 1;
+                format!("const C{at} = array(C{before}, C{before});\n")
+            });
+            let mut declared: Vec<_> = declared.collect();
+            if back {
+                declared.reverse();
+            }
+            let last = levels - 1;
+            format!(
+                "const C0 = array(1.0, 2.0);\n{}{HEAD}{{ let a = C{last}; return color; }}",
+                declared.concat()
+            )
+        };
+        let error = |text| read(text).unwrap_err().to_string();
+        let words = "a shader takes 262144 numbers from its constants at most";
+        for back in [false, true] {
+            read(doubled(10, back)).unwrap();
+            for levels in [20, 900] {
+                let error = error(doubled(levels, back));
+                assert!(error.ends_with(words), "{error}");
+            }
+        }
+        // A list of colors can be used again and again.
+        let list = "vec4f(0.1, 0.2, 0.3, 1.0), ".repeat(256);
+        let uses = |many: usize| {
+            let uses = "sum += INKS[i32(p.x) % 256] + INKS[3]; ".repeat(many);
+            format!(
+                "const INKS = array<vec4f, 256>({list});
+                 {HEAD}{{ var sum = color; {uses} return sum; }}"
+            )
+        };
+        read(uses(40)).unwrap();
+        let error = error(uses(4000));
+        assert!(
+            error.starts_with("looks/mine.wgsl:2:") && error.ends_with(words),
+            "{error}"
+        );
+        // Two that need each other are a mistake of another kind.
+        let around = format!("const A = B; const B = A;{HEAD}{{ return color * A; }}");
+        assert!(!read(around).unwrap_err().to_string().contains("at most"));
+    }
+
     #[test]
     fn variables_get_no_more_than_every_device_has() {
-        let read = |text: &str| {
-            let text = format!("{text}{HEAD}{{ return color; }}");
-            let file = "looks/mine.wgsl".into();
-            Program::read(Shared::new(Shader { file, text })).map(|_| ())
-        };
+        let read = |text: &str| read(format!("{text}{HEAD}{{ return color; }}"));
         let error = |text| read(text).unwrap_err().to_string();
         let fits = "var<private> a: array<vec4f, 512>;
             fn one() { var a: array<vec4f, 511>; var b: vec4f; }

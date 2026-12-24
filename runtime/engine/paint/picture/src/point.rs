@@ -127,7 +127,8 @@ impl Spot {
 impl Picture {
     /// The color at one point. A Gaussian brings everything there that is no
     /// more than three deviations away, and as strong as it was. What is
-    /// softened [`Behind`](crate::Behind) a group shows as if it weren't.
+    /// softened [`Behind`](crate::Behind) a group shows as if it weren't, and a
+    /// [`Look`](crate::Look) leaves everything as it is.
     pub fn at(&self, sample: impl Into<Sample>) -> Shade {
         let scale = Place {
             across: [self.scale[0], 0., 0.],
@@ -415,6 +416,10 @@ impl<'a> Walk<'a> {
         let (shadow, step): (_, fn(Color) -> Step<'a>) = match effect {
             Effect::Blur { sigma } => {
                 self.steps.push(image(spot.softened(*sigma, [0.; 2])));
+                return;
+            }
+            Effect::Look(_) => {
+                self.steps.push(image(spot));
                 return;
             }
             Effect::DropShadow(shadow) => (shadow, Step::DropShadow),

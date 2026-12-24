@@ -12,6 +12,7 @@ use crate::render::ncf::{
     Element,
     geometry::{boxed_geometry, corner_radii},
     moment::Moment,
+    pixel_grid::PixelGrid,
     place,
 };
 use anyhow::{Result, bail, ensure};
@@ -157,38 +158,36 @@ impl Scatter {
 }
 
 impl ToneMark {
-    /// Refuse scattered copies that a painter would sample too often.
-    /// `visible` is the part of the picture that can show, in pixels.
-    pub(in crate::render::ncf) fn check_copies(
-        &self,
-        to_pixels: &Matrix,
-        visible: IRect,
-    ) -> Result<()> {
+    /// Refuse scattered copies that a painter would sample too often. They stand
+    /// on these pixels.
+    pub(in crate::render::ncf) fn check_copies(&self, pixels: &PixelGrid) -> Result<()> {
         let nothing_picture::Tone::Scattered {
             artwork, copies, ..
         } = &self.mark.tone
         else {
             return Ok(());
         };
-        let covered = |rect| to_pixels.map_rect(rect).0.round_out();
         let footprint = self.footprint.path.compute_tight_bounds();
-        let Some(area) = IRect::intersect(&covered(footprint), &visible) else {
-            return Ok(());
-        };
-        ensure!(
-            (area.width() as usize).saturating_mul(area.height() as usize) <= PIXELS,
-            "a scatter mask needs too many pixels"
-        );
         let [width, height] = artwork.size().map(|side| side as f32);
-        let mut visits = 0;
-        for copy in copies.iter() {
-            let placed = *to_pixels * place::as_matrix(copy);
-            let covered: IRect = placed.map_rect(Rect::from_wh(width, height)).0.round_out();
-            if let Some(covered) = IRect::intersect(&covered, &area)
-                && placed.invert().is_some()
-            {
-                visits += covered.width() as u64 * covered.height() as u64;
-                ensure!(visits <= VISITS, "scattered artwork needs too many samples");
+        for (to_pixels, visible) in pixels.images(footprint) {
+            let covered = to_pixels.map_rect(footprint).0.round_out();
+            let Some(area) = IRect::intersect(&covered, &visible) else {
+                continue;
+            };
+            ensure!(
+                (area.width() as usize).saturating_mul(area.height() as usize) <= PIXELS,
+                "a scatter mask needs too many pixels"
+            );
+            let mut visits = 0;
+            for copy in copies.iter() {
+                let placed = to_pixels * place::as_matrix(copy);
+                let covered: IRect = placed.map_rect(Rect::from_wh(width, height)).0.round_out();
+                if let Some(covered) = IRect::intersect(&covered, &area)
+                    && placed.invert().is_some()
+                {
+                    visits += covered.width() as u64 * covered.height() as u64;
+                    ensure!(visits <= VISITS, "scattered artwork needs too many samples");
+                }
             }
         }
         Ok(())
@@ -435,7 +434,7 @@ mod tests {
         };
         let route = curve("M90 100H110").unwrap();
         let mark = tone(&brush, &route, 240., 1., None, None)?.unwrap();
-        let check = |side| mark.check_copies(&Matrix::new_identity(), IRect::from_wh(side, side));
+        let check = |side| mark.check_copies(&PixelGrid::new([side; 2], [1.; 2]));
         let error = check(200).unwrap_err();
         assert!(error.to_string().contains("too many samples"));
         // Only pixels that can show should cost visits.

@@ -5,7 +5,7 @@ use super::{
     soft::{below, grouped},
     *,
 };
-use crate::{cut::Cuts, plan::nodes::Nodes, textures::Textures};
+use crate::{cut::Cuts, plan::nodes::Nodes};
 use nothing_picture::{Behind, BoxShadow};
 
 const SIZE: [u32; 2] = [96, 64];
@@ -140,7 +140,7 @@ fn glass_in_a_turned_scene_can_be_as_wide_as_a_number() {
 }
 
 /// How many pixels all textures have together that a picture takes.
-fn room(picture: &Picture) -> u64 {
+pub(super) fn room(painter: &mut Painter, picture: &Picture) -> u64 {
     let window = Block {
         min: [0; 2],
         size: picture.size,
@@ -148,9 +148,7 @@ fn room(picture: &Picture) -> u64 {
     let nodes = Nodes::new(picture, &window, &mut Cuts::default());
     let room = Room::of(ROOM);
     let plan = Plan::new(&nodes, window, Quality::Finished, room);
-    let (device, queue) = device();
-    let mut textures = Textures::new(device, queue);
-    let layout = Layout::new(&plan, Quality::Finished, room, &mut textures).unwrap();
+    let layout = laid_out(painter, &plan, room);
     let sizes = layout.stages.iter().map(|stage| stage.texture().1);
     sizes
         .map(|size| size.map(u64::from).iter().product::<u64>())
@@ -167,8 +165,9 @@ fn a_wider_blur_takes_no_more_room() {
         across: [0.8, -0.6, 200.],
         down: [0.6, 0.8, -90.],
     };
+    let mut painter = painter();
     for (name, place) in [("upright", upright), ("turned", turned)] {
-        let takes = |sigma: f32| {
+        let mut takes = |sigma: f32| {
             let mut inside = Stripes::new(9.).items(sigma);
             let open = inside.open();
             let everywhere = rect([-1e6; 2], [1e6; 2]);
@@ -180,7 +179,7 @@ fn a_wider_blur_takes_no_more_room() {
             let scene = Picture::of([800, 500], inside).scene;
             let mut items = Items::default();
             items.push(place, Kind::Scene(Shared::new(scene)));
-            room(&Picture::of([1000, 700], items))
+            room(&mut painter, &Picture::of([1000, 700], items))
         };
         let first = takes(2000.);
         for sigma in &WIDTHS[5..] {
@@ -357,12 +356,11 @@ fn no_number_is_too_much() {
                         Effect::DropShadow(shadow(sigma, by)),
                         Effect::InnerShadow(shadow(sigma, by)),
                     ];
-                    let [blur, ..] = list;
-                    let effect = list[turn % 3];
+                    let [one, blur] = [turn % 3, 0].map(|at| list[at].clone());
                     let mut inside = Items::default();
                     // Each alone, and one of them around another.
                     let alone = list.map(|effect| vec![effect]);
-                    for list in alone.into_iter().chain([vec![effect, blur, effect]]) {
+                    for list in alone.into_iter().chain([vec![one.clone(), blur, one]]) {
                         let open = inside.open();
                         inside.push(Place::HERE, red());
                         inside.close(open, place, effects(list));

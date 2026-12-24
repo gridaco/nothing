@@ -1,12 +1,32 @@
-//! What the engine asks an author's shader without a device.
+//! What the engine asks an author's shader before a graphics card runs it.
 use super::{
     Program,
     run::{Bits, Runner, Stop},
+    stop,
 };
 use crate::soften::light;
 use anyhow::{Error, Result};
 use nothing_picture::Input;
 use wgpu::naga::{Function, Handle};
+
+/// What a shader takes for one point.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Cost {
+    /// See [`stop::MOST`].
+    pub(super) steps: u32,
+    /// How often it reads the picture. That isn't among the steps.
+    pub(super) reads: u32,
+}
+
+impl Cost {
+    /// How much of [`stop::MOST`] it takes.
+    pub(super) fn all(self) -> u32 {
+        self.steps + self.reads * stop::READ
+    }
+}
+
+/// See-through, white, and something between.
+const COLORS: [[f32; 4]; 3] = [[0.; 4], [1.; 4], [0.5, 0.25, 0., 0.5]];
 
 impl Program {
     /// How far past its box the shader paints, in the units of its points.
@@ -16,6 +36,10 @@ impl Program {
         };
         let mut runner = self.runner(reach)?;
         let answer = runner.run(reach, given(inputs).collect(), &mut |_| [0.; 4]);
+        let answer = answer.and_then(|answer| match runner.variable(self.left) {
+            0 => Err(Stop::TooLong),
+            _ => Ok(answer),
+        });
         let answer = answer.map_err(|stop| self.stopped(reach, stop))?;
         let far = f32::from_bits(answer[0]);
         if !(far.is_finite() && far >= 0.) {
@@ -25,8 +49,61 @@ impl Program {
         Ok(far)
     }
 
+    /// Try the shader at a few points, and say what the dearest one takes. If it
+    /// would be too much for a graphics card, this fails, so that a loop without
+    /// an end is found where it does no harm.
+    pub(super) fn cost(
+        &self,
+        inputs: &[Input],
+        points: impl IntoIterator<Item = [f32; 2]>,
+    ) -> Result<Cost> {
+        let mut runner = self.runner(self.effect)?;
+        let mut most = Cost::default();
+        for (turn, point) in points.into_iter().enumerate() {
+            // What a shader does can depend on the colors it finds. Every other
+            // point finds another one, and always the same when it looks again.
+            let picture = |at: [f32; 2]| {
+                let [x, y] = [0, 1].map(|axis| (at[axis] - point[axis]).to_bits() as usize);
+                let any = (x ^ y.rotate_left(7)) % 101;
+                COLORS[(turn + any) % COLORS.len()]
+            };
+            let mut reads = 0;
+            let here = [point.as_slice().into(), picture(point).as_slice().into()];
+            let inputs = here.into_iter().chain(given(inputs)).collect();
+            let answer = runner.run(self.effect, inputs, &mut |at| {
+                reads += 1;
+                picture(at)
+            });
+            let left = answer.map(|_| runner.variable(self.left));
+            let steps = match left {
+                Ok(0) | Err(Stop::TooLong) => return Err(self.endless(point)),
+                Ok(left) => stop::MOST - left,
+                Err(stop) => return Err(self.stopped(self.effect, stop)),
+            };
+            let cost = Cost { steps, reads };
+            if cost.all() > stop::MOST / 2 {
+                let words = format!(
+                    "`effect` takes too long. For one point it reads the picture {reads} times \
+                     and takes {steps} steps"
+                );
+                return Err(self.wrong(self.effect, words));
+            }
+            if cost.all() > most.all() {
+                most = cost;
+            }
+        }
+        Ok(most)
+    }
+
     fn runner(&self, function: Handle<Function>) -> Result<Runner<'_>> {
         Runner::new(&self.module, &self.info).map_err(|stop| self.stopped(function, stop))
+    }
+
+    /// It takes too long at a point.
+    pub(super) fn endless(&self, point: [f32; 2]) -> Error {
+        let [x, y] = point.map(|at| (at * 100.).round() / 100.);
+        let words = format!("`effect` takes too long at ({x}, {y}). Maybe a loop in it never ends");
+        self.wrong(self.effect, words)
     }
 
     fn stopped(&self, function: Handle<Function>, stop: Stop) -> Error {
@@ -44,17 +121,23 @@ impl Program {
     }
 }
 
-/// What the scene says, as the shader gets it. A color is light, multiplied by
-/// its alpha.
+/// What the scene says, as the shader gets it.
 fn given(inputs: &[Input]) -> impl Iterator<Item = Bits> {
     inputs.iter().map(|input| match input {
         Input::Number(number) => number.to_bits().into(),
+        Input::Color(_) => row(input).as_slice().into(),
+    })
+}
+
+/// The same as four numbers. A color is light, multiplied by its alpha.
+pub(super) fn row(input: &Input) -> [f32; 4] {
+    match input {
+        Input::Number(number) => [*number, 0., 0., 0.],
         Input::Color(color) => {
             let [red, green, blue, alpha] = light(color);
-            let color = [red * alpha, green * alpha, blue * alpha, alpha];
-            color.as_slice().into()
+            [red * alpha, green * alpha, blue * alpha, alpha]
         }
-    })
+    }
 }
 
 #[cfg(test)]
@@ -196,6 +279,43 @@ mod tests {
         // The main thread has so much on Windows, and others twice that.
         let small = std::thread::Builder::new().stack_size(1 << 20);
         small.spawn(tried).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn a_shader_costs_what_its_dearest_point_does() {
+        let program = program(
+            "fn effect(p: vec2f, color: vec4f, most: f32) -> vec4f {
+                 var sum = color;
+                 for (var x = 0.0; x < min(p.x, most); x += 1.0) { sum += source(p + x); }
+                 return sum;
+             }",
+        );
+        let reads = |most, points: &[f32]| {
+            let points = points.iter().map(|&x| [x, 0.]);
+            let cost = program.cost(&[Input::Number(most)], points);
+            cost.unwrap().reads
+        };
+        assert_eq!(reads(100., &[]), 0);
+        assert_eq!(reads(100., &[3., 40., 7.]), 40);
+        assert_eq!(reads(5., &[3., 40., 7.]), 5);
+    }
+
+    /// What it does can depend on what it sees.
+    #[test]
+    fn a_shader_is_tried_with_several_colors() {
+        for wrong in ["color.a == 0.0", "color.a == 1.0", "source(p).a == 0.5"] {
+            let program = program(&format!(
+                "fn effect(p: vec2f, color: vec4f) -> vec4f {{
+                     while {wrong} {{ }}
+                     return color;
+                 }}"
+            ));
+            let error = program.cost(&[], [[0.; 2]; 3]).unwrap_err().to_string();
+            assert!(
+                error.contains("`effect` takes too long at (0, 0)"),
+                "{wrong}: {error}"
+            );
+        }
     }
 
     #[test]

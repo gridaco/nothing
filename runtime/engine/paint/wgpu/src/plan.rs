@@ -12,6 +12,7 @@
 pub(crate) mod batch;
 mod images;
 pub(crate) mod layout;
+mod looks;
 pub(crate) mod nodes;
 pub(crate) mod order;
 mod sources;
@@ -22,6 +23,7 @@ use crate::{
     cut::Shape,
     end::End,
     lens::{Flat, Sight},
+    look::Looked,
     pixels::{Area, Block, ToPixels},
     sheet::LONGEST,
     soften::Softening,
@@ -38,9 +40,7 @@ pub(crate) struct Plan<'a> {
     pub(crate) stills: Vec<Still<'a>>,
     /// All stills in an order in which each one comes after all that it reads.
     pub(crate) order: Vec<usize>,
-    /// Whether the next step of saving paints planes smaller, see
-    /// [`Room::less`].
-    pub(crate) saves: bool,
+    pub(crate) saves: Saves,
 }
 
 /// An image that is painted in every pass, on samples of its own. One other
@@ -107,6 +107,8 @@ pub(crate) enum Source<'a> {
         shadow: &'a Shadow,
         inner: bool,
     },
+    /// What an author's shader makes of a still.
+    Look(Looked<'a>),
     /// What glass shows of a still.
     Behind {
         below: usize,
@@ -239,6 +241,21 @@ pub(crate) enum Lay {
 /// The longest side of an image. Its texture has some pixels around it.
 const LONG: u32 = LONGEST - 64;
 
+/// What takes less room after the next step of saving, see [`Room::less`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Saves {
+    /// What authors' shaders read. Dividing a window doesn't help before that.
+    pub(crate) looks: bool,
+    /// Planes that are out of focus.
+    pub(crate) planes: bool,
+}
+
+impl Saves {
+    pub(crate) fn any(self) -> bool {
+        self.looks || self.planes
+    }
+}
+
 /// How much room a window has.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Room {
@@ -253,7 +270,19 @@ pub(crate) struct Room {
     /// How often a blur still has to halve what is painted smaller. `None` if
     /// that is done even where it shows.
     left: Option<u32>,
+    looks: Looks,
     planes: Planes,
+}
+
+/// How much an author's shader finds as fine as the picture. All else is there
+/// too, but painted smaller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Looks {
+    /// What the whole picture shows. So all windows find the same, and nobody
+    /// sees where they meet.
+    Whole,
+    /// What the window shows, and a bit around that.
+    Near,
 }
 
 /// How finely planes are painted that are far out of focus.
@@ -277,20 +306,24 @@ impl Room {
             bytes: BYTES,
             each: pixels,
             left: Some(LEFT),
+            looks: Looks::Whole,
             planes: Planes::Fine,
         }
     }
 
     /// The next step of saving, for a picture that has no room even if it is
-    /// divided. Each step paints more of it smaller, and hides that less. `planes`
-    /// says whether that would help those out of focus.
-    pub(crate) fn less(self, planes: bool) -> Option<Self> {
+    /// divided. Each step paints more of it smaller, and hides that less.
+    pub(crate) fn less(self, saves: Saves) -> Option<Self> {
+        if saves.looks {
+            let looks = Looks::Near;
+            return Some(Self { looks, ..self });
+        }
         let next = match self.planes {
             Planes::Fine => Some(Planes::Plain),
             Planes::Plain => Some(Planes::Small),
             Planes::Small => None,
         };
-        if let Some(planes) = next.filter(|_| planes) {
+        if let Some(planes) = next.filter(|_| saves.planes) {
             return Some(Self { planes, ..self });
         }
         let (each, left) = match self.left {

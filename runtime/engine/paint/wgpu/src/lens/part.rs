@@ -59,6 +59,8 @@ pub(crate) struct Part {
     pub(crate) place: ToPixels,
     /// What rays can meet of it, on the image.
     pub(crate) seen: Area,
+    /// They read so far around that.
+    pub(crate) margin: f64,
     /// How many pixels of the image a square of the plane has, with sides of
     /// one unit.
     per_square: f64,
@@ -200,11 +202,12 @@ impl<'a> Stand<'a> {
     }
 
     /// The part of the plane that is seen from some distance on. An image of
-    /// what is hardly seen can be short.
+    /// what is hardly seen can be short. If something can read more of the plane
+    /// there, the image goes on without any change to what it has.
     pub(super) fn part(
         &self,
         plane: usize,
-        seen: &Seen,
+        (seen, all): (&Seen, &Seen),
         near: f64,
         is_rest: bool,
         width: Width,
@@ -243,7 +246,10 @@ impl<'a> Stand<'a> {
         let most = if is_rest { SHORT } else { LONGEST };
         let shorter = [0, 1].map(|axis| (most / (area.max[axis] - area.min[axis])).min(1.));
         let place = ToPixels::scaled(shorter).after(&place);
-        let area = ToPixels::scaled(shorter).area_of(&area);
+        let mut area = ToPixels::scaled(shorter).area_of(&area);
+        for &corner in &all.corners {
+            area.reach(place.at(corner));
+        }
         let ([a, b, _], [d, e, _]) = (place.across, place.down);
         let per_square = (a * e - b * d).abs();
         let [least, most] = self.starts();
@@ -251,17 +257,17 @@ impl<'a> Stand<'a> {
         if !(known && per_square.is_finite() && least > 0.) {
             return Part::nothing(plane);
         }
-        let Seen {
-            nearest, farthest, ..
-        } = *seen;
+        let middle = (seen.nearest * seen.farthest).sqrt();
+        let nearest = seen.nearest.min(all.nearest);
+        let farthest = seen.farthest.max(all.farthest);
         let focus = self.lens.focus;
         let blurs = [nearest, farthest].map(|ahead| width.of_opening(focus, ahead));
         let takes = |square| per_square * farthest * square / least;
-        let middle = (nearest * farthest).sqrt();
         let part = Part {
             plane,
             place,
             seen: area,
+            margin: 0.,
             per_square,
             behind: per_square * middle.powi(3) / ((least + most) / 2.),
             loose: if shorter == [1.; 2] {
@@ -375,6 +381,7 @@ impl Part {
             plane,
             place: ToPixels::scaled([1.; 2]),
             seen: Area::NOTHING,
+            margin: 0.,
             per_square: 0.,
             behind: 0.,
             loose: 1.,
@@ -391,6 +398,7 @@ impl Part {
         let margin = 1. + 1.5 * f64::from(1_u32 << halvings) + spread;
         Self {
             seen: self.seen.wider(margin),
+            margin,
             ..self
         }
     }
@@ -405,6 +413,7 @@ impl Part {
             plane: self.plane,
             place: small.after(&self.place),
             seen: small.area_of(&self.seen),
+            margin: 0.,
             per_square: self.per_square * part,
             behind: self.behind * part,
             loose: self.loose,

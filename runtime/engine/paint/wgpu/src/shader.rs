@@ -1,6 +1,7 @@
 //! Modules of shaders, and what is said about a mistake in one.
-use anyhow::{Error, Result, anyhow};
-use std::{fmt::Display, ops::Range, path::Path};
+use anyhow::{Error, Result, anyhow, bail};
+use std::{borrow::Cow, fmt::Display, ops::Range, path::Path};
+use wgpu::naga::Module;
 
 /// Make a module of a shader that comes with the program.
 ///
@@ -109,6 +110,46 @@ impl<'a> AuthorShader<'a> {
     pub fn error(&self, reason: impl Display) -> Error {
         anyhow!("{}: {reason}", self.file.display())
     }
+}
+
+/// Let a device compile a shader of an author's that we have read, and make a
+/// pipeline of it.
+///
+/// No mistake is left in it then. But the compiler of a graphics card can have
+/// limits of its own, and mistakes as well.
+pub(crate) fn card_shader(
+    device: &wgpu::Device,
+    file: &Path,
+    module: Module,
+    pipeline: impl FnOnce(&wgpu::ShaderModule) -> wgpu::RenderPipeline,
+) -> Result<wgpu::RenderPipeline> {
+    // What wgpu itself refuses, and what the card's compiler does.
+    let own = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let foreign = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(&file.to_string_lossy()),
+        source: wgpu::ShaderSource::Naga(Cow::Owned(module)),
+    });
+    let pipeline = pipeline(&module);
+    let foreign = pollster::block_on(foreign.pop());
+    let own = pollster::block_on(own.pop());
+    let Some(error) = foreign.or(own) else {
+        return Ok(pipeline);
+    };
+    let words = Error::from(error).root_cause().to_string();
+    bail!(
+        "{}: there is no mistake in it, but the graphics card refuses it: {}",
+        file.display(),
+        first_error(&words),
+    )
+}
+
+/// The first thing that a compiler really minds. It also warns about parts that
+/// are ours, and names lines of a text that nobody has seen.
+fn first_error(words: &str) -> &str {
+    let mut lines = words.lines();
+    let error = lines.find_map(|line| Some(line.split_once("error: ")?.1));
+    error.unwrap_or(words).trim()
 }
 
 /// Say what is wrong at a place in an author's text.

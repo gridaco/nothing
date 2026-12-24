@@ -11,6 +11,8 @@ fn is_idle(effect: &Effect) -> bool {
     match effect {
         Effect::Blur { sigma } => *sigma == 0.,
         Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => shadow.color.alpha == 0.,
+        // Nobody knows that before it runs.
+        Effect::Look(_) => false,
     }
 }
 
@@ -32,6 +34,7 @@ pub(crate) fn leaves(area: Area, effect: &Effect, place: &ToPixels) -> Area {
             area.grown(both(reach, falls(shadow, place)))
         }
         Effect::InnerShadow(_) => area,
+        Effect::Look(look) => (look.within()).map_or(Area::NOTHING, |within| place.area(&within)),
     }
 }
 
@@ -46,9 +49,10 @@ pub(crate) fn needs(area: Area, effect: &Effect, place: &ToPixels) -> Area {
     needs_by(area, effect, place, Spread::reach)
 }
 
-/// The same as the description has it.
-pub(crate) fn may_need(area: Area, effect: &Effect, place: &ToPixels) -> Area {
-    needs_by(area, effect, place, Spread::deviations)
+/// The same as the description has it. `None` if that has no end.
+pub(crate) fn may_need(area: Area, effect: &Effect, place: &ToPixels) -> Option<Area> {
+    let ends = !matches!(effect, Effect::Look(_));
+    ends.then(|| needs_by(area, effect, place, Spread::deviations))
 }
 
 fn needs_by(area: Area, effect: &Effect, place: &ToPixels, reach: fn(&Spread) -> Growth) -> Area {
@@ -58,6 +62,9 @@ fn needs_by(area: Area, effect: &Effect, place: &ToPixels, reach: fn(&Spread) ->
             let reach = reach(&Spread::new(shadow.sigma, place));
             area.grown(both(reach, falls(shadow, place).map(|by| -by)))
         }
+        // It can read any point.
+        Effect::Look(_) if area.is_empty() => area,
+        Effect::Look(_) => Area::ALL,
     }
 }
 

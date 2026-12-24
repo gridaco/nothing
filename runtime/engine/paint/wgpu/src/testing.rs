@@ -30,9 +30,14 @@ pub(crate) fn device_with(limits: wgpu::Limits) -> Opened {
     })
 }
 
+/// Whether a processor does the work of a graphics card.
+pub(crate) fn is_software(device: &wgpu::Device) -> bool {
+    device.adapter_info().device_type == wgpu::DeviceType::Cpu
+}
+
 /// Give a device something to do.
 pub(crate) fn work<T>(device: &wgpu::Device, work: impl FnOnce() -> T) -> T {
-    if device.adapter_info().device_type != wgpu::DeviceType::Cpu {
+    if !is_software(device) {
         return work();
     }
     if SHARED.get().is_some_and(|(shared, _)| shared == device) {

@@ -126,6 +126,10 @@ impl ToPixels {
     }
 }
 
+/// No picture and none of its blurs are so large, in pixels. So nothing comes
+/// back from farther away.
+pub(crate) const FAR: f64 = 16_777_216.;
+
 /// An upright box in pixels. Its edges can stand between them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Area {
@@ -141,6 +145,11 @@ impl Area {
     pub(crate) const EVERYWHERE: Self = Self {
         min: [f64::MIN; 2],
         max: [f64::MAX; 2],
+    };
+    /// All that a picture can show something of.
+    pub(crate) const ALL: Self = Self {
+        min: [-FAR; 2],
+        max: [FAR; 2],
     };
     /// A side that is so near to the edge of a pixel lies on it. Numbers round.
     pub(crate) const NEAR: f64 = 1. / 512.;

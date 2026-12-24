@@ -9,7 +9,7 @@ fn within(bounds: &Bounds, at: Point) -> bool {
 }
 
 /// Points of a curve, each with its weight and multiplied by it.
-pub(super) type Curve<'a> = &'a [[f64; 3]];
+pub(crate) type Curve<'a> = &'a [[f64; 3]];
 
 impl Outline {
     /// Whether a point is inside, in the outline's units.
@@ -28,7 +28,7 @@ impl Outline {
     }
 
     /// Whether a curve of its edge is what is looked for.
-    pub(super) fn any_curve(&self, mut is: impl FnMut(Curve<'_>) -> bool) -> bool {
+    pub(crate) fn any_curve(&self, mut is: impl FnMut(Curve<'_>) -> bool) -> bool {
         match self {
             Self::Ellipse(bounds) => {
                 let radii = [0, 1].map(|axis| (bounds.max[axis] - bounds.min[axis]) / 2.);
@@ -112,10 +112,14 @@ impl Trace {
         let mut weights = self.weights().iter().map(|&weight| f64::from(weight));
         let mut next = || points.next().unwrap_or_default();
         let [mut start, mut here] = [[0.; 2]; 2];
+        // Nothing is left to close where a part ends at its start.
+        let closes = |here, start, is: &mut dyn FnMut(Curve<'_>) -> bool| {
+            here != start && is(&[plain(here), plain(start)])
+        };
         for verb in self.verbs() {
             let curve: Curve<'_> = match verb {
                 Verb::Move => {
-                    if is(&[plain(here), plain(start)]) {
+                    if closes(here, start, &mut is) {
                         return true;
                     }
                     start = next();
@@ -138,7 +142,7 @@ impl Trace {
                 here = [*x, *y];
             }
         }
-        is(&[plain(here), plain(start)])
+        closes(here, start, &mut is)
     }
 }
 

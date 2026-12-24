@@ -477,6 +477,7 @@ fn affected(before: &Light, effect: &Effect, place: Place, [x, y]: [i32; 2]) -> 
                 [0, 1, 2].map(|part| (1. - much) * image[part] + much * image[3] * color[part]);
             [inside[0], inside[1], inside[2], image[3]]
         }
+        Effect::Look(_) => unreachable!("nobody asks here what a shader does"),
     }
 }
 
@@ -489,16 +490,16 @@ fn effects_follow_a_turned_group_and_each_other() {
         (Place::HERE, red_box([-8., 8.], [14., 24.7])),
         (Place::HERE, drawing(rect([10., 20.], [27., 31.]), pale)),
     ];
-    let blur = Effect::Blur { sigma: 1.7 };
-    let outer = Effect::DropShadow(shadow(2., [3.5, -2.25]));
-    let inner = Effect::InnerShadow(shadow(1.4, [-1.25, 2.]));
+    let blur = || Effect::Blur { sigma: 1.7 };
+    let outer = || Effect::DropShadow(shadow(2., [3.5, -2.25]));
+    let inner = || Effect::InnerShadow(shadow(1.4, [-1.25, 2.]));
     let cases = [
-        vec![blur],
-        vec![outer],
-        vec![inner],
+        vec![blur()],
+        vec![outer()],
+        vec![inner()],
         vec![Effect::DropShadow(shadow(0., [4., 0.]))],
-        vec![outer, inner],
-        vec![inner, blur, outer],
+        vec![outer(), inner()],
+        vec![inner(), blur(), outer()],
     ];
     let contents = grouped(TURNED, Group::default(), shapes.clone());
     let sharp = Light::of(contents, size, 40);

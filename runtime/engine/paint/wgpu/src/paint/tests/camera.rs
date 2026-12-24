@@ -9,20 +9,22 @@ use super::{
 use crate::pixels::ToPixels;
 use nothing_picture::Behind;
 
-const EXTENT: [f64; 2] = [60., 40.];
+pub(super) const EXTENT: [f64; 2] = [60., 40.];
 
 /// Stripes that go on for so long past the edges that nobody sees their ends.
-/// Some are see-through, and there is nothing between two of them.
-fn stripes(turned: bool) -> Items {
-    const FAR: f32 = 4000.;
+const FAR: f32 = 4000.;
+
+/// Some of the stripes are see-through, and there is nothing between two of
+/// them.
+pub(super) fn stripes(far: f32, turned: bool) -> Items {
     let mut items = Items::default();
     for (from, to, color) in [
-        (-FAR, 17.4, color(0.9, 0.3, 0.1, 1.)),
+        (-far, 17.4, color(0.9, 0.3, 0.1, 1.)),
         (17.4, 21.1, color(0.1, 0.4, 0.8, 1.)),
         (23.6, 30.2, color(0.2, 0.7, 0.3, 0.6)),
-        (35.3, FAR, color(1., 0.9, 0.6, 0.8)),
+        (35.3, far, color(1., 0.9, 0.6, 0.8)),
     ] {
-        let (min, max) = ([from, -FAR], [to, FAR]);
+        let (min, max) = ([from, -far], [to, far]);
         let flip = |[x, y]: [f32; 2]| if turned { [y, x] } else { [x, y] };
         items.push(
             Place::HERE,
@@ -32,7 +34,7 @@ fn stripes(turned: bool) -> Items {
     items
 }
 
-fn scene(extent: [f64; 2], items: Items, effects: Vec<Effect>) -> Kind {
+pub(super) fn scene(extent: [f64; 2], items: Items, effects: Vec<Effect>) -> Kind {
     Kind::Scene(Shared::new(Scene {
         extent,
         background: None,
@@ -46,7 +48,7 @@ fn scene(extent: [f64; 2], items: Items, effects: Vec<Effect>) -> Kind {
 
 /// What such a scene has to look like: everything goes on past its edges, and
 /// they cut it at the end.
-fn goes_on(place: Place, extent: [f64; 2], inside: Items, steps: Vec<Effect>) -> Items {
+pub(super) fn goes_on(place: Place, extent: [f64; 2], inside: Items, steps: Vec<Effect>) -> Items {
     let mut items = Items::default();
     let open = items.open();
     for thing in inside.iter() {
@@ -64,13 +66,13 @@ fn goes_on(place: Place, extent: [f64; 2], inside: Items, steps: Vec<Effect>) ->
     items
 }
 
-fn placed(place: Place, kind: Kind) -> Items {
+pub(super) fn placed(place: Place, kind: Kind) -> Items {
     let mut items = Items::default();
     items.push(place, kind);
     items
 }
 
-fn moved(x: f32, y: f32) -> Place {
+pub(super) fn moved(x: f32, y: f32) -> Place {
     Place {
         across: [1., 0., x],
         down: [0., 1., y],
@@ -78,7 +80,7 @@ fn moved(x: f32, y: f32) -> Place {
 }
 
 /// On whole pixels, between them, stretched, mirrored, and turned.
-fn places() -> [Place; 7] {
+pub(super) fn places() -> [Place; 7] {
     let turned = |degrees: f32, [wide, high]: [f32; 2], [x, y]: [f32; 2]| {
         let (sine, cosine) = degrees.to_radians().sin_cos();
         Place {
@@ -104,7 +106,7 @@ fn finished(painter: &mut Painter, items: Items) -> Vec<[u8; 4]> {
 }
 
 /// The pixel where two pictures are farthest apart.
-fn farthest(one: &[[u8; 4]], other: &[[u8; 4]]) -> (u8, String) {
+pub(super) fn farthest(one: &[[u8; 4]], other: &[[u8; 4]]) -> (u8, String) {
     let pairs = one.iter().zip(other).enumerate();
     let far = pairs.map(|(at, (one, other))| {
         let far = (0..4).map(|part| one[part].abs_diff(other[part])).max();
@@ -115,7 +117,7 @@ fn farthest(one: &[[u8; 4]], other: &[[u8; 4]]) -> (u8, String) {
     (far, format!("{pixel:?} is {one:?}, not {other:?}"))
 }
 
-fn shadow(sigma: f32, offset: [f32; 2]) -> Shadow {
+pub(super) fn shadow(sigma: f32, offset: [f32; 2]) -> Shadow {
     Shadow {
         sigma,
         offset,
@@ -161,9 +163,9 @@ fn the_colors_at_its_edges_go_on_for_each_step() {
                 (false, true) => continue,
             };
             for turned in [false, true] {
-                let camera = scene(EXTENT, stripes(turned), steps.clone());
+                let camera = scene(EXTENT, stripes(FAR, turned), steps.clone());
                 let shown = finished(&mut painter, placed(place, camera));
-                let group = goes_on(place, EXTENT, stripes(turned), steps.clone());
+                let group = goes_on(place, EXTENT, stripes(FAR, turned), steps.clone());
                 let (far, text) = farthest(&shown, &finished(&mut painter, group));
                 assert!(far <= allowed, "{steps:?} {place:?} {turned}: {text}");
             }
@@ -172,7 +174,7 @@ fn the_colors_at_its_edges_go_on_for_each_step() {
 }
 
 /// So little of a shadow that nobody sees it. The painter can't know that.
-fn hardly() -> Vec<Effect> {
+pub(super) fn hardly() -> Vec<Effect> {
     let mut hardly = shadow(0., [3., 2.]);
     hardly.color.alpha = 1e-4;
     vec![Effect::DropShadow(hardly)]
@@ -290,8 +292,11 @@ fn it_shows_the_same_with_little_room() {
     }
     for turned in [false, true] {
         let (extent, blur) = ([83., 67.], vec![Effect::Blur { sigma: 30. }]);
-        let shown = placed(Place::HERE, scene(extent, stripes(turned), blur.clone()));
-        let group = goes_on(Place::HERE, extent, stripes(turned), blur);
+        let shown = placed(
+            Place::HERE,
+            scene(extent, stripes(FAR, turned), blur.clone()),
+        );
+        let group = goes_on(Place::HERE, extent, stripes(FAR, turned), blur);
         let [shown, group] = [shown, group].map(|items| Picture::of(SIZE, items));
         for room in [4000, 2000, 700] {
             let mut paint = |picture| {

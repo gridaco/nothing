@@ -84,7 +84,7 @@ impl<'a> Planner<'a, '_> {
     }
 
     /// Start an image for all that is needed of a still.
-    fn painted(
+    pub(super) fn painted(
         &mut self,
         here: &Here<'a>,
         from: usize,
@@ -168,16 +168,36 @@ impl<'a> Planner<'a, '_> {
         let next = |&at: &usize| Some(list.node(at).next).filter(|&next| next < end);
         let first = Some(node + 1).filter(|&first| first < end);
         let nodes: Vec<_> = std::iter::successors(first, next).collect();
+        // A shader can read far more of the scene than this still shows.
+        let sight = sight_in(list);
+        let shows = here.shown.area().wider(1.);
+        let shows = sight.goes_on.then(|| sight.met(shows));
+        let whole = list.halved;
         let met = |list: List<'a>, number: usize| {
             // More can stand there, but only glass reads that.
-            let seen = sight_in(list).parts[number].seen;
-            list.node(nodes[number]).area.within(seen)
+            let part = &sight_in(list).parts[number];
+            let area = list.node(nodes[number]).area.within(part.seen);
+            let Some(shows) = &shows else {
+                return area;
+            };
+            let times = [0, 1].map(|axis| list.halved[axis] - whole[axis]);
+            let shows = ToPixels::halving(times).area_of(&shows[number]);
+            area.within(shows.wider(part.margin))
         };
         let areas: Vec<_> = (0..nodes.len()).map(|number| met(list, number)).collect();
         let small = match self.room.planes {
-            Planes::Small => self.together(list, sight_in(list), &areas),
+            Planes::Small => self.together(list, sight, &areas),
             Planes::Fine | Planes::Plain => vec![[0; 2]; areas.len()],
         };
+        let small = small.into_iter().zip(&areas).map(|(times, area)| {
+            if !sight.goes_on {
+                return times;
+            }
+            // Beside the picture, something can be painted smaller than it shows.
+            let least = self.halvings(list, [HALVINGS; 2], area, self.room.pixels);
+            [0, 1].map(|axis| times[axis].max(least[axis]))
+        });
+        let small: Vec<_> = small.collect();
         let parts = small.into_iter().enumerate().map(|(number, times)| {
             let list = self.smaller(list, times);
             let part = &sight_in(list).parts[number];
@@ -224,6 +244,7 @@ impl<'a> Planner<'a, '_> {
             }
             Effect::DropShadow(shadow) => (shadow, false),
             Effect::InnerShadow(shadow) => (shadow, true),
+            Effect::Look(look) => return self.looked(here, (look, count), shows),
         };
         let role = Role::after(count - 1);
         let sharp = Block::around(shows(list, here.shown.area()));
@@ -410,7 +431,7 @@ impl<'a> Planner<'a, '_> {
     }
 
     /// The nodes for images that are halved more often.
-    fn smaller(&self, list: List<'a>, times: [u32; 2]) -> List<'a> {
+    pub(super) fn smaller(&self, list: List<'a>, times: [u32; 2]) -> List<'a> {
         if times == [0; 2] {
             return list;
         }
@@ -447,13 +468,19 @@ impl<'a> Planner<'a, '_> {
         let can = can && sight.spares(number, self.quality);
         let halved = u32::from(can && self.room.planes != Planes::Fine);
         let is_smallest = self.room.planes == Planes::Small;
-        self.plan.saves |= !is_smallest && sight.hides(number, self.quality) > halved;
+        self.plan.saves.planes |= !is_smallest && sight.hides(number, self.quality) > halved;
         halved
     }
 
     /// How often something is halved that would take more than `each` pixels.
     /// `hides` tells how often that can be without being seen.
-    fn halvings(&self, list: List<'_>, hides: [u32; 2], all: &Area, each: u64) -> [u32; 2] {
+    pub(super) fn halvings(
+        &self,
+        list: List<'_>,
+        hides: [u32; 2],
+        all: &Area,
+        each: u64,
+    ) -> [u32; 2] {
         let most = [0, 1].map(|axis| hides[axis].min(HALVINGS - list.halved[axis]));
         let mut halvings = [0; 2];
         loop {

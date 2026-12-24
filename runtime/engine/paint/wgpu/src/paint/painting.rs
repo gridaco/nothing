@@ -3,6 +3,7 @@ use super::Tools;
 use crate::{
     fill::{Call, Share, Source},
     lens::Album,
+    look::Watched,
     mark::TAKEN,
     plan::{
         batch::Batch,
@@ -34,6 +35,8 @@ pub(super) struct Painting<'p> {
     pub(super) turn: wgpu::BindGroup,
     /// What all works share.
     pub(super) works: wgpu::BindGroup,
+    /// Authors' shaders, if there are any.
+    pub(super) watched: Option<&'p Watched>,
     /// The draws of each run, by stage.
     pub(super) calls: Vec<Vec<Range<usize>>>,
     /// Which textures nothing reads any more, by stage.
@@ -198,6 +201,9 @@ impl Painting<'_> {
         for (count, works) in self.layout.works.passes(shelf).into_iter().enumerate() {
             let mut pass = recorder.pass(works.name, to, count == 0, None);
             pass.set_bind_group(0, &self.works, &[]);
+            if let Some(watched) = self.watched {
+                pass.set_bind_group(3, &watched.group, &[]);
+            }
             for (number, [x, y], turn) in works.turns {
                 let work = &self.layout.works.list[number];
                 let [width, height] = work.size;

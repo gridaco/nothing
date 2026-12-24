@@ -5,12 +5,12 @@
 //! hundred shadows take as many passes over the device as a single one.
 use crate::{
     bindings::Bindings,
+    look::Looks,
     pixels::Block,
     pool::STILL,
     shader::own_shader,
     sheet::{Shelf, shelves},
 };
-use anyhow::Result;
 use std::{collections::HashMap, ops::Range};
 
 /// What a work reads.
@@ -57,15 +57,20 @@ pub(crate) enum Tool {
     Halve,
     /// Shows the planes of an album through a lens.
     Follow,
+    /// Asks an author's shader, by its number in [`Looks`].
+    Look(usize),
 }
 
 impl Tool {
     /// Whether it needs the image itself beside a soft one.
     pub(crate) fn reads_two(self) -> bool {
-        matches!(self, Self::Within | Self::Drop | Self::Shade)
+        matches!(
+            self,
+            Self::Within | Self::Drop | Self::Shade | Self::Look(_)
+        )
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Whole => "whole",
             Self::Light => "light",
@@ -81,13 +86,14 @@ impl Tool {
             Self::LaySquares => "lay_squares",
             Self::Halve => "halve",
             Self::Follow => "follow",
+            Self::Look(_) => "look",
         }
     }
 
     /// The module that has it, by name and text. Tools of other modules know
-    /// nothing of a mistake in it.
-    fn module(self) -> (&'static str, &'static str) {
-        match self {
+    /// nothing of a mistake in it. `None` if an author wrote some of it.
+    fn module(self) -> Option<(&'static str, &'static str)> {
+        let module = match self {
             Self::Whole
             | Self::Light
             | Self::Gather
@@ -126,7 +132,9 @@ impl Tool {
                     include_str!("shaders/lens.wgsl"),
                 ),
             ),
-        }
+            Self::Look(_) => return None,
+        };
+        Some(module)
     }
 }
 
@@ -197,7 +205,7 @@ pub(crate) struct Pass<'w> {
 /// A device should be busy with a pass for no longer than rays take to glance at
 /// planes so often. An Apple M4 Pro does that in about 15 milliseconds, and in 30
 /// if many planes cross.
-const BUSY: u64 = 1 << 29;
+pub(crate) const BUSY: u64 = 1 << 29;
 
 /// The same as `Work` in `works.wgsl`: where the blocks are, on the texture of
 /// the work itself and on those that it reads.
@@ -327,6 +335,8 @@ impl Works {
 /// How the device does the works. Each tool, and the module that has it, is made
 /// when it is used for the first time.
 pub(crate) struct Workshop {
+    /// The tools that authors wrote.
+    pub(crate) looks: Looks,
     device: wgpu::Device,
     shared: wgpu::BindGroupLayout,
     /// For tools that read one texture, and for those that read two.
@@ -351,15 +361,16 @@ impl Workshop {
             label: Some("works"),
             entries: &[entry(0), entry(1)],
         });
-        let groups = [Some(&shared), Some(&bindings.pixels), Some(&bindings.tone)];
+        let groups = [&shared, &bindings.pixels, &bindings.tone];
         let layouts = [2, 3].map(|count| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("works"),
-                bind_group_layouts: &groups[..count],
+                bind_group_layouts: &groups.map(Some)[..count],
                 ..Default::default()
             })
         });
         Self {
+            looks: Looks::new(device, groups),
             device: device.clone(),
             shared,
             layouts,
@@ -368,45 +379,25 @@ impl Workshop {
         }
     }
 
-    /// Make a tool ready, unless there is a mistake in its shader.
-    pub(crate) fn want(&mut self, tool: Tool) -> Result<()> {
-        if !self.tools.contains_key(&tool) {
-            let pipeline = self.make(tool);
-            self.tools.insert(tool, pipeline);
-        }
-        Ok(())
+    /// Make a tool ready. One that an author wrote is ready before anything is
+    /// asked of it.
+    pub(crate) fn want(&mut self, tool: Tool) {
+        let Some((name, text)) = tool.module() else {
+            return;
+        };
+        self.tools.entry(tool).or_insert_with(|| {
+            let module = self.modules.entry(name);
+            let module = module.or_insert_with(|| own_shader(&self.device, name, text));
+            let layout = &self.layouts[usize::from(tool.reads_two())];
+            pipeline(&self.device, layout, module, tool.name())
+        });
     }
 
     pub(crate) fn pipeline(&self, tool: Tool) -> &wgpu::RenderPipeline {
-        &self.tools[&tool]
-    }
-
-    fn make(&mut self, tool: Tool) -> wgpu::RenderPipeline {
-        let (name, text) = tool.module();
-        let module =
-            (self.modules.entry(name)).or_insert_with(|| own_shader(&self.device, name, text));
-        self.device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(tool.name()),
-                layout: Some(&self.layouts[usize::from(tool.reads_two())]),
-                vertex: wgpu::VertexState {
-                    module,
-                    entry_point: Some("everywhere"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: Some(tool.name()),
-                    compilation_options: Default::default(),
-                    targets: &[Some(STILL.into())],
-                }),
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            })
+        match tool {
+            Tool::Look(number) => self.looks.pipeline(number),
+            _ => &self.tools[&tool],
+        }
     }
 
     /// What all works share.
@@ -420,6 +411,36 @@ impl Workshop {
             }),
         })
     }
+}
+
+/// Make a tool of a module that has an entry point of this name.
+pub(crate) fn pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    name: &str,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(name),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("everywhere"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(name),
+            compilation_options: Default::default(),
+            targets: &[Some(STILL.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 #[cfg(test)]

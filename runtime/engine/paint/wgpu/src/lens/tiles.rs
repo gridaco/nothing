@@ -130,8 +130,7 @@ impl Sight<'_> {
 
     /// Those of some planes where the light of an area can meet something.
     fn near(&self, planes: &[usize], area: Area, stands: &[Vec<Stands<'_>>]) -> Vec<Near> {
-        let scene = ToPixels::scaled([self.lens.projection; 2]).after(&self.aside);
-        let light = scene.area_of(&area);
+        let light = self.light(&area);
         let near = planes.iter().filter_map(|&number| {
             let stands = stands[number].iter();
             let met = stands.filter_map(|stands| stands.met(self.lens, &light));
@@ -154,7 +153,7 @@ impl Sight<'_> {
 
 impl Seen<'_> {
     /// How far ahead rays meet it if they read one of its parts.
-    fn ahead(&self, part: usize) -> Range<f64> {
+    pub(super) fn ahead(&self, part: usize) -> Range<f64> {
         let start = |part: usize| self.nearest * STEP.powi(part as i32);
         let (is_first, is_last) = (part == 0, part + 1 == self.parts.len());
         let from = if is_first { 0. } else { start(part) };
@@ -296,7 +295,8 @@ mod tests {
                 min: [7, -9],
                 size: SIZE,
             };
-            let sight = Sight::new(&space, extent, here, shown.area()).unwrap();
+            let seen = (shown.area(), None);
+            let sight = Sight::new(&space, extent, here, seen).unwrap();
             // A card stands around the zero point of each plane.
             let card = Area {
                 min: [-70., -40.],

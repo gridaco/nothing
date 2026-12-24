@@ -21,7 +21,15 @@ pub(super) fn listed<'p>(picture: &'p Picture, window: &Block, cuts: &mut Cuts) 
     };
     let picture_itself = Around {
         place: ToPixels::scaled(picture.scale.map(f64::from)),
-        seen: window.area(),
+        seen: Seen {
+            here: window.area(),
+            anywhere: Block {
+                min: [0; 2],
+                size: picture.size,
+            }
+            .area(),
+            plain: None,
+        },
         end: None,
         on_part: false,
     };
@@ -51,10 +59,44 @@ enum Step<'a> {
 #[derive(Clone, Copy)]
 struct Around {
     place: ToPixels,
-    seen: Area,
+    seen: Seen,
     end: Option<End>,
     /// Whether all of this stands on a plane.
     on_part: bool,
+}
+
+/// What can be seen of something.
+#[derive(Clone, Copy)]
+struct Seen {
+    /// Through the window, and by all that shows there.
+    here: Area,
+    /// In the whole picture.
+    anywhere: Area,
+    /// The same, if there is an author's shader and it only looked at the points
+    /// that it is asked for.
+    plain: Option<Area>,
+}
+
+impl Seen {
+    fn each(self, change: impl Fn(Area) -> Area) -> Self {
+        Self {
+            here: change(self.here),
+            anywhere: change(self.anywhere),
+            plain: self.plain.map(change),
+        }
+    }
+
+    /// What an effect has to see, to show that.
+    fn before(self, effect: &Effect, place: &ToPixels) -> Self {
+        let needs = self.each(|area| effects::needs(area, effect, place));
+        match effect {
+            Effect::Look(_) => Self {
+                plain: self.plain.or(Some(self.anywhere)),
+                ..needs
+            },
+            _ => needs,
+        }
+    }
 }
 
 impl<'a> List<'a, '_> {
@@ -81,7 +123,7 @@ impl<'a> List<'a, '_> {
 
     fn add(&mut self, thing: Standing<'a>, around: Around) {
         let place = around.place.stand(&thing.item.place);
-        let seen = around.seen;
+        let seen = around.seen.here;
         let what = match &thing.item.kind {
             Kind::Drawing(drawing) => {
                 let (outline, mark) = match &drawing.shape {
@@ -127,16 +169,17 @@ impl<'a> List<'a, '_> {
         if group.opacity <= 0. {
             return;
         }
+        let seen = around.seen.here;
+        let shows = (around.seen.anywhere, around.on_part);
         let glass = group.behind.as_ref().map(|behind| Glass {
             sigma: behind.sigma,
-            within: (behind.within.as_ref())
-                .map(|outline| self.cuts.want(outline, &place, &around.seen)),
+            within: (behind.within.as_ref()).map(|outline| self.cuts.want(outline, &place, &seen)),
             end: around.end,
         });
         let limit = group.mask.as_ref().map(|mask| match mask {
             Mask::Outline { place: at, outline } => {
                 let at = place.stand(at);
-                Limit::Outline(self.cuts.want(outline, &at, &around.seen), at)
+                Limit::Outline(self.cuts.want(outline, &at, &seen), at)
             }
             Mask::Silhouette(mesh) => Limit::Silhouette(mesh),
             Mask::Painted { reading, .. } => Limit::Painted(*reading),
@@ -149,15 +192,16 @@ impl<'a> List<'a, '_> {
             clip: group.clip.as_ref(),
             mask: limit,
             opacity: group.opacity,
-            ..Together::new(merged.filter(|_| !two))
+            ..Together::new(merged.filter(|_| !two), shows)
         };
-        self.push(What::Together(together), place, around.seen);
+        self.push(What::Together(together), place, seen);
         self.steps.push(Step::End(at));
         self.steps
             .push(Step::Things(mask, Around { place, ..around }));
         self.steps.push(Step::Mask(at));
         if two {
-            self.push(What::Together(Together::new(merged)), place, around.seen);
+            let merged = Together::new(merged, shows);
+            self.push(What::Together(merged), place, seen);
             self.steps.push(Step::End(at + 1));
             self.steps.push(Step::Mask(at + 1));
         }
@@ -166,9 +210,10 @@ impl<'a> List<'a, '_> {
         let (mut seen, mut end) = (around.seen, around.end);
         let from_scene = end.and_then(|end| Some(end.place.back()?.after(&place)));
         for effect in steps {
-            seen = effects::needs(seen, effect, &place);
-            if let (Some(from_scene), Some(end)) = (&from_scene, &mut end) {
-                end.area = effects::may_need(end.area, effect, from_scene);
+            seen = seen.before(effect, &place);
+            if let (Some(from_scene), Some(some)) = (&from_scene, end) {
+                let area = effects::may_need(some.area, effect, from_scene);
+                end = area.map(|area| End { area, ..some });
             }
         }
         let around = Around {
@@ -184,8 +229,8 @@ impl<'a> List<'a, '_> {
     fn open(&mut self, scene: &'a Scene, around: Around) {
         let Around { place, seen, .. } = around;
         let ground = place.area(&edges(scene));
-        let mut visible = seen.within(ground);
-        if visible.is_empty() {
+        let mut visible = seen.each(|area| area.within(ground));
+        if visible.here.is_empty() {
             return;
         }
         let end = End::of(scene, place);
@@ -195,26 +240,28 @@ impl<'a> List<'a, '_> {
                 blend: Some(Blend::Normal),
                 effects,
                 mask: Some(Limit::Frame(scene)),
-                ..Together::new(None)
+                ..Together::new(None, (visible.anywhere, around.on_part))
             };
             let at = self.nodes.len();
-            self.push(What::Together(camera), place, visible);
+            self.push(What::Together(camera), place, visible.here);
             self.hold(at);
             for effect in effects.iter().rev() {
-                visible = end.nearest(effects::needs(visible, effect, &place));
+                visible = visible
+                    .before(effect, &place)
+                    .each(|area| end.nearest(area));
             }
         }
         if let Content::Flat { view, items } = &scene.content
-            && !visible.holds(&ground)
+            && !visible.here.holds(&ground)
         {
             // Glass near the edge of what is seen shows what stands beyond.
             let reach = glass_reach(items.iter(), place.stand(view));
-            visible = visible.grown(reach).within(ground);
+            visible = visible.each(|area| area.grown(reach).within(ground));
         }
         let at = self.nodes.len();
         match &scene.content {
             Content::Flat { view, items } => {
-                self.push(What::Scene(scene), place, visible);
+                self.push(What::Scene(scene), place, visible.here);
                 self.hold(at);
                 let around = Around {
                     place: place.stand(view),
@@ -229,14 +276,16 @@ impl<'a> List<'a, '_> {
             }
             Content::Space(space) => {
                 let stands = (place, around.on_part);
-                let Some(sight) = Sight::new(space, scene.extent, stands, visible) else {
+                let seen = (visible.here, visible.plain);
+                let sight = Sight::new(space, scene.extent, stands, seen);
+                let Some(sight) = sight else {
                     return;
                 };
                 let parts = sight.parts.iter().rev();
                 let parts = parts
                     .map(|part| Step::Part(&space.planes[part.plane], part.place, part.seen))
                     .collect::<Vec<_>>();
-                self.push(What::Space(scene, sight), place, visible);
+                self.push(What::Space(scene, sight), place, visible.here);
                 self.hold(at);
                 self.steps.extend(parts);
             }
@@ -259,7 +308,11 @@ impl<'a> List<'a, '_> {
         if !seen.is_empty() {
             let around = Around {
                 place,
-                seen,
+                seen: Seen {
+                    here: seen,
+                    anywhere: seen,
+                    plain: None,
+                },
                 end: None,
                 on_part: true,
             };

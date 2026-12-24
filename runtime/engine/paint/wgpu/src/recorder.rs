@@ -39,27 +39,51 @@ impl<'p> Recorder<'p> {
         }
         self.passes += 1;
         let name = self.name;
-        let encoder = self.encoder.get_or_insert_with(|| {
-            let descriptor = wgpu::CommandEncoderDescriptor { label: Some(name) };
-            self.device.create_command_encoder(&descriptor)
-        });
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(&format!("{name}: {label}")),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: if fresh {
-                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-                    } else {
-                        wgpu::LoadOp::Load
+        self.encoder()
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(&format!("{name}: {label}")),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: if fresh {
+                            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+                        } else {
+                            wgpu::LoadOp::Load
+                        },
+                        store: wgpu::StoreOp::Store,
                     },
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: depth,
-            ..Default::default()
+                })],
+                depth_stencil_attachment: depth,
+                ..Default::default()
+            })
+    }
+
+    /// Copy a buffer once the device is through with everything so far, and say
+    /// when the copy can be read.
+    pub(crate) fn read(
+        &mut self,
+        from: &wgpu::Buffer,
+        copy: &wgpu::Buffer,
+        is_there: impl FnOnce() + Send + 'static,
+    ) {
+        let encoder = self.encoder();
+        encoder.copy_buffer_to_buffer(from, 0, copy, 0, copy.size());
+        encoder.map_buffer_on_submit(copy, wgpu::MapMode::Read, .., |mapped| {
+            // If it isn't, the device is lost, and says so itself.
+            if mapped.is_ok() {
+                is_there();
+            }
+        });
+    }
+
+    fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
+        self.encoder.get_or_insert_with(|| {
+            let descriptor = wgpu::CommandEncoderDescriptor {
+                label: Some(self.name),
+            };
+            self.device.create_command_encoder(&descriptor)
         })
     }
 

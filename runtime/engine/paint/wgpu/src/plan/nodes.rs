@@ -55,6 +55,11 @@ pub(crate) struct Together<'a> {
     pub(crate) blend: Option<Blend>,
     /// What changes its image before that. None of them if all are idle.
     pub(crate) effects: &'a [Effect],
+    /// Where it can be seen in the whole picture, and not only through a window.
+    pub(crate) shows: Area,
+    /// Whether it stands on a plane. Several pixels fall together on one of the
+    /// picture there.
+    pub(crate) on_part: bool,
     pub(crate) clip: Option<&'a Clip>,
     pub(crate) mask: Option<Limit<'a>>,
     pub(crate) opacity: f32,
@@ -62,11 +67,13 @@ pub(crate) struct Together<'a> {
 
 impl<'a> Together<'a> {
     /// Nothing changes what is in it but this.
-    fn new(merged: Option<&'a Merged>) -> Self {
+    fn new(merged: Option<&'a Merged>, (shows, on_part): (Area, bool)) -> Self {
         Self {
             glass: None,
             blend: merged.map(|merged| merged.blend),
             effects: merged.map_or(&[], |merged| effects::busy(&merged.effects)),
+            shows,
+            on_part,
             clip: None,
             mask: None,
             opacity: 1.,
@@ -262,6 +269,7 @@ impl<'a> Node<'a> {
                     Limit::Frame(scene) => Limit::Frame(scene),
                     Limit::Painted(reading) => Limit::Painted(*reading),
                 }),
+                shows: to.area_of(&group.shows),
                 ..*group
             }),
             What::Scene(scene) => What::Scene(scene),

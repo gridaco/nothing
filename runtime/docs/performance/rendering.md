@@ -34,7 +34,9 @@ passes. [How a frame is planned](../../engine/paint/wgpu/src/plan.rs)
 The graphics card gives up on a pass that keeps it busy for too long, and
 every open program feels it. On an M4 Pro, one spot of the picture that took
 about a tenth of a second was enough. So every loop in a shader has a firm
-limit, and what still takes long is divided into several passes. On macOS
+limit, and what still takes long is divided into several passes. A shader that
+an author wrote [counts its steps](../../engine/paint/README.md#looks), and a
+pixel can take only so many. On macOS
 `longest_pass_us` in the graphics timings shows the longest pass of a
 frame, without the time in which it waited for others. Compare it before and
 after changing a shader, and leave room for a slower card.

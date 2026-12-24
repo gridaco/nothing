@@ -210,13 +210,14 @@ fn what_is_squeezed_to_nothing_changes_nothing() {
         offset: [3.5, -2.25],
         color: color(0.1, 0.1, 0.7, 1.),
     };
-    let (blur, drop) = (Effect::Blur { sigma: 6. }, Effect::DropShadow(shadow(9.)));
+    let blur = || Effect::Blur { sigma: 6. };
+    let drop = || Effect::DropShadow(shadow(9.));
     let lists = [
-        vec![blur],
-        vec![drop, drop],
-        vec![blur, drop],
-        vec![drop, blur],
-        vec![Effect::InnerShadow(shadow(2.)), blur],
+        vec![blur()],
+        vec![drop(), drop()],
+        vec![blur(), drop()],
+        vec![drop(), blur()],
+        vec![Effect::InnerShadow(shadow(2.)), blur()],
     ];
     let alone = painted(paper());
     for degrees in TURNS {

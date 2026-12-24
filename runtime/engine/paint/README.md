@@ -43,9 +43,20 @@ This is the way of one picture through the [painter crate](wgpu/src/lib.rs). The
    - The *tones* of [brush marks](wgpu/src/mark.rs) say how strong their ink is at each pixel. They lie side by side on a *shelf*, which is one texture.
    - A [*batch*](wgpu/src/plan/batch.rs) paints stills of one round together. Each [*pass*](wgpu/src/average.rs) paints all their images, moved by less than a pixel, and looks at four points in each pixel. A still is the average of all passes. The images lie side by side on a [*sheet*](wgpu/src/sheet.rs), which has the same images on a *tile* for each pass, so that a device paints many passes at once. If a sheet has no room for all of them, the batch takes *turns*. What an image shows is on the next sheet, so [the painting goes back and forth](wgpu/src/plan/order.rs). A *run* is as much of one sheet as can be painted without a break.
    - An [*album*](wgpu/src/lens/album.rs) has the flat images of all planes that a lens looks at. Each is a *print*. The texture has smaller and smaller copies, for what is out of focus.
-   - A [*work*](wgpu/src/works.rs) fills a block of pixels with what a shader, its *tool*, makes of finished ones. It softens an image, lays a shadow, shrinks a video, or follows [rays through a lens](wgpu/src/lens.rs) to the prints of an album. Works that don't wait for each other share a shelf. One that takes long is done in turns too, and each of them fills some of its pixels.
+   - A [*work*](wgpu/src/works.rs) fills a block of pixels with what a shader, its *tool*, makes of finished ones. It softens an image, lays a shadow, shrinks a video, or follows [rays through a lens](wgpu/src/lens.rs) to the prints of an album. One tool is [an author's own shader](#looks). Works that don't wait for each other share a shelf. One that takes long is done in turns too, and each of them fills some of its pixels.
 5. **Coats.** [The fill](wgpu/src/fill.rs) turns each run into triangles. A *coat* says which color they have at each pixel: that of an ink, an image or a still. A *share* says how much of it shows there, if a tone or a mask decides that.
 6. **Painting.** Only now the device has something to do, [stage by stage](wgpu/src/paint/painting.rs). Most pixels look the same in every pass, so they are painted once. Only [those that a line splits](wgpu/src/split.rs) take all passes. A texture goes [back to the pool](wgpu/src/pool.rs) when nothing reads it any more. The finished window is written into the picture.
+
+### Looks
+
+A *look* is a step among a group's or a camera's effects that an author wrote: a function that says which color belongs at a point. [The format](../../../ncf/spec/filters.md#shaders) says what it gets and what its answer means. The file goes through these hands.
+
+1. **[Reading](wgpu/src/look/read.rs).** No device is needed to find a mistake. It is told with the file, line and column of the author's own text. So is anything that [would take too much](wgpu/src/look/limits.rs) by its length or its depth alone.
+2. **[Asking](wgpu/src/look/ask.rs).** The box that a look paints in belongs to the description of a frame, and has to be the same on every computer. So [an interpreter](wgpu/src/look/run.rs) runs the function that says how far past its input the look reaches. It also tries the look at five points before a device gets it. That finds most loops without an end, and says what a point costs.
+3. **[Counting](wgpu/src/look/stop.rs).** Whether a loop ends can depend on the point. So all functions of an author's count their steps while they run, and a pixel that has taken as many as it may ends there. [The device writes that down](wgpu/src/look/unfinished.rs). Whoever shows a picture has to ask for it first, because such a picture fails.
+4. **[Linking](wgpu/src/look/link.rs).** The author's functions meet [ours](wgpu/src/shaders/look.wgsl) only after both have been read. So no name of theirs clashes with one of ours, and every mistake is in their text.
+5. **[Points](wgpu/src/look/work.rs).** A pixel is looked at in as many points as a shape's edge, so that an edge which a look draws is as smooth. Where the first few points and the corners show nearly the same color, there are no more. A look that takes long gets fewer. Between the middles of two pixels, colors change evenly, but never past what is there: a look that finds bright spots must not find any along a dark edge.
+6. **[What it reads](wgpu/src/plan/looks.rs).** A look can ask for any point of its input. What the picture shows is as fine as the picture there, with some pixels around it. All that there is stands on a second image, which is coarser and has no more pixels than the first.
 
 ### Rules
 
@@ -61,6 +72,7 @@ Whatever changes in the painter, these stay. Each names the tests that would not
 8. **Each thing is painted in one way, within the limits that every device has.** None gets a faster way of its own. All tests hold this, because [their device](wgpu/src/testing.rs) has no higher limits.
 9. **Everything is painted straight onto the pixels of the picture,** also in turned and placed scenes. Nothing is painted at another size and scaled, unless a blur or a lens hides that. Planes in space are painted twice as finely as they show, because rays read them. [Planes](wgpu/src/paint/tests/space.rs) · [Planes close to the lens](wgpu/src/paint/tests/near.rs) · [`a_smaller_image_shows_the_same`](wgpu/src/paint/tests/wide.rs)
 10. **It gets by with a set amount of memory.** A larger picture, or one with more on it, takes more windows and turns. Each window gets its textures when the device has none of the last one any more. They take 1.4 GB at most, unless a smaller window would need nearly as much. What has no room even then is painted smaller if it is softened or out of focus, and first where nobody can see that. [Windows](wgpu/src/paint/tests/windows.rs) · [Crowded pictures](wgpu/src/paint/tests/crowded.rs) · [Endless blurs](wgpu/src/paint/tests/endless.rs) · [What stays on the device](wgpu/src/paint/tests/kept.rs)
+11. **An author's shader is a step like any other.** One that changes nothing changes nothing, wherever it stands. What it reads elsewhere is as sharp as the picture, and what it draws is as smooth. It never sees more than its input, and whatever is in its file, the program goes on and the device stays free for others. [Looks](wgpu/src/paint/tests/look.rs) · [Among everything else](wgpu/src/paint/tests/look/among.rs) · [Far outside of the picture](wgpu/src/paint/tests/look/large.rs) · [What is in the file](wgpu/src/paint/tests/look/files.rs)
 
 ### Loops
 
@@ -76,16 +88,19 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | [together](wgpu/src/shaders/together.wgsl) | The pixels of a video that become one | 64 x 64, spread over all of them |
 | [lens](wgpu/src/shaders/lens.wgsl) | The pixels of a plane that become one, far out of focus | 16 x 16, in two steps if there are more |
 | [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 24,576 for all its rays together |
+| [look](wgpu/src/shaders/look.wgsl) | The points of a pixel that an author's shader is asked for | [65, and the four corners](wgpu/src/look/work.rs) |
+| [An author's shader](wgpu/src/look/stop.rs) | All that it does for a pixel | 1,048,576 steps. A read of its input counts as 256 |
 
 ## Coverage
 
 | Change | Where to verify it |
 | --- | --- |
-| What a picture can hold | The crate's own tests read [groups with their masks](picture/src/item.rs), nest them deeper than a call stack goes, and check that [outlines](picture/src/outline.rs) and [pixels](picture/src/pixels.rs) hold exactly what they say. |
+| What a picture can hold | The crate's own tests read [groups with their masks](picture/src/item.rs), nest them deeper than a call stack goes, find [the box around all that a group paints](picture/src/extent.rs), and check that [outlines](picture/src/outline.rs) and [pixels](picture/src/pixels.rs) hold exactly what they say. |
 | What a scene becomes | The tests of [describing](../src/render/ncf/describe.rs) read the picture itself: the camera stays apart, colors arrive as written, the same scene gives an equal picture and any changed value another one, and a mistake that never shows is still reported. |
 | What a scene means | The tests of [the walk through a scene](../src/render/ncf/describe/walk.rs), its [filters](../src/render/ncf/filter.rs), [brushes](../src/render/ncf/brush/cases.rs) and [tilted planes](../src/render/ncf/space.rs) describe small scenes and read the painted pixels. |
 | How large something lands | [How a unit lands on pixels](../src/render/ncf/pixel_grid.rs) decides how finely brushes are cut and which copies of a scattered brush count against the limit. On a tilted plane it depends on how near something is, in steps of two. |
 | How our painter paints a picture | Its tests paint [random pictures with everything in everything](wgpu/src/paint/tests/random.rs) and compare every pixel with what the picture says it [shows at that point](picture/src/point.rs). [Blurs, shadows and glass](wgpu/src/paint/tests/soft.rs) are compared with integrals and plain sums, [what a camera changes](wgpu/src/paint/tests/camera.rs) with a group in which everything goes on past the edge, [brush marks](wgpu/src/paint/tests/marks.rs) with their artwork, and [planes](wgpu/src/paint/tests/space.rs) with rays that are followed one by one. |
+| What an author's shader shows | [Its tests](wgpu/src/paint/tests/look.rs) paint the same without a shader and compare: steps that leave everything as it is, shapes drawn by points, and pictures that are moved, turned or made smaller. Mistakes are [read as an author reads them](wgpu/src/look/read.rs), and [a card gives the same answers](wgpu/src/look/run/tests.rs) as the interpreter. |
 | Whole scenes | The [conformance scenes](../../../ncf/conformance/README.md) and the [rig checks](../../docs/tests.md#character-and-rig-motion) compare painted pixels with authored expectations. |
 
 ## Updating coverage

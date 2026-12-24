@@ -3,7 +3,7 @@ mod kernel;
 
 use crate::{
     end::End,
-    pixels::{Area, Block, Growth, ToPixels},
+    pixels::{Area, Block, FAR, Growth, ToPixels},
     works::{About, From, Tool, Work, Works, about, bits, middles},
 };
 pub(crate) use kernel::Spread;
@@ -12,9 +12,6 @@ use nothing_picture::{Color, Shadow};
 
 /// How far a shadow falls, in pixels.
 pub(crate) fn falls(shadow: &Shadow, place: &ToPixels) -> [f64; 2] {
-    // No picture and none of its blurs are so large, so nothing comes back from
-    // farther away.
-    const FAR: f64 = 16_777_216.;
     let [x, y] = shadow.offset.map(f64::from);
     let falls = [place.across, place.down].map(|[a, b, _]| a * x + b * y);
     falls.map(|by| by.clamp(-FAR, FAR))
@@ -122,7 +119,7 @@ fn before(block: Block, halves: [bool; 2]) -> Block {
 }
 
 /// Pixels that a work can read. Around them everything is see-through.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Image {
     pub(crate) from: From,
     pub(crate) block: Block,
@@ -297,6 +294,23 @@ fn soften(
 /// colors.
 fn near(block: Block, full: Block) -> Block {
     block.near(full.grown([1; 2], [1; 2]))
+}
+
+/// A part of an image as light. If the image has an end, its outermost colors go
+/// on past that.
+pub(crate) fn lit(works: &mut Works, image: &Image, part: Block, end: Option<&End>) -> Image {
+    let from = works.add(Work {
+        tool: Tool::Light,
+        size: part.size,
+        from: image.from,
+        other: None,
+        about: to_light(image, part, [false; 2], end),
+    });
+    Image {
+        from,
+        block: part,
+        stored: false,
+    }
 }
 
 /// See `Light` in `soften.wgsl`.

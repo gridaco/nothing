@@ -10,6 +10,7 @@ mod flat;
 mod footage;
 mod kept;
 mod leaning;
+mod look;
 mod marks;
 mod near;
 mod past;
@@ -22,7 +23,7 @@ mod wide;
 mod windows;
 
 use super::*;
-use crate::testing::{device, device_with, work};
+use crate::testing::{device, device_with, is_software, work};
 use nothing_picture::{
     Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
     Grid, Group, Ink, Items, Kind, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule,
@@ -41,8 +42,7 @@ const SAMPLES: [[f64; 2]; 4] = [
 /// How much farther off a device may be that works in software, of 255. It
 /// reads between the pixels of an image and mixes colors in whole bytes.
 fn coarse() -> f64 {
-    let kind = device().0.adapter_info().device_type;
-    f64::from(u8::from(kind == wgpu::DeviceType::Cpu))
+    f64::from(u8::from(is_software(&device().0)))
 }
 
 fn painter() -> Painter {
@@ -58,9 +58,18 @@ fn painted(painter: &mut Painter, picture: &Picture, quality: Quality) -> Result
     work(&device, || painter.paint(picture, quality, "test"))
 }
 
+/// Where everything of a finished picture goes.
+fn laid_out(painter: &mut Painter, plan: &Plan<'_>, room: Room) -> Layout {
+    let kept = (&mut painter.textures, &mut painter.tools.workshop.looks);
+    let layout = Layout::new(plan, Quality::Finished, room, kept);
+    layout.unwrap().expect("there is room")
+}
+
 /// The bytes of every pixel.
 fn paint(painter: &mut Painter, picture: &Picture, quality: Quality) -> Vec<[u8; 4]> {
-    bytes(&painted(painter, picture, quality).unwrap())
+    let bytes = bytes(&painted(painter, picture, quality).unwrap());
+    painter.finished().unwrap();
+    bytes
 }
 
 /// Paint with only so much room.

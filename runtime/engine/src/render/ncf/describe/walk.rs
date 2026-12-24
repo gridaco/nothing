@@ -621,7 +621,7 @@ fn stroke(
     }
     let inks = paint::inks(ctx, stroke, bounds, pixels.density(bounds))?;
     let brush = child(stroke, "brush").unwrap_or(stroke);
-    mark.check_copies(&near.matrix(), near.visible())
+    mark.check_copies(&near)
         .map_err(|error| ctx.error(brush, error))?;
     Ok(Some(Drawing {
         shape: Shape::Mark(mark.mark),

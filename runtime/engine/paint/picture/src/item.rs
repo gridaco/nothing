@@ -1,6 +1,6 @@
 use crate::{
     Behind, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mask, Outline, Pixels, Place,
-    Reading, Scene, Shared,
+    Reading, Scene, Shared, extent,
 };
 
 /// What stands in a picture or a group, in painting order: the first is
@@ -218,7 +218,8 @@ impl Items {
         OpenGroup(at)
     }
 
-    /// Finish the group that was opened last.
+    /// Finish the group that was opened last. Now it is known where each
+    /// [`Look`](crate::Look) in it paints.
     pub fn close(&mut self, group: OpenGroup, place: Place, about: Group) {
         self.finish(group, place, about, Self::default());
     }
@@ -241,13 +242,16 @@ impl Items {
         self.finish(group, place, about, mask);
     }
 
-    fn finish(&mut self, OpenGroup(at): OpenGroup, place: Place, about: Group, mask: Self) {
+    fn finish(&mut self, OpenGroup(at): OpenGroup, place: Place, mut about: Group, mask: Self) {
         assert_eq!(
             self.open.pop(),
             Some(at),
             "groups close from the inside out"
         );
         assert!(mask.open.is_empty(), "a mask closes its own groups");
+        if let Some(merged) = &mut about.merged {
+            extent::limit(&mut merged.effects, Iter(&self.entries[at + 1..]));
+        }
         self.entries[at] = Entry {
             item: Item {
                 place,

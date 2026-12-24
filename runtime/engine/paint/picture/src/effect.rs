@@ -1,11 +1,14 @@
-use crate::{Color, Outline, Shared};
+use crate::{Bounds, Color, Outline, Shared};
 use std::path::PathBuf;
 
 /// One step that changes the image of a merged group. It works on light, on
 /// what the step before it left. The image has no edge: what stands out of
 /// sight counts too, and where nothing stands it is see-through. Lengths are
 /// in the group's units, so a blur is turned and stretched with the group.
-#[derive(Clone, Copy, Debug, PartialEq)]
+///
+/// The camera of a [`Scene`](crate::Scene) can have some as well. That image
+/// has an edge.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// Softens the image. `sigma` is the standard deviation of a Gaussian.
     Blur { sigma: f32 },
@@ -17,6 +20,8 @@ pub enum Effect {
     /// alpha softened and moved `b`, and `q = color.alpha * (1 - b)`, each
     /// channel becomes `(1 - q) * channel + q * a * color`, and `a` stays.
     InnerShadow(Shadow),
+    /// Says the color of each point anew.
+    Look(Look),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +32,45 @@ pub struct Shadow {
     pub offset: [f32; 2],
     /// Stored like any color. An [`Effect`] turns it into light first.
     pub color: Color,
+}
+
+/// A step that somebody wrote, with what the scene says about it.
+///
+/// The function of its shader gets a point and the color there. It can look up
+/// others with `source`, which mixes four pixels evenly. Points are in the
+/// group's units, and colors are light, multiplied by their alpha. What it gives
+/// is limited: alpha from 0 to 1, the others from 0 to that, and 0 for what is
+/// not a number. Its hard edges cover the share of a pixel that lies on their
+/// side, like those of a shape.
+///
+/// It paints only inside of a box. That is the smallest one along the group's
+/// axes that holds everything painted before, also what is out of sight or
+/// see-through. On a camera it is the scene.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub shader: Shared<Shader>,
+    /// One for each control, in the order in which the function has them.
+    pub inputs: Vec<Input>,
+    /// How much farther than that box it paints, on each side.
+    pub reach: f32,
+    pub(crate) within: Option<Bounds>,
+}
+
+impl Look {
+    pub fn new(shader: Shared<Shader>, inputs: Vec<Input>, reach: f32) -> Self {
+        Self {
+            shader,
+            inputs,
+            reach,
+            within: None,
+        }
+    }
+
+    /// The box that it paints in, as far as it reaches. It is known once the
+    /// group is closed. `None` if there is nothing in it, and on a camera.
+    pub fn within(&self) -> Option<Bounds> {
+        self.within
+    }
 }
 
 /// A file in which somebody wrote a step of their own, in WGSL. It declares a

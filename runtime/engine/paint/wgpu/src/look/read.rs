@@ -1,16 +1,16 @@
 //! Reads an author's shader: what it declares, and what is wrong with it. That
 //! needs no device, and nothing of the shader runs.
 use super::{
-    limits,
-    words::{declared, words},
+    limits, statements, stop,
+    words::{Declared, declared, words},
 };
 use crate::shader::mistake;
 use anyhow::{Error, Result, anyhow};
 use nothing_picture::{Shader, Shared};
 use std::{fmt::Display, path::Path};
 use wgpu::naga::{
-    AddressSpace, Block, Expression, Function, FunctionArgument, Handle, Module, ScalarKind, Span,
-    Statement, Type, TypeInner, VectorSize,
+    AddressSpace, Block, Expression, Function, FunctionArgument, GlobalVariable, Handle, Module,
+    ScalarKind, Span, Statement, Type, TypeInner, VectorSize, WithSpan,
     common::wgsl::TypeContext,
     front::wgsl::{Frontend, Options, ParseError},
     valid::{
@@ -26,6 +26,11 @@ const SOURCE: &str = "fn source(q: vec2f) -> vec4f { return vec4f(q, q); }\n";
 /// meaning would change it there as well.
 const OURS: [&str; 2] = ["vec2f", "vec4f"];
 
+/// An author's function doesn't get more than any device can do.
+const CAPABILITIES: Capabilities = Capabilities::empty();
+
+const NO_RESULT: &str = "it can end without a `return`";
+
 /// What an author has to declare.
 const EFFECT: &str = "fn effect(p: vec2f, color: vec4f, ..) -> vec4f";
 
@@ -35,7 +40,10 @@ pub struct Program {
     shader: Shared<Shader>,
     pub(super) module: Module,
     pub(super) info: ModuleInfo,
+    /// How many steps its functions have left, see [`stop`].
+    pub(super) left: Handle<GlobalVariable>,
     controls: Vec<Control>,
+    pub(super) effect: Handle<Function>,
     pub(super) reach: Option<Handle<Function>>,
 }
 
@@ -59,7 +67,7 @@ impl Program {
     pub fn read(shader: Shared<Shader>) -> Result<Self> {
         let (file, text) = (&*shader.file, text(&shader));
         limits::in_text(text).map_err(|(at, words)| mistake(file, text, at, words))?;
-        for (at, name) in declared(text) {
+        for Declared { at, name, .. } in declared(text) {
             if name == "source" || OURS.contains(&name) {
                 let words = format!("`{name}` is already there. Yours needs another name");
                 return Err(mistake(file, text, at, words));
@@ -69,6 +77,11 @@ impl Program {
         let reader = Reader { file, text, module };
         reader.refuse()?;
         limits::in_variables(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
+        limits::in_calls(&reader.module).map_err(|(function, words)| {
+            let name = reader.module.functions[function].name.as_deref();
+            let at = reader.name(function, name.unwrap_or_default());
+            mistake(file, text, at, words)
+        })?;
         let effect = reader
             .function("effect")
             .ok_or_else(|| anyhow!("{}: there is no `{EFFECT}` in it", file.display()))?;
@@ -77,12 +90,19 @@ impl Program {
         if let Some(reach) = reach {
             reader.check_reach(reach, &controls)?;
         }
-        let module = reader.module;
+        let mut module = reader.module;
+        let left = stop::counting(&mut module, &info);
+        let info = validated(&module).map_err(|error| {
+            // This leaves whatever was right as it is.
+            anyhow!("{}: {}", file.display(), reason(error.as_inner(), &module))
+        })?;
         Ok(Self {
             shader,
             module,
             info,
+            left,
             controls,
+            effect,
             reach,
         })
     }
@@ -114,11 +134,9 @@ fn text(shader: &Shader) -> &str {
 
 /// Everything that is wrong in WGSL itself.
 fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
-    // An author's function doesn't get more than any device can do.
-    let capabilities = Capabilities::empty();
     let parse = |text: &str| {
         let mut options = Options::new();
-        options.capabilities = capabilities;
+        options.capabilities = CAPABILITIES;
         Frontend::new_with_options(options).parse(text)
     };
     let module = parse(&format!("{text}\n{SOURCE}")).map_err(|error| {
@@ -131,8 +149,7 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
         let at = place(&error).unwrap_or(text.len());
         mistake(file, text, at, words_of(&error))
     })?;
-    let mut validator = Validator::new(ValidationFlags::all(), capabilities);
-    let info = validator.validate(&module).map_err(|error| {
+    let info = validated(&module).map_err(|error| {
         // The last one is the closest.
         let last = error.spans().last().map(|(span, _)| *span);
         let place = condition(error.as_inner(), &module).or(last);
@@ -141,6 +158,10 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
         mistake(file, text, at, reason(error.as_inner(), &module))
     })?;
     Ok((module, info))
+}
+
+fn validated(module: &Module) -> Result<ModuleInfo, Box<WithSpan<ValidationError>>> {
+    Validator::new(ValidationFlags::all(), CAPABILITIES).validate(module)
 }
 
 /// Where a mistake shows first.
@@ -182,7 +203,7 @@ fn reason(error: &ValidationError, module: &Module) -> String {
             }
             FunctionError::InvalidReturnType {
                 expression: None, ..
-            } => return "it can end without a `return`".to_owned(),
+            } => return NO_RESULT.to_owned(),
             FunctionError::InvalidIfType(_) => return "`if` needs a `bool`".to_owned(),
             _ => {}
         }
@@ -267,6 +288,11 @@ impl Reader<'_> {
             }
         }
         for (_, function) in module.functions.iter() {
+            if function.result.is_some()
+                && let Some(span) = falls_out(&function.body)
+            {
+                return Err(self.wrong(span, NO_RESULT));
+            }
             for (handle, expression) in function.expressions.iter() {
                 if matches!(expression, Expression::Derivative { .. }) {
                     let words = "a derivative can't be here. `source` reads any other point";
@@ -337,9 +363,6 @@ impl Reader<'_> {
             .take_while(|(input, control)| is(input, control))
             .count();
         if same < controls.len() || same < inputs.len() || !gives_a_number {
-            // The first one that differs, if it is there.
-            let differs = inputs.get(same).and_then(|input| input.name.as_deref());
-            let at = self.name(reach, differs.unwrap_or("reach"));
             let wanted = controls.iter().map(|control| {
                 let kind = match control.kind {
                     Kind::Number => "f32",
@@ -348,11 +371,20 @@ impl Reader<'_> {
                 format!("{}: {kind}", control.name)
             });
             let wanted: Vec<_> = wanted.collect();
-            let words = format!(
-                "`reach` takes the controls of `effect`. Here that is `fn reach({}) -> f32`",
-                wanted.join(", ")
-            );
-            return Err(mistake(self.file, self.text, at, words));
+            let form = format!("fn reach({}) -> f32", wanted.join(", "));
+            // The first one that differs, if it is there.
+            let differs = inputs.get(same).and_then(|input| input.name.as_deref());
+            let (at, words) = match differs {
+                Some(name) => (
+                    name,
+                    format!("`{name}` can't be here. The engine calls `{form}`"),
+                ),
+                None => (
+                    "reach",
+                    format!("`reach` has another form. The engine calls `{form}`"),
+                ),
+            };
+            return Err(mistake(self.file, self.text, self.name(reach, at), words));
         }
         let source = self.function("source").expect("it stands behind the text");
         if let Some(at) = self.call(reach, source) {
@@ -421,30 +453,31 @@ fn place_in(module: &Module, function: Handle<Function>, name: &str, text: &str)
     start + at.map_or(0, |at| at.0)
 }
 
-/// Everything that a block does, also what stands in others inside of it.
-fn statements(block: &Block, see: &mut impl FnMut(&Statement, Span)) {
-    for (statement, &span) in block.span_iter() {
-        see(statement, span);
-        match statement {
-            Statement::Block(block) => statements(block, see),
-            Statement::If { accept, reject, .. } => {
-                statements(accept, see);
-                statements(reject, see);
+/// The `switch` at the end of a function that a `break` can leave. The library
+/// takes it for granted that all of its cases return.
+fn falls_out(body: &Block) -> Option<Span> {
+    let (last, span) = body.span_iter().last()?;
+    match last {
+        Statement::Block(block) => falls_out(block),
+        Statement::If { accept, reject, .. } => falls_out(accept).or_else(|| falls_out(reject)),
+        Statement::Switch { cases, .. } => {
+            if cases.iter().any(|case| leaves(&case.body)) {
+                return Some(*span);
             }
-            Statement::Switch { cases, .. } => {
-                for case in cases {
-                    statements(&case.body, see);
-                }
-            }
-            Statement::Loop {
-                body, continuing, ..
-            } => {
-                statements(body, see);
-                statements(continuing, see);
-            }
-            _ => {}
+            cases.iter().find_map(|case| falls_out(&case.body))
         }
+        _ => None,
     }
+}
+
+/// Whether a `break` in a block belongs to what is around it.
+fn leaves(block: &Block) -> bool {
+    block.iter().any(|statement| match statement {
+        Statement::Break => true,
+        Statement::Block(block) => leaves(block),
+        Statement::If { accept, reject, .. } => leaves(accept) || leaves(reject),
+        _ => false,
+    })
 }
 
 #[cfg(test)]
@@ -502,6 +535,9 @@ mod tests {
             "fn effect(p: vec2f, color: vec4f) -> vec4f { let reach = 1.0; return color * reach; }",
             "diagnostic(off, derivative_uniformity);\n\
              fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
+            // This ends a loop, and not the function.
+            "fn effect(p: vec2f, color: vec4f) -> vec4f {\n\
+             switch i32(p.x) { default: { loop { break; } return color; } } }",
         ] {
             assert!(read(fine).is_ok(), "{fine}: {:?}", read(fine).err());
         }
@@ -558,6 +594,15 @@ mod tests {
                 "3:10: invalid `switch` selector",
             ),
             (with("let x = color;"), "2:1: it can end without a `return`"),
+            // The library takes these two for right.
+            (
+                with("switch i32(amount) { case 1: { break; } default: { return color; } }"),
+                "3:3: it can end without a `return`",
+            ),
+            (
+                with("{ switch 1 { default: { if amount > 0.0 { break; } return color; } } }"),
+                "3:5: it can end without a `return`",
+            ),
             (
                 with("return color * half(amount); } fn half(a: f32, b: f32) -> f32 { return a;"),
                 "3:18: Requires 2 arguments, but 1 are provided",
@@ -715,31 +760,40 @@ mod tests {
     fn reach_takes_the_same_controls_and_no_picture() {
         let effect = "fn effect(p: vec2f, color: vec4f, wide: f32, ink: vec4f) -> vec4f {\n\
                       return color; }\n";
-        let form = "`reach` takes the controls of `effect`. Here that is \
-                    `fn reach(wide: f32, ink: vec4f) -> f32`";
-        for (reach, at) in [
-            ("fn reach() -> f32 { return 1.0; }", 4),
-            ("fn reach(wide: f32) -> f32 { return 1.0; }", 4),
-            ("fn reach(ink: vec4f, wide: f32) -> f32 { return 1.0; }", 10),
+        let form = "The engine calls `fn reach(wide: f32, ink: vec4f) -> f32`";
+        for (reach, at, differs) in [
+            ("() -> f32 { return 1.0; }", 4, None),
+            ("(wide: f32) -> f32 { return 1.0; }", 4, None),
+            ("(wide: f32, ink: vec4f) -> vec4f { return ink; }", 4, None),
+            ("(wide: f32, ink: vec4f) { }", 4, None),
             (
-                "fn reach(wide: f32, tint: vec4f) -> f32 { return 1.0; }",
+                "(ink: vec4f, wide: f32) -> f32 { return 1.0; }",
+                10,
+                Some("ink"),
+            ),
+            (
+                "(wide: f32, tint: vec4f) -> f32 { return 1.0; }",
                 21,
+                Some("tint"),
             ),
-            ("fn reach(wide: f32, ink: f32) -> f32 { return 1.0; }", 21),
             (
-                "fn reach(wide: f32, ink: vec4f, more: f32) -> f32 { return 1.0; }",
+                "(wide: f32, ink: f32) -> f32 { return 1.0; }",
+                21,
+                Some("ink"),
+            ),
+            (
+                "(wide: f32, ink: vec4f, more: f32) -> f32 { return 1.0; }",
                 33,
+                Some("more"),
             ),
-            (
-                "fn reach(wide: f32, ink: vec4f) -> vec4f { return ink; }",
-                4,
-            ),
-            ("fn reach(wide: f32, ink: vec4f) { }", 4),
         ] {
-            let text = format!("{effect}{reach}");
+            let what = match differs {
+                Some(name) => format!("`{name}` can't be here"),
+                None => "`reach` has another form".to_owned(),
+            };
             assert_eq!(
-                wrong(&text),
-                format!("looks/mine.wgsl:3:{at}: {form}"),
+                wrong(&format!("{effect}fn reach{reach}")),
+                format!("looks/mine.wgsl:3:{at}: {what}. {form}"),
                 "{reach}"
             );
         }

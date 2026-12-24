@@ -18,7 +18,7 @@ fn dot(x: f32, y: f32, radius: f32) -> Shared<Outline> {
 }
 
 /// Everything that looks farther than one pixel.
-fn picture(seed: u64) -> Picture {
+pub(super) fn picture(seed: u64) -> Picture {
     let mut items = Items::default();
     // Something in every part of the picture.
     for number in 0..24 {

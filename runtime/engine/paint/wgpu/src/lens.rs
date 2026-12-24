@@ -25,6 +25,9 @@ const STEP: f64 = std::f64::consts::SQRT_2;
 /// Whatever takes less of the picture than that, in pixels, goes into one part,
 /// however far it goes on.
 const REST: f64 = 0.5;
+/// So far beside what the picture shows, compared with its longer side, planes
+/// are painted as finely as if it showed that. A shader reads mostly there.
+const BESIDE: f64 = 1. / 8.;
 
 /// How often all rays of a pixel together can glance at planes. If they need
 /// more, the pixel follows fewer of them, because no device can put it aside for
@@ -43,6 +46,9 @@ pub(crate) struct Sight<'a> {
     planes: Vec<Seen<'a>>,
     /// The parts of all planes that can be seen.
     pub(crate) parts: Vec<Part>,
+    /// Whether they go on past what the picture shows, because something can
+    /// read that.
+    pub(crate) goes_on: bool,
 }
 
 /// A plane that some ray can meet.
@@ -60,13 +66,15 @@ struct Seen<'a> {
 
 impl<'a> Sight<'a> {
     /// Look at the planes of a scene that stands at a place, on the picture or
-    /// on a part of another plane. Nothing outside of an area is seen. `None`
-    /// if the scene is flat like a line there.
+    /// on a part of another plane. Nothing outside of an area is seen. If an
+    /// author's shader reads that, `shows` tells what the picture would show
+    /// without it. All of that is painted as if nobody read any more. `None` if
+    /// the scene is flat like a line there.
     pub(crate) fn new(
         space: &'a Space,
         extent: [f64; 2],
         (place, on_part): (ToPixels, bool),
-        area: Area,
+        (area, shows): (Area, Option<Area>),
     ) -> Option<Self> {
         let lens = &space.lens;
         // The lens counts from the middle of the scene.
@@ -76,40 +84,61 @@ impl<'a> Sight<'a> {
         let aside = ToPixels::scaled([1. / lens.projection; 2]).after(&back);
         let ([a, b, _], [d, e, _]) = (aside.across, aside.down);
         let width = Width::new(lens, (a * e - b * d).abs().sqrt());
+        let shows = shows.filter(|shows| *shows != area);
         let mut sight = Self {
             lens,
             aside,
             width,
             planes: Vec::new(),
             parts: Vec::new(),
+            goes_on: shows.is_some(),
         };
-        let light = back.area_of(&Block::around(area).area());
-        let view = |near, far| Lens { near, far, ..*lens }.view(light.min, light.max);
-        let Some(whole) = view(lens.near, lens.far) else {
-            return Some(sight);
+        // Each has the ones before it inside. The first one that meets a part
+        // of a plane tells how that is painted.
+        let near = shows.filter(|shows| !shows.is_empty()).map(|shows| {
+            let [width, height] = [0, 1].map(|axis| shows.max[axis] - shows.min[axis]);
+            [shows, shows.wider(width.max(height) * BESIDE)]
+        });
+        let areas = near.into_iter().flatten().chain([area]);
+        let lights = areas.map(|area| back.area_of(&Block::around(area).area()));
+        let lights: Vec<_> = lights.collect();
+        let met = |pose: &Pose, near, far| {
+            let lens = Lens { near, far, ..*lens };
+            let met = lights.iter().filter_map(|light| {
+                let view = lens.view(light.min, light.max)?;
+                view.of(pose).ok()?
+            });
+            met.collect::<Vec<_>>()
         };
         for (number, plane) in space.planes.iter().enumerate() {
-            let Ok(Some(seen)) = whole.of(&plane.pose) else {
+            let whole = met(&plane.pose, lens.near, lens.far);
+            let (Some(seen), Some(all)) = (whole.first(), whole.last()) else {
                 continue;
             };
             let stand = Stand::new(lens, onto, &plane.pose, on_part);
             let first = sight.parts.len();
-            let mut near = seen.nearest;
+            let mut nearest = seen.nearest;
+            while nearest > all.nearest {
+                nearest /= STEP;
+            }
+            let farthest = seen.farthest.max(all.farthest);
+            let mut near = nearest;
             loop {
                 let far = near * STEP;
-                let is_rest = far < seen.farthest && stand.rises(far, seen.farthest) < REST;
-                let is_last = is_rest || far >= seen.farthest;
-                let part = if is_last && near == seen.nearest && lens.radius == 0. {
-                    Some(seen.clone())
+                let is_rest = far < farthest && stand.rises(far, farthest) < REST;
+                let is_last = is_rest || far >= farthest;
+                let is_only = is_last && near == nearest;
+                let met = if is_only && lens.radius == 0. {
+                    whole.clone()
                 } else {
                     // Between far ends an open lens sees much more around its
                     // focus than any ray meets there.
-                    let far = if is_last { seen.farthest } else { far };
+                    let far = if is_last { farthest } else { far };
                     let more = if lens.radius > 0. { tiles::ROUNDED } else { 0. };
-                    let view = view(near * (1. - more), far * (1. + more));
-                    view.and_then(|view| view.of(&plane.pose).ok()?)
+                    met(&plane.pose, near * (1. - more), far * (1. + more))
                 };
-                let part = part.map(|seen| stand.part(number, &seen, near, is_rest, width));
+                let part = met.first().zip(met.last());
+                let part = part.map(|seen| stand.part(number, seen, near, is_rest, width));
                 sight.parts.push(part.unwrap_or(Part::nothing(number)));
                 if is_last {
                     break;
@@ -123,7 +152,7 @@ impl<'a> Sight<'a> {
                 pose: &plane.pose,
                 lies_on: beneath.map_or(0, |(other, _)| other.lies_on + 1),
                 stand,
-                nearest: seen.nearest,
+                nearest,
                 parts: first..sight.parts.len(),
             });
         }
@@ -141,6 +170,7 @@ impl<'a> Sight<'a> {
             width: self.width.halved(times),
             planes: self.planes.clone(),
             parts: parts.collect(),
+            goes_on: self.goes_on,
         }
     }
 
@@ -151,6 +181,37 @@ impl<'a> Sight<'a> {
             aside: self.aside.after(&back),
             ..self.clone()
         }
+    }
+
+    /// What the rays of an area can meet of each part, on its image.
+    pub(crate) fn met(&self, area: Area) -> Vec<Area> {
+        let light = self.light(&area);
+        let met = self.planes.iter().flat_map(|plane| {
+            let parts = plane.parts.clone().enumerate();
+            parts.map(|(number, part)| {
+                let ahead = plane.ahead(number);
+                let lens = Lens {
+                    near: ahead.start.max(self.lens.near),
+                    far: ahead.end.min(self.lens.far),
+                    ..*self.lens
+                };
+                let part = &self.parts[part];
+                let mut met = Area::NOTHING;
+                let view = lens.view(light.min, light.max);
+                let seen = view.and_then(|view| view.of(plane.pose).ok()?);
+                for corner in seen.iter().flat_map(|seen| &seen.corners) {
+                    met.reach(part.place.at(*corner));
+                }
+                met.wider(part.margin).within(part.seen)
+            })
+        });
+        met.collect()
+    }
+
+    /// Where the rays of an area cross the scene.
+    fn light(&self, area: &Area) -> Area {
+        let scene = ToPixels::scaled([self.lens.projection; 2]).after(&self.aside);
+        scene.area_of(area)
     }
 
     /// How often the image of a part can be halved, and rays still read whole

@@ -1,0 +1,316 @@
+//! Looks with much to read: in groups that are far larger than the picture, and
+//! with little room.
+use super::*;
+use crate::paint::tests::{
+    endless::room,
+    space::{self, View, open, view},
+    windows,
+};
+use nothing_picture::{Lens, Pose};
+
+/// A picture is painted in parts if it has little room. Nobody sees where one
+/// ends, wherever a shader reads.
+#[test]
+fn windows_with_looks_fit_together() {
+    let mut painter = painter();
+    let wave = |size| look(WAVE, &numbers([size]), size.abs());
+    let blur = |sigma| Effect::Blur { sigma };
+    for (seed, steps, far) in [
+        (0, vec![wave(12.)], 5),
+        (1, vec![wave(12.), blur(3.), wave(-5.)], 5),
+        (2, vec![blur(6.), look(KEEP, &[], 0.)], 5),
+        // This reads on the other side of the picture. That is painted coarser,
+        // so it only is the same if it is soft.
+        (0, vec![blur(12.), look(FLIP, &numbers([360.]), 0.)], 12),
+    ] {
+        let inside = windows::picture(seed);
+        let whole = u64::from(inside.size[0] * inside.size[1]);
+        let mut items = Items::default();
+        let open = items.open();
+        items.push(Place::HERE, Kind::Scene(Shared::new(inside.scene.clone())));
+        items.close(open, Place::HERE, effects(steps));
+        let picture = Picture::of(inside.size, items);
+        let one = paint(&mut painter, &picture, Quality::Draft);
+        for parts in [2, 5] {
+            let other = squeezed(&mut painter, &picture, Quality::Draft, whole / parts);
+            let (count, most) = apart(&one, &bytes(&other.unwrap()));
+            assert!(
+                most <= far,
+                "{seed} in {parts}: {count} are off by up to {most}"
+            );
+        }
+    }
+}
+
+/// Four boards that meet at a point.
+fn boards(size: f32, [x, y]: [f32; 2]) -> Vec<(Place, Kind)> {
+    let inks = [
+        color(0.9, 0.2, 0.1, 1.),
+        color(0.1, 0.7, 0.2, 1.),
+        color(0.2, 0.3, 0.9, 0.5),
+        color(0.9, 0.9, 0.2, 1.),
+    ];
+    let corners = [
+        ([-size, -size], [x, y]),
+        ([x, -size], [size, y]),
+        ([-size, y], [x, size]),
+        ([x, y], [size, size]),
+    ];
+    let boards = corners.into_iter().zip(inks).map(|((from, to), ink)| {
+        let kind = drawing(rect(from, to), plain(ink));
+        (Place::HERE, kind)
+    });
+    boards.collect()
+}
+
+/// What pixels show of them.
+const BOARDS: [[u8; 4]; 4] = [
+    [229, 51, 26, 255],
+    [26, 178, 51, 255],
+    [26, 38, 115, 128],
+    [229, 229, 51, 255],
+];
+
+/// A group that is far larger than the picture. A look can read any of it, and
+/// what lies far away is painted coarser.
+#[test]
+fn a_look_reads_far_outside_of_the_picture() {
+    let mut painter = painter();
+    let mut read = |size, middle, by: [f32; 2], before: &[Effect]| {
+        let mut steps = before.to_vec();
+        steps.push(look(SHIFT, &numbers(by), 0.));
+        let items = grouped(Place::HERE, effects(steps), boards(size, middle));
+        finished(&mut painter, items, Quality::Draft)
+    };
+    for before in [
+        vec![],
+        vec![Effect::Blur { sigma: 0.7 }],
+        vec![look(KEEP, &[], 0.)],
+    ] {
+        // Not so far away, everything is still where it was.
+        for by in [[400., 300.], [-450., 200.]] {
+            let far = read(1e3, [by[0] + 40., by[1] + 30.], by, &before);
+            for (at, color) in [[20, 12], [60, 12], [20, 50], [60, 50]].iter().zip(BOARDS) {
+                assert_eq!(
+                    far[at[1] * SIZE[0] as usize + at[0]],
+                    color,
+                    "{by:?} {at:?}"
+                );
+            }
+        }
+        for size in [1e4, 1e6, 3e7] {
+            let ways = [[-1., -1.], [1., -1.], [-1., 1.], [1., 1.]];
+            for (way, color) in ways.into_iter().zip(BOARDS) {
+                let by = way.map(|by| by * f32::min(size / 2., 1.5e7));
+                let far = read(size, [0.; 2], by, &before);
+                assert!(
+                    far.iter().all(|pixel| *pixel == color),
+                    "{size} {by:?}: {:?}",
+                    far[0]
+                );
+            }
+        }
+    }
+}
+
+/// The way there and back again, with a blur between, is no way at all. If there
+/// isn't enough room, that is less exact farther away, but something is there.
+#[test]
+fn there_is_always_room_for_a_group_right_in_front_of_a_camera() {
+    let mut painter = painter();
+    let pixels = u64::from(SIZE[0] * SIZE[1]);
+    let much = 8_650_000;
+    for scale in [1., 7., 150.] {
+        // In pixels.
+        for by in [[1.2, -0.7], [16., -9.], [900., 700.]] {
+            let place = Place {
+                across: [scale, 0., 42. - scale * 200.],
+                down: [0., scale, 34. - scale * 100.],
+            };
+            let there = by.map(|by| by / scale);
+            let steps = vec![
+                look(SHIFT, &numbers(there), 0.),
+                Effect::Blur { sigma: 2. / scale },
+                look(SHIFT, &numbers(there.map(|by| -by)), 0.),
+            ];
+            let group = grouped(place, effects(steps), boards(2000., [200., 100.]));
+            let picture = Picture::of(SIZE, group);
+            for room in [much, pixels * 2, pixels, pixels / 2, pixels / 5] {
+                let shown = squeezed(&mut painter, &picture, Quality::Draft, room);
+                let shown = bytes(&shown.unwrap());
+                let is_fine = by[0] < 2. || by[0] < 20. && room == much;
+                for (at, color) in [[8, 6], [75, 6], [8, 60], [75, 60]].iter().zip(BOARDS) {
+                    let is = shown[at[1] * SIZE[0] as usize + at[0]];
+                    let far = (0..4).map(|part| is[part].abs_diff(color[part])).max();
+                    assert!(
+                        is[3] >= 126 && (!is_fine || far <= Some(2)),
+                        "{scale} {by:?} {room}: {at:?} is {is:?}, not {color:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_larger_group_takes_no_more_room() {
+    let mut painter = painter();
+    let mut takes = |size| {
+        let steps = vec![
+            look(WAVE, &numbers([30.]), 0.),
+            Effect::Blur { sigma: 5. },
+            look(WAVE, &numbers([-20.]), 0.),
+        ];
+        let group = grouped(Place::HERE, effects(steps), boards(size, [500., 300.]));
+        room(&mut painter, &Picture::of([1000, 700], group))
+    };
+    let first = takes(2e3);
+    for size in [1e4, 1e6, 1e9] {
+        let now = takes(size);
+        assert!(now * 5 < first * 6, "{size}: {now} after {first}");
+    }
+}
+
+/// A floor that goes to the horizon, in front of a lens.
+fn floor(radius: f64, items: Items) -> View {
+    let pose = Pose {
+        position: [0., 80., 0.],
+        axes: [[1., 0., 0.], [0., 0., -1.], [0., -1., 0.]],
+    };
+    let lens = Lens {
+        far: 1e6,
+        ..open(radius)
+    };
+    view(lens, vec![(pose, items)])
+}
+
+fn lanes() -> Vec<(Place, Kind)> {
+    let lane = |number: i32| {
+        let left = (number * 12) as f32;
+        let shape = rect([left, -190.], [left + 6., 1e6]);
+        (Place::HERE, drawing(shape, plain(INK)))
+    };
+    (-12..20).map(lane).collect()
+}
+
+/// What pixels show of it through a closed lens, by very many points. The scene
+/// stands there [`close`].
+fn exact_floor(scale: f64, by: [f64; 2]) -> Vec<Shade> {
+    const MANY: u32 = 32;
+    let [width, height] = space::SIZE.map(f64::from);
+    let is_lane = |[x, y]: [f64; 2]| {
+        let x = (x - width / 2.) / scale + by[0];
+        let y = (y - height / 2.) / scale + by[1];
+        // The floor lies 48 units below the lens.
+        let ahead = 48. * 200. / y;
+        let across = 48. + x / 200. * ahead;
+        let is_there = (10. ..1e6).contains(&ahead) && (-144. ..240.).contains(&across);
+        is_there && across.rem_euclid(12.) < 6.
+    };
+    let wall = [0.1, 0.15, 0.3, 1.];
+    let ink = [INK.red, INK.green, INK.blue, INK.alpha].map(f64::from);
+    let pixel = |at: u32| {
+        let corner = [at % space::SIZE[0], at / space::SIZE[0]];
+        let points = (0..MANY * MANY).filter(|number| {
+            let part = [number % MANY, number / MANY].map(|part| f64::from(part) + 0.5);
+            is_lane([0, 1].map(|axis| f64::from(corner[axis]) + part[axis] / f64::from(MANY)))
+        });
+        let share = points.count() as f64 / f64::from(MANY * MANY);
+        [0, 1, 2, 3].map(|part| ink[part] * share + wall[part] * (1. - share))
+    };
+    (0..space::SIZE[0] * space::SIZE[1]).map(pixel).collect()
+}
+
+/// It takes the painter many images to show all of that floor. A look on it, or
+/// on all of the scene, changes none of them.
+#[test]
+fn a_look_can_go_to_the_horizon() {
+    let mut painter = painter();
+    let scene = |radius, about| {
+        let floor = floor(radius, grouped(Place::HERE, about, lanes()));
+        Kind::Scene(Shared::new(floor.picture().scene))
+    };
+    let on_it = |radius, _, steps| placed(Place::HERE, scene(radius, effects(steps)));
+    let on_all = |radius, scale, steps| {
+        let inside = vec![(Place::HERE, scene(radius, Group::default()))];
+        grouped(close(scale, [0.; 2]), effects(steps), inside)
+    };
+    for radius in [0., 20.] {
+        type Setting<'a> = &'a dyn Fn(f64, f32, Vec<Effect>) -> Items;
+        let settings: [(Setting<'_>, f32, u8); 3] =
+            [(&on_it, 1., 3), (&on_all, 1., 0), (&on_all, 30., 2)];
+        for (number, (setting, scale, most)) in settings.into_iter().enumerate() {
+            let mut painted = |steps| {
+                let picture = Picture::of(space::SIZE, setting(radius, scale, steps));
+                let takes = room(&mut painter, &picture);
+                (paint(&mut painter, &picture, Quality::Finished), takes)
+            };
+            let (without, less) = painted(vec![]);
+            let (shown, more) = painted(vec![look(READ, &[], 0.)]);
+            let (count, far) = apart(&shown, &without);
+            assert!(
+                far <= most,
+                "{radius}, {number}: {count} are off by up to {far}"
+            );
+            let room = less * 2 + 4_000_000;
+            assert!(more < room, "{radius}, {number}: {more} after {less}");
+        }
+    }
+}
+
+/// The scene at a scale, so that the middle of a picture shows the point which
+/// lies so far beside the middle of the scene.
+fn close(scale: f32, by: [f32; 2]) -> Place {
+    let [x, y] = [0, 1].map(|axis| {
+        let middle = space::SIZE[axis] as f32 / 2.;
+        middle - (middle + by[axis]) * scale
+    });
+    Place {
+        across: [scale, 0., x],
+        down: [0., scale, y],
+    }
+}
+
+/// How far a picture is from the exact one on average, in 255ths.
+fn mean(shown: &[[u8; 4]], exact: &[Shade]) -> f64 {
+    let off = shown.iter().zip(exact).map(|(shown, exact)| {
+        let parts = shown.iter().zip(exact);
+        let parts = parts.map(|(byte, part)| (f64::from(*byte) - part * 255.).abs());
+        parts.fold(0., f64::max)
+    });
+    off.sum::<f64>() / shown.len() as f64
+}
+
+/// What lies beside the picture is there for a look, as if the camera had looked
+/// at it.
+#[test]
+fn a_look_finds_planes_beside_the_picture() {
+    let mut painter = painter();
+    for radius in [0., 20.] {
+        for (scale, by) in [
+            (3., [5., 5.]),
+            (3., [30., 10.]),
+            (30., [0.5, 0.3]),
+            (30., [-0.7, 0.2]),
+        ] {
+            let mut painted = |by, steps| {
+                let floor = floor(radius, grouped(Place::HERE, Group::default(), lanes()));
+                let floor = Kind::Scene(Shared::new(floor.picture().scene));
+                let inside = vec![(Place::HERE, floor)];
+                let items = grouped(close(scale, by), effects(steps), inside);
+                let picture = Picture::of(space::SIZE, items);
+                paint(&mut painter, &picture, Quality::Finished)
+            };
+            let there = painted(by, vec![]);
+            let shown = painted([0.; 2], vec![look(SHIFT, &numbers(by), 0.)]);
+            let (_, most) = apart(&shown, &there);
+            let exact = exact_floor(scale.into(), by.map(f64::from));
+            let [one, other] = [&shown, &there].map(|one| mean(one, &exact));
+            if radius > 0. {
+                assert!(most <= 12, "{scale} {by:?}: off by up to {most}");
+            } else {
+                assert!(one < 2. * other + 1., "{scale} {by:?}: {one} after {other}");
+            }
+        }
+    }
+}

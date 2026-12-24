@@ -8,7 +8,7 @@ mod math;
 
 pub(super) use bits::Bits;
 use wgpu::naga::{
-    ArraySize, Block, Function, Handle, Module, Statement, SwitchValue, TypeInner,
+    ArraySize, Block, Function, GlobalVariable, Handle, Module, Statement, SwitchValue, TypeInner,
     valid::{FunctionInfo, ModuleInfo},
 };
 
@@ -111,6 +111,11 @@ impl<'a> Runner<'a> {
             runner.constants.push(value);
         }
         Ok(runner)
+    }
+
+    /// What the last run has left in a variable outside of functions.
+    pub fn variable(&self, variable: Handle<GlobalVariable>) -> u32 {
+        self.memory[self.globals[variable.index()] as usize]
     }
 
     /// Run a function once. Its variables, also those outside of functions,

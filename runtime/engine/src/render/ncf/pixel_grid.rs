@@ -16,6 +16,9 @@ pub(super) struct PixelGrid {
     to_pixels: M44,
     /// The pixels on which anything that stands here can show.
     visible: IRect,
+    /// An author's shader can read all of it, also past those. It gets that in a
+    /// coarser image, which has so many pixels at most.
+    coarse: Option<f32>,
     /// On a plane that stands in space. Its pixels are those of its nearest
     /// point, and what is farther away gets fewer.
     plane: Option<Rc<PlaneInView>>,
@@ -99,6 +102,7 @@ impl PixelGrid {
         Self {
             to_pixels: M44::scale(scale[0], scale[1], 1.),
             visible: IRect::from_wh(width, height),
+            coarse: None,
             plane: None,
         }
     }
@@ -110,6 +114,7 @@ impl PixelGrid {
         Self {
             to_pixels: M44::scale(scale, scale, 1.),
             visible: Rect::new(min[0], min[1], max[0], max[1]).round_out(),
+            coarse: None,
             plane: Some(Rc::new(plane)),
         }
     }
@@ -143,6 +148,7 @@ impl PixelGrid {
         Self {
             to_pixels,
             visible: Rect::new(left, top, right, bottom).round_out(),
+            coarse: self.coarse,
             plane: self.plane.clone(),
         }
     }
@@ -161,6 +167,7 @@ impl PixelGrid {
     /// Nothing that stands here shows.
     pub(super) fn hide(&mut self) {
         self.visible = IRect::default();
+        self.coarse = None;
     }
 
     /// Effects show pixels around the ones they read. The image of a scene ends
@@ -170,27 +177,31 @@ impl PixelGrid {
             return;
         }
         let matrix = self.matrix();
-        for effect in effects.iter().rev() {
-            let (sigma, [dx, dy], read_in_place) = match effect {
-                Effect::Blur { sigma } => (*sigma, [0.; 2], false),
-                Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => {
-                    (shadow.sigma, shadow.offset, true)
-                }
-            };
+        // Around each pixel that shows.
+        let around = |visible: IRect, sigma: f32, [dx, dy]: [f32; 2]| -> IRect {
             let support = GAUSSIAN_DEVIATIONS as f32 * sigma;
             let spread = Rect::new(-support, -support, support, support).with_offset((-dx, -dy));
             let spread = matrix.map_rect(spread).0;
             let shift = matrix.map_origin();
-            let mut read = Rect::from_irect(self.visible);
+            let mut read = Rect::from_irect(visible);
             read.left += spread.left - shift.x;
             read.top += spread.top - shift.y;
             read.right += spread.right - shift.x;
             read.bottom += spread.bottom - shift.y;
-            let read: IRect = read.round_out();
-            self.visible = if read_in_place {
-                IRect::join(&self.visible, &read)
-            } else {
-                read
+            read.round_out()
+        };
+        for effect in effects.iter().rev() {
+            self.visible = match effect {
+                Effect::Blur { sigma } => around(self.visible, *sigma, [0.; 2]),
+                Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => {
+                    let read = around(self.visible, shadow.sigma, shadow.offset);
+                    IRect::join(&self.visible, &read)
+                }
+                Effect::Look(_) => {
+                    let sides = [self.visible.width(), self.visible.height()];
+                    self.coarse = Some(sides[0] as f32 * sides[1] as f32);
+                    self.visible
+                }
             };
             if let Some(edges) = edges {
                 self.visible = nearest(self.visible, &matrix, edges);
@@ -202,8 +213,17 @@ impl PixelGrid {
         self.to_pixels.to_m33()
     }
 
-    pub(super) fn visible(&self) -> IRect {
-        self.visible
+    /// Every image that something inside of a box is painted on, and the part of
+    /// it that can show.
+    pub(super) fn images(&self, bounds: Rect) -> impl Iterator<Item = (Matrix, IRect)> {
+        let matrix = self.matrix();
+        let coarse = self.coarse.map(|pixels| {
+            let all = matrix.map_rect(bounds).0;
+            let share = (pixels / (all.width() * all.height())).sqrt().min(1.);
+            let matrix = Matrix::scale((share, share)) * matrix;
+            (matrix, matrix.map_rect(bounds).0.round_out())
+        });
+        std::iter::once((matrix, self.visible)).chain(coarse)
     }
 
     /// How many pixels a unit takes inside of a box, across and down.
@@ -255,7 +275,7 @@ fn nearest(area: IRect, to_pixels: &Matrix, edges: Rect) -> IRect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nothing_picture::{Color, Shadow};
+    use nothing_picture::{Color, Look, Shader, Shadow, Shared};
 
     #[test]
     fn effects_can_bring_in_what_stands_outside_the_picture() {
@@ -276,7 +296,7 @@ mod tests {
             let mut pixels = PixelGrid::new([20, 10], [2., 1.]);
             pixels.stand(&Matrix::translate((5., 5.)));
             pixels.reach(effects, None);
-            pixels.visible()
+            pixels.visible
         };
         assert_eq!(visible(&[]), IRect::new(0, 0, 20, 10));
         // Three units are six pixels across and three down.
@@ -300,9 +320,9 @@ mod tests {
             let mut pixels = PixelGrid::new([12, 10], [2., 1.]);
             pixels.stand(&Matrix::translate((5., 5.)));
             pixels.clip(edges);
-            assert_eq!(pixels.visible(), IRect::new(10, 5, 12, 9));
+            assert_eq!(pixels.visible, IRect::new(10, 5, 12, 9));
             pixels.reach(&[effect], Some(edges));
-            pixels.visible()
+            pixels.visible
         };
         let blur = |sigma| Effect::Blur { sigma };
         assert_eq!(visible(blur(0.3)), IRect::new(10, 5, 15, 9));
@@ -327,13 +347,56 @@ mod tests {
         let mut pixels = PixelGrid::new([20, 10], [1.; 2]);
         pixels.stand(&Matrix::translate((15.5, 0.)));
         pixels.clip(Rect::from_wh(100., 4.5));
-        assert_eq!(pixels.visible(), IRect::new(15, 0, 20, 5));
+        assert_eq!(pixels.visible, IRect::new(15, 0, 20, 5));
         pixels.stand(&Matrix::translate((10., 0.)));
         pixels.clip(Rect::from_wh(4., 4.));
-        assert!(pixels.visible().is_empty());
+        assert!(pixels.visible.is_empty());
         // Nothing is left for an effect to bring in.
         pixels.reach(&[Effect::Blur { sigma: 9. }], None);
-        assert!(pixels.visible().is_empty());
+        assert!(pixels.visible.is_empty());
+    }
+
+    /// However large something is and however little of it shows, a shader reads
+    /// about as many pixels of it.
+    #[test]
+    fn a_shader_sees_the_rest_with_no_more_pixels_than_the_picture_has() {
+        let (file, text) = ("looks/any.wgsl".into(), String::new());
+        let shader = Shared::new(Shader { file, text });
+        let look = Effect::Look(Look::new(shader, Vec::new(), 0.));
+        let mut pixels = PixelGrid::new([20, 10], [1.; 2]);
+        pixels.stand(&Matrix::scale((50., 50.)));
+        let images = |pixels: &PixelGrid, bounds| -> Vec<_> {
+            let images = pixels.images(bounds);
+            images
+                .map(|(matrix, shown)| (matrix.scale_x(), shown))
+                .collect()
+        };
+        let plain = (50., IRect::new(0, 0, 20, 10));
+        let large = Rect::from_xywh(-40., -10., 80., 40.);
+        assert_eq!(images(&pixels, large), [plain]);
+        pixels.reach(&[look, Effect::Blur { sigma: 0.11 }], None);
+        let plain = (50., IRect::new(-17, -17, 37, 27));
+        // The look comes before the blur, so it has to fill all that this reads.
+        let both = images(&pixels, large);
+        assert_eq!(both[0], plain);
+        let (scale, shown) = both[1];
+        assert!(
+            (scale - (54_f32 * 44. / 3200.).sqrt()).abs() < 1e-3,
+            "{scale}"
+        );
+        assert_eq!(shown, IRect::new(-35, -9, 35, 26));
+        // Nothing is ever finer than in the picture.
+        let small = Rect::from_wh(0.2, 0.2);
+        assert_eq!(
+            images(&pixels, small),
+            [plain, (50., IRect::new(0, 0, 10, 10))]
+        );
+        // It sees what stands past the edge of the picture, too.
+        pixels.clip(Rect::from_xywh(5., 5., 9., 9.));
+        assert!(pixels.visible.is_empty());
+        assert_eq!(images(&pixels, large)[1], both[1]);
+        pixels.hide();
+        assert_eq!(images(&pixels, large), [(50., IRect::default())]);
     }
 
     /// The pixels of a floor, as a camera sees it that looks along it from a
@@ -387,13 +450,13 @@ mod tests {
         let mut pixels = floor(100.);
         let square = ahead(250., 20.);
         let there = pixels.near(square);
-        let seen = there.visible();
+        let seen = there.visible;
         pixels.stand(&Matrix::scale((4., 4.)));
         // The same square, in units that are four times as long.
         let square = Rect::from_xywh(-2.5, 62.5, 5., 5.);
         assert_eq!(pixels.units(square), [16.; 2]);
         let here = pixels.near(square);
-        assert_eq!(here.visible(), seen);
+        assert_eq!(here.visible, seen);
         assert_eq!(here.pixel(), there.pixel() / 4.);
         assert_eq!(
             here.matrix().map_rect(square).0,
