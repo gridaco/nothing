@@ -12,12 +12,13 @@ use crate::{
         nodes::cut,
         order::{Run, Spot},
     },
+    sheet::SPARED,
     split::Line,
     textures::Textures,
 };
 use coat::{CoatData, StopData};
 use nothing_picture::{Blend, Mesh};
-use pipelines::{Mix, Pipeline, SPARED};
+use pipelines::{Mix, Pipeline};
 use std::ops::Range;
 
 /// One corner of a triangle, in pixels of its tile.

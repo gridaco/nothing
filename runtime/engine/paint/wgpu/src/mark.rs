@@ -6,9 +6,8 @@ mod strips;
 use crate::{
     pixels::{Area, Block, ToPixels},
     sheet::{LONGEST, ROOM, Shelf, shelves},
-    soften,
     textures::Textures,
-    works::{About, From, Tool, Work, Works},
+    works::{From, Tool, Work, Works, about},
 };
 use nothing_picture::{Mark, Overlap, Tone};
 pub(crate) use press::{Press, TAKEN, TONE};
@@ -70,19 +69,26 @@ pub(crate) fn finish(works: &mut Works, laid: From, mark: &Mark, block: Block) -
         Tone::Scattered {
             overlap: Overlap::Accumulate,
             ..
-        } => {
-            let mut about = About::default();
-            about[0] = points;
-            works.add(Work {
-                tool: Tool::Cover,
-                size: block.size,
-                from: laid,
-                other: None,
-                about,
-            })
-        }
+        } => works.add(Work {
+            tool: Tool::Cover,
+            size: block.size,
+            from: laid,
+            other: None,
+            about: about(&[points]),
+        }),
         _ if points == 1 => laid,
-        _ => soften::points(works, laid, block, points),
+        _ => {
+            let here = Block {
+                min: [0; 2],
+                ..block
+            };
+            let there = Block {
+                size: block.size.map(|side| side * points),
+                ..here
+            };
+            // Two in a row are read at once, from the middle between them.
+            works.gather((laid, there), here, [true; 2], &[([0.; 2], 1.)])
+        }
     }
 }
 

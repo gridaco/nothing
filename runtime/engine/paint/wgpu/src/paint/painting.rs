@@ -1,7 +1,7 @@
 //! Records what the device has to do for a window, stage by stage.
 use super::Tools;
 use crate::{
-    fill::{Call, Share, Source, pipelines::DEPTH},
+    fill::{Call, Share, Source},
     lens::Album,
     mark::TAKEN,
     plan::{
@@ -11,7 +11,7 @@ use crate::{
     pool::{Finished, Kind, Pool, Sheet},
     portions::Portions,
     recorder::Recorder,
-    sheet::{LONGEST, Shelf},
+    sheet::{DEPTH, LONGEST, Shelf},
     split::SPLIT,
     textures::Textures,
     works::{From, Tool},

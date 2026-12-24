@@ -3,7 +3,7 @@
 //! together on it, so nothing flickers when it moves.
 use crate::{
     pixels::{Block, ToPixels},
-    works::{About, From, Tool, Work, Works},
+    works::{From, Tool, Work, Works, about, bits},
 };
 use nothing_picture::Pixels;
 
@@ -27,19 +27,17 @@ pub(crate) fn shrink(
     shown: Block,
 ) -> From {
     let place = place.moved(shown.min.map(|min| -f64::from(min)));
-    let mut about = About::default();
+    let mut all = Vec::new();
     if let Some(back) = place.back() {
         let numbers = [back.columns().as_flattened(), &together(&back)].concat();
-        for (about, number) in about.iter_mut().zip(numbers) {
-            *about = (number as f32).to_bits();
-        }
-        about[8..10].copy_from_slice(&pixels.size());
+        all.extend(numbers.into_iter().map(bits));
+        all.extend(pixels.size());
     }
     works.add(Work {
         tool: Tool::Shrink,
         size: shown.size,
         from: From::Pixels(from),
         other: None,
-        about,
+        about: about(&all),
     })
 }

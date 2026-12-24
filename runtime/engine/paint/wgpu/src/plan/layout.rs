@@ -6,18 +6,16 @@ use super::{
 };
 use crate::{
     average::Quality,
-    fill::{Call, pipelines::SHEET},
     footage,
     lens::{Album, Flat},
     mark::{self, TONE, Tones},
     pool::{Kind, STILL, Taken},
-    sheet::{LONGEST, Shelf},
+    sheet::{LONGEST, SHEET, Shelf},
     soften::{self, Image},
     split::SPLIT,
     textures::Textures,
     works::{From, WorkData, Works},
 };
-use std::ops::Range;
 
 /// Where some finished pixels are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -151,15 +149,13 @@ impl Layout {
     }
 
     /// Which textures nothing reads any more, once a stage is done. The picture
-    /// itself is never among them. `calls` are what each stage draws, of all
-    /// `draws`.
-    pub(crate) fn done(&self, calls: &[Vec<Range<usize>>], draws: &[Call]) -> Vec<Vec<usize>> {
+    /// itself is never among them. `drawn` are the textures that the draws of
+    /// each stage read.
+    pub(crate) fn done(&self, drawn: &[Vec<usize>]) -> Vec<Vec<usize>> {
         let mut last = vec![None; self.stages.len()];
         for (number, stage) in self.stages.iter().enumerate() {
             let mut reads = |texture: usize| last[texture] = Some(number);
-            for call in calls[number].iter().flat_map(|calls| &draws[calls.clone()]) {
-                call.reads().for_each(&mut reads);
-            }
+            drawn[number].iter().copied().for_each(&mut reads);
             let shelves = match stage {
                 Stage::Album(album) => &album.shelves[..],
                 Stage::Works(shelf) => std::slice::from_ref(shelf),

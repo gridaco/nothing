@@ -6,10 +6,10 @@ use super::{
 };
 use crate::{
     cut::Shape,
-    fill::pipelines::COUNTED,
     footage,
     mark::ends_itself,
     pixels::{Area, Block, ToPixels},
+    sheet::COUNTED,
     soften::{self, Spread},
 };
 use nothing_picture::{Blend, BoxShadow, Clip, Color, Fill, Ink, Mark, Reading, Scene};

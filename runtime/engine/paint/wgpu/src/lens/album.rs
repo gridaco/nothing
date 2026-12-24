@@ -3,7 +3,7 @@ use super::part::Part;
 use crate::{
     pixels::Block,
     sheet::{LONGEST, ROOM, Rows, Shelf},
-    works::{About, From, Tool, Work, Works},
+    works::{From, Tool, Work, Works, about},
 };
 use nothing_picture::Lens;
 use std::cmp::Reverse;
@@ -90,14 +90,12 @@ impl Print {
         let first = |axis: usize| block.min[axis] * side as i32 - self.image.min[axis];
         let [width, height] = self.image.size;
         let numbers = [first(0) as u32, first(1) as u32, width, height, side];
-        let mut about = About::default();
-        about[..numbers.len()].copy_from_slice(&numbers);
         let work = Work {
             tool,
             size: block.size,
             from: From::Image(self.still),
             other: None,
-            about,
+            about: about(&numbers),
         };
         (work, block)
     }

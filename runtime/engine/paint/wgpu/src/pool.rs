@@ -2,7 +2,7 @@
 //! nothing reads it any more, and whoever needs its size next gets it again.
 use crate::{
     bindings::Bindings,
-    fill::pipelines::{SAMPLES, SHEET},
+    sheet::{SAMPLES, SHEET},
     textures::Textures,
 };
 use std::{collections::HashMap, sync::Arc};

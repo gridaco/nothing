@@ -38,3 +38,41 @@ fn pixel(work: Work, blocks: Blocks) -> vec2i {
 fn middle(work: Work, blocks: Blocks) -> vec2f {
     return vec2f(pixel(work, blocks)) + 0.5;
 }
+
+struct Tap {
+    at: vec2f,
+    share: f32,
+}
+
+struct Gather {
+    blocks: Blocks,
+    // From the middle of a pixel to where it is on the block that is read.
+    scale: vec2f,
+    offset: vec2f,
+    // The middles of the outermost pixels that can be read.
+    low: vec2f,
+    high: vec2f,
+    first: u32,
+    @size(60) count: u32,
+}
+
+@group(0) @binding(0) var<storage, read> gathers: array<Gather>;
+@group(0) @binding(1) var<storage, read> taps: array<Tap>;
+
+// Read the source between its pixels.
+fn between(blocks: Blocks, at: vec2f, low: vec2f, high: vec2f) -> vec4f {
+    let there = clamp(at, low, high) + vec2f(blocks.first);
+    return textureSampleLevel(source, evenly, there / vec2f(textureDimensions(source)), 0.0);
+}
+
+@fragment
+fn gather(work: Work) -> @location(0) vec4f {
+    let about = gathers[work.number];
+    let at = middle(work, about.blocks) * about.scale + about.offset;
+    var sum = vec4f();
+    for (var number = 0u; number < about.count; number++) {
+        let tap = taps[about.first + number];
+        sum += between(about.blocks, at + tap.at, about.low, about.high) * tap.share;
+    }
+    return sum;
+}

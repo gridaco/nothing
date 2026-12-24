@@ -25,6 +25,7 @@ use crate::{
 use anyhow::{Result, ensure};
 use nothing_picture::Picture;
 use painting::{Painting, Turn};
+use std::ops::Range;
 use wgpu::util::DeviceExt;
 
 /// Paints pictures, and keeps what the next one can use again.
@@ -247,7 +248,12 @@ impl Painter {
 
         // A wide blur can read as much for half a window. Then it doesn't help
         // to divide that.
-        let done = layout.done(&calls, &draws);
+        let drawn = calls.iter().map(|calls: &Vec<Range<usize>>| {
+            let draws = calls.iter().flat_map(|calls| &draws[calls.clone()]);
+            draws.flat_map(Call::reads).collect()
+        });
+        let drawn: Vec<_> = drawn.collect();
+        let done = layout.done(&drawn);
         let bytes = layout.bytes(&done);
         let helps = before.is_none_or(|before| bytes < before / 4 * 3);
         if bytes > room.bytes && helps && !room.is_plenty(&window) {

@@ -5,6 +5,7 @@
 //! hundred shadows take as many passes over the device as a single one.
 use crate::{
     bindings::Bindings,
+    pixels::Block,
     pool::STILL,
     sheet::{Shelf, shelves},
 };
@@ -82,6 +83,27 @@ impl Tool {
 /// What a shader has to know, besides where the blocks are.
 pub(crate) type About = [u32; 24];
 
+/// The numbers of a shader, one after another.
+pub(crate) fn about(numbers: &[u32]) -> About {
+    let mut about = About::default();
+    about[..numbers.len()].copy_from_slice(numbers);
+    about
+}
+
+/// One of them that isn't whole.
+pub(crate) fn bits(number: f64) -> u32 {
+    (number as f32).to_bits()
+}
+
+/// The middles of the outermost pixels of a block, from its corner.
+pub(crate) fn middles(block: Block) -> [f64; 4] {
+    let [width, height] = block.size.map(f64::from);
+    [0.5, 0.5, width - 0.5, height - 0.5]
+}
+
+/// A point to read, from the middle of a pixel, and how much it counts.
+pub(crate) type Tap = ([f64; 2], f64);
+
 #[derive(Debug)]
 pub(crate) struct Work {
     pub(crate) tool: Tool,
@@ -115,6 +137,35 @@ impl Works {
     pub(crate) fn add(&mut self, work: Work) -> From {
         self.list.push(work);
         From::Work(self.list.len() - 1)
+    }
+
+    /// Add up some points around each pixel of a block. They lie on the block
+    /// that is `read`, which has two pixels for one where this halves it. See
+    /// `Gather` in `works.wgsl`.
+    pub(crate) fn gather(
+        &mut self,
+        (from, read): (From, Block),
+        here: Block,
+        halves: [bool; 2],
+        taps: &[Tap],
+    ) -> From {
+        let first = self.numbers.len() as u32;
+        let tap = |&([x, y], share): &Tap| [x, y, share, 0.].map(|n| n as f32);
+        self.numbers.extend(taps.iter().map(tap));
+        let scale = halves.map(|halves| if halves { 2. } else { 1. });
+        let offset =
+            [0, 1].map(|axis| f64::from(here.min[axis]) * scale[axis] - f64::from(read.min[axis]));
+        let numbers = [scale, offset].concat();
+        let mut all: Vec<_> = numbers.into_iter().map(bits).collect();
+        all.extend(middles(read).map(bits));
+        all.extend([first, taps.len() as u32]);
+        self.add(Work {
+            tool: Tool::Gather,
+            size: here.size,
+            from,
+            other: None,
+            about: about(&all),
+        })
     }
 
     /// Find out which works can be done at once. All that they read outside of

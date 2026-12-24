@@ -12,7 +12,7 @@ mod tiles;
 use crate::{
     average::Quality,
     pixels::{Area, Block, ToPixels},
-    works::{About, From, Tool, Work, Works},
+    works::{From, Tool, Work, Works, about, bits},
 };
 pub(crate) use album::{Album, Flat};
 use nothing_picture::{Color, Lens, Pose, Space};
@@ -171,7 +171,7 @@ impl<'a> Sight<'a> {
             [red * alpha, green * alpha, blue * alpha, alpha]
         }));
         all.extend([1. / self.lens.focus, self.lens.near, self.lens.far]);
-        let mut about: Vec<_> = all.into_iter().map(|n| (n as f32).to_bits()).collect();
+        let mut all: Vec<_> = all.into_iter().map(bits).collect();
         let first_ray = works.numbers.len();
         works.numbers.extend(&rays);
         let first_plane = works.numbers.len();
@@ -197,7 +197,7 @@ impl<'a> Sight<'a> {
             [plane, near.nearest as f32, near.farthest as f32, 0.]
         });
         works.numbers.extend(planes);
-        about.extend([
+        all.extend([
             u32::from(self.lens.radius > 0.),
             first_ray as u32,
             rays.len() as u32,
@@ -205,15 +205,13 @@ impl<'a> Sight<'a> {
             tiles.across,
         ]);
         let [across, down] = spots.squares;
-        about.extend([across, down, album.copies].map(|n| (n as f32).to_bits()));
-        let mut numbers = About::default();
-        numbers[..about.len()].copy_from_slice(&about);
+        all.extend([across, down, album.copies].map(|number| bits(number.into())));
         let work = works.add(Work {
             tool: Tool::Follow,
             size: shown.size,
             from: From::Album(number),
             other: None,
-            about: numbers,
+            about: about(&all),
         });
         Some((album, work))
     }

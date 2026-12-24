@@ -1,5 +1,16 @@
 //! Several images side by side on one texture.
 
+/// The format of every sheet.
+pub(crate) const SHEET: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Counts masks, and tells what has painted a sample last.
+pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
+/// Every device keeps so many samples of a pixel.
+pub(crate) const SAMPLES: u32 = 4;
+/// Masks are counted in these bits of a sample.
+pub(crate) const COUNTED: u32 = 0x7f;
+/// This one says that nothing is painted there.
+pub(crate) const SPARED: u32 = 0x80;
+
 /// The longest side of a texture that every device has.
 pub(crate) const LONGEST: u32 = 8192;
 

@@ -4,10 +4,10 @@ mod kernel;
 use crate::{
     pixels::{Area, Block, Growth, ToPixels},
     plan::nodes::End,
-    works::{About, From, Tool, Work, Works},
+    works::{About, From, Tool, Work, Works, about, bits, middles},
 };
 pub(crate) use kernel::Spread;
-use kernel::{GROWS, Kernel, Line, Tap, half_taps};
+use kernel::{GROWS, Kernel, Line, half_taps};
 use nothing_picture::{Effect, Shadow};
 
 /// How far a shadow falls, in pixels.
@@ -321,7 +321,7 @@ fn soften(
     });
     for &(halves, block) in &steps.halvings[1..] {
         let next = within(block, &halved(halves));
-        from = gather(works, (from, here), next, halves, &half_taps(halves));
+        from = works.gather((from, here), next, halves, &half_taps(halves));
         here = next;
     }
     for (line, block) in &steps.lines {
@@ -331,7 +331,7 @@ fn soften(
         let next = within(*block, &spread);
         // Otherwise the same pixels only stand elsewhere.
         if !line.is_single() {
-            from = gather(works, (from, here), next, [false; 2], &line.taps);
+            from = works.gather((from, here), next, [false; 2], &line.taps);
         }
         here = next;
     }
@@ -347,17 +347,6 @@ fn soften(
 /// colors.
 fn near(block: Block, full: Block) -> Block {
     block.near(full.grown([1; 2], [1; 2]))
-}
-
-fn number(number: f64) -> u32 {
-    (number as f32).to_bits()
-}
-
-/// Lay out the numbers of a shader one after another.
-fn about(numbers: &[u32]) -> About {
-    let mut about = About::default();
-    about[..numbers.len()].copy_from_slice(numbers);
-    about
 }
 
 /// See `Light` in `soften.wgsl`.
@@ -378,7 +367,7 @@ fn to_light(image: &Image, here: Block, halves: [bool; 2], end: Option<&End>) ->
         let ways = [back.columns(), there.columns()];
         let corners = [inner.min, inner.max];
         let numbers = ways.as_flattened().iter().chain(&corners).flatten();
-        all.extend(numbers.map(|&part| number(part)));
+        all.extend(numbers.map(|&part| bits(part)));
     }
     about(&all)
 }
@@ -416,53 +405,6 @@ fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
     Some((there, back, inner))
 }
 
-/// See `Gather` in `soften.wgsl`.
-fn gather(
-    works: &mut Works,
-    (from, read): (From, Block),
-    here: Block,
-    halves: [bool; 2],
-    taps: &[Tap],
-) -> From {
-    let first = works.numbers.len() as u32;
-    let tap = |&([x, y], share): &Tap| [x, y, share, 0.].map(|n| n as f32);
-    works.numbers.extend(taps.iter().map(tap));
-    let scale = halves.map(|halves| if halves { 2. } else { 1. });
-    let offset =
-        [0, 1].map(|axis| f64::from(here.min[axis]) * scale[axis] - f64::from(read.min[axis]));
-    let numbers = [scale, offset].concat();
-    let mut all: Vec<_> = numbers.into_iter().map(number).collect();
-    all.extend(middles(read).map(number));
-    all.extend([first, taps.len() as u32]);
-    works.add(Work {
-        tool: Tool::Gather,
-        size: here.size,
-        from,
-        other: None,
-        about: about(&all),
-    })
-}
-
-/// Average an image that has so many points in a row for each pixel. An even
-/// number is read at once, from the middle between them.
-pub(crate) fn points(works: &mut Works, from: From, shown: Block, points: u32) -> From {
-    let there = Block {
-        size: shown.size.map(|side| side * points),
-        ..Block::default()
-    };
-    let here = Block {
-        min: [0; 2],
-        ..shown
-    };
-    gather(works, (from, there), here, [true; 2], &[([0.; 2], 1.)])
-}
-
-/// The middles of the outermost pixels of a block, from its corner.
-fn middles(block: Block) -> [f64; 4] {
-    let [width, height] = block.size.map(f64::from);
-    [0.5, 0.5, width - 0.5, height - 0.5]
-}
-
 /// Bring a soft image back to its size, with what a tool does to it then. See
 /// `Finish` in `soften.wgsl`.
 fn finish(
@@ -476,8 +418,8 @@ fn finish(
     let offset = [0, 1]
         .map(|axis| f64::from(shown.min[axis]) * scale[axis] - f64::from(soft.block.min[axis]));
     let numbers = [scale, offset].concat();
-    let mut all: Vec<_> = numbers.into_iter().map(number).collect();
-    all.extend(middles(soft.block).map(number));
+    let mut all: Vec<_> = numbers.into_iter().map(bits).collect();
+    all.extend(middles(soft.block).map(bits));
     all.extend(color.map(f32::to_bits));
     all.extend([0, 1].map(|axis| (shown.min[axis] - image.block.min[axis]) as u32));
     all.extend(image.block.size);

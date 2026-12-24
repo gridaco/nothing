@@ -1,5 +1,8 @@
 //! What a Gaussian adds up around each pixel.
-use crate::pixels::{Growth, ToPixels};
+use crate::{
+    pixels::{Growth, ToPixels},
+    works::Tap,
+};
 
 /// A Gaussian reads next to nothing past this many deviations.
 const DEVIATIONS: f64 = 3.;
@@ -43,14 +46,11 @@ pub(super) struct Kernel {
 /// What is added up for each pixel in one step.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Line {
-    /// Points to read, from the middle of the pixel, and how much each counts.
     pub(super) taps: Vec<Tap>,
     /// The first and the last pixel that this takes.
     pub(super) min: [i32; 2],
     pub(super) max: [i32; 2],
 }
-
-pub(super) type Tap = ([f64; 2], f64);
 
 impl Spread {
     pub(crate) fn new(sigma: f32, place: &ToPixels) -> Self {

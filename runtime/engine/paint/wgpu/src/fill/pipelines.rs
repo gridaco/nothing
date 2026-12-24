@@ -1,19 +1,11 @@
 //! How the device draws triangles, for each way to color them and to mix them
 //! with what is there.
 use super::Corner;
-use crate::bindings::Bindings;
+use crate::{
+    bindings::Bindings,
+    sheet::{COUNTED, DEPTH, SAMPLES, SHEET, SPARED},
+};
 use std::collections::HashMap;
-
-/// The format of every sheet.
-pub(crate) const SHEET: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-/// Counts masks, and tells what has painted a sample last.
-pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
-/// Every device keeps so many samples of a pixel.
-pub(crate) const SAMPLES: u32 = 4;
-/// Masks are counted in these bits of a sample.
-pub(crate) const COUNTED: u32 = 0x7f;
-/// This one says that nothing is painted there.
-pub(crate) const SPARED: u32 = 0x80;
 
 /// One way to draw. Nothing paints a sample twice where its triangles lie on
 /// each other.
