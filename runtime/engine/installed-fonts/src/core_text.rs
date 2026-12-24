@@ -153,6 +153,16 @@ mod tests {
         assert!(found(400, '\u{fe00}').is_none_or(|font| font.has('\u{fe00}')));
     }
 
+    /// Helvetica has this character in Regular, but not in Light.
+    #[test]
+    fn a_byte_order_mark_is_a_character_too() {
+        let fonts = Fonts::new().unwrap();
+        for weight in [300, 400] {
+            let font = fonts.with_character("Helvetica", weight, '\u{feff}');
+            assert!(font.unwrap().has('\u{feff}'));
+        }
+    }
+
     /// The hundreds are what AppKit has under `NSFontWeight` on macOS 26.
     #[test]
     fn weights_have_the_scale_of_appkit() {

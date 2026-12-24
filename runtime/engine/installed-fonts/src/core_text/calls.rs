@@ -141,7 +141,12 @@ impl Font {
     /// The font that Core Text shows this character with where this font is
     /// asked for. That can be this font, and one that lacks the character too.
     pub fn replacement(&self, character: char) -> Option<Self> {
-        let text = CFString::from_str(character.encode_utf8(&mut [0; 4]));
+        let mut units = [0; 2];
+        let units = character.encode_utf16(&mut units);
+        // Not from UTF-8: U+FEFF would be a byte order mark there, and dropped.
+        // SAFETY: we pass a slice, which the call copies.
+        let text =
+            unsafe { CFString::with_characters(None, units.as_ptr(), units.len() as CFIndex) }?;
         let all = CFRange {
             location: 0,
             length: text.length(),
