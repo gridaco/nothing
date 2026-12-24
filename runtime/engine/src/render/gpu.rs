@@ -148,29 +148,35 @@ impl Gpu {
             )?;
             let background_pipeline = Self::compile_pipeline(
                 &device,
-                &EffectText::engine(concat!(
-                    include_str!("gpu/fullscreen.wgsl"),
-                    "\n",
-                    include_str!("gpu/background.wgsl")
-                )),
+                &EffectText::Engine(
+                    concat!(
+                        include_str!("gpu/fullscreen.wgsl"),
+                        "\n",
+                        include_str!("gpu/background.wgsl")
+                    )
+                    .into(),
+                ),
                 TARGET_FORMAT,
                 None,
                 EffectLayout::Sampled(0),
             )?;
             let exposure_pipeline = Self::compile_pipeline(
                 &device,
-                &EffectText::engine(include_str!("exposure.wgsl")),
+                &EffectText::Engine(include_str!("exposure.wgsl").into()),
                 TARGET_FORMAT,
                 None,
                 EffectLayout::Inferred,
             )?;
             let shadow_tint = Self::compile_pipeline(
                 &device,
-                &EffectText::engine(concat!(
-                    include_str!("gpu/fullscreen.wgsl"),
-                    "\n",
-                    include_str!("gpu/shadow.wgsl")
-                )),
+                &EffectText::Engine(
+                    concat!(
+                        include_str!("gpu/fullscreen.wgsl"),
+                        "\n",
+                        include_str!("gpu/shadow.wgsl")
+                    )
+                    .into(),
+                ),
                 TARGET_FORMAT,
                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 EffectLayout::Sampled(1),

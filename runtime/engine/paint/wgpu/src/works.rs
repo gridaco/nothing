@@ -10,6 +10,7 @@ use crate::{
     shader::own_shader,
     sheet::{Shelf, shelves},
 };
+use anyhow::Result;
 use std::{collections::HashMap, ops::Range};
 
 /// What a work reads.
@@ -358,12 +359,13 @@ impl Workshop {
         }
     }
 
-    /// Make a tool ready.
-    pub(crate) fn want(&mut self, tool: Tool) {
+    /// Make a tool ready, unless there is a mistake in its shader.
+    pub(crate) fn want(&mut self, tool: Tool) -> Result<()> {
         if !self.tools.contains_key(&tool) {
             let pipeline = self.make(tool);
             self.tools.insert(tool, pipeline);
         }
+        Ok(())
     }
 
     pub(crate) fn pipeline(&self, tool: Tool) -> &wgpu::RenderPipeline {

@@ -103,7 +103,11 @@ fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
     let window = work(&device().0, || {
         painter.window(picture, (whole, None), Quality::Draft, room, (&to, true))
     });
-    window.err().map(|full| full.much)
+    match window {
+        Err(Unpainted::Full(full)) => Some(full.much),
+        Err(Unpainted::Wrong(error)) => panic!("{error}"),
+        Ok(()) => None,
+    }
 }
 
 /// A window that shows too much is divided, even if all images have room.

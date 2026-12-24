@@ -1,13 +1,12 @@
-//! An effect joined with the engine's part, and what is said about a mistake.
+//! The effects that an author can write for a layer.
 //!
 //! An author writes one function. The engine's part calls it and brings what it
-//! reads the picture with. The author's text comes first: the order means
-//! nothing in WGSL, and wgpu counts lines from the start of a shader. So its
-//! lines are those of the author's file.
+//! reads the picture with.
 use super::ShaderKind;
 use crate::graphics::ShaderText;
 use anyhow::{Error, Result, anyhow};
-use std::fmt::Display;
+use nothing_paint_wgpu::{AuthorShader, own_shader};
+use std::{borrow::Cow, fmt::Display};
 
 impl ShaderKind {
     /// What an effect of this kind has to declare. The engine's part calls it.
@@ -30,90 +29,45 @@ impl ShaderKind {
     }
 }
 
-pub(super) struct EffectText<'a> {
-    effect: ShaderText<'a>,
-    declaration: &'static str,
-    joined: String,
+/// A shader of the compositor.
+pub(super) enum EffectText<'a> {
+    /// The engine wrote all of it.
+    Engine(Cow<'a, str>),
+    /// The engine calls what an author wrote.
+    Author(AuthorShader<'a>),
 }
 
 impl<'a> EffectText<'a> {
     pub fn new(kind: ShaderKind, effect: ShaderText<'a>, engine: &str) -> Self {
-        Self {
-            effect,
-            declaration: kind.declaration(),
-            joined: format!("{}\n{engine}", effect.text),
+        match effect.file {
+            Some(file) => Self::Author(AuthorShader::new(
+                file,
+                effect.text,
+                kind.declaration(),
+                engine,
+            )),
+            None => Self::Engine(format!("{}\n{engine}", effect.text).into()),
         }
     }
 
-    /// A shader that no author has a part in.
-    pub fn engine(text: &str) -> Self {
-        Self {
-            effect: ShaderText::engine(""),
-            declaration: "",
-            joined: text.to_owned(),
-        }
-    }
-
-    /// Fails with the author's file, the place in it and wgpu's words if there
-    /// is a mistake.
     pub fn compile(&self, device: &wgpu::Device) -> Result<wgpu::ShaderModule> {
-        let file = self.effect.file.map(|file| file.to_string_lossy());
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(file.as_deref().unwrap_or("Nothing graphics shader")),
-            source: wgpu::ShaderSource::Wgsl(self.joined.as_str().into()),
-        });
-        let mistake = pollster::block_on(module.get_compilation_info())
-            .messages
-            .into_iter()
-            .find(|message| message.message_type == wgpu::CompilationMessageType::Error);
-        match mistake {
-            Some(mistake) => Err(self.mistake(mistake.message.trim(), mistake.location)),
-            None => Ok(module),
+        match self {
+            Self::Engine(text) => Ok(own_shader(device, "compositor", text)),
+            Self::Author(shader) => shader.module(device).map_err(invalid),
         }
-    }
-
-    fn mistake(&self, words: &str, place: Option<wgpu::SourceLocation>) -> Error {
-        let Some(place) = place.filter(|_| self.effect.file.is_some()) else {
-            return self.error(words);
-        };
-        let start = place.offset as usize;
-        if start < self.effect.text.len() {
-            // wgpu counts columns in bytes, people count characters.
-            let before = self.joined.get(..start).unwrap_or_default();
-            let column = before.chars().rev().take_while(|&c| c != '\n').count() + 1;
-            return self.error_at(format_args!(":{}:{column}", place.line_number), words);
-        }
-        // The mistake is the author's, but it only shows in the engine's part.
-        let called = self.joined.get(start..start + place.length as usize);
-        let missing = self
-            .declaration
-            .strip_prefix("fn ")
-            .zip(called)
-            .and_then(|(declared, called)| declared.strip_prefix(called))
-            .is_some_and(|rest| rest.starts_with('('));
-        if missing {
-            return self.error(format_args!("there is no `{}` in it", self.declaration));
-        }
-        self.error(format_args!(
-            "it doesn't fit the engine's part of the shader. An effect declares \
-             `{}`, closes every brace, and leaves the engine's own names and \
-             bindings alone. Here the engine's part begins at line {}: {words}",
-            self.declaration,
-            self.effect.text.matches('\n').count() + 2,
-        ))
     }
 
     /// Something is wrong that has no place in the text.
     pub fn error(&self, reason: impl Display) -> Error {
-        self.error_at("", reason)
-    }
-
-    fn error_at(&self, place: impl Display, reason: impl Display) -> Error {
-        match self.effect.file {
-            Some(file) => anyhow!("invalid layer effect {}{place}: {reason}", file.display()),
-            None => anyhow!("invalid shader of the engine: {reason}"),
+        match self {
+            Self::Engine(_) => anyhow!("invalid shader of the engine: {reason}"),
+            Self::Author(shader) => invalid(shader.error(reason)),
         }
     }
+}
+
+fn invalid(error: Error) -> Error {
+    anyhow!("invalid layer effect {error}")
 }
 
 #[cfg(test)]

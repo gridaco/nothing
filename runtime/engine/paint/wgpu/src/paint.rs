@@ -22,7 +22,7 @@ use crate::{
     textures::Textures,
     works::{Tool, Workshop},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Error, Result, ensure};
 use nothing_picture::Picture;
 use painting::{Painting, Turn};
 use std::ops::Range;
@@ -63,7 +63,7 @@ impl Tools {
     }
 
     /// Make ready what a window needs.
-    fn want(&mut self, layout: &Layout, draws: &[Call]) {
+    fn want(&mut self, layout: &Layout, draws: &[Call]) -> Result<()> {
         for draw in draws {
             self.pipelines.want(draw.pipeline);
         }
@@ -71,11 +71,12 @@ impl Tools {
             self.press.want(call.lay);
         }
         for work in &layout.works.list {
-            self.workshop.want(work.tool);
+            self.workshop.want(work.tool)?;
         }
         if (layout.stages.iter()).any(|stage| matches!(stage, Stage::Album(_))) {
-            self.workshop.want(Tool::Halve);
+            self.workshop.want(Tool::Halve)?;
         }
+        Ok(())
     }
 }
 
@@ -143,7 +144,8 @@ impl Painter {
         while let Some(some) = room {
             match self.windows(picture, quality, some, &to) {
                 Ok(()) => break,
-                Err(full) => room = some.less(full.saves),
+                Err(Unpainted::Full(full)) => room = some.less(full.saves),
+                Err(Unpainted::Wrong(error)) => return Err(error),
             }
         }
         self.cuts.sweep();
@@ -164,7 +166,7 @@ impl Painter {
         quality: Quality,
         room: Room,
         to: &Destination<'_>,
-    ) -> Result<(), Full> {
+    ) -> Result<(), Unpainted> {
         let mut first = true;
         let whole = Block {
             min: [0; 2],
@@ -181,7 +183,7 @@ impl Painter {
                         first = false;
                         continue;
                     }
-                    Err(full) => {
+                    Err(Unpainted::Full(full)) => {
                         let much = full.much;
                         let is_hopeless = match much {
                             TooMuch::Pixels(_) => room.is_plenty(&window) && much.stays(before),
@@ -189,10 +191,11 @@ impl Painter {
                             TooMuch::Bytes(_) => much.stays(before),
                         };
                         if is_hopeless {
-                            return Err(full);
+                            return Err(Unpainted::Full(full));
                         }
                         why = Some(much);
                     }
+                    Err(wrong) => return Err(wrong),
                 }
             }
             let [one, other] = window.halves();
@@ -211,12 +214,12 @@ impl Painter {
         quality: Quality,
         room: Room,
         (to, first): (&Destination<'_>, bool),
-    ) -> Result<(), Full> {
+    ) -> Result<(), Unpainted> {
         // First everything that needs no device.
         let nodes = Nodes::new(picture, &window, &mut self.cuts);
         let plan = Plan::new(&nodes, window, quality, room);
         let saves = plan.saves;
-        let full = |much| Full { much, saves };
+        let full = |much| Unpainted::Full(Full { much, saves });
         let pixels = TooMuch::Pixels(plan.pixels());
         if !plan.fits(room) {
             return Err(full(pixels));
@@ -296,7 +299,7 @@ impl Painter {
         if window.size != picture.size {
             self.pool.clear();
         }
-        self.tools.want(&layout, &draws);
+        self.tools.want(&layout, &draws)?;
         self.textures.finish(&self.tools.bindings);
         let [works, numbers, coats, stops, data] = lists;
         let storage = wgpu::BufferUsages::STORAGE;
@@ -376,7 +379,20 @@ impl Painter {
     }
 }
 
-/// A window that isn't painted at once.
+/// Why a window isn't painted.
+enum Unpainted {
+    Full(Full),
+    /// Something in the picture has a mistake.
+    Wrong(Error),
+}
+
+impl From<Error> for Unpainted {
+    fn from(error: Error) -> Self {
+        Self::Wrong(error)
+    }
+}
+
+/// It takes too much at once.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Full {
     much: TooMuch,
@@ -384,7 +400,7 @@ struct Full {
     saves: bool,
 }
 
-/// Why it isn't.
+/// What is too much.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum TooMuch {
     /// Its images have no room. All of them together have so many pixels.

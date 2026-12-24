@@ -31,3 +31,4 @@ pub use average::Quality;
 #[cfg(doc)]
 use nothing_picture::Picture;
 pub use paint::Painter;
+pub use shader::{AuthorShader, own_shader};
