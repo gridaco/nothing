@@ -581,8 +581,9 @@ fn many_planes_cover_each_other() {
         let picture = view.picture();
         let window = Block { min: [0; 2], size };
         let nodes = Nodes::new(&picture, &window, &mut painter.cuts);
-        let plan = Plan::new(&nodes, window, Room::of(ROOM));
-        let layout = Layout::new(&plan, Quality::Finished, &mut painter.textures).unwrap();
+        let room = Room::of(ROOM);
+        let plan = Plan::new(&nodes, window, Quality::Finished, room);
+        let layout = Layout::new(&plan, Quality::Finished, room, &mut painter.textures).unwrap();
         let turns = (0..layout.works.list.len()).map(|work| layout.works.turns(work));
         let turns = turns.max();
         assert!(radius == 0. || turns > Some(1), "{turns:?}");
@@ -904,7 +905,8 @@ fn no_pixel_is_lost_where_blurred_planes_end() {
 }
 
 /// Much of what is close to an open lens is far out of focus. Where all of it
-/// together takes too much, it is painted smaller, and still looks the same.
+/// together takes too much, the picture is divided, or that is painted smaller.
+/// It still looks the same.
 #[test]
 fn a_floor_close_to_an_open_lens_takes_little_room() {
     // Similar tones, so that it makes no difference how they are averaged.
@@ -920,7 +922,6 @@ fn a_floor_close_to_an_open_lens_takes_little_room() {
         let across = rect([0., at], [800., at + 5.]);
         items.push(Place::HERE, drawing(across, plain(gray(60))));
     }
-    let mut painter = painter();
     // Through the middle of the lens, through its rim, and beside it.
     for below in [0., 3.9, 6.] {
         let floor = Pose {
@@ -932,18 +933,17 @@ fn a_floor_close_to_an_open_lens_takes_little_room() {
             ..view(open(4.), vec![(floor, items.clone())])
         };
         let picture = view.picture();
-        let window = Block {
-            min: [0; 2],
-            size: picture.size,
-        };
         let [plenty, little] = [3_000_000, 300_000].map(|pixels| {
+            let mut painter = painter();
             let painted = squeezed(&mut painter, &picture, Quality::Finished, pixels);
-            let nodes = Nodes::new(&picture, &window, &mut painter.cuts);
-            let plan = Plan::new(&nodes, window, Room::of(pixels));
-            let taken: u64 = plan.images.iter().map(|image| image.block.count()).sum();
-            (bytes(&painted.unwrap()), taken)
+            (bytes(&painted.unwrap()), painter.pool.load.most)
         });
-        assert!(little.1 < 4 * 300_000, "{below}: {}", little.1);
+        assert!(
+            little.1 * 3 < plenty.1,
+            "{below}: {} {}",
+            little.1,
+            plenty.1
+        );
         for (one, other) in plenty.0.iter().zip(&little.0) {
             let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
             assert!(off.max() <= Some(10), "{below}: {one:?} {other:?}");

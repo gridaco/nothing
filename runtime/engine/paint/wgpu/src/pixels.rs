@@ -309,6 +309,14 @@ impl Block {
         )
     }
 
+    /// The same if each pixel becomes so many, across and down.
+    pub(crate) fn finer(self, count: u32) -> Self {
+        Self {
+            min: self.min.map(|at| at * count as i32),
+            size: self.size.map(|side| side * count),
+        }
+    }
+
     pub(crate) fn moved(self, by: [i32; 2]) -> Self {
         Self {
             min: [0, 1].map(|axis| self.min[axis] + by[axis]),

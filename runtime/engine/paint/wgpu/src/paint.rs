@@ -138,11 +138,17 @@ impl Painter {
         });
         let view = texture.create_view(&Default::default());
         let to = Destination { name, view };
-        let fits = (room.savings()).any(|room| self.windows(picture, quality, room, &to));
+        let mut room = Some(room);
+        while let Some(some) = room {
+            match self.windows(picture, quality, some, &to) {
+                Ok(()) => break,
+                Err(full) => room = some.less(full.saves),
+            }
+        }
         self.cuts.sweep();
         self.textures.sweep();
         ensure!(
-            fits,
+            room.is_some(),
             "a picture of {width} x {height} pixels with too much on it"
         );
         Ok(texture)
@@ -150,61 +156,72 @@ impl Painter {
 
     /// Paint a picture on a texture. Where that takes more room at once than
     /// there is, it is divided into windows that are painted one by one, as long
-    /// as that helps.
+    /// as that helps. If it doesn't, this says what is too much.
     fn windows(
         &mut self,
         picture: &Picture,
         quality: Quality,
         room: Room,
         to: &Destination<'_>,
-    ) -> bool {
+    ) -> Result<(), Full> {
         let mut first = true;
         let whole = Block {
             min: [0; 2],
             size: picture.size,
         };
-        // Each with the bytes that the window takes that it is a half of, if
-        // those are too many.
+        // Each with what was too much about the window that it is a half of.
         let mut waiting = vec![(whole, None)];
-        while let Some((window, mut bytes)) = waiting.pop() {
+        while let Some((window, before)) = waiting.pop() {
+            let mut why = before;
             // Brushes look at two points in a row for each pixel.
             if window.size.iter().all(|&side| side * 2 <= LONGEST) {
-                match self.window(picture, (window, bytes), quality, room, (to, first)) {
+                match self.window(picture, (window, before), quality, room, (to, first)) {
                     Ok(()) => {
                         first = false;
                         continue;
                     }
-                    Err(TooMuch::Pixels) if room.is_plenty(&window) => return false,
-                    Err(TooMuch::Things) if window.count() <= DENSE => return false,
-                    Err(TooMuch::Bytes(taken)) => bytes = Some(taken),
-                    Err(_) => {}
+                    Err(full) => {
+                        let much = full.much;
+                        let is_hopeless = match much {
+                            TooMuch::Pixels(_) => room.is_plenty(&window) && much.stays(before),
+                            TooMuch::Things => window.count() <= DENSE,
+                            TooMuch::Bytes(_) => much.stays(before),
+                        };
+                        if is_hopeless {
+                            return Err(full);
+                        }
+                        why = Some(much);
+                    }
                 }
             }
             let [one, other] = window.halves();
-            waiting.extend([(other, bytes), (one, bytes)]);
+            waiting.extend([(other, why), (one, why)]);
         }
-        true
+        Ok(())
     }
 
     /// Paint the part of a picture that lies in a window, unless that takes too
-    /// much at once. `before` is how many bytes one takes that is twice as large,
-    /// if those are too many.
+    /// much at once. `before` is what was too much about one that is twice as
+    /// large.
     fn window(
         &mut self,
         picture: &Picture,
-        (window, before): (Block, Option<u64>),
+        (window, before): (Block, Option<TooMuch>),
         quality: Quality,
         room: Room,
         (to, first): (&Destination<'_>, bool),
-    ) -> Result<(), TooMuch> {
+    ) -> Result<(), Full> {
         // First everything that needs no device.
         let nodes = Nodes::new(picture, &window, &mut self.cuts);
-        let plan = Plan::new(&nodes, window, room);
+        let plan = Plan::new(&nodes, window, quality, room);
+        let saves = plan.saves;
+        let full = |much| Full { much, saves };
+        let pixels = TooMuch::Pixels(plan.pixels());
         if !plan.fits(room) {
-            return Err(TooMuch::Pixels);
+            return Err(full(pixels));
         }
-        let layout = Layout::new(&plan, quality, &mut self.textures);
-        let mut layout = layout.ok_or(TooMuch::Pixels)?;
+        let layout = Layout::new(&plan, quality, room, &mut self.textures);
+        let mut layout = layout.ok_or(full(pixels))?;
         let most = room.corners();
         let limit = if window.count() > DENSE {
             most
@@ -229,7 +246,7 @@ impl Painter {
         });
         let (calls, splits): (Vec<_>, Vec<_>) = runs.unzip();
         if fill.is_crowded() {
-            return Err(TooMuch::Things);
+            return Err(full(TooMuch::Things));
         }
         let Fill {
             corners,
@@ -240,8 +257,6 @@ impl Painter {
             ..
         } = fill;
 
-        // A wide blur can read as much for half a window. Then it doesn't help
-        // to divide that.
         let drawn = calls.iter().map(|calls: &Vec<Range<usize>>| {
             let draws = calls.iter().flat_map(|calls| &draws[calls.clone()]);
             draws.flat_map(Call::reads).collect()
@@ -249,9 +264,9 @@ impl Painter {
         let drawn: Vec<_> = drawn.collect();
         let done = layout.done(&drawn);
         let bytes = layout.bytes(&done);
-        let helps = before.is_none_or(|before| bytes < before / 4 * 3);
-        if bytes > room.bytes && helps && !room.is_plenty(&window) {
-            return Err(TooMuch::Bytes(bytes));
+        let much = TooMuch::Bytes(bytes);
+        if bytes > room.bytes && (saves || !much.stays(before)) {
+            return Err(full(much));
         }
 
         let mut data = Turns::new(&self.device);
@@ -272,7 +287,7 @@ impl Painter {
         let limits = self.device.limits();
         let largest = (limits.max_storage_buffer_binding_size).min(limits.max_buffer_size);
         if lists.iter().any(|list| list.len() as u64 > largest) {
-            return Err(TooMuch::Things);
+            return Err(full(TooMuch::Things));
         }
 
         // Then all that the device needs before it starts. If the picture is
@@ -360,16 +375,36 @@ impl Painter {
     }
 }
 
-/// Why a window isn't painted at once.
-#[derive(Debug, PartialEq)]
+/// A window that isn't painted at once.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Full {
+    much: TooMuch,
+    /// See [`Plan::saves`].
+    saves: bool,
+}
+
+/// Why it isn't.
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum TooMuch {
-    /// An image has no room. In a small window it takes hardly less than in a
-    /// tiny one.
-    Pixels,
+    /// Its images have no room. All of them together have so many pixels.
+    Pixels(u64),
     /// It shows too many things. Each half of it shows fewer.
     Things,
     /// All its textures together take so many bytes.
     Bytes(u64),
+}
+
+impl TooMuch {
+    /// Whether it is hardly less than `before`, in a window that is twice as
+    /// large. A wide blur can read as much for half a window. Then it doesn't
+    /// help to divide that.
+    fn stays(self, before: Option<Self>) -> bool {
+        match (self, before) {
+            (Self::Pixels(now), Some(Self::Pixels(before)))
+            | (Self::Bytes(now), Some(Self::Bytes(before))) => now >= before / 4 * 3,
+            _ => false,
+        }
+    }
 }
 
 /// Windows with so few pixels aren't divided because of what they show. All of

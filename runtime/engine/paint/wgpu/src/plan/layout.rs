@@ -1,13 +1,13 @@
 //! Where everything of a plan goes, and what is done after what.
 use super::{
-    Plan, Source,
+    Plan, Room, Source,
     batch::{Batch, batches},
     order::Spot,
 };
 use crate::{
     average::Quality,
     footage,
-    lens::{Album, Flat},
+    lens::Album,
     mark::{self, TONE, Tones},
     pool::{Kind, STILL, Taken},
     sheet::{LONGEST, SHEET, Shelf},
@@ -78,7 +78,12 @@ pub(crate) struct Layout {
 
 impl Layout {
     /// `None` if something is too large.
-    pub(crate) fn new(plan: &Plan<'_>, quality: Quality, textures: &mut Textures) -> Option<Self> {
+    pub(crate) fn new(
+        plan: &Plan<'_>,
+        quality: Quality,
+        room: Room,
+        textures: &mut Textures,
+    ) -> Option<Self> {
         let (stills, marks): (Vec<_>, Vec<_>) = (plan.stills.iter().enumerate())
             .filter_map(|(still, about)| match about.source {
                 Source::Tone(mark, place) => Some((still, (mark, place, about.block))),
@@ -120,7 +125,8 @@ impl Layout {
                 all.filter(|&still| plan.stills[still].round == round)
             };
             for still in these() {
-                layout.results[still] = layout.work(plan, still, quality, textures, &mut albums)?;
+                let how = (quality, room);
+                layout.results[still] = layout.work(plan, still, how, textures, &mut albums)?;
             }
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
@@ -238,7 +244,7 @@ impl Layout {
         &mut self,
         plan: &Plan<'_>,
         still: usize,
-        quality: Quality,
+        (quality, room): (Quality, Room),
         textures: &mut Textures,
         albums: &mut Vec<Album>,
     ) -> Option<From> {
@@ -261,14 +267,12 @@ impl Layout {
                 sight,
                 parts,
             } => {
-                let parts = parts.iter().map(|&(part, still)| Flat {
-                    part,
-                    image: still.map(|still| (still, plan.stills[still].block)),
-                });
-                let parts: Vec<_> = parts.collect();
+                let blocks: Vec<_> = plan.stills.iter().map(|still| still.block).collect();
                 let number = self.albums.len() + albums.len();
                 let rays = (about.block, quality);
-                let (album, from) = sight.follow(works, &parts, *background, rays, number)?;
+                let album = (number, room.album());
+                let images = (&parts[..], &blocks[..]);
+                let (album, from) = sight.follow(works, images, *background, rays, album)?;
                 albums.push(album);
                 from
             }

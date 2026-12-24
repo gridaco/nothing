@@ -1,12 +1,12 @@
 //! What each still is made of.
 use super::{
-    Coat, Form, Source, Step, fits,
+    Coat, Form, Planes, Source, Step, fits,
     images::{On, SOLID, Todo, coat},
     nodes::{Glass, HALVINGS, List, Node, What, cut, filled},
     stills::{Name, Planner, Role},
 };
 use crate::{
-    lens::{Part, Sight},
+    lens::{Flat, Sight},
     pixels::{Area, Block, ToPixels},
     soften::{self, Softening, Spread},
 };
@@ -137,7 +137,7 @@ impl<'a> Planner<'a, '_> {
 
     /// Paint each part of a plane that has something on it, as if one stood
     /// right in front of it.
-    fn parts(&mut self, here: &Here<'a>) -> Vec<(&'a Part, Option<usize>)> {
+    fn parts(&mut self, here: &Here<'a>) -> Vec<Flat<'a>> {
         let Name { list, node, .. } = here.name;
         // They have pixels of their own, however the picture is moved.
         let list = self.nodes.halved(list.halved);
@@ -155,9 +155,15 @@ impl<'a> Planner<'a, '_> {
             list.node(nodes[number]).area.within(seen)
         };
         let areas: Vec<_> = (0..nodes.len()).map(|number| met(list, number)).collect();
-        let halvings = self.together(list, sight_in(list), &areas);
-        let parts = halvings.into_iter().enumerate().map(|(number, halved)| {
-            let list = self.smaller(list, halved);
+        let small = match self.room.planes {
+            Planes::Small => self.together(list, sight_in(list), &areas),
+            Planes::Fine | Planes::Plain => vec![[0; 2]; areas.len()],
+        };
+        let parts = small.into_iter().enumerate().map(|(number, times)| {
+            let list = self.smaller(list, times);
+            let part = &sight_in(list).parts[number];
+            let halved = self.spared(list, sight_in(list), number);
+            let list = self.smaller(list, [halved; 2]);
             let all = Block::around(met(list, number));
             let name = Name {
                 // Several pixels of it fall together on one that shows them.
@@ -165,7 +171,11 @@ impl<'a> Planner<'a, '_> {
                 ..Name::new(list, nodes[number], Role::Alone)
             };
             let still = (!all.is_empty()).then(|| self.worked_on(here, name, all));
-            (&sight_in(list).parts[number], still)
+            Flat {
+                part,
+                still,
+                halved,
+            }
         });
         parts.collect()
     }
@@ -383,14 +393,14 @@ impl<'a> Planner<'a, '_> {
         self.nodes.halved(halved)
     }
 
-    /// How often the image of each part of the planes in a scene is halved. If
-    /// all of them take too much together, the largest ones get smaller first.
+    /// How often each part of the planes in a scene is halved. If all of them
+    /// take too much together, the largest ones get smaller first.
     fn together(&self, list: List<'_>, sight: &Sight<'_>, parts: &[Area]) -> Vec<[u32; 2]> {
         let mut each = self.room.each;
         loop {
             let halvings = parts.iter().enumerate().map(|(number, all)| {
                 // The rays read whole pixels then.
-                let hides = [sight.hides(number); 2];
+                let hides = [sight.hides(number, self.quality); 2];
                 self.halvings(list, hides, all, each)
             });
             let halvings: Vec<_> = halvings.collect();
@@ -403,6 +413,17 @@ impl<'a> Planner<'a, '_> {
             }
             each /= 2;
         }
+    }
+
+    /// How often the image of a part is halved because no ray would read its
+    /// single pixels. One for each of the picture is enough then.
+    fn spared(&mut self, list: List<'_>, sight: &Sight<'_>, number: usize) -> u32 {
+        let can = list.halved.iter().all(|&times| times < HALVINGS);
+        let can = can && sight.spares(number, self.quality);
+        let halved = u32::from(can && self.room.planes != Planes::Fine);
+        let is_smallest = self.room.planes == Planes::Small;
+        self.plan.saves |= !is_smallest && sight.hides(number, self.quality) > halved;
+        halved
     }
 
     /// How often something is halved that would take more than `each` pixels.

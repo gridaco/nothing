@@ -2,14 +2,11 @@
 use super::part::{Part, Width};
 use crate::{
     pixels::Block,
-    sheet::{self, LONGEST, ROOM, Rows, Shelf},
+    sheet::{self, LONGEST, Rows, Shelf},
     works::{From, Tool, Work, Works, about, bits},
 };
 use nothing_picture::Lens;
 use std::cmp::Reverse;
-
-/// A texture has at most so many pixels, to keep memory for others.
-const MOST: u64 = 4 * ROOM;
 
 /// So many pixels around an image are empty, on the smallest copy that rays
 /// read of it. So none of them reads another image.
@@ -26,10 +23,13 @@ const FEW: u32 = 4;
 const AT_ONCE: u32 = 16;
 
 /// A part of a plane, painted flat.
+#[derive(Debug)]
 pub(crate) struct Flat<'a> {
     pub(crate) part: &'a Part,
-    /// A still and the pixels that it has, if something stands there.
-    pub(crate) image: Option<(usize, Block)>,
+    /// The still that shows it, if something stands there.
+    pub(crate) still: Option<usize>,
+    /// How often that is halved, across and down.
+    pub(crate) halved: u32,
 }
 
 /// Images side by side on one texture, with smaller and smaller copies of it.
@@ -62,12 +62,14 @@ pub(super) struct Spot {
     pub(super) by: [i32; 2],
 }
 
-/// An image on its way to an album.
+/// An image on its way to an album. Everything is in the pixels of its part.
 struct Print {
     /// Counts all parts.
     part: usize,
     still: usize,
     image: Block,
+    /// How often the still is halved. So only copies have it.
+    halved: u32,
     /// Where it shows something. Copies that hold light spread it a little.
     shows: Block,
     /// Where those read it, see [`taps`].
@@ -104,6 +106,9 @@ impl Print {
         before: &mut Vec<(usize, [u32; 2])>,
         (tool, side): (Tool, u32),
     ) -> (usize, Block) {
+        // In the pixels of the still.
+        let [image, shows] = [self.image, self.shows].map(|it| it.coarser(1 << self.halved));
+        let side = side >> self.halved;
         let mut add = |tool, (from, image): (From, Block), shows: Block, side: u32| {
             let block = shows.coarser(side);
             let first = |axis: usize| block.min[axis] * side as i32 - image.min[axis];
@@ -119,8 +124,8 @@ impl Print {
             });
             (works.list.len() - 1, block)
         };
-        let image = (From::Image(self.still), self.image);
-        let (work, block) = add(tool, image, self.shows, side.min(AT_ONCE));
+        let image = (From::Image(self.still), image);
+        let (work, block) = add(tool, image, shows, side.min(AT_ONCE));
         if side <= AT_ONCE {
             return (work, block);
         }
@@ -147,50 +152,58 @@ fn taps(beneath: f64) -> [f64; 2] {
 
 impl Album {
     /// Put the images of all parts on one texture, for so many rays from each
-    /// pixel. `None` if it has no room for them.
+    /// pixel. `None` if they don't fit on one with `most` pixels.
     pub(super) fn new(
         works: &mut Works,
         (lens, width): (&Lens, &Width),
-        flat: &[Flat<'_>],
-        rays: u32,
+        (flat, blocks): (&[Flat<'_>], &[Block]),
+        (rays, most): (u32, u64),
     ) -> Option<(Self, Spots)> {
         let light = lens.radius > 0.;
         let mut parts = Vec::new();
         let mut prints = Vec::new();
-        for Flat { part, image } in flat {
+        for flat in flat {
+            let &Flat { part, halved, .. } = flat;
             let hidden = part.hides(rays);
             let there = part.halved([hidden.saturating_sub(1); 2], lens);
             let copies = there.halvings(rays);
-            let taps = taps(part.beneath(width));
+            let taps = taps(part.beneath(width) / f64::from(1_u32 << (2 * halved)));
             let reach = if light && copies > 0 {
-                taps.iter().sum::<f64>().ceil() as i32
+                (taps.iter().sum::<f64>().ceil() as i32) << halved
             } else {
                 0
             };
-            prints.extend(image.map(|(still, image)| Print {
-                part: parts.len(),
-                still,
-                image,
-                shows: image.grown([reach; 2], [reach; 2]),
-                taps,
-                hidden,
-                copies,
+            prints.extend(flat.still.map(|still| {
+                let image = blocks[still].finer(1 << halved);
+                Print {
+                    part: parts.len(),
+                    still,
+                    image,
+                    halved,
+                    shows: image.grown([reach; 2], [reach; 2]),
+                    taps,
+                    hidden,
+                    copies,
+                }
             }));
             parts.push((there, None));
         }
-        let most = |prints: &[Print]| prints.iter().map(|it| it.copies).max().unwrap_or(0);
+        let needed = |prints: &[Print]| prints.iter().map(|it| it.copies).max().unwrap_or(0);
         let places = loop {
-            if let Some(places) = Places::new(&mut prints, light) {
+            let places = Places::new(&mut prints, light);
+            if let Some(places) = places.filter(|it| area(&it.size) <= most) {
                 break places;
             }
             // Only the far end of a plane needs very many, and that takes
             // hardly any of the picture.
-            let fewer = most(&prints).checked_sub(1).filter(|fewer| *fewer >= FEW)?;
+            let fewer = needed(&prints)
+                .checked_sub(1)
+                .filter(|fewer| *fewer >= FEW)?;
             for it in &mut prints {
                 it.copies = it.copies.min(fewer);
             }
         };
-        let (size, copies) = (places.size, most(&prints));
+        let (size, copies) = (places.size, needed(&prints));
         for (it, corner) in prints.iter().zip(&places.corners) {
             let min = it.smallest().min.map(|at| at - GAP as i32);
             let by = [0, 1].map(|axis| corner[axis] as i32 - (min[axis] << it.copies));
@@ -247,9 +260,13 @@ struct Places {
     squares: [u32; 2],
 }
 
+fn area(&[width, height]: &[u32; 2]) -> u64 {
+    u64::from(width) * u64::from(height)
+}
+
 impl Places {
-    /// Those of which rays read the smallest copies go first. `None` if a
-    /// texture has too little room.
+    /// Those of which rays read the smallest copies go first. `None` if the
+    /// texture would be too long.
     fn new(prints: &mut [Print], light: bool) -> Option<Self> {
         prints.sort_by_key(|it| {
             let [width, height] = it.room();
@@ -257,7 +274,6 @@ impl Places {
         });
         let rooms = prints.iter().map(Print::room).collect::<Vec<_>>();
         let widest = rooms.iter().map(|&[width, _]| width).max().unwrap_or(0);
-        let area = |&[width, height]: &[u32; 2]| u64::from(width) * u64::from(height);
         let across = (rooms.iter().map(area).sum::<u64>() * 5 / 4).isqrt() as u32;
         // Everything on the smallest copy has whole pixels there.
         let step = 1 << prints.first().map_or(0, |it| it.copies);
@@ -271,7 +287,7 @@ impl Places {
             ))
         };
         let half = LONGEST / 2;
-        let places = if !light {
+        Some(if !light {
             let (corners, size) = place(across, [LONGEST; 2])?;
             Self {
                 corners,
@@ -292,8 +308,7 @@ impl Places {
                 size: [width * 2, height],
                 squares: [width, 0],
             }
-        };
-        (area(&places.size) <= MOST).then_some(places)
+        })
     }
 }
 
@@ -306,6 +321,7 @@ mod tests {
             part,
             still: 0,
             image: Block { min, size },
+            halved: 0,
             shows: Block { min, size },
             taps: [0.; 2],
             hidden,

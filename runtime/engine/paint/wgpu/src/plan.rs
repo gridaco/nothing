@@ -18,8 +18,9 @@ mod sources;
 mod stills;
 
 use crate::{
+    average::Quality,
     cut::Shape,
-    lens::{Part, Sight},
+    lens::{Flat, Sight},
     pixels::{Area, Block, ToPixels},
     sheet::LONGEST,
     soften::Softening,
@@ -36,6 +37,9 @@ pub(crate) struct Plan<'a> {
     pub(crate) stills: Vec<Still<'a>>,
     /// All stills in an order in which each one comes after all that it reads.
     pub(crate) order: Vec<usize>,
+    /// Whether the next step of saving paints planes smaller, see
+    /// [`Room::less`].
+    pub(crate) saves: bool,
 }
 
 /// An image that is painted in every pass, on samples of its own. One other
@@ -72,12 +76,11 @@ pub(crate) enum Source<'a> {
     /// Coats that lie on each other all over it. One pass is enough, because
     /// colors are read at the centers of pixels.
     Piled(usize),
-    /// The planes of a scene, as a lens sees them. Each part of a plane comes
-    /// with the still that shows it flat, if something stands there.
+    /// The planes of a scene, as a lens sees them.
     Seen {
         background: Option<Color>,
         sight: &'a Sight<'a>,
-        parts: Vec<(&'a Part, Option<usize>)>,
+        parts: Vec<Flat<'a>>,
     },
     /// Another still, softened and moved.
     Softened {
@@ -227,6 +230,20 @@ pub(crate) struct Room {
     /// How often a blur still has to halve what is painted smaller. `None` if
     /// that is done even where it shows.
     left: Option<u32>,
+    planes: Planes,
+}
+
+/// How finely planes are painted that are far out of focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Planes {
+    /// Like all others.
+    Fine,
+    /// With one pixel for each of the picture. That only shows a little with
+    /// lines that lie exactly on pixels.
+    Plain,
+    /// Even smaller, if they take too much together. Fine lines get darker by
+    /// that, because more of the picture mixes as stored colors.
+    Small,
 }
 
 impl Room {
@@ -237,27 +254,42 @@ impl Room {
             bytes: BYTES,
             each: pixels,
             left: Some(LEFT),
+            planes: Planes::Fine,
         }
     }
 
-    /// All that blurs need can have no room even for a small part of a picture.
-    /// Each step of saving paints more of it smaller, and hides that less.
-    pub(crate) fn savings(self) -> impl Iterator<Item = Self> {
-        let steps = move |hides: bool| {
-            (0..=LEFT).map(move |saving| Self {
-                each: self.pixels >> (2 * saving),
-                left: hides.then_some(LEFT - saving),
-                ..self
-            })
+    /// The next step of saving, for a picture that has no room even if it is
+    /// divided. Each step paints more of it smaller, and hides that less. `planes`
+    /// says whether that would help those out of focus.
+    pub(crate) fn less(self, planes: bool) -> Option<Self> {
+        let next = match self.planes {
+            Planes::Fine => Some(Planes::Plain),
+            Planes::Plain => Some(Planes::Small),
+            Planes::Small => None,
         };
-        // A picture that is a bit soft is better than none.
-        steps(true).chain(steps(false))
+        if let Some(planes) = next.filter(|_| planes) {
+            return Some(Self { planes, ..self });
+        }
+        let (each, left) = match self.left {
+            Some(left) if left > 0 => (self.each >> 2, Some(left - 1)),
+            // A picture that is a bit soft is better than none.
+            Some(_) => (self.pixels, None),
+            None if self.each > self.pixels >> (2 * LEFT) => (self.each >> 2, None),
+            None => return None,
+        };
+        Some(Self { each, left, ..self })
     }
 
-    /// Whether what an even smaller window needs takes hardly less than what
-    /// this one does.
+    /// Whether it is so large for a window that dividing that is worth it only
+    /// if it helps.
     pub(crate) fn is_plenty(&self, window: &Block) -> bool {
         window.count() * 64 <= self.pixels
+    }
+
+    /// How many pixels a texture can have that holds the images of all planes in
+    /// a scene, side by side and with smaller copies.
+    pub(crate) fn album(&self) -> u64 {
+        4 * self.pixels
     }
 
     /// How many pixels all parts of the planes in a scene can take together,
@@ -281,14 +313,22 @@ impl Room {
 /// the end.
 const LEFT: u32 = 4;
 
-/// These are 1.5 GB. What films show at 1920 x 1080 takes less.
-const BYTES: u64 = 3 << 29;
+/// These are 1.4 GB. What films show at 1920 x 1080 takes less, and a program
+/// stays below 2 GB with it.
+const BYTES: u64 = 1_400_000_000;
 
 impl<'a> Plan<'a> {
     /// Plan the part of a picture that lies in a window. Some images can take
     /// more pixels than there is room for, see [`fits`](Self::fits).
-    pub(crate) fn new(nodes: &'a Nodes<'_>, window: Block, room: Room) -> Self {
-        stills::plan(nodes, window, room)
+    pub(crate) fn new(nodes: &'a Nodes<'_>, window: Block, quality: Quality, room: Room) -> Self {
+        stills::plan(nodes, window, quality, room)
+    }
+
+    /// How many pixels all images and stills have together.
+    pub(crate) fn pixels(&self) -> u64 {
+        let images = self.images.iter().map(|image| &image.block);
+        let blocks = images.chain(self.stills.iter().map(|still| &still.block));
+        blocks.map(Block::count).sum()
     }
 
     /// Whether each image has its place.

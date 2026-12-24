@@ -2,7 +2,7 @@
 use super::{
     marks::artwork,
     random::Random,
-    space::{View, open, view},
+    space::{View, open, turned, view},
     *,
 };
 use crate::{cut::Cut, fill::Corner};
@@ -101,7 +101,7 @@ fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
         size: picture.size,
     };
     let window = painter.window(picture, (whole, None), Quality::Draft, room, (&to, true));
-    window.err()
+    window.err().map(|full| full.much)
 }
 
 /// A window that shows too much is divided, even if all images have room.
@@ -125,7 +125,7 @@ fn windows_take_turns_with_their_textures() {
         matches!(
             much,
             [
-                Some(TooMuch::Pixels),
+                Some(TooMuch::Pixels(_)),
                 Some(TooMuch::Things),
                 Some(TooMuch::Bytes(_))
             ]
@@ -201,6 +201,57 @@ fn many_images_take_turns() {
         for (one, other) in one.iter().zip(bytes(&other.unwrap())) {
             let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(b));
             assert!(off.max() <= Some(1), "{sigma}: {one:?} {other:?}");
+        }
+    }
+}
+
+/// So many see-through planes with fine stripes. Each covers the picture, and
+/// they lean to a side by so many degrees.
+fn panes(count: usize, radius: f64, lean: f64) -> Picture {
+    let mut random = Random(9);
+    let planes = (0..count).map(|number| {
+        let mut next = |low, high| random.between(low, high);
+        let mut items = Items::default();
+        for stripe in 0..60 {
+            let at = stripe as f32 * 4.;
+            let ink = plain(color(next(0., 1.), next(0., 1.), next(0., 1.), 0.1));
+            items.push(Place::HERE, drawing(rect([at, 0.], [at + 2., 160.]), ink));
+        }
+        let ahead = number as f64 / count as f64 * 120.;
+        let lean = if number % 2 == 0 { lean } else { -lean };
+        (turned([-72., -48., ahead - 60.], lean, 0.), items)
+    });
+    view(open(radius), planes.collect()).picture()
+}
+
+/// If each plane covers all of a picture, then not even a small window has room
+/// for the whole of many. There are as many windows as it takes.
+#[test]
+fn no_number_of_planes_is_too_much() {
+    let mut room = Room::of(120_000);
+    room.bytes = 12_000_000;
+    for radius in [0., 6.] {
+        for lean in [0., 25.] {
+            let picture = panes(100, radius, lean);
+            let one = paint(&mut painter(), &picture, Quality::Draft);
+            let mut painter = painter();
+            let other = painter.paint_within(&picture, Quality::Draft, "test", room);
+            // How far each box of 16 x 16 pixels is off. Leaning stripes fall on
+            // other pixels in each window.
+            let mut boxes = [[0.; 4]; 24];
+            for (at, (one, other)) in one.iter().zip(bytes(&other.unwrap())).enumerate() {
+                let sums = &mut boxes[at / 96 / 16 * 6 + at % 96 / 16];
+                for (part, sum) in sums.iter_mut().enumerate() {
+                    *sum += f64::from(other[part]) - f64::from(one[part]);
+                }
+            }
+            let off = boxes.as_flattened().iter().map(|sum| sum.abs() / 256.);
+            let off = off.fold(0., f64::max);
+            let most = painter.pool.load.most;
+            assert!(
+                off < 1.5 && most <= room.bytes,
+                "{radius} {lean}: {off} {most}"
+            );
         }
     }
 }

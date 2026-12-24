@@ -11,7 +11,10 @@ use super::{
     nodes::{List, Nodes, Nudge, What},
     sources::Here,
 };
-use crate::pixels::{Area, Block};
+use crate::{
+    average::Quality,
+    pixels::{Area, Block},
+};
 use std::{cmp::Reverse, collections::BTreeMap};
 
 /// What a still is for, of all that a node needs. A still never reads one of
@@ -146,6 +149,7 @@ struct Reads {
 
 pub(super) struct Planner<'a, 'p> {
     pub(super) nodes: &'a Nodes<'p>,
+    pub(super) quality: Quality,
     pub(super) room: Room,
     pub(super) plan: Plan<'a>,
     /// Images that were started.
@@ -160,9 +164,15 @@ pub(super) struct Planner<'a, 'p> {
 }
 
 /// Plan the part of a picture that lies in a window.
-pub(super) fn plan<'a>(nodes: &'a Nodes<'_>, window: Block, room: Room) -> Plan<'a> {
+pub(super) fn plan<'a>(
+    nodes: &'a Nodes<'_>,
+    window: Block,
+    quality: Quality,
+    room: Room,
+) -> Plan<'a> {
     let mut planner = Planner {
         nodes,
+        quality,
         room,
         plan: Plan::default(),
         waiting: Vec::new(),

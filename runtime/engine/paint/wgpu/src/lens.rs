@@ -153,24 +153,35 @@ impl<'a> Sight<'a> {
         }
     }
 
-    /// How often the image of a part can be halved without that being seen.
-    pub(crate) fn hides(&self, part: usize) -> u32 {
-        self.parts[part].hides(rays::count(self.lens, Quality::Finished))
+    /// How often the image of a part can be halved, and rays still read whole
+    /// pixels of it.
+    pub(crate) fn hides(&self, part: usize, quality: Quality) -> u32 {
+        self.parts[part].hides(rays::count(self.lens, quality))
+    }
+
+    /// Whether rays only read copies of a part that have one pixel for each of
+    /// the picture, or fewer.
+    pub(crate) fn spares(&self, part: usize, quality: Quality) -> bool {
+        let is_fine = self.parts[part].beneath(&self.width) > 4. - 1e-6;
+        is_fine && self.hides(part, quality) > 0
     }
 
     /// Follow the rays of all pixels of a block. `parts` are those of this
-    /// sight, some of them halved. `number` is the one of the album.
+    /// sight, some of them halved, and `blocks` the pixels that each still has.
+    /// `number` is the one of the album, which has `most` pixels at most. `None`
+    /// if that is too little.
     pub(crate) fn follow(
         &self,
         works: &mut Works,
-        parts: &[Flat<'_>],
+        (parts, blocks): (&[Flat<'_>], &[Block]),
         background: Option<Color>,
         (shown, quality): (Block, Quality),
-        number: usize,
+        (number, most): (usize, u64),
     ) -> Option<(Album, From)> {
         let rays = rays::rays(self.lens, quality);
         let count = rays.len() as u32;
-        let (album, spots) = Album::new(works, (self.lens, &self.width), parts, count)?;
+        let lens = (self.lens, &self.width);
+        let (album, spots) = Album::new(works, lens, (parts, blocks), (count, most))?;
         let aside = self
             .aside
             .after(&ToPixels::scaled([1.; 2]).moved(shown.min.map(f64::from)));
