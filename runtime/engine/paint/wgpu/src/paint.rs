@@ -103,16 +103,15 @@ impl Painter {
         quality: Quality,
         name: &str,
     ) -> Result<wgpu::Texture> {
-        self.paint_within(picture, quality, name, ROOM)
+        self.paint_within(picture, quality, name, Room::of(ROOM))
     }
 
-    /// `room` is how many pixels an image can have.
     fn paint_within(
         &mut self,
         picture: &Picture,
         quality: Quality,
         name: &str,
-        room: u64,
+        room: Room,
     ) -> Result<wgpu::Texture> {
         let [width, height] = picture.size;
         ensure!(width > 0 && height > 0, "a picture without pixels");
@@ -135,7 +134,7 @@ impl Painter {
         });
         let view = texture.create_view(&Default::default());
         let to = Destination { name, view };
-        let fits = Room::savings(room).any(|room| self.windows(picture, quality, room, &to));
+        let fits = (room.savings()).any(|room| self.windows(picture, quality, room, &to));
         self.cuts.sweep();
         self.textures.sweep();
         ensure!(
@@ -156,35 +155,46 @@ impl Painter {
         to: &Destination<'_>,
     ) -> bool {
         let mut first = true;
-        let mut waiting = vec![Block {
+        let whole = Block {
             min: [0; 2],
             size: picture.size,
-        }];
-        while let Some(window) = waiting.pop() {
+        };
+        // Each with the bytes that the window takes that it is a half of, if
+        // those are too many.
+        let mut waiting = vec![(whole, None)];
+        while let Some((window, mut bytes)) = waiting.pop() {
+            if bytes.is_some() {
+                // The textures of the last one have to go first. If the device
+                // is lost, whoever wants the picture finds out.
+                self.pool.clear();
+                let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            }
             // Brushes look at two points in a row for each pixel.
             if window.size.iter().all(|&side| side * 2 <= LONGEST) {
-                match self.window(picture, window, quality, room, (to, first)) {
+                match self.window(picture, (window, bytes), quality, room, (to, first)) {
                     Ok(()) => {
                         first = false;
                         continue;
                     }
                     Err(TooMuch::Pixels) if room.is_plenty(&window) => return false,
                     Err(TooMuch::Things) if window.count() <= DENSE => return false,
+                    Err(TooMuch::Bytes(taken)) => bytes = Some(taken),
                     Err(_) => {}
                 }
             }
             let [one, other] = window.halves();
-            waiting.extend([other, one]);
+            waiting.extend([(other, bytes), (one, bytes)]);
         }
         true
     }
 
     /// Paint the part of a picture that lies in a window, unless that takes too
-    /// much at once.
+    /// much at once. `before` is how many bytes one takes that is twice as large,
+    /// if those are too many.
     fn window(
         &mut self,
         picture: &Picture,
-        window: Block,
+        (window, before): (Block, Option<u64>),
         quality: Quality,
         room: Room,
         (to, first): (&Destination<'_>, bool),
@@ -219,7 +229,7 @@ impl Painter {
             batch.ease(corners.unwrap_or(0));
             (calls, lines)
         });
-        let (calls, splits) = runs.unzip();
+        let (calls, splits): (Vec<_>, Vec<_>) = runs.unzip();
         if fill.is_crowded() {
             return Err(TooMuch::Things);
         }
@@ -231,6 +241,15 @@ impl Painter {
             calls: draws,
             ..
         } = fill;
+
+        // A wide blur can read as much for half a window. Then it doesn't help
+        // to divide that.
+        let done = layout.done(&calls, &draws);
+        let bytes = layout.bytes(&done);
+        let helps = before.is_none_or(|before| bytes < before / 4 * 3);
+        if bytes > room.bytes && helps && !room.is_plenty(&window) {
+            return Err(TooMuch::Bytes(bytes));
+        }
 
         let mut data = Turns::new(&self.device);
         let turns = layout.stages.iter().map(|stage| match stage {
@@ -274,6 +293,7 @@ impl Painter {
             ),
             works: self.tools.workshop.shared(&works, &numbers),
             calls,
+            done,
             splits,
             turns,
             tools: &self.tools,
@@ -341,6 +361,8 @@ enum TooMuch {
     Pixels,
     /// It shows too many things. Each half of it shows fewer.
     Things,
+    /// All its textures together take so many bytes.
+    Bytes(u64),
 }
 
 /// Windows with so few pixels aren't divided because of what they show. All of

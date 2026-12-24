@@ -1,10 +1,7 @@
 //! Records what the device has to do for a window, stage by stage.
 use super::Tools;
 use crate::{
-    fill::{
-        Call, Share, Source,
-        brush::{DEPTH, SAMPLES},
-    },
+    fill::{Call, Share, Source, brush::DEPTH},
     lens::Album,
     mark::TAKEN,
     plan::{
@@ -39,6 +36,8 @@ pub(super) struct Painting<'p> {
     pub(super) works: wgpu::BindGroup,
     /// The draws of each run, by stage.
     pub(super) calls: Vec<Vec<Range<usize>>>,
+    /// Which textures nothing reads any more, by stage.
+    pub(super) done: Vec<Vec<usize>>,
     /// The lines that split pixels, by stage.
     pub(super) splits: Vec<Range<u32>>,
     /// The turns of each batch, by stage.
@@ -66,7 +65,6 @@ impl There {
 impl Painting<'_> {
     /// Record all stages. The window is on the texture that this returns.
     pub(super) fn record(mut self, recorder: &mut Recorder<'_>) -> Arc<Finished> {
-        let done = self.layout.done(&self.calls, self.draws);
         let mut there = There::default();
         for (number, stage) in self.layout.stages.iter().enumerate() {
             let (kind, size) = stage.texture();
@@ -79,7 +77,7 @@ impl Painting<'_> {
                 Stage::Works(shelf) => self.shelf(recorder, shelf, &there, &to.view),
             }
             there.0.push(Some(to));
-            for &texture in &done[number] {
+            for &texture in &self.done[number] {
                 there.0[texture] = None;
             }
         }
@@ -107,11 +105,7 @@ impl Painting<'_> {
                 if run.fresh {
                     sheets[run.sheet] = Some(self.pool.sheet(layouts, size));
                 }
-                let depth = Kind {
-                    samples: SAMPLES,
-                    ..Kind::plain(DEPTH)
-                };
-                let depth = self.pool.depth(depth, size);
+                let depth = self.pool.depth(Kind::sampled(DEPTH), size);
                 let depth = Some(fresh(&depth, Some(0)));
                 let sheet = sheet(&sheets, run.sheet);
                 let mut pass = recorder.pass("sheet", &sheet.color, run.fresh, depth);

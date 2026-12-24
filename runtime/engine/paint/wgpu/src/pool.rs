@@ -4,7 +4,7 @@ use crate::{
     fill::brush::{Layouts, SAMPLES, SHEET},
     textures::Textures,
 };
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 /// The format of finished stills. Bytes would leave steps in a soft shadow.
 pub(crate) const STILL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -44,7 +44,7 @@ pub(crate) struct Copy {
 
 /// What a texture is made for. Two of the same kind and size can stand in for
 /// each other.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Kind {
     pub(crate) format: wgpu::TextureFormat,
     /// How many samples each pixel has.
@@ -60,6 +60,14 @@ impl Kind {
             format,
             samples: 1,
             copies: 0,
+        }
+    }
+
+    /// All samples of each pixel.
+    pub(crate) fn sampled(format: wgpu::TextureFormat) -> Self {
+        Self {
+            samples: SAMPLES,
+            ..Self::plain(format)
         }
     }
 }
@@ -91,11 +99,7 @@ impl Pool {
     }
 
     pub(crate) fn sheet(&mut self, layouts: &Layouts, size: [u32; 2]) -> Arc<Sheet> {
-        let kind = Kind {
-            samples: SAMPLES,
-            ..Kind::plain(SHEET)
-        };
-        let wanted = Wanted::new(kind, size);
+        let wanted = Wanted::new(Kind::sampled(SHEET), size);
         self.sheets.free(&wanted).unwrap_or_else(|| {
             self.make_room(wanted.bytes());
             let color = view(&wanted.texture(&self.device, USED));
@@ -154,6 +158,13 @@ impl Pool {
         self.make_room(0);
     }
 
+    /// Let go of all that waits.
+    pub(crate) fn clear(&mut self) {
+        self.sheets.0.clear();
+        self.stills.0.clear();
+        self.depths.0.clear();
+    }
+
     /// Let go of what waits the longest, until there is room for so many more
     /// bytes.
     fn make_room(&mut self, bytes: u64) {
@@ -169,6 +180,29 @@ impl Pool {
     /// How much memory all sheets and stills take.
     pub(crate) fn bytes(&self) -> u64 {
         self.sheets.bytes() + self.stills.bytes()
+    }
+}
+
+/// Adds up the sheets and stills that something takes, one after another.
+#[derive(Default)]
+pub(crate) struct Taken {
+    /// How many of them wait.
+    free: HashMap<Wanted, usize>,
+    /// How much memory all of them take.
+    pub(crate) bytes: u64,
+}
+
+impl Taken {
+    pub(crate) fn take(&mut self, (kind, size): (Kind, [u32; 2])) {
+        let wanted = Wanted::new(kind, size);
+        match self.free.get_mut(&wanted) {
+            Some(free) if *free > 0 => *free -= 1,
+            _ => self.bytes += wanted.bytes(),
+        }
+    }
+
+    pub(crate) fn give_back(&mut self, (kind, size): (Kind, [u32; 2])) {
+        *self.free.entry(Wanted::new(kind, size)).or_default() += 1;
     }
 }
 
@@ -225,7 +259,7 @@ impl<T> Kept<T> {
 }
 
 /// A texture that is asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Wanted {
     kind: Kind,
     size: [u32; 2],

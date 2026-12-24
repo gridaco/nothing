@@ -213,11 +213,14 @@ pub(crate) enum Lay {
 /// The longest side of an image. Its texture has some pixels around it.
 const LONG: u32 = LONGEST - 64;
 
-/// How much room the images of a plan have.
+/// How much room a window has.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Room {
-    /// None can have more pixels.
+    /// No image can have more pixels.
     pixels: u64,
+    /// If all textures together take more bytes, the window is divided, as long
+    /// as that helps.
+    pub(crate) bytes: u64,
     /// What takes more pixels than this is painted smaller if a blur hides
     /// that. The ones that it is made of can need more.
     each: u64,
@@ -227,14 +230,24 @@ pub(crate) struct Room {
 }
 
 impl Room {
+    /// With images of so many pixels.
+    pub(crate) fn of(pixels: u64) -> Self {
+        Self {
+            pixels,
+            bytes: BYTES,
+            each: pixels,
+            left: Some(LEFT),
+        }
+    }
+
     /// All that blurs need can have no room even for a small part of a picture.
     /// Each step of saving paints more of it smaller, and hides that less.
-    pub(crate) fn savings(pixels: u64) -> impl Iterator<Item = Self> {
-        let steps = |hides: bool| {
+    pub(crate) fn savings(self) -> impl Iterator<Item = Self> {
+        let steps = move |hides: bool| {
             (0..=LEFT).map(move |saving| Self {
-                pixels,
-                each: pixels >> (2 * saving),
+                each: self.pixels >> (2 * saving),
                 left: hides.then_some(LEFT - saving),
+                ..self
             })
         };
         // A picture that is a bit soft is better than none.
@@ -245,6 +258,12 @@ impl Room {
     /// this one does.
     pub(crate) fn is_plenty(&self, window: &Block) -> bool {
         window.count() * 64 <= self.pixels
+    }
+
+    /// How many pixels all parts of the planes in a scene can take together,
+    /// before those that are far out of focus are painted smaller.
+    fn together(&self) -> f64 {
+        4. * self.each as f64
     }
 
     /// How many corners a buffer holds, and a window can show.
@@ -261,6 +280,9 @@ impl Room {
 /// With so many halvings left, even a line of a single pixel looks the same in
 /// the end.
 const LEFT: u32 = 4;
+
+/// These are 1.5 GB. What films show at 1920 x 1080 takes less.
+const BYTES: u64 = 3 << 29;
 
 impl<'a> Plan<'a> {
     /// Plan the part of a picture that lies in a window. Some images can take

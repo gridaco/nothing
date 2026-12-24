@@ -76,8 +76,8 @@ fn a_window_can_be_too_crowded() {
             min: [0; 2],
             size: picture.size,
         };
-        let room = Room::savings(120_000).next().unwrap();
-        painter.window(&picture, whole, Quality::Draft, room, (&to, true))
+        let (window, room) = ((whole, None), Room::of(120_000));
+        painter.window(&picture, window, Quality::Draft, room, (&to, true))
     };
     assert_eq!([20, 800].map(&mut tried), [Ok(()), Err(TooMuch::Things)]);
 }
@@ -104,6 +104,44 @@ fn a_crowded_picture_takes_turns() {
                 "{sigma} with {pixels}: {} are off by up to {most:?}",
                 far.len()
             );
+        }
+    }
+}
+
+/// So many squares that cover most of a small picture, each softened by itself.
+fn softened(count: usize, sigma: f32) -> Picture {
+    let mut random = Random(5);
+    let mut items = Items::default();
+    for _ in 0..count {
+        let mut next = |low, high| random.between(low, high);
+        let square = rect(
+            [next(0., 40.), next(0., 30.)],
+            [next(50., 96.), next(40., 64.)],
+        );
+        let ink = plain(color(next(0., 1.), next(0., 1.), next(0., 1.), 0.3));
+        let open = items.open();
+        items.push(Place::HERE, drawing(square, ink));
+        items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma }]));
+    }
+    Picture::of([96, 64], items)
+}
+
+/// All images have room, but they take too much together. So the picture is
+/// divided, as long as that helps.
+#[test]
+fn many_images_take_turns() {
+    let mut room = Room::of(12_000);
+    room.bytes = 2_000_000;
+    for (sigma, helps) in [(1.5, true), (60., false)] {
+        let picture = softened(80, sigma);
+        let one = paint(&mut painter(), &picture, Quality::Draft);
+        let mut painter = painter();
+        let other = painter.paint_within(&picture, Quality::Draft, "test", room);
+        // The textures of the last window are still there.
+        assert_eq!(painter.pool.bytes() <= room.bytes, helps);
+        for (one, other) in one.iter().zip(bytes(&other.unwrap())) {
+            let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(b));
+            assert!(off.max() <= Some(1), "{sigma}: {one:?} {other:?}");
         }
     }
 }

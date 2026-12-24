@@ -6,7 +6,7 @@ use super::{
     stills::{Name, Planner, Role},
 };
 use crate::{
-    lens::Part,
+    lens::{Part, Sight},
     pixels::{Area, Block, ToPixels},
     soften::{self, Softening, Spread},
 };
@@ -145,30 +145,29 @@ impl<'a> Planner<'a, '_> {
             What::Space(_, sight) => sight,
             _ => unreachable!("only a scene in space has parts"),
         };
-        let mut parts = Vec::new();
-        let mut at = node + 1;
-        while at < size.node(node).mask {
-            let number = parts.len();
-            let met = |size: Size<'a>| {
-                // More can stand there, but only glass reads that.
-                let seen = sight_in(size).parts[number].seen;
-                size.node(at).area.within(seen)
-            };
-            // The rays read whole pixels then.
-            let hides = [sight_in(size).hides(number); 2];
-            let halved = self.halvings(size, hides, &met(size));
+        let end = size.node(node).mask;
+        let next = |&at: &usize| Some(size.node(at).next).filter(|&next| next < end);
+        let first = Some(node + 1).filter(|&first| first < end);
+        let nodes: Vec<_> = std::iter::successors(first, next).collect();
+        let met = |size: Size<'a>, number: usize| {
+            // More can stand there, but only glass reads that.
+            let seen = sight_in(size).parts[number].seen;
+            size.node(nodes[number]).area.within(seen)
+        };
+        let areas: Vec<_> = (0..nodes.len()).map(|number| met(size, number)).collect();
+        let halvings = self.together(size, sight_in(size), &areas);
+        let parts = halvings.into_iter().enumerate().map(|(number, halved)| {
             let size = self.smaller(size, halved);
-            let all = Block::around(met(size));
+            let all = Block::around(met(size, number));
             let name = Name {
                 // Several pixels of it fall together on one that shows them.
                 rough: true,
-                ..Name::new(size, at, Role::Alone)
+                ..Name::new(size, nodes[number], Role::Alone)
             };
             let still = (!all.is_empty()).then(|| self.worked_on(here, name, all));
-            parts.push((&sight_in(size).parts[number], still));
-            at = size.node(at).next;
-        }
-        parts
+            (&sight_in(size).parts[number], still)
+        });
+        parts.collect()
     }
 
     /// What so many effects leave of a group.
@@ -348,7 +347,7 @@ impl<'a> Planner<'a, '_> {
             }
             None => all = there(size).within(all),
         }
-        let painted = self.halvings(size, hides, &all);
+        let painted = self.halvings(size, hides, &all, self.room.each);
         let size = self.smaller(size, painted);
         let softening = Softening {
             painted,
@@ -384,24 +383,51 @@ impl<'a> Planner<'a, '_> {
         self.nodes.halved(halved)
     }
 
-    /// How often something is halved that would take too much room. `hides`
-    /// tells how often that can be without being seen.
-    fn halvings(&self, size: Size<'_>, hides: [u32; 2], all: &Area) -> [u32; 2] {
+    /// How often the image of each part of the planes in a scene is halved. If
+    /// all of them take too much together, the largest ones get smaller first.
+    fn together(&self, size: Size<'_>, sight: &Sight<'_>, parts: &[Area]) -> Vec<[u32; 2]> {
+        let mut each = self.room.each;
+        loop {
+            let halvings = parts.iter().enumerate().map(|(number, all)| {
+                // The rays read whole pixels then.
+                let hides = [sight.hides(number); 2];
+                self.halvings(size, hides, all, each)
+            });
+            let halvings: Vec<_> = halvings.collect();
+            let pixels = parts.iter().zip(&halvings).map(|(all, &times)| {
+                let [width, height] = sides(all, times);
+                width * height
+            });
+            if each == 0 || pixels.sum::<f64>() <= self.room.together() {
+                return halvings;
+            }
+            each /= 2;
+        }
+    }
+
+    /// How often something is halved that would take more than `each` pixels.
+    /// `hides` tells how often that can be without being seen.
+    fn halvings(&self, size: Size<'_>, hides: [u32; 2], all: &Area, each: u64) -> [u32; 2] {
         let most = [0, 1].map(|axis| hides[axis].min(HALVINGS - size.halved[axis]));
         let mut halvings = [0; 2];
         loop {
-            let sides = [0, 1].map(|axis| {
-                let side = (all.max[axis] - all.min[axis]).max(0.);
-                side / f64::from(1_u32 << halvings[axis])
-            });
+            let sides = sides(all, halvings);
             let longer = usize::from(sides[1] > sides[0]);
             let mut next = [longer, 1 - longer].into_iter();
             match next.find(|&axis| halvings[axis] < most[axis]) {
-                Some(axis) if !fits(sides, self.room.each) => halvings[axis] += 1,
+                Some(axis) if !fits(sides, each) => halvings[axis] += 1,
                 _ => return halvings,
             }
         }
     }
+}
+
+/// How many pixels an area has across and down once it is halved so often.
+fn sides(all: &Area, halvings: [u32; 2]) -> [f64; 2] {
+    [0, 1].map(|axis| {
+        let side = (all.max[axis] - all.min[axis]).max(0.);
+        side / f64::from(1_u32 << halvings[axis])
+    })
 }
 
 /// Where the shadow of a box falls.

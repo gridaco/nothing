@@ -192,9 +192,13 @@ impl View {
     /// How far a painted picture is from the traced one, at most and on
     /// average, in 255ths. Looks at every so many pixels.
     fn off(&self, painter: &mut Painter, quality: Quality, every: usize) -> [f64; 2] {
-        let painted = paint(painter, &self.picture(), quality);
+        self.off_from(&paint(painter, &self.picture(), quality), every)
+    }
+
+    /// The same for one that is painted already.
+    fn off_from(&self, painted: &[[u8; 4]], every: usize) -> [f64; 2] {
         let flat: Vec<_> = (self.planes.iter())
-            .map(|(_, items)| Picture::of([60; 2], items.clone()))
+            .map(|(_, items)| Picture::of([800; 2], items.clone()))
             .collect();
         let pixels: Vec<_> = (0..painted.len()).step_by(every).collect();
         let off = |&at: &usize| {
@@ -633,6 +637,54 @@ fn thin_lines_out_of_focus_keep_their_light() {
 }
 
 /// Stripes that go into the distance become even, and don't flicker.
+/// Much of what is close to an open lens is far out of focus. Where all of it
+/// together takes too much, it is painted smaller, and still looks the same.
+#[test]
+fn a_floor_close_to_an_open_lens_takes_little_room() {
+    // Similar tones, so that it makes no difference how they are averaged.
+    let gray = |byte: u8| {
+        let part = f32::from(byte) / 255.;
+        color(part, part, part, 1.)
+    };
+    let mut items = Items::default();
+    for stripe in 0..40 {
+        let at = stripe as f32 * 20.;
+        let along = rect([at, 0.], [at + 9., 800.]);
+        items.push(Place::HERE, drawing(along, plain(gray(140))));
+        let across = rect([0., at], [800., at + 5.]);
+        items.push(Place::HERE, drawing(across, plain(gray(60))));
+    }
+    let mut painter = painter();
+    // Through the middle of the lens, through its rim, and beside it.
+    for below in [0., 3.9, 6.] {
+        let floor = Pose {
+            position: [-352., 32. + below, 600.],
+            axes: [[1., 0., 0.], [0., 0., -1.], [0., -1., 0.]],
+        };
+        let view = View {
+            background: Some(gray(100)),
+            ..view(open(4.), vec![(floor, items.clone())])
+        };
+        let picture = view.picture();
+        let window = Block {
+            min: [0; 2],
+            size: picture.size,
+        };
+        let [plenty, little] = [3_000_000, 300_000].map(|pixels| {
+            let painted = squeezed(&mut painter, &picture, Quality::Finished, pixels);
+            let nodes = Nodes::new(&picture, &window, &mut painter.cuts);
+            let plan = Plan::new(&nodes, window, Room::of(pixels));
+            let taken: u64 = plan.images.iter().map(|image| image.block.count()).sum();
+            (bytes(&painted.unwrap()), taken)
+        });
+        assert!(little.1 < 4 * 300_000, "{below}: {}", little.1);
+        for (one, other) in plenty.0.iter().zip(&little.0) {
+            let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
+            assert!(off.max() <= Some(10), "{below}: {one:?} {other:?}");
+        }
+    }
+}
+
 #[test]
 fn a_floor_goes_on_to_the_horizon() {
     let mut items = Items::default();

@@ -146,7 +146,7 @@ fn room(picture: &Picture) -> u64 {
         size: picture.size,
     };
     let nodes = Nodes::new(picture, &window, &mut Cuts::default());
-    let plan = Plan::new(&nodes, window, Room::savings(ROOM).next().unwrap());
+    let plan = Plan::new(&nodes, window, Room::of(ROOM));
     let (device, queue) = device();
     let mut textures = Textures::new(device, queue);
     let layout = Layout::new(&plan, Quality::Finished, &mut textures).unwrap();

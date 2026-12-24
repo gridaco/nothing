@@ -6,13 +6,14 @@ use super::{
 };
 use crate::{
     average::Quality,
-    fill::Call,
+    fill::{Call, brush::SHEET},
     footage,
     lens::{Album, Flat},
     mark::{self, TONE, Tones},
-    pool::{Kind, STILL},
+    pool::{Kind, STILL, Taken},
     sheet::{LONGEST, Shelf},
     soften::{self, Image},
+    split::SPLIT,
     textures::Textures,
     works::{From, WorkData, Works},
 };
@@ -179,6 +180,27 @@ impl Layout {
             }
         }
         done
+    }
+
+    /// How many bytes all textures take together. One that nothing reads any
+    /// more stands in for the next one of its size, see [`done`](Self::done).
+    pub(crate) fn bytes(&self, done: &[Vec<usize>]) -> u64 {
+        let mut taken = Taken::default();
+        for (stage, done) in self.stages.iter().zip(done) {
+            taken.take(stage.texture());
+            if let Stage::Images(batch) = stage {
+                let split = (Kind::plain(SPLIT), batch.sheets[0].size);
+                let sheets = batch.sheets.iter();
+                let sheets = sheets.map(|tiles| (Kind::sampled(SHEET), tiles.sheet()));
+                let these: Vec<_> = sheets.chain([split]).collect();
+                these.iter().for_each(|one| taken.take(*one));
+                these.into_iter().for_each(|one| taken.give_back(one));
+            }
+            for &texture in done {
+                taken.give_back(self.stages[texture].texture());
+            }
+        }
+        taken.bytes
     }
 
     /// Where a work finds what it reads, unless that was uploaded.

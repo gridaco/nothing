@@ -76,7 +76,7 @@ fn squeezed(
     quality: Quality,
     room: u64,
 ) -> Result<wgpu::Texture> {
-    painter.paint_within(picture, quality, "test", room)
+    painter.paint_within(picture, quality, "test", Room::of(room))
 }
 
 fn bytes(texture: &wgpu::Texture) -> Vec<[u8; 4]> {
