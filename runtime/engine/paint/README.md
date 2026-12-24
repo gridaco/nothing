@@ -12,7 +12,7 @@ The [painter crate](wgpu/src/lib.rs) paints a picture on the graphics card with 
 
 The compositor [asks for the scenes of a film](../src/render/gpu/scenes.rs), keeps those that are finished, and [stacks them](../src/render/gpu.rs) in linear light.
 
-Run these from `runtime/`. The first needs only the Rust toolchain. The others paint on a graphics device, without opening a window.
+Run these from `runtime/`. The first needs only the Rust toolchain. The others paint on a graphics device, without opening a window. One in software works too, such as Mesa's on Linux.
 
 ```sh
 cargo test --locked -p nothing-picture

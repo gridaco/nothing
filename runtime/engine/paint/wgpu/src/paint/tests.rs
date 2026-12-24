@@ -42,6 +42,13 @@ fn device() -> &'static (wgpu::Device, wgpu::Queue) {
     })
 }
 
+/// How much farther off a device may be that works in software, of 255. It
+/// reads between the pixels of an image and mixes colors in whole bytes.
+fn coarse() -> f64 {
+    let kind = device().0.adapter_info().device_type;
+    f64::from(u8::from(kind == wgpu::DeviceType::Cpu))
+}
+
 fn painter() -> Painter {
     let (device, queue) = device();
     Painter::new(device, queue)

@@ -573,7 +573,9 @@ mod tests {
         let route = Path::from_svg("M20 100H180M60 20V180").unwrap();
         let mark = tone(&brush, &route, 40., 1., None, None)?.unwrap();
         let alpha = sampled_mark(&mark);
-        for x in [30, 60] {
+        // Both lie before the middle of the first half. Past it, the ink starts
+        // to fade into the second.
+        for x in [30, 55] {
             assert!((alpha[119 * 200 + x] - 160.).abs() <= 1.);
             assert_eq!(alpha[120 * 200 + x], 0.);
             assert_eq!(alpha[121 * 200 + x], 0.);

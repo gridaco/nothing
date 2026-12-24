@@ -376,6 +376,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig-dev libfreetype-dev libvulkan1 libwebp-dev libx264-dev mesa-vulkan-drivers nasm pkg-config python3.12-venv zlib1g-dev
+      - name: Compare painted pictures with the rules of their description in software
+        run: cargo test --locked -p nothing-paint-wgpu
       - name: Build pinned FFmpeg for the Ubuntu behavior tests
         run: |
           ffmpeg_prefix="$RUNNER_TEMP/nothing-ffmpeg"

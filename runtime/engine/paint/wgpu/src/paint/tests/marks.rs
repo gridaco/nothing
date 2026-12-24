@@ -98,7 +98,7 @@ fn a_strip_shows_its_artwork_and_goes_on_a_little() {
                 };
                 let painted = painted([x, y]);
                 assert!(
-                    (painted - expected).abs() < 1.6,
+                    (painted - expected).abs() < 1.6 + coarse(),
                     "{size:?} [{x}, {y}]: {painted}, {expected}"
                 );
             }
@@ -259,11 +259,8 @@ fn copies_are_combined_at_four_points_of_a_pixel() {
                 let off = (painted([x, y]) - expected).abs();
                 // The device rounds corners, so it can see a point beside an
                 // edge on the other side of it.
-                assert!(
-                    off < 1.1 || off < 64.,
-                    "{overlap:?} [{x}, {y}]: off by {off}"
-                );
-                close += u32::from(off < 1.1);
+                assert!(off < 64., "{overlap:?} [{x}, {y}]: off by {off}");
+                close += u32::from(off < 1.1 + coarse());
             }
         }
         assert!(close > 30 * 22 - 3, "{overlap:?}: {close}");

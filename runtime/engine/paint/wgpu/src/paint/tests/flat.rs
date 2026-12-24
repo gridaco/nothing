@@ -168,13 +168,18 @@ fn a_faded_group_changes_nothing_beside_itself() {
         }
         paint(&mut painter(), &Picture::of(size, items), Quality::Finished)
     };
+    let off = |before: &[u8; 4], after: &[u8; 4]| {
+        let off = (0..4).map(|part| before[part].abs_diff(after[part]));
+        f64::from(off.max().unwrap_or_default())
+    };
     for see_through in [false, true] {
         let before = cells(see_through, None);
         for opacity in [0.5, 0.25, 0.75, 0.1] {
             for masked in [None, Some(1.), Some(0.5), Some(0.3)] {
                 let after = cells(see_through, Some((opacity, masked)));
-                let changed = (before.iter().zip(&after).enumerate())
-                    .filter(|(at, (before, after))| !matches!(at, 0 | 4095) && before != after);
+                let changed = (before.iter().zip(&after).enumerate()).filter(|(at, pixels)| {
+                    !matches!(at, 0 | 4095) && off(pixels.0, pixels.1) > coarse()
+                });
                 let changed: Vec<_> = changed.collect();
                 assert!(
                     changed.is_empty(),
