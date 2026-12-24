@@ -21,13 +21,13 @@ pub type Shade = [f64; 4];
 
 const NOTHING: Shade = [0.; 4];
 
-/// Every shadow asks for another look at what casts it, and shadows of shadows
-/// would ask forever. After this many they aren't there.
+/// Every shadow asks once more what casts it, and shadows of shadows would ask
+/// forever. After this many they aren't there.
 const SHADOWS: usize = 1000;
 
-/// Where to look at a picture, in its pixels.
+/// One sample of a picture: where it is taken, in the picture's pixels.
 #[derive(Clone, Copy, Debug)]
-pub struct Look {
+pub struct Sample {
     /// The point that shapes cover or don't.
     pub edges: Point,
     /// The point whose color they have there. A painter reads colors at the
@@ -38,7 +38,7 @@ pub struct Look {
     pub pixel: [Point; 2],
 }
 
-impl From<Point> for Look {
+impl From<Point> for Sample {
     /// One point, and nothing around it.
     fn from(point: Point) -> Self {
         Self {
@@ -49,10 +49,10 @@ impl From<Point> for Look {
     }
 }
 
-/// A look in the units of the things that stand there.
+/// A sample in the units of the things that stand there.
 #[derive(Clone, Copy)]
 struct Spot {
-    look: Look,
+    sample: Sample,
     /// Things so near count as if they stood right there.
     reach: Reach,
 }
@@ -66,10 +66,10 @@ impl Spot {
         let along = |[x, y]: Point| [(e * x - b * y) / area, (a * y - d * x) / area];
         let back = |[x, y]: Point| along([x - c, y - f]);
         Self {
-            look: Look {
-                edges: back(self.look.edges),
-                colors: back(self.look.colors),
-                pixel: self.look.pixel.map(along),
+            sample: Sample {
+                edges: back(self.sample.edges),
+                colors: back(self.sample.colors),
+                pixel: self.sample.pixel.map(along),
             },
             reach: self.reach.mapped(along),
         }
@@ -77,13 +77,13 @@ impl Spot {
     }
 
     fn known(self) -> Option<Self> {
-        let Look { edges, colors, .. } = self.look;
+        let Sample { edges, colors, .. } = self.sample;
         let known = edges.iter().chain(&colors).all(|n| n.is_finite());
         known.then_some(self)
     }
 
     fn moved(mut self, [x, y]: Point) -> Self {
-        for point in [&mut self.look.edges, &mut self.look.colors] {
+        for point in [&mut self.sample.edges, &mut self.sample.colors] {
             *point = [point[0] + x, point[1] + y];
         }
         self
@@ -97,14 +97,14 @@ impl Spot {
     }
 
     fn sees(&self, outline: &Outline) -> bool {
-        outline.holds(self.look.edges)
-            || outline.any_curve(|curve| self.reach.meets(curve, self.look.edges))
+        outline.holds(self.sample.edges)
+            || outline.any_curve(|curve| self.reach.meets(curve, self.sample.edges))
     }
 
     /// Whether it sees something that is outside of an outline.
     fn sees_past(&self, outline: &Outline) -> bool {
-        !outline.holds(self.look.edges)
-            || outline.any_curve(|curve| self.reach.meets(curve, self.look.edges))
+        !outline.holds(self.sample.edges)
+            || outline.any_curve(|curve| self.reach.meets(curve, self.sample.edges))
     }
 
     /// The sides of the box that an image is averaged over.
@@ -118,13 +118,13 @@ impl Picture {
     /// The color at one point. A Gaussian brings everything there that is no
     /// more than three deviations away, and as strong as it was. What is
     /// softened [`Behind`](crate::Behind) a group shows as if it weren't.
-    pub fn at(&self, look: impl Into<Look>) -> Shade {
+    pub fn at(&self, sample: impl Into<Sample>) -> Shade {
         let scale = Place {
             across: [self.scale[0], 0., 0.],
             down: [0., self.scale[1], 0.],
         };
         let spot = Spot {
-            look: look.into(),
+            sample: sample.into(),
             reach: Reach::default(),
         };
         let mut walk = Walk {
@@ -206,9 +206,9 @@ impl<'a> Walk<'a> {
                     }
                     Kind::Footage(frame) => {
                         if spot.sees(&Outline::from(corner(frame.size().map(f64::from)))) {
-                            let [[a, b], [c, d]] = spot.look.pixel;
+                            let [[a, b], [c, d]] = spot.sample.pixel;
                             let size = spot.size([a.hypot(c), b.hypot(d)]);
-                            self.lay(frame.color(spot.look.colors, size), Blend::Normal);
+                            self.lay(frame.color(spot.sample.colors, size), Blend::Normal);
                         }
                     }
                     Kind::Bent(bent) => self.lay(bent.at(spot), Blend::Normal),
@@ -624,11 +624,11 @@ mod tests {
         items.push(Place::HERE, boxed(0., 10., vec![Ink { fill, blend }]));
         let picture = Picture::of([10; 2], items);
         let red = |edges: f64, colors: f64| {
-            let look = Look {
+            let sample = Sample {
                 colors: [colors, 5.],
-                ..Look::from([edges, 5.])
+                ..Sample::from([edges, 5.])
             };
-            picture.at(look)[0]
+            picture.at(sample)[0]
         };
         assert!((red(9.9, 2.5) - 0.5).abs() < 1e-9);
         assert!((red(9.9, 5.) - 0.).abs() < 1e-9);
@@ -651,11 +651,11 @@ mod tests {
                 down: [0., scale, 0.],
             };
             items.push(place, Kind::Footage(frame.clone().unwrap()));
-            let look = Look {
+            let sample = Sample {
                 pixel: [[1., 0.], [0., 1.]],
-                ..Look::from([at, 0.])
+                ..Sample::from([at, 0.])
             };
-            (Picture::of([8, 1], items).at(look)[0] * 255.).round()
+            (Picture::of([8, 1], items).at(sample)[0] * 255.).round()
         };
         // Four on two pixels, four on one, and three quarters of a pixel each.
         assert_eq!([gray(0.5, 0.5), gray(0.5, 1.5)], [50., 130.]);

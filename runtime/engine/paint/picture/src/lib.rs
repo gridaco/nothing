@@ -57,7 +57,7 @@ pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
 pub use outline::{Bounds, Outline, Rule, Trace, Verb};
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
-pub use point::{Look, Shade};
+pub use point::{Sample, Shade};
 pub use shared::Shared;
 pub use space::{Lens, Plane, Pose, Seen, Space, TooFar, View};
 

@@ -23,8 +23,8 @@ mod windows;
 use super::*;
 use nothing_picture::{
     Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
-    Grid, Group, Ink, Items, Kind, Look, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading,
-    Rule, Scene, Shade, Shadow, Shape, Shared, Stop, Trace, Verb,
+    Grid, Group, Ink, Items, Kind, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule,
+    Sample, Scene, Shade, Shadow, Shape, Shared, Stop, Trace, Verb,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -141,7 +141,7 @@ fn expected(picture: &Picture, quality: Quality, pixel: [u32; 2], slack: f64) ->
             let at = [0, 1].map(|axis| (sample[axis] - f64::from(shift[axis])).rem_euclid(1.));
             let shade = |across: f64, down: f64| {
                 let by = [across * slack, down * slack];
-                picture.at(Look {
+                picture.at(Sample {
                     edges: [0, 1].map(|axis| pixel[axis] + at[axis] + by[axis]),
                     colors: pixel.map(|corner| corner + 0.5),
                     pixel: [[1., 0.], [0., 1.]],

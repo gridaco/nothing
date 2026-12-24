@@ -14,7 +14,7 @@ impl Fill {
             Self::Color(color) => weighed(color),
             Self::Gradient(gradient) => gradient.around(spot),
             Self::Image { pixels, place } => match spot.stand(place) {
-                Some(spot) => pixels.color(spot.look.colors, spot.size([1.; 2])),
+                Some(spot) => pixels.color(spot.sample.colors, spot.size([1.; 2])),
                 None => NOTHING,
             },
         }
@@ -24,7 +24,7 @@ impl Fill {
 impl Gradient {
     /// The average of points all over the reach.
     fn around(&self, spot: Spot) -> Shade {
-        let points = spot.reach.spread(spot.look.colors);
+        let points = spot.reach.spread(spot.sample.colors);
         let part = 1. / points.len() as f64;
         (points.into_iter()).fold(NOTHING, |sum, point| {
             let color = self.at(point);
@@ -124,7 +124,7 @@ impl Mark {
                 overlap,
             } if spot.reach.is_point() => copies.iter().fold(0., |tone, place| {
                 let copy = spot.stand(place);
-                let copy = copy.map_or(0., |spot| artwork.coverage(spot.look.edges));
+                let copy = copy.map_or(0., |spot| artwork.coverage(spot.sample.edges));
                 overlap.combine(tone, copy)
             }) as f64,
             // As if the artwork were solid. How it is bent is the painter's.
@@ -136,7 +136,7 @@ impl Mark {
 impl Mesh {
     /// The last triangle that a spot sees.
     pub(super) fn triangle(&self, spot: Spot) -> Option<[usize; 3]> {
-        let at = spot.look.edges;
+        let at = spot.sample.edges;
         let triangles = self.grid().triangles().iter().rev().copied();
         let holds = |corners: &[usize; 3]| {
             (self.along(corners, at)).is_some_and(|[u, v]| u >= 0. && v >= 0. && u + v <= 1.)
@@ -177,6 +177,6 @@ impl Bent {
         };
         let size = spot.reach.mapped(along).size();
         let size = size.map(|side| side.max(1.));
-        self.image.color(on_image(spot.look.colors), size)
+        self.image.color(on_image(spot.sample.colors), size)
     }
 }

@@ -124,16 +124,16 @@ impl Lens {
     pub(super) fn meets(&self, plane: &Plane, spot: Spot) -> Option<(Spot, f64)> {
         let middle = [0.; 2];
         let light = |at: Point, through: Point| self.light(&plane.pose, at, through);
-        let ([x, y], ahead) = light(spot.look.edges, middle)?;
+        let ([x, y], ahead) = light(spot.sample.edges, middle)?;
         let from = |at: Point, through: Point| {
             light(at, through).map_or([0.; 2], |(end, _)| [end[0] - x, end[1] - y])
         };
-        let [edges, colors] = [spot.look.edges, spot.look.colors];
+        let [edges, colors] = [spot.sample.edges, spot.sample.colors];
         let along = |[across, down]: Point| from([edges[0] + across, edges[1] + down], middle);
         let mut there = spot;
-        there.look.edges = [x, y];
-        there.look.colors = light(colors, middle)?.0;
-        there.look.pixel = spot.look.pixel.map(along);
+        there.sample.edges = [x, y];
+        there.sample.colors = light(colors, middle)?.0;
+        there.sample.pixel = spot.sample.pixel.map(along);
         there.reach = spot.reach.mapped(along);
         if self.radius > 0. {
             let opening = [[self.radius, 0.], [0., self.radius]];
