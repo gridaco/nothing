@@ -1,5 +1,8 @@
 //! How a plane stands before a lens, and how finely each part of it is painted.
-use super::{album::Spot, rays};
+use super::{
+    album::{self, Spot},
+    rays,
+};
 use crate::{
     average::Quality,
     pixels::{Area, ToPixels},
@@ -59,6 +62,9 @@ pub(crate) struct Part {
     /// How many pixels of the image a square of the plane has, with sides of
     /// one unit.
     per_square: f64,
+    /// In the middle of the part, how many of them lie behind such a square that
+    /// stands one unit ahead.
+    behind: f64,
     /// 0 if the pixels of the image lie exactly beneath those of the picture,
     /// and 1 if they don't.
     loose: f64,
@@ -251,11 +257,13 @@ impl<'a> Stand<'a> {
         let focus = self.lens.focus;
         let blurs = [nearest, farthest].map(|ahead| width.of_opening(focus, ahead));
         let takes = |square| per_square * farthest * square / least;
+        let middle = (nearest * farthest).sqrt();
         let part = Part {
             plane,
             place,
             seen: area,
             per_square,
+            behind: per_square * middle.powi(3) / ((least + most) / 2.),
             loose: if shorter == [1.; 2] {
                 (off * 2.).min(1.)
             } else {
@@ -368,6 +376,7 @@ impl Part {
             place: ToPixels::scaled([1.; 2]),
             seen: Area::NOTHING,
             per_square: 0.,
+            behind: 0.,
             loose: 1.,
             widest: [0.; 2],
             narrowest: 0.,
@@ -376,8 +385,10 @@ impl Part {
 
     /// A ray reads what is around the point that it meets, too.
     fn with_margin(self, lens: &Lens) -> Self {
-        let fewest = rays::count(lens, Quality::Draft);
-        let margin = 1. + 1.5 * f64::from(1_u32 << self.halvings(fewest));
+        let halvings = self.halvings(rays::count(lens, Quality::Draft));
+        let is_light = lens.radius > 0. && halvings > 0;
+        let spread = if is_light { album::REACH } else { 0. };
+        let margin = 1. + 1.5 * f64::from(1_u32 << halvings) + spread;
         Self {
             seen: self.seen.wider(margin),
             ..self
@@ -395,11 +406,18 @@ impl Part {
             place: small.after(&self.place),
             seen: small.area_of(&self.seen),
             per_square: self.per_square * part,
+            behind: self.behind * part,
             loose: self.loose,
             widest: [pixel, opening * part],
             narrowest: self.narrowest * part,
         };
         part.with_margin(lens)
+    }
+
+    /// How many pixels of its image lie beneath one of the picture, in the middle
+    /// of the part.
+    pub(super) fn beneath(&self, width: &Width) -> f64 {
+        self.behind * width.of_pixel(1.) * READ
     }
 
     /// How often its image has to be halved, so that each of so many rays can

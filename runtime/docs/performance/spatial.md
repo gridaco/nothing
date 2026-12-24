@@ -49,8 +49,11 @@ Measure the two steps apart.
   [tile](../../engine/paint/wgpu/src/lens/tiles.rs) of the picture can
   meet something, from near to far, and stops when nothing shows through
   any more. See-through planes in front of each other cost the most.
+  Behind an open lens a ray reads four points of each plane that is in focus
+  or nearly so, and one of a smaller copy farther away from it. With fewer,
+  thin lines would look too bold or too faint.
 - **Taking turns.** What could keep the graphics card busy for longer than
-  about 10 milliseconds is divided into
+  about 15 milliseconds is divided into
   [several passes](../../engine/paint/wgpu/src/works.rs). Each paints small
   boxes all over the picture, so that every part of the card has something
   to do. A pixel can't be divided. If dozens of see-through planes cross

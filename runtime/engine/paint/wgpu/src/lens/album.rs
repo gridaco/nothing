@@ -1,9 +1,9 @@
 //! The images of all parts side by side on one texture, for a lens to read.
-use super::part::Part;
+use super::part::{Part, Width};
 use crate::{
     pixels::Block,
-    sheet::{LONGEST, ROOM, Rows, Shelf},
-    works::{From, Tool, Work, Works, about},
+    sheet::{self, LONGEST, ROOM, Rows, Shelf},
+    works::{From, Tool, Work, Works, about, bits},
 };
 use nothing_picture::Lens;
 use std::cmp::Reverse;
@@ -15,8 +15,15 @@ const MOST: u64 = 4 * ROOM;
 /// read of it. So none of them reads another image.
 const GAP: u32 = 2;
 
+/// Copies that hold light spread an image by at most so many of its pixels.
+pub(super) const REACH: f64 = 2.;
+
 /// Without so many copies, single rays show.
 const FEW: u32 = 4;
+
+/// A pixel averages at most so many others at once, across and down. It could
+/// keep a device busy for too long with more.
+const AT_ONCE: u32 = 16;
 
 /// A part of a plane, painted flat.
 pub(crate) struct Flat<'a> {
@@ -32,6 +39,8 @@ pub(crate) struct Album {
     pub(crate) size: [u32; 2],
     /// How many copies there are. Each is half as large as the one before.
     pub(crate) copies: u32,
+    /// Works that have to be done before those.
+    pub(crate) before: Vec<Shelf>,
     /// The works that lay images there: on the texture itself, and for an open
     /// lens on the first copy, too. The others are made from the last of these.
     pub(crate) shelves: Vec<Shelf>,
@@ -59,6 +68,10 @@ struct Print {
     part: usize,
     still: usize,
     image: Block,
+    /// Where it shows something. Copies that hold light spread it a little.
+    shows: Block,
+    /// Where those read it, see [`taps`].
+    taps: [f64; 2],
     /// No ray reads the single pixels of what is far out of focus. Then only
     /// the copies have it, and it is halved so often for the first of them.
     hidden: u32,
@@ -74,7 +87,7 @@ impl Print {
 
     /// Its pixels on the smallest copy.
     fn smallest(&self) -> Block {
-        self.image.coarser(self.side() << self.copies)
+        self.shows.coarser(self.side() << self.copies)
     }
 
     /// How much of the texture it takes. It stands on whole pixels of the
@@ -83,21 +96,52 @@ impl Print {
         (self.smallest().size).map(|side| (side + 2 * GAP) << self.copies)
     }
 
-    /// A work that makes one pixel of so many, across and down, and where they
-    /// would be if they weren't moved.
-    fn lay(&self, tool: Tool, side: u32) -> (Work, Block) {
-        let block = self.image.coarser(side);
-        let first = |axis: usize| block.min[axis] * side as i32 - self.image.min[axis];
-        let [width, height] = self.image.size;
-        let numbers = [first(0) as u32, first(1) as u32, width, height, side];
-        let work = Work {
-            tool,
-            size: block.size,
-            from: From::Image(self.still),
-            other: None,
-            about: about(&numbers),
+    /// Make one pixel of so many, across and down. Says where they would be if
+    /// they weren't moved. What has to be done first goes to `before`.
+    fn lay(
+        &self,
+        works: &mut Works,
+        before: &mut Vec<(usize, [u32; 2])>,
+        (tool, side): (Tool, u32),
+    ) -> (usize, Block) {
+        let mut add = |tool, (from, image): (From, Block), shows: Block, side: u32| {
+            let block = shows.coarser(side);
+            let first = |axis: usize| block.min[axis] * side as i32 - image.min[axis];
+            let [x, y] = [first(0), first(1)].map(|at| at as u32);
+            let [width, height] = image.size;
+            let [aside, apart] = self.taps.map(bits);
+            works.list.push(Work {
+                tool,
+                size: block.size,
+                from,
+                other: None,
+                about: about(&[x, y, width, height, side, aside, apart]),
+            });
+            (works.list.len() - 1, block)
         };
-        (work, block)
+        let image = (From::Image(self.still), self.image);
+        let (work, block) = add(tool, image, self.shows, side.min(AT_ONCE));
+        if side <= AT_ONCE {
+            return (work, block);
+        }
+        before.push((work, block.size));
+        add(Tool::Lay, (From::Work(work), block), block, side / AT_ONCE)
+    }
+}
+
+/// Where a copy reads an image to have all that lies beneath a pixel of the
+/// picture: how far aside from the middle of each pixel, and how far from there
+/// to all sides. `beneath` is how many pixels lie there. This way a point spreads
+/// just as far as if they had been averaged.
+fn taps(beneath: f64) -> [f64; 2] {
+    // By how much more than a pixel of the image does by itself, as the average
+    // of all squared distances. A point that is read between two pixels, so far
+    // aside from the middle of one, spreads by `aside * (1 - aside)`.
+    let more = (beneath - 1.).max(0.) / 12.;
+    if more <= 0.25 {
+        [0.5 - (0.25 - more).sqrt(), 0.]
+    } else {
+        [0.5, (0.5 + (more - 0.25) / 2.).min(1.)]
     }
 }
 
@@ -106,25 +150,34 @@ impl Album {
     /// pixel. `None` if it has no room for them.
     pub(super) fn new(
         works: &mut Works,
-        lens: &Lens,
+        (lens, width): (&Lens, &Width),
         flat: &[Flat<'_>],
         rays: u32,
     ) -> Option<(Self, Spots)> {
+        let light = lens.radius > 0.;
         let mut parts = Vec::new();
         let mut prints = Vec::new();
         for Flat { part, image } in flat {
             let hidden = part.hides(rays);
             let there = part.halved([hidden.saturating_sub(1); 2], lens);
+            let copies = there.halvings(rays);
+            let taps = taps(part.beneath(width));
+            let reach = if light && copies > 0 {
+                taps.iter().sum::<f64>().ceil() as i32
+            } else {
+                0
+            };
             prints.extend(image.map(|(still, image)| Print {
                 part: parts.len(),
                 still,
                 image,
+                shows: image.grown([reach; 2], [reach; 2]),
+                taps,
                 hidden,
-                copies: there.halvings(rays),
+                copies,
             }));
             parts.push((there, None));
         }
-        let light = lens.radius > 0.;
         let most = |prints: &[Print]| prints.iter().map(|it| it.copies).max().unwrap_or(0);
         let places = loop {
             if let Some(places) = Places::new(&mut prints, light) {
@@ -141,10 +194,11 @@ impl Album {
         for (it, corner) in prints.iter().zip(&places.corners) {
             let min = it.smallest().min.map(|at| at - GAP as i32);
             let by = [0, 1].map(|axis| corner[axis] as i32 - (min[axis] << it.copies));
-            let block = it.image.coarser(it.side()).moved(by);
+            let block = it.shows.coarser(it.side()).moved(by);
             parts[it.part].1 = Some(Spot { block, by });
         }
 
+        let mut before = Vec::new();
         let mut shelf = |copy: u32| {
             let squares = places.squares.map(|by| (by >> copy) as i32);
             let mut boxes = Vec::new();
@@ -154,14 +208,13 @@ impl Album {
             };
             for it in prints.iter().filter(is_read) {
                 let mut lay = |tool, aside: [i32; 2]| {
-                    let (work, block) = it.lay(tool, it.side() << copy);
-                    works.list.push(work);
+                    let (work, block) = it.lay(works, &mut before, (tool, it.side() << copy));
                     let by = parts[it.part].1.as_ref().map_or([0; 2], |spot| spot.by);
                     let at = |axis: usize| block.min[axis] + (by[axis] >> copy) + aside[axis];
-                    boxes.push((works.list.len() - 1, [at(0) as u32, at(1) as u32]));
+                    boxes.push((work, [at(0) as u32, at(1) as u32]));
                 };
                 lay(if copy == 0 { Tool::Lay } else { Tool::LayLight }, [0; 2]);
-                if light {
+                if light && copy > 0 {
                     lay(Tool::LaySquares, squares);
                 }
             }
@@ -175,6 +228,7 @@ impl Album {
         let album = Self {
             size,
             copies,
+            before: sheet::shelves(before),
             shelves,
         };
         let squares = places.squares;
@@ -252,6 +306,8 @@ mod tests {
             part,
             still: 0,
             image: Block { min, size },
+            shows: Block { min, size },
+            taps: [0.; 2],
             hidden,
             copies,
         };
@@ -304,6 +360,60 @@ mod tests {
                         });
                         assert!(is_apart, "{images:?}");
                     }
+                }
+            }
+        }
+    }
+
+    /// Copies show what lies beneath a pixel of the picture as if that had been
+    /// averaged, so a point spreads just as far.
+    #[test]
+    fn copies_read_all_that_lies_beneath_a_pixel() {
+        for beneath in [0.3, 1., 1.3, 2.5, 4., 6., 11., 16.] {
+            let [aside, apart] = taps(beneath);
+            let mut spread = 1. / 12.;
+            for at in [aside - apart, aside + apart] {
+                let share = at - at.floor();
+                for (pixel, part) in [(at.floor(), 1. - share), (at.floor() + 1., share)] {
+                    spread += part / 2. * (pixel - aside).powi(2);
+                }
+            }
+            let exact = f64::max(beneath, 1.) / 12.;
+            assert!((spread - exact).abs() < 1e-9, "{beneath}: {spread} {exact}");
+        }
+        // It never reads farther away than that.
+        assert_eq!(taps(1e9), [0.5, 1.]);
+    }
+
+    /// No pixel averages too many others at once, and none is lost or counted
+    /// twice.
+    #[test]
+    fn small_copies_are_laid_in_two_steps() {
+        for (min, size) in [([-37, 12], [300, 700]), ([5, -900], [1025, 3])] {
+            for side in [1, 2, 8, 16, 32, 128, 256] {
+                let mut print = prints(&[(min, size, 0, 0)]).remove(0);
+                print.shows = print.image.grown([2; 2], [2; 2]);
+                let (mut works, mut before) = (Works::default(), Vec::new());
+                let (last, block) = print.lay(&mut works, &mut before, (Tool::LayLight, side));
+                assert_eq!(block, print.shows.coarser(side));
+                assert_eq!(works.list[last].size, block.size);
+                assert_eq!(
+                    (last, before.len()),
+                    if side > 16 { (1, 1) } else { (0, 0) }
+                );
+
+                // From a pixel of the last one to those of the image that it
+                // averages.
+                for axis in 0..2 {
+                    let (mut first, mut count) = (0, 1);
+                    for work in works.list.iter().rev() {
+                        let side = work.about[4];
+                        assert!(side <= AT_ONCE);
+                        first = work.about[axis] as i32 + first * side as i32;
+                        count *= side;
+                    }
+                    let from = print.image.min[axis] + first;
+                    assert_eq!((from, count), (block.min[axis] * side as i32, side));
                 }
             }
         }

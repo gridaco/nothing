@@ -124,20 +124,16 @@ impl Layout {
             }
             let works = layout.works.list.len();
             layout.left.resize(works, Place::default());
-            for album in albums {
-                let texture = layout.stages.len();
-                for &(work, at) in album.shelves.iter().flat_map(|shelf| &shelf.boxes) {
-                    layout.left[work] = Place { texture, at };
+            for mut album in albums {
+                for shelf in std::mem::take(&mut album.before) {
+                    layout.stage(&shelf.boxes.clone(), Stage::Works(shelf));
                 }
-                layout.albums.push(texture);
-                layout.stages.push(Stage::Album(album));
+                layout.albums.push(layout.stages.len());
+                let boxes = album.shelves.iter().flat_map(|shelf| &shelf.boxes);
+                layout.stage(&boxes.copied().collect::<Vec<_>>(), Stage::Album(album));
             }
             for shelf in layout.works.shelves(first..works) {
-                let texture = layout.stages.len();
-                for &(work, at) in &shelf.boxes {
-                    layout.left[work] = Place { texture, at };
-                }
-                layout.stages.push(Stage::Works(shelf));
+                layout.stage(&shelf.boxes.clone(), Stage::Works(shelf));
             }
             for still in these() {
                 let place = layout.place(layout.results[still]);
@@ -146,6 +142,15 @@ impl Layout {
         }
         let mut sides = layout.stages.iter().flat_map(|stage| stage.texture().1);
         sides.all(|side| side <= LONGEST).then_some(layout)
+    }
+
+    /// Add a stage that does some works.
+    fn stage(&mut self, boxes: &[(usize, [u32; 2])], stage: Stage) {
+        let texture = self.stages.len();
+        for &(work, at) in boxes {
+            self.left[work] = Place { texture, at };
+        }
+        self.stages.push(stage);
     }
 
     /// Which textures nothing reads any more, once a stage is done. The picture

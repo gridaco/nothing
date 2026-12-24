@@ -52,7 +52,7 @@ This is the way of one picture through the [painter crate](wgpu/src/lib.rs). The
 Whatever changes in the painter, these stay. Each names the tests that would notice.
 
 1. **Edges come from hard samples.** A draft looks at 32 points of each pixel, a finished picture at 64, and each point counts for the pixel that it lies in. Nothing softens an edge by itself. So shapes that meet leave no line between them, and an edge between two pixels stays sharp. [`a_box_on_the_edges_of_pixels_fills_them_exactly`](wgpu/src/paint/tests.rs) · [Lines that split pixels](wgpu/src/paint/tests/split.rs) · [Random pictures](wgpu/src/paint/tests/random.rs)
-2. **The points of a pixel are averaged in stored colors.** In light, type would get heavier. Blurs, glass and open lenses work in light, and so does the stack of scenes in a film. [`lines_shine_as_much_however_wide_a_blur_is`](wgpu/src/paint/tests/wide.rs) · [`the_edge_of_glass_mixes_as_light`](wgpu/src/paint/tests/soft.rs)
+2. **The points of a pixel are averaged in stored colors.** In light, type would get heavier. Blurs and glass work in light, and so does the stack of scenes in a film. An open lens averages in light, too, but only what comes through different points of its opening. Through each of them a pixel looks as it does through a closed lens. [`what_is_in_focus_is_as_bold_as_through_a_closed_lens` and `thin_strokes_keep_their_weight_while_the_focus_is_pulled`](wgpu/src/paint/tests/space.rs) · [`lines_shine_as_much_however_wide_a_blur_is`](wgpu/src/paint/tests/wide.rs) · [`the_edge_of_glass_mixes_as_light`](wgpu/src/paint/tests/soft.rs)
 3. **Whatever isn't an edge is read at the middle of each pixel:** gradients, images, footage and brush marks. It doesn't move with the passes. [Random pictures](wgpu/src/paint/tests/random.rs) · [Brush marks](wgpu/src/paint/tests/marks.rs)
 4. **What an effect changes is finished first, and so is what glass shows.** It is softened once, and all passes read that. Every other group keeps its passes apart until the end, so nothing is averaged twice. [Blurs, shadows and glass](wgpu/src/paint/tests/soft.rs) · [Shadows without blur](wgpu/src/paint/tests/crisp.rs)
 5. **Stills have more than 8 bits for each color.** Soft shadows would have steps otherwise. [`flat_colors_stay_behind_glass_and_in_a_blur`](wgpu/src/paint/tests/flat.rs)
@@ -74,8 +74,8 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | [soften](wgpu/src/shaders/soften.wgsl) | The pixels that become one | 4 x 4 |
 | [cover](wgpu/src/shaders/cover.wgsl) | The points of a pixel at which brush marks add up | 2 x 2 |
 | [together](wgpu/src/shaders/together.wgsl) | The pixels of a video that become one | 64 x 64, spread over all of them |
-| [lens](wgpu/src/shaders/lens.wgsl) | The pixels of a plane that become one, far out of focus | 256 x 256 |
-| [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 32,768 for all its rays together |
+| [lens](wgpu/src/shaders/lens.wgsl) | The pixels of a plane that become one, far out of focus | 16 x 16, in two steps if there are more |
+| [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 24,576 for all its rays together |
 
 ## Coverage
 

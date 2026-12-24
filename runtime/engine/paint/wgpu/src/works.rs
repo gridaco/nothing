@@ -133,7 +133,7 @@ struct Turns {
 }
 
 /// A device should be busy with a pass for no longer than rays take to glance at
-/// planes so often. An Apple M4 Pro does that in about 10 milliseconds, and in 20
+/// planes so often. An Apple M4 Pro does that in about 15 milliseconds, and in 30
 /// if many planes cross.
 const BUSY: u64 = 1 << 29;
 

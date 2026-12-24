@@ -28,9 +28,9 @@ const REST: f64 = 0.5;
 
 /// How often all rays of a pixel together can glance at planes. If they need
 /// more, the pixel follows fewer of them, because no device can put it aside for
-/// a while. An Apple M4 Pro takes up to 25 milliseconds for that many.
+/// a while. An Apple M4 Pro takes up to 30 milliseconds for that many.
 /// `lens.wgsl` knows it, too.
-const GLANCES: u64 = 1 << 15;
+const GLANCES: u64 = 3 << 13;
 
 /// A scene whose planes stand in space, as a picture shows it.
 #[derive(Clone, Debug)]
@@ -169,7 +169,8 @@ impl<'a> Sight<'a> {
         number: usize,
     ) -> Option<(Album, From)> {
         let rays = rays::rays(self.lens, quality);
-        let (album, spots) = Album::new(works, self.lens, parts, rays.len() as u32)?;
+        let count = rays.len() as u32;
+        let (album, spots) = Album::new(works, (self.lens, &self.width), parts, count)?;
         let aside = self
             .aside
             .after(&ToPixels::scaled([1.; 2]).moved(shown.min.map(f64::from)));

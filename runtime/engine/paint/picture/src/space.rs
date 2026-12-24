@@ -41,9 +41,11 @@ impl Pose {
 ///
 /// What is `x` to the side and `d` ahead lands `x / d * projection` beside the
 /// middle of the scene. Light reaches a point of the picture through the whole
-/// opening, a flat disk, and all its rays meet at `focus`. What one ray meets
-/// mixes as stored colors, like anything else, and so do the points of a pixel.
-/// Only what comes through different points of the opening is averaged as light.
+/// opening, a flat disk, and all its rays meet at `focus`. Through each point of
+/// the opening alone, a pixel looks as it does through a closed lens: what a ray
+/// meets mixes as stored colors, like anything else, and then all points of the
+/// pixel do. Only after that the points of the opening are averaged as light. So
+/// what is in focus looks the same however wide the lens is open.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lens {
     /// Its zero point is the middle of the opening. Unturned it looks straight

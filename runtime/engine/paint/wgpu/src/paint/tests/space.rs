@@ -1,6 +1,10 @@
 //! Planes in space, against a tracer that follows very many rays one by one.
 use super::*;
-use nothing_picture::{Behind, Lens, Plane, Pose, Space};
+use crate::{
+    cut::rough,
+    pixels::{Area, ToPixels},
+};
+use nothing_picture::{Behind, Item, Lens, Plane, Pose, Space};
 
 pub(super) const SIZE: [u32; 2] = [96, 64];
 
@@ -80,6 +84,43 @@ fn dot(at: [f32; 2], radius: f32) -> Shared<Outline> {
     }))
 }
 
+/// What stands on a plane, from the lowest up, with a box around each thing. Most
+/// rays miss most of them, and don't have to look then.
+struct Flat(Vec<(Area, Picture)>);
+
+impl Flat {
+    fn of(items: &Items) -> Self {
+        let flat = |items| Picture::of([800; 2], items);
+        let alone = |item: &Item| {
+            let Kind::Drawing(Drawing { shape, inks }) = &item.kind else {
+                return None;
+            };
+            let Shape::Outline(outline) = shape else {
+                return None;
+            };
+            let place = ToPixels::scaled([1.; 2]).stand(&item.place);
+            let mut one = Items::default();
+            one.push(item.place, item.kind.clone());
+            (inks.iter().all(|ink| ink.blend == Blend::Normal))
+                .then(|| (place.area(&rough(outline)), flat(one)))
+        };
+        let things: Option<_> = items.iter().map(|thing| alone(thing.item)).collect();
+        Self(things.unwrap_or_else(|| vec![(Area::EVERYWHERE, flat(items.clone()))]))
+    }
+
+    fn at(&self, at: [f64; 2]) -> Shade {
+        let near = self.0.iter().filter(|(Area { min, max }, _)| {
+            (0..2).all(|axis| min[axis] <= at[axis] && at[axis] <= max[axis])
+        });
+        near.fold([0.; 4], |below, (_, thing)| lay(thing.at(at), below))
+    }
+}
+
+/// Lay a color over another one.
+fn lay(shade: Shade, below: Shade) -> Shade {
+    [0, 1, 2, 3].map(|part| shade[part] + below[part] * (1. - shade[3]))
+}
+
 impl View {
     fn space(&self) -> Space {
         let planes = self.planes.iter().map(|(pose, items)| Plane {
@@ -122,7 +163,7 @@ impl View {
 
     /// What a ray shows that crosses the picture at one point, and the opening
     /// of the lens at another.
-    fn ray(&self, flat: &[Picture], at: [f64; 2], through: [f64; 2]) -> Shade {
+    fn ray(&self, flat: &[Flat], at: [f64; 2], through: [f64; 2]) -> Shade {
         let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|axis| a[axis] * b[axis]).sum::<f64>();
         let (sine, cosine) = self.turn.to_radians().sin_cos();
         let middle = self.middle();
@@ -156,37 +197,69 @@ impl View {
             let [red, green, blue] = [color.red, color.green, color.blue].map(f64::from);
             [red * alpha, green * alpha, blue * alpha, alpha]
         });
-        met.iter().fold(ground, |below, (_, _, shade)| {
-            [0, 1, 2, 3].map(|part| shade[part] + below[part] * (1. - shade[3]))
-        })
+        (met.iter()).fold(ground, |below, (_, _, shade)| lay(*shade, below))
     }
 
-    /// The average of very many rays. All that pass the opening are averaged as
-    /// light, and all points of a pixel as stored colors.
-    fn traced(&self, flat: &[Picture], pixel: [u32; 2]) -> Shade {
-        let (points, rays) = if self.lens.radius > 0. {
-            (4, 80)
+    /// The average of very many rays. Those that pass the opening at one point
+    /// show a pixel as if the lens were closed, so all points of the pixel mix as
+    /// they are stored. Then all points of the opening are averaged as light.
+    fn traced(&self, flat: &[Flat], pixel: [u32; 2]) -> Shade {
+        let (rays, many) = if self.lens.radius > 0. {
+            (400, 6)
         } else {
-            (10, 1)
+            (1, 10)
         };
         let mut all = [0.; 4];
-        for number in 0..points * points {
-            let at = [number % points, number / points];
-            let at = [0, 1].map(|axis| {
-                f64::from(pixel[axis]) + (f64::from(at[axis]) + 0.5) / f64::from(points)
-            });
-            let mut sum = [0.; 4];
-            for ray in 0..rays {
-                // Turned a little for every point, so that these rays don't
-                // stand in rows either.
-                let away = self.lens.radius * ((f64::from(ray) + 0.5) / f64::from(rays)).sqrt();
-                let angle = f64::from(ray) * 2.399963 + f64::from(number);
-                let shade = self.ray(flat, at, [away * angle.cos(), away * angle.sin()]);
-                add(&mut sum, change(shade, light), f64::from(rays));
-            }
-            add(&mut all, change(sum, stored), f64::from(points * points));
+        for ray in 0..rays {
+            let away = self.lens.radius * ((f64::from(ray) + 0.5) / f64::from(rays)).sqrt();
+            // Turned a little for every pixel, and moved a little for every ray,
+            // so that they don't stand in rows.
+            let angle = f64::from(ray) * 2.399963 + f64::from(pixel[0] * 7 + pixel[1] * 13);
+            let through = [away * angle.cos(), away * angle.sin()];
+            let moved = [0.754878, 0.569840].map(|step| (0.5 + f64::from(ray) * step).fract());
+            // Look at so many points across and down.
+            let points = |count: u32| {
+                (0..count * count).map(move |number| {
+                    let at = [number % count, number / count];
+                    let at = [0, 1].map(|axis| {
+                        let part = (f64::from(at[axis]) + moved[axis]) / f64::from(count);
+                        f64::from(pixel[axis]) + part
+                    });
+                    self.ray(flat, at, through)
+                })
+            };
+            // Only edges need many.
+            let few: Vec<_> = points(4).collect();
+            let sum = if few.iter().all(|shade| *shade == few[0]) {
+                few[0]
+            } else {
+                let mut sum = [0.; 4];
+                points(many).for_each(|shade| add(&mut sum, shade, f64::from(many * many)));
+                sum
+            };
+            add(&mut all, change(sum, light), f64::from(rays));
         }
-        all
+        change(all, stored)
+    }
+
+    /// The same for some pixels at once.
+    fn traced_all(&self, pixels: &[usize]) -> Vec<Shade> {
+        let flat: Vec<_> = (self.planes.iter())
+            .map(|(_, items)| Flat::of(items))
+            .collect();
+        let traced = |&at: &usize| {
+            let [width, _] = self.size;
+            self.traced(&flat, [at as u32 % width, at as u32 / width])
+        };
+        std::thread::scope(|scope| {
+            let parts = pixels.chunks(pixels.len().div_ceil(8));
+            let parts: Vec<_> = parts
+                .map(|part| scope.spawn(move || part.iter().map(traced).collect::<Vec<_>>()))
+                .collect();
+            (parts.into_iter())
+                .flat_map(|part| part.join().unwrap())
+                .collect()
+        })
     }
 
     /// How far a painted picture is from the traced one, at most and on
@@ -197,26 +270,14 @@ impl View {
 
     /// The same for one that is painted already.
     fn off_from(&self, painted: &[[u8; 4]], every: usize) -> [f64; 2] {
-        let flat: Vec<_> = (self.planes.iter())
-            .map(|(_, items)| Picture::of([800; 2], items.clone()))
-            .collect();
         let pixels: Vec<_> = (0..painted.len()).step_by(every).collect();
-        let off = |&at: &usize| {
-            let [width, _] = self.size;
-            let shade = self.traced(&flat, [at as u32 % width, at as u32 / width]);
+        let traced = self.traced_all(&pixels);
+        let off = pixels.iter().zip(traced).map(|(&at, shade)| {
             let parts = painted[at].iter().zip(shade);
             let parts = parts.map(|(&byte, part)| (f64::from(byte) - part * 255.).abs());
             parts.fold(0., f64::max)
-        };
-        let off: Vec<_> = std::thread::scope(|scope| {
-            let parts = pixels.chunks(pixels.len().div_ceil(8));
-            let parts: Vec<_> = parts
-                .map(|part| scope.spawn(move || part.iter().map(off).collect::<Vec<_>>()))
-                .collect();
-            (parts.into_iter())
-                .flat_map(|part| part.join().unwrap())
-                .collect()
         });
+        let off: Vec<_> = off.collect();
         let mean = off.iter().sum::<f64>() / off.len() as f64;
         [off.into_iter().fold(0., f64::max), mean]
     }
@@ -676,14 +737,22 @@ fn nearer_planes_cover_farther_ones() {
 }
 
 /// A dot far out of focus shows as much light as in focus, however few rays
-/// follow it.
+/// follow it. So do thin lines, which a blur spreads until hardly anything of
+/// them can be seen.
 #[test]
 fn what_is_out_of_focus_keeps_its_light() {
-    let mut items = Items::default();
-    let white = plain(color(1., 1., 1., 1.));
-    items.push(Place::HERE, drawing(dot([30., 20.], 4.), white));
+    let bright = |shape, shade| drawing(shape, plain(color(shade, shade, shade, 1.)));
+    let mut one = Items::default();
+    one.push(Place::HERE, bright(dot([30., 20.], 4.), 1.));
+    let mut lines = Items::default();
+    lines.push(Place::HERE, bright(rect([-200.; 2], [200.; 2]), 0.05));
+    for line in 0..8 {
+        let at = 5. + line as f32 * 6.13;
+        lines.push(Place::HERE, bright(rect([at, 10.], [at + 0.5, 30.]), 0.9));
+    }
+    let black = Some(color(0., 0., 0., 1.));
     let mut painter = painter();
-    for background in [Some(color(0., 0., 0., 1.)), None] {
+    for (items, background) in [(&one, black), (&one, None), (&lines, black)] {
         let mut light = |lens, quality| {
             let view = View {
                 background,
@@ -706,40 +775,131 @@ fn what_is_out_of_focus_keeps_its_light() {
     }
 }
 
-/// So do thin lines on something dark, which a blur spreads until hardly
-/// anything of them can be seen.
-#[test]
-fn thin_lines_out_of_focus_keep_their_light() {
+/// Strokes as thin as those of small type, each in another direction.
+fn strokes(paint: Color) -> Items {
     let mut items = Items::default();
-    let mut add = |min, max, shade| {
-        let paint = plain(color(shade, shade, shade, 1.));
-        items.push(Place::HERE, drawing(rect(min, max), paint));
-    };
-    let [dark, bright] = [0.05, 0.9];
-    add([-200., -200.], [200., 200.], dark);
-    for line in 0..4 {
-        let at = line as f32 * 7.;
-        add([18. + at, 10.], [18.5 + at, 30.], bright);
+    for number in 0..12_u8 {
+        let number = f32::from(number);
+        let (sine, cosine) = (number * 0.7).sin_cos();
+        let place = Place {
+            across: [cosine, -sine, 8. + (number % 4.) * 13.],
+            down: [sine, cosine, 8. + (number / 4.).floor() * 12.],
+        };
+        let half = 0.25 + number % 5. / 8.;
+        items.push(place, drawing(rect([-6., -half], [6., half]), plain(paint)));
     }
-    let [ground, lines] = [dark, bright].map(|shade| change([shade.into(), 0., 0., 1.], light)[0]);
-    let whole = f64::from(SIZE[0] * SIZE[1]);
-    let exact = lines * 40. + ground * (whole - 40.);
+    items
+}
+
+/// The points of a pixel mix as they are stored, also behind an open lens. So
+/// thin strokes are as bold a little out of focus as they are in focus, and only
+/// what the lens spreads changes that. Drafts have the same weight.
+#[test]
+fn thin_strokes_keep_their_weight_while_the_focus_is_pulled() {
+    let shade = |shade, alpha| color(shade, shade, shade, alpha);
+    let size = [64, 48];
+    let pixels: Vec<_> = (0..64 * 48).step_by(5).collect();
     let mut painter = painter();
-    for focus in [170., 140., 110.] {
-        for quality in [Quality::Draft, Quality::Finished] {
-            let lens = Lens { focus, ..open(20.) };
-            let view = view(lens, vec![(Pose::at([18., 12., 0.]), items.clone())]);
-            let painted = paint(&mut painter, &view.picture(), quality);
-            let shades = (painted.iter()).map(|bytes| bytes.map(|byte| f64::from(byte) / 255.));
-            let kept = shades.map(|shade| change(shade, light)[1]).sum::<f64>() / exact;
-            // Where rays hardly spread, they read the image itself, whose thin
-            // lines mix as they are stored.
-            let least = if focus > 150. { 0.85 } else { 0.97 };
+    for (ground, ink, lean) in [
+        (shade(0., 1.), shade(1., 1.), 0_f64),
+        (shade(1., 1.), shade(0., 1.), 0.),
+        (shade(0., 1.), shade(1., 0.5), 35.),
+    ] {
+        // Their middle is 200 ahead, and has its own size there.
+        let (sine, cosine) = lean.to_radians().sin_cos();
+        let pose = Pose {
+            position: [32. - 27.5 * cosine, 4., -27.5 * sine],
+            axes: [[cosine, 0., sine], [0., 1., 0.], [-sine, 0., cosine]],
+        };
+        // So far each point is spread to all sides, in pixels.
+        for spread in [0., 0.3, 0.8, 1.5, 4., 10.] {
+            let lens = Lens {
+                pose: Pose::at([32., 24., 200.]),
+                focus: 200. / (1. - spread / 20.),
+                ..open(20.)
+            };
+            let view = View {
+                size,
+                extent: size.map(f64::from),
+                background: Some(ground),
+                ..view(lens, vec![(pose, strokes(ink))])
+            };
+            let traced = view.traced_all(&pixels);
+            let mut weights = [0.; 2];
+            for (number, quality) in [Quality::Draft, Quality::Finished].iter().enumerate() {
+                let painted = paint(&mut painter, &view.picture(), *quality);
+                // How bright all of it is, and how far each box of 16 x 16
+                // pixels is off.
+                let mut sums = [0.; 2];
+                let mut boxes = [0.; 12];
+                for (&at, shade) in pixels.iter().zip(&traced) {
+                    let shades = [f64::from(painted[at][1]) / 255., shade[1]];
+                    let there = at / 64 / 16 * 4 + at % 64 / 16;
+                    boxes[there] += (shades[0] - shades[1]) * 5. / 256.;
+                    for (sum, shade) in sums.iter_mut().zip(shades) {
+                        *sum += (shade - f64::from(ground.green)).abs();
+                    }
+                }
+                let weight = sums[0] / sums[1];
+                weights[number] = weight;
+                let off = boxes.iter().fold(0., |off: f64, at| off.max(at.abs())) * 255.;
+                assert!(
+                    (0.96..1.04).contains(&weight) && off < 4.,
+                    "{lean} {spread} {quality:?}: {weight:.3} {off:.1}"
+                );
+            }
+            let [draft, finished] = weights;
             assert!(
-                (least..1.03).contains(&kept),
-                "{focus} {quality:?} {kept:.2}"
+                (draft - finished).abs() < 0.04,
+                "{lean} {spread}: {draft:.3} {finished:.3}"
             );
         }
+    }
+}
+
+/// A device rounds the places where it reads. At the very edge of an image, a ray
+/// can so meet nothing that still has a square. White in front of white stays
+/// white there, too.
+#[test]
+fn no_pixel_is_lost_where_blurred_planes_end() {
+    let some = |seed: usize| (seed as f64 * 0.754_877_666).fract();
+    let white = color(1., 1., 1., 1.);
+    let mut painter = painter();
+    for round in 0..160 {
+        let size = [[96, 64], [200, 120]][round % 2];
+        let [width, height] = size.map(f64::from);
+        let planes = (0..8).map(|number| {
+            let some = |which| some(round * 101 + number * 13 + which);
+            let mut items = Items::default();
+            for number in 0..2 {
+                let from = [some(number) * width, some(number + 3) * height].map(|at| at * 0.7);
+                let sides = [some(5) * width, some(6) * height].map(|side| side * 0.4 + 3.);
+                let to = [0, 1].map(|axis| (from[axis] + sides[axis]) as f32);
+                let sheet = rect(from.map(|at| at as f32), to);
+                items.push(Place::HERE, drawing(sheet, plain(white)));
+            }
+            let at = [some(9) * 10., some(10) * 10., some(11) * 200. - 250.];
+            let [down, right] = [some(8), some(12)].map(|turn| turn * 60. - 30.);
+            (turned(at, down, right), items)
+        });
+        let lens = Lens {
+            pose: Pose::at([width / 2., height / 2., 200.]),
+            ..open(25.)
+        };
+        let view = View {
+            size,
+            extent: [width, height],
+            background: Some(white),
+            ..view(lens, planes.collect())
+        };
+        let quality = [Quality::Draft, Quality::Finished][round / 2 % 2];
+        let painted = paint(&mut painter, &view.picture(), quality);
+        let lost = painted.iter().position(|pixel| pixel[0] < 254);
+        assert!(
+            lost.is_none(),
+            "{round}: {lost:?} {:?}",
+            painted[lost.unwrap()]
+        );
     }
 }
 
@@ -791,7 +951,8 @@ fn a_floor_close_to_an_open_lens_takes_little_room() {
     }
 }
 
-/// Stripes that go into the distance become even, and don't flicker.
+/// Stripes that go into the distance become even, and don't flicker while the
+/// camera moves up.
 #[test]
 fn a_floor_goes_on_to_the_horizon() {
     let mut items = Items::default();
@@ -803,27 +964,36 @@ fn a_floor_goes_on_to_the_horizon() {
             drawing(rect([-5000., near], [5000., near + 10.]), white),
         );
     }
-    // Its lower side goes away from the camera.
-    let floor = Pose {
-        position: [48., 62., 190.],
-        axes: [[1., 0., 0.], [0., 0., -1.], [0., -1., 0.]],
-    };
     let black = Some(color(0., 0., 0., 1.));
     let mut painter = painter();
     for radius in [0., 1.] {
-        let floor = View {
-            background: black,
-            ..view(open(radius), vec![(floor, items.clone())])
-        };
         for quality in [Quality::Draft, Quality::Finished] {
-            let painted = paint(&mut painter, &floor.picture(), quality);
-            // From a little below the horizon to where stripes can be told
-            // apart.
-            for row in painted.chunks(SIZE[0] as usize).take(45).skip(36) {
-                let [first, ..] = row[0];
-                let even = row.iter().all(|&[red, ..]| red.abs_diff(first) <= 1);
-                assert!(even && first.abs_diff(128) <= 16, "{quality:?} {row:?}");
+            let mut means = [0.; 9];
+            for height in 0..12 {
+                // Its lower side goes away from the camera.
+                let floor = Pose {
+                    position: [48., 60. + f64::from(height) * 0.37, 190.],
+                    axes: [[1., 0., 0.], [0., 0., -1.], [0., -1., 0.]],
+                };
+                let floor = View {
+                    background: black,
+                    ..view(open(radius), vec![(floor, items.clone())])
+                };
+                let painted = paint(&mut painter, &floor.picture(), quality);
+                // From a little below the horizon to where stripes can be told
+                // apart.
+                let rows = painted.chunks(SIZE[0] as usize).skip(36);
+                for (mean, row) in means.iter_mut().zip(rows) {
+                    let [first, ..] = row[0];
+                    let even = row.iter().all(|&[red, ..]| red.abs_diff(first) <= 1);
+                    // In a draft the floor itself has only a few samples there.
+                    let is_near = quality == Quality::Draft || first.abs_diff(128) <= 24;
+                    assert!(even && is_near, "{radius} {quality:?} {height} {row:?}");
+                    *mean += f64::from(first) / 12.;
+                }
             }
+            let near = means.iter().all(|mean| (mean - 128.).abs() <= 9.);
+            assert!(near, "{radius} {quality:?} {means:?}");
         }
     }
 }

@@ -5,15 +5,21 @@ use nothing_picture::Lens;
 use std::f64::consts::{FRAC_PI_2, GOLDEN_RATIO, PI};
 
 /// For each ray where it crosses the pixel, and where it passes the opening of
-/// the lens, from its middle.
+/// the lens, from its middle. The first ones are spread evenly, too, however many
+/// of them count.
 pub(super) fn rays(lens: &Lens, quality: Quality) -> Vec<[f32; 4]> {
     let count = count(lens, quality);
     // Each reads an area. They pass that much nearer to the middle, so that a
     // blur doesn't become wider than the opening makes it.
     let radius = lens.radius * (1. - PI * SHARE / f64::from(count)).sqrt();
+    let seeds = count / 4;
     let ray = |number| {
         let [x, y] = even(number).map(|n| n + 0.5 / f64::from(count));
-        let [right, down] = seed(number / 4, count / 4, number % 4).map(|n| n * radius);
+        // Each time a quarter of all seeds farther, and in the next round
+        // between those.
+        let (round, turns) = (number / 4, number % 4);
+        let next = (round * 3 + turns * seeds / 4) % seeds;
+        let [right, down] = seed(next, seeds, turns).map(|n| n * radius);
         [x, y, right, down].map(|n| n as f32)
     };
     (0..count).map(ray).collect()
@@ -82,16 +88,33 @@ mod tests {
                 // They see the opening from its middle. With what each reads
                 // around it, they are spread as widely as its points.
                 let count = rays.len() as f64;
-                let through = || rays.iter().map(|ray| [ray[2], ray[3]].map(f64::from));
-                let middle = through().fold([0.; 2], |sum, [x, y]| [sum[0] + x, sum[1] + y]);
-                assert!(middle.iter().all(|sum| sum.abs() < 1e-3), "{middle:?}");
-                let square = |[x, y]: [f64; 2]| x * x + y * y;
-                let spread = through().map(square).sum::<f64>() / count;
+                let through = |some: usize| {
+                    let rays = rays[..some].iter();
+                    rays.map(|ray| [ray[2], ray[3]].map(f64::from))
+                };
+                let middle = |some| {
+                    let sum = |sum: [f64; 2], at: [f64; 2]| [sum[0] + at[0], sum[1] + at[1]];
+                    through(some)
+                        .fold([0.; 2], sum)
+                        .map(|sum| sum / some as f64)
+                };
+                let spread = |some| {
+                    let squares = through(some).map(|[x, y]| x * x + y * y);
+                    squares.sum::<f64>() / some as f64
+                };
+                let all = rays.len();
+                assert!(middle(all).iter().all(|at| at.abs() < 1e-3 / count));
                 // Half of the square of its side for both ways together: a
                 // sixth of it because pixels are averages of their area, and
                 // the rest from reading between them.
                 let read = PI * SHARE * radius * radius / count / 2.;
-                assert!((spread + read - radius * radius / 2.).abs() < 1e-3);
+                assert!((spread(all) + read - radius * radius / 2.).abs() < 1e-3);
+                // So are the first ones, if a pixel doesn't follow all.
+                for some in (all / 4..all).step_by(4).filter(|_| radius > 0.) {
+                    let off = middle(some).map(|at| at / radius);
+                    assert!(off[0].hypot(off[1]) < 0.15, "{quality:?} {some}: {off:?}");
+                    assert!((spread(some) / spread(all) - 1.).abs() < 0.05);
+                }
             }
         }
     }
