@@ -23,6 +23,7 @@ The engine doesn't use this crate yet. It still asks Skia the same questions.
 A film breaks its lines with the font that answers. Another answer moves words in a film that was finished long ago. So this crate [gives the answers that Skia gives](NOTICE.md), also where they look odd:
 
 - **Weights lie on the system's own scale.** Its steps aren't even. Avenir Next has fonts for 100 and 400, and on a Mac 300 gets the one for 100. [Mac](src/core_text.rs) · [Linux](src/fontconfig.rs)
+- **On a Mac the languages of the user count.** Nobody says in which language a character is meant, so Core Text goes by the settings of the system. A Chinese character can come from PingFang, Hiragino Sans or Apple SD Gothic Neo.
 - **On a Mac the bytes aren't those of the font's file.** Core Text hands out one table after the other, and [they are put together](src/core_text/sfnt.rs) as Skia does it.
 - **On Linux a style of a variable font has its number in the upper half of the position.** That's how Fontconfig says it. The engine can't open such a position and goes on to the next font. [Its axis values](src/fontconfig/variation.rs) are right.
 - **On Linux a rule can replace a family.** Arial may be answered with Liberation Sans, if the rules say that one stands for the other. A family that only suggests itself is no answer.
@@ -59,7 +60,7 @@ cargo test --locked -p nothing-installed-fonts
 | Change | Where to verify it |
 | --- | --- |
 | Any answer | [Questions that every system gets](src/tests.rs). A Mac and Windows are asked for fonts that they come with. Linux gets a folder with [fonts made from our own](src/fontconfig/tests/fonts.rs). Only one test there reads what is installed, and it passes without any font too. |
-| Core Text | [The weight of the default and of a font for a character](src/core_text.rs), and [the file that is made of tables](src/core_text/sfnt.rs) |
+| Core Text | [Weights, languages and the system's own fonts](src/core_text.rs), and [the file that is made of tables](src/core_text/sfnt.rs) |
 | Fontconfig | [Rules that replace a family, the order of families, positions of variable fonts, files that are gone or under a root, and taking turns](src/fontconfig/tests.rs) |
 
 One computer runs one of the three systems, but it can check the code for all of them:

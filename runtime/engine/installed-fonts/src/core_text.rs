@@ -50,7 +50,8 @@ impl Fonts {
         let weight = scaled(weight);
         let font = Descriptor::new(Some(&CFString::from_str(family)), weight)
             .font()?
-            .replacement(character)?;
+            // "Undetermined". Core Text goes by the languages of the user then.
+            .replacement(character, "und")?;
         if !font.has(character) {
             return None;
         }
@@ -151,6 +152,38 @@ mod tests {
         assert!(found(700, '\u{1400}').unwrap().has('\u{1400}'));
         // Core Text answers with a font that lacks this one.
         assert!(found(400, '\u{fe00}').is_none_or(|font| font.has('\u{fe00}')));
+    }
+
+    /// Chinese characters look different in Japan, so their font depends on
+    /// the language. We name none, whatever that means on this computer.
+    #[test]
+    fn a_character_comes_without_a_language() {
+        let fonts = Fonts::new().unwrap();
+        let start = fonts.of_family("Helvetica", 400).unwrap();
+        let shown_in = |language| start.replacement('骨', language).unwrap().family();
+        let found = fonts.with_character("Helvetica", 400, '骨').unwrap();
+        assert_eq!(found.family(), shown_in("und"));
+        // With one it can be another font.
+        let languages = ["ja", "ko", "zh-Hans"].map(shown_in);
+        assert!(languages.iter().any(|family| *family != found.family()));
+    }
+
+    /// The names of the system's own fonts start with a dot. Asked for by such
+    /// a name, Core Text answers with another font.
+    #[test]
+    fn a_font_of_the_system_stays_as_it_was_found() {
+        let fonts = Fonts::new().unwrap();
+        let start = fonts.of_family("Helvetica", 700).unwrap();
+        let mut count = 0;
+        for character in ['ₙ', '⸺', '₿', '㇐', '\u{8a0}', '\u{d00}'] {
+            let shown = start.replacement(character, "und").unwrap();
+            if shown.family().starts_with('.') {
+                count += 1;
+                let found = fonts.with_character("Helvetica", 700, character);
+                assert!(found.unwrap() == shown, "{character}");
+            }
+        }
+        assert_ne!(count, 0);
     }
 
     /// Helvetica has this character in Regular, but not in Light.

@@ -139,8 +139,9 @@ impl Font {
     }
 
     /// The font that Core Text shows this character with where this font is
-    /// asked for. That can be this font, and one that lacks the character too.
-    pub fn replacement(&self, character: char) -> Option<Self> {
+    /// asked for, in a text of this language. That can be this font, and one
+    /// that lacks the character too.
+    pub fn replacement(&self, character: char, language: &str) -> Option<Self> {
         let mut units = [0; 2];
         let units = character.encode_utf16(&mut units);
         // Not from UTF-8: U+FEFF would be a byte order mark there, and dropped.
@@ -151,8 +152,7 @@ impl Font {
             location: 0,
             length: text.length(),
         };
-        // "Undetermined": no language is preferred.
-        let language = CFString::from_static_str("und");
+        let language = CFString::from_str(language);
         // SAFETY: we pass a font, a text with a range that lies inside of it,
         // and a language. What the call returns belongs to us.
         unsafe {

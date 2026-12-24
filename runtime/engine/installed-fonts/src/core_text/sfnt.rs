@@ -100,6 +100,26 @@ mod tests {
         }
     }
 
+    /// After the count of the tables: 16 times a power of two, which power that
+    /// is, and what is left of 16 times the count.
+    #[test]
+    fn the_head_has_the_numbers_of_skia() {
+        for expected in [
+            [1, 16, 0, 0],
+            [2, 16, 0, 16],
+            [5, 32, 1, 48],
+            [6, 64, 2, 32],
+            [8, 64, 2, 64],
+            [10, 128, 3, 32],
+        ] {
+            let count = expected[0] as usize;
+            let file = file(None, &vec![(*b"glyf", Vec::new()); count]);
+            let numbers = file[4..12].chunks(2);
+            let numbers = numbers.map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]]));
+            assert!(numbers.eq(expected), "{count} tables");
+        }
+    }
+
     #[test]
     fn the_first_bytes_say_what_kind_of_outlines_there_are() {
         let kinds = [
