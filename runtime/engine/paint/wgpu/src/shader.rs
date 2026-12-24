@@ -1,7 +1,58 @@
 //! Modules of shaders, and what is said about a mistake in one.
-use anyhow::{Error, Result, anyhow, bail};
-use std::{borrow::Cow, fmt::Display, ops::Range, path::Path};
+use anyhow::Error;
+use std::{
+    borrow::Cow,
+    fmt::{self, Display},
+    ops::Range,
+    path::{Path, PathBuf},
+};
 use wgpu::naga::Module;
+
+/// Something is wrong with a shader that someone else wrote.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mistake {
+    pub file: PathBuf,
+    /// The line in it and the column there, both from 1. Not every mistake has
+    /// a place.
+    pub at: Option<[u32; 2]>,
+    pub words: String,
+}
+
+impl Mistake {
+    /// Something that has no place in the file.
+    pub(crate) fn new(file: &Path, words: impl Display) -> Self {
+        Self {
+            file: file.to_owned(),
+            at: None,
+            words: words.to_string(),
+        }
+    }
+
+    /// Something at a place in the file's text.
+    pub(crate) fn at(file: &Path, text: &str, at: usize, words: impl Display) -> Self {
+        // Libraries count columns in bytes, people count characters.
+        let before = text.get(..at).unwrap_or(text);
+        let line = before.matches('\n').count() + 1;
+        let column = before.chars().rev().take_while(|&c| c != '\n').count() + 1;
+        Self {
+            at: Some([line as u32, column as u32]),
+            ..Self::new(file, words)
+        }
+    }
+}
+
+impl Display for Mistake {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { file, at, words } = self;
+        write!(f, "{}:", file.display())?;
+        if let Some([line, column]) = at {
+            write!(f, "{line}:{column}:")?;
+        }
+        write!(f, " {words}")
+    }
+}
+
+impl std::error::Error for Mistake {}
 
 /// Make a module of a shader that comes with the program.
 ///
@@ -61,7 +112,7 @@ impl<'a> AuthorShader<'a> {
 
     /// Make the module. If there is a mistake, this fails with the author's
     /// file, the place in it and wgpu's words.
-    pub fn module(&self, device: &wgpu::Device) -> Result<wgpu::ShaderModule> {
+    pub fn module(&self, device: &wgpu::Device) -> Result<wgpu::ShaderModule, Mistake> {
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(&self.file.to_string_lossy()),
@@ -81,12 +132,12 @@ impl<'a> AuthorShader<'a> {
     }
 
     /// Say what is wrong at a place in the joined text.
-    fn mistake(&self, words: &str, place: Option<Range<usize>>) -> Error {
+    fn mistake(&self, words: &str, place: Option<Range<usize>>) -> Mistake {
         let Some(place) = place else {
             return self.error(words);
         };
         if place.start < self.text.len() {
-            return mistake(self.file, self.text, place.start, words);
+            return Mistake::at(self.file, self.text, place.start, words);
         }
         // The mistake is the author's, but it only shows in our part.
         let called = self.joined.get(place).unwrap_or_default();
@@ -107,8 +158,8 @@ impl<'a> AuthorShader<'a> {
     }
 
     /// Something is wrong that has no place in the text.
-    pub fn error(&self, reason: impl Display) -> Error {
-        anyhow!("{}: {reason}", self.file.display())
+    pub fn error(&self, reason: impl Display) -> Mistake {
+        Mistake::new(self.file, reason)
     }
 }
 
@@ -122,7 +173,7 @@ pub(crate) fn card_shader(
     file: &Path,
     module: Module,
     pipeline: impl FnOnce(&wgpu::ShaderModule) -> wgpu::RenderPipeline,
-) -> Result<wgpu::RenderPipeline> {
+) -> Result<wgpu::RenderPipeline, Mistake> {
     // What wgpu itself refuses, and what the card's compiler does.
     let own = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let foreign = device.push_error_scope(wgpu::ErrorFilter::Internal);
@@ -137,11 +188,11 @@ pub(crate) fn card_shader(
         return Ok(pipeline);
     };
     let words = Error::from(error).root_cause().to_string();
-    bail!(
-        "{}: there is no mistake in it, but the graphics card refuses it: {}",
-        file.display(),
-        first_error(&words),
-    )
+    let words = first_error(&words);
+    Err(Mistake::new(
+        file,
+        format_args!("there is no mistake in it, but the graphics card refuses it: {words}"),
+    ))
 }
 
 /// The first thing that a compiler really minds. It also warns about parts that
@@ -150,15 +201,6 @@ fn first_error(words: &str) -> &str {
     let mut lines = words.lines();
     let error = lines.find_map(|line| Some(line.split_once("error: ")?.1));
     error.unwrap_or(words).trim()
-}
-
-/// Say what is wrong at a place in an author's text.
-pub(crate) fn mistake(file: &Path, text: &str, at: usize, words: impl Display) -> Error {
-    // Libraries count columns in bytes, people count characters.
-    let before = text.get(..at).unwrap_or(text);
-    let line = before.matches('\n').count() + 1;
-    let column = before.chars().rev().take_while(|&c| c != '\n').count() + 1;
-    anyhow!("{}:{line}:{column}: {words}", file.display())
 }
 
 #[cfg(test)]

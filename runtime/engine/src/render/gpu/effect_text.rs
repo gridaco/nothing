@@ -5,7 +5,7 @@
 use super::ShaderKind;
 use crate::graphics::ShaderText;
 use anyhow::{Error, Result, anyhow};
-use nothing_paint_wgpu::{AuthorShader, own_shader};
+use nothing_paint_wgpu::{AuthorShader, Mistake, own_shader};
 use std::{borrow::Cow, fmt::Display};
 
 impl ShaderKind {
@@ -66,8 +66,8 @@ impl<'a> EffectText<'a> {
     }
 }
 
-fn invalid(error: Error) -> Error {
-    anyhow!("invalid layer effect {error}")
+fn invalid(mistake: Mistake) -> Error {
+    anyhow!("invalid layer effect {mistake}")
 }
 
 #[cfg(test)]

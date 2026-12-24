@@ -4,8 +4,7 @@ use super::{
     run::{Bits, Runner, Stop},
     stop,
 };
-use crate::soften::light;
-use anyhow::{Error, Result};
+use crate::{shader::Mistake, soften::light};
 use nothing_picture::Input;
 use wgpu::naga::{Function, Handle};
 
@@ -30,7 +29,7 @@ const COLORS: [[f32; 4]; 3] = [[0.; 4], [1.; 4], [0.5, 0.25, 0., 0.5]];
 
 impl Program {
     /// How far past its box the shader paints, in the units of its points.
-    pub fn reach(&self, inputs: &[Input]) -> Result<f32> {
+    pub fn reach(&self, inputs: &[Input]) -> Result<f32, Mistake> {
         let Some(reach) = self.reach else {
             return Ok(0.);
         };
@@ -56,7 +55,7 @@ impl Program {
         &self,
         inputs: &[Input],
         points: impl IntoIterator<Item = [f32; 2]>,
-    ) -> Result<Cost> {
+    ) -> Result<Cost, Mistake> {
         let mut runner = self.runner(self.effect)?;
         let mut most = Cost::default();
         for (turn, point) in points.into_iter().enumerate() {
@@ -95,18 +94,18 @@ impl Program {
         Ok(most)
     }
 
-    fn runner(&self, function: Handle<Function>) -> Result<Runner<'_>> {
+    fn runner(&self, function: Handle<Function>) -> Result<Runner<'_>, Mistake> {
         Runner::new(&self.module, &self.info).map_err(|stop| self.stopped(function, stop))
     }
 
     /// It takes too long at a point.
-    pub(super) fn endless(&self, point: [f32; 2]) -> Error {
+    pub(super) fn endless(&self, point: [f32; 2]) -> Mistake {
         let [x, y] = point.map(|at| (at * 100.).round() / 100.);
         let words = format!("`effect` takes too long at ({x}, {y}). Maybe a loop in it never ends");
         self.wrong(self.effect, words)
     }
 
-    fn stopped(&self, function: Handle<Function>, stop: Stop) -> Error {
+    fn stopped(&self, function: Handle<Function>, stop: Stop) -> Mistake {
         let name = &self.module.functions[function].name;
         let name = name.as_deref().unwrap_or_default();
         self.wrong(

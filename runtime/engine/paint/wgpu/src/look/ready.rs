@@ -1,7 +1,10 @@
 //! Authors' shaders that a graphics card can run.
 use super::{Looked, Program, link::linked, unfinished};
-use crate::{pixels::Area, shader::card_shader, works::pipeline};
-use anyhow::{Result, anyhow};
+use crate::{
+    pixels::Area,
+    shader::{Mistake, card_shader},
+    works::pipeline,
+};
 use nothing_picture::{Shader, Shared};
 use std::sync::Arc;
 
@@ -21,7 +24,7 @@ pub(crate) struct Looks {
 
 struct Kept {
     shader: Shared<Shader>,
-    made: Result<Made, String>,
+    made: Result<Made, Mistake>,
     /// How many pictures were painted since one showed it.
     waits: u32,
 }
@@ -61,7 +64,7 @@ impl Looks {
     }
 
     /// Make a look ready, unless something is wrong with its shader.
-    pub(crate) fn want(&mut self, looked: &Looked<'_>) -> Result<Ready> {
+    pub(crate) fn want(&mut self, looked: &Looked<'_>) -> Result<Ready, Mistake> {
         let shader = &looked.look.shader;
         let is_it = |kept: &Option<Kept>| kept.as_ref().is_some_and(|kept| kept.shader == *shader);
         let number = match self.kept.iter().position(is_it) {
@@ -71,7 +74,7 @@ impl Looks {
         let kept = self.kept[number].as_mut();
         let kept = kept.expect("a shader stays until the next sweep");
         kept.waits = 0;
-        let made = kept.made.as_ref().map_err(|words| anyhow!("{words}"))?;
+        let made = kept.made.as_ref().map_err(Mistake::clone)?;
         let cost = (made.program).cost(&looked.look.inputs, tried(&looked.within))?;
         Ok(Ready {
             number,
@@ -92,7 +95,7 @@ impl Looks {
         });
         let kept = Some(Kept {
             shader: shader.clone(),
-            made: made.map_err(|error| error.to_string()),
+            made,
             waits: 0,
         });
         match self.kept.iter().position(Option::is_none) {

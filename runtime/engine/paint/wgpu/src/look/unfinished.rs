@@ -141,7 +141,7 @@ impl Answer {
                 let (pixel, [across, down, corner]) = (!number, units);
                 let [x, y] = [pixel & 0xffff, pixel >> 16].map(|side| side as f32 + 0.5);
                 let at = |axis: usize| across[axis] * x + down[axis] * y + corner[axis];
-                return Err(program.endless([at(0), at(1)]));
+                return Err(program.endless([at(0), at(1)]).into());
             }
         }
         Ok(())

@@ -264,7 +264,11 @@ pub(super) fn in_variables(module: &Module) -> Result<(), (Span, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{look::Program, shader::own_shader, testing::device};
+    use crate::{
+        look::Program,
+        shader::{Mistake, own_shader},
+        testing::device,
+    };
     use nothing_picture::{Shader, Shared};
     use std::{fmt::Write, thread};
 
@@ -336,7 +340,7 @@ mod tests {
     }
 
     /// Read a text, and make everything of it that a device runs.
-    fn made(text: String) -> anyhow::Result<wgpu::ComputePipeline> {
+    fn made(text: String) -> Result<wgpu::ComputePipeline, Mistake> {
         let once = "@group(0) @binding(0) var<storage, read_write> all: vec4f;
             @compute @workgroup_size(1) fn once() { all = effect(all.xy, all, all.z); }";
         let joined = format!("{text}\n{once}");
@@ -396,7 +400,7 @@ mod tests {
         }
     }
 
-    fn read(text: String) -> anyhow::Result<()> {
+    fn read(text: String) -> Result<(), Mistake> {
         let file = "looks/mine.wgsl".into();
         Program::read(Shared::new(Shader { file, text })).map(|_| ())
     }

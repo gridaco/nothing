@@ -4,8 +4,7 @@ use super::{
     limits, statements, stop,
     words::{Declared, declared, words},
 };
-use crate::shader::mistake;
-use anyhow::{Error, Result, anyhow};
+use crate::shader::Mistake;
 use nothing_picture::{Shader, Shared};
 use std::{fmt::Display, path::Path};
 use wgpu::naga::{
@@ -64,13 +63,14 @@ pub enum Kind {
 impl Program {
     /// If there is a mistake in the file, this fails with its name, the place
     /// and the reason.
-    pub fn read(shader: Shared<Shader>) -> Result<Self> {
+    pub fn read(shader: Shared<Shader>) -> Result<Self, Mistake> {
         let (file, text) = (&*shader.file, text(&shader));
-        limits::in_text(text).map_err(|(at, words)| mistake(file, text, at, words))?;
+        let mistake = |at, words| Mistake::at(file, text, at, words);
+        limits::in_text(text).map_err(|(at, words)| mistake(at, words))?;
         for Declared { at, name, .. } in declared(text) {
             if name == "source" || OURS.contains(&name) {
                 let words = format!("`{name}` is already there. Yours needs another name");
-                return Err(mistake(file, text, at, words));
+                return Err(mistake(at, words));
             }
         }
         let (module, info) = checked(file, text)?;
@@ -80,11 +80,11 @@ impl Program {
         limits::in_calls(&reader.module).map_err(|(function, words)| {
             let name = reader.module.functions[function].name.as_deref();
             let at = reader.name(function, name.unwrap_or_default());
-            mistake(file, text, at, words)
+            mistake(at, words)
         })?;
         let effect = reader
             .function("effect")
-            .ok_or_else(|| anyhow!("{}: there is no `{EFFECT}` in it", file.display()))?;
+            .ok_or_else(|| Mistake::new(file, format_args!("there is no `{EFFECT}` in it")))?;
         let controls = reader.controls(effect)?;
         let reach = reader.function("reach");
         if let Some(reach) = reach {
@@ -94,7 +94,7 @@ impl Program {
         let left = stop::counting(&mut module, &info);
         let info = validated(&module).map_err(|error| {
             // This leaves whatever was right as it is.
-            anyhow!("{}: {}", file.display(), reason(error.as_inner(), &module))
+            Mistake::new(file, reason(error.as_inner(), &module))
         })?;
         Ok(Self {
             shader,
@@ -112,12 +112,12 @@ impl Program {
     }
 
     /// Say what is wrong with one of its functions.
-    pub(super) fn wrong(&self, function: Handle<Function>, words: impl Display) -> Error {
+    pub(super) fn wrong(&self, function: Handle<Function>, words: impl Display) -> Mistake {
         let name = &self.module.functions[function].name;
         let name = name.as_deref().unwrap_or_default();
         let text = text(&self.shader);
         let at = place_in(&self.module, function, name, text);
-        mistake(&self.shader.file, text, at, words)
+        Mistake::at(&self.shader.file, text, at, words)
     }
 
     /// What the scene has to say, in the order of the function's inputs.
@@ -133,7 +133,7 @@ fn text(shader: &Shader) -> &str {
 }
 
 /// Everything that is wrong in WGSL itself.
-fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
+fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo), Mistake> {
     let parse = |text: &str| {
         let mut options = Options::new();
         options.capabilities = CAPABILITIES;
@@ -147,7 +147,7 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
             _ => error,
         };
         let at = place(&error).unwrap_or(text.len());
-        mistake(file, text, at, words_of(&error))
+        Mistake::at(file, text, at, words_of(&error))
     })?;
     let info = validated(&module).map_err(|error| {
         // The last one is the closest.
@@ -155,7 +155,7 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo)> {
         let place = condition(error.as_inner(), &module).or(last);
         let place = place.and_then(Span::to_range);
         let at = place.map_or(0, |place| place.start);
-        mistake(file, text, at, reason(error.as_inner(), &module))
+        Mistake::at(file, text, at, reason(error.as_inner(), &module))
     })?;
     Ok((module, info))
 }
@@ -255,7 +255,7 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     /// A shader is a plain function. Nothing in it can belong to a whole pass.
-    fn refuse(&self) -> Result<()> {
+    fn refuse(&self) -> Result<(), Mistake> {
         let module = &self.module;
         if let Some(entry) = module.entry_points.first() {
             let at = words(self.text).find(|(_, word)| *word == entry.name);
@@ -263,7 +263,7 @@ impl Reader<'_> {
                 "`{}` is an entry point. The engine only calls `effect`",
                 entry.name
             );
-            return Err(mistake(
+            return Err(Mistake::at(
                 self.file,
                 self.text,
                 at.map_or(0, |at| at.0),
@@ -324,7 +324,7 @@ impl Reader<'_> {
     }
 
     /// The inputs of `effect` that the scene sets.
-    fn controls(&self, effect: Handle<Function>) -> Result<Vec<Control>> {
+    fn controls(&self, effect: Handle<Function>) -> Result<Vec<Control>, Mistake> {
         let function = &self.module.functions[effect];
         let result = function.result.as_ref().map(|result| result.ty);
         let inputs = |count: usize| function.arguments.get(count).map(|input| input.ty);
@@ -334,7 +334,7 @@ impl Reader<'_> {
         if !fits {
             let at = self.name(effect, "effect");
             let words = format!("`effect` has another form. The engine calls `{EFFECT}`");
-            return Err(mistake(self.file, self.text, at, words));
+            return Err(Mistake::at(self.file, self.text, at, words));
         }
         let controls = function.arguments[2..].iter().map(|input| {
             let name = input.name.clone().unwrap_or_default();
@@ -343,14 +343,14 @@ impl Reader<'_> {
                     "`{name}` is `{}`, but a control is `f32` or `vec4f`",
                     named(&self.module.types[input.ty].inner, &self.module),
                 );
-                mistake(self.file, self.text, self.name(effect, &name), words)
+                Mistake::at(self.file, self.text, self.name(effect, &name), words)
             })?;
             Ok(Control { name, kind })
         });
         controls.collect()
     }
 
-    fn check_reach(&self, reach: Handle<Function>, controls: &[Control]) -> Result<()> {
+    fn check_reach(&self, reach: Handle<Function>, controls: &[Control]) -> Result<(), Mistake> {
         let function = &self.module.functions[reach];
         let is = |input: &FunctionArgument, control: &Control| {
             input.name.as_ref() == Some(&control.name) && self.kind(input.ty) == Some(control.kind)
@@ -384,7 +384,12 @@ impl Reader<'_> {
                     format!("`reach` has another form. The engine calls `{form}`"),
                 ),
             };
-            return Err(mistake(self.file, self.text, self.name(reach, at), words));
+            return Err(Mistake::at(
+                self.file,
+                self.text,
+                self.name(reach, at),
+                words,
+            ));
         }
         let source = self.function("source").expect("it stands behind the text");
         if let Some(at) = self.call(reach, source) {
@@ -439,9 +444,9 @@ impl Reader<'_> {
         found
     }
 
-    fn wrong(&self, span: Span, words: impl Display) -> Error {
+    fn wrong(&self, span: Span, words: impl Display) -> Mistake {
         let at = span.to_range().map_or(0, |place| place.start);
-        mistake(self.file, self.text, at, words)
+        Mistake::at(self.file, self.text, at, words)
     }
 }
 
@@ -484,7 +489,7 @@ fn leaves(block: &Block) -> bool {
 mod tests {
     use super::*;
 
-    fn read(text: &str) -> Result<Program> {
+    fn read(text: &str) -> Result<Program, Mistake> {
         Program::read(Shared::new(Shader {
             file: "looks/mine.wgsl".into(),
             text: text.to_owned(),
