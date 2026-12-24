@@ -11,6 +11,7 @@ mod end;
 mod fill;
 mod footage;
 mod lens;
+pub mod look;
 mod mark;
 mod paint;
 mod pixels;

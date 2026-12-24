@@ -85,11 +85,7 @@ impl<'a> AuthorShader<'a> {
             return self.error(words);
         };
         if place.start < self.text.len() {
-            // wgpu counts columns in bytes, people count characters.
-            let before = self.joined.get(..place.start).unwrap_or_default();
-            let line = before.matches('\n').count() + 1;
-            let column = before.chars().rev().take_while(|&c| c != '\n').count() + 1;
-            return anyhow!("{}:{line}:{column}: {words}", self.file.display());
+            return mistake(self.file, self.text, place.start, words);
         }
         // The mistake is the author's, but it only shows in our part.
         let called = self.joined.get(place).unwrap_or_default();
@@ -113,6 +109,15 @@ impl<'a> AuthorShader<'a> {
     pub fn error(&self, reason: impl Display) -> Error {
         anyhow!("{}: {reason}", self.file.display())
     }
+}
+
+/// Say what is wrong at a place in an author's text.
+pub(crate) fn mistake(file: &Path, text: &str, at: usize, words: impl Display) -> Error {
+    // Libraries count columns in bytes, people count characters.
+    let before = text.get(..at).unwrap_or(text);
+    let line = before.matches('\n').count() + 1;
+    let column = before.chars().rev().take_while(|&c| c != '\n').count() + 1;
+    anyhow!("{}:{line}:{column}: {words}", file.display())
 }
 
 #[cfg(test)]

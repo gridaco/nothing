@@ -1,4 +1,5 @@
 use crate::{Color, Outline, Shared};
+use std::path::PathBuf;
 
 /// One step that changes the image of a merged group. It works on light, on
 /// what the step before it left. The image has no edge: what stands out of
@@ -26,6 +27,15 @@ pub struct Shadow {
     pub offset: [f32; 2],
     /// Stored like any color. An [`Effect`] turns it into light first.
     pub color: Color,
+}
+
+/// A file in which somebody wrote a step of their own, in WGSL. It declares a
+/// function `effect` that says which color belongs at a point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shader {
+    /// How people know the file. It stands in front of every mistake in it.
+    pub file: PathBuf,
+    pub text: String,
 }
 
 /// A Gaussian reads so many deviations far, that of an [`Effect`] as well as

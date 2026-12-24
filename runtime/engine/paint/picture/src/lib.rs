@@ -48,7 +48,7 @@ mod shared;
 mod space;
 
 pub use coverage::{Clip, Mask, Reading};
-pub use effect::{Behind, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Shadow};
+pub use effect::{Behind, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Shader, Shadow};
 pub use ink::{Blend, Color, Fill, Gradient, Ink, Ramp, Stop};
 pub use item::{
     Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, Merged, Mesh, OpenGroup, Shape, Standing,

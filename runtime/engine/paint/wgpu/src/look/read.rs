@@ -1,0 +1,732 @@
+//! Reads an author's shader: what it declares, and what is wrong with it. That
+//! needs no device, and nothing of the shader runs.
+use super::words::{declared, words};
+use crate::shader::mistake;
+use anyhow::{Error, Result, anyhow};
+use nothing_picture::{Shader, Shared};
+use std::{fmt::Display, path::Path};
+use wgpu::naga::{
+    AddressSpace, Block, Expression, Function, FunctionArgument, Handle, Module, ScalarKind, Span,
+    Statement, Type, TypeInner, VectorSize,
+    common::wgsl::TypeContext,
+    front::wgsl::{Frontend, Options, ParseError},
+    valid::{
+        Capabilities, ExpressionError, FunctionError, ValidationError, ValidationFlags, Validator,
+    },
+};
+
+/// The function of ours that an author calls. Nothing asks this one for a color.
+const SOURCE: &str = "fn source(q: vec2f) -> vec4f { return vec4f(q, q); }\n";
+
+/// Names of WGSL that stand in our part. An author who gave them another
+/// meaning would change it there as well.
+const OURS: [&str; 2] = ["vec2f", "vec4f"];
+
+/// What an author has to declare.
+const EFFECT: &str = "fn effect(p: vec2f, color: vec4f, ..) -> vec4f";
+
+/// A shader that somebody wrote, without a mistake in it.
+#[derive(Debug)]
+pub struct Program {
+    shader: Shared<Shader>,
+    controls: Vec<Control>,
+}
+
+/// An input of the function `effect` after the point and the color. The scene
+/// says what it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Control {
+    pub name: String,
+    pub kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Number,
+    Color,
+}
+
+impl Program {
+    /// If there is a mistake in the file, this fails with its name, the place
+    /// and the reason.
+    pub fn read(shader: Shared<Shader>) -> Result<Self> {
+        let (file, text) = (&*shader.file, text(&shader));
+        for (at, name) in declared(text) {
+            if name == "source" || OURS.contains(&name) {
+                let words = format!("`{name}` is already there. Yours needs another name");
+                return Err(mistake(file, text, at, words));
+            }
+        }
+        let module = checked(file, text)?;
+        let reader = Reader { file, text, module };
+        reader.refuse()?;
+        let effect = reader
+            .function("effect")
+            .ok_or_else(|| anyhow!("{}: there is no `{EFFECT}` in it", file.display()))?;
+        let controls = reader.controls(effect)?;
+        if let Some(reach) = reader.function("reach") {
+            reader.check_reach(reach, &controls)?;
+        }
+        Ok(Self { shader, controls })
+    }
+
+    pub fn shader(&self) -> &Shared<Shader> {
+        &self.shader
+    }
+
+    /// What the scene has to say, in the order of the function's inputs.
+    pub fn controls(&self) -> &[Control] {
+        &self.controls
+    }
+}
+
+/// The text without a mark that some editors put in front, where nobody sees it.
+fn text(shader: &Shader) -> &str {
+    let text = &*shader.text;
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+/// Everything that is wrong in WGSL itself.
+fn checked(file: &Path, text: &str) -> Result<Module> {
+    // An author's function doesn't get more than any device can do.
+    let capabilities = Capabilities::empty();
+    let parse = |text: &str| {
+        let mut options = Options::new();
+        options.capabilities = capabilities;
+        Frontend::new_with_options(options).parse(text)
+    };
+    let module = parse(&format!("{text}\n{SOURCE}")).map_err(|error| {
+        let is_theirs = place(&error).is_some_and(|at| at < text.len());
+        // Otherwise something is still open where their text ends.
+        let error = match parse(text) {
+            Err(open) if !is_theirs => open,
+            _ => error,
+        };
+        let at = place(&error).unwrap_or(text.len());
+        mistake(file, text, at, words_of(&error))
+    })?;
+    let mut validator = Validator::new(ValidationFlags::all(), capabilities);
+    validator.validate(&module).map_err(|error| {
+        // The last one is the closest.
+        let last = error.spans().last().map(|(span, _)| *span);
+        let place = condition(error.as_inner(), &module).or(last);
+        let place = place.and_then(Span::to_range);
+        let at = place.map_or(0, |place| place.start);
+        mistake(file, text, at, reason(error.as_inner(), &module))
+    })?;
+    Ok(module)
+}
+
+/// Where a mistake shows first.
+fn place(error: &ParseError) -> Option<usize> {
+    let (span, _) = error.labels().next()?;
+    Some(span.to_range()?.start)
+}
+
+fn words_of(error: &ParseError) -> String {
+    let words = error
+        .message()
+        .replace("found \"\"", "found the end of the file");
+    let notes: Vec<_> = error.notes().collect();
+    if notes.is_empty() {
+        words
+    } else {
+        format!("{words} ({})", notes.join(", "))
+    }
+}
+
+/// Say what is wrong. The library's own words count its expressions and types,
+/// which means nothing to an author.
+fn reason(error: &ValidationError, module: &Module) -> String {
+    if let ValidationError::Function { source, .. } = error {
+        match source {
+            FunctionError::Expression {
+                source:
+                    ExpressionError::InvalidBinaryOperandTypes {
+                        op,
+                        lhs_type,
+                        rhs_type,
+                        ..
+                    },
+                ..
+            } => {
+                let types = [lhs_type, rhs_type].map(|inner| named(inner, module));
+                let sign = wgpu::naga::back::binary_operation_str(*op);
+                return format!("`{} {sign} {}` isn't possible", types[0], types[1]);
+            }
+            FunctionError::InvalidReturnType {
+                expression: None, ..
+            } => return "it can end without a `return`".to_owned(),
+            FunctionError::InvalidIfType(_) => return "`if` needs a `bool`".to_owned(),
+            _ => {}
+        }
+    }
+    let mut last: &dyn std::error::Error = error;
+    while let Some(cause) = last.source() {
+        last = cause;
+    }
+    last.to_string()
+}
+
+/// Where a condition of the wrong type is asked for. The library shows where
+/// its value comes from, which can be somewhere else.
+fn condition(error: &ValidationError, module: &Module) -> Option<Span> {
+    let ValidationError::Function { handle, source, .. } = error else {
+        return None;
+    };
+    let FunctionError::InvalidIfType(wrong) = source else {
+        return None;
+    };
+    let mut found = None;
+    let body = &module.functions[*handle].body;
+    statements(body, &mut |statement, span| match statement {
+        Statement::If { condition, .. } if condition == wrong => found = found.or(Some(span)),
+        _ => {}
+    });
+    found
+}
+
+/// What an author calls a type.
+fn named(inner: &TypeInner, module: &Module) -> String {
+    let context = module.to_ctx();
+    let known = module.types.iter().find(|(_, ty)| ty.inner == *inner);
+    if let Some((ty, _)) = known {
+        return context.type_to_string(ty);
+    }
+    let mut name = String::new();
+    // Writing into a string always works.
+    let _ = context.write_type_inner(inner, &mut name);
+    name
+}
+
+/// What is left to look at once the text is right as WGSL.
+struct Reader<'a> {
+    file: &'a Path,
+    text: &'a str,
+    module: Module,
+}
+
+impl Reader<'_> {
+    /// A shader is a plain function. Nothing in it can belong to a whole pass.
+    fn refuse(&self) -> Result<()> {
+        let module = &self.module;
+        if let Some(entry) = module.entry_points.first() {
+            let at = words(self.text).find(|(_, word)| *word == entry.name);
+            let words = format!(
+                "`{}` is an entry point. The engine only calls `effect`",
+                entry.name
+            );
+            return Err(mistake(
+                self.file,
+                self.text,
+                at.map_or(0, |at| at.0),
+                words,
+            ));
+        }
+        if let Some((handle, value)) = module.overrides.iter().next() {
+            let name = value.name.as_deref().unwrap_or_default();
+            let words = format!(
+                "`{name}` is an `override`. Only an input of `effect` gets its value from the scene"
+            );
+            return Err(self.wrong(module.overrides.get_span(handle), words));
+        }
+        for (handle, variable) in module.global_variables.iter() {
+            if variable.space != AddressSpace::Private {
+                let name = variable.name.as_deref().unwrap_or_default();
+                let words = format!(
+                    "`{name}` can't be here. A variable outside of a function is a \
+                     `var<private>`, and the picture comes from `source`"
+                );
+                return Err(self.wrong(module.global_variables.get_span(handle), words));
+            }
+        }
+        for (_, function) in module.functions.iter() {
+            for (handle, expression) in function.expressions.iter() {
+                if matches!(expression, Expression::Derivative { .. }) {
+                    let words = "a derivative can't be here. `source` reads any other point";
+                    return Err(self.wrong(function.expressions.get_span(handle), words));
+                }
+            }
+            let mut wrong = Ok(());
+            statements(&function.body, &mut |statement, span| {
+                let words = match statement {
+                    Statement::Kill => "`discard` can't be here. `vec4f()` paints nothing",
+                    Statement::ControlBarrier(_) | Statement::MemoryBarrier(_) => {
+                        "a barrier can't be here"
+                    }
+                    _ => return,
+                };
+                if wrong.is_ok() {
+                    wrong = Err(self.wrong(span, words));
+                }
+            });
+            wrong?;
+        }
+        Ok(())
+    }
+
+    fn function(&self, name: &str) -> Option<Handle<Function>> {
+        let mut functions = self.module.functions.iter();
+        let named = |function: &Function| function.name.as_deref() == Some(name);
+        Some(functions.find(|(_, function)| named(function))?.0)
+    }
+
+    /// The inputs of `effect` that the scene sets.
+    fn controls(&self, effect: Handle<Function>) -> Result<Vec<Control>> {
+        let function = &self.module.functions[effect];
+        let result = function.result.as_ref().map(|result| result.ty);
+        let inputs = |count: usize| function.arguments.get(count).map(|input| input.ty);
+        let fits = inputs(0).is_some_and(|ty| self.is_point(ty))
+            && inputs(1).is_some_and(|ty| self.kind(ty) == Some(Kind::Color))
+            && result.is_some_and(|ty| self.kind(ty) == Some(Kind::Color));
+        if !fits {
+            let at = self.name(effect, "effect");
+            let words = format!("`effect` has another form. The engine calls `{EFFECT}`");
+            return Err(mistake(self.file, self.text, at, words));
+        }
+        let controls = function.arguments[2..].iter().map(|input| {
+            let name = input.name.clone().unwrap_or_default();
+            let kind = self.kind(input.ty).ok_or_else(|| {
+                let words = format!(
+                    "`{name}` is `{}`, but a control is `f32` or `vec4f`",
+                    named(&self.module.types[input.ty].inner, &self.module),
+                );
+                mistake(self.file, self.text, self.name(effect, &name), words)
+            })?;
+            Ok(Control { name, kind })
+        });
+        controls.collect()
+    }
+
+    fn check_reach(&self, reach: Handle<Function>, controls: &[Control]) -> Result<()> {
+        let function = &self.module.functions[reach];
+        let is = |input: &FunctionArgument, control: &Control| {
+            input.name.as_ref() == Some(&control.name) && self.kind(input.ty) == Some(control.kind)
+        };
+        let result = function.result.as_ref().map(|result| result.ty);
+        let gives_a_number = result.and_then(|ty| self.kind(ty)) == Some(Kind::Number);
+        let inputs = &function.arguments;
+        let same = inputs.iter().zip(controls);
+        let same = same
+            .take_while(|(input, control)| is(input, control))
+            .count();
+        if same < controls.len() || same < inputs.len() || !gives_a_number {
+            // The first one that differs, if it is there.
+            let differs = inputs.get(same).and_then(|input| input.name.as_deref());
+            let at = self.name(reach, differs.unwrap_or("reach"));
+            let wanted = controls.iter().map(|control| {
+                let kind = match control.kind {
+                    Kind::Number => "f32",
+                    Kind::Color => "vec4f",
+                };
+                format!("{}: {kind}", control.name)
+            });
+            let wanted: Vec<_> = wanted.collect();
+            let words = format!(
+                "`reach` takes the controls of `effect`. Here that is `fn reach({}) -> f32`",
+                wanted.join(", ")
+            );
+            return Err(mistake(self.file, self.text, at, words));
+        }
+        let source = self.function("source").expect("it stands behind the text");
+        if let Some(at) = self.call(reach, source) {
+            let words = "`reach` can't call `source`. It is asked before there is a picture";
+            return Err(self.wrong(at, words));
+        }
+        Ok(())
+    }
+
+    fn is_point(&self, ty: Handle<Type>) -> bool {
+        matches!(self.module.types[ty].inner, TypeInner::Vector {
+            size: VectorSize::Bi,
+            scalar,
+        } if scalar.kind == ScalarKind::Float)
+    }
+
+    fn kind(&self, ty: Handle<Type>) -> Option<Kind> {
+        match self.module.types[ty].inner {
+            TypeInner::Scalar(scalar) if scalar.kind == ScalarKind::Float => Some(Kind::Number),
+            TypeInner::Vector {
+                size: VectorSize::Quad,
+                scalar,
+            } if scalar.kind == ScalarKind::Float => Some(Kind::Color),
+            _ => None,
+        }
+    }
+
+    /// Where a function names something first, which can be itself.
+    fn name(&self, function: Handle<Function>, name: &str) -> usize {
+        let span = self.module.functions.get_span(function).to_range();
+        let start = span.map_or(0, |span| span.start);
+        let at = words(&self.text[start..]).find(|(_, word)| *word == name);
+        start + at.map_or(0, |at| at.0)
+    }
+
+    /// Where a function calls another one, also through others.
+    fn call(&self, from: Handle<Function>, to: Handle<Function>) -> Option<Span> {
+        let mut found = None;
+        let mut waiting = vec![from];
+        let mut seen = vec![from];
+        while let Some(function) = waiting.pop() {
+            statements(
+                &self.module.functions[function].body,
+                &mut |statement, span| {
+                    if let Statement::Call { function, .. } = statement {
+                        if *function == to {
+                            found = found.or(Some(span));
+                        } else if !seen.contains(function) {
+                            seen.push(*function);
+                            waiting.push(*function);
+                        }
+                    }
+                },
+            );
+        }
+        found
+    }
+
+    fn wrong(&self, span: Span, words: impl Display) -> Error {
+        let at = span.to_range().map_or(0, |place| place.start);
+        mistake(self.file, self.text, at, words)
+    }
+}
+
+/// Everything that a block does, also what stands in others inside of it.
+fn statements(block: &Block, see: &mut impl FnMut(&Statement, Span)) {
+    for (statement, &span) in block.span_iter() {
+        see(statement, span);
+        match statement {
+            Statement::Block(block) => statements(block, see),
+            Statement::If { accept, reject, .. } => {
+                statements(accept, see);
+                statements(reject, see);
+            }
+            Statement::Switch { cases, .. } => {
+                for case in cases {
+                    statements(&case.body, see);
+                }
+            }
+            Statement::Loop {
+                body, continuing, ..
+            } => {
+                statements(body, see);
+                statements(continuing, see);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Result<Program> {
+        Program::read(Shared::new(Shader {
+            file: "looks/mine.wgsl".into(),
+            text: text.to_owned(),
+        }))
+    }
+
+    fn wrong(text: &str) -> String {
+        read(text).expect_err("there is a mistake").to_string()
+    }
+
+    /// The text of a file whose third line is this one.
+    fn with(line: &str) -> String {
+        format!(
+            "// A test\nfn effect(p: vec2f, color: vec4f, amount: f32) -> vec4f {{\n  {line}\n}}\n"
+        )
+    }
+
+    #[test]
+    fn the_inputs_after_the_first_two_are_the_controls() {
+        let program = read(
+            "fn half(x: f32) -> f32 { return x / 2.0; }\n\
+             fn reach(높이: f32, ink: vec4<f32>) -> f32 { return half(높이); }\n\
+             fn effect(at: vec2f, here: vec4f, 높이: f32, ink: vec4<f32>) -> vec4f {\n\
+             return source(at) * half(높이) * ink; }",
+        );
+        let program = program.unwrap();
+        let control = |name: &str, kind| Control {
+            name: name.to_owned(),
+            kind,
+        };
+        let expected = [control("높이", Kind::Number), control("ink", Kind::Color)];
+        assert_eq!(program.controls(), expected);
+    }
+
+    #[test]
+    fn a_shader_can_have_anything_that_a_plain_function_can() {
+        for fine in [
+            // Nobody sees a byte order mark or how lines end.
+            "\u{feff}fn effect(p: vec2f, color: vec4f) -> vec4f {\r\n  return color;\r\n}\r\n",
+            // No line break at the end, and a comment that ours can't fall into.
+            "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; } // source",
+            "alias Ink = vec4f;\nstruct Tone { ink: Ink, much: f32 }\nconst SIZE = 4.0;\n\
+             var<private> tone: Tone;\nfn add(x: ptr<function, f32>) { *x += SIZE; }\n\
+             fn effect(p: vec2f, color: Ink) -> Ink { var y = p.x; add(&y); tone.much = y;\n\
+             return color * tone.much; }",
+            // The scene has a control of this name that nobody can set, so its
+            // reader refuses it. In here it is a name like any other.
+            "fn effect(p: vec2f, color: vec4f) -> vec4f { let reach = 1.0; return color * reach; }",
+            "diagnostic(off, derivative_uniformity);\n\
+             fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
+        ] {
+            assert!(read(fine).is_ok(), "{fine}: {:?}", read(fine).err());
+        }
+    }
+
+    #[test]
+    fn mistakes_in_the_language_name_the_line_and_the_reason() {
+        for (text, words) in [
+            (
+                with("return colour;"),
+                "3:10: no definition in scope for identifier: `colour`",
+            ),
+            (
+                with("return color color;"),
+                "3:16: expected `;`, found \"color\"",
+            ),
+            (
+                with("return color;\r\n  }\r\n fn b() -> f32 { return colour;"),
+                "5:25: no definition in scope for identifier: `colour`",
+            ),
+            (
+                with("return /* 두께 */ colour;"),
+                "3:19: no definition in scope for identifier: `colour`",
+            ),
+            (
+                with("return vec3f(1.0);"),
+                "3:10: expected `vec4<f32>`, found `vec3<f32>`",
+            ),
+            (
+                with("return mix(color, color);"),
+                "3:10: wrong number of arguments: expected 3, found 2",
+            ),
+            (
+                with("var c = color; c.rgb = c.rgb; return c;"),
+                "3:18: invalid left-hand side of assignment (WGSL does not support assignments \
+                 to swizzles, consider assigning each component individually)",
+            ),
+            // These come from the second look at the text, which counts types
+            // and expressions in its own words.
+            (
+                with("return color + p;"),
+                "3:10: `vec4<f32> + vec2<f32>` isn't possible",
+            ),
+            (
+                with("let n = 3; return color * n;"),
+                "3:21: `vec4<f32> * i32` isn't possible",
+            ),
+            (
+                with("if amount { return color; } return color;"),
+                "3:3: `if` needs a `bool`",
+            ),
+            (
+                with("switch amount { default: { return color; } }"),
+                "3:10: invalid `switch` selector",
+            ),
+            (with("let x = color;"), "2:1: it can end without a `return`"),
+            (
+                with("return color * half(amount); } fn half(a: f32, b: f32) -> f32 { return a;"),
+                "3:18: Requires 2 arguments, but 1 are provided",
+            ),
+            (
+                with("return color * half(amount); } fn half(a: f32) -> f32 { return half(a);"),
+                "3:37: declaration of `half` is recursive",
+            ),
+            (
+                with("return subgroupAdd(color);"),
+                "3:10: Shader requires capability Capabilities(SUBGROUP)",
+            ),
+            (
+                "vec4 effect(vec2 p, vec4 color) {}".to_owned(),
+                "1:1: expected global item (`struct`, `const`, `var`, `alias`, `fn`, \
+                 `diagnostic`, `enable`, `requires`, `;`) or the end of the file, found \"vec4\"",
+            ),
+        ] {
+            assert_eq!(wrong(&text), format!("looks/mine.wgsl:{words}"), "{text}");
+        }
+    }
+
+    #[test]
+    fn what_is_still_open_at_the_end_is_told_there() {
+        for (text, words) in [
+            (
+                "fn effect(p: vec2f, color: vec4f) -> vec4f {\n  return color;\n",
+                "3:1: expected statement, found the end of the file",
+            ),
+            (
+                "fn effect(p: vec2f, color: vec4f) -> vec4f {\n  return color;\n}\n/* and",
+                "4:1: unterminated block comment",
+            ),
+            (
+                "diagnostic(off, derivative_uniformity);\nfn half(x: f32) -> f32 {",
+                "2:25: expected statement, found the end of the file",
+            ),
+            (
+                "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }\nconst PI = 3.14",
+                "2:16: expected `;`, found the end of the file",
+            ),
+        ] {
+            assert_eq!(wrong(text), format!("looks/mine.wgsl:{words}"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_file_has_to_declare_the_function() {
+        for text in [
+            "",
+            "// fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
+            "const effect = 1.0;",
+        ] {
+            let words = "there is no `fn effect(p: vec2f, color: vec4f, ..) -> vec4f` in it";
+            assert_eq!(wrong(text), format!("looks/mine.wgsl: {words}"), "{text}");
+        }
+        for (form, at) in [
+            ("fn effect() -> vec4f { return vec4f(); }", 4),
+            ("fn effect(p: vec2f) -> vec4f { return vec4f(p, p); }", 4),
+            (
+                "fn effect(color: vec4f, p: vec2f) -> vec4f { return color; }",
+                4,
+            ),
+            (
+                "fn effect(p: vec2f, color: vec4f) -> vec3f { return color.rgb; }",
+                4,
+            ),
+            ("fn effect(p: vec2f, color: vec4f) { }", 4),
+            (
+                "fn effect(p: vec2i, color: vec4f) -> vec4f { return color; }",
+                4,
+            ),
+        ] {
+            let words = "`effect` has another form. The engine calls \
+                         `fn effect(p: vec2f, color: vec4f, ..) -> vec4f`";
+            assert_eq!(
+                wrong(form),
+                format!("looks/mine.wgsl:1:{at}: {words}"),
+                "{form}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_control_is_a_number_or_a_color() {
+        for (ty, name) in [
+            ("i32", "i32"),
+            ("bool", "bool"),
+            ("vec2f", "vec2<f32>"),
+            ("vec3f", "vec3<f32>"),
+            ("vec4<i32>", "vec4<i32>"),
+            ("array<f32, 2>", "array<f32, 2>"),
+            ("Tone", "Tone"),
+            ("texture_2d<f32>", "texture_2d<f32>"),
+        ] {
+            let text = format!(
+                "struct Tone {{ steps: f32 }}\nfn effect(p: vec2f, color: vec4f,\n  // steps\n  \
+                 steps: {ty}) -> vec4f {{ return color; }}"
+            );
+            let words = format!("`steps` is `{name}`, but a control is `f32` or `vec4f`");
+            assert_eq!(wrong(&text), format!("looks/mine.wgsl:4:3: {words}"));
+        }
+    }
+
+    #[test]
+    fn a_shader_is_a_plain_function() {
+        let effect = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }\n";
+        for (rest, words) in [
+            (
+                "@fragment\nfn paint() -> @location(0) vec4f { return vec4f(); }",
+                "3:4: `paint` is an entry point. The engine only calls `effect`",
+            ),
+            (
+                "@group(0) @binding(0) var other: texture_2d<f32>;",
+                "2:23: `other` can't be here. A variable outside of a function is a \
+                 `var<private>`, and the picture comes from `source`",
+            ),
+            (
+                "var<workgroup> sum: f32;",
+                "2:1: `sum` can't be here. A variable outside of a function is a \
+                 `var<private>`, and the picture comes from `source`",
+            ),
+            (
+                "override much: f32 = 0.5;",
+                "2:1: `much` is an `override`. Only an input of `effect` gets its value from \
+                 the scene",
+            ),
+            (
+                "fn edge(x: f32) -> f32 { return fwidth(x); }",
+                "2:33: a derivative can't be here. `source` reads any other point",
+            ),
+            (
+                "fn cut(x: f32) { if x > 1.0 { for (var i = 0; i < 2; i++) { discard; } } }",
+                "2:61: `discard` can't be here. `vec4f()` paints nothing",
+            ),
+            (
+                "fn wait() { switch 1 { default: { workgroupBarrier(); } } }",
+                "2:35: a barrier can't be here",
+            ),
+            (
+                "fn source(q: vec2f) -> vec4f { return vec4f(q, q); }",
+                "2:4: `source` is already there. Yours needs another name",
+            ),
+            (
+                "const source = 1.0;",
+                "2:7: `source` is already there. Yours needs another name",
+            ),
+        ] {
+            let text = format!("{effect}{rest}");
+            assert_eq!(wrong(&text), format!("looks/mine.wgsl:{words}"), "{rest}");
+        }
+    }
+
+    #[test]
+    fn reach_takes_the_same_controls_and_no_picture() {
+        let effect = "fn effect(p: vec2f, color: vec4f, wide: f32, ink: vec4f) -> vec4f {\n\
+                      return color; }\n";
+        let form = "`reach` takes the controls of `effect`. Here that is \
+                    `fn reach(wide: f32, ink: vec4f) -> f32`";
+        for (reach, at) in [
+            ("fn reach() -> f32 { return 1.0; }", 4),
+            ("fn reach(wide: f32) -> f32 { return 1.0; }", 4),
+            ("fn reach(ink: vec4f, wide: f32) -> f32 { return 1.0; }", 10),
+            (
+                "fn reach(wide: f32, tint: vec4f) -> f32 { return 1.0; }",
+                21,
+            ),
+            ("fn reach(wide: f32, ink: f32) -> f32 { return 1.0; }", 21),
+            (
+                "fn reach(wide: f32, ink: vec4f, more: f32) -> f32 { return 1.0; }",
+                33,
+            ),
+            (
+                "fn reach(wide: f32, ink: vec4f) -> vec4f { return ink; }",
+                4,
+            ),
+            ("fn reach(wide: f32, ink: vec4f) { }", 4),
+        ] {
+            let text = format!("{effect}{reach}");
+            assert_eq!(
+                wrong(&text),
+                format!("looks/mine.wgsl:3:{at}: {form}"),
+                "{reach}"
+            );
+        }
+        let words = "`reach` can't call `source`. It is asked before there is a picture";
+        let straight = "fn reach(wide: f32, ink: vec4f) -> f32 { return source(vec2f()).a; }";
+        let through = "fn reach(wide: f32, ink: vec4f) -> f32 { return one(); }\n\
+                       fn one() -> f32 { return two(); }\n\
+                       fn two() -> f32 { return source(vec2f()).a; }";
+        for (reach, at) in [(straight, "3:49"), (through, "5:26")] {
+            let text = format!("{effect}{reach}");
+            assert_eq!(wrong(&text), format!("looks/mine.wgsl:{at}: {words}"));
+        }
+        assert!(
+            read(
+                "const reach = 1.0;\nfn effect(p: vec2f, color: vec4f) -> vec4f { return color; }"
+            )
+            .is_ok()
+        );
+    }
+}
