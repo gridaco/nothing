@@ -8,8 +8,9 @@ use nothing_picture::GAUSSIAN_DEVIATIONS;
 /// An image is halved before it is softened by more pixels than this.
 const WIDEST: f64 = 8.;
 
-/// A line that leans takes every pixel up to this deviation. What is left of a
-/// longer one takes every eighth pixel of what that leaves, and so on.
+/// A line that leans takes every pixel up to this deviation. A longer one is
+/// several lines: the last takes every pixel, the one before it every eighth, and
+/// so on.
 const LONG: f64 = 2. * WIDEST;
 
 /// An image is halved even if that shows before a line that leans gets longer
@@ -31,9 +32,10 @@ pub(crate) struct Spread(pub(crate) [f64; 3]);
 /// How a Gaussian is worked out. A wide one works on an image that is halved a
 /// few times first. Then pixels are added up along one line after the other.
 ///
-/// An upright Gaussian goes across and then down. If it leans, the last lines
-/// lean with it. They go across or down, whichever way it is wider, so they
-/// never go farther aside than on.
+/// An upright Gaussian goes across and then down. If it leans, all lines but the
+/// last lean with it. They go across or down, whichever way it is wider, so they
+/// never go farther aside than on. The longest steps come first: only they read
+/// all that is far away, and leave a small image for the others.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Kernel {
     /// How often the image is halved in each direction.
@@ -122,7 +124,7 @@ impl Spread {
         }
         // It reads most if all that is halved was painted so.
         let kernel = self.kernel(self.halvings(), [0.; 2]);
-        let leans = kernel.lines[1].leans();
+        let leans = kernel.lines[0].leans();
         let reach = [0, 1].map(|axis| {
             let lines = kernel.lines.iter().map(|line| line.reach(axis));
             // One pixel more, because a shadow falls between two. That also
@@ -177,12 +179,11 @@ impl Spread {
         }
         let narrow = 1 - wide;
         let lean = (both / left[wide]).clamp(-1., 1.);
-        let leaning = leaning(wide, lean, left[wide], middle[wide]);
+        let mut lines = leaning(wide, lean, left[wide], middle[wide]);
         // They go aside, too, and reading between two pixels softens a bit.
         let aside = lean * lean * left[wide];
-        let between: f64 = leaning.iter().map(|line| line.between(narrow)).sum();
-        let mut lines = vec![upright(narrow, left[narrow] - aside - between)];
-        lines.extend(leaning);
+        let between: f64 = lines.iter().map(|line| line.between(narrow)).sum();
+        lines.push(upright(narrow, left[narrow] - aside - between));
         Kernel { halved, lines }
     }
 }
@@ -239,8 +240,8 @@ impl Line {
     }
 }
 
-/// Lines that go so far aside with each pixel, one after the other. Together
-/// they are as wide as this square, and lie around the middle.
+/// Lines that go so far aside with each pixel, those with the longest steps
+/// first. Together they are as wide as this square, and lie around the middle.
 fn leaning(axis: usize, lean: f64, square: f64, middle: f64) -> Vec<Line> {
     let mut lines = Vec::new();
     let (mut rest, mut step, mut middle) = (square, 1, middle);
@@ -259,6 +260,7 @@ fn leaning(axis: usize, lean: f64, square: f64, middle: f64) -> Vec<Line> {
         });
         lines.push(Line::leaning(axis, taps));
         if is_last {
+            lines.reverse();
             return lines;
         }
         (rest, step, middle) = (rest - part, step * WIDEST as i32, 0.);
@@ -458,6 +460,18 @@ mod tests {
                 };
                 assert!(goes_on(0) || goes_on(1), "{text}: {:?}", line.taps);
             }
+        }
+    }
+
+    /// Everything that a line reads is worked out before it. So one that reads
+    /// far comes before those that don't.
+    #[test]
+    fn the_longest_steps_come_first() {
+        for (text, spread) in many() {
+            let lines = spread.kernel([0; 2], [0.; 2]).lines;
+            let leaning = lines.iter().filter(|line| line.leans());
+            let far = leaning.map(|line| line.reach(0).max(line.reach(1)));
+            assert!(far.is_sorted_by(|a, b| a >= b), "{text}: {lines:?}");
         }
     }
 
