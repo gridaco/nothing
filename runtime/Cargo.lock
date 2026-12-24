@@ -1135,6 +1135,8 @@ dependencies = [
  "nothing-spatial",
  "nothing-spatial-cycles",
  "nothing-spatial-wgpu",
+ "objc2",
+ "objc2-foundation",
  "objc2-metal",
  "png 0.18.1",
  "pollster",
@@ -1333,6 +1335,7 @@ dependencies = [
  "bitflags 2.13.2",
  "block2",
  "objc2",
+ "objc2-core-foundation",
  "objc2-foundation",
 ]
 

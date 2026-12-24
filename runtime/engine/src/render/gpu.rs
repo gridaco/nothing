@@ -3,10 +3,13 @@ use crate::render_snapshot::{RasterTarget, RenderViewport};
 mod affine_tests;
 mod backdrop;
 mod background;
+mod card;
 mod effect_layout;
 mod history;
 #[cfg(test)]
 mod knockout_tests;
+#[cfg(target_os = "macos")]
+mod metal_queue;
 mod sampled;
 mod scenes;
 mod shadow;
@@ -28,6 +31,7 @@ use crate::graphics::{
 use crate::media::{DecodedFrame, FrameAlpha};
 use crate::render_runtime::RenderBackend;
 use anyhow::{Context, Result, ensure};
+use card::Card;
 use scenes::{Scenes, Shown};
 use std::{
     cell::RefCell,
@@ -69,8 +73,7 @@ struct UploadedFrame<'a> {
 type VideoLayerKey<'a> = (&'a Path, [u32; 2], u32);
 
 pub(crate) struct Gpu {
-    adapter_name: String,
-    lost: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    card: Card,
     device: wgpu::Device,
     queue: wgpu::Queue,
     overlay_pipeline: wgpu::RenderPipeline,
@@ -124,28 +127,10 @@ impl Gpu {
             "NOTHING_SKIA_GPU chose between two painters. There is only one now, \
              and it paints on the graphics card. Remove the variable."
         );
-        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-        if backend == RenderBackend::Metal {
-            descriptor.backends = wgpu::Backends::METAL;
-        }
-        let instance = wgpu::Instance::new(descriptor);
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            compatible_surface: None,
-            ..Default::default()
-        }))
-        .context("request an offscreen GPU adapter")?;
-        let info = adapter.get_info();
-        let adapter_name = format!("{} ({:?})", info.name, info.backend);
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("Nothing compositor"),
-            ..Default::default()
-        }))
-        .context("request the native compositor device")?;
-        let lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let loss_flag = std::sync::Arc::clone(&lost);
-        device.set_device_lost_callback(move |_, _| {
-            loss_flag.store(true, std::sync::atomic::Ordering::Release);
-        });
+        let (card, device, queue) = Card::open(match backend {
+            RenderBackend::Auto => wgpu::Backends::all(),
+            RenderBackend::Metal => wgpu::Backends::METAL,
+        })?;
         let pipelines = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<_> {
             let overlay_pipeline = Self::make_pipeline(
                 &device,
@@ -193,18 +178,12 @@ impl Gpu {
                 shadow_tint,
             ))
         }));
-        let (overlay_pipeline, background_pipeline, exposure_pipeline, shadow_tint) =
-            match pipelines {
-                Ok(result) if !lost.load(std::sync::atomic::Ordering::Acquire) => result?,
-                Err(payload) if !lost.load(std::sync::atomic::Ordering::Acquire) => {
-                    std::panic::resume_unwind(payload)
-                }
-                _ => return Err(crate::render_policy::DeviceLost.into()),
-            };
         let scenes = Scenes::new(&device, &queue);
-        if lost.load(std::sync::atomic::Ordering::Acquire) {
-            return Err(crate::render_policy::DeviceLost.into());
+        if let Some(trouble) = card.trouble() {
+            return Err(trouble);
         }
+        let (overlay_pipeline, background_pipeline, exposure_pipeline, shadow_tint) =
+            pipelines.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
         Ok(Self {
             scenes,
             source_history: Default::default(),
@@ -214,8 +193,7 @@ impl Gpu {
             spatial: Default::default(),
             source_blurs: RefCell::default(),
             exposure_pipeline,
-            adapter_name,
-            lost,
+            card,
             device,
             queue,
             overlay_pipeline,
@@ -580,11 +558,37 @@ impl Gpu {
     }
 
     pub(crate) fn is_lost(&self) -> bool {
-        self.lost.load(std::sync::atomic::Ordering::Acquire)
+        self.card.is_lost()
+    }
+
+    /// What the graphics card says went wrong since somebody asked. What is
+    /// kept may miss what the card refused to do, so all of it goes.
+    pub(crate) fn trouble(&mut self) -> Option<anyhow::Error> {
+        let trouble = self.card.trouble()?;
+        self.card.forgive();
+        self.scenes = Scenes::new(&self.device, &self.queue);
+        self.background.take();
+        self.source_history.take();
+        self.effects.take();
+        self.sampled_scratch.take();
+        self.multiply_snapshot.take();
+        self.source_blurs.take();
+        self.spatial.take();
+        Some(trouble)
+    }
+
+    /// Ask the graphics card for something that it can't do.
+    #[cfg(test)]
+    pub(crate) fn ask_too_much(&self) {
+        let size = wgpu::Extent3d {
+            width: u32::MAX,
+            ..Default::default()
+        };
+        self.render_texture("too large", size);
     }
 
     pub(crate) fn adapter_name(&self) -> &str {
-        &self.adapter_name
+        self.card.name()
     }
 
     /// What a scene's picture looks like before anything is stacked on it.
@@ -1033,10 +1037,16 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         let began = std::time::Instant::now();
-        let (mut pixels, readback_size, stride) = self.readback(commands, &target)?;
+        let Readback {
+            mut pixels,
+            size,
+            stride,
+            longest_pass,
+        } = self.readback(commands, &target)?;
         stats.final_target_size = [target.width(), target.height()];
-        stats.readback_size = readback_size;
+        stats.readback_size = size;
         stats.readback_row_pitch = stride;
+        stats.longest_pass_us = longest_pass.map(|took| took.as_micros() as u64);
         if standalone_alpha {
             straight_srgb(&mut pixels);
         }
@@ -1074,6 +1084,7 @@ impl Gpu {
     fn clear(commands: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, clear: wgpu::Color) {
         let view = texture.create_view(&Default::default());
         let _clear = commands.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("clear"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
                 resolve_target: None,
@@ -1359,18 +1370,15 @@ impl Gpu {
 
     /// Copy a finished RGBA8 texture to memory, outside any frame in progress.
     pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
-        self.readback(
-            self.device.create_command_encoder(&Default::default()),
-            texture,
-        )
-        .map(|(pixels, _, _)| pixels)
+        let commands = self.device.create_command_encoder(&Default::default());
+        Ok(self.readback(commands, texture)?.pixels)
     }
 
     fn readback(
         &self,
         mut commands: wgpu::CommandEncoder,
         target: &wgpu::Texture,
-    ) -> Result<(Vec<u8>, [u32; 2], u32)> {
+    ) -> Result<Readback> {
         let extent = target.size();
         let row = extent.width * 4;
         let stride = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -1397,6 +1405,11 @@ impl Gpu {
             },
             extent,
         );
+        #[cfg(all(test, target_os = "macos"))]
+        if let Some(left) = crate::RENDER_TEST_STALLS.get().checked_sub(1) {
+            crate::RENDER_TEST_STALLS.set(left);
+            self.card.stall(&self.queue);
+        }
         let submission = self.queue.submit([commands.finish()]);
         let (tx, rx) = mpsc::sync_channel(1);
         buffer
@@ -1406,8 +1419,7 @@ impl Gpu {
             });
         #[cfg(test)]
         if crate::RENDER_TEST_READBACK_LOSS.replace(false) {
-            self.lost.store(true, std::sync::atomic::Ordering::Release);
-            anyhow::bail!("injected readback failure");
+            self.card.lose("injected readback failure".into());
         }
         self.device
             .poll(wgpu::PollType::Wait {
@@ -1415,6 +1427,7 @@ impl Gpu {
                 timeout: Some(Duration::from_secs(30)),
             })
             .context("wait for offscreen composition")?;
+        let longest_pass = self.card.finished()?;
         rx.recv_timeout(Duration::from_secs(1))
             .context("wait for frame mapping")?
             .context("map finished frame")?;
@@ -1428,8 +1441,23 @@ impl Gpu {
         }
         drop(mapped);
         buffer.unmap();
-        Ok((rgba, [extent.width, extent.height], stride))
+        Ok(Readback {
+            pixels: rgba,
+            size: [extent.width, extent.height],
+            stride,
+            longest_pass,
+        })
     }
+}
+
+/// A picture that left the graphics card.
+struct Readback {
+    /// Rows without space between them.
+    pixels: Vec<u8>,
+    size: [u32; 2],
+    /// Bytes per row as they came from the card.
+    stride: u32,
+    longest_pass: Option<Duration>,
 }
 
 pub(crate) struct FrameInputs<'a> {

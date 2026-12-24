@@ -45,8 +45,17 @@ recoverable device loss can retry on a fresh device with the same selection.
 There is at most one recovery attempt per picture, including preparation,
 and it uses the same accepted inputs, sample, dimensions, and fidelity.
 Cancellation takes precedence over retry when the request is no longer
-wanted. A picture that the painter can't draw fails with the code
-`gpu_artwork_failed` and its reason. The next picture is tried as usual.
+wanted. A picture that the painter can't draw, or that needs something the
+graphics card refuses, fails with the code `gpu_artwork_failed` and its
+reason. The next picture is tried as usual.
+
+A picture is handed out only if the graphics card finished all work for it.
+macOS lets the card give up on a single pass and go on without a word, so
+Nothing asks how each pass ended. If one failed, the device counts as lost.
+On Windows and Linux the system reports a card that gave up as a lost
+device. The diagnostic says why. On macOS it also names the pass, with the
+scene file that it paints.
+[How the card is asked](../engine/src/render/gpu/card.rs)
 
 A successful picture carries its painter, fidelity, and any sampled
 diagnostics. The painter is always `gpu`. A diagnostic has a stable code and phase, a message, an

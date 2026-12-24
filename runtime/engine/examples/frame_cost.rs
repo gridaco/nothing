@@ -20,7 +20,8 @@ struct Args {
     gpu_memory: bool,
 }
 
-fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<u64> {
+/// How long a frame took, and the longest pass of the graphics card in it.
+fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<(u64, Option<u64>)> {
     let start = Instant::now();
     let picture = if draft {
         engine.render_draft(frame)?
@@ -28,8 +29,7 @@ fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<u64> {
         engine.render(frame)?
     };
     let micros = start.elapsed().as_micros() as u64;
-    drop(picture);
-    Ok(micros)
+    Ok((micros, picture.trace.graphics.longest_pass_us))
 }
 
 fn main() -> Result<()> {
@@ -60,8 +60,10 @@ fn main() -> Result<()> {
         });
         let mut samples = Vec::with_capacity(args.frames.len());
         for frame in args.frames {
-            let render_us = render_us(&mut engine, frame, args.draft)?;
-            samples.push(json!({"frame": frame, "render_us": render_us}));
+            let (render_us, longest_pass_us) = render_us(&mut engine, frame, args.draft)?;
+            samples.push(
+                json!({"frame": frame, "render_us": render_us, "longest_pass_us": longest_pass_us}),
+            );
         }
         drop(stop);
         let peak = monitor.and_then(|t| t.join().expect("allocation sampler panicked"));
@@ -78,7 +80,7 @@ fn main() -> Result<()> {
         let end = start + shot.duration;
         let mut samples = Vec::new();
         for frame in start..end {
-            samples.push(render_us(&mut engine, frame, args.draft)?);
+            samples.push(render_us(&mut engine, frame, args.draft)?.0);
         }
         shots.push(json!({"name":shot.name, "start":start, "end":end, "render_us":samples}));
         start = end;

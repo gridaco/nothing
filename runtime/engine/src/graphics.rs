@@ -958,6 +958,10 @@ pub struct PaintStats {
     pub ncf_artwork_extent: [u32; 2],
     /// GPU submission, completion, and transfer into tightly packed host pixels.
     pub submit_and_readback_us: u64,
+    /// How long the graphics card worked on its longest pass, where the system
+    /// tells. It gives up on one that takes much too long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub longest_pass_us: Option<u64>,
     pub history_uploads: u32,
     pub history_passes: u32,
     pub raster_hits: u32,

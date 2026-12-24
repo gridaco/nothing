@@ -28,6 +28,9 @@
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports
   are always finished.
+- A frame that the graphics card gave up on is painted again on a fresh start
+  of the card. If that fails too, the error says why and which scene it was.
+  On a Mac such a frame used to be shown or exported with parts missing.
 - No thin line shines through where shapes meet or cover each other exactly.
 - Footage inside a scene stays smooth when it shrinks. Small clips used to
   flicker and show jagged edges.

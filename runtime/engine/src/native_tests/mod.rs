@@ -6,5 +6,6 @@ mod property_channels;
 mod proxy;
 mod rgb_grade;
 mod session;
+mod slow_pass;
 mod source_blur;
 mod transform_group;

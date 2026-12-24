@@ -657,9 +657,6 @@ impl Engine {
                     } else {
                         "render_failed"
                     };
-                    if lost {
-                        self.device_dirty();
-                    }
                     return Err(render_policy::into_failure(error, code, "render"));
                 }
 
@@ -671,7 +668,6 @@ impl Engine {
                 if render_runtime::retry_cancelled() {
                     return Err(render_policy::into_failure(error, &notice.code, "render"));
                 }
-                self.device_dirty();
                 self.gpu = gpu;
                 self.render_selection.device_generation += 1;
                 let frame = self
@@ -682,6 +678,14 @@ impl Engine {
                 Ok(recovery.attach(frame))
             }
         }
+    }
+
+    /// What the graphics card says went wrong since somebody asked. Then
+    /// nothing that lies on it is used again.
+    fn trouble(&mut self) -> Option<anyhow::Error> {
+        let trouble = self.gpu.trouble()?;
+        self.device_dirty();
+        Some(trouble)
     }
 
     fn device_dirty(&mut self) {
@@ -697,39 +701,33 @@ impl Engine {
         fraction: Option<(u32, u32)>,
         target: RasterTarget,
     ) -> Result<Frame> {
-        if self.gpu.is_lost() {
-            return Err(render_policy::DeviceLost.into());
+        if let Some(trouble) = self.trouble()
+            && self.gpu.is_lost()
+        {
+            return Err(trouble);
         }
         #[cfg(test)]
         if RENDER_TEST_ARTWORK_FAILURE.get() == Some(frame) {
             RENDER_TEST_ARTWORK_FAILURE.set(None);
-            return Err(GpuArtworkFault(anyhow::anyhow!("injected artwork fault")).into());
+            self.gpu.ask_too_much();
         }
         let (result, mut diagnostics) = render_policy::capture(|| {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 self.render_view_once(frame, view, pose, fraction, target)
             }));
-            match result {
-                Ok(result) => result,
-                Err(_) if self.gpu.is_lost() => Err(render_policy::DeviceLost.into()),
-                Err(_) => {
-                    self.device_dirty();
-                    Err(RenderFailure(vec![RenderDiagnostic::new(
-                        "render_panicked",
-                        "render",
-                        "render evaluator panicked",
-                    )])
-                    .into())
-                }
-            }
+            result.unwrap_or_else(|_| {
+                self.device_dirty();
+                Err(RenderFailure(vec![RenderDiagnostic::new(
+                    "render_panicked",
+                    "render",
+                    "render evaluator panicked",
+                )])
+                .into())
+            })
         });
-        if self.gpu.is_lost() {
-            // Whatever went wrong after that says nothing about the picture.
-            return Err(match result {
-                Err(error) if error.is::<render_policy::DeviceLost>() => error,
-                Err(error) => error.context(render_policy::DeviceLost),
-                Ok(_) => render_policy::DeviceLost.into(),
-            });
+        if let Some(trouble) = self.trouble() {
+            // Whatever else went wrong says nothing about the picture.
+            return Err(trouble);
         }
         let mut frame = result?;
         if self.render_selection.policy == RenderPolicy::Strict {
@@ -989,6 +987,9 @@ pub(crate) fn zeroed_bytes(len: usize) -> Result<Vec<u8>, std::collections::TryR
 thread_local! {
     static RENDER_TEST_ARTWORK_FAILURE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
     static RENDER_TEST_READBACK_LOSS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// So many pictures from now on wait for something that never comes.
+    #[cfg(target_os = "macos")]
+    static RENDER_TEST_STALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -1015,7 +1016,7 @@ mod render_policy_tests {
                 RenderSelection::open_with(RenderBackend::Metal, RenderPolicy::Strict, |backend| {
                     attempts += 1;
                     if attempts <= losses {
-                        Err(render_policy::DeviceLost.into())
+                        Err(render_policy::DeviceLost("gone".into()).into())
                     } else {
                         Gpu::new_for_backend(backend)
                     }
@@ -1067,7 +1068,8 @@ mod render_policy_tests {
             let diagnostics = render_policy::diagnostics(&error);
             assert_eq!(diagnostics.len(), 1);
             assert_eq!(diagnostics[0].code, "gpu_artwork_failed");
-            assert_eq!(diagnostics[0].message, "injected artwork fault");
+            let refused = "the graphics card refused: In Device::create_texture";
+            assert!(diagnostics[0].message.starts_with(refused));
             assert_eq!(diagnostics[0].recovery, None);
             let next = evaluator.render(0)?;
             assert!(next.diagnostics.is_empty());
@@ -1117,6 +1119,52 @@ mod render_policy_tests {
         );
         assert_eq!(cancelled.render_selection.device_generation, 0);
         assert!(!render_runtime::retry_cancelled());
+        Ok(())
+    }
+
+    /// A real failure, only a harmless one. wgpu says nothing about it.
+    #[test]
+    fn a_picture_that_the_graphics_card_gave_up_on_is_painted_again() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("sample.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" background="#880044FF"/>"##,
+        )?;
+        let mut evaluator = options(&path, RenderPolicy::Strict)?;
+        RENDER_TEST_STALLS.set(1);
+        let recovered = evaluator.render(0)?;
+        assert_eq!(recovered.rgba[..4], [0x88, 0, 0x44, 0xFF]);
+        let notice = &recovered.diagnostics[0];
+        assert_eq!(notice.code, "render_device_lost");
+        assert_eq!(notice.recovery.as_deref(), Some("device_recreated"));
+        let gave_up = notice.message.starts_with("the graphics card gave up on");
+        assert!(gave_up, "{}", notice.message);
+        assert!(recovered.trace.graphics.longest_pass_us.is_some());
+        assert_eq!(evaluator.render_selection.device_generation, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_that_the_graphics_card_gave_up_on_twice_is_not_handed_out() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("sample.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" background="#880044FF"/>"##,
+        )?;
+        let mut evaluator = options(&path, RenderPolicy::Strict)?;
+        RENDER_TEST_STALLS.set(2);
+        let error = evaluator.render(0).err();
+        let error = error.context("a broken picture was handed out")?;
+        let diagnostics = render_policy::diagnostics(&error);
+        let codes = ["render_device_lost", "render_recovery_failed"];
+        assert_eq!(diagnostics.len(), codes.len());
+        for (diagnostic, code) in diagnostics.iter().zip(codes) {
+            assert_eq!(diagnostic.code, code);
+            let gave_up = diagnostic.message.contains("the graphics card gave up on");
+            assert!(gave_up, "{}", diagnostic.message);
+        }
         Ok(())
     }
 

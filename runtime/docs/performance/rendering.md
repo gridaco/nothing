@@ -28,6 +28,13 @@ triangles, laying brush marks, blurs, shadows and what is behind glass.
 Blurs that are wide read an image that was painted in a quarter of the
 passes. [How a frame is planned](../../engine/paint/wgpu/src/plan.rs)
 
+The graphics card gives up on a pass that keeps it busy for too long, and
+every open program feels it. On an M4 Pro, one spot of the picture that took
+about a tenth of a second was enough. So every loop in a shader has a firm
+limit. On macOS `longest_pass_us` in the graphics timings shows the longest
+pass of a frame. Compare it before and after changing a shader, and leave
+room for a slower card.
+
 ## Source blur and a moving focus band
 
 Compare the sharp source, full blur, and moving focus band at matching
@@ -49,9 +56,9 @@ can change edges. A single saved outline also misses when
 several labels alternate. Each renderer [bounds entries, glyphs and
 estimated storage](../../engine/src/render/ncf/text/outlines.rs).
 Weak references let the fonts go. The entries and the fitted brush
-strokes belong to [describing](../../engine/src/render/ncf.rs), so a
-failure on the device leaves them alone. A cold request or a
-new device drops them.
+strokes belong to [describing](../../engine/src/render/ncf.rs), so
+painting never touches them. A cold request, a new device or something
+that the graphics card refused drops them.
 
 Compare the same paragraph after a color change, a new font binding,
 a size or position change, an edit and a return seek. Check diagnostics

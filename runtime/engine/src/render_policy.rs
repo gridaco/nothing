@@ -144,12 +144,13 @@ impl std::fmt::Display for GpuArtworkFault {
 }
 impl std::error::Error for GpuArtworkFault {}
 
+/// The graphics card stopped working, and why.
 #[derive(Debug)]
-pub(crate) struct DeviceLost;
+pub(crate) struct DeviceLost(pub String);
 
 impl std::fmt::Display for DeviceLost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("compositor device was lost")
+        f.write_str(&self.0)
     }
 }
 
