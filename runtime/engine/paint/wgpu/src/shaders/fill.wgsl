@@ -37,8 +37,7 @@ struct Stop {
 // Some ways to mix take two steps. This says which one is drawn, or none.
 override step = 0u;
 
-// The second step has to be nearer than the first one, where triangles hide
-// each other.
+// The second step has to be nearer than the first one.
 const NEARER = 1.0 / 8388608.0;
 
 // Every sheet counts as this large when corners are placed on it, whatever size
@@ -51,8 +50,7 @@ struct Corner {
     @location(1) @interpolate(flat) tile: u32,
 }
 
-// Some devices have no storage for this stage, so it can't read coats. Nearer
-// corners hide farther ones, where that is looked at.
+// Some devices have no storage for this stage, so it can't read coats.
 @vertex
 fn cover(
     @location(0) at: vec2f,
@@ -148,6 +146,19 @@ fn weight(coat: Coat, color: vec4f) -> f32 {
 
 @fragment
 fn nothing() {}
+
+// All samples of a pixel that no line splits look the same, so only the first
+// one of the first pass is painted. The samples here count for this pixel or for
+// those before it. The corner between them is read, where all four show.
+@fragment
+fn spare(in: Corner) -> @builtin(sample_mask) u32 {
+    let at = painted(in) + vec2f(coats[in.coat].from_corner);
+    let split = textureSampleLevel(pixels, evenly, at / vec2f(textureDimensions(pixels)), 0.0).r;
+    if split > 0.0 {
+        discard;
+    }
+    return select(0xfu, 0xeu, turn.first == 1u && in.tile == 0u);
+}
 
 @fragment
 fn plain(in: Corner) -> @location(0) vec4f {

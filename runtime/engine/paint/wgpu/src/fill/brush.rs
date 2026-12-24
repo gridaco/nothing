@@ -5,12 +5,17 @@ use std::collections::HashMap;
 
 /// The format of every sheet.
 pub(crate) const SHEET: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-/// Counts masks and tells which triangle of a folded sheet is on top.
+/// Counts masks, and tells what has painted a sample last.
 pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 /// Every device keeps so many samples of a pixel.
 pub(crate) const SAMPLES: u32 = 4;
+/// Masks are counted in these bits of a sample.
+pub(crate) const COUNTED: u32 = 0x7f;
+/// This one says that nothing is painted there.
+pub(crate) const SPARED: u32 = 0x80;
 
-/// One way to draw.
+/// One way to draw. Nothing paints a sample twice where its triangles lie on
+/// each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Brush {
     Paint {
@@ -18,13 +23,13 @@ pub(crate) enum Brush {
         /// Whether a tone or a weight says how much of it shows.
         weighed: bool,
         mix: Mix,
-        /// Whether triangles hide those that come after them.
-        folds: bool,
     },
     /// Count one mask more.
     Mask,
     /// Forget the masks above a number.
     Unmask,
+    /// Paint nothing more on pixels that no line splits.
+    Spare,
 }
 
 /// Where the color comes from.
@@ -74,8 +79,10 @@ impl Brush {
     }
 
     fn entry(&self) -> &'static str {
-        let Self::Paint { color, weighed, .. } = self else {
-            return "nothing";
+        let (color, weighed) = match self {
+            Self::Paint { color, weighed, .. } => (color, weighed),
+            Self::Mask | Self::Unmask => return "nothing",
+            Self::Spare => return "spare",
         };
         match (color, weighed) {
             (Color::Plain, false) => "plain",
@@ -269,15 +276,16 @@ impl Brushes {
                 (source, weighed.then_some(share))
             }
             Brush::Mask | Brush::Unmask => (&layouts.nothing, None),
+            Brush::Spare => (&layouts.pixels, None),
         };
         let layout = (self.device).create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("fill"),
             bind_group_layouts: &[Some(&layouts.turn), Some(source), share],
             ..Default::default()
         });
-        let (target, step, folds) = match brush {
-            Brush::Paint { mix, folds, .. } => (Some(mix.blend()), mix.step(), folds),
-            Brush::Mask | Brush::Unmask => (None, 0, false),
+        let (target, step) = match brush {
+            Brush::Paint { mix, .. } => (Some(mix.blend()), mix.step()),
+            Brush::Mask | Brush::Unmask | Brush::Spare => (None, 0),
         };
         let stencil = |compare, pass_op| wgpu::StencilFaceState {
             compare,
@@ -295,6 +303,16 @@ impl Brushes {
                 wgpu::StencilOperation::IncrementClamp,
             ),
             Brush::Unmask => stencil(wgpu::CompareFunction::Less, wgpu::StencilOperation::Replace),
+            Brush::Spare => stencil(
+                wgpu::CompareFunction::Always,
+                wgpu::StencilOperation::Replace,
+            ),
+        };
+        // What is spared stays so. No count is the same there.
+        let (read, write) = match brush {
+            Brush::Paint { .. } | Brush::Mask => (COUNTED | SPARED, COUNTED),
+            Brush::Unmask => (COUNTED, COUNTED),
+            Brush::Spare => (SPARED, SPARED),
         };
         let constants = [("step", f64::from(step))];
         let options = || wgpu::PipelineCompilationOptions {
@@ -332,17 +350,16 @@ impl Brushes {
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(folds),
-                    depth_compare: Some(if folds {
-                        wgpu::CompareFunction::Less
-                    } else {
-                        wgpu::CompareFunction::Always
+                    depth_write_enabled: Some(target.is_some()),
+                    depth_compare: Some(match target {
+                        Some(_) => wgpu::CompareFunction::Less,
+                        None => wgpu::CompareFunction::Always,
                     }),
                     stencil: wgpu::StencilState {
                         front: stencil,
                         back: stencil,
-                        read_mask: 0xff,
-                        write_mask: 0xff,
+                        read_mask: read,
+                        write_mask: write,
                     },
                     bias: wgpu::DepthBiasState::default(),
                 }),

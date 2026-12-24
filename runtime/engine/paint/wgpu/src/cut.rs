@@ -17,6 +17,9 @@ use sweep::{Band, Side, sweep};
 /// Triangles that cover the inside of an outline exactly once.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Cut {
+    /// The lines that the outline follows. Some may have the inside on both of
+    /// their sides.
+    chains: Chains,
     /// Three for each triangle, in the outline's units. No corner stands on
     /// the side of another triangle. So where triangles meet, both follow the
     /// same line, and nothing shows between them, however the shape is turned.
@@ -46,7 +49,27 @@ impl Cut {
             min: edge(f32::min, f32::INFINITY),
             max: edge(f32::max, f32::NEG_INFINITY),
         };
-        Self { corners, bounds }
+        Self {
+            chains,
+            corners,
+            bounds,
+        }
+    }
+
+    /// The lines at which the triangles end, in the outline's units.
+    pub(crate) fn lines(&self) -> impl Iterator<Item = [[f32; 2]; 2]> {
+        self.chains.iter().flat_map(|points| {
+            let next = points.iter().cycle().skip(1);
+            points.iter().zip(next).map(|(&from, &to)| [from, to])
+        })
+    }
+
+    /// How far the triangles may stray from these lines, in the outline's
+    /// units, because their corners are rounded.
+    pub(crate) fn astray(&self) -> f64 {
+        let ends = self.bounds.min.into_iter().chain(self.bounds.max);
+        let farthest = ends.map(f32::abs).filter(|end| end.is_finite());
+        f64::from(farthest.fold(0., f32::max)) * f64::from(f32::EPSILON)
     }
 
     /// Whether it is a box with level and upright sides.

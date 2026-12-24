@@ -27,6 +27,8 @@ pub(crate) struct Spot {
     pub(crate) at: [u32; 2],
     /// The image that shows it.
     pub(crate) below: usize,
+    /// The image on the first sheet that shows it in the end, or itself.
+    pub(crate) root: usize,
 }
 
 #[derive(Debug, Default)]
@@ -159,6 +161,7 @@ fn needed(
             spots[other] = Spot {
                 at: spot,
                 below: image,
+                root: spots[image].root,
             };
             needed.push(other);
         }

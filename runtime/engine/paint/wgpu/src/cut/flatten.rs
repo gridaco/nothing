@@ -6,7 +6,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 type Point = [f64; 2];
 
 /// Chains of straight lines. A line closes each of them.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Chains {
     points: Vec<[f32; 2]>,
     /// Where each chain ends in `points`.

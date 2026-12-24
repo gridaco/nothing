@@ -12,6 +12,7 @@ mod past;
 mod random;
 mod soft;
 mod space;
+mod split;
 mod tree;
 mod wide;
 mod windows;

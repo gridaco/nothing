@@ -14,6 +14,7 @@ use crate::{
     pool::{Finished, Kind, Pool, Sheet},
     recorder::Recorder,
     sheet::{LONGEST, Shelf},
+    split::SPLIT,
     textures::Textures,
     works::{From, Tool},
 };
@@ -27,6 +28,8 @@ pub(super) struct Painting<'p> {
     pub(super) layout: &'p Layout,
     pub(super) draws: &'p [Call],
     pub(super) corners: wgpu::Buffer,
+    /// Where all that is painted begins and ends.
+    pub(super) lines: wgpu::Buffer,
     /// The corners of all marks.
     pub(super) artwork: wgpu::Buffer,
     /// What all draws share.
@@ -35,6 +38,8 @@ pub(super) struct Painting<'p> {
     pub(super) works: wgpu::BindGroup,
     /// The draws of each run, by stage.
     pub(super) calls: Vec<Vec<Range<usize>>>,
+    /// The lines that split pixels, by stage.
+    pub(super) splits: Vec<Range<u32>>,
     /// The turns of each batch, by stage.
     pub(super) turns: Vec<Vec<Turn>>,
 }
@@ -90,6 +95,10 @@ impl Painting<'_> {
         to: &Finished,
     ) {
         let layouts = &self.tools.brushes.layouts;
+        let (kind, size) = (Kind::plain(SPLIT), batch.sheets[0].size);
+        let split = self.pool.still(layouts, self.textures, kind, size);
+        let lines = self.splits[number].clone();
+        (self.tools.splitter).split(recorder, &self.lines, lines, &split);
         for (count, turn) in self.turns[number].iter().enumerate() {
             let mut sheets: Vec<Option<Arc<Sheet>>> = batch.sheets.iter().map(|_| None).collect();
             for (run, calls) in batch.runs.iter().zip(&self.calls[number]) {
@@ -102,7 +111,7 @@ impl Painting<'_> {
                     ..Kind::plain(DEPTH)
                 };
                 let depth = self.pool.depth(depth, size);
-                let depth = Some(once(&depth, Some(0)));
+                let depth = Some(fresh(&depth, Some(0)));
                 let sheet = sheet(&sheets, run.sheet);
                 let mut pass = recorder.pass("sheet", &sheet.color, run.fresh, depth);
                 // See `SIDE` in `fill.wgsl`.
@@ -111,7 +120,8 @@ impl Painting<'_> {
                 pass.set_bind_group(0, &self.turn, &[turn.data[run.sheet]]);
                 pass.set_vertex_buffer(0, self.corners.slice(..));
                 for call in &self.draws[calls.clone()] {
-                    self.draw(&mut pass, call, (&sheets, run.sheet), there, turn.passes);
+                    let sheets = (&*sheets, run.sheet);
+                    self.draw(&mut pass, call, sheets, (there, &split), turn.passes);
                 }
                 // No other image shows what these have shown.
                 if let Some(shown) = sheets.get_mut(run.sheet + 1) {
@@ -120,7 +130,8 @@ impl Painting<'_> {
             }
             let turn = (&self.turn, turn.data[0]);
             let averager = &self.tools.averager;
-            averager.average(recorder, turn, sheet(&sheets, 0), to, count == 0);
+            let from = (sheet(&sheets, 0), &*split);
+            averager.average(recorder, turn, from, to, count == 0);
         }
     }
 
@@ -129,7 +140,7 @@ impl Painting<'_> {
         pass: &mut wgpu::RenderPass<'_>,
         call: &Call,
         (sheets, here): (&[Option<Arc<Sheet>>], usize),
-        there: &There,
+        (there, split): (&There, &Finished),
         passes: u32,
     ) {
         pass.set_pipeline(self.tools.brushes.pipeline(call.brush));
@@ -140,6 +151,7 @@ impl Painting<'_> {
             Source::Still(texture) => &there.at(texture).pixels,
             Source::Shown => &sheet(sheets, here + 1).samples,
             Source::Below => &sheet(sheets, here - 1).samples,
+            Source::Split => &split.pixels,
         };
         pass.set_bind_group(1, source, &[]);
         let share = match call.share {
@@ -156,7 +168,7 @@ impl Painting<'_> {
     /// Lay the artwork of all marks of a shelf.
     fn tones(&mut self, recorder: &mut Recorder<'_>, shelf: &Shelf, to: &Finished) {
         let taken = self.pool.depth(Kind::plain(TAKEN), shelf.size);
-        let mut pass = recorder.pass("tones", &to.view, true, Some(once(&taken, None)));
+        let mut pass = recorder.pass("tones", &to.view, true, Some(fresh(&taken, None)));
         let [width, height] = shelf.size;
         pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
         pass.set_vertex_buffer(0, self.artwork.slice(..));
@@ -225,7 +237,7 @@ fn sheet(sheets: &[Option<Arc<Sheet>>], number: usize) -> &Sheet {
 }
 
 /// Depths, and masks if there are any, that are only of use within one pass.
-fn once(
+fn fresh(
     view: &wgpu::TextureView,
     masks: Option<u32>,
 ) -> wgpu::RenderPassDepthStencilAttachment<'_> {

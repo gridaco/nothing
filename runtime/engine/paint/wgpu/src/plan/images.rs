@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     cut::Shape,
+    fill::brush::COUNTED,
     footage,
     mark::ends_itself,
     pixels::{Area, Block, ToPixels},
@@ -13,9 +14,9 @@ use crate::{
 };
 use nothing_picture::{Blend, BoxShadow, Clip, Color, Fill, Ink, Mark, Reading, Scene};
 
-/// Masks are counted in eight bits. A deeper group gets an image of its own.
-/// Box shadows go one deeper.
-const DEEPEST: u32 = 254;
+/// There is no room to count more masks. A deeper group gets an image of its
+/// own. Box shadows go one deeper.
+const DEEPEST: u32 = COUNTED - 1;
 
 pub(super) const SOLID: Color = Color {
     red: 1.,

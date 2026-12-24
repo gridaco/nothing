@@ -18,6 +18,8 @@ struct Turn {
     share: f32,
     // How far through all passes this turn is, from 0 to 1.
     through: f32,
+    // Whether this is the first turn, 0 or 1.
+    first: u32,
     // How far each pass moves everything, from 0 to 1.
     @align(16) shifts: array<vec4f, 64>,
 }

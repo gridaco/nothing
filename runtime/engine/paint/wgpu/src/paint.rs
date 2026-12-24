@@ -16,6 +16,7 @@ use crate::{
     pool::Pool,
     recorder::Recorder,
     sheet::{LONGEST, ROOM},
+    split::Splitter,
     textures::Textures,
     works::{Tool, Workshop},
 };
@@ -40,6 +41,7 @@ struct Tools {
     brushes: Brushes,
     press: Press,
     workshop: Workshop,
+    splitter: Splitter,
     averager: Averager,
 }
 
@@ -49,6 +51,7 @@ impl Tools {
         Self {
             press: Press::new(device, &brushes.layouts),
             workshop: Workshop::new(device, &brushes.layouts),
+            splitter: Splitter::new(device),
             averager: Averager::new(device, &brushes.layouts),
             brushes,
         }
@@ -189,19 +192,28 @@ impl Painter {
         if !plan.fits(room) {
             return false;
         }
-        let Some(layout) = Layout::new(&plan, quality, &mut self.textures) else {
+        let Some(mut layout) = Layout::new(&plan, quality, &mut self.textures) else {
             return false;
         };
         let mut fill = Fill::new(&plan, &layout.images, &layout.stills, &mut self.textures);
-        let calls = layout.stages.iter().map(|stage| match stage {
-            Stage::Images(batch) => batch.runs.iter().map(|run| fill.run(run)).collect(),
-            _ => Vec::new(),
+        let runs = layout.stages.iter_mut().map(|stage| {
+            let Stage::Images(batch) = stage else {
+                return Default::default();
+            };
+            let first = fill.lines.len() as u32;
+            let calls = batch.runs.iter().map(|run| fill.run(run)).collect();
+            let lines = first..fill.lines.len() as u32;
+            if lines.is_empty() {
+                batch.paint_once();
+            }
+            (calls, lines)
         });
-        let calls = calls.collect();
+        let (calls, splits) = runs.unzip();
         let Fill {
             corners,
             coats,
             stops,
+            lines,
             calls: draws,
             ..
         } = fill;
@@ -222,6 +234,7 @@ impl Painter {
             layout: &layout,
             draws: &draws,
             corners: self.buffer("corners", &corners, wgpu::BufferUsages::VERTEX),
+            lines: self.buffer("lines", &lines, wgpu::BufferUsages::VERTEX),
             artwork: self.buffer("artwork", &layout.tones.corners, wgpu::BufferUsages::VERTEX),
             turn: self.turn(
                 &self.buffer("turns", &data.bytes, wgpu::BufferUsages::UNIFORM),
@@ -230,6 +243,7 @@ impl Painter {
             ),
             works: self.tools.workshop.shared(&works, &numbers),
             calls,
+            splits,
             turns,
             tools: &self.tools,
             textures: &self.textures,

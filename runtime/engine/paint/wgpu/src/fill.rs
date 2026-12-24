@@ -11,9 +11,10 @@ use crate::{
         nodes::cut,
         order::{Run, Spot},
     },
+    split::Line,
     textures::Textures,
 };
-use brush::{Brush, Color as Colored, Mix};
+use brush::{Brush, Color as Colored, Mix, SPARED};
 use nothing_picture::{Blend, Color, Gradient, Mesh, Pixels, Ramp, Reading};
 use std::ops::Range;
 
@@ -23,7 +24,7 @@ use std::ops::Range;
 pub(crate) struct Corner {
     pub(crate) at: [f32; 2],
     pub(crate) coat: u32,
-    /// Of 0 to 1. Only bent images look at it.
+    /// Of 0 to 1. A sample is only painted by what is nearer than all before.
     pub(crate) depth: f32,
 }
 
@@ -68,6 +69,8 @@ pub(crate) enum Source {
     Shown,
     /// The sheet before, with the images that show this one.
     Below,
+    /// What says which pixels are split.
+    Split,
 }
 
 /// What says how much of a coat shows.
@@ -80,8 +83,8 @@ pub(crate) enum Share {
     Weight,
 }
 
-/// How much nearer the next thing is where triangles hide each other. It is the
-/// same in `fill.wgsl`.
+/// How much nearer than the last one each step of a draw is. It is the same in
+/// `fill.wgsl`.
 const NEARER: f32 = 1. / (1 << 23) as f32;
 
 /// Triangles that are drawn at once.
@@ -89,7 +92,7 @@ const NEARER: f32 = 1. / (1 << 23) as f32;
 pub(crate) struct Call {
     pub(crate) corners: Range<u32>,
     pub(crate) brush: Brush,
-    /// How many masks are around them.
+    /// How many masks are around them, or what a sample is told.
     pub(crate) masks: u32,
     pub(crate) source: Source,
     pub(crate) share: Share,
@@ -120,11 +123,14 @@ pub(crate) struct Fill<'a> {
     pub(crate) corners: Vec<Corner>,
     pub(crate) coats: Vec<CoatData>,
     pub(crate) stops: Vec<StopData>,
+    /// Where all that is painted begins and ends, in pixels of the texture that
+    /// a batch finishes.
+    pub(crate) lines: Vec<Line>,
     pub(crate) calls: Vec<Call>,
     /// Where the calls of this run start.
     first: usize,
-    /// How many bent images there are so far.
-    bents: u32,
+    /// How many draws this run has so far.
+    draws: u32,
 }
 
 /// The image that is painted.
@@ -135,6 +141,8 @@ struct On {
     area: Area,
     /// From pixels of the picture to those of the tile.
     by: [i32; 2],
+    /// From there to those of the texture that the batch finishes.
+    onto: [i32; 2],
 }
 
 impl On {
@@ -159,23 +167,23 @@ impl<'a> Fill<'a> {
             // Masks have no color, but every corner names a coat.
             coats: vec![CoatData::default()],
             stops: Vec::new(),
+            lines: Vec::new(),
             calls: Vec::new(),
             first: 0,
-            bents: 0,
+            draws: 0,
         }
     }
 
     /// The draws of one run.
     pub(crate) fn run(&mut self, run: &Run) -> Range<usize> {
         self.first = self.calls.len();
+        self.draws = 0;
+        for (image, _) in &run.parts {
+            self.spare(&self.on(*image));
+        }
         for (image, steps) in &run.parts {
             let about = &self.plan.images[*image];
-            let at = self.images[*image].at;
-            let on = On {
-                image: *image,
-                area: about.block.area(),
-                by: [0, 1].map(|axis| at[axis] as i32 - about.block.min[axis]),
-            };
+            let on = self.on(*image);
             // A sheet that is painted further has forgotten its masks.
             let mut masks = Vec::new();
             for step in &about.steps[..steps.start] {
@@ -191,6 +199,38 @@ impl<'a> Fill<'a> {
             }
         }
         self.first..self.calls.len()
+    }
+
+    fn on(&self, image: usize) -> On {
+        let by = |image: usize| {
+            let (at, min) = (self.images[image].at, self.plan.images[image].block.min);
+            [0, 1].map(|axis| at[axis] as i32 - min[axis])
+        };
+        let (here, root) = (by(image), by(self.images[image].root));
+        On {
+            image,
+            area: self.plan.images[image].block.area(),
+            by: here,
+            onto: [0, 1].map(|axis| root[axis] - here[axis]),
+        }
+    }
+
+    /// Paint nothing on the pixels of an image that no line splits.
+    fn spare(&mut self, on: &On) {
+        let first = self.corners.len() as u32;
+        let area = on.area.moved(on.move_by());
+        self.quad(area.corners(), &area, self.coats.len() as u32);
+        self.coats.push(CoatData {
+            from_corner: on.onto,
+            ..CoatData::default()
+        });
+        self.call(Call {
+            corners: first..self.corners.len() as u32,
+            brush: Brush::Spare,
+            masks: SPARED,
+            source: Source::Split,
+            share: Share::All,
+        });
     }
 
     fn step(&mut self, on: &On, step: &Step<'a>) {
@@ -242,7 +282,7 @@ impl<'a> Fill<'a> {
             data.tone_corner = self.in_still(on, tone.still);
             data.how |= if tone.inverted { INVERTED } else { 0 };
         }
-        let folds = matches!(draw.coat, Coat::Bent(_));
+        self.draws += 1;
         let corners = match (&draw.form, draw.coat) {
             (Form::Mesh(mesh, place), Coat::Bent(_)) => self.bend(on, mesh, place, &draw.cut, data),
             (form, _) => {
@@ -266,7 +306,6 @@ impl<'a> Fill<'a> {
                     color,
                     weighed: share != Share::All,
                     mix,
-                    folds,
                 },
                 masks: draw.depth,
                 source,
@@ -379,10 +418,16 @@ impl<'a> Fill<'a> {
         let first = self.corners.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
         if !area.is_empty() {
+            self.ends(on, &area);
             match form {
                 Form::Shape(shape, place) => {
                     let place = place.moved(on.move_by());
                     let shape = cut(shape);
+                    let astray = shape.astray() * place.stretch();
+                    for line in shape.lines() {
+                        let line = line.map(|end| place.at(end.map(f64::from)));
+                        self.line(on, line, &area, astray);
+                    }
                     let (triangles, _) = shape.corners.as_chunks::<3>();
                     let triangles = triangles
                         .iter()
@@ -401,18 +446,45 @@ impl<'a> Fill<'a> {
                     let place = place.moved(on.move_by());
                     for corners in mesh.grid().triangles() {
                         let corners = corners.map(|corner| place.at(mesh.points()[corner]));
+                        self.around(on, &corners, &area);
                         edge::within(corners, &area, |part| self.triangle(part, coat));
                     }
                 }
                 Form::Box(bounds, place) => {
-                    let corners = Area::from(*bounds).corners();
                     let place = place.moved(on.move_by());
-                    self.quad(corners.map(|corner| place.at(corner)), &area, coat);
+                    let corners = Area::from(*bounds).corners();
+                    let corners = corners.map(|corner| place.at(corner));
+                    self.around(on, &corners, &area);
+                    self.quad(corners, &area, coat);
                 }
                 Form::All => self.quad(area.corners(), &area, coat),
             }
         }
         first..self.corners.len() as u32
+    }
+
+    /// The edges of an area, where they stand between two pixels.
+    fn ends(&mut self, on: &On, area: &Area) {
+        let [a, b, c, d] = area.corners();
+        for (ends, along) in [([a, b], 1), ([b, c], 0), ([c, d], 1), ([d, a], 0)] {
+            if ends[0][along].fract() != 0. {
+                self.line(on, ends, area, 0.);
+            }
+        }
+    }
+
+    /// The lines around a form with straight sides.
+    fn around(&mut self, on: &On, corners: &[[f64; 2]], area: &Area) {
+        let next = corners.iter().cycle().skip(1);
+        for (&from, &to) in corners.iter().zip(next) {
+            self.line(on, [from, to], area, 0.);
+        }
+    }
+
+    fn line(&mut self, on: &On, ends: [[f64; 2]; 2], area: &Area, astray: f64) {
+        let by = on.onto.map(|by| by as f32);
+        self.lines
+            .extend(Line::within(ends, area, astray).map(|line| line.moved(by)));
     }
 
     fn quad(&mut self, [a, b, c, d]: [[f64; 2]; 4], area: &Area, coat: u32) {
@@ -421,11 +493,17 @@ impl<'a> Fill<'a> {
         }
     }
 
+    /// Triangles of one draw can lie on each other. Some sheets fold over
+    /// themselves, and a band of a shape that is thinner than the device can
+    /// tell may turn over. As all of them are equally near, only the first one
+    /// paints a sample.
     fn triangle(&mut self, corners: [[f64; 2]; 3], coat: u32) {
+        // Some draws take two steps.
+        let depth = 1. - (2 * self.draws) as f32 * NEARER;
         self.corners.extend(corners.map(|at| Corner {
             at: at.map(|number| number as f32),
             coat,
-            depth: 0.,
+            depth,
         }));
     }
 
@@ -444,15 +522,14 @@ impl<'a> Fill<'a> {
         if area.is_empty() {
             return first..first;
         }
-        // The last triangle shows where the sheet folds over itself, so it is
-        // drawn first, and no other one of this image comes through there. The
-        // next image is nearer than all of this one.
-        self.bents += 2;
-        let depth = 1. - self.bents as f32 * NEARER;
         let place = place.moved(on.move_by());
+        self.ends(on, &area);
+        // The last triangle shows where the sheet folds over itself, so it is
+        // drawn first.
         for corners in mesh.grid().triangles().iter().rev() {
             let points = corners.map(|corner| mesh.points()[corner]);
             let there = points.map(|point| place.at(point));
+            self.around(on, &there, &area);
             let rest = corners.map(|corner| mesh.grid().rest()[corner]);
             if let Some(back) = sides(there).back().filter(|_| !is_flat(points)) {
                 let units = sides(rest).after(&back);
@@ -467,9 +544,6 @@ impl<'a> Fill<'a> {
                     });
                 }
             }
-        }
-        for corner in &mut self.corners[first as usize..] {
-            corner.depth = depth;
         }
         first..self.corners.len() as u32
     }

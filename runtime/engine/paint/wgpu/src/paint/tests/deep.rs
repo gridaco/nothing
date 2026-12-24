@@ -1,16 +1,32 @@
 //! Things in each other, far more often than anybody draws them.
 use super::*;
-use nothing_picture::Behind;
+use nothing_picture::{Behind, BoxShadow};
 
 const SIZE: [u32; 2] = [22, 14];
 
-/// Masks are counted in a few bits, so an image has to begin somewhere.
+/// Masks are counted in a few bits, so an image has to begin somewhere. A box
+/// shadow takes one more, to stay out of its box.
 #[test]
 fn hundreds_of_masks_can_cut_each_other() {
     let mut items = Items::default();
     let count = 300;
-    let open: Vec<_> = (0..count).map(|_| items.open()).collect();
-    let red = plain(color(0.9, 0.2, 0.1, 1.));
+    let mut open = Vec::new();
+    for number in 0..count {
+        open.push(items.open());
+        let [x, y] = [number % 11, number % 7].map(|at| at as f32 * 1.7);
+        let box_shadow = Kind::BoxShadow(BoxShadow {
+            edge: rect([x, y], [x + 3.3, y + 2.6]),
+            caster: None,
+            shadow: Shadow {
+                sigma: 0.,
+                offset: [1.2, 0.9],
+                color: color(0.2, 0.9, number as f32 / 300., 0.7),
+            },
+            inset: number % 2 == 0,
+        });
+        items.push(Place::HERE, box_shadow);
+    }
+    let red = plain(color(0.9, 0.2, 0.1, 0.5));
     items.push(Place::HERE, drawing(rect([-9.; 2], [50.; 2]), red));
     for (number, open) in open.into_iter().enumerate().rev() {
         // All around the middle, so each of them cuts something.

@@ -5,6 +5,9 @@
 //! passes look at many more points. A sample counts for the pixel that it
 //! really lies in. So a shape whose edge stands between two pixels fills the
 //! one completely and leaves the other alone.
+//!
+//! The samples of a pixel only differ where a [line](crate::split) splits it.
+//! Everywhere else one sample stands for all of them.
 use crate::{fill::brush::Layouts, pixels::Block, pool, recorder::Recorder, sheet::Tiles};
 use std::ops::Range;
 
@@ -147,7 +150,8 @@ pub(crate) struct TurnData {
     below: TilesData,
     share: f32,
     through: f32,
-    unused: [f32; 2],
+    first: u32,
+    unused: u32,
     shifts: [[f32; 4]; MOST],
 }
 
@@ -163,6 +167,7 @@ impl TurnData {
     ) -> Self {
         let passes = shifts.len();
         let through = (these.start + these.end) as f32 / (2 * passes) as f32;
+        let first = u32::from(these.start == 0);
         let shifts = &shifts[these];
         let tiles = |number: usize| {
             let tiles = sheets.get(number).copied().unwrap_or_default();
@@ -181,7 +186,8 @@ impl TurnData {
             below: tiles(here.wrapping_sub(1)),
             share: 1. / (passes * 4) as f32,
             through,
-            unused: [0.; 2],
+            first,
+            unused: 0,
             shifts: all,
         }
     }
@@ -247,7 +253,7 @@ impl Averager {
             average: make(
                 "average",
                 &average,
-                &[&layouts.turn, &layouts.sheet],
+                &[&layouts.turn, &layouts.sheet, &layouts.tone],
                 pool::STILL,
                 true,
             ),
@@ -262,11 +268,12 @@ impl Averager {
     }
 
     /// Add up what the passes of one turn left. The first turn starts anew.
+    /// `split` says which pixels need more than that one.
     pub(crate) fn average(
         &self,
         recorder: &mut Recorder<'_>,
         turn: (&wgpu::BindGroup, u32),
-        sheet: &pool::Sheet,
+        (sheet, split): (&pool::Sheet, &pool::Finished),
         still: &pool::Finished,
         first: bool,
     ) {
@@ -274,6 +281,7 @@ impl Averager {
         pass.set_pipeline(&self.average);
         pass.set_bind_group(0, turn.0, &[turn.1]);
         pass.set_bind_group(1, &sheet.samples, &[]);
+        pass.set_bind_group(2, &split.tone, &[]);
         pass.draw(0..3, 0..1);
     }
 

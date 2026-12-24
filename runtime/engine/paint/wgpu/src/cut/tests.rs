@@ -79,9 +79,9 @@ fn from_outline(contours: &[Vec<[f32; 2]>], [x, y]: [f64; 2]) -> f64 {
     nearest
 }
 
-/// Inside a shape, two triangles share each of their sides. A corner that
-/// stands on the side of another triangle would leave one that isn't shared.
-fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2]; 3]], area: &Area) {
+/// The sides that only one triangle has. Inside a shape, two share each of
+/// them, unless a corner stands on the side of another triangle.
+fn outer(triangles: &[[[f32; 2]; 3]]) -> Vec<[[f64; 2]; 2]> {
     let mut sides = HashMap::<[[u32; 2]; 2], i32>::new();
     for triangle in triangles {
         let clockwise = doubled(*triangle) > 0.;
@@ -93,8 +93,14 @@ fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2];
             *sides.entry([bits(b), bits(a)]).or_default() -= 1;
         }
     }
-    for ([a, b], _) in sides.into_iter().filter(|(_, count)| *count > 0) {
-        let [a, b] = [a, b].map(|bits| bits.map(|bits| f64::from(f32::from_bits(bits))));
+    let outer = sides.into_iter().filter(|(_, count)| *count > 0);
+    let numbers = |bits: [u32; 2]| bits.map(|bits| f64::from(f32::from_bits(bits)));
+    outer.map(|(side, _)| side.map(numbers)).collect()
+}
+
+/// All that ends, ends at the outline.
+fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2]; 3]], area: &Area) {
+    for [a, b] in outer(triangles) {
         let middle = [0, 1].map(|axis| (a[axis] + b[axis]) / 2.);
         let away =
             (0..2).any(|axis| middle[axis] < area.min[axis] || middle[axis] > area.max[axis]);
@@ -192,6 +198,27 @@ fn many_sides_that_all_cross_are_cut_too() {
         ]
     });
     check(&[star.collect()], square(0., 100.), None, &mut dice);
+}
+
+/// Far from zero the corners are rounded by whole pixels.
+#[test]
+fn triangles_end_where_the_lines_say() {
+    let mut dice = Dice(5);
+    let mut farthest = 0_f64;
+    for far in [0., 3e3, 9e6] {
+        for _ in 0..300 {
+            let point = |_| [(); 2].map(|()| far + dice.below(4000) as f32 / 40.);
+            let contour: Vec<_> = (0..7).map(point).collect();
+            let cut = Cut::new(&trace(&[contour], Rule::EvenOdd), 0.01, None);
+            let lines: Vec<_> = cut.lines().map(|line| line.to_vec()).collect();
+            for end in outer(cut.corners.as_chunks().0).concat() {
+                let off = from_outline(&lines, end);
+                assert!(off <= cut.astray(), "{end:?} is {off} away from {lines:?}");
+                farthest = farthest.max(off);
+            }
+        }
+    }
+    assert!(farthest > 0.2, "{farthest}");
 }
 
 #[test]

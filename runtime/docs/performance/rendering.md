@@ -16,14 +16,17 @@ The painter draws a scene several times, moved by less than a pixel each
 time, and averages the results. Every shape gets the same smooth edge that
 way, whatever stands on what. A finished frame takes 16 passes of 4 samples,
 a draft takes 8. Colors, gradients and images are read at the middle of the
-pixel in every pass, so only edges change with the passes. Hosts show drafts
-while something moves, and the finished frame when it stops.
+pixel in every pass, so only edges change with the passes. A pixel without an
+edge in it is painted once, and all other passes leave it alone. Hosts show
+drafts while something moves, and the finished frame when it stops.
 [Drafts](../../spec/render-requests.md#drafts-and-finished-pictures)
+[Which pixels have an edge](../../engine/paint/wgpu/src/split.rs)
 
-Costs that grow with the passes are the pixels that shapes cover and the
-images that groups need for themselves. A group needs one only for a soft
-weight, or where things overlap in it that opacity or a blend must treat as
-one. Everything else is done once for a frame: cutting outlines into
+Costs that grow with the passes are the pixels that edges run through and the
+images that groups need for themselves. In a bent image, each side of each
+triangle counts as an edge. A group needs an image only for a soft weight, or
+where things overlap in it that opacity or a blend must treat as one.
+Everything else is done once for a frame: cutting outlines into
 triangles, laying brush marks, blurs, shadows and what is behind glass.
 Blurs that are wide read an image that was painted in a quarter of the
 passes. [How a frame is planned](../../engine/paint/wgpu/src/plan.rs)

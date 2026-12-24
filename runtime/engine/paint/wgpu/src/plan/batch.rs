@@ -21,6 +21,16 @@ pub(crate) struct Batch {
     pub(crate) runs: Vec<Run>,
 }
 
+impl Batch {
+    /// Finish with one pass. That is enough where no line splits a pixel.
+    pub(crate) fn paint_once(&mut self) {
+        self.passes = 1;
+        for tiles in &mut self.sheets {
+            *tiles = Tiles::new(tiles.size, 1);
+        }
+    }
+}
+
 /// Divide the stills of one round that images have to be painted for. Where
 /// each image goes is noted in `spots`.
 pub(crate) fn batches(
@@ -54,7 +64,11 @@ pub(crate) fn batches(
         waiting.retain(|&(still, image, other)| {
             let spot = (other == passes).then(|| rows.place(size(image))).flatten();
             if let Some(at) = spot {
-                spots[image].at = at;
+                spots[image] = Spot {
+                    at,
+                    root: image,
+                    ..Spot::default()
+                };
                 stills.push((still, image));
                 images.push(image);
             }

@@ -12,6 +12,7 @@ mod pool;
 mod recorder;
 mod sheet;
 mod soften;
+mod split;
 mod textures;
 mod works;
 
