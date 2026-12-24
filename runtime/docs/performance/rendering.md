@@ -38,6 +38,16 @@ limit. On macOS `longest_pass_us` in the graphics timings shows the longest
 pass of a frame. Compare it before and after changing a shader, and leave
 room for a slower card.
 
+Without a graphics card, a driver runs the same passes in software. The
+pictures are the same, but a frame takes far longer. With Mesa's driver and
+four processors, emulated on an M4 Pro, a frame of
+[Route Card](../../examples/route-card/README.md) took 0.08 seconds, one of
+[Wren](../../examples/wren/README.md) 0.6 and one of
+[Koi Pond](../../examples/koi-pond/README.md) 4.6. The first frame takes a few
+seconds more, because the driver compiles the shaders. The engine waits ten
+minutes for a frame there, and half a minute for one of a
+[graphics card](../../engine/src/render/gpu/card.rs).
+
 ## Source blur and a moving focus band
 
 Compare the sharp source, full blur, and moving focus band at matching
