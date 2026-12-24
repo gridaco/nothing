@@ -12,6 +12,7 @@ tables are modified and translated to Rust from these files of
 | --- | --- |
 | [`src/core_text.rs`](src/core_text.rs), [`calls.rs`](src/core_text/calls.rs) and [`sfnt.rs`](src/core_text/sfnt.rs) | [`src/ports/SkFontMgr_mac_ct.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkFontMgr_mac_ct.cpp), [`src/ports/SkTypeface_mac_ct.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkTypeface_mac_ct.cpp), [`src/utils/mac/SkCTFont.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/utils/mac/SkCTFont.cpp) |
 | [`src/fontconfig.rs`](src/fontconfig.rs) and [`calls.rs`](src/fontconfig/calls.rs) | [`src/ports/SkFontMgr_fontconfig.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkFontMgr_fontconfig.cpp) |
+| [`src/direct_write.rs`](src/direct_write.rs) and [`text.rs`](src/direct_write/text.rs) | [`src/ports/SkFontMgr_win_dw.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkFontMgr_win_dw.cpp), [`src/ports/SkTypeface_win_dw.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/ports/SkTypeface_win_dw.cpp), [`src/utils/win/SkDWrite.cpp`](https://github.com/rust-skia/skia/blob/m158.4/src/utils/win/SkDWrite.cpp) |
 
 The upstream license is
 [`LICENSE`](https://github.com/rust-skia/skia/blob/m158.4/LICENSE):

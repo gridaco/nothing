@@ -20,6 +20,10 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 [target.'cfg(target_os = "linux")'.dependencies]
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Globalization", "Win32_Graphics_DirectWrite"] }
+windows-core = "0.62"
+
 [dev-dependencies]
 ttf-parser = "0.25"
 

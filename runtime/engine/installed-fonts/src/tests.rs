@@ -1,5 +1,5 @@
-//! The same questions on every system. A Mac is asked for fonts that it comes
-//! with, and Linux gets a folder with our own.
+//! The same questions on every system. A Mac and Windows are asked for fonts
+//! that they come with, and Linux gets a folder with our own.
 
 use crate::{InstalledFont, InstalledFonts};
 use here::{Computer, FAMILY, LACKING, VARIABLE};
@@ -16,7 +16,7 @@ mod here {
     /// two units in UTF-16.
     pub const LACKING: char = '𐌰';
     /// Can change its weight.
-    pub const VARIABLE: &str = "Skia";
+    pub const VARIABLE: &str = if cfg!(windows) { "Bahnschrift" } else { "Skia" };
 
     pub struct Computer;
 

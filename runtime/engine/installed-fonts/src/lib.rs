@@ -1,9 +1,9 @@
 //! The fonts that are installed on this computer.
 //!
 //! [`InstalledFonts`] asks the system itself, which finds fonts by its own
-//! rules: Core Text on a Mac and Fontconfig on Linux. It answers three
-//! questions: which font a family has, which font to take without one, and
-//! which font has a character that a family lacks.
+//! rules: Core Text on a Mac, DirectWrite on Windows and Fontconfig on Linux.
+//! It answers three questions: which font a family has, which font to take
+//! without one, and which font has a character that a family lacks.
 //!
 //! Finding a font doesn't read it. [`InstalledFont::read`] does, and some
 //! fonts are larger than 100 MB. Two found fonts can be compared before that.
@@ -26,8 +26,13 @@ mod fontconfig;
 #[cfg(target_os = "linux")]
 use fontconfig as system;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-compile_error!("only macOS and Linux can be asked for installed fonts");
+#[cfg(windows)]
+mod direct_write;
+#[cfg(windows)]
+use direct_write as system;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+compile_error!("only macOS, Linux and Windows can be asked for installed fonts");
 
 #[cfg(test)]
 mod tests;
@@ -38,7 +43,8 @@ pub struct InstalledFonts(system::Fonts);
 impl InstalledFonts {
     /// Fails if the system's own font service doesn't start.
     ///
-    /// A font that is installed later may only show up in a new value.
+    /// A font that is installed later may only show up in a new value. On
+    /// Windows that can also take a moment.
     pub fn new() -> io::Result<Self> {
         system::Fonts::new().map(Self)
     }

@@ -1213,6 +1213,8 @@ dependencies = [
  "objc2-core-graphics",
  "tempfile",
  "ttf-parser",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
