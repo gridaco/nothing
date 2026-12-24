@@ -115,31 +115,27 @@ struct Lens {
 //
 // For each part of a plane the way from there to the pixels of the album, as
 // two rows, with the upper left corner of its image; then the other corner, how
-// many pixels a square takes that is one unit wide and one unit ahead, and
-// whether its pixels lie beside those of the picture (1) or beneath them (0).
+// many pixels a square of the plane has with sides of one unit, and whether its
+// pixels lie beside those of the picture (1) or beneath them (0).
 //
 // For each tile, a box of pixels, where the list of the planes starts and ends
 // that its rays can meet. Each entry tells which plane it is, and how far ahead
 // they can meet it at least and at most. The list is sorted by the first one.
 @group(0) @binding(1) var<storage, read> numbers: array<vec4f>;
 
-// A ray in the units of a plane: along its right and its lower side, and away
-// from it.
-struct Ray {
-    start: vec3f,
-    // For each unit ahead.
-    way: vec3f,
-}
-
-fn ray(plane: u32, aside: vec2f, through: vec2f) -> Ray {
-    let eye = numbers[plane].xyz;
+// Where a ray starts, in the units of a plane: along its right and its lower
+// side, and away from it.
+fn start(plane: u32, through: vec2f) -> vec3f {
     let across = numbers[plane + 1u].xyz;
     let down = numbers[plane + 2u].xyz;
-    let ahead = numbers[plane + 3u].xyz;
-    return Ray(
-        eye + across * through.x + down * through.y,
-        across * aside.x + down * aside.y + ahead,
-    );
+    return numbers[plane].xyz + across * through.x + down * through.y;
+}
+
+// Where it goes there with each unit ahead.
+fn way(plane: u32, aside: vec2f) -> vec3f {
+    let across = numbers[plane + 1u].xyz;
+    let down = numbers[plane + 2u].xyz;
+    return across * aside.x + down * aside.y + numbers[plane + 3u].xyz;
 }
 
 // What a ray meets.
@@ -163,17 +159,19 @@ fn met(lens: Lens, plane: u32, edge: vec2f, middle: vec2f, through: vec2f, ahead
     let across = numbers[part];
     let down = numbers[part + 1u];
     let more = numbers[part + 2u];
+    let start = start(plane, through);
 
     // How many rays it takes to read all that lies beneath a pixel, and all
-    // that the opening shows next to that.
+    // that the opening shows next to that. The nearer a ray passes along the
+    // plane, the more of it lies there.
     let pixel = ahead * lens.pixel;
     let blur = lens.opening * (1.0 - ahead * lens.focus);
-    let reads = vec2f(pixel * pixel, blur * blur) * ahead * more.z;
+    let reads = vec2f(pixel * pixel, blur * blur) * ahead * more.z / abs(start.z);
 
     // One may be enough, but only in the middle.
     let spread = more.w * sqrt(saturate(1.0 - 1.0 / reads.x));
-    let ray = ray(plane, mix(middle, edge, spread), through);
-    let meets = vec3f(ray.start.xy - ray.way.xy * (ray.start.z / ray.way.z), 1.0);
+    let way = way(plane, mix(middle, edge, spread));
+    let meets = vec3f(start.xy - way.xy * (start.z / way.z), 1.0);
     let at = vec2f(dot(across.xyz, meets), dot(down.xyz, meets));
 
     // If there are too few rays, each has to read more.
@@ -236,8 +234,7 @@ fn followed(lens: Lens, list: vec2u, edge: vec2f, middle: vec2f, through: vec2f)
                 continue;
             }
             let plane = u32(entry.x);
-            let ray = ray(plane, edge, through);
-            let there = -ray.start.z / ray.way.z;
+            let there = -start(plane, through).z / way(plane, edge).z;
             let order = there * (1.0 - numbers[plane + 3u].w);
             if there >= lens.near && there <= lens.far && order > before && order < after {
                 after = order;

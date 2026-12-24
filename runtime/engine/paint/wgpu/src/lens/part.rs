@@ -56,9 +56,9 @@ pub(crate) struct Part {
     pub(crate) place: ToPixels,
     /// What rays can meet of it, on the image.
     pub(crate) seen: Area,
-    /// How many pixels of the image a square takes, one unit ahead of the lens
-    /// and with sides of one unit. For other distances it is times as many.
-    strength: f64,
+    /// How many pixels of the image a square of the plane has, with sides of
+    /// one unit.
+    per_square: f64,
     /// 0 if the pixels of the image lie exactly beneath those of the picture,
     /// and 1 if they don't.
     loose: f64,
@@ -171,7 +171,9 @@ impl<'a> Stand<'a> {
             return 0.;
         }
         let start = across(zero) - zero[2] * (across(one) - across(zero)) / steep;
-        (start * self.lens.projection * self.onto.stretch() * (1. / near - 1. / far)).abs()
+        // Through the edge of the opening it can be seen from farther aside.
+        let start = start.abs() + self.lens.radius;
+        start * self.lens.projection * self.onto.stretch() * (1. / near - 1. / far)
     }
 
     /// Two ways on the plane: the one that goes away fastest, and the one that
@@ -232,9 +234,10 @@ impl<'a> Stand<'a> {
         let place = ToPixels::scaled(shorter).after(&place);
         let area = ToPixels::scaled(shorter).area_of(&area);
         let ([a, b, _], [d, e, _]) = (place.across, place.down);
-        let strength = ((a * e - b * d) / self.eye[2]).abs();
+        let per_square = (a * e - b * d).abs();
+        let [least, most] = self.starts();
         let known = area.corners().iter().flatten().all(|n| n.is_finite());
-        if !(known && strength.is_finite()) {
+        if !(known && per_square.is_finite() && least > 0.) {
             return Part::nothing(plane);
         }
         let Seen {
@@ -242,12 +245,12 @@ impl<'a> Stand<'a> {
         } = *seen;
         let focus = self.lens.focus;
         let blurs = [nearest, farthest].map(|ahead| width.of_opening(focus, ahead));
-        let takes = |square| strength * farthest * square;
+        let takes = |square| per_square * farthest * square / least;
         let part = Part {
             plane,
             place,
             seen: area,
-            strength,
+            per_square,
             loose: if shorter == [1.; 2] {
                 (off * 2.).min(1.)
             } else {
@@ -257,7 +260,7 @@ impl<'a> Stand<'a> {
             narrowest: if (nearest..farthest).contains(&focus) {
                 0.
             } else {
-                strength * nearest * blurs[0].min(blurs[1])
+                per_square * nearest * blurs[0].min(blurs[1]) / most
             },
         };
         part.with_margin(self.lens)
@@ -296,13 +299,28 @@ impl<'a> Stand<'a> {
         ToPixels { across, down }
     }
 
+    /// How far away from the plane rays start, at least and at most.
+    fn starts(&self) -> [f64; 2] {
+        let [aside, below, _] = self.axes.map(|axis| axis[2]);
+        let reach = self.lens.radius * aside.hypot(below);
+        let middle = self.eye[2].abs();
+        // If it goes through the opening, some start right on it. But the
+        // nearer they are, the fewer they are, and the last ones don't count.
+        let few = reach / f64::from(rays::count(self.lens, Quality::Draft));
+        [(middle - reach).max(few), middle + reach]
+    }
+
     /// Whether all rays meet both planes at the same distance.
     pub(super) fn is_level_with(&self, other: &Self) -> bool {
-        // How far away from a plane a step goes that is as long as the lens is.
-        let ways = |stand: &Self| stand.axes.map(|axis| axis[2] / stand.eye[2]);
-        let (ways, others) = (ways(self), ways(other));
-        let long = ways.iter().fold(0_f64, |long, way| long.max(way.abs()));
-        (ways.iter().zip(others)).all(|(way, other)| (way - other).abs() <= long * 1e-6)
+        let near = 1e-6;
+        let [_, most] = self.starts();
+        // Their fronts can point opposite ways.
+        [1., -1.].iter().any(|side| {
+            let off = |one: f64, other: f64| (one - side * other).abs();
+            let mut ways = self.axes.iter().zip(&other.axes);
+            ways.all(|(way, other)| off(way[2], other[2]) <= near)
+                && off(self.eye[2], other.eye[2]) <= most * near
+        })
     }
 
     /// Where the lens is in the units of the plane, and the ways across, down
@@ -324,7 +342,7 @@ impl Part {
             plane,
             place: ToPixels::scaled([1.; 2]),
             seen: Area::NOTHING,
-            strength: 0.,
+            per_square: 0.,
             loose: 1.,
             widest: [0.; 2],
             narrowest: 0.,
@@ -351,7 +369,7 @@ impl Part {
             plane: self.plane,
             place: small.after(&self.place),
             seen: small.area_of(&self.seen),
-            strength: self.strength * part,
+            per_square: self.per_square * part,
             loose: self.loose,
             widest: [pixel, opening * part],
             narrowest: self.narrowest * part,
@@ -387,7 +405,7 @@ impl Part {
         [
             [a, b, c, min[0]],
             [d, e, f, min[1]],
-            [max[0], max[1], self.strength, self.loose],
+            [max[0], max[1], self.per_square, self.loose],
         ]
         .map(|row| row.map(|n| n as f32))
     }

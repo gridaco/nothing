@@ -194,7 +194,7 @@ impl View {
     fn off(&self, painter: &mut Painter, quality: Quality, every: usize) -> [f64; 2] {
         let painted = paint(painter, &self.picture(), quality);
         let flat: Vec<_> = (self.planes.iter())
-            .map(|(_, items)| Picture::of([60, 40], items.clone()))
+            .map(|(_, items)| Picture::of([60; 2], items.clone()))
             .collect();
         let pixels: Vec<_> = (0..painted.len()).step_by(every).collect();
         let off = |&at: &usize| {
@@ -328,6 +328,50 @@ fn planes_cross_where_they_should_while_the_camera_moves() {
                 most < 25. && mean < 1.5,
                 "{step} {radius}: {most:.1} {mean:.2}"
             );
+        }
+    }
+}
+
+/// Seen exactly from its edge, a card is a line without width. But an open lens
+/// sees a little of both its sides, so a card that flips never blinks.
+#[test]
+fn a_card_is_seen_from_its_edge_through_an_open_lens() {
+    // Similar tones, so that it makes no difference how they are averaged.
+    let gray = |byte: u8| {
+        let part = f32::from(byte) / 255.;
+        color(part, part, part, 1.)
+    };
+    let card = |sides: [f32; 2], inset, byte| {
+        let mut items = Items::default();
+        let shape = rect([inset; 2], sides.map(|side| side - inset));
+        items.push(Place::HERE, drawing(shape, plain(gray(byte))));
+        items
+    };
+    let size = [32; 2];
+    let mut painter = painter();
+    for radius in [2., 20.] {
+        let lens = Lens {
+            pose: Pose::at([16., 16., 200.]),
+            ..open(radius)
+        };
+        for (step, beside) in [0.3, 1.7, 0.].into_iter().cycle().take(17).enumerate() {
+            // From 170 to 230 ahead.
+            let degrees = 88.4 + step as f64 / 5.;
+            for (pose, sides) in [
+                (turned([16. + beside, 4., 30.], degrees, 0.), [60., 24.]),
+                (turned([4., 16. + beside, -30.], 0., degrees), [24., 60.]),
+            ] {
+                // Another one lies on top of a dark one.
+                let planes = vec![(pose, card(sides, 8., 60)), (pose, card(sides, 0., 140))];
+                let view = View {
+                    size,
+                    extent: size.map(f64::from),
+                    background: Some(gray(100)),
+                    ..view(lens, planes)
+                };
+                let [most, _] = view.off(&mut painter, Quality::Finished, 7);
+                assert!(most < 8., "{radius} {degrees} {beside}: {most:.1}");
+            }
         }
     }
 }
