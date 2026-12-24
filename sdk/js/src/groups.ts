@@ -1,3 +1,4 @@
+import { type Filtered, filtered } from './shader.js';
 import { type Channel, channel, type Targets } from './tracks.js';
 import {
   alpha,
@@ -34,7 +35,7 @@ type TextOptions = {
   fill: string;
 };
 /** A live container from scene.group() or group.group(). Its transforms affect every child. */
-export type Group = {
+export type Group = Filtered & {
   /** Exact local frame rate. Read it before adding a child with mixed frame and seconds keys. */
   readonly fps: Ratio;
   /** Animate horizontal translation in the parent's coordinates. */
@@ -92,6 +93,7 @@ export function group(parent: Part[], fps: Ratio, targets: Targets, options: Gro
   };
   parent.push(() => tag('group', attrs, parts.map((draw) => draw())));
   return {
+    ...filtered(parts, fps),
     get fps() {
       return fps;
     },

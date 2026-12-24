@@ -56,6 +56,9 @@ Rejected changes leave the previous timing intact.
   `linear` or `hold` to revise an existing key in its authored unit.
   A property shortcut such as `dot.y.setKey` requires a single ordinary
   track. Action keys always require the returned track.
+- Use `shader` on a group, a link, a checked placement or the camera to
+  repaint it with your own function in a WGSL file.
+  [Repaint a picture](#repaint-a-picture-with-your-own-shader) (provisional).
 - Use `scene.sequence('actor.nothing', { start: 0, duration: 48 })` for a
   relative link. The caller supplies referenced files. Run `nothing check` on the
   saved document to validate links, control names and source clocks.
@@ -69,6 +72,59 @@ Rejected changes leave the previous timing intact.
   including `main.nothing`. The caller owns file I/O.
 
 Native validation, rendering and editor sessions live in Nothing.
+
+## Repaint a picture with your own shader
+
+A shader is a function of yours in a WGSL file. It gets a point and the
+color there and returns the color you want instead. Here a boat turns into
+a pencil drawing, then night falls over the whole picture. The calls and
+the [rules for the file](https://github.com/gridaco/nothing/blob/main/ncf/spec/filters.md#shaders)
+are provisional.
+
+```js
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { Scene } from 'libnothing';
+
+const scene = new Scene(320, 180, { fps: 24, background: '#BFDCEBFF' });
+const boat = scene.group({ at: [160, 110] });
+boat.rect({ at: [0, 14], width: 120, height: 28, radius: 8, fill: '#B9552FFF' });
+boat.rect({ at: [22, -46], width: 44, height: 76, radius: 0, fill: '#F7F1DCFF' });
+const pencil = boat.shader('looks/pencil.wgsl', { amount: 0, paper: '#F6EFE0FF' });
+pencil.amount.linear([[12, 0], [36, 1]], { fill: 'freeze' });
+
+const view = scene.camera('view');
+const dusk = view.shader('looks/dusk.wgsl', { amount: 0 });
+dusk.amount.linear([[48, 0], [72, 1]], { fill: 'freeze' });
+writeFileSync('boat.nothing', scene.freeze().ncf());
+
+mkdirSync('looks', { recursive: true });
+writeFileSync('looks/pencil.wgsl', `
+fn effect(p: vec2f, color: vec4f, amount: f32, paper: vec4f) -> vec4f {
+    let stripe = smoothstep(0.35, 0.65, abs(2.0 * fract((p.x + p.y) / 6.0) - 1.0));
+    return mix(color, mix(color, paper * color.a, stripe), amount);
+}
+`);
+writeFileSync('looks/dusk.wgsl', `
+fn effect(p: vec2f, color: vec4f, amount: f32) -> vec4f {
+    return mix(color, color * vec4f(0.05, 0.08, 0.2, 1.0), amount);
+}
+`);
+```
+
+- Every input after the first two is a control. Give each one a value by
+  name, a number for an `f32` and a color for a `vec4f`. The returned
+  handle has one property for each and no other, so any name works that
+  WGSL allows. Keys keep the kind of the first value.
+- On a group, a link or a placement, `p` is a point in its own units.
+  Circles and rectangles return no handle here. Put one in a group to
+  repaint it alone.
+- `scene.camera(name, { center, zoom, roll })` shows the scene through one
+  still camera. Its shader works on the finished picture, and `p` counts
+  from the top left corner of the frame. Moving cameras and cuts belong
+  to the Python SDK for now.
+- The path is relative to the `.nothing` file. Neither the call nor
+  `freeze()` opens it. A mistake in the WGSL file, or a control that is
+  missing or misspelled there, shows when the drawing is checked or painted.
 
 ## Supply keys and recover from an error
 

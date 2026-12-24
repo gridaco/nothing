@@ -37,6 +37,10 @@ pictures, playback and the live editor.
   The [local rehearsal](../runtime/wg/sdk-harness/alpha-readiness.md#prerelease-rehearsal)
   used a real native package only on macOS. Publication needs separate authorization.
 
+- [ ] **The format owner** reviews the author's own [shader](../ncf/spec/filters.md#shaders)
+  once it paints. The rules of the file and the two calls stay provisional
+  until then, so check a change against the [paired test](parity/test_shaders.py).
+
 **Optional personal trial.** Direct a fresh agent through a creative brief
 and one revision. Give it the job without suggesting tool names. Have a second
 agent record its search terms, first choice, wrong turns and recovery.
@@ -49,7 +53,7 @@ stated evidence before expanding the API. None blocks qualification.
 
 | Question | Who decides and what would settle it |
 | --- | --- |
-| Which operation should TypeScript gain next? | Keep the [shared profile](parity/README.md) fixed until a second caller needs a concrete edit outside it. Check both writers against the intended result, including refusal and retry. |
+| Which operation should TypeScript gain next? | Its shader brought the filter and one still camera. `blur` and the shadows are the next step, because they stand in the same filter. Then come keys and cuts for the camera, and handles for shapes. Otherwise keep the [shared profile](parity/README.md) fixed until a second caller needs a concrete edit outside it. Check both writers against the intended result, including refusal and retry. |
 | Can a recipient isolate one use of a shared drawing? | Use a sibling copy when the recipient owns the edit. Compare a reviewed edit while both parent and child change. Preserve other uses and detect stale edits. [Received artwork](../runtime/wg/sdk-harness/received-artwork.md) |
 | Does another production need a numerical pose? | Compare pictures for now. Nothing has a [two-placement test](../runtime/wg/sdk-harness/native-evaluation.md#six-decisions) for different histories and cold seeks. A second production must identify the occurrence and stage, and show why checking the picture is insufficient. |
 | Can a loop keep another editor's cues? | Keep loop assembly local. The editor must distinguish a source cue from a ruler cue after a split, slip and crop. Compare the next edit even when the first pictures match. [Lobby loop](../runtime/wg/sdk-harness/promotion-review.md#one-frame-changes-the-meaning) |

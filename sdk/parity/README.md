@@ -109,7 +109,8 @@ the [review](semantics.md#family-results) still covers the matrix and tests.
 ```sh
 python -m pip install mypy==1.18.2
 python -m mypy --strict sdk/parity/semantic_case.py sdk/parity/test_direction.py \
-  sdk/parity/test_films.py sdk/parity/test_ink.py sdk/parity/test_rigs.py sdk/parity/test_scenes.py
+  sdk/parity/test_films.py sdk/parity/test_ink.py sdk/parity/test_rigs.py sdk/parity/test_scenes.py \
+  sdk/parity/test_shaders.py
 npm test --prefix sdk/js
 python -IB -m unittest discover -s sdk/parity
 ```
@@ -118,6 +119,13 @@ The [paired film tests](test_films.py) run the [TypeScript takes](../js/test/fil
 beside Python. Station compares a ticket riding the train with one pinned
 to the map. Lucky Cats synchronizes only the middle wave across 15 seats.
 Both cases use simple shapes and require no production files.
+
+The [paired shader test](test_shaders.py) runs its [TypeScript half](../js/test/shaders.ts)
+in the same way. Both repaint a group, a linked drawing, a checked shot and
+the whole picture with the same WGSL files. One table of paths, names and
+values goes through both writers, and each must refuse the same ones. It
+also compares the list of words that WGSL reserves with the
+[format's own](../../ncf/shared/shader.rs).
 
 With the release CLI built above, first check native admission and diagnostics. On a
 Metal host enable the additional picture comparisons. The latter command

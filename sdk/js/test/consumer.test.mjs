@@ -137,6 +137,91 @@ test('Literal tabs survive in text and span copy without admitting line breaks',
   assert.match(source(scene.freeze()), />\tA &amp; B\t<span>07\t<fill>/);
 });
 
+test('A shader keeps the order of its steps and one track for each control', () => {
+  const scene = page();
+  const sign = scene.group();
+  const pencil = sign.shader('../looks/pencil.wgsl', { amount: 0, paper: '#F6EFE0FF' });
+  assert.deepEqual(Object.keys(pencil), ['amount', 'paper']);
+  assert.throws(() => { pencil.amount = 1; }, TypeError);
+  assert.deepEqual(sign.shader('./GRAIN.WGSL'), {});
+  pencil.amount.linear([[46, 0], [64, 1]], { fill: 'freeze' });
+  const paper = pencil.paper.hold([[0, '#F6EFE0FF'], [seconds(1, 2), '#102030FF']], { repeat: 2 });
+  const before = source(scene.freeze());
+  assert.equal(before.match(/<filter>/g).length, 1);
+  assert.match(before, /<shader href="\.\.\/looks\/pencil\.wgsl">[^]*<\/shader>\s*<shader href="\.\/GRAIN\.WGSL" \/>/);
+  assert.match(before, /<param name="amount" value="0">\s*<animate attributeName="value" fill="freeze">/);
+  pencil.amount.setKey({ frame: 64, value: 0.75 });
+  paper.setKey({ at: seconds(1, 2), value: '#FF0000FF' });
+  assert.equal(source(scene.freeze()), before
+    .replace('frame="64" value="1"', 'frame="64" value="0.75"')
+    .replace('#102030FF', '#FF0000FF'));
+});
+
+test('A refused shader names the control and leaves the drawing alone', () => {
+  const scene = page();
+  const sign = scene.group();
+  const lift = scene.action('lift', { duration: 8 });
+  lift.play({ start: 0 });
+  const blank = source(scene.freeze());
+  for (const [reason, href, controls] of [
+    [/relative \.wgsl/, 'pencil.glsl'],
+    [/relative \.wgsl/, '/looks/pencil.wgsl'],
+    [/relative \.wgsl/, 7],
+    [/value for each control/, 'a.wgsl', null],
+    [/value for each control/, 'a.wgsl', [1]],
+    [/^amount: /, 'a.wgsl', { size: 1, amount: undefined }],
+    [/^amount: /, 'a.wgsl', { amount: true }],
+    [/^amount: /, 'a.wgsl', { amount: 2n }],
+    [/^amount: .*finite/, 'a.wgsl', { amount: NaN }],
+    [/^paper: .*RRGGBBAA/, 'a.wgsl', { paper: 'red' }],
+    [/^"loop" .*reserves/, 'a.wgsl', { loop: 1 }],
+  ]) {
+    assert.throws(() => sign.shader(href, controls), { name: 'TypeError', message: reason });
+    assert.equal(source(scene.freeze()), blank);
+  }
+  // Names that a plain object already has are ordinary controls.
+  const odd = sign.shader('a.wgsl', { constructor: 1, name: 2, toString: 3, length: 4 });
+  for (const control of Object.values(odd)) control.linear([[0, 1], [6, 2]]);
+  const { amount, paper } = sign.shader('a.wgsl', { amount: 0, paper: '#FFFFFFFF' });
+  const track = amount.linear([[0, 0], [8, 1]]);
+  const before = source(scene.freeze());
+  assert.equal(before.match(/<param [^>]*>\s*<animate/g).length, 5);
+  for (const [reason, change] of [
+    [/^amount keys\[1\]\.value: amount holds a number/, () => amount.hold([[0, 0], [8, '#FFFFFFFF']], { overlap: true })],
+    [/^paper keys\[0\]\.value: paper holds a color/, () => paper.hold([[0, 1], [8, '#FFFFFFFF']])],
+    [/amount already has a track/, () => amount.hold([[0, 0], [8, 1]])],
+    [/No amount key at 4f/, () => amount.setKey({ frame: 4, value: 1 })],
+    [/paper has no track/, () => paper.setKey({ frame: 4, value: '#FFFFFFFF' })],
+    [/finite/, () => track.setKey({ frame: 8, value: Infinity })],
+    [/group property/, () => lift.linear(amount, [[0, 0], [8, 1]])],
+  ]) {
+    assert.throws(change, { message: reason });
+    assert.equal(source(scene.freeze()), before);
+  }
+});
+
+test('One still camera frames the scene and takes a shader', () => {
+  const scene = page();
+  const blank = source(scene.freeze());
+  for (const [reason, name, options] of [
+    [/camera name/, 'front view'],
+    [/^zoom: .*positive/, 'front', { zoom: 0 }],
+    [/^roll: .*finite/, 'front', { roll: Infinity }],
+    [/^center\[1\]: .*finite/, 'front', { center: [60, '20'] }],
+    [/center/, 'front', { center: 60 }],
+    [/centre/, 'front', { centre: [60, 20] }],
+  ]) {
+    assert.throws(() => scene.camera(name, options), { message: reason });
+    assert.equal(source(scene.freeze()), blank);
+  }
+  const front = scene.camera('front', { center: [null, 12], zoom: 1.5 });
+  assert.match(source(scene.freeze()), /<scene [^>]*camera="front">\s*<camera id="front" center-y="12" zoom="1.5" roll="0" \/>/);
+  assert.throws(() => scene.camera('side'), /already has camera front/);
+  front.shader('dusk.wgsl', { amount: 0.5 }).amount.linear([[0, 0], [24, 1]]);
+  assert.match(source(scene.freeze()), /<camera [^>]*>\s*<filter>\s*<shader href="dusk.wgsl">/);
+  assert.equal(source(new Scene(120, 40, { fps: 24 }).freeze()), blank);
+});
+
 test('A shot captures supplied bytes and isolates the controls of each placement', () => {
   const original = Buffer.from(
     '<scene frame-rate="24"><action id="hop"/><group>' +

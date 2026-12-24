@@ -163,8 +163,10 @@ export async function surface(checker, ts, root, entries, references) {
   function describe(id, name, calls, seen) {
     return calls.map(call => {
       const result = checker.getReturnTypeOfSignature(call);
-      const shape = nested(id + '()', result, seen, call.declaration.resolve());
-      return name + '(' + parameters(call) + '): ' + shape;
+      const decl = call.declaration.resolve();
+      const params = decl.typeParameters?.map(param => param.getText()).join(', ');
+      const shape = nested(id + '()', result, seen, decl);
+      return name + (params ? `<${params}>` : '') + '(' + parameters(call) + '): ' + shape;
     }).join('\n');
   }
 

@@ -22,9 +22,9 @@ type Info = Readonly<{
   actions: readonly string[];
 }>;
 
-export function identifier(name: string): string {
+export function identifier(name: string, what = 'a control name'): string {
   if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) {
-    throw new TypeError('Use letters, digits, hyphens or underscores in a control name');
+    throw new TypeError('Use letters, digits, hyphens or underscores in ' + what);
   }
   return name;
 }

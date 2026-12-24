@@ -107,8 +107,8 @@ def main():
     ts = typescript_profile(text)
     groups = families(text, model, ts)
     l1 = {key for key in required if level(key[1]) == 1}
-    if ts - l1:
-        raise ValueError(f"TypeScript profile outside Level 1: {sorted(ts - l1)}")
+    if ts - required:
+        raise ValueError(f"TypeScript profile outside the format: {sorted(ts - required)}")
 
     py_files = examples()
     ts_files = typescript_files()
@@ -119,7 +119,8 @@ def main():
     if report(model, py_files, including_trials=full) != REPORT.read_text(encoding="utf-8"):
         raise ValueError("NCF inventory changed. Review the diff from sdk/python/parity/test_parity.py")
 
-    totals = {"Python L1": counts(l1), "Python L2": counts(required - l1), "TypeScript L1": counts(ts)}
+    totals = {"Python L1": counts(l1), "Python L2": counts(required - l1),
+              "TypeScript L1": counts(ts & l1), "TypeScript L2": counts(ts - l1)}
     expected = [[name, *map(str, values)] for name, values in totals.items()]
     if table(text, TOTALS) != expected:
         raise ValueError(f"Review structural counts in {CONTRACT.name}: {expected}")

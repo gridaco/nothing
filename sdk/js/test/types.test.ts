@@ -1,5 +1,7 @@
 // Type-check the emitted declarations as a consumer. Do not execute this file.
-import { Composition, controls, type Drawing, type Keys, ratio, Scene, seconds, Shot } from 'libnothing';
+import {
+  Composition, controls, type Drawing, type Filtered, type Keys, ratio, Scene, seconds, type Shader, Shot,
+} from 'libnothing';
 import { type NativeRuntime, resolveRuntime } from 'libnothing/runtime';
 
 const runtime: NativeRuntime = resolveRuntime();
@@ -43,6 +45,28 @@ info.parameters.clear();
 // @ts-expect-error Frame counts are numbers.
 bird.delay('hop', { frames: '6' });
 
+const pencil = bird.shader('looks/pencil.wgsl', { amount: 0, paper: '#F6EFE0FF' });
+pencil.amount.linear([[46, 0], [64, 1]], { fill: 'freeze' }).setKey({ frame: 64, value: 0.5 });
+pencil.paper.hold([[0, '#F6EFE0FF'], [seconds(1, 2), '#102030FF']]);
+// @ts-expect-error This control was not given.
+pencil.amout.linear([[46, 0], [64, 1]]);
+// @ts-expect-error A control that starts as a number takes numbers.
+pencil.amount.linear([[46, 0], [64, '#102030FF']]);
+// @ts-expect-error A control that starts as a color takes colors.
+pencil.paper.setKey({ frame: 0, value: 1 });
+// @ts-expect-error Key a control through its channel.
+pencil.amount = 1;
+// @ts-expect-error A control is a number or a color.
+bird.shader('looks/pencil.wgsl', { on: true });
+// @ts-expect-error A shader without controls has none to key.
+bird.shader('looks/plain.wgsl').amount;
+const front: Filtered = page.camera('front', { center: [null, 108], zoom: 1.25, roll: 3 });
+const dusk: Shader<{ amount: number }> = front.shader('looks/dusk.wgsl', { amount: 0.5 });
+// @ts-expect-error Give both coordinates, or null to follow the canvas.
+page.camera('side', { center: [208] });
+// @ts-expect-error A camera here holds still.
+front.zoom.linear([[0, 1], [12, 2]]);
+
 const slide = page.action('slide', { duration: 12 });
 const keys: Keys = [[0, 5], [12, 45]];
 const group = page.group();
@@ -62,6 +86,7 @@ bird.parameter('blink', [[0, 1], [12]]);
 bound.hold(keys);
 // @ts-expect-error Bind a property to an action, never a track.
 slide.linear(bound, keys);
+group.shader('looks/dusk.wgsl', { amount: 0 }).amount.linear(keys);
 // @ts-expect-error Action tracks take exactly the target and keys.
 slide.linear(page.group().x, keys, { repeat: 2 });
 const play = slide.play({ start: seconds(1, 2), rate: ratio(3n, 2n), repeat: 2 });
@@ -95,6 +120,7 @@ cat.slip({ sourceStart: sample });
 cat.replaceWindow({ start: 2, duration: seconds(1), sourceStart: 6 });
 const pan = cat.x.linear([[0, 0], [6, 2]]);
 pan.setKey({ frame: 6, value: 4 });
+cat.shader('looks/dusk.wgsl', { amount: 0 }).amount.linear([[0, 0], [6, 1]]);
 // @ts-expect-error A single key edit must have exactly one address.
 pan.setKey({ at: 6, frame: 6, value: 3 });
 // @ts-expect-error A motion key needs a number.

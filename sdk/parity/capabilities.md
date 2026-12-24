@@ -5,7 +5,8 @@
 The [dev31 regression results](semantics.md#regression-results) update the
 playback and edit evidence. On 24 December the
 [provisional shader](../../ncf/spec/filters.md#shaders) added ten Level 2 rows
-to Python.
+to both writers. TypeScript also gained the filter it stands in and one still
+camera to hang it on.
 
 This is the scope of the [SDK parity checks](README.md). Start here to
 decide which writer owes a capability and which result to verify. The
@@ -51,10 +52,11 @@ address, including the actual files that exercise it. This table counts
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Python L1 | 50 | 141 | 226 | 70 | 151 | 109 | 747 |
 | Python L2 | 2 | 4 | 13 | 6 | 11 | 0 | 36 |
-| TypeScript L1 | 16 | 19 | 52 | 7 | 10 | 0 | 104 |
+| TypeScript L1 | 18 | 22 | 58 | 7 | 10 | 0 | 115 |
+| TypeScript L2 | 2 | 4 | 3 | 0 | 1 | 0 | 10 |
 
-Python's two rows cover the whole target. The 104 TypeScript entries
-overlap Level 1. Trial entries are excluded from both denominators, even
+Python's two rows cover the whole target. The TypeScript entries overlap
+them. Its ten Level 2 entries are the shader. Trial entries are excluded from both denominators, even
 when attached to an included element. A new approved rule without new
 syntax still needs an edit and an independent expectation.
 
@@ -84,10 +86,10 @@ consumer has a separate [sample result](#structural-baseline).
 | Paint | fill paint solid gradient stop image | Ordered paints, ramps and image fills | Solid RGBA | Open | [Local gradient and native-size image](../python/parity/test_pictures.py). See ramp limits below. | — |
 | Ink | stroke trim brush | Stroke, trim and brush controls | Outside | Open | [Width, reveal, lap and scatter](../python/parity/test_pictures.py) | — |
 | Lettering | text span | Text, spans, styles and copy keys | Centered single line and colored spans | Open | [Inherited size after release](../python/parity/test_pictures.py), [project fonts](../python/harness/measurement_pictures.py) | — |
-| View | camera | `camera` and `cut` | Outside | Open | [Pick and render the camera cut](../../runtime/engine/tests/ncf_cutover.rs) | — |
-| Effects | filter backdrop-filter blur box-shadow inner-shadow drop-shadow shader param | Source effects, backdrop blur and the author's own shader | Outside | Open | [Placement scope and isolation](../python/parity/test_pictures.py) | [Backdrop frame 1 matches direct seek](../../runtime/engine/tests/ncf_cutover.rs) |
+| View | camera | `camera` and `cut` | One still camera, for its shader | Open | [Pick and render the camera cut](../../runtime/engine/tests/ncf_cutover.rs) | — |
+| Effects | filter backdrop-filter blur box-shadow inner-shadow drop-shadow shader param | Source effects, backdrop blur and the author's own shader | The author's own shader on groups, links, shots and the camera | Open | [Placement scope and isolation](../python/parity/test_pictures.py) | [Backdrop frame 1 matches direct seek](../../runtime/engine/tests/ncf_cutover.rs) |
 | Coverage | mask clip | Masks and mesh clips | Outside | Open | [Held mask modes and invisible mesh ink](../python/parity/test_pictures.py) | — |
-| Tracks | animate key | Exact keys, easing and retained tracks | Linear and hold on ten targets | Open | [Overlaps, repeats and release](../python/parity/test_pictures.py) | — |
+| Tracks | animate key | Exact keys, easing and retained tracks | Linear and hold on eleven targets | Open | [Overlaps, repeats and release](../python/parity/test_pictures.py) | — |
 | Actions | action play | Bind and replay a local gesture | Numeric group gesture, exact play retiming | Open | [Fades against underlying motion](../python/parity/test_pictures.py) | — |
 | Placement | sequence | Inline, linked and media placements | Linked drawings and checked shots | Open | [Two clocks and changed order](../python/parity/test_pictures.py), [nested PCM windows](../../runtime/engine/tests/ncf_cutover.rs) | — |
 | Direction | performance | Set or release inputs on one use | Frame delay, scalar or keyed parameter and release | Open | [Delay plus constant](../python/parity/test_pictures.py), [sub-float times](../../ncf/shared/motion/tests/evaluation.rs) | — |
@@ -108,16 +110,20 @@ profile. Directing a parameter in a linked drawing uses `performance`.
 | --- | --- | --- | --- | --- |
 | action | play | dur id | - | - |
 | animate | key | action attributeName fill repeatCount | fill=freeze fill=remove | - |
+| camera | filter | center-x center-y id roll zoom | - | - |
 | circle | - | r | - | - |
 | fill | paint | - | - | - |
-| group | animate group shape | opacity rotate scale-x scale-y translate-x translate-y | - | opacity scale-x scale-y translate-x translate-y |
+| filter | shader | - | - | - |
+| group | animate filter group shape | opacity rotate scale-x scale-y translate-x translate-y | - | opacity scale-x scale-y translate-x translate-y |
 | key | - | ease frame time value | ease=hold ease=linear | - |
 | paint | solid | - | - | - |
+| param | animate | name value | - | value |
 | performance | - | inputs | - | - |
 | play | - | begin fade-in fade-out fill rate repeatCount | fill=freeze fill=remove | - |
 | rect | - | anchor-u anchor-v corner-radius height width | - | - |
-| scene | action group sequence | background frame-rate height width | - | - |
-| sequence | animate performance | begin dur href opacity rotate scale-x scale-y source-start translate-x translate-y | - | scale-x scale-y translate-x translate-y |
+| scene | action camera group sequence | background camera frame-rate height width | - | - |
+| sequence | animate filter performance | begin dur href opacity rotate scale-x scale-y source-start translate-x translate-y | - | scale-x scale-y translate-x translate-y |
+| shader | param | href | - | - |
 | shape | circle fill rect text | translate-x translate-y | - | - |
 | solid | animate | color | - | color |
 | span | fill | - | - | - |
@@ -128,7 +134,9 @@ on disk. Neither is a caller-selectable value here. Static group position
 and opacity are selectable. The five group channels animate translation,
 scale and opacity. The four sequence channels belong to checked placements.
 Only a span exposes the solid color channel. Ordinary shapes return no
-track handle. See [the JS guide](../js/README.md) for units and omissions.
+handle, so a shader for one of them belongs on a group around it. The
+camera holds still. Only the controls of its shader take keys. See
+[the JS guide](../js/README.md) for units and omissions.
 
 ## Shared edits
 
@@ -165,8 +173,9 @@ decides reader and playback fixes. A writer must preserve valid NCF.
 | Put gain keys on an active audio path | Legal, Python | Accept ordinary tracks | Stereo 48 kHz PCM WAV on the sample grid. Apply each gain on its parent clock. Active rig-driven gain still fails. | [Admission](../python/parity/test_audio.py) · [Mix](../../runtime/engine/src/project/ncf_audio.rs) |
 | Overwrite accepted footage before a failed reload | Host replacement, outside NCF | Reject replacement | Parked frame 12 survives. Uncached 371 fails. Distinct staged files preserved both. | [Recovery](../../runtime/wg/sdk-harness/delivery-review.md#which-replacement-wins) |
 
-All six [Level 2 rules](../../ncf/spec/README.md#level-2) need semantic
-evidence. [Picture controls](../python/parity/test_pictures.py) pair PNG
+The six [Level 2 brush rules](../../ncf/spec/README.md#level-2) and the
+provisional shader need semantic evidence. For shaders, the
+[paired test](test_shaders.py) covers what both writers save and refuse. [Picture controls](../python/parity/test_pictures.py) pair PNG
 alpha with a width profile, protected ends with progressive reveal, and
 separately compare closure past one lap and seeded scatter. A different
 alpha channel or a longer lap can change the result without moving a
