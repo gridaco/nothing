@@ -180,12 +180,15 @@ impl Font {
         let file = self.file()?;
         let key = key(&file)?;
         // SAFETY: the key has the length that goes with it. The bytes of the
-        // file stay where they are until they are released, and there are
-        // some, because Windows found a font in them.
+        // file stay where they are until they are released. There may be no
+        // place for them if there are none, so we don't ask for that.
         let bytes = unsafe {
             let loader = file.GetLoader()?;
             let stream = loader.CreateStreamFromKey(key.as_ptr().cast(), key.len() as u32)?;
             let size = stream.GetFileSize()?;
+            if size == 0 {
+                return Err(io::Error::other("the file of the font is empty"));
+            }
             let (mut start, mut fragment) = (ptr::null_mut(), ptr::null_mut());
             stream.ReadFileFragment(&mut start, 0, size, &mut fragment)?;
             let bytes = slice::from_raw_parts(start.cast::<u8>(), size as usize).to_vec();
