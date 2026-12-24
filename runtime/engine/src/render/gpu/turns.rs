@@ -60,8 +60,6 @@ impl Drop for Turn<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{render_runtime::RenderBackend, render_snapshot::SourceSnapshot};
-    use anyhow::{Result, ensure};
     use std::thread;
 
     #[test]
@@ -97,50 +95,5 @@ mod tests {
             assert!(fails.join().is_err());
         });
         turns.wait();
-    }
-
-    /// Every edit opens another engine, and playback, exports and thumbnails
-    /// have engines of their own.
-    #[test]
-    fn two_engines_can_work_at_the_same_time() -> Result<()> {
-        let folder = tempfile::tempdir()?;
-        let scene = |name, content: String| {
-            let path = folder.path().join(name);
-            let xml = format!(r#"<scene width="60" height="60">{content}</scene>"#);
-            std::fs::write(&path, xml)?;
-            SourceSnapshot::open(&path, &Default::default())
-        };
-        let dot = |number: usize| {
-            let (x, y) = (number % 20 * 3, number / 20 * 3);
-            format!(
-                r##"<shape>
-                    <rect anchor-u="0" anchor-v="0" offset-x="{x}" offset-y="{y}" width="3" height="3"/>
-                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
-                </shape>"##
-            )
-        };
-        let mut heavy: String = (0..400).map(dot).collect();
-        for _ in 0..8 {
-            heavy = format!(r#"<group><filter><blur sigma="1"/></filter>{heavy}</group>"#);
-        }
-        let scenes = [
-            scene("heavy.nothing", heavy)?,
-            scene("small.nothing", dot(0))?,
-        ];
-        let paint = |scene: &SourceSnapshot| -> Result<_> {
-            Ok(scene.prepare(RenderBackend::Auto)?.render(0)?.rgba)
-        };
-        let ten_times = |scene| -> Result<()> {
-            let first = paint(scene)?;
-            ensure!(first.contains(&255), "nothing was painted");
-            for _ in 1..10 {
-                ensure!(paint(scene)? == first, "it looks different");
-            }
-            Ok(())
-        };
-        thread::scope(|scope| {
-            let both = (scenes.each_ref()).map(|scene| scope.spawn(move || ten_times(scene)));
-            both.into_iter().try_for_each(|one| one.join().unwrap())
-        })
     }
 }
