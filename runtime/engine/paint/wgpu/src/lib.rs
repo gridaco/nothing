@@ -1,4 +1,7 @@
 //! Paints a [Picture] on a graphics card.
+//!
+//! The README of `engine/paint` goes through these modules with a picture, and
+//! says which rules all of them keep.
 mod average;
 mod bindings;
 mod cut;

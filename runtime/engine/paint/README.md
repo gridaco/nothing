@@ -30,6 +30,53 @@ cargo test --locked -p nothing-engine --lib -- render::
 - **Colors are as scenes store them,** sRGB with straight alpha. An image says how its own are stored.
 - **The rules for painting are part of it.** [How colors mix and how images are read](picture/src/lib.rs) is written where a painter needs it, with the formulas beside [blends](picture/src/ink.rs), [effects](picture/src/effect.rs), [overlapping brush marks](picture/src/mark.rs) and [the lens](picture/src/space.rs).
 
+## How the painter works
+
+### From a picture to pixels
+
+This is the way of one picture through the [painter crate](wgpu/src/lib.rs). The words in italics are those of its code.
+
+1. **Windows.** [Painting](wgpu/src/paint.rs) tries the whole picture at once, as one *window*. If that takes more room than there is, it halves the window and paints one half after the other. Each window goes through the steps below.
+2. **Nodes.** Everything that shows in the window becomes [one flat list](wgpu/src/plan/nodes.rs). A *node* is a shape, a group, a scene or a part of a tilted plane. It says where that shows, and whether it needs pixels of its own. Outlines are [cut into triangles](wgpu/src/cut.rs) here.
+3. **Images and stills.** [The plan](wgpu/src/plan.rs) says which pixels have to be made, and from what. An *image* is a block of pixels that things are painted on, before something else shows all of them as one. A group at 40% can take one. A *still* is an image that is finished before others read it, because a blur or a lens needs many of its pixels at once. The window itself is a still, too. Stills are made in *rounds*. What an image shows was finished in an earlier one.
+4. **Stages.** [The layout](wgpu/src/plan/layout.rs) gives each block of pixels its place on a texture. A *stage* finishes one texture, and reads only those that others before it have finished. There are four kinds:
+   - The *tones* of [brush marks](wgpu/src/mark.rs) say how strong their ink is at each pixel. They lie side by side on a *shelf*, which is one texture.
+   - A [*batch*](wgpu/src/plan/batch.rs) paints stills of one round together. Each [*pass*](wgpu/src/average.rs) paints all their images, moved by less than a pixel, and looks at four points in each pixel. A still is the average of all passes. The images lie side by side on a [*sheet*](wgpu/src/sheet.rs), which has the same images on a *tile* for each pass, so that a device paints many passes at once. If a sheet has no room for all of them, the batch takes *turns*. What an image shows is on the next sheet, so [the painting goes back and forth](wgpu/src/plan/order.rs). A *run* is as much of one sheet as can be painted without a break.
+   - An [*album*](wgpu/src/lens/album.rs) has the flat images of all planes that a lens looks at. Each is a *print*. The texture has smaller and smaller copies, for what is out of focus.
+   - A [*work*](wgpu/src/works.rs) fills a block of pixels with what a shader, its *tool*, makes of finished ones. It softens an image, lays a shadow, shrinks a video, or follows [rays through a lens](wgpu/src/lens.rs) to the prints of an album. Works that don't wait for each other share a shelf. One that takes long is done in turns too, and each of them fills some of its pixels.
+5. **Coats.** [The fill](wgpu/src/fill.rs) turns each run into triangles. A *coat* says which color they have at each pixel: that of an ink, an image or a still. A *share* says how much of it shows there, if a tone or a mask decides that.
+6. **Painting.** Only now the device has something to do, [stage by stage](wgpu/src/paint/painting.rs). Most pixels look the same in every pass, so they are painted once. Only [those that a line splits](wgpu/src/split.rs) take all passes. A texture goes [back to the pool](wgpu/src/pool.rs) when nothing reads it any more. The finished window is written into the picture.
+
+### Rules
+
+Whatever changes in the painter, these stay. Each names the tests that would notice.
+
+1. **Edges come from hard samples.** A draft looks at 32 points of each pixel, a finished picture at 64, and each point counts for the pixel that it lies in. Nothing softens an edge by itself. So shapes that meet leave no line between them, and an edge between two pixels stays sharp. [`a_box_on_the_edges_of_pixels_fills_them_exactly`](wgpu/src/paint/tests.rs) · [Lines that split pixels](wgpu/src/paint/tests/split.rs) · [Random pictures](wgpu/src/paint/tests/random.rs)
+2. **The points of a pixel are averaged in stored colors.** In light, type would get heavier. Blurs, glass and open lenses work in light, and so does the stack of scenes in a film. [`lines_shine_as_much_however_wide_a_blur_is`](wgpu/src/paint/tests/wide.rs) · [`the_edge_of_glass_mixes_as_light`](wgpu/src/paint/tests/soft.rs)
+3. **Whatever isn't an edge is read at the middle of each pixel:** gradients, images, footage and brush marks. It doesn't move with the passes. [Random pictures](wgpu/src/paint/tests/random.rs) · [Brush marks](wgpu/src/paint/tests/marks.rs)
+4. **What an effect changes is finished first, and so is what glass shows.** It is softened once, and all passes read that. Every other group keeps its passes apart until the end, so nothing is averaged twice. [Blurs, shadows and glass](wgpu/src/paint/tests/soft.rs) · [Shadows without blur](wgpu/src/paint/tests/crisp.rs)
+5. **Stills have more than 8 bits for each color.** Soft shadows would have steps otherwise. [`flat_colors_stay_behind_glass_and_in_a_blur`](wgpu/src/paint/tests/flat.rs)
+6. **Footage is smooth at any size.** [`a_video_can_shrink_to_nearly_nothing`](wgpu/src/paint/tests/footage.rs) · [`a_video_on_a_plane_is_as_smooth_as_everything_else`](wgpu/src/paint/tests/space.rs)
+7. **The same picture gets the same bytes every time on one device.** Nothing shows of what was painted before. [`a_picture_always_gets_the_same_pixels`](wgpu/src/paint/tests.rs) · [`a_picture_does_not_show_what_was_painted_before_it`](wgpu/src/paint/tests/kept.rs)
+8. **Each thing is painted in one way, within the limits that every device has.** None gets a faster way of its own. All tests hold this, because [their device](wgpu/src/testing.rs) has no higher limits.
+9. **Everything is painted straight onto the pixels of the picture,** also in turned and placed scenes. Nothing is painted at another size and scaled, unless a blur or a lens hides that. Planes in space are painted twice as finely as they show, because rays read them. [Planes](wgpu/src/paint/tests/space.rs) · [Planes close to the lens](wgpu/src/paint/tests/near.rs) · [`a_smaller_image_shows_the_same`](wgpu/src/paint/tests/wide.rs)
+10. **It gets by with a set amount of memory.** A larger picture, or one with more on it, takes more windows and turns. The textures of a window take 1.5 GB at most, unless a smaller window would need nearly as much. If a blur has no room even then, it is painted smaller, and first where nobody can see that. [Windows](wgpu/src/paint/tests/windows.rs) · [Crowded pictures](wgpu/src/paint/tests/crowded.rs) · [Endless blurs](wgpu/src/paint/tests/endless.rs) · [What stays on the device](wgpu/src/paint/tests/kept.rs)
+
+### Loops
+
+A device can't put a pixel aside. If one keeps it busy for too long, it gives up, and [every open program feels it](../../docs/performance/rendering.md#passes). So each loop in a shader has a firm limit, and a new one needs its own.
+
+| Shader | What the loop goes through | At most |
+| --- | --- | --- |
+| [average](wgpu/src/shaders/average.wgsl) | The points of a pixel | 64 in a turn |
+| [fill](wgpu/src/shaders/fill.wgsl) | The stops of a gradient | 32 steps, because each halves what is left |
+| [works](wgpu/src/shaders/works.wgsl) | What a blur adds up for a pixel | [99 points](wgpu/src/soften/kernel.rs) |
+| [soften](wgpu/src/shaders/soften.wgsl) | The pixels that become one | 4 x 4 |
+| [cover](wgpu/src/shaders/cover.wgsl) | The points of a pixel at which brush marks add up | 2 x 2 |
+| [together](wgpu/src/shaders/together.wgsl) | The pixels of a video that become one | 64 x 64, spread over all of them |
+| [lens](wgpu/src/shaders/lens.wgsl) | The pixels of a plane that become one, far out of focus | 256 x 256 |
+| [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 4,096 for each ray, on average |
+
 ## Coverage
 
 | Change | Where to verify it |
