@@ -167,12 +167,6 @@ impl Painter {
         // those are too many.
         let mut waiting = vec![(whole, None)];
         while let Some((window, mut bytes)) = waiting.pop() {
-            if bytes.is_some() {
-                // The textures of the last one have to go first. If the device
-                // is lost, whoever wants the picture finds out.
-                self.pool.clear();
-                let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
-            }
             // Brushes look at two points in a row for each pixel.
             if window.size.iter().all(|&side| side * 2 <= LONGEST) {
                 match self.window(picture, (window, bytes), quality, room, (to, first)) {
@@ -281,7 +275,11 @@ impl Painter {
             return Err(TooMuch::Things);
         }
 
-        // Then all that the device needs before it starts.
+        // Then all that the device needs before it starts. If the picture is
+        // divided, whatever the last window took goes first.
+        if window.size != picture.size {
+            self.pool.clear();
+        }
         self.tools.want(&layout, &draws);
         self.textures.finish(&self.tools.bindings);
         let [works, numbers, coats, stops, data] = lists;

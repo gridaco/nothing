@@ -82,6 +82,20 @@ pub(crate) struct Pool {
     /// What tells which triangles hide others. Most devices need no memory for
     /// it, because nothing of it is left after a pass.
     depths: Kept<wgpu::TextureView>,
+    #[cfg(test)]
+    pub(crate) load: Load,
+}
+
+/// How many bytes the device has for sheets and stills. It keeps those that it
+/// still paints with, so they count until somebody waits for it.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Load {
+    now: u64,
+    /// The most at one time.
+    pub(crate) most: u64,
+    /// All that it ever had.
+    pub(crate) all: u64,
 }
 
 impl Pool {
@@ -96,6 +110,8 @@ impl Pool {
             sheets: Kept::default(),
             stills: Kept::default(),
             depths: Kept::default(),
+            #[cfg(test)]
+            load: Load::default(),
         }
     }
 
@@ -159,11 +175,18 @@ impl Pool {
         self.make_room(0);
     }
 
-    /// Let go of all that waits.
+    /// Let go of all that waits, and wait until the device has done so, too. It
+    /// keeps whatever it still paints with.
     pub(crate) fn clear(&mut self) {
         self.sheets.0.clear();
         self.stills.0.clear();
         self.depths.0.clear();
+        // If it is lost, whoever wants the picture finds out.
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        #[cfg(test)]
+        {
+            self.load.now = 0;
+        }
     }
 
     /// Let go of what waits the longest, until there is room for so many more
@@ -175,6 +198,12 @@ impl Pool {
             }
             self.sheets.let_go(patience);
             self.stills.let_go(patience);
+        }
+        #[cfg(test)]
+        {
+            self.load.now += bytes;
+            self.load.all += bytes;
+            self.load.most = self.load.most.max(self.load.now);
         }
     }
 

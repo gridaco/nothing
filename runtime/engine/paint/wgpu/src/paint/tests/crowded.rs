@@ -87,25 +87,58 @@ fn no_buffer_has_to_hold_everything() {
     assert!(bytes_on(&small, &other) == one);
 }
 
+/// What is too much about a picture that is painted in one window, if anything
+/// is.
+fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
+    let mut painter = painter();
+    let painted = painter.paint(picture, Quality::Draft, "test").unwrap();
+    let to = Destination {
+        name: "test",
+        view: painted.create_view(&Default::default()),
+    };
+    let whole = Block {
+        min: [0; 2],
+        size: picture.size,
+    };
+    let window = painter.window(picture, (whole, None), Quality::Draft, room, (&to, true));
+    window.err()
+}
+
 /// A window that shows too much is divided, even if all images have room.
 #[test]
 fn a_window_can_be_too_crowded() {
-    let mut painter = painter();
-    let mut tried = |count: usize| {
-        let picture = leaves(count, 1.5);
-        let painted = painter.paint(&picture, Quality::Draft, "test").unwrap();
-        let to = Destination {
-            name: "test",
-            view: painted.create_view(&Default::default()),
-        };
-        let whole = Block {
-            min: [0; 2],
-            size: picture.size,
-        };
-        let (window, room) = ((whole, None), Room::of(120_000));
-        painter.window(&picture, window, Quality::Draft, room, (&to, true))
-    };
-    assert_eq!([20, 800].map(&mut tried), [Ok(()), Err(TooMuch::Things)]);
+    let tried = |count: usize| too_much(&leaves(count, 1.5), Room::of(120_000));
+    assert_eq!([20, 800].map(tried), [None, Some(TooMuch::Things)]);
+}
+
+/// Whatever is too much for one window: the next one gets its textures when the
+/// device has none of the last one any more.
+#[test]
+fn windows_take_turns_with_their_textures() {
+    let mut small = Room::of(12_000);
+    small.bytes = 2_000_000;
+    let pixels = (softened(40, 1.5), Room::of(3_000));
+    let things = (leaves(800, 1.5), Room::of(120_000));
+    let bytes = (softened(80, 1.5), small);
+    let much = [&pixels, &things, &bytes].map(|(picture, room)| too_much(picture, *room));
+    assert!(
+        matches!(
+            much,
+            [
+                Some(TooMuch::Pixels),
+                Some(TooMuch::Things),
+                Some(TooMuch::Bytes(_))
+            ]
+        ),
+        "{much:?}"
+    );
+    for (picture, room) in [pixels, things, bytes] {
+        let mut painter = painter();
+        let painted = painter.paint_within(&picture, Quality::Draft, "test", room);
+        painted.unwrap();
+        let load = &painter.pool.load;
+        assert!(load.most < load.all / 3, "{} of {}", load.most, load.all);
+    }
 }
 
 /// More takes more turns, and looks the same.
