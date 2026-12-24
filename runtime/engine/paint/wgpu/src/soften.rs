@@ -12,8 +12,12 @@ use nothing_picture::{Effect, Shadow};
 
 /// How far a shadow falls, in pixels.
 pub(crate) fn falls(shadow: &Shadow, place: &ToPixels) -> [f64; 2] {
+    // No picture and none of its blurs are so large, so nothing comes back from
+    // farther away.
+    const FAR: f64 = 16_777_216.;
     let [x, y] = shadow.offset.map(f64::from);
-    [place.across, place.down].map(|[a, b, _]| a * x + b * y)
+    let falls = [place.across, place.down].map(|[a, b, _]| a * x + b * y);
+    falls.map(|by| by.clamp(-FAR, FAR))
 }
 
 /// Where the shadow of something falls.
@@ -107,6 +111,19 @@ impl Softening {
             spread: Spread::new(sigma, place),
             by: [0.; 2],
             painted: [0; 2],
+        }
+    }
+
+    /// For what lies below glass. Its image ends somewhere, unless this is
+    /// `None`.
+    pub(crate) fn of_glass(sigma: f32, place: &ToPixels, end: Option<&End>) -> Self {
+        let blur = Self::of_blur(sigma, place);
+        match end.filter(|end| !end.goes_on_evenly()) {
+            Some(end) => Self {
+                spread: blur.spread.up_to([end.widest(); 2]),
+                ..blur
+            },
+            None => blur,
         }
     }
 
@@ -279,16 +296,14 @@ fn soften(
     end: Option<&End>,
 ) -> Soft {
     let steps = Steps::new(softening, shown);
-    // Nothing is worked out where nothing can be. How far the image has spread
-    // is known after each step.
+    // Far beside an image nothing is worked out, because all pixels of a row or
+    // a column are the same there. How far it has spread is known after each
+    // step.
     let mut full = image.block;
+    let evenly = end.is_none_or(End::goes_on_evenly);
     let mut within = |block: Block, spread: &dyn Fn(Block) -> Block| {
         full = spread(full);
-        if end.is_some() {
-            block
-        } else {
-            near(block, full)
-        }
+        if evenly { near(block, full) } else { block }
     };
     let halved = |halves: [bool; 2]| {
         let around = halves.map(i32::from);
@@ -327,19 +342,11 @@ fn soften(
     }
 }
 
-/// The part of a block that can hold something, with a row of empty pixels
-/// around it. Whatever lies farther away reads those.
+/// The part of a block that has something in it, with a row of pixels around
+/// it. Whatever lies farther away reads those: nothing, or the outermost
+/// colors.
 fn near(block: Block, full: Block) -> Block {
-    let full = full.grown([1; 2], [1; 2]);
-    let both = block.within(full);
-    if both.is_empty() {
-        // One of the empty ones.
-        return Block {
-            size: [1; 2],
-            ..full
-        };
-    }
-    both
+    block.near(full.grown([1; 2], [1; 2]))
 }
 
 fn number(number: f64) -> u32 {
@@ -377,8 +384,8 @@ fn to_light(image: &Image, here: Block, halves: [bool; 2], end: Option<&End>) ->
 }
 
 /// The way from the units of an end to the pixels of a block, and back. With
-/// the box of those units that lie in the middle of a pixel, or farther in,
-/// where the end cuts no pixel into parts.
+/// the box of those units that lie only in pixels which the end doesn't cut
+/// into parts.
 fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
     let there = end.place.moved(block.min.map(|min| -f64::from(min)));
     let back = there.back()?;
@@ -389,14 +396,9 @@ fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
             max: pixels.max.map(|at| at.floor() - 0.5),
         })
     } else {
-        // No pixel is longer than that from its middle to a corner, and back
-        // again on the other side.
-        let [[a, d], [b, e], _] = there.columns();
-        let pixel = [a.hypot(d), b.hypot(e)].map(|long| -1. / long);
-        end.area.grown(Growth {
-            min: pixel,
-            max: pixel,
-        })
+        // A pixel goes so far across and down in them.
+        let pixel = [back.across, back.down].map(|[a, b, _]| a.abs() + b.abs());
+        end.area.grown(Growth::even(pixel.map(|far| -far)))
     };
     // Something may be thinner than a pixel.
     let middle = [0, 1].map(|axis| (end.area.min[axis] + end.area.max[axis]) / 2.);

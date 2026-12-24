@@ -84,6 +84,29 @@ impl End {
         self.place.area_of(&self.area)
     }
 
+    /// Whether every row and every column of pixels goes on in one color past
+    /// it.
+    pub(crate) fn goes_on_evenly(&self) -> bool {
+        self.place.is_upright()
+    }
+
+    /// How often it can be halved, so that its outermost pixels still show the
+    /// colors of its edges.
+    pub(super) fn halvings(&self) -> u32 {
+        let thickness = self.place.thickness(&self.area);
+        let times = (thickness / ENOUGH).log2();
+        times.clamp(0., HALVINGS.into()) as u32
+    }
+
+    /// How wide a blur of it can be, in pixels. One that is so much wider than
+    /// the end is thick shows hardly anything but the colors past it, so still
+    /// wider ones look the same.
+    pub(crate) fn widest(&self) -> f64 {
+        const TIMES: f64 = 48.;
+        let thickness = self.place.thickness(&self.area);
+        thickness.max(2. * ENOUGH) * TIMES
+    }
+
     fn changed(&self, change: Change) -> Self {
         let place = change.to_pixels().after(&self.place);
         Self { place, ..*self }
@@ -143,6 +166,9 @@ pub(crate) struct Node<'a> {
     /// Whether it touches no point twice.
     pub(crate) once: bool,
 }
+
+/// An end that is at least so many pixels thick shows the colors of its edges.
+const ENOUGH: f64 = 10.;
 
 /// So often a picture can be halved for an image.
 pub(super) const HALVINGS: u32 = 15;

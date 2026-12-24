@@ -237,7 +237,7 @@ impl<'a> Planner<'a, '_> {
         } = self.soft(
             here,
             Role::Below,
-            Softening::of_blur(glass.sigma, place),
+            Softening::of_glass(glass.sigma, place, glass.end.as_ref()),
             |size| (glass_on(size).end).map_or(Area::EVERYWHERE, |end| end.there()),
             has_edge.then_some(here.shown),
         );
@@ -278,7 +278,8 @@ impl<'a> Planner<'a, '_> {
 
     /// Choose how something is painted whose shadow is no softer than itself.
     /// So it is painted where that falls, apart from whole pixels. `None` if
-    /// nobody can tell the difference, or if it takes too many images.
+    /// nobody can tell the difference, or if it takes too many images or too
+    /// much room.
     fn crisp(
         &self,
         here: &Here<'a>,
@@ -302,10 +303,11 @@ impl<'a> Planner<'a, '_> {
         let falls = falls_together(group.effects(), count - 1, place);
         let (size, by) = self.nodes.nudged(size, at, falls)?;
         let softening = Softening { by, ..softening };
-        let looks = softening.looks(here.shown).area().within(there(size));
-        Some(Soft {
+        let looks = Block::around(softening.looks(here.shown).area().within(there(size)));
+        // What is sharp to its sides can still go on forever.
+        fits(looks.size.map(f64::from), self.room.pixels).then(|| Soft {
             name: Name::new(size, at, Role::after(count - 1)),
-            looks: Block::around(looks),
+            looks,
             softening,
         })
     }
@@ -322,6 +324,7 @@ impl<'a> Planner<'a, '_> {
         sharp: Option<Block>,
     ) -> Soft<'a> {
         let Name { mut size, node, .. } = here.name;
+        softening.spread = softening.spread.on(size.halved);
         if !softening.spread.is_fine() {
             // It hides where between pixels it falls. So nothing is painted
             // only for an image that is moved by a part of one.
@@ -331,9 +334,20 @@ impl<'a> Planner<'a, '_> {
         }
         let sharp = sharp.filter(|_| size.is_like(&here.name.size));
         let most = Block::around(size.node(node).seen).with(here.shown);
-        let all = there(size).within(softening.looks(most).area());
-        let hides = softening.spread.halvings();
-        let hides = hides.map(|times| times.saturating_sub(self.room.left()));
+        let mut all = softening.looks(most).area();
+        let mut hides = self.room.hides(softening.spread.halvings());
+        let end = match role {
+            Role::Below => glass(size.node(node)).end,
+            _ => None,
+        };
+        match end.filter(|end| !end.goes_on_evenly()) {
+            // Works fill all of it, also past the end. The first one halves it.
+            Some(end) => {
+                all = ToPixels::halving([1; 2]).area_of(&all);
+                hides = hides.map(|times| times.min(end.halvings()));
+            }
+            None => all = there(size).within(all),
+        }
         let painted = self.halvings(size, hides, &all);
         let size = self.smaller(size, painted);
         let softening = Softening {
@@ -383,7 +397,7 @@ impl<'a> Planner<'a, '_> {
             let longer = usize::from(sides[1] > sides[0]);
             let mut next = [longer, 1 - longer].into_iter();
             match next.find(|&axis| halvings[axis] < most[axis]) {
-                Some(axis) if !fits(sides, self.room.each()) => halvings[axis] += 1,
+                Some(axis) if !fits(sides, self.room.each) => halvings[axis] += 1,
                 _ => return halvings,
             }
         }

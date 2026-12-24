@@ -75,6 +75,20 @@ impl Spread {
         Self([across, both, down])
     }
 
+    /// The same, but no wider than so many pixels across and down.
+    pub(super) fn up_to(self, most: [f64; 2]) -> Self {
+        let [a, b, c] = self.0;
+        let part = |square: f64, most: f64| (most / square.sqrt()).min(1.);
+        let [x, y] = [part(a, most[0]), part(c, most[1])];
+        Self([a * x * x, b * x * y, c * y * y])
+    }
+
+    /// The same, on an image that is halved so often. What is endless on the
+    /// whole picture has to be so there.
+    pub(crate) fn on(self, halved: [u32; 2]) -> Self {
+        self.up_to(halved.map(|times| ENDLESS / f64::from(1_u32 << times)))
+    }
+
     /// Whether it changes nothing.
     pub(crate) fn is_sharp(&self) -> bool {
         self.0 == [0.; 3]

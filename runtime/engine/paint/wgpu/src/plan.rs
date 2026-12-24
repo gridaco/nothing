@@ -24,7 +24,7 @@ use crate::{
     sheet::LONGEST,
     soften::Softening,
 };
-use nodes::{End, Nodes};
+use nodes::{End, HALVINGS, Nodes};
 use nothing_picture::{Blend, Bounds, Color, Gradient, Mark, Mesh, Pixels, Reading, Shadow};
 
 /// What a picture takes to paint. The numbers in it count from the start of
@@ -218,14 +218,27 @@ const LONG: u32 = LONGEST - 64;
 pub(crate) struct Room {
     /// None can have more pixels.
     pixels: u64,
-    saving: u32,
+    /// What takes more pixels than this is painted smaller if a blur hides
+    /// that. The ones that it is made of can need more.
+    each: u64,
+    /// How often a blur still has to halve what is painted smaller. `None` if
+    /// that is done even where it shows.
+    left: Option<u32>,
 }
 
 impl Room {
     /// All that blurs need can have no room even for a small part of a picture.
     /// Each step of saving paints more of it smaller, and hides that less.
     pub(crate) fn savings(pixels: u64) -> impl Iterator<Item = Self> {
-        (0..=LEFT).map(move |saving| Self { pixels, saving })
+        let steps = |hides: bool| {
+            (0..=LEFT).map(move |saving| Self {
+                pixels,
+                each: pixels >> (2 * saving),
+                left: hides.then_some(LEFT - saving),
+            })
+        };
+        // A picture that is a bit soft is better than none.
+        steps(true).chain(steps(false))
     }
 
     /// Whether what an even smaller window needs takes hardly less than what
@@ -234,15 +247,9 @@ impl Room {
         window.count() * 64 <= self.pixels
     }
 
-    /// What takes more pixels than this is painted smaller if a blur hides
-    /// that. The ones that it is made of can need more.
-    fn each(&self) -> u64 {
-        self.pixels >> (2 * self.saving)
-    }
-
-    /// How often a blur still has to halve what is painted smaller.
-    fn left(&self) -> u32 {
-        LEFT - self.saving
+    /// How often something can be painted smaller that a blur halves so often.
+    fn hides(&self, halvings: [u32; 2]) -> [u32; 2] {
+        halvings.map(|times| (self.left).map_or(HALVINGS, |left| times.saturating_sub(left)))
     }
 }
 

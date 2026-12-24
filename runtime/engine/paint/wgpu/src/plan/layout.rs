@@ -11,7 +11,7 @@ use crate::{
     lens::{Album, Flat},
     mark::{self, TONE, Tones},
     pool::{Kind, STILL},
-    sheet::Shelf,
+    sheet::{LONGEST, Shelf},
     soften::{self, Image},
     textures::Textures,
     works::{From, WorkData, Works},
@@ -145,7 +145,8 @@ impl Layout {
                 layout.stills[still] = place.unwrap_or_default();
             }
         }
-        Some(layout)
+        let mut sides = layout.stages.iter().flat_map(|stage| stage.texture().1);
+        sides.all(|side| side <= LONGEST).then_some(layout)
     }
 
     /// Which textures nothing reads any more, once a stage is done. The picture

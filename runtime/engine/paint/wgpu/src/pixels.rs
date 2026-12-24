@@ -83,13 +83,23 @@ impl ToPixels {
         b == 0. && d == 0. || a == 0. && e == 0.
     }
 
+    /// How many pixels a box that lands here is wide where that is least.
+    pub(crate) fn thickness(&self, area: &Area) -> f64 {
+        let [across, down, _] = self.columns();
+        let side = |axis: usize| area.max[axis] - area.min[axis];
+        let [[a, d], [b, e]] = [across.map(|n| n * side(0)), down.map(|n| n * side(1))];
+        let longest = a.hypot(d).max(b.hypot(e));
+        if longest > 0. {
+            (a * e - b * d).abs() / longest
+        } else {
+            0.
+        }
+    }
+
     /// Whether a box that lands here is too thin to be seen. The device rounds
     /// corners to a 256th of a pixel, so it could still show bits of it.
     pub(crate) fn hides(&self, bounds: &Bounds) -> bool {
-        let [across, down, _] = self.columns();
-        let side = |axis: usize| f64::from(bounds.max[axis]) - f64::from(bounds.min[axis]);
-        let [[a, d], [b, e]] = [across.map(|n| n * side(0)), down.map(|n| n * side(1))];
-        (a * e - b * d).abs() < (a.hypot(d) + b.hypot(e)) / 1024.
+        self.thickness(&Area::from(*bounds)) < 1. / 1024.
     }
 
     /// The box around a box that lands here.
@@ -310,14 +320,14 @@ impl Block {
         )
     }
 
-    /// The pixels that are in both.
-    pub(crate) fn within(self, other: Self) -> Self {
-        let ([left, top], [right, bottom]) = (self.min, self.max());
-        let ([x, y], [end_x, end_y]) = (other.min, other.max());
-        Self::between(
-            [left.max(x), top.max(y)],
-            [right.min(end_x), bottom.min(end_y)],
-        )
+    /// The pixels that are in both. Beside the other one, its nearest row or
+    /// column is left.
+    pub(crate) fn near(self, other: Self) -> Self {
+        let (min, max) = (other.min, other.max());
+        let first = [0, 1].map(|axis| self.min[axis].clamp(min[axis], max[axis] - 1));
+        let end = self.max();
+        let end = [0, 1].map(|axis| end[axis].clamp(first[axis] + 1, max[axis]));
+        Self::between(first, end)
     }
 
     /// So many pixels farther out to the left and up, and to the right and
@@ -423,7 +433,12 @@ mod tests {
         assert_eq!(half.doubled([true, false]).min, [-4, 1]);
         let grown = block.grown([1, 0], [0, 2]);
         assert_eq!((grown.min, grown.max()), ([-4, 4], [6, 11]));
-        assert_eq!(grown.within(block), block);
-        assert!(block.within(Block::between([6, 0], [9, 9])).is_empty());
+        assert_eq!(grown.near(block), block);
+        // It lies to the left of this one, and then above it too.
+        let beside = Block::between([6, 0], [9, 9]).near(block);
+        assert_eq!(beside.max(), block.max());
+        assert_eq!(beside.size[0], 1);
+        let above = block.near(Block::between([70, 80], [90, 90]));
+        assert_eq!(above, Block::between([70, 80], [71, 81]));
     }
 }

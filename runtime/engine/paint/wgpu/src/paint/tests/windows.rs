@@ -166,28 +166,36 @@ fn windows_fit_together() {
 /// so, and does no harm.
 #[test]
 fn a_picture_can_be_too_much() {
-    // Each of these reads 21 pixels farther out than the one around it.
-    let blurred = |times| {
+    // Each of these reads farther out than the one around it.
+    let blurred = |sigma, times| {
         let mut items = Items::default();
         let groups: Vec<_> = (0..times).map(|_| items.open()).collect();
         let everywhere = rect([-1e6; 2], [1e6; 2]);
         let red = plain(color(1., 0., 0., 1.));
         items.push(Place::HERE, drawing(everywhere, red));
         for open in groups.into_iter().rev() {
-            let blur = effects(vec![Effect::Blur { sigma: 7. }]);
+            let blur = effects(vec![Effect::Blur { sigma }]);
             items.close(open, Place::HERE, blur);
         }
         Picture::of([300, 200], items)
     };
     let mut painter = painter();
-    let mut paint = |times| {
-        let painted = squeezed(&mut painter, &blurred(times), Quality::Draft, 200_000);
+    let mut paint = |sigma, times| {
+        let painted = squeezed(
+            &mut painter,
+            &blurred(sigma, times),
+            Quality::Draft,
+            200_000,
+        );
         painted.map(|texture| bytes(&texture))
     };
-    let error = paint(40).unwrap_err().to_string();
+    let error = paint(1e9, 200).unwrap_err().to_string();
     assert_eq!(error, "a picture of 300 x 200 pixels with too much on it");
-    let painted = paint(4).unwrap();
-    assert!(painted.iter().all(|pixel| *pixel == [255, 0, 0, 255]));
+    // Even if every pixel of it would show, it is painted smaller before that.
+    for times in [4, 40] {
+        let painted = paint(7., times).unwrap();
+        assert!(painted.iter().all(|pixel| *pixel == [255, 0, 0, 255]));
+    }
 }
 
 /// What a very wide blur reads is painted smaller, so there is room for it.
