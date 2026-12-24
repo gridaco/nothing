@@ -318,13 +318,14 @@ mod tests {
         let scene = source(SCENE)?;
         let kept = Kept::default();
         let at_width = |width: u32| scene.describe([width, 20].into(), true, at(0), &kept, None);
-        let first = addresses(&at_width(40)?)[0];
+        // It stays until the end, so that nothing else gets its address.
+        let first = at_width(40)?;
         for width in 41..41 + PARTS as u32 {
             at_width(width)?;
         }
         let parts = &kept.first_parts;
         assert_eq!(parts.parts.borrow().len(), PARTS);
-        assert_ne!(addresses(&at_width(40)?)[0], first);
+        assert_ne!(addresses(&at_width(40)?)[0], addresses(&first)[0]);
         parts.sweep();
         assert_eq!(parts.parts.borrow().len(), PARTS);
         drop(scene);
