@@ -237,6 +237,13 @@ pub(super) fn crossing() -> Vec<(Pose, Items)> {
 #[test]
 fn planes_show_what_rays_meet() {
     let one = |pose| vec![(pose, dark())];
+    // This one goes from 200 to 239 ahead.
+    let away = || one(turned([18.2, 12.3, 0.], 40., 0.));
+    let short = |lens| Lens {
+        near: 207.,
+        far: 230.,
+        ..lens
+    };
     let views = [
         ("facing", view(lens(), one(Pose::at([18.3, 12.6, 33.])))),
         (
@@ -278,6 +285,8 @@ fn planes_show_what_rays_meet() {
             view(open(8.), one(turned([18.2, 12.3, 0.], 50., 0.))),
         ),
         ("two that cross, blurred", view(open(8.), crossing())),
+        ("cut at both ends of the lens", view(short(lens()), away())),
+        ("cut there and blurred", view(short(open(8.)), away())),
         (
             "a wide lens, without a wall",
             View {

@@ -283,6 +283,19 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_stroke_is_refused_again() {
+        let layouts = BrushLayouts::default();
+        let path = Path::from_svg("M2 4H25").unwrap();
+        let art = test_tone(|_, _| 127);
+        for _ in 0..2 {
+            let drawn = tone(&plain(&art), &path, f32::MAX, 1., None, Some(&layouts));
+            let error = drawn.err().unwrap().to_string();
+            assert!(error.contains("needs too many points"), "{error}");
+        }
+        assert!(layouts.0.borrow().entries.is_empty());
+    }
+
+    #[test]
     fn changes_to_measured_inputs_miss_and_returning_to_a_fit_hits() -> Result<()> {
         let layouts = BrushLayouts::default();
         let art = test_tone(|_, _| 128);
