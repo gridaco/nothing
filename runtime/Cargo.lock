@@ -1206,6 +1206,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nothing-installed-fonts"
+version = "0.0.0"
+dependencies = [
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "ttf-parser",
+]
+
+[[package]]
 name = "nothing-openusd"
 version = "0.0.0"
 dependencies = [

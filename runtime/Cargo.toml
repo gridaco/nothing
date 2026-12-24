@@ -3,6 +3,7 @@ members = [
     "format",
     "engine",
     "engine/hud",
+    "engine/installed-fonts",
     "engine/paint/picture",
     "engine/paint/wgpu",
     "engine/spatial/scene",

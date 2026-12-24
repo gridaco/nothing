@@ -1,0 +1,21 @@
+[package]
+name = "nothing-installed-fonts"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "CFArray",
+    "CFCGTypes",
+    "CFData",
+    "CFDictionary",
+    "CFNumber",
+    "CFSet",
+    "CFString",
+] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGFont"] }
+
+[dev-dependencies]
+ttf-parser = "0.25"
