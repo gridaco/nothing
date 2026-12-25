@@ -378,7 +378,7 @@ fn a_shader_that_takes_as_long_as_it_can_names_its_file() -> Result<()> {
     match found.code.as_str() {
         // The limits held.
         "shader_failed" => {
-            let words = format!("{file}:1:4: `effect` takes too long at (3, 3).");
+            let words = format!("{file}:1:4: `effect` takes too long at (3.5, 3.5).");
             assert!(found.message.contains(&words), "{}", found.message);
         }
         // They didn't.
