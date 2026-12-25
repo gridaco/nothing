@@ -15,7 +15,7 @@ use crate::{
     look::{Input, Looked},
     pixels::{Area, Block, ToPixels},
 };
-use nothing_picture::{Effect, Look};
+use nothing_picture::{Effect, Look, Within};
 
 /// So far around what is shown everything is fine if there is room, compared
 /// with its longer side, and at least so many pixels.
@@ -67,9 +67,10 @@ impl<'a> Planner<'a, '_> {
         };
         let rough = rough || group.on_part;
         let end = node.frame().map(|(_, end)| end);
-        let within = match &end {
-            Some(end) => Some(end.area),
-            None => look.within().map(Area::from),
+        let within = match look.within() {
+            Within::Nowhere => None,
+            Within::Box(bounds) => Some(Area::from(bounds)),
+            Within::Everywhere => end.map(|end| end.area),
         };
         let (Some(within), Some(back)) = (within, node.place.back()) else {
             // There is no place for it, or only a line.

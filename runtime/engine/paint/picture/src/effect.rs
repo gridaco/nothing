@@ -37,7 +37,9 @@ pub struct Shadow {
 /// A step that somebody wrote, with what the scene says about it.
 ///
 /// The function of its shader gets a point and the color there. It can look up
-/// others with `source`, which mixes four pixels evenly. Points are in the
+/// others with `source`. Between two pixels that goes on evenly from the nearer
+/// one, by the smaller of the changes to both sides, in stored colors. So it
+/// never gives a color that lies beyond those around it. Points are in the
 /// group's units, and colors are light, multiplied by their alpha. What it gives
 /// is limited: alpha from 0 to 1, the others from 0 to that, and 0 for what is
 /// not a number. Its hard edges cover the share of a pixel that lies on their
@@ -53,7 +55,18 @@ pub struct Look {
     pub values: Vec<Value>,
     /// How much farther than that box it paints, on each side.
     pub reach: f32,
-    pub(crate) within: Option<Bounds>,
+    pub(crate) within: Within,
+}
+
+/// Where a [`Look`] paints.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Within {
+    /// Nothing was painted before it, so it has no box.
+    Nowhere,
+    /// In its box and as far around it as it reaches, in the group's units.
+    Box(Bounds),
+    /// On all that its camera shows.
+    Everywhere,
 }
 
 impl Look {
@@ -62,13 +75,12 @@ impl Look {
             shader,
             values,
             reach,
-            within: None,
+            within: Within::Everywhere,
         }
     }
 
-    /// The box that it paints in, as far as it reaches. It is known once the
-    /// group is closed. `None` if there is nothing in it, and on a camera.
-    pub fn within(&self) -> Option<Bounds> {
+    /// Where it paints. In a group that is known once the group is closed.
+    pub fn within(&self) -> Within {
         self.within
     }
 }

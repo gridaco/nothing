@@ -7,7 +7,7 @@ use crate::{
     mark::ends_itself,
     pixels::{Area, Block},
 };
-use nothing_picture::{Blend, Effect};
+use nothing_picture::Blend;
 use std::ops::Range;
 
 /// Find out what each node covers. `first` is the number of the first one.
@@ -86,10 +86,8 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
             }
             match &group.mask {
                 // The colors at its edges go on, so a shadow can bring them
-                // anywhere. A shader can paint where nothing was.
-                Some(Limit::Frame(scene)) if !painted.is_empty() || steps.iter().any(is_look) => {
-                    place.area(&edges(scene))
-                }
+                // anywhere.
+                Some(Limit::Frame(scene)) if !painted.is_empty() => place.area(&edges(scene)),
                 Some(limit) => painted.within(limit.area(place).unwrap_or(mask)),
                 None => painted,
             }
@@ -121,10 +119,6 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
     node.mixes = mixes && shows;
     node.own = own && shows;
     node.once = once || !shows;
-}
-
-fn is_look(effect: &Effect) -> bool {
-    matches!(effect, Effect::Look(_))
 }
 
 /// What some nodes do together.

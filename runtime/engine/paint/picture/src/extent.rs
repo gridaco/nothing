@@ -2,7 +2,7 @@
 //! everything that was painted before it, however little of that can be seen.
 use crate::{
     Bounds, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Group, Iter, Kind, Mask, Merged, Mesh, Outline,
-    Place, Shape,
+    Place, Shape, Within,
 };
 
 type Point = [f64; 2];
@@ -17,7 +17,7 @@ pub(crate) fn limit(effects: &mut [Effect], inside: Iter<'_>) {
     for effect in effects {
         extent = extent.after(effect);
         if let Effect::Look(look) = effect {
-            look.within = extent.bounds();
+            look.within = extent.bounds().map_or(Within::Nowhere, Within::Box);
         }
     }
 }
@@ -396,7 +396,11 @@ mod tests {
         let looks = self::effects(group)
             .iter()
             .filter_map(|effect| match effect {
-                Effect::Look(look) => Some(look.within().map(|within| [within.min, within.max])),
+                Effect::Look(look) => Some(match look.within() {
+                    Within::Nowhere => None,
+                    Within::Box(bounds) => Some([bounds.min, bounds.max]),
+                    Within::Everywhere => unreachable!("the group is closed"),
+                }),
                 _ => None,
             });
         looks.collect()

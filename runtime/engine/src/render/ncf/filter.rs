@@ -125,7 +125,7 @@ mod tests {
     use crate::project::FrameRate;
     use crate::render_policy::ShaderRefused;
     use nothing_format::ncf::NcfDocument;
-    use nothing_picture::{Content, Group, Kind};
+    use nothing_picture::{Content, Group, Kind, Within};
     use std::{path::PathBuf, sync::Arc};
 
     #[test]
@@ -225,7 +225,9 @@ mod tests {
             let [Effect::Look(look)] = &merged.effects[..] else {
                 bail!("the group has a shader");
             };
-            let within = look.within().context("a box")?;
+            let Within::Box(within) = look.within() else {
+                bail!("the shader has a box");
+            };
             let [[left, top], [right, bottom]] = [within.min, within.max];
             assert_eq!([left, top, right, bottom], expected, "{more}");
         }

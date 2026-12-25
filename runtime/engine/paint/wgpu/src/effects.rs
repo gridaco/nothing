@@ -4,7 +4,7 @@ use crate::{
     pixels::{Area, Growth, ToPixels},
     soften::{Spread, falls},
 };
-use nothing_picture::{Effect, Shadow};
+use nothing_picture::{Effect, Shadow, Within};
 
 /// Whether an effect leaves everything as it is.
 fn is_idle(effect: &Effect) -> bool {
@@ -34,7 +34,11 @@ pub(crate) fn leaves(area: Area, effect: &Effect, place: &ToPixels) -> Area {
             area.grown(both(reach, falls(shadow, place)))
         }
         Effect::InnerShadow(_) => area,
-        Effect::Look(look) => (look.within()).map_or(Area::NOTHING, |within| place.area(&within)),
+        Effect::Look(look) => match look.within() {
+            Within::Nowhere => Area::NOTHING,
+            Within::Box(bounds) => place.area(&bounds),
+            Within::Everywhere => Area::ALL,
+        },
     }
 }
 
