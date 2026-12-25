@@ -30,7 +30,9 @@ stderr. Use `--strict` to fail if the requested sample needs a substitute
 for a missing font family, or a missing-glyph mark. A scene can link
 [shaders](../../ncf/spec/filters.md#shaders), which are programs. These
 commands and `editor` run them only with `--allow-shaders`, so add it for a
-project that you trust. `check` and `inspect` run nothing.
+project that you trust. Without it, `render`, `thumbnail` and `export` stop
+before the first frame if any scene of the project links one. `check` and
+`inspect` run nothing.
 Use `inspect PROJECT --check-inputs` for a handoff or an input audit.
 It runs CPU asset checks and adds an `inputs` array to the full inspection.
 These are absolute paths observed by the loader, including nested artwork,
