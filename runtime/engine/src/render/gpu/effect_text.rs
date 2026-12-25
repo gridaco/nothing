@@ -67,7 +67,7 @@ impl<'a> EffectText<'a> {
 }
 
 fn invalid(mistake: Mistake) -> Error {
-    anyhow!("invalid layer effect {mistake}")
+    Error::from(mistake).context("invalid layer effect")
 }
 
 #[cfg(test)]
@@ -94,9 +94,8 @@ mod tests {
 
     fn said(gpu: &Gpu, kind: ShaderKind, text: &str) -> String {
         let file = Some(Path::new("looks/pencil.wgsl"));
-        gpu.effect(kind, ShaderText { text, file })
-            .expect_err("the effect has a mistake")
-            .to_string()
+        let error = gpu.effect(kind, ShaderText { text, file });
+        format!("{:#}", error.expect_err("the effect has a mistake"))
     }
 
     #[test]
@@ -118,7 +117,7 @@ mod tests {
                 ("/* größer */ return colour;", ":7:25: ", "`colour`"),
             ] {
                 let said = said(&gpu, kind, &effect(line));
-                let start = format!("invalid layer effect looks/pencil.wgsl{place}");
+                let start = format!("invalid layer effect: looks/pencil.wgsl{place}");
                 assert!(said.starts_with(&start) && said.contains(words), "{said}");
             }
         }
@@ -134,7 +133,7 @@ mod tests {
                 assert_eq!(
                     said(&gpu, kind, text),
                     format!(
-                        "invalid layer effect looks/pencil.wgsl: there is no `{declaration}` in it"
+                        "invalid layer effect: looks/pencil.wgsl: there is no `{declaration}` in it"
                     )
                 );
             }
@@ -175,7 +174,7 @@ mod tests {
         ] {
             let said = said(&gpu, POINT, &text);
             assert!(
-                said.starts_with("invalid layer effect looks/pencil.wgsl: it doesn't fit")
+                said.starts_with("invalid layer effect: looks/pencil.wgsl: it doesn't fit")
                     && said.contains(&format!("begins at line {begins}: "))
                     && said.contains(POINT.declaration())
                     && said.contains(words),
@@ -195,7 +194,7 @@ mod tests {
              return color * strength;\n}\n",
         );
         assert!(
-            said.starts_with("invalid layer effect looks/pencil.wgsl: ")
+            said.starts_with("invalid layer effect: looks/pencil.wgsl: ")
                 && said.contains("strength"),
             "{said}"
         );
