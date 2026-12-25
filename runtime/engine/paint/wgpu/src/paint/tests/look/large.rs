@@ -325,9 +325,9 @@ fn exact_floor(scale: f64, by: [f64; 2]) -> Vec<Shade> {
 /// on all of the scene, changes none of them.
 ///
 /// Right below the horizon a pixel of such an image holds several lanes. How
-/// much of them it shows depends on where its points lie, and for a look they
-/// lie elsewhere. Moving all lanes by half a unit does as much. So there both
-/// have to be as near to the exact floor.
+/// much of them it shows depends on where its points lie, and in software they
+/// lie elsewhere for a look. Moving all lanes by half a unit does as much. So
+/// there both only have to be as near to the exact floor.
 #[test]
 fn a_look_can_go_to_the_horizon() {
     let mut painter = painter();
@@ -355,7 +355,7 @@ fn a_look_can_go_to_the_horizon() {
             };
             let (without, less) = painted(vec![]);
             let (mut shown, more) = painted(vec![look(READ, &[], 0.)]);
-            if radius == 0. && number == 0 {
+            if is_software(&device().0) && radius == 0. && number == 0 {
                 let [one, other] =
                     [&shown, &without].map(|one| mean(&one[horizon()], &exact[horizon()]));
                 assert!(one < other + 1., "{one} after {other}");
