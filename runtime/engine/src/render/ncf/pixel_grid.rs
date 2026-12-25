@@ -2,6 +2,7 @@
 use super::finite_scalar;
 use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Result, ensure};
+use nothing_paint_wgpu::look::COARSE;
 use nothing_picture::{Effect, GAUSSIAN_DEVIATIONS, Lens, Pose, Seen, View};
 use skia_safe::{IRect, M44, Matrix, Rect, RoundOut};
 use std::rc::Rc;
@@ -199,7 +200,8 @@ impl PixelGrid {
                 }
                 Effect::Look(_) => {
                     let sides = [self.visible.width(), self.visible.height()];
-                    self.coarse = Some(sides[0] as f32 * sides[1] as f32);
+                    let shown = sides[0] as f32 * sides[1] as f32;
+                    self.coarse = Some(shown.min(COARSE as f32));
                     self.visible
                 }
             };
@@ -360,9 +362,7 @@ mod tests {
     /// about as many pixels of it.
     #[test]
     fn a_shader_sees_the_rest_with_no_more_pixels_than_the_picture_has() {
-        let (file, text) = ("looks/any.wgsl".into(), String::new());
-        let shader = Shared::new(Shader { file, text });
-        let look = Effect::Look(Look::new(shader, Vec::new(), 0.));
+        let look = any_look();
         let mut pixels = PixelGrid::new([20, 10], [1.; 2]);
         pixels.stand(&Matrix::scale((50., 50.)));
         let images = |pixels: &PixelGrid, bounds| -> Vec<_> {
@@ -397,6 +397,25 @@ mod tests {
         assert_eq!(images(&pixels, large)[1], both[1]);
         pixels.hide();
         assert_eq!(images(&pixels, large), [(50., IRect::default())]);
+    }
+
+    /// A picture in 8K has four times the pixels of a painter's largest image.
+    #[test]
+    fn a_shader_sees_the_rest_on_one_image() {
+        let mut pixels = PixelGrid::new([7680, 4320], [4.; 2]);
+        pixels.reach(&[any_look()], None);
+        let far = Rect::from_wh(20_000., 20_000.);
+        let (_, shown) = pixels.images(far).nth(1).unwrap();
+        let [width, height] = [shown.width(), shown.height()].map(|side| side as u64);
+        // Its pixels are whole.
+        assert!((width - 1) * (height - 1) <= COARSE, "{shown:?}");
+        assert!(width * height > COARSE / 10 * 9, "{shown:?}");
+    }
+
+    fn any_look() -> Effect {
+        let (file, text) = ("looks/any.wgsl".into(), String::new());
+        let shader = Shared::new(Shader { file, text });
+        Effect::Look(Look::new(shader, Vec::new(), 0.))
     }
 
     /// The pixels of a floor, as a camera sees it that looks along it from a

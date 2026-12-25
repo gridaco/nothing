@@ -24,7 +24,12 @@ pub(crate) use ready::Looks;
 pub(crate) use unfinished::{Answer, Watched};
 pub(crate) use work::{Input, Looked, looked};
 
+use crate::sheet::ROOM;
 use wgpu::naga::{Arena, Block, Constant, Expression, Function, Handle, Span, Statement};
+
+/// So many pixels at most has the image on which a look finds what lies far away
+/// from the picture. Whoever bounds what is painted can count on that.
+pub const COARSE: u64 = ROOM;
 
 /// Everything that a block does, also what stands in others inside of it.
 fn statements(block: &Block, see: &mut impl FnMut(&Statement, Span)) {
