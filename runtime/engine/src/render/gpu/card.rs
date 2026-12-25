@@ -56,7 +56,9 @@ impl Loss {
     #[cfg(target_os = "macos")]
     fn among(ended: &[Ended]) -> Option<Self> {
         let failed = || ended.iter().filter(|pass| pass.error.is_some());
-        let pass = failed().max_by_key(|pass| (!pass.is_victim(), pass.took))?;
+        // The first of equals, because the card works in order.
+        let last_to_first = failed().rev();
+        let pass = last_to_first.max_by_key(|pass| (!pass.is_victim(), pass.took))?;
         let others = match failed().count() {
             1 => String::new(),
             count => format!(" and {} more", count - 1),
@@ -334,6 +336,15 @@ mod tests {
         };
         let other = pass("other", 7, Some(victim));
         assert_eq!(Loss::among(&[other]), Some(loss));
+        // Of passes that failed alike, the first one kept the card busy and the
+        // others waited.
+        let timeout = "Caused GPU Timeout Error (00000002:kIOGPUCommandBufferCallbackErrorTimeout)";
+        let alike = ["first", "second", "third"].map(|name| pass(name, 0, Some(timeout)));
+        let loss = Loss {
+            reason: format!("the graphics card gave up on \"first\" (0 ms) and 2 more: {timeout}"),
+            passes: Some(["first", "second", "third"].map(String::from).into()),
+        };
+        assert_eq!(Loss::among(&alike), Some(loss));
     }
 
     /// On the way through wgpu and Metal, the name of a pass stays as it is.
