@@ -360,10 +360,11 @@ fn ends_in_its_pixels() {
         assert_eq!(at(18, 5), [0, 0, 255, 255]);
         assert_eq!(at(30, 5), [0, 255, 0, 255]);
         let error = painter.finished().unwrap_err();
+        // The name of the picture stands in front.
         assert_eq!(
-            error.to_string(),
-            "looks/mine.wgsl:1:4: `effect` takes too long at (3.5, 3.5). Maybe a loop in it \
-             never ends"
+            format!("{error:#}"),
+            "test: looks/mine.wgsl:1:4: `effect` takes too long at (3.5, 3.5). Maybe a loop in \
+             it never ends"
         );
         // It is told once, and the next picture is fine.
         painter.finished().unwrap();

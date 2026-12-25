@@ -191,13 +191,14 @@ fn a_picture_whose_shader_did_not_come_to_an_end_is_not_shown() -> Result<()> {
         at: Some([1, 4]),
         words: "`effect` takes too long at (3, 4). Maybe a loop in it never ends".into(),
     };
-    let words = mistake.to_string();
+    let scene = folder.path().join("green.nothing").display().to_string();
+    let words = format!("{scene}: {mistake}");
     let source = RenderSourceLocation {
         file: mistake.file.clone(),
         line: Some(1),
         column: Some(4),
     };
-    crate::RENDER_TEST_ENDLESS_SHADER.set(Some(mistake));
+    crate::RENDER_TEST_ENDLESS_SHADER.set(Some((scene, mistake)));
     let found = failure(engine.render(0))?;
     assert_eq!(found.code, "shader_failed");
     assert_eq!(found.message, words);

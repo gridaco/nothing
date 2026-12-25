@@ -25,7 +25,7 @@ use crate::{
     textures::Textures,
     works::{Tool, Workshop},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use jobs::{DENSE, Full, Job, TooMuch, Unpainted, Window};
 use nothing_picture::{Picture, Shader, Shared};
 use painting::{Painting, Turn};
@@ -41,8 +41,8 @@ pub struct Painter {
     textures: Textures,
     pool: Pool,
     /// What the device says about authors' shaders in the pictures since
-    /// somebody asked.
-    answers: Vec<Answer>,
+    /// somebody asked, with the name of each picture.
+    answers: Vec<(String, Answer)>,
 }
 
 /// What the device can be told to do. Pipelines that only some pictures need are
@@ -121,11 +121,14 @@ impl Painter {
     }
 
     /// Whether every author's shader came to an end in the pictures since this
-    /// was asked the last time. If one didn't, all of them may have holes. The
-    /// device has to be through with them.
+    /// was asked the last time. If one didn't, this fails with the name of its
+    /// picture, and all of them may have holes. The device has to be through with
+    /// them.
     pub fn finished(&mut self) -> Result<()> {
-        let answers = std::mem::take(&mut self.answers);
-        answers.iter().try_for_each(Answer::hear)
+        for (picture, answer) in std::mem::take(&mut self.answers) {
+            answer.hear().context(picture)?;
+        }
+        Ok(())
     }
 
     /// The authors' shaders that the device may have given up on, in the
@@ -133,7 +136,8 @@ impl Painter {
     /// the names of what it gave up on. If nobody knows them, it can be each.
     pub fn suspects(&self, passes: Option<&[String]>) -> Vec<Shared<Shader>> {
         let mut suspects = Vec::new();
-        for shader in self.answers.iter().flat_map(Answer::shaders) {
+        let answers = self.answers.iter();
+        for shader in answers.flat_map(|(_, answer)| answer.shaders()) {
             let label = shader.file.display().to_string();
             let is_one = passes.is_none_or(|passes| {
                 let mut passes = passes.iter();
@@ -331,6 +335,7 @@ impl Painter {
         let averager = &self.tools.averager;
         averager.settle(&mut recorder, &painted, onto, &part, job.is_new);
         let answer = watched.map(|watched| watched.ask(&mut recorder));
+        let answer = answer.map(|answer| (to.name.to_owned(), answer));
         self.answers.extend(answer);
         recorder.hand_in();
         self.pool.rest();

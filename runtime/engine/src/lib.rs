@@ -1015,7 +1015,7 @@ thread_local! {
     /// So many pictures from now on are lost, and nobody knows on what pass.
     static RENDER_TEST_READBACK_LOSSES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// What the next frame says about a shader that didn't come to an end.
-    static RENDER_TEST_ENDLESS_SHADER: std::cell::Cell<Option<nothing_paint_wgpu::Mistake>> = const { std::cell::Cell::new(None) };
+    static RENDER_TEST_ENDLESS_SHADER: std::cell::Cell<Option<(String, nothing_paint_wgpu::Mistake)>> = const { std::cell::Cell::new(None) };
     /// Each picture from now on takes the last of these names for a pass that
     /// waits for something that never comes.
     #[cfg(target_os = "macos")]

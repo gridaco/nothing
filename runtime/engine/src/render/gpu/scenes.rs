@@ -60,7 +60,7 @@ impl Scenes {
         let finished = self.painter.borrow_mut().finished();
         #[cfg(test)]
         let finished = finished.and_then(|()| match crate::RENDER_TEST_ENDLESS_SHADER.take() {
-            Some(mistake) => Err(mistake.into()),
+            Some((scene, mistake)) => Err(anyhow::Error::from(mistake).context(scene)),
             None => Ok(()),
         });
         finished.map_err(|error| {
