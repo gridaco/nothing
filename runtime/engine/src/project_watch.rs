@@ -381,7 +381,12 @@ mod tests {
         )?;
         fs::write(
             root.join("part/child.nothing"),
-            "<scene><shape><rect width='8' height='8'/><fill><paint><image href='picture.svg'/></paint></fill></shape></scene>",
+            "<scene><shape><rect width='8' height='8'/><fill><paint><image href='picture.svg'/></paint></fill><filter><shader href='looks/dusk.wgsl'/></filter></shape></scene>",
+        )?;
+        fs::create_dir(root.join("part/looks"))?;
+        fs::write(
+            root.join("part/looks/dusk.wgsl"),
+            "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
         )?;
         fs::write(
             root.join("part/picture.svg"),
@@ -394,6 +399,7 @@ mod tests {
             "part/parent.nothing",
             "part/child.nothing",
             "part/picture.svg",
+            "part/looks/dusk.wgsl",
         ]
         .map(|relative| root.join(relative));
         assert_eq!(

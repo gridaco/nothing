@@ -235,8 +235,7 @@ fn an_export_stops_at_a_shader_and_leaves_nothing_behind() -> Result<()> {
     let root = folder.path();
     let out = tempfile::tempdir()?;
     film(root)?;
-    let export = |options: OpenOptions, name: &str| -> Result<()> {
-        let mut viewer = Viewer::open_unpresented_with(root, 0, options)?;
+    let finish = |mut viewer: Viewer, name: &str| -> Result<()> {
         let job = viewer.export_mp4(out.path().join(name))?;
         let deadline = Instant::now() + Duration::from_secs(60);
         while job.poll()?.is_none() {
@@ -244,6 +243,9 @@ fn an_export_stops_at_a_shader_and_leaves_nothing_behind() -> Result<()> {
             thread::sleep(Duration::from_millis(5));
         }
         Ok(())
+    };
+    let export = |options: OpenOptions, name: &str| -> Result<()> {
+        finish(Viewer::open_unpresented_with(root, 0, options)?, name)
     };
     let refused = export(OpenOptions::default(), "refused.mp4");
     let refused = format!("{:#}", refused.err().context("a shader ran unasked")?);
@@ -256,6 +258,12 @@ fn an_export_stops_at_a_shader_and_leaves_nothing_behind() -> Result<()> {
 
     fs::write(root.join("paint.wgsl"), shader("0.0, 1.0, 0.0", "0.0"))?;
     export(ALLOWED, "film.mp4")?;
-    assert_eq!(fs::read_dir(out.path())?.count(), 1);
+    // An edit of the file is for whoever opens the project next.
+    let viewer = Viewer::open_unpresented_with(root, 0, ALLOWED)?;
+    fs::write(root.join("paint.wgsl"), "half of a shader")?;
+    finish(viewer, "same.mp4")?;
+    let bytes = |name: &str| fs::read(out.path().join(name));
+    assert!(bytes("film.mp4")? == bytes("same.mp4")?);
+    assert_eq!(fs::read_dir(out.path())?.count(), 2);
     Ok(())
 }

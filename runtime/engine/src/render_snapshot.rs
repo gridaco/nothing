@@ -802,6 +802,35 @@ mod tests {
     }
 
     #[test]
+    fn accepted_shader_survives_replacement_before_first_request() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let scene = dir.path().join("scene.nothing");
+        let file = dir.path().join("paint.wgsl");
+        let shader = |color: &str| {
+            format!("fn effect(p: vec2f, color: vec4f) -> vec4f {{ return vec4f({color}, 1.0); }}")
+        };
+        fs::write(
+            &scene,
+            r##"<scene width="8" height="8">
+            <shape><rect width="64" height="64"/><fill><paint><solid color="#000000FF"/></paint></fill>
+            <filter><shader href="paint.wgsl"/></filter></shape></scene>"##,
+        )?;
+        let open = || -> Result<SourceSnapshot> {
+            Ok(SourceSnapshot::open(&scene, &SnapshotSource::Project)?.with_shaders(true))
+        };
+        fs::write(&file, shader("1.0, 0.0, 0.0"))?;
+        let old = open()?;
+        fs::write(&file, shader("0.0, 0.0, 1.0"))?;
+        let new = open()?;
+        fs::remove_file(&file)?;
+        for (snapshot, color) in [(&old, RED), (&new, BLUE), (&old, RED)] {
+            let picture = render(snapshot, SampleTime::Frame(0), [8, 8])?;
+            assert_eq!(pixel(&picture, 1, 1), color);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn direct_scene_keeps_the_project_font_bytes() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
