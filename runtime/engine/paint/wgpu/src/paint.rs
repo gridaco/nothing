@@ -296,7 +296,7 @@ impl Painter {
                 let (bindings, textures) = (&self.tools.bindings, &self.textures);
                 let still = || self.pool.still(bindings, textures, kind, size);
                 let texture = Arc::clone(job.texture.get_or_insert_with(still));
-                (Some(texture), study.whole().min.map(|at| -at))
+                (Some(texture), study.block.min.map(|at| -at))
             }
         };
         let [works, numbers, coats, stops, data] = lists;
@@ -330,7 +330,7 @@ impl Painter {
 
         let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
         let painted = painting.record(&mut recorder);
-        let part = job.subject.part(block).moved(corner);
+        let part = block.moved(corner);
         let onto = onto.as_ref().map_or(&to.view, |texture| &texture.view);
         let averager = &self.tools.averager;
         averager.settle(&mut recorder, &painted, onto, &part, job.is_new);

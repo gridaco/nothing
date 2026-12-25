@@ -4,7 +4,7 @@
 //! gets all that there is. Around what the picture shows, that is as fine as the
 //! picture. What lies farther away can be coarser.
 use super::{
-    Finds, LONG, Source, fits,
+    Finds, Source, fits,
     nodes::{HALVINGS, List, What},
     sources::Here,
     stills::{Name, Planner, Role},
@@ -14,6 +14,7 @@ use crate::{
     effects,
     look::{Input, Looked},
     pixels::{Area, Block, ToPixels},
+    sheet::LONGEST,
 };
 use nothing_picture::{Effect, Look, Within};
 
@@ -86,7 +87,11 @@ impl<'a> Planner<'a, '_> {
         });
         let all = |list: List<'a>| {
             let far = ToPixels::halving(list.halved).area_of(&Area::ALL);
-            shows(list, far)
+            let all = shows(list, far);
+            // What fills the widest frame goes on past it only because numbers
+            // round, and no texture has room for that.
+            let is_too_long = Block::around(all).size.iter().any(|&side| side > LONGEST);
+            if is_too_long { all.snapped() } else { all }
         };
         let there = all(list);
         let room = self.room.pixels;
@@ -233,11 +238,11 @@ fn near(area: &Area, all: &Area, has_room: impl Fn(&Block) -> bool) -> Option<Bl
 /// at most. That is the same for all windows. `None` if one of them needs more.
 fn ample(picture: &Area, shown: &Area, all: &Area) -> Option<Block> {
     let (longer, wide) = wide(picture);
-    // Its pixels are whole.
-    let most = (f64::from(LONG) - longer) / 2. - 1.;
+    // Its pixels are whole, and it has a texture of its own.
+    let most = (f64::from(LONGEST) - longer) / 2. - 1.;
     let block = around(picture, wide.min(most).max(LEAST), all);
     // Rounding makes hardly more of what is asked for.
     let is_all = block.with(around(shown, LEAST, all)) == block;
-    let has_place = block.size.iter().all(|&side| side <= LONG);
+    let has_place = block.size.iter().all(|&side| side <= LONGEST);
     (is_all && has_place).then_some(block)
 }

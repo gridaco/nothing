@@ -151,7 +151,8 @@ impl Area {
         min: [-FAR; 2],
         max: [FAR; 2],
     };
-    /// A side that is so near to the edge of a pixel lies on it. Numbers round.
+    /// A side that is so near to the edge of a pixel lies on it. Numbers round,
+    /// and the device rounds corners to a 256th of a pixel.
     pub(crate) const NEAR: f64 = 1. / 512.;
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -198,17 +199,26 @@ impl Area {
                 .all(|axis| self.min[axis] <= other.min[axis] && other.max[axis] <= self.max[axis])
     }
 
+    /// The same, but a side that is [near](Self::NEAR) to the edge of a pixel lies
+    /// exactly there.
+    pub(crate) fn snapped(self) -> Self {
+        let snapped = |at: f64| {
+            let edge = at.round();
+            let is_near = (at - edge).abs() < Self::NEAR;
+            if is_near { edge } else { at }
+        };
+        Self {
+            min: self.min.map(snapped),
+            max: self.max.map(snapped),
+        }
+    }
+
     /// The pixels that it fills. `None` if it cuts some of them into parts.
     pub(crate) fn filled(&self) -> Option<Block> {
-        let whole = Self {
-            min: self.min.map(f64::round),
-            max: self.max.map(f64::round),
-        };
-        // The device rounds corners to a 256th of a pixel.
-        let near = |at: [f64; 2], whole: [f64; 2]| {
-            (0..2).all(|axis| (at[axis] - whole[axis]).abs() < Self::NEAR)
-        };
-        (near(self.min, whole.min) && near(self.max, whole.max)).then(|| Block::around(whole))
+        let snapped = self.snapped();
+        let mut sides = snapped.min.into_iter().chain(snapped.max);
+        let is_whole = sides.all(|side| side.fract() == 0.);
+        is_whole.then(|| Block::around(snapped))
     }
 
     /// Whether something between some points could be inside. If not, all of
@@ -466,6 +476,9 @@ mod tests {
         assert!(area(0., 2.).holds(&area(1., 2.)) && !area(0., 2.).holds(&area(1., 3.)));
         let block = Block::around(area(-0.5, 2.));
         assert_eq!((block.min, block.size), ([-1; 2], [3; 2]));
+        assert_eq!(area(-0.001, 7.99).snapped(), area(0., 7.99));
+        let filled = [area(-0.001, 8.001), area(0., 7.99), area(0.5, 8.)].map(|area| area.filled());
+        assert_eq!(filled, [Some(Block::between([0; 2], [8; 2])), None, None]);
         assert!(Block::around(Area::NOTHING).is_empty());
     }
 

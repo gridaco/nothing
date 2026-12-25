@@ -129,22 +129,15 @@ pub(crate) fn looked(
     (quality, shown): (Quality, &Shown),
 ) -> From {
     let end = looked.end.as_ref();
-    let fine = around(works, image(looked.fine), end);
+    let fine = light(works, image(looked.fine), end);
     let coarse = looked.coarse.map(|(input, to)| {
         let end = end.map(|end| end.on(&to));
-        (around(works, image(input), end.as_ref()), to)
+        (light(works, image(input), end.as_ref()), to)
     });
-    let goes_on = {
-        // Without the colors that go on.
-        let one = -i32::from(end.is_some());
-        let block = fine.block.grown([one; 2], [one; 2]);
-        let (min, max) = (looked.all.min, looked.all.max());
-        let (here, last) = (block.min, block.max());
-        let before = [0, 1].map(|axis| min[axis] < here[axis]);
-        let after = [0, 1].map(|axis| max[axis] > last[axis]);
-        [before, after]
-    };
-    let goes_on = goes_on.map(|sides| sides.map(|goes_on| f32::from(u8::from(goes_on))));
+    let (all, block) = (looked.all, fine.block);
+    let before = [0, 1].map(|axis| all.min[axis] < block.min[axis]);
+    let after = [0, 1].map(|axis| all.max()[axis] > block.max()[axis]);
+    let goes_on = [before, after].map(|sides| sides.map(|goes_on| f32::from(u8::from(goes_on))));
 
     let rows = works.numbers.len() as u32;
     let sides = |block: Block| block.size.map(|side| side as f32);
@@ -191,14 +184,14 @@ pub(crate) fn looked(
     works.add_long(work, &name, most * block.count(), most)
 }
 
-/// An image as light. If its outermost colors go on, they are around it.
-fn around(works: &mut Works, image: Image, end: Option<&End>) -> Image {
+/// An image as light. If its outermost colors go on, and it ends within pixels,
+/// those have the color of the part inside all over.
+fn light(works: &mut Works, image: Image, end: Option<&End>) -> Image {
     let is_study = matches!(image.from, From::Study(_));
-    if is_study || end.is_none() && !image.stored {
+    if is_study || !image.stored && !end.is_some_and(End::cuts) {
         return image;
     }
-    let one = [i32::from(end.is_some()); 2];
-    lit(works, &image, image.block.grown(one, one), end)
+    lit(works, &image, image.block, end)
 }
 
 #[cfg(test)]

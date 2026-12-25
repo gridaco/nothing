@@ -2,9 +2,12 @@
 //! window has no room for all of it. So a look finds the same, however little
 //! room there is.
 use super::{large::boards, *};
-use crate::paint::tests::{
-    space::{lens, open, turned, view},
-    windows,
+use crate::{
+    paint::tests::{
+        space::{lens, open, turned, view},
+        windows,
+    },
+    sheet::LONGEST,
 };
 use nothing_picture::{Behind, Lens, Pose};
 
@@ -154,6 +157,50 @@ fn a_shot_is_the_same_through_a_look() {
                 );
             }
         }
+    }
+}
+
+/// A texture can be as wide as the widest frame, but not wider. A scene that
+/// fills the frame can end a bit past it, because numbers round.
+#[test]
+fn the_widest_frame_is_the_same_through_a_look() {
+    let mut painter = painter();
+    let size = [LONGEST, 40];
+    for units in [2048., 1920.] {
+        let picture = |steps: &[Effect]| {
+            let mut items = Items::default();
+            let ground = plain(color(0.2, 0.3, 0.25, 1.));
+            items.push(Place::HERE, drawing(rect([0.; 2], [units, 20.]), ground));
+            for line in 0..units as u32 / 7 {
+                let at = line as f32 * 7. + 2.;
+                let line = rect([at, 1.], [at + 1.3, 8.]);
+                items.push(Place::HERE, drawing(line, plain(INK)));
+            }
+            let scene = Scene {
+                effects: steps.to_vec(),
+                ..Picture::of([units as u32, 20], items).scene
+            };
+            let scale = LONGEST as f32 / units;
+            let place = Place {
+                across: [scale, 0., 0.],
+                down: [0., scale, 0.],
+            };
+            Picture::of(size, placed(place, Kind::Scene(Shared::new(scene))))
+        };
+        let room = Room::of(u64::from(size[0] * size[1]) / 4);
+        let mut painted = |steps: &[Effect]| {
+            let painted = within(&mut painter, &picture(steps), Quality::Draft, room);
+            bytes(&painted.unwrap())
+        };
+        let flip = look(FLIP, &numbers([units]), 0.);
+        let (plain, shown) = (painted(&[]), painted(&[flip]));
+        let rows = plain.chunks(LONGEST as usize);
+        let mirrored: Vec<_> = rows.flat_map(|row| row.iter().rev().copied()).collect();
+        let (count, most) = apart(&shown, &mirrored);
+        assert!(
+            f64::from(most) <= 1. + coarse(),
+            "{units}: {count} are off by up to {most}"
+        );
     }
 }
 

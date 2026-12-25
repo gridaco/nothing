@@ -31,25 +31,16 @@ impl Subject<'_> {
         }
     }
 
-    /// What a window fills of the texture.
-    pub(crate) fn part(&self, window: Block) -> Block {
-        match self {
-            Self::Picture(_) => window,
-            Self::Study(study) => study.part(window),
-        }
-    }
-
-    /// All that such a part shows.
-    pub(super) fn shown(&self, part: Block) -> Block {
+    /// All that a window shows.
+    pub(super) fn shown(&self, window: Block) -> Block {
         let end = match self {
             Self::Picture(_) => None,
             Self::Study(study) => study.end(),
         };
-        match end {
-            // So a window shows exactly the same as it would without the look.
-            Some(end) if end.goes_on_evenly() => part.near(Block::around(end.there())),
-            Some(end) => Block::around(end.nearest(part.area())),
-            None => part,
+        match end.filter(|end| !end.goes_on_evenly()) {
+            // Pixels past it show what lies nearest.
+            Some(end) => Block::around(end.nearest(window.area())),
+            None => window,
         }
     }
 }
@@ -64,7 +55,7 @@ pub(crate) struct Study<'p> {
     /// Where the scene ends that they stand in.
     pub(super) around: Option<End>,
     /// All that the look finds in it.
-    pub(super) block: Block,
+    pub(crate) block: Block,
 }
 
 /// What a list of steps changes.
@@ -92,28 +83,9 @@ impl Study<'_> {
         }
     }
 
-    /// Everything on its texture. If its outermost colors go on, there is one more
-    /// row or column of them on each side, so that a look can read between them
-    /// and what is inside.
-    pub(crate) fn whole(&self) -> Block {
-        self.part(self.block)
-    }
-
-    fn part(&self, window: Block) -> Block {
-        if self.end().is_none() {
-            return window;
-        }
-        let meets =
-            |one: [i32; 2], other: [i32; 2]| [0, 1].map(|axis| i32::from(one[axis] == other[axis]));
-        window.grown(
-            meets(window.min, self.block.min),
-            meets(window.max(), self.block.max()),
-        )
-    }
-
     /// The texture that it takes.
     pub(crate) fn texture(&self) -> (Kind, [u32; 2]) {
-        (Kind::plain(STILL), self.whole().size)
+        (Kind::plain(STILL), self.block.size)
     }
 
     pub(crate) fn bytes(&self) -> u64 {

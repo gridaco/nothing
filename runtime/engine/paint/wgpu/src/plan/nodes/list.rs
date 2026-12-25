@@ -19,7 +19,7 @@ pub(super) fn listed<'p>(subject: &Subject<'p>, window: Block, cuts: &mut Cuts) 
         steps: Vec::new(),
         cuts,
     };
-    let shown = |window| subject.shown(subject.part(window)).area();
+    let shown = |window| subject.shown(window).area();
     let around = |place, end| Around {
         place,
         seen: Seen {

@@ -181,7 +181,7 @@ pub(super) fn plan<'a, 'p>(
         quality,
         room,
         plan: Plan {
-            studies: studies.iter().map(Study::whole).collect(),
+            studies: studies.iter().map(|study| study.block).collect(),
             ..Plan::default()
         },
         waiting: Vec::new(),
@@ -193,22 +193,21 @@ pub(super) fn plan<'a, 'p>(
     };
     let first = planner.number();
     let list = nodes.whole();
-    let part = nodes.subject.part(window);
     match &nodes.subject {
         Subject::Study(study) if list.end() > 0 => {
             let name = Name::new(list, 0, Role::after(study.steps.len() - 1));
-            let shown = nodes.subject.shown(part).area();
+            let shown = nodes.subject.shown(window).area();
             let still = planner.want(first, name, shown, 0);
             planner.reads[first].worked_on.push(still);
             planner.plan.stills[first].light = true;
             let end = study.end();
-            planner.finish(first, part, Source::Lit { still, end });
+            planner.finish(first, window, Source::Lit { still, end });
         }
         _ => {
-            let on = On::new(list, part, 0);
+            let on = On::new(list, window, 0);
             let all = Todo::Nodes(0, list.end(), on);
             let image = planner.image(first, &on, vec![all]);
-            planner.finish(first, part, Source::Painted(image));
+            planner.finish(first, window, Source::Painted(image));
         }
     }
     while let Some((key, wants)) = planner.wanted.pop_first() {

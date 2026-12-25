@@ -64,17 +64,22 @@ var<private> middles: array<vec2f, 64>;
 const NEAR: f32 = 1.0 / 256.0;
 
 // What a block of an image shows at a place, also between the middles of its
-// pixels. There is nothing past its edges.
+// pixels. Past its edges there is nothing, or its outermost colors go on.
 fn shown(image: texture_2d<f32>, block: vec2i, size: vec2f, at: vec2f) -> vec4f {
     let before = floor(at - 0.5);
     let past = (at - 0.5 - before - NEAR) / (1.0 - 2.0 * NEAR);
     let place = before + saturate(past) + 0.5;
     // Other blocks lie beside this one. So this never goes past the middle of an
-    // outermost pixel, but shows less and less of it.
-    let share = saturate(min(place, size - place) + 0.5);
+    // outermost pixel.
     let nearest = vec2f(block) + clamp(place, vec2f(0.5), size - 0.5);
     let all = vec2f(textureDimensions(image));
-    return textureSampleLevel(image, evenly, nearest / all, 0.0) * share.x * share.y;
+    let color = textureSampleLevel(image, evenly, nearest / all, 0.0);
+    if about.goes_on != 0u {
+        return color;
+    }
+    // It shows less and less of that pixel.
+    let share = saturate(min(place, size - place) + 0.5);
+    return color * share.x * share.y;
 }
 
 // Where the fine image ends before the input does, it turns into the coarse one
