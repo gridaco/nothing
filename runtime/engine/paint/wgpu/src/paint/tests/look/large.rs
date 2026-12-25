@@ -42,6 +42,53 @@ fn windows_with_looks_fit_together() {
     }
 }
 
+/// A picture in 8K has four times the pixels that an image has room for. A look
+/// still finds all of it as fine as it is, on a group and on a camera.
+#[test]
+fn a_look_finds_all_of_a_large_picture() {
+    let mut painter = painter();
+    let flip = || look(FLIP, &numbers([360.]), 0.);
+    let wave = || look(WAVE, &numbers([12.]), 12.);
+    let blur = |sigma| Effect::Blur { sigma };
+    let twice = Place {
+        across: [2., 0., 0.],
+        down: [0., 2., 0.],
+    };
+    let lists = [
+        vec![flip()],
+        vec![blur(0.8), flip()],
+        vec![wave(), flip()],
+        vec![wave(), blur(3.), flip(), wave()],
+    ];
+    for (seed, steps) in (0..).zip(lists) {
+        for on_camera in [false, true] {
+            let mut inside = windows::picture(seed);
+            let size = inside.size.map(|side| side * 2);
+            let mut about = Group::default();
+            if on_camera {
+                inside.scene.effects = steps.clone();
+            } else {
+                about = effects(steps.clone());
+            }
+            let scene = Kind::Scene(Shared::new(inside.scene));
+            let picture = Picture::of(size, grouped(twice, about, vec![(Place::HERE, scene)]));
+            let one = paint(&mut painter, &picture, Quality::Draft);
+            for parts in [2, 3] {
+                // Little room for pixels, but not for what is on them.
+                let mut room = Room::of(u64::from(size[0] * size[1]) / parts);
+                room.corners = ROOM as usize;
+                let other = within(&mut painter, &picture, Quality::Draft, room);
+                let (count, most) = apart(&one, &bytes(&other.unwrap()));
+                // Some pixels at slanted edges are, wherever a window ends.
+                assert!(
+                    count < 100 && most <= 24,
+                    "{seed} {on_camera} in {parts}: {count} are off by up to {most}"
+                );
+            }
+        }
+    }
+}
+
 /// Four boards that meet at a point.
 fn boards(size: f32, [x, y]: [f32; 2]) -> Vec<(Place, Kind)> {
     let inks = [

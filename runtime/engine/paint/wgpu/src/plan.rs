@@ -245,7 +245,7 @@ const LONG: u32 = LONGEST - 64;
 /// What takes less room after the next step of saving, see [`Room::less`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Saves {
-    /// What authors' shaders read. Dividing a window doesn't help before that.
+    /// What authors' shaders read. Before that, half a window reads the same.
     pub(crate) looks: bool,
     /// Planes that are out of focus.
     pub(crate) planes: bool,
@@ -265,6 +265,8 @@ pub(crate) struct Room {
     /// If all textures together take more bytes, the window is divided, as long
     /// as that helps.
     pub(crate) bytes: u64,
+    /// So many corners a buffer holds, and a window can show.
+    pub(crate) corners: usize,
     /// What takes more pixels than this is painted smaller if a blur hides
     /// that. The ones that it is made of can need more.
     each: u64,
@@ -305,6 +307,7 @@ impl Room {
         Self {
             pixels,
             bytes: BYTES,
+            corners: pixels as usize,
             each: pixels,
             left: Some(LEFT),
             looks: Looks::Whole,
@@ -348,21 +351,34 @@ impl Room {
         window.count() * 64 <= self.pixels
     }
 
+    /// Whether most of what a window shows has room, with much around it.
+    pub(crate) fn is_enough(&self, window: &Block) -> bool {
+        window.count() * 4 <= self.pixels
+    }
+
     /// How many pixels a texture can have that holds the images of all planes in
     /// a scene, side by side and with smaller copies.
     pub(crate) fn album(&self) -> u64 {
         4 * self.pixels
     }
 
+    /// How many pixels something can have that a look reads, if several images
+    /// have pieces of it. A picture in 8K has four times what an image has room
+    /// for, and there is some around it.
+    fn in_pieces(&self) -> u64 {
+        6 * self.pixels
+    }
+
+    /// How many pixels each of those pieces has at most. The other half of an
+    /// image is for what a blur of it needs on top.
+    fn piece(&self) -> u64 {
+        (self.pixels / 2).max(1)
+    }
+
     /// How many pixels all parts of the planes in a scene can take together,
     /// before those that are far out of focus are painted smaller.
     fn together(&self) -> f64 {
         4. * self.each as f64
-    }
-
-    /// How many corners a buffer holds, and a window can show.
-    pub(crate) fn corners(&self) -> usize {
-        self.pixels as usize
     }
 
     /// How often something can be painted smaller that a blur halves so often.

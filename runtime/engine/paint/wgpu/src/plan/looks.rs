@@ -63,11 +63,11 @@ impl<'a> Planner<'a, '_> {
             return Source::Painted(self.painted(here, at, |_| Vec::new()));
         };
 
-        // Another shader that follows has a fine part of its own, and that is
-        // what it asks for here.
-        let later = group.effects[count..].iter();
+        // What the picture shows of it, with all that later steps need for that.
+        // Another shader has a fine part of its own, with some pixels around it.
+        let later = group.effects[count..].iter().rev();
         let picture = later.fold(group.shows, |area, effect| match effect {
-            Effect::Look(_) => area,
+            Effect::Look(_) => area.wider(LEAST),
             _ => effects::needs(area, effect, &node.place),
         });
         let all = |list: List<'a>| {
@@ -79,10 +79,13 @@ impl<'a> Planner<'a, '_> {
         let room = self.room.pixels;
         let has_room = |block: &Block| fits(block.size.map(f64::from), room);
         let shown = here.shown.area();
-        let least = near(&[shown], &there, has_room);
+        let least = near(&shown, &there, has_room);
+        let least = least.unwrap_or_else(|| around(&shown, LEAST, &there));
         let (fine, much) = match self.room.looks {
             Looks::Whole => {
-                let fine = near(&[shown.with(picture), shown], &there, has_room);
+                let fine = near(&shown.with(picture), &there, has_room);
+                let fine = fine.or_else(|| self.in_pieces(&picture, &shown, &there));
+                let fine = fine.unwrap_or(least);
                 self.plan.saves.looks |= fine.count() > least.count();
                 (fine, 0)
             }
@@ -93,7 +96,7 @@ impl<'a> Planner<'a, '_> {
         // Nobody can tell the pixels of a rough image apart, so what is coarser
         // does as well there.
         let many = if rough { 1 } else { MANY };
-        let is_all = whole.count() <= many * few && has_room(&whole);
+        let is_all = fine == whole || whole.count() <= many * few && has_room(&whole);
         let much = few.max(much);
 
         let input = Role::after(count - 1);
@@ -119,24 +122,52 @@ impl<'a> Planner<'a, '_> {
             back,
             within,
             end,
-            fine: self.worked_on(here, Name::new(list, at, input), fine),
+            fine: self.pieces(here, Name::new(list, at, input), fine),
             coarse,
             all: whole,
             rough,
         })
     }
+
+    /// All that the picture shows, if there is room for it in pieces. That is the
+    /// same for all that ask for it, so it is only painted once in a window.
+    fn in_pieces(&self, picture: &Area, shown: &Area, all: &Area) -> Option<Block> {
+        let block = around(picture, WIDER, all);
+        // Rounding makes hardly more of what is asked for.
+        let is_all = block.with(around(shown, LEAST, all)) == block;
+        let has_room = fits(block.size.map(f64::from), self.room.in_pieces());
+        (is_all && has_room).then_some(block)
+    }
+
+    /// Ask for all these pixels of a still, each with the part that it has. If
+    /// they are too many for one, pieces of them are stills of their own.
+    fn pieces(&mut self, by: &Here<'a>, name: Name<'a>, block: Block) -> Vec<(usize, Block)> {
+        if fits(block.size.map(f64::from), self.room.pixels) {
+            return vec![(self.worked_on(by, name, block), block)];
+        }
+        let mut parts = vec![block];
+        while parts[0].count() > self.room.piece() {
+            parts = parts.into_iter().flat_map(Block::halves).collect();
+        }
+        let pieces = parts.into_iter().map(|part| {
+            // A pixel at a slanted edge can show the one beside it.
+            let there = part.grown([2; 2], [2; 2]).near(block);
+            (self.piece_of(by, name, there), part)
+        });
+        pieces.collect()
+    }
 }
 
-/// The first of some areas that has room, with some pixels around it, and with as
-/// few as it needs if there isn't room for more.
-fn near(areas: &[Area], all: &Area, has_room: impl Fn(&Block) -> bool) -> Block {
-    let with = |area: &Area, by: f64| Block::around(area.wider(by).within(*all));
-    let tries = areas.iter().flat_map(|area| {
-        let [width, height] = [0, 1].map(|axis| area.max[axis] - area.min[axis]);
-        let wide = width.max(height) * WIDE;
-        [wide.max(WIDER), LEAST].map(|by| with(area, by))
-    });
-    let tries: Vec<_> = tries.collect();
-    let smallest = *tries.last().expect("there is an area");
-    tries.into_iter().find(has_room).unwrap_or(smallest)
+/// An area with so many pixels around it, as far as there is something.
+fn around(area: &Area, by: f64, all: &Area) -> Block {
+    Block::around(area.wider(by).within(*all))
+}
+
+/// The same with some pixels, or with as few as it needs if there isn't room for
+/// more.
+fn near(area: &Area, all: &Area, has_room: impl Fn(&Block) -> bool) -> Option<Block> {
+    let [width, height] = [0, 1].map(|axis| area.max[axis] - area.min[axis]);
+    let wide = (width.max(height) * WIDE).max(WIDER);
+    let tries = [wide, LEAST].map(|by| around(area, by, all));
+    tries.into_iter().find(has_room)
 }

@@ -270,8 +270,10 @@ impl Layout {
             }
             Source::Look(about) => {
                 let ready = looks.want(about)?;
+                let fine = about.fine.iter();
+                let fine: Vec<_> = fine.map(|&(still, part)| (image(still), part)).collect();
                 let coarse = about.coarse.map(|(still, _)| image(still));
-                let images = (&image(about.fine), coarse.as_ref());
+                let images = (&fine[..], coarse.as_ref());
                 looked(works, (about, &ready), images, (quality, &shown))
             }
             Source::Behind {

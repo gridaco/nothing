@@ -235,7 +235,10 @@ impl Painter {
                     }
                     Err(Unpainted::Full(full)) => {
                         let much = full.much;
+                        // All that a look reads stays, and each window paints
+                        // that again.
                         let is_hopeless = match much {
+                            TooMuch::Pixels(_) if full.saves.looks => room.is_enough(&window),
                             _ if full.saves.looks => true,
                             TooMuch::Pixels(_) => room.is_plenty(&window) && much.stays(before),
                             TooMuch::Things => window.count() <= DENSE,
@@ -278,7 +281,7 @@ impl Painter {
         let kept = (&mut self.textures, &mut self.tools.workshop.looks);
         let layout = Layout::new(&plan, quality, room, kept)?;
         let mut layout = layout.ok_or(full(pixels))?;
-        let most = room.corners();
+        let most = room.corners;
         let limit = if window.count() > DENSE {
             most
         } else {
