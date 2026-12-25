@@ -46,6 +46,6 @@ fn shows(
 #[test]
 fn shaders_meet_the_shared_cases() -> Result<()> {
     let checked = cases::run("shaders", "", &cases::Rules { refuses, shows })?;
-    ensure!(checked == 215, "{checked} expectations ran, not 215");
+    ensure!(checked == 225, "{checked} expectations ran, not 225");
     Ok(())
 }

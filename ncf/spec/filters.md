@@ -105,7 +105,7 @@ A name is whatever WGSL allows for an input. It begins with a letter or an under
 
 - **Points.** On a shape, group or sequence, a point is in the owner's local units, x to the right and y down. The result moves, turns, stretches and grows with the drawable. On a camera see [below](#on-a-camera).
 - **Colors.** `color`, what `source` returns and every color control are premultiplied linear sRGB, as in every other operation. The result is read the same way. Its alpha is limited to 0 to 1 and each of its other values to 0 to that alpha. A value that isn't a number counts as 0.
-- **Nearby points.** `source(q)` returns the color of the same input at the point `q`. Between samples the colors change evenly. Past the input's edge it is transparent, and on a camera the edge of the frame goes on. `source(p)` is `color`. The input reaches past the frame wherever the drawable does. A reader may hold that part with less detail than what is in view.
+- **Nearby points.** `source(q)` returns the color of the same input at the point `q`. Between samples the colors change evenly. Past the input's edge it is transparent, and on a camera the edge of the frame goes on. A point that isn't a number has no color. `source(p)` is `color`. The input reaches past the frame wherever the drawable does. A reader may hold that part with less detail than what is in view.
 - **Time.** There is no clock and no memory of another frame. A shader moves because a control has keys, so jumping to a frame gives what playing to it gives.
 - **Edges.** An edge that the function makes from its point, such as the rim of a printed dot, comes out as smooth as the edge of a shape. It needs no softening by hand. An edge made from a color is as fine as the input.
 
@@ -119,14 +119,14 @@ A shader paints inside a box and nowhere else. This is the smallest box along th
 | A mesh | Its triangles. |
 | A placed scene or film | Its whole frame. |
 | A blur | The box before it, larger by three `sigma` on every side. |
-| A shadow | A drop shadow and an outer box shadow add the box of the caster, larger by three `sigma` on every side and moved by the offset. Their color makes no difference either. An inner shadow adds nothing. |
+| A shadow | A drop shadow and an outer box shadow add the box of the caster, larger by three `sigma` on every side and moved by the offset. Their color makes no difference either. An inset box shadow adds the geometry it lies in, and an inner shadow nothing. |
 | A shader | The box it paints in, with its reach. |
 | A backdrop blur | The geometry or the mask that limits it. |
 | A mask or a clip | What is common to its own box and the box of what it covers. An inverted clip takes nothing away. |
 
 The filter of a child is measured along the child's own axes, and its box then counts as a rectangle that is transformed with the child. A drawable with an opacity of 0, a placement that isn't active and a shape without paint add nothing. The viewport doesn't limit the box. If nothing was painted, there is no box and the shader paints nothing. To set the box by hand, draw a rectangle with a transparent fill under the artwork.
 
-To paint past the box, as an outline does, the file declares a second function, `reach`. It takes the same controls and returns, as an `f32`, how far to go on all four sides, in the owner's units. The distance is finite and at least 0. It is worked out once for the whole picture, so `reach` can't call `source`.
+To paint past the box, as an outline does, the file declares a second function, `reach`. It takes the same controls, in any order, and returns, as an `f32`, how far to go on all four sides, in the owner's units. The distance is finite and at least 0. It is worked out once for the whole picture, so `reach` can't call `source`. Go a unit further than the effect needs, and the box never cuts its soft edge.
 
 ### On a camera
 
@@ -144,7 +144,7 @@ A shader is a program. A reader runs those of a project only after its user or i
 
 ### What a shader cannot do
 
-A shader repaints a finished picture. It never moves shapes. It has no access to a fill or a stroke by itself, to what is behind its owner, to earlier frames, to another picture or to a blurred copy. A reader may refuse one that takes too long, naming its file.
+A shader repaints a finished picture. It never moves shapes. It has no access to a fill or a stroke by itself, to what is behind its owner, to earlier frames, to another picture or to a blurred copy. A reader may refuse one that takes too long or too much memory, naming its file.
 
 The function follows SwiftUI, where a color effect receives a position, a color and then the author's own arguments, and a layer effect may also read nearby points. A distance past the edge has its precedent in the same place, `maxSampleOffset`. [Color effects](https://developer.apple.com/documentation/swiftui/view/coloreffect%28_:isenabled:%29) · [Layer effects](https://developer.apple.com/documentation/swiftui/view/layereffect%28_:maxsampleoffset:isenabled:%29)
 

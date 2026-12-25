@@ -11,6 +11,8 @@ edit: href="./mix.wgsl" -> href="/shaders/mix.wgsl"
 diag 12:7 local relative
 edit: href="./mix.wgsl" -> href=""
 diag 12:7 local relative
+edit: href="./mix.wgsl" -> href="./mix.wgsl/"
+diag 12:7 a .wgsl file
 edit: <param name="ink" value="#20A060FF"/> -> <animate attributeName="href"><key frame="0" value="a.wgsl" ease="hold"/><key frame="8" value="b.wgsl"/></animate>
 diag 19:9 invalid animation target shader.href
 edit: href="./mix.wgsl" -> href="./mix.wgsl" label="paper"

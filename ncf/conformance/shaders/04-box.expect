@@ -68,6 +68,17 @@ frame 0: ink 48 112 #20A060
 frame 0: ink 55 119 #20A060
 frame 0: clear 39 105
 frame 0: clear 55 121
+# The backdrop blur of nothing.
+frame 0: ink 73 105 #20A060
+frame 0: ink 87 119 #20A060
+frame 0: clear 71 105
+frame 0: clear 87 121
+# Both box shadows, although their color is transparent.
+frame 0: ink 105 105 #20A060
+frame 0: ink 119 105 #20A060
+frame 0: ink 105 119 #20A060
+frame 0: clear 103 105
+frame 0: clear 105 121
 
 # Two units less on every side.
 edit: <param name="width" value="6"/> -> <param name="width" value="4"/>

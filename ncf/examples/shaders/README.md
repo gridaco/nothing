@@ -1,5 +1,7 @@
 # An evening at the lake
 
+![Night falls over a house by a lake. Its reflection ripples, and the windows stay lit.](lake.webp)
+
 Two small [shaders](../../spec/filters.md#shaders) do what no other step of a
 filter can. Both are provisional, like the rules they follow.
 
@@ -11,8 +13,17 @@ filter can. Both are provisional, like the rules they follow.
   in between frames 24 and 72. Whatever is almost white keeps its light, so the
   windows stay lit in the house and in the water.
 
-The scene takes 96 frames at 24 fps. The standalone preview can't run a shader.
-With `--best-effort` it draws the lake without them, from the repository root:
+The scene takes 96 frames at 24 fps, and the picture above shows every second
+one. Run these from the repository root. A shader is a program, so Nothing runs
+it only with your consent:
+
+```sh
+(cd runtime && just host-native)
+runtime/target/debug/nothing render ncf/examples/shaders/lake.nothing --allow-shaders --frames 0,72 --out /tmp/lake
+```
+
+The standalone preview can't run a shader. With `--best-effort` it draws the
+lake without them:
 
 ```sh
 cargo run --locked --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/shaders/lake.nothing --frame 0 --best-effort -o ncf/target/lake.svg

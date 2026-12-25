@@ -913,7 +913,7 @@ has an `.expect` file beside it, in the form of the [shape keys](#shape-keys).
 | [Points](shaders/01-points.nothing) | Points are the owner's units, also when it is stretched, turned, mirrored, inside a smaller group, placed, or seen closer. |
 | [Colors](shaders/02-colors.nothing) | Half of the light between black and white is #BC. A color control paints like the same color in a fill. The result is limited to what a picture can hold. |
 | [Nearby points](shaders/03-nearby.nothing) | Past its edge a drawable is transparent, and what leaves the box isn't painted. |
-| [Box](shaders/04-box.nothing) | Strokes, turned children, blurs, shadows, earlier shaders, placed scenes, masks and clips give the box its size. Whatever isn't painted adds nothing. |
+| [Box](shaders/04-box.nothing) | Strokes, turned children, blurs, shadows, earlier shaders, placed scenes, masks, clips and backdrop blurs give the box its size. Whatever isn't painted adds nothing. |
 | [Steps](shaders/05-steps.nothing) | A shader stands anywhere among the named operations. The owner's mask and opacity come last. |
 | [Camera](shaders/06-camera.nothing) | Only the camera in use applies, to the background as well. Its points are those of the frame at any zoom. |
 | [Frame edge](shaders/07-frame-edge.nothing) | Every step on a camera repeats the edge of the frame. |

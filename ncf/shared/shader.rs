@@ -96,11 +96,12 @@ fn only(node: Node, names: &[&str]) -> Result<(), String> {
 }
 
 fn reference(href: &str) -> Result<(), String> {
-    let path = Path::new(href);
-    if !path.is_relative()
+    // A path drops a slash at its end, but that names a folder.
+    let file = Path::new(href.rsplit('/').next().unwrap_or_default());
+    if !Path::new(href).is_relative()
         || href.contains(':')
         || href.starts_with('\\')
-        || !path
+        || !file
             .extension()
             .is_some_and(|suffix| suffix.eq_ignore_ascii_case("wgsl"))
     {
@@ -184,6 +185,27 @@ mod tests {
             "#FF00003G",
         ] {
             assert!(Control::parse(raw).is_err(), "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn a_shader_is_a_file_that_is_found_from_the_scene() {
+        for href in ["a.wgsl", "./A.WGSL", "../looks/a.b.wgsl", "두께/a b.wgsl"] {
+            assert_eq!(reference(href), Ok(()), "{href:?}");
+        }
+        for href in [
+            "",
+            "a",
+            "a.glsl",
+            ".wgsl",
+            "looks/.wgsl",
+            "a.wgsl/",
+            "a.wgsl/.",
+            "/a.wgsl",
+            "c:/a.wgsl",
+            "https://example.com/a.wgsl",
+        ] {
+            assert!(reference(href).is_err(), "{href:?}");
         }
     }
 

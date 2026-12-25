@@ -128,4 +128,25 @@
     </shape>
     <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
   </group>
+  <!-- A backdrop blur counts with its geometry, even if it softens nothing. -->
+  <group translate-x="80" translate-y="112">
+    <shape>
+      <rect width="16" height="16"/>
+      <backdrop-filter><blur sigma="0"/></backdrop-filter>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
+  <!-- An outer box shadow adds the right half, an inset one the lower half. -->
+  <group translate-x="112" translate-y="112">
+    <shape translate-x="-4" translate-y="-4">
+      <rect width="8" height="8"/>
+      <box-shadow dx="8" dy="0" sigma="0" color="#00000000"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape translate-x="-4" translate-y="4">
+      <rect width="8" height="8"/>
+      <box-shadow inset="true" dx="2" dy="2" sigma="1" color="#00000000"/>
+    </shape>
+    <filter><shader href="./fill.wgsl"><param name="ink" value="#20A060FF"/></shader></filter>
+  </group>
 </scene>
