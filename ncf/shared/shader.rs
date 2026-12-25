@@ -6,13 +6,13 @@ use std::path::Path;
 
 /// The value of a control.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Control {
+pub enum Value {
     Number(f64),
     /// Straight and encoded channels from 0 to 1, as the scene spells them.
     Color([f64; 4]),
 }
 
-impl Control {
+impl Value {
     /// Shaders compute in single precision, so a number has to be finite there.
     pub fn parse(raw: &str) -> Result<Self, String> {
         let expected = || format!("expected a finite number or #RRGGBBAA, got {raw:?}");
@@ -60,7 +60,7 @@ pub fn check(node: Node) -> Result<(), String> {
         return Err(format!("this shader already has a control named {name:?}"));
     }
     required("value")
-        .and_then(|value| Control::parse(value).map(|_| ()))
+        .and_then(|value| Value::parse(value).map(|_| ()))
         .map_err(|error| format!("control {name:?}: {error}"))
 }
 
@@ -68,8 +68,8 @@ pub fn check(node: Node) -> Result<(), String> {
 pub fn check_key(param: Node, value: &str) -> Result<(), String> {
     let name = param.unqualified_attribute("name").unwrap_or_default();
     let error = |error| format!("control {name:?}: {error}");
-    let base = Control::parse(param.unqualified_attribute("value").unwrap_or_default());
-    let (base, key) = (base.map_err(error)?, Control::parse(value).map_err(error)?);
+    let base = Value::parse(param.unqualified_attribute("value").unwrap_or_default());
+    let (base, key) = (base.map_err(error)?, Value::parse(value).map_err(error)?);
     if base.kind() != key.kind() {
         return Err(format!(
             "control {name:?} holds {}, but this key {}",
@@ -164,10 +164,10 @@ mod tests {
 
     #[test]
     fn a_control_is_a_finite_number_or_a_whole_color() {
-        assert_eq!(Control::parse("-.5e1"), Ok(Control::Number(-5.)));
+        assert_eq!(Value::parse("-.5e1"), Ok(Value::Number(-5.)));
         assert_eq!(
-            Control::parse("#FF000033"),
-            Ok(Control::Color([1., 0., 0., 0.2]))
+            Value::parse("#FF000033"),
+            Ok(Value::Color([1., 0., 0., 0.2]))
         );
         for raw in [
             "",
@@ -184,7 +184,7 @@ mod tests {
             "#FF0000330",
             "#FF00003G",
         ] {
-            assert!(Control::parse(raw).is_err(), "{raw:?}");
+            assert!(Value::parse(raw).is_err(), "{raw:?}");
         }
     }
 

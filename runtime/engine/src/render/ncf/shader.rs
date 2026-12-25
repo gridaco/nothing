@@ -8,7 +8,7 @@ use crate::{media::probe::check_regular_file, render_policy::ShaderRefused};
 use anyhow::{Context, Result, anyhow, bail};
 use nothing_format::ncf::{
     self, NcfDocument, UnqualifiedAttributes,
-    shader::{Control as Value, check_name},
+    shader::{Value, check_name},
 };
 use nothing_paint_wgpu::look::{Control, Kind, LONGEST, Program};
 use nothing_picture::{Input, Look, Shader, Shared};
