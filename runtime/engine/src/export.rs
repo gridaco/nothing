@@ -396,12 +396,18 @@ fn write_movie(
     })
 }
 
+/// The frame at which a delivery stopped.
 #[derive(Debug)]
-struct DeliveryFrame(u32);
+struct DeliveryFrame {
+    /// In the project.
+    number: u32,
+    /// In the output.
+    index: u32,
+}
 
 impl std::fmt::Display for DeliveryFrame {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "render delivery frame {}", self.0)
+        write!(formatter, "render frame {}", self.number)
     }
 }
 
@@ -409,7 +415,7 @@ impl std::fmt::Display for DeliveryFrame {
 pub fn failure_diagnostics(error: &anyhow::Error) -> Vec<ExportDiagnostic> {
     let ranges = error
         .downcast_ref::<DeliveryFrame>()
-        .map(|frame| vec![[frame.0, frame.0 + 1]])
+        .map(|frame| vec![[frame.index, frame.index + 1]])
         .unwrap_or_default();
     crate::render_policy::diagnostics(error)
         .into_iter()
@@ -421,20 +427,23 @@ pub fn failure_diagnostics(error: &anyhow::Error) -> Vec<ExportDiagnostic> {
 }
 
 /// Render every frame of an output once, and note which diagnostics belong to
-/// which frames. The staging callback owns its temporary output and discards it
-/// on error.
+/// which frames. The staging callback asks for the project's frames in the order
+/// of the output. It owns its temporary output and discards it on error.
 pub fn render_delivery<T>(
     mut render: impl FnMut(u32) -> Result<Frame>,
     stage: impl FnOnce(&mut dyn FnMut(u32) -> Result<Frame>) -> Result<T>,
 ) -> Result<(T, Option<RenderPainter>, Vec<ExportDiagnostic>)> {
     let mut painter = None;
     let mut diagnostics: Vec<ExportDiagnostic> = Vec::new();
+    let mut rendered = 0;
     let delivery = stage(&mut |number| {
+        let index = rendered;
+        rendered += 1;
         let frame = render(number)
             .map_err(|error| {
                 crate::render_policy::into_failure(error, "delivery_sample_failed", "render")
             })
-            .context(DeliveryFrame(number))?;
+            .context(DeliveryFrame { number, index })?;
         painter = frame.render.painter;
         for diagnostic in &frame.diagnostics {
             if let Some(entry) = diagnostics
@@ -445,15 +454,15 @@ pub fn render_delivery<T>(
                     .ranges
                     .last_mut()
                     .expect("diagnostic starts with a range");
-                if last[1] == number {
+                if last[1] == index {
                     last[1] += 1;
-                } else if last[1] < number {
-                    entry.ranges.push([number, number + 1]);
+                } else if last[1] < index {
+                    entry.ranges.push([index, index + 1]);
                 }
             } else {
                 diagnostics.push(ExportDiagnostic {
                     diagnostic: diagnostic.clone(),
-                    ranges: vec![[number, number + 1]],
+                    ranges: vec![[index, index + 1]],
                 });
             }
         }
@@ -544,23 +553,25 @@ fn encode_attempt(
                 Path::new(encoder.get_program()).display()
             )
         })?;
-    let result = (|| -> Result<()> {
+    let fed = (|| -> Result<std::io::Result<()>> {
         let mut pipe = child.stdin.take().context("encoder input closed")?;
         for number in 0..frames {
             let rgba = render_rgba(number)?;
-            pipe.write_all(&rgba)
-                .context("feed compositor output to encoder")?;
+            if let Err(error) = pipe.write_all(&rgba) {
+                return Ok(Err(error));
+            }
         }
-        Ok(())
+        Ok(Ok(()))
     })();
-    if result.is_err() {
+    if !matches!(fed, Ok(Ok(()))) {
         let _ = child.kill();
     }
     let output = child.wait_with_output()?;
     errors.rewind()?;
     let mut diagnostic = String::new();
     errors.read_to_string(&mut diagnostic)?;
-    result.with_context(|| format!("encode frame stream: {diagnostic}"))?;
+    // A frame that can't be rendered isn't the encoder's fault.
+    fed?.with_context(|| format!("encode frame stream: {diagnostic}"))?;
     ensure!(
         output.status.success(),
         "FFmpeg delivery failed: {diagnostic}"
@@ -597,6 +608,33 @@ fn delivery_digest_matches_the_raw_rgba_input() -> Result<()> {
         digest,
         "47c115548380fad8ce9a00f975f3a9d2adfb9471f19743c9b5ec39840f92dda0"
     );
+    Ok(())
+}
+
+/// An encoder that fails says why, whether it still takes frames or not.
+#[test]
+fn an_encoder_that_fails_is_named_with_its_words() -> Result<()> {
+    let work = tempfile::tempdir()?;
+    let audio = work.path().join("silent.f32le");
+    std::fs::write(&audio, vec![0; BYTES_PER_SAMPLE_FRAME])?;
+    // It can't halve the colors of an odd height.
+    let size = [16, 15];
+    for frames in [1, 400] {
+        let error = encode_attempt(
+            size,
+            FrameRate(24, 1),
+            frames,
+            &audio,
+            &work.path().join("movie.mp4"),
+            |_| Ok(Arc::new(vec![255; 16 * 15 * 4])),
+        )
+        .expect_err("the height is odd");
+        let words = format!("{error:#}");
+        let is_named = ["encode frame stream: ", "FFmpeg delivery failed: "]
+            .iter()
+            .any(|name| words.starts_with(name));
+        ensure!(is_named && words.contains("16x15"), "{words}");
+    }
     Ok(())
 }
 
@@ -715,6 +753,9 @@ mod tests {
             assert_eq!(diagnostics.len(), 1);
             assert_eq!(diagnostics[0].ranges, [[1, 2]]);
             assert_eq!(diagnostics[0].diagnostic.code, "gpu_artwork_failed");
+            // The encoder did nothing wrong, so it isn't named.
+            let words = format!("{error:#}");
+            assert!(words.starts_with("render frame 1: [gpu_"), "{words}");
             assert!(!path.exists());
         }
 

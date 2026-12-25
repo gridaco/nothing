@@ -639,8 +639,8 @@ fn write_render_images(
     let adapter = std::cell::RefCell::new(None);
     u32::try_from(frames.len()).context("too many requested frames")?;
     let ((staging, results), painter, diagnostics) = nothing_engine::export::render_delivery(
-        |index| {
-            let (frame, name) = render(frames[index as usize])?;
+        |number| {
+            let (frame, name) = render(number)?;
             *adapter.borrow_mut() = Some(name);
             Ok(frame)
         },
@@ -650,9 +650,8 @@ fn write_render_images(
                 .tempdir_in(parent)
                 .with_context(|| format!("prepare output beside {}", out.display()))?;
             let mut results = Vec::new();
-            for (index, number) in frames.iter().enumerate() {
-                let frame =
-                    sample(index as u32).with_context(|| format!("render frame {number}"))?;
+            for (index, &number) in frames.iter().enumerate() {
+                let frame = sample(number)?;
                 let name = format!("{index:03}-f{number:04}.png");
                 save_png(&staging.path().join(&name), frame.size, &frame.rgba)?;
                 results.push(serde_json::json!({
