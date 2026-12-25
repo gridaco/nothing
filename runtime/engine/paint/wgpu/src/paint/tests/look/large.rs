@@ -3,7 +3,7 @@
 use super::*;
 use crate::paint::tests::{
     endless::room,
-    space::{self, View, open, view},
+    space::{self, View, lens, open, turned, view},
     windows::{self, CORNERS},
 };
 use nothing_picture::{Lens, Pose};
@@ -220,6 +220,54 @@ fn a_larger_group_takes_no_more_room() {
     for size in [1e4, 1e6, 1e9] {
         let now = takes(size);
         assert!(now * 5 < first * 6, "{size}: {now} after {first}");
+    }
+}
+
+/// A look can reach as far as a number goes, what it changes can be as large, and
+/// a deep zoom takes every edge far away. The picture is full of it then, also
+/// on a plane.
+#[test]
+fn nothing_is_too_far_out_for_a_look() {
+    let mut painter = painter();
+    let shape = |size: f32| {
+        vec![(
+            Place::HERE,
+            drawing(rect([-size; 2], [size; 2]), plain(INK)),
+        )]
+    };
+    let fill = |reach| look(FILL, &[Input::Color(INK)], reach);
+    let read = || vec![look(READ, &[], 0.)];
+    let around = |steps| grouped(Place::HERE, effects(steps), shape(3.));
+    let tilted = |items| {
+        let pose = turned([40., 30., 0.], 50., 35.);
+        view(lens(), vec![(pose, items)]).picture()
+    };
+    // None of these planes ends in the picture.
+    let mut plain = |picture| paint(&mut painter, &picture, Quality::Draft);
+    let full = |size| grouped(Place::HERE, Group::default(), shape(size));
+    let flat_expected = plain(Picture::of(space::SIZE, full(1e3)));
+    let tilted_expected = plain(tilted(full(1e6)));
+    for far in [1.6e7, 1.7e7, 1e9, 2.1e9, 2.2e9, 1e12, 1e20, f32::MAX] {
+        let zoom = Place {
+            across: [far.min(1e12), 0., 0.],
+            down: [0., far.min(1e12), 0.],
+        };
+        for (name, items) in [
+            ("reaches far", around(vec![fill(far)])),
+            ("reaches far twice", around(vec![fill(far), fill(far)])),
+            (
+                "is large",
+                grouped(Place::HERE, effects(read()), shape(far)),
+            ),
+            ("is near", grouped(zoom, effects(read()), shape(1e3))),
+        ] {
+            let flat = Picture::of(space::SIZE, items.clone());
+            for (picture, expected) in [(flat, &flat_expected), (tilted(items), &tilted_expected)] {
+                let shown = paint(&mut painter, &picture, Quality::Draft);
+                let (count, most) = apart(&shown, expected);
+                assert!(count == 0, "it {name}, {far}: {count} are off by {most}");
+            }
+        }
     }
 }
 

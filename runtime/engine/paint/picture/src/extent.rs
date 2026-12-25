@@ -101,17 +101,19 @@ impl Extent {
         }
     }
 
-    /// The same with fewer digits. Nothing lies outside because of that.
+    /// The same with fewer digits. Nothing lies outside because of that, and
+    /// nothing in a scene goes on past the largest number.
     fn bounds(&self) -> Option<Bounds> {
         // The last ones of those that were there come from rounding.
         const ROUNDED: f64 = 1e-12;
         let below = |at: f64| {
             let near = at as f32;
-            if f64::from(near) - at > ROUNDED * at.abs() {
+            let below = if f64::from(near) - at > ROUNDED * at.abs() {
                 near.next_down()
             } else {
                 near
-            }
+            };
+            below.clamp(f32::MIN, f32::MAX)
         };
         (!self.is_empty()).then(|| Bounds {
             min: self.min.map(below),
@@ -527,6 +529,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn it_never_goes_on_without_an_end() {
+        let far = f32::MAX;
+        let steps = vec![look(far), look(1.), look(far)];
+        let boxes = boxes(steps, |items| {
+            items.push(at([100., -70.]), clear([1., 2.], [3., 4.]));
+        });
+        assert_eq!(boxes, [Some([[-far; 2], [far; 2]]); 3]);
     }
 
     #[test]

@@ -285,14 +285,15 @@ pub(crate) struct Block {
 }
 
 impl Block {
-    /// Every pixel that an area touches. Areas in a painter end somewhere.
+    /// Every pixel that an area touches, unless it is so far away that no picture
+    /// can show something of it. An area can go on farther than pixels count.
     pub(crate) fn around(area: Area) -> Self {
-        if area.is_empty() {
+        let near = area.within(Area::ALL);
+        if area.is_empty() || near.is_empty() {
             return Self::default();
         }
-        // The numbers of far away pixels aren't exact, but nothing sees them.
-        let min = area.min.map(|at| at.floor() as i32);
-        let max = area.max.map(|at| at.ceil() as i32);
+        let min = near.min.map(|at| at.floor() as i32);
+        let max = near.max.map(|at| at.ceil() as i32);
         Self::between(min, max)
     }
 
@@ -466,6 +467,25 @@ mod tests {
         let block = Block::around(area(-0.5, 2.));
         assert_eq!((block.min, block.size), ([-1; 2], [3; 2]));
         assert!(Block::around(Area::NOTHING).is_empty());
+    }
+
+    /// Pixels are counted in whole numbers. Those end, and an area can go on.
+    #[test]
+    fn a_block_ends_where_nothing_shows() {
+        let last = f64::from(i32::MAX);
+        for far in [8000., FAR, FAR + 1., last, last + 2., 1e300] {
+            let area = Area {
+                min: [-far, 10.],
+                max: [far, 20.],
+            };
+            let [min, max] = [-far, far].map(|at| at.clamp(-FAR, FAR) as i32);
+            assert_eq!(Block::around(area), Block::between([min, 10], [max, 20]));
+        }
+        let beyond = |at: f64| Area {
+            min: [at, 10.],
+            max: [at + 1e6, 20.],
+        };
+        assert!([2. * -FAR, FAR, 1e10].map(|at| Block::around(beyond(at)).is_empty()) == [true; 3]);
     }
 
     #[test]
