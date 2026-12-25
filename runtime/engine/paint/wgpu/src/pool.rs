@@ -175,17 +175,20 @@ impl Pool {
         self.make_room(0);
     }
 
-    /// Let go of all that waits, and wait until the device has done so, too. It
-    /// keeps whatever it still paints with.
-    pub(crate) fn clear(&mut self) {
-        self.sheets.0.clear();
-        self.stills.0.clear();
-        self.depths.0.clear();
+    /// Let go of all that waits, but for what fits the textures that come next,
+    /// and wait until the device has done so, too. It keeps whatever it still
+    /// paints with, so hand in what was recorded before.
+    pub(crate) fn wait(&mut self, next: &[(Kind, [u32; 2])]) {
+        let next = next.iter().map(|&(kind, size)| Wanted::new(kind, size));
+        let mut next: Vec<_> = next.collect();
+        self.sheets.keep(&mut next);
+        self.stills.keep(&mut next);
+        self.depths.keep(&mut next);
         // If it is lost, whoever wants the picture finds out.
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
         #[cfg(test)]
         {
-            self.load.now = 0;
+            self.load.now = self.bytes();
         }
     }
 
@@ -214,21 +217,46 @@ impl Pool {
 }
 
 /// Adds up the sheets and stills that something takes, one after another.
-#[derive(Default)]
 pub(crate) struct Taken {
-    /// How many of them wait.
-    free: HashMap<Wanted, usize>,
-    /// How much memory all of them take.
-    pub(crate) bytes: u64,
+    /// How many bytes all of them should take at most.
+    room: u64,
+    /// How many of each wait.
+    free: HashMap<Wanted, u64>,
+    /// How many bytes all of them take now.
+    now: u64,
+    /// The most at one time.
+    pub(crate) most: u64,
 }
 
 impl Taken {
-    pub(crate) fn take(&mut self, (kind, size): (Kind, [u32; 2])) {
-        let wanted = Wanted::new(kind, size);
-        match self.free.get_mut(&wanted) {
-            Some(free) if *free > 0 => *free -= 1,
-            _ => self.bytes += wanted.bytes(),
+    pub(crate) fn new(room: u64) -> Self {
+        Self {
+            room,
+            free: HashMap::new(),
+            now: 0,
+            most: 0,
         }
+    }
+
+    /// Take these at the same time. If there is no room for them, all others
+    /// that wait have to go first, see [`Pool::wait`]. The answer is whether
+    /// that is so.
+    pub(crate) fn take(&mut self, these: &[(Kind, [u32; 2])]) -> bool {
+        for &(kind, size) in these {
+            let wanted = Wanted::new(kind, size);
+            match self.free.get_mut(&wanted) {
+                Some(free) if *free > 0 => *free -= 1,
+                _ => self.now += wanted.bytes(),
+            }
+        }
+        let mut goes = 0;
+        if self.now > self.room {
+            let free = self.free.drain();
+            goes = free.map(|(one, count)| one.bytes() * count).sum();
+        }
+        self.now -= goes;
+        self.most = self.most.max(self.now);
+        goes > 0
     }
 
     pub(crate) fn give_back(&mut self, (kind, size): (Kind, [u32; 2])) {
@@ -281,6 +309,17 @@ impl<T> Kept<T> {
     /// Let go of those that wait for longer.
     fn let_go(&mut self, patience: u32) {
         self.0.retain(|one| one.waits <= patience);
+    }
+
+    /// Let go of those that nobody holds, unless it is one that comes `next`.
+    fn keep(&mut self, next: &mut Vec<Wanted>) {
+        self.0.retain(|one| {
+            if Arc::strong_count(&one.texture) > 1 {
+                return true;
+            }
+            let fits = next.iter().position(|next| *next == one.is);
+            fits.map(|at| next.swap_remove(at)).is_some()
+        });
     }
 
     fn bytes(&self) -> u64 {

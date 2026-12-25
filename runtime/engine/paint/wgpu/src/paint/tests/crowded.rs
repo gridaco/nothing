@@ -210,6 +210,36 @@ fn many_images_take_turns() {
     }
 }
 
+/// Wide blurs in each other read as much for half a picture as for all of it, so
+/// it isn't divided. But each is only there for the next one. The device lets go
+/// of it in between, and that changes nothing.
+#[test]
+fn what_nobody_reads_any_more_makes_room() {
+    let mut items = Items::default();
+    let open: Vec<_> = (0..40).map(|_| items.open()).collect();
+    items.push(
+        Place::HERE,
+        drawing(
+            rect([20., 10.], [70., 50.]),
+            plain(color(0.9, 0.4, 0.1, 1.)),
+        ),
+    );
+    for open in open.into_iter().rev() {
+        let sigma = 4.;
+        items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma }]));
+    }
+    let picture = Picture::of([96, 64], items);
+    let mut plenty = painter();
+    let one = paint(&mut plenty, &picture, Quality::Draft);
+    let mut room = Room::of(ROOM);
+    room.bytes = plenty.pool.load.most / 4;
+    let mut painter = painter();
+    let other = within(&mut painter, &picture, Quality::Draft, room);
+    assert!(one == bytes(&other.unwrap()));
+    let most = painter.pool.load.most;
+    assert!(most <= room.bytes, "{most} of {}", room.bytes);
+}
+
 /// So many see-through planes with fine stripes. Each covers the picture, and
 /// they lean to a side by so many degrees.
 fn panes(count: usize, radius: f64, lean: f64) -> Picture {

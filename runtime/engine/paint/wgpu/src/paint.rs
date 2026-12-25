@@ -13,6 +13,7 @@ use crate::{
         Plan, Room, Saves,
         batch::Batch,
         layout::{Layout, Stage},
+        memory::Memory,
         nodes::Nodes,
     },
     pool::Pool,
@@ -317,10 +318,9 @@ impl Painter {
             draws.flat_map(Call::reads).collect()
         });
         let drawn: Vec<_> = drawn.collect();
-        let done = layout.done(&drawn);
-        let bytes = layout.bytes(&done);
-        let much = TooMuch::Bytes(bytes);
-        if bytes > room.bytes && (saves.any() || !much.stays(before)) {
+        let memory = Memory::new(&layout, &drawn, room.bytes);
+        let much = TooMuch::Bytes(memory.all);
+        if memory.all > room.bytes && (saves.any() || !much.stays(before)) {
             return Err(full(much));
         }
 
@@ -348,7 +348,7 @@ impl Painter {
         // Then all that the device needs before it starts. If the picture is
         // divided, whatever the last window took goes first.
         if window.size != picture.size {
-            self.pool.clear();
+            self.pool.wait(&[]);
         }
         self.tools.want(&layout, &draws);
         self.textures.finish(&self.tools.bindings);
@@ -372,7 +372,7 @@ impl Painter {
             works: self.tools.workshop.shared(&works, &numbers),
             watched: watched.as_ref(),
             calls,
-            done,
+            memory,
             splits,
             turns,
             tools: &self.tools,

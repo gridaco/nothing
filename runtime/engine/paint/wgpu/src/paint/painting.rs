@@ -8,6 +8,7 @@ use crate::{
     plan::{
         batch::Batch,
         layout::{Layout, Stage},
+        memory::Memory,
     },
     pool::{Finished, Kind, Pool, Sheet},
     portions::Portions,
@@ -39,8 +40,7 @@ pub(super) struct Painting<'p> {
     pub(super) watched: Option<&'p Watched>,
     /// The draws of each run, by stage.
     pub(super) calls: Vec<Vec<Range<usize>>>,
-    /// Which textures nothing reads any more, by stage.
-    pub(super) done: Vec<Vec<usize>>,
+    pub(super) memory: Memory,
     /// The lines that split pixels, by stage.
     pub(super) splits: Vec<Range<u32>>,
     /// The turns of each batch, by stage.
@@ -70,6 +70,10 @@ impl Painting<'_> {
     pub(super) fn record(mut self, recorder: &mut Recorder<'_>) -> Arc<Finished> {
         let mut there = There::default();
         for (number, stage) in self.layout.stages.iter().enumerate() {
+            if self.memory.waits[number] {
+                recorder.hand_in();
+                self.pool.wait(&stage.takes());
+            }
             let (kind, size) = stage.texture();
             let bindings = &self.tools.bindings;
             let to = self.pool.still(bindings, self.textures, kind, size);
@@ -80,7 +84,7 @@ impl Painting<'_> {
                 Stage::Works(shelf) => self.shelf(recorder, shelf, &there, &to.view),
             }
             there.0.push(Some(to));
-            for &texture in &self.done[number] {
+            for &texture in &self.memory.done[number] {
                 there.0[texture] = None;
             }
         }

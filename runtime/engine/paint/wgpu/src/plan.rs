@@ -13,6 +13,7 @@ pub(crate) mod batch;
 mod images;
 pub(crate) mod layout;
 mod looks;
+pub(crate) mod memory;
 pub(crate) mod nodes;
 pub(crate) mod order;
 mod sources;

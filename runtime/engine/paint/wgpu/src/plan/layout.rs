@@ -10,7 +10,7 @@ use crate::{
     lens::Album,
     look::{Looks, looked},
     mark::{self, TONE, Tones},
-    pool::{Kind, STILL, Taken},
+    pool::{Kind, STILL},
     sheet::{LONGEST, SHEET, Shelf},
     soften::{self, Image, Shown},
     split::SPLIT,
@@ -42,7 +42,7 @@ pub(crate) enum Stage {
 }
 
 impl Stage {
-    /// What kind of texture it takes, and of which size.
+    /// What kind of texture it finishes, and of which size.
     pub(crate) fn texture(&self) -> (Kind, [u32; 2]) {
         match self {
             Self::Tones(shelf) => (Kind::plain(TONE), shelf.size),
@@ -57,6 +57,18 @@ impl Stage {
             }
             Self::Works(shelf) => (Kind::plain(STILL), shelf.size),
         }
+    }
+
+    /// All textures that it takes until it is done. The first one is what it
+    /// finishes.
+    pub(crate) fn takes(&self) -> Vec<(Kind, [u32; 2])> {
+        let mut these = vec![self.texture()];
+        if let Self::Images(batch) = self {
+            these.push((Kind::plain(SPLIT), batch.sheets[0].size));
+            let sheets = batch.sheets.iter();
+            these.extend(sheets.map(|tiles| (Kind::sampled(SHEET), tiles.sheet())));
+        }
+        these
     }
 }
 
@@ -164,57 +176,6 @@ impl Layout {
             self.left[work] = Place { texture, at };
         }
         self.stages.push(stage);
-    }
-
-    /// Which textures nothing reads any more, once a stage is done. The picture
-    /// itself is never among them. `drawn` are the textures that the draws of
-    /// each stage read.
-    pub(crate) fn done(&self, drawn: &[Vec<usize>]) -> Vec<Vec<usize>> {
-        let mut last = vec![None; self.stages.len()];
-        for (number, stage) in self.stages.iter().enumerate() {
-            let mut reads = |texture: usize| last[texture] = Some(number);
-            drawn[number].iter().copied().for_each(&mut reads);
-            let shelves = match stage {
-                Stage::Album(album) => &album.shelves[..],
-                Stage::Works(shelf) => std::slice::from_ref(shelf),
-                Stage::Tones(_) | Stage::Images(_) => &[],
-            };
-            for &(work, _) in shelves.iter().flat_map(|shelf| &shelf.boxes) {
-                let work = &self.works.list[work];
-                let places = [Some(work.from), work.other].into_iter().flatten();
-                let places = places.filter_map(|from| self.place(from));
-                places.for_each(|place| reads(place.texture));
-            }
-        }
-        last[self.stills[0].texture] = None;
-        let mut done = vec![Vec::new(); self.stages.len()];
-        for (texture, last) in last.into_iter().enumerate() {
-            if let Some(last) = last {
-                done[last].push(texture);
-            }
-        }
-        done
-    }
-
-    /// How many bytes all textures take together. One that nothing reads any
-    /// more stands in for the next one of its size, see [`done`](Self::done).
-    pub(crate) fn bytes(&self, done: &[Vec<usize>]) -> u64 {
-        let mut taken = Taken::default();
-        for (stage, done) in self.stages.iter().zip(done) {
-            taken.take(stage.texture());
-            if let Stage::Images(batch) = stage {
-                let split = (Kind::plain(SPLIT), batch.sheets[0].size);
-                let sheets = batch.sheets.iter();
-                let sheets = sheets.map(|tiles| (Kind::sampled(SHEET), tiles.sheet()));
-                let these: Vec<_> = sheets.chain([split]).collect();
-                these.iter().for_each(|one| taken.take(*one));
-                these.into_iter().for_each(|one| taken.give_back(one));
-            }
-            for &texture in done {
-                taken.give_back(self.stages[texture].texture());
-            }
-        }
-        taken.bytes
     }
 
     /// Where a work finds what it reads, unless that was uploaded.
