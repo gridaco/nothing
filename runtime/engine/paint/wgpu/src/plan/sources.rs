@@ -197,12 +197,19 @@ impl<'a> Planner<'a, '_> {
             [0, 0] => u32::from(sight.goes_on),
             _ => HALVINGS,
         };
-        let small = small.into_iter().zip(&areas).map(|(times, area)| {
-            let least = self.halvings(list, [hides; 2], area, self.room.pixels);
-            [0, 1].map(|axis| times[axis].max(least[axis]))
-        });
-        let small: Vec<_> = small.collect();
-        let parts = small.into_iter().enumerate().map(|(number, times)| {
+        let least = areas.iter();
+        let least = least.map(|area| self.halvings(list, [hides; 2], area, self.room.pixels));
+        let least: Vec<_> = least.collect();
+        // A study is painted window by window, and each has room for all pixels
+        // of what it shows.
+        let can_wait = sight.is_read && whole == [0; 2] && self.plan.saves.studies;
+        self.plan.is_coarse |= can_wait && {
+            let mut parts = sight.parts.iter().zip(&areas).zip(&least);
+            parts.any(|((part, area), &least)| least != [0; 2] || part.is_short && !area.is_empty())
+        };
+        let small = small.into_iter().zip(least);
+        let small = small.map(|(times, least)| [0, 1].map(|axis| times[axis].max(least[axis])));
+        let parts = small.enumerate().map(|(number, times)| {
             let list = self.smaller(list, times);
             let part = &sight_in(list).parts[number];
             let halved = self.spared(list, sight_in(list), number);

@@ -204,6 +204,87 @@ fn the_widest_frame_is_the_same_through_a_look() {
     }
 }
 
+/// A plane full of cards.
+fn cards(name: &'static str, pose: Pose) -> Shot {
+    let mut items = Items::default();
+    let ground = plain(color(0.8, 0.75, 0.6, 1.));
+    items.push(Place::HERE, drawing(rect([-400.; 2], [400.; 2]), ground));
+    for at in 0..60 * 60 {
+        let [x, y] = [(at % 60) * 7, (at / 60) * 5].map(|at| at as f32);
+        let [left, top] = [x - 210., y - 150.];
+        let card = rect([left, top], [left + 4.3, top + 2.7]);
+        items.push(Place::HERE, drawing(card, plain(INK)));
+    }
+    let Picture { size, scene, .. } = view(lens(), vec![(pose, items)]).picture();
+    Shot {
+        name,
+        size,
+        inside: Inside::Space(Shared::new(scene)),
+        scale: 1,
+    }
+}
+
+/// If a picture shows only a part of a scene, a look can still read all of that.
+/// Planes in it stay as fine as without a look.
+///
+/// Where a picture is divided changes a plane a bit that stands aslant. So a look
+/// may change it as much as that does.
+#[test]
+fn planes_that_go_on_past_a_picture_stay_as_fine() {
+    let mut painter = painter();
+    let wall = [10., 5., -100.];
+    for (name, pose, is_even) in [
+        ("a wall", turned(wall, 0., 0.), true),
+        ("a steep wall", turned(wall, 60., 20.), false),
+        ("a floor", turned([10., 60., 0.], 80., 0.), false),
+    ] {
+        let mut shot = cards(name, pose);
+        for (scale, parts, times) in [
+            (4, [1, 4], 1),
+            (8, [2, 2], 2),
+            // For all that is seen here, an image would be longer than any can
+            // be. The second time, there is room for everything else.
+            (48, [1, 32], 2),
+            (48, [1, 32], 16),
+        ] {
+            shot.scale = scale;
+            let mut painted = |steps: &[Effect], rows, times| {
+                let mut picture = shot.picture(&[], steps);
+                let [width, height] = [0, 1].map(|axis| picture.size[axis] / parts[axis]);
+                picture.size = [width, height + rows];
+                // There is room for what a look needs around the picture, too.
+                let room = Room::of(u64::from((width + 24) * (height + 24)) * times);
+                let mut painted = shot.painted(&mut painter, &picture, room);
+                painted.truncate((width * height) as usize);
+                painted
+            };
+            let plain = painted(&[], 0, times);
+            let read = painted(&[look(READ, &[], 0.)], 0, times);
+            if is_even {
+                let (count, most) = apart(&read, &plain);
+                assert!(
+                    f64::from(most) <= 1. + coarse(),
+                    "{name} {scale}, {times}: {count} are off by up to {most}"
+                );
+                continue;
+            }
+            let off = |shown: Vec<[u8; 4]>| {
+                let off = shown.iter().zip(&plain).map(|(one, other)| {
+                    let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
+                    f64::from(off.max().unwrap_or(0))
+                });
+                off.sum::<f64>() / plain.len() as f64
+            };
+            let others = [painted(&[], 10, times), painted(&[], 0, times * 2)];
+            let (read, divided) = (off(read), others.map(off).into_iter().fold(0., f64::max));
+            assert!(
+                read <= divided * 1.5,
+                "{name} {scale}, {times}: {read}, and {divided} if it is divided elsewhere"
+            );
+        }
+    }
+}
+
 /// If there is no room for what is painted before, each window has the part that
 /// it shows itself.
 #[test]

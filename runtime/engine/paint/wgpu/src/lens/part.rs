@@ -61,6 +61,9 @@ pub(crate) struct Part {
     pub(crate) seen: Area,
     /// They read so far around that.
     pub(crate) margin: f64,
+    /// Whether it has fewer pixels than it should, because no image can be so
+    /// long.
+    pub(crate) is_short: bool,
     /// How many pixels of the image a square of the plane has, with sides of
     /// one unit.
     per_square: f64,
@@ -268,6 +271,7 @@ impl<'a> Stand<'a> {
             place,
             seen: area,
             margin: 0.,
+            is_short: !is_rest && shorter != [1.; 2],
             per_square,
             behind: per_square * middle.powi(3) / ((least + most) / 2.),
             loose: if shorter == [1.; 2] {
@@ -382,6 +386,7 @@ impl Part {
             place: ToPixels::scaled([1.; 2]),
             seen: Area::NOTHING,
             margin: 0.,
+            is_short: false,
             per_square: 0.,
             behind: 0.,
             loose: 1.,
@@ -414,6 +419,7 @@ impl Part {
             place: small.after(&self.place),
             seen: small.area_of(&self.seen),
             margin: 0.,
+            is_short: self.is_short,
             per_square: self.per_square * part,
             behind: self.behind * part,
             loose: self.loose,

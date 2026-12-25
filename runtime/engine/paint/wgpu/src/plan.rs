@@ -46,6 +46,9 @@ pub(crate) struct Plan<'a> {
     /// All that is on the textures of the studies that looks can read.
     pub(crate) studies: Vec<Block>,
     pub(crate) saves: Saves,
+    /// Whether planes are coarser than they show, only because a look reads so
+    /// much of them. It could find them in a study.
+    is_coarse: bool,
 }
 
 /// An image that is painted in every pass, on samples of its own. One other
@@ -443,11 +446,11 @@ impl<'a> Plan<'a> {
         blocks.map(Block::count).sum()
     }
 
-    /// Whether each image has its place.
+    /// Whether each image has its place, and all pixels that it should have.
     pub(crate) fn fits(&self, room: Room) -> bool {
         let images = self.images.iter().map(|image| &image.block);
         let mut blocks = images.chain(self.stills.iter().map(|still| &still.block));
-        blocks.all(|block| fits(block.size.map(f64::from), room.pixels))
+        !self.is_coarse && blocks.all(|block| fits(block.size.map(f64::from), room.pixels))
     }
 }
 
