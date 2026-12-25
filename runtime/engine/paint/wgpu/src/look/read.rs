@@ -1,7 +1,7 @@
 //! Reads an author's shader: what it declares, and what is wrong with it. That
 //! needs no device, and nothing of the shader runs.
 use super::{
-    limits, statements, stop, tables,
+    limits, statements, stop, tables, types,
     words::{Declared, declared, words},
 };
 use crate::shader::Mistake;
@@ -175,7 +175,7 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo), Mistake> {
         options.capabilities = CAPABILITIES;
         Frontend::new_with_options(options).parse(text)
     };
-    let module = parse(&format!("{text}\n{SOURCE}")).map_err(|error| {
+    let mut module = parse(&format!("{text}\n{SOURCE}")).map_err(|error| {
         let is_theirs = place(&error).is_some_and(|at| at < text.len());
         // Otherwise something is still open where their text ends.
         let error = match parse(text) {
@@ -185,6 +185,7 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo), Mistake> {
         let at = place(&error).unwrap_or(text.len());
         Mistake::at(file, text, at, words_of(&error))
     })?;
+    types::once(&mut module);
     let info = validated(&module).map_err(|error| {
         // The last one is the closest.
         let last = error.spans().last().map(|(span, _)| *span);
@@ -200,10 +201,11 @@ fn validated(module: &Module) -> Result<ModuleInfo, Box<WithSpan<ValidationError
     Validator::new(ValidationFlags::all(), CAPABILITIES).validate(module)
 }
 
-/// Where a mistake shows first.
+/// Where a mistake shows first. The library has no place for some things, such
+/// as a pointer to a variable.
 fn place(error: &ParseError) -> Option<usize> {
-    let (span, _) = error.labels().next()?;
-    Some(span.to_range()?.start)
+    let mut places = error.labels().filter_map(|(span, _)| span.to_range());
+    Some(places.next()?.start)
 }
 
 fn words_of(error: &ParseError) -> String {
@@ -225,6 +227,14 @@ fn words_of(error: &ParseError) -> String {
     types.retain(|ty| seen.insert(ty.clone()));
     if let (Some((_, is)), false) = (error.labels().nth(1), types.is_empty()) {
         notes = vec![plain(is), format!("allowed: {}", types.join(", "))];
+    }
+    // The library shows what an `alias` stands for, and still takes a list with
+    // one for another type.
+    let mut names = HashSet::new();
+    let mut names_in = words.split('`').skip(1).step_by(2);
+    if names_in.any(|name| !names.insert(name)) {
+        let words = "they only differ by an `alias`. Write the type itself in its place";
+        notes.push(words.to_owned());
     }
     if notes.is_empty() {
         words
@@ -713,6 +723,25 @@ mod tests {
                 with("return color * half(amount); } fn half(a: f32) -> f32 { return half(a);"),
                 "3:37: declaration of `half` is recursive",
             ),
+            // An `alias` in a list is another type to the library.
+            (
+                format!(
+                    "alias Ink = vec4f;\n{}",
+                    with("let inks: array<Ink, 1> = array(color); return inks[0];")
+                ),
+                "4:7: the type of `inks` is expected to be `array<vec4<f32>, 1>`, but got \
+                 `array<vec4<f32>, 1>` (they only differ by an `alias`. Write the type itself \
+                 in its place)",
+            ),
+            (
+                format!(
+                    "alias Row = array<f32, 2>;\nfn put(row: ptr<function, Row>) {{ }}\n{}",
+                    with("var row = array(1.0, 2.0); put(&row); return color;")
+                ),
+                "5:34: expected `ptr<function, array<f32, 2>>`, found \
+                 `ptr<function, array<f32, 2>>` (they only differ by an `alias`. Write the \
+                 type itself in its place)",
+            ),
             (
                 with("return subgroupAdd(color);"),
                 "3:10: Shader requires capability Capabilities(SUBGROUP)",
@@ -818,6 +847,11 @@ mod tests {
                 "3:4: `paint` is an entry point. The engine only calls `effect`",
             ),
             (
+                "alias Row = array<f32, 2>; alias Line = array<f32, 2>;\n@compute \
+                 @workgroup_size(1)\nfn sum(@builtin(local_invocation_id) id: vec3u) { }",
+                "4:4: `sum` is an entry point. The engine only calls `effect`",
+            ),
+            (
                 "@group(0) @binding(0) var other: texture_2d<f32>;",
                 "2:23: `other` can't be here. A variable outside of a function is a \
                  `var<private>`, and the picture comes from `source`",
@@ -826,6 +860,17 @@ mod tests {
                 "var<workgroup> sum: f32;",
                 "2:1: `sum` can't be here. A variable outside of a function is a \
                  `var<private>`, and the picture comes from `source`",
+            ),
+            (
+                "alias Row = array<f32, 2>; alias Line = array<f32, 2>;\n\
+                 @group(0) @binding(0) var film: texture_external;",
+                "1:1: Capability Capabilities(TEXTURE_EXTERNAL) is required",
+            ),
+            (
+                "alias Row = array<f32, 2>; alias Line = array<f32, 2>;\n\
+                 override steps = vec3u(1, 2, 3).z;",
+                "3:1: `steps` is an `override`. Only an input of `effect` gets its value from \
+                 the scene",
             ),
             (
                 "override much: f32 = 0.5;",

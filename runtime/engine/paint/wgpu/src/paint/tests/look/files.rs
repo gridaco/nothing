@@ -136,6 +136,39 @@ fn a_card_takes_every_list() {
     }
 }
 
+/// An `alias` is only another name for a type, also if two stand for the same.
+#[test]
+fn a_type_can_have_several_names() {
+    let text = "alias Row = array<f32, 2>;
+        alias Line = array<f32, 2>;
+        alias Rows = array<Row, 2>;
+        alias Ink = vec4f;
+        struct Kept { row: Row }
+        const ROW: Row = array(0.25, 0.75);
+        const PLAIN = array(0.25, 0.75);
+        const ROWS: Rows = array(array(0.0, 0.0), array(0.25, 0.75));
+        var<private> mine: Row = array(0.0, 0.75);
+        fn give(x: f32) -> Row { return array(0.25, x); }
+        fn put(row: ptr<function, Row>, x: f32) { (*row)[1] = x; }
+        fn least(row: Row, other: Line) -> f32 { return min(row[1], other[1]); }
+        fn effect(p: vec2f, color: vec4f) -> Ink {
+            let i = i32(color.a);
+            let much = 0.75 * color.a;
+            var row: Row = array(0.25, 0.0);
+            put(&row, much);
+            var line: Line;
+            line = array(0.25, much);
+            var other: Line = Row(0.25, much);
+            let kept = Kept(array(0.25, much));
+            var low = min(least(ROW, PLAIN), least(give(much), kept.row));
+            low = min(low, least(row, line));
+            low = min(low, min(ROWS[i][i], ROW[i]));
+            return color * min(low, min(mine[i], other[i]));
+        }";
+    let shown = paint(&mut painter(), &boxes(text, 1.), Quality::Draft);
+    assert_eq!(shown[40 * 5 + 5], [191, 0, 0, 191]);
+}
+
 /// Metal loses some lists that become a part of something else, and stores some
 /// numbers that it shouldn't. It never says so.
 #[test]

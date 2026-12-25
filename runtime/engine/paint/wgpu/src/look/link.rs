@@ -5,12 +5,12 @@
 //! mistake is always one in the author's own text, with its own lines.
 mod spare;
 
-use super::{Control, Kind, Program, blocks_mut, stop};
+use super::{Control, Kind, Program, blocks_mut, stop, types};
 use std::fmt::Write;
 use wgpu::Backend;
 use wgpu::naga::{
     Arena, Block, Constant, EntryPoint, Expression, Function, GlobalVariable, Handle, Module, Span,
-    Statement, Type, TypeInner, front::wgsl,
+    Statement, Type, front::wgsl,
 };
 
 const OURS: &str = concat!(
@@ -129,21 +129,16 @@ impl Now {
     fn move_things(&mut self, ours: &Module, left: Handle<GlobalVariable>, to: &mut Module) {
         for (_, ty) in ours.types.iter() {
             let mut ty = ty.clone();
-            match &mut ty.inner {
-                TypeInner::Array { base, .. } | TypeInner::Pointer { base, .. } => {
-                    *base = self.types[base.index()];
-                }
-                TypeInner::Struct { members, .. } => {
-                    for member in members {
-                        member.ty = self.types[member.ty.index()];
-                    }
-                }
-                _ => {}
+            for part in types::parts_mut(&mut ty) {
+                *part = self.types[part.index()];
             }
             self.types.push(to.types.insert(ty, Span::UNDEFINED));
         }
         for (_, expression) in ours.global_expressions.iter() {
             let mut expression = expression.clone();
+            if let Some(ty) = types::of_expression(&mut expression) {
+                *ty = self.types[ty.index()];
+            }
             self.move_names(&mut expression);
             match &mut expression {
                 Expression::Compose { components, .. } => {
@@ -180,15 +175,11 @@ impl Now {
         }
     }
 
-    /// Whatever an expression names outside of its function.
+    /// Whatever an expression names outside of its function, but for its type.
     fn move_names(&self, expression: &mut Expression) {
         match expression {
             Expression::Constant(constant) => *constant = self.constants[constant.index()],
             Expression::GlobalVariable(variable) => *variable = self.variables[variable.index()],
-            Expression::ZeroValue(ty)
-            | Expression::Compose { ty, .. }
-            | Expression::Bitcast { ty, .. }
-            | Expression::AtomicResult { ty, .. } => *ty = self.types[ty.index()],
             Expression::CallResult(function) => *function = self.functions[function.index()],
             _ => {}
         }
@@ -196,11 +187,8 @@ impl Now {
 
     /// A function of ours, with everything that it names.
     fn moved(&self, mut function: Function) -> Function {
-        let ty = |ty: &mut Handle<Type>| *ty = self.types[ty.index()];
-        function.arguments.iter_mut().for_each(|it| ty(&mut it.ty));
-        function.result.iter_mut().for_each(|it| ty(&mut it.ty));
-        for (_, variable) in function.local_variables.iter_mut() {
-            ty(&mut variable.ty);
+        for ty in types::of_function(&mut function) {
+            *ty = self.types[ty.index()];
         }
         for (_, expression) in function.expressions.iter_mut() {
             self.move_names(expression);

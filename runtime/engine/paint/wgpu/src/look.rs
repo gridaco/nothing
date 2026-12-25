@@ -12,6 +12,7 @@ mod ready;
 mod run;
 mod stop;
 mod tables;
+mod types;
 mod unfinished;
 mod words;
 mod work;
