@@ -19,6 +19,11 @@ use wgpu::naga::{
 /// So much for one point is a mistake. A statement counts one, and so does each
 /// expression and each number that it gives, that is stored or that a variable
 /// begins with. The numbers of a constant are there already.
+///
+/// The functions count for themselves, too, see `stop.rs`, and that is what a
+/// device goes by. But they only do that in loops and calls, and only as much as
+/// somebody thought of. This counts all that it really does, so it ends whatever
+/// they forget.
 const MOST_STEPS: u32 = 1 << 20;
 
 /// And so many calls and blocks inside of each other. Each takes up to 1 KB of

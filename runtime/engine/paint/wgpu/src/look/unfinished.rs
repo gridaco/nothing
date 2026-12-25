@@ -74,6 +74,7 @@ impl Looks {
             let Tool::Look(look) = work.tool else {
                 return None;
             };
+            // `looked` in `work.rs` puts the units first.
             let [a, b, c, d, e, f, ..] = work.about.map(f32::from_bits);
             Some(One {
                 work: number,

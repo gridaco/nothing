@@ -169,6 +169,8 @@ pub(crate) fn looked(
     let units = looked.back.after(&corner).columns();
     let [across, down, _] = looked.place.columns();
     let numbers = [across, down, looked.within.min, looked.within.max];
+    // In the order of `Look` in `look.wgsl`. `Looks::watch` reads the units back,
+    // so they stay the first six.
     let numbers = units.iter().chain(&numbers).flatten();
     let mut all: Vec<_> = numbers.map(|&number| bits(number)).collect();
     all.extend([0, 1].map(|axis| (block.min[axis] - fine.block.min[axis]) as u32));

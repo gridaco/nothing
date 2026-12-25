@@ -1,4 +1,7 @@
 //! The types that a shader names.
+//!
+//! `a_type_can_have_several_names` tells whether a card needs this. Metal does on
+//! macOS 26, and the library itself for constants.
 use wgpu::naga::{
     Expression, Function, Handle, Module, SpecialTypes, Type, TypeInner, UniqueArena,
 };

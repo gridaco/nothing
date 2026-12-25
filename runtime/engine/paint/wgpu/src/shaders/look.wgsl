@@ -327,5 +327,9 @@ fn look(work: Work) -> @location(0) vec4f {
     return to_light(color);
 }
 
-// The author's variables get their first values. See `link.rs`.
+// The author's variables get their first values. See `link.rs`, which also has
+// what else this file names and doesn't have: `asked` hands a point and its
+// color to the author's `effect`, with the controls, and `READ` is what one read
+// of the input takes. `source` is a texture here, see `works.wgsl`. The author's
+// is `nearby`.
 fn begin() {}

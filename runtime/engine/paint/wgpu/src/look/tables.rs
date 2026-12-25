@@ -10,7 +10,8 @@
 //! begin with it. All others get it written out, number by number. Metal takes a
 //! list from outside as one block. If that becomes a part of something else, the
 //! numbers can get lost without a word. A few kinds of lists go wrong out there
-//! in any case.
+//! in any case. That is so on macOS 26 with an M4 Pro. On another system
+//! `a_copied_list_keeps_its_numbers` and `a_card_takes_every_list` tell.
 mod layout;
 mod variables;
 

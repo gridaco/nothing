@@ -4,7 +4,8 @@
 //! else, and never says so. A long row that is copied into the last part of it
 //! comes out as zeros. Numbers that are stored under a condition can be there
 //! without it, or not be there with it. A few lines of plain Metal show both.
-//! With one more number in the variable, neither happens.
+//! With one more number in the variable, neither happens. That is so on macOS 26
+//! with an M4 Pro. On another system `a_copied_list_keeps_its_numbers` tells.
 //!
 //! It is for Metal alone. Elsewhere only a whole variable can be handed to a
 //! function, and with a spare number the list is a part of one.

@@ -1,4 +1,8 @@
 //! Where the parts of a list stand, and which lists a constant can be.
+//!
+//! What Metal can't have here was found on macOS 26 with an M4 Pro. On another
+//! system `a_card_takes_every_list` and `letters_come_out_as_they_are_written`
+//! tell.
 use wgpu::naga::{
     ArraySize, Module, ScalarKind, Type, TypeInner, UniqueArena, VectorSize, proc::Layouter,
 };
