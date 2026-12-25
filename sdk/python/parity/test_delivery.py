@@ -120,6 +120,22 @@ class Delivery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "regular delivered file"):
             received.verify(self.folder, executable=self.cli)
 
+    def test_the_file_of_a_shader_is_an_input_like_any_other(self):
+        scene = n.Scene(64, 36, fps=24)
+        scene.camera("view").shader("looks/dusk.wgsl", amount=.5)
+        self.film.place("art/frame.nothing", start=0, duration=8)
+        files = self.film.files(drawings={"art/frame.nothing": scene.freeze()})
+        with self.assertRaisesRegex(RuntimeError, "dusk.wgsl"):
+            deliver(self.folder, files, executable=self.cli)
+        self.assertFalse(self.folder.exists())
+        look = "art/looks/dusk.wgsl"
+        files[look] = b"fn effect(p: vec2f, color: vec4f, amount: f32) -> vec4f { return color * amount; }"
+        received = deliver(self.folder, files, executable=self.cli)
+        self.assertIn(self.folder / look, inspect(self.folder, executable=self.cli).inputs)
+        (self.folder / look).write_bytes(files[look].replace(b"*", b"/"))
+        with self.assertRaisesRegex(ValueError, "changed: " + look):
+            received.verify(self.folder, executable=self.cli)
+
     def test_resolvable_but_undeclared_external_dependency_blocks_delivery(self):
         (self.root / "outside.nothing").write_bytes(self.card.ncf())
         self.film.place("../outside.nothing", start=0, duration=8)
