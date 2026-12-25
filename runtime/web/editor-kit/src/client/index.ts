@@ -9,7 +9,7 @@ import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
 import { sameEditorTarget } from './types.ts';
 import { confirmRenderPolicy, refusedShaders, RenderRequestError, renderDiagnosticRanges, renderDiagnostics, renderRequestError, renderResult } from './render-result.ts';
-export { RenderRequestError, renderFailureReply } from './render-result.ts';
+export { refusedShaders, RenderRequestError, renderFailureReply } from './render-result.ts';
 import { PayloadReader, spawnWorker } from './worker.ts';
 
 type Json = Record<string, unknown>;

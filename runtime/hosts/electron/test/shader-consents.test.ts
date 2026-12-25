@@ -11,9 +11,9 @@ function folders(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const film = join(root, 'film'), other = join(root, 'other'), userData = join(root, 'user');
   for (const folder of [film, other]) {
-    mkdirSync(folder);
+    mkdirSync(join(folder, 'scenes'), { recursive: true });
     writeFileSync(join(folder, 'composition.timeline'), '');
-    writeFileSync(join(folder, 'scene.nothing'), '');
+    writeFileSync(join(folder, 'scenes/one.nothing'), '');
   }
   return { root, film, other, userData };
 }
@@ -28,14 +28,14 @@ function person(project: string, userData: string, ...buttons: string[]) {
   return { consent, questions };
 }
 
-test('an answer is kept for the folder of a project, however it is opened', t => {
+test('an answer is kept for a film with all its scenes, however it is opened', t => {
   const { root, film, other, userData } = folders(t);
   const link = join(root, 'link');
   symlinkSync(film, link);
   const consents = new ShaderConsents(userData);
-  const ways = [film, join(film, 'composition.timeline'), join(film, 'scene.nothing'), link];
+  const ways = [film, join(film, 'composition.timeline'), join(film, 'scenes/one.nothing'), link];
   assert.deepEqual(ways.map(way => consents.answer(way)), [undefined, undefined, undefined, undefined]);
-  consents.keep(join(film, 'scene.nothing'), true);
+  consents.keep(join(film, 'scenes/one.nothing'), true);
   consents.keep(other, false);
 
   // Another start of the app reads the same, and nobody else does.
@@ -46,7 +46,7 @@ test('an answer is kept for the folder of a project, however it is opened', t =>
   assert.equal(later.answer(join(root, 'gone')), undefined);
   assert.deepEqual(readdirSync(userData), ['shader-consents.json']);
   if (process.platform !== 'win32') assert.equal(statSync(join(userData, 'shader-consents.json')).mode & 0o777, 0o600);
-  assert.deepEqual(readdirSync(film), ['composition.timeline', 'scene.nothing']);
+  assert.deepEqual(readdirSync(film), ['composition.timeline', 'scenes']);
 
   // What nobody can read is no answer.
   t.mock.method(console, 'warn', () => {});
@@ -54,6 +54,19 @@ test('an answer is kept for the folder of a project, however it is opened', t =>
     writeFileSync(join(userData, 'shader-consents.json'), text);
     assert.equal(later.answer(film), undefined);
   }
+});
+
+test('a scene without a film has an answer of its own', async t => {
+  const { root, userData } = folders(t);
+  const friend = join(root, 'from-a-friend.nothing'), stranger = join(root, 'from-a-stranger.nothing');
+  for (const scene of [friend, stranger]) writeFileSync(scene, '');
+  const { consent, questions } = person(friend, userData, 'Run Shaders');
+  assert.equal(await consent.ask([join(root, 'looks/ink.wgsl')]), true);
+  assert.match(questions[0].detail!, /\n\nlooks\/ink\.wgsl\n\n/);
+  assert.equal(consent.allowed, true);
+  // It says nothing about the files beside it, nor about a film around them.
+  const consents = new ShaderConsents(userData);
+  assert.deepEqual([stranger, root, join(root, 'film')].map(path => consents.answer(path)), [undefined, undefined, undefined]);
 });
 
 test('a person is asked once for a project, and can change the answer', async t => {
@@ -70,7 +83,7 @@ test('a person is asked once for a project, and can change the answer', async t 
 
   assert.equal(await first.consent.askAgain(), true);
   assert.equal(first.consent.allowed, true);
-  const later = person(join(film, 'scene.nothing'), userData);
+  const later = person(join(film, 'scenes/one.nothing'), userData);
   assert.equal(later.consent.allowed, true);
   assert.equal(await later.consent.ask([]), true);
   later.consent.withdraw();

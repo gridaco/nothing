@@ -97,7 +97,7 @@ The count disappears once every family resolves.
 
 ## Projects with shaders
 
-A [shader](../../../ncf/spec/filters.md#shaders) is a program that comes with a project, so the harness asks before it runs one. The question names the files and comes once for each project folder, while the project opens. **Don't Run** opens the project all the same. Only the pictures that need a shader are missing, and a message says why. The same question comes when the first shader is linked while the project is open.
+A [shader](../../../ncf/spec/filters.md#shaders) is a program that comes with a project, so the harness asks before it runs one. The question names the files and comes once for each project, while it opens. A film's answer counts for all scenes in its folder. A scene without a film has its own, because the files beside it can come from anybody. **Don't Run** opens the project all the same. Only the pictures that need a shader are missing, and a message names the menu that changes the answer. The same question comes when the first shader is linked while the project is open.
 
 The answer is kept in the app's local data on this computer, never in the project. Change it with **File → Run This Project's Shaders**. Turning it on asks once more and takes effect in the open project. Turning it off opens the project again. Recent project covers never ask. They run shaders only for a project that already has a yes. The assistant's `nothing` commands need their own `--allow-shaders`.
 
@@ -150,7 +150,7 @@ The build copies the pinned Codex ACP entry point and bundles the pinned Claude 
 
 ## What to run when changing the host
 
-`just host-test` runs TypeScript checks, Node interaction tests, the [question about shaders](test/shader-consents.test.ts), sidecar-to-CLI pixel comparisons, edit commands and live reload. Use `just test-invalidation` for placement and marker cache retention.
+`just host-test` runs TypeScript checks, Node interaction tests, the [question about shaders](test/shader-consents.test.ts) and [what a refused one says](test/failure-message.test.ts), sidecar-to-CLI pixel comparisons, edit commands and live reload. Use `just test-invalidation` for placement and marker cache retention.
 
 Run `just electron-editor-test` from a macOS desktop session to build the host and run the editing and HUD window checks. After a build, run an individual check with Electron, for example `pnpm exec electron hosts/electron/test/electron-ncf.cjs`.
 

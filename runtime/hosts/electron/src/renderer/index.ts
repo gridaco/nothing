@@ -12,6 +12,7 @@ import { assistantAgentIcons, assistantAgentNames, type AssistantAgent, type Ass
 import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import { createCommentCapture } from './editor-comment-capture.ts';
 import { mountEditorComments } from './editor-comments.ts';
+import { failureMessage } from './failure-message.ts';
 import { mountMarkerDetails } from './marker-details.tsx';
 import { mountMasterMeter } from './master-meter.ts';
 import { mountMissingFonts } from './missing-fonts.ts';
@@ -112,11 +113,8 @@ function report(message: string, level: 'success' | 'warning' | 'error') {
   toast[level](message, { id: level + ':' + message });
 }
 
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
 function diagnostic(error: unknown) {
-  report(messageOf(error), 'error');
+  report(failureMessage(error), 'error');
 }
 
 async function mount() {
@@ -479,7 +477,7 @@ async function mount() {
   window.reportNothingViewerStartup();
 }
 void mount().catch(error => {
-  const message = messageOf(error);
+  const message = failureMessage(error);
   startupFailed = true;
   clearOpeningPicture();
   startupStatus.textContent = 'Could not open the project.';

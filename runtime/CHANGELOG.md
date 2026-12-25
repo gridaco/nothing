@@ -20,8 +20,9 @@
   takes too long ends with an error, and isn't tried again and again. The rules
   are provisional.
 - The shaders of a project run only with your consent, because a shader is a
-  program. The desktop app asks once for each project folder and keeps the
-  answer on your computer. **File → Run This Project's Shaders** changes it.
+  program. The desktop app asks once for each film, or for a scene without one,
+  and keeps the answer on your computer. **File → Run This Project's Shaders**
+  changes it.
   `nothing render`, `thumbnail`, `export` and `editor`, the native player and
   `nothing-host` take `--allow-shaders`. Hosts that embed the editor kit pass
   `shaders` to `bindViewer`. `NativeSession.beginOpening` takes its options as

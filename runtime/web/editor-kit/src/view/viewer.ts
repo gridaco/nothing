@@ -4,6 +4,7 @@ import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, type EditingModel, type Hit, type KeyedLayer, type Placement, type SeekIntent, type TimelineHeights } from '../timeline/index.ts';
 export { connectViewer, refusedShaders, RenderRequestError, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
+import { requestError } from '../client/render-result.ts';
 import { mountPreview, imageData, isDraft, REST_MS } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
 import type { SkimHold } from './skim-pointer.ts';
@@ -1307,7 +1308,7 @@ function mountDocument(
               acceptState(current.result, { keepPlayhead: reply.error.code === 'stepLost' });
             }
           }
-          throw new Error(reply.error.message);
+          throw requestError(reply.error.message, reply.error.diagnostics);
         }
         const state = 'state' in reply.result ? reply.result.state : reply.result;
         const finalValues = 'transformValues' in reply.result ? reply.result.transformValues : undefined;

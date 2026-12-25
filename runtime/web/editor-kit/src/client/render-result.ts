@@ -55,8 +55,11 @@ export function refusedShaders(diagnostics: RenderDiagnostic[] = []): string[] {
 }
 
 export function renderRequestError(fields: Record<string, unknown>): Error {
-  const message = String(fields.error);
-  const diagnostics = renderDiagnostics(fields.diagnostics);
+  return requestError(String(fields.error), renderDiagnostics(fields.diagnostics));
+}
+
+/** An error that says why there is no picture, if that is what failed. */
+export function requestError(message: string, diagnostics?: RenderDiagnostic[]): Error {
   return diagnostics?.length ? new RenderRequestError(message, diagnostics) : new Error(message);
 }
 
