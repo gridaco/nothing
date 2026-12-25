@@ -1,7 +1,8 @@
 //! Says what the library finds wrong in words that help an author.
 //!
-//! Most of its own words do. Others count its expressions and types.
-use super::statements;
+//! Most of its own words do. Others count its expressions and types, or don't
+//! say what to write in place of something.
+use super::{statements, words::words};
 use std::collections::HashSet;
 use wgpu::naga::{
     Module, Span, Statement, TypeInner, WithSpan,
@@ -42,6 +43,7 @@ pub(super) fn in_text(error: &ParseError, text: &str) -> (usize, String) {
         let words = "they only differ by an `alias`. Write the type itself in its place";
         notes.push(words.to_owned());
     }
+    notes.extend(from_glsl(&words, text, at));
     if notes.is_empty() {
         (at, words)
     } else {
@@ -54,6 +56,65 @@ pub(super) fn in_text(error: &ParseError, text: &str) -> (usize, String) {
 pub(super) fn place(error: &ParseError) -> Option<usize> {
     let mut places = error.labels().filter_map(|(span, _)| span.to_range());
     Some(places.next()?.start)
+}
+
+/// Many know GLSL. It writes a type in front of a name, and most of its types
+/// have other names. If the library stopped because of that, say what WGSL has.
+fn from_glsl(error: &str, text: &str, at: usize) -> Option<String> {
+    let mut words = words(text);
+    let mut before = "";
+    let here = loop {
+        match words.next()? {
+            (start, word) if start < at => before = word,
+            (start, word) => break (start == at).then_some(word)?,
+        }
+    };
+    let says = |begin: &str| error.starts_with(begin);
+    let (theirs, ours) = if says("no definition in scope") || error.contains("template argument") {
+        (here.to_owned(), format!("`{}`", in_wgsl(here)?))
+    } else if says("expected global item") {
+        let (_, name) = words.next()?;
+        let is_function = words.next().is_some_and(|(_, next)| next == "(");
+        let ours = match (here, in_wgsl(here)) {
+            ("void", _) => format!("`fn {name}(..)`"),
+            (_, Some(ty)) if is_function => format!("`fn {name}(..) -> {ty}`"),
+            (_, ty) => format!("`var<private> {name}: {}`", ty?),
+        };
+        (format!("{here} {name}"), ours)
+    } else if says("expected assignment") {
+        let ty = in_wgsl(before)?;
+        let ours = format!("`let {here}: {ty}` or `var {here}: {ty}`");
+        (format!("{before} {here}"), ours)
+    } else if says("expected `:`") || says("expected operation") {
+        let ours = format!("`{here}: {}`", in_wgsl(before)?);
+        (format!("{before} {here}"), ours)
+    } else {
+        return None;
+    };
+    Some(format!("`{theirs}` is GLSL. WGSL has {ours}"))
+}
+
+/// What WGSL calls a type of GLSL.
+fn in_wgsl(ty: &str) -> Option<String> {
+    let ty = match ty {
+        "float" => "f32",
+        "int" => "i32",
+        "uint" => "u32",
+        "bool" => "bool",
+        _ => {
+            let kind = ty.strip_suffix(['2', '3', '4'])?;
+            let size = &ty[kind.len()..];
+            return Some(match kind {
+                "vec" | "mat2x" | "mat3x" | "mat4x" => format!("{ty}f"),
+                "ivec" => format!("vec{size}i"),
+                "uvec" => format!("vec{size}u"),
+                "bvec" => format!("vec{size}<bool>"),
+                "mat" => format!("mat{size}x{size}f"),
+                _ => return None,
+            });
+        }
+    };
+    Some(ty.to_owned())
 }
 
 /// What is wrong with a module that the library understands, and where.
@@ -250,9 +311,9 @@ mod tests {
                 "3:10: Shader requires capability Capabilities(SUBGROUP)",
             ),
             (
-                "vec4 effect(vec2 p, vec4 color) {}".to_owned(),
+                "effect(p: vec2f, color: vec4f) -> vec4f { return color; }".to_owned(),
                 "1:1: expected global item (`struct`, `const`, `var`, `alias`, `fn`, \
-                 `diagnostic`, `enable`, `requires`, `;`) or the end of the file, found \"vec4\"",
+                 `diagnostic`, `enable`, `requires`, `;`) or the end of the file, found \"effect\"",
             ),
         ] {
             assert_eq!(wrong(&text), format!("looks/mine.wgsl:{words}"), "{text}");
@@ -280,6 +341,92 @@ mod tests {
             ),
         ] {
             assert_eq!(wrong(text), format!("looks/mine.wgsl:{words}"), "{text}");
+        }
+    }
+
+    #[test]
+    fn whoever_writes_glsl_learns_what_wgsl_has() {
+        // The end of the message, in brackets.
+        let hint = |text: &str| {
+            let words = wrong(text);
+            let (_, hint) = words.rsplit_once(" (`").expect(&words);
+            format!("`{}", hint.trim_end_matches(')'))
+        };
+        for (line, words) in [
+            (
+                "vec2 ray = p;",
+                "`vec2 ray` is GLSL. WGSL has `let ray: vec2f` or `var ray: vec2f`",
+            ),
+            (
+                "bool on;",
+                "`bool on` is GLSL. WGSL has `let on: bool` or `var on: bool`",
+            ),
+            (
+                "for (int i = 0; i < 3; i++) { }",
+                "`int i` is GLSL. WGSL has `let i: i32` or `var i: i32`",
+            ),
+            (
+                "const float PI = 3.14;",
+                "`float PI` is GLSL. WGSL has `PI: f32`",
+            ),
+            ("let a = float(3);", "`float` is GLSL. WGSL has `f32`"),
+            (
+                "let turn = mat2(1.0, 0.0, 0.0, 1.0);",
+                "`mat2` is GLSL. WGSL has `mat2x2f`",
+            ),
+            ("var a: vec2 = p;", "`vec2` is GLSL. WGSL has `vec2f`"),
+            ("var a: bvec3; ", "`bvec3` is GLSL. WGSL has `vec3<bool>`"),
+        ] {
+            assert_eq!(hint(&with(line)), words, "{line}");
+        }
+        for (rest, words) in [
+            (
+                "float noise(vec2 p) { return 0.0; }",
+                "`float noise` is GLSL. WGSL has `fn noise(..) -> f32`",
+            ),
+            (
+                "void main() { }",
+                "`void main` is GLSL. WGSL has `fn main(..)`",
+            ),
+            (
+                "ivec2 at = ivec2(1);",
+                "`ivec2 at` is GLSL. WGSL has `var<private> at: vec2i`",
+            ),
+            (
+                "fn turn(vec2 at) -> vec2f { return at; }",
+                "`vec2 at` is GLSL. WGSL has `at: vec2f`",
+            ),
+            (
+                "struct Dot { mat4x3 to; uint n; };",
+                "`mat4x3 to` is GLSL. WGSL has `to: mat4x3f`",
+            ),
+        ] {
+            assert_eq!(
+                hint(&format!("{rest}\n{}", with("return color;"))),
+                words,
+                "{rest}"
+            );
+        }
+        // The same words can stand in WGSL, or beside another mistake.
+        for (line, words) in [
+            (
+                "var on: bool var x = 1.0; return color;",
+                "3:16: expected `;`, found \"var\"",
+            ),
+            (
+                "let a: f32 = vec2(1.0, 2.0); return color;",
+                "3:7: the type of `a` is expected to be `f32`, but got `vec2<f32>`",
+            ),
+            (
+                "return color * colour;",
+                "3:18: no definition in scope for identifier: `colour`",
+            ),
+        ] {
+            assert_eq!(
+                wrong(&with(line)),
+                format!("looks/mine.wgsl:{words}"),
+                "{line}"
+            );
         }
     }
 }
