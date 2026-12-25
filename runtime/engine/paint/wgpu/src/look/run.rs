@@ -6,7 +6,10 @@ mod bits;
 mod expressions;
 mod math;
 
-use super::numbers::Numbers;
+use super::{
+    contract::{Found, Ours},
+    numbers::Numbers,
+};
 pub(super) use bits::Bits;
 use wgpu::naga::{
     Block, Function, GlobalVariable, Handle, Module, Statement, SwitchValue, TypeInner,
@@ -39,13 +42,15 @@ pub(super) enum Stop {
 
 type Result<T, E = Stop> = std::result::Result<T, E>;
 
-/// The answer to `source`.
-pub(super) type Picture<'a> = &'a mut dyn FnMut([f32; 2]) -> [f32; 4];
+/// What a function of ours gives. Nobody has a picture here, so whoever runs an
+/// author's function says that.
+pub(super) type Answer<'a> = &'a mut dyn FnMut(Ours, &[Bits]) -> Bits;
 
 /// A module that is ready to run.
 pub(super) struct Runner<'a> {
     module: &'a Module,
     info: &'a ModuleInfo,
+    ours: &'a Found,
     numbers: Numbers,
     constants: Vec<Bits>,
     /// Where each variable outside of a function begins.
@@ -77,10 +82,11 @@ enum Then {
 }
 
 impl<'a> Runner<'a> {
-    pub fn new(module: &'a Module, info: &'a ModuleInfo) -> Result<Self> {
+    pub fn new(module: &'a Module, info: &'a ModuleInfo, ours: &'a Found) -> Result<Self> {
         let mut runner = Self {
             module,
             info,
+            ours,
             numbers: Numbers::new(&module.types),
             constants: Vec::with_capacity(module.constants.len()),
             globals: Vec::with_capacity(module.global_variables.len()),
@@ -105,7 +111,7 @@ impl<'a> Runner<'a> {
         &mut self,
         function: Handle<Function>,
         inputs: Vec<Bits>,
-        picture: Picture,
+        answer: Answer,
     ) -> Result<Bits> {
         (self.deep, self.steps) = (0, 0);
         self.memory.clear();
@@ -118,22 +124,20 @@ impl<'a> Runner<'a> {
             self.globals.push(self.memory.len() as u32);
             self.memory.extend_from_slice(&value);
         }
-        self.call(function, inputs, picture)
+        self.call(function, inputs, answer)
     }
 
     fn call(
         &mut self,
         function: Handle<Function>,
         inputs: Vec<Bits>,
-        picture: Picture,
+        answer: Answer,
     ) -> Result<Bits> {
+        if let Some(ours) = self.ours.which(function) {
+            return Ok(answer(ours, &inputs));
+        }
         let info = &self.info[function];
         let function = &self.module.functions[function];
-        if function.name.as_deref() == Some("source") {
-            let at = &inputs[0];
-            let color = picture([f32::from_bits(at[0]), f32::from_bits(at[1])]);
-            return Ok(color.as_slice().into());
-        }
         self.step(function.expressions.len() / ROOMS)?;
         let mut call = Call {
             function,
@@ -152,7 +156,7 @@ impl<'a> Runner<'a> {
             call.variables.push(self.memory.len() as u32);
             self.memory.extend_from_slice(&value);
         }
-        let then = self.block(&mut call, &function.body, picture)?;
+        let then = self.block(&mut call, &function.body, answer)?;
         self.memory.truncate(before);
         Ok(match then {
             Then::Return(value) => value,
@@ -160,13 +164,13 @@ impl<'a> Runner<'a> {
         })
     }
 
-    fn block(&mut self, call: &mut Call<'a>, block: &'a Block, picture: Picture) -> Result<Then> {
+    fn block(&mut self, call: &mut Call<'a>, block: &'a Block, answer: Answer) -> Result<Then> {
         // A function has at least one, so this counts calls, too.
         self.deep += 1;
         if self.deep > MOST_DEEP {
             return Err(Stop::TooDeep);
         }
-        let then = self.statements(call, block, picture)?;
+        let then = self.statements(call, block, answer)?;
         self.deep -= 1;
         Ok(then)
     }
@@ -175,7 +179,7 @@ impl<'a> Runner<'a> {
         &mut self,
         call: &mut Call<'a>,
         block: &'a Block,
-        picture: Picture,
+        answer: Answer,
     ) -> Result<Then> {
         for statement in block.iter() {
             self.step(1)?;
@@ -188,7 +192,7 @@ impl<'a> Runner<'a> {
                     }
                     Then::Next
                 }
-                Statement::Block(block) => self.block(call, block, picture)?,
+                Statement::Block(block) => self.block(call, block, answer)?,
                 Statement::If {
                     condition,
                     accept,
@@ -196,7 +200,7 @@ impl<'a> Runner<'a> {
                 } => {
                     let is_true = self.value(call, *condition)?[0] != 0;
                     let block = if is_true { accept } else { reject };
-                    self.block(call, block, picture)?
+                    self.block(call, block, answer)?
                 }
                 Statement::Switch { selector, cases } => {
                     let selector = self.value(call, *selector)?[0];
@@ -213,7 +217,7 @@ impl<'a> Runner<'a> {
                     };
                     let mut then = Then::Next;
                     for case in &cases[case.or_else(default).unwrap_or(cases.len())..] {
-                        then = self.block(call, &case.body, picture)?;
+                        then = self.block(call, &case.body, answer)?;
                         if !case.fall_through || !matches!(then, Then::Next) {
                             break;
                         }
@@ -229,12 +233,12 @@ impl<'a> Runner<'a> {
                     break_if,
                 } => loop {
                     self.step(1)?;
-                    match self.block(call, body, picture)? {
+                    match self.block(call, body, answer)? {
                         Then::Break => break Then::Next,
                         Then::Return(value) => break Then::Return(value),
                         Then::Next | Then::Continue => {}
                     }
-                    self.block(call, continuing, picture)?;
+                    self.block(call, continuing, answer)?;
                     if let Some(enough) = break_if
                         && self.value(call, *enough)?[0] != 0
                     {
@@ -261,7 +265,7 @@ impl<'a> Runner<'a> {
                 } => {
                     let inputs = arguments.iter().map(|input| self.value(call, *input));
                     let inputs = inputs.collect::<Result<_>>()?;
-                    let value = self.call(*function, inputs, picture)?;
+                    let value = self.call(*function, inputs, answer)?;
                     if let Some(result) = result {
                         call.results[result.index()] = Some(value);
                     }

@@ -291,14 +291,14 @@ pub(crate) struct Room {
     /// Whether a look that reads much finds it in a study, even if a window has
     /// room for that.
     ahead: bool,
-    looks: Looks,
+    looks: Finds,
     planes: Planes,
 }
 
 /// How much an author's shader finds as fine as the picture, if that is painted
 /// in each window. All else is there too, but painted smaller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Looks {
+enum Finds {
     /// What the whole picture shows. So all windows find the same, and nobody
     /// sees where they meet.
     Whole,
@@ -330,7 +330,7 @@ impl Room {
             left: Some(LEFT),
             studies: BYTES / 2,
             ahead: false,
-            looks: Looks::Whole,
+            looks: Finds::Whole,
             planes: Planes::Fine,
         }
     }
@@ -364,7 +364,7 @@ impl Room {
         }
         if saves.looks > 0 {
             // Maybe that is enough by itself.
-            let (looks, planes) = (Looks::Near, Planes::Fine);
+            let (looks, planes) = (Finds::Near, Planes::Fine);
             return Some(Self {
                 looks,
                 planes,
@@ -473,7 +473,7 @@ mod tests {
             let saves = Saves {
                 studies: !room.ahead,
                 planes: room.planes != Planes::Small,
-                looks: u64::from(room.looks != Looks::Near),
+                looks: u64::from(room.looks != Finds::Near),
             };
             if !saves.any() {
                 break;
@@ -482,12 +482,12 @@ mod tests {
             saved.push((room.ahead, room.planes, room.looks));
         }
         let expected = [
-            (true, Planes::Fine, Looks::Whole),
-            (true, Planes::Plain, Looks::Whole),
-            (true, Planes::Small, Looks::Whole),
-            (true, Planes::Fine, Looks::Near),
-            (true, Planes::Plain, Looks::Near),
-            (true, Planes::Small, Looks::Near),
+            (true, Planes::Fine, Finds::Whole),
+            (true, Planes::Plain, Finds::Whole),
+            (true, Planes::Small, Finds::Whole),
+            (true, Planes::Fine, Finds::Near),
+            (true, Planes::Plain, Finds::Near),
+            (true, Planes::Small, Finds::Near),
         ];
         assert_eq!(saved, expected);
     }

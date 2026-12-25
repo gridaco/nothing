@@ -5,6 +5,7 @@
 //! ends the program. Compilers of graphics cards have limits, too. WGSL leaves
 //! all of them to its readers.
 use super::{
+    contract::Found,
     is_held, is_written_out,
     numbers::Numbers,
     statements,
@@ -55,9 +56,6 @@ const CONSTANTS: u32 = 1 << 18;
 /// holds them, and at eight times as much a graphics card gives up at once. Its
 /// compiler takes some seconds for this much.
 const LISTS: u32 = 1 << 15;
-
-/// So many are in what `source` stands for, see `nearby` in `look.wgsl`.
-pub(super) const SOURCE: u32 = 1800;
 
 const TOO_DEEP: &str =
     "too much stands inside of each other here. Give a part of it a name of its own";
@@ -214,8 +212,8 @@ fn constants(text: &str) -> HashMap<&str, u32> {
 }
 
 /// Which function is too large with everything that it calls.
-pub(super) fn in_calls(module: &Module) -> Result<(), (Handle<Function>, String)> {
-    let sizes = module.functions.iter().zip(sizes(module));
+pub(super) fn in_calls(module: &Module, ours: &Found) -> Result<(), (Handle<Function>, String)> {
+    let sizes = module.functions.iter().zip(sizes(module, ours));
     let mut large = sizes.filter(|(_, size)| *size > LARGEST);
     large.next().map_or(Ok(()), |((handle, function), _)| {
         let name = function.name.as_deref().unwrap_or_default();
@@ -225,10 +223,10 @@ pub(super) fn in_calls(module: &Module) -> Result<(), (Handle<Function>, String)
 }
 
 /// How large each function is with everything that it calls.
-pub(super) fn sizes(module: &Module) -> Vec<u32> {
-    with_calls(module, |_, function| {
-        if function.name.as_deref() == Some("source") {
-            return SOURCE;
+pub(super) fn sizes(module: &Module, ours: &Found) -> Vec<u32> {
+    with_calls(module, |handle, function| {
+        if let Some(ours) = ours.which(handle) {
+            return ours.about().size;
         }
         let mut size = function.expressions.len() as u32;
         statements(&function.body, &mut |statement, _| {

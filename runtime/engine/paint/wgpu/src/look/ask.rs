@@ -1,12 +1,13 @@
 //! What the engine asks an author's shader before a graphics card runs it.
 use super::{
     Program,
+    contract::{Ours, READ, given},
     read::Reach,
-    run::{Bits, Runner, Stop},
+    run::{Runner, Stop},
     stop,
 };
-use crate::{shader::Mistake, soften::light};
-use nothing_picture::Input;
+use crate::shader::Mistake;
+use nothing_picture::Value;
 use wgpu::naga::{Function, Handle};
 
 /// What a shader takes for one point.
@@ -21,7 +22,7 @@ pub(super) struct Cost {
 impl Cost {
     /// How much of [`stop::MOST`] it takes.
     pub(super) fn all(self) -> u32 {
-        self.steps + self.reads * stop::READ
+        self.steps + self.reads * READ
     }
 }
 
@@ -30,14 +31,16 @@ const COLORS: [[f32; 4]; 3] = [[0.; 4], [1.; 4], [0.5, 0.25, 0., 0.5]];
 
 impl Program {
     /// How far past its box the shader paints, in the units of its points.
-    pub fn reach(&self, inputs: &[Input]) -> Result<f32, Mistake> {
+    pub fn reach(&self, values: &[Value]) -> Result<f32, Mistake> {
         let Some(Reach { function, takes }) = &self.reach else {
             return Ok(0.);
         };
         let reach = *function;
         let mut runner = self.runner(reach)?;
-        let inputs = takes.iter().map(|&control| given(&inputs[control]));
-        let answer = runner.run(reach, inputs.collect(), &mut |_| [0.; 4]);
+        let inputs = takes.iter().map(|&control| given(&values[control]));
+        let answer = runner.run(reach, inputs.collect(), &mut |ours, _| {
+            unreachable!("the reader refuses a call of {ours:?} in there")
+        });
         let answer = answer.and_then(|answer| match runner.variable(self.left) {
             0 => Err(Stop::TooLong),
             _ => Ok(answer),
@@ -56,7 +59,7 @@ impl Program {
     /// an end is found where it does no harm.
     pub(super) fn cost(
         &self,
-        inputs: &[Input],
+        values: &[Value],
         points: impl IntoIterator<Item = [f32; 2]>,
     ) -> Result<Cost, Mistake> {
         let mut runner = self.runner(self.effect)?;
@@ -71,10 +74,15 @@ impl Program {
             };
             let mut reads = 0;
             let here = [point.as_slice().into(), picture(point).as_slice().into()];
-            let inputs = here.into_iter().chain(inputs.iter().map(given)).collect();
-            let answer = runner.run(self.effect, inputs, &mut |at| {
-                reads += 1;
-                picture(at)
+            let inputs = here.into_iter().chain(values.iter().map(given)).collect();
+            let answer = runner.run(self.effect, inputs, &mut |ours, inputs| match ours {
+                Ours::Source => {
+                    reads += 1;
+                    let at = &inputs[0];
+                    picture([at[0], at[1]].map(f32::from_bits))
+                        .as_slice()
+                        .into()
+                }
             });
             let left = answer.map(|_| runner.variable(self.left));
             let steps = match left {
@@ -98,7 +106,8 @@ impl Program {
     }
 
     fn runner(&self, function: Handle<Function>) -> Result<Runner<'_>, Mistake> {
-        Runner::new(&self.module, &self.info).map_err(|stop| self.stopped(function, stop))
+        Runner::new(&self.module, &self.info, &self.ours)
+            .map_err(|stop| self.stopped(function, stop))
     }
 
     /// It takes too long at a point.
@@ -119,25 +128,6 @@ impl Program {
                 Stop::Unknown => format!("`{name}` has something in it that can't run here"),
             },
         )
-    }
-}
-
-/// What the scene says, as the shader gets it.
-fn given(input: &Input) -> Bits {
-    match input {
-        Input::Number(number) => number.to_bits().into(),
-        Input::Color(_) => row(input).as_slice().into(),
-    }
-}
-
-/// The same as four numbers. A color is light, multiplied by its alpha.
-pub(super) fn row(input: &Input) -> [f32; 4] {
-    match input {
-        Input::Number(number) => [*number, 0., 0., 0.],
-        Input::Color(color) => {
-            let [red, green, blue, alpha] = light(color);
-            [red * alpha, green * alpha, blue * alpha, alpha]
-        }
     }
 }
 
@@ -174,8 +164,8 @@ mod tests {
         };
         // A color is light, multiplied by its alpha, and variables begin anew.
         for _ in 0..2 {
-            let inputs = [Input::Number(10.), Input::Color(half)];
-            let far = program.reach(&inputs).unwrap();
+            let values = [Value::Number(10.), Value::Color(half)];
+            let far = program.reach(&values).unwrap();
             assert!(
                 (far - (30. + 0.5 + 0.5 * 0.214 + 0.5)).abs() < 1e-3,
                 "{far}"
@@ -195,8 +185,8 @@ mod tests {
             blue: 0.,
             alpha: 1.,
         };
-        let inputs = [Input::Number(2.), Input::Color(green), Input::Number(3.)];
-        assert_eq!(program.reach(&inputs).unwrap(), 321.);
+        let values = [Value::Number(2.), Value::Color(green), Value::Number(3.)];
+        assert_eq!(program.reach(&values).unwrap(), 321.);
     }
 
     #[test]
@@ -281,7 +271,7 @@ mod tests {
         );
         let reads = |most, points: &[f32]| {
             let points = points.iter().map(|&x| [x, 0.]);
-            let cost = program.cost(&[Input::Number(most)], points);
+            let cost = program.cost(&[Value::Number(most)], points);
             cost.unwrap().reads
         };
         assert_eq!(reads(100., &[]), 0);

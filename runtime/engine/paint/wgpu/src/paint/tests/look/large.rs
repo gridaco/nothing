@@ -235,7 +235,7 @@ fn nothing_is_too_far_out_for_a_look() {
             drawing(rect([-size; 2], [size; 2]), plain(INK)),
         )]
     };
-    let fill = |reach| look(FILL, &[Input::Color(INK)], reach);
+    let fill = |reach| look(FILL, &[Value::Color(INK)], reach);
     let read = || vec![look(READ, &[], 0.)];
     let around = |steps| grouped(Place::HERE, effects(steps), shape(3.));
     let tilted = |items| {

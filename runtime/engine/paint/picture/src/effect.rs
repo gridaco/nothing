@@ -50,17 +50,17 @@ pub struct Shadow {
 pub struct Look {
     pub shader: Shared<Shader>,
     /// One for each control, in the order in which the function has them.
-    pub inputs: Vec<Input>,
+    pub values: Vec<Value>,
     /// How much farther than that box it paints, on each side.
     pub reach: f32,
     pub(crate) within: Option<Bounds>,
 }
 
 impl Look {
-    pub fn new(shader: Shared<Shader>, inputs: Vec<Input>, reach: f32) -> Self {
+    pub fn new(shader: Shared<Shader>, values: Vec<Value>, reach: f32) -> Self {
         Self {
             shader,
-            inputs,
+            values,
             reach,
             within: None,
         }
@@ -85,7 +85,7 @@ pub struct Shader {
 /// What the scene gives a [`Shader`] for one of its controls. Those are the
 /// inputs of `effect` after the point and the color there.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Input {
+pub enum Value {
     Number(f32),
     Color(Color),
 }

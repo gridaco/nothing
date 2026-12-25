@@ -1,42 +1,29 @@
 //! Reads an author's shader: what it declares, and what is wrong with it. That
 //! needs no device, and nothing of the shader runs.
 use super::{
-    limits, statements, stop, tables, types,
+    Control, Kind,
+    contract::{self, EFFECT, EFFECT_FORM, Found, Ours, REACH},
+    limits,
+    mistakes::{self, NO_RESULT, named},
+    statements, stop, tables, types,
     words::{Declared, declared, words},
 };
 use crate::shader::Mistake;
 use nothing_picture::{Shader, Shared};
 use std::{
-    collections::HashSet,
     fmt::Display,
     hash::{Hash, Hasher},
     path::Path,
 };
 use wgpu::naga::{
     AddressSpace, Block, Expression, Function, FunctionArgument, GlobalVariable, Handle, Module,
-    ScalarKind, Span, Statement, Type, TypeInner, VectorSize, WithSpan,
-    common::wgsl::TypeContext,
-    front::wgsl::{Frontend, Options, ParseError},
-    valid::{
-        Capabilities, ExpressionError, FunctionError, ModuleInfo, ValidationError, ValidationFlags,
-        Validator,
-    },
+    Span, Statement, Type, TypeInner, WithSpan,
+    front::wgsl::{Frontend, Options},
+    valid::{Capabilities, ModuleInfo, ValidationError, ValidationFlags, Validator},
 };
-
-/// The function of ours that an author calls. Nothing asks this one for a color.
-const SOURCE: &str = "fn source(q: vec2f) -> vec4f { return vec4f(q, q); }\n";
-
-/// Names of WGSL that stand in our part. An author who gave them another
-/// meaning would change it there as well.
-const OURS: [&str; 2] = ["vec2f", "vec4f"];
 
 /// An author's function doesn't get more than any device can do.
 const CAPABILITIES: Capabilities = Capabilities::empty();
-
-const NO_RESULT: &str = "it can end without a `return`";
-
-/// What an author has to declare.
-const EFFECT: &str = "fn effect(p: vec2f, color: vec4f, ..) -> vec4f";
 
 /// A shader that somebody wrote, without a mistake in it.
 #[derive(Debug)]
@@ -46,6 +33,8 @@ pub struct Program {
     pub(super) info: ModuleInfo,
     /// How many steps its functions have left, see [`stop`].
     pub(super) left: Handle<GlobalVariable>,
+    /// Which of its functions are ours.
+    pub(super) ours: Found,
     controls: Vec<Control>,
     pub(super) effect: Handle<Function>,
     pub(super) reach: Option<Reach>,
@@ -74,20 +63,6 @@ impl Hash for Program {
     }
 }
 
-/// An input of the function `effect` after the point and the color. The scene
-/// says what it is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Control {
-    pub name: String,
-    pub kind: Kind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Number,
-    Color,
-}
-
 impl Program {
     /// If there is a mistake in the file, this fails with its name, the place
     /// and the reason.
@@ -96,7 +71,7 @@ impl Program {
         let mistake = |at, words| Mistake::at(file, text, at, words);
         limits::in_text(text).map_err(|(at, words)| mistake(at, words))?;
         for Declared { at, name, .. } in declared(text) {
-            if name == "source" || OURS.contains(&name) {
+            if contract::is_taken(name) {
                 let words = format!("`{name}` is already there. Yours needs another name");
                 return Err(mistake(at, words));
             }
@@ -104,18 +79,23 @@ impl Program {
         let (mut module, info) = checked(file, text)?;
         // Each of these leaves whatever was right as it is.
         let again = |module: &Module| {
-            let wrong =
-                |error: Box<WithSpan<_>>| Mistake::new(file, reason(error.as_inner(), module));
-            validated(module).map_err(wrong)
+            validated(module)
+                .map_err(|error| Mistake::new(file, mistakes::reason(error.as_inner(), module)))
         };
         tables::settle(&mut module, &info);
         let info = again(&module)?;
         tables::take_out(&mut module, &info);
         let info = again(&module)?;
-        let reader = Reader { file, text, module };
+        let ours = Found::new(&module);
+        let reader = Reader {
+            file,
+            text,
+            module,
+            ours,
+        };
         reader.refuse()?;
         limits::in_room(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
-        let is_large = limits::in_calls(&reader.module);
+        let is_large = limits::in_calls(&reader.module, &reader.ours);
         let is_large = is_large.and_then(|()| limits::in_lists(&reader.module, &info));
         is_large.map_err(|(function, words)| {
             let name = reader.module.functions[function].name.as_deref();
@@ -123,20 +103,23 @@ impl Program {
             mistake(at, words)
         })?;
         let effect = reader
-            .function("effect")
-            .ok_or_else(|| Mistake::new(file, format_args!("there is no `{EFFECT}` in it")))?;
+            .function(EFFECT)
+            .ok_or_else(|| Mistake::new(file, format_args!("there is no `{EFFECT_FORM}` in it")))?;
         let controls = reader.controls(effect)?;
-        let reach = reader.function("reach");
+        let reach = reader.function(REACH);
         let reach = reach.map(|function| reader.reach(function, &controls));
         let reach = reach.transpose()?;
-        let mut module = reader.module;
-        let left = stop::counting(&mut module, &info);
+        let Reader {
+            mut module, ours, ..
+        } = reader;
+        let left = stop::counting(&mut module, &info, (&ours, effect));
         let info = again(&module)?;
         Ok(Self {
             shader,
             module,
             info,
             left,
+            ours,
             controls,
             effect,
             reach,
@@ -175,25 +158,19 @@ fn checked(file: &Path, text: &str) -> Result<(Module, ModuleInfo), Mistake> {
         options.capabilities = CAPABILITIES;
         Frontend::new_with_options(options).parse(text)
     };
-    let mut module = parse(&format!("{text}\n{SOURCE}")).map_err(|error| {
-        let is_theirs = place(&error).is_some_and(|at| at < text.len());
+    let mistake = |(at, words)| Mistake::at(file, text, at, words);
+    let mut module = parse(&contract::with_ours(text)).map_err(|error| {
+        let is_theirs = mistakes::place(&error).is_some_and(|at| at < text.len());
         // Otherwise something is still open where their text ends.
         let error = match parse(text) {
             Err(open) if !is_theirs => open,
             _ => error,
         };
-        let at = place(&error).unwrap_or(text.len());
-        Mistake::at(file, text, at, words_of(&error))
+        mistake(mistakes::in_text(&error, text))
     })?;
     types::once(&mut module);
-    let info = validated(&module).map_err(|error| {
-        // The last one is the closest.
-        let last = error.spans().last().map(|(span, _)| *span);
-        let place = condition(error.as_inner(), &module).or(last);
-        let place = place.and_then(Span::to_range);
-        let at = place.map_or(0, |place| place.start);
-        Mistake::at(file, text, at, reason(error.as_inner(), &module))
-    })?;
+    let info = validated(&module);
+    let info = info.map_err(|error| mistake(mistakes::in_module(&error, &module)))?;
     Ok((module, info))
 }
 
@@ -201,117 +178,12 @@ fn validated(module: &Module) -> Result<ModuleInfo, Box<WithSpan<ValidationError
     Validator::new(ValidationFlags::all(), CAPABILITIES).validate(module)
 }
 
-/// Where a mistake shows first. The library has no place for some things, such
-/// as a pointer to a variable.
-fn place(error: &ParseError) -> Option<usize> {
-    let mut places = error.labels().filter_map(|(span, _)| span.to_range());
-    Some(places.next()?.start)
-}
-
-fn words_of(error: &ParseError) -> String {
-    // A number that is written without a type gets one of these in the end.
-    let plain = |words: &str| {
-        let words = words.replace("{AbstractInt}", "i32");
-        words.replace("{AbstractFloat}", "f32")
-    };
-    let words = plain(error.message()).replace("found \"\"", "found the end of the file");
-    let mut notes: Vec<_> = error.notes().map(str::to_owned).collect();
-    // The library has a note for each type that a function takes. No device has
-    // to know numbers of other sizes.
-    let mut types = Vec::new();
-    for note in &notes {
-        let ty = note.strip_prefix("allowed type: ").map(plain);
-        types.extend(ty.filter(|ty| !ty.contains("16") && !ty.contains("64")));
-    }
-    let mut seen = HashSet::new();
-    types.retain(|ty| seen.insert(ty.clone()));
-    if let (Some((_, is)), false) = (error.labels().nth(1), types.is_empty()) {
-        notes = vec![plain(is), format!("allowed: {}", types.join(", "))];
-    }
-    // The library shows what an `alias` stands for, and still takes a list with
-    // one for another type.
-    let mut names = HashSet::new();
-    let mut names_in = words.split('`').skip(1).step_by(2);
-    if names_in.any(|name| !names.insert(name)) {
-        let words = "they only differ by an `alias`. Write the type itself in its place";
-        notes.push(words.to_owned());
-    }
-    if notes.is_empty() {
-        words
-    } else {
-        format!("{words} ({})", notes.join(", "))
-    }
-}
-
-/// Say what is wrong. The library's own words count its expressions and types,
-/// which means nothing to an author.
-fn reason(error: &ValidationError, module: &Module) -> String {
-    if let ValidationError::Function { source, .. } = error {
-        match source {
-            FunctionError::Expression {
-                source:
-                    ExpressionError::InvalidBinaryOperandTypes {
-                        op,
-                        lhs_type,
-                        rhs_type,
-                        ..
-                    },
-                ..
-            } => {
-                let types = [lhs_type, rhs_type].map(|inner| named(inner, module));
-                let sign = wgpu::naga::back::binary_operation_str(*op);
-                return format!("`{} {sign} {}` isn't possible", types[0], types[1]);
-            }
-            FunctionError::InvalidReturnType {
-                expression: None, ..
-            } => return NO_RESULT.to_owned(),
-            FunctionError::InvalidIfType(_) => return "`if` needs a `bool`".to_owned(),
-            _ => {}
-        }
-    }
-    let mut last: &dyn std::error::Error = error;
-    while let Some(cause) = last.source() {
-        last = cause;
-    }
-    last.to_string()
-}
-
-/// Where a condition of the wrong type is asked for. The library shows where
-/// its value comes from, which can be somewhere else.
-fn condition(error: &ValidationError, module: &Module) -> Option<Span> {
-    let ValidationError::Function { handle, source, .. } = error else {
-        return None;
-    };
-    let FunctionError::InvalidIfType(wrong) = source else {
-        return None;
-    };
-    let mut found = None;
-    let body = &module.functions[*handle].body;
-    statements(body, &mut |statement, span| match statement {
-        Statement::If { condition, .. } if condition == wrong => found = found.or(Some(span)),
-        _ => {}
-    });
-    found
-}
-
-/// What an author calls a type.
-fn named(inner: &TypeInner, module: &Module) -> String {
-    let context = module.to_ctx();
-    let known = module.types.iter().find(|(_, ty)| ty.inner == *inner);
-    if let Some((ty, _)) = known {
-        return context.type_to_string(ty);
-    }
-    let mut name = String::new();
-    // Writing into a string always works.
-    let _ = context.write_type_inner(inner, &mut name);
-    name
-}
-
 /// What is left to look at once the text is right as WGSL.
 struct Reader<'a> {
     file: &'a Path,
     text: &'a str,
     module: Module,
+    ours: Found,
 }
 
 impl Reader<'_> {
@@ -418,22 +290,19 @@ impl Reader<'_> {
     /// The inputs of `effect` that the scene sets.
     fn controls(&self, effect: Handle<Function>) -> Result<Vec<Control>, Mistake> {
         let function = &self.module.functions[effect];
-        let result = function.result.as_ref().map(|result| result.ty);
-        let inputs = |count: usize| function.arguments.get(count).map(|input| input.ty);
-        let fits = inputs(0).is_some_and(|ty| self.is_point(ty))
-            && inputs(1).is_some_and(|ty| self.kind(ty) == Some(Kind::Color))
-            && result.is_some_and(|ty| self.kind(ty) == Some(Kind::Color));
-        if !fits {
-            let at = self.name(effect, "effect");
-            let words = format!("`effect` has another form. The engine calls `{EFFECT}`");
+        let Some(controls) = contract::controls(&self.module, function) else {
+            let at = self.name(effect, EFFECT);
+            let words = format!("`{EFFECT}` has another form. The engine calls `{EFFECT_FORM}`");
             return Err(Mistake::at(self.file, self.text, at, words));
-        }
-        let controls = function.arguments[2..].iter().map(|input| {
+        };
+        let controls = controls.iter().map(|input| {
             let name = input.name.clone().unwrap_or_default();
             let kind = self.kind(input.ty).ok_or_else(|| {
+                let kinds = Kind::ALL.map(|kind| format!("`{}`", kind.ty()));
                 let words = format!(
-                    "`{name}` is `{}`, but a control is `f32` or `vec4f`",
+                    "`{name}` is `{}`, but a control is {}",
                     named(&self.module.types[input.ty].inner, &self.module),
+                    kinds.join(" or "),
                 );
                 Mistake::at(self.file, self.text, self.name(effect, &name), words)
             })?;
@@ -457,15 +326,7 @@ impl Reader<'_> {
         let inputs = &function.arguments;
         let takes: Vec<_> = inputs.iter().map_while(place).collect();
         if takes.len() < controls.len() || takes.len() < inputs.len() || !gives_a_number {
-            let wanted = controls.iter().map(|control| {
-                let kind = match control.kind {
-                    Kind::Number => "f32",
-                    Kind::Color => "vec4f",
-                };
-                format!("{}: {kind}", control.name)
-            });
-            let wanted: Vec<_> = wanted.collect();
-            let form = format!("fn reach({}) -> f32", wanted.join(", "));
+            let form = contract::reach_form(controls);
             // The first one that isn't a control, if there is one.
             let differs = inputs.get(takes.len());
             let differs = differs.and_then(|input| input.name.as_deref());
@@ -475,8 +336,8 @@ impl Reader<'_> {
                     format!("`{name}` can't be here. The engine calls `{form}`"),
                 ),
                 None => (
-                    "reach",
-                    format!("`reach` has another form. The engine calls `{form}`"),
+                    REACH,
+                    format!("`{REACH}` has another form. The engine calls `{form}`"),
                 ),
             };
             return Err(Mistake::at(
@@ -486,39 +347,27 @@ impl Reader<'_> {
                 words,
             ));
         }
-        let source = self.function("source").expect("it stands behind the text");
-        if let Some(at) = self.call(reach, source) {
-            let words = "`reach` can't call `source`. It is asked before there is a picture";
+        if let Some((at, ours)) = self.calls_ours(reach) {
+            let words = format!(
+                "`{REACH}` can't call `{}`. It is asked before there is a picture",
+                ours.about().name
+            );
             return Err(self.wrong(at, words));
         }
         let function = reach;
         Ok(Reach { function, takes })
     }
 
-    fn is_point(&self, ty: Handle<Type>) -> bool {
-        matches!(self.module.types[ty].inner, TypeInner::Vector {
-            size: VectorSize::Bi,
-            scalar,
-        } if scalar.kind == ScalarKind::Float)
-    }
-
     fn kind(&self, ty: Handle<Type>) -> Option<Kind> {
-        match self.module.types[ty].inner {
-            TypeInner::Scalar(scalar) if scalar.kind == ScalarKind::Float => Some(Kind::Number),
-            TypeInner::Vector {
-                size: VectorSize::Quad,
-                scalar,
-            } if scalar.kind == ScalarKind::Float => Some(Kind::Color),
-            _ => None,
-        }
+        Kind::of(&self.module.types[ty].inner)
     }
 
     fn name(&self, function: Handle<Function>, name: &str) -> usize {
         place_in(&self.module, function, name, self.text)
     }
 
-    /// Where a function calls another one, also through others.
-    fn call(&self, from: Handle<Function>, to: Handle<Function>) -> Option<Span> {
+    /// Where a function calls one of ours, also through others.
+    fn calls_ours(&self, from: Handle<Function>) -> Option<(Span, Ours)> {
         let mut found = None;
         let mut waiting = vec![from];
         let mut seen = vec![from];
@@ -527,8 +376,8 @@ impl Reader<'_> {
                 &self.module.functions[function].body,
                 &mut |statement, span| {
                     if let Statement::Call { function, .. } = statement {
-                        if *function == to {
-                            found = found.or(Some(span));
+                        if let Some(ours) = self.ours.which(*function) {
+                            found = found.or(Some((span, ours)));
                         } else if !seen.contains(function) {
                             seen.push(*function);
                             waiting.push(*function);
@@ -596,13 +445,6 @@ mod tests {
         read(text).expect_err("there is a mistake").to_string()
     }
 
-    /// The text of a file whose third line is this one.
-    fn with(line: &str) -> String {
-        format!(
-            "// A test\nfn effect(p: vec2f, color: vec4f, amount: f32) -> vec4f {{\n  {line}\n}}\n"
-        )
-    }
-
     #[test]
     fn the_inputs_after_the_first_two_are_the_controls() {
         let program = read(
@@ -642,141 +484,6 @@ mod tests {
              switch i32(p.x) { default: { loop { break; } return color; } } }",
         ] {
             assert!(read(fine).is_ok(), "{fine}: {:?}", read(fine).err());
-        }
-    }
-
-    #[test]
-    fn mistakes_in_the_language_name_the_line_and_the_reason() {
-        for (text, words) in [
-            (
-                with("return colour;"),
-                "3:10: no definition in scope for identifier: `colour`",
-            ),
-            (
-                with("return color color;"),
-                "3:16: expected `;`, found \"color\"",
-            ),
-            (
-                with("return color;\r\n  }\r\n fn b() -> f32 { return colour;"),
-                "5:25: no definition in scope for identifier: `colour`",
-            ),
-            (
-                with("return /* 두께 */ colour;"),
-                "3:19: no definition in scope for identifier: `colour`",
-            ),
-            (
-                with("return vec3f(1.0);"),
-                "3:10: expected `vec4<f32>`, found `vec3<f32>`",
-            ),
-            (
-                with("return mix(color, color);"),
-                "3:10: wrong number of arguments: expected 3, found 2",
-            ),
-            (
-                with("let n = 1; return mix(color, color, n);"),
-                "3:21: wrong type passed as argument #3 to `mix` (argument #3 has type `i32`, \
-                 allowed: f32, vec2<f32>, vec3<f32>, vec4<f32>)",
-            ),
-            (
-                with("return clamp(color, 0, 1);"),
-                "3:10: inconsistent type passed as argument #2 to `clamp` (argument #2 has type \
-                 i32, allowed: vec4<f32>)",
-            ),
-            (
-                with("var c = color; c.rgb = c.rgb; return c;"),
-                "3:18: invalid left-hand side of assignment (WGSL does not support assignments \
-                 to swizzles, consider assigning each component individually)",
-            ),
-            // These come from the second look at the text, which counts types
-            // and expressions in its own words.
-            (
-                with("return color + p;"),
-                "3:10: `vec4<f32> + vec2<f32>` isn't possible",
-            ),
-            (
-                with("let n = 3; return color * n;"),
-                "3:21: `vec4<f32> * i32` isn't possible",
-            ),
-            (
-                with("if amount { return color; } return color;"),
-                "3:3: `if` needs a `bool`",
-            ),
-            (
-                with("switch amount { default: { return color; } }"),
-                "3:10: invalid `switch` selector",
-            ),
-            (with("let x = color;"), "2:1: it can end without a `return`"),
-            // The library takes these two for right.
-            (
-                with("switch i32(amount) { case 1: { break; } default: { return color; } }"),
-                "3:3: it can end without a `return`",
-            ),
-            (
-                with("{ switch 1 { default: { if amount > 0.0 { break; } return color; } } }"),
-                "3:5: it can end without a `return`",
-            ),
-            (
-                with("return color * half(amount); } fn half(a: f32, b: f32) -> f32 { return a;"),
-                "3:18: Requires 2 arguments, but 1 are provided",
-            ),
-            (
-                with("return color * half(amount); } fn half(a: f32) -> f32 { return half(a);"),
-                "3:37: declaration of `half` is recursive",
-            ),
-            // An `alias` in a list is another type to the library.
-            (
-                format!(
-                    "alias Ink = vec4f;\n{}",
-                    with("let inks: array<Ink, 1> = array(color); return inks[0];")
-                ),
-                "4:7: the type of `inks` is expected to be `array<vec4<f32>, 1>`, but got \
-                 `array<vec4<f32>, 1>` (they only differ by an `alias`. Write the type itself \
-                 in its place)",
-            ),
-            (
-                format!(
-                    "alias Row = array<f32, 2>;\nfn put(row: ptr<function, Row>) {{ }}\n{}",
-                    with("var row = array(1.0, 2.0); put(&row); return color;")
-                ),
-                "5:34: expected `ptr<function, array<f32, 2>>`, found \
-                 `ptr<function, array<f32, 2>>` (they only differ by an `alias`. Write the \
-                 type itself in its place)",
-            ),
-            (
-                with("return subgroupAdd(color);"),
-                "3:10: Shader requires capability Capabilities(SUBGROUP)",
-            ),
-            (
-                "vec4 effect(vec2 p, vec4 color) {}".to_owned(),
-                "1:1: expected global item (`struct`, `const`, `var`, `alias`, `fn`, \
-                 `diagnostic`, `enable`, `requires`, `;`) or the end of the file, found \"vec4\"",
-            ),
-        ] {
-            assert_eq!(wrong(&text), format!("looks/mine.wgsl:{words}"), "{text}");
-        }
-    }
-
-    #[test]
-    fn what_is_still_open_at_the_end_is_told_there() {
-        for (text, words) in [
-            (
-                "fn effect(p: vec2f, color: vec4f) -> vec4f {\n  return color;\n",
-                "3:1: expected statement, found the end of the file",
-            ),
-            (
-                "fn effect(p: vec2f, color: vec4f) -> vec4f {\n  return color;\n}\n/* and",
-                "4:1: unterminated block comment",
-            ),
-            (
-                "diagnostic(off, derivative_uniformity);\nfn half(x: f32) -> f32 {",
-                "2:25: expected statement, found the end of the file",
-            ),
-            (
-                "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }\nconst PI = 3.14",
-                "2:16: expected `;`, found the end of the file",
-            ),
-        ] {
-            assert_eq!(wrong(text), format!("looks/mine.wgsl:{words}"), "{text}");
         }
     }
 

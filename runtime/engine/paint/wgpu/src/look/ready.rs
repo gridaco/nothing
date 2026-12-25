@@ -76,7 +76,7 @@ impl Looks {
         let kept = kept.expect("a shader stays until the next sweep");
         kept.waits = 0;
         let made = kept.made.as_ref().map_err(Mistake::clone)?;
-        let cost = (made.program).cost(&looked.look.inputs, tried(&looked.within))?;
+        let cost = (made.program).cost(&looked.look.values, tried(&looked.within))?;
         Ok(Ready {
             number,
             steps: cost.all(),

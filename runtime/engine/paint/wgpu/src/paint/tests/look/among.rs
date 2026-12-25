@@ -153,7 +153,7 @@ fn a_look_can_draw_as_smoothly_as_a_shape() {
                 let items = setting(effects(steps), inside);
                 finished(&mut painter, items, quality)
             };
-            let step = look(DOT, &[x, y, wide, Input::Color(INK)], 0.);
+            let step = look(DOT, &[x, y, wide, Value::Color(INK)], 0.);
             let shown = painted(vec![step], thing([4., 3.], [44., 33.]));
             let there = drawing(Shared::clone(&dot), plain(INK));
             let drawn = painted(hardly(), vec![(Place::HERE, there)]);
@@ -177,7 +177,7 @@ fn a_look_can_do_what_a_shadow_does() {
     let ink = color(0.1, 0.1, 0.4, 0.8);
     for (name, setting) in settings() {
         let [x, y] = numbers([4., 3.]);
-        let steps = vec![look(CAST, &[x, y, Input::Color(ink)], 4.)];
+        let steps = vec![look(CAST, &[x, y, Value::Color(ink)], 4.)];
         let falls = Effect::DropShadow(Shadow {
             sigma: 0.,
             offset: [4., 3.],
@@ -223,7 +223,7 @@ fn looks_can_follow_each_other() {
         for (place, kind) in thing([5., 6.], [21., 18.]) {
             items.push(place, kind);
         }
-        let fill = look(FILL, &[Input::Color(INK)], 3.);
+        let fill = look(FILL, &[Value::Color(INK)], 3.);
         items.close(inside, moved(2., 1.), effects(vec![fill]));
         let steps = vec![
             look(SHIFT, &numbers([-10., -5.]), 10.),

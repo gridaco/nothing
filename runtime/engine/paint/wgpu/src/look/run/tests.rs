@@ -377,12 +377,15 @@ fn function(module: &Module, name: &str) -> Handle<Function> {
 fn functions_give_what_they_give_on_a_card() {
     let (text, cases) = cases();
     let (module, info) = checked(&text);
-    let mut runner = Runner::new(&module, &info).unwrap();
+    let ours = Found::default();
+    let mut runner = Runner::new(&module, &info, &ours).unwrap();
     let card = on_a_card(&text, cases.len());
     let mut wrong = String::new();
     for (at, (case, card)) in cases.iter().zip(card).enumerate() {
         let name = format!("case_{at}");
-        let here = runner.run(function(&module, &name), inputs(), &mut |_| [0.; 4]);
+        let here = runner.run(function(&module, &name), inputs(), &mut |_, _| {
+            Bits::zeros(4)
+        });
         let here: [u32; 4] = here.unwrap()[..].try_into().unwrap();
         if BITS.contains(case) {
             if here != card {

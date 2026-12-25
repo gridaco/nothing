@@ -3,9 +3,11 @@
 //! An author's file has a function that says which color belongs at a point. The
 //! description of a scene links the file and gives the function its values.
 mod ask;
+mod contract;
 mod given_up;
 mod limits;
 mod link;
+mod mistakes;
 mod numbers;
 mod read;
 mod ready;
@@ -17,9 +19,10 @@ mod unfinished;
 mod words;
 mod work;
 
+pub use contract::{Control, Kind};
 pub use given_up::give_up;
 pub use limits::LONGEST;
-pub use read::{Control, Kind, Program};
+pub use read::Program;
 pub(crate) use ready::Looks;
 pub(crate) use unfinished::{Answer, Watched};
 pub(crate) use work::{Input, Looked, looked};

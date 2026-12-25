@@ -6,12 +6,9 @@ use super::{
 };
 use crate::{media::probe::check_regular_file, render_policy::ShaderRefused};
 use anyhow::{Context, Result, anyhow, bail};
-use nothing_format::ncf::{
-    self, NcfDocument, UnqualifiedAttributes,
-    shader::{Value, check_name},
-};
+use nothing_format::ncf::{self, NcfDocument, UnqualifiedAttributes, shader::check_name};
 use nothing_paint_wgpu::look::{Control, Kind, LONGEST, Program};
-use nothing_picture::{Input, Look, Shader, Shared};
+use nothing_picture::{Look, Shader, Shared, Value};
 use std::{
     fs::File,
     io::Read,
@@ -64,22 +61,23 @@ pub(super) fn check(doc: &NcfDocument, shader: Element<'_, '_>, program: &Progra
             );
         };
         let value = param.unqualified_attribute("value").unwrap_or_default();
-        let value = Value::parse(value).map_err(|error| anyhow!("{}: {error}", at()))?;
-        let wrong = match (control.kind, value) {
-            (Kind::Number, Value::Number(_)) | (Kind::Color, Value::Color(_)) => continue,
-            (Kind::Number, Value::Color(_)) => "takes a number, and this is a color",
-            (Kind::Color, Value::Number(_)) => "takes a color, and this is a number",
+        let kind = |value| match ncf::shader::Value::parse(value) {
+            Ok(value) => Ok(value.kind()),
+            Err(error) => Err(anyhow!("{}: {error}", at())),
         };
-        bail!("{}: control {name:?} of {file} {wrong}", at());
+        let (wanted, is) = (kind(written(control.kind).0)?, kind(value)?);
+        if wanted != is {
+            bail!(
+                "{}: control {name:?} of {file} takes {wanted}, and this is {is}",
+                at()
+            );
+        }
     }
     let is_given = |control: &Control| params(shader).any(|param| name(param) == control.name);
     if let Some(Control { name, kind }) = controls.iter().find(|control| !is_given(control)) {
         let at = ncf::location(doc.path(), shader);
         check_name(name).map_err(|error| anyhow!("{at}: {file}: {error}"))?;
-        let value = match kind {
-            Kind::Number => "0",
-            Kind::Color => "#000000FF",
-        };
+        let (value, _) = written(*kind);
         bail!(
             "{at}: {file} needs a value for its control {name:?}, such as \
              <param name={name:?} value={value:?}/>"
@@ -99,22 +97,35 @@ pub(super) fn look(ctx: &Moment<'_>, shader: Element<'_, '_>) -> Result<Option<L
         Shaders::Refused => bail!(ShaderRefused(program.shader().file.clone())),
         Shaders::LeftOut => return Ok(None),
     }
-    let input = |Control { name, kind }: &Control| -> Result<Input> {
+    let value = |Control { name, kind }: &Control| -> Result<Value> {
         let param = params(shader).find(|param| self::name(*param) == name);
         let param = param.with_context(|| format!("control {name:?} has no value"))?;
-        let value = match kind {
-            Kind::Number => ctx.required(param, "value").map(Input::Number),
-            Kind::Color => ctx.color(param, "value").map(Input::Color),
-        };
-        value.with_context(|| format!("control {name:?}"))
+        let (_, now) = written(*kind);
+        now(ctx, param).with_context(|| format!("control {name:?}"))
     };
-    let inputs: Vec<_> = program
+    let values: Vec<_> = program
         .controls()
         .iter()
-        .map(input)
+        .map(value)
         .collect::<Result<_>>()?;
-    let reach = program.reach(&inputs)?;
-    Ok(Some(Look::new(program.shader().clone(), inputs, reach)))
+    let reach = program.reach(&values)?;
+    Ok(Some(Look::new(program.shader().clone(), values, reach)))
+}
+
+/// Says what the `value` of a `<param>` is at a moment.
+type Now = fn(&Moment<'_>, Element<'_, '_>) -> Result<Value>;
+
+/// How a scene writes a value for a control of this kind: an example, and who
+/// reads it.
+fn written(kind: Kind) -> (&'static str, Now) {
+    match kind {
+        Kind::Number => ("0", |ctx, param| {
+            ctx.required(param, "value").map(Value::Number)
+        }),
+        Kind::Color => ("#000000FF", |ctx, param| {
+            ctx.color(param, "value").map(Value::Color)
+        }),
+    }
 }
 
 fn params<'a, 'input>(shader: Element<'a, 'input>) -> impl Iterator<Item = Element<'a, 'input>> {

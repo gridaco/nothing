@@ -12,7 +12,7 @@ use super::{
     *,
 };
 use crate::pixels::ToPixels;
-use nothing_picture::{Input, Look, Shader};
+use nothing_picture::{Look, Shader, Value};
 
 const SIZE: [u32; 2] = [84, 68];
 
@@ -36,14 +36,14 @@ const FLIP: &str = "fn effect(p: vec2f, color: vec4f, x: f32) -> vec4f {
     return source(vec2f(x - p.x, p.y));
 }";
 
-fn look(text: &str, inputs: &[Input], reach: f32) -> Effect {
+fn look(text: &str, values: &[Value], reach: f32) -> Effect {
     let (file, text) = ("looks/mine.wgsl".into(), text.to_owned());
     let shader = Shared::new(Shader { file, text });
-    Effect::Look(Look::new(shader, inputs.to_vec(), reach))
+    Effect::Look(Look::new(shader, values.to_vec(), reach))
 }
 
-fn numbers<const N: usize>(numbers: [f32; N]) -> [Input; N] {
-    numbers.map(Input::Number)
+fn numbers<const N: usize>(numbers: [f32; N]) -> [Value; N] {
+    numbers.map(Value::Number)
 }
 
 fn finished(painter: &mut Painter, items: Items, quality: Quality) -> Vec<[u8; 4]> {
@@ -123,7 +123,7 @@ fn it_paints_in_the_box_of_all_that_came_before() {
                     .map(|sigma| Effect::Blur { sigma })
                     .into_iter()
                     .collect();
-                steps.push(look(FILL, &[Input::Color(ink)], reach));
+                steps.push(look(FILL, &[Value::Color(ink)], reach));
                 let items = grouped(place, effects(steps), thing(min, max));
                 let shown = finished(&mut painter, items, Quality::Exact);
                 let by = reach + 3. * before.unwrap_or(0.);
@@ -150,7 +150,7 @@ fn its_points_are_in_units_of_the_group() {
         for place in places() {
             for outer in [Place::HERE, places()[5], moved(3., -2.)] {
                 let [x, y, wide] = numbers([21.4, 16.2, 9.3]);
-                let inputs = [x, y, wide, Input::Color(INK)];
+                let inputs = [x, y, wide, Value::Color(INK)];
                 let steps = effects(vec![look(DOT, &inputs, 0.)]);
                 let inside = grouped(place, steps, thing([2., 1.], [44., 31.]));
                 let dot = Outline::Ellipse(Bounds {
@@ -393,7 +393,7 @@ fn colors_are_light() {
     for (body, expected) in cases {
         let text = format!("fn effect(p: vec2f, color: vec4f, ink: vec4f) -> vec4f {{ {body} }}");
         let [red, green, blue, alpha] = ink;
-        let step = look(&text, &[Input::Color(color(red, green, blue, alpha))], 0.);
+        let step = look(&text, &[Value::Color(color(red, green, blue, alpha))], 0.);
         let [red, green, blue, alpha] = below.map(|part| part as f32);
         let kind = drawing(
             rect([10., 8.], [40., 30.]),
@@ -416,7 +416,7 @@ fn colors_are_light() {
 #[test]
 fn a_look_on_a_camera_sees_its_edges_go_on() {
     let mut painter = painter();
-    let ink = |alpha| Input::Color(Color { alpha, ..INK });
+    let ink = |alpha| Value::Color(Color { alpha, ..INK });
     let [x, y, wide] = numbers([21.4, 16.2, 9.3]);
     let shift = |by| look(SHIFT, &numbers(by), 0.);
     let same = |step: Effect| (step.clone(), step);

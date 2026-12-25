@@ -5,7 +5,11 @@
 //! mistake is always one in the author's own text, with its own lines.
 mod spare;
 
-use super::{Control, Kind, Program, blocks_mut, stop, types};
+use super::{
+    Control, Program, blocks_mut,
+    contract::{EFFECT, READ},
+    types,
+};
 use std::fmt::Write;
 use wgpu::Backend;
 use wgpu::naga::{
@@ -38,9 +42,12 @@ pub(super) fn linked(program: &Program, backend: Backend) -> Module {
     // one that they call and those that call them.
     for (_, function) in ours.functions.iter() {
         let handle = match function.name.as_deref() {
-            Some("effect") => {
-                let nearby = now.function(&ours, "nearby");
-                let theirs = move_theirs(theirs.take(), nearby, &mut module);
+            Some(EFFECT) => {
+                let stands = |function| {
+                    let found = program.ours.which(function)?;
+                    Some(now.function(&ours, found.about().stands))
+                };
+                let theirs = move_theirs(theirs.take(), stands, &mut module);
                 theirs[program.effect.index()]
             }
             Some("begin") => {
@@ -66,21 +73,17 @@ pub(super) fn linked(program: &Program, backend: Backend) -> Module {
 fn ours(controls: &[Control]) -> Module {
     let (mut inputs, mut values) = (String::new(), String::new());
     for (row, control) in controls.iter().enumerate() {
-        let (ty, part) = match control.kind {
-            Kind::Number => ("f32", ".x"),
-            Kind::Color => ("vec4f", ""),
-        };
+        let (ty, part) = (control.kind.ty(), control.kind.part());
         let row = ROWS + row;
         // Writing into a string always works.
         let _ = write!(inputs, ", input_{row}: {ty}");
         let _ = write!(values, ", numbers[about.rows + {row}u]{part}");
     }
-    let read = stop::READ;
     let text = format!(
         "{OURS}
-        const READ: u32 = {read};
-        fn effect(p: vec2f, color: vec4f{inputs}) -> vec4f {{ return color; }}
-        fn asked(p: vec2f, color: vec4f) -> vec4f {{ return effect(p, color{values}); }}"
+        const READ: u32 = {READ};
+        fn {EFFECT}(p: vec2f, color: vec4f{inputs}) -> vec4f {{ return color; }}
+        fn asked(p: vec2f, color: vec4f) -> vec4f {{ return {EFFECT}(p, color{values}); }}"
     );
     wgsl::parse_str(&text)
         .unwrap_or_else(|error| panic!("our part of a shader: {}", error.emit_to_string(&text)))
@@ -204,17 +207,17 @@ impl Now {
     }
 }
 
-/// Add the author's functions, which call `nearby` in place of `source`. The
-/// answer is where they are now, by their old numbers.
+/// Add the author's functions. What `stands` for one of ours takes its place.
+/// The answer is where they are now, by their old numbers.
 fn move_theirs(
     mut theirs: Arena<Function>,
-    nearby: Handle<Function>,
+    stands: impl Fn(Handle<Function>) -> Option<Handle<Function>>,
     to: &mut Module,
 ) -> Vec<Handle<Function>> {
     let mut now = Vec::new();
-    for (_, mut function, span) in theirs.drain() {
-        if function.name.as_deref() == Some("source") {
-            now.push(nearby);
+    for (handle, mut function, span) in theirs.drain() {
+        if let Some(ours) = stands(handle) {
+            now.push(ours);
             continue;
         }
         for (_, expression) in function.expressions.iter_mut() {
@@ -242,7 +245,13 @@ fn call(block: &mut Block, now: &[Handle<Function>]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::limits, *};
+    use super::{
+        super::{
+            contract::{Found, Ours},
+            limits,
+        },
+        *,
+    };
     use nothing_picture::{Shader, Shared};
     use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
 
@@ -258,21 +267,24 @@ mod tests {
         module
     }
 
-    /// The size of `source` stands in the limits, for those who have no graphics
-    /// card.
+    /// Whoever reads a shader has only the number.
     #[test]
-    fn a_read_is_as_large_as_the_limits_say() {
+    fn our_functions_are_as_large_as_it_says() {
         let text = "fn effect(p: vec2f, color: vec4f) -> vec4f { return source(p); }";
         let module = joined(text, Backend::Vulkan);
-        let mut functions = module.functions.iter().zip(limits::sizes(&module));
-        let nearby = functions
-            .find(|((_, function), _)| function.name.as_deref() == Some("nearby"))
-            .unwrap();
-        let size = nearby.1;
-        assert!(
-            size <= limits::SOURCE && size > limits::SOURCE / 10 * 9,
-            "{size}"
-        );
+        let sizes = limits::sizes(&module, &Found::default());
+        for ours in Ours::ALL {
+            let about = ours.about();
+            let mut functions = module.functions.iter().zip(&sizes);
+            let stands = functions
+                .find(|((_, function), _)| function.name.as_deref() == Some(about.stands))
+                .unwrap();
+            let size = *stands.1;
+            assert!(
+                size <= about.size && size > about.size / 10 * 9,
+                "{ours:?}: {size}"
+            );
+        }
     }
 
     #[test]

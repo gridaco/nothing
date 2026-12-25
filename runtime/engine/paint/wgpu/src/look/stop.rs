@@ -9,7 +9,7 @@
 //!
 //! The functions count wherever they run, so the same shader takes the same on a
 //! card and without one.
-use super::{is_held, is_written_out, numbers::Numbers};
+use super::{contract::Found, is_held, is_written_out, numbers::Numbers};
 use wgpu::naga::{
     AddressSpace, Arena, BinaryOperator, Block, Expression, Function, GlobalVariable, Handle,
     Literal, MathFunction, Module, Scalar, Span, Statement, Type, TypeInner,
@@ -26,10 +26,6 @@ use wgpu::naga::{
 /// Those of a [`LONG`] list count more.
 pub(super) const MOST: u32 = 1 << 20;
 
-/// To read the input takes as long as so many steps. That is three places of an
-/// image, so no pixel reads more than 12,288 of them.
-pub(super) const READ: u32 = 256;
-
 /// A list of more numbers has no place in the registers of a graphics card.
 const LONG: u32 = 32;
 
@@ -43,9 +39,13 @@ const COUNT: u32 = 8;
 /// A branch that takes less is counted as if it always ran.
 const BRANCH: u32 = 64;
 
-/// Let all functions of a module count, except `source`. The answer is the
-/// variable that says how much is left.
-pub(super) fn counting(module: &mut Module, info: &ModuleInfo) -> Handle<GlobalVariable> {
+/// Let all functions of an author's count. What ours take is known. The answer is
+/// the variable that says how much is left.
+pub(super) fn counting(
+    module: &mut Module,
+    info: &ModuleInfo,
+    (ours, effect): (&Found, Handle<Function>),
+) -> Handle<GlobalVariable> {
     let number = TypeInner::Scalar(Scalar::U32);
     let number = Type {
         name: None,
@@ -69,11 +69,10 @@ pub(super) fn counting(module: &mut Module, info: &ModuleInfo) -> Handle<GlobalV
     let left = module.global_variables.append(left, Span::UNDEFINED);
     let mut functions = module.functions.take();
     for (handle, function) in functions.iter_mut() {
-        let before = match function.name.as_deref() {
-            Some("source") => continue,
-            Some("effect") => first,
-            _ => 0,
-        };
+        if ours.which(handle).is_some() {
+            continue;
+        }
+        let before = if handle == effect { first } else { 0 };
         let known = (module.to_ctx(), &info[handle], &numbers);
         count(function, known, left, before);
     }

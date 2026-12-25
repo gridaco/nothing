@@ -1,6 +1,11 @@
 //! What a look takes to paint: its input as light, and the numbers for its
 //! shader.
-use super::{ask::row, link::ROWS, ready::Ready, stop};
+use super::{
+    contract::{READ, row},
+    link::ROWS,
+    ready::Ready,
+    stop,
+};
 use crate::{
     average::Quality,
     end::End,
@@ -109,7 +114,7 @@ impl Points {
     /// one of its points takes so many steps.
     fn glances(&self, steps: u32) -> u64 {
         // The picture is also read once for each point that is asked for.
-        let most = (steps + stop::READ).saturating_mul(self.all());
+        let most = (steps + READ).saturating_mul(self.all());
         // A few points were tried, and all others can still take as much as is
         // allowed. Even then a pass is over in an eighth of a second.
         u64::from(most.max(stop::MOST / 8) / GLANCE)
@@ -157,7 +162,7 @@ pub(crate) fn looked(
         [goes_on[0][0], goes_on[0][1], goes_on[1][0], goes_on[1][1]],
     ]);
     debug_assert_eq!(works.numbers.len(), rows as usize + ROWS);
-    works.numbers.extend(looked.look.inputs.iter().map(row));
+    works.numbers.extend(looked.look.values.iter().map(row));
 
     let Shown { block, stored } = shown;
     let corner = ToPixels::scaled([1.; 2]).moved(block.min.map(f64::from));

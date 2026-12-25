@@ -4,7 +4,7 @@
 //! gets all that there is. Around what the picture shows, that is as fine as the
 //! picture. What lies farther away can be coarser.
 use super::{
-    LONG, Looks, Source, fits,
+    Finds, LONG, Source, fits,
     nodes::{HALVINGS, List, What},
     sources::Here,
     stills::{Name, Planner, Role},
@@ -103,7 +103,7 @@ impl<'a> Planner<'a, '_> {
         let (fine, coarse) = ahead.unwrap_or_else(|| {
             let least = near(&shown, &there, has_room);
             let least = least.unwrap_or_else(|| around(&shown, LEAST, &there));
-            let (fine, much) = match fine.filter(|_| self.room.looks == Looks::Whole) {
+            let (fine, much) = match fine.filter(|_| self.room.looks == Finds::Whole) {
                 Some(fine) => {
                     let saves = &mut self.plan.saves;
                     saves.studies |= can && !self.room.ahead;
