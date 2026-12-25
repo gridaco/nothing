@@ -315,10 +315,6 @@ impl Room {
     /// The next step of saving, for a picture that has no room even if it is
     /// divided. Each step paints more of it smaller, and hides that less.
     pub(crate) fn less(self, saves: Saves) -> Option<Self> {
-        if saves.looks {
-            let looks = Looks::Near;
-            return Some(Self { looks, ..self });
-        }
         let next = match self.planes {
             Planes::Fine => Some(Planes::Plain),
             Planes::Plain => Some(Planes::Small),
@@ -326,6 +322,15 @@ impl Room {
         };
         if let Some(planes) = next.filter(|_| saves.planes) {
             return Some(Self { planes, ..self });
+        }
+        if saves.looks {
+            // Maybe that is enough by itself.
+            let (looks, planes) = (Looks::Near, Planes::Fine);
+            return Some(Self {
+                looks,
+                planes,
+                ..self
+            });
         }
         let (each, left) = match self.left {
             Some(left) if left > 0 => (self.each >> 2, Some(left - 1)),
@@ -400,4 +405,37 @@ impl<'a> Plan<'a> {
 /// more than so many pixels.
 fn fits(sides: [f64; 2], room: u64) -> bool {
     sides.iter().all(|&side| side <= f64::from(LONG)) && sides[0] * sides[1] <= room as f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Planes out of focus hide best that they are painted smaller. What a look
+    /// reads far away gets softer, and that shows.
+    #[test]
+    fn it_saves_on_planes_before_looks() {
+        let mut room = Room::of(1000);
+        let mut saved = Vec::new();
+        // Both have something to save until they are at their last step.
+        loop {
+            let saves = Saves {
+                planes: room.planes != Planes::Small,
+                looks: room.looks != Looks::Near,
+            };
+            if !saves.any() {
+                break;
+            }
+            room = room.less(saves).unwrap();
+            saved.push((room.planes, room.looks));
+        }
+        let expected = [
+            (Planes::Plain, Looks::Whole),
+            (Planes::Small, Looks::Whole),
+            (Planes::Fine, Looks::Near),
+            (Planes::Plain, Looks::Near),
+            (Planes::Small, Looks::Near),
+        ];
+        assert_eq!(saved, expected);
+    }
 }

@@ -5,7 +5,7 @@
 //! to paint with until it is through. So before too much comes together, it has
 //! to get through with all that it has. That takes time, but changes no pixel.
 use super::layout::{Layout, Stage};
-use crate::pool::Taken;
+use crate::{pool::Taken, works::Tool};
 
 pub(crate) struct Memory {
     /// Which textures nothing reads any more, by stage.
@@ -13,18 +13,31 @@ pub(crate) struct Memory {
     /// Before which stages the device gets through with what it has, and lets go
     /// of all that is done.
     pub(crate) waits: Vec<bool>,
-    /// How many bytes all textures take if it never does.
-    pub(crate) all: u64,
+    /// How many bytes all textures take, to compare with the room for a window.
+    pub(crate) bytes: u64,
 }
+
+/// If an author's shader paints in a window, the device already lets go of some
+/// above this. So a floor with stripes takes about as much memory, whether they
+/// are drawn or a shader paints them.
+const LOOKED: u64 = 400_000_000;
 
 impl Memory {
     /// For textures that shouldn't take more than so many bytes. `drawn` are the
     /// ones that the draws of each stage read.
     pub(crate) fn new(layout: &Layout, drawn: &[Vec<usize>], room: u64) -> Self {
         let done = done(layout, drawn);
-        let (all, _) = taken(layout, &done, u64::MAX);
-        let (_, waits) = taken(layout, &done, room);
-        Self { done, waits, all }
+        let mut works = layout.works.list.iter();
+        let (bytes, waits) = if works.any(|work| matches!(work.tool, Tool::Look(_))) {
+            // Half a window would need nearly all again that a shader reads. So
+            // it is only divided if waiting doesn't help.
+            taken(layout, &done, room.min(LOOKED))
+        } else {
+            let (all, _) = taken(layout, &done, u64::MAX);
+            let (_, waits) = taken(layout, &done, room);
+            (all, waits)
+        };
+        Self { done, waits, bytes }
     }
 }
 

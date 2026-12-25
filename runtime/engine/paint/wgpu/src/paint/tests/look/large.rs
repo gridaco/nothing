@@ -258,6 +258,36 @@ fn a_look_can_go_to_the_horizon() {
     }
 }
 
+/// A look reads each part of a floor by itself. What that takes comes one after
+/// another, so it isn't much more than for the floor alone. The picture isn't
+/// divided for it, because each window would find something else far away.
+#[test]
+fn a_look_on_a_floor_takes_little_more_memory() {
+    for radius in [0., 4.] {
+        let painted = |steps, room| {
+            let view = View {
+                size: space::SIZE.map(|side| side * 8),
+                scale: 8.,
+                ..floor(radius, grouped(Place::HERE, effects(steps), lanes()))
+            };
+            let mut painter = painter();
+            let painted = within(&mut painter, &view.picture(), Quality::Finished, room);
+            (bytes(&painted.unwrap()), painter.pool.load.most)
+        };
+        let wave = || vec![look(WAVE, &numbers([90.]), 0.)];
+        let mut room = Room::of(8_650_000);
+        let (_, without) = painted(vec![], room);
+        let (shown, much) = painted(wave(), room);
+        room.bytes = without / 2 * 3;
+        let (again, less) = painted(wave(), room);
+        assert!(shown == again, "{radius}");
+        assert!(
+            less <= room.bytes && room.bytes < much,
+            "{radius}: {less} of {much}, and {without} without a look"
+        );
+    }
+}
+
 /// The scene at a scale, so that the middle of a picture shows the point which
 /// lies so far beside the middle of the scene.
 fn close(scale: f32, by: [f32; 2]) -> Place {

@@ -319,8 +319,8 @@ impl Painter {
         });
         let drawn: Vec<_> = drawn.collect();
         let memory = Memory::new(&layout, &drawn, room.bytes);
-        let much = TooMuch::Bytes(memory.all);
-        if memory.all > room.bytes && (saves.any() || !much.stays(before)) {
+        let much = TooMuch::Bytes(memory.bytes);
+        if memory.bytes > room.bytes && (saves.any() || !much.stays(before)) {
             return Err(full(much));
         }
 
