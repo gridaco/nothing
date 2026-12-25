@@ -352,11 +352,22 @@ impl Reader<'_> {
             }
             let mut wrong = Ok(());
             statements(&function.body, &mut |statement, span| {
-                let words = match statement {
-                    Statement::Kill => "`discard` can't be here. `vec4f()` paints nothing",
+                let (span, words) = match statement {
+                    Statement::Kill => (span, "`discard` can't be here. `vec4f()` paints nothing"),
                     Statement::ControlBarrier(_) | Statement::MemoryBarrier(_) => {
-                        "a barrier can't be here"
+                        (span, "a barrier can't be here")
                     }
+                    Statement::Call {
+                        function: called,
+                        arguments,
+                        ..
+                    } => match self.part(function, *called, arguments) {
+                        Some(span) => (
+                            span,
+                            "a function gets a pointer to a whole variable, and this is a part of one",
+                        ),
+                        None => return,
+                    },
                     _ => return,
                 };
                 if wrong.is_ok() {
@@ -366,6 +377,26 @@ impl Reader<'_> {
             wrong?;
         }
         Ok(())
+    }
+
+    /// Where a call hands on a pointer to a part of a variable. WGSL has no such
+    /// thing. The library lets it through, and then can't write it for Vulkan.
+    fn part(
+        &self,
+        caller: &Function,
+        called: Handle<Function>,
+        given: &[Handle<Expression>],
+    ) -> Option<Span> {
+        let inputs = &self.module.functions[called].arguments;
+        let mut given = given.iter().zip(inputs);
+        let (part, _) = given.find(|(given, input)| {
+            let is_part = matches!(
+                caller.expressions[**given],
+                Expression::Access { .. } | Expression::AccessIndex { .. }
+            );
+            is_part && matches!(self.module.types[input.ty].inner, TypeInner::Pointer { .. })
+        })?;
+        Some(caller.expressions.get_span(*part))
     }
 
     fn function(&self, name: &str) -> Option<Handle<Function>> {
@@ -588,7 +619,8 @@ mod tests {
             "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; } // source",
             "alias Ink = vec4f;\nstruct Tone { ink: Ink, much: f32 }\nconst SIZE = 4.0;\n\
              var<private> tone: Tone;\nfn add(x: ptr<function, f32>) { *x += SIZE; }\n\
-             fn effect(p: vec2f, color: Ink) -> Ink { var y = p.x; add(&y); tone.much = y;\n\
+             fn twice(x: ptr<function, f32>) { add(x); let same = x; add(same); }\n\
+             fn effect(p: vec2f, color: Ink) -> Ink { var y = p.x; twice(&y); tone.much = y;\n\
              return color * tone.much; }",
             // The scene has a control of this name that nobody can set, so its
             // reader refuses it. In here it is a name like any other.
@@ -811,6 +843,16 @@ mod tests {
             (
                 "fn wait() { switch 1 { default: { workgroupBarrier(); } } }",
                 "2:35: a barrier can't be here",
+            ),
+            (
+                "struct Row { size: f32 }\nfn more(x: ptr<function, f32>) { *x += 1.0; }\n\
+                 fn grow(row: ptr<function, Row>) { if row.size < 1.0 { more(&row.size); } }",
+                "4:62: a function gets a pointer to a whole variable, and this is a part of one",
+            ),
+            (
+                "var<private> sizes: array<f32, 3>;\nfn more(x: ptr<private, f32>) { *x += 1.0; }\n\
+                 fn grow(i: i32) { let one = &sizes[i]; more(one); }",
+                "4:30: a function gets a pointer to a whole variable, and this is a part of one",
             ),
             (
                 "fn source(q: vec2f) -> vec4f { return vec4f(q, q); }",
