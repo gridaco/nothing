@@ -49,6 +49,11 @@ export class RenderRequestError extends Error {
   }
 }
 
+/** The shaders that may not run, if that is why there is no picture. */
+export function refusedShaders(diagnostics: RenderDiagnostic[] = []): string[] {
+  return diagnostics.flatMap(({ code, source }) => code === 'shader_refused' && source ? [source.file] : []);
+}
+
 export function renderRequestError(fields: Record<string, unknown>): Error {
   const message = String(fields.error);
   const diagnostics = renderDiagnostics(fields.diagnostics);

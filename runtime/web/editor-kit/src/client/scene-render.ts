@@ -9,7 +9,7 @@ import { PayloadReader, spawnWorker } from './worker.ts';
 type Pair = readonly [number, number];
 type Reply = { fields: Record<string, unknown>; picture?: ScenePicture };
 type Command =
-  | { op: 'open'; scene: string }
+  | { op: 'open'; scene: string; allowShaders?: boolean }
   | { op: 'render'; handle: number; frame: number; bounds: Pair }
   | { op: 'cancel'; request: number }
   | { op: 'close'; handle: number };
@@ -77,8 +77,9 @@ export class SceneRenderClient {
     this.renderPolicy = renderPolicy;
   }
 
-  async openScene(scenePath: string): Promise<RenderableScene> {
-    const { fields } = await this.request({ op: 'open', scene: resolve(scenePath) }).done;
+  /** With `allowShaders` the shaders that the scene links may run. A shader is a program. */
+  async openScene(scenePath: string, { allowShaders }: { allowShaders?: boolean } = {}): Promise<RenderableScene> {
+    const { fields } = await this.request({ op: 'open', scene: resolve(scenePath), ...(allowShaders && { allowShaders }) }).done;
     try {
       confirmRenderPolicy(this.renderPolicy, fields.renderPolicy);
     } catch (error) {

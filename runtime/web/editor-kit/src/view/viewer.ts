@@ -3,7 +3,7 @@ import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTa
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, type EditingModel, type Hit, type KeyedLayer, type Placement, type SeekIntent, type TimelineHeights } from '../timeline/index.ts';
-export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
+export { connectViewer, refusedShaders, RenderRequestError, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
 import { mountPreview, imageData, isDraft, REST_MS } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
 import type { SkimHold } from './skim-pointer.ts';

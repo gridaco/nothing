@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import childProcess, { type ExecFileException, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
 import { spawnWorker } from '../src/client/worker.ts';
-import { bindViewer } from '../src/electron/main.ts';
+import { bindViewer, type ShaderConsent } from '../src/electron/main.ts';
 
 test('packaged workers pin media lookup and preserve platform runtime variables', async t => {
   const linuxSession = {
@@ -153,19 +153,23 @@ async function executableFixture(t: TestContext, script: string, supportsOpening
   return { executable, launches, stagedClosed: stagedClosed.promise };
 }
 
-function fixtureBinding(executable: string) {
+function fixtureBinding(executable: string, shaders?: ShaderConsent) {
   const handlers = new Map<string, Parameters<WebContents['ipc']['handle']>[1]>();
   const mainFrame = { url: 'file:///fixture.html' };
+  const events = new EventEmitter();
   const contents = Object.assign(new EventEmitter(), {
-    mainFrame, isDestroyed: () => false, send() {},
+    mainFrame, isDestroyed: () => false, send: (channel: string) => events.emit(channel),
     ipc: { handle: handlers.set.bind(handlers) },
   }) as unknown as WebContents;
-  const dispose = bindViewer(contents, { executable, project: 'fixture', rendererURL: mainFrame.url, editor: true });
+  const viewer = bindViewer(contents, { executable, project: 'fixture', rendererURL: mainFrame.url, editor: true, shaders });
   return {
     invoke(op: string, ...args: unknown[]) {
       return handlers.get('n4.viewer.' + op)!({ senderFrame: mainFrame } as IpcMainInvokeEvent, ...args);
     },
-    dispose: () => dispose({ closingWindow: true }),
+    allowShaders: viewer.allowShaders,
+    /** Something new to load has been told to the window. */
+    changed: () => once(events, 'n4.viewer.inputsChanged'),
+    dispose: () => viewer({ closingWindow: true }),
   };
 }
 
@@ -226,6 +230,77 @@ test('the Electron binding retains the failure of the attempt that supplied the 
       assert.equal((await bridge.invoke('inspect')).revision, 1);
       await bridge.invoke('close');
       assert.equal((await bridge.invoke('inspect')).revision, 0);
+    } finally { await bridge.dispose(); }
+  });
+});
+
+test('the Electron binding asks about shaders before the window gets the project', async t => {
+  await fake(`
+    const allowed = process.argv.includes('--allow-shaders');
+    if (op === 'openingpicture') send({openingId:id,frame,generation,pictureTargetGeneration,bytes:0,empty:true});
+    if (op === 'inspect') send({...doc,editable:true,shaders:{files:['/film/ink.wgsl'],allowed}});
+    if (op === 'close') { send({}); break; }
+  `, async script => {
+    const { executable, launches } = await executableFixture(t, script, true);
+    const first = '--editor --opening-picture fixture\n', again = '--editor --allow-shaders fixture\n';
+    const known = '--editor --opening-picture --allow-shaders fixture\n';
+    for (const [allowed, answer, runs, questions] of [
+      [false, true, first + again, 1], [false, false, first, 1], [true, false, known, 0], [undefined, false, first, 0],
+    ] as const) {
+      await writeFile(launches, '');
+      const asked: (readonly string[])[] = [];
+      const bridge = fixtureBinding(executable, allowed === undefined ? undefined : {
+        allowed, async ask(files) { asked.push(files); return answer; },
+      });
+      try {
+        const [picture, document] = await Promise.all([
+          bridge.invoke('openingPicture', openingRequest), bridge.invoke('inspect'),
+        ]);
+        assert.equal(picture, null);
+        assert.deepEqual(document.shaders, { files: ['/film/ink.wgsl'], allowed: allowed || answer });
+        assert.deepEqual(asked, Array(questions).fill(['/film/ink.wgsl']));
+        assert.equal((await readFile(launches, 'utf8')).replace('--capabilities\n', ''), runs);
+        // An answer counts for one opening. The host decides how long it keeps it.
+        await bridge.invoke('close');
+        await bridge.invoke('inspect');
+        assert.equal(asked.length, 2 * questions);
+      } finally { await bridge.dispose(); }
+    }
+  });
+});
+
+test('the Electron binding asks once about a shader that comes into the open project', async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'seek') send({ok:false,error:'may not run',
+      diagnostics:[{code:'shader_refused',phase:'render',message:'may not run',source:{file:'/film/ink.wgsl'}}]});
+    if (op === 'allowshaders' && revision === undefined) {
+      send({});
+      console.log(JSON.stringify({event:'inputsChanged',revision:0}));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async script => {
+    const { executable } = await executableFixture(t, script, false);
+    const asked: (readonly string[])[] = [];
+    const answer = Promise.withResolvers<boolean>();
+    const bridge = fixtureBinding(executable, {
+      allowed: false, ask(files) { asked.push(files); return answer.promise; },
+    });
+    try {
+      assert.equal((await bridge.invoke('inspect')).shaders, undefined);
+      assert.equal(asked.length, 0);
+      const changed = bridge.changed();
+      for (const generation of [1, 2]) {
+        const { renderFailure } = await bridge.invoke('seek', 0, generation);
+        assert.equal(renderFailure.message, 'may not run');
+      }
+      answer.resolve(true);
+      await changed;
+      assert.deepEqual(asked, [['/film/ink.wgsl']]);
+      // The person can also say so without being asked.
+      const again = bridge.changed();
+      await bridge.allowShaders();
+      await again;
     } finally { await bridge.dispose(); }
   });
 });

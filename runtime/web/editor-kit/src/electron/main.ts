@@ -10,12 +10,22 @@ import { MoviePreview } from './movie-preview.ts';
 
 export type { ChooseExportDestination, ExportDestination } from './export.ts';
 
+/** Who says whether the shaders of a project may run. A shader is a program that comes with it. */
+export interface ShaderConsent {
+  /** What is known without asking. It is read each time that the project opens. */
+  readonly allowed: boolean;
+  /** Ask the person who opened the project. That happens at most once each time that it opens. */
+  ask(files: readonly string[]): Promise<boolean>;
+}
+
 export interface BindingOptions {
   executable: string;
   project: string;
   rendererURL: string;
   editor?: boolean;
   renderPolicy?: RenderPolicy;
+  /** Without this, no shader of the project runs. */
+  shaders?: ShaderConsent;
   chooseExportPath?: ChooseExportPath;
   /** Preferred when the host can confirm replacement of an existing file. */
   chooseExportDestination?: ChooseExportDestination;
@@ -128,18 +138,31 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   function beginSession(request?: OpeningPictureRequest) {
     childLifetime = new AbortController();
     const { signal } = childLifetime;
+    const { editor, renderPolicy } = options;
+    let consent: Promise<boolean> | undefined;
+    const askForShaders = (files: readonly string[]) =>
+      consent ??= Promise.resolve(options.shaders?.ask(files) ?? false);
     const launch = shutdown.then(async () => {
       signal.throwIfAborted();
+      const allowShaders = options.shaders?.allowed;
       if (request && await supportsOpeningPicture(options.executable)) {
         signal.throwIfAborted();
-        const candidate = NativeSession.beginOpening(options.executable, options.project, request, signal, options.renderPolicy);
+        const candidate = NativeSession.beginOpening(options.executable, options.project, request, signal, { renderPolicy, allowShaders });
         closeOpening = candidate.close;
         return { ready: candidate.ready, picture: candidate.picture };
       }
       signal.throwIfAborted();
-      return { ready: NativeSession.open(options.executable, options.project, signal, { editor: options.editor, renderPolicy: options.renderPolicy }) };
+      return { ready: NativeSession.open(options.executable, options.project, signal, { editor, renderPolicy, allowShaders }) };
     });
-    const pending = launch.then(attempt => attempt.ready);
+    // Ask before the window gets the project. With consent it opens once more,
+    // so that its first picture has the shaders.
+    const pending = launch.then(attempt => attempt.ready).then(async session => {
+      const { shaders } = session.document;
+      if (!shaders || shaders.allowed || !await askForShaders(shaders.files)) return session;
+      await session.close().catch(() => {});
+      signal.throwIfAborted();
+      return NativeSession.open(options.executable, options.project, signal, { editor, renderPolicy, allowShaders: true });
+    });
     opening = pending;
     const stopped = () => {
       if (opening !== pending) return;
@@ -160,6 +183,9 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           if (opening === pending && !contents.isDestroyed() && contents.mainFrame.url === options.rendererURL)
             contents.send('n4.viewer.inputsChanged');
         });
+        // The first shader can also come into the project while it is open.
+        void session.refusedShaders.then(askForShaders)
+          .then(allowed => allowed ? session.allowShaders() : undefined).catch(() => {});
       }
       return session.closed;
     }).then(stopped, stopped);
@@ -333,6 +359,8 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   contents.once('destroyed', onDestroyed);
   return Object.assign(dispose, {
     async inspectForExport() { return (await currentSession()).document; },
+    /** The person gave consent after all. The project stays open and gets its shaders. */
+    async allowShaders() { await (await currentSession()).allowShaders(); },
     async startExport(revision: number, renderPolicy?: RenderPolicy) {
       const owner = exporting, session = await currentSession();
       return owner.start(session, revision, renderPolicy);

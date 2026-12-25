@@ -21,7 +21,9 @@
   are provisional.
 - The shaders of a project run only with your consent, because a shader is a
   program. `nothing render`, `thumbnail`, `export` and `editor`, the native
-  player and `nothing-host` take `--allow-shaders`.
+  player and `nothing-host` take `--allow-shaders`. Hosts that embed the editor
+  kit pass `shaders` to `bindViewer`. `NativeSession.beginOpening` takes its
+  options as one object now, like `NativeSession.open`.
 - If a newly linked file can be read but not painted, the editor goes on as
   soon as you mend it. It used to need a reload by hand.
 - Exported films match the preview. Export applied the Rec. 709 camera curve,

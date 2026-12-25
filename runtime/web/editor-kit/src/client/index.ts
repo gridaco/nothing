@@ -3,12 +3,12 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   AffineRows, AudioSkimRequest, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
-  MetadataDocument, OpeningPicture, OpeningPictureRequest, RenderDiagnostic, RenderPolicy, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
+  MetadataDocument, OpeningPicture, OpeningPictureRequest, ProjectShaders, RenderDiagnostic, RenderPolicy, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
 import { sameEditorTarget } from './types.ts';
-import { confirmRenderPolicy, RenderRequestError, renderDiagnosticRanges, renderDiagnostics, renderRequestError, renderResult } from './render-result.ts';
+import { confirmRenderPolicy, refusedShaders, RenderRequestError, renderDiagnosticRanges, renderDiagnostics, renderRequestError, renderResult } from './render-result.ts';
 export { RenderRequestError, renderFailureReply } from './render-result.ts';
 import { PayloadReader, spawnWorker } from './worker.ts';
 
@@ -81,6 +81,11 @@ function fontReport(value: unknown): boolean {
       (site.substitute === null || typeof site.substitute === 'string')));
 }
 
+function projectShaders(value: unknown): value is ProjectShaders {
+  return object(value) && typeof value.allowed === 'boolean' &&
+    Array.isArray(value.files) && value.files.length > 0 && value.files.every(file => typeof file === 'string');
+}
+
 function document(fields: Json): ViewerDocument {
   const { size, snapshot, waveforms } = fields;
   if (fields.protocol !== 6 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
@@ -95,6 +100,7 @@ function document(fields: Json): ViewerDocument {
           Number(d.sourceDuration) > 0 && Number(d.sourceDuration) <= 0xffffffff)) ||
       typeof snapshot.name !== 'string' || !object(waveforms) ||
       (fields.nativePictureOnly !== undefined && fields.nativePictureOnly !== true) ||
+      (fields.shaders !== undefined && !projectShaders(fields.shaders)) ||
       !Object.values(waveforms).every(peaks => Array.isArray(peaks) && peaks.every(v => Number.isFinite(v))))
     throw new Error('Invalid Nothing host handshake or inspection');
   const width = integer(size[0], 'width', 8192), height = integer(size[1], 'height', 8192);
@@ -108,6 +114,7 @@ function document(fields: Json): ViewerDocument {
     ...(fields.supportsLoopPlayback === true && { supportsLoopPlayback: true as const }),
     ...(fields.supportsPlaybackRange === true && { supportsPlaybackRange: true as const }),
     ...(fields.editable === true && fields.supportsAddressedHover === true && { supportsAddressedHover: true as const }),
+    ...(projectShaders(fields.shaders) && { shaders: fields.shaders }),
     ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
@@ -444,6 +451,12 @@ function exportStatus(value: unknown): NativeExportStatus {
   throw new Error('Invalid Nothing export status');
 }
 
+export interface SessionOptions {
+  renderPolicy?: RenderPolicy;
+  /** The shaders of the project may run. A shader is a program, so say this only for a project that somebody trusts. */
+  allowShaders?: boolean;
+}
+
 export class NativeSession implements ViewerBridge {
   document!: ViewerDocument;
   private readonly child: ChildProcess;
@@ -454,11 +467,12 @@ export class NativeSession implements ViewerBridge {
   readonly closed: Promise<void>;
   private changeListeners = new Set<() => void>();
   private missedChange?: number;
+  private readonly refusal = Promise.withResolvers<string[]>();
   private strictRenderAvailable = false;
 
-  private constructor(executable: string, project: string, signal?: AbortSignal, editor = false, policy?: RenderPolicy, openingPicture = false) {
-    const mode = openingPicture ? ['--editor', '--opening-picture'] : editor ? ['--editor'] : [];
-    this.child = spawnWorker(executable, [...mode, ...(policy === 'strict' ? ['--strict'] : []), project], signal);
+  private constructor(executable: string, project: string, mode: string[], { renderPolicy, allowShaders }: SessionOptions, signal?: AbortSignal) {
+    const flags = [...(renderPolicy === 'strict' ? ['--strict'] : []), ...(allowShaders ? ['--allow-shaders'] : [])];
+    this.child = spawnWorker(executable, [...mode, ...flags, project], signal);
     let diagnostic = '';
     this.child.stderr!.setEncoding('utf8').on('data', data => { diagnostic = (diagnostic + data).slice(-4096); });
     this.child.on('error', error => this.fail(error));
@@ -470,20 +484,20 @@ export class NativeSession implements ViewerBridge {
     void this.receive().catch(error => { this.fail(error); this.child.kill(); });
   }
 
-  static async open(executable: string, project: string, signal?: AbortSignal, options: { editor?: boolean; renderPolicy?: RenderPolicy } = {}): Promise<NativeSession> {
-    return new NativeSession(executable, project, signal, options.editor, options.renderPolicy)
+  static async open(executable: string, project: string, signal?: AbortSignal, options: SessionOptions & { editor?: boolean } = {}): Promise<NativeSession> {
+    return new NativeSession(executable, project, options.editor ? ['--editor'] : [], options, signal)
       .acceptInspection(Boolean(options.editor), options.renderPolicy);
   }
 
   /** Start one staged editor open. The candidate picture and accepted session settle independently. */
-  static beginOpening(executable: string, project: string, request: OpeningPictureRequest, signal?: AbortSignal, renderPolicy?: RenderPolicy): {
+  static beginOpening(executable: string, project: string, request: OpeningPictureRequest, signal?: AbortSignal, options: SessionOptions = {}): {
     picture: Promise<OpeningPicture | null>;
     ready: Promise<NativeSession>;
     close(): Promise<void>;
   } {
     signal?.throwIfAborted();
     const { frame, generation, pictureTarget, pictureTargetGeneration } = request;
-    const session = new NativeSession(executable, project, undefined, true, renderPolicy, true);
+    const session = new NativeSession(executable, project, ['--editor', '--opening-picture'], options);
     if (signal) {
       const abort = () => { void session.close().catch(() => {}); };
       signal.addEventListener('abort', abort, { once: true });
@@ -506,7 +520,7 @@ export class NativeSession implements ViewerBridge {
       return { openingId, frame, generation, pictureTargetGeneration, width, height,
         rgba, ...renderResult(fields) };
     });
-    return { picture, ready: session.acceptInspection(true, renderPolicy), close: () => session.close() };
+    return { picture, ready: session.acceptInspection(true, options.renderPolicy), close: () => session.close() };
   }
 
   private async acceptInspection(editor: boolean, policy?: RenderPolicy): Promise<NativeSession> {
@@ -549,10 +563,13 @@ export class NativeSession implements ViewerBridge {
       if (fields.ok === false) {
         if (fields.bytes !== undefined && fields.bytes !== 0) throw new Error('Unexpected failed Nothing picture bytes');
         const editorError = fields.editorError;
+        const diagnostics = renderDiagnostics(fields.diagnostics);
         pending.reject(object(editorError) && typeof editorError.code === 'string' &&
-          typeof editorError.message === 'string' ? new EditorRequestError(editorError.code, editorError.message, renderDiagnostics(fields.diagnostics))
+          typeof editorError.message === 'string' ? new EditorRequestError(editorError.code, editorError.message, diagnostics)
           : renderRequestError(fields));
+        this.noticeShaders({ files: refusedShaders(diagnostics), allowed: false });
       } else {
+        if (projectShaders(fields.shaders)) this.noticeShaders(fields.shaders);
         let rgba: Uint8Array | undefined;
         if (fields.bytes !== undefined && fields.bytes !== 0) {
           const width = integer(fields.width, 'width', 8192), height = integer(fields.height, 'height', 8192);
@@ -600,6 +617,16 @@ export class NativeSession implements ViewerBridge {
     if (missed !== undefined && missed >= this.document.revision) listener();
     return () => { this.changeListeners.delete(listener); };
   }
+  /**
+   * Resolves once the project has shaders that may not run, with their files.
+   * That can be as it opens, or later, when somebody links the first one.
+   */
+  get refusedShaders(): Promise<string[]> { return this.refusal.promise; }
+  private noticeShaders({ files, allowed }: ProjectShaders) {
+    if (files.length && !allowed) this.refusal.resolve(files);
+  }
+  /** Give consent. The next revision runs the shaders, and a change notice says that there is one to load. */
+  async allowShaders() { await this.request('allowshaders', { revision: undefined }); }
   private transition(reply: Reply, previous: ViewerDocument): ReopenedDocument {
     const accepted = document(reply.fields);
     const change = reply.fields.change;

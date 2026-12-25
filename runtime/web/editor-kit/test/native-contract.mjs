@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -581,6 +581,73 @@ async function checkReplacedFootage() {
   }
 }
 
+async function checkShaders() {
+  mkdirSync(join(temp, 'shaders'));
+  const project = realpathSync(join(temp, 'shaders'));
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 32x32\n[0,4) V1 plain.nothing\n[4,8) V1 shaded.nothing\n');
+  const scene = filter => `<scene width="32" height="32"><shape><rect width="100" height="100"/>
+    <fill><paint><solid color="#FF0000FF"/></paint></fill>${filter}</shape></scene>`;
+  writeFileSync(join(project, 'plain.nothing'), scene(''));
+  writeFileSync(join(project, 'shaded.nothing'), scene('<filter><shader href="green.wgsl"/></filter>'));
+  const file = join(project, 'green.wgsl');
+  writeFileSync(file, 'fn effect(p: vec2f, color: vec4f) -> vec4f {\n  return vec4f(0.0, 1.0, 0.0, 1.0);\n}\n');
+  const color = ({rgba}) => Array.from(rgba.subarray(0, 4));
+  const red = [255, 0, 0, 255], green = [0, 255, 0, 255];
+  const refused = ({message, diagnostics}) => {
+    assert.match(message, /green\.wgsl/);
+    assert.deepEqual(diagnostics.map(({code, source}) => [code, source?.file]), [['shader_refused', file]]);
+    return true;
+  };
+  for (const editor of [false, true]) {
+    const session = await NativeSession.open(bin, project, undefined, {editor});
+    try {
+      assert.deepEqual(session.document.shaders, {files: [file], allowed: false});
+      assert.deepEqual(await session.refusedShaders, [file]);
+      assert.deepEqual(color(await session.seek(0, 1)), red);
+      await assert.rejects(session.seek(4, 2), refused);
+      const movie = join(temp, `refused-${editor}.mp4`);
+      await session.startExport(movie);
+      const status = await waitUntil(() => session.exportStatus(), ({state}) => state !== 'running', 'The export did not end');
+      assert.equal(status.state, 'failed', JSON.stringify(status));
+      assert.match(status.error, /green\.wgsl/);
+      assert.equal(existsSync(movie), false);
+
+      // Consent makes a revision of its own, which is loaded like any other.
+      const changed = new Promise(resolve => session.onProjectChange(resolve));
+      await session.allowShaders();
+      await changed;
+      await assert.rejects(session.seek(4, 3), refused);
+      if (editor) {
+        const reply = await session.editor({op: 'reload', revision: session.document.revision});
+        assert.ok(reply.transition, JSON.stringify(reply.error));
+      } else {
+        await session.reopen(4);
+      }
+      assert.deepEqual(session.document.shaders, {files: [file], allowed: true});
+      assert.deepEqual(color(await session.seek(4, 4)), green);
+    } finally {
+      await session.close();
+    }
+  }
+  const session = await NativeSession.open(bin, project, undefined, {allowShaders: true});
+  try {
+    assert.deepEqual(color(await session.seek(4, 1)), green);
+  } finally {
+    await session.close();
+  }
+  const still = (name, ...flags) => {
+    const out = join(temp, name);
+    const run = spawnSync(cli, ['thumbnail', project, '--frame', '4', '--width', '32', '--out', out, ...flags], {encoding: 'utf8'});
+    return {written: existsSync(out), text: run.stdout + run.stderr};
+  };
+  const without = still('refused.png');
+  assert.equal(without.written, false);
+  assert.match(without.text, /green\.wgsl[^]*--allow-shaders/);
+  assert.equal(still('allowed.png', '--allow-shaders').written, true);
+  console.log('Checked that the shaders of a project run only with consent');
+}
+
 function playbackCommands(exchange) {
   const send = async command => {
     const [reply] = await exchange(command);
@@ -902,6 +969,7 @@ try {
   await checkEditableReport(temp);
   await checkPathMorphReload();
   await checkReplacedFootage();
+  await checkShaders();
   await checkPictureTargets();
   await checkDrafts();
   await checkExportDuringPlayback();

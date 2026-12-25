@@ -30,6 +30,8 @@ export interface ViewerDocument {
   supportsPlaybackRange?: true;
   /** The native editor accepts a hover target by layer address. */
   supportsAddressedHover?: true;
+  /** The shaders that the project links, if it links any. */
+  shaders?: ProjectShaders;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,
@@ -38,6 +40,13 @@ export interface ViewerDocument {
   waveforms: Record<string, number[]>;
   /** Present when this binding grants an editable native session. */
   editable?: true;
+}
+
+/** A shader is a program that comes with a project. It runs only with consent. */
+export interface ProjectShaders {
+  files: string[];
+  /** Without this, a picture that needs one fails with the code `shader_refused`. */
+  allowed: boolean;
 }
 
 export type PictureTarget = { kind: 'native' } | { kind: 'fit'; width: number; height: number };
