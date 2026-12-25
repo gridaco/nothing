@@ -111,12 +111,6 @@ impl Spread {
         (a + c) / 2. - ((a - c) / 2.).hypot(b)
     }
 
-    /// How far the description lets it read.
-    pub(crate) fn deviations(&self) -> Growth {
-        let reach = [self.0[0], self.0[2]].map(|square| GAUSSIAN_DEVIATIONS * square.sqrt());
-        Growth::even(reach)
-    }
-
     /// How far this painter reads for it.
     pub(crate) fn reach(&self) -> Growth {
         if self.is_sharp() {

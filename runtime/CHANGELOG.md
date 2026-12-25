@@ -31,6 +31,8 @@
   still. An enlarged clip used to show square pixels.
 - A scene with a masked group can leave the frame. The frame used to fail with
   "backdrop mask has no viewport".
+- A backdrop blur at the edge of the frame keeps its colors when its group has
+  a shadow that falls far, or a wide blur. It used to get a dark rim there.
 - A masked group can be turned while it is scaled down to almost nothing. The
   frame used to fail with "backdrop mask transform is singular".
 - Nothing paints scenes with a painter of its own, always on the graphics card.

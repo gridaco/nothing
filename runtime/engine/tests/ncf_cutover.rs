@@ -1608,6 +1608,19 @@ fn backdrop_sigma_follows_camera_zoom_and_clamps_viewport_alpha() -> Result<()> 
 }
 
 #[test]
+fn backdrop_clamps_at_the_viewport_whatever_the_filters_around_it_show() -> Result<()> {
+    let scene =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/backdrop/edge.nothing");
+    let replies = editor(
+        &scene,
+        &[json!({"op":"render","revision":0,"frame":0,"points":[[0,16],[24,16],[62,16]]})],
+    )?;
+    let pixels: [[u8; 4]; 3] = serde_json::from_value(replies[0]["pixels"].clone())?;
+    assert_eq!(pixels, [[255; 4], [255, 0, 0, 255], CLEAR]);
+    Ok(())
+}
+
+#[test]
 fn backdrop_uses_group_isolation_and_replaces_through_mask_and_opacity_once() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let scene = dir.path().join("coverage.nothing");

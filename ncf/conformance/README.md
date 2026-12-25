@@ -890,6 +890,8 @@ The [backdrop panel](backdrop/panel.nothing) tests independent source and backdr
 
 In [scopes](backdrop/scopes.nothing) the referenced [window](backdrop/window.nothing) samples its transparent scene. Frame 0 has a hard white-to-black edge across the plate. On frame 1, (6, 16) stays opaque black and (6, 15) stays white. At (22, 16) the placement itself samples earlier paint through its mask, producing opaque gray. At (29, 16) the mask ends and the plate stays black. Directly seeking to frame 1 produces the same samples as playing through frame 0.
 
+In the [edge case](backdrop/edge.nothing) the glass begins 24 units left of the frame, and the shadow of its group falls 40 units to the right. So the shadow shows what the glass leaves past the edge. Samples clamp at the viewport there, too. (0, 16) is opaque white, (24, 16) opaque red, and (62, 16) stays clear.
+
 In the [zoomed half-plane](backdrop/camera.nothing), camera zoom 2 maps the plate edge to picture x=32 and local sigma 2 to four picture pixels. Along y=16, alpha at x=0 stays 128 because the viewport edge clamps. At x=35 a Gaussian with sigma 4 yields alpha about 24 (allow 5 for kernel discretization). At x=63 the pixel stays clear. The partially transparent white remains white wherever alpha is nonzero.
 
 ## Shaders

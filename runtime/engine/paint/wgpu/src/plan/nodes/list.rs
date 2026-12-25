@@ -208,20 +208,10 @@ impl<'a> List<'a, '_> {
             self.steps.push(Step::Mask(at + 1));
         }
         let steps = merged.iter().flat_map(|merged| &merged.effects);
-        // The scene's units tell where its image ends, also when it is turned.
-        let (mut seen, mut end) = (around.seen, around.end);
-        let from_scene = end.and_then(|end| Some(end.place.back()?.after(&place)));
-        for effect in steps {
-            seen = seen.before(effect, &place);
-            if let (Some(from_scene), Some(some)) = (&from_scene, end) {
-                let area = effects::may_need(some.area, effect, from_scene);
-                end = area.map(|area| End { area, ..some });
-            }
-        }
+        let seen = steps.fold(around.seen, |seen, effect| seen.before(effect, &place));
         let around = Around {
             place,
             seen,
-            end,
             ..around
         };
         self.steps.push(Step::Things(inside, around));

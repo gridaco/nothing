@@ -46,20 +46,10 @@ pub(crate) fn cast(area: Area, shadow: &Shadow, place: &ToPixels) -> Area {
 
 /// All that an effect has to see to show an area.
 pub(crate) fn needs(area: Area, effect: &Effect, place: &ToPixels) -> Area {
-    needs_by(area, effect, place, Spread::reach)
-}
-
-/// The same as the description has it. `None` if that has no end.
-pub(crate) fn may_need(area: Area, effect: &Effect, place: &ToPixels) -> Option<Area> {
-    let ends = !matches!(effect, Effect::Look(_));
-    ends.then(|| needs_by(area, effect, place, Spread::deviations))
-}
-
-fn needs_by(area: Area, effect: &Effect, place: &ToPixels, reach: fn(&Spread) -> Growth) -> Area {
     match effect {
-        Effect::Blur { sigma } => area.grown(reach(&Spread::new(*sigma, place))),
+        Effect::Blur { sigma } => area.grown(Spread::new(*sigma, place).reach()),
         Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => {
-            let reach = reach(&Spread::new(shadow.sigma, place));
+            let reach = Spread::new(shadow.sigma, place).reach();
             area.grown(both(reach, falls(shadow, place).map(|by| -by)))
         }
         // It can read any point.

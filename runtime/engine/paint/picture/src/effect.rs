@@ -100,11 +100,10 @@ pub const GAUSSIAN_DEVIATIONS: f64 = 3.;
 /// one of the nearest merged group or mask around it, which is see-through at
 /// first, or else the one of its scene, which begins with the background.
 ///
-/// That image ends at the edges of the scene, and past its end its outermost
-/// colors go on. Inside a group with effects, in the same scene, it goes on
-/// past those edges as far as the effects read, and what really stands there
-/// counts. A shadow reads as far away as it falls, and a Gaussian
-/// [`GAUSSIAN_DEVIATIONS`] farther. On a plane the image has no end.
+/// That image ends at the edges of the scene, and past them its outermost
+/// colors go on. What really stands there never counts, not even for glass that
+/// lies past them itself and shows through the effects around it. On a plane
+/// the image has no end.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Behind {
     /// The standard deviation of the Gaussian, in the group's units. It is

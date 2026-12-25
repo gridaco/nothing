@@ -294,7 +294,7 @@ impl<'a> Planner<'a, '_> {
             here,
             Role::Below,
             Softening::of_blur(glass.sigma, place).up_to(glass.end.as_ref()),
-            |list, area| (glass_on(list).end).map_or(area, |end| area.within(end.there())),
+            |list, area| (glass_on(list).end).map_or(area, |end| end.nearest(area)),
             has_edge.then_some(here.shown),
         );
         let edge = Name::new(list, at, Role::Edge);
