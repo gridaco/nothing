@@ -136,6 +136,10 @@ enum Command {
         /// session writes each edit as it is made.
         #[arg(long)]
         manual_save: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
     },
     /// Render exactly the requested frames, in order, through one engine instance.
     Render {
@@ -484,7 +488,8 @@ fn run() -> Result<()> {
         Command::Editor {
             project,
             manual_save,
-        } => run_editor(&project, manual_save),
+            allow_shaders,
+        } => run_editor(&project, manual_save, allow_shaders),
         Command::Render {
             strict,
             allow_shaders,
@@ -504,8 +509,9 @@ fn run() -> Result<()> {
 }
 
 #[cfg(feature = "host-audio")]
-fn run_editor(project: &Path, manual_save: bool) -> Result<()> {
+fn run_editor(project: &Path, manual_save: bool, allow_shaders: bool) -> Result<()> {
     use nothing_engine::editor::{EditorSession, Saving};
+    use nothing_engine::host::OpenOptions;
     use serde_json::json;
     use std::{
         sync::mpsc::{RecvTimeoutError, sync_channel},
@@ -518,7 +524,11 @@ fn run_editor(project: &Path, manual_save: bool) -> Result<()> {
     } else {
         Saving::Auto
     };
-    let mut session = EditorSession::open_saving(project, saving)?;
+    let options = OpenOptions {
+        allow_shaders,
+        ..Default::default()
+    };
+    let mut session = EditorSession::open_with(project, saving, options)?;
     let (send, requests) = sync_channel(16);
     thread::Builder::new()
         .name("editor-input".into())

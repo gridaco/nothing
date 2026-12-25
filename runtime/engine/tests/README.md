@@ -1,6 +1,6 @@
 # Nothing engine test inventory
 
-`engine/Cargo.toml` registers the current integration tests. `just editor-test` runs the editable NCF and composition tests on Metal. This suite covers source preservation, shared definitions, placement editing, markers, relocatable fonts, and project creation.
+`engine/Cargo.toml` registers the current integration tests. `just editor-test` runs the editable NCF and composition tests on Metal. This suite covers source preservation, shared definitions, placement editing, markers, the shaders of an open project, relocatable fonts, and project creation.
 
 The lower-level native renderer, proxy, export, and session suites live under [`src/native_tests`](../src/native_tests/mod.rs). Their private fixtures compile with the library's unit tests.
 

@@ -299,7 +299,7 @@ fn placements_of_one_rig_sample_independent_source_clocks() -> Result<()> {
     </scene>"#,
     )?;
     let (_engine, session) = renderer()?;
-    let pair = session.open_snapshot(&path, 0, RenderSource::Project)?;
+    let pair = session.open_snapshot(&path, 0, RenderSource::Project, false)?;
     let first = render(&session, &pair, 0)?;
     let probes = |frame: &Frame| [6, 16, 26, 38, 48, 58].map(|x| pixel(frame, x));
     assert_eq!(probes(&first), [RED, BLACK, BLACK, BLACK, RED, BLACK]);
@@ -356,7 +356,7 @@ fn a_saved_performance_edit_changes_one_copy_and_preserves_the_old_snapshot() ->
     assert_eq!(probes(&render(&session, &before, 0)?), old);
 
     fs::write(&path, edit)?;
-    let reopened = session.open_snapshot(&path, 2, RenderSource::Project)?;
+    let reopened = session.open_snapshot(&path, 2, RenderSource::Project, false)?;
     assert_eq!(probes(&render(&session, &reopened, 0)?), new);
     assert_eq!(probes(&render(&session, &before, 2)?), old);
     Ok(())

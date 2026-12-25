@@ -16,7 +16,7 @@ use exercise::{Exercise, Snapshot};
 use inspector::{Inspector, InspectorAction};
 use inspector_host::InspectorHost;
 use nothing_engine::host::Controller;
-use nothing_engine::host::{PreparedSound, ProjectSnapshot, Sound};
+use nothing_engine::host::{OpenOptions, PreparedSound, ProjectSnapshot, Sound};
 use nothing_engine::{
     AuthoringDocument, preview::Thumbnail, project_watch::ProjectWatch, transport::Transport,
 };
@@ -46,6 +46,10 @@ struct Args {
     /// A composition folder, composition.timeline, standalone .nothing scene, or native JSON fixture.
     #[arg(default_value=concat!(env!("CARGO_MANIFEST_DIR"),"/../examples/route-card"))]
     project: PathBuf,
+    /// Run the shaders that the project links. A shader is a program, so say
+    /// this only for a project that you trust.
+    #[arg(long)]
+    allow_shaders: bool,
     /// Open the read-only authored timeline and property inspector (I toggles it).
     #[arg(long)]
     inspector: bool,
@@ -341,7 +345,11 @@ fn run(args: Args) -> Result<()> {
         args.snapshot.is_none() || args.inspect_trial || args.exercise,
         "--snapshot requires --exercise or --inspect-trial"
     );
-    let mut snapshot = ProjectSnapshot::load(&args.project, 0)?;
+    let options = OpenOptions {
+        allow_shaders: args.allow_shaders,
+        ..Default::default()
+    };
+    let mut snapshot = ProjectSnapshot::load_with(&args.project, 0, options)?;
     let mut watch = ProjectWatch::new(&snapshot.inputs)?;
     let mut prepared_sound: Option<PreparedSound> = None;
     let mut duration = snapshot.document.project.duration()?;

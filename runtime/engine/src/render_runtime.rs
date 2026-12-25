@@ -278,13 +278,18 @@ impl RenderSession {
         self.id
     }
 
+    /// `allow_shaders` is whether the shaders of that project may run.
     pub fn open_snapshot(
         &self,
         path: &Path,
         revision: u64,
         source: RenderSource,
+        allow_shaders: bool,
     ) -> Result<RenderSnapshot> {
-        self.capture(revision, || SourceSnapshot::open(path, &source))
+        self.capture(revision, || {
+            let snapshot = SourceSnapshot::open(path, &source)?;
+            Ok(snapshot.with_shaders(allow_shaders))
+        })
     }
 
     pub fn snapshot(
@@ -987,7 +992,7 @@ mod tests {
 
         let instance = RenderInstance::new(RenderBackend::Metal, 1)?;
         let session = instance.open_session()?;
-        let snapshot = session.open_snapshot(&cover, 0, RenderSource::Project)?;
+        let snapshot = session.open_snapshot(&cover, 0, RenderSource::Project, false)?;
         let completion = session
             .submit(&snapshot, SampleTime::Frame(0), [320, 180])?
             .wait();

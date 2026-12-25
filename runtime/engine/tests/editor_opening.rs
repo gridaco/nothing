@@ -82,7 +82,7 @@ fn opening_picture_matches_fitted_nested_vfr_and_keeps_full_validation() -> Resu
     let size = RenderSize::Fit([32, 18]);
     let cancellation = OpeningCancellation::default();
 
-    let mut full = EditorSession::open_unpresented_with_policy(root, Saving::Manual, policy)?;
+    let mut full = EditorSession::open_unpresented_with(root, Saving::Manual, policy)?;
     full.viewer_mut().set_picture_size(size)?;
     let expected = full.render(0, 0)?;
     assert_eq!(expected.size, [32, 18]);
@@ -106,7 +106,7 @@ fn opening_picture_matches_fitted_nested_vfr_and_keeps_full_validation() -> Resu
     let late_failure = EditorOpening::prepare(root, policy, 0, size, &cancellation, check_picture)
         .err()
         .context("accepted a malformed, unsampled movie")?;
-    let full_failure = EditorSession::open_unpresented_with_policy(root, Saving::Manual, policy)
+    let full_failure = EditorSession::open_unpresented_with(root, Saving::Manual, policy)
         .err()
         .context("legacy open accepted a malformed movie")?;
     for error in [late_failure, full_failure] {
@@ -164,7 +164,7 @@ fn opening_a_direct_trim_uses_the_exact_vfr_ordinal() -> Result<()> {
         "composition fps 24/1 size 64x36\n[0,6) V1 source.mp4 in 4\n",
     )?;
     let policy = RenderPolicy::Strict;
-    let mut full = EditorSession::open_unpresented_with_policy(root, Saving::Manual, policy)?;
+    let mut full = EditorSession::open_unpresented_with(root, Saving::Manual, policy)?;
     let expected = full.render(0, 0)?;
     // The first kept source frames are 0, 1, and 4 on the 24 Hz project grid.
     assert_eq!(expected.trace.request.source_frame, Some(2));

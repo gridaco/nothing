@@ -22,12 +22,30 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
     time::Duration,
 };
+
+/// What whoever opens a project decides about its pictures.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct OpenOptions {
+    pub render_policy: RenderPolicy,
+    /// Whether the shaders of the project may run. A shader is a program, so
+    /// none runs unless somebody who trusts the project says so.
+    pub allow_shaders: bool,
+}
+
+impl From<RenderPolicy> for OpenOptions {
+    fn from(render_policy: RenderPolicy) -> Self {
+        Self {
+            render_policy,
+            ..Default::default()
+        }
+    }
+}
 
 /// The document and dependency observations are immutable and can be shared with
 /// a reload worker while the original transport continues to present frames.
@@ -39,19 +57,20 @@ pub struct ProjectSnapshot {
     pub(crate) raster_assets: Arc<PreparedRasterAssets>,
     pub(crate) text_layouts: Arc<PreparedTextLayouts>,
     audio_preparations: Arc<AtomicU64>,
+    /// Whether the shaders may run in the revisions that come next. All
+    /// revisions of a session share this. The project of each says what holds
+    /// for that one.
+    allow_shaders_next: Arc<AtomicBool>,
 }
 
 impl ProjectSnapshot {
     pub fn load(path: &Path, revision: u64) -> Result<Arc<Self>> {
-        Self::load_with_policy(path, revision, RenderPolicy::BestEffort)
+        Self::load_with(path, revision, OpenOptions::default())
     }
 
-    fn load_with_policy(
-        path: &Path,
-        revision: u64,
-        render_policy: RenderPolicy,
-    ) -> Result<Arc<Self>> {
+    pub fn load_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Arc<Self>> {
         let (mut document, inputs) = ProjectInputs::load(path)?;
+        document.project.allow_shaders = options.allow_shaders;
         let raster_assets = PreparedRasterAssets::prepare(&document.project, None, &inputs)
             .map_err(|error| error.context(inputs.clone()))?;
         let text_layouts = PreparedTextLayouts::prepare(&mut document.project, None, &inputs)
@@ -60,7 +79,7 @@ impl ProjectSnapshot {
             document,
             inputs,
             revision,
-            render_policy,
+            options.render_policy,
             raster_assets,
             text_layouts,
         )
@@ -78,6 +97,7 @@ impl ProjectSnapshot {
             .check()
             .map_err(|error| error.context(inputs.clone()))?;
         Ok(Arc::new(Self {
+            allow_shaders_next: Arc::new(AtomicBool::new(document.project.allow_shaders)),
             document,
             inputs,
             revision,
@@ -86,6 +106,16 @@ impl ProjectSnapshot {
             text_layouts: Arc::new(text_layouts),
             audio_preparations: Arc::default(),
         }))
+    }
+
+    /// Let the shaders of the project run from the next revision on.
+    pub fn allow_shaders(&self) {
+        self.allow_shaders_next.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the next revision runs shaders that this one may not run.
+    pub(crate) fn has_new_consent(&self) -> bool {
+        self.allow_shaders_next.load(Ordering::Relaxed) && !self.document.project.allow_shaders
     }
 
     fn native_picture_only(&self) -> bool {
@@ -168,13 +198,15 @@ impl PreparedSnapshot {
 
     pub(crate) fn load_opening(
         path: &Path,
-        policy: RenderPolicy,
+        options: OpenOptions,
         frame: u32,
         size: RenderSize,
         publish: impl FnOnce(Option<Frame>) -> Result<()>,
     ) -> Result<Self> {
         let mut media = crate::render::ncf::OpeningMedia::default();
         let (mut document, inputs) = ProjectInputs::load_opening(path, &mut media)?;
+        document.project.allow_shaders = options.allow_shaders;
+        let policy = options.render_policy;
         let prepare = || {
             crate::media::process::check()?;
             let project = &mut document.project;
@@ -246,6 +278,8 @@ impl PreparedSnapshot {
         previous: &ProjectSnapshot,
         previous_sound: Option<&PreparedSound>,
     ) -> Result<(RevisionChange, Self)> {
+        let allow_shaders_next = Arc::clone(&previous.allow_shaders_next);
+        document.project.allow_shaders = allow_shaders_next.load(Ordering::Relaxed);
         let change = RevisionChange::between(
             previous.revision,
             &previous.document,
@@ -276,6 +310,7 @@ impl PreparedSnapshot {
             raster_assets: Arc::new(raster_assets),
             text_layouts: Arc::new(text_layouts),
             audio_preparations: Arc::clone(&previous.audio_preparations),
+            allow_shaders_next,
         });
         Ok((change, Self::prepare(snapshot, sound)?))
     }
@@ -371,6 +406,7 @@ impl Viewer {
             raster_assets: Arc::clone(&self.snapshot.raster_assets),
             text_layouts: Arc::clone(&self.snapshot.text_layouts),
             audio_preparations: Arc::clone(&self.snapshot.audio_preparations),
+            allow_shaders_next: Arc::clone(&self.snapshot.allow_shaders_next),
         });
         self.inspection = inspection;
         Ok(change)
@@ -402,34 +438,31 @@ impl Viewer {
     }
 
     pub fn open(path: &Path, revision: u64) -> Result<Self> {
-        Self::open_with_presentation(path, revision, true, RenderPolicy::BestEffort)
+        Self::open_with(path, revision, OpenOptions::default())
+    }
+
+    pub fn open_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Self> {
+        Self::open_with_presentation(path, revision, true, options)
     }
 
     /// Wait for the remote presenter to supply its first sample and target.
     #[doc(hidden)]
     pub fn open_unpresented(path: &Path, revision: u64) -> Result<Self> {
-        Self::open_unpresented_with_policy(path, revision, RenderPolicy::BestEffort)
+        Self::open_unpresented_with(path, revision, OpenOptions::default())
     }
 
-    pub fn open_unpresented_with_policy(
-        path: &Path,
-        revision: u64,
-        policy: RenderPolicy,
-    ) -> Result<Self> {
-        Self::open_with_presentation(path, revision, false, policy)
+    pub fn open_unpresented_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Self> {
+        Self::open_with_presentation(path, revision, false, options)
     }
 
     fn open_with_presentation(
         path: &Path,
         revision: u64,
         present: bool,
-        policy: RenderPolicy,
+        options: OpenOptions,
     ) -> Result<Self> {
-        let next = PreparedSnapshot::prepare(
-            ProjectSnapshot::load_with_policy(path, revision, policy)?,
-            None,
-        )?;
-        Self::from_prepared(next, present)
+        let snapshot = ProjectSnapshot::load_with(path, revision, options)?;
+        Self::from_prepared(PreparedSnapshot::prepare(snapshot, None)?, present)
     }
 
     pub(crate) fn from_prepared(next: PreparedSnapshot, present: bool) -> Result<Self> {

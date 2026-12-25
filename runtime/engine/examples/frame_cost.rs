@@ -18,6 +18,9 @@ struct Args {
     /// Sample native GPU allocation bytes at 1 ms intervals during the requested frames.
     #[arg(long, requires = "frames")]
     gpu_memory: bool,
+    /// Let the shaders of the project run.
+    #[arg(long)]
+    allow_shaders: bool,
 }
 
 /// How long a frame took, and the longest pass of the graphics card in it.
@@ -35,7 +38,8 @@ fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<(u64, Optio
 fn main() -> Result<()> {
     let args = Args::parse();
     let opened = Instant::now();
-    let project = Project::load(&args.project)?;
+    let mut project = Project::load(&args.project)?;
+    project.allow_shaders = args.allow_shaders;
     let parse_us = opened.elapsed().as_micros() as u64;
     let duration = project.duration()?;
     for &frame in &args.frames {

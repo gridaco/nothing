@@ -34,6 +34,8 @@ struct Request {
 enum Command {
     Open {
         scene: PathBuf,
+        #[serde(default, rename = "allowShaders")]
+        allow_shaders: bool,
     },
     Render {
         handle: u64,
@@ -108,8 +110,11 @@ pub(super) fn run(
 impl Service {
     fn command(&mut self, Request { id, command }: Request) -> Result<()> {
         match command {
-            Command::Open { scene } => self
-                .open(id, &scene)
+            Command::Open {
+                scene,
+                allow_shaders,
+            } => self
+                .open(id, &scene, allow_shaders)
                 .map_err(|error| render_failure(error, "source_open_failed", "capture")),
             Command::Render {
                 handle,
@@ -143,7 +148,7 @@ impl Service {
         }
     }
 
-    fn open(&mut self, handle: u64, source: &Path) -> Result<()> {
+    fn open(&mut self, handle: u64, source: &Path, allow_shaders: bool) -> Result<()> {
         ensure!(
             !self.scenes.contains_key(&handle),
             "scene handle is already in use"
@@ -158,7 +163,7 @@ impl Service {
             "expected a standalone .nothing file"
         );
         let session = self.renderer.open_session()?;
-        let snapshot = session.open_snapshot(source, 0, RenderSource::Project)?;
+        let snapshot = session.open_snapshot(source, 0, RenderSource::Project, allow_shaders)?;
         let FrameRate(numerator, denominator) = snapshot.frame_rate();
         let frames = snapshot.frame_count()?;
         self.scenes.insert(handle, Scene { session, snapshot });

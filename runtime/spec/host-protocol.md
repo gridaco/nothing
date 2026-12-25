@@ -89,6 +89,29 @@ aggregate diagnostics with affected half-open frame ranges. Hosts own the
 presentation of notices and can deduplicate them across successive
 pictures. [Render policy](render-requests.md#render-policy-and-diagnostics)
 
+### Shaders need consent
+
+A project can link [shaders](../../ncf/spec/filters.md#shaders). They are
+programs, so the sidecar runs them only if the host says that they may. Pass
+`--allow-shaders` before the project argument when the person who opened the
+project trusts it.
+
+`inspect` reports `shaders` for a project that links any: its `files`, as
+absolute paths, and whether they are `allowed`. Without consent the project
+opens as usual. Only a picture that needs a shader fails, with the code
+`shader_refused` and the shader's file as its source location. The first
+shader can also come into a project that is open. A host that asks a person
+can take either of the two as the reason. An export without consent stops
+with the same message and leaves no file.
+
+`allowshaders` gives consent to the project that is open. It takes no revision.
+The reply is empty, and an `inputsChanged` event follows. Reload as after a
+change on disk. The next revision runs the shaders, and the steps to undo and
+unsaved edits stay. To take consent back, open the project again without it.
+
+The standalone scene service takes `allowShaders: true` with `open`. It counts
+for that scene alone.
+
 ### Opening picture
 
 `nothing-host --capabilities` writes a JSON object and exits without opening a
@@ -285,7 +308,7 @@ For profiling, `measure: true` adds setup, composition, and GPU submission and r
 
 The sidecar sends an `inputsChanged` event for possible changes to project inputs, including files observed during a rejected load. The TypeScript client exposes it through `session.onProjectChange(listener)`. The hint leaves the accepted revision unchanged. The watcher polls every 250 ms and waits a quiet interval after a change. An active export defers the notice. For USD, the watcher observes the root asset path. Reload manually after changing only a nested USD dependency. [Watcher](../engine/src/project_watch.rs) · Native watch test (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
 
-Use `reopen` for a read-only session and the editor's `reload` command for an editable session. A successful transition returns the new inspection, the accepted parked picture, and the change together. A rejected reload keeps the previously accepted inspection and parked picture. Uncached frames from replaced footage can still depend on the original media bytes. [Native reopen regression](../web/editor-kit/test/native-contract.mjs)
+Use `reopen` for a read-only session and the editor's `reload` command for an editable session. A successful transition returns the new inspection, the accepted parked picture, and the change together. A rejected reload keeps the previously accepted inspection and parked picture. A candidate is rejected if a file can't be read, or if the parked frame can't be painted. Without consent that also goes for an edit at a frame that needs a shader. Mending any file of a rejected candidate gives the next `inputsChanged`. Uncached frames from replaced footage can still depend on the original media bytes. [Native reopen regression](../web/editor-kit/test/native-contract.mjs)
 
 The transition reports picture and audio damage independently. Each is an object with a `kind` of `none`, `all` or `ranges`. The `ranges` kind includes a `ranges` array of sorted, disjoint, half-open `[start,end]` intervals in project frames. Accepted editor edits use the same report.
 

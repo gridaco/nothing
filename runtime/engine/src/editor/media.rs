@@ -742,6 +742,7 @@ impl EditorSession {
             preview.source == source
                 && preview.input.is_current(&self.working)
                 && preview.engine.project().fps == self.project().fps
+                && preview.engine.project().allow_shaders == self.project().allow_shaders
         });
         if !known {
             let Some(PreviewProject {
@@ -889,8 +890,10 @@ impl EditorSession {
             &mut |_, _| {},
         )
         .map_err(failed)?;
+        let mut project = document.project;
+        project.allow_shaders = self.project().allow_shaders;
         Ok(Some(PreviewProject {
-            project: document.project,
+            project,
             frames,
             input,
         }))

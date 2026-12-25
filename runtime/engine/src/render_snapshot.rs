@@ -169,6 +169,12 @@ impl SourceSnapshot {
         Ok(snapshot)
     }
 
+    /// Whether the shaders of the project may run. Opening it runs none.
+    pub(crate) fn with_shaders(mut self, allowed: bool) -> Self {
+        self.project.allow_shaders = allowed;
+        self
+    }
+
     pub(crate) fn capture(project: &Project, source: &SnapshotSource) -> Result<Self> {
         ensure!(
             matches!(source, SnapshotSource::Project),

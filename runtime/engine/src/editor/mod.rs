@@ -31,7 +31,7 @@ use selection::Bookmark;
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
-    host::{PreparedSnapshot, Viewer},
+    host::{OpenOptions, PreparedSnapshot, Viewer},
     inspect::Inspection,
     project::{
         Drafts, Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
@@ -926,7 +926,7 @@ impl EditorOpening {
     /// on the ordinary accepted path. The picture has no accepted revision.
     pub fn prepare(
         path: &Path,
-        policy: crate::render_policy::RenderPolicy,
+        options: impl Into<OpenOptions>,
         frame: u32,
         size: crate::render_runtime::RenderSize,
         cancellation: &OpeningCancellation,
@@ -935,7 +935,8 @@ impl EditorOpening {
         cancellation.run(|| {
             crate::media::process::check()?;
             let path = EditorSession::project_entry(path)?;
-            let prepared = PreparedSnapshot::load_opening(&path, policy, frame, size, publish)?;
+            let options = options.into();
+            let prepared = PreparedSnapshot::load_opening(&path, options, frame, size, publish)?;
             crate::media::process::check()?;
             Ok(Self { path, prepared })
         })
@@ -957,7 +958,13 @@ impl EditorSession {
     }
 
     pub fn open_saving(path: &Path, saving: Saving) -> anyhow::Result<Self> {
-        Self::open_with_presentation(path, saving, Viewer::open)
+        Self::open_with(path, saving, OpenOptions::default())
+    }
+
+    pub fn open_with(path: &Path, saving: Saving, options: OpenOptions) -> anyhow::Result<Self> {
+        Self::open_with_presentation(path, saving, |path, revision| {
+            Viewer::open_with(path, revision, options)
+        })
     }
 
     #[doc(hidden)]
@@ -965,13 +972,13 @@ impl EditorSession {
         Self::open_with_presentation(path, saving, Viewer::open_unpresented)
     }
 
-    pub fn open_unpresented_with_policy(
+    pub fn open_unpresented_with(
         path: &Path,
         saving: Saving,
-        policy: crate::render_policy::RenderPolicy,
+        options: impl Into<OpenOptions>,
     ) -> anyhow::Result<Self> {
         Self::open_with_presentation(path, saving, |path, revision| {
-            Viewer::open_unpresented_with_policy(path, revision, policy)
+            Viewer::open_unpresented_with(path, revision, options.into())
         })
     }
 
@@ -2534,17 +2541,14 @@ impl EditorSession {
             next.snapshot.inputs.check()?;
             Ok((change, next, bytes))
         })();
-        let (change, next, bytes) = disk.map_err(|error| {
-            self.watch.rejected(&error);
-            EditorError::operation(error)
-        })?;
+        let (change, next, bytes) = disk.map_err(|error| self.reject(error))?;
         let inputs = next.snapshot.inputs.clone();
         let notice = self
             .dirty()
             .then(|| "An unsaved edit was dropped because the project changed outside.".into());
         let transition = self
             .activate(next, change, true)
-            .map_err(EditorError::operation)?;
+            .map_err(|error| self.reject(error))?;
         let mut selection_before = self
             .placement_move
             .take()
@@ -2589,6 +2593,9 @@ impl EditorSession {
             return Err(self.disk_conflict());
         }
         if !disk_changed && !(discard && self.dirty()) {
+            if self.viewer.snapshot.has_new_consent() {
+                return self.paint_again();
+            }
             return Ok(self.result(None));
         }
         let mut install = || -> anyhow::Result<_> {
@@ -2600,10 +2607,7 @@ impl EditorSession {
             let transition = self.activate(next, change, true)?;
             Ok((bytes, inputs, transition))
         };
-        let (bytes, inputs, transition) = install().map_err(|error| {
-            self.watch.rejected(&error);
-            EditorError::operation(error)
-        })?;
+        let (bytes, inputs, transition) = install().map_err(|error| self.reject(error))?;
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
         self.saved_inputs = inputs;
@@ -2611,6 +2615,22 @@ impl EditorSession {
         self.history = History::default();
         self.placement_move = None;
         self.conflict = false;
+        self.rebind_text_edit();
+        Ok(self.result(Some(transition)))
+    }
+
+    /// Watch the files of a revision that wasn't accepted, so that repairing
+    /// one of them is noticed.
+    fn reject(&mut self, error: anyhow::Error) -> EditorError {
+        self.watch.rejected(&error);
+        EditorError::operation(error)
+    }
+
+    /// Take over what only the session knows, such as that shaders may run now.
+    /// The files and the steps to undo stay as they are.
+    fn paint_again(&mut self) -> Result<EditResult, EditorError> {
+        let transition = self.install_edit(Arc::clone(&self.working))?;
+        self.placement_move = None;
         self.rebind_text_edit();
         Ok(self.result(Some(transition)))
     }

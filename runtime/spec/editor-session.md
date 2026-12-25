@@ -16,7 +16,7 @@ The session returns the active scope, playhead, selection, track states, HUD geo
 
 ## Control API
 
-Run `just host-native` from `runtime/`, then open a control pipe with `target/debug/nothing editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF.
+Run `just host-native` from `runtime/`, then open a control pipe with `target/debug/nothing editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF. If you trust the project, `--allow-shaders` lets its shaders run. [Consent](host-protocol.md#shaders-need-consent)
 
 An edit result can carry `feedback` for a recognized interaction the session declines. A rejection carries `kind: "rejection"`, a stable `code`, and a user-facing `message`. The reply includes the current state and has no document change for a rejected edit. Feedback belongs to that reply and is absent from later state queries. Hosts decide where and for how long to show it. Request failures continue to use the structured `error` reply.
 
@@ -513,7 +513,7 @@ By default, the session writes completed edits and accepts external writes. The 
 
 **When an edit is written.** A typed value, drop, delete, or replayed document edit is written at once. A drag on the timeline, a handle in the picture and a run of `setProperty` defer writeback until finish. A held picture transform leaves the working draft unchanged. The reply to a successful finish comes after the write, with `dirty` false. `dirty` reports a working draft that differs from disk. If a write fails, `unsaved` says why, and the next write or `save` tries again.
 
-**A change from outside.** The session reads it in whenever it arrives, as `reload` does, and nothing stays in conflict. A film that does not open, such as one half written, is refused, and the session keeps the film it had until a later write mends it.
+**A change from outside.** The session reads it in whenever it arrives, as `reload` does, and nothing stays in conflict. A film that does not open, such as one half written, is refused, and so is one whose current frame can't be painted, such as for a mistake in a shader. The session keeps the film it had until a later write mends it.
 
 **An edit in the hand when it arrives.** An accepted external reload cancels a held canvas transform or timeline drag. If there is an unsaved inspector run, the session accepts the outside revision and reports the dropped edit in `notice`. A canvas text edit can rebind when its occurrence and source still match. Otherwise its draft detaches and remains available to copy.
 

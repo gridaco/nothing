@@ -60,11 +60,14 @@ scene file that it paints.
 
 A scene can link [shaders](../../ncf/spec/filters.md#shaders) that somebody
 wrote. A shader is a program, so the engine runs those of a project only if
-its caller says that they may. The CLI says so with `--allow-shaders`.
+its caller says that they may. The CLI, the sidecar and the native player say
+so with `--allow-shaders`, `RenderSession::open_snapshot` with its last input.
 Without that, a picture that needs one fails with the code `shader_refused`,
 and every other picture is as usual. `Project::check_shaders` gives the same
 answer at once, for a caller that doesn't want to come to that picture first.
 Reading, checking and inspecting a project run nothing and need no consent.
+A session that is open can get consent for its next revision.
+[Consent in the host protocol](host-protocol.md#shaders-need-consent)
 
 A mistake that shows only while a shader runs fails the picture with the code
 `shader_failed`. A distance below zero is one, and so is a loop that never
@@ -171,8 +174,8 @@ fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion;
     let instance = RenderInstance::new(RenderBackend::Auto, 2)?;
     let a = instance.open_session()?;
     let b = instance.open_session()?;
-    let a_snapshot = a.open_snapshot(first, 0, RenderSource::Project)?;
-    let b_snapshot = b.open_snapshot(second, 0, RenderSource::Project)?;
+    let a_snapshot = a.open_snapshot(first, 0, RenderSource::Project, false)?;
+    let b_snapshot = b.open_snapshot(second, 0, RenderSource::Project, false)?;
     let a_request = a.submit(&a_snapshot, SampleTime::Frame(0), [640, 360])?;
     let b_request = b.submit(&b_snapshot, SampleTime::Frame(0), [640, 360])?;
     Ok([a_request.wait(), b_request.wait()])

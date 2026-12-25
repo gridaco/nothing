@@ -10,7 +10,7 @@ use nothing_engine::{
         OpeningCancellation, Saving,
     },
     export::failure_diagnostics,
-    host::{ThumbnailTicket, Viewer},
+    host::{OpenOptions, ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
     render_policy::{RenderDiagnostic, RenderFailure, RenderMetadata, RenderPolicy, diagnostics},
@@ -76,6 +76,8 @@ enum Command {
     Reopen {
         frame: Option<u32>,
     },
+    /// The person trusts the project, so its shaders may run from now on.
+    AllowShaders,
     Seek {
         frame: u32,
         generation: u64,
@@ -306,7 +308,8 @@ struct Service {
     export_policy: Option<RenderPolicy>,
     render_policy: RenderPolicy,
     session: Session,
-    reopen_after_export: bool,
+    /// Tell the client that there is something new to load, once no export runs.
+    announce_change: bool,
     generation: u64,
     picture_target_generation: u64,
     skim_frame: Option<u32>,
@@ -332,13 +335,12 @@ enum Session {
 
 impl Session {
     /// `editable` is how an editable session saves. A session without it only reads.
-    fn open(project: PathBuf, editable: Option<Saving>, policy: RenderPolicy) -> Result<Self> {
+    fn open(project: PathBuf, editable: Option<Saving>, options: OpenOptions) -> Result<Self> {
         if let Some(saving) = editable {
-            return Ok(Self::Editable(EditorSession::open_unpresented_with_policy(
-                &project, saving, policy,
-            )?));
+            let editor = EditorSession::open_unpresented_with(&project, saving, options)?;
+            return Ok(Self::Editable(editor));
         }
-        let viewer = Viewer::open_unpresented_with_policy(&project, 0, policy)?;
+        let viewer = Viewer::open_unpresented_with(&project, 0, options)?;
         let watch = ProjectWatch::new(&viewer.snapshot.inputs)?;
         let mut id = [0u8; 16];
         getrandom::fill(&mut id).context("identify native session")?;
@@ -470,7 +472,13 @@ impl Service {
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
-        fields["size"] = json!(self.session.viewer().snapshot.document.project.size);
+        let project = &self.session.viewer().snapshot.document.project;
+        fields["size"] = json!(project.size);
+        let shaders = project.shader_files().into_iter();
+        let shaders: Vec<_> = shaders.map(|file| file.display().to_string()).collect();
+        if !shaders.is_empty() {
+            fields["shaders"] = json!({"files": shaders, "allowed": project.allow_shaders});
+        }
         if self.session.viewer().native_picture_only() {
             fields["nativePictureOnly"] = json!(true);
         }
@@ -672,7 +680,7 @@ impl Service {
                 | EditorCommand::Reload { .. }
         ) {
             if self.export.is_some() && matches!(command, EditorCommand::Reload { .. }) {
-                self.reopen_after_export = true;
+                self.announce_change = true;
             }
             ensure!(self.export.is_none(), "export in progress");
         }
@@ -682,7 +690,7 @@ impl Service {
         let response = editor.dispatch_with_picture(command)?;
         let mut metadata = match response.transition {
             Some(EditorTransition::Picture(picture, change)) => {
-                self.reopen_after_export = false;
+                self.announce_change = false;
                 self.finish_transition(id, picture, change)?
             }
             Some(EditorTransition::Metadata(change)) => {
@@ -888,6 +896,7 @@ impl Service {
                 req.command,
                 Command::EditorPreview { .. }
                     | Command::PictureTarget
+                    | Command::AllowShaders
                     | Command::ClearSkim { .. }
                     | Command::Audition { .. }
                     | Command::AudioLevels
@@ -916,7 +925,7 @@ impl Service {
         if self.export.is_some() && matches!(&req.command, Command::Reopen { .. }) {
             // Export may have started after we sent a change event. Deliver
             // another hint when it finishes so clients need no retry timer.
-            self.reopen_after_export = true;
+            self.announce_change = true;
         }
         if matches!(
             &req.command,
@@ -971,9 +980,15 @@ impl Service {
                 return Ok(false);
             }
             Command::Reopen { frame } => {
-                self.reopen_after_export = false;
+                self.announce_change = false;
                 let (picture, change) = self.session.reopen(frame)?;
                 reply(id, self.finish_transition(id, picture, change)?)?;
+            }
+            Command::AllowShaders => {
+                self.session.viewer().snapshot.allow_shaders();
+                // The client loads the next revision like any other.
+                self.announce_change = true;
+                reply(id, json!({}))?;
             }
             Command::Editor { command } => self.editor_command(id, command)?,
             Command::EditorPreview {
@@ -1271,10 +1286,8 @@ impl Service {
         loop {
             self.session.viewer_mut().retire_audition();
             self.refresh_export();
-            if self.export.is_none()
-                && (self.session.take_input_change() || self.reopen_after_export)
-            {
-                self.reopen_after_export = false;
+            if self.export.is_none() && (self.session.take_input_change() || self.announce_change) {
+                self.announce_change = false;
                 write_control(
                     &json!({"event":"inputsChanged","revision":self.session.viewer().snapshot.revision}),
                 )?;
@@ -1417,7 +1430,7 @@ impl Drop for OpeningWorker {
 fn opening_session(
     project: PathBuf,
     saving: Saving,
-    policy: RenderPolicy,
+    options: OpenOptions,
     requests: &Receiver<io::Result<String>>,
     pixels: &SyncSender<Arc<Vec<u8>>>,
 ) -> Result<Option<(Session, Vec<u64>)>> {
@@ -1458,7 +1471,7 @@ fn opening_session(
         .spawn(move || {
             let result = EditorOpening::prepare(
                 &project,
-                policy,
+                options,
                 frame,
                 size,
                 &worker_cancellation,
@@ -1570,7 +1583,7 @@ fn main() -> Result<()> {
     let usage = concat!(
         "usage: ",
         env!("CARGO_BIN_NAME"),
-        " [--editor [--manual-save] [--opening-picture]] [--strict] <project> | ",
+        " [--editor [--manual-save] [--opening-picture]] [--strict] [--allow-shaders] <project> | ",
         env!("CARGO_BIN_NAME"),
         " --capabilities | ",
         env!("CARGO_BIN_NAME"),
@@ -1626,19 +1639,22 @@ fn main() -> Result<()> {
         }
         project = args.next().context(usage)?;
     }
-    let policy = if project == "--strict" {
+    let mut options = OpenOptions::default();
+    if project == "--strict" {
+        options.render_policy = RenderPolicy::Strict;
         project = args.next().context(usage)?;
-        RenderPolicy::Strict
-    } else {
-        RenderPolicy::BestEffort
-    };
+    }
+    if project == "--allow-shaders" {
+        options.allow_shaders = true;
+        project = args.next().context(usage)?;
+    }
     ensure!(args.next().is_none(), "{usage}");
     let (pixels, requests) = channels(binary)?;
     let (session, inspect) = if opening_picture {
         let Some(opened) = opening_session(
             project.into(),
             editable.context(usage)?,
-            policy,
+            options,
             &requests,
             &pixels,
         )?
@@ -1647,7 +1663,7 @@ fn main() -> Result<()> {
         };
         opened
     } else {
-        match Session::open(project.into(), editable, policy) {
+        match Session::open(project.into(), editable, options) {
             Ok(session) => (session, vec![]),
             Err(error) => {
                 if let Ok(line) = requests.recv() {
@@ -1664,9 +1680,9 @@ fn main() -> Result<()> {
         export: None,
         export_outcome: json!({"state":"idle"}),
         export_policy: None,
-        render_policy: policy,
+        render_policy: options.render_policy,
         session,
-        reopen_after_export: false,
+        announce_change: false,
         generation: 0,
         picture_target_generation: 0,
         skim_frame: None,
