@@ -13,6 +13,7 @@ import { openHome, type ProjectIntent } from './home-window.ts';
 import { bindViewerMenu, installApplicationMenu } from './menu.ts';
 import { runtimeExecutable } from './native-executables.ts';
 import { RecentProjects } from './recent-projects.ts';
+import { ProjectShaderConsent, ShaderConsents } from './shader-consents.ts';
 
 // Preserve the profile selected by previous harness versions.
 app.setName('N4 Viewer');
@@ -32,12 +33,13 @@ void app.whenReady().then(async () => {
     process.env.PATH = [dirname(executable), process.env.PATH].filter(Boolean).join(delimiter);
   }
   const recent = new RecentProjects(app.getPath('userData'));
-  const launch = { args, executable, recent };
+  const consents = new ShaderConsents(app.getPath('userData'));
+  const launch = { args, executable, recent, consents };
   const project = args.find(a => !a.startsWith('--'));
   if (project) {
     if (!await openProject(project, launch)) app.quit();
   } else {
-    await openHome(executable, recent, async (path, home, intent) => {
+    await openHome(executable, recent, consents, async (path, home, intent) => {
       await openProject(path, { ...launch, home, intent });
     });
   }
@@ -45,11 +47,12 @@ void app.whenReady().then(async () => {
 }).catch(error => { console.error(error); app.exit(1); });
 
 async function openProject(project: string, {
-  args, executable, recent, home, intent = 'open',
+  args, executable, recent, consents, home, intent = 'open',
 }: {
   args: string[];
   executable: string;
   recent: RecentProjects;
+  consents: ShaderConsents;
   home?: BrowserWindow;
   intent?: ProjectIntent;
 }) {
@@ -123,11 +126,16 @@ async function openProject(project: string, {
   });
   contents.on('render-process-gone', () => exportWindow.dispose());
   win.once('closed', disposeChildWindows);
+  const shaders = new ProjectShaderConsent(projectPath, consents, question => {
+    if (!win.isVisible()) win.show();
+    return dialog.showMessageBox(win, question);
+  });
   const viewer = bindViewer(contents, {
     executable,
     project: projectPath,
     editor: true,
     rendererURL: url.href,
+    shaders,
     chooseExportDestination: name => exportWindow.chooseDestination(name),
   });
   const startup = home && Promise.withResolvers<{ kind: 'ready' | 'cancelled' } | { kind: 'failed'; error: string }>();
@@ -142,7 +150,19 @@ async function openProject(project: string, {
   if (home) win.once('ready-to-show', () => {
     if (!closing && !home.isDestroyed()) win.show();
   });
-  bindViewerMenu(win, event => !closing && !!event.senderFrame &&
+  bindViewerMenu(win, {
+    get allowed() { return shaders.allowed; },
+    async toggle() {
+      if (shaders.allowed) {
+        shaders.withdraw();
+        // Only a session that never had consent runs none of them.
+        contents.reload();
+      } else if (await shaders.askAgain()) {
+        // A project that isn't open now reads the answer when it opens.
+        await viewer.allowShaders().catch(() => {});
+      }
+    },
+  }, event => !closing && !!event.senderFrame &&
     event.senderFrame === contents.mainFrame && event.senderFrame.url === url.href);
   let initialized = false;
   contents.ipc.on('n4.viewer.initialized', (event, error: unknown) => {

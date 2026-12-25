@@ -6,12 +6,14 @@ import { pathToFileURL } from 'node:url';
 import { followAppearance, windowBackground } from './appearance.ts';
 import { HomePreview } from './home-preview.ts';
 import type { RecentProjects } from './recent-projects.ts';
+import type { ShaderConsents } from './shader-consents.ts';
 
 export type ProjectIntent = 'open' | 'create' | 'recent';
 
 export async function openHome(
   executable: string,
   recent: RecentProjects,
+  consents: ShaderConsents,
   openProject: (path: string, home: BrowserWindow, intent: ProjectIntent) => Promise<void>,
 ) {
   const home = new BrowserWindow({
@@ -26,7 +28,7 @@ export async function openHome(
   followAppearance(home);
   const url = pathToFileURL(join(__dirname, 'home.html')).href;
   const contents = home.webContents;
-  let previews = new HomePreview(executable);
+  let previews = new HomePreview(executable, consents);
   const recentIds = new Map<string, string>();
   home.once('closed', () => previews.close());
   contents.once('render-process-gone', () => previews.close());
@@ -51,7 +53,7 @@ export async function openHome(
     try {
       await action();
     } finally {
-      if (!home.isDestroyed()) previews = new HomePreview(executable);
+      if (!home.isDestroyed()) previews = new HomePreview(executable, consents);
       opening = false;
     }
   }
