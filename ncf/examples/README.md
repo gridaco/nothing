@@ -26,7 +26,7 @@ The [brush examples](brush-strokes/README.md) hold one scene for each point sett
 
 For the Level 2 brush types, compare the [three fronts](brush-strokes/progressive/progressive.nothing) at frame 46 to see where the grain stays fixed. The [willow trail](brush-strokes/scatter/willow.nothing) shows trim and phase moving independently. Compare [overlapping tips](brush-strokes/scatter/overlap.nothing) at frame 44 and [seeded leaves](brush-strokes/scatter/seeded.nothing) before and after the seed changes at frame 112.
 
-The [lake](shaders/README.md) shows two provisional [shaders](../spec/filters.md#shaders) in plain WGSL files. One ripples a mirrored placement, and one on the camera turns the whole frame from day to night. The page lists samples to compare and an edit to try.
+The [lake](shaders/README.md) shows two provisional [shaders](../spec/filters.md#shaders) in plain WGSL files. One ripples a mirrored placement, and one on the camera turns the whole frame from day to night. The page lists samples to compare and an edit to try. Below it stand six [recipes](shaders/README.md#recipes) of a few lines each, for stripes, noise, a print in two inks, a negative, an outline and a glow.
 
 The `assets/` symlink points to shared images in the repository's `fixtures/`
 directory. The original Draft 0 and Version 3 XML examples remain in the

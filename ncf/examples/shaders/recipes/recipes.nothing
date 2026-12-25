@@ -1,0 +1,100 @@
+<!-- Six cards, each with one small shader: stripes, mist, two inks, a negative, an outline and a glow. -->
+<scene width="488" height="248" frame-rate="24" background="#F4EFE4FF">
+  <group translate-x="8" translate-y="8">
+    <sequence href="./view.nothing" begin="0f" dur="48f" source-start="0s"/>
+    <shape translate-x="122" translate-y="92">
+      <path d="M -11 0 L -7 -58 H 7 L 11 0 Z"/>
+      <fill><paint><solid color="#FFFDF6FF"/></paint></fill>
+      <filter>
+        <shader href="./stripes.wgsl">
+          <param name="width" value="9"/>
+          <param name="shift" value="0">
+            <animate attributeName="value">
+              <key frame="0" value="0" ease="linear"/>
+              <key frame="48" value="2"/>
+            </animate>
+          </param>
+          <param name="ink" value="#C8402FFF"/>
+        </shader>
+      </filter>
+    </shape>
+    <shape translate-x="122" translate-y="34">
+      <path d="M -5 0 V -10 H 5 V 0 Z M -7 -10 L 0 -17 L 7 -10 Z"/>
+      <fill><paint><solid color="#3A3F52FF"/></paint></fill>
+    </shape>
+  </group>
+  <sequence href="./view.nothing" begin="0f" dur="48f" source-start="0s" translate-x="168" translate-y="8">
+    <filter>
+      <shader href="./mist.wgsl">
+        <param name="size" value="24"/>
+        <param name="time" value="0">
+          <animate attributeName="value">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="48" value="2"/>
+          </animate>
+        </param>
+        <param name="mist" value="#F7FAFAE6"/>
+      </shader>
+    </filter>
+  </sequence>
+  <sequence href="./view.nothing" begin="0f" dur="48f" source-start="0s" translate-x="328" translate-y="8">
+    <filter>
+      <shader href="./two-inks.wgsl">
+        <param name="dark" value="#1F2A5AFF"/>
+        <param name="light" value="#F6E3B4FF"/>
+      </shader>
+    </filter>
+  </sequence>
+  <sequence href="./view.nothing" begin="0f" dur="48f" source-start="0s" translate-x="8" translate-y="128">
+    <filter>
+      <shader href="./negative.wgsl">
+        <param name="amount" value="1"/>
+      </shader>
+    </filter>
+  </sequence>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="168" offset-y="128" width="152" height="112"/>
+    <fill><paint><solid color="#5FA8C4FF"/></paint></fill>
+  </shape>
+  <group translate-x="244" translate-y="196">
+    <shape>
+      <path d="M 1 -56 V -2 H 3 V -56 Z"/>
+      <fill><paint><solid color="#6B4A32FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M 6 -50 C 26 -36 34 -20 36 -8 H 6 Z M -2 -44 C -14 -30 -22 -18 -26 -8 H -2 Z"/>
+      <fill><paint><solid color="#FBE7C2FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M -36 0 H 42 C 38 12 32 18 24 20 H -22 C -30 16 -34 8 -36 0 Z"/>
+      <fill><paint><solid color="#C8402FFF"/></paint></fill>
+    </shape>
+    <filter>
+      <shader href="./outline.wgsl">
+        <param name="width" value="5"/>
+        <param name="ink" value="#FFFFFFFF"/>
+      </shader>
+    </filter>
+  </group>
+  <sequence href="./view.nothing" begin="0f" dur="48f" source-start="0s" translate-x="328" translate-y="128">
+    <filter>
+      <shader href="../dusk.wgsl">
+        <param name="amount" value="1"/>
+        <param name="night" value="#4A63A8FF"/>
+      </shader>
+    </filter>
+  </sequence>
+  <group translate-x="436" translate-y="148" blend-mode="screen">
+    <shape>
+      <circle r="8"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <filter>
+      <blur sigma="9"/>
+      <shader href="./light.wgsl">
+        <param name="strength" value="2.5"/>
+        <param name="light" value="#FFC773FF"/>
+      </shader>
+    </filter>
+  </group>
+</scene>

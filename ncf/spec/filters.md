@@ -104,9 +104,10 @@ A name is whatever WGSL allows for an input. It begins with a letter or an under
 ### What the function works with
 
 - **Points.** On a shape, group or sequence, a point is in the owner's local units, x to the right and y down. The result moves, turns, stretches and grows with the drawable. On a camera see [below](#on-a-camera).
-- **Colors.** `color`, what `source` returns and every color control are premultiplied linear sRGB, as in every other operation. The result is read the same way. Its alpha is limited to 0 to 1 and each of its other values to 0 to that alpha. A value that isn't a number counts as 0.
+- **Zero.** Points count from the owner's local origin, which is where `translate-x` and `translate-y` put it. A rectangle, circle or ellipse lies around that point, unless its geometry has an offset or another anchor. A placed scene has it in its top left corner. Numbers in the geometry don't move it, such as `x` and `y` of a text or the points of a path. So to take a shader along with a word, move the shape, or a group around it. Left of zero and above it, points are negative. Build a pattern with `fract` or `floor`, because `%` keeps the sign and leaves half of it out.
+- **Colors.** `color`, what `source` returns and every color control are premultiplied linear sRGB, as in every other operation. The result is read the same way. Its alpha is limited to 0 to 1 and each of its other values to 0 to that alpha. A value that isn't a number counts as 0. No color can be brighter than its alpha, so a glow covers what is behind its owner and doesn't light it. For one that adds light, paint it on a layer of its own with `blend-mode="screen"`.
 - **Nearby points.** `source(q)` returns the color of the same input at the point `q`. Between samples the colors change evenly. Past the input's edge it is transparent, and on a camera the edge of the frame goes on. A point that isn't a number has no color. `source(p)` is `color`. The input reaches past the frame wherever the drawable does. A reader may hold that part with less detail than what is in view.
-- **Time.** There is no clock and no memory of another frame. A shader moves because a control has keys, so jumping to a frame gives what playing to it gives.
+- **Time.** There is no clock and no memory of another frame. A shader moves because a control has keys, so jumping to a frame gives what playing to it gives. Where one needs a clock, give a control linear keys from the first frame to the last.
 - **Edges.** An edge that the function makes from its point, such as the rim of a printed dot, comes out as smooth as the edge of a shape. It needs no softening by hand. An edge made from a color is as fine as the input.
 
 ### Where it paints
@@ -126,7 +127,7 @@ A shader paints inside a box and nowhere else. This is the smallest box along th
 
 The filter of a child is measured along the child's own axes, and its box then counts as a rectangle that is transformed with the child. A drawable with an opacity of 0, a placement that isn't active and a shape without paint add nothing. The viewport doesn't limit the box. If nothing was painted, there is no box and the shader paints nothing. To set the box by hand, draw a rectangle with a transparent fill under the artwork.
 
-To paint past the box, as an outline does, the file declares a second function, `reach`. It takes the same controls, in any order, and returns, as an `f32`, how far to go on all four sides, in the owner's units. The distance is finite and at least 0. It is worked out once for the whole picture, so `reach` can't call `source`. Go a unit further than the effect needs, and the box never cuts its soft edge.
+To paint past the box, as an outline does, the file declares a second function, `reach`. It takes every control of `effect`, also those it doesn't use, in any order. It returns, as an `f32`, how far to go on all four sides, in the owner's units. The distance is finite and at least 0. It is worked out once for the whole picture, so `reach` can't call `source`. Go a unit further than the effect needs, and the box never cuts its soft edge.
 
 ### On a camera
 
@@ -148,7 +149,7 @@ A shader repaints a finished picture. It never moves shapes. It has no access to
 
 The function follows SwiftUI, where a color effect receives a position, a color and then the author's own arguments, and a layer effect may also read nearby points. A distance past the edge has its precedent in the same place, `maxSampleOffset`. [Color effects](https://developer.apple.com/documentation/swiftui/view/coloreffect%28_:isenabled:%29) · [Layer effects](https://developer.apple.com/documentation/swiftui/view/layereffect%28_:maxsampleoffset:isenabled:%29)
 
-In the [lake](../examples/shaders/README.md), one shader ripples a mirrored placement and another turns the whole frame to dusk. [Conformance cases](../conformance/README.md#shaders)
+In the [lake](../examples/shaders/README.md), one shader ripples a mirrored placement and another turns the whole frame to dusk. Six [recipes](../examples/shaders/README.md#recipes) show stripes, noise with a clock, how dark a color looks, a negative, an outline and a glow. [Conformance cases](../conformance/README.md#shaders)
 
 ## Outer box shadows
 

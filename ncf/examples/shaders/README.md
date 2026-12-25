@@ -33,7 +33,7 @@ cargo run --locked --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples
 
 Each value may differ by 2 of 255. Pixels count from the top left corner.
 
-| Pixel | Frame 0 | Frame 72 |
+| [lake.nothing](lake.nothing) | Frame 0 | Frame 72 |
 | --- | --- | --- |
 | Sky (20, 20) | #BFDCEB | #283B6A |
 | Sun or moon (356, 40) | #FFF8E2 | #FFF8E2 |
@@ -50,5 +50,55 @@ is a clean mirror of the shore. At frame 0 the pixel (265, 210) changes from the
 chimney, #7A5A54, to the hill behind it, #93B8B3. Nothing above the shore
 changes.
 
-The original artwork and both shaders are dedicated to the public domain under
+## Recipes
+
+![Six cards with a striped lighthouse, mist over a shore, a print in two inks, a negative, a boat with an outline and a moon that glows.](recipes/recipes.webp)
+
+Six more shaders of a few lines each, for things that come up again and again.
+Copy one and change it. [One scene](recipes/recipes.nothing) shows them all.
+
+| Shader | What to take from it |
+| --- | --- |
+| [stripes.wgsl](recipes/stripes.wgsl) | **A pattern.** Points count from where the tower stands, so they are negative to the left of it and above. `fract` counts on evenly there. `%` keeps the sign, and stripes made with it stop at zero. |
+| [mist.wgsl](recipes/mist.wgsl) | **Noise and a clock.** The scene keys `time` from its first frame to its last. The noise comes from whole numbers, so every graphics card gives the same. |
+| [two-inks.wgsl](recipes/two-inks.wgsl) | **How dark a color looks.** Add up its three numbers, green the most and blue the least, and take the square root. |
+| [negative.wgsl](recipes/negative.wgsl) | **Another color.** Divide by the alpha, change the paint, and multiply again. |
+| [outline.wgsl](recipes/outline.wgsl) | **What is near.** `source` finds out, here 48 times for each point, and `reach` makes room for the line. Such looks around take most of a shader's time, so use as few as will do. |
+| [light.wgsl](recipes/light.wgsl) | **A glow.** The filter blurs first, and this gives the blur its color. The moon and its glow are two layers, and the one with the glow has `blend-mode="screen"`. |
+
+| [recipes.nothing](recipes/recipes.nothing) | Frame 0 | Frame 12 |
+| --- | --- | --- |
+| Stripe (130, 93) | #C8402F | #FFFDF6 |
+| Stripe left of zero (126, 93) | #C8402F | #FFFDF6 |
+| Mist in the sky (248, 20) | #DFECF3 | #C2DDEC |
+| Mist on the water (210, 98) | #C5DAE3 | #A4C7D6 |
+| Clear water (300, 112) | #9CC3D3 | #9CC3D3 |
+| Sky in two inks (350, 20) | #EAD8AD | #EAD8AD |
+| Wall in two inks (374, 76) | #393C5E | #393C5E |
+| Sky in the negative (30, 140) | #4F2B16 | #4F2B16 |
+| Wall in the negative (54, 196) | #56B9D9 | #56B9D9 |
+| Outline of the boat (206, 200) | #FFFFFF | #FFFFFF |
+| Water beside it (200, 200) | #5FA8C4 | #5FA8C4 |
+| Glow (448, 148) | #777383 | #777383 |
+| Night beside it (350, 140) | #283B6A | #283B6A |
+
+Each value may differ by 2 of 255 here, too.
+
+## If you know GLSL
+
+| GLSL | WGSL |
+| --- | --- |
+| `vec2`, `vec4`, `mat2` | `vec2f`, `vec4f`, `mat2x2f` |
+| `float x = 1.0;` | `let x = 1.0;`, or `var x = 1.0;` if it changes later |
+| `float wave(float x)` | `fn wave(x: f32) -> f32` |
+| `if (a) b = c;` | `if a { b = c; }` |
+| `a ? b : c` | `select(c, b, a)` |
+| `mod(x, y)` | `y * fract(x / y)` |
+| `atan(y, x)` | `atan2(y, x)` |
+| `fragCoord / iResolution`, y upward | `p`, in the units of the layer or the frame, y downward |
+| `texture(iChannel0, uv)` | `source(p)` |
+| `iTime` | A control with keys, as in [mist.wgsl](recipes/mist.wgsl) |
+| `uniform`, `#define` | An input of `effect`, `const` |
+
+The original artwork and all shaders are dedicated to the public domain under
 CC0-1.0.
