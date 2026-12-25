@@ -58,8 +58,15 @@ const FILES: &[(&str, &[u8])] = &[
 ];
 
 fn assert_starter(project: &Path) {
+    let permissions = |file: &Path| fs::metadata(file).unwrap().permissions();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let new = elsewhere.path().join("new");
+    fs::write(&new, "").unwrap();
     for &(name, source) in FILES {
-        assert_eq!(fs::read(project.join(name)).unwrap(), source, "{name}");
+        let file = project.join(name);
+        assert_eq!(fs::read(&file).unwrap(), source, "{name}");
+        // Others can read the film like any new file.
+        assert_eq!(permissions(&file), permissions(&new), "{name}");
     }
     let exports = fs::read_dir(project.join("exports")).expect("missing exports directory");
     assert_eq!(exports.count(), 0, "exports should start empty");

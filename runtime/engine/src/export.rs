@@ -1,8 +1,8 @@
 //! Offline SDR delivery. Audio is addressed in samples on a stereo 48 kHz bus.
 //! Pictures come from the same Engine call used for full-quality inspection.
 use crate::{
-    Engine, Frame, FrameRate, Project, render_policy::RenderDiagnostic,
-    render_runtime::RenderPainter,
+    Engine, Frame, FrameRate, Project, project::storage::staged_in,
+    render_policy::RenderDiagnostic, render_runtime::RenderPainter,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -229,7 +229,7 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<Mix> {
     }
 
     let end = sample_boundary(project.fps, project.duration()?)?;
-    let mut staging = NamedTempFile::new_in(parent_dir(out))?;
+    let mut staging = staged_in(parent_dir(out))?;
     let mut bytes = vec![0u8; BLOCK * BYTES_PER_SAMPLE_FRAME];
     let mut mix = vec![0.0_f64; BLOCK * 2];
     let mut waveforms: Vec<Vec<f32>> = project
@@ -480,7 +480,7 @@ fn encode_attempt(
     mut render_rgba: impl FnMut(u32) -> Result<Arc<Vec<u8>>>,
 ) -> Result<(NamedTempFile, String)> {
     let mut encoder = crate::media::process::tool("ffmpeg-nothing-export", "ffmpeg")?;
-    let movie = NamedTempFile::new_in(parent_dir(out))?;
+    let movie = staged_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
     let mut child = encoder
         .args([
@@ -742,6 +742,9 @@ mod tests {
             Some("device_recreated")
         );
         assert_eq!(report.diagnostics[0].ranges, [[1, 2]]);
+        // Others can open the film like any new file.
+        let permissions = |file: &Path| std::fs::metadata(file).map(|file| file.permissions());
+        assert_eq!(permissions(&path)?, permissions(&scene)?);
 
         // A frame that can't be painted ends it, under either policy.
         for policy in [RenderPolicy::BestEffort, RenderPolicy::Strict] {

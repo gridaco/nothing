@@ -71,6 +71,11 @@ fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> R
     ];
     let pcm = tmp.path().join("mix.f32le");
     write_pcm(&edit, &pcm)?;
+    let permissions = |file: &Path| fs::metadata(file).map(|file| file.permissions());
+    assert_eq!(
+        permissions(&pcm)?,
+        permissions(&tmp.path().join("timed audio.wav"))?
+    );
     let bytes = fs::read(&pcm)?;
     assert_eq!(bytes.len(), 96_000 * 8);
     for (n, frame) in bytes.as_chunks::<8>().0.iter().enumerate() {

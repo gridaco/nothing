@@ -5,7 +5,6 @@ use std::{
     io::{ErrorKind, Write},
     path::Path,
 };
-use tempfile::NamedTempFile;
 
 const STARTER_FILES: &[(&str, &[u8])] = &[
     (
@@ -116,7 +115,7 @@ fn write_starter(directory: &Path) -> Result<()> {
             }
             let Some(bytes) = bytes else { continue };
             let path = directory.join(relative);
-            let mut pending = NamedTempFile::new_in(&parent)
+            let mut pending = super::storage::staged_in(&parent)
                 .with_context(|| format!("stage {}", path.display()))?;
             pending
                 .write_all(bytes)

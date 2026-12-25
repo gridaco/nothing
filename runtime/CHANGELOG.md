@@ -34,6 +34,8 @@
   sRGB. Nothing accepts these files back as footage.
 - An export that stops says at which frame. It used to blame the encoder for a
   frame that couldn't be painted.
+- Others can open an exported film, the files of a new one and the scenes that
+  the editor creates, like any new file of yours. Only you could read them.
 - Text on a steeply tilted plane stays readable. A plane too large to draw in
   full detail spends that detail on its artwork, not on the empty ground.
 - Scenes with many keys render faster because Nothing reads each scene file

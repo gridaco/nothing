@@ -2494,7 +2494,9 @@ impl EditorSession {
                         "{} already exists; the edit would create it",
                         file.display()
                     )),
-                    Err(_) => inputs.check().and_then(|()| create_document(file, bytes)),
+                    Err(_) => inputs
+                        .check()
+                        .and_then(|()| crate::project::storage::create_document(file, bytes)),
                 },
             }
             .and_then(|()| inputs.refresh_observation(file));
@@ -3303,17 +3305,6 @@ fn picture_sample(picture: &Frame, points: &[[u32; 2]]) -> Value {
         "revision": picture.trace.revision, "frame": picture.trace.request.timeline_frame,
         "size": picture.size, "pixels": pixels, "trace": picture.trace,
     })
-}
-
-/// Write a file that is not there yet, whole or not at all.
-fn create_document(file: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    use std::io::Write;
-    let folder = file.parent().context("a file has a folder")?;
-    let mut pending = tempfile::NamedTempFile::new_in(folder)?;
-    pending.write_all(bytes)?;
-    pending.as_file().sync_all()?;
-    pending.persist_noclobber(file)?;
-    Ok(())
 }
 
 fn encode(value: impl Serialize) -> Result<Value, EditorError> {
