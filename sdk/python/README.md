@@ -2069,6 +2069,9 @@ nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
   with `blur` and the shadows. There `p` is a point in the drawable's own
   units. On a camera it works on the finished picture while the scene
   shows that camera, and `p` counts from the top left corner of the frame.
+- `at` moves the points of a circle or a rectangle, but not those of a text.
+  Write the word at `(0, 0)` in a group with a place of its own, and its
+  shader moves along.
 - The path is relative to the `.nothing` file. Neither the call nor
   `freeze()` opens it. A mistake in the WGSL file, or a control that is
   missing or misspelled there, shows when the drawing is checked or painted.

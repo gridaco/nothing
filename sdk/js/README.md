@@ -3,6 +3,8 @@
 Author animated [NCF scenes](https://github.com/gridaco/nothing/tree/main/ncf)
 in memory with Node.js 24 or later. The JavaScript API is experimental and
 covers a subset of the [Python SDK](https://github.com/gridaco/nothing/tree/main/sdk/python).
+It has no paths, no rotation, no blur, no shadows and no curves between keys yet.
+Choose Python for a drawing that needs one of them.
 Authoring runs without a native runtime. ESM imports include TypeScript declarations.
 
 For authoring with a supplied archive, run
@@ -44,6 +46,27 @@ original bytes. Use integer frame addresses, `seconds(n, d)`
 for exact times and `ratio(n, d)` for fractional rates. Both factories accept
 safe integers or `bigint`. Omit untouched fields when revising a play.
 Rejected changes leave the previous timing intact.
+
+## Write a line of text
+
+```js
+import { writeFileSync } from 'node:fs';
+import { Scene } from 'libnothing';
+
+const scene = new Scene(320, 180, { fps: 24, background: '#202036FF' });
+const title = scene.group({ at: [160, 100] });
+const line = title.text('Night ', {
+  at: [0, 0], font: 'Helvetica', size: 32, weight: 700, anchor: 'middle', fill: '#FFFFFFFF',
+});
+const word = line.span('boat', { fill: '#FFC773FF' });
+word.fill.linear([[0, '#FFC773FF'], [24, '#FF8054FF']], { fill: 'freeze' });
+writeFileSync('title.nothing', scene.freeze().ncf());
+```
+
+A line needs all six options. `at` is the middle of its baseline, and `anchor`
+takes only `'middle'` so far. `font` names a family that is there wherever the
+scene is painted. Write the line at `[0, 0]` and move its group. Then a
+[shader](#repaint-a-picture-with-your-own-shader) on the group moves along.
 
 ## Choose an operation
 

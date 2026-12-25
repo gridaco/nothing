@@ -126,6 +126,7 @@ class Shaders(SemanticCase):
             ("https://example.com/pencil.wgsl", {}, "relative"), ("looks/a:b.wgsl", {}, "relative"),
             (look, {"paper": "#FFF"}, "paper"), (look, {"paper": "beige"}, "paper"),
             (look, {"amount": 1e39}, "amount"), (look, {"size": 1, "amount": "0.5"}, "amount"),
+            # What a shader finds without asking. `check_name` in `ncf/shared/shader.rs` has the same.
             (look, {"p": 1}, "the point"), (look, {"color": "#FFFFFFFF"}, "the point"),
             (look, {"source": 1}, "the point"), (look, {"_": 1}, "letters, digits"),
             (look, {"": 1}, "letters, digits"), (look, {"2nd": 1}, "letters, digits"),
