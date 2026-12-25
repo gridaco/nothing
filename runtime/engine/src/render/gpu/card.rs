@@ -41,8 +41,8 @@ struct Trouble {
 #[derive(Debug, PartialEq)]
 struct Loss {
     reason: String,
-    /// The passes that it gave up on, by name. What was only lost with them, or
-    /// because of another program, isn't here. `None` if the system doesn't say.
+    /// The passes that it gave up on, by name. What was only lost with them
+    /// isn't here. `None` if nobody knows which ones they are.
     passes: Option<Vec<String>>,
 }
 
@@ -68,10 +68,11 @@ impl Loss {
             pass.error.as_deref().unwrap_or_default(),
         );
         let causes = failed().filter(|pass| !pass.is_victim());
-        Some(Self {
-            reason,
-            passes: Some(causes.map(|pass| pass.name.clone()).collect()),
-        })
+        let causes: Vec<_> = causes.map(|pass| pass.name.clone()).collect();
+        // Metal often says of all that they only lost work, and then it can be
+        // another program, or any of them. So can the one that it calls so.
+        let passes = (!causes.is_empty()).then_some(causes);
+        Some(Self { reason, passes })
     }
 }
 
@@ -326,9 +327,10 @@ mod tests {
             passes: Some(vec!["slow".into()]),
         };
         assert_eq!(Loss::among(&[fine, before, slow, after]), Some(loss));
+        // If all of them did, nobody knows.
         let loss = Loss {
             reason: format!("the graphics card gave up on \"other\" (7 ms): {victim}"),
-            passes: Some(Vec::new()),
+            passes: None,
         };
         let other = pass("other", 7, Some(victim));
         assert_eq!(Loss::among(&[other]), Some(loss));

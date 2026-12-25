@@ -37,7 +37,8 @@ pub(super) fn check(shader: &Shared<Shader>) -> Result<(), Mistake> {
     if !all().contains(shader) {
         return Ok(());
     }
-    let words = "the graphics card gave up twice while this ran, most likely because it \
-                 takes too long. It runs again once the file has changed";
+    let words = "the graphics card gave up twice while this ran. Either it takes too long, or \
+                 another program does. It runs again once the file has changed or the project \
+                 is opened again";
     Err(Mistake::new(&shader.file, words))
 }

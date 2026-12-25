@@ -296,7 +296,7 @@ fn a_second_try_that_nobody_waited_for_is_the_next_picture() -> Result<()> {
     Ok(())
 }
 
-/// Windows and Linux only say that the card is gone.
+/// Windows and Linux only say that the card is gone, and Metal often no more.
 #[test]
 fn if_nobody_names_a_pass_each_shader_of_the_picture_can_be_the_reason() -> Result<()> {
     let folder = tempfile::tempdir()?;
