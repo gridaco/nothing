@@ -1,3 +1,4 @@
+//! The values that a function works with.
 use std::{ops::Deref, rc::Rc};
 
 /// A value of any type, as its numbers one after another without gaps. Each is

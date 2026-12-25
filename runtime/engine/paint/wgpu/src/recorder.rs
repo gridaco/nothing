@@ -115,6 +115,23 @@ mod tests {
     use super::*;
     use crate::testing::{device_with, work};
 
+    /// The labels of two passes can end the same way. If one were taken for the
+    /// other, a shader would be left alone for what another one did.
+    #[test]
+    fn a_pass_has_one_label() {
+        let pass = name("Film: a scene", "looks/ink.wgsl");
+        assert!(is_labeled(&pass, "looks/ink.wgsl"));
+        for other in [
+            "ink.wgsl",
+            "more/looks/ink.wgsl",
+            "looks/ink",
+            "a scene",
+            "",
+        ] {
+            assert!(!is_labeled(&pass, other), "{other:?}");
+        }
+    }
+
     /// If a device gets too much at once, it stops working.
     #[test]
     fn thousands_of_passes_reach_the_device() {
