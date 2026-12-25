@@ -86,7 +86,8 @@ impl Looks {
     /// Read a shader and compile it.
     fn keep(&mut self, shader: &Shared<Shader>) -> usize {
         let made = Program::read(shader.clone()).and_then(|program| {
-            let pipeline = card_shader(&self.device, &shader.file, linked(&program), |module| {
+            let module = linked(&program, self.device.adapter_info().backend);
+            let pipeline = card_shader(&self.device, &shader.file, module, |module| {
                 pipeline(&self.device, &self.layout, module, "look")
             })?;
             Ok(Made {

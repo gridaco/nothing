@@ -136,11 +136,17 @@ fn a_card_takes_every_list() {
     }
 }
 
-/// Metal loses some lists that are copied from outside of functions into a part
-/// of something else, and never says so.
+/// Metal loses some lists that become a part of something else, and stores some
+/// numbers that it shouldn't. It never says so.
 #[test]
 fn a_copied_list_keeps_its_numbers() {
     let mut painter = painter();
+    let long = format!(
+        "array(Long(), Long({}), Long())",
+        "vec4f(0.75), ".repeat(12)
+    );
+    let mut wrong = Vec::new();
+    let many = format!("array({})", "0.5, ".repeat(64));
     for (list, copied, part) in [
         (
             "array(Stop(), Stop(vec2f(0.75), vec4f(), 0.5), Stop(), Stop())",
@@ -162,10 +168,31 @@ fn a_copied_list_keeps_its_numbers() {
             "let first = LIST; var all = first;",
             "all[i][i].much",
         ),
+        (
+            &long,
+            "let rows = LIST; var all: array<Long, 3>; all[2] = rows[i];",
+            "all[2][i + 5].x",
+        ),
+        (
+            "Grid(Four(), Four(), Four(), Four(0.0, 0.0, 0.0, 0.75))",
+            "var all: array<Grid, 2>; all[1] = LIST;",
+            "all[1][i + 2][i + 2]",
+        ),
+        (
+            "Four(0.5, 0.75, 0.5, 0.5)",
+            &format!(
+                "var more = {many}; more[i] += p.x;
+                 var few = LIST; if color.a < 0.5 {{ few = Four(0.1, 0.2, 0.3, 0.4); }}"
+            ),
+            "(few[i] + more[i + 20] * 0.0001)",
+        ),
     ] {
         for (outside, list) in [("", list), (&*format!("const LIST = {list};"), "LIST")] {
             let text = format!(
-                "struct Weight {{ much: f32 }}
+                "alias Long = array<vec4f, 12>;
+                 alias Four = array<f32, 4>;
+                 alias Grid = array<Four, 4>;
+                 struct Weight {{ much: f32 }}
                  struct Stop {{ at: vec2f, ink: vec4f, much: f32 }}
                  struct Mark {{ ink: vec4f, much: f32 }}
                  struct Sides {{ much: f32, left: vec3<bool>, right: vec3<bool>, at: vec2f }}
@@ -181,9 +208,12 @@ fn a_copied_list_keeps_its_numbers() {
             );
             let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
             let shown = painted[40 * 5 + 5];
-            assert_eq!(shown, [191, 0, 0, 191], "{outside} {copied}");
+            if shown != [191, 0, 0, 191] {
+                wrong.push(format!("{shown:?} {} {copied}", !outside.is_empty()));
+            }
         }
     }
+    assert_eq!(wrong, Vec::<String>::new());
 }
 
 /// Metal mixes up lists of `bool` in some places, and never says so.
