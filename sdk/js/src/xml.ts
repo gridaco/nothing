@@ -32,6 +32,8 @@ export function tag(name: string, attrs: Attributes, children: string[] | string
 export function link(href: string, suffix: string) {
   if (
     typeof href !== 'string' || !href.toLowerCase().endsWith(suffix) ||
+    // A file has a name before its ending.
+    /(^|\/)$/.test(href.slice(0, -suffix.length)) ||
     /^[\\/]|[:\x00-\x1f\ufffe\uffff]|\p{Cs}/u.test(href)
   ) {
     throw new TypeError('Use a relative ' + suffix + ' path');

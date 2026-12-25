@@ -2063,7 +2063,8 @@ nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
   `set_key` as width. Keys keep the kind of the first value.
 - For a name that Python keeps for itself, pass `**{"lambda": 3}` and
   read the control in brackets, `pencil["lambda"]`. Brackets reach every
-  control. WGSL reserves names too, and the call refuses those.
+  control, and a loop over the handle goes through their names. WGSL
+  reserves names too, and the call refuses those.
 - `shader(...)` works on a shape, group or shot placement, in call order
   with `blur` and the shadows. There `p` is a point in the drawable's own
   units. On a camera it works on the finished picture while the scene

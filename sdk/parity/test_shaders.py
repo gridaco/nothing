@@ -121,6 +121,7 @@ class Shaders(SemanticCase):
             (look, {}, ""), ("../Looks/Pencil.WGSL", {"amount": -1.5, "ink": "#0a0B0cFf"}, ""),
             (look, {"p1": 1, "_width": 2, "name": 3, "Colour": 4, "vec4f": 5, "Größe": 6, "두께": 7}, ""),
             ("looks/pencil.glsl", {}, ".wgsl"), ("looks/pencil", {}, ".wgsl"), ("", {}, ""),
+            (".wgsl", {}, ".wgsl"), ("looks/.wgsl", {}, ".wgsl"), ("looks/pencil.wgsl/", {}, ".wgsl"),
             ("/looks/pencil.wgsl", {}, "relative"), ("\\looks\\pencil.wgsl", {}, "relative"),
             ("https://example.com/pencil.wgsl", {}, "relative"), ("looks/a:b.wgsl", {}, "relative"),
             (look, {"paper": "#FFF"}, "paper"), (look, {"paper": "beige"}, "paper"),

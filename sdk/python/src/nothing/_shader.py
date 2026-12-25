@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import partial
 from xml.etree import ElementTree as ET
 
@@ -75,6 +76,7 @@ class _Shader:
 
     Brackets reach every control, including a name that Python keeps for
     itself: pencil["lambda"] is the same kind of property as pencil.amount.
+    A loop over the handle goes through the names.
     """
 
     _root: ET.Element
@@ -86,12 +88,15 @@ class _Shader:
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError(f"cannot assign to {name!r}. Key a control with linear or hold")
 
+    def __iter__(self) -> Iterator[str]:
+        return (node.attrib["name"] for node in self._root)
+
     def __getitem__(self, name: str) -> _Control:
         for node in self._root:
             if node.get("name") == name:
                 color = node.attrib["value"].startswith("#")
                 return _Control(node, self._timed, "value", partial(_key, name, color))
-        names = ", ".join(node.attrib["name"] for node in self._root)
+        names = ", ".join(self)
         raise KeyError(f"no control {name!r} was given to {self._root.attrib['href']}. "
                        + (f"It has {names}" if names else "It has none"))
 
@@ -107,7 +112,8 @@ class _Shader:
 
 def _shader(href: str, controls: dict[str, _Value]) -> ET.Element:
     path = _href(href)
-    if ":" in path or not path.lower().endswith(".wgsl"):
+    stem = path[:-len(".wgsl")]
+    if ":" in path or not path.lower().endswith(".wgsl") or not stem or stem.endswith("/"):
         raise ValueError("a shader needs the relative path of a .wgsl file")
     node = ET.Element("shader", href=path)
     for name, value in controls.items():

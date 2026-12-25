@@ -186,6 +186,9 @@ class EffectTests(TestCase):
         shader = page.group().shader("a.wgsl", **{name: i for i, name in enumerate(names)})
         for name in names:
             shader[name].hold([(0, 1), (6, 2)])
+        self.assertEqual(list(shader), names)
+        self.assertIn("lambda", shader)
+        self.assertNotIn("amout", shader)
         written = ET.fromstring(page.freeze().ncf()).findall(".//param")
         self.assertEqual([param.get("name") for param in written], names)
         self.assertTrue(all(len(param) == 1 for param in written))
@@ -209,6 +212,7 @@ class EffectTests(TestCase):
         for reason, href, controls in (
             ("relative path of a .wgsl file", "looks/pencil.txt", {}),
             ("relative path of a .wgsl file", "looks/pencil:2.wgsl", {}),
+            ("relative path of a .wgsl file", "looks/.wgsl", {}),
             ("relative file path", "/looks/pencil.wgsl", {}),
             ("relative file path", "C:\\looks\\pencil.wgsl", {}),
             ("relative file path", "https://example.com/pencil.wgsl", {}),
