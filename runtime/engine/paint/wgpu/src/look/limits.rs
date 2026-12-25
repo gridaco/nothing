@@ -5,7 +5,9 @@
 //! ends the program. Compilers of graphics cards have limits, too. WGSL leaves
 //! all of them to its readers.
 use super::{
-    is_held, statements,
+    is_held, is_written_out,
+    numbers::Numbers,
+    statements,
     words::{declared, words},
 };
 use std::{collections::HashMap, ops::Range};
@@ -258,11 +260,11 @@ pub(super) fn in_lists(
     module: &Module,
     info: &ModuleInfo,
 ) -> Result<(), (Handle<Function>, String)> {
-    let Some(layouts) = layouts(module) else {
+    let Some(bytes) = bytes(module) else {
         return Ok(());
     };
     let size = |ty: Handle<Type>| match module.types[ty].inner {
-        TypeInner::Array { .. } | TypeInner::Struct { .. } => layouts[ty].size,
+        TypeInner::Array { .. } | TypeInner::Struct { .. } => bytes(ty),
         _ => 0,
     };
     let holds = with_calls(module, |handle, function| {
@@ -273,14 +275,16 @@ pub(super) fn in_lists(
         let inputs = function.arguments.iter().map(|input| input.ty);
         let variables = function.local_variables.iter();
         let variables = variables.map(|(_, variable)| variable.ty);
-        let zeros = function.expressions.iter().map(|(at, value)| match value {
-            // This is written out wherever something names it.
-            Expression::ZeroValue(ty) => {
-                size(*ty).saturating_mul(info[handle][at].ref_count as u32)
-            }
-            _ => 0,
+        let expressions = function.expressions.iter();
+        let written = expressions.filter(|(_, it)| is_written_out(&module.constants, it));
+        let written = written.map(|(at, _)| {
+            let info = &info[handle][at];
+            info.ty
+                .handle()
+                .map_or(0, size)
+                .saturating_mul(info.ref_count as u32)
         });
-        let mut sum = total(inputs.chain(variables).map(size).chain(zeros));
+        let mut sum = total(inputs.chain(variables).map(size).chain(written));
         statements(&function.body, &mut |statement, _| {
             let values = match statement {
                 Statement::Emit(values) => total(values.clone().map(value)),
@@ -311,13 +315,13 @@ fn total(sizes: impl Iterator<Item = u32>) -> u32 {
 /// Which constant or variable takes too much room, together with those before
 /// it.
 pub(super) fn in_room(module: &Module) -> Result<(), (Span, String)> {
-    let Some(layouts) = layouts(module) else {
+    let Some(bytes) = bytes(module) else {
         return Ok(());
     };
     let fit = |all: &mut dyn Iterator<Item = (Span, Handle<Type>)>, most: u32, what: &str| {
         let mut taken = 0_u32;
         for (span, ty) in all {
-            taken = taken.saturating_add(layouts[ty].size);
+            taken = taken.saturating_add(bytes(ty));
             if taken > most {
                 return Err((span, format!("{what} take {most} bytes at most")));
             }
@@ -338,12 +342,16 @@ pub(super) fn in_room(module: &Module) -> Result<(), (Span, String)> {
     Ok(())
 }
 
-/// How many bytes each type takes. Only for types that WGSL doesn't have nobody
-/// can say that, and those are refused.
-fn layouts(module: &Module) -> Option<Layouter> {
+/// How many bytes each type takes. WGSL counts four for a `bool`. Only for types
+/// that it doesn't have nobody can say that, and those are refused.
+fn bytes(module: &Module) -> Option<impl Fn(Handle<Type>) -> u32> {
     let mut layouts = Layouter::default();
     layouts.update(module.to_ctx()).ok()?;
-    Some(layouts)
+    let numbers = Numbers::new(&module.types);
+    Some(move |ty: Handle<Type>| {
+        let numbers = u32::try_from(4 * numbers[ty]).unwrap_or(u32::MAX);
+        numbers.max(layouts[ty].size)
+    })
 }
 
 #[cfg(test)]
@@ -619,12 +627,17 @@ mod tests {
                  {HEAD}{{ {rows} return color * row_0[i32(x)]; }}"
             )
         };
+        let letters = {
+            let row = format!("array({})", "true, false, ".repeat(50));
+            let rows = format!("{row}, ").repeat(10);
+            format!("const LETTERS = array({rows});")
+        };
         let whole = |many: usize| {
             let copies = "a, ".repeat(many - 1);
             let row = "x, ".repeat(1000);
             format!("{HEAD}{{ let a = array({row}); return color * array({copies})[i32(x)][3]; }}")
         };
-        let ways: [(&str, &dyn Fn(usize) -> String); 7] = [
+        let ways: [(&str, &dyn Fn(usize) -> String); 8] = [
             ("a function that is called", &|many| {
                 calls(&one, "", "one(y)", many)
             }),
@@ -642,6 +655,14 @@ mod tests {
             ("zeros that no constant can have", &|many| {
                 let zeros = "y += array<mat4x4f, 62>()[i32(y)][1][2];";
                 calls("", &zeros.repeat(many), "x", 1)
+            }),
+            ("a constant that not every card can have", &|many| {
+                calls(
+                    &letters,
+                    "",
+                    "select(0.0, 1.0, LETTERS[i32(y)][i32(x)])",
+                    many,
+                )
             }),
             ("a list of lists", &whole),
         ];
@@ -669,7 +690,8 @@ mod tests {
         let error = |text| read(text).unwrap_err().to_string();
         let fits = "var<private> a: array<vec4f, 512>;
             fn one() { var a: array<vec4f, 511>; var b: vec4f; }
-            fn two() { var a: array<vec4f, 512>; }";
+            fn two() { var a: array<vec4f, 512>; }
+            fn three() { var a: array<bool, 2048>; }";
         read(fits).unwrap();
         assert_eq!(
             error("var<private> a: array<vec4f, 512>;\nvar<private> b: f32;\n"),
@@ -678,6 +700,11 @@ mod tests {
         assert_eq!(
             error("fn one() {\n var a: array<vec4f, 512>;\n var b: bool;\n}\n"),
             "looks/mine.wgsl:3:2: the variables of a function take 8192 bytes at most"
+        );
+        // One of these takes as much as a number.
+        assert_eq!(
+            error("fn one() { var a: array<bool, 2049>; }"),
+            "looks/mine.wgsl:1:12: the variables of a function take 8192 bytes at most"
         );
     }
 }

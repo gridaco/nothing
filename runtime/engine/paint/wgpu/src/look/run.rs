@@ -6,9 +6,10 @@ mod bits;
 mod expressions;
 mod math;
 
+use super::numbers::Numbers;
 pub(super) use bits::Bits;
 use wgpu::naga::{
-    ArraySize, Block, Function, GlobalVariable, Handle, Module, Statement, SwitchValue, TypeInner,
+    Block, Function, GlobalVariable, Handle, Module, Statement, SwitchValue, TypeInner,
     valid::{FunctionInfo, ModuleInfo},
 };
 
@@ -45,8 +46,7 @@ pub(super) type Picture<'a> = &'a mut dyn FnMut([f32; 2]) -> [f32; 4];
 pub(super) struct Runner<'a> {
     module: &'a Module,
     info: &'a ModuleInfo,
-    /// How many numbers a value of each type has.
-    sizes: Vec<usize>,
+    numbers: Numbers,
     constants: Vec<Bits>,
     /// Where each variable outside of a function begins.
     globals: Vec<u32>,
@@ -81,17 +81,13 @@ impl<'a> Runner<'a> {
         let mut runner = Self {
             module,
             info,
-            sizes: Vec::with_capacity(module.types.len()),
+            numbers: Numbers::new(&module.types),
             constants: Vec::with_capacity(module.constants.len()),
             globals: Vec::with_capacity(module.global_variables.len()),
             memory: Vec::new(),
             deep: 0,
             steps: 0,
         };
-        // Each stands behind those that it is made of.
-        for (_, ty) in module.types.iter() {
-            runner.sizes.push(runner.size(&ty.inner));
-        }
         for (_, constant) in module.constants.iter() {
             runner.constants.push(runner.constant(constant.init)?);
         }
@@ -117,7 +113,7 @@ impl<'a> Runner<'a> {
         for (_, variable) in self.module.global_variables.iter() {
             let value = match variable.init {
                 Some(init) => self.constant(init)?,
-                None => Bits::zeros(self.sizes[variable.ty.index()]),
+                None => Bits::zeros(self.numbers[variable.ty]),
             };
             self.globals.push(self.memory.len() as u32);
             self.memory.extend_from_slice(&value);
@@ -150,7 +146,7 @@ impl<'a> Runner<'a> {
         for (_, variable) in function.local_variables.iter() {
             let value = match variable.init {
                 Some(init) => self.value(&mut call, init)?,
-                None => Bits::zeros(self.sizes[variable.ty.index()]),
+                None => Bits::zeros(self.numbers[variable.ty]),
             };
             self.step(value.len())?;
             call.variables.push(self.memory.len() as u32);
@@ -293,27 +289,6 @@ impl<'a> Runner<'a> {
         match ty {
             TypeInner::Pointer { base, .. } => &self.module.types[*base].inner,
             _ => ty,
-        }
-    }
-
-    /// How many numbers a value of this type has.
-    fn size(&self, ty: &TypeInner) -> usize {
-        match ty {
-            TypeInner::Vector { size, .. } => *size as usize,
-            TypeInner::ValuePointer {
-                size: Some(size), ..
-            } => *size as usize,
-            TypeInner::Matrix { columns, rows, .. } => *columns as usize * *rows as usize,
-            TypeInner::Array {
-                base,
-                size: ArraySize::Constant(count),
-                ..
-            } => self.sizes[base.index()].saturating_mul(count.get() as usize),
-            TypeInner::Struct { members, .. } => {
-                let sizes = members.iter().map(|member| self.sizes[member.ty.index()]);
-                sizes.sum()
-            }
-            _ => 1,
         }
     }
 }

@@ -49,11 +49,9 @@ fn a_mistake_names_the_file_and_the_line() {
 /// in the file. The card goes on working.
 #[test]
 fn a_card_can_refuse_a_shader() {
-    let text = "struct Part { much: f32, turn: mat2x2f }
-        const PART = Part(1.0, mat2x2f(1.0, 0.0, 0.0, 1.0));
-        fn effect(p: vec2f, color: vec4f) -> vec4f {
-            return color * PART.much * (PART.turn * vec2f(1.0)).x;
-        }";
+    // Metal knows this name already.
+    let text = "fn simd(x: f32) -> f32 { return x; }
+        fn effect(p: vec2f, color: vec4f) -> vec4f { return color * simd(1.0); }";
     let mut painter = painter();
     let backend = device().0.adapter_info().backend;
     for _ in 0..2 {
@@ -61,7 +59,7 @@ fn a_card_can_refuse_a_shader() {
             Err(error) => {
                 // None of what it says about our part.
                 let words = "looks/mine.wgsl: there is no mistake in it, but the graphics card \
-                             refuses it: cannot have global constructors";
+                             refuses it: redefinition of 'simd'";
                 assert!(error.to_string().starts_with(words), "{error}");
             }
             Ok(_) => assert_ne!(backend, Backend::Metal, "this one can't"),
@@ -71,10 +69,10 @@ fn a_card_can_refuse_a_shader() {
     }
 }
 
-/// Not every card takes every list outside of functions. Whoever writes one in a
-/// function never has to know that.
+/// Not every card can have every list outside of functions. Whoever writes one
+/// never has to know that.
 #[test]
-fn a_card_takes_every_list_in_a_function() {
+fn a_card_takes_every_list() {
     let mut painter = painter();
     for (list, part) in [
         ("array(0.25, 0.5, 0.75)", "[1 + i]"),
@@ -93,25 +91,147 @@ fn a_card_takes_every_list_in_a_function() {
             "array(Turned(), Turned(0.5, mat2x2f(0.0, 0.25, 0.5, 0.75)))",
             "[i].turn[i].y",
         ),
+        ("Turned(0.75, mat2x2f())", ".much"),
         (
             "array(Row(), Row(0.5, vec3f(0.25, 0.75, 1.0), 0.0))",
             "[i].row[i]",
         ),
+        (
+            "array(Tight(vec3f(0.5), 0.25, vec2f(), 0.75), Tight())",
+            "[1 - i].end",
+        ),
+        // Metal would mix these up, and not say so.
+        (
+            "array(Leaf(Sides(false, true), 0.25), Leaf(Sides(true, false), 0.75))",
+            "[i].size",
+        ),
     ] {
-        for word in ["let", "var"] {
+        let part = &part;
+        for (outside, inside) in [
+            ("", format!("let list = {list};")),
+            ("", format!("var list = {list};")),
+            (
+                &*format!("const LIST = {list};"),
+                "let list = LIST;".to_owned(),
+            ),
+        ] {
             let text = format!(
                 "struct Stop {{ at: f32, ink: vec4f }}
                  struct Turned {{ much: f32, turn: mat2x2f }}
                  struct Row {{ much: f32, row: vec3f, more: f32 }}
+                 struct Tight {{ row: vec3f, more: f32, two: vec2f, end: f32 }}
+                 struct Sides {{ left: bool, right: bool }}
+                 struct Leaf {{ sides: Sides, size: f32 }}
+                 {outside}
                  fn effect(p: vec2f, color: vec4f) -> vec4f {{
                      let i = i32(color.a);
-                     {word} list = {list};
+                     {inside}
                      return color * list{part};
                  }}"
             );
             let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
             let shown = painted[40 * 5 + 5];
-            assert_eq!(shown, [191, 0, 0, 191], "{word} {list}");
+            assert_eq!(shown, [191, 0, 0, 191], "{outside} {inside}");
+        }
+    }
+}
+
+/// Metal loses some lists that are copied from outside of functions into a part
+/// of something else, and never says so.
+#[test]
+fn a_copied_list_keeps_its_numbers() {
+    let mut painter = painter();
+    for (list, copied, part) in [
+        (
+            "array(Stop(), Stop(vec2f(0.75), vec4f(), 0.5), Stop(), Stop())",
+            "var all = array<array<Stop, 4>, 3>(); all[2] = LIST;",
+            "all[2][i].at.x",
+        ),
+        (
+            "Mark(vec4f(0.75), 0.5)",
+            "var all = array(Mark(vec4f(0.5, 0.5, p.x * 0.0, 0.5), 0.5), LIST);",
+            "all[i].ink.y",
+        ),
+        (
+            "array(0.5, 0.75)",
+            "let rest = Leaf(Pair()); let all = array(Leaf(Pair(LIST, Sides())), rest);",
+            "all[(i + 3) % 2].pair.sizes[i]",
+        ),
+        (
+            "array(array(Weight(), Weight()), array(Weight(), Weight(0.75)))",
+            "let first = LIST; var all = first;",
+            "all[i][i].much",
+        ),
+    ] {
+        for (outside, list) in [("", list), (&*format!("const LIST = {list};"), "LIST")] {
+            let text = format!(
+                "struct Weight {{ much: f32 }}
+                 struct Stop {{ at: vec2f, ink: vec4f, much: f32 }}
+                 struct Mark {{ ink: vec4f, much: f32 }}
+                 struct Sides {{ much: f32, left: vec3<bool>, right: vec3<bool>, at: vec2f }}
+                 struct Pair {{ sizes: array<f32, 2>, sides: Sides }}
+                 struct Leaf {{ pair: Pair }}
+                 {outside}
+                 fn effect(p: vec2f, color: vec4f) -> vec4f {{
+                     let i = i32(color.a);
+                     {}
+                     return color * {part};
+                 }}",
+                copied.replace("LIST", list)
+            );
+            let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
+            let shown = painted[40 * 5 + 5];
+            assert_eq!(shown, [191, 0, 0, 191], "{outside} {copied}");
+        }
+    }
+}
+
+/// Metal mixes up lists of `bool` in some places, and never says so.
+#[test]
+fn letters_come_out_as_they_are_written() {
+    let letters = [[".###.", "#...#", "#####"], ["#.#..", ".#.##", "....#"]];
+    let row = |row: &str| {
+        let row = row
+            .chars()
+            .map(|it| if it == '#' { "true, " } else { "false, " });
+        format!("array({}), ", row.collect::<String>())
+    };
+    let letter = |rows: [&str; 3]| rows.map(row).concat();
+    let [first, second] = letters.map(letter);
+    let mut painter = painter();
+    for (list, part) in [
+        (
+            format!("array(array({first}), array({second}))"),
+            "[at.x / 5][at.y][at.x % 5]",
+        ),
+        (
+            format!("array(Letter(array({first}), 0.5), Letter(array({second}), 1.0))"),
+            "[at.x / 5].rows[at.y][at.x % 5]",
+        ),
+    ] {
+        for (outside, inside) in [
+            (format!("const LETTERS = {list};"), String::new()),
+            (format!("var<private> LETTERS = {list};"), String::new()),
+            (String::new(), format!("let LETTERS = {list};")),
+        ] {
+            let text = format!(
+                "struct Letter {{ rows: array<array<bool, 5>, 3>, wide: f32 }}
+                 {outside}
+                 fn effect(p: vec2f, color: vec4f) -> vec4f {{
+                     let at = vec2i(p) - 2;
+                     if any(at != clamp(at, vec2i(), vec2i(9, 2))) {{ return vec4f(); }}
+                     {inside}
+                     return color * f32(LETTERS{part});
+                 }}"
+            );
+            let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
+            let rows = [0, 1, 2].map(|y| {
+                let row = &painted[40 * (y + 2) + 2..][..10];
+                let row = row.iter().map(|pixel| if pixel[3] > 0 { '#' } else { '.' });
+                row.collect::<String>()
+            });
+            let written = [0, 1, 2].map(|y| letters.map(|letter| letter[y]).concat());
+            assert_eq!(rows, written, "{outside}{inside}");
         }
     }
 }

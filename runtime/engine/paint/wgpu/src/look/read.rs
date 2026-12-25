@@ -102,7 +102,16 @@ impl Program {
             }
         }
         let (mut module, info) = checked(file, text)?;
+        // Each of these leaves whatever was right as it is.
+        let again = |module: &Module| {
+            let wrong =
+                |error: Box<WithSpan<_>>| Mistake::new(file, reason(error.as_inner(), module));
+            validated(module).map_err(wrong)
+        };
+        tables::settle(&mut module, &info);
+        let info = again(&module)?;
         tables::take_out(&mut module, &info);
+        let info = again(&module)?;
         let reader = Reader { file, text, module };
         reader.refuse()?;
         limits::in_room(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
@@ -122,10 +131,7 @@ impl Program {
         let reach = reach.transpose()?;
         let mut module = reader.module;
         let left = stop::counting(&mut module, &info);
-        let info = validated(&module).map_err(|error| {
-            // This leaves whatever was right as it is.
-            Mistake::new(file, reason(error.as_inner(), &module))
-        })?;
+        let info = again(&module)?;
         Ok(Self {
             shader,
             module,

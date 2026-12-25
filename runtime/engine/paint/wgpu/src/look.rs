@@ -6,6 +6,7 @@ mod ask;
 mod given_up;
 mod limits;
 mod link;
+mod numbers;
 mod read;
 mod ready;
 mod run;
@@ -22,30 +23,14 @@ pub(crate) use ready::Looks;
 pub(crate) use unfinished::{Answer, Watched};
 pub(crate) use work::{Looked, looked};
 
-use wgpu::naga::{Block, Expression, Function, Handle, Span, Statement};
+use wgpu::naga::{Arena, Block, Constant, Expression, Function, Handle, Span, Statement};
 
 /// Everything that a block does, also what stands in others inside of it.
 fn statements(block: &Block, see: &mut impl FnMut(&Statement, Span)) {
     for (statement, &span) in block.span_iter() {
         see(statement, span);
-        match statement {
-            Statement::Block(block) => statements(block, see),
-            Statement::If { accept, reject, .. } => {
-                statements(accept, see);
-                statements(reject, see);
-            }
-            Statement::Switch { cases, .. } => {
-                for case in cases {
-                    statements(&case.body, see);
-                }
-            }
-            Statement::Loop {
-                body, continuing, ..
-            } => {
-                statements(body, see);
-                statements(continuing, see);
-            }
-            _ => {}
+        for block in blocks(statement) {
+            statements(block, see);
         }
     }
 }
@@ -60,8 +45,31 @@ fn is_held(function: &Function, value: Handle<Expression>) -> bool {
     !is_part || function.named_expressions.contains_key(&value)
 }
 
+/// Whether the library writes this out wherever something names it. A constant
+/// is there once if it has a name of its own.
+fn is_written_out(constants: &Arena<Constant>, expression: &Expression) -> bool {
+    match expression {
+        Expression::ZeroValue(_) => true,
+        Expression::Constant(constant) => constants[*constant].name.is_none(),
+        _ => false,
+    }
+}
+
 /// The blocks that stand in a statement.
-fn blocks(statement: &mut Statement) -> Vec<&mut Block> {
+fn blocks(statement: &Statement) -> Vec<&Block> {
+    match statement {
+        Statement::Block(block) => vec![block],
+        Statement::If { accept, reject, .. } => vec![accept, reject],
+        Statement::Switch { cases, .. } => cases.iter().map(|case| &case.body).collect(),
+        Statement::Loop {
+            body, continuing, ..
+        } => vec![body, continuing],
+        _ => Vec::new(),
+    }
+}
+
+/// The same for whoever changes them.
+fn blocks_mut(statement: &mut Statement) -> Vec<&mut Block> {
     match statement {
         Statement::Block(block) => vec![block],
         Statement::If { accept, reject, .. } => vec![accept, reject],

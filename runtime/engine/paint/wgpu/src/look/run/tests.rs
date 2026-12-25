@@ -15,6 +15,12 @@ const SHARED: &str = "
     const LONG = vec3f(TABLE[1]) + vec3f(1.0, 2.0, 3.0);
     const BARE = array(0.5, -1.5, 2.5, 4.5);
     const ROWS = array(BARE, array(5.0, 6.0, 7.0, 8.0));
+    struct Mark { on: bool, ink: vec3f, size: f32, turn: mat2x2f, more: array<bool, 3> }
+    const MARKS = array(
+        Mark(true, vec3f(1.0, 2.0, 3.0), 4.0, mat2x2f(5.0, 6.0, 7.0, 8.0), array(true, false, true)),
+        Mark(),
+        Mark(false, vec3f(9.0), 0.5, mat2x2f(), array(false, true, true)),
+    );
     var<private> total: f32 = 10.0;
     var<private> empty: array<vec3f, 2>;
     fn add(x: f32) -> f32 { total += x; return total; }
@@ -217,6 +223,9 @@ const BODIES: &[&str] = &[
      return vec4f(take(BARE, u.x), give()[u.x % 4u], take(array(a.x, a.x, 1.0, 2.0), 1u), 0.0);",
     "var list = array<vec3f, 5>(); list[u.x % 5u].y = 2.0; let zeros = array<vec2f, 3>();
      return vec4f(list[u.x % 5u], zeros[u.x % 3u].x);",
+    "let mark = MARKS[u.x % 3u]; let marks = array(mark, MARKS[2]);
+     return vec4f(f32(mark.on), mark.ink[u.y % 3u], mark.size, mark.turn[1].x)
+         + vec4f(MARKS[u.x % 3u].ink, f32(marks[u.x % 2u].more[u.y % 3u]));",
     // Order and early ends.
     "let x = add(1.0) * 100.0 + add(2.0); return vec4f(x, total, early(a.x), early(a.y));",
     "nothing_to_say(a.x); nothing_to_say(1000.0); return vec4f(total);",

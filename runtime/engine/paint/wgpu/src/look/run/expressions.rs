@@ -37,7 +37,7 @@ impl<'a> Runner<'a> {
         Ok(match &call.function.expressions[expression] {
             Expression::Literal(literal) => number(literal)?,
             Expression::Constant(constant) => self.constants[constant.index()].clone(),
-            Expression::ZeroValue(ty) => Bits::zeros(self.sizes[ty.index()]),
+            Expression::ZeroValue(ty) => Bits::zeros(self.numbers[*ty]),
             Expression::Compose { components, .. } => {
                 let mut whole = Vec::with_capacity(components.len());
                 for part in components {
@@ -67,7 +67,7 @@ impl<'a> Runner<'a> {
             Expression::GlobalVariable(variable) => self.globals[variable.index()].into(),
             Expression::LocalVariable(variable) => call.variables[variable.index()].into(),
             Expression::Load { pointer } => {
-                let size = self.size(self.behind(ty(*pointer)));
+                let size = self.numbers.of(self.behind(ty(*pointer)));
                 let at = self.value(call, *pointer)?[0] as usize;
                 self.memory[at..at + size].into()
             }
@@ -149,9 +149,9 @@ impl<'a> Runner<'a> {
                 base,
                 size: ArraySize::Constant(count),
                 ..
-            } => even(count.get() as usize, self.sizes[base.index()]),
+            } => even(count.get() as usize, self.numbers[*base]),
             TypeInner::Struct { members, .. } => {
-                let size = |at: usize| self.sizes[members[at].ty.index()];
+                let size = |at: usize| self.numbers[members[at].ty];
                 let index = index as usize;
                 ((0..index).map(size).sum(), size(index))
             }
@@ -168,7 +168,7 @@ impl<'a> Runner<'a> {
         Ok(match &self.module.global_expressions[expression] {
             Expression::Literal(literal) => number(literal)?,
             Expression::Constant(constant) => self.constants[constant.index()].clone(),
-            Expression::ZeroValue(ty) => Bits::zeros(self.sizes[ty.index()]),
+            Expression::ZeroValue(ty) => Bits::zeros(self.numbers[*ty]),
             Expression::Compose { components, .. } => {
                 let mut whole = Vec::with_capacity(components.len());
                 for part in components {

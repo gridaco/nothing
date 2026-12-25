@@ -3,7 +3,7 @@
 //! Each of the two is read by itself, and they only meet as modules. So their
 //! names never get in each other's way, whatever an author chooses. And a
 //! mistake is always one in the author's own text, with its own lines.
-use super::{Control, Kind, Program, blocks, stop};
+use super::{Control, Kind, Program, blocks_mut, stop};
 use std::fmt::Write;
 use wgpu::naga::{
     Arena, Block, Constant, EntryPoint, Expression, Function, GlobalVariable, Handle, Module, Span,
@@ -237,7 +237,7 @@ fn call(block: &mut Block, now: &[Handle<Function>]) {
         if let Statement::Call { function, .. } = statement {
             *function = now[function.index()];
         }
-        for block in blocks(statement) {
+        for block in blocks_mut(statement) {
             call(block, now);
         }
     }

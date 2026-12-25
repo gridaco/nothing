@@ -9,7 +9,7 @@
 //!
 //! The functions count wherever they run, so the same shader takes the same on a
 //! card and without one.
-use super::is_held;
+use super::{is_held, is_written_out, numbers::Numbers};
 use wgpu::naga::{
     AddressSpace, Arena, BinaryOperator, Block, Expression, Function, GlobalVariable, Handle,
     Literal, MathFunction, Module, Scalar, Span, Statement, Type, TypeInner,
@@ -22,8 +22,8 @@ use wgpu::naga::{
 /// works on.
 ///
 /// A statement counts one, and so does each expression and each number that it
-/// gives, that is stored or that a variable begins with. Those of a [`LONG`]
-/// list count more.
+/// gives, that is stored, that is written out or that a variable begins with.
+/// Those of a [`LONG`] list count more.
 pub(super) const MOST: u32 = 1 << 20;
 
 /// To read the input takes as long as so many steps. That is three places of an
@@ -60,25 +60,38 @@ pub(super) fn counting(module: &mut Module, info: &ModuleInfo) -> Handle<GlobalV
         init: Some(module.global_expressions.append(most, Span::UNDEFINED)),
         memory_decorations: Default::default(),
     };
+    let numbers = Numbers::new(&module.types);
+    // Every point begins with the first values of the author's own.
+    let first = module.global_variables.iter();
+    let first = first
+        .map(|(_, variable)| written(numbers[variable.ty]))
+        .fold(0, u32::saturating_add);
     let left = module.global_variables.append(left, Span::UNDEFINED);
     let mut functions = module.functions.take();
     for (handle, function) in functions.iter_mut() {
-        if function.name.as_deref() != Some("source") {
-            count(function, (module.to_ctx(), &info[handle]), left);
-        }
+        let before = match function.name.as_deref() {
+            Some("source") => continue,
+            Some("effect") => first,
+            _ => 0,
+        };
+        let known = (module.to_ctx(), &info[handle], &numbers);
+        count(function, known, left, before);
     }
     module.functions = functions;
     left
 }
 
+/// Let a function count, also so many steps for what comes before it.
 fn count(
     function: &mut Function,
-    (context, info): (GlobalCtx<'_>, &FunctionInfo),
+    (context, info, numbers): (GlobalCtx<'_>, &FunctionInfo, &Numbers),
     left: Handle<GlobalVariable>,
+    before: u32,
 ) {
     let mut counter = Counter {
         context,
         info,
+        numbers,
         left,
         held: (function.expressions.iter())
             .map(|(value, _)| is_held(function, value))
@@ -86,10 +99,10 @@ fn count(
         expressions: std::mem::take(&mut function.expressions),
     };
     let variables = function.local_variables.iter();
-    let variables: u32 = variables
-        .map(|(_, variable)| counter.size(&context.types[variable.ty].inner))
-        .sum();
-    let steps = counter.block(&mut function.body).saturating_add(variables);
+    let begin = variables
+        .map(|(_, variable)| written(numbers[variable.ty]))
+        .fold(before, u32::saturating_add);
+    let steps = counter.block(&mut function.body).saturating_add(begin);
     let value = function.result.as_ref();
     let value = value.map(|result| counter.add(Expression::ZeroValue(result.ty)));
     let end = Statement::Return { value };
@@ -100,6 +113,7 @@ fn count(
 struct Counter<'a> {
     context: GlobalCtx<'a>,
     info: &'a FunctionInfo,
+    numbers: &'a Numbers,
     left: Handle<GlobalVariable>,
     /// Which of the author's expressions are values of their own.
     held: Vec<bool>,
@@ -115,8 +129,8 @@ impl Counter<'_> {
             let more = match statement {
                 Statement::Emit(range) => {
                     let steps = range.clone().map(|value| match self.held[value.index()] {
-                        true => 1 + self.size_of(value),
-                        false => 2,
+                        true => 1 + self.size_of(value) + self.looked_into(value),
+                        false => 2 + self.looked_into(value),
                     });
                     steps.fold(0, u32::saturating_add)
                 }
@@ -212,17 +226,31 @@ impl Counter<'_> {
         long.fold(0, u32::saturating_add)
     }
 
-    /// How long it takes to write what an expression gives.
-    fn size_of(&self, expression: Handle<Expression>) -> u32 {
-        self.size(self.info[expression].ty.inner_with(self.context.types))
+    /// If this is a part of a list that is only written out for that, how long it
+    /// takes to write the list.
+    fn looked_into(&self, part: Handle<Expression>) -> u32 {
+        let (Expression::Access { base, .. } | Expression::AccessIndex { base, .. }) =
+            self.expressions[part]
+        else {
+            return 0;
+        };
+        match is_written_out(self.context.constants, &self.expressions[base]) {
+            true => self.size_of(base),
+            false => 0,
+        }
     }
 
-    /// How long it takes to write a value of this type. That is one for each
-    /// number. Nothing has more than the library can count.
-    fn size(&self, ty: &TypeInner) -> u32 {
-        let numbers = ty.try_size(self.context).unwrap_or(1 << 30) / 4;
-        numbers * if numbers > LONG { SLOW } else { 1 }
+    /// How long it takes to write what an expression gives.
+    fn size_of(&self, expression: Handle<Expression>) -> u32 {
+        let ty = self.info[expression].ty.inner_with(self.context.types);
+        written(self.numbers.of(ty))
     }
+}
+
+/// How long it takes to write so many numbers.
+fn written(numbers: usize) -> u32 {
+    let numbers = u32::try_from(numbers).unwrap_or(u32::MAX);
+    numbers.saturating_mul(if numbers > LONG { SLOW } else { 1 })
 }
 
 #[cfg(test)]
@@ -309,6 +337,60 @@ mod tests {
                 reads: 0
             }
         );
+    }
+
+    /// One point must not find what another one has left.
+    #[test]
+    fn every_point_begins_with_the_first_values() {
+        let steps = |variables: &str| {
+            let text = format!(
+                "{variables} fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color; }}"
+            );
+            program(&text).cost(&[], [[0.; 2]]).unwrap().steps
+        };
+        let none = steps("");
+        for (variables, more) in [
+            ("var<private> a: f32;", 1),
+            ("var<private> a = 1.0; var<private> b: vec4f;", 5),
+            ("var<private> a: array<f32, 1000>;", 1000 * SLOW),
+            ("var<private> a: array<bool, 1000>;", 1000 * SLOW),
+        ] {
+            assert_eq!(steps(variables), none + more, "{variables}");
+        }
+    }
+
+    /// The library writes some lists out just to look one thing up in them.
+    #[test]
+    fn a_list_without_a_place_counts_each_time() {
+        let steps = |body: &str| {
+            let text = format!(
+                "const ROWS = array(array<bool, 100>(), array<bool, 100>());
+                 fn on(row: i32, at: i32) -> f32 {{ return f32(ROWS[row][at]); }}
+                 fn effect(p: vec2f, color: vec4f) -> vec4f {{ let i = i32(p.x); {body} }}"
+            );
+            program(&text).cost(&[], [[1., 0.]]).unwrap().steps
+        };
+        let none = steps("return color;");
+        let once = 2 * 100 * SLOW;
+        for (body, times) in [
+            ("return color * f32(ROWS[i][i]);", 1),
+            (
+                "let rows = ROWS; return color * f32(rows[i][1]) * f32(rows[0][i]);",
+                2,
+            ),
+            (
+                "var rows = ROWS; return color * f32(rows[i][1]) * f32(rows[0][i]);",
+                1,
+            ),
+            (
+                "var sum = 0.0; for (var at = 0; at < 5; at++) { sum += on(i, at); } return color * sum;",
+                5,
+            ),
+            ("return color * array<vec4f, 25>()[i].x;", 0),
+            ("return color * array<mat2x2f, 100>()[i][i].x;", 2),
+        ] {
+            assert_eq!((steps(body) - none) / once, times, "{body}");
+        }
     }
 
     /// Whatever writes a long list takes long on a card. To look something up in
