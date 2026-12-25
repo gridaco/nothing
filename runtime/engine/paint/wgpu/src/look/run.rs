@@ -14,11 +14,8 @@ use wgpu::naga::{
 
 /// So much for one point is a mistake. A statement counts one, and so does each
 /// expression and each number that it gives, that is stored or that a variable
-/// begins with.
+/// begins with. The numbers of a constant are there already.
 const MOST_STEPS: u32 = 1 << 20;
-
-/// And so many numbers in one value, or in all constants outside of functions.
-const MOST_NUMBERS: usize = 1 << 16;
 
 /// And so many calls and blocks inside of each other. Each takes up to 1 KB of
 /// our own stack.
@@ -32,8 +29,6 @@ const ROOMS: usize = 16;
 pub(super) enum Stop {
     /// It takes more than [`MOST_STEPS`].
     TooLong,
-    /// Its values have more than [`MOST_NUMBERS`].
-    TooLarge,
     /// It goes deeper than [`MOST_DEEP`].
     TooDeep,
     /// It has something that only a whole pass has. [`super::read`] refuses
@@ -95,20 +90,10 @@ impl<'a> Runner<'a> {
         };
         // Each stands behind those that it is made of.
         for (_, ty) in module.types.iter() {
-            let size = runner.size(&ty.inner);
-            if size > MOST_NUMBERS {
-                return Err(Stop::TooLarge);
-            }
-            runner.sizes.push(size);
+            runner.sizes.push(runner.size(&ty.inner));
         }
-        let mut numbers = 0;
         for (_, constant) in module.constants.iter() {
-            let value = runner.constant(constant.init)?;
-            numbers += value.len();
-            if numbers > MOST_NUMBERS {
-                return Err(Stop::TooLarge);
-            }
-            runner.constants.push(value);
+            runner.constants.push(runner.constant(constant.init)?);
         }
         Ok(runner)
     }

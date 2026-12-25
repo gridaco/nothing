@@ -71,6 +71,51 @@ fn a_card_can_refuse_a_shader() {
     }
 }
 
+/// Not every card takes every list outside of functions. Whoever writes one in a
+/// function never has to know that.
+#[test]
+fn a_card_takes_every_list_in_a_function() {
+    let mut painter = painter();
+    for (list, part) in [
+        ("array(0.25, 0.5, 0.75)", "[1 + i]"),
+        ("array(vec3f(0.25), vec3f(0.5, 0.75, 1.0))", "[i][i]"),
+        ("array(vec4f(), vec4f(0.75), vec4f(1.0))", "[i].w"),
+        ("array(array(0.25, 0.75), array(0.5, 1.0))", "[1 - i][i]"),
+        (
+            "array(Stop(0.25, vec4f()), Stop(0.5, vec4f(0.75)))",
+            "[i].ink.y",
+        ),
+        (
+            "array(mat3x3f(), mat3x3f(vec3f(), vec3f(0.75), vec3f()))",
+            "[i][i].z",
+        ),
+        (
+            "array(Turned(), Turned(0.5, mat2x2f(0.0, 0.25, 0.5, 0.75)))",
+            "[i].turn[i].y",
+        ),
+        (
+            "array(Row(), Row(0.5, vec3f(0.25, 0.75, 1.0), 0.0))",
+            "[i].row[i]",
+        ),
+    ] {
+        for word in ["let", "var"] {
+            let text = format!(
+                "struct Stop {{ at: f32, ink: vec4f }}
+                 struct Turned {{ much: f32, turn: mat2x2f }}
+                 struct Row {{ much: f32, row: vec3f, more: f32 }}
+                 fn effect(p: vec2f, color: vec4f) -> vec4f {{
+                     let i = i32(color.a);
+                     {word} list = {list};
+                     return color * list{part};
+                 }}"
+            );
+            let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
+            let shown = painted[40 * 5 + 5];
+            assert_eq!(shown, [191, 0, 0, 191], "{word} {list}");
+        }
+    }
+}
+
 #[test]
 fn a_look_that_takes_too_long_never_gets_to_the_card() {
     let mut painter = painter();

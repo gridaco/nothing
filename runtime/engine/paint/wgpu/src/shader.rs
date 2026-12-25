@@ -200,13 +200,32 @@ pub(crate) fn card_shader(
 fn first_error(words: &str) -> &str {
     let mut lines = words.lines();
     let error = lines.find_map(|line| Some(line.split_once("error: ")?.1));
-    error.unwrap_or(words).trim()
+    // If its compiler breaks down, there is none, and wgpu says first where.
+    let all = || words.split_once(" shader: ").map_or(words, |(_, all)| all);
+    error.unwrap_or_else(all).trim()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testing::device;
+
+    #[test]
+    fn a_card_is_quoted_without_what_nobody_can_use() {
+        let failed = "Internal error in ShaderStages { .. } shader: Metal: ";
+        let warned =
+            "program_source:7:1: warning: unused\nprogram_source:9:3: error: no room\n1 error";
+        for (words, said) in [
+            (format!("{failed}{warned}"), "no room"),
+            (
+                format!("{failed}Compilation failed. "),
+                "Metal: Compilation failed.",
+            ),
+            ("too much".to_owned(), "too much"),
+        ] {
+            assert_eq!(first_error(&words), said);
+        }
+    }
 
     #[test]
     #[should_panic(

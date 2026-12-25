@@ -51,7 +51,7 @@ This is the way of one picture through the [painter crate](wgpu/src/lib.rs). The
 
 A *look* is a step among a group's or a camera's effects that an author wrote: a function that says which color belongs at a point. [The format](../../../ncf/spec/filters.md#shaders) says what it gets and what its answer means. The file goes through these hands.
 
-1. **[Reading](wgpu/src/look/read.rs).** No device is needed to find a mistake. It is told with the file, line and column of the author's own text. So is anything that [would take too much](wgpu/src/look/limits.rs) by its length or its depth alone.
+1. **[Reading](wgpu/src/look/read.rs).** No device is needed to find a mistake. It is told with the file, line and column of the author's own text. So is anything that [would take too much](wgpu/src/look/limits.rs) by its length, its depth or its lists alone. A list that never changes [leaves the functions](wgpu/src/look/tables.rs), because a card's compiler takes far longer for one in there.
 2. **[Asking](wgpu/src/look/ask.rs).** The box that a look paints in belongs to the description of a frame, and has to be the same on every computer. So [an interpreter](wgpu/src/look/run.rs) runs the function that says how far past its input the look reaches. It also tries the look at five points before a device gets it. That finds most loops without an end, and says what a point costs.
 3. **[Counting](wgpu/src/look/stop.rs).** Whether a loop ends can depend on the point. So all functions of an author's count their steps while they run, and a pixel that has taken as many as it may ends there. [The device writes that down](wgpu/src/look/unfinished.rs). Whoever shows a picture has to ask for it first, because such a picture fails.
 4. **[Linking](wgpu/src/look/link.rs).** The author's functions meet [ours](wgpu/src/shaders/look.wgsl) only after both have been read. So no name of theirs clashes with one of ours, and every mistake is in their text.
@@ -90,7 +90,7 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | [lens](wgpu/src/shaders/lens.wgsl) | The pixels of a plane that become one, far out of focus | 16 x 16, in two steps if there are more |
 | [lens](wgpu/src/shaders/lens.wgsl) | The planes that the rays of a pixel look at | 24,576 for all its rays together |
 | [look](wgpu/src/shaders/look.wgsl) | The points of a pixel that an author's shader is asked for | [65, and the four corners](wgpu/src/look/work.rs) |
-| [An author's shader](wgpu/src/look/stop.rs) | All that it does for a pixel | 1,048,576 steps. A read of its input counts as 256 |
+| [An author's shader](wgpu/src/look/stop.rs) | All that it does for a pixel | 1,048,576 steps. A read of its input counts as 256, and a number in a long list as 8 |
 
 ## Coverage
 

@@ -3,7 +3,7 @@
 //! Each of the two is read by itself, and they only meet as modules. So their
 //! names never get in each other's way, whatever an author chooses. And a
 //! mistake is always one in the author's own text, with its own lines.
-use super::{Control, Kind, Program, stop};
+use super::{Control, Kind, Program, blocks, stop};
 use std::fmt::Write;
 use wgpu::naga::{
     Arena, Block, Constant, EntryPoint, Expression, Function, GlobalVariable, Handle, Module, Span,
@@ -234,23 +234,11 @@ fn move_theirs(
 /// Let every call in a block go to where the functions are now.
 fn call(block: &mut Block, now: &[Handle<Function>]) {
     for statement in block.iter_mut() {
-        match statement {
-            Statement::Call { function, .. } => *function = now[function.index()],
-            Statement::Block(block) => call(block, now),
-            Statement::If { accept, reject, .. } => {
-                call(accept, now);
-                call(reject, now);
-            }
-            Statement::Switch { cases, .. } => {
-                cases.iter_mut().for_each(|case| call(&mut case.body, now));
-            }
-            Statement::Loop {
-                body, continuing, ..
-            } => {
-                call(body, now);
-                call(continuing, now);
-            }
-            _ => {}
+        if let Statement::Call { function, .. } = statement {
+            *function = now[function.index()];
+        }
+        for block in blocks(statement) {
+            call(block, now);
         }
     }
 }

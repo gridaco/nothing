@@ -5,11 +5,14 @@
 //! ends the program. Compilers of graphics cards have limits, too. WGSL leaves
 //! all of them to its readers.
 use super::{
-    statements,
+    is_held, statements,
     words::{declared, words},
 };
 use std::{collections::HashMap, ops::Range};
-use wgpu::naga::{Function, Handle, Module, Span, Statement, proc::Layouter};
+use wgpu::naga::{
+    Expression, Function, Handle, Module, Span, Statement, Type, TypeInner, proc::Layouter,
+    valid::ModuleInfo,
+};
 
 /// So many bytes in a text.
 pub const LONGEST: usize = 1 << 20;
@@ -40,6 +43,16 @@ const ROOM: u32 = 8192;
 /// some seconds for this much. A few functions that call each other twice would
 /// keep it busy for hours.
 const LARGEST: u32 = 1 << 18;
+
+/// So many bytes for all constants, also for lists in functions that never
+/// change. Whoever runs a shader without a card works them out for each picture.
+const CONSTANTS: u32 = 1 << 18;
+
+/// So many bytes for all lists that a function holds, with those of the functions
+/// that it calls. WGSL lets it build one of 2047 colors, which fits. Each pixel
+/// holds them, and at eight times as much a graphics card gives up at once. Its
+/// compiler takes some seconds for this much.
+const LISTS: u32 = 1 << 15;
 
 /// So many are in what `source` stands for, see `nearby` in `look.wgsl`.
 pub(super) const SOURCE: u32 = 1800;
@@ -209,56 +222,128 @@ pub(super) fn in_calls(module: &Module) -> Result<(), (Handle<Function>, String)
     })
 }
 
-/// How large each function is with everything that it calls, each time that it
-/// does. One can only call those before it.
+/// How large each function is with everything that it calls.
 pub(super) fn sizes(module: &Module) -> Vec<u32> {
-    let mut sizes = Vec::with_capacity(module.functions.len());
-    for (_, function) in module.functions.iter() {
+    with_calls(module, |_, function| {
         if function.name.as_deref() == Some("source") {
-            sizes.push(SOURCE);
-            continue;
+            return SOURCE;
         }
         let mut size = function.expressions.len() as u32;
         statements(&function.body, &mut |statement, _| {
-            let more = match statement {
-                Statement::Call { function, .. } => sizes[function.index()],
-                _ => 1,
-            };
-            size = size.saturating_add(more);
+            size += u32::from(!matches!(statement, Statement::Call { .. }));
         });
-        sizes.push(size);
-    }
-    sizes
+        size
+    })
 }
 
-/// Which variable takes too much room, together with those before it.
-pub(super) fn in_variables(module: &Module) -> Result<(), (Span, String)> {
-    let mut layouter = Layouter::default();
-    // It only fails for types that WGSL doesn't have, and those are refused.
-    if layouter.update(module.to_ctx()).is_err() {
+/// What each function takes, with that of all that it calls, each time that it
+/// does. One can only call those before it.
+fn with_calls(module: &Module, takes: impl Fn(Handle<Function>, &Function) -> u32) -> Vec<u32> {
+    let mut all = Vec::with_capacity(module.functions.len());
+    for (handle, function) in module.functions.iter() {
+        let mut sum = takes(handle, function);
+        statements(&function.body, &mut |statement, _| {
+            if let Statement::Call { function, .. } = statement {
+                sum = sum.saturating_add(all[function.index()]);
+            }
+        });
+        all.push(sum);
+    }
+    all
+}
+
+/// Which function holds too much in its lists. Those that never change don't
+/// count, see [`super::tables`].
+pub(super) fn in_lists(
+    module: &Module,
+    info: &ModuleInfo,
+) -> Result<(), (Handle<Function>, String)> {
+    let Some(layouts) = layouts(module) else {
         return Ok(());
-    }
-    let add = |taken: &mut u32, ty| {
-        *taken = taken.saturating_add(layouter[ty].size);
-        *taken > ROOM
     };
-    let mut taken = 0;
-    for (handle, variable) in module.global_variables.iter() {
-        if add(&mut taken, variable.ty) {
-            let words = format!("the variables outside of functions take {ROOM} bytes at most");
-            return Err((module.global_variables.get_span(handle), words));
-        }
-    }
-    for (_, function) in module.functions.iter() {
-        let mut taken = 0;
-        for (handle, variable) in function.local_variables.iter() {
-            if add(&mut taken, variable.ty) {
-                let words = format!("the variables of a function take {ROOM} bytes at most");
-                return Err((function.local_variables.get_span(handle), words));
+    let size = |ty: Handle<Type>| match module.types[ty].inner {
+        TypeInner::Array { .. } | TypeInner::Struct { .. } => layouts[ty].size,
+        _ => 0,
+    };
+    let holds = with_calls(module, |handle, function| {
+        let value = |value: Handle<Expression>| {
+            let ty = info[handle][value].ty.handle();
+            ty.filter(|_| is_held(function, value)).map_or(0, size)
+        };
+        let inputs = function.arguments.iter().map(|input| input.ty);
+        let variables = function.local_variables.iter();
+        let variables = variables.map(|(_, variable)| variable.ty);
+        let zeros = function.expressions.iter().map(|(at, value)| match value {
+            // This is written out wherever something names it.
+            Expression::ZeroValue(ty) => {
+                size(*ty).saturating_mul(info[handle][at].ref_count as u32)
+            }
+            _ => 0,
+        });
+        let mut sum = total(inputs.chain(variables).map(size).chain(zeros));
+        statements(&function.body, &mut |statement, _| {
+            let values = match statement {
+                Statement::Emit(values) => total(values.clone().map(value)),
+                Statement::Call { result, .. } => result.map_or(0, value),
+                _ => 0,
+            };
+            sum = sum.saturating_add(values);
+        });
+        sum
+    });
+    let mut functions = module.functions.iter().zip(holds);
+    let large = functions.find(|(_, holds)| *holds > LISTS);
+    large.map_or(Ok(()), |((handle, function), _)| {
+        let name = function.name.as_deref().unwrap_or_default();
+        let words = format!(
+            "the lists of `{name}` take more than {LISTS} bytes. Each call adds those of the \
+             function that it calls"
+        );
+        Err((handle, words))
+    })
+}
+
+/// All of them, or as much as can be counted.
+fn total(sizes: impl Iterator<Item = u32>) -> u32 {
+    sizes.fold(0, u32::saturating_add)
+}
+
+/// Which constant or variable takes too much room, together with those before
+/// it.
+pub(super) fn in_room(module: &Module) -> Result<(), (Span, String)> {
+    let Some(layouts) = layouts(module) else {
+        return Ok(());
+    };
+    let fit = |all: &mut dyn Iterator<Item = (Span, Handle<Type>)>, most: u32, what: &str| {
+        let mut taken = 0_u32;
+        for (span, ty) in all {
+            taken = taken.saturating_add(layouts[ty].size);
+            if taken > most {
+                return Err((span, format!("{what} take {most} bytes at most")));
             }
         }
+        Ok(())
+    };
+    let all = &module.constants;
+    let mut constants = all.iter().map(|(at, it)| (all.get_span(at), it.ty));
+    fit(&mut constants, CONSTANTS, "the constants of a shader")?;
+    let all = &module.global_variables;
+    let mut variables = all.iter().map(|(at, it)| (all.get_span(at), it.ty));
+    fit(&mut variables, ROOM, "the variables outside of functions")?;
+    for (_, function) in module.functions.iter() {
+        let all = &function.local_variables;
+        let mut variables = all.iter().map(|(at, it)| (all.get_span(at), it.ty));
+        fit(&mut variables, ROOM, "the variables of a function")?;
     }
     Ok(())
+}
+
+/// How many bytes each type takes. Only for types that WGSL doesn't have nobody
+/// can say that, and those are refused.
+fn layouts(module: &Module) -> Option<Layouter> {
+    let mut layouts = Layouter::default();
+    layouts.update(module.to_ctx()).ok()?;
+    Some(layouts)
 }
 
 #[cfg(test)]
@@ -477,6 +562,105 @@ mod tests {
         // Two that need each other are a mistake of another kind.
         let around = format!("const A = B; const B = A;{HEAD}{{ return color * A; }}");
         assert!(!read(around).unwrap_err().to_string().contains("at most"));
+    }
+
+    #[test]
+    fn constants_have_an_end() {
+        let one = |many: u32| {
+            format!("{HEAD}{{\n let list = array<f32, {many}>(); return color * list[i32(x)]; }}")
+        };
+        read(one(1 << 16)).unwrap();
+        let error = |text| read(text).unwrap_err().to_string();
+        let words = "the constants of a shader take 262144 bytes at most";
+        for many in [(1 << 16) + 1, 1 << 28] {
+            assert_eq!(error(one(many)), format!("looks/mine.wgsl:2:13: {words}"));
+        }
+        let several = |many: u32| {
+            let all = (0..many).map(|at| format!("const A{at} = array<f32, 4096>();\n"));
+            format!("{}{HEAD}{{ return color; }}", all.collect::<String>())
+        };
+        read(several(16)).unwrap();
+        assert_eq!(error(several(17)), format!("looks/mine.wgsl:17:1: {words}"));
+    }
+
+    #[test]
+    fn a_pixel_holds_no_more_lists_than_a_card_takes() {
+        // The longest list that WGSL lets a function build.
+        let row = "color, ".repeat(2047);
+        read(format!(
+            "{HEAD}{{ let a = array({row}); return a[i32(x)]; }}"
+        ))
+        .unwrap();
+        // Each of these holds 1000 numbers more for each time.
+        let list = "var a: array<f32, 1000>; a[3] = x;";
+        let half = "var a: array<f32, 500>; a[3] = x;";
+        let one = format!("fn one(x: f32) -> f32 {{ {list} return a[i32(x)]; }}");
+        let chain = |many: usize| {
+            let next = |at: usize| {
+                let before = at - 1;
+                format!("fn to_{at}(x: f32) -> f32 {{ {list} return a[4] + to_{before}(x); }}")
+            };
+            let all: String = (1..=many).map(next).collect();
+            format!(
+                "fn to_0(x: f32) -> f32 {{ return x; }} {all} {HEAD}{{ return color * to_{many}(x); }}"
+            )
+        };
+        let calls = |others: &str, before: &str, each: &str, many: usize| {
+            let each = format!("y += {each};").repeat(many);
+            format!("{others} {HEAD}{{ var y = x; {before} {each} return color * y; }}")
+        };
+        let parts = |many: usize| {
+            let rows: Vec<_> = (0..many)
+                .map(|at| format!("let row_{at} = ROWS[i32(x) + {at}];"))
+                .collect();
+            let rows = rows.concat();
+            format!(
+                "const ROWS: array<array<f32, 1000>, 2> = array<array<f32, 1000>, 2>();
+                 {HEAD}{{ {rows} return color * row_0[i32(x)]; }}"
+            )
+        };
+        let whole = |many: usize| {
+            let copies = "a, ".repeat(many - 1);
+            let row = "x, ".repeat(1000);
+            format!("{HEAD}{{ let a = array({row}); return color * array({copies})[i32(x)][3]; }}")
+        };
+        let ways: [(&str, &dyn Fn(usize) -> String); 7] = [
+            ("a function that is called", &|many| {
+                calls(&one, "", "one(y)", many)
+            }),
+            ("one in one", &chain),
+            ("given to one", &|many| {
+                let take = "fn take(a: array<f32, 500>) -> f32 { return a[1]; }";
+                calls(take, half, "take(a)", many - 1)
+            }),
+            ("given back", &|many| {
+                let give = "fn give(x: f32) -> array<f32, 333> {
+                    var a: array<f32, 333>; a[1] = x; return a; }";
+                calls(give, "", "give(y)[2]", many)
+            }),
+            ("a part with a name", &parts),
+            ("zeros that no constant can have", &|many| {
+                let zeros = "y += array<mat4x4f, 62>()[i32(y)][1][2];";
+                calls("", &zeros.repeat(many), "x", 1)
+            }),
+            ("a list of lists", &whole),
+        ];
+        for (name, text) in ways {
+            read(text(8)).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let error = read(text(9)).expect_err(name).to_string();
+            let words =
+                "take more than 32768 bytes. Each call adds those of the function that it calls";
+            assert!(
+                error.contains("the lists of `") && error.ends_with(words),
+                "{name}: {error}"
+            );
+        }
+        // One that never changes is there for all pixels.
+        let table = format!(
+            "fn one(x: f32) -> f32 {{ return array({})[i32(x)]; }}",
+            "0.5, ".repeat(1000)
+        );
+        read(calls(&table, "", "one(y)", 100)).unwrap();
     }
 
     #[test]

@@ -115,7 +115,6 @@ impl Program {
             function,
             match stop {
                 Stop::TooLong => format!("`{name}` takes too long. Maybe a loop in it never ends"),
-                Stop::TooLarge => format!("`{name}` works with something that is too large"),
                 Stop::TooDeep => format!("`{name}` goes too many functions and blocks deep"),
                 Stop::Unknown => format!("`{name}` has something in it that can't run here"),
             },
@@ -236,34 +235,6 @@ mod tests {
     }
 
     #[test]
-    fn a_huge_value_never_takes_the_memory() {
-        let error = |text: &str| {
-            let program = program(&format!("{PLAIN}{text}"));
-            program.reach(&[]).unwrap_err().to_string()
-        };
-        let list = |many: u32| format!("array<f32, {many}>()");
-        let one = |many| {
-            let list = list(many);
-            format!("fn reach() -> f32 {{ let x = 1; let list = {list}; return list[x]; }}")
-        };
-        assert_eq!(
-            program(&(PLAIN.to_owned() + &one(1 << 16)))
-                .reach(&[])
-                .unwrap(),
-            0.
-        );
-        let words = "looks/mine.wgsl:2:4: `reach` works with something that is too large";
-        assert_eq!(error(&one(1 << 28)), words);
-        let many: String = (0..900)
-            .map(|at| format!("const A{at} = {};", list(1 << 12)))
-            .collect();
-        assert_eq!(
-            error(&format!("fn reach() -> f32 {{ return 1.0; }} {many}")),
-            words
-        );
-    }
-
-    #[test]
     fn nothing_deep_takes_the_stack() {
         // Functions that call each other, each from inside of some blocks.
         let nested = |calls: usize, blocks: usize| {
@@ -361,10 +332,7 @@ mod tests {
                      return n;
                  }}"
             );
-            let lists = [
-                ("SMALL", "array<f32, 1000>"),
-                ("LARGE", "array<f32, 65536>"),
-            ];
+            let lists = [("SMALL", "array<f32, 1000>"), ("LARGE", "array<f32, 2000>")];
             let text = lists
                 .iter()
                 .fold(text, |text, (name, ty)| text.replace(name, ty));

@@ -1,7 +1,7 @@
 //! Reads an author's shader: what it declares, and what is wrong with it. That
 //! needs no device, and nothing of the shader runs.
 use super::{
-    limits, statements, stop,
+    limits, statements, stop, tables,
     words::{Declared, declared, words},
 };
 use crate::shader::Mistake;
@@ -101,11 +101,14 @@ impl Program {
                 return Err(mistake(at, words));
             }
         }
-        let (module, info) = checked(file, text)?;
+        let (mut module, info) = checked(file, text)?;
+        tables::take_out(&mut module, &info);
         let reader = Reader { file, text, module };
         reader.refuse()?;
-        limits::in_variables(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
-        limits::in_calls(&reader.module).map_err(|(function, words)| {
+        limits::in_room(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
+        let is_large = limits::in_calls(&reader.module);
+        let is_large = is_large.and_then(|()| limits::in_lists(&reader.module, &info));
+        is_large.map_err(|(function, words)| {
             let name = reader.module.functions[function].name.as_deref();
             let at = reader.name(function, name.unwrap_or_default());
             mistake(at, words)

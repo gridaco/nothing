@@ -16,7 +16,12 @@ impl<'a> Runner<'a> {
             return Ok(value.clone());
         }
         let value = self.work_out(call, expression)?;
-        self.step(value.len())?;
+        // A constant is there already.
+        let is_there = matches!(
+            call.function.expressions[expression],
+            Expression::Constant(_)
+        );
+        self.step(if is_there { 1 } else { value.len() })?;
         call.results[expression.index()] = Some(value.clone());
         Ok(value)
     }

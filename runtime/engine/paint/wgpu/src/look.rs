@@ -10,6 +10,7 @@ mod read;
 mod ready;
 mod run;
 mod stop;
+mod tables;
 mod unfinished;
 mod words;
 mod work;
@@ -21,7 +22,7 @@ pub(crate) use ready::Looks;
 pub(crate) use unfinished::{Answer, Watched};
 pub(crate) use work::{Looked, looked};
 
-use wgpu::naga::{Block, Span, Statement};
+use wgpu::naga::{Block, Expression, Function, Handle, Span, Statement};
 
 /// Everything that a block does, also what stands in others inside of it.
 fn statements(block: &Block, see: &mut impl FnMut(&Statement, Span)) {
@@ -46,5 +47,28 @@ fn statements(block: &Block, see: &mut impl FnMut(&Statement, Span)) {
             }
             _ => {}
         }
+    }
+}
+
+/// Whether a function gets a value of its own from this. What stands inside of
+/// another value is only looked up there, unless it has a name.
+fn is_held(function: &Function, value: Handle<Expression>) -> bool {
+    let is_part = matches!(
+        function.expressions[value],
+        Expression::Access { .. } | Expression::AccessIndex { .. }
+    );
+    !is_part || function.named_expressions.contains_key(&value)
+}
+
+/// The blocks that stand in a statement.
+fn blocks(statement: &mut Statement) -> Vec<&mut Block> {
+    match statement {
+        Statement::Block(block) => vec![block],
+        Statement::If { accept, reject, .. } => vec![accept, reject],
+        Statement::Switch { cases, .. } => cases.iter_mut().map(|case| &mut case.body).collect(),
+        Statement::Loop {
+            body, continuing, ..
+        } => vec![body, continuing],
+        _ => Vec::new(),
     }
 }

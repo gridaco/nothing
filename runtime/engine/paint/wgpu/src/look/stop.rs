@@ -9,6 +9,7 @@
 //!
 //! The functions count wherever they run, so the same shader takes the same on a
 //! card and without one.
+use super::is_held;
 use wgpu::naga::{
     AddressSpace, Arena, BinaryOperator, Block, Expression, Function, GlobalVariable, Handle,
     Literal, MathFunction, Module, Scalar, Span, Statement, Type, TypeInner,
@@ -21,12 +22,20 @@ use wgpu::naga::{
 /// works on.
 ///
 /// A statement counts one, and so does each expression and each number that it
-/// gives, that is stored or that a variable begins with.
+/// gives, that is stored or that a variable begins with. Those of a [`LONG`]
+/// list count more.
 pub(super) const MOST: u32 = 1 << 20;
 
 /// To read the input takes as long as so many steps. That is three places of an
 /// image, so no pixel reads more than 12,288 of them.
 pub(super) const READ: u32 = 256;
+
+/// A list of more numbers has no place in the registers of a graphics card.
+const LONG: u32 = 32;
+
+/// So many times as long does it take to write such a list. An Apple M4 Pro takes
+/// three to eleven times as long as [`MOST`] says.
+const SLOW: u32 = 8;
 
 /// To count takes this long itself.
 const COUNT: u32 = 8;
@@ -71,6 +80,9 @@ fn count(
         context,
         info,
         left,
+        held: (function.expressions.iter())
+            .map(|(value, _)| is_held(function, value))
+            .collect(),
         expressions: std::mem::take(&mut function.expressions),
     };
     let variables = function.local_variables.iter();
@@ -89,6 +101,8 @@ struct Counter<'a> {
     context: GlobalCtx<'a>,
     info: &'a FunctionInfo,
     left: Handle<GlobalVariable>,
+    /// Which of the author's expressions are values of their own.
+    held: Vec<bool>,
     expressions: Arena<Expression>,
 }
 
@@ -100,10 +114,17 @@ impl Counter<'_> {
         for statement in block.iter_mut() {
             let more = match statement {
                 Statement::Emit(range) => {
-                    let sizes = range.clone().map(|expression| self.size_of(expression) + 1);
-                    sizes.fold(0, u32::saturating_add)
+                    let steps = range.clone().map(|value| match self.held[value.index()] {
+                        true => 1 + self.size_of(value),
+                        false => 2,
+                    });
+                    steps.fold(0, u32::saturating_add)
                 }
                 Statement::Store { value, .. } => self.size_of(*value),
+                Statement::Call {
+                    arguments, result, ..
+                } => self.on_its_way(arguments.iter().chain(&*result)),
+                Statement::Return { value } => self.on_its_way(&*value),
                 Statement::Block(block) => self.block(block),
                 Statement::If { accept, reject, .. } => {
                     self.branch(accept).max(self.branch(reject))
@@ -183,21 +204,33 @@ impl Counter<'_> {
         self.expressions.append(expression, Span::UNDEFINED)
     }
 
-    /// How many numbers an expression gives.
+    /// What goes from one function to another takes no time, unless it is a long
+    /// list.
+    fn on_its_way<'a>(&self, values: impl IntoIterator<Item = &'a Handle<Expression>>) -> u32 {
+        let sizes = values.into_iter().map(|value| self.size_of(*value));
+        let long = sizes.filter(|size| *size > LONG);
+        long.fold(0, u32::saturating_add)
+    }
+
+    /// How long it takes to write what an expression gives.
     fn size_of(&self, expression: Handle<Expression>) -> u32 {
         self.size(self.info[expression].ty.inner_with(self.context.types))
     }
 
-    /// How many numbers a value of this type has. Nothing has more than the
-    /// library can count.
+    /// How long it takes to write a value of this type. That is one for each
+    /// number. Nothing has more than the library can count.
     fn size(&self, ty: &TypeInner) -> u32 {
-        ty.try_size(self.context).unwrap_or(1 << 30) / 4
+        let numbers = ty.try_size(self.context).unwrap_or(1 << 30) / 4;
+        numbers * if numbers > LONG { SLOW } else { 1 }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Program, ask::Cost};
+    use super::{
+        super::{Program, ask::Cost},
+        *,
+    };
     use nothing_picture::{Shader, Shared};
 
     fn program(text: &str) -> Program {
@@ -276,5 +309,43 @@ mod tests {
                 reads: 0
             }
         );
+    }
+
+    /// Whatever writes a long list takes long on a card. To look something up in
+    /// one doesn't.
+    #[test]
+    fn long_lists_count_more() {
+        let steps = |numbers: u32, body: &str| {
+            let text = format!(
+                "const ROWS: array<array<f32, N>, 2> = array<array<f32, N>, 2>();
+                 fn give(x: f32) -> array<f32, N> {{ var a: array<f32, N>; a[3] = x; return a; }}
+                 fn take(a: array<f32, N>, x: f32) -> f32 {{ return a[i32(x)]; }}
+                 fn effect(p: vec2f, color: vec4f) -> vec4f {{
+                     let i = i32(p.x);
+                     {body}
+                 }}"
+            );
+            let program = program(&text.replace('N', &numbers.to_string()));
+            program.cost(&[], [[1., 0.]]).unwrap().steps
+        };
+        for (body, times) in [
+            ("return color * ROWS[i][i + 1];", 0),
+            ("let row = ROWS[i]; return color * row[i];", 1),
+            ("var a: array<f32, N>; a[i] = p.x; return color * a[2];", 1),
+            ("var a: array<f32, N>; a = ROWS[i]; return color * a[2];", 2),
+            // It is made there, read, handed back and taken.
+            ("let a = give(p.x); return color * a[2];", 4),
+            // It is looked up, and goes along each time.
+            (
+                "let row = ROWS[i]; return color * (take(row, 1.0) + take(row, 2.0));",
+                3,
+            ),
+        ] {
+            let [short, long] = [LONG, 2 * LONG].map(|numbers| steps(numbers, body));
+            // One that goes along is only counted if it is long.
+            let least = times * (2 * LONG * SLOW - LONG);
+            let more = long - short;
+            assert!((least..=least + 3 * LONG).contains(&more), "{body}: {more}");
+        }
     }
 }

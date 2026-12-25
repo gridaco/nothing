@@ -1,7 +1,10 @@
 //! A card runs the same functions, and it knows nothing of the code here.
 use super::*;
-use crate::testing::{device, work};
-use std::fmt::Write;
+use crate::{
+    look::tables,
+    testing::{device, work},
+};
+use std::{borrow::Cow, fmt::Write};
 use wgpu::{naga, util::DeviceExt};
 
 /// What stands outside of the functions, for all of them.
@@ -10,6 +13,8 @@ const SHARED: &str = "
     const TABLE = array<f32, 5>(0.5, 1.5, 2.5, 3.5, 4.5);
     const PAIR = Pair(vec2f(1.0, 2.0), array(mat2x2f(1.0, 2.0, 3.0, 4.0), mat2x2f()));
     const LONG = vec3f(TABLE[1]) + vec3f(1.0, 2.0, 3.0);
+    const BARE = array(0.5, -1.5, 2.5, 4.5);
+    const ROWS = array(BARE, array(5.0, 6.0, 7.0, 8.0));
     var<private> total: f32 = 10.0;
     var<private> empty: array<vec3f, 2>;
     fn add(x: f32) -> f32 { total += x; return total; }
@@ -18,6 +23,9 @@ const SHARED: &str = "
     fn early(x: f32) -> f32 { if x > 0.0 { return 1.0; } return -1.0; }
     fn nothing_to_say(x: f32) { if x > 100.0 { return; } total += 1.0; }
     fn whole(m: mat2x2f) -> vec4f { return vec4f(m[0], m[1]); }
+    fn pick(at: u32) -> f32 { return BARE[at % 4u]; }
+    fn give() -> array<f32, 4> { return BARE; }
+    fn take(list: array<f32, 4>, at: u32) -> f32 { return list[at % 4u]; }
 ";
 
 /// Each is a `vec4f`, and close to what the card says.
@@ -199,6 +207,16 @@ const BODIES: &[&str] = &[
     "var c = a; c.y = 2.0; c[2] = 3.0; c[u.x % 4u] = 9.0; c.x += 1.0; return c;",
     // Past the end is the last one.
     "var list = array<f32, 3>(1.0, 2.0, 3.0); list[u.w] = 5.0; return vec4f(list[2], list[i.w], 0.0, 0.0);",
+    // Lists that never change, wherever they stand.
+    "let list = array(1.5, 2.5, 3.5); var copy = BARE; copy[u.x % 4u] += a.x;
+     return vec4f(list[u.y % 3u], copy[u.x % 4u], BARE[u.x % 4u], pick(2u) + BARE[1]);",
+    "let row = ROWS[u.x % 2u]; let both = array(TABLE, TABLE, array(a.x, a.y, a.z, a.w, 1.0));
+     return vec4f(row[u.y % 4u], both[u.x % 3u][1], ROWS[1][u.x % 4u], ROWS[0][2]);",
+    "let pairs = array(Pair(vec2f(1.0), array(mat2x2f(), mat2x2f(1.0, 2.0, 3.0, 4.0))), PAIR);
+     if a.x > 0.0 { let nobody_asks = array(9.0, 9.5); return whole(pairs[u.x % 2u].right[1]) + pairs[0].left.xyxy; }
+     return vec4f(take(BARE, u.x), give()[u.x % 4u], take(array(a.x, a.x, 1.0, 2.0), 1u), 0.0);",
+    "var list = array<vec3f, 5>(); list[u.x % 5u].y = 2.0; let zeros = array<vec2f, 3>();
+     return vec4f(list[u.x % 5u], zeros[u.x % 3u].x);",
     // Order and early ends.
     "let x = add(1.0) * 100.0 + add(2.0); return vec4f(x, total, early(a.x), early(a.y));",
     "nothing_to_say(a.x); nothing_to_say(1000.0); return vec4f(total);",
@@ -268,11 +286,14 @@ fn on_a_card(text: &str, count: usize) -> Vec<[u32; 4]> {
         );
     }
     text += "}";
+    // Tables are taken out before a card gets the functions of an author.
+    let (mut module, info) = checked(&text);
+    tables::take_out(&mut module, &info);
     let (device, queue) = device();
     work(device, || {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
-            source: wgpu::ShaderSource::Wgsl(text.into()),
+            source: wgpu::ShaderSource::Naga(Cow::Owned(module)),
         });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: None,
