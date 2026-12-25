@@ -22,7 +22,7 @@ pub use limits::LONGEST;
 pub use read::{Control, Kind, Program};
 pub(crate) use ready::Looks;
 pub(crate) use unfinished::{Answer, Watched};
-pub(crate) use work::{Looked, looked};
+pub(crate) use work::{Input, Looked, looked};
 
 use wgpu::naga::{Arena, Block, Constant, Expression, Function, Handle, Span, Statement};
 

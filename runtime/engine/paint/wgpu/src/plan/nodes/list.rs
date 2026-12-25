@@ -1,5 +1,5 @@
 //! Lists everything in a picture that can be seen through a window.
-use super::{Glass, Limit, Node, Together, What, edges};
+use super::{Glass, Limit, Node, Study, Subject, Things, Together, What, edges};
 use crate::{
     cut::{Cuts, rough},
     effects,
@@ -9,31 +9,34 @@ use crate::{
     soften::Spread,
 };
 use nothing_picture::{
-    Blend, Content, Effect, Group, Iter, Kind, Mask, Picture, Plane, Scene, Shape, Shared, Standing,
+    Blend, Content, Effect, Group, Iter, Kind, Mask, Merged, Plane, Scene, Shape, Shared, Standing,
 };
 
-/// The nodes of a picture. None of them is measured yet.
-pub(super) fn listed<'p>(picture: &'p Picture, window: &Block, cuts: &mut Cuts) -> Vec<Node<'p>> {
+/// The nodes of a picture or of a study. None of them is measured yet.
+pub(super) fn listed<'p>(subject: &Subject<'p>, window: Block, cuts: &mut Cuts) -> Vec<Node<'p>> {
     let mut list = List {
         nodes: Vec::new(),
         steps: Vec::new(),
         cuts,
     };
-    let picture_itself = Around {
-        place: ToPixels::scaled(picture.scale.map(f64::from)),
+    let shown = |window| subject.shown(subject.part(window)).area();
+    let around = |place, end| Around {
+        place,
         seen: Seen {
-            here: window.area(),
-            anywhere: Block {
-                min: [0; 2],
-                size: picture.size,
-            }
-            .area(),
+            here: shown(window),
+            anywhere: shown(subject.block()),
             plain: None,
         },
-        end: None,
+        end,
         on_part: false,
     };
-    list.open(&picture.scene, picture_itself);
+    match subject {
+        Subject::Picture(picture) => {
+            let place = ToPixels::scaled(picture.scale.map(f64::from));
+            list.open(&picture.scene, around(place, None));
+        }
+        Subject::Study(study) => list.study(study, around(study.place, study.around)),
+    }
     list.finish();
     list.nodes
 }
@@ -63,6 +66,33 @@ struct Around {
     end: Option<End>,
     /// Whether all of this stands on a plane.
     on_part: bool,
+}
+
+impl Around {
+    /// A group that stands here. Nothing changes what is in it but this.
+    fn group<'a>(&self, things: Things<'a>, merged: Option<&'a Merged>) -> Together<'a> {
+        Together {
+            glass: None,
+            blend: merged.map(|merged| merged.blend),
+            effects: merged.map_or(&[], |merged| effects::busy(&merged.effects)),
+            things,
+            shows: self.seen.anywhere,
+            on_part: self.on_part,
+            end: self.end,
+            clip: None,
+            mask: None,
+            opacity: 1.,
+        }
+    }
+
+    /// The same for what stands in a group, before some steps change it.
+    fn before(self, steps: &[Effect]) -> Self {
+        let before = |seen: Seen, effect| seen.before(effect, &self.place);
+        Self {
+            seen: steps.iter().fold(self.seen, before),
+            ..self
+        }
+    }
 }
 
 /// What can be seen of something.
@@ -151,32 +181,25 @@ impl<'a> List<'a, '_> {
             Kind::Footage(frame) => What::Footage(frame),
             Kind::Bent(bent) => What::Bent(bent),
             Kind::Group(group) => {
-                return self.group(group, thing.inside, thing.mask, place, around);
+                let around = Around { place, ..around };
+                return self.group(group, (thing.inside, thing.mask), around);
             }
             Kind::Scene(scene) => return self.open(scene, Around { place, ..around }),
         };
         self.push(what, place, seen);
     }
 
-    fn group(
-        &mut self,
-        group: &'a Group,
-        inside: Iter<'a>,
-        mask: Iter<'a>,
-        place: ToPixels,
-        around: Around,
-    ) {
+    fn group(&mut self, group: &'a Group, (inside, mask): (Iter<'a>, Iter<'a>), around: Around) {
         if group.opacity <= 0. {
             return;
         }
-        let seen = around.seen.here;
-        let shows = (around.seen.anywhere, around.on_part);
+        let (place, seen) = (around.place, around.seen.here);
+        let things = || Things::Group(inside.clone());
         // Some glass softens nothing. It is only there for its box.
         let behind = group.behind.as_ref().filter(|behind| behind.sigma != 0.);
         let glass = behind.map(|behind| Glass {
             sigma: behind.sigma,
             within: (behind.within.as_ref()).map(|outline| self.cuts.want(outline, &place, &seen)),
-            end: around.end,
         });
         let limit = group.mask.as_ref().map(|mask| match mask {
             Mask::Outline { place: at, outline } => {
@@ -194,50 +217,82 @@ impl<'a> List<'a, '_> {
             clip: group.clip.as_ref(),
             mask: limit,
             opacity: group.opacity,
-            ..Together::new(merged.filter(|_| !two), shows)
+            ..around.group(things(), merged.filter(|_| !two))
         };
         self.push(What::Together(together), place, seen);
         self.steps.push(Step::End(at));
-        self.steps
-            .push(Step::Things(mask, Around { place, ..around }));
+        self.steps.push(Step::Things(mask, around));
         self.steps.push(Step::Mask(at));
         if two {
-            let merged = Together::new(merged, shows);
+            let merged = around.group(things(), merged);
             self.push(What::Together(merged), place, seen);
-            self.steps.push(Step::End(at + 1));
-            self.steps.push(Step::Mask(at + 1));
+            self.hold(at + 1);
         }
-        let steps = merged.iter().flat_map(|merged| &merged.effects);
-        let seen = steps.fold(around.seen, |seen, effect| seen.before(effect, &place));
-        let around = Around {
-            place,
-            seen,
-            ..around
-        };
-        self.steps.push(Step::Things(inside, around));
+        let steps = merged.map_or(&[][..], |merged| &merged.effects);
+        self.steps.push(Step::Things(inside, around.before(steps)));
+    }
+
+    /// List what a study shows, in a group with the steps of the look that reads
+    /// it.
+    fn study(&mut self, study: &Study<'a>, around: Around) {
+        let steps = study.steps;
+        let before = &steps[..steps.len() - 1];
+        match &study.things {
+            Things::Scene(scene) => self.scene(scene, around, (steps, before)),
+            Things::Group(things) => {
+                let group = Together {
+                    blend: Some(Blend::Normal),
+                    effects: steps,
+                    ..around.group(study.things.clone(), None)
+                };
+                let at = self.nodes.len();
+                self.push(What::Together(group), around.place, around.seen.here);
+                self.hold(at);
+                let mut inside = around.before(before);
+                // Glass near the edge of a window shows what stands beyond.
+                let reach = glass_reach(things.clone(), around.place);
+                inside.seen = inside.seen.each(|area| area.grown(reach));
+                self.steps.push(Step::Things(things.clone(), inside));
+            }
+        }
     }
 
     /// List a scene that stands at the place around it.
     fn open(&mut self, scene: &'a Scene, around: Around) {
-        let Around { place, seen, .. } = around;
+        let steps = effects::busy(&scene.effects);
+        self.scene(scene, around, (steps, steps));
+    }
+
+    /// The same with some steps of its camera, if there are any. `before` are
+    /// those that change what is seen of it.
+    fn scene(
+        &mut self,
+        scene: &'a Scene,
+        around: Around,
+        (steps, before): (&'a [Effect], &'a [Effect]),
+    ) {
+        let place = around.place;
         let ground = place.area(&edges(scene));
-        let mut visible = seen.each(|area| area.within(ground));
+        let mut visible = around.seen.each(|area| area.within(ground));
         if visible.here.is_empty() {
             return;
         }
         let end = End::of(scene, place);
-        let effects = effects::busy(&scene.effects);
-        if !effects.is_empty() {
+        if !steps.is_empty() {
+            let around = Around {
+                seen: visible,
+                ..around
+            };
             let camera = Together {
                 blend: Some(Blend::Normal),
-                effects,
+                effects: steps,
                 mask: Some(Limit::Frame(scene)),
-                ..Together::new(None, (visible.anywhere, around.on_part))
+                ..around.group(Things::Scene(scene), None)
             };
             let at = self.nodes.len();
             self.push(What::Together(camera), place, visible.here);
             self.hold(at);
-            for effect in effects.iter().rev() {
+            for effect in before.iter().rev() {
                 visible = visible
                     .before(effect, &place)
                     .each(|area| end.nearest(area));

@@ -55,6 +55,11 @@ pub(crate) struct Kind {
 }
 
 impl Kind {
+    /// How many bytes a texture of it takes, if it has room for this size.
+    pub(crate) fn bytes(self, size: [u32; 2]) -> u64 {
+        Wanted::new(self, size).bytes()
+    }
+
     /// Finished pixels without smaller copies.
     pub(crate) fn plain(format: wgpu::TextureFormat) -> Self {
         Self {

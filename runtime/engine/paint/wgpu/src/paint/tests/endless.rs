@@ -5,7 +5,7 @@ use super::{
     soft::{below, grouped},
     *,
 };
-use crate::{cut::Cuts, plan::nodes::Nodes};
+use crate::{cut::Cuts, pixels::Block, plan::nodes::Nodes};
 use nothing_picture::{Behind, BoxShadow};
 
 const SIZE: [u32; 2] = [96, 64];
@@ -145,9 +145,9 @@ pub(super) fn room(painter: &mut Painter, picture: &Picture) -> u64 {
         min: [0; 2],
         size: picture.size,
     };
-    let nodes = Nodes::new(picture, &window, &mut Cuts::default());
+    let nodes = Nodes::new(Subject::Picture(picture), window, &mut Cuts::default());
     let room = Room::of(ROOM);
-    let plan = Plan::new(&nodes, window, Quality::Finished, room);
+    let plan = Plan::new(&nodes, window, (Quality::Finished, room), &[]).unwrap();
     let layout = laid_out(painter, &plan, room);
     let sizes = layout.stages.iter().map(|stage| stage.texture().1);
     sizes

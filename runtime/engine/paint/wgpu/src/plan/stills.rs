@@ -10,6 +10,7 @@ use super::{
     images::{Job, On, Todo},
     nodes::{List, Nodes, Nudge, What},
     sources::Here,
+    study::{Study, Subject},
 };
 use crate::{
     average::Quality,
@@ -128,16 +129,13 @@ struct Want<'a> {
 }
 
 impl Want<'_> {
-    /// Whether it should show another area too, for the still `by`. A piece only
-    /// does so if both together have no more pixels than `piece`.
-    fn takes(&self, by: usize, area: &Area, piece: Option<u64>) -> bool {
-        let [one, other, both] = [self.area, *area, self.area.with(*area)].map(Block::around);
-        let pixels = |block: Block| block.count() as f64;
+    /// Whether it should show another area too, for the still `by`.
+    fn takes(&self, by: usize, area: &Area) -> bool {
+        let pixels = |area: &Area| Block::around(*area).count() as f64;
         // The edge of a glass is painted beneath what the glass shows, for only
         // one of them.
         (self.name.role != Role::Edge || self.by == by)
-            && pixels(both) <= 1.25 * (pixels(one) + pixels(other))
-            && piece.is_none_or(|piece| both == one || both == other || both.count() <= piece)
+            && pixels(&self.area.with(*area)) <= 1.25 * (pixels(&self.area) + pixels(area))
     }
 }
 
@@ -148,9 +146,6 @@ struct Reads {
     shown: Vec<usize>,
     /// Works make it out of them.
     worked_on: Vec<usize>,
-    /// Whether it is only a piece of something that is too large, or there for
-    /// one.
-    is_piece: bool,
 }
 
 pub(super) struct Planner<'a, 'p> {
@@ -167,31 +162,55 @@ pub(super) struct Planner<'a, 'p> {
     last: Option<Key>,
     /// What each still reads.
     reads: Vec<Reads>,
+    /// What is painted already for the looks of the window.
+    pub(super) studies: &'a [Study<'p>],
+    /// What they still need.
+    pub(super) missing: Vec<Study<'p>>,
 }
 
-/// Plan the part of a picture that lies in a window.
-pub(super) fn plan<'a>(
-    nodes: &'a Nodes<'_>,
+/// Plan the part of a picture or a study that lies in a window. If looks in it
+/// need more studies than there are, the answer is which.
+pub(super) fn plan<'a, 'p>(
+    nodes: &'a Nodes<'p>,
     window: Block,
-    quality: Quality,
-    room: Room,
-) -> Plan<'a> {
+    (quality, room): (Quality, Room),
+    studies: &'a [Study<'p>],
+) -> Result<Plan<'a>, Vec<Study<'p>>> {
     let mut planner = Planner {
         nodes,
         quality,
         room,
-        plan: Plan::default(),
+        plan: Plan {
+            studies: studies.iter().map(Study::whole).collect(),
+            ..Plan::default()
+        },
         waiting: Vec::new(),
         wanted: BTreeMap::new(),
         last: None,
         reads: Vec::new(),
+        studies,
+        missing: Vec::new(),
     };
+    let first = planner.number();
     let list = nodes.whole();
-    let picture = planner.number();
-    let on = On::new(list, window, 0);
-    let all = Todo::Nodes(0, list.end(), on);
-    let image = planner.image(picture, &on, vec![all]);
-    planner.finish(picture, window, Source::Painted(image));
+    let part = nodes.subject.part(window);
+    match &nodes.subject {
+        Subject::Study(study) if list.end() > 0 => {
+            let name = Name::new(list, 0, Role::after(study.steps.len() - 1));
+            let shown = nodes.subject.shown(part).area();
+            let still = planner.want(first, name, shown, 0);
+            planner.reads[first].worked_on.push(still);
+            planner.plan.stills[first].light = true;
+            let end = study.end();
+            planner.finish(first, part, Source::Lit { still, end });
+        }
+        _ => {
+            let on = On::new(list, part, 0);
+            let all = Todo::Nodes(0, list.end(), on);
+            let image = planner.image(first, &on, vec![all]);
+            planner.finish(first, part, Source::Painted(image));
+        }
+    }
     while let Some((key, wants)) = planner.wanted.pop_first() {
         planner.last = Some(key);
         for want in wants {
@@ -209,8 +228,11 @@ pub(super) fn plan<'a>(
             planner.finish(want.still, shown, source);
         }
     }
+    if !planner.missing.is_empty() {
+        return Err(planner.missing);
+    }
     planner.count_rounds();
-    planner.plan
+    Ok(planner.plan)
 }
 
 impl<'a> Planner<'a, '_> {
@@ -239,20 +261,12 @@ impl<'a> Planner<'a, '_> {
     fn want(&mut self, by: usize, name: Name<'a>, area: Area, from: usize) -> usize {
         let key = Key::new(&name);
         debug_assert!(Some(key) > self.last, "{key:?} was made too early");
-        let (reads, room) = (&mut self.reads, self.room.piece());
-        let is_piece = reads[by].is_piece;
-        let mut others = self.wanted.entry(key).or_default().iter_mut();
-        let other = others.find(|want| {
-            let piece = is_piece || reads[want.still].is_piece;
-            want.takes(by, &area, piece.then_some(room))
-        });
-        if let Some(want) = other {
+        let others = self.wanted.entry(key).or_default();
+        if let Some(want) = others.iter_mut().find(|want| want.takes(by, &area)) {
             want.area = want.area.with(area);
-            reads[want.still].is_piece |= is_piece;
             return want.still;
         }
         let still = self.number();
-        self.reads[still].is_piece = is_piece;
         let want = Want {
             still,
             name,
@@ -279,22 +293,13 @@ impl<'a> Planner<'a, '_> {
         still
     }
 
-    /// The same for a piece of something that is too large for one still.
-    pub(super) fn piece_of(&mut self, by: &Here<'a>, name: Name<'a>, block: Block) -> usize {
-        let still = self.worked_on(by, name, block);
-        self.reads[still].is_piece = true;
-        still
-    }
-
     /// Find out in which order stills have to be finished.
     fn count_rounds(&mut self) {
         let Plan { stills, order, .. } = &mut self.plan;
         order.reverse();
         for &still in order.iter() {
             let round = |other: &usize| stills[*other].round;
-            let Reads {
-                shown, worked_on, ..
-            } = &self.reads[still];
+            let Reads { shown, worked_on } = &self.reads[still];
             // Each round paints images first, and then does the works.
             let shown = shown.iter().map(|other| round(other) + 1);
             let round = shown.chain(worked_on.iter().map(round)).max();

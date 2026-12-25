@@ -24,6 +24,8 @@ use std::{ops::Range, sync::Arc};
 pub(super) struct Painting<'p> {
     pub(super) tools: &'p Tools,
     pub(super) textures: &'p Textures,
+    /// What looks read that is painted already.
+    pub(super) studies: &'p [Arc<Finished>],
     pub(super) pool: &'p mut Pool,
     pub(super) layout: &'p Layout,
     pub(super) draws: &'p [Call],
@@ -88,7 +90,9 @@ impl Painting<'_> {
                 there.0[texture] = None;
             }
         }
-        let window = there.0[self.layout.stills[0].texture].take();
+        let window = &self.layout.stills[0];
+        debug_assert_eq!(window.at, [0; 2], "it has a texture for itself");
+        let window = there.0[window.texture].take();
         window.expect("the picture itself is there at the end")
     }
 
@@ -195,12 +199,13 @@ impl Painting<'_> {
         there: &There,
         to: &wgpu::TextureView,
     ) {
+        let finished = |from: From| match from {
+            From::Study(number) => &*self.studies[number],
+            _ => there.at(self.layout.place(from).unwrap_or_default().texture),
+        };
         let read = |from: From| match from {
             From::Pixels(number) => self.textures.pixels(number),
-            _ => {
-                let place = self.layout.place(from).unwrap_or_default();
-                &there.at(place.texture).pixels
-            }
+            _ => &finished(from).pixels,
         };
         for (count, works) in self.layout.works.passes(shelf).into_iter().enumerate() {
             let mut pass = recorder.pass(works.name, to, count == 0, None);
@@ -214,8 +219,8 @@ impl Painting<'_> {
                 pass.set_pipeline(self.tools.workshop.pipeline(work.tool));
                 pass.set_scissor_rect(x, y, width, height);
                 pass.set_bind_group(1, read(work.from), &[]);
-                if let Some(place) = work.other.and_then(|other| self.layout.place(other)) {
-                    pass.set_bind_group(2, &there.at(place.texture).tone, &[]);
+                if let Some(other) = work.other {
+                    pass.set_bind_group(2, &finished(other).tone, &[]);
                 }
                 let number = number as u32;
                 pass.draw(turn * 3..turn * 3 + 3, number..number + 1);

@@ -171,7 +171,7 @@ impl<'a> Planner<'a, '_> {
         // A shader can read far more of the scene than this still shows.
         let sight = sight_in(list);
         let shows = here.shown.area().wider(1.);
-        let shows = sight.goes_on.then(|| sight.met(shows));
+        let shows = sight.is_read.then(|| sight.met(shows));
         let whole = list.halved;
         let met = |list: List<'a>, number: usize| {
             // More can stand there, but only glass reads that.
@@ -189,12 +189,16 @@ impl<'a> Planner<'a, '_> {
             Planes::Small => self.together(list, sight, &areas),
             Planes::Fine | Planes::Plain => vec![[0; 2]; areas.len()],
         };
+        // What a shader reads far away can be painted smaller than it shows. If
+        // that is on the same image as the picture, one pixel for each of those
+        // has to be left.
+        let hides = match list.halved {
+            _ if !sight.is_read => 0,
+            [0, 0] => u32::from(sight.goes_on),
+            _ => HALVINGS,
+        };
         let small = small.into_iter().zip(&areas).map(|(times, area)| {
-            if !sight.goes_on {
-                return times;
-            }
-            // Beside the picture, something can be painted smaller than it shows.
-            let least = self.halvings(list, [HALVINGS; 2], area, self.room.pixels);
+            let least = self.halvings(list, [hides; 2], area, self.room.pixels);
             [0, 1].map(|axis| times[axis].max(least[axis]))
         });
         let small: Vec<_> = small.collect();
@@ -282,8 +286,7 @@ impl<'a> Planner<'a, '_> {
     /// What glass shows of all that is below it.
     fn behind(&mut self, here: &Here<'a>) -> Source<'a> {
         let Name { list, node: at, .. } = here.name;
-        let glass_on = |list: List<'a>| glass(list.node(at));
-        let (place, glass) = (&list.node(at).place, glass_on(list));
+        let (place, glass) = (&list.node(at).place, glass(list.node(at)));
         let has_edge = (glass.within.as_ref()).is_some_and(|shape| filled(shape, place).is_none());
         let Soft {
             name: below,
@@ -293,8 +296,8 @@ impl<'a> Planner<'a, '_> {
         } = self.soft(
             here,
             Role::Below,
-            Softening::of_blur(glass.sigma, place).up_to(glass.end.as_ref()),
-            |list, area| (glass_on(list).end).map_or(area, |end| end.nearest(area)),
+            Softening::of_blur(glass.sigma, place).up_to(beyond(list.node(at)).as_ref()),
+            |list, area| beyond(list.node(at)).map_or(area, |end| end.nearest(area)),
             has_edge.then_some(here.shown),
         );
         let edge = Name::new(list, at, Role::Edge);
@@ -391,7 +394,7 @@ impl<'a> Planner<'a, '_> {
         let mut all = softening.looks(most).area();
         let mut hides = self.room.hides(softening.spread.halvings());
         let end = |list: List<'a>| match role {
-            Role::Below => glass(list.node(node)).end,
+            Role::Below => beyond(list.node(node)),
             _ => list.node(node).frame().map(|(_, end)| end),
         };
         match end(list).filter(|end| !end.goes_on_evenly()) {
@@ -551,4 +554,12 @@ fn glass<'n>(node: &'n Node<'_>) -> &'n Glass {
         _ => None,
     }
     .expect("only glass shows what is below")
+}
+
+/// Where what is below a glass ends, unless nothing is past that.
+fn beyond(glass: &Node<'_>) -> Option<End> {
+    match &glass.what {
+        What::Together(group) => group.end,
+        _ => None,
+    }
 }

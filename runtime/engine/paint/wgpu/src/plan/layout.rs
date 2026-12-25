@@ -8,7 +8,7 @@ use crate::{
     average::Quality,
     footage,
     lens::Album,
-    look::{Looks, looked},
+    look::{Input, Looks, looked},
     mark::{self, TONE, Tones},
     pool::{Kind, STILL},
     sheet::{LONGEST, SHEET, Shelf},
@@ -178,7 +178,7 @@ impl Layout {
         self.stages.push(stage);
     }
 
-    /// Where a work finds what it reads, unless that was uploaded.
+    /// Where a work finds what it reads, unless that was there before the window.
     pub(crate) fn place(&self, from: From) -> Option<Place> {
         match from {
             From::Image(still) => Some(self.painted[still]),
@@ -187,7 +187,7 @@ impl Layout {
                 texture: self.albums[number],
                 at: [0; 2],
             }),
-            From::Pixels(_) => None,
+            From::Pixels(_) | From::Study(_) => None,
         }
     }
 
@@ -270,11 +270,18 @@ impl Layout {
             }
             Source::Look(about) => {
                 let ready = looks.want(about)?;
-                let fine = about.fine.iter();
-                let fine: Vec<_> = fine.map(|&(still, part)| (image(still), part)).collect();
-                let coarse = about.coarse.map(|(still, _)| image(still));
-                let images = (&fine[..], coarse.as_ref());
-                looked(works, (about, &ready), images, (quality, &shown))
+                let input = |input| match input {
+                    Input::Still(still) => image(still),
+                    Input::Study(number) => Image {
+                        from: From::Study(number),
+                        block: plan.studies[number],
+                        stored: false,
+                    },
+                };
+                looked(works, (about, &ready), input, (quality, &shown))
+            }
+            Source::Lit { still, end } => {
+                soften::lit(works, &image(*still), about.block, end.as_ref()).from
             }
             Source::Behind {
                 below,

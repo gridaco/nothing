@@ -46,8 +46,11 @@ pub(crate) struct Sight<'a> {
     planes: Vec<Seen<'a>>,
     /// The parts of all planes that can be seen.
     pub(crate) parts: Vec<Part>,
-    /// Whether they go on past what the picture shows, because something can
-    /// read that.
+    /// Whether an author's shader reads them. Then more of them can be seen than
+    /// an image shows.
+    pub(crate) is_read: bool,
+    /// Whether they go on past what the picture shows, because a shader can read
+    /// that.
     pub(crate) goes_on: bool,
 }
 
@@ -84,6 +87,7 @@ impl<'a> Sight<'a> {
         let aside = ToPixels::scaled([1. / lens.projection; 2]).after(&back);
         let ([a, b, _], [d, e, _]) = (aside.across, aside.down);
         let width = Width::new(lens, (a * e - b * d).abs().sqrt());
+        let is_read = shows.is_some();
         let shows = shows.filter(|shows| *shows != area);
         let mut sight = Self {
             lens,
@@ -91,6 +95,7 @@ impl<'a> Sight<'a> {
             width,
             planes: Vec::new(),
             parts: Vec::new(),
+            is_read,
             goes_on: shows.is_some(),
         };
         // Each has the ones before it inside. The first one that meets a part
@@ -170,7 +175,7 @@ impl<'a> Sight<'a> {
             width: self.width.halved(times),
             planes: self.planes.clone(),
             parts: parts.collect(),
-            goes_on: self.goes_on,
+            ..*self
         }
     }
 

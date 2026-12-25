@@ -10,6 +10,12 @@ use nothing_picture::{Behind, Mark, Overlap, Tone};
 
 const SIZE: [u32; 2] = [360, 260];
 
+/// How far a few pixels may be off where windows meet, of 255. Corners are
+/// rounded a little differently on another sheet, so a few of the 32 points in
+/// a pixel can lie on the other side of an edge, or one of four where the copies
+/// of a brush end. The image of a plane depends on how much of it is seen.
+pub(super) const CORNERS: u8 = 24;
+
 fn dot(x: f32, y: f32, radius: f32) -> Shared<Outline> {
     Shared::new(Outline::Ellipse(Bounds {
         min: [x - radius, y - radius],
@@ -147,14 +153,10 @@ fn windows_fit_together() {
                 let parts = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
                 parts.max().unwrap_or(0)
             });
-            // Corners are rounded a little differently on another sheet, so a
-            // few of the 32 points in a pixel can lie on the other side of an
-            // edge, or one of four where the copies of a brush end. The image
-            // of a plane depends on how much of it is seen.
             let far: Vec<_> = off.filter(|&off| off > 1).collect();
             let most = far.iter().max();
             assert!(
-                far.len() < 100 && most <= Some(&24),
+                far.len() < 100 && most <= Some(&CORNERS),
                 "{seed} in {parts}: {} are off by up to {most:?}",
                 far.len()
             );

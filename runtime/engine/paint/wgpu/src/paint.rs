@@ -1,4 +1,5 @@
 //! Runs a plan on the device.
+mod jobs;
 mod painting;
 
 use crate::{
@@ -8,26 +9,27 @@ use crate::{
     fill::{Call, Fill, pipelines::Pipelines},
     look::Answer,
     mark::Press,
-    pixels::Block,
     plan::{
-        Plan, Room, Saves,
+        Plan, Room,
         batch::Batch,
         layout::{Layout, Stage},
         memory::Memory,
         nodes::Nodes,
+        study::Subject,
     },
     pool::Pool,
     portions::Portions,
     recorder::{self, Recorder},
-    sheet::{LONGEST, ROOM},
+    sheet::ROOM,
     split::Splitter,
     textures::Textures,
     works::{Tool, Workshop},
 };
-use anyhow::{Error, Result, bail, ensure};
+use anyhow::{Result, ensure};
+use jobs::{DENSE, Full, Job, TooMuch, Unpainted, Window};
 use nothing_picture::{Picture, Shader, Shared};
 use painting::{Painting, Turn};
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 use wgpu::util::DeviceExt;
 
 /// Paints pictures, and keeps what the next one can use again.
@@ -186,92 +188,20 @@ impl Painter {
         painted.map(|()| texture)
     }
 
-    /// Paint a picture on a texture. If it takes too much room, there is less
-    /// for what can do with less.
-    fn on(
+    /// Paint a window, unless that takes too much at once. All studies take so
+    /// many bytes meanwhile.
+    fn window<'p>(
         &mut self,
+        job: &mut Job<'p>,
+        Window { block, before }: Window,
+        (quality, studies): (Quality, u64),
         to: &Destination<'_>,
-        picture: &Picture,
-        quality: Quality,
-        room: Room,
-    ) -> Result<()> {
-        let mut room = Some(room);
-        while let Some(some) = room {
-            match self.windows(picture, quality, some, to) {
-                Ok(()) => return Ok(()),
-                Err(Unpainted::Full(full)) => room = some.less(full.saves),
-                Err(Unpainted::Wrong(error)) => return Err(error),
-            }
-        }
-        let [width, height] = picture.size;
-        bail!("a picture of {width} x {height} pixels with too much on it")
-    }
-
-    /// The same with only so much room. Where a picture takes more at once, it is
-    /// divided into windows that are painted one by one, as long as that helps.
-    /// If it doesn't, this says what is too much.
-    fn windows(
-        &mut self,
-        picture: &Picture,
-        quality: Quality,
-        room: Room,
-        to: &Destination<'_>,
-    ) -> Result<(), Unpainted> {
-        let mut first = true;
-        let whole = Block {
-            min: [0; 2],
-            size: picture.size,
-        };
-        // Each with what was too much about the window that it is a half of.
-        let mut waiting = vec![(whole, None)];
-        while let Some((window, before)) = waiting.pop() {
-            let mut why = before;
-            // Brushes look at two points in a row for each pixel.
-            if window.size.iter().all(|&side| side * 2 <= LONGEST) {
-                match self.window(picture, (window, before), quality, room, (to, first)) {
-                    Ok(()) => {
-                        first = false;
-                        continue;
-                    }
-                    Err(Unpainted::Full(full)) => {
-                        let much = full.much;
-                        // All that a look reads stays, and each window paints
-                        // that again.
-                        let is_hopeless = match much {
-                            TooMuch::Pixels(_) if full.saves.looks => room.is_enough(&window),
-                            _ if full.saves.looks => true,
-                            TooMuch::Pixels(_) => room.is_plenty(&window) && much.stays(before),
-                            TooMuch::Things => window.count() <= DENSE,
-                            TooMuch::Bytes(_) => much.stays(before),
-                        };
-                        if is_hopeless {
-                            return Err(Unpainted::Full(full));
-                        }
-                        why = Some(much);
-                    }
-                    Err(wrong) => return Err(wrong),
-                }
-            }
-            let [one, other] = window.halves();
-            waiting.extend([(other, why), (one, why)]);
-        }
-        Ok(())
-    }
-
-    /// Paint the part of a picture that lies in a window, unless that takes too
-    /// much at once. `before` is what was too much about one that is twice as
-    /// large.
-    fn window(
-        &mut self,
-        picture: &Picture,
-        (window, before): (Block, Option<TooMuch>),
-        quality: Quality,
-        room: Room,
-        (to, first): (&Destination<'_>, bool),
-    ) -> Result<(), Unpainted> {
+    ) -> Result<(), Unpainted<'p>> {
         // First everything that needs no device.
-        let nodes = Nodes::new(picture, &window, &mut self.cuts);
-        let plan = Plan::new(&nodes, window, quality, room);
+        let room = job.room.beside(studies);
+        let nodes = Nodes::new(job.subject.clone(), block, &mut self.cuts);
+        let plan = Plan::new(&nodes, block, (quality, room), &job.studies);
+        let plan = plan.map_err(Unpainted::Without)?;
         let saves = plan.saves;
         let full = |much| Unpainted::Full(Full { much, saves });
         let pixels = TooMuch::Pixels(plan.pixels());
@@ -282,7 +212,7 @@ impl Painter {
         let layout = Layout::new(&plan, quality, room, kept)?;
         let mut layout = layout.ok_or(full(pixels))?;
         let most = room.corners;
-        let limit = if window.count() > DENSE {
+        let limit = if block.count() > DENSE {
             most
         } else {
             usize::MAX
@@ -348,13 +278,23 @@ impl Painter {
             return Err(full(TooMuch::Things));
         }
 
-        // Then all that the device needs before it starts. If the picture is
-        // divided, whatever the last window took goes first.
-        if window.size != picture.size {
+        // Then all that the device needs before it starts. If this isn't all of
+        // the picture, whatever was painted before goes first.
+        if studies > 0 || block != job.subject.block() {
             self.pool.wait(&[]);
         }
         self.tools.want(&layout, &draws);
         self.textures.finish(&self.tools.bindings);
+        let (onto, corner) = match &job.subject {
+            Subject::Picture(_) => (None, [0; 2]),
+            Subject::Study(study) => {
+                let (kind, size) = study.texture();
+                let (bindings, textures) = (&self.tools.bindings, &self.textures);
+                let still = || self.pool.still(bindings, textures, kind, size);
+                let texture = Arc::clone(job.texture.get_or_insert_with(still));
+                (Some(texture), study.whole().min.map(|at| -at))
+            }
+        };
         let [works, numbers, coats, stops, data] = lists;
         let storage = wgpu::BufferUsages::STORAGE;
         let works = self.buffer("works", works, storage);
@@ -380,13 +320,16 @@ impl Painter {
             turns,
             tools: &self.tools,
             textures: &self.textures,
+            studies: &job.inputs,
             pool: &mut self.pool,
         };
 
         let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
         let painted = painting.record(&mut recorder);
+        let part = job.subject.part(block).moved(corner);
+        let onto = onto.as_ref().map_or(&to.view, |texture| &texture.view);
         let averager = &self.tools.averager;
-        averager.settle(&mut recorder, &painted, &to.view, &window, first);
+        averager.settle(&mut recorder, &painted, onto, &part, job.is_new);
         let answer = watched.map(|watched| watched.ask(&mut recorder));
         self.answers.extend(answer);
         recorder.hand_in();
@@ -395,9 +338,10 @@ impl Painter {
     }
 
     fn buffer(&self, label: &str, contents: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-        // A device refuses to bind nothing at all, or less than one thing.
+        // A device refuses to bind nothing at all, or less than one thing. None
+        // of them is larger than a turn.
         let contents = match contents {
-            [] => &[0; 256],
+            [] => &[0; size_of::<TurnData>()],
             bytes => bytes,
         };
         self.device
@@ -436,54 +380,6 @@ impl Painter {
         })
     }
 }
-
-/// Why a window isn't painted.
-enum Unpainted {
-    Full(Full),
-    /// Something in the picture has a mistake.
-    Wrong(Error),
-}
-
-impl From<Error> for Unpainted {
-    fn from(error: Error) -> Self {
-        Self::Wrong(error)
-    }
-}
-
-/// It takes too much at once.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Full {
-    much: TooMuch,
-    saves: Saves,
-}
-
-/// What is too much.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum TooMuch {
-    /// Its images have no room. All of them together have so many pixels.
-    Pixels(u64),
-    /// It shows too many things. Each half of it shows fewer.
-    Things,
-    /// All its textures together take so many bytes.
-    Bytes(u64),
-}
-
-impl TooMuch {
-    /// Whether it is hardly less than `before`, in a window that is twice as
-    /// large. A wide blur can read as much for half a window. Then it doesn't
-    /// help to divide that.
-    fn stays(self, before: Option<Self>) -> bool {
-        match (self, before) {
-            (Self::Pixels(now), Some(Self::Pixels(before)))
-            | (Self::Bytes(now), Some(Self::Bytes(before))) => now >= before / 4 * 3,
-            _ => false,
-        }
-    }
-}
-
-/// Windows with so few pixels aren't divided because of what they show. All of
-/// it may lie on the same spot.
-const DENSE: u64 = 64 * 64;
 
 /// Where a picture goes, and what it is called.
 struct Destination<'p> {

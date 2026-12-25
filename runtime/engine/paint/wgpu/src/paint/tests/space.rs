@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     cut::rough,
-    pixels::{Area, ToPixels},
+    pixels::{Area, Block, ToPixels},
 };
 use nothing_picture::{Behind, Item, Lens, Plane, Pose, Space};
 
@@ -660,9 +660,9 @@ fn many_planes_cover_each_other() {
         // For an open lens that is so much that the device takes turns.
         let picture = view.picture();
         let window = Block { min: [0; 2], size };
-        let nodes = Nodes::new(&picture, &window, &mut painter.cuts);
+        let nodes = Nodes::new(Subject::Picture(&picture), window, &mut painter.cuts);
         let room = Room::of(ROOM);
-        let plan = Plan::new(&nodes, window, Quality::Finished, room);
+        let plan = Plan::new(&nodes, window, (Quality::Finished, room), &[]).unwrap();
         let layout = laid_out(&mut painter, &plan, room);
         let turns = (0..layout.works.list.len()).map(|work| layout.works.turns(work));
         let turns = turns.max();

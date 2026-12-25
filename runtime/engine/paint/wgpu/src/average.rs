@@ -195,11 +195,14 @@ impl TurnData {
     }
 }
 
-/// How the device averages the samples of a sheet, and turns a finished
-/// picture into bytes.
+/// How the device averages the samples of a sheet, and puts finished windows
+/// together.
 pub(crate) struct Averager {
     average: wgpu::RenderPipeline,
+    /// For the bytes of a picture.
     settle: wgpu::RenderPipeline,
+    /// For a study.
+    keep: wgpu::RenderPipeline,
 }
 
 impl Averager {
@@ -248,6 +251,10 @@ impl Averager {
         };
         let passes = include_str!("shaders/passes.wgsl");
         let average = [passes, include_str!("shaders/average.wgsl")].concat();
+        let settle = |format| {
+            let shader = include_str!("shaders/settle.wgsl");
+            make("settle", shader, &[&bindings.tone], format, false)
+        };
         Self {
             average: make(
                 "average",
@@ -256,13 +263,8 @@ impl Averager {
                 pool::STILL,
                 true,
             ),
-            settle: make(
-                "settle",
-                include_str!("shaders/settle.wgsl"),
-                &[&bindings.tone],
-                PICTURE,
-                false,
-            ),
+            settle: settle(PICTURE),
+            keep: settle(pool::STILL),
         }
     }
 
@@ -284,20 +286,21 @@ impl Averager {
         pass.draw(0..3, 0..1);
     }
 
-    /// Turn a finished window into bytes, and put it where it belongs in the
-    /// picture. The first window starts it anew.
+    /// Put a finished window where it belongs on the texture of a picture or of a
+    /// study. The first window starts it anew.
     pub(crate) fn settle(
         &self,
         recorder: &mut Recorder<'_>,
         still: &pool::Finished,
-        picture: &wgpu::TextureView,
+        onto: &wgpu::TextureView,
         window: &Block,
         first: bool,
     ) {
         let [x, y] = window.min.map(|at| at as u32);
         let [width, height] = window.size.map(|side| side as f32);
-        let mut pass = recorder.pass("settle", picture, first, None);
-        pass.set_pipeline(&self.settle);
+        let mut pass = recorder.pass("settle", onto, first, None);
+        let is_picture = onto.texture().format() == PICTURE;
+        pass.set_pipeline(if is_picture { &self.settle } else { &self.keep });
         pass.set_bind_group(0, &still.tone, &[]);
         pass.set_viewport(x as f32, y as f32, width, height, 0., 1.);
         // The shader takes the corner out of this number.

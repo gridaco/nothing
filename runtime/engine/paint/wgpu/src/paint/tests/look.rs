@@ -3,6 +3,7 @@
 mod among;
 mod files;
 mod large;
+mod studies;
 
 use super::{
     camera::{EXTENT, farthest, goes_on, hardly, moved, placed, places, scene, stripes},

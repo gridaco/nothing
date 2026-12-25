@@ -6,17 +6,16 @@ mod list;
 mod measure;
 mod nudged;
 
+use super::study::{Study, Subject, Things};
 use crate::{
     cut::{Cuts, Shape},
-    effects,
     end::End,
     lens::Sight,
     pixels::{Area, Block, ToPixels},
 };
 use measure::measured;
 use nothing_picture::{
-    Bent, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Merged, Mesh, Picture, Pixels,
-    Reading, Scene,
+    Bent, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mesh, Pixels, Reading, Scene,
 };
 pub(crate) use nudged::Nudge;
 use std::{cell::OnceCell, ops::Range};
@@ -55,39 +54,25 @@ pub(crate) struct Together<'a> {
     pub(crate) blend: Option<Blend>,
     /// What changes its image before that. None of them if all are idle.
     pub(crate) effects: &'a [Effect],
+    /// What they change.
+    pub(crate) things: Things<'a>,
     /// Where it can be seen in the whole picture, and not only through a window.
     pub(crate) shows: Area,
     /// Whether it stands on a plane. Several pixels fall together on one of the
     /// picture there.
     pub(crate) on_part: bool,
+    /// Where the image that it stands on ends. `None` if glass can see
+    /// everything on that.
+    pub(crate) end: Option<End>,
     pub(crate) clip: Option<&'a Clip>,
     pub(crate) mask: Option<Limit<'a>>,
     pub(crate) opacity: f32,
-}
-
-impl<'a> Together<'a> {
-    /// Nothing changes what is in it but this.
-    fn new(merged: Option<&'a Merged>, (shows, on_part): (Area, bool)) -> Self {
-        Self {
-            glass: None,
-            blend: merged.map(|merged| merged.blend),
-            effects: merged.map_or(&[], |merged| effects::busy(&merged.effects)),
-            shows,
-            on_part,
-            clip: None,
-            mask: None,
-            opacity: 1.,
-        }
-    }
 }
 
 /// Softens what is below.
 pub(crate) struct Glass {
     pub(crate) sigma: f32,
     pub(crate) within: Option<Shape>,
-    /// Where the image that it looks at ends. `None` if there is nothing that
-    /// it can't see.
-    pub(crate) end: Option<End>,
 }
 
 /// What makes an image different from the whole picture.
@@ -150,8 +135,9 @@ pub(crate) struct Node<'a> {
 /// So often a picture can be halved for an image.
 pub(super) const HALVINGS: u32 = 15;
 
-/// Everything in a picture that can be seen through a window.
+/// Everything in a picture or a study that can be seen through a window.
 pub(crate) struct Nodes<'p> {
+    pub(super) subject: Subject<'p>,
     sizes: Vec<OnceCell<Vec<Node<'p>>>>,
     /// For the number of each group.
     nudged: Vec<nudged::Ways<'p>>,
@@ -187,14 +173,18 @@ impl<'a> List<'a> {
 }
 
 impl<'p> Nodes<'p> {
-    pub(crate) fn new(picture: &'p Picture, window: &Block, cuts: &mut Cuts) -> Self {
-        let nodes = list::listed(picture, window, cuts);
+    pub(crate) fn new(subject: Subject<'p>, window: Block, cuts: &mut Cuts) -> Self {
+        let nodes = list::listed(&subject, window, cuts);
         cuts.finish();
         let rows = HALVINGS as usize + 1;
         let mut sizes: Vec<_> = (0..rows * rows).map(|_| OnceCell::new()).collect();
         let nudged = nodes.iter().map(|_| OnceCell::new()).collect();
         sizes[0] = OnceCell::from(measured(nodes, 0));
-        Self { sizes, nudged }
+        Self {
+            subject,
+            sizes,
+            nudged,
+        }
     }
 
     pub(crate) fn whole(&self) -> List<'_> {
@@ -215,6 +205,29 @@ impl<'p> Nodes<'p> {
             nudge: Nudge::default(),
             first: 0,
             nodes,
+        }
+    }
+
+    /// A block of what a look reads, on images like these. It is the last one of
+    /// so many steps of a group.
+    pub(super) fn study(
+        &self,
+        list: List<'_>,
+        (group, steps): (usize, usize),
+        block: Block,
+    ) -> Study<'p> {
+        let whole = self.sizes[0].get().map_or(&[][..], |nodes| nodes);
+        let here = list.node(group);
+        let (What::Together(whole), What::Together(about)) = (&whole[group].what, &here.what)
+        else {
+            unreachable!("only groups have steps");
+        };
+        Study {
+            things: whole.things.clone(),
+            steps: &whole.effects[..steps],
+            place: here.place,
+            around: about.end,
+            block,
         }
     }
 }
@@ -261,7 +274,6 @@ impl<'a> Node<'a> {
                 glass: group.glass.as_ref().map(|glass| Glass {
                     sigma: glass.sigma,
                     within: glass.within.clone(),
-                    end: glass.end.map(|end| end.on(&to)),
                 }),
                 mask: group.mask.as_ref().map(|mask| match mask {
                     Limit::Outline(shape, at) => Limit::Outline(shape.clone(), to.after(at)),
@@ -269,7 +281,9 @@ impl<'a> Node<'a> {
                     Limit::Frame(scene) => Limit::Frame(scene),
                     Limit::Painted(reading) => Limit::Painted(*reading),
                 }),
+                things: group.things.clone(),
                 shows: to.area_of(&group.shows),
+                end: group.end.map(|end| end.on(&to)),
                 ..*group
             }),
             What::Scene(scene) => What::Scene(scene),
@@ -300,7 +314,7 @@ impl<'a> Node<'a> {
 
 impl End {
     /// Of a scene that stands at this place.
-    fn of(scene: &Scene, place: ToPixels) -> Self {
+    pub(super) fn of(scene: &Scene, place: ToPixels) -> Self {
         Self {
             place,
             area: ToPixels::scaled([1.; 2]).area(&edges(scene)),

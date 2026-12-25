@@ -14,7 +14,7 @@ use crate::{
 use std::{collections::HashMap, ops::Range};
 
 /// What a work reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum From {
     /// The image that was painted for a still, or its tone.
     Image(usize),
@@ -24,6 +24,8 @@ pub(crate) enum From {
     Pixels(usize),
     /// Images side by side, in several sizes.
     Album(usize),
+    /// Counts the studies for the picture.
+    Study(usize),
 }
 
 /// What a work does. Each has an entry point of the same name.
@@ -179,18 +181,6 @@ pub(crate) struct Works {
     pub(crate) numbers: Vec<[f32; 4]>,
     /// Those that can take a device long.
     long: HashMap<usize, Turns>,
-    /// Some that fill a box together, by the first one of them.
-    joined: HashMap<usize, Joined>,
-    /// The first of them, by the blocks that they show of what they read.
-    once: HashMap<Vec<(From, Block)>, From>,
-}
-
-/// Works that follow each other and fill one box together, as if they were one.
-#[derive(Debug)]
-struct Joined {
-    /// Where each has its corner in it. The first one has that of the box.
-    corners: Vec<[u32; 2]>,
-    size: [u32; 2],
 }
 
 /// A work that is done in turns. Each fills some of its pixels, in passes of
@@ -284,26 +274,6 @@ impl Works {
         self.add(work)
     }
 
-    /// Add works that fill a box together, unless there are some already that
-    /// show the same blocks. `add` tells where each has its corner, and how large
-    /// the box is.
-    pub(crate) fn once(
-        &mut self,
-        reads: Vec<(From, Block)>,
-        add: impl FnOnce(&mut Self) -> (Vec<[u32; 2]>, [u32; 2]),
-    ) -> From {
-        if let Some(from) = self.once.get(&reads) {
-            return *from;
-        }
-        let first = self.list.len();
-        let (corners, size) = add(self);
-        debug_assert_eq!(self.list.len(), first + corners.len());
-        debug_assert_eq!(corners[0], [0; 2]);
-        self.joined.insert(first, Joined { corners, size });
-        self.once.insert(reads, From::Work(first));
-        From::Work(first)
-    }
-
     /// How many turns a work takes.
     pub(crate) fn turns(&self, work: usize) -> u32 {
         self.long.get(&work).map_or(1, |turns| turns.count)
@@ -337,45 +307,30 @@ impl Works {
     /// Find out which works can be done at once. All that they read outside of
     /// the range is there already. Those that fill an album are left out.
     pub(crate) fn shelves(&self, range: Range<usize>) -> Vec<Shelf> {
-        let mut turns: Vec<Vec<(usize, [u32; 2])>> = Vec::new();
+        let mut turns: Vec<Vec<usize>> = Vec::new();
         let mut turn_of = vec![0; range.len()];
-        let mut at = range.start;
-        while at < range.end {
-            let first = at;
-            let joined = self.joined.get(&first);
-            at += joined.map_or(1, |joined| joined.corners.len());
-            let works = &self.list[first..at];
-            let reads = works.iter().flat_map(|work| [Some(work.from), work.other]);
-            let after = reads.flatten().filter_map(|from| match from {
+        for at in range.clone() {
+            let work = &self.list[at];
+            let reads = [Some(work.from), work.other].into_iter().flatten();
+            let after = reads.filter_map(|from| match from {
                 From::Work(other) if range.contains(&other) => {
                     Some(turn_of[other - range.start] + 1)
                 }
                 _ => None,
             });
-            if matches!(works[0].tool, Tool::Lay | Tool::LayLight | Tool::LaySquares) {
+            if matches!(work.tool, Tool::Lay | Tool::LayLight | Tool::LaySquares) {
                 continue;
             }
             let turn = after.max().unwrap_or(0);
-            turn_of[first - range.start..at - range.start].fill(turn);
+            turn_of[at - range.start] = turn;
             if turns.len() == turn {
                 turns.push(Vec::new());
             }
-            let size = joined.map_or(works[0].size, |joined| joined.size);
-            turns[turn].push((first, size));
+            turns[turn].push(at);
         }
-        let mut all: Vec<_> = turns.into_iter().flat_map(shelves).collect();
-        for shelf in &mut all {
-            let boxes = shelf.boxes.iter().flat_map(|&(first, at)| {
-                let joined = self.joined.get(&first);
-                let corners = joined.map_or(&[[0; 2]][..], |joined| &joined.corners);
-                let corners = corners.iter().enumerate();
-                corners.map(move |(by, corner)| {
-                    (first + by, [0, 1].map(|axis| at[axis] + corner[axis]))
-                })
-            });
-            shelf.boxes = boxes.collect();
-        }
-        all
+        let size = |work: usize| (work, self.list[work].size);
+        let turns = turns.into_iter().map(|turn| turn.into_iter().map(size));
+        turns.flat_map(|boxes| shelves(boxes.collect())).collect()
     }
 }
 
@@ -521,44 +476,6 @@ mod tests {
             .collect();
         assert_eq!(turns, [vec![1, 2], vec![3], vec![4]]);
         assert_eq!(shelves[0].size, [20, 20]);
-    }
-
-    #[test]
-    fn some_works_fill_a_box_together() {
-        let mut works = Works::default();
-        let work = |size, from| Work {
-            tool: Tool::Light,
-            size,
-            from,
-            other: None,
-            about: About::default(),
-        };
-        let earlier = works.add(work([10, 20], From::Image(0)));
-        let part = |min, size| Block { min, size };
-        let reads = |wide| {
-            let parts = [part([0, 0], [wide, 20]), part([wide as i32, 0], [30, 20])];
-            [(From::Image(1), parts[0]), (earlier, parts[1])]
-        };
-        let mut add = |wide| {
-            works.once(reads(wide).to_vec(), |works| {
-                for (from, part) in reads(wide) {
-                    works.add(work(part.size, from));
-                }
-                (vec![[0, 0], [wide, 0]], [wide + 30, 20])
-            })
-        };
-        let both = add(40);
-        // The same once more, and another part of the same images.
-        assert_eq!(add(40), both);
-        assert_ne!(add(35), both);
-        let last = works.add(work([5, 5], both));
-        assert_eq!((both, last), (From::Work(1), From::Work(5)));
-        // One of them waits for the first work, so both do.
-        let shelves = works.shelves(0..6);
-        let boxes: Vec<_> = shelves.iter().map(|shelf| shelf.boxes.clone()).collect();
-        let together = vec![(1, [0, 0]), (2, [40, 0]), (3, [0, 20]), (4, [35, 20])];
-        assert_eq!(boxes, [vec![(0, [0, 0])], together, vec![(5, [0, 0])]]);
-        assert_eq!(shelves[1].size, [70, 40]);
     }
 
     #[test]

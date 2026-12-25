@@ -1,0 +1,183 @@
+//! What a look reads is painted before the window, as a picture of its own, if a
+//! window has no room for all of it. So a look finds the same, however little
+//! room there is.
+use super::{large::boards, *};
+use crate::paint::tests::{
+    space::{lens, open, turned, view},
+    windows,
+};
+use nothing_picture::{Behind, Lens, Pose};
+
+/// Something that fills a picture.
+struct Shot {
+    name: &'static str,
+    size: [u32; 2],
+    inside: Inside,
+    scale: u32,
+}
+
+enum Inside {
+    /// This adds all of it to a flat scene.
+    Flat(fn(&mut Items)),
+    Space(Shared<Scene>),
+}
+
+impl Shot {
+    /// What these steps make of it, on a group around everything and on the
+    /// camera.
+    fn picture(&self, on_group: &[Effect], on_camera: &[Effect]) -> Picture {
+        let grouped = |add: &dyn Fn(&mut Items)| {
+            let mut items = Items::default();
+            let open = items.open();
+            add(&mut items);
+            items.close(open, Place::HERE, effects(on_group.to_vec()));
+            Picture::of(self.size, items).scene
+        };
+        let effects = on_camera.to_vec();
+        let scene = match &self.inside {
+            Inside::Flat(add) => Scene {
+                effects,
+                ..grouped(add)
+            },
+            Inside::Space(scene) => {
+                let seen = Shared::new(Scene {
+                    effects,
+                    ..(**scene).clone()
+                });
+                grouped(&|items| items.push(Place::HERE, Kind::Scene(seen.clone())))
+            }
+        };
+        let scale = self.scale as f32;
+        let place = Place {
+            across: [scale, 0., 0.],
+            down: [0., scale, 0.],
+        };
+        let size = self.size.map(|side| side * self.scale);
+        Picture::of(size, placed(place, Kind::Scene(Shared::new(scene))))
+    }
+
+    fn painted(&self, painter: &mut Painter, picture: &Picture, room: Room) -> Vec<[u8; 4]> {
+        let painted = within(painter, picture, Quality::Draft, room);
+        bytes(&painted.unwrap_or_else(|error| panic!("{}: {error}", self.name)))
+    }
+}
+
+/// Things of many kinds, on a ground that goes on past the picture. Without that
+/// some colors could be brighter than their alpha.
+fn everything(items: &mut Items) {
+    let ground = plain(color(0.2, 0.3, 0.25, 1.));
+    items.push(Place::HERE, drawing(rect([-20.; 2], [380., 260.]), ground));
+    let scene = windows::picture(1).scene;
+    items.push(Place::HERE, Kind::Scene(Shared::new(scene)));
+}
+
+/// Shots like those in films. To paint them takes more than their own pixels:
+/// what is soft reads some around them, and planes have pixels of their own.
+fn shots() -> Vec<Shot> {
+    let flat = |name, add| Shot {
+        name,
+        size: windows::picture(1).size,
+        inside: Inside::Flat(add),
+        scale: 1,
+    };
+    let spatial = |name, lens: Lens, pose: Pose| {
+        let items = grouped(Place::HERE, Group::default(), boards(400., [40., 30.]));
+        let Picture { size, scene, .. } = view(lens, vec![(pose, items)]).picture();
+        Shot {
+            name,
+            size,
+            inside: Inside::Space(Shared::new(scene)),
+            scale: 4,
+        }
+    };
+    fn card() -> Kind {
+        drawing(rect([150., 90.], [220., 170.3]), plain(INK))
+    }
+    let floor = turned([10., 60., 0.], 80., 0.);
+    vec![
+        flat("a soft background", |items| {
+            let open = items.open();
+            everything(items);
+            items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma: 9. }]));
+            items.push(Place::HERE, card());
+        }),
+        flat("frosted glass", |items| {
+            everything(items);
+            let open = items.open();
+            items.push(Place::HERE, card());
+            let glass = Group {
+                behind: Some(Behind {
+                    sigma: 7.,
+                    within: Some(rect([20., 16.], [340., 220.3])),
+                }),
+                ..Group::default()
+            };
+            items.close(open, Place::HERE, glass);
+        }),
+        spatial("a wall", lens(), turned([10., 5., -100.], 0., 0.)),
+        spatial("a steep wall", lens(), turned([10., 5., -100.], 60., 20.)),
+        spatial("a floor out of focus", open(6.), floor),
+    ]
+}
+
+/// Whatever there is room for without a look has room with some, and is the
+/// same.
+#[test]
+fn a_shot_is_the_same_through_a_look() {
+    let mut painter = painter();
+    for shot in shots() {
+        let flip = [look(FLIP, &numbers([shot.size[0] as f32]), 0.)];
+        let twice = [flip[0].clone(), flip[0].clone()];
+        let plain = shot.picture(&[], &[]);
+        let [width, height] = plain.size;
+        for parts in [1, 4] {
+            let room = Room::of(u64::from(width * height) / parts);
+            let plain = shot.painted(&mut painter, &plain, room);
+            let rows = plain.chunks(width as usize);
+            let mirrored: Vec<_> = rows.flat_map(|row| row.iter().rev().copied()).collect();
+            for (on_group, on_camera, expected) in [
+                (&[][..], &flip[..], &mirrored),
+                (&flip, &[], &mirrored),
+                // Each finds what the one before it leaves.
+                (&[], &twice, &plain),
+                (&flip, &flip, &plain),
+            ] {
+                let picture = shot.picture(on_group, on_camera);
+                let shown = shot.painted(&mut painter, &picture, room);
+                let (count, most) = apart(&shown, expected);
+                let (name, steps) = (shot.name, [on_group.len(), on_camera.len()]);
+                // The device rounds corners, and these windows start elsewhere.
+                // So one of 64 points can lie on the other side of an edge.
+                assert!(
+                    f64::from(most) <= 1. + coarse() || count <= 2 && most <= 4,
+                    "{name} in {parts}, {steps:?}: {count} are off by up to {most}"
+                );
+            }
+        }
+    }
+}
+
+/// If there is no room for what is painted before, each window has the part that
+/// it shows itself.
+#[test]
+fn a_shot_shows_through_a_look_without_studies() {
+    let mut painter = painter();
+    for mut shot in shots() {
+        // Around a small window there is more than it shows.
+        shot.scale *= 2;
+        let read = [look(READ, &[], 0.)];
+        let [plain, read] = [&[][..], &read].map(|steps| shot.picture(&[], steps));
+        let [width, height] = plain.size;
+        let mut room = Room::of(u64::from(width * height));
+        room.studies = 0;
+        let [plain, read] = [plain, read].map(|it| shot.painted(&mut painter, &it, room));
+        // What is out of focus gets softer to save room, so its edges are a bit
+        // wider.
+        let off = plain.iter().zip(&read).filter(|(one, other)| {
+            let off = one.iter().zip(*other).map(|(a, b)| a.abs_diff(*b));
+            off.max() > Some(8)
+        });
+        let off = off.count();
+        assert!(off * 50 < plain.len(), "{}: {off} are off", shot.name);
+    }
+}

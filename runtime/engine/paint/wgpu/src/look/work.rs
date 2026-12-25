@@ -21,16 +21,24 @@ pub(crate) struct Looked<'a> {
     pub(crate) within: Area,
     /// Past this the outermost colors of the input go on.
     pub(crate) end: Option<End>,
-    /// The stills with all that it most likely reads, each with its part of that.
-    /// It takes several if there is too much for one.
-    pub(crate) fine: Vec<(usize, Block)>,
-    /// Everything that the input has, in the pixels of the fine still.
+    /// All that it most likely reads.
+    pub(crate) fine: Input,
+    /// Everything that the input has, in the pixels of the fine part.
     pub(crate) all: Block,
-    /// If the fine one is only a part of that: a still that has all of it, but
-    /// is smaller, and the way there from the pixels of the fine one.
-    pub(crate) coarse: Option<(usize, ToPixels)>,
+    /// If the fine part isn't that: all of it, but smaller, and the way there
+    /// from the pixels of the fine one.
+    pub(crate) coarse: Option<(Input, ToPixels)>,
     /// Whether nobody can tell its pixels apart.
     pub(crate) rough: bool,
+}
+
+/// Where a look finds what it reads.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Input {
+    /// A still of the window.
+    Still(usize),
+    /// Painted before all windows. Counts the studies.
+    Study(usize),
 }
 
 /// The points of a pixel that a look is asked for.
@@ -112,25 +120,26 @@ impl Points {
 pub(crate) fn looked(
     works: &mut Works,
     (looked, ready): (&Looked<'_>, &Ready),
-    (fine, coarse): (&[(Image, Block)], Option<&Image>),
+    image: impl Fn(Input) -> Image,
     (quality, shown): (Quality, &Shown),
 ) -> From {
+    let end = looked.end.as_ref();
+    let fine = around(works, image(looked.fine), end);
+    let coarse = looked.coarse.map(|(input, to)| {
+        let end = end.map(|end| end.on(&to));
+        (around(works, image(input), end.as_ref()), to)
+    });
     let goes_on = {
+        // Without the colors that go on.
+        let one = -i32::from(end.is_some());
+        let block = fine.block.grown([one; 2], [one; 2]);
         let (min, max) = (looked.all.min, looked.all.max());
-        let block = all_of(fine);
         let (here, last) = (block.min, block.max());
         let before = [0, 1].map(|axis| min[axis] < here[axis]);
         let after = [0, 1].map(|axis| max[axis] > last[axis]);
         [before, after]
     };
     let goes_on = goes_on.map(|sides| sides.map(|goes_on| f32::from(u8::from(goes_on))));
-    let end = looked.end.as_ref();
-    let fine = around(works, fine, end);
-    let coarse = coarse.zip(looked.coarse).map(|(image, (_, to))| {
-        let end = end.map(|end| end.on(&to));
-        let image = [(*image, image.block)];
-        (around(works, &image, end.as_ref()), to)
-    });
 
     let rows = works.numbers.len() as u32;
     let sides = |block: Block| block.size.map(|side| side as f32);
@@ -175,42 +184,14 @@ pub(crate) fn looked(
     works.add_long(work, &name, most * block.count(), most)
 }
 
-/// The pieces of an image as light, side by side. If the outermost colors go on,
-/// they are around it.
-fn around(works: &mut Works, pieces: &[(Image, Block)], end: Option<&End>) -> Image {
-    if let [(image, _)] = pieces
-        && end.is_none()
-        && !image.stored
-    {
-        return *image;
+/// An image as light. If its outermost colors go on, they are around it.
+fn around(works: &mut Works, image: Image, end: Option<&End>) -> Image {
+    let is_study = matches!(image.from, From::Study(_));
+    if is_study || end.is_none() && !image.stored {
+        return image;
     }
-    let all = all_of(pieces);
     let one = [i32::from(end.is_some()); 2];
-    let block = all.grown(one, one);
-    let reads = pieces.iter().map(|(image, part)| (image.from, *part));
-    let from = works.once(reads.collect(), |works| {
-        let parts = pieces.iter().map(|(image, part)| {
-            // The ones at a side also have what goes on there.
-            let side = |of: [i32; 2], all: [i32; 2]| {
-                [0, 1].map(|axis| i32::from(of[axis] == all[axis]) * one[axis])
-            };
-            let part = part.grown(side(part.min, all.min), side(part.max(), all.max()));
-            lit(works, image, part, end);
-            [0, 1].map(|axis| (part.min[axis] - block.min[axis]) as u32)
-        });
-        (parts.collect(), block.size)
-    });
-    Image {
-        from,
-        block,
-        stored: false,
-    }
-}
-
-/// The box around all pieces of an image.
-fn all_of(pieces: &[(Image, Block)]) -> Block {
-    let parts = pieces.iter().map(|(_, part)| *part);
-    parts.fold(Block::default(), Block::with)
+    lit(works, &image, image.block.grown(one, one), end)
 }
 
 #[cfg(test)]

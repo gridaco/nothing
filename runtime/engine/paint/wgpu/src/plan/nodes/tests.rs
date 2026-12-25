@@ -1,7 +1,7 @@
 use super::*;
 use nothing_picture::{
-    Behind, Color, Content, Drawing, Fill, Grid, Group, Items, Kind, Mask, Outline, Place, Rule,
-    Shape, Shared, Trace, Verb,
+    Behind, Color, Content, Drawing, Fill, Grid, Group, Items, Kind, Mask, Merged, Outline,
+    Picture, Place, Rule, Shape, Shared, Trace, Verb,
 };
 use std::sync::Arc;
 
@@ -46,7 +46,7 @@ fn group(about: Group, inside: &[Kind]) -> Items {
 fn listed<T>(items: Items, window: Block, look: impl FnOnce(&[Node<'_>]) -> T) -> T {
     let picture = Picture::of([100; 2], items);
     look(
-        Nodes::new(&picture, &window, &mut Cuts::default())
+        Nodes::new(Subject::Picture(&picture), window, &mut Cuts::default())
             .whole()
             .nodes,
     )

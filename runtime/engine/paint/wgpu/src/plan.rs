@@ -18,6 +18,7 @@ pub(crate) mod nodes;
 pub(crate) mod order;
 mod sources;
 mod stills;
+pub(crate) mod study;
 
 use crate::{
     average::Quality,
@@ -31,16 +32,19 @@ use crate::{
 };
 use nodes::{HALVINGS, Nodes};
 use nothing_picture::{Blend, Bounds, Color, Gradient, Mark, Mesh, Pixels, Reading, Shadow};
+use study::Study;
 
 /// What a picture takes to paint. The numbers in it count from the start of
 /// these lists.
 #[derive(Debug, Default)]
 pub(crate) struct Plan<'a> {
     pub(crate) images: Vec<Image<'a>>,
-    /// The first one is the picture itself.
+    /// The first one is the picture itself, or the study.
     pub(crate) stills: Vec<Still<'a>>,
     /// All stills in an order in which each one comes after all that it reads.
     pub(crate) order: Vec<usize>,
+    /// All that is on the textures of the studies that looks can read.
+    pub(crate) studies: Vec<Block>,
     pub(crate) saves: Saves,
 }
 
@@ -108,8 +112,14 @@ pub(crate) enum Source<'a> {
         shadow: &'a Shadow,
         inner: bool,
     },
-    /// What an author's shader makes of a still.
+    /// What an author's shader makes of what it reads.
     Look(Looked<'a>),
+    /// Another still as light, for the texture of a study. If it has an end, its
+    /// outermost colors go on past that.
+    Lit {
+        still: usize,
+        end: Option<End>,
+    },
     /// What glass shows of a still.
     Behind {
         below: usize,
@@ -245,15 +255,18 @@ const LONG: u32 = LONGEST - 64;
 /// What takes less room after the next step of saving, see [`Room::less`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Saves {
-    /// What authors' shaders read. Before that, half a window reads the same.
-    pub(crate) looks: bool,
+    /// Looks that read much and could find it in a study.
+    pub(crate) studies: bool,
+    /// So many pixels are only there because a look may read them, though the
+    /// window shows none of them.
+    pub(crate) looks: u64,
     /// Planes that are out of focus.
     pub(crate) planes: bool,
 }
 
 impl Saves {
     pub(crate) fn any(self) -> bool {
-        self.looks || self.planes
+        self.studies || self.looks > 0 || self.planes
     }
 }
 
@@ -273,12 +286,17 @@ pub(crate) struct Room {
     /// How often a blur still has to halve what is painted smaller. `None` if
     /// that is done even where it shows.
     left: Option<u32>,
+    /// So many bytes all studies take at most.
+    pub(crate) studies: u64,
+    /// Whether a look that reads much finds it in a study, even if a window has
+    /// room for that.
+    ahead: bool,
     looks: Looks,
     planes: Planes,
 }
 
-/// How much an author's shader finds as fine as the picture. All else is there
-/// too, but painted smaller.
+/// How much an author's shader finds as fine as the picture, if that is painted
+/// in each window. All else is there too, but painted smaller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Looks {
     /// What the whole picture shows. So all windows find the same, and nobody
@@ -310,14 +328,32 @@ impl Room {
             corners: pixels as usize,
             each: pixels,
             left: Some(LEFT),
+            studies: BYTES / 2,
+            ahead: false,
             looks: Looks::Whole,
             planes: Planes::Fine,
+        }
+    }
+
+    /// What is left of it beside studies that take so many bytes.
+    pub(crate) fn beside(self, studies: u64) -> Self {
+        Self {
+            bytes: self.bytes.saturating_sub(studies),
+            studies: self.studies.saturating_sub(studies),
+            ..self
         }
     }
 
     /// The next step of saving, for a picture that has no room even if it is
     /// divided. Each step paints more of it smaller, and hides that less.
     pub(crate) fn less(self, saves: Saves) -> Option<Self> {
+        if saves.studies {
+            // This is the only step that nobody sees.
+            return Some(Self {
+                ahead: true,
+                ..self
+            });
+        }
         let next = match self.planes {
             Planes::Fine => Some(Planes::Plain),
             Planes::Plain => Some(Planes::Small),
@@ -326,7 +362,7 @@ impl Room {
         if let Some(planes) = next.filter(|_| saves.planes) {
             return Some(Self { planes, ..self });
         }
-        if saves.looks {
+        if saves.looks > 0 {
             // Maybe that is enough by itself.
             let (looks, planes) = (Looks::Near, Planes::Fine);
             return Some(Self {
@@ -356,23 +392,15 @@ impl Room {
         window.count() * 4 <= self.pixels
     }
 
+    /// Whether so many pixels are much for one of many images.
+    pub(crate) fn is_much(&self, pixels: u64) -> bool {
+        pixels * 16 >= self.pixels
+    }
+
     /// How many pixels a texture can have that holds the images of all planes in
     /// a scene, side by side and with smaller copies.
     pub(crate) fn album(&self) -> u64 {
         4 * self.pixels
-    }
-
-    /// How many pixels something can have that a look reads, if several images
-    /// have pieces of it. A picture in 8K has four times what an image has room
-    /// for, and there is some around it.
-    fn in_pieces(&self) -> u64 {
-        6 * self.pixels
-    }
-
-    /// How many pixels each of those pieces has at most. The other half of an
-    /// image is for what a blur of it needs on top.
-    fn piece(&self) -> u64 {
-        (self.pixels / 2).max(1)
     }
 
     /// How many pixels all parts of the planes in a scene can take together,
@@ -396,10 +424,16 @@ const LEFT: u32 = 4;
 const BYTES: u64 = 1_400_000_000;
 
 impl<'a> Plan<'a> {
-    /// Plan the part of a picture that lies in a window. Some images can take
-    /// more pixels than there is room for, see [`fits`](Self::fits).
-    pub(crate) fn new(nodes: &'a Nodes<'_>, window: Block, quality: Quality, room: Room) -> Self {
-        stills::plan(nodes, window, quality, room)
+    /// Plan the part of a picture or a study that lies in a window. Some images
+    /// can take more pixels than there is room for, see [`fits`](Self::fits). If
+    /// looks in it need more studies than these, the answer is which.
+    pub(crate) fn new<'p>(
+        nodes: &'a Nodes<'p>,
+        window: Block,
+        how: (Quality, Room),
+        studies: &'a [Study<'p>],
+    ) -> Result<Self, Vec<Study<'p>>> {
+        stills::plan(nodes, window, how, studies)
     }
 
     /// How many pixels all images and stills have together.
@@ -427,30 +461,33 @@ fn fits(sides: [f64; 2], room: u64) -> bool {
 mod tests {
     use super::*;
 
-    /// Planes out of focus hide best that they are painted smaller. What a look
-    /// reads far away gets softer, and that shows.
+    /// A study changes nothing that anybody sees. Planes out of focus hide best
+    /// that they are painted smaller. What a look reads far away gets softer, and
+    /// that shows.
     #[test]
-    fn it_saves_on_planes_before_looks() {
+    fn what_shows_the_least_is_saved_first() {
         let mut room = Room::of(1000);
         let mut saved = Vec::new();
-        // Both have something to save until they are at their last step.
+        // All have something to save until they are at their last step.
         loop {
             let saves = Saves {
+                studies: !room.ahead,
                 planes: room.planes != Planes::Small,
-                looks: room.looks != Looks::Near,
+                looks: u64::from(room.looks != Looks::Near),
             };
             if !saves.any() {
                 break;
             }
             room = room.less(saves).unwrap();
-            saved.push((room.planes, room.looks));
+            saved.push((room.ahead, room.planes, room.looks));
         }
         let expected = [
-            (Planes::Plain, Looks::Whole),
-            (Planes::Small, Looks::Whole),
-            (Planes::Fine, Looks::Near),
-            (Planes::Plain, Looks::Near),
-            (Planes::Small, Looks::Near),
+            (true, Planes::Fine, Looks::Whole),
+            (true, Planes::Plain, Looks::Whole),
+            (true, Planes::Small, Looks::Whole),
+            (true, Planes::Fine, Looks::Near),
+            (true, Planes::Plain, Looks::Near),
+            (true, Planes::Small, Looks::Near),
         ];
         assert_eq!(saved, expected);
     }

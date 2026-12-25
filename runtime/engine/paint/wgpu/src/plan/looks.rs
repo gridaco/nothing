@@ -4,14 +4,15 @@
 //! gets all that there is. Around what the picture shows, that is as fine as the
 //! picture. What lies farther away can be coarser.
 use super::{
-    Looks, Source, fits,
+    LONG, Looks, Source, fits,
     nodes::{HALVINGS, List, What},
     sources::Here,
     stills::{Name, Planner, Role},
+    study::Study,
 };
 use crate::{
     effects,
-    look::Looked,
+    look::{Input, Looked},
     pixels::{Area, Block, ToPixels},
 };
 use nothing_picture::{Effect, Look};
@@ -31,6 +32,18 @@ const FEW: u64 = 256 * 256;
 /// If all that there is has at most so many times the pixels of the fine part,
 /// everything is fine. That takes at most twice as long as both parts would.
 const MANY: u64 = 4;
+
+/// All that a look reads.
+struct Parts<'a> {
+    /// What is as fine as the picture.
+    fine: Block,
+    /// If that isn't all: everything, on an image that is smaller, and the way
+    /// there from the pixels of the fine one.
+    coarse: Option<(List<'a>, Block, ToPixels)>,
+}
+
+/// Where it finds them.
+type Inputs = (Input, Option<(Input, ToPixels)>);
 
 impl<'a> Planner<'a, '_> {
     /// Ask an author's shader, which is one of the steps of a group. `count` of
@@ -75,86 +88,124 @@ impl<'a> Planner<'a, '_> {
             shows(list, far)
         };
         let there = all(list);
-        let whole = Block::around(there);
         let room = self.room.pixels;
         let has_room = |block: &Block| fits(block.size.map(f64::from), room);
         let shown = here.shown.area();
-        let least = near(&shown, &there, has_room);
-        let least = least.unwrap_or_else(|| around(&shown, LEAST, &there));
-        let (fine, much) = match self.room.looks {
-            Looks::Whole => {
-                let fine = near(&shown.with(picture), &there, has_room);
-                let fine = fine.or_else(|| self.in_pieces(&picture, &shown, &there));
-                let fine = fine.unwrap_or(least);
-                self.plan.saves.looks |= fine.count() > least.count();
-                (fine, 0)
-            }
-            // The same for all windows.
-            Looks::Near => (least, room / 4),
-        };
-        let few = fine.count().max(FEW).min(room);
-        // Nobody can tell the pixels of a rough image apart, so what is coarser
-        // does as well there.
-        let many = if rough { 1 } else { MANY };
-        let is_all = fine == whole || whole.count() <= many * few && has_room(&whole);
-        let much = few.max(much);
 
-        let input = Role::after(count - 1);
-        let coarse = (!is_all).then(|| {
-            let halved = |much| {
-                let times = self.halvings(list, [HALVINGS; 2], &there, much);
-                let smaller = self.smaller(list, times);
-                (times, smaller, Block::around(all(smaller)))
+        // Little of it is painted again in each window.
+        let fine = near(&shown.with(picture), &there, has_room);
+        let can = !group.on_part && fine.is_none_or(|fine| self.room.is_much(fine.count()));
+        let ahead = (can && (self.room.ahead || fine.is_none()))
+            .then(|| ample(&picture, &shown, &there))
+            .flatten()
+            .map(|fine| self.parts_of(list, &all, fine, (rough, None)))
+            .and_then(|parts| self.ahead(list, (at, count), &parts));
+        let (fine, coarse) = ahead.unwrap_or_else(|| {
+            let least = near(&shown, &there, has_room);
+            let least = least.unwrap_or_else(|| around(&shown, LEAST, &there));
+            let (fine, much) = match fine.filter(|_| self.room.looks == Looks::Whole) {
+                Some(fine) => {
+                    let saves = &mut self.plan.saves;
+                    saves.studies |= can && !self.room.ahead;
+                    saves.looks += fine.count().saturating_sub(least.count());
+                    (fine, None)
+                }
+                // The same for all windows. What it is made of can need more: a
+                // plane has four pixels for each that shows it.
+                None => (least, Some(room / 4)),
             };
-            // Smaller windows don't make this one smaller, and it can get a bit
-            // larger because its pixels are whole.
-            let (times, smaller, block) = Some(halved(much))
-                .filter(|(.., block)| has_room(block))
-                .unwrap_or_else(|| halved(much / 2));
-            let still = self.worked_on(here, Name::new(smaller, at, input), block);
-            let not_moved = ToPixels::scaled([1.; 2]).moved(list.nudge.by().map(|by| -by));
-            (still, ToPixels::halving(times).after(&not_moved))
+            let Parts { fine, coarse } = self.parts_of(list, &all, fine, (rough, much));
+            let mut still = |list, block| {
+                let name = Name::new(list, at, Role::after(count - 1));
+                Input::Still(self.worked_on(here, name, block))
+            };
+            let coarse = coarse.map(|(list, block, to)| (still(list, block), to));
+            (still(list, fine), coarse)
         });
-        let fine = if is_all { whole } else { fine };
         Source::Look(Looked {
             look,
             place: node.place,
             back,
             within,
             end,
-            fine: self.pieces(here, Name::new(list, at, input), fine),
+            fine,
             coarse,
-            all: whole,
+            all: Block::around(there),
             rough,
         })
     }
 
-    /// All that the picture shows, if there is room for it in pieces. That is the
-    /// same for all that ask for it, so it is only painted once in a window.
-    fn in_pieces(&self, picture: &Area, shown: &Area, all: &Area) -> Option<Block> {
-        let block = around(picture, WIDER, all);
-        // Rounding makes hardly more of what is asked for.
-        let is_all = block.with(around(shown, LEAST, all)) == block;
-        let has_room = fits(block.size.map(f64::from), self.room.in_pieces());
-        (is_all && has_room).then_some(block)
+    /// All that a look reads, if at least this is fine. The rest takes `much`
+    /// pixels, or as many as the fine part. `all` tells what there is on an image.
+    fn parts_of(
+        &self,
+        list: List<'a>,
+        all: &impl Fn(List<'a>) -> Area,
+        fine: Block,
+        (rough, much): (bool, Option<u64>),
+    ) -> Parts<'a> {
+        let room = self.room.pixels;
+        let has_room = |block: &Block| fits(block.size.map(f64::from), room);
+        let there = all(list);
+        let whole = Block::around(there);
+        let few = fine.count().max(FEW).min(room);
+        // Nobody can tell the pixels of a rough image apart, so what is coarser
+        // does as well there. And where room is short, less is better.
+        let many = if rough || much.is_some() { 1 } else { MANY };
+        if fine == whole || whole.count() <= many * few && has_room(&whole) {
+            return Parts {
+                fine: whole,
+                coarse: None,
+            };
+        }
+        let halved = |much| {
+            let times = self.halvings(list, [HALVINGS; 2], &there, much);
+            let smaller = self.smaller(list, times);
+            (times, smaller, Block::around(all(smaller)))
+        };
+        // It can get a bit larger because its pixels are whole.
+        let much = much.unwrap_or(few);
+        let (times, smaller, block) = Some(halved(much))
+            .filter(|(.., block)| has_room(block))
+            .unwrap_or_else(|| halved(much / 2));
+        let not_moved = ToPixels::scaled([1.; 2]).moved(list.nudge.by().map(|by| -by));
+        let to = ToPixels::halving(times).after(&not_moved);
+        Parts {
+            fine,
+            coarse: Some((smaller, block, to)),
+        }
     }
 
-    /// Ask for all these pixels of a still, each with the part that it has. If
-    /// they are too many for one, pieces of them are stills of their own.
-    fn pieces(&mut self, by: &Here<'a>, name: Name<'a>, block: Block) -> Vec<(usize, Block)> {
-        if fits(block.size.map(f64::from), self.room.pixels) {
-            return vec![(self.worked_on(by, name, block), block)];
+    /// Find these parts in studies. `None` if there is no room for them. `step`
+    /// tells which group it is, and how many of its steps are done after the
+    /// look.
+    fn ahead(&mut self, list: List<'a>, step: (usize, usize), parts: &Parts<'a>) -> Option<Inputs> {
+        let fine = self.nodes.study(list, step, parts.fine);
+        let coarse = parts.coarse.as_ref();
+        let coarse = coarse.map(|(list, block, to)| (self.nodes.study(*list, step, *block), to));
+        let new = [Some(&fine), coarse.as_ref().map(|(study, _)| study)];
+        let new = new.into_iter().flatten();
+        let new = new.filter(|study| self.find(study).is_none());
+        let takes = |studies: &mut dyn Iterator<Item = &Study<'_>>| -> u64 {
+            studies.map(Study::bytes).sum()
+        };
+        if takes(&mut new.chain(&self.missing)) > self.room.studies {
+            return None;
         }
-        let mut parts = vec![block];
-        while parts[0].count() > self.room.piece() {
-            parts = parts.into_iter().flat_map(Block::halves).collect();
-        }
-        let pieces = parts.into_iter().map(|part| {
-            // A pixel at a slanted edge can show the one beside it.
-            let there = part.grown([2; 2], [2; 2]).near(block);
-            (self.piece_of(by, name, there), part)
-        });
-        pieces.collect()
+        let mut input = |study| {
+            let found = self.find(&study);
+            Input::Study(found.unwrap_or_else(|| {
+                self.missing.push(study);
+                self.studies.len() + self.missing.len() - 1
+            }))
+        };
+        Some((input(fine), coarse.map(|(study, to)| (input(study), *to))))
+    }
+
+    /// The number of a study that has all of this one.
+    fn find(&self, study: &Study<'_>) -> Option<usize> {
+        let mut known = self.studies.iter().chain(&self.missing);
+        known.position(|other| other.has(study))
     }
 }
 
@@ -163,11 +214,29 @@ fn around(area: &Area, by: f64, all: &Area) -> Block {
     Block::around(area.wider(by).within(*all))
 }
 
+/// So many pixels around it are fine if there is room.
+fn wide(area: &Area) -> (f64, f64) {
+    let [width, height] = [0, 1].map(|axis| area.max[axis] - area.min[axis]);
+    let longer = width.max(height);
+    (longer, (longer * WIDE).max(WIDER))
+}
+
 /// The same with some pixels, or with as few as it needs if there isn't room for
 /// more.
 fn near(area: &Area, all: &Area, has_room: impl Fn(&Block) -> bool) -> Option<Block> {
-    let [width, height] = [0, 1].map(|axis| area.max[axis] - area.min[axis]);
-    let wide = (width.max(height) * WIDE).max(WIDER);
-    let tries = [wide, LEAST].map(|by| around(area, by, all));
+    let tries = [wide(area).1, LEAST].map(|by| around(area, by, all));
     tries.into_iter().find(has_room)
+}
+
+/// All that a picture shows, with as many pixels around it as a texture can have
+/// at most. That is the same for all windows. `None` if one of them needs more.
+fn ample(picture: &Area, shown: &Area, all: &Area) -> Option<Block> {
+    let (longer, wide) = wide(picture);
+    // Its pixels are whole.
+    let most = (f64::from(LONG) - longer) / 2. - 1.;
+    let block = around(picture, wide.min(most).max(LEAST), all);
+    // Rounding makes hardly more of what is asked for.
+    let is_all = block.with(around(shown, LEAST, all)) == block;
+    let has_place = block.size.iter().all(|&side| side <= LONG);
+    (is_all && has_place).then_some(block)
 }

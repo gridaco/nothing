@@ -4,7 +4,7 @@ use super::*;
 use crate::paint::tests::{
     endless::room,
     space::{self, View, open, view},
-    windows,
+    windows::{self, CORNERS},
 };
 use nothing_picture::{Lens, Pose};
 
@@ -15,13 +15,15 @@ fn windows_with_looks_fit_together() {
     let mut painter = painter();
     let wave = |size| look(WAVE, &numbers([size]), size.abs());
     let blur = |sigma| Effect::Blur { sigma };
+    let flip = || look(FLIP, &numbers([360.]), 0.);
     for (seed, steps, far) in [
         (0, vec![wave(12.)], 5),
         (1, vec![wave(12.), blur(3.), wave(-5.)], 5),
         (2, vec![blur(6.), look(KEEP, &[], 0.)], 5),
-        // This reads on the other side of the picture. That is painted coarser,
-        // so it only is the same if it is soft.
-        (0, vec![blur(12.), look(FLIP, &numbers([360.]), 0.)], 12),
+        // These read on the other side of the picture. Where nothing is soft,
+        // some corners in it are as different as without a look.
+        (0, vec![blur(12.), flip()], 5),
+        (0, vec![flip()], CORNERS),
     ] {
         let inside = windows::picture(seed);
         let whole = u64::from(inside.size[0] * inside.size[1]);
@@ -34,6 +36,8 @@ fn windows_with_looks_fit_together() {
         for parts in [2, 5] {
             let other = squeezed(&mut painter, &picture, Quality::Draft, whole / parts);
             let (count, most) = apart(&one, &bytes(&other.unwrap()));
+            // More of them are in software.
+            let far = if coarse() > 0. { CORNERS } else { far };
             assert!(
                 most <= far,
                 "{seed} in {parts}: {count} are off by up to {most}"
@@ -90,7 +94,7 @@ fn a_look_finds_all_of_a_large_picture() {
 }
 
 /// Four boards that meet at a point.
-fn boards(size: f32, [x, y]: [f32; 2]) -> Vec<(Place, Kind)> {
+pub(super) fn boards(size: f32, [x, y]: [f32; 2]) -> Vec<(Place, Kind)> {
     let inks = [
         color(0.8, 0.2, 0.4, 1.),
         color(0.2, 0.6, 0.4, 1.),
