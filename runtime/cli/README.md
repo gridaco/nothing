@@ -33,6 +33,17 @@ commands and `editor` run them only with `--allow-shaders`, so add it for a
 project that you trust. Without it, `render`, `thumbnail` and `export` stop
 before the first frame if any scene of the project links one. `check` and
 `inspect` run nothing.
+
+A shader that takes too long is refused with its file and line, because a
+graphics card that is kept busy restarts for every open program. The engine
+counts steps. A line such as `x = x * 1.5;` takes 8, a turn of a loop 24 and a
+call of `source` 256. One point may take 524,288, which a loop with one call of
+`source` reaches after about 1,700 turns. Stay far below that. A finished pixel
+asks for up to 65 points, so that edges the shader draws come out smooth. If all
+of them would take more than that number together, it asks for fewer, and the
+edges get rougher. In such a loop that begins at about 25 turns. `render` writes
+the time of each frame into `receipt.json`, as `compose_us` in microseconds.
+
 Use `inspect PROJECT --check-inputs` for a handoff or an input audit.
 It runs CPU asset checks and adds an `inputs` array to the full inspection.
 These are absolute paths observed by the loader, including nested artwork,
