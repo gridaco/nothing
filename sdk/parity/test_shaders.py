@@ -148,3 +148,8 @@ class Shaders(SemanticCase):
                     group.shader(href, **controls)
                 self.assertEqual(scene.freeze(), blank)
                 self.assertIn(reason, other["refusal"])
+        if native_override() is not None:
+            # Only whoever opens the file knows its controls.
+            page = Scene(320, 180, fps=24)
+            page.group().shader(look, amuont=1, amount=1, paper="#F6EFE0FF")
+            self.check_files(page.freeze().ncf(), LOOKS, 'no control "amuont"')

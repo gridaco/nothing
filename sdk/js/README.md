@@ -111,6 +111,14 @@ fn effect(p: vec2f, color: vec4f, amount: f32) -> vec4f {
 `);
 ```
 
+A shader is a program, so Nothing runs those of a file only if you say so.
+`nothing check` runs none and needs no consent.
+
+```sh
+nothing check boat.nothing
+nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
+```
+
 - Every input after the first two is a control. Give each one a value by
   name, a number for an `f32` and a color for a `vec4f`. The returned
   handle has one property for each and no other, so any name works that

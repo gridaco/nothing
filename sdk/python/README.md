@@ -452,7 +452,8 @@ To render a frozen drawing with the Nothing CLI on your path, call
 `n.render(second, frames=[14, 8, 14])`. It returns one PNG byte string
 per frame in order. Pass `executable="/path/to/nothing"` to select a binary.
 The drawing is rendered alone, using host fonts. For a drawing that
-references external assets, save it beside those files and use
+references external assets or [shaders](#repaint-a-picture-with-your-own-shader-provisional),
+save it beside those files and use
 `nothing render` on disk. A missing executable
 raises `FileNotFoundError`. An unsuccessful render raises `RuntimeError`.
 
@@ -2045,6 +2046,15 @@ view = scene.camera("view")
 dusk = view.shader("looks/dusk.wgsl", amount=0)
 dusk.amount.linear([(48, 0), (72, 1)], fill="freeze")
 drawing = scene.freeze()
+```
+
+Save `drawing.ncf()` as `boat.nothing` next to `looks` and render it. A
+shader is a program, so Nothing runs those of a file only if you say so.
+`nothing check` runs none and needs no consent.
+
+```sh
+nothing check boat.nothing
+nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
 ```
 
 - Every input after the first two is a control. Give each one a value by

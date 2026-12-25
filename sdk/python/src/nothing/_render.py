@@ -33,8 +33,9 @@ def render(
     last track boundary after repeats, or last play end for action tracks,
     rounded up to a frame. A still has only frame zero. An out-of-range
     request fails the whole batch. fill="freeze" holds a property's value
-    without adding frames. For external assets or a longer hold, save
-    the drawing alongside its assets and render the project with the Nothing CLI.
+    without adding frames. For external assets, such as the file of a shader,
+    or for a longer hold, save the drawing alongside its assets and render
+    the project with the Nothing CLI.
     """
     if not isinstance(drawing, Drawing):
         raise TypeError("render requires a frozen Drawing")
@@ -55,6 +56,8 @@ def render(
     if not (1 <= width <= 8192 and 1 <= height <= 8192):
         raise ValueError("Nothing requires 1 to 8192 pixels per axis")
 
+    # The script made this drawing itself, so its shaders may run.
+    consent = [] if scene.find(".//shader") is None else ["--allow-shaders"]
     with TemporaryDirectory(prefix="nothing-") as directory:
         binary = _cli(executable)
         source = Path(directory) / "scene.nothing"
@@ -65,6 +68,7 @@ def render(
                 binary,
                 "render",
                 "--strict",
+                *consent,
                 source,
                 "--frames",
                 ",".join(map(str, batch)),
