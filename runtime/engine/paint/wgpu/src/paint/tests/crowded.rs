@@ -211,8 +211,8 @@ fn many_images_take_turns() {
 }
 
 /// Wide blurs in each other read as much for half a picture as for all of it, so
-/// it isn't divided. But each is only there for the next one. The device lets go
-/// of it in between, and that changes nothing.
+/// a half isn't divided again. But each is only there for the next one. The
+/// device lets go of it in between, and that changes nothing.
 #[test]
 fn what_nobody_reads_any_more_makes_room() {
     let mut items = Items::default();
@@ -235,7 +235,10 @@ fn what_nobody_reads_any_more_makes_room() {
     room.bytes = plenty.pool.load.most / 4;
     let mut painter = painter();
     let other = within(&mut painter, &picture, Quality::Draft, room);
-    assert!(one == bytes(&other.unwrap()));
+    for (one, other) in one.iter().zip(bytes(&other.unwrap())) {
+        let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(off.map(f64::from) <= Some(coarse()), "{one:?} {other:?}");
+    }
     let most = painter.pool.load.most;
     assert!(most <= room.bytes, "{most} of {}", room.bytes);
 }

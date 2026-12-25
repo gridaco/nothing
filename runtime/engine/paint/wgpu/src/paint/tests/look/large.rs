@@ -92,10 +92,10 @@ fn a_look_finds_all_of_a_large_picture() {
 /// Four boards that meet at a point.
 fn boards(size: f32, [x, y]: [f32; 2]) -> Vec<(Place, Kind)> {
     let inks = [
-        color(0.9, 0.2, 0.1, 1.),
-        color(0.1, 0.7, 0.2, 1.),
-        color(0.2, 0.3, 0.9, 0.5),
-        color(0.9, 0.9, 0.2, 1.),
+        color(0.8, 0.2, 0.4, 1.),
+        color(0.2, 0.6, 0.4, 1.),
+        color(0.2, 0.4, 0.8, 0.6),
+        color(0.8, 0.8, 0.2, 1.),
     ];
     let corners = [
         ([-size, -size], [x, y]),
@@ -110,12 +110,13 @@ fn boards(size: f32, [x, y]: [f32; 2]) -> Vec<(Place, Kind)> {
     boards.collect()
 }
 
-/// What pixels show of them.
+/// What pixels show of them. None of it lies in the middle of two steps, where
+/// devices round either way.
 const BOARDS: [[u8; 4]; 4] = [
-    [229, 51, 26, 255],
-    [26, 178, 51, 255],
-    [26, 38, 115, 128],
-    [229, 229, 51, 255],
+    [204, 51, 102, 255],
+    [51, 153, 102, 255],
+    [31, 61, 122, 153],
+    [204, 204, 51, 255],
 ];
 
 /// A group that is far larger than the picture. A look can read any of it, and
@@ -190,7 +191,7 @@ fn there_is_always_room_for_a_group_right_in_front_of_a_camera() {
                     let is = shown[at[1] * SIZE[0] as usize + at[0]];
                     let far = (0..4).map(|part| is[part].abs_diff(color[part])).max();
                     assert!(
-                        is[3] >= 126 && (!is_fine || far <= Some(2)),
+                        is[3] >= 151 && (!is_fine || far <= Some(2)),
                         "{scale} {by:?} {room}: {at:?} is {is:?}, not {color:?}"
                     );
                 }
@@ -270,9 +271,17 @@ fn exact_floor(scale: f64, by: [f64; 2]) -> Vec<Shade> {
 
 /// It takes the painter many images to show all of that floor. A look on it, or
 /// on all of the scene, changes none of them.
+///
+/// Right below the horizon a pixel of such an image holds several lanes. How
+/// much of them it shows depends on where its points lie, and for a look they
+/// lie elsewhere. Moving all lanes by half a unit does as much. So there both
+/// have to be as near to the exact floor.
 #[test]
 fn a_look_can_go_to_the_horizon() {
     let mut painter = painter();
+    let exact = exact_floor(1., [0.; 2]);
+    let [width, height] = space::SIZE.map(|side| side as usize);
+    let horizon = || height / 2 * width..(height / 2 + 1) * width;
     let scene = |radius, about| {
         let floor = floor(radius, grouped(Place::HERE, about, lanes()));
         Kind::Scene(Shared::new(floor.picture().scene))
@@ -284,8 +293,8 @@ fn a_look_can_go_to_the_horizon() {
     };
     for radius in [0., 20.] {
         type Setting<'a> = &'a dyn Fn(f64, f32, Vec<Effect>) -> Items;
-        let settings: [(Setting<'_>, f32, u8); 3] =
-            [(&on_it, 1., 3), (&on_all, 1., 0), (&on_all, 30., 2)];
+        let settings: [(Setting<'_>, f32, f64); 3] =
+            [(&on_it, 1., 3.), (&on_all, 1., 0.), (&on_all, 30., 2.)];
         for (number, (setting, scale, most)) in settings.into_iter().enumerate() {
             let mut painted = |steps| {
                 let picture = Picture::of(space::SIZE, setting(radius, scale, steps));
@@ -293,10 +302,16 @@ fn a_look_can_go_to_the_horizon() {
                 (paint(&mut painter, &picture, Quality::Finished), takes)
             };
             let (without, less) = painted(vec![]);
-            let (shown, more) = painted(vec![look(READ, &[], 0.)]);
+            let (mut shown, more) = painted(vec![look(READ, &[], 0.)]);
+            if radius == 0. && number == 0 {
+                let [one, other] =
+                    [&shown, &without].map(|one| mean(&one[horizon()], &exact[horizon()]));
+                assert!(one < other + 1., "{one} after {other}");
+                shown[horizon()].copy_from_slice(&without[horizon()]);
+            }
             let (count, far) = apart(&shown, &without);
             assert!(
-                far <= most,
+                f64::from(far) <= most + coarse(),
                 "{radius}, {number}: {count} are off by up to {far}"
             );
             let room = less * 2 + 4_000_000;

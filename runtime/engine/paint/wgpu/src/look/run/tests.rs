@@ -178,7 +178,8 @@ const BITS: &[&str] = &[
     "vec4u(extractBits(i, u.x, u.z))",
     "insertBits(u, v, 3u, 7u) + insertBits(u, v, 0u, 32u) + insertBits(u, v, v.w + 1u, 1u)",
     "vec4u(frexp(a * 100.0).exp)",
-    "vec4u(pack4x8snorm(a), pack4x8unorm(a * 0.5), pack2x16snorm(a.xy), pack2x16unorm(a.xy))",
+    // None of these lies in the middle of two steps. A card can round either way there.
+    "vec4u(pack4x8snorm(a), pack4x8unorm(a * 0.5), pack2x16snorm(a.xy), pack2x16unorm(a.xz * 0.35))",
     "vec4u(pack2x16float(vec2f(1.0, -2.0)), pack2x16float(vec2f(65504.0, 6.0e-8)), 0u, 0u)",
     "vec4u(pack4xU8(u), pack4xI8(i), pack4xU8Clamp(u), pack4xI8Clamp(i))",
     "unpack4xU8(0x7f80ff01u) + vec4u(unpack4xI8(0x7f80ff01u))",
