@@ -4,7 +4,7 @@ use crate::graphics::{
     AnimatedScalar, Content, Graphic, PathTrace, RectLight, Scalar, ScalarKey, Scene3d, Timing,
     UsdInstance,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use nothing_format::{
     model::Easing,
     ncf::{self, FrameRate, NcfDocument, Sample, UnqualifiedAttributes},
@@ -30,6 +30,17 @@ pub(super) fn studio(
         return Ok(None);
     };
     document.validate_with_root_extension(NS, "studio")?;
+    // Every other camera can have one. It works on a picture that is painted in
+    // 2D, and this one is traced.
+    let mut cameras = root.children().filter(|node| node.has_tag_name("camera"));
+    let filter = cameras.find_map(|camera| {
+        let mut parts = camera.children();
+        parts.find(|part| part.has_tag_name("filter"))
+    });
+    if let Some(filter) = filter {
+        let refused = anyhow!("the camera of a spatial studio trial takes no filter yet");
+        return Err(refused.context(ncf::location(document.path(), filter)));
+    }
     let parse = || -> Result<_> {
         let camera_node = root
             .children()
@@ -326,6 +337,21 @@ mod tests {
         let error = studio(&document, [960., 640.], &rate).unwrap_err();
         assert!(format!("{error:#}").contains("unexpected studio attribute \"bogus\""));
         assert!(format!("{error:#}").contains("main.nothing:"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_filter_on_the_camera_is_refused_where_it_stands() -> Result<()> {
+        let pose = "rotate-y=\"34.36\"";
+        let filtered = format!("{pose}><filter><blur sigma=\"2\"/></filter></camera>");
+        let source = APERTURE.replace(&format!("{pose}/>"), &filtered);
+        let document = NcfDocument::parse("main.nothing", source)?;
+        let rate = document.frame_rate()?.context("missing frame rate")?;
+        let error = studio(&document, [960., 640.], &rate).unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            "main.nothing:4:99 <filter>: the camera of a spatial studio trial takes no filter yet"
+        );
         Ok(())
     }
 
