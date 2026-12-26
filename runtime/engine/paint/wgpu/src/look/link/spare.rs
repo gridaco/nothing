@@ -9,7 +9,7 @@
 //!
 //! It is for Metal alone. Elsewhere only a whole variable can be handed to a
 //! function, and with a spare number the list is a part of one.
-use super::super::blocks_mut;
+use super::moves;
 use wgpu::naga::{
     Block, Expression, Function, GlobalVariable, Handle, Literal, Module, Range, Scalar, Span,
     Statement, StructMember, Type, TypeInner, UniqueArena,
@@ -88,7 +88,7 @@ impl Spare {
         // Where each expression is now.
         let mut now = Vec::with_capacity(expressions.len());
         for (_, mut expression, span) in std::mem::take(expressions).drain() {
-            move_parts(&mut expression, &now);
+            moves::in_expression(&mut expression, &now);
             let has_one = match expression {
                 Expression::LocalVariable(variable) => inside[variable.index()],
                 Expression::GlobalVariable(variable) => outside[variable.index()],
@@ -101,87 +101,17 @@ impl Spare {
             }
             now.push(at);
         }
+        moves::in_function(function, &now);
         for ((_, variable), has_one) in function.local_variables.iter_mut().zip(inside) {
-            let Some(init) = &mut variable.init else {
-                continue;
-            };
-            *init = now[init.index()];
-            if has_one {
+            if let (true, Some(init)) = (has_one, &mut variable.init) {
+                let expressions = &mut function.expressions;
                 let mut add = |expression| expressions.append(expression, Span::UNDEFINED);
                 let components = vec![*init, add(ZERO)];
                 let ty = variable.ty;
                 *init = add(Expression::Compose { ty, components });
             }
         }
-        let names = std::mem::take(&mut function.named_expressions).into_iter();
-        function.named_expressions = names.map(|(at, name)| (now[at.index()], name)).collect();
-        move_all(&mut function.body, &now);
         begin.append(&mut function.body);
         function.body = begin;
-    }
-}
-
-/// Let an expression name its parts where they are now.
-fn move_parts(expression: &mut Expression, now: &[Handle<Expression>]) {
-    let to = |part: &mut Handle<Expression>| *part = now[part.index()];
-    match expression {
-        Expression::AccessIndex { base: part, .. }
-        | Expression::Splat { value: part, .. }
-        | Expression::Swizzle { vector: part, .. }
-        | Expression::Load { pointer: part }
-        | Expression::Unary { expr: part, .. }
-        | Expression::Relational { argument: part, .. }
-        | Expression::As { expr: part, .. }
-        | Expression::Bitcast { expr: part, .. } => to(part),
-        Expression::Access { base, index } => [base, index].into_iter().for_each(to),
-        Expression::Binary { left, right, .. } => [left, right].into_iter().for_each(to),
-        Expression::Select {
-            condition,
-            accept,
-            reject,
-        } => [condition, accept, reject].into_iter().for_each(to),
-        Expression::Math {
-            arg,
-            arg1,
-            arg2,
-            arg3,
-            ..
-        } => {
-            to(arg);
-            [arg1, arg2, arg3].into_iter().flatten().for_each(to);
-        }
-        Expression::Compose { components, .. } => components.iter_mut().for_each(to),
-        // An author's function has no other expression with parts.
-        _ => {}
-    }
-}
-
-/// The same for all that a block does.
-fn move_all(block: &mut Block, now: &[Handle<Expression>]) {
-    let to = |value: &mut Handle<Expression>| *value = now[value.index()];
-    for statement in block.iter_mut() {
-        match statement {
-            Statement::Emit(range) => {
-                if let Some((first, last)) = range.first_and_last() {
-                    *range = Range::new_from_bounds(now[first.index()], now[last.index()]);
-                }
-            }
-            Statement::If {
-                condition: value, ..
-            }
-            | Statement::Switch {
-                selector: value, ..
-            } => to(value),
-            Statement::Loop { break_if, .. } => break_if.iter_mut().for_each(to),
-            Statement::Return { value } => value.iter_mut().for_each(to),
-            Statement::Store { pointer, value } => [pointer, value].into_iter().for_each(to),
-            Statement::Call {
-                arguments, result, ..
-            } => arguments.iter_mut().chain(result).for_each(to),
-            _ => {}
-        }
-        for block in blocks_mut(statement) {
-            move_all(block, now);
-        }
     }
 }

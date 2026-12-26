@@ -1,6 +1,9 @@
 //! A card runs the same functions, and it knows nothing of the code here.
 use super::*;
-use crate::{look::tables, testing::device};
+use crate::{
+    look::{link, tables},
+    testing::device,
+};
 use std::{borrow::Cow, fmt::Write};
 use wgpu::{naga, util::DeviceExt};
 
@@ -293,10 +296,16 @@ fn on_a_card(text: &str, count: usize) -> Vec<[u32; 4]> {
         );
     }
     text += "}";
-    // Tables are taken out before a card gets the functions of an author.
+    // Tables are taken out before a card gets the functions of an author, and
+    // Windows gets them in its own way.
     let (mut module, info) = checked(&text);
     tables::take_out(&mut module, &info);
     let (device, queue) = device();
+    let backend = device.adapter_info().backend;
+    if backend == wgpu::Backend::Dx12 {
+        let info = validated(&module);
+        link::fit(&mut module, &info, backend);
+    }
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
         source: wgpu::ShaderSource::Naga(Cow::Owned(module)),
@@ -356,10 +365,14 @@ fn on_a_card(text: &str, count: usize) -> Vec<[u32; 4]> {
 
 fn checked(text: &str) -> (Module, ModuleInfo) {
     let module = naga::front::wgsl::parse_str(text).unwrap();
+    let info = validated(&module);
+    (module, info)
+}
+
+fn validated(module: &Module) -> ModuleInfo {
     let flags = naga::valid::ValidationFlags::all();
     let mut validator = naga::valid::Validator::new(flags, naga::valid::Capabilities::empty());
-    let info = validator.validate(&module).unwrap();
-    (module, info)
+    validator.validate(module).unwrap()
 }
 
 fn function(module: &Module, name: &str) -> Handle<Function> {

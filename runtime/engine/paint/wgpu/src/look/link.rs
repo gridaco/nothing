@@ -3,7 +3,9 @@
 //! Each of the two is read by itself, and they only meet as modules. So their
 //! names never get in each other's way, whatever an author chooses. And a
 //! mistake is always one in the author's own text, with its own lines.
+mod moves;
 mod spare;
+mod two_rows;
 
 use super::{
     Control, Program, blocks_mut,
@@ -14,7 +16,7 @@ use std::fmt::Write;
 use wgpu::Backend;
 use wgpu::naga::{
     Arena, Block, Constant, EntryPoint, Expression, Function, GlobalVariable, Handle, Module, Span,
-    Statement, Type, front::wgsl,
+    Statement, Type, front::wgsl, valid::ModuleInfo,
 };
 
 const OURS: &str = concat!(
@@ -31,9 +33,7 @@ pub(super) const ROWS: usize = 3;
 pub(super) fn linked(program: &Program, backend: Backend) -> Module {
     let ours = ours(program.controls());
     let mut module = program.module.clone();
-    if backend == Backend::Metal {
-        spare::keep(&mut module);
-    }
+    fit(&mut module, &program.info, backend);
     let mut theirs = module.functions.take();
     let mut now = Now::default();
     now.move_things(&ours, program.left, &mut module);
@@ -67,6 +67,15 @@ pub(super) fn linked(program: &Program, backend: Backend) -> Module {
     });
     module.entry_points = entries.collect();
     module
+}
+
+/// Work around what goes wrong with an author's functions on devices like this.
+pub(super) fn fit(module: &mut Module, info: &ModuleInfo, backend: Backend) {
+    match backend {
+        Backend::Metal => spare::keep(module),
+        Backend::Dx12 => two_rows::load(module, info),
+        _ => {}
+    }
 }
 
 /// Our part, with a function in the author's place that takes the same inputs.
@@ -328,9 +337,27 @@ mod tests {
                  let turned = row.turn * p;
                  return color * vec4f(turned.yx, kept[i], f32(bitcast<u32>(sizes[i])));
              }",
+            // And whatever can happen to a list of small matrices, see `two_rows`.
+            "struct Row { much: f32, turns: array<mat2x2f, 2> }
+             const ROW = Row(0.5, array(mat2x2f(), mat2x2f(1.0, 2.0, 3.0, 4.0)));
+             fn turned(row: Row, p: vec2f) -> vec2f { return row.turns[1] * p; }
+             fn effect(p: vec2f, color: vec4f) -> vec4f {
+                 let i = i32(p.x) % 2;
+                 var row = Row(p.x, ROW.turns);
+                 var sum = turned(row, p);
+                 while sum.x < 5.0 {
+                     let rows = array(row, ROW);
+                     let turns = rows[i].turns;
+                     sum += turns[i] * p + rows[1].turns[0][i];
+                     row.turns = turns;
+                     if sum.y > 2.0 { sum += Row(1.0, rows[0].turns).turns[i] * sum; }
+                 }
+                 return color * vec4f(sum, 0.0, 1.0);
+             }",
         ] {
-            joined(text, Backend::Metal);
-            joined(text, Backend::Vulkan);
+            for backend in [Backend::Metal, Backend::Vulkan, Backend::Dx12] {
+                joined(text, backend);
+            }
         }
     }
 }

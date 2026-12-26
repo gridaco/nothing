@@ -136,6 +136,44 @@ fn a_card_takes_every_list() {
     }
 }
 
+/// Direct3D places a matrix with two rows differently in a structure. Whoever
+/// puts a list of them into one never has to know that.
+#[test]
+fn a_card_takes_small_matrices() {
+    let mut painter = painter();
+    for body in [
+        "return last(give(1.0).all[i]);",
+        "return taken(KEPT, i);",
+        "return second(give(1.0).all);",
+        "let all = give(1.0).all; return (all[i] * vec2f(0.0, 1.0)).y;",
+        "let more = Turns(0.5, give(1.0).all, KEPT.rows); return last(more.all[i]);",
+        "let both = Both(array(KEPT, give(1.0)), 1.0); return last(both.turns[i].all[i]);",
+        "let rows = give(1.0).rows; return (rows[i][0] * vec3f(0.0, 0.0, 1.0)).x;",
+        "var sum = 0.0;
+         for (var k = 0; k < 2; k++) { let now = give(f32(k)); sum += now.much * last(now.all[k]); }
+         return sum;",
+        "if i > 0 { let now = give(1.0); return last(now.all[i]) * now.all[0][0].x; } return 0.0;",
+    ] {
+        let text = format!(
+            "struct Turns {{ much: f32, all: array<mat2x2f, 2>, rows: array<array<mat3x2f, 1>, 2> }}
+             struct Both {{ turns: array<Turns, 2>, end: f32 }}
+             const KEPT = Turns(
+                 0.5,
+                 array(mat2x2f(1.0, 0.0, 0.0, 0.0), mat2x2f(0.0, 0.25, 0.5, 0.75)),
+                 array(array(mat3x2f()), array(mat3x2f(0.0, 0.25, 0.5, 0.0, 0.75, 1.0))),
+             );
+             fn give(much: f32) -> Turns {{ var turns = KEPT; turns.much = much; return turns; }}
+             fn last(turn: mat2x2f) -> f32 {{ return turn[1].y; }}
+             fn taken(turns: Turns, i: i32) -> f32 {{ return last(turns.all[i]); }}
+             fn second(all: array<mat2x2f, 2>) -> f32 {{ return last(all[1]); }}
+             fn shown(i: i32) -> f32 {{ {body} }}
+             fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color * shown(i32(color.a)); }}"
+        );
+        let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
+        assert_eq!(painted[40 * 5 + 5], [191, 0, 0, 191], "{body}");
+    }
+}
+
 /// An `alias` is only another name for a type, also if two stand for the same.
 #[test]
 fn a_type_can_have_several_names() {
