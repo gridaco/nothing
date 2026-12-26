@@ -262,6 +262,80 @@ fn media_listing_skips_only_the_root_project_cover() -> Result<()> {
     Ok(())
 }
 
+/// Whoever reads a named pipe waits until somebody writes into it, and nobody may ever do that.
+#[test]
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+fn the_media_library_never_reads_a_named_pipe() -> Result<()> {
+    use nothing_engine::editor::{EditorCommand, EditorSession};
+    use serde_json::{Value, json};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let (project, outside) = (tempfile::tempdir()?, tempfile::tempdir()?);
+    let root = project.path();
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 24/1 size 40x32\n[0,5) V1 art.nothing\n",
+    )?;
+    fs::write(root.join("art.nothing"), "<scene/>")?;
+    std::os::unix::fs::symlink("art.nothing", root.join("same.nothing"))?;
+    for folder in ["act", "assets"] {
+        fs::create_dir(root.join(folder))?;
+    }
+    let readers = Arc::new(AtomicUsize::new(0));
+    for pipe in [
+        "a.png",
+        "b.gif",
+        "c.mp4",
+        "d.wav",
+        "e.nothing",
+        "act/composition.timeline",
+        "assets/f.png",
+    ] {
+        let (pipe, readers) = (root.join(pipe), Arc::clone(&readers));
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&pipe)
+                .status()?
+                .success()
+        );
+        // Whoever writes into a pipe waits as well, until somebody reads it.
+        std::thread::spawn(move || {
+            while let Ok(_writer) = fs::OpenOptions::new().write(true).open(&pipe) {
+                readers.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    }
+
+    let mut editor = EditorSession::open(root)?;
+    let mut send = |mut request: Value| -> Result<Value> {
+        request["revision"] = editor.state().revision.into();
+        let command: EditorCommand = serde_json::from_value(request)?;
+        Ok(editor.dispatch(command)?)
+    };
+    let listed = send(json!({"op": "listMedia"}))?;
+    let sources: Vec<_> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["art.nothing", "same.nothing"]);
+    assert_eq!(readers.load(Ordering::SeqCst), 0);
+    for source in ["a.png", "e.nothing", "act"] {
+        let place = json!({"op": "placeMedia", "source": source, "track": "V2", "frame": 0});
+        assert!(send(place).is_err(), "{source}");
+    }
+    let empty = outside.path().join("f.png");
+    fs::write(&empty, "")?;
+    let imported = send(json!({"op": "importMedia", "files": [empty]}))?;
+    assert_eq!(imported["sources"], json!(["assets/f-2.png"]));
+    assert_eq!(readers.load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
 #[cfg(all(target_os = "macos", feature = "host-audio"))]
 #[test]
 fn a_movie_drop_preserves_the_last_sample_when_its_duration_ends_between_frames() -> Result<()> {

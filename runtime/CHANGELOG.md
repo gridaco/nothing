@@ -105,6 +105,8 @@
   at all, and renaming one of its markers closed the film.
 - You can trim a clip inside a composition that the film also shows in part. If
   that part cut off the end of the clip, the film closed with an error.
+- The list of media works with a named pipe in the film's folder. The editor used
+  to wait for the pipe and answered nothing more.
 - A movie shows at an odd width or height, too, for example in a film of 853 by
   480. It used to give an error in place of the picture. For the same reason the
   timeline showed nothing of movies of some sizes, such as 2560 by 1600.

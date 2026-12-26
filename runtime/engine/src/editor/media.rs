@@ -214,10 +214,13 @@ fn plain_name(stem: &str) -> String {
     }
 }
 
-/// Whether two files hold the same bytes, read a piece at a time.
+/// Whether two ordinary files hold the same bytes, read a piece at a time.
 fn same_bytes(a: &Path, b: &Path) -> bool {
     use std::io::Read;
-    let length = |path: &Path| fs::metadata(path).ok().map(|file| file.len());
+    let length = |path: &Path| {
+        let file = fs::metadata(path).ok()?;
+        file.is_file().then(|| file.len())
+    };
     if length(a).is_none() || length(a) != length(b) {
         return false;
     }
@@ -321,6 +324,7 @@ impl EditorSession {
                         });
                     }
                 } else if probe::recognized(&path)
+                    && path.is_file()
                     && let Some(found) = self.measured(&path).probe
                 {
                     items.push(MediaItem {
@@ -342,11 +346,13 @@ impl EditorSession {
         Ok(items)
     }
 
-    /// The working text of a file of the film, or what is on disk.
+    /// The working text of a file of the film, or what is on disk. Only an
+    /// ordinary file has one: a named pipe could keep its reader waiting.
     fn text(&self, file: &Path) -> Option<Arc<[u8]>> {
         match self.working.get(file) {
             Some(bytes) => Some(Arc::clone(bytes)),
-            None => fs::read(file).ok().map(Into::into),
+            None if file.is_file() => fs::read(file).ok().map(Into::into),
+            None => None,
         }
     }
 
