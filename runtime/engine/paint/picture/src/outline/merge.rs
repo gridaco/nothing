@@ -413,6 +413,10 @@ mod tests {
     /// Whether a merged shape holds the points that it should, so many across
     /// and down.
     fn check(shapes: &[&Outline], how: Merge, count: u32) {
+        check_from([-9.77, -6.41], 121.8 / f64::from(count), shapes, how, count);
+    }
+
+    fn check_from(first: Point, step: f64, shapes: &[&Outline], how: Merge, count: u32) {
         let made = Outline::merged(shapes, how);
         let truth = |at: Point| {
             let inside = shapes.iter().map(|shape| shape.holds(at));
@@ -426,10 +430,9 @@ mod tests {
         };
         for row in 0..count {
             for column in 0..count {
-                let step = 121.8 / f64::from(count);
                 let at = [
-                    f64::from(column) * step - 9.77,
-                    f64::from(row) * step - 6.41,
+                    first[0] + f64::from(column) * step,
+                    first[1] + f64::from(row) * step,
                 ];
                 let is_in = truth(at);
                 // On an edge a rounding decides.
@@ -630,6 +633,32 @@ mod tests {
         let straight = ring(&[[6.25, 18.75], [100., 81.25], [100., 0.]]);
         for how in ALL {
             check(&[&steep, &straight], how, 40);
+        }
+    }
+
+    #[test]
+    fn edges_that_touch_can_change_places_there() {
+        // Two of its curves have the same slope and the same bend where they
+        // cross, at 62.5 and 50. Beside it they are a hair apart.
+        let hook = trace(Rule::NonZero, |pen| {
+            pen.start([100., 0.]);
+            pen.quad([50., 100.], [50., 0.]);
+            pen.quad([100., 100.], [0., 0.]);
+            pen.close();
+        });
+        // So have these two, at 66.7 and 16.7.
+        let bow = trace(Rule::NonZero, |pen| {
+            pen.start([50., 25.]);
+            pen.quad([75., 0.], [100., 50.]);
+        });
+        let waves = trace(Rule::EvenOdd, |pen| {
+            pen.start([50., 100.]);
+            pen.quad([50., 0.], [75., 25.]);
+            pen.quad([75., 0.], [0., 50.]);
+        });
+        for how in ALL {
+            check_from([57.51, 45.02], 0.11, &[&hook], how, 90);
+            check_from([61.51, 11.52], 0.11, &[&bow, &waves], how, 90);
         }
     }
 

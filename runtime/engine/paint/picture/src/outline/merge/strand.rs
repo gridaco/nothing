@@ -102,11 +102,14 @@ impl Strand {
             strand.curve.part(shares[0], shares[1])
         })];
         while let Some([a, b]) = parts.pop() {
-            if is_same(&a, &b, tiny) {
-                continue;
-            }
             let [from, to] = [a.start(), a.end()];
             let off = [from[1] - b.start()[1], to[1] - b.end()[1]];
+            let changes_places = off[0] * off[1] < 0.;
+            if is_same(&a, &b, tiny) {
+                // Nobody can tell where in there they do.
+                found.extend(changes_places.then_some((from[0] + to[0]) / 2.));
+                continue;
+            }
             let bows = [bow(&a), bow(&b)];
             if off[0].min(off[1]) + bows[0][0] - bows[1][1] > 0.
                 || off[0].max(off[1]) + bows[0][1] - bows[1][0] < 0.
@@ -120,9 +123,7 @@ impl Strand {
             let flat = wide / length([wide, to[1] - from[1]]);
             let is_small = |bow: [f64; 2]| (bow[1] - bow[0]) * flat <= tiny / 8.;
             if is_steady || wide <= tiny || bows.into_iter().all(is_small) {
-                if off[0] * off[1] < 0. {
-                    found.push(meet(&a, &b, off));
-                }
+                found.extend(changes_places.then(|| meet(&a, &b, off)));
                 continue;
             }
             let middle = from[0] + wide / 2.;
