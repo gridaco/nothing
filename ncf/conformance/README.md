@@ -619,7 +619,7 @@ writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tona
 | `02-fold`, `03-crossing` | The largest tone where the artwork folds in a tight bend, where a contour crosses itself and where two pieces cross. |
 | `04-paint` | A paint stack assembled once and laid through the tone, and a translucent paint times the tone. |
 | `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
-| `06-diagnostics` | A file with the PNG signature that does not decode and a valid scatter replacement. |
+| `06-diagnostics` | A file with the PNG signature that does not decode, one that ends before its last row, and a valid scatter replacement. |
 
 The [profile cases](brush-strokes/profile/) check the Level 2 width profile
 on a brushed stroke. Five scenes carry 64 expectations.

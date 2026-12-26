@@ -2203,7 +2203,7 @@ pub(crate) fn raster_bounds(content: &Content, cache: &PaintCache) -> Result<([i
         Content::Path(native) => super::path::raster_bounds(native),
         Content::Rect(rect) => rect.raster_bounds(),
         Content::Svg { source } => Ok(([0; 2], super::svg::raster_size(source)?)),
-        Content::Image { source } => Ok(([0; 2], crate::render::image::dimensions(source)?)),
+        Content::Image { source } => Ok(([0; 2], crate::media::still::size(source)?)),
         Content::Label { .. } => cache.probe_label_bounds(content),
         _ => anyhow::bail!("expected raster artwork"),
     }

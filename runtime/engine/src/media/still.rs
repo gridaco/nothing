@@ -4,8 +4,25 @@ use super::{
     image_file::{ImageFile, ImageFormat},
     webp,
 };
-use anyhow::{Context, Result};
-use std::path::Path;
+use crate::MAX_SURFACE_DIMENSION;
+use anyhow::{Context, Result, ensure};
+use std::{fs::File, io::BufReader, path::Path};
+
+/// How large an image file is when a scene shows it. A PNG or a JPEG isn't
+/// decoded for that. It can still turn out that a scene refuses it.
+pub(crate) fn size(path: &Path) -> Result<[u32; 2]> {
+    if let Some(still) = Still::open(path)? {
+        return Ok(still.size());
+    }
+    let read = || ncf_image::size(BufReader::new(File::open(path)?));
+    let size = read().with_context(|| format!("read image {}", path.display()))?;
+    ensure!(
+        size.iter()
+            .all(|side| (1..=MAX_SURFACE_DIMENSION).contains(side)),
+        "invalid image dimensions"
+    );
+    Ok(size)
+}
 
 pub(crate) enum Still {
     WebP(webp::Still),

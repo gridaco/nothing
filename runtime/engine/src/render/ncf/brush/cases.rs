@@ -502,6 +502,6 @@ fn a_brushed_stroke_beyond_the_point_limit_is_reported() -> Result<()> {
 #[test]
 fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
     let checked = brush_cases("tonal")?;
-    ensure!(checked == 167, "{checked} expectations ran, not 167");
+    ensure!(checked == 168, "{checked} expectations ran, not 168");
     Ok(())
 }

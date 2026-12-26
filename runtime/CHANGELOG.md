@@ -88,6 +88,10 @@
   paints in a fraction of a second. It could take minutes.
 - The search for installed fonts is Nothing's own. It finds the same ones as
   before. If the system can't be asked, the error says why.
+- A PNG that is stored lying on its side is no longer cropped when you drop it
+  into a film. The new scene used to have the size from before the turn.
+- A brush whose PNG file is cut off or damaged is an error now, and the message
+  names the brush. It used to paint a part of the file, or nothing.
 
 ## 0.9.9
 

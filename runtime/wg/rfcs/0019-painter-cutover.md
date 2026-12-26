@@ -179,7 +179,7 @@ Godot keeps [color apart from moving points](https://docs.godotengine.org/en/sta
 | Painting scenes: fills, strokes, gradients, pictures, footage, masks, blends, filters, glass, shadows, brushes, bent pictures and tilted planes | Our painter, in stage 2. It takes its outlines from Skia until stage 4. |
 | Outlines: turning a stroke into a shape, measuring along a path, merging shapes, finding the shape under the pointer | Our own code, in stage 4. `kurbo`, already in the engine, handled strokes, lengths and trims in [an earlier study](https://github.com/gridaco/nothing/issues/154). Merging shapes is untested. |
 | Finding installed fonts, and a stand-in for a missing letter | A font lookup that doesn't need Skia, in stage 4. Scenes already lay out their text and [paint letters as shapes](../../../ncf/spec/text.md) without Skia's layout. |
-| Reading PNG and JPEG files that are brought in as media | The [reader scenes already use](../../../ncf/shared/image/src/lib.rs), in stage 4. It has to keep [every promise the import makes](../../spec/image-formats.md#native-raster-import-compatibility). |
+| Reading PNG and JPEG files that are brought in as media | The [reader scenes already use](../../../ncf/shared/image/src/lib.rs), in stage 4. It has to keep [every promise the import makes](../../spec/image-formats.md#native-media-import). |
 | The editor's handles, guides and labels, and the player's timeline strip | Our painter, in stage 4. |
 | A live drawing on a 3D object | Our painter, in stage 4. No film can reach it yet, but [hybrid shots](https://github.com/gridaco/nothing/issues/215) will need it, so it is not dead code. |
 | The older title path and Skia's paragraph layout | Removed. No film can reach them. |

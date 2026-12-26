@@ -1,6 +1,8 @@
 //! What a brush is made of: ink from an SVG file, or tone from a PNG image.
 use super::{super::path_data, progressive};
+use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, bail, ensure};
+use ncf_image::png::Alpha;
 use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_picture::{Bounds, Curve, Format, Merge, Outline, Pixels, Route, Rule};
 use std::{
@@ -37,7 +39,9 @@ impl Artwork {
         let bytes =
             fs::read(path).with_context(|| format!("read brush artwork {}", path.display()))?;
         if bytes.starts_with(PNG) {
-            return Tone::decode(path).map(Self::Tone);
+            return Tone::decode(&bytes)
+                .map(Self::Tone)
+                .with_context(|| format!("decode brush artwork {}", path.display()));
         }
         let source =
             String::from_utf8(bytes).context("brush artwork is an SVG document or a PNG image")?;
@@ -54,12 +58,14 @@ pub(in crate::render::ncf) struct Tone {
 }
 
 impl Tone {
-    fn decode(path: &Path) -> Result<Self> {
-        let raster = crate::render::image::paint_image(path)
-            .with_context(|| format!("decode brush artwork {}", path.display()))?;
-        // Premultiplying leaves alpha as the file states it.
-        let alpha = raster.rgba.chunks_exact(4).map(|pixel| pixel[3]).collect();
-        Self::new(alpha, raster.size)
+    fn decode(bytes: &[u8]) -> Result<Self> {
+        let image = Alpha::open(bytes)?;
+        let size = image.size();
+        ensure!(
+            size.iter().all(|&side| side <= MAX_SURFACE_DIMENSION),
+            "invalid image dimensions"
+        );
+        Self::new(image.read()?, size)
     }
 
     pub(super) fn new(alpha: Vec<u8>, size: [u32; 2]) -> Result<Self> {

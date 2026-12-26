@@ -1,4 +1,4 @@
-use super::{PreparedImage, dimensions, paint_image, prepare_image};
+use super::{PreparedImage, paint_image, prepare_image, still::size};
 use anyhow::Result;
 use std::fs;
 use std::io::{BufReader, Write};
@@ -36,7 +36,7 @@ fn pixels_match_original_art_libwebp_and_littlecms() -> Result<()> {
         ("linear-rgb", 1),
     ] {
         let path = fixture(&format!("{name}.generated.webp"));
-        assert_eq!(dimensions(&path)?, [24, 16]);
+        assert_eq!(size(&path)?, [24, 16]);
         let raster = paint_image(&path)?;
         assert_eq!(raster.size, [24, 16]);
         assert_eq!(raster.origin, [0, 0]);
@@ -120,7 +120,7 @@ fn gif_recognition_uses_image_count_and_pins_the_displayed_canvas() -> Result<()
     let mut single = animation[..second_control].to_vec();
     single.push(b';');
     fs::write(&renamed, single)?;
-    assert_eq!(dimensions(&renamed)?, [8, 4]);
+    assert_eq!(size(&renamed)?, [8, 4]);
     let PreparedImage::Pinned(still) = prepare_image(&renamed)? else {
         panic!("recognized single-image GIF must pin its accepted pixels");
     };
@@ -169,7 +169,7 @@ fn validate_canvas_and_payload_before_accepting_a_webp() -> Result<()> {
     let shape = u32::from_le_bytes(bytes[21..25].try_into()?);
     bytes[21..25].copy_from_slice(&((shape & !0x3fff) | 8192).to_le_bytes());
     fs::write(&path, &bytes)?;
-    assert!(dimensions(&path).is_err());
+    assert!(size(&path).is_err());
     assert!(prepare_image(&path).is_err());
 
     // Valid 24×16 VP8L header and RIFF extents, with all compressed sample data removed.

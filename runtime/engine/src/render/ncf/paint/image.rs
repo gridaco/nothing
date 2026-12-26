@@ -246,19 +246,30 @@ mod tests {
     }
 
     #[test]
-    fn decoded_channels_match_skia_and_share_one_pixel_allocation() -> Result<()> {
+    fn each_decoded_color_is_multiplied_once_and_every_user_shares_the_pixels() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("texture.png");
-        let mut rgba = Vec::new();
+        let (mut rgba, mut expected) = (Vec::new(), Vec::new());
         for alpha in 0..=255u8 {
             for c in 0..=255u8 {
-                rgba.extend([c, 255 - c, 27, alpha]);
+                let color = [c, 255 - c, 27];
+                rgba.extend([color[0], color[1], color[2], alpha]);
+                // The nearest whole number, which is never halfway.
+                let times = |c: u8| (f64::from(c) * f64::from(alpha) / 255.).round() as u8;
+                expected.extend(color.map(times));
+                expected.push(alpha);
             }
         }
-        for bytes in [
-            texture([256, 256], png::ColorType::Rgba, &rgba)?,
-            texture([2, 1], png::ColorType::Rgb, &[125, 0, 250, 27, 81, 160])?,
-            texture([2, 1], png::ColorType::Grayscale, &[92, 224])?,
+        for (bytes, expected) in [
+            (texture([256, 256], png::ColorType::Rgba, &rgba)?, expected),
+            (
+                texture([2, 1], png::ColorType::Rgb, &[125, 0, 250, 27, 81, 160])?,
+                vec![125, 0, 250, 255, 27, 81, 160, 255],
+            ),
+            (
+                texture([2, 1], png::ColorType::Grayscale, &[92, 224])?,
+                vec![92, 92, 92, 255, 224, 224, 224, 255],
+            ),
         ] {
             fs::write(&file, bytes)?;
             let mesh = StillImage::open_mesh(&file)?;
@@ -266,8 +277,7 @@ mod tests {
             assert!(mesh == ordinary);
             assert!(Arc::ptr_eq(&mesh.artwork, &ordinary.artwork));
             let texture = mesh.texture()?;
-            let skia = crate::render::image::paint_image(&file)?;
-            assert_eq!(**texture.bytes(), skia.rgba);
+            assert_eq!(**texture.bytes(), expected);
             assert!(Arc::ptr_eq(texture.bytes(), mesh.texture()?.bytes()));
         }
         Ok(())
