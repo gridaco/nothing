@@ -120,7 +120,7 @@ fn before(block: Block, halves: [bool; 2]) -> Block {
 
 /// Pixels that a work can read. Around them everything is see-through.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Image {
+pub(crate) struct Readable {
     pub(crate) from: From,
     pub(crate) block: Block,
     /// Whether its colors are stored ones, and not light.
@@ -146,7 +146,7 @@ struct Soft {
 /// the part inside. What its image is painted `on` also says how large that is,
 /// beneath.
 pub(crate) fn whole(works: &mut Works, on: From, end: &End, block: Block) -> From {
-    let image = Image {
+    let image = Readable {
         from: on,
         block,
         // Its colors stay as they are.
@@ -168,7 +168,7 @@ pub(crate) fn whole(works: &mut Works, on: From, end: &End, block: Block) -> Fro
 /// Soften and move an image.
 pub(crate) fn softened(
     works: &mut Works,
-    image: &Image,
+    image: &Readable,
     how: (&Softening, Option<&End>),
     shown: &Shown,
 ) -> From {
@@ -179,7 +179,7 @@ pub(crate) fn softened(
 /// Lay a shadow of a second image behind the first one, or inside of it.
 pub(crate) fn shaded(
     works: &mut Works,
-    [image, caster]: [&Image; 2],
+    [image, caster]: [&Readable; 2],
     how: (&Softening, Option<&End>),
     (shadow, inner): (&Shadow, bool),
     shown: &Shown,
@@ -194,7 +194,7 @@ pub(crate) fn shaded(
 /// each pixel the glass covers.
 pub(crate) fn behind(
     works: &mut Works,
-    (below, edge): (&Image, Option<&Image>),
+    (below, edge): (&Readable, Option<&Readable>),
     how: (&Softening, Option<&End>),
     shown: &Shown,
 ) -> From {
@@ -238,7 +238,7 @@ pub(crate) fn light(color: &Color) -> [f32; 4] {
 /// this leaves. Past its end the outermost colors go on.
 fn soften(
     works: &mut Works,
-    image: &Image,
+    image: &Readable,
     (softening, end): (&Softening, Option<&End>),
     shown: Block,
 ) -> Soft {
@@ -298,7 +298,7 @@ fn near(block: Block, full: Block) -> Block {
 
 /// A part of an image as light. If the image has an end, its outermost colors go
 /// on past that.
-pub(crate) fn lit(works: &mut Works, image: &Image, part: Block, end: Option<&End>) -> Image {
+pub(crate) fn lit(works: &mut Works, image: &Readable, part: Block, end: Option<&End>) -> Readable {
     let from = works.add(Work {
         tool: Tool::Light,
         size: part.size,
@@ -306,7 +306,7 @@ pub(crate) fn lit(works: &mut Works, image: &Image, part: Block, end: Option<&En
         other: None,
         about: to_light(image, part, [false; 2], end),
     });
-    Image {
+    Readable {
         from,
         block: part,
         stored: false,
@@ -314,7 +314,7 @@ pub(crate) fn lit(works: &mut Works, image: &Image, part: Block, end: Option<&En
 }
 
 /// See `Light` in `soften.wgsl`.
-fn to_light(image: &Image, here: Block, halves: [bool; 2], end: Option<&End>) -> About {
+fn to_light(image: &Readable, here: Block, halves: [bool; 2], end: Option<&End>) -> About {
     let step = halves.map(|halves| 1 + i32::from(halves));
     let first = [0, 1].map(|axis| here.min[axis] * step[axis] - image.block.min[axis]);
     let mut all = vec![
@@ -383,7 +383,7 @@ fn finish(
     works: &mut Works,
     (tool, color): (Tool, [f32; 4]),
     soft: &Soft,
-    image: &Image,
+    image: &Readable,
     Shown { block, stored }: &Shown,
 ) -> From {
     let scale = soft.halved.map(|times| 1. / f64::from(1_u32 << times));

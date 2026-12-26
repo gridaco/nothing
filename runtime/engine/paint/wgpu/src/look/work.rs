@@ -10,7 +10,7 @@ use crate::{
     average::Quality,
     end::End,
     pixels::Block,
-    soften::{Image, Shown, lit},
+    soften::{Readable, Shown, lit},
     works::{From, Tool, Work, Works, about, bits},
 };
 use nothing_picture::{Bounds, Look, Place};
@@ -125,7 +125,7 @@ impl Points {
 pub(crate) fn looked(
     works: &mut Works,
     (looked, ready): (&Looked<'_>, &Ready),
-    image: impl Fn(Input) -> Image,
+    image: impl Fn(Input) -> Readable,
     (quality, shown): (Quality, &Shown),
 ) -> From {
     let end = looked.end.as_ref();
@@ -204,7 +204,7 @@ fn shorter(within: Bounds) -> Bounds {
 
 /// An image as light. If its outermost colors go on, and it ends within pixels,
 /// those have the color of the part inside all over.
-fn light(works: &mut Works, image: Image, end: Option<&End>) -> Image {
+fn light(works: &mut Works, image: Readable, end: Option<&End>) -> Readable {
     let is_study = matches!(image.from, From::Study(_));
     if is_study || !image.stored && !end.is_some_and(End::cuts) {
         return image;

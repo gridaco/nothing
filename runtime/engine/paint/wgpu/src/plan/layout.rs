@@ -12,7 +12,7 @@ use crate::{
     mark::{self, TONE, Tones},
     pool::{Kind, STILL},
     sheet::{LONGEST, SHEET, Shelf},
-    soften::{self, Image, Shown},
+    soften::{self, Readable, Shown},
     split::SPLIT,
     textures::Textures,
     works::{From, WorkData, Works},
@@ -223,7 +223,7 @@ impl Layout {
             stored: !about.light,
         };
         let results = &self.results;
-        let image = |still: usize| Image {
+        let image = |still: usize| Readable {
             from: results[still],
             block: plan.stills[still].block,
             stored: !plan.stills[still].light,
@@ -272,7 +272,7 @@ impl Layout {
                 let ready = looks.want(about)?;
                 let input = |input| match input {
                     Input::Still(still) => image(still),
-                    Input::Study(number) => Image {
+                    Input::Study(number) => Readable {
                         from: From::Study(number),
                         block: plan.studies[number],
                         stored: false,
