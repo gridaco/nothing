@@ -385,20 +385,32 @@ One command takes clips and layers out as one edit. What it does to the film aro
 
 ### Reading and setting a value
 
-The engine describes the properties of each NCF drawable or its geometry. A
-host lists them and sends a typed value by name.
+The engine describes the properties of a drawable and its geometry, of a plane
+and of a perspective camera. A host lists them and sends a value by name.
 [Commands](../engine/src/editor/properties.rs) · [Native regression](../engine/tests/ncf_properties.rs)
 
-| Property | Type | Owner | Default |
-| --- | --- | --- | --- |
-| `translate-x`, `translate-y`, `pivot-x`, `pivot-y` | pixels | drawable | 0 |
-| `rotate`, `skew-x` | degrees | drawable | 0 |
-| `scale-x`, `scale-y` | factor | drawable | 1 |
-| `opacity` | number from 0 to 1 | drawable | 1 |
-| `x`, `y`, `width`, `height` | pixels | rectangle | 0 for position, required size |
-| `copy` | multiline text | literal text | empty |
+| Property | Group | Unit | Owner | Default |
+| --- | --- | --- | --- | --- |
+| `translate-x`, `translate-y`, `pivot-x`, `pivot-y` | Transform | `px` | drawable | 0 |
+| `rotate`, `skew-x` | Transform | `deg` | drawable | 0 |
+| `scale-x`, `scale-y` | Transform | | drawable | 1 |
+| `opacity`, from 0 to 1 | Appearance | | drawable | 1 |
+| `u`, `v`, `along`, `vertex` | Attachment | | drawable that states them | none |
+| `width`, `height` | Geometry | `px` | rectangle | none |
+| `r` | Geometry | `px` | circle | none |
+| `rx`, `ry` | Geometry | `px` | ellipse | none |
+| `anchor-u`, `anchor-v` | Geometry | | rectangle, circle, ellipse | 0.5 |
+| `offset-x`, `offset-y` | Geometry | `px` | rectangle, circle, ellipse | 0 |
+| `copy` | Text | | text | empty |
+| `translate-x`, `translate-y`, `translate-z` | Transform | | plane | 0 |
+| `rotate-x`, `rotate-y`, `rotate` | Transform | `deg` | plane | 0 |
+| `position-x`, `position-y`, `position-z` | Transform | | camera | the middle of the scene for x and y, 1000 for z |
+| `rotate-x`, `rotate-y`, `roll` | Transform | `deg` | camera | 0 |
+| `clip-near`, `clip-far` | Optics | | camera | 0.1, 100000 |
+| `focal-length-mm`, `sensor-width-mm` | Optics | `mm` | camera | 50, 36 |
+| `f-stop`, `focus-distance` | Optics | | camera | 0, 1000 |
 
-**What `properties` returns.** Each property has its `name`, the `group` a pane lists it under (`layer`, `transform`, `compositing`, `fill` or `text`, each listed together), its `type` of `number`, `pair`, `colour`, `text` or `choice`, its `default`, and where they apply a `range`, a `unit` of `px` or `deg`, the `choices`, `lines` for a text that may break, and whether it is `keyable`. A value is a number, two numbers, a colour as `#rrggbb` or `#rrggbbaa`, or a string. Its `state` says what the file holds:
+**What `properties` returns.** Each property has its `name`, the `group` a pane lists it under, its `type`, which is `text` for `copy` and `number` for all others, its `default`, which is `null` where the file has to state the value, and where they apply a `range`, a `unit`, `lines` for a text that may break, and whether it is `keyable`. The properties of a group come together. Its `state` says what the file holds:
 
 | `state` | The file | `value` | Can be set |
 | --- | --- | --- | --- |
@@ -416,17 +428,17 @@ transforms write static pose fields.
 | Code | When |
 | --- | --- |
 | `unknownProperty` | No property has the name, or the layer's kind does not have it |
-| `invalidValue` | The value is of another type, out of range, not one of the choices, or cannot be written, such as a colour with alpha on a text |
+| `invalidValue` | The value is of another type or out of range |
 | `notEditable` | The value is `held`, the layer is not written in an artwork file, or the value is `keyed` and the layer does not show at the frame |
 | `invalidTarget` | The layer is not in the working revision |
 
 Writing the same static value or the same value on an existing key leaves the source unchanged. Writing an interpolated value between keys adds a key at that instant.
 
-**A run.** A number that is dragged and a colour that is picked through pass many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag. A host ends the run with `endRun` when the pointer is let go. Until then the run is in the hand and is not written.
+**A run.** A number that is dragged passes many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag. A host ends the run with `endRun` when the pointer is let go. Until then the run is in the hand and is not written.
 
-**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The pane omits properties marked `canvasEditable` at the requested frame. For plain copy this means the canvas handles text editing while the layer is available there. The pane preserves its held reason or the editable fallback when the canvas is unavailable. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
+**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a text is typed. The kit also has fields for a pair, a colour and a choice, but no property has one of these types today. The pane omits properties marked `canvasEditable` at the requested frame. For plain copy this means the canvas handles text editing while the layer is available there. The pane preserves its held reason or the editable fallback when the canvas is unavailable. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
 
-**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, give a value its keys, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](../wg/rfcs/0012-authoring-model.md#layers-that-outlast-a-format) · [NCF source edits](../format/src/ncf.rs)
+**Who reads the file.** The editor finds the attribute of a property, or the copy of a `<text>`, in the scene itself. [Properties of NCF](../engine/src/editor/ncf.rs) It writes a change through the format, which replaces that value and leaves every other byte. The gestures and `remove` go the same way. [NCF source edits](../format/src/ncf.rs)
 
 ### Keying a value
 

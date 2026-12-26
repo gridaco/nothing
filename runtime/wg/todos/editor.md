@@ -1,6 +1,6 @@
 # Editor backlog
 
-The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Earlier implementation notes and archived regression references below record the interaction designs for future NCF work.
+The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Earlier implementation notes and archived regression references below record the interaction designs for future NCF work. The notes of E3 and E4 describe a model of layers with a table of properties and a list of edits. [Its code](../../format/src/model.rs) is still there, but nothing has used the table or the edits since the move to NCF (`0f9e99a9c`, December 2, 2026). The editor finds each attribute itself.
 
 Track planned editor work and open decisions here. For supported behavior and current verification, see the [editor session contract](../../spec/editor-session.md) and [regression guide](../../docs/tests.md). Milestone notes retain the implementation context and evidence from when each slice landed.
 
