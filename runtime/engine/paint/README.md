@@ -4,7 +4,7 @@ A scene becomes pixels in two steps. The engine describes what one frame shows a
 
 ## Development boundaries
 
-The [picture crate](picture/src/lib.rs) owns the description of one frame: what stands in it, where, in which order, and with which ink, effects, masks and clips. It has no dependencies. The compiler therefore keeps scene files, fonts, clocks and graphics libraries out of it.
+The [picture crate](picture/src/lib.rs) owns the description of one frame: what stands in it, where, in which order, and with which ink, effects, masks and clips. It also widens, merges and measures [outlines](#outlines). It has no dependencies. The compiler therefore keeps scene files, fonts, clocks and graphics libraries out of it.
 
 The engine [describes a scene](../src/render/ncf/describe.rs) at one moment and size, and [walks through what stands in it](../src/render/ncf/describe/walk.rs). It samples values, reads footage, lays out text, solves rigs and cuts brush marks. Every mistake that shows without painting is reported here, with its file and line. What it [keeps between frames](../src/render/ncf.rs) only saves time. That includes [the start of a scene](../src/render/ncf/describe/first.rs), as long as nothing in it changes. A picture is always the whole frame, with that part in it.
 
@@ -29,6 +29,23 @@ cargo test --locked -p nothing-engine --lib -- render::
 - **Big things are shared.** Outlines, pixels and artwork can be used by many pictures without a copy.
 - **Colors are as scenes store them,** sRGB with straight alpha. An image says how its own are stored.
 - **The rules for painting are part of it.** [How colors mix and how images are read](picture/src/lib.rs) is written where a painter needs it, with the formulas beside [blends](picture/src/ink.rs), [effects](picture/src/effect.rs), [overlapping brush marks](picture/src/mark.rs) and [the lens](picture/src/space.rs).
+
+## Outlines
+
+Every edge in a picture is an [outline](picture/src/outline.rs): an ellipse, a box, or a trace of lines and curves. The engine makes them, the editor picks with them, and the painter fills them. All that can be done with one is in the picture crate.
+
+- **[A stroke](picture/src/outline/stroke.rs)** covers what a stretch as long as its width passes on its way along a path, and what its corners and ends add. What runs beside a curve is no curve that anyone can write down. So a curve is [cut into legs](picture/src/outline/stroke/leg.rs), until a cubic beside each of them is as good.
+- **[Merging](picture/src/outline/merge.rs)** makes one outline of several, or of one that crosses itself. It takes [contours that touch](picture/src/outline/merge/group.rs), cuts their curves [where they cross](picture/src/outline/merge/strand.rs), and goes over all of it [once from left to right](picture/src/outline/merge/sweep.rs). What it keeps are parts of the curves that went in.
+- **[Lengths](picture/src/outline/route.rs)** say what lies how far along a path, and which way the path goes there. Trims, brushes and whatever is attached to a path need them.
+- **[What is inside](picture/src/outline/inside.rs)** is worked out from the curves themselves. So it can judge everything else in here, and tests let it.
+
+Whatever changes, these stay:
+
+1. **An outline knows no size on screen.** It is as good at any size, so a scene can keep it, and picking, exports and previews see the same edge. Only the painter [makes lines of curves](wgpu/src/cut/flatten.rs), for the pixels that it is about to paint. Brush marks are the exception. They are made [for the size at which they land](../src/render/ncf/pixel_grid.rs).
+2. **It strays by less than anyone can see.** The edge of a stroke is off by a 4,096th of half its width at most, and a length by about a ten-billionth. [`a_round_line_covers_all_that_is_near`](picture/src/outline/stroke.rs) · [`lengths_are_exact`](picture/src/outline/route.rs)
+3. **Curves stay curves, and few.** So what one of these makes can go into the next: a merged shape gets a stroke, and a stroke is cut by its shape. [`few_curves_are_enough`](picture/src/outline/stroke.rs) · [`curves_stay_curves` and `what_nothing_touches_stays_as_it_was_drawn`](picture/src/outline/merge.rs)
+4. **Points that fall together are normal.** Artwork has sides that lie on each other, corners on curves and shapes that are there twice. A merge holds what its rule says all the same. Points that are nearer to each other than a two-millionth of how far they are from zero count as one, but only where shapes touch. [`shapes_on_a_grid_hold_what_the_rule_says` and `a_small_shape_in_a_huge_one_keeps_its_digits`](picture/src/outline/merge.rs)
+5. **A stroke that is wider than the bend it follows has no hole.** On the inside of a tight bend the stretch across it moves backward. It [covers what it passes there](picture/src/outline/stroke/side.rs) all the same. [`a_round_line_covers_all_that_is_near`](picture/src/outline/stroke.rs)
 
 ## How the painter works
 
@@ -104,6 +121,7 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | Change | Where to verify it |
 | --- | --- |
 | What a picture can hold | The crate's own tests read [groups with their masks](picture/src/item.rs), nest them deeper than a call stack goes, find [the box around all that a group paints](picture/src/extent.rs), and check that [outlines](picture/src/outline.rs) and [pixels](picture/src/pixels.rs) hold exactly what they say. |
+| What an outline becomes | [Strokes](picture/src/outline/stroke.rs) and [merged shapes](picture/src/outline/merge.rs) are asked at thousands of points what they hold. The answers have to be those of the path and its width, or of the shapes that went in. Many of these are random, and many lie on a coarse grid, where most falls together. |
 | What a scene becomes | The tests of [describing](../src/render/ncf/describe.rs) read the picture itself: the camera stays apart, colors arrive as written, the same scene gives an equal picture and any changed value another one, and a mistake that never shows is still reported. |
 | What a scene means | The tests of [the walk through a scene](../src/render/ncf/describe/walk.rs), its [filters](../src/render/ncf/filter.rs), [brushes](../src/render/ncf/brush/cases.rs) and [tilted planes](../src/render/ncf/space.rs) describe small scenes and read the painted pixels. |
 | How large something lands | [How a unit lands on pixels](../src/render/ncf/pixel_grid.rs) decides how finely brushes are cut and which copies of a scattered brush count against the limit. On a tilted plane it depends on how near something is, in steps of two. |
