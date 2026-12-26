@@ -2,13 +2,15 @@
 //!
 //! The curves of the result are parts of those that went in. A contour that no
 //! other one crosses stays as it was drawn.
+mod group;
 mod strand;
 mod sweep;
 
 use super::{
-    Contour, Curve, Outline, Pen, Rule,
+    Curve, Outline, Pen, Rule,
     point::{Point, length, minus},
 };
+use group::{Edge, Group, groups};
 use strand::{Strand, share};
 use sweep::{Run, Sweep};
 
@@ -24,10 +26,6 @@ pub enum Merge {
     /// What is in an odd number of them.
     Exclusion,
 }
-
-/// Points have about seven digits. Lines that are nearer to each other than this
-/// share of how far they are from zero are the same.
-const DIGITS: f64 = 1. / 2_097_152.;
 
 impl Outline {
     /// The edge of what several shapes make together. A shape that is left open
@@ -70,91 +68,6 @@ impl Outline {
     }
 }
 
-/// A contour of one of the shapes.
-struct Edge {
-    shape: usize,
-    /// The last one ends where the first one starts.
-    curves: Vec<Curve>,
-    /// Whether it was closed already.
-    is_closed: bool,
-    least: Point,
-    most: Point,
-}
-
-impl Edge {
-    fn new(contour: Contour, shape: usize) -> Option<Self> {
-        if !contour.is_finite() {
-            return None;
-        }
-        let mut curves = contour.curves;
-        let end = curves.last()?.end();
-        if end != contour.start {
-            curves.push(Curve::line(end, contour.start));
-        }
-        let [mut least, mut most] = [contour.start; 2];
-        for point in curves.iter().flat_map(Curve::frame) {
-            least = [0, 1].map(|axis| least[axis].min(point[axis]));
-            most = [0, 1].map(|axis| most[axis].max(point[axis]));
-        }
-        Some(Self {
-            shape,
-            curves,
-            is_closed: contour.is_closed,
-            least,
-            most,
-        })
-    }
-
-    /// The smallest distance that its points can tell.
-    fn tiny(&self) -> f64 {
-        let far = self.least.into_iter().chain(self.most);
-        far.fold(0., |far: f64, at| far.max(at.abs())) * DIGITS
-    }
-
-    fn touches(&self, other: &Self) -> bool {
-        let tiny = self.tiny().max(other.tiny());
-        (0..2).all(|axis| {
-            self.least[axis] <= other.most[axis] + tiny
-                && other.least[axis] <= self.most[axis] + tiny
-        })
-    }
-}
-
-/// The contours that can touch each other, directly or by way of others.
-fn groups(edges: &[Edge]) -> Vec<Vec<usize>> {
-    let mut starting: Vec<usize> = (0..edges.len()).collect();
-    starting.sort_by(|a, b| edges[*a].least[0].total_cmp(&edges[*b].least[0]));
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    let mut open: Vec<Vec<usize>> = Vec::new();
-    for edge in starting {
-        let mut group = vec![edge];
-        let mut rest = Vec::new();
-        for other in open {
-            let ends = other.iter().map(|other| edges[*other].most[0]);
-            let is_open =
-                ends.fold(f64::NEG_INFINITY, f64::max) >= edges[edge].least[0] - edges[edge].tiny();
-            if other
-                .iter()
-                .any(|other| edges[*other].touches(&edges[edge]))
-            {
-                group.extend(other);
-            } else if is_open {
-                rest.push(other);
-            } else {
-                groups.push(other);
-            }
-        }
-        rest.push(group);
-        open = rest;
-    }
-    groups.extend(open);
-    for group in &mut groups {
-        group.sort_unstable();
-    }
-    groups.sort_unstable();
-    groups
-}
-
 /// A contour of the result.
 enum Ring {
     /// One that went in, by its number.
@@ -162,9 +75,45 @@ enum Ring {
     New(Vec<Curve>),
 }
 
-/// Merge contours that can touch each other.
-fn merge(edges: &[Edge], group: &[usize], shapes: &[&Outline], how: Merge, found: &mut Vec<Ring>) {
-    let mut members: Vec<usize> = group.iter().map(|edge| edges[*edge].shape).collect();
+/// In which of some shapes a point lies, while it crosses their edges.
+#[derive(Clone)]
+struct Inside {
+    how: Merge,
+    /// How often each one runs around it, and what counts as inside.
+    shapes: Vec<(i32, Rule)>,
+    count: usize,
+}
+
+impl Inside {
+    fn is_in(&self, shape: usize) -> bool {
+        match self.shapes[shape] {
+            (winding, Rule::NonZero) => winding != 0,
+            (winding, Rule::EvenOdd) => winding % 2 != 0,
+        }
+    }
+
+    fn cross(&mut self, shape: usize, winding: i32) {
+        self.count -= usize::from(self.is_in(shape));
+        self.shapes[shape].0 += winding;
+        self.count += usize::from(self.is_in(shape));
+    }
+
+    fn is_kept(&self) -> bool {
+        match self.how {
+            Merge::Union => self.count > 0,
+            Merge::Intersection => self.count == self.shapes.len(),
+            Merge::Subtraction => self.count == 1 && self.is_in(0),
+            Merge::Exclusion => !self.count.is_multiple_of(2),
+        }
+    }
+}
+
+/// Merge contours that touch each other.
+fn merge(edges: &[Edge], group: &Group, shapes: &[&Outline], how: Merge, found: &mut Vec<Ring>) {
+    let around = group.around.iter().map(|(shape, _)| *shape);
+    let mut members: Vec<usize> = (group.edges.iter().map(|edge| edges[*edge].shape))
+        .chain(around)
+        .collect();
     members.sort_unstable();
     members.dedup();
     let can_be_kept = match how {
@@ -175,12 +124,13 @@ fn merge(edges: &[Edge], group: &[usize], shapes: &[&Outline], how: Merge, found
     if !can_be_kept {
         return;
     }
-    let tiny = (group.iter().map(|edge| edges[*edge].tiny())).fold(0., f64::max);
+    let tiny = group.tiny;
+    let member = |shape: usize| members.partition_point(|member| *member < shape);
     // Which contour each curve belongs to, and which member of the group.
     let mut curves: Vec<(Curve, usize, usize)> = Vec::new();
     let mut next = Vec::new();
-    for &edge in group {
-        let member = members.partition_point(|shape| *shape < edges[edge].shape);
+    for &edge in &group.edges {
+        let member = member(edges[edge].shape);
         let first = curves.len();
         curves.extend((edges[edge].curves.iter()).map(|curve| (*curve, edge, member)));
         next.extend(first + 1..curves.len());
@@ -189,32 +139,31 @@ fn merge(edges: &[Edge], group: &[usize], shapes: &[&Outline], how: Merge, found
     let strands: Vec<Strand> = (curves.iter().enumerate())
         .flat_map(|(number, (curve, ..))| Strand::of(curve, number))
         .collect();
-    // How often each member runs around what lies below the last strand, whether
-    // that is in it, and in how many of them it is.
-    let mut windings = vec![(0, false); members.len()];
-    let mut count = 0;
+    // What lies above all of them.
+    let mut outside = Inside {
+        how,
+        shapes: members
+            .iter()
+            .map(|shape| (0, shapes[*shape].rule()))
+            .collect(),
+        count: 0,
+    };
+    for (shape, winding) in &group.around {
+        outside.cross(member(*shape), *winding);
+    }
+    let mut here = outside.clone();
+    // Their edge runs where what is kept isn't as it is outside of them.
     let sweep = Sweep::new(&strands, &next, tiny, |strand| {
         if let Some(strand) = strand {
             let strand = &strands[strand];
-            let member = curves[strand.of].2;
-            let (winding, is_in) = &mut windings[member];
-            *winding += if strand.runs_right() { 1 } else { -1 };
-            count -= usize::from(*is_in);
-            *is_in = match shapes[members[member]].rule() {
-                Rule::NonZero => *winding != 0,
-                Rule::EvenOdd => *winding % 2 != 0,
-            };
-            count += usize::from(*is_in);
+            here.cross(
+                curves[strand.of].2,
+                if strand.runs_right() { 1 } else { -1 },
+            );
         } else {
-            windings.fill((0, false));
-            count = 0;
+            here.clone_from(&outside);
         }
-        match how {
-            Merge::Union => count > 0,
-            Merge::Intersection => count == members.len(),
-            Merge::Subtraction => count == 1 && windings[0].1,
-            Merge::Exclusion => count % 2 != 0,
-        }
+        here.is_kept() != outside.is_kept()
     });
     // The curves that have strands, one contour after another.
     let mut drawn: Vec<usize> = strands.iter().map(|strand| strand.of).collect();
@@ -500,6 +449,46 @@ mod tests {
         // Nothing is in both of them.
         let made = Outline::merged(&[&round, &backward], Merge::Intersection);
         assert!(made.contours().is_empty());
+    }
+
+    #[test]
+    fn a_small_shape_in_a_huge_one_keeps_its_digits() {
+        // Its sides run aslant, so the boxes around them hold the small one too.
+        let huge = ring(&[[0., -2e7], [3e7, 1e7], [0., 4e7], [-2e7, 1e7]]);
+        let small = sharp([0.25, 0.5], [0.265625, 0.53125]);
+        let made = ALL.map(|how| Outline::merged(&[&huge, &small], how));
+        assert_eq!(made[0], huge);
+        assert_eq!(made[1], small);
+        let both = [huge.contours(), small.contours()].concat();
+        assert_eq!(made[2].contours(), both);
+        assert_eq!(made[3].contours(), both);
+    }
+
+    #[test]
+    fn rings_in_rings_count_how_often_they_run_around() {
+        // Two rings of each shape, one in the other, that run either way.
+        let rings = |radii: [f64; 2], ways: usize, rule| {
+            trace(rule, |pen| {
+                for (number, radius) in radii.into_iter().enumerate() {
+                    let ring = circle([50., 50.], radius).contours().remove(0).curves;
+                    if ways >> number & 1 == 0 {
+                        pen.ring(&ring);
+                    } else {
+                        pen.ring(&ring.iter().rev().map(Curve::back).collect::<Vec<_>>());
+                    }
+                }
+            })
+        };
+        for number in 0..64 {
+            let rule = |bit: usize| [Rule::NonZero, Rule::EvenOdd][number >> bit & 1];
+            let shapes = [
+                rings([40., 20.], number, rule(4)),
+                rings([30., 10.], number >> 2, rule(5)),
+            ];
+            for how in ALL {
+                check(&shapes.each_ref(), how, 20);
+            }
+        }
     }
 
     #[test]

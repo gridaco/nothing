@@ -53,7 +53,7 @@ fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
 /// How often a curve crosses the level line to the right of a point: down
 /// minus up. All weights are above zero, so the curve stays between its
 /// points.
-fn crossings(curve: &Curve, at: Point) -> i32 {
+pub(super) fn crossings(curve: &Curve, at: Point) -> i32 {
     // So deep only a hair is left.
     const DEEPEST: u32 = 48;
     if !curve.is_finite() {
