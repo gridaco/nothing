@@ -108,5 +108,5 @@ fixtures-ready:
 # Exercise authored scenes, editing, and row changes without a window.
 editor-test:
     @cargo test --locked -p nothing-editor-hud
-    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p nothing-engine --features host-audio,native-decode --lib opening_bounds_and_releases_movie_resources
+    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p nothing-engine --features host-audio,native-decode --lib -- editor:: opening_bounds_and_releases_movie_resources
     @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p nothing-engine --features host-audio,native-decode --test editor_opening --test editor_placements --test editor_shaders --test editor_tracks --test index --test marker_projection --test ncf_cutover --test ncf_properties --test ncf_text_edit --test ncf_timeline --test project_init

@@ -314,15 +314,15 @@ jobs:
       - name: Compare painted pictures with the rules of their description on Metal
         if: steps.metal.outputs.available == 'true'
         run: cargo test --locked -p nothing-paint-wgpu
-      - name: Check scenes, films, drafts, the editor's picking and overlay, what the renderer keeps, and failures of the device on Metal
+      - name: Check scenes, films, drafts, the editor and its host, what the renderer keeps, and failures of the device on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
-            render:: render_snapshot:: render_policy_tests:: shader_tests:: film_tests:: \
-            transport:: export:: host::tests:: camera:: graphics:: plan:: editor::geometry:: \
-            editor::preview:: editor::hud:: fitted_cover two_engines never_started
+            render:: render_snapshot:: render_policy_tests:: render_runtime:: shader_tests:: \
+            film_tests:: transport:: export:: camera:: graphics:: plan:: preview:: editor:: \
+            host:: inspect:: fitted_cover two_engines never_started
           cargo test --locked -p nothing-engine --features device-probe,native-decode --test rig_drafts
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
