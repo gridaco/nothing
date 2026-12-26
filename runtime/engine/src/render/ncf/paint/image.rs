@@ -307,6 +307,9 @@ mod tests {
         drop(original);
         assert!(owner.upgrade().is_some());
         drop(undo);
+        // Whoever opens an image holds every known one for a moment, under this
+        // lock, and other tests do so at the same time.
+        let _sources = SOURCES.lock().unwrap();
         assert!(owner.upgrade().is_none());
         Ok(())
     }
