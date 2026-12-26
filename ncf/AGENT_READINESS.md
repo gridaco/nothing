@@ -28,7 +28,7 @@ The [seeded example](examples/brush-strokes/scatter/seeded.nothing) follows
 each moving leaf through a change in spacing, a trim and a deliberate seed change.
 The [progressive example](examples/brush-strokes/progressive/progressive.nothing)
 compares refitting with a straight cut and a protected bristle reveal.
-The [shared cases](conformance/README.md#brushed-strokes) cover 828 expectations in 53 scenes, including selections within tolerance across the seam and metadata that must leave the brush type unchanged.
+The [shared cases](conformance/README.md#brushed-strokes) cover 829 expectations in 53 scenes, including selections within tolerance across the seam and metadata that must leave the brush type unchanged.
 
 ## Provisional shaders
 
@@ -50,7 +50,7 @@ paint a shader. Nothing paints one once its user agrees, and meets every
 | Sample pictures and animation | The CLI samples 2D scenes and nested local picture placements. Its coverage includes the checked examples below. Decoded audio and video, bidirectional text, sweep gradients, and diamond gradients are outside its current preview profile. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native CLI rendered checked font, mask and nested-clock cases on Apple M2 Pro Metal. The 2026-12-04 sample of the complete specimen produced a diamond-gradient diagnostic at frame 0. [Moving card](conformance/composition-card.md) |
 | Edit and reopen source | Edit the XML and resample. The CLI writes one picture as SVG. [Preview CLI](tools/ncf-preview/README.md) | Native tests exercise single-key edits and save/reopen, including a missing font and the perspective focus trial. [Editor checks](../runtime/engine/tests/ncf_properties.rs) · [Font tests](conformance/fonts/README.md) |
 | Paint a shape or deform an image | The [standalone preview](tools/ncf-preview/README.md#preview-coverage) uses the [shared still-image reader](shared/image/README.md) for a single image fill and for mesh textures. | Nothing uses the shared reader for both. The [native checks](../runtime/docs/tests.md#still-images) exercise the file formats and both placements. |
-| Brush a stroke | The CLI writes opaque ink as an SVG outline and tonal artwork as an embedded alpha mask. It checks all 828 shared expectations across Levels 1 and 2. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | Nothing checks the same 828 expectations on CPU and, with a Metal device, by GPU readback. It also draws a masked reveal whose stroked mask source is outside the preview's profile. [Brush strokes](spec/brush-strokes.md) |
+| Brush a stroke | The CLI writes opaque ink as an SVG outline and tonal artwork as an embedded alpha mask. It checks all 829 shared expectations across Levels 1 and 2. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | Nothing checks the same 829 expectations with its own painter. It also draws a masked reveal whose stroked mask source is outside the preview's profile. [Brush strokes](spec/brush-strokes.md) |
 | Trial perspective optics | The perspective-only trial is sampled into a raster picture embedded in SVG. [Focus trial](conformance/README.md#perspective-focus-pull) | Native tests measure defocus and exercise selection, picking and focus-key edits. [Optical measurements](../runtime/format/tests/perspective_optics.rs) |
 
 The [perspective optics](spec/perspective-camera-optics.md) are ratified.

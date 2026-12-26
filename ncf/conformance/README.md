@@ -523,10 +523,11 @@ Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`.
 ### Brushed strokes
 
 The [brushed-stroke cases](brush-strokes/) pair each scene with a hand-derived
-`.expect` file. The standalone preview and Nothing share 828 expectations across
+`.expect` file. The standalone preview and Nothing share 829 expectations across
 53 scenes for Levels 1 and 2. The 369 checks on the first 33 scenes grew
-by 303 for [scatter](../spec/brush-strokes.md#scattered-copies)
-and 156 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal).
+by 303 for [scatter](../spec/brush-strokes.md#scattered-copies),
+156 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal)
+and one for a PNG that is cut off.
 The [boundary case](brush-strokes/20-scatter-boundaries.nothing)
 checks an exact half lap, a pen lift, a decimal corner, a host namespace
 and cuts within and beyond tolerance on both sides of a closed seam.
@@ -580,7 +581,7 @@ levels per premultiplied channel. The native checks sample rendered pixels on a 
 
 The eleven original scenes now carry 143 expectations, including scatter
 diagnostics. In total there are 485 top-level observations on 26 scenes,
-167 on eleven tonal scenes, 64 for profiles, 79 for slices and 33 for loops.
+168 on eleven tonal scenes, 64 for profiles, 79 for slices and 33 for loops.
 
 | Additional Level 2 cases | What they establish |
 | --- | --- |
@@ -609,7 +610,7 @@ The standalone preview does not draw a stroked mask source, so Nothing runs
 this case. Its 10 expectations are separate from the shared count.
 
 The [tonal cases](brush-strokes/tonal/) check how a Level 2 brush reads a
-PNG image by its alpha. The first six scenes carry 59 expectations. The five additional scenes in the table above bring the total to 167.
+PNG image by its alpha. The first six scenes carry 60 expectations. The five additional scenes in the table above bring the total to 168.
 `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
 writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tonal-artwork)
 
