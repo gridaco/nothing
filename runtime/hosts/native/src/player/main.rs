@@ -671,7 +671,7 @@ fn run(args: Args) -> Result<()> {
                 }
                 movie = new_movie;
                 control = new_control;
-                timeline = new_timeline;
+                timeline.reopen(new_timeline);
                 fps = next.document.project.fps;
                 snapshot = next;
                 prepared_sound = Some(next_sound);

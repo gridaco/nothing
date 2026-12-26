@@ -155,7 +155,7 @@ Run `just fixtures` before calling engine or Python tests that use shared media.
 | What the editor draws around a selection | `LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p nothing-engine --features host-audio,native-decode --lib -- render::interface:: editor::hud::`. Paints without opening a window. |
 | HUD control layout and pointer routing | `cargo test --locked -p nothing-editor-hud`. Uses only the Rust toolchain. [HUD design](../engine/hud/README.md) |
 | Wire protocol, reload, timeline, or kit behavior | `just host-test`. Uses the native sidecar and Node. Run `just electron-editor-test` for the windowed transform and HUD regressions. |
-| Native player inspector and reopen | `LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p nothing-engine --features device-probe,native-decode --bin nothing-player`. Uses Metal without opening a window. [SDL playback exercise](../hosts/native/README.md) |
+| The native player's strip, inspector and reopen | `LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p nothing-engine --features device-probe,native-decode --bin nothing-player`. Uses Metal without opening a window. [SDL playback exercise](../hosts/native/README.md) |
 | Cache reuse and selective reload | `just test-invalidation`. Compares frames, thumbnails, and waveforms with a fresh session. |
 | Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=../sdk/python/src NOTHING_BIN="$PWD/target/debug/nothing" python3 -B -m unittest discover -s ../sdk/python/parity -p test_authoring.py`. |
 | Cross-language authoring | [Run the same edits through both writers](../../sdk/parity/README.md). |
