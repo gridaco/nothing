@@ -98,22 +98,37 @@ pub(super) fn groups(edges: &[Edge]) -> Vec<Group> {
         }
         open.push(here);
     }
+    let around: Vec<Vec<(usize, i32)>> = (edges.iter().zip(&beside))
+        .map(|(edge, beside)| {
+            // What holds for one of its points holds for all of them.
+            let at = edge.curves[0].start();
+            let around = beside
+                .iter()
+                .map(|other| (*other, edges[*other].winding(at)));
+            let mut around: Vec<_> = around.filter(|(_, winding)| *winding != 0).collect();
+            around.sort_unstable();
+            around
+        })
+        .collect();
+    // Two that count as touching can still be a hair apart. One that runs
+    // between them runs around one of them only, and then it belongs to them.
+    while let Some((here, other)) = between(&around, &mut firsts) {
+        let [here, other] = [here, other].map(|edge| first(&mut firsts, edge));
+        firsts[here.max(other)] = here.min(other);
+    }
     let mut groups: Vec<Group> = Vec::new();
     let mut numbers = vec![0; edges.len()];
     for here in 0..edges.len() {
         let of = first(&mut firsts, here);
         if of == here {
-            // What holds for one of its points holds for all of them.
-            let at = edges[here].curves[0].start();
-            let others = beside[here]
-                .iter()
-                .filter(|other| first(&mut firsts, **other) != here);
-            let around = others.map(|other| (edges[*other].shape, edges[*other].winding(at)));
             numbers[here] = groups.len();
+            let others = outside(&around, &mut firsts, here).into_iter();
             groups.push(Group {
                 edges: Vec::new(),
                 tiny: 0.,
-                around: around.filter(|(_, winding)| *winding != 0).collect(),
+                around: others
+                    .map(|(other, winding)| (edges[other].shape, winding))
+                    .collect(),
             });
         }
         let group = &mut groups[numbers[of]];
@@ -121,6 +136,30 @@ pub(super) fn groups(edges: &[Edge]) -> Vec<Group> {
         group.tiny = group.tiny.max(edges[here].tiny);
     }
     groups
+}
+
+/// The contours of other groups that run around one, and how often.
+fn outside(around: &[Vec<(usize, i32)>], firsts: &mut [usize], here: usize) -> Vec<(usize, i32)> {
+    let of = first(firsts, here);
+    let others = around[here].iter().copied();
+    others
+        .filter(|(other, _)| first(firsts, *other) != of)
+        .collect()
+}
+
+/// A contour of a group, and one that runs around that but not around all of
+/// the group, or the other way round.
+fn between(around: &[Vec<(usize, i32)>], firsts: &mut [usize]) -> Option<(usize, usize)> {
+    (0..around.len()).find_map(|here| {
+        let of = first(firsts, here);
+        let [one, all] = [here, of].map(|edge| outside(around, firsts, edge));
+        if one == all {
+            return None;
+        }
+        let is_in_both = |other: &&(usize, i32)| one.contains(other) && all.contains(other);
+        let other = one.iter().chain(&all).find(|other| !is_in_both(other));
+        other.map(|(other, _)| (here, *other))
+    })
 }
 
 /// The first one of those that belong together.
@@ -165,9 +204,36 @@ fn touch(a: &Edge, b: &Edge, tiny: f64) -> bool {
     false
 }
 
-/// Whether a straight gap that is wider than this lies between two curves,
-/// along one of them.
+/// Whether two curves keep a wider distance than this from each other.
 fn are_apart(a: &Curve, b: &Curve, tiny: f64) -> bool {
+    // Halving them many times over isn't worth it: then they count as touching.
+    const MOST: usize = 256;
+    let mut pairs = vec![[*a, *b]];
+    for _ in 0..MOST {
+        let Some([a, b]) = pairs.pop() else {
+            return true;
+        };
+        if has_gap(&a, &b, tiny) {
+            continue;
+        }
+        // The larger one leaves more room around itself.
+        let [large, small] = if size(&a) < size(&b) { [b, a] } else { [a, b] };
+        if size(&large) <= tiny {
+            return false;
+        }
+        pairs.extend(large.halves().map(|half| [half, small]));
+    }
+    false
+}
+
+fn size(curve: &Curve) -> f64 {
+    let [width, height] = around([curve]).sides();
+    width.max(height)
+}
+
+/// Whether a straight gap that is wider than this lies between the points of
+/// two curves, along one of them.
+fn has_gap(a: &Curve, b: &Curve, tiny: f64) -> bool {
     [a, b].into_iter().any(|along| {
         let across = right(minus(along.end(), along.start()));
         let [a, b] = [a, b].map(|curve| {

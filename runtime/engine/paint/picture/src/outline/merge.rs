@@ -523,6 +523,37 @@ mod tests {
     }
 
     #[test]
+    fn what_only_looks_near_stays_out_of_a_group() {
+        // The bend of the leaf points at a corner of the wedge in the plate, so
+        // no straight gap lies between the two. It stays far away from both.
+        let plate = ring(&[[104., 1.], [100., -4.], [76., 16.], [89., 40.]]);
+        let rest = trace(Rule::NonZero, |pen| {
+            pen.polygon([[100., 0.], [88., 38.], [90., 20.]]);
+            pen.start([0., 62.]);
+            pen.quad([88., 62.], [0., 38.]);
+            pen.close();
+        });
+        for how in ALL {
+            check(&[&plate, &rest], how, 60);
+        }
+    }
+
+    #[test]
+    fn a_ring_between_two_others_counts_even_a_hair_apart() {
+        // It has many short lines, and both others have a few long curves.
+        let lines = 720;
+        let points = (0..lines).map(|line| {
+            let turn = TAU * f64::from(line) / f64::from(lines);
+            [turn.cos(), turn.sin()].map(|way| 50. + 40.002 * way)
+        });
+        let between = ring(&points.collect::<Vec<_>>());
+        let [inner, outer] = [40., 40.004].map(|radius| circle([50., 50.], radius));
+        for how in ALL {
+            check(&[&inner, &between, &outer], how, 60);
+        }
+    }
+
+    #[test]
     fn rings_in_rings_count_how_often_they_run_around() {
         // Two rings of each shape, one in the other, that run either way.
         let rings = |radii: [f64; 2], ways: usize, rule| {
