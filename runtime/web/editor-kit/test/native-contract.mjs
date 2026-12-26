@@ -421,6 +421,13 @@ async function checkPictureTargets() {
   }
 }
 
+/** Send a command for the open revision, which must accept it. */
+async function take(session, command) {
+  const reply = await session.editor({revision: session.document.revision, ...command});
+  assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+  return reply;
+}
+
 /** A layer that moves without a drag, as with an arrow key, leaves a session that goes on. */
 async function checkNudges() {
   const project = join(temp, 'nudges');
@@ -432,11 +439,7 @@ async function checkNudges() {
   const session = await NativeSession.open(bin, project, undefined, {editor: true});
   try {
     const layer = {occurrence: session.document.snapshot.placements[0].path, layers: [0]};
-    const edit = async command => {
-      const reply = await session.editor({revision: session.document.revision, ...command});
-      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
-      return reply;
-    };
+    const edit = command => take(session, command);
     const place = () => /translate-x="(.*?)"/.exec(readFileSync(source, 'utf8'))[1];
     await edit({op: 'select', target: {kind: 'layer', ...layer}});
     for (const [command, expected] of [
@@ -475,11 +478,7 @@ async function checkSoftLineBreaks() {
   const session = await NativeSession.open(bin, project, undefined, {editor: true});
   try {
     const layer = {occurrence: session.document.snapshot.placements[0].path, layers: [0]};
-    const ask = async command => {
-      const reply = await session.editor({revision: session.document.revision, ...command});
-      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
-      return reply.result;
-    };
+    const ask = async command => (await take(session, command)).result;
     assert.ok(JSON.stringify(await ask({op: 'inspect'})).includes(copy));
     assert.ok(JSON.stringify(await ask({op: 'listMedia'})).includes(copy));
     await ask({op: 'setProperty', frame: 0, layer, property: 'copy', value: copy});
@@ -491,6 +490,30 @@ async function checkSoftLineBreaks() {
     await session.close();
   }
   console.log('Checked soft line breaks in answers');
+}
+
+/** The film shows a composition twice, the second time only its first half. That cuts off the end of a row. */
+async function checkHiddenTrim() {
+  const project = join(temp, 'hidden-trim'), inner = join(project, 'inner'), index = join(inner, 'composition.timeline');
+  mkdirSync(inner, {recursive: true});
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 160x96\n[0,24) V1 inner\n[24,36) V1 inner\n');
+  writeFileSync(index, 'composition fps 24/1 size 160x96\n[0,24) V1 box.nothing\n[4,16) V2 box.nothing\n');
+  writeFileSync(join(inner, 'box.nothing'), `<scene background="#102030ff"><shape translate-x="40" translate-y="40">
+    <rect width="32" height="20"/><fill><paint><solid color="#ffc070ff"/></paint></fill></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    await take(session, {op: 'beginPlacementMove', occurrence: 'V1:inner@0/V2:box.nothing@4', edge: 'end', mode: 'trim'});
+    const {transition} = await take(session, {op: 'updatePlacementMove', end: 20});
+    assert.deepEqual(transition.change.timeline.thumbnails.map(({path}) => path),
+      ['V1:inner@0', 'V1:inner@0/V2:box.nothing@4']);
+    await take(session, {op: 'finishPlacementMove'});
+    assert.match(readFileSync(index, 'utf8'), /^\[4,20\) V2/m);
+    assert.equal((await session.seek(30, 1)).revision, session.document.revision);
+  } finally {
+    await session.close();
+  }
+  console.log('Checked a trim that a use cuts off');
 }
 
 /** Where a client permits drafts, only pictures on the way are drafts. The one that stays is finished. */
@@ -1045,6 +1068,7 @@ try {
   await checkPictureTargets();
   await checkNudges();
   await checkSoftLineBreaks();
+  await checkHiddenTrim();
   await checkDrafts();
   await checkExportDuringPlayback();
   await checkFractionalSpatialTarget();

@@ -71,7 +71,10 @@ impl OutputDamage {
     }
 }
 
+/// Sort ranges, join those that touch, and leave out empty ones. A use that shows
+/// only a part of a composition can cut off both the old and the new end of a row.
 fn merge_ranges(ranges: &mut Vec<[u32; 2]>) {
+    ranges.retain(|[start, end]| start < end);
     ranges.sort_unstable();
     ranges.dedup_by(|next, previous| {
         if next[0] <= previous[1] {
@@ -597,6 +600,71 @@ mod tests {
                 occurrences: vec![entry("A1:tone.wav@12", &[[12, 16]])],
                 thumbnails: vec![],
             }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_use_that_cuts_off_the_ends_of_a_trimmed_row_names_no_empty_range() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::write(
+            root.join("plate.nothing"),
+            r##"<scene background="#FFFFFFFF"/>"##,
+        )?;
+        fs::write(
+            root.join("card.nothing"),
+            r##"<scene><shape><rect width="10" height="5"/><fill><paint><solid color="#112233FF"/></paint></fill></shape></scene>"##,
+        )?;
+        // All of the act, its first half and its second half.
+        fs::write(
+            root.join("composition.timeline"),
+            "composition fps 30/1 size 64x36\n[0,24) V1 act\n[24,36) V1 act\n[36,48) V1 act in 12\n",
+        )?;
+        let film = |card: &str| {
+            let rows = format!("[0,24) V1 ../plate.nothing\n{card}\n");
+            nest(root, "act", &rows)?;
+            ProjectInputs::load(root)
+        };
+        let old = film("[4,16) V2 ../card.nothing")?;
+
+        let longer = film("[4,20) V2 ../card.nothing")?;
+        assert_eq!(
+            timeline(&old, &longer),
+            TimelineChange::Known {
+                occurrences: vec![
+                    entry("V1:act@0/V2:card.nothing@4", &[[4, 20]]),
+                    entry("V1:act@24/V2:card.nothing@4", &[[28, 36]]),
+                    entry("V1:act@36/V2:card.nothing@4", &[[36, 44]]),
+                ],
+                thumbnails: vec![
+                    entry("V1:act@0", &[[16, 20]]),
+                    entry("V1:act@0/V2:card.nothing@4", &[[16, 20]]),
+                    entry("V1:act@36", &[[40, 44]]),
+                    entry("V1:act@36/V2:card.nothing@4", &[[40, 44]]),
+                ],
+            }
+        );
+        assert_eq!(
+            compare(&old, &longer).picture,
+            ranges(&[[16, 20], [40, 44]])
+        );
+
+        // The last use shows neither the old nor the new start.
+        let later = film("[6,20) V2 ../card.nothing in 2")?;
+        let TimelineChange::Known { thumbnails, .. } = timeline(&longer, &later) else {
+            panic!("the rows still match");
+        };
+        let named: Vec<_> = thumbnails.iter().map(|row| row.path.as_str()).collect();
+        assert_eq!(
+            named,
+            [
+                "V1:act@0",
+                "V1:act@0/V2:card.nothing@6",
+                "V1:act@24",
+                "V1:act@24/V2:card.nothing@6",
+                "V1:act@36/V2:card.nothing@6",
+            ]
         );
         Ok(())
     }

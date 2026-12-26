@@ -100,6 +100,7 @@ fn records(map: RangesByPath) -> Vec<OccurrenceRanges> {
             merge_ranges(&mut ranges);
             OccurrenceRanges { path, ranges }
         })
+        .filter(|record| !record.ranges.is_empty())
         .collect()
 }
 

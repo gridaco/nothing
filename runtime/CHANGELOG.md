@@ -98,6 +98,8 @@
   changed like the others. Changes to such a scene were never saved, and some
   later ones to other scenes weren't either. A composition couldn't be changed
   at all, and renaming one of its markers closed the film.
+- You can trim a clip inside a composition that the film also shows in part. If
+  that part cut off the end of the clip, the film closed with an error.
 - With `--manual-save`, a draft is saved whole when you drop a picture into a
   composition and then take that composition out of the film. The save used to
   stop at the picture, and what came after it wasn't written.
