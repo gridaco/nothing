@@ -32,6 +32,23 @@ export function spawnWorker(executable: string, args: string[], signal?: AbortSi
   return spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], signal, env });
 }
 
+/**
+ * The messages that a worker writes to a stream, one for each line. Only a line feed ends one.
+ * Node's readline also breaks lines at U+2028 and U+2029, which JSON leaves as they are in a text.
+ */
+export async function* messages(stream: Readable): AsyncGenerator<string> {
+  let message = '';
+  for await (const chunk of stream.setEncoding('utf8')) {
+    const [end, ...starts] = (chunk as string).split('\n');
+    message += end;
+    for (const start of starts) {
+      yield message;
+      message = start;
+    }
+  }
+  if (message) yield message;
+}
+
 /** fd 3 carries ordered, tightly packed RGBA8; a read can span multiple OS chunks. */
 export class PayloadReader {
   private readonly chunks: AsyncIterator<Buffer>;

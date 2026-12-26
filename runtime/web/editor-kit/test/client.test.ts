@@ -5,11 +5,12 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import test, { type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { type EditorCommand, type HudView, NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
-import { spawnWorker } from '../src/client/worker.ts';
+import { messages, spawnWorker } from '../src/client/worker.ts';
 import { bindViewer, type ShaderConsent } from '../src/electron/main.ts';
 
 test('packaged workers pin media lookup and preserve platform runtime variables', async t => {
@@ -932,6 +933,41 @@ test('an invalid scene failure rejects the pending request', {timeout:5000}, asy
     const client = new SceneRenderClient(process.execPath);
     try {
       await assert.rejects(client.openScene('fixture.nothing'), /Invalid Nothing render diagnostics/);
+    } finally {
+      await client.close();
+      launcher.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
+test('only a line feed ends a message, however its bytes arrive', async () => {
+  const said = ['{"copy":"Two\u2028soft\u2029lines\u0085"}', '{}', '{"copy":"한글"}', '{"cut":"off'];
+  const bytes = Buffer.from(said.join('\n'));
+  for (const size of [1, 7, bytes.length]) {
+    const pieces: Buffer[] = [], read: string[] = [];
+    for (let at = 0; at < bytes.length; at += size) pieces.push(bytes.subarray(at, at + size));
+    for await (const message of messages(Readable.from(pieces, { objectMode: false }))) read.push(message);
+    assert.deepEqual(read, said);
+  }
+});
+
+test('a soft line break in an answer leaves both clients running', {timeout:5000}, async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc,snapshot:{...doc.snapshot,name:'Two\\u2028lines'}});
+    if (op === 'open') send({ok:false,error:'Two\\u2029lines'});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try { assert.equal(session.document.snapshot.name, 'Two\u2028lines'); } finally { await session.close(); }
+
+    const spawn = childProcess.spawn;
+    const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) =>
+      spawn(executable, [path, ...args], options));
+    syncBuiltinESMExports();
+    const client = new SceneRenderClient(process.execPath);
+    try {
+      await assert.rejects(client.openScene('fixture.nothing'), { message: 'Two\u2029lines' });
     } finally {
       await client.close();
       launcher.mock.restore();

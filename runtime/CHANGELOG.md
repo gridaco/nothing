@@ -91,6 +91,9 @@
 - Arrow keys move the selected layer in the app again. The layer did move in
   its file, but the app refused the answer. Then nothing else worked until the
   film was closed and opened.
+- The app can open and edit a film that has a soft line break (U+2028) in a
+  text, a marker or the name of a file. Text that you paste from another app can
+  hold one. The film used to close with an error about JSON.
 - Edits, undo and redo are quick in a scene with movies that is open by itself,
   as they are in a film. Each one used to read the movies again from start to
   end. The native player did that, too, whenever a file changed on disk.

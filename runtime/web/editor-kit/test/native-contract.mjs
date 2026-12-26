@@ -462,6 +462,37 @@ async function checkNudges() {
   console.log('Checked moves without a drag');
 }
 
+/** A Mac writes a soft line break as U+2028. It may stand in a text, a marker and the name of a file. */
+async function checkSoftLineBreaks() {
+  const project = join(temp, 'soft-line-breaks'), copy = 'Two\u2028soft\u2029lines';
+  mkdirSync(project);
+  const source = join(project, 'title.nothing');
+  writeFileSync(join(project, 'composition.timeline'),
+    `composition fps 24/1 size 160x96\nmarker 7 at 3f "${copy}"\n[0,24) V1 title.nothing\n`);
+  writeFileSync(join(project, `${copy}.nothing`), '<scene/>');
+  writeFileSync(source, `<scene><shape translate-x="8" translate-y="40"><text font-family="Sans" font-size="16">Hello</text>
+    <fill><paint><solid color="#ffc070ff"/></paint></fill></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    const layer = {occurrence: session.document.snapshot.placements[0].path, layers: [0]};
+    const ask = async command => {
+      const reply = await session.editor({revision: session.document.revision, ...command});
+      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+      return reply.result;
+    };
+    assert.ok(JSON.stringify(await ask({op: 'inspect'})).includes(copy));
+    assert.ok(JSON.stringify(await ask({op: 'listMedia'})).includes(copy));
+    await ask({op: 'setProperty', frame: 0, layer, property: 'copy', value: copy});
+    assert.ok(readFileSync(source, 'utf8').includes(`>${copy}</text>`));
+    const {layers: [{properties}]} = await ask({op: 'properties', frame: 0, layer});
+    assert.equal(properties.find(({name}) => name === 'copy').value, copy);
+    assert.equal((await session.seek(0, 1)).revision, session.document.revision);
+  } finally {
+    await session.close();
+  }
+  console.log('Checked soft line breaks in answers');
+}
+
 /** Where a client permits drafts, only pictures on the way are drafts. The one that stays is finished. */
 async function checkDrafts() {
   const project = join(temp, 'drafts');
@@ -1013,6 +1044,7 @@ try {
   await checkShaders();
   await checkPictureTargets();
   await checkNudges();
+  await checkSoftLineBreaks();
   await checkDrafts();
   await checkExportDuringPlayback();
   await checkFractionalSpatialTarget();

@@ -1,10 +1,9 @@
 import { stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import type { RenderPolicy, RenderResult } from './types.ts';
 import { confirmRenderPolicy, renderResult, renderRequestError } from './render-result.ts';
-import { PayloadReader, spawnWorker } from './worker.ts';
+import { messages, PayloadReader, spawnWorker } from './worker.ts';
 
 type Pair = readonly [number, number];
 type Reply = { fields: Record<string, unknown>; picture?: ScenePicture };
@@ -173,9 +172,9 @@ export class SceneRenderClient {
 
   private async receive(child: ReturnType<typeof spawnWorker>) {
     const payload = new PayloadReader(child.stdio[3] as Readable);
-    for await (const line of createInterface({ input: child.stdout!, crlfDelay: Infinity })) {
+    for await (const message of messages(child.stdout!)) {
       if (this.stopped) return;
-      const fields: Record<string, unknown> = JSON.parse(line);
+      const fields: Record<string, unknown> = JSON.parse(message);
       const id = fields?.id;
       if (!positive(id) || typeof fields.ok !== 'boolean') throw new Error('Unexpected Nothing scene response');
       const waiter = this.pending.get(id);

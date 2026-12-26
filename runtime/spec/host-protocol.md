@@ -6,7 +6,7 @@ The playback and editing protocol opens one project per `nothing-host` process. 
 
 ## Control and pictures
 
-Send one JSON object per line on stdin with an unsigned integer `id` and an `op`. Each stdout reply echoes the ID and reports `ok`. A failure includes an `error` string and can include a structured `editorError`. Notifications can arrive between replies. Inspect with `{"id":1,"op":"inspect"}`. The reply includes `protocol: 6`, `sessionId` and `revision`. Revision numbers are scoped to a session.
+Send one JSON object per line on stdin with an unsigned integer `id` and an `op`. Each stdout reply echoes the ID and reports `ok`. Only a line feed ends a line. A text in a reply can hold U+2028 or U+2029 as they are, and Node's `readline` would cut the reply in two there. A failure includes an `error` string and can include a structured `editorError`. Notifications can arrive between replies. Inspect with `{"id":1,"op":"inspect"}`. The reply includes `protocol: 6`, `sessionId` and `revision`. Revision numbers are scoped to a session.
 
 Each editable and read-only inspection includes `snapshot.fontReport.missingFamilies`,
 an array grouped by authored family. It is empty when every family resolves.

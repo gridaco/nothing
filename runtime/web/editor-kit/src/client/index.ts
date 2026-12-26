@@ -1,5 +1,4 @@
 import type { ChildProcess } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   AffineRows, AudioSkimRequest, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
@@ -10,7 +9,7 @@ import { continuesSession } from './live-reload.ts';
 import { sameEditorTarget } from './types.ts';
 import { confirmRenderPolicy, refusedShaders, RenderRequestError, renderDiagnosticRanges, renderDiagnostics, renderRequestError, renderResult } from './render-result.ts';
 export { refusedShaders, RenderRequestError, renderFailureReply } from './render-result.ts';
-import { PayloadReader, spawnWorker } from './worker.ts';
+import { messages, PayloadReader, spawnWorker } from './worker.ts';
 
 type Json = Record<string, unknown>;
 type Reply = { fields: Json; rgba?: Uint8Array };
@@ -564,8 +563,8 @@ export class NativeSession implements ViewerBridge {
 
   private async receive() {
     const payload = new PayloadReader(this.child.stdio[3] as Readable);
-    for await (const line of createInterface({ input: this.child.stdout!, crlfDelay: Infinity })) {
-      const fields: unknown = JSON.parse(line);
+    for await (const message of messages(this.child.stdout!)) {
+      const fields: unknown = JSON.parse(message);
       if (!object(fields)) throw new Error('Invalid Nothing response');
       if (fields.event === 'inputsChanged' && fields.id === undefined) {
         const revision = integer(fields.revision, 'change notice revision');
