@@ -12,6 +12,8 @@ The [painter crate](wgpu/src/lib.rs) paints a picture on the graphics card with 
 
 The compositor [asks for the scenes of a film](../src/render/gpu/scenes.rs), keeps those that are finished, and [stacks them](../src/render/gpu.rs) in linear light.
 
+What an app shows around a film is a picture, too, such as the outline of what is selected. [The interface](../src/render/interface.rs) has a painter and a graphics device of its own for it, so it doesn't wait for a film that takes long to paint. Such a picture is mostly empty. So it is cut into squares, and only [those that something reaches](../src/render/interface/squares.rs) are painted and brought back as bytes.
+
 Run these from `runtime/`. The first needs only the Rust toolchain. The others paint on a graphics device, without opening a window. One in software works too, such as Mesa's on Linux.
 
 ```sh

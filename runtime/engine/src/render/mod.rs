@@ -4,6 +4,8 @@ pub(crate) mod curve;
 pub(crate) mod face;
 pub(crate) mod gpu;
 pub(crate) mod image;
+#[cfg(feature = "host-audio")]
+pub mod interface;
 pub(crate) mod ncf;
 pub(crate) mod path;
 pub(crate) mod path_trace;

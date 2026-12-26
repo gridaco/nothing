@@ -54,6 +54,9 @@ pub use project::{
     OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title,
     init_project, lane, read_timeline_name, rename_timeline,
 };
+#[cfg(feature = "host-audio")]
+#[doc(hidden)]
+pub use render::interface;
 pub use render::ncf::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 pub use render::path_trace::FinalCancel;
 #[doc(hidden)]

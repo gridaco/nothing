@@ -1,7 +1,7 @@
 //! The way of a picture from the graphics card into memory.
 use super::Card;
 use anyhow::{Context, Result, ensure};
-use std::{sync::mpsc, time::Duration};
+use std::{slice, sync::mpsc, time::Duration};
 
 /// A picture that left the graphics card.
 pub(crate) struct Readback {
@@ -19,48 +19,64 @@ impl Readback {
     /// agrees.
     pub(crate) fn of(
         target: &wgpu::Texture,
+        commands: wgpu::CommandEncoder,
+        on: (&Card, &wgpu::Device, &wgpu::Queue),
+        painted: impl FnOnce() -> Result<()>,
+    ) -> Result<Self> {
+        let mut pictures = Self::all(slice::from_ref(target), commands, on, painted)?;
+        Ok(pictures.remove(0))
+    }
+
+    /// The same for several pictures, with one wait for all of them.
+    pub(crate) fn all(
+        targets: &[wgpu::Texture],
         mut commands: wgpu::CommandEncoder,
         (card, device, queue): (&Card, &wgpu::Device, &wgpu::Queue),
         painted: impl FnOnce() -> Result<()>,
-    ) -> Result<Self> {
-        let extent = target.size();
-        let row = extent.width * 4;
-        let stride = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let size = u64::from(stride) * u64::from(target.height());
-        ensure!(
-            size <= device.limits().max_buffer_size,
-            "frame readback requires {size} bytes, which exceeds the device limit"
-        );
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("padded frame readback"),
-            size,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        commands.copy_texture_to_buffer(
-            target.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(stride),
-                    rows_per_image: None,
+    ) -> Result<Vec<Self>> {
+        let mut buffers = Vec::with_capacity(targets.len());
+        for target in targets {
+            let stride = stride(target);
+            let size = u64::from(stride) * u64::from(target.height());
+            ensure!(
+                size <= device.limits().max_buffer_size,
+                "frame readback requires {size} bytes, which exceeds the device limit"
+            );
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("padded frame readback"),
+                size,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            commands.copy_texture_to_buffer(
+                target.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(stride),
+                        rows_per_image: None,
+                    },
                 },
-            },
-            extent,
-        );
+                target.size(),
+            );
+            buffers.push(buffer);
+        }
         #[cfg(all(test, target_os = "macos"))]
         if let Some(pass) = crate::RENDER_TEST_STALLS.with_borrow_mut(Vec::pop) {
             card.stall(&pass);
         }
         let submission = queue.submit([commands.finish()]);
         let submission = card.started(submission)?;
-        let (tx, rx) = mpsc::sync_channel(1);
-        buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = tx.send(result);
-            });
+        let (tx, rx) = mpsc::sync_channel(targets.len());
+        for buffer in &buffers {
+            let tx = tx.clone();
+            buffer
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| {
+                    let _ = tx.send(result);
+                });
+        }
         #[cfg(test)]
         if let Some(left) = crate::RENDER_TEST_READBACK_LOSSES.get().checked_sub(1) {
             crate::RENDER_TEST_READBACK_LOSSES.set(left);
@@ -74,24 +90,36 @@ impl Readback {
             .context("wait for offscreen composition")?;
         let longest_pass = card.finished()?;
         painted()?;
-        rx.recv_timeout(Duration::from_secs(1))
-            .context("wait for frame mapping")?
-            .context("map finished frame")?;
-        let mapped = buffer
-            .slice(..)
-            .get_mapped_range()
-            .context("access finished frame")?;
-        let mut rgba = Vec::with_capacity(row as usize * target.height() as usize);
-        for padded in mapped.chunks_exact(stride as usize) {
-            rgba.extend_from_slice(&padded[..row as usize]);
+        for _ in targets {
+            rx.recv_timeout(Duration::from_secs(1))
+                .context("wait for frame mapping")?
+                .context("map finished frame")?;
         }
-        drop(mapped);
-        buffer.unmap();
-        Ok(Self {
-            pixels: rgba,
-            size: [extent.width, extent.height],
-            stride,
-            longest_pass,
-        })
+        let pictures = targets.iter().zip(buffers).map(|(target, buffer)| {
+            let row = target.width() as usize * 4;
+            let stride = stride(target);
+            let mapped = buffer
+                .slice(..)
+                .get_mapped_range()
+                .context("access finished frame")?;
+            let mut pixels = Vec::with_capacity(row * target.height() as usize);
+            for padded in mapped.chunks_exact(stride as usize) {
+                pixels.extend_from_slice(&padded[..row]);
+            }
+            drop(mapped);
+            buffer.unmap();
+            Ok(Self {
+                pixels,
+                size: [target.width(), target.height()],
+                stride,
+                longest_pass,
+            })
+        });
+        pictures.collect()
     }
+}
+
+/// How many bytes a row takes on its way.
+fn stride(target: &wgpu::Texture) -> u32 {
+    (target.width() * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
 }

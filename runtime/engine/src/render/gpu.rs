@@ -36,7 +36,7 @@ use crate::render_policy::DeviceLost;
 use crate::render_runtime::RenderBackend;
 use anyhow::{Context, Result, ensure};
 pub(crate) use card::Card;
-use readback::Readback;
+pub(crate) use readback::Readback;
 use scenes::Scenes;
 use std::{
     cell::RefCell,

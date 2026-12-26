@@ -203,6 +203,18 @@ impl Items {
         });
     }
 
+    /// Add something from another list, with everything that stands in it.
+    pub fn copy(&mut self, standing: &Standing<'_>) {
+        let (inside, mask) = (standing.inside.0, standing.mask.0);
+        self.entries.push(Entry {
+            item: standing.item.clone(),
+            inside: inside.len(),
+            mask: mask.len(),
+        });
+        self.entries.extend_from_slice(inside);
+        self.entries.extend_from_slice(mask);
+    }
+
     /// Start a group. What is added from now on stands in it, until it is
     /// closed.
     pub fn open(&mut self) -> OpenGroup {
@@ -384,6 +396,14 @@ mod tests {
         items.push(Place::HERE, drawing(8.));
         assert_eq!(read(items.iter()), "1(2(3|(4|5))6|7)8");
         assert_eq!(items.iter().deep().count(), 11);
+        // Each thing goes into another list as a whole.
+        let mut copied = one(0.);
+        let group = copied.open();
+        for thing in items.iter().skip(1) {
+            copied.copy(&thing);
+        }
+        copied.close(group, Place::HERE, Group::default());
+        assert_eq!(read(copied.iter()), "0((2(3|(4|5))6|7)8)");
     }
 
     #[test]
