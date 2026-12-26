@@ -6,12 +6,23 @@ use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_picture::{
     Bounds, Contour, Curve, Heading, Outline, Place, Point, Route, Shared, Verb,
 };
+use std::cell::OnceCell;
 
 pub(super) struct Host {
     bounds: Option<Bounds>,
     /// It has one contour at most. Shapes with several offer none.
     outline: Option<Shared<Outline>>,
     vertices: bool,
+    /// Hundreds of words can follow one line, so the first of them measures it
+    /// for all.
+    line: OnceCell<Option<Line>>,
+}
+
+/// A contour that things stand along.
+struct Line {
+    start: Point,
+    /// `None` if it goes nowhere.
+    route: Option<Route>,
 }
 
 impl Host {
@@ -20,6 +31,7 @@ impl Host {
             bounds: None,
             outline: None,
             vertices: false,
+            line: OnceCell::new(),
         }
     }
 
@@ -28,6 +40,7 @@ impl Host {
             bounds: Some(bounds),
             outline: Some(Shared::new(bounds.into())),
             vertices: false,
+            line: OnceCell::new(),
         }
     }
 
@@ -46,7 +59,20 @@ impl Host {
             bounds: geometry.host_bounds,
             outline: is_single.then_some(outline),
             vertices: matches!(geometry.kind, "line" | "polyline" | "polygon" | "path"),
+            line: OnceCell::new(),
         }
+    }
+
+    fn line(&self) -> Option<&Line> {
+        let measure = || {
+            let contours = self.outline.as_ref()?.contours();
+            let contour = contours.first()?;
+            Some(Line {
+                start: contour.start,
+                route: Route::along(contour),
+            })
+        };
+        self.line.get_or_init(measure).as_ref()
     }
 }
 
@@ -149,7 +175,8 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
             vertex_pose(outline, short_locator("vertex")?)
                 .map_err(|error| ctx.error(node, error))?
         } else {
-            along_pose(outline, locator("along")?).map_err(|error| ctx.error(node, error))?
+            let share = locator("along")?;
+            along_pose(ctx.host.line(), share).map_err(|error| ctx.error(node, error))?
         }
     };
     let [x, y] = if facing { way } else { LEVEL };
@@ -191,13 +218,12 @@ fn is_closed(outline: &Outline) -> bool {
 }
 
 /// The point at a share of the length, and the way that goes on from there.
-fn along_pose(outline: &Outline, share: f64) -> Result<Heading> {
-    let contours = outline.contours();
-    let Some(contour) = contours.first() else {
+fn along_pose(line: Option<&Line>, share: f64) -> Result<Heading> {
+    let Some(line) = line else {
         return Ok(ORIGIN);
     };
-    let Some(route) = Route::along(contour) else {
-        let at = contour.start;
+    let Some(route) = &line.route else {
+        let at = line.start;
         return Ok(Heading { at, way: LEVEL });
     };
     let share = if route.is_closed() {
