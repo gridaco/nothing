@@ -11,6 +11,7 @@ mod history;
 mod knockout_tests;
 #[cfg(target_os = "macos")]
 mod metal_queue;
+mod readback;
 mod sampled;
 mod scenes;
 mod shadow;
@@ -35,13 +36,13 @@ use crate::render_policy::DeviceLost;
 use crate::render_runtime::RenderBackend;
 use anyhow::{Context, Result, ensure};
 pub(crate) use card::Card;
+use readback::Readback;
 use scenes::Scenes;
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     path::Path,
-    sync::{Arc, mpsc},
-    time::Duration,
+    sync::Arc,
 };
 use wgpu::util::DeviceExt;
 
@@ -1392,92 +1393,10 @@ impl Gpu {
         Ok(self.readback(commands, texture)?.pixels)
     }
 
-    fn readback(
-        &self,
-        mut commands: wgpu::CommandEncoder,
-        target: &wgpu::Texture,
-    ) -> Result<Readback> {
-        let extent = target.size();
-        let row = extent.width * 4;
-        let stride = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let size = u64::from(stride) * u64::from(target.height());
-        ensure!(
-            size <= self.device.limits().max_buffer_size,
-            "frame readback requires {size} bytes, which exceeds the device limit"
-        );
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("padded frame readback"),
-            size,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        commands.copy_texture_to_buffer(
-            target.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(stride),
-                    rows_per_image: None,
-                },
-            },
-            extent,
-        );
-        #[cfg(all(test, target_os = "macos"))]
-        if let Some(pass) = crate::RENDER_TEST_STALLS.with_borrow_mut(Vec::pop) {
-            self.card.stall(&pass);
-        }
-        let submission = self.queue.submit([commands.finish()]);
-        let submission = self.card.started(submission)?;
-        let (tx, rx) = mpsc::sync_channel(1);
-        buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = tx.send(result);
-            });
-        #[cfg(test)]
-        if let Some(left) = crate::RENDER_TEST_READBACK_LOSSES.get().checked_sub(1) {
-            crate::RENDER_TEST_READBACK_LOSSES.set(left);
-            self.card.lose("injected readback failure".into());
-        }
-        self.device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
-                timeout: Some(self.card.patience),
-            })
-            .context("wait for offscreen composition")?;
-        let longest_pass = self.card.finished()?;
-        self.scenes.finished()?;
-        rx.recv_timeout(Duration::from_secs(1))
-            .context("wait for frame mapping")?
-            .context("map finished frame")?;
-        let mapped = buffer
-            .slice(..)
-            .get_mapped_range()
-            .context("access finished frame")?;
-        let mut rgba = Vec::with_capacity(row as usize * target.height() as usize);
-        for padded in mapped.chunks_exact(stride as usize) {
-            rgba.extend_from_slice(&padded[..row as usize]);
-        }
-        drop(mapped);
-        buffer.unmap();
-        Ok(Readback {
-            pixels: rgba,
-            size: [extent.width, extent.height],
-            stride,
-            longest_pass,
-        })
+    fn readback(&self, commands: wgpu::CommandEncoder, target: &wgpu::Texture) -> Result<Readback> {
+        let on = (&self.card, &self.device, &self.queue);
+        Readback::of(target, commands, on, || self.scenes.finished())
     }
-}
-
-/// A picture that left the graphics card.
-struct Readback {
-    /// Rows without space between them.
-    pixels: Vec<u8>,
-    size: [u32; 2],
-    /// Bytes per row as they came from the card.
-    stride: u32,
-    longest_pass: Option<Duration>,
 }
 
 pub(crate) struct FrameInputs<'a> {
