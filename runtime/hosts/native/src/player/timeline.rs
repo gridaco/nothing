@@ -2,7 +2,7 @@
 //! drawable pixels, so high-DPI input and the playhead use exactly the same coordinate space.
 mod strip;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use nothing_engine::{Project, interface::InterfacePainter, preview::Thumbnail};
 use nothing_picture::Items;
 use sdl2::{
@@ -11,7 +11,7 @@ use sdl2::{
     render::{ScaleMode, Texture, TextureCreator, WindowCanvas},
     video::WindowContext,
 };
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, mem, sync::Arc};
 use strip::Strip;
 
 const GUTTER: i32 = 79;
@@ -105,16 +105,44 @@ impl Scale {
     }
 }
 
+/// Something that is painted anew only when it has changed.
+struct Sheet<T> {
+    shown: Option<T>,
+    is_due: bool,
+}
+
+impl<T> Default for Sheet<T> {
+    fn default() -> Self {
+        Self {
+            shown: None,
+            is_due: true,
+        }
+    }
+}
+
+impl<T> Sheet<T> {
+    /// If this fails, what was shown stays, and the next call is another try.
+    fn renew(&mut self, paint: impl FnOnce() -> Result<T>) -> Result<()> {
+        if self.is_due {
+            self.shown = Some(paint()?);
+            self.is_due = false;
+        }
+        Ok(())
+    }
+}
+
 pub struct Timeline<'a> {
     creator: &'a TextureCreator<WindowContext>,
     size: [u32; 2],
     film: Strip,
     thumbnails: BTreeMap<u32, Texture<'a>>,
     painter: InterfacePainter,
-    strip: Option<Texture<'a>>,
+    strip: Sheet<Texture<'a>>,
     // Digits and the two transport icons are painted once per display scale.
-    controls: Option<Texture<'a>>,
+    controls: Sheet<Texture<'a>>,
     last_geometry: Option<(i32, i32, Scale)>,
+    /// Whether the last try to paint them failed.
+    has_failed: bool,
 }
 
 impl<'a> Timeline<'a> {
@@ -125,15 +153,16 @@ impl<'a> Timeline<'a> {
             film: Strip::new(project)?,
             thumbnails: BTreeMap::new(),
             painter: InterfacePainter::default(),
-            strip: None,
-            controls: None,
+            strip: Sheet::default(),
+            controls: Sheet::default(),
             last_geometry: None,
+            has_failed: false,
         })
     }
 
     /// Show the project as it was read again. What paints goes on.
     pub fn reopen(&mut self, next: Self) {
-        let painter = std::mem::take(&mut self.painter);
+        let painter = mem::take(&mut self.painter);
         *self = Self { painter, ..next };
     }
 
@@ -150,7 +179,7 @@ impl<'a> Timeline<'a> {
 
     pub fn set_waveform(&mut self, peaks: Arc<[f32]>) {
         self.film.waveform = peaks;
-        self.strip = None;
+        self.strip.is_due = true;
     }
 
     // The ruler, waveform and captions stay resident when background thumbnail jobs finish.
@@ -160,7 +189,6 @@ impl<'a> Timeline<'a> {
         canvas: &mut WindowCanvas,
         layout: Layout,
         scale: Scale,
-        strip: &Texture<'_>,
     ) -> Result<()> {
         for shot in &self.film.shots {
             let a = layout.boundary(shot.start);
@@ -202,7 +230,9 @@ impl<'a> Timeline<'a> {
                 );
                 canvas.copy(tile, crop, dst).map_err(anyhow::Error::msg)?;
             }
-            if let Some(width) = shot.name_width(b - a) {
+            if let Some(width) = shot.name_width(b - a)
+                && let Some(strip) = &self.strip.shown
+            {
                 let panel = f64::from(layout.panel);
                 let source = scale.rect(a + 4., 99., width + 8., 16.);
                 let dst = scale.rect(a + 4., panel + 99., width + 8., 16.);
@@ -232,23 +262,13 @@ impl<'a> Timeline<'a> {
         let scale = Scale(f64::from(dw) / f64::from(w), f64::from(dh) / f64::from(h));
         let geometry = (layout.w, layout.h, scale);
         if self.last_geometry != Some(geometry) {
-            self.strip = None;
-            if self.last_geometry.is_none_or(|(_, _, old)| old != scale) {
-                self.controls = None;
-            }
+            self.strip.is_due = true;
+            self.controls.is_due |= self.last_geometry.is_none_or(|(_, _, old)| old != scale);
             self.last_geometry = Some(geometry);
         }
         let [w, panel_y] = [layout.w, layout.panel].map(f64::from);
         let panel = scale.rect(0., panel_y, w, f64::from(layout.h - layout.panel));
-        if self.strip.is_none() {
-            let strip = self.film.picture(layout, scale);
-            self.strip = Some(self.texture(&strip, panel.size())?);
-        }
-        if self.controls.is_none() {
-            let sheet = scale.rect(0., 0., 150., 52.);
-            let controls = self.film.controls([150., 52.], scale);
-            self.controls = Some(self.texture(&controls, sheet.size())?);
-        }
+        self.paint(layout, scale, panel.size());
         canvas.set_draw_color(Color::RGB(15, 16, 18));
         canvas.clear();
         if let Some(movie) = movie {
@@ -267,40 +287,14 @@ impl<'a> Timeline<'a> {
                 .map_err(anyhow::Error::msg)?;
         }
         let copy = |r: std::result::Result<(), String>| r.map_err(anyhow::Error::msg);
-        let strip = self.strip.as_ref().unwrap();
-        copy(canvas.copy(strip, None, panel))?;
-        self.draw_filmstrip(canvas, layout, scale, strip)?;
-        let controls = self.controls.as_ref().unwrap();
-        let icon_x = if playing { 20. } else { 0. };
-        copy(canvas.copy(
-            controls,
-            scale.rect(icon_x, 25., 20., 22.),
-            scale.rect(24., panel_y + 14., 20., 22.),
-        ))?;
-        let digits = |renderer: &mut WindowCanvas, text: &str, x: f64, step: f64| -> Result<()> {
-            let mut left = x;
-            for b in text.bytes() {
-                let g = match b {
-                    b'0'..=b'9' => b - b'0',
-                    b':' => 10,
-                    b'.' => 11,
-                    _ => continue,
-                };
-                let advance = if b.is_ascii_digit() { step } else { 4. };
-                copy(renderer.copy(
-                    controls,
-                    scale.rect(f64::from(g) * 12., 0., advance, 22.),
-                    scale.rect(left, panel_y + 12., advance, 22.),
-                ))?;
-                left += advance;
-            }
-            Ok(())
-        };
-        digits(canvas, &self.film.time(playhead), strip::TIME_X, 10.)?;
-        if w > 510. {
-            let frame_x = self.film.length_x() + 148.;
-            digits(canvas, &playhead.to_string(), frame_x, 9.)?;
+        if let Some(strip) = &self.strip.shown {
+            copy(canvas.copy(strip, None, panel))?;
+        } else {
+            canvas.set_draw_color(Color::RGB(32, 34, 38));
+            copy(canvas.fill_rect(panel))?;
         }
+        self.draw_filmstrip(canvas, layout, scale)?;
+        self.draw_controls(canvas, layout, scale, playhead, playing)?;
         // A subdued cursor shows the actually displayed picture while a seek is still in flight.
         if let Some(frame) = displayed.filter(|f| *f != playhead) {
             canvas.set_draw_color(Color::RGB(165, 169, 174));
@@ -322,23 +316,74 @@ impl<'a> Timeline<'a> {
         Ok(())
     }
 
-    /// The upper left part of a picture, in pixels.
-    fn texture(&mut self, items: &Items, (width, height): (u32, u32)) -> Result<Texture<'a>> {
-        let pixels = self
-            .painter
-            .panel(items, [width, height])
-            .context("paint native timeline")?;
-        let mut texture =
-            self.creator
-                .create_texture_static(PixelFormatEnum::RGBA32, width, height)?;
-        texture.update(None, &pixels, width as usize * 4)?;
-        Ok(texture)
+    /// The icon of the button, the time and the number of the frame.
+    fn draw_controls(
+        &self,
+        canvas: &mut WindowCanvas,
+        layout: Layout,
+        scale: Scale,
+        playhead: u32,
+        playing: bool,
+    ) -> Result<()> {
+        let Some(controls) = &self.controls.shown else {
+            return Ok(());
+        };
+        let mut copy = |[x, y]: [f64; 2], [width, height]: [f64; 2], [to_x, to_y]: [f64; 2]| {
+            let from = scale.rect(x, y, width, height);
+            let to = scale.rect(to_x, f64::from(layout.panel) + to_y, width, height);
+            canvas.copy(controls, from, to).map_err(anyhow::Error::msg)
+        };
+        let icon = if playing { 20. } else { 0. };
+        copy([icon, 25.], [20., 22.], [24., 14.])?;
+        let mut digits = |text: &str, mut x: f64, step: f64| -> Result<()> {
+            for byte in text.bytes() {
+                let (number, width) = match byte {
+                    b'0'..=b'9' => (byte - b'0', step),
+                    b':' => (10, 4.),
+                    b'.' => (11, 4.),
+                    _ => continue,
+                };
+                copy([f64::from(number) * 12., 0.], [width, 22.], [x, 12.])?;
+                x += width;
+            }
+            Ok(())
+        };
+        digits(&self.film.time(playhead), strip::TIME_X, 10.)?;
+        if layout.w > 510 {
+            digits(&playhead.to_string(), self.film.length_x() + 148., 9.)?;
+        }
+        Ok(())
+    }
+
+    /// Paint what has changed. If that fails, the film goes on without it.
+    fn paint(&mut self, layout: Layout, scale: Scale, panel: (u32, u32)) {
+        let (creator, painter) = (self.creator, &mut self.painter);
+        let mut texture = |items: &Items, (width, height): (u32, u32)| -> Result<_> {
+            let pixels = painter.panel(items, [width, height])?;
+            let mut texture =
+                creator.create_texture_static(PixelFormatEnum::RGBA32, width, height)?;
+            texture.update(None, &pixels, width as usize * 4)?;
+            Ok(texture)
+        };
+        let painted = (self.strip)
+            .renew(|| texture(&self.film.picture(layout, scale), panel))
+            .and_then(|()| {
+                let sheet = scale.rect(0., 0., 150., 52.).size();
+                (self.controls).renew(|| texture(&self.film.controls([150., 52.], scale), sheet))
+            });
+        let had_failed = mem::replace(&mut self.has_failed, painted.is_err());
+        if let Err(error) = painted
+            && !had_failed
+        {
+            eprintln!("Timeline strip: {error:#}");
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::bail;
     #[test]
     fn first_last_and_cut_share_the_cursor_transform() {
         let l = Layout::new((1080, 720), 300);
@@ -358,5 +403,18 @@ mod tests {
         assert_eq!(l.hit(l.left, l.panel + 93), Hit::Seek(0));
         let r = Scale(2., 2.).rect(14., 9., 39., 31.);
         assert_eq!((r.x(), r.y(), r.width(), r.height()), (28, 18, 78, 62));
+    }
+    #[test]
+    fn what_is_shown_stays_until_the_next_can_be_painted() {
+        let mut sheet = Sheet::default();
+        assert!(sheet.renew(|| bail!("the card is gone")).is_err());
+        assert_eq!(sheet.shown, None);
+        sheet.renew(|| Ok(1)).unwrap();
+        sheet.renew(|| bail!("nothing has changed")).unwrap();
+        sheet.is_due = true;
+        assert!(sheet.renew(|| bail!("the card is gone")).is_err());
+        assert_eq!(sheet.shown, Some(1));
+        sheet.renew(|| Ok(2)).unwrap();
+        assert_eq!(sheet.shown, Some(2));
     }
 }
