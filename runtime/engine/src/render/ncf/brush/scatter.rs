@@ -304,19 +304,9 @@ pub(in crate::render::ncf) fn scatter_path(
             ] {
                 path.line_to(start);
                 if radius > 0. {
-                    curve::append_arc(
-                        |el| {
-                            path.push(el);
-                            Ok(())
-                        },
-                        start.into(),
-                        end.into(),
-                        kurbo::Vec2::new(radius, radius),
-                        0.,
-                        false,
-                        true,
-                    )
-                    .map_err(anyhow::Error::msg)?;
+                    let radii = kurbo::Vec2::new(radius, radius);
+                    let corner = curve::Arc::new(start.into(), end.into(), radii, 0., false, true);
+                    path.extend(corner.map_err(anyhow::Error::msg)?.cubics());
                 }
             }
             path.close_path();
