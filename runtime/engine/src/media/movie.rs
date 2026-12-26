@@ -40,7 +40,6 @@ pub(super) struct Movie {
     pub(super) filter: String,
     pub(super) color_notice: Option<RenderDiagnostic>,
     pub(super) decode_threads: u8,
-    #[cfg(feature = "native-decode")]
     pub(super) keyframes: Vec<u32>,
 }
 
@@ -137,7 +136,6 @@ impl Movie {
             transfer,
             color_notice,
         );
-        #[cfg(feature = "native-decode")]
         let movie = Self {
             keyframes: probe
                 .frames
@@ -183,7 +181,6 @@ impl Movie {
         Self {
             path,
             stamp,
-            #[cfg(feature = "native-decode")]
             keyframes: Vec::new(),
             filter,
             color_notice,
@@ -194,6 +191,14 @@ impl Movie {
                 4
             },
         }
+    }
+
+    /// The keyframe that decoding starts from for this picture. A demuxer looks
+    /// for decode times, and with reordered packets the next keyframe can be due
+    /// before this picture shows. So seek to this one, never to the picture.
+    pub(super) fn keyframe_of(&self, ordinal: u32) -> u32 {
+        let after = self.keyframes.partition_point(|&key| key <= ordinal);
+        self.keyframes[..after].last().copied().unwrap_or(0)
     }
 
     pub(super) fn check_revision(&self) -> Result<()> {
@@ -717,9 +722,9 @@ impl Movie {
             // farther away should skip codec preroll via the demuxer's index.
             ordinal.checked_sub(cursor.next).is_some_and(|gap| gap <= 2)
         }) {
-            // Drop the old decoder before opening another. FFmpeg uses the
-            // demuxer's keyframe index, decodes preroll, then trims at the exact
-            // source PTS. Only delivered frames cross the raw RGBA pipe.
+            // Drop the old decoder before opening another. FFmpeg starts at the
+            // keyframe, decodes preroll, then gives nothing before the picture with
+            // this exact source PTS. Only delivered frames cross the raw RGBA pipe.
             *active = None;
             let mut cmd = super::process::tool("ffmpeg", "ffmpeg")?;
             cmd.args([
@@ -735,11 +740,12 @@ impl Movie {
             ])
             .arg(self.decode_threads.to_string());
             let (num, den) = index.time_base;
+            let start = self.keyframe_of(ordinal);
             // Seek a microsecond early so conversion to FFmpeg's input time unit
-            // cannot round past the target. Keep the first/negative-origin case
+            // cannot round past the keyframe. Keep the first/negative-origin case
             // on the default demuxer start position.
-            let micros = i128::from(pts) * num * 1_000_000 / den - 1;
-            if ordinal > 0 && micros > 0 {
+            let micros = i128::from(index.pts[start as usize]) * num * 1_000_000 / den - 1;
+            if start > 0 && micros > 0 {
                 cmd.args(["-noaccurate_seek", "-seek_timestamp", "1", "-ss"])
                     .arg(format!("{micros}us"));
             }
@@ -747,7 +753,10 @@ impl Movie {
                 .arg("-i")
                 .arg(&self.path)
                 .args(["-map", "0:v:0", "-vf"])
-                .arg(format!("trim=start_pts={pts},{}", self.filter))
+                .arg(format!(
+                    "select='eq(pts,{pts})+gt(selected_n,0)',{}",
+                    self.filter
+                ))
                 .args([
                     "-fps_mode",
                     "passthrough",
@@ -932,7 +941,6 @@ pub(super) struct SideData {
 
 #[derive(Deserialize)]
 struct Frame {
-    #[cfg(feature = "native-decode")]
     key_frame: u8,
     #[serde(flatten)]
     color: Color,
@@ -1409,6 +1417,56 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn a_picture_after_a_long_hold_is_not_replaced_by_the_next_keyframe() -> Result<()> {
+        // Twelve grays with a keyframe every six. Picture 4 stays ten frames
+        // longer, so the next keyframe is due before picture 5 shows.
+        let codes: Vec<u8> = (0..12).map(|n| 16 + 18 * n).collect();
+        let dir = tempfile::tempdir()?;
+        let raw = dir.path().join("grays.yuv");
+        let movie = dir.path().join("grays.mp4");
+        let mut planes = Vec::new();
+        for &code in &codes {
+            planes.extend([code; 64 * 64]);
+            planes.extend([128; 2 * 32 * 32]);
+        }
+        std::fs::write(&raw, planes)?;
+        let output = Command::new("ffmpeg")
+            .args([
+                "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "64x64", "-r", "25",
+                "-i",
+            ])
+            .arg(&raw)
+            .args(["-vf", r"settb=1/25,setpts=N+10*gte(N\,5)"])
+            .args(["-fps_mode", "passthrough", "-enc_time_base", "1/25"])
+            .args(["-c:v", "libx264", "-g", "6", "-bf", "2", "-x264-params"])
+            .arg(
+                "scenecut=0:b-adapt=0:open-gop=0:\
+                 colorprim=bt709:transfer=iec61966-2-1:colormatrix=bt709",
+            )
+            .args(["-color_range", "tv"])
+            .arg(&movie)
+            .output()?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let source = IndexedVideo::open(&movie, 64, 64, FrameRate(25, 1))?;
+        assert_eq!(source.frame_count(), 22);
+        for (ordinal, code) in codes.into_iter().enumerate() {
+            // A reader of its own has to find the picture's place each time.
+            let (picture, _) = VideoReader::default().read(&source, ordinal as u32)?;
+            let gray = (f32::from(code - 16) * 255.0 / 219.0).round() as u8;
+            assert!(
+                picture.rgba[0].abs_diff(gray) <= 2,
+                "picture {ordinal} is {}, not {gray}",
+                picture.rgba[0]
+            );
+        }
+        Ok(())
+    }
+
     /// Local media-only measurements. Excludes GPU, device presentation and
     /// audio. The OS file cache is uncontrolled. Supply a 16:9 SDR original.
     #[test]
@@ -1483,7 +1541,6 @@ mod tests {
             times
                 .iter()
                 .map(|&pts| Frame {
-                    #[cfg(feature = "native-decode")]
                     key_frame: 0,
                     color: Color::default(),
                     pts,
@@ -1554,7 +1611,6 @@ mod tests {
             let frames = times
                 .iter()
                 .map(|&pts| Frame {
-                    #[cfg(feature = "native-decode")]
                     key_frame: 0,
                     color: Color::default(),
                     pts,

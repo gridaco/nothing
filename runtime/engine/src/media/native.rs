@@ -127,13 +127,7 @@ impl Movie {
         let cursor = active.as_mut().context("missing video decoder")?;
         // Forward within the same GOP: consume intervening pictures in the codec.
         // Jump past a random-access point or reverse: demux seek and flush refs.
-        let keys = &self.keyframes;
-        let start = keys[..keys.partition_point(|&k| k <= ordinal)]
-            .last()
-            .copied()
-            .unwrap_or(0);
-        // With reordered packets, seeking backward from the target PTS can land at
-        // the *next* GOP's decode timestamp. Start from this picture's own GOP.
+        let start = self.keyframe_of(ordinal);
         let seek_pts =
             (ordinal < cursor.next || start > cursor.next).then(|| index.pts[start as usize]);
         let (rgba, cached) = match cursor.read(pts, seek_pts, preroll_capacity, rgba_len) {
