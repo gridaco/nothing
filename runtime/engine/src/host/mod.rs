@@ -235,7 +235,8 @@ impl PreparedSnapshot {
         previous: &ProjectSnapshot,
         previous_sound: Option<&PreparedSound>,
     ) -> Result<(RevisionChange, Self)> {
-        let (document, inputs) = ProjectInputs::load(path)?;
+        let (document, inputs) =
+            ProjectInputs::load_candidate(path, None, Some(&previous.document))?;
         Self::candidate(document, inputs, previous, previous_sound)
     }
 

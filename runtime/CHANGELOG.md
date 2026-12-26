@@ -93,7 +93,7 @@
   film was closed and opened.
 - Edits, undo and redo are quick in a scene with movies that is open by itself,
   as they are in a film. Each one used to read the movies again from start to
-  end.
+  end. The native player did that, too, whenever a file changed on disk.
 - You can select a layer in a window that is wider than 8,192 pixels, across
   several large screens. The editor used to lose its connection there.
 - A brushed stroke in groups that stretch it far more one way than the other

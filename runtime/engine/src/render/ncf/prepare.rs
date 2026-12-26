@@ -407,6 +407,22 @@ mod tests {
     use crate::project::FrameRate;
     use crate::render::ncf::Scene;
 
+    /// A scene that shows eight frames of a movie beside it.
+    #[cfg(unix)]
+    const CUT: &str = r#"<scene width="640" height="360" frame-rate="24">
+          <sequence href="clip.mp4" begin="0f" dur="8f" source-start="0s"/>
+        </scene>"#;
+
+    /// Put that movie into a folder, in place of the one that is there.
+    #[cfg(unix)]
+    fn put_movie(folder: &Path) -> Result<()> {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/video/numbered-vfr.generated.mp4");
+        std::fs::copy(fixture, folder.join("new.mp4"))?;
+        std::fs::rename(folder.join("new.mp4"), folder.join("clip.mp4"))?;
+        Ok(())
+    }
+
     /// The index of the first movie in a project's scenes.
     #[cfg(unix)]
     fn movie_in(document: &crate::AuthoringDocument) -> &Arc<media::Footage> {
@@ -548,21 +564,14 @@ mod tests {
     #[test]
     fn a_scene_opened_by_itself_keeps_its_movie_index_until_the_movie_is_replaced() -> Result<()> {
         use crate::{project::Drafts, project_watch::ProjectInputs};
-        use std::fs;
 
         let dir = tempfile::tempdir()?;
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../fixtures/video/numbered-vfr.generated.mp4");
-        let movie = dir.path().join("clip.mp4");
         let scene = dir.path().join("cut.nothing");
-        let artwork = r#"<scene width="640" height="360" frame-rate="24">
-          <sequence href="clip.mp4" begin="0f" dur="8f" source-start="0s"/>
-        </scene>"#;
-        fs::copy(&fixture, &movie)?;
-        fs::write(&scene, artwork)?;
+        put_movie(dir.path())?;
+        std::fs::write(&scene, CUT)?;
         let (opened, _) = ProjectInputs::load(&scene)?;
         let edited = |from: &str, to: &str| {
-            let text = artwork.replace(from, to);
+            let text = CUT.replace(from, to);
             let draft = Drafts::from([(scene.clone(), text.into_bytes().into())]);
             ProjectInputs::load_candidate(&scene, Some(&draft), Some(&opened)).map(|(next, _)| next)
         };
@@ -581,10 +590,36 @@ mod tests {
 
         let reloaded = || ProjectInputs::load_candidate(&scene, None, Some(&opened));
         assert!(Arc::ptr_eq(movie_in(&opened), movie_in(&reloaded()?.0)));
-        let replacement = dir.path().join("new.mp4");
-        fs::copy(&fixture, &replacement)?;
-        fs::rename(replacement, &movie)?;
+        put_movie(dir.path())?;
         assert!(!Arc::ptr_eq(movie_in(&opened), movie_in(&reloaded()?.0)));
+        Ok(())
+    }
+
+    #[cfg(all(feature = "host-audio", unix))]
+    #[test]
+    fn a_reload_without_an_editor_keeps_the_movie_index_until_the_movie_is_replaced() -> Result<()>
+    {
+        use crate::host::{PreparedSnapshot, ProjectSnapshot};
+
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        put_movie(root)?;
+        std::fs::write(root.join("cut.nothing"), CUT)?;
+        std::fs::write(
+            root.join("composition.timeline"),
+            "composition fps 24/1 size 640x360\n[0,8) V1 cut.nothing\n",
+        )?;
+        let opened = ProjectSnapshot::load(root, 0)?;
+
+        let faded = CUT.replace("<sequence", r#"<sequence opacity="0.5""#);
+        std::fs::write(root.join("cut.nothing"), faded)?;
+        let (_, changed) = PreparedSnapshot::reload(root, &opened, None)?;
+        let kept = movie_in(&changed.snapshot.document);
+        assert!(Arc::ptr_eq(movie_in(&opened.document), kept));
+
+        put_movie(root)?;
+        let (_, replaced) = PreparedSnapshot::reload(root, &changed.snapshot, None)?;
+        assert!(!Arc::ptr_eq(kept, movie_in(&replaced.snapshot.document)));
         Ok(())
     }
 

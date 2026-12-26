@@ -14,7 +14,7 @@ does not identify which work survived.
 
 ## A small edit that redraws a scene
 
-An editor revision can reuse the previous revision's movie indexes while the source files are unchanged. Direct placements also require the same sampling rate and raster size. Each revision validates the intervals it places. When measuring timeline edits, count full movie indexing calls separately from rendering and readback of the requested frame.
+An edit or a reload can reuse the previous revision's movie indexes while the source files are unchanged. Direct placements also require the same sampling rate and raster size. Each revision validates the intervals it places. When measuring timeline edits, count full movie indexing calls separately from rendering and readback of the requested frame.
 
 Compare a reopened revision with a fresh open. In Signal Atlas, sample both affected V1 intervals, a warm frame between them, and the independent V2 badge. Check that an audio-only edit preserves picture caches. For text and vector edits, distinguish shaping text and describing a scene from painting it. [Thumbnail cache tests](../../web/editor-kit/test/thumbnail-cache.test.ts) · [Text layout](../../engine/src/render/ncf/text.rs) · [Scenes that are kept](../../engine/src/render/gpu/scenes.rs)
 
