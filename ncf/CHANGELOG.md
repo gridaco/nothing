@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-27. On Windows both readers now reject a reference that begins at the root of a drive, such as `/shaders/mix.wgsl`, as they do on other systems. No valid scene changes. [Refusals](conformance/shaders/09-refusals.expect)
+
 - 2026-12-26. Cleared up the provisional [shaders](spec/filters.md#shaders). `reach` takes the controls in any order. An inset box shadow adds its geometry to the box that a shader paints in. `source` finds no color at a point that isn't a number. A reader may refuse a shader that takes too much memory. Both readers now reject a reference that ends in a slash. No other scene changes. The text also says where the point zero lies and why a glow needs `blend-mode="screen"`, and six recipes show usual effects. [Recipes](examples/shaders/README.md#recipes) · [Box case](conformance/shaders/04-box.expect) · [Refusals](conformance/shaders/09-refusals.expect)
 
 - 2026-12-24. Added [shaders](spec/filters.md#shaders) to Level 2, provisional until the format owner has seen them work. A `shader` in a `filter` links a WGSL file with one function that repaints the picture. Each `param` gives one of its controls a number or a color, which can be keyed. A `camera` may own a `filter`, which works on the scene's finished picture and repeats the edge of the frame. Older strict readers reject the new elements. No saved scene changes. `name` is a core attribute on `param` only. The standalone preview writes SVG, which can't hold a shader, so it refuses one and leaves it out in its best-effort mode. [Example](examples/shaders/README.md) · [Compatibility](spec/README.md#shaders)

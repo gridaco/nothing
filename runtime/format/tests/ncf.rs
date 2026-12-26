@@ -2,6 +2,7 @@ use nothing_format::ncf::{
     CameraView, NcfDocument, Sample, frame_time, frames_covering, node_at, placement, scene_rate,
     seconds,
 };
+use std::path::Path;
 
 #[test]
 fn source_and_backdrop_blur_keep_separate_values_and_keys() -> anyhow::Result<()> {
@@ -414,6 +415,27 @@ fn unsupported_content_stays_addressable_and_reports_its_owner() -> anyhow::Resu
     assert!(error.contains("future.nothing:2:3 <future>"), "{error}");
     let edit = doc.edit_attributes(&[1, 0], &[("height", "2")])?;
     assert_eq!(edit.source(), source.replace("height='1'", "height='2'"));
+    Ok(())
+}
+
+#[test]
+fn a_reference_begins_at_the_file_that_declares_it() -> anyhow::Result<()> {
+    let folder = Path::new("films").join("one");
+    let document = NcfDocument::parse(folder.join("main.nothing"), "<scene/>".to_owned())?;
+    for href in ["./child.nothing", "child.nothing", "../two/child.nothing"] {
+        assert_eq!(document.resolve_reference(href)?, folder.join(href));
+    }
+    let mut elsewhere = vec!["", "/child.nothing", "https://example.com/child.nothing"];
+    if cfg!(windows) {
+        elsewhere.extend([r"\child.nothing", r"C:\child.nothing", "C:child.nothing"]);
+    }
+    for href in elsewhere {
+        let error = document.resolve_reference(href).unwrap_err().to_string();
+        assert!(
+            error.contains("expected a relative source reference"),
+            "{error}"
+        );
+    }
     Ok(())
 }
 

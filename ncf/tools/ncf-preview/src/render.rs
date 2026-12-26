@@ -541,7 +541,7 @@ impl Context<'_> {
     pub(crate) fn read_artwork(&self, brush: Node) -> Result<Vec<u8>, String> {
         let href = brush.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
-        if relative.is_absolute() || href.contains(':') {
+        if relative.has_root() || href.contains(':') {
             return Err(self.error(brush, "brush artwork requires a local relative reference"));
         }
         let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
@@ -1337,7 +1337,7 @@ impl Context<'_> {
         source_time: Time,
     ) -> Result<String, String> {
         let relative = Path::new(href);
-        if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
+        if relative.has_root() || href.contains(':') || !is_scene_path(relative) {
             return Err(self.error(
                 node,
                 "preview accepts local relative .nothing references only",

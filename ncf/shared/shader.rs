@@ -98,7 +98,7 @@ fn only(node: Node, names: &[&str]) -> Result<(), String> {
 fn reference(href: &str) -> Result<(), String> {
     // A path drops a slash at its end, but that names a folder.
     let file = Path::new(href.rsplit('/').next().unwrap_or_default());
-    if !Path::new(href).is_relative()
+    if Path::new(href).has_root()
         || href.contains(':')
         || href.starts_with('\\')
         || !file

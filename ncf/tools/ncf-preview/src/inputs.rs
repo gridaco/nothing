@@ -87,7 +87,7 @@ impl Inputs {
                 let Some(href) = node.unqualified_attribute("href") else {
                     continue;
                 };
-                if href.contains(':') || Path::new(href).is_absolute() {
+                if href.contains(':') || Path::new(href).has_root() {
                     continue;
                 }
                 let target = dir.join(href);

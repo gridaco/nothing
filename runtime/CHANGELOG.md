@@ -79,6 +79,8 @@ same, and saved projects open as before.
   once instead of on every frame.
 - A brush whose PNG file is cut off or damaged is an error now, and the message
   names the brush. It used to paint a part of the file, or nothing.
+- On Windows a scene can't link a file from the root of a drive any more, such
+  as `/art/hand.png`. Links are relative, and other systems never took one.
 
 **Footage and exports**
 

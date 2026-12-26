@@ -24,7 +24,7 @@ mod xml;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use roxmltree::{Document, Node};
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 pub use xml::UnqualifiedAttributes;
 
 pub use animation::{ScalarAnimationEdit, ScalarKeyframe, scalar_keyframes};
@@ -153,8 +153,12 @@ impl NcfDocument {
 
     pub fn resolve_reference(&self, href: &str) -> Result<PathBuf> {
         let reference = Path::new(href);
+        // On Windows a path can also begin at the root without a drive, or name a
+        // drive without its root.
+        let begins = reference.components().next();
+        let is_relative = !matches!(begins, Some(Component::RootDir | Component::Prefix(_)));
         ensure!(
-            !href.is_empty() && reference.is_relative() && !href.contains("://"),
+            !href.is_empty() && is_relative && !href.contains("://"),
             "{}: expected a relative source reference, got {href:?}",
             self.path.display()
         );
