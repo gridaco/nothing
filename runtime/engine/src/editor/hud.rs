@@ -838,6 +838,143 @@ mod tests {
         )
     }
 
+    /// The same, and clear where the tile has ended.
+    fn pixel_or_clear(image: &HudImage, x: u32, y: u32) -> [u8; 4] {
+        let is_on = |axis: usize, at: u32| {
+            let start = image.origin[axis];
+            (start..start + image.size[axis]).contains(&at)
+        };
+        if is_on(0, x) && is_on(1, y) {
+            surface_pixel(image, x, y)
+        } else {
+            [0; 4]
+        }
+    }
+
+    #[test]
+    fn grips_are_white_squares_with_blue_edges_that_turn_with_the_box() -> Result<()> {
+        for (density, degrees) in [(1., 0.), (1., 30.), (2., 30.)] {
+            let (sin, cos) = f64::to_radians(degrees).sin_cos();
+            // So far along the box and down it, from its middle.
+            let at = |[along, down]: [f64; 2]| {
+                [
+                    60. + along * cos - down * sin,
+                    50. + along * sin + down * cos,
+                ]
+            };
+            let quad = box_corners([-30., -18., 30., 18.]).map(at);
+            let view = View {
+                scale: density,
+                density,
+                ..View::picture([120, 100].map(|side| side * density as u32))
+            };
+            let geometry = boxed(quad, Vec::new(), [0., 0., 120., 100.]);
+            let image = render_selection(&[geometry], None, Some(&quad), Extras::default(), &view)?
+                .unwrap();
+            let inward = [[1., 1.], [-1., 1.], [-1., -1.], [1., -1.]];
+            for (corner, inward) in quad.into_iter().zip(inward) {
+                let center = corner.map(|at| (at * density).round());
+                // A line as long as it is wide is a square.
+                let square = |points: f64, pixel| {
+                    let half = points / 2. * density;
+                    let end = |far: f64| [center[0] + far * cos, center[1] + far * sin];
+                    covered(&[end(-half), end(half)], 2. * half, f64::INFINITY, pixel)
+                };
+                let reach = 6 * density as u32;
+                let [across, down] = center.map(|at| at as u32 - reach..at as u32 + reach);
+                for pixel in down.flat_map(|y| across.clone().map(move |x| [x, y])) {
+                    let [edge, middle] = [8., 6.].map(|points| square(points, pixel));
+                    // The lines of the box begin here and lie under the grip.
+                    let [x, y] = [0, 1].map(|axis| f64::from(pixel[axis]) + 0.5 - center[axis]);
+                    let along = (x * cos + y * sin) * inward[0];
+                    let down = (y * cos - x * sin) * inward[1];
+                    let is_line = |to: f64, side: f64| to > 0. && side.abs() < 2. * density;
+                    if edge < 1. && (is_line(along, down) || is_line(down, along)) {
+                        continue;
+                    }
+                    let [red, .., alpha] = surface_pixel(&image, pixel[0], pixel[1]);
+                    let shown = f64::from(alpha) / 255.;
+                    let light = f64::from(red) / 255. * shown;
+                    let expected = middle + (1. - middle) * edge * 37. / 255.;
+                    assert!(
+                        (shown - edge).abs() < 0.1 && (light - expected).abs() < 0.1,
+                        "{alpha} and {red} at {pixel:?}, not {edge} and {expected}"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_size_is_white_on_blue_below_the_box_and_as_large_at_every_scale() -> Result<()> {
+        let quad = box_corners([60., 10., 100., 30.]);
+        let geometry = LayerGeometry {
+            composition_quad: Some(quad),
+            ..boxed(quad, Vec::new(), [0., 0., 160., 80.])
+        };
+        // What lies below the middle of the box, on a dense display.
+        let label = |scale: f64| {
+            let view = View {
+                scale,
+                density: 2.,
+                ..View::picture([160, 80].map(|side| side * scale as u32))
+            };
+            let geometry = std::slice::from_ref(&geometry);
+            let image = render_selection(geometry, None, None, Extras::default(), &view)?.unwrap();
+            let [middle, edge] = [80., 30.].map(|at| (at * scale) as u32);
+            let row = |down| {
+                let across = middle - 70..middle + 70;
+                let pixels = across.map(|x| pixel_or_clear(&image, x, edge + down));
+                pixels.collect::<Vec<_>>()
+            };
+            anyhow::Ok((2..50).map(row).collect::<Vec<_>>())
+        };
+        let rows = label(1.)?;
+        assert_eq!(rows, label(3.)?);
+        // Six points below the edge it is eighteen high.
+        let has = |color: [u8; 4]| {
+            let rows = rows.iter().zip(2..).filter(|(row, _)| row.contains(&color));
+            rows.map(|(_, at)| at).collect::<Vec<u32>>()
+        };
+        assert_eq!(has([37, 99, 235, 255]), (12..48).collect::<Vec<_>>());
+        assert!(rows[..10].iter().flatten().all(|&pixel| pixel == [0; 4]));
+        let letters = has([255; 4]);
+        assert!(letters.len() > 10 && letters[0] > 16 && letters[letters.len() - 1] < 44);
+        Ok(())
+    }
+
+    #[test]
+    fn a_selection_out_of_view_has_no_tile() -> Result<()> {
+        // The surface shows 5 to 55 across and -3 to 37 down of the picture.
+        let view = View {
+            scale: 2.,
+            origin: [-10., 6.],
+            ..View::picture([100, 80])
+        };
+        let is_shown = |[left, top]: [f64; 2]| {
+            let quad = box_corners([left, top, left + 10., top + 10.]);
+            let geometry = LayerGeometry {
+                composition_quad: Some(quad),
+                ..boxed(quad, Vec::new(), [-100., -100., 200., 200.])
+            };
+            let image = render_selection(&[geometry], None, Some(&quad), Extras::default(), &view)?;
+            anyhow::Ok(image.is_some())
+        };
+        assert!(is_shown([20., 15.])?);
+        // The size below the last one would still reach into view.
+        for out in [
+            [-20., 10.],
+            [70., 10.],
+            [20., 50.],
+            [20., -30.],
+            [20., -18.],
+        ] {
+            assert!(!is_shown(out)?, "{out:?}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn shared_controls_and_alignment_keep_the_member_outlines() -> Result<()> {
         let window = [0., 0., 150., 100.];
