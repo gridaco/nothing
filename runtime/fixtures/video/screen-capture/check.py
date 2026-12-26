@@ -49,7 +49,7 @@ def main(cli,root):
         return bisect_right(milliseconds,Fraction(source_tick*1000,30))-1
     with tempfile.TemporaryDirectory() as temp:
         out=Path(temp)/'inspection'
-        subprocess.run([str(cli),'render',str(root/'seek.json'),'--frames',','.join(map(str,requests)),
+        subprocess.run([str(cli),'render',str(root/'composition.timeline'),'--frames',','.join(map(str,requests)),
                         '--out',str(out)],check=True,stdout=subprocess.DEVNULL)
         report=json.loads((out/'receipt.json').read_text())
         pairs=[]; refs={}

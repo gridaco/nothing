@@ -11,6 +11,7 @@ if __name__ == '__main__':
     t = np.arange(3 * RATE) / RATE
     envelope = (1 - np.exp(-18 * t)) * (1 - np.exp(-18 * (3 - t)))
     lead = 0.27 * envelope * np.sin(2 * np.pi * (144 * t + 7 * t * t))
-    stem = np.zeros((2377 + len(lead), 2))
-    stem[2377:, 0] = lead
+    head = RATE // 30
+    stem = np.zeros((head + len(lead), 2))
+    stem[head:, 0] = lead
     write_flac(Path(__file__).with_name('lead.generated.flac'), stem)

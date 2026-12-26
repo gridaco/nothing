@@ -16,4 +16,13 @@ python3 fixtures/video/screen-capture/package.py "$work/raw" "$work/candidate"
 python3 fixtures/video/screen-capture/make_proxy.py "$work/candidate/recording.mp4" "$work/candidate/draft.generated.mp4"
 ```
 
-The [seek check](check.py) reads the painted barcode at every requested frame and compares witness RGB values. Its [project](seek.json) is in the JSON form that `nothing` stopped opening with `0f9e99a9c`, so it needs a program from before that commit. Review those results before replacing the captured inputs.
+## Check seeking
+
+The [film](composition.timeline) places two parts of the recording. The [seek check](check.py) asks for its frames out of order, most of them right at a change in the browser or one frame before it. It reads the painted barcode at every requested frame and compares witness RGB values. Run it from `runtime/`.
+
+```sh
+just host-native
+python3 fixtures/video/screen-capture/check.py target/debug/nothing
+```
+
+For a new capture, copy the film beside it and add `--fixture "$work/candidate"`. Review those results before replacing the captured inputs.
