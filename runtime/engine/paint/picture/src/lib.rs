@@ -60,8 +60,8 @@ pub use item::{
 };
 pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
 pub use outline::{
-    Cap, Contour, Curve, Heading, Join, Joint, Outline, Pen, Point, Route, Rule, Stroke, Trace,
-    Verb,
+    Cap, Contour, Curve, Heading, Join, Joint, Merge, Outline, Pen, Point, Route, Rule, Stroke,
+    Trace, Verb,
 };
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;

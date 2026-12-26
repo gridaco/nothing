@@ -2,6 +2,7 @@
 
 mod curve;
 mod inside;
+mod merge;
 mod pen;
 mod point;
 mod route;
@@ -9,6 +10,7 @@ mod stroke;
 
 use crate::{Bounds, Place};
 pub use curve::Curve;
+pub use merge::Merge;
 pub use pen::Pen;
 pub use point::Point;
 pub use route::{Heading, Joint, Route};
