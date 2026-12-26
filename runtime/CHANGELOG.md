@@ -84,6 +84,9 @@
   middle of it, where it used to leave a hole.
 - A marquee in the editor finds every layer that it touches. It could miss very
   large ones.
+- The editor paints the outline, the handles and the labels of a selection on
+  the graphics card, too. They follow faster in a large window. The digits of
+  a turned label used to stand unevenly.
 - A brushed stroke in groups that stretch it far more one way than the other
   paints in a fraction of a second. It could take minutes.
 - The search for installed fonts is Nothing's own. It finds the same ones as

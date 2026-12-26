@@ -26,7 +26,7 @@ pub(super) fn for_selection(
         meter
     };
     let pill = Pill::new(
-        meter.label(),
+        &meter.label(),
         view.place(meter.anchor),
         SELECTION_COLOR,
         view,

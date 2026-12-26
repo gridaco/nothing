@@ -10,7 +10,7 @@
 | --- | --- |
 | `nothing-editor-hud` | Define picture-space primitives and transform geometry. Resolve control marks, hit regions, pointer intent, resize constraints, snapping, and distance geometry from supplied values. |
 | `EditorSession` | Sample the scene at the displayed revision and frame. Resolve selection identity, transform capabilities, and neighboring geometry. Apply one resolved gesture to its edit targets and own transactions, history, and writeback. |
-| Engine HUD painter | Paint the accepted outline and control marks into the existing view-clipped Skia tile. [Painter](../src/editor/hud.rs) |
+| Engine HUD painter | Paint the accepted outline and control marks into the existing view-clipped tile. [Painter](../src/editor/hud.rs) That happens on [a graphics device of its own](../src/render/interface.rs), so a tile doesn't wait for a picture of the film. |
 | Presenter | Capture input, supply view and pointer data, and give immediate marquee and drag feedback. Present the latest accepted HUD and picture. [Electron viewer](../../web/editor-kit/src/view/viewer.ts) |
 
 Pass resolved geometry, capabilities, and hit facts as values or borrowed inputs. Ask the session for a scene pick only when the interaction needs one. Keep layer references, scene traversal, revision validation, and authored edits in the session. The HUD may retain the facts a pending press needs. Selection itself has one owner.

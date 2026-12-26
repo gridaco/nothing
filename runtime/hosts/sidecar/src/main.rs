@@ -758,12 +758,12 @@ impl Service {
     }
 
     fn hud(
-        &self,
+        &mut self,
         id: u64,
         frame: u32,
         view: Option<nothing_engine::editor::hud::View>,
     ) -> Result<()> {
-        let Session::Editable(editor) = &self.session else {
+        let Session::Editable(editor) = &mut self.session else {
             bail!("the native session is read-only");
         };
         let hud_version = editor.hud_version();

@@ -38,6 +38,7 @@ use crate::{
         reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
     },
     project_watch::{ProjectInputs, ProjectWatch},
+    render::interface::InterfacePainter,
 };
 use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
@@ -911,6 +912,8 @@ pub struct EditorSession {
     saved: Draft,
     working: Draft,
     history: History<DocumentStep, Bookmark>,
+    /// Paints the selection outline.
+    interface: InterfacePainter,
 }
 
 /// A prepared editor open that can be accepted on the host's presentation
@@ -1041,6 +1044,7 @@ impl EditorSession {
             saved: Arc::clone(&saved),
             working: saved,
             history: History::default(),
+            interface: InterfacePainter::default(),
         })
     }
 
@@ -1152,7 +1156,7 @@ impl EditorSession {
     /// `view` is where the host shows the picture. Without one the outline is
     /// drawn in picture pixels.
     pub fn render_hud(
-        &self,
+        &mut self,
         frame: u32,
         view: Option<&hud::View>,
     ) -> Result<Option<hud::HudImage>, EditorError> {
@@ -1227,6 +1231,7 @@ impl EditorSession {
                     .unwrap_or_default(),
             },
             &view,
+            &mut self.interface,
         )
         .map_err(EditorError::operation)
     }

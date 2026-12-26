@@ -1,25 +1,30 @@
-//! Rasterize the selection outline independently of the film picture. A host
-//! draws its own pointer gestures, such as the marquee.
+//! Paint the selection outline independently of the film picture. A host draws
+//! its own pointer gestures, such as the marquee.
 //!
 //! The outline is drawn in the pixels of the surface that shows it, so a line
 //! keeps its width and stays sharp however far the picture is zoomed.
 use super::{LayerGeometry, Outline};
-use anyhow::{Context, Result, ensure};
+use crate::render::{
+    interface::{InterfacePainter, filled, rgb},
+    ncf::path_data,
+};
+use anyhow::{Result, ensure};
 use nothing_editor_hud::primitives::{Emphasis, Outline as HudOutline, Stroke, StrokeRole};
 use nothing_editor_hud::{Measurements, SnapGuide};
-use serde::{Deserialize, Serialize};
-use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, Path, PathBuilder, PathEffect,
-    paint, surfaces,
+use nothing_picture::{
+    self as picture, Bounds, Cap, Color, Group, Items, Join, Mask, Place, Rule, Shared,
+    vector::minus,
 };
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod guide;
 mod pill;
 mod size_meter;
 
-const SELECTION_COLOR: Color = Color::from_rgb(37, 99, 235);
-const SECONDARY_COLOR: Color = Color::from_rgb(96, 165, 250);
+const SELECTION_COLOR: Color = rgb(37, 99, 235);
+const SECONDARY_COLOR: Color = rgb(96, 165, 250);
+const WHITE: Color = rgb(255, 255, 255);
 
 pub struct HudImage {
     /// Where the tile sits on the surface of its view.
@@ -101,9 +106,9 @@ impl View {
         ]
     }
 
-    fn matrix(&self) -> Matrix {
-        let (scale, [x, y]) = (self.scale as f32, self.origin);
-        Matrix::new_all(scale, 0., x as f32, 0., scale, y as f32, 0., 0., 1.)
+    /// The same for everything at once.
+    fn picture_place(&self) -> Place {
+        Place::scaled([self.scale; 2]).moved(self.origin)
     }
 }
 
@@ -147,35 +152,32 @@ impl PointMarks {
         }
     }
 
-    fn draw(&self, raster: &Canvas, view: &View) {
-        let density = view.density as f32;
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
+    fn draw(&self, items: &mut Items, view: &View) {
+        let density = view.density;
         if let Some(point) = self.pivot {
-            let [x, y] = view.place(point).map(|n| n as f32);
+            let place = Place::HERE.moved(view.place(point));
             let r = (if self.active_pivot { 7. } else { 5. }) * density;
-            paint.set_style(paint::Style::Stroke);
-            for (color, width) in [(Color::WHITE, 3.), (SELECTION_COLOR, 1.25)] {
-                paint.set_color(color);
-                paint.set_stroke_width(width * density);
-                raster.draw_line((x - r, y), (x + r, y), &paint);
-                raster.draw_line((x, y - r), (x, y + r), &paint);
+            let mut pen = picture::Pen::default();
+            for [from, to] in [[[-r, 0.], [r, 0.]], [[0., -r], [0., r]]] {
+                pen.start(from);
+                pen.line(to);
+            }
+            let cross = picture::Outline::Trace(pen.finish(Rule::NonZero));
+            let circle = picture::Outline::Ellipse(square(r));
+            for (color, width) in [(WHITE, 3.), (SELECTION_COLOR, 1.25)] {
+                let stroke = smooth(width * density);
+                items.push(place, filled(cross.stroked(&stroke), color));
                 if self.active_pivot {
-                    raster.draw_circle((x, y), r, &paint);
+                    items.push(place, filled(circle.stroked(&stroke), color));
                 }
             }
         }
         if let Some(point) = self.anchor {
-            let [x, y] = view.place(point);
-            let r = 5. * view.density;
-            let diamond = polygon(&[[x - r, y], [x, y - r], [x + r, y], [x, y + r]], true);
-            paint.set_style(paint::Style::Stroke);
-            paint.set_stroke_width(2. * density);
-            paint.set_color(Color::WHITE);
-            raster.draw_path(&diamond, &paint);
-            paint.set_style(paint::Style::Fill);
-            paint.set_color(Color::from_rgb(169, 82, 0));
-            raster.draw_path(&diamond, &paint);
+            let place = Place::HERE.moved(view.place(point));
+            let r = 5. * density;
+            let diamond = polygon([[-r, 0.], [0., -r], [r, 0.], [0., r]]);
+            items.push(place, filled(diamond.stroked(&smooth(2. * density)), WHITE));
+            items.push(place, filled(diamond, rgb(169, 82, 0)));
         }
     }
 }
@@ -189,6 +191,7 @@ pub(super) fn render_selection(
     handles: Option<&[[f64; 2]; 4]>,
     extras: Extras<'_>,
     view: &View,
+    painter: &mut InterfacePainter,
 ) -> Result<Option<HudImage>> {
     view.check()?;
     let selected = geometries
@@ -254,41 +257,29 @@ pub(super) fn render_selection(
         origin[axis] = start;
         size[axis] = end - start;
     }
-    let dimensions = (size[0] as i32, size[1] as i32);
-    let info = ImageInfo::new(dimensions, ColorType::RGBA8888, AlphaType::Premul, None);
-    let mut surface = surfaces::raster(&info, None, None).context("allocate selection outline")?;
-    let raster = surface.canvas();
-    raster.clear(Color::TRANSPARENT);
-    raster.translate((-(origin[0] as f32), -(origin[1] as f32)));
+    let mut items = Items::default();
     if let Some(outline) = hover {
-        draw_outline(raster, view, outline.hud(), Emphasis::Hover);
+        draw_outline(&mut items, view, outline.hud(), Emphasis::Hover);
     }
     for outline in selected {
-        draw_outline(raster, view, outline, Emphasis::Selection);
+        draw_outline(&mut items, view, outline, Emphasis::Selection);
     }
     if let Some(envelope) = extras.envelope {
-        Pen::new(Line::SELECTED, view).polygon(raster, envelope, true);
+        Pen::new(Line::SELECTED, view).polygon(&mut items, envelope);
     }
-    guide::draw_alignment(raster, view, extras.alignment);
+    guide::draw_alignment(&mut items, view, extras.alignment);
     if let Some(spacing) = spacing {
-        spacing.draw(raster, view);
+        spacing.draw(&mut items, view);
     }
     if let Some(corners) = handles {
-        Handles::draw(raster, corners, view);
+        Handles::draw(&mut items, corners, view);
     }
-    guide::draw_anchors(raster, view, extras.alignment);
+    guide::draw_anchors(&mut items, view, extras.alignment);
     if let Some(meter) = meter {
-        meter.draw(raster);
+        meter.draw(&mut items);
     }
-    points.draw(raster, view);
-
-    let row_bytes = size[0] as usize * 4;
-    let mut rgba = vec![0; row_bytes * size[1] as usize];
-    let straight = ImageInfo::new(dimensions, ColorType::RGBA8888, AlphaType::Unpremul, None);
-    ensure!(
-        surface.read_pixels(&straight, &mut rgba, row_bytes, (0, 0)),
-        "read editor HUD"
-    );
+    points.draw(&mut items, view);
+    let rgba = painter.paint(&items, origin, size)?;
     Ok(Some(HudImage {
         origin,
         size,
@@ -309,7 +300,7 @@ fn intersects_view(points: impl IntoIterator<Item = [f64; 2]>, view: &View) -> b
 }
 
 fn draw_outline<'a>(
-    raster: &Canvas,
+    items: &mut Items,
     view: &View,
     outline: HudOutline<'a, impl ExactSizeIterator<Item = Stroke<'a, &'a str>>>,
     emphasis: Emphasis,
@@ -317,21 +308,24 @@ fn draw_outline<'a>(
     let style = outline.style(emphasis);
     let pen = |role| Pen::new(Line::for_role(role), view);
     if let Some(role) = style.boundary {
-        pen(role).draw(raster, Stroke::ClosedPolygon(outline.boundary));
+        pen(role).draw(items, Stroke::ClosedPolygon(outline.boundary));
     }
     if let Some(role) = style.details {
-        let window: Vec<_> = outline
-            .detail_clip
-            .iter()
-            .map(|&corner| view.place(corner))
-            .collect();
-        raster.save();
-        raster.clip_path(&polygon(&window, true), None, true);
+        let group = items.open();
         let pen = pen(role);
         for stroke in outline.details {
-            pen.draw(raster, stroke);
+            pen.draw(items, stroke);
         }
-        raster.restore();
+        let window = outline.detail_clip.iter().map(|&corner| view.place(corner));
+        let mask = Mask::Outline {
+            place: Place::HERE,
+            outline: Shared::new(polygon(window)),
+        };
+        let about = Group {
+            mask: Some(mask),
+            ..Group::default()
+        };
+        items.close(group, Place::HERE, about);
     }
 }
 
@@ -370,7 +364,7 @@ impl Line {
 struct Pen<'a> {
     view: &'a View,
     line: Line,
-    width: f32,
+    width: f64,
     /// A line an odd number of pixels wide runs through the middle of a pixel.
     nudge: f64,
 }
@@ -381,22 +375,9 @@ impl<'a> Pen<'a> {
         Self {
             view,
             line,
-            width: width as f32,
+            width,
             nudge: if width % 2. == 1. { 0.5 } else { 0. },
         }
-    }
-
-    /// Straight edges, with each corner moved to the nearest pixel.
-    fn polygon(&self, raster: &Canvas, points: &[[f64; 2]], closed: bool) {
-        let placed: Vec<_> = points.iter().map(|&point| self.place(point)).collect();
-        let diagonal = |a: &[f64; 2], b: &[f64; 2]| a[0] != b[0] && a[1] != b[1];
-        let antialias = placed.windows(2).any(|edge| diagonal(&edge[0], &edge[1]))
-            || closed
-                && placed
-                    .first()
-                    .zip(placed.last())
-                    .is_some_and(|(a, b)| diagonal(a, b));
-        self.stroke(raster, &polygon(&placed, closed), antialias);
     }
 
     fn place(&self, point: [f64; 2]) -> [f64; 2] {
@@ -405,43 +386,93 @@ impl<'a> Pen<'a> {
             .map(|v| (v - self.nudge).round() + self.nudge)
     }
 
-    /// A secondary guide uses fixed-length dashes at every preview scale.
-    fn dashed(&self, raster: &Canvas, segment: [[f64; 2]; 2]) {
-        let [from, to] = segment.map(|point| self.place(point));
-        let mut paint = self.paint(false);
-        let unit = self.view.density as f32;
-        paint.set_path_effect(PathEffect::dash(&[3. * unit, 2. * unit], 0.));
-        raster.draw_line(
-            (from[0] as f32, from[1] as f32),
-            (to[0] as f32, to[1] as f32),
-            &paint,
-        );
+    /// Straight edges, with each corner moved to the nearest pixel.
+    fn polygon(&self, items: &mut Items, corners: &[[f64; 2]]) {
+        let placed: Vec<_> = corners.iter().map(|&corner| self.place(corner)).collect();
+        let next = placed.iter().cycle().skip(1);
+        let edges = || placed.iter().zip(next.clone());
+        if edges().any(|(from, to)| from[0] != to[0] && from[1] != to[1]) {
+            return self.stroke(items, &polygon(placed), smooth(self.width));
+        }
+        // Each edge fills the pixels of its corners as well.
+        let mut pen = picture::Pen::default();
+        for (from, to) in edges() {
+            pen.start(*from);
+            pen.line(*to);
+        }
+        let edges = picture::Outline::Trace(pen.finish(Rule::NonZero));
+        let stroke = picture::Stroke {
+            cap: Cap::Square,
+            ..smooth(self.width)
+        };
+        self.stroke(items, &edges, stroke);
     }
 
-    fn draw(&self, raster: &Canvas, stroke: Stroke<'_, &str>) {
+    /// Where a line begins and where it ends. One that is upright or level
+    /// fills whole pixels, from its left or upper end up to the pixel in which
+    /// it ends.
+    fn ends(&self, segment: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+        let mut ends = segment.map(|point| self.place(point));
+        for axis in [0, 1] {
+            if ends[0][1 - axis] == ends[1][1 - axis] {
+                for end in &mut ends {
+                    end[axis] -= self.nudge;
+                }
+            }
+        }
+        ends
+    }
+
+    fn segment(&self, items: &mut Items, segment: [[f64; 2]; 2]) {
+        let [from, to] = self.ends(segment);
+        let mut pen = picture::Pen::default();
+        pen.start(from);
+        pen.line(to);
+        let line = picture::Outline::Trace(pen.finish(Rule::NonZero));
+        self.stroke(items, &line, smooth(self.width));
+    }
+
+    /// A secondary guide uses fixed-length dashes at every preview scale. It is
+    /// upright or level, and each dash fills whole pixels.
+    fn dashed(&self, items: &mut Items, segment: [[f64; 2]; 2]) {
+        let [from, to] = self.ends(segment);
+        let axis = usize::from(from[0] == to[0]);
+        let far = minus(to, from)[axis];
+        let [dash, step] = [3., 5.].map(|points| points * self.view.density);
+        // Zoomed in far it can have millions of them, and few are in view.
+        let edges = [0., f64::from(self.view.size[axis])];
+        let seen = edges.map(|edge| (edge - from[axis]) * far.signum());
+        let first = (seen[0].min(seen[1]) / step).floor().max(0.);
+        let end = seen[0].max(seen[1]).min(far.abs());
+        let mut pen = picture::Pen::default();
+        let mut start = first * step;
+        while start < end {
+            for (is_end, along) in [(false, start), (true, start + dash)] {
+                let mut at = from;
+                at[axis] += (along.min(far.abs()) * far.signum()).round();
+                if is_end { pen.line(at) } else { pen.start(at) }
+            }
+            start += step;
+        }
+        let dashes = picture::Outline::Trace(pen.finish(Rule::NonZero));
+        self.stroke(items, &dashes, smooth(self.width));
+    }
+
+    fn draw(&self, items: &mut Items, stroke: Stroke<'_, &str>) {
         match stroke {
-            Stroke::Segment(points) => self.polygon(raster, &points, false),
-            Stroke::ClosedPolygon(points) => self.polygon(raster, points, true),
+            Stroke::Segment(points) => self.segment(items, points),
+            Stroke::ClosedPolygon(points) => self.polygon(items, points),
             Stroke::Path(data) => {
-                if let Some(path) = Path::from_svg(data) {
-                    self.stroke(raster, &path.with_transform(&self.view.matrix()), true);
+                if let Ok(path) = path_data::draw(data, Rule::NonZero) {
+                    let path = path.outline.placed(&self.view.picture_place());
+                    self.stroke(items, &path, smooth(self.width));
                 }
             }
         }
     }
 
-    fn stroke(&self, raster: &Canvas, path: &Path, antialias: bool) {
-        raster.draw_path(path, &self.paint(antialias));
-    }
-
-    fn paint(&self, antialias: bool) -> Paint {
-        let mut paint = Paint::default();
-        paint.set_anti_alias(antialias);
-        paint.set_style(paint::Style::Stroke);
-        paint.set_stroke_join(paint::Join::Round);
-        paint.set_stroke_width(self.width);
-        paint.set_color(self.line.color);
-        paint
+    fn stroke(&self, items: &mut Items, path: &picture::Outline, stroke: picture::Stroke) {
+        items.push(Place::HERE, filled(path.stroked(&stroke), self.line.color));
     }
 }
 
@@ -454,51 +485,63 @@ impl Handles {
     /// Room a square needs beyond its corner, in points.
     const ROOM: f64 = 6.;
 
-    fn draw(raster: &Canvas, corners: &[[f64; 2]; 4], view: &View) {
+    fn draw(items: &mut Items, corners: &[[f64; 2]; 4], view: &View) {
         let side = (Self::SIDE * view.density).round().max(3.);
-        let border = view.density.round().max(1.) as f32;
+        let border = view.density.round().max(1.);
         let phase = (side % 2.) / 2.;
-        let half = (side / 2.) as f32;
         let [first, next, ..] = *corners;
         let angle = (next[1] - first[1]).atan2(next[0] - first[0]).to_degrees() % 90.;
-        let mut paint = Paint::default();
-        paint.set_anti_alias(angle.abs() > 1e-8);
-        let square = skia_safe::Rect::from_ltrb(-half, -half, half, half);
+        let turned = Place::turned(if angle.abs() > 1e-8 { angle } else { 0. });
         for &corner in corners {
-            let [x, y] = view
-                .place(corner)
-                .map(|at| ((at - phase).round() + phase) as f32);
-            raster.save();
-            raster.translate((x, y));
-            raster.rotate(angle as f32, None);
-            paint.set_color(SELECTION_COLOR);
-            raster.draw_rect(square, &paint);
-            paint.set_color(Color::WHITE);
-            raster.draw_rect(square.with_inset((border, border)), &paint);
-            raster.restore();
+            let at = view.place(corner).map(|at| (at - phase).round() + phase);
+            let place = turned.moved(at);
+            for (half, color) in [(side / 2., SELECTION_COLOR), (side / 2. - border, WHITE)] {
+                items.push(place, filled(picture::Outline::from(square(half)), color));
+            }
         }
     }
 }
 
-fn polygon(points: &[[f64; 2]], closed: bool) -> Path {
-    let mut path = PathBuilder::new();
-    for (index, &[x, y]) in points.iter().enumerate() {
-        if index == 0 {
-            path.move_to((x as f32, y as f32));
-        } else {
-            path.line_to((x as f32, y as f32));
-        }
+/// A square around the zero point.
+fn square(half: f64) -> Bounds {
+    Bounds {
+        min: [-half; 2],
+        max: [half; 2],
     }
-    if closed {
-        path.close();
+}
+
+fn polygon(corners: impl IntoIterator<Item = [f64; 2]>) -> picture::Outline {
+    let mut pen = picture::Pen::default();
+    pen.polygon(corners);
+    picture::Outline::Trace(pen.finish(Rule::NonZero))
+}
+
+/// A line so many pixels wide, with round corners.
+fn smooth(width: f64) -> picture::Stroke {
+    picture::Stroke {
+        width,
+        cap: Cap::Butt,
+        join: Join::Round,
+        limit: 4.,
     }
-    path.detach()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::editor::{LayerRef, Mark, Visibility};
+
+    /// The same with a painter of its own.
+    fn render_selection(
+        geometries: &[LayerGeometry],
+        hovered: Option<&LayerGeometry>,
+        handles: Option<&[[f64; 2]; 4]>,
+        extras: Extras<'_>,
+        view: &View,
+    ) -> Result<Option<HudImage>> {
+        let mut painter = InterfacePainter::default();
+        super::render_selection(geometries, hovered, handles, extras, view, &mut painter)
+    }
 
     fn boxed(quad: [[f64; 2]; 4], marks: Vec<Mark>, window: [f64; 4]) -> LayerGeometry {
         let [l, t, r, b] = window;
@@ -668,6 +711,107 @@ mod tests {
         Ok(())
     }
 
+    /// How much of a pixel lies on a line of this width through these points.
+    /// Both of its ends are flat. What is right of `edge` doesn't count.
+    fn covered(points: &[[f64; 2]], width: f64, edge: f64, pixel: [u32; 2]) -> f64 {
+        let last = points.len() - 2;
+        // How far a point is from a part of the line, and whether it is past an
+        // end.
+        let away = |part: usize, [x, y]: [f64; 2]| {
+            let [from, to] = [points[part], points[part + 1]];
+            let (along, way) = (
+                [to[0] - from[0], to[1] - from[1]],
+                [x - from[0], y - from[1]],
+            );
+            let share = (way[0] * along[0] + way[1] * along[1])
+                / (along[0] * along[0] + along[1] * along[1]);
+            let is_past = part == 0 && share < 0. || part == last && share > 1.;
+            let share = share.clamp(0., 1.);
+            let far = (way[0] - share * along[0]).hypot(way[1] - share * along[1]);
+            (far, is_past)
+        };
+        let at = |sample: [f64; 2]| [0, 1].map(|axis| f64::from(pixel[axis]) + sample[axis]);
+        let is_near = |part: &usize| away(*part, at([0.5; 2])).0 < width / 2. + 1.;
+        let near: Vec<_> = (0..=last).filter(is_near).collect();
+        let samples = (0..64).map(|sample| [sample % 8, sample / 8]);
+        let covered = samples.filter(|&sample| {
+            let at = at(sample.map(|step| (f64::from(step) + 0.5) / 8.));
+            let mut parts = near.iter().map(|&part| away(part, at));
+            at[0] < edge && parts.any(|(far, is_past)| !is_past && far <= width / 2.)
+        });
+        covered.count() as f64 / 64.
+    }
+
+    #[test]
+    fn a_curved_contour_and_a_slanted_baseline_cover_what_their_lines_cross() -> Result<()> {
+        let bend = [[12., 30.], [20., 2.], [60., 50.], [70., 10.]];
+        let contour = Mark::Contour {
+            d: "M12 30C20 2 60 50 70 10".into(),
+        };
+        let slanted = [[10.5, 44.5], [80.5, 36.5]];
+        let baseline = Mark::Baseline {
+            from: slanted[0],
+            to: slanted[1],
+        };
+        let curve = (0..=60).map(|step| {
+            let share = f64::from(step) / 60.;
+            let mut points = bend.to_vec();
+            while points.len() > 1 {
+                let between = |ends: &[[f64; 2]]| {
+                    [0, 1].map(|axis| ends[0][axis] + (ends[1][axis] - ends[0][axis]) * share)
+                };
+                points = points.windows(2).map(between).collect();
+            }
+            points[0]
+        });
+        let curve: Vec<_> = curve.collect();
+        let marks = vec![contour, baseline];
+        for density in [1., 2.] {
+            let view = View {
+                scale: density,
+                density,
+                ..View::picture([96, 56].map(|side| side * density as u32))
+            };
+            // The second window ends in the middle of both.
+            for edge in [96., 52.25] {
+                let window = [0., 0., edge, 56.];
+                let geometry = boxed(box_corners([2., 2., 92., 52.]), marks.clone(), window);
+                let geometry = [geometry];
+                let show = |selected, hovered| {
+                    let image =
+                        render_selection(selected, hovered, None, Extras::default(), &view)?;
+                    anyhow::Ok(image.unwrap())
+                };
+                let selected = show(&geometry, None)?;
+                let hovered = show(&[], Some(&geometry[0]))?;
+                for (image, width) in [(selected, density), (hovered, 2. * density)] {
+                    // A straight line goes from one pixel's middle to another's, or
+                    // from corner to corner if its width is even.
+                    let nudge = width % 2. / 2.;
+                    let on_pixel = |at: f64| (at - nudge).round() + nudge;
+                    let curve = curve.iter().map(|point| point.map(|at| at * density));
+                    let slanted = slanted.map(|end| end.map(|at| on_pixel(at * density)));
+                    let lines = [curve.collect(), slanted.to_vec()];
+                    let inside = [4, 4, 90, 50].map(|at| at * density as u32);
+                    for y in inside[1]..inside[3] {
+                        for x in inside[0]..inside[2] {
+                            let edge = edge * density;
+                            let share = |line: &Vec<_>| covered(line, width, edge, [x, y]);
+                            let expected = share(&lines[0]).max(share(&lines[1]));
+                            let [red, green, blue, alpha] = surface_pixel(&image, x, y);
+                            let far = (f64::from(alpha) / 255. - expected).abs();
+                            assert!(far < 0.1, "{alpha} at {x}, {y}, not {expected}");
+                            if alpha == 255 {
+                                assert_eq!([red, green, blue], [96, 165, 250]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn box_corners([l, t, r, b]: [f64; 4]) -> [[f64; 2]; 4] {
         [[l, t], [r, t], [r, b], [l, b]]
     }
@@ -742,17 +886,18 @@ mod tests {
         let target = [125., 53., 154., 83.];
         let a = boxed(box_corners(selection), Vec::new(), window);
         let b = boxed(box_corners(target), Vec::new(), window);
-        let image = render_selection(
-            &[a],
-            Some(&b),
-            None,
-            Extras {
+        let draw = |density| {
+            let extras = Extras {
                 measurement: Measurements::between(selection, target),
                 ..Extras::default()
-            },
-            &View::picture([180, 110]),
-        )?
-        .unwrap();
+            };
+            let view = View {
+                density,
+                ..View::picture([180, 110])
+            };
+            render_selection(std::slice::from_ref(&a), Some(&b), None, extras, &view)
+        };
+        let image = draw(1.)?.unwrap();
         let red = [239, 68, 68, 255];
         assert_eq!(surface_pixel(&image, 22, 15), [37, 99, 235, 255]);
         assert_eq!(surface_pixel(&image, 98, 29), red);
@@ -760,6 +905,13 @@ mod tests {
         assert_eq!(surface_pixel(&image, 125, 33), [0; 4]);
         assert_eq!(surface_pixel(&image, 154, 70), red);
         assert_eq!(surface_pixel(&image, 88, 45), red);
+
+        // A dash of 3.75 pixels fills three or four of them, one every 6.25.
+        let image = draw(1.25)?.unwrap();
+        let line: Vec<_> = (30..52).map(|y| surface_pixel(&image, 125, y)).collect();
+        assert!(line.iter().all(|&pixel| pixel == red || pixel == [0; 4]));
+        let lengths = line.chunk_by(|a, b| a == b).map(<[_]>::len);
+        assert_eq!(lengths.collect::<Vec<_>>(), [3, 2, 4, 3, 3, 3, 4]);
         Ok(())
     }
 

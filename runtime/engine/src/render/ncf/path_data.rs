@@ -4,8 +4,8 @@ use nothing_format::ncf::curve::{Command, commands};
 use nothing_picture::{Contour, Curve, Outline, Pen, Point, Rule};
 use std::mem::take;
 
-pub(super) struct Drawn {
-    pub(super) outline: Outline,
+pub(crate) struct Drawn {
+    pub(crate) outline: Outline,
     /// Whether it begins more than one contour. Another move does, and so does
     /// whatever follows a close, even one more close.
     pub(super) is_compound: bool,
@@ -15,7 +15,7 @@ fn at(point: kurbo::Point) -> Point {
     [point.x, point.y]
 }
 
-pub(super) fn draw(data: &str, rule: Rule) -> Result<Drawn> {
+pub(crate) fn draw(data: &str, rule: Rule) -> Result<Drawn> {
     let mut pen = Pen::default();
     let mut last = None;
     let mut is_compound = false;

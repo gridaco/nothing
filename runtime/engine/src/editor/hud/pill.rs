@@ -1,7 +1,6 @@
-use super::View;
-use crate::render::text::open_installed;
-use nothing_installed_fonts::InstalledFonts;
-use skia_safe::{Canvas, Color, Font, Paint, Rect, Typeface};
+use super::{View, WHITE};
+use crate::render::interface::{InterfaceFont, Text, filled};
+use nothing_picture::{Bounds, Color, Items, Outline, Place};
 use std::sync::OnceLock;
 
 /// One fixed-size label on the surface. The caller supplies its placement and text.
@@ -9,11 +8,9 @@ pub(super) struct Pill {
     center: [f64; 2],
     angle: f64,
     half: [f64; 2],
-    radius: f32,
+    radius: f64,
     color: Color,
-    font: Font,
-    label: String,
-    text_origin: (f32, f32),
+    text: Text,
 }
 
 impl Pill {
@@ -21,28 +18,27 @@ impl Pill {
     const FONT_SIZE: f64 = 11.;
     const TEXT_PADDING: f64 = 6.;
 
-    pub(super) fn new(label: String, center: [f64; 2], color: Color, view: &View) -> Option<Self> {
+    pub(super) fn new(label: &str, center: [f64; 2], color: Color, view: &View) -> Option<Self> {
         if !center.iter().all(|position| position.is_finite()) {
             return None;
         }
-        static FACE: OnceLock<Option<Typeface>> = OnceLock::new();
-        let face = FACE.get_or_init(|| open_installed(InstalledFonts::new().ok()?.defaults(400)));
+        static FONT: OnceLock<Option<InterfaceFont>> = OnceLock::new();
+        let font = FONT
+            .get_or_init(|| InterfaceFont::installed(None))
+            .as_ref()?;
         let density = view.density;
-        let font = Font::new(face.as_ref()?.clone(), (Self::FONT_SIZE * density) as f32);
-        let (width, bounds) = font.measure_str(&label, None);
+        let text = font.text(label, Self::FONT_SIZE * density);
         let half = [
-            f64::from(width) / 2. + Self::TEXT_PADDING * density,
+            text.width() / 2. + Self::TEXT_PADDING * density,
             Self::HEIGHT * density / 2.,
         ];
         Some(Self {
             center,
             angle: 0.,
             half,
-            radius: (4. * density) as f32,
+            radius: 4. * density,
             color,
-            font,
-            label,
-            text_origin: (-width / 2., -(bounds.top + bounds.bottom) / 2.),
+            text,
         })
     }
 
@@ -64,18 +60,17 @@ impl Pill {
             .map(|[x, y]| [cx + cos * x - sin * y, cy + sin * x + cos * y])
     }
 
-    pub(super) fn draw(&self, raster: &Canvas) {
-        let [x, y] = self.center.map(|v| v as f32);
-        let [w, h] = self.half.map(|v| v as f32);
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
-        paint.set_color(self.color);
-        raster.save();
-        raster.translate((x, y));
-        raster.rotate(self.angle.to_degrees() as f32, None);
-        raster.draw_round_rect(Rect::new(-w, -h, w, h), self.radius, self.radius, &paint);
-        paint.set_color(Color::WHITE);
-        raster.draw_str(&self.label, self.text_origin, &self.font, &paint);
-        raster.restore();
+    pub(super) fn draw(&self, items: &mut Items) {
+        let place = Place::turned(self.angle.to_degrees()).moved(self.center);
+        let bounds = Bounds {
+            min: self.half.map(|half| -half),
+            max: self.half,
+        };
+        let radii = [[self.radius; 2]; 4];
+        items.push(place, filled(Outline::Box { bounds, radii }, self.color));
+        let [top, bottom] = self.text.rows();
+        let start = [-self.text.width() / 2., -(top + bottom) / 2.];
+        let place = place.after(&Place::HERE.moved(start));
+        self.text.write(items, &place, WHITE);
     }
 }
