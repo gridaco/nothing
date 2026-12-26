@@ -164,9 +164,12 @@ jobs:
           persist-credentials: false
       - name: Build portable Rust crates and smoke-test the format index
         run: |
-          cargo build --locked --no-default-features -p nothing-format -p nothing-picture -p nothing-paint-wgpu -p nothing-editor-hud -p nothing-openusd
+          cargo build --locked --no-default-features -p nothing-format -p nothing-picture -p nothing-paint-wgpu -p nothing-installed-fonts -p nothing-editor-hud -p nothing-openusd
           cargo check --locked -p nothing-spatial-cycles --lib
           cargo test --locked -p nothing-format --test index
+      - name: Test the search for installed fonts
+        if: runner.os != 'Linux'
+        run: cargo test --locked -p nothing-installed-fonts
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
@@ -385,6 +388,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig-dev libfreetype-dev libvulkan1 libwebp-dev libx264-dev mesa-vulkan-drivers nasm pkg-config python3.12-venv zlib1g-dev
+      - name: Test the search for installed fonts
+        run: cargo test --locked -p nothing-installed-fonts
       - name: Compare painted pictures with the rules of their description in software
         run: cargo test --locked -p nothing-paint-wgpu
       - name: Build pinned FFmpeg for the Ubuntu behavior tests

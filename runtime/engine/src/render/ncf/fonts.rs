@@ -1,11 +1,8 @@
 use super::Element;
 use anyhow::{Context, Result, ensure};
 use nothing_format::{fonts::FontBindings, ncf};
+use nothing_installed_fonts::{InstalledFont, InstalledFonts};
 use rustybuzz::{Face, Variation, ttf_parser::Tag};
-use skia_safe::{
-    FontMgr, FontStyle, Typeface,
-    font_style::{Slant, Width},
-};
 use std::{
     collections::{BTreeSet, HashMap},
     hash::{Hash, Hasher},
@@ -41,39 +38,39 @@ struct PinnedFace {
 }
 
 thread_local! {
-    static FONT_MANAGER: FontMgr = FontMgr::new();
+    /// The fonts of this computer, or why they can't be asked for. A thread
+    /// that starts later also finds what was installed until then.
+    static FONTS: Result<InstalledFonts, String> =
+        InstalledFonts::new().map_err(|error| error.to_string());
+}
+
+/// Ask for an installed font.
+fn ask<T>(question: impl FnOnce(&InstalledFonts) -> Option<T>) -> Option<T> {
+    FONTS.with(|fonts| fonts.as_ref().ok().and_then(question))
 }
 
 #[derive(Clone, Default)]
 struct Installed {
     frozen: bool,
     uncached_fallback: Option<(String, u16, char)>,
-    faces: HashMap<u32, Option<Arc<ResolvedFace>>>,
+    faces: HashMap<InstalledFont, Option<Arc<ResolvedFace>>>,
     requests: HashMap<(String, u16), Option<Arc<ResolvedFace>>>,
     substitutes: HashMap<u16, Option<Arc<ResolvedFace>>>,
     fallback: HashMap<(String, u16, char), Option<Arc<ResolvedFace>>>,
 }
 
 impl Installed {
-    fn face(&mut self, face: Typeface) -> Option<Arc<ResolvedFace>> {
+    fn face(&mut self, font: InstalledFont) -> Option<Arc<ResolvedFace>> {
         self.faces
-            .entry(face.unique_id())
+            .entry(font.clone())
             .or_insert_with(|| {
-                let family = face.family_name();
-                let name = family.trim_start_matches('.');
-                if name.eq_ignore_ascii_case("LastResort")
-                    || name.eq_ignore_ascii_case("Last Resort")
-                {
-                    return None;
-                }
-                let (bytes, index) = face.to_font_bytes()?;
-                let parsed = Face::from_slice(&bytes, index)?;
+                let data = font.read().ok()?;
+                let parsed = Face::from_slice(&data.bytes, data.index)?;
                 let variations = if parsed.is_variable() {
-                    face.variation_design_position()
-                        .unwrap_or_default()
+                    data.axes
                         .iter()
                         .map(|axis| Variation {
-                            tag: Tag::from_bytes(&(*axis.axis).to_be_bytes()),
+                            tag: Tag::from_bytes(&axis.tag),
                             value: axis.value,
                         })
                         .collect()
@@ -81,9 +78,9 @@ impl Installed {
                     Vec::new()
                 };
                 Some(Arc::new(ResolvedFace {
-                    family,
-                    bytes: bytes.into(),
-                    index,
+                    family: font.family().to_owned(),
+                    bytes: data.bytes.into(),
+                    index: data.index,
                     variations,
                 }))
             })
@@ -192,9 +189,8 @@ impl FontEnvironment {
                 if installed.frozen {
                     return None;
                 }
-                let face = FONT_MANAGER
-                    .with(|manager| manager.match_family_style(family, style(weight)))
-                    .and_then(|face| installed.face(face));
+                let font = ask(|fonts| fonts.of_family(family, weight));
+                let face = font.and_then(|font| installed.face(font));
                 installed.requests.insert(key, face.clone());
                 face
             }
@@ -217,17 +213,9 @@ impl FontEnvironment {
                 if installed.frozen {
                     return None;
                 }
-                let face = FONT_MANAGER.with(|manager| {
-                    manager
-                        .legacy_make_typeface(None, style(weight))
-                        .and_then(|face| installed.face(face))
-                        .or_else(|| {
-                            (0..manager.count_families()).find_map(|index| {
-                                let family = manager.family_name(index);
-                                let face = manager.match_family_style(family, style(weight))?;
-                                installed.face(face)
-                            })
-                        })
+                let face = ask(|fonts| {
+                    let mut fonts = fonts.defaults(weight);
+                    fonts.find_map(|font| installed.face(font))
                 });
                 installed.substitutes.insert(weight, face.clone());
                 face
@@ -256,8 +244,12 @@ impl FontEnvironment {
             return Ok((face, false));
         }
         let face = self.substitute(weight).with_context(|| {
+            let why = FONTS.with(|fonts| match fonts {
+                Err(why) if self.has_installed_fonts() => format!(": {why}"),
+                _ => String::new(),
+            });
             format!(
-                "{}: empty font environment for {family:?} at weight {weight}",
+                "{}: empty font environment for {family:?} at weight {weight}{why}",
                 ncf::location(path, owner)
             )
         })?;
@@ -288,16 +280,8 @@ impl FontEnvironment {
                             None
                         }
                         None => {
-                            let face = FONT_MANAGER
-                                .with(|manager| {
-                                    manager.match_family_style_character(
-                                        family,
-                                        style(weight),
-                                        &["und"],
-                                        ch as i32,
-                                    )
-                                })
-                                .and_then(|face| installed.face(face));
+                            let font = ask(|fonts| fonts.with_character(family, weight, ch));
+                            let face = font.and_then(|font| installed.face(font));
                             installed.fallback.insert(key, face.clone());
                             face
                         }
@@ -308,8 +292,4 @@ impl FontEnvironment {
             }
         }
     }
-}
-
-fn style(weight: u16) -> FontStyle {
-    FontStyle::new(i32::from(weight).into(), Width::NORMAL, Slant::Upright)
 }

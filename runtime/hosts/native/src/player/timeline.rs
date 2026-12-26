@@ -1,7 +1,8 @@
 //! Native timeline geometry is expressed in window points. Only painting converts it to
 //! drawable pixels, so high-DPI input and the playhead use exactly the same coordinate space.
 use anyhow::{Context, Result, ensure};
-use nothing_engine::{FrameRate, Project, preview::Thumbnail};
+use nothing_engine::{FrameRate, Project, open_installed, preview::Thumbnail};
+use nothing_installed_fonts::InstalledFonts;
 use sdl2::{
     pixels::{Color as SdlColor, PixelFormatEnum},
     rect::Rect as SdlRect,
@@ -9,8 +10,7 @@ use sdl2::{
     video::WindowContext,
 };
 use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, Font, FontMgr, FontStyle, ImageInfo, Paint, Rect,
-    Typeface, surfaces,
+    AlphaType, Canvas, Color, ColorType, Font, ImageInfo, Paint, Rect, Typeface, surfaces,
 };
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -180,10 +180,9 @@ impl<'a> Timeline<'a> {
     pub fn new(creator: &'a TextureCreator<WindowContext>, project: &Project) -> Result<Self> {
         let total = project.duration()?;
         ensure!(total > 0, "timeline requires at least one frame");
-        let fonts = FontMgr::new();
-        let face = fonts
-            .match_family_style("Arial", FontStyle::normal())
-            .or_else(|| fonts.legacy_make_typeface(None, FontStyle::normal()))
+        let fonts = InstalledFonts::new().context("ask for the installed fonts")?;
+        let arial = fonts.of_family("Arial", 400);
+        let face = open_installed(arial.into_iter().chain(fonts.defaults(400)))
             .context("resolve an installed timeline UI font")?;
         let small = Font::new(face.clone(), 10.5);
         let mut start = 0;

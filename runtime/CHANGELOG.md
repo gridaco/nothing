@@ -86,6 +86,8 @@
   large ones.
 - A brushed stroke in groups that stretch it far more one way than the other
   paints in a fraction of a second. It could take minutes.
+- The search for installed fonts is Nothing's own. It finds the same ones as
+  before. If the system can't be asked, the error says why.
 
 ## 0.9.9
 

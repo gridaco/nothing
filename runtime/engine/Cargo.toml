@@ -39,6 +39,7 @@ required-features = ["device-probe"]
 ncf-image = { path = "../../ncf/shared/image" }
 nothing-editor-hud = { path = "hud", optional = true }
 nothing-format = { path = "../format" }
+nothing-installed-fonts = { path = "installed-fonts" }
 nothing-picture = { path = "paint/picture" }
 nothing-paint-wgpu = { path = "paint/wgpu" }
 nothing-spatial = { path = "spatial/scene" }

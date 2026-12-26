@@ -1162,6 +1162,7 @@ dependencies = [
  "ncf-image",
  "nothing-editor-hud",
  "nothing-format",
+ "nothing-installed-fonts",
  "nothing-openusd",
  "nothing-paint-wgpu",
  "nothing-picture",

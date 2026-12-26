@@ -1,5 +1,7 @@
 use super::View;
-use skia_safe::{Canvas, Color, Font, FontMgr, FontStyle, Paint, Rect, Typeface};
+use crate::render::text::open_installed;
+use nothing_installed_fonts::InstalledFonts;
+use skia_safe::{Canvas, Color, Font, Paint, Rect, Typeface};
 use std::sync::OnceLock;
 
 /// One fixed-size label on the surface. The caller supplies its placement and text.
@@ -24,10 +26,7 @@ impl Pill {
             return None;
         }
         static FACE: OnceLock<Option<Typeface>> = OnceLock::new();
-        let face = FACE.get_or_init(|| {
-            let fonts = FontMgr::new();
-            fonts.legacy_make_typeface(None, FontStyle::normal())
-        });
+        let face = FACE.get_or_init(|| open_installed(InstalledFonts::new().ok()?.defaults(400)));
         let density = view.density;
         let font = Font::new(face.as_ref()?.clone(), (Self::FONT_SIZE * density) as f32);
         let (width, bounds) = font.measure_str(&label, None);

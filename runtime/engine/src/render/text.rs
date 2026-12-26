@@ -6,11 +6,14 @@ use crate::{
     project::{Backplate, Title},
 };
 use anyhow::{Context, Result, ensure};
+use nothing_installed_fonts::InstalledFont;
 use skia_safe::{
-    AlphaType, BlendMode, Canvas, Color, ColorType, Data, Font, FontMgr, GlyphId, ImageInfo, Paint,
-    Point, Rect, Typeface,
+    AlphaType, BlendMode, Canvas, Color, ColorType, Data, Font, FontArguments, FontMgr, GlyphId,
+    ImageInfo, Paint, Point, Rect, Typeface,
     canvas::SaveLayerRec,
-    color_filters, surfaces,
+    color_filters,
+    font_arguments::{VariationPosition, variation_position::Coordinate},
+    surfaces,
     textlayout::{
         FontCollection, ParagraphBuilder, ParagraphStyle, TextStyle, TypefaceFontProvider,
     },
@@ -65,9 +68,44 @@ pub(crate) fn paint_project_title(title: &Title) -> Result<Option<Paragraph>> {
 pub(crate) fn load_face(font_path: &Path) -> Result<Typeface> {
     let bytes = fs::read(font_path)
         .with_context(|| format!("read paragraph font {}", font_path.display()))?;
-    FontMgr::new()
+    opener()
         .new_from_data(Data::new_copy(&bytes), None)
         .with_context(|| format!("decode paragraph font {}", font_path.display()))
+}
+
+/// The first of some installed fonts that Skia can open.
+pub fn open_installed(fonts: impl IntoIterator<Item = InstalledFont>) -> Option<Typeface> {
+    fonts.into_iter().find_map(|font| {
+        let data = font.read().ok()?;
+        // The upper half is the number of a style, and its axis values say more.
+        let index = data.index & 0xffff;
+        let face = opener().new_from_data(Data::new_copy(&data.bytes), index)?;
+        if data.axes.is_empty() {
+            return Some(face);
+        }
+        let coordinates: Vec<_> = (data.axes.iter())
+            .map(|axis| Coordinate {
+                axis: u32::from_be_bytes(axis.tag).into(),
+                value: axis.value,
+            })
+            .collect();
+        let coordinates = VariationPosition {
+            coordinates: &coordinates,
+        };
+        let mut arguments = FontArguments::new();
+        arguments.set_collection_index(index as usize);
+        face.clone_with_arguments(&arguments.set_variation_design_position(coordinates))
+    })
+}
+
+/// Skia without the fonts of this computer. On Linux it would ask Fontconfig
+/// for them, and nothing else may do that while [`nothing_installed_fonts`] does.
+fn opener() -> FontMgr {
+    if cfg!(target_os = "linux") {
+        FontMgr::custom_empty().expect("Skia reads fonts with FreeType on Linux")
+    } else {
+        FontMgr::new()
+    }
 }
 
 pub(crate) fn paint_with_face(

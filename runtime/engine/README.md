@@ -38,6 +38,7 @@ just watch-project examples/route-card 24
 | Code | Responsibility |
 | --- | --- |
 | [Project](src/project.rs) and [plan](src/plan.rs) | Resolve authored NCF and timeline placements into picture work and exact source clocks for the requested frame. The [format crate](../format/README.md) owns file syntax and source-preserving edits. |
+| [Installed fonts](installed-fonts/README.md) | Ask the system for the font of a family, or for one that has a missing character. |
 | [Media](src/media.rs) | Index source timestamps and decode pictures. Validate proxy timing for Draft and filmstrips. Export reads the originals. |
 | [Graphics](src/graphics.rs), [render](src/render/mod.rs) and [export](src/export.rs) | Describe each frame of a scene as plain data, paint it on the graphics card, composite layers with wgpu, mix 48 kHz stereo audio and encode through FFmpeg. Inspection and export share the frame renderer. [Painting scenes in 2D](paint/README.md) · [Spatial rendering](spatial/README.md) |
 | [Render runtime](src/render_runtime.rs) | Admit asynchronous picture requests across project sessions. Deliver exact frames to the CLI and latest-only hover pictures to the native sidecar. [Render request contract](../spec/render-requests.md) |

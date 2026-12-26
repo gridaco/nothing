@@ -56,6 +56,8 @@ pub use project::{
 };
 pub use render::ncf::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 pub use render::path_trace::FinalCancel;
+#[doc(hidden)]
+pub use render::text::open_installed;
 
 pub(crate) const MAX_SURFACE_DIMENSION: u32 = 8192;
 
