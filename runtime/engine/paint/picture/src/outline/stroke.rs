@@ -8,10 +8,12 @@ mod side;
 
 use super::{
     Contour, Curve, Heading, Outline, Pen, Rule, Trace,
-    curve::arc,
-    point::{Point, away, length, minus},
+    curve::{arc, back},
 };
-use crate::Bounds;
+use crate::{
+    Bounds,
+    vector::{Point, away, length, minus},
+};
 use leg::{Leg, beside, legs};
 use side::Side;
 use std::f64::consts::{PI, SQRT_2, TAU};
@@ -45,10 +47,6 @@ pub enum Join {
 
 /// The edge of a line strays by at most this share of half its width.
 const FINE: f64 = 1. / 4096.;
-
-/// Points of an outline have about seven digits. Nothing is finer than this
-/// share of the farthest one.
-const DIGITS: f64 = 1. / 4_194_304.;
 
 impl Outline {
     /// What a line along this outline covers.
@@ -116,7 +114,7 @@ impl Stroke {
     fn widen(&self, contour: &Contour, pen: &mut Pen) {
         let half = self.width / 2.;
         let points = || contour.curves.iter().flat_map(Curve::frame);
-        let digits = DIGITS * (points().flatten()).fold(0., |far: f64, at| far.max(at.abs()));
+        let digits = contour.digits();
         let fine = (half * FINE).max(digits);
         // Where all is round it doesn't matter which way anything goes. Anywhere
         // else a way that is only a matter of rounding could be seen.
@@ -129,13 +127,16 @@ impl Stroke {
             let dot: Vec<Curve> = arc(contour.start, [half, 0.], -TAU).collect();
             return pen.ring(&dot);
         }
+        let tidied;
+        let curves = if is_round {
+            &contour.curves
+        } else {
+            tidied = contour.tidied();
+            &tidied.curves
+        };
         // Each leg with how the corner before it is filled.
         let mut steps: Vec<(Leg, Join)> = Vec::new();
-        for curve in &contour.curves {
-            let start = curve.start();
-            if !is_round && curve.frame().all(|at| length(minus(at, start)) <= digits) {
-                continue;
-            }
+        for curve in curves {
             let mut join = self.join;
             for leg in legs(curve, half, fine) {
                 steps.push((leg, join));
@@ -206,11 +207,6 @@ impl Stroke {
             }
         }
     }
-}
-
-/// The same curves from their end to their start.
-fn back(curves: &[Curve]) -> Vec<Curve> {
-    curves.iter().rev().map(Curve::back).collect()
 }
 
 #[cfg(test)]

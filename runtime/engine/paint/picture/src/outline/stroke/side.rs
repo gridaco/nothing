@@ -5,14 +5,11 @@
 //! other way around. Counted that way it would take away from the rest and
 //! leave holes. So that part gets a ring of its own, which counts like the rest.
 use super::{
-    super::{
-        Curve,
-        curve::arc,
-        point::{Point, away, minus, turn},
-    },
+    super::{Curve, curve::arc},
     Join,
     leg::{Leg, STRAIGHT, beside},
 };
+use crate::vector::{Point, away, minus, turn};
 
 pub(super) struct Side {
     /// How far to the right of the contour. Less than zero is on the left.

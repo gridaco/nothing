@@ -4,15 +4,16 @@ mod curve;
 mod inside;
 mod merge;
 mod pen;
-mod point;
 mod route;
 mod stroke;
 
-use crate::{Bounds, Place};
+use crate::{
+    Bounds, Place,
+    vector::{Point, length, minus},
+};
 pub use curve::Curve;
 pub use merge::Merge;
 pub use pen::Pen;
-pub use point::Point;
 pub use route::{Heading, Joint, Route};
 pub use stroke::{Cap, Join, Stroke};
 
@@ -43,6 +44,10 @@ pub struct Contour {
     pub is_closed: bool,
 }
 
+/// Points of an outline have about seven digits. Nothing is finer than this
+/// share of the farthest one.
+const DIGITS: f64 = 1. / 4_194_304.;
+
 impl Contour {
     /// Curves that go on from each other. A line closes them if they are to be
     /// closed and end somewhere else. `None` if there are none.
@@ -62,6 +67,41 @@ impl Contour {
     /// Whether it stays at its start, so that it has no way and no length.
     pub fn is_point(&self) -> bool {
         self.curves.iter().all(|curve| curve.way(0.).is_none())
+    }
+
+    /// The same in the units of what holds the thing that it belongs to.
+    pub fn placed(&self, place: &Place) -> Self {
+        Self {
+            start: place.at(self.start),
+            curves: (self.curves.iter().map(|curve| curve.placed(place))).collect(),
+            is_closed: self.is_closed,
+        }
+    }
+
+    /// The same without curves so short that which way they go is only a matter
+    /// of rounding.
+    pub fn tidied(&self) -> Self {
+        let digits = self.digits();
+        let mut here = self.start;
+        let mut curves = Vec::with_capacity(self.curves.len());
+        for curve in &self.curves {
+            if curve.frame().all(|at| length(minus(at, here)) <= digits) {
+                continue;
+            }
+            curves.push(if curve.is_line() {
+                Curve::line(here, curve.end())
+            } else {
+                *curve
+            });
+            here = curve.end();
+        }
+        Self { curves, ..*self }
+    }
+
+    /// The least that its points can tell apart.
+    fn digits(&self) -> f64 {
+        let points = self.curves.iter().flat_map(Curve::frame);
+        DIGITS * points.flatten().fold(0., |far: f64, at| far.max(at.abs()))
     }
 
     /// Whether it is anywhere.
@@ -531,7 +571,7 @@ mod tests {
                     for (before, after) in before.curves.iter().zip(&after.curves) {
                         let before = before.placed(&place);
                         let mut frames = before.frame().zip(after.frame());
-                        let is_near = |(a, b)| point::length(point::minus(a, b)) < 1e-5;
+                        let is_near = |(a, b)| length(minus(a, b)) < 1e-5;
                         assert!(frames.all(is_near), "{outline:?}");
                     }
                 }
@@ -585,5 +625,37 @@ mod tests {
         assert_eq!(contours[0].start, [3., 4.]);
         assert!(contours[0].curves.is_empty() && contours[0].is_closed);
         assert!(!point.holds([3., 4.]));
+    }
+
+    #[test]
+    fn a_tidied_contour_goes_on_past_what_is_too_short() {
+        let line = |points: &[Point]| {
+            let lines = points.windows(2).map(|ends| Curve::line(ends[0], ends[1]));
+            Contour::new(lines.collect(), false).unwrap()
+        };
+        // The short lines run any way.
+        let hair = 1e-5;
+        let bent = line(&[
+            [0., 0.],
+            [0., hair],
+            [100., 0.],
+            [100. - hair, 0.],
+            [100., 80.],
+            [100., 80. - hair],
+        ]);
+        assert_eq!(
+            bent.tidied().curves,
+            [
+                Curve::line([0., 0.], [100., 0.]),
+                Curve::line([100., 0.], [100., 80.])
+            ]
+        );
+        // Many short ones make a long one together.
+        let steps: Vec<Point> = (0..=1000).map(|n| [1e6 + f64::from(n) / 8., 0.]).collect();
+        let tidied = line(&steps).tidied();
+        assert!(tidied.curves.len() < 600);
+        assert!((Route::along(&tidied).unwrap().length() - 125.).abs() < 0.25);
+        // And one that stays where it is goes nowhere.
+        assert!(line(&[[9., 9.], [9., 9. + 1e-7]]).tidied().is_point());
     }
 }

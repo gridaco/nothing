@@ -17,6 +17,12 @@ pub(super) struct Run {
     pub(super) to: f64,
 }
 
+impl Run {
+    pub(super) fn turn(&mut self) {
+        std::mem::swap(&mut self.from, &mut self.to);
+    }
+}
+
 /// What two strands enclose between two cuts, the upper one first.
 struct Span {
     slab: usize,
@@ -30,6 +36,16 @@ struct Corner {
     span: usize,
     is_lower: bool,
     is_right: bool,
+}
+
+/// Where an edge goes on when it meets others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Course {
+    /// Along the same curve, so that it stays whole. What is kept can lie to its
+    /// right before it crosses another one, and to its left afterwards.
+    Straight,
+    /// So that what is kept lies to its right all the way.
+    Around,
 }
 
 pub(super) struct Sweep<'a> {
@@ -194,7 +210,11 @@ impl<'a> Sweep<'a> {
     }
 
     /// The corner to which the edge runs on from each one, at the same cut.
-    fn links(&self) -> Vec<usize> {
+    fn links(&self, course: Course) -> Vec<usize> {
+        // What is kept stays on the same side of an edge if it leaves from one
+        // corner and arrives at the other.
+        let is_even =
+            |a: &Corner, b: &Corner| course == Course::Straight || a.is_arrival() != b.is_arrival();
         let mut links = vec![usize::MAX; self.spans.len() * CORNERS];
         for cut in 0..self.cuts.len() {
             let mut corners: Vec<(f64, Corner)> = Vec::new();
@@ -220,42 +240,59 @@ impl<'a> Sweep<'a> {
             };
             // On one side of the cut what lies between two corners is kept, and
             // on the other one it isn't. So the edge runs along the cut there.
-            let mut waiting: Option<Corner> = None;
+            let mut waiting: Vec<Corner> = Vec::new();
             for point in corners.chunk_by(|a, b| b.0 - a.0 <= self.tiny) {
                 let mut here: Vec<Corner> = point.iter().map(|(_, corner)| *corner).collect();
                 // If it can, it goes straight on.
                 let mut at = 0;
                 while at < here.len() {
-                    let next =
-                        (at + 1..here.len()).find(|next| self.goes_on(here[at], here[*next]));
+                    let next = (at + 1..here.len()).find(|next| {
+                        is_even(&here[at], &here[*next]) && self.goes_on(here[at], here[*next])
+                    });
                     if let Some(next) = next {
                         link(here.remove(next), here.remove(at));
                     } else {
                         at += 1;
                     }
                 }
-                if let Some(start) = waiting.take() {
-                    let same_side = here.iter().position(|end| end.is_right == start.is_right);
-                    if here.is_empty() {
-                        waiting = Some(start);
-                    } else {
-                        link(start, here.remove(same_side.unwrap_or(0)));
+                waiting.retain(|start| {
+                    let mut ends = (0..here.len()).filter(|end| is_even(start, &here[*end]));
+                    let first = ends.next();
+                    let same_side = first
+                        .into_iter()
+                        .chain(ends)
+                        .find(|end| here[*end].is_right == start.is_right);
+                    let end = same_side.or(first);
+                    if let Some(end) = end {
+                        link(*start, here.remove(end));
+                    }
+                    end.is_none()
+                });
+                while !here.is_empty() {
+                    let start = here.remove(0);
+                    match here.iter().position(|end| is_even(&start, end)) {
+                        Some(end) => link(start, here.remove(end)),
+                        None => waiting.push(start),
                     }
                 }
-                let (pairs, rest) = here.as_chunks();
-                pairs.iter().for_each(|&[one, other]| link(one, other));
-                waiting = waiting.or(rest.first().copied());
+            }
+            // Only a rounding leaves any.
+            for pair in waiting.as_chunks::<2>().0 {
+                link(pair[0], pair[1]);
             }
         }
         links
     }
 
     /// The edges of what is kept. Each comes back to where it begins.
-    pub(super) fn rings(&self) -> Vec<Vec<Run>> {
-        let links = self.links();
+    pub(super) fn rings(&self, course: Course) -> Vec<Vec<Run>> {
+        let links = self.links(course);
         let mut is_done = vec![false; links.len()];
         let mut rings = Vec::new();
-        for first in 0..links.len() {
+        // One end of each strand is no arrival, so none is left out.
+        let starts = (0..links.len())
+            .filter(|corner| course == Course::Straight || !Corner::numbered(*corner).is_arrival());
+        for first in starts {
             let mut ring: Vec<Run> = Vec::new();
             let mut leaves = first;
             while !is_done[leaves] {
@@ -302,6 +339,12 @@ impl Corner {
             is_lower: number % CORNERS >= 2,
             is_right: number % 2 == 1,
         }
+    }
+
+    /// Whether an edge gets there along the strand if it has what is kept to
+    /// its right. The upper one runs to the right then, and the lower one back.
+    fn is_arrival(self) -> bool {
+        self.is_lower != self.is_right
     }
 
     /// The other end of the same strand.

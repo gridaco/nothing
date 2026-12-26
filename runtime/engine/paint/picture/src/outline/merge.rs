@@ -6,13 +6,11 @@ mod group;
 mod strand;
 mod sweep;
 
-use super::{
-    Curve, Outline, Pen, Rule,
-    point::{Point, length, minus},
-};
+use super::{Contour, Curve, Outline, Pen, Rule, curve::back};
+use crate::vector::{Point, length, minus};
 use group::{Edge, Group, groups};
 use strand::{Strand, share};
-use sweep::{Run, Sweep};
+use sweep::{Course, Run, Sweep};
 
 /// How shapes are put together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,19 +29,15 @@ impl Outline {
     /// The edge of what several shapes make together. A shape that is left open
     /// counts as if a line closed it.
     pub fn merged(shapes: &[&Self], how: Merge) -> Self {
-        let mut edges: Vec<Edge> = Vec::new();
-        for (shape, outline) in shapes.iter().enumerate() {
-            let contours = outline.contours().into_iter();
-            edges.extend(contours.filter_map(|contour| Edge::new(contour, shape)));
-        }
+        let edges = edges(shapes);
         let mut found = Vec::new();
         for group in groups(&edges) {
-            merge(&edges, &group, shapes, how, &mut found);
+            merge(&edges, &group, shapes, how, Course::Straight, &mut found);
         }
         // A closed shape that nothing touches stays what it is.
         let mut whole: Vec<usize> = (found.iter())
             .filter_map(|ring| match ring {
-                Ring::Whole(edge) => Some(*edge),
+                Ring::Whole { edge, .. } => Some(*edge),
                 Ring::New(_) => None,
             })
             .collect();
@@ -60,18 +54,53 @@ impl Outline {
         let mut pen = Pen::default();
         for ring in &found {
             pen.ring(match ring {
-                Ring::Whole(edge) => &edges[*edge].curves,
+                Ring::Whole { edge, .. } => &edges[*edge].curves,
                 Ring::New(curves) => curves,
             });
         }
         Self::Trace(pen.finish(Rule::EvenOdd))
     }
+
+    /// The edge of what is inside, as closed contours that touch each other at
+    /// most. What is inside lies to the right of each.
+    pub fn rings(&self) -> Vec<Contour> {
+        let mut edges = edges(&[self]);
+        let mut found = Vec::new();
+        for group in groups(&edges) {
+            let course = Course::Around;
+            merge(&edges, &group, &[self], Merge::Union, course, &mut found);
+        }
+        let rings = found.into_iter().map(|ring| match ring {
+            Ring::New(curves) => curves,
+            Ring::Whole { edge, is_back } => {
+                let curves = std::mem::take(&mut edges[edge].curves);
+                if is_back { back(&curves) } else { curves }
+            }
+        });
+        rings
+            .filter_map(|curves| Contour::new(curves, true))
+            .collect()
+    }
+}
+
+/// All that several shapes draw.
+fn edges(shapes: &[&Outline]) -> Vec<Edge> {
+    let mut edges = Vec::new();
+    for (shape, outline) in shapes.iter().enumerate() {
+        let contours = outline.contours().into_iter();
+        edges.extend(contours.filter_map(|contour| Edge::new(contour, shape)));
+    }
+    edges
 }
 
 /// A contour of the result.
 enum Ring {
-    /// One that went in, by its number.
-    Whole(usize),
+    /// One that went in, by its number. It may have been found the other way
+    /// around.
+    Whole {
+        edge: usize,
+        is_back: bool,
+    },
     New(Vec<Curve>),
 }
 
@@ -109,7 +138,14 @@ impl Inside {
 }
 
 /// Merge contours that touch each other.
-fn merge(edges: &[Edge], group: &Group, shapes: &[&Outline], how: Merge, found: &mut Vec<Ring>) {
+fn merge(
+    edges: &[Edge],
+    group: &Group,
+    shapes: &[&Outline],
+    how: Merge,
+    course: Course,
+    found: &mut Vec<Ring>,
+) {
     let around = group.around.iter().map(|(shape, _)| *shape);
     let mut members: Vec<usize> = (group.edges.iter().map(|edge| edges[*edge].shape))
         .chain(around)
@@ -168,10 +204,18 @@ fn merge(edges: &[Edge], group: &Group, shapes: &[&Outline], how: Merge, found: 
     // The curves that have strands, one contour after another.
     let mut drawn: Vec<usize> = strands.iter().map(|strand| strand.of).collect();
     drawn.dedup();
-    for ring in sweep.rings() {
+    for mut ring in sweep.rings(course) {
+        if course == Course::Around && outside.is_kept() {
+            // What it ran around isn't kept, but a hole in what is.
+            ring.reverse();
+            ring.iter_mut().for_each(Run::turn);
+        }
         let parts = parts(&ring, &strands);
         found.push(match whole(&parts, &curves, &drawn, tiny) {
-            Some(edge) => Ring::Whole(edge),
+            Some(edge) => Ring::Whole {
+                edge,
+                is_back: parts[0].shares != [0., 1.],
+            },
             None => Ring::New(drawn_again(&parts, &curves, tiny)),
         });
     }
@@ -303,7 +347,11 @@ fn drawn_again(parts: &[Part], curves: &[(Curve, usize, usize)], tiny: f64) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Bounds;
+    use crate::{
+        Bounds,
+        outline::inside::crossings,
+        vector::{away, right},
+    };
     use std::f64::consts::{FRAC_1_SQRT_2, TAU};
 
     fn trace(rule: Rule, draw: impl FnOnce(&mut Pen)) -> Outline {
@@ -359,14 +407,21 @@ mod tests {
         Merge::Exclusion,
     ];
 
+    /// How often closed contours run around a point, clockwise.
+    fn winding(rings: &[Contour], at: Point) -> i32 {
+        let curves = rings.iter().flat_map(|ring| &ring.curves);
+        curves.map(|curve| crossings(curve, at)).sum()
+    }
+
     /// Whether a merged shape holds the points that it should, so many across
-    /// and down.
+    /// and down, and its rings run around each of them once.
     fn check(shapes: &[&Outline], how: Merge, count: u32) {
         check_from([-9.77, -6.41], 121.8 / f64::from(count), shapes, how, count);
     }
 
     fn check_from(first: Point, step: f64, shapes: &[&Outline], how: Merge, count: u32) {
         let made = Outline::merged(shapes, how);
+        let rings = made.rings();
         let truth = |at: Point| {
             let inside = shapes.iter().map(|shape| shape.holds(at));
             let count = inside.filter(|is_in| *is_in).count();
@@ -388,8 +443,11 @@ mod tests {
                 let is_clear = [[1e-4, 0.], [-1e-4, 0.], [0., 1e-4], [0., -1e-4]]
                     .iter()
                     .all(|off| truth([at[0] + off[0], at[1] + off[1]]) == is_in);
-                let is_right = !is_clear || made.holds(at) == is_in;
-                assert!(is_right, "{how:?} is wrong at {at:?}: {shapes:?}");
+                if is_clear {
+                    let found = (made.holds(at), winding(&rings, at));
+                    let wanted = (is_in, i32::from(is_in));
+                    assert_eq!(found, wanted, "{how:?} at {at:?}: {shapes:?}");
+                }
             }
         }
     }
@@ -489,6 +547,42 @@ mod tests {
                 check(&shapes.each_ref(), how, 20);
             }
         }
+    }
+
+    #[test]
+    fn what_is_inside_lies_to_the_right_of_its_rings() {
+        // Where its line crosses itself, a bow is two rings.
+        let bow = |rule| {
+            trace(rule, |pen| {
+                pen.polygon([[10., 10.], [90., 90.], [90., 10.], [10., 90.]]);
+            })
+        };
+        // Lines that run there and back hold nothing.
+        let sprout = ring(&[[10., 50.], [90., 50.], [30., 50.], [30., 80.], [10., 80.]]);
+        let shapes = [
+            (bow(Rule::EvenOdd), 2),
+            (bow(Rule::NonZero), 2),
+            (sprout, 1),
+            (circle([50., 50.], 30.), 1),
+            (Outline::default(), 0),
+        ];
+        for (shape, count) in shapes {
+            let rings = shape.rings();
+            assert_eq!(rings.len(), count, "{shape:?}");
+            for (number, share) in [0.2, 0.5, 0.8].into_iter().enumerate() {
+                for ring in &rings {
+                    let curve = &ring.curves[number % ring.curves.len()];
+                    let way = curve.way(share).unwrap();
+                    let beside = |far| away(curve.at(share), right(way), far);
+                    assert!(shape.holds(beside(0.01)) && !shape.holds(beside(-0.01)));
+                }
+            }
+        }
+        // What nothing crosses keeps its curves, whichever way it was drawn.
+        let square = [[10., 10.], [10., 90.], [90., 90.], [90., 10.]];
+        let turned = ring(&square).rings();
+        assert_eq!(turned[0].curves, back(&ring(&square).contours()[0].curves));
+        check(&[&bow(Rule::EvenOdd)], Merge::Union, 40);
     }
 
     #[test]

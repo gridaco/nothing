@@ -1,6 +1,6 @@
 //! What is inside of an outline, exactly.
-use super::{CORNERS, Curve, Outline, Rule, point::Point};
-use crate::Bounds;
+use super::{CORNERS, Curve, Outline, Rule};
+use crate::{Bounds, Point};
 
 fn within(bounds: &Bounds, at: Point) -> bool {
     (0..2).all(|axis| bounds.min[axis] <= at[axis] && at[axis] < bounds.max[axis])

@@ -1,9 +1,7 @@
 //! Parts of curves that run from left to right all the way, and where they
 //! cross.
-use super::super::{
-    Curve,
-    point::{Point, length, minus},
-};
+use super::super::Curve;
+use crate::vector::{Point, length, minus};
 
 /// A part of a curve that has one point at each x between its ends.
 #[derive(Clone, Copy, Debug)]

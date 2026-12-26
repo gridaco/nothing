@@ -48,6 +48,7 @@ mod place;
 mod point;
 mod shared;
 mod space;
+pub mod vector;
 
 pub use bounds::Bounds;
 pub use coverage::{Clip, Mask, Reading};
@@ -60,14 +61,15 @@ pub use item::{
 };
 pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
 pub use outline::{
-    Cap, Contour, Curve, Heading, Join, Joint, Merge, Outline, Pen, Point, Route, Rule, Stroke,
-    Trace, Verb,
+    Cap, Contour, Curve, Heading, Join, Joint, Merge, Outline, Pen, Route, Rule, Stroke, Trace,
+    Verb,
 };
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
 pub use point::{Sample, Shade};
 pub use shared::Shared;
 pub use space::{Lens, Plane, Pose, Seen, Space, TooFar, View};
+pub use vector::Point;
 
 /// One frame.
 #[derive(Clone, Debug, PartialEq)]

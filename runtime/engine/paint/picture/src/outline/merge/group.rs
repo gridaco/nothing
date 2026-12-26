@@ -3,12 +3,11 @@
 //! Points have about seven digits, so nobody can tell more finely than that
 //! where a large shape touches others. A small one that lies inside of it and
 //! touches nothing still keeps all of its own digits.
-use super::super::{
-    Contour, Curve,
-    inside::crossings,
-    point::{Point, dot, length, minus, right},
+use super::super::{Contour, Curve, inside::crossings};
+use crate::{
+    Bounds,
+    vector::{Point, dot, length, minus, right},
 };
-use crate::Bounds;
 
 /// Lines that are nearer to each other than this share of how far they are from
 /// zero are the same.

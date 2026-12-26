@@ -1,8 +1,6 @@
 //! How long a contour is, and what lies how far along it.
-use super::{
-    Contour, Curve,
-    point::{Point, length, minus},
-};
+use super::{Contour, Curve};
+use crate::vector::{Point, length, minus};
 
 /// A contour with the distances along it.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,6 +9,8 @@ pub struct Route {
     /// How each curve leaves and how it arrives.
     ways: Vec<[Point; 2]>,
     spans: Vec<Span>,
+    /// A distance that is no farther than this from a joint is meant to be on it.
+    rounded: f64,
     is_closed: bool,
 }
 
@@ -57,8 +57,8 @@ const EXACT: f64 = 1e-10;
 /// It is cut so often at most. Only a curve that turns on the spot needs it.
 const DEEPEST: u32 = 16;
 
-/// Distances are often a share of the whole length, and they round. One that is
-/// off by this share of a route is meant to be on a joint.
+/// Distances are often a share of the whole length, and they round by less than
+/// this share of it.
 const ROUNDED: f64 = 1e-12;
 
 impl Route {
@@ -68,6 +68,7 @@ impl Route {
             curves: Vec::with_capacity(contour.curves.len()),
             ways: Vec::with_capacity(contour.curves.len()),
             spans: Vec::with_capacity(contour.curves.len()),
+            rounded: 0.,
             is_closed: contour.is_closed,
         };
         for curve in &contour.curves {
@@ -84,6 +85,10 @@ impl Route {
             route.curves.push(*curve);
             route.ways.push([leaves, arrives]);
         }
+        // The numbers of points round as well, and the more the larger they are.
+        let points = route.curves.iter().flat_map(Curve::frame);
+        let far = points.flatten().fold(0., |far: f64, at| far.max(at.abs()));
+        route.rounded = (ROUNDED * route.length()).max(2. * f64::EPSILON * far);
         (!route.curves.is_empty()).then_some(route)
     }
 
@@ -156,12 +161,27 @@ impl Route {
         let next = self.spans.get(span + 1).filter(|next| {
             next.curve != here.curve && self.is_near(here.end, distance, [span, span + 1])
         });
-        let curve = &self.curves[here.curve];
-        let way = match next {
-            Some(next) => self.ways[next.curve][0],
-            // All that is left of it can be too short to have one.
-            None => curve.way(share).unwrap_or(self.ways[here.curve][1]),
-        };
+        self.heading(here.curve, share, next.map(|next| self.ways[next.curve][0]))
+    }
+
+    /// The same point, and the way that leads there. On a joint that is the one
+    /// of the curve before it.
+    pub fn arriving(&self, distance: f64) -> Heading {
+        let (span, share) = self.find(distance);
+        let here = &self.spans[span];
+        let before = span.checked_sub(1).filter(|&before| {
+            let last = &self.spans[before];
+            last.curve != here.curve && self.is_near(last.end, distance, [before, span])
+        });
+        let arrives = before.map(|before| self.ways[self.spans[before].curve][1]);
+        self.heading(here.curve, share, arrives)
+    }
+
+    fn heading(&self, curve: usize, share: f64, way: Option<Point>) -> Heading {
+        let ways = self.ways[curve];
+        let curve = &self.curves[curve];
+        // All that is left of a curve can be too short to have a way.
+        let way = way.or_else(|| curve.way(share)).unwrap_or(ways[1]);
         Heading {
             at: curve.at(share),
             way,
@@ -226,7 +246,7 @@ impl Route {
             end.map_or(f64::INFINITY, |end| end - self.start(span))
         };
         let shortest = spans.map(long).into_iter().fold(f64::INFINITY, f64::min);
-        (end - distance).abs() <= (ROUNDED * self.length()).min(1e-5 * shortest)
+        (end - distance).abs() <= self.rounded.min(1e-5 * shortest)
     }
 
     /// The share of a curve that lies so far into a span.
@@ -395,10 +415,31 @@ mod tests {
         for off in [-1e-14, 0., 1e-14] {
             let there = corner.at(joint[0].distance + off);
             assert!(is_near(there.way, [0., 1.], 1e-12), "{off}");
+            // The one before it still says what leads there.
+            let there = corner.arriving(joint[0].distance + off);
+            assert!(is_near(there.at, [1.1, 1.], 1e-6), "{off}");
+            assert!(is_near(there.way, [1., 0.], 1e-12), "{off}");
         }
+        let beyond = corner.arriving(joint[0].distance + 1e-6);
+        assert!(is_near(beyond.way, [0., 1.], 1e-12));
+        assert_eq!(corner.arriving(0.), first);
         // The end is no joint, so there it arrives.
         assert!(is_near(corner.at(length).way, [0., 1.], 1e-12));
         assert!(is_near(corner.at(length + 5.).at, [1.1, 1.3], 1e-6));
+        // So it is far from zero, where points round more.
+        let far = [0., 0.3].map(|off| 1_000_000. + off);
+        let corner = Route::along(&Contour {
+            start: [far[0], 0.],
+            curves: vec![
+                Curve::line([far[0], 0.], [far[1], 0.]),
+                Curve::line([far[1], 0.], [far[1], 0.3]),
+            ],
+            is_closed: false,
+        });
+        let corner = corner.unwrap();
+        assert!(corner.joints().next().unwrap().distance > 0.3 + 1e-11);
+        assert!(is_near(corner.at(0.3).way, [0., 1.], 1e-12));
+        assert!(is_near(corner.at(0.3 - 1e-8).way, [1., 0.], 1e-12));
     }
 
     #[test]

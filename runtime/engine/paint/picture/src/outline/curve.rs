@@ -1,6 +1,8 @@
 //! One line or curve of an outline.
-use super::point::{Point, away, cross, dot, length, minus};
-use crate::Place;
+use crate::{
+    Place,
+    vector::{Point, away, cross, dot, length, minus},
+};
 
 /// A line or a curve between two points.
 ///
@@ -355,6 +357,11 @@ pub(super) fn arc(middle: Point, from: Point, turn: f64) -> impl Iterator<Item =
         let bend = away(middle, way(number + 0.5), 1. / half.cos());
         Curve::conic(ends[0], bend, ends[1], half.cos())
     })
+}
+
+/// The same curves from their end to their start.
+pub(super) fn back(curves: &[Curve]) -> Vec<Curve> {
+    curves.iter().rev().map(Curve::back).collect()
 }
 
 #[cfg(test)]

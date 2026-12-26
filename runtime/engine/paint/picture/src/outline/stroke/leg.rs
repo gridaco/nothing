@@ -3,10 +3,8 @@
 //! That is no curve that a trace can draw, except beside a line and beside an
 //! arc of a circle. So a curve is cut into legs, until what one cubic draws
 //! beside each of them is as good.
-use super::super::{
-    Curve, Heading,
-    point::{Point, away, cross, dot, length, minus, right, turn},
-};
+use super::super::{Curve, Heading};
+use crate::vector::{Point, away, cross, dot, length, minus, right, turn};
 
 /// A part of a curve that is short or even enough.
 #[derive(Clone, Copy, Debug)]

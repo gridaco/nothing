@@ -1,5 +1,6 @@
 //! Draws a trace.
-use super::{Curve, Rule, Trace, Verb, point::Point};
+use super::{Curve, Rule, Trace, Verb};
+use crate::Point;
 
 /// Draws a trace, one line or curve after another. What follows a closed
 /// contour without a start of its own begins where that one did.
