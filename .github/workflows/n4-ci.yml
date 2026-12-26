@@ -137,7 +137,7 @@ on:
   workflow_dispatch:
     inputs:
       windows_native:
-        description: 'Check Windows only: the native sidecar in Electron, and painted pictures on Direct3D 12 in software'
+        description: 'Check Windows only: the native sidecar in Electron, the pictures of every scene, and the painter tests on Direct3D 12 in software'
         type: boolean
         default: false
       painter_arguments:
@@ -211,10 +211,10 @@ jobs:
           $prefix = Join-Path $dependencies 'x64-windows'
           $env:WEBP_DIR = $prefix
           $env:CARGO_ENCODED_RUSTFLAGS = "-Lnative=$prefix/lib"
-          cargo build --locked -p nothing-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --bin nothing-host
+          cargo build --locked -p nothing-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --bin nothing-host --bin nothing
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $runtime = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'Nothing Media Runtime')
-          Copy-Item 'target/x86_64-pc-windows-msvc/debug/nothing-host.exe', "$prefix/bin/*.dll", "$env:FFMPEG_DIR/bin/*.dll", "$env:FFMPEG_DIR/bin/ffmpeg.exe", "$env:FFMPEG_DIR/bin/ffprobe.exe" $runtime.FullName
+          Copy-Item 'target/x86_64-pc-windows-msvc/debug/nothing-host.exe', 'target/x86_64-pc-windows-msvc/debug/nothing.exe', "$prefix/bin/*.dll", "$env:FFMPEG_DIR/bin/*.dll", "$env:FFMPEG_DIR/bin/ffmpeg.exe", "$env:FFMPEG_DIR/bin/ffprobe.exe" $runtime.FullName
           $pin = (Get-Content tools/ffmpeg.json | ConvertFrom-Json).version
           foreach ($tool in @('ffmpeg', 'ffprobe')) {
             $reported = & (Join-Path $runtime.FullName "$tool.exe") -version
@@ -229,6 +229,17 @@ jobs:
         env:
           SDL_AUDIODRIVER: dummy
         run: pnpm exec electron hosts/electron/test/electron-frame-pipe.cjs --media
+      - name: Paint the scenes and films of the repository on Windows
+        if: runner.os == 'Windows' && inputs.windows_native
+        run: |
+          git -C .. submodule update --init --checkout third_party/externals/fixtures
+          python tools/scene-pictures.py paint nothing "$RUNNER_TEMP/scene-pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows' && inputs.windows_native
+        with:
+          name: scene-pictures-windows
+          path: ${{ runner.temp }}/scene-pictures
+          retention-days: 3
       - name: Install macOS native tools
         if: runner.os == 'macOS'
         run: brew install x264 pkgconf sdl2 webp just
