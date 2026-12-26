@@ -5,7 +5,7 @@ identifies the build. Record the hardware, build profile, SDKs, commands, and
 results for the artifacts you qualify. Use an Apple Silicon Mac with Metal for
 graphics and playback checks.
 
-1. Review [Unreleased changes](CHANGELOG.md#unreleased), the [timeline specification](../timeline/spec/README.md), [film project conventions](format/spec/project-format.md), and [agent workflows](AGENT_READINESS.md).
+1. Move the [Unreleased changes](CHANGELOG.md#unreleased) into a `## X.Y.Z` section named for the version you will tag, and preview the [GitHub release notes](#github-release-notes). Review the [timeline specification](../timeline/spec/README.md), [film project conventions](format/spec/project-format.md), and [agent workflows](AGENT_READINESS.md).
 2. Run the [contributor checks](CONTRIBUTING.md#check-your-work). Build the CLI with `just host-native` and validate the bundled NCF films with `just examples-check`. Use the [OpenUSD reader checks](adapters/openusd/PROFILE.md#local-sdk-and-tests) and the [Cycles integration checks](adapters/cycles/README.md#qualify-the-integration) when those adapters change.
 3. For a macOS viewer bundle, follow the [packaging check](hosts/electron/README.md#what-to-run-when-changing-the-host). Open an example in the bundle and exercise playback and export.
 
@@ -17,7 +17,8 @@ The [release workflow](../.github/workflows/release.yml) builds the
 [Python](../sdk/python/README.md) and [JavaScript](../sdk/js/README.md)
 authoring packages from one version. The runtime takes its major and minor from
 [NCF](../ncf/spec/README.md) and advances its patch for releases on that line.
-Both checkouts are private development builds. Candidate builds stage release metadata in
+Source checkouts carry private development versions so they cannot be
+uploaded by accident. Release versions are public on npm and PyPI. Candidate builds stage release metadata in
 scratch directories. See [Python distribution](#python-distribution).
 Use `nothing.editor` to edit a saved source and `libnothing/runtime` to
 locate the optional native runtime.
@@ -62,7 +63,7 @@ Give each changed trial a fresh development number and retain both
 archive hashes. Two dev19 builds carried different guides. A successful
 same-version upgrade left the earlier guide installed.
 
-**The development builds remain private.** The [handoff review](wg/sdk-harness/artist-handoff.md#release-scope)
+**Development versions stay unpublished.** The [handoff review](wg/sdk-harness/artist-handoff.md#release-scope)
 keeps dev20 private. The [dev21 trial](wg/sdk-harness/authoring-playback.md#private-build-and-repeatability)
 is separate from the artist kit. [Issue 199](https://github.com/gridaco/nothing/issues/199)
 records the earlier publication requirements. Never push a tag to test
@@ -244,6 +245,22 @@ in dependency order and allows up to 30 minutes per upload for registry
 visibility. A separate job checks the installed packages and performs MP4
 export on each platform. For retries, use the original candidate and
 follow the [channel checks](#channel-selection-and-retries).
+
+### GitHub release notes
+
+A tagged run publishes a GitHub release after npm, PyPI and the installed
+package checks succeed. The notes come from that version's
+[changelog](CHANGELOG.md) section. The run stops before building if the tag has
+no section. A build-only run shows a warning. Preview the notes from `runtime/`.
+
+```sh
+node tools/release/notes.mjs --version "$version"
+```
+
+Relative links in the section point to the tagged files. If this job fails
+after the packages are public, rerun it from the same workflow run. It leaves
+an existing release unchanged. Prereleases are marked as such and never become
+the latest release.
 
 ### Python distribution
 

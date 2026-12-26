@@ -9,6 +9,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { zipSync } from "fflate";
+import { manual } from "../../sdk/tools/docs/manual.mjs";
 
 const www = await realpath(join(import.meta.dirname, ".."));
 const articles = join(www, "content/docs/sdk");
@@ -51,50 +53,41 @@ for (const parent of [dirname(articles), dirname(assets)]) {
     throw new Error("Unexpected SDK staging path " + parent);
 }
 
-// A production checkout may lack the entire SDK. Clear a previous preview
-// before Fumadocs discovers pages, including those outside the sidebar.
-if (process.env.SDK_DOCS_PREVIEW !== "1" || process.env.VERCEL) {
-  for (const path of [articles, assets])
+const api = process.env.SDK_DOCS_API
+  ? JSON.parse(await readFile(process.env.SDK_DOCS_API, "utf8"))
+  : undefined;
+const { docs, downloads, examples } = manual(join(www, "../sdk/docs"), api);
+for (const { folder, archive, programs } of examples.values()) {
+  if (!archive) continue;
+  const files = {};
+  for (const { files: names } of programs) {
+    for (const name of names) {
+      files[name] = Buffer.from(downloads.get(folder + "/" + name));
+    }
+  }
+  downloads.set(
+    folder + "/" + archive,
+    zipSync(files, { mtime: new Date(2000, 0, 1) })
+  );
+}
+const staging = await mkdtemp(join(www, ".sdk-staging-"));
+try {
+  const groups = [
+    [docs, "articles", articles],
+    [downloads, "downloads", assets],
+  ];
+  for (const [files, name] of groups) {
+    for (const [path, content] of files) {
+      const dest = join(staging, name, path);
+      await mkdir(dirname(dest), { recursive: true });
+      await writeFile(dest, content);
+    }
+  }
+  for (const [files, name, path] of groups) {
+    if (await refresh(path, join(staging, name), files)) continue;
     await rm(path, { recursive: true, force: true });
-} else {
-  const { manual } = await import("../../sdk/tools/docs/manual.mjs");
-  const api = process.env.SDK_DOCS_API
-    ? JSON.parse(await readFile(process.env.SDK_DOCS_API, "utf8"))
-    : undefined;
-  const { docs, downloads, examples } = manual(join(www, "../sdk/docs"), api);
-  for (const { folder, archive, programs } of examples.values()) {
-    if (!archive) continue;
-    const { zipSync } = await import("fflate");
-    const files = {};
-    for (const { files: names } of programs) {
-      for (const name of names) {
-        files[name] = Buffer.from(downloads.get(folder + "/" + name));
-      }
-    }
-    downloads.set(
-      folder + "/" + archive,
-      zipSync(files, { mtime: new Date(2000, 0, 1) })
-    );
+    await rename(join(staging, name), path);
   }
-  const staging = await mkdtemp(join(www, ".sdk-staging-"));
-  try {
-    const groups = [
-      [docs, "articles", articles],
-      [downloads, "downloads", assets],
-    ];
-    for (const [files, name] of groups) {
-      for (const [path, content] of files) {
-        const dest = join(staging, name, path);
-        await mkdir(dirname(dest), { recursive: true });
-        await writeFile(dest, content);
-      }
-    }
-    for (const [files, name, path] of groups) {
-      if (await refresh(path, join(staging, name), files)) continue;
-      await rm(path, { recursive: true, force: true });
-      await rename(join(staging, name), path);
-    }
-  } finally {
-    await rm(staging, { recursive: true, force: true });
-  }
+} finally {
+  await rm(staging, { recursive: true, force: true });
 }

@@ -3,8 +3,18 @@ title: libnothing
 description: Create animated scenes in Python or TypeScript, revise a take and save editable .nothing files.
 ---
 
-**Private development preview.** Use the packages in this checkout.
-You can author a scene without installing the Nothing engine.
+Install the package for your language.
+
+```sh
+python -m pip install libnothing
+```
+
+```sh
+npm install libnothing
+```
+
+Authoring needs no separate engine. To check or render a saved scene,
+[build the Nothing CLI](https://nothing.graphics/docs/quickstart).
 
 ## Start with a shot
 

@@ -1,6 +1,6 @@
 # Try libnothing
 
-These are consumers of the [internal alpha](../README.md). They use
+These are consumers of the [Python SDK](../README.md). They use
 only its public Python interface. Start in `runtime/` with Python 3.11 or later.
 The distribution is called `libnothing`. The import is `nothing`.
 
@@ -8,7 +8,7 @@ For commands that call `nothing`, follow the [native setup](../../README.md#buil
 at the repository root first. Return to `runtime/` in the same shell so the
 examples and tests use the matching CLI.
 
-With only the wheel installed, try `python -m nothing > short.py`
+With just the package installed, try `python -m nothing > short.py`
 in a new folder, then `python short.py`. It builds a two-shot edit.
 The source archive includes the examples below. Keep each script beside
 its artwork module and, for the four-second edits, `_short.py`.
@@ -87,7 +87,7 @@ need no fonts and use original [CC0 artwork](../../../runtime/LICENSES/CC0-1.0.t
 
 ### Fix a rejected edit
 
-Try this in a Python prompt from `../sdk/python/examples/` with the wheel
+Try this in a Python prompt from `../sdk/python/examples/` with the package
 installed. Read the exception before trying the next line. Keep the prompt
 open. A rejected call leaves the working scene and earlier take intact.
 

@@ -10,11 +10,30 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 
-test("SDK preview uses reviewed files only and cannot carry into a normal build", async (t) => {
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+
+// The files a deployment receives. Staging from this list catches an input
+// that exists in the checkout but is missing from the production build.
+function deployedFiles() {
+  const list = (...args) =>
+    execFileSync("git", ["ls-files", "-z", ...args, "--", "sdk", "ncf"], {
+      cwd: repository,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(Boolean);
+  const ignored = new Set(
+    list("--cached", "--ignored", "--exclude-from=.vercelignore")
+  );
+  return list().filter((path) => !ignored.has(path));
+}
+
+test("The SDK manual builds from deployed files and rejects unreviewed inputs", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "sdk-site-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const website = join(root, "www");
@@ -24,9 +43,7 @@ test("SDK preview uses reviewed files only and cannot carry into a normal build"
       cwd: website,
       env: {
         ...process.env,
-        SDK_DOCS_PREVIEW: "1",
         SDK_DOCS_API: "",
-        VERCEL: "",
         ...env,
       },
       stdio: "pipe",
@@ -42,17 +59,13 @@ test("SDK preview uses reviewed files only and cannot carry into a normal build"
     join(website, "node_modules"),
     "junction"
   );
-  for (const path of [
-    script,
-    "sdk/tools/docs/manual.mjs",
-    "sdk/docs",
-    "sdk/python/README.md",
-    "sdk/python/examples",
-    "ncf/docs/media/bird-pair/bird-hop.nothing",
-  ]) {
-    await cp(new URL("../../" + path, import.meta.url), join(root, path), {
-      recursive: true,
-    });
+  const bird = "ncf/docs/media/bird-pair/bird-hop.nothing";
+  const deployed = deployedFiles();
+  assert.ok(deployed.includes(bird));
+  const sdkFiles = deployed.filter((path) => path.startsWith("sdk/"));
+  for (const path of [script, bird, ...sdkFiles]) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await cp(join(repository, path), join(root, path));
   }
   await writeFile(join(root, "sdk/docs/guides/private.plan.md"), "local notes");
   // A new guide should appear without another hand-edited index or language list.
@@ -163,16 +176,12 @@ test("SDK preview uses reviewed files only and cannot carry into a normal build"
   await writeFile(source, original + "// revised\n");
   stage({ SDK_DOCS_API: join(root, "sdk/docs/generated/api.json") });
   assert.equal(await readFile(asset, "utf8"), original + "// revised\n");
-  stage({ VERCEL: "1" });
-  await assert.rejects(readFile(guide), { code: "ENOENT" });
-  stage();
-  await rm(join(root, "sdk"), { recursive: true });
-  stage({ SDK_DOCS_PREVIEW: "" });
-  for (const path of [guide, asset, bundle])
-    await assert.rejects(readFile(path), { code: "ENOENT" });
+  // Missing sources fail the build instead of quietly dropping the manual.
+  await rm(join(root, "sdk/docs"), { recursive: true });
+  assert.throws(() => stage(), /ENOENT/);
 });
 
-test("CLI deployments omit staged SDK pages and downloads", async () => {
+test("Deployments rebuild SDK pages from sources and leave out SDK code", async () => {
   const rules = (
     await readFile(new URL("../../.vercelignore", import.meta.url), "utf8")
   ).split("\n");
@@ -183,5 +192,7 @@ test("CLI deployments omit staged SDK pages and downloads", async () => {
   ]) {
     assert.ok(rules.includes(path), path);
   }
-  assert.ok(!rules.some((line) => /^!\/?sdk(\/|$)/.test(line)));
+  const deployed = deployedFiles();
+  for (const path of ["sdk/python/src/", "sdk/js/", "sdk/parity/"])
+    assert.ok(!deployed.some((file) => file.startsWith(path)), path);
 });

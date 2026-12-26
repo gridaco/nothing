@@ -28,7 +28,7 @@ function explanation(body) {
 const referenceUrl = (id, topic) => '/docs/sdk/reference/' + id + (topic ? '-' + topic : '');
 const anchor = name => name.replaceAll('.', '').toLowerCase();
 
-function references(docs, id, { version, entries, chapters, handles }, examples) {
+function references(docs, id, { entries, chapters, handles }, examples) {
   const { title, syntax } = languages[id];
   const guides = [...examples.values()].filter(e => e.programs.some(p => p.syntax === syntax));
   const names = new Set();
@@ -36,14 +36,14 @@ function references(docs, id, { version, entries, chapters, handles }, examples)
   for (const [topic, label] of [['', 'Reference'], ...Object.entries(chapters)]) {
     const page = [
       '---\ntitle: ' + title + (topic ? ' · ' + label : ' reference') +
-        '\ndescription: ' + label + ' for the internal libnothing ' + version + ' build.\n---',
+        '\ndescription: ' + label + ' for the libnothing ' + title + ' API.\n---',
     ];
     pages.push(id + (topic ? '-' + topic : ''));
     if (!topic) {
       page.push(id === 'python'
         ? 'Start with `import nothing as n` and `scene = n.Scene(160, 90, fps=24)`. Import `Composition` from `nothing.edit` and `seconds` from `nothing.animation`.'
         : "Start with `import { Composition, Scene, seconds } from 'libnothing'`. Create `new Scene(160, 90, { fps: 24 })`. Use `import type` for type aliases.",
-      'A heading such as `Track` names the handle you keep. Follow the producer shown with the member. The ellipsis stands for arguments. These signatures describe the installed build, including experiments.',
+      'A heading such as `Track` names the handle you keep. Follow the producer shown with the member. The ellipsis stands for arguments. These signatures include experimental operations.',
       '## Browse by task',
       Object.entries(chapters).map(([key, name]) => '- [' + name + '](' + referenceUrl(id, key) + ')').join('\n'),
       '## Try a revision', guides.map(e => '- ' + e.link).join('\n'),
@@ -53,7 +53,7 @@ function references(docs, id, { version, entries, chapters, handles }, examples)
         page.push('Migrating a call to `sequence.trim`? Use `crop` to narrow the parent interval or `replace_window` to set a new interval and source head together.');
       }
     } else {
-      page.push('[' + title + ' reference](' + referenceUrl(id) + ') · Internal build `' + version + '`');
+      page.push('[' + title + ' reference](' + referenceUrl(id) + ')');
       if (topic === 'runtime') page.push("Import `resolveRuntime` and `type NativeRuntime` from `libnothing/runtime`. The authoring entry point does not load a native engine.");
     }
     const anchors = new Set();
@@ -285,7 +285,7 @@ export function manual(root, api = JSON.parse(read(root, 'generated/api.json')))
   const refs = [], chapters = [];
   for (const [id, { title }] of Object.entries(languages)) {
     chapters.push(...references(docs, id, api[id], examples));
-    refs.push(`- [${title}](/docs/sdk/reference/${id}) · ${api[id].version}`);
+    refs.push(`- [${title}](/docs/sdk/reference/${id})`);
     for (const [key, name] of Object.entries(api[id].chapters)) {
       refs.push(`  - [${name}](${referenceUrl(id, key)})`);
     }
@@ -302,7 +302,7 @@ export function manual(root, api = JSON.parse(read(root, 'generated/api.json')))
     .replaceAll('](../../ncf/spec/README.md)', '](/docs/format/spec)')
     .replaceAll('](../../runtime/README.md)', '](/docs/film)')
     .replace(/^\[[^\]\n]+\]\(guides\/\)$/m, () => links.join('\n'));
-  docs.set('index.md', index + '\n## Reference for this build\n\n' + refs.join('\n') +
+  docs.set('index.md', index + '\n## Reference\n\n' + refs.join('\n') +
     '\n\n## Python cookbook\n\n' + cookbook(root, docs) + '\n');
   docs.set('meta.json', JSON.stringify({ title: 'SDK', pages: ['guides', 'reference', 'recipes'] }));
   docs.set('guides/meta.json', JSON.stringify({ title: 'Guides', pages: [...examples.keys()] }));

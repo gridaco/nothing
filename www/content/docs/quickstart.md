@@ -143,21 +143,20 @@ reopened = Project.open("route-card").scene("route.nothing")
 assert "#9AC7FF80" in reopened.source
 ```
 
-## Author a scene from the source checkout
+## Author a scene with the SDK
 
-The checkout's `libnothing` authoring SDK builds scenes in memory in Python
-3.11+ and in JavaScript or TypeScript on Node.js 24+. In the First Cut
-exercise, you animate a light, capture the scene with `scene.freeze()`, then
-revise a key and capture the new take. Save each snapshot's `ncf()` bytes
-to a `.nothing` file. The matching native runtime can open each saved file
-on its own or in a film.
-[First Cut for Python and TypeScript](https://github.com/gridaco/nothing/blob/main/sdk/README.md#make-a-first-cut-and-a-revision)
+The `libnothing` authoring SDK builds scenes in memory in Python 3.11+ and in
+JavaScript or TypeScript on Node.js 24+. Install it with
+`python -m pip install libnothing` or `npm install libnothing`.
 
-The checkout uses `import nothing` for Python authoring,
-`from nothing.editor import Project` for saved edits, and
-`libnothing/runtime` for JavaScript runtime lookup. Follow the checkout
-installation and validation steps with a matching native build.
-[Source checkout checks](https://github.com/gridaco/nothing/blob/main/sdk/README.md#verify-a-checkout)
+In the First Cut exercise, you animate a light, capture the scene with
+`scene.freeze()`, then revise a key and capture the new take. Save each
+snapshot's `ncf()` bytes to a `.nothing` file and open it on its own or in a film.
+[First Cut for Python and TypeScript](https://nothing.graphics/docs/sdk/guides/first-cut)
+
+Use `import nothing` for Python authoring, `from nothing.editor import Project`
+for saved edits, and `libnothing/runtime` for JavaScript runtime lookup.
+[SDK manual](https://nothing.graphics/docs/sdk)
 
 ## Open the desktop viewer
 
