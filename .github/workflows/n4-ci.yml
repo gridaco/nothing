@@ -314,6 +314,12 @@ jobs:
       - name: Compare painted pictures with the rules of their description on Metal
         if: steps.metal.outputs.available == 'true'
         run: cargo test --locked -p nothing-paint-wgpu
+      - name: Generate shared fixtures for the tests on Metal
+        if: steps.metal.outputs.available == 'true'
+        run: |
+          python3.12 -m venv .venv
+          .venv/bin/python -m pip install -r fixtures/requirements.txt
+          .venv/bin/python -B fixtures/prepare.py
       - name: Check scenes, films, drafts, the editor and its host, what the renderer keeps, and failures of the device on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
