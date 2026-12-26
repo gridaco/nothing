@@ -206,7 +206,7 @@ export interface LayerGeometry {
   outline?: {
     /** The layer's box where it lies in the picture. */
     showing: [number, number][];
-    /** What says which kind of layer it is: the baselines of text, the edge of a vector shape. */
+    /** The baselines of text and the edge of a vector shape. No layer has them yet. */
     marks?: Array<
       | { kind: 'contour'; d: string }
       | { kind: 'baseline'; from: [number, number]; to: [number, number] }
@@ -405,7 +405,7 @@ export type EditorCommand =
   | { op: 'setMarker'; revision: number; file: string; markerId: string; span: MarkerSpan; label?: string }
   /**
    * `pixel` is the size of one screen pixel in picture pixels. A command that carries it
-   * comes from a pointer, and the engine lets a near miss pick a slender layer.
+   * comes from a pointer. It gives handles their reach, and layers are hit exactly.
    */
   | { op: 'hitTest'; revision: number; frame: number; point: [number, number]; pixel?: number }
   | { op: 'selectAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
