@@ -2,7 +2,7 @@
 
 A drop shadow takes its caster from the source's visible alpha after its local mask and reveal. Blur the silhouette, apply a signed offset and RGBA tint, and composite the sharp source over it in linear premultiplied RGBA at the source's paint position. An isolated group casts one shadow from the combined children. Subsequent paint can cover both caster and shadow. Shadow compositor (`c2b8bce08:runtime/engine/src/render/gpu/shadow.rs`)
 
-The bundled Gaussian uses project pixels for offset and sigma. Tint alpha controls strength. Zero sigma gives a hard offset silhouette. Zero tint alpha gives the original picture. Changing the subject's RGB while keeping alpha fixed preserves the Gaussian shadow. The internal fixture field `underlay` binds the kernel, offset, sigma and tint. Shadow controls (`c2b8bce08:runtime/engine/src/shadow_tests.rs`) · [Gaussian recipe](../../../fixtures/projects/creator/gaussian-blur.wgsl)
+The bundled Gaussian uses project pixels for offset and sigma. Tint alpha controls strength. Zero sigma gives a hard offset silhouette. Zero tint alpha gives the original picture. Changing the subject's RGB while keeping alpha fixed preserves the Gaussian shadow. The internal fixture field `underlay` binds the kernel, offset, sigma and tint. Shadow controls (`c2b8bce08:runtime/engine/src/shadow_tests.rs`) · Gaussian recipe (`b95c2ded:n4/engine/src/render/gpu/gaussian.wgsl`)
 
 ## Bounds and cost
 
