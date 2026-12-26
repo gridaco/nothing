@@ -39,8 +39,8 @@ rules may change. Older strict readers reject the new elements.
 
 The standalone preview and Nothing check the link, the controls and their keys
 alike, and report a mistake at its element. The preview writes SVG and can't
-paint a shader. Nothing paints one once its user agrees, and meets every
-[shared case](conformance/README.md#shaders) for a reader that runs shaders.
+paint a shader. The Nothing runtime paints one once its user agrees, and meets
+every [shared case](conformance/README.md#shaders) for a reader that runs shaders.
 
 ## What the hosts exercise
 

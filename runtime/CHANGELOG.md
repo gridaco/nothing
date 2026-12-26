@@ -31,7 +31,7 @@
   soon as you mend it. It used to need a reload by hand.
 - Exported films match the preview. Export applied the Rec. 709 camera curve,
   which crushed shadows. It now keeps the preview's colors and tags the file as
-  sRGB. Nothing accepts these files back as footage.
+  sRGB. The engine takes these files back as footage.
 - An export that stops says at which frame. It used to blame the encoder for a
   frame that couldn't be painted.
 - Others can open an exported film, the files of a new one and the scenes that
@@ -48,14 +48,14 @@
   a shadow that falls far, or a wide blur. It used to get a dark rim there.
 - A masked group can be turned while it is scaled down to almost nothing. The
   frame used to fail with "backdrop mask transform is singular".
-- Nothing paints scenes with a painter of its own, always on the graphics card.
-  The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an error now.
-  Without a graphics card, a driver that works in software still renders, such
-  as Mesa's on Linux. That is much slower than the processor painter was: a
-  large frame can take seconds. A frame that can't be painted fails and says
-  why, and in which scene.
-- Nothing no longer contains Skia. The programs are almost a third smaller, and
-  a first build needs neither Ninja nor a download of Skia. In the npm packages
+- The engine paints scenes with a painter of its own, always on the graphics
+  card. The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an
+  error now. Without a graphics card, a driver that works in software still
+  renders, such as Mesa's on Linux. That is much slower than the processor
+  painter was: a large frame can take seconds. A frame that can't be painted
+  fails and says why, and in which scene.
+- Skia is gone from the engine. The programs are almost a third smaller, and a
+  first build needs neither Ninja nor a download of Skia. In the npm packages
   the notices of the Rust crates are in `third-party/rust` now.
 - Previews show a draft while something moves: while a film plays, while you
   scrub or hover over the timeline, and while you drag a layer. The finished
