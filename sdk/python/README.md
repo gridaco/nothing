@@ -2049,7 +2049,7 @@ drawing = scene.freeze()
 ```
 
 Save `drawing.ncf()` as `boat.nothing` next to `looks` and render it. A
-shader is a program, so Nothing runs those of a file only if you say so.
+shader is a program, so the engine runs those of a file only if you say so.
 `nothing check` runs none and needs no consent.
 
 ```sh

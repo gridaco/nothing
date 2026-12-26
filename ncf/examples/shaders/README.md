@@ -14,8 +14,8 @@ filter can. Both are provisional, like the rules they follow.
   windows stay lit in the house and in the water.
 
 The scene takes 96 frames at 24 fps, and the picture above shows every second
-one. Run these from the repository root. A shader is a program, so Nothing runs
-it only with your consent:
+one. Run these from the repository root. A shader is a program, so the engine
+runs it only with your consent:
 
 ```sh
 (cd runtime && just host-native)
