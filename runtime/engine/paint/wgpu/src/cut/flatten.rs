@@ -1,5 +1,5 @@
 //! Curves as short straight lines.
-use nothing_picture::{Bounds, Curve, Outline, Point, Rule, Trace, Verb};
+use nothing_picture::{Bounds, Curve, Outline, Point, Rule, Trace, Verb, vector::length};
 use std::f64::consts::{FRAC_PI_2, PI};
 
 /// Chains of straight lines. A line closes each of them.
@@ -230,10 +230,6 @@ impl Sight {
 
 fn way(from: [f32; 2], to: [f32; 2]) -> Point {
     [0, 1].map(|axis| f64::from(to[axis]) - f64::from(from[axis]))
-}
-
-fn length([x, y]: Point) -> f64 {
-    x.hypot(y)
 }
 
 #[cfg(test)]

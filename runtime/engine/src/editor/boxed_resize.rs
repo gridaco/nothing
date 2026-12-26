@@ -8,6 +8,7 @@ use super::{
 use crate::render::ncf::{ArtworkPatch, EditorBoxedGeometry, Sight};
 use nothing_editor_hud::{TransformBox, TransformCapabilities, TransformControls};
 use nothing_format::ncf::{ExactTime, node_at};
+use nothing_picture::vector::{dot, minus};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -46,14 +47,6 @@ fn invalid() -> EditorError {
 
 fn fraction(edge: [i8; 2]) -> [f64; 2] {
     edge.map(|axis| (f64::from(axis) + 1.) / 2.)
-}
-
-fn difference(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
-    std::array::from_fn(|i| a[i] - b[i])
-}
-
-fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
-    a[0] * b[0] + a[1] * b[1]
 }
 
 impl BoxedResize {
@@ -106,7 +99,7 @@ impl BoxedResize {
     }
 
     fn perimeter(&self, quad: [[f64; 2]; 4], pixel: f64) -> bool {
-        let edges: [[f64; 2]; 4] = std::array::from_fn(|i| difference(quad[(i + 1) % 4], quad[i]));
+        let edges: [[f64; 2]; 4] = std::array::from_fn(|i| minus(quad[(i + 1) % 4], quad[i]));
         let lengths = edges.map(|edge| dot(edge, edge).sqrt());
         (0..4).all(|i| {
             let [x, y] = edges[i];
@@ -138,7 +131,7 @@ impl BoxedResize {
                 .into_iter()
                 .zip(CORNERS)
                 .filter_map(|(corner, edge)| {
-                    let delta = difference(point, corner);
+                    let delta = minus(point, corner);
                     let d = dot(delta, delta);
                     (d <= (7. * pixel).powi(2)).then_some((d, edge))
                 })
@@ -159,8 +152,8 @@ impl BoxedResize {
                 first[1 - axis] = -1;
                 last[1 - axis] = 1;
                 let start = self.position(first)?;
-                let d = difference(self.position(last)?, start);
-                let toward = difference(point, start);
+                let d = minus(self.position(last)?, start);
+                let toward = minus(point, start);
                 let length = dot(d, d);
                 // A flattened edge can still present its own one-axis control.
                 let t = (dot(toward, d) / length.max(1e-16)).clamp(0., 1.);
@@ -174,7 +167,7 @@ impl BoxedResize {
     }
 
     fn make_handle(&self, edge: [i8; 2]) -> Option<Handle> {
-        let d = difference(self.position(edge)?, self.position(edge.map(|axis| -axis))?);
+        let d = minus(self.position(edge)?, self.position(edge.map(|axis| -axis))?);
         (dot(d, d) > 1e-8).then(|| Handle {
             kind: HandleKind::ResizeGeometry,
             edge,
@@ -190,12 +183,12 @@ impl BoxedResize {
     ) -> Option<f64> {
         let start = self.world.at(anchor)?;
         let end = self.world.at(held)?;
-        let span = difference(end, start);
+        let span = minus(end, start);
         let length = dot(span, span);
         if length <= 1e-8 {
             return None;
         }
-        let t = dot(difference(target, start), span) / length;
+        let t = dot(minus(target, start), span) / length;
         let from = self.world.ahead(anchor);
         let to = self.world.ahead(held);
         let divisor = to - t * (to - from);
@@ -255,7 +248,7 @@ impl BoxedResize {
         // through the drawable's local-to-parent linear map, before projection.
         let old = self.values.matrix();
         let new_anchor = self.local(fixed, size);
-        let correction = difference(old.apply(anchor), old.apply(new_anchor));
+        let correction = minus(old.apply(anchor), old.apply(new_anchor));
         let old_depth = self.world.ahead(anchor);
         let valid = CORNERS.into_iter().all(|corner| {
             let p = self.local(fraction(corner), size);
