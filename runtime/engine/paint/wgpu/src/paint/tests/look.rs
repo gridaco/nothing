@@ -312,9 +312,11 @@ fn a_look_finds_no_color_that_is_not_there() {
         assert_eq!(pixel, None, "{place:?}");
     }
 
-    // An edge through the middle of a pixel, and all four sides are the same.
+    // An edge through the middle of a pixel, and all four sides are the same. No
+    // point is as bright as one of these, or almost. Which side it is on would
+    // depend on how a device rounds.
     let mut shares = Vec::new();
-    for much in [0.05, 0.2, 0.35, 0.6] {
+    for much in [0.05, 0.15, 0.2, 0.6] {
         let inside = vec![
             (Place::HERE, drawing(rect([4., 3.], [44., 43.]), gray(0.1))),
             (
