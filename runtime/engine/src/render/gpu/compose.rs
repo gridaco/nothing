@@ -70,6 +70,17 @@ pub(crate) enum PrimaryPicture<'a> {
     Transparent,
 }
 
+/// What lies under everything, as a texture.
+struct Base {
+    texture: wgpu::Texture,
+    color: TexelColor,
+    /// Whether it has to be laid over black. If not, it is a picture already, and
+    /// everything else can be painted on it.
+    is_laid: bool,
+    /// See [`Layer::clamp_edges`].
+    clamp_edges: bool,
+}
+
 /// What it takes to paint something into a frame.
 pub(super) struct Painting<'a> {
     pub(super) gpu: &'a Gpu,
@@ -123,6 +134,79 @@ impl Painting<'_> {
         self.gpu.lay(self.commands, target, &laid);
         Ok(())
     }
+
+    /// Begin a picture with what lies under everything.
+    fn lay_base(
+        &mut self,
+        target: &wgpu::Texture,
+        base: &Base,
+        transform: Option<SampledTransform>,
+    ) {
+        if base.is_laid {
+            Gpu::clear(self.commands, target, wgpu::Color::BLACK);
+            let laid = Layer {
+                texture: &base.texture,
+                color: base.color,
+                scale: [1.; 2],
+                transform,
+                clamp_edges: base.clamp_edges,
+            };
+            self.gpu.lay(self.commands, target, &laid);
+        } else if *target != base.texture {
+            self.commands.copy_texture_to_texture(
+                base.texture.as_image_copy(),
+                target.as_image_copy(),
+                target.size(),
+            );
+        }
+    }
+
+    /// Paint all that a frame shows at one moment. While a shutter is open, it
+    /// has several of them.
+    fn moment(
+        &mut self,
+        target: &wgpu::Texture,
+        base: &Base,
+        inputs: &FrameInputs<'_>,
+        index: u32,
+    ) -> Result<()> {
+        let &FrameInputs {
+            size: authored,
+            graphic,
+            clock,
+            camera,
+            ref overlays,
+            exposure,
+            fraction,
+            raster,
+            ..
+        } = inputs;
+        let viewport = RenderViewport { authored, raster };
+        let fit = SampledTransform::scale(raster.scale(authored));
+        let at = |frame| SampleTime::at(frame, exposure, index).with_fraction(fraction);
+        let time = at(clock);
+        let view = match camera.and_then(|camera| camera.affine(time, authored)) {
+            Some(moved) => Some(fit.map_or(moved, |fit| moved.then(fit))),
+            None => fit,
+        };
+        self.lay_base(target, base, view);
+        match graphic {
+            Some(Graphic::Scene(layer)) => {
+                self.lay_scene(target, layer, time, viewport, view)?;
+            }
+            Some(Graphic::Scene3d(scene)) => {
+                let eye = camera
+                    .and_then(|camera| camera.perspective(time))
+                    .context("a scene3d requires a selected perspective camera")?;
+                self.lay_scene_3d(target, scene, time, viewport, eye, view)?;
+            }
+            None => {}
+        }
+        for &(layer, frame) in overlays {
+            self.lay_scene(target, layer, at(frame), viewport, fit)?;
+        }
+        Ok(())
+    }
 }
 
 impl Gpu {
@@ -146,17 +230,14 @@ impl Gpu {
         cache: &mut PaintCache,
     ) -> Result<(Vec<u8>, PaintStats)> {
         let &FrameInputs {
-            size: authored,
-            ref primary,
+            primary,
             graphic,
-            clock,
-            camera,
             ref overlays,
             exposure,
-            fraction,
             raster,
             edit,
             shaders,
+            ..
         } = inputs;
         let [width, height] = raster.size;
         let limit = self.device.limits().max_texture_dimension_2d;
@@ -172,57 +253,16 @@ impl Gpu {
                 || u64::from(width) * u64::from(height) * 4 * u64::from(count) <= 256 * 1024 * 1024,
             "temporal sample array exceeds the 256 MiB study limit"
         );
-        let output = extent(raster.size);
-        let viewport = RenderViewport { authored, raster };
-        let scale = raster.scale(authored);
-        let fit = SampledTransform::scale(scale);
         let mut commands = self.device.create_command_encoder(&Default::default());
-
-        let mut even = |color| {
-            let base = self.render_texture("a background", raster.size);
-            Self::clear(&mut commands, &base, color);
-            (base, TexelColor::LinearPremultiplied)
-        };
-        let (base, color) = match primary {
-            PrimaryPicture::Decoded(frame) => (
-                self.upload("a movie's frame", authored, &frame.rgba)?,
-                frame.alpha.into(),
-            ),
-            PrimaryPicture::Background(color) => {
-                let [r, g, b] = color.map(|value| f64::from(linear(value)));
-                even(wgpu::Color { r, g, b, a: 1. })
-            }
-            PrimaryPicture::Transparent => even(wgpu::Color::TRANSPARENT),
-        };
-        // The frame of a movie can have another size than the picture, and a
-        // camera moves it. Every other base is as large as the picture and stays.
-        let resized = base.size() != output;
-        let moved = matches!(primary, PrimaryPicture::Decoded(_))
-            && matches!(camera, Some(Camera::Orthographic { .. }));
-        let lays_base = resized || moved || color == TexelColor::LinearStraight;
+        let base = self.base(&mut commands, inputs)?;
         // The rest is painted right into the base, unless the next sample needs
         // that once more.
-        let target = if lays_base || exposure.is_some() {
+        let target = if base.is_laid || exposure.is_some() {
             self.render_texture("composited picture", raster.size)
         } else {
-            base.clone()
+            base.texture.clone()
         };
-        let samples = exposure.map(|_| {
-            self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("temporal sample array"),
-                size: wgpu::Extent3d {
-                    depth_or_array_layers: count,
-                    ..output
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: TARGET_FORMAT,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            })
-        });
+        let samples = exposure.map(|_| self.samples(count, raster.size));
         let mut stats = PaintStats {
             temporal_samples: count,
             ..Default::default()
@@ -231,57 +271,23 @@ impl Gpu {
         let above = overlays.iter().map(|&(layer, _)| layer);
         self.scenes
             .begin_frame(shown.chain(above).map(|layer| &layer.scene));
+        let mut painting = Painting {
+            gpu: self,
+            commands: &mut commands,
+            cache,
+            stats: &mut stats,
+            edit,
+            shaders,
+        };
         for index in 0..count {
-            let at = |frame| SampleTime::at(frame, exposure, index).with_fraction(fraction);
-            let time = at(clock);
-            let view = match camera.and_then(|camera| camera.affine(time, authored)) {
-                Some(moved) => Some(fit.map_or(moved, |fit| moved.then(fit))),
-                None => fit,
-            };
-            if lays_base {
-                Self::clear(&mut commands, &target, wgpu::Color::BLACK);
-                let laid = Layer {
-                    texture: &base,
-                    color,
-                    scale: [1.; 2],
-                    transform: view,
-                    clamp_edges: resized && !moved,
-                };
-                self.lay(&mut commands, &target, &laid);
-            } else if target != base {
-                commands.copy_texture_to_texture(
-                    base.as_image_copy(),
-                    target.as_image_copy(),
-                    output,
-                );
-            }
-            let mut painting = Painting {
-                gpu: self,
-                commands: &mut commands,
-                cache,
-                stats: &mut stats,
-                edit,
-                shaders,
-            };
-            match graphic {
-                Some(Graphic::Scene(layer)) => {
-                    painting.lay_scene(&target, layer, time, viewport, view)?;
-                }
-                Some(Graphic::Scene3d(scene)) => {
-                    let eye = camera
-                        .and_then(|camera| camera.perspective(time))
-                        .context("a scene3d requires a selected perspective camera")?;
-                    painting.lay_scene_3d(&target, scene, time, viewport, eye, view)?;
-                }
-                None => {}
-            }
-            for &(layer, frame) in overlays {
-                painting.lay_scene(&target, layer, at(frame), viewport, fit)?;
-            }
+            painting.moment(&target, &base, inputs, index)?;
             if let Some(array) = &samples {
+                let (from, size) = (target.as_image_copy(), target.size());
                 let mut sample = array.as_image_copy();
                 sample.origin.z = index;
-                commands.copy_texture_to_texture(target.as_image_copy(), sample, output);
+                painting
+                    .commands
+                    .copy_texture_to_texture(from, sample, size);
             }
         }
         if let Some(samples) = samples {
@@ -303,6 +309,62 @@ impl Gpu {
         }
         stats.submit_and_readback_us = began.elapsed().as_micros() as u64;
         Ok((pixels, stats))
+    }
+
+    /// Get ready what lies under everything.
+    fn base(&self, commands: &mut wgpu::CommandEncoder, inputs: &FrameInputs<'_>) -> Result<Base> {
+        let &FrameInputs {
+            size,
+            primary,
+            camera,
+            raster,
+            ..
+        } = inputs;
+        let mut even = |color| {
+            let texture = self.render_texture("a background", raster.size);
+            Self::clear(commands, &texture, color);
+            (texture, TexelColor::LinearPremultiplied)
+        };
+        let (texture, color) = match primary {
+            PrimaryPicture::Decoded(frame) => (
+                self.upload("a movie's frame", size, &frame.rgba)?,
+                frame.alpha.into(),
+            ),
+            PrimaryPicture::Background(color) => {
+                let [r, g, b] = color.map(|value| f64::from(linear(value)));
+                even(wgpu::Color { r, g, b, a: 1. })
+            }
+            PrimaryPicture::Transparent => even(wgpu::Color::TRANSPARENT),
+        };
+        // The frame of a movie can have another size than the picture, and a
+        // camera moves it. Every other base is as large as the picture and stays.
+        let resized = texture.size() != extent(raster.size);
+        let moved = matches!(primary, PrimaryPicture::Decoded(_))
+            && matches!(camera, Some(Camera::Orthographic { .. }));
+        Ok(Base {
+            is_laid: resized || moved || color == TexelColor::LinearStraight,
+            clamp_edges: resized && !moved,
+            texture,
+            color,
+        })
+    }
+
+    /// Room for all moments that a frame has while a shutter is open.
+    fn samples(&self, count: u32, size: [u32; 2]) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("temporal sample array"),
+            size: wgpu::Extent3d {
+                depth_or_array_layers: count,
+                ..extent(size)
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: TARGET_FORMAT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        })
     }
 
     /// The mean of what a frame shows while the shutter is open.
