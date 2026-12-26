@@ -1,6 +1,8 @@
+//! What a film sounds like, and which sound it refuses.
+use super::Film;
 use crate::{
-    FrameRate, Project,
-    export::{AudioClip, sample_boundary, write_pcm},
+    FrameRate,
+    export::{AudioClip, AudioSourceLengths, sample_boundary, write_pcm},
 };
 use anyhow::Result;
 use std::{fs, io::Write, path::Path};
@@ -43,9 +45,7 @@ fn source(path: &Path) -> Result<()> {
 
 #[test]
 fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> Result<()> {
-    let mut edit = Project::load_fixture(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/video/title.json"),
-    )?;
+    let mut edit = Film::numbered("")?.load()?;
     let tmp = tempfile::tempdir()?;
     let wave = tmp.path().join("timed audio.wav");
     source(&wave)?;
@@ -99,12 +99,9 @@ fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> R
 }
 
 #[test]
-fn session_rejects_broken_audio_and_checks_exact_resampled_bounds_before_accepting() -> Result<()> {
-    use crate::native_tests::fixture_session::FixtureSession;
-    use serde_json::json;
+fn broken_sound_is_refused_and_a_resampled_one_ends_on_its_last_sample() -> Result<()> {
     use std::process::Command;
 
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let tmp = tempfile::tempdir()?;
     let audio = tmp.path().join("resampled.aac.m4a");
     let encoded = Command::new("ffmpeg")
@@ -139,32 +136,21 @@ fn session_rejects_broken_audio_and_checks_exact_resampled_bounds_before_accepti
     let samples = (decoded.stdout.len() / 8) as u64;
     assert_eq!(decoded.stdout.len() % 8, 0);
 
-    let mut edit = Project::load_fixture(&fixtures.join("video/title.json"))?;
-    edit.audio.push(AudioClip {
-        source: audio,
+    let clip = |source: &Path, samples| AudioClip {
+        source: source.to_owned(),
         start_sample: 0,
         source_in_sample: 0,
         samples,
         gain: 1.0,
         gain_curves: vec![],
         enabled: true,
-    });
-    let project_path = tmp.path().join("session.json");
-    fs::write(&project_path, serde_json::to_vec(&edit)?)?;
-    let mut session = FixtureSession::open(&project_path)?;
-    assert_eq!(session.revision(), 0);
-    assert!(
-        session
-            .set(0, "/audio/0/samples", json!(samples + 1))
-            .is_err()
-    );
-    assert_eq!(session.revision(), 0);
+    };
+    // One look at the file is enough for all of its uses.
+    let mut lengths = AudioSourceLengths::default();
+    lengths.validate(&[clip(&audio, samples), clip(&audio, samples - 1)])?;
+    assert!(lengths.validate(&[clip(&audio, samples + 1)]).is_err());
     let bad = tmp.path().join("malformed.aac");
     fs::write(&bad, b"this is not an audio stream")?;
-    assert!(session.set(0, "/audio/0/source", json!(bad)).is_err());
-    assert_eq!(session.revision(), 0);
-    session.set(0, "/audio/0/samples", json!(samples - 1))?;
-    assert_eq!(session.revision(), 1);
-    assert_eq!(session.render(29)?.trace.request.source_frame, Some(39));
+    assert!(lengths.validate(&[clip(&bad, samples)]).is_err());
     Ok(())
 }

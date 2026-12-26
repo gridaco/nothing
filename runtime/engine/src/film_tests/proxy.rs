@@ -1,3 +1,5 @@
+//! Small pictures of a film, and smaller stand-ins for its movies.
+use super::{Film, fixtures};
 use crate::{
     Engine, Project,
     export::write_mp4,
@@ -13,8 +15,20 @@ use std::{
     process::Command,
 };
 
-fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/video/screen-capture")
+fn capture() -> PathBuf {
+    fixtures().join("video/screen-capture")
+}
+
+/// Two parts of a browser's recording, in which pictures come at any time.
+fn recorded() -> Result<Film> {
+    let film = Film::new(
+        "composition fps 30/1 size 640x360
+[0,900) V1 recording.mp4 in 237
+[900,1620) V1 recording.mp4 in 3620
+",
+    )?;
+    film.copy("video/screen-capture/recording.mp4", "recording.mp4")?;
+    Ok(film)
 }
 
 fn mapping(project: &Project, proxy: PathBuf) -> ProxyMap {
@@ -25,25 +39,27 @@ fn mapping(project: &Project, proxy: PathBuf) -> ProxyMap {
 }
 
 #[test]
-fn mixed_filmstrip_samples_native_art_at_the_cut_and_at_shot_local_time() -> Result<()> {
-    let media = fixtures().join("../av-cut/scope.generated.mkv");
-    let mark = |rgb: [u8; 3], span| {
-        json!({
-            "span": span,
-            "content":{"type":"path", "d":"M32 12 H64 V36 H32 Z", "fill":[rgb[0],rgb[1],rgb[2],255]}
-        })
+fn small_pictures_show_scenes_at_the_cut_and_on_their_own_clock() -> Result<()> {
+    let film = Film::new(
+        "composition fps 30/1 size 96x54
+[0,1) V1 scope.mkv in 12
+[1,3) V1 wing.nothing
+[3,5) V1 detail.nothing
+",
+    )?;
+    film.copy("video/av-cut/scope.generated.mkv", "scope.mkv")?;
+    let mark = |color: &str, begin: u32, frames: u32| {
+        format!(
+            r##"<sequence begin="{begin}f" dur="{frames}f" source-start="0s"><shape><path d="M32 12H64V36H32Z"/><fill><paint><solid color="{color}"/></paint></fill></shape></sequence>"##
+        )
     };
-    let project: Project = serde_json::from_value(json!({
-        "size":[96,54],"fps":[30,1],
-        "shots":[
-            {"source":media, "source_in":12, "duration":1},
-            {"name":"Wing","duration":2, "background":{"color":[0,0,0]},
-             "graphics":[mark([255,0,0],[0,2])]},
-            {"name":"Wing detail","duration":2, "background":{"color":[0,0,0]},
-             "graphics":[mark([0,255,0],[0,1]), mark([0,0,255],[1,2])]}
-        ]
-    }))?;
-    let strip = Filmstrip::open(project, 48)?;
+    let scene = |marks: &str| format!(r#"<scene frame-rate="30">{marks}</scene>"#);
+    film.write("wing.nothing", &scene(&mark("#FF0000FF", 0, 2)))?;
+    film.write(
+        "detail.nothing",
+        &scene(&(mark("#00FF00FF", 0, 1) + &mark("#0000FFFF", 1, 1))),
+    )?;
+    let strip = Filmstrip::open(film.load()?, 48)?;
     for (frame, local, rgb) in [
         (4, 1, [0, 0, 255]),
         (2, 1, [255, 0, 0]),
@@ -59,7 +75,7 @@ fn mixed_filmstrip_samples_native_art_at_the_cut_and_at_shot_local_time() -> Res
         assert_eq!(&thumb.rgba[center..center + 3], &rgb);
     }
     let media_thumbnail = strip.wait(strip.request(0))?;
-    assert_eq!(media_thumbnail.source, Some(media));
+    assert_eq!(media_thumbnail.source, Some(film.path("scope.mkv")));
     assert_eq!(media_thumbnail.source_frame, 12);
     Ok(())
 }
@@ -106,8 +122,9 @@ fn stream_hash(raw: &Path) -> Result<String> {
 #[test]
 #[ignore = "optional browser-capture study; the checked-in capture lacks a qualified final frame duration"]
 fn draft_seek_and_thumbnails_keep_original_ids_and_export_reopens_originals() -> Result<()> {
-    let dir = fixtures();
-    let mut edit = Project::load_fixture(&dir.join("seek.json"))?;
+    let dir = capture();
+    let film = recorded()?;
+    let mut edit = film.load()?;
     let original = edit.shots[0].source.clone();
     let proxy = dir.join("draft.generated.mp4");
     let routes = mapping(&edit, proxy.clone());
@@ -184,8 +201,9 @@ fn draft_seek_and_thumbnails_keep_original_ids_and_export_reopens_originals() ->
 #[test]
 #[ignore = "optional browser-capture study; the checked-in capture lacks a qualified final frame duration"]
 fn inset_only_proxy_preserves_primary_filmstrip_and_export_uses_original_inset() -> Result<()> {
-    let dir = fixtures();
-    let mut edit = Project::load_fixture(&dir.join("seek.json"))?;
+    let dir = capture();
+    let film = recorded()?;
+    let mut edit = film.load()?;
     let capture = edit.shots[0].source.clone().context("fixture has media")?;
     let base = dir.join("../av-cut/scope.generated.mkv");
     let proxy = dir.join("draft.generated.mp4");
@@ -262,7 +280,7 @@ fn inset_only_proxy_preserves_primary_filmstrip_and_export_uses_original_inset()
 #[test]
 #[ignore = "optional browser-capture study; the checked-in capture lacks a qualified final frame duration"]
 fn derivative_with_one_shifted_onset_is_rejected() -> Result<()> {
-    let dir = fixtures();
+    let dir = capture();
     let tmp = tempfile::tempdir()?;
     let bad = tmp.path().join("bad.mp4");
     let generated = Command::new("python3")
@@ -277,7 +295,8 @@ fn derivative_with_one_shifted_onset_is_rejected() -> Result<()> {
         "{}",
         String::from_utf8_lossy(&generated.stderr)
     );
-    let edit = Project::load_fixture(&dir.join("seek.json"))?;
+    let film = recorded()?;
+    let edit = film.load()?;
     let routes = mapping(&edit, bad);
     let error = match Filmstrip::open_with_proxies(edit, 320, routes) {
         Ok(_) => anyhow::bail!("accepted a proxy with a one-millisecond timing error"),

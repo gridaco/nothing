@@ -33,7 +33,7 @@ mod space;
 mod space_pick;
 mod stroke;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 mod text;
 
 #[cfg(feature = "host-audio")]

@@ -1,5 +1,5 @@
-//! Small scenes for the tests of this module, and how to see them painted. No
-//! other test here names the painter.
+//! Small scenes for tests, and how to see them painted. No other test here
+//! names the painter.
 pub(super) use super::Kept;
 use super::{ArtworkPatch, Scene, Shown};
 use crate::{
@@ -122,7 +122,7 @@ pub(super) fn pixel(raster: &Raster, x: usize, y: usize) -> [u8; 4] {
     raster.rgba[at..at + 4].try_into().unwrap()
 }
 
-pub(super) fn source(xml: &str) -> Result<Scene> {
+pub(crate) fn source(xml: &str) -> Result<Scene> {
     let document = Arc::new(NcfDocument::parse(
         PathBuf::from("test.nothing"),
         xml.to_owned(),

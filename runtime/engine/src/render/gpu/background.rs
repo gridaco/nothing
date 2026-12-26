@@ -102,10 +102,24 @@ impl Gpu {
 mod tests {
     use super::*;
     use crate::{
+        FrameRate,
         graphics::{Exposure, Graphic, PaintCache},
-        render::gpu::{FrameInputs, PrimaryPicture},
+        render::{
+            gpu::{FrameInputs, PrimaryPicture},
+            ncf::testing,
+        },
     };
-    use serde_json::json;
+    use std::{slice, sync::Arc};
+
+    /// A layer that fills the picture between these columns for a single frame.
+    fn flash(frame: u32, [left, right]: [u32; 2], color: &str) -> Result<Graphic> {
+        let scene = testing::source(&format!(
+            r#"<scene width="31" height="19" frame-rate="24">
+<sequence begin="{frame}f" dur="1f" source-start="0s"><shape><path d="M{left} 0H{right}V19H{left}Z"/>
+<fill><paint><solid color="{color}"/></paint></fill></shape></sequence></scene>"#
+        ))?;
+        Ok(Arc::new(scene).graphic(FrameRate(24, 1)))
+    }
 
     #[test]
     fn background_is_editable_and_pristine_across_frames_and_exposures() -> Result<()> {
@@ -117,7 +131,7 @@ mod tests {
         };
         let draw = |mat: &Background,
                     shot: &[Graphic],
-                    global: &[Graphic],
+                    above: &[Graphic],
                     frame: u32,
                     exposure: Option<Exposure>|
          -> Result<Vec<u8>> {
@@ -128,7 +142,7 @@ mod tests {
                         primary: PrimaryPicture::Background(mat),
                         video_layers: &Default::default(),
                         overlay: None,
-                        scopes: vec![(shot, frame - 7), (global, frame)],
+                        scopes: vec![(shot, frame - 7), (above, frame)],
                         shaders: false,
                     },
                     exposure,
@@ -150,19 +164,14 @@ mod tests {
             draw(&Background { seed: 4, ..grained }, &[], &[], 8, None)?
         );
 
-        let shot: Vec<Graphic> = serde_json::from_value(json!([
-            {"content":{"type":"footage"}},
-            {"span":[1,2], "content":{"type":"group","children":[
-                {"content":{"type":"path","d":"M0 0H20V19H0Z","fill":[250,3,90,255]}}
-            ]}}
-        ]))?;
-        let global: Vec<Graphic> = serde_json::from_value(json!([
-            {"span":[8,9], "content":{"type":"path","d":"M10 0H25V19H10Z","fill":[15,190,45,255]}}
-        ]))?;
+        // Each on its own clock.
+        let shot = flash(1, [0, 20], "#FA035AFF")?;
+        let above = flash(8, [10, 25], "#0FBE2DFF")?;
+        let [shot, above] = [&shot, &above].map(slice::from_ref);
         let result = draw(
             &grained,
-            &shot,
-            &global,
+            shot,
+            above,
             8,
             Some(Exposure {
                 samples: 4,
@@ -173,7 +182,7 @@ mod tests {
         assert_eq!(pixel(2), [250, 3, 90, 255]);
         assert_eq!(pixel(15), [15, 190, 45, 255]);
         assert_eq!(pixel(28), &grain[28 * 4..28 * 4 + 4]);
-        assert_eq!(grain, draw(&grained, &shot, &global, 7, None)?);
+        assert_eq!(grain, draw(&grained, shot, above, 7, None)?);
         assert_eq!(plain, draw(&background, &[], &[], 7, None)?);
         Ok(())
     }

@@ -27,3 +27,28 @@ fn a_video_can_shrink_to_nearly_nothing() {
         assert_eq!(differs, None, "{scale}");
     }
 }
+
+/// A movie stores a color for pixels that nobody can see, too.
+#[test]
+fn a_color_that_nobody_sees_tints_nothing() {
+    let format = Format::Color(Alpha::Straight);
+    let red_beside_green = [255, 0, 0, 255, 0, 255, 0, 0];
+    let frame = Pixels::new([2, 1], format, Arc::new(red_beside_green.into())).unwrap();
+    let place = Place {
+        across: [8., 0., 4.],
+        down: [0., 8., 4.],
+    };
+    let mut painter = painter();
+    for about in [Group::default(), effects(vec![Effect::Blur { sigma: 2. }])] {
+        let mut items = Items::default();
+        let open = items.open();
+        items.push(place, Kind::Footage(frame.clone()));
+        items.close(open, Place::HERE, about);
+        let picture = Picture::of([24, 16], items);
+        let painted = paint(&mut painter, &picture, Quality::Finished);
+        assert!(painted.iter().any(|pixel| (1..255).contains(&pixel[3])));
+        for [red, green, blue, alpha] in painted {
+            assert_eq!([red, green, blue], [alpha, 0, 0]);
+        }
+    }
+}

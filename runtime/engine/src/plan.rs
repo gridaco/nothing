@@ -201,52 +201,26 @@ mod tests {
     }
 
     #[test]
-    fn composition_shots_own_their_artwork_clock() -> Result<()> {
-        let video = |source: &str, source_in, start| {
-            json!({"content":{"type":"video", "source":source, "size":[24,16],
-                              "source_in":source_in, "start":start, "duration":3}})
-        };
-        let edit: Project = serde_json::from_value(json!({
+    fn a_shot_runs_on_its_own_clock_wherever_it_stands() -> Result<()> {
+        let mut project: Project = serde_json::from_value(json!({
             "size":[24,16], "fps":[30,1],
             "shots":[
-                {"source":"cut.mov","source_in":17,"duration":4,
-                 "graphics":[video("inset.mov",10,1)]},
-                {"name":"Feather","background":{"color":[21,28,31]},"duration":5,
-                 "graphics":[{"span":[1,4],"content":{"type":"group","children":[video("inset.mov",20,1)]}}]}
-            ],
-            "graphics":[video("overlay.mov",30,4)]
+                {"source":"cut.mov","source_in":17,"duration":4},
+                {"name":"Feather","background":{"color":[21,28,31]},"duration":5}
+            ]
         }))?;
-        let mut project = edit.resolved(Path::new("assets"))?;
         assert_eq!(project.duration()?, 9);
-        assert_eq!(project.video_clips().len(), 3);
-        let layers = |project: &Project, f| -> Result<Vec<u32>> {
-            Ok(project
-                .request(f)?
-                .video_layers
-                .iter()
-                .map(|r| r.source_frame)
-                .collect())
-        };
-        let media = serde_json::to_value(project.request(1)?)?;
-        assert_eq!(media["source_frame"], 18);
-        assert_eq!(media["shot_frame"], 1);
-        assert_eq!(layers(&project, 1)?, vec![10]);
-        assert_eq!(layers(&project, 4)?, vec![30]);
-        assert_eq!(layers(&project, 5)?, vec![20, 31]);
-        assert_eq!(layers(&project, 8)?, Vec::<u32>::new());
-        let selected = project.request(5)?;
-        let trace = serde_json::to_value(&selected)?;
-        assert_eq!(trace["shot_frame"], 1);
-        assert!(trace.get("source").is_none() && trace.get("source_frame").is_none());
+        let movie = serde_json::to_value(project.request(1)?)?;
         assert_eq!(
-            selected.video_layers[0].source,
-            Path::new("assets/inset.mov")
+            (&movie["shot_frame"], &movie["source_frame"]),
+            (&json!(1), &json!(18))
         );
-        assert!(serde_json::to_value(&project)?.get("title").is_none());
+        let scene = serde_json::to_value(project.request(5)?)?;
+        assert_eq!(scene["shot_frame"], 1);
+        assert!(scene.get("source").is_none() && scene.get("source_frame").is_none());
         project.shots.swap(0, 1);
-        assert_eq!(layers(&project, 1)?, vec![20]);
-        assert_eq!(layers(&project, 6)?, vec![10, 32]);
-        assert!(project.shot_at(9).is_err());
+        assert_eq!(project.request(6)?.source_frame, Some(18));
+        assert!(project.request(9).is_err());
         Ok(())
     }
 

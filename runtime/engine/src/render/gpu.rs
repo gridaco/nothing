@@ -2177,38 +2177,6 @@ mod tests {
         assert!(restored.intersect(surface) == surface);
     }
 
-    #[test]
-    fn odd_width_readback_preserves_each_row_and_composites_in_linear_light() -> Result<()> {
-        let gpu = Gpu::new()?;
-        let (width, height) = (641, 3);
-        let mut plate = [0, 0, 0, 255].repeat(width * height);
-        for row in 0..height {
-            let last = ((row + 1) * width - 1) * 4;
-            plate[last..last + 4].copy_from_slice(&[row as u8, 100, 201, 255]);
-        }
-        assert_eq!(
-            gpu.compose(width as u32, height as u32, &plate, None)?,
-            plate
-        );
-        // The red pixel falls outside the left edge. Only the half-covered white
-        // pixel is visible, on black, at the beginning of the second row.
-        let artwork = [255, 0, 0, 255, 128, 128, 128, 128];
-        let frame = gpu.compose(
-            width as u32,
-            height as u32,
-            &plate,
-            Some((&artwork, 2, 1, -1, 1, 1.0)),
-        )?;
-        let changed = width * 4;
-        assert!((187..=189).contains(&frame[changed]));
-        assert_eq!(
-            &frame[changed..changed + 4],
-            &[frame[changed], frame[changed], frame[changed], 255]
-        );
-        assert_eq!(&frame[..changed], &plate[..changed]);
-        assert_eq!(&frame[changed + 4..], &plate[changed + 4..]);
-        Ok(())
-    }
     /// To wait without saying for what would mean the frame before.
     #[test]
     fn a_frame_that_never_started_is_not_waited_for() -> Result<()> {

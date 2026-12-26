@@ -27,6 +27,8 @@ pub mod transport;
 #[cfg(test)]
 mod backdrop_tests;
 #[cfg(test)]
+mod film_tests;
+#[cfg(test)]
 mod shader_tests;
 #[cfg(test)]
 mod shadow_tests;

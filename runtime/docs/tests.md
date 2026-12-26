@@ -94,7 +94,7 @@ Run the focused checks from `runtime/` on macOS with Metal and SDL2.
 ```sh
 export LIBRARY_PATH="$(sdl2-config --prefix)/lib"
 cargo test --locked -p nothing-engine --no-default-features --features host-audio,native-decode \
-  --lib -- render::ncf:: project::ncf_audio native_tests::export_audio
+  --lib -- render::ncf:: project::ncf_audio film_tests::sound
 cargo test --locked -p nothing-engine --no-default-features --features host-audio,native-decode \
   --test ncf_cutover
 ```
@@ -190,9 +190,9 @@ Choose a small case and compare against independent evidence such as an authored
 | Property and key edits | Sample exact and intermediate keys at their film and local times. Check that toggling a track preserves the current picture, then edit the keys and verify source and undo. [NCF format tests](../format/tests/ncf.rs) · [Native property tests](../engine/tests/ncf_properties.rs) · [Electron inspector diamond](../hosts/electron/test/electron-keys.cjs) |
 | Canvas text editing | Compare the shaped draft picture with the committed picture for a wrapped label. Exercise selection, IME, cancel, shared placements and source-preserving undo. [Native text test](../engine/tests/ncf_text_edit.rs) · [Electron canvas text](../hosts/electron/test/electron-text-edit.cjs) |
 | Still and animated image decoding | Use independent pixel controls. Check alpha and ICC conversion, GIF/WebP disposal, backwards seeks, and the pixels sent to export. Image motion (`b95c2ded:n4/engine/tests/image_motion.rs`) · [Timed alpha tests](../engine/src/render/gpu/timed_alpha_tests.rs) |
-| Video timing and proxies | Check source-frame IDs across VFR onsets, reverse seeks, and the final hold. Compare draft proxy timing with the original and export with originals. [Numbered sources](../fixtures/video/numbered.md) · [Proxy tests](../engine/src/native_tests/proxy.rs) |
+| Video timing and proxies | Check source-frame IDs across VFR onsets, reverse seeks, and the final hold. Compare draft proxy timing with the original and export with originals. [Numbered sources](../fixtures/video/numbered.md) · [Proxy tests](../engine/src/film_tests/proxy.rs) |
 | Compositing and effects | Check pixels inside and outside masks and across overlaps. Sample temporal effects out of order. Put a mistake on a known line of an effect and look for its place in the error. [Scenes](../engine/src/render/ncf/describe/walk.rs) · [Filters](../engine/src/render/ncf/filter.rs) · [Paths](../engine/src/native_tests/path.rs) · [Source blur](../engine/src/native_tests/source_blur.rs) · [Mistakes in effects](../engine/src/render/gpu/effect_text.rs) |
-| Inspection and export | Compare inspection frames with encoder-input hashes. Decode the movie independently and check frame IDs, timestamps, audio sync, and duration. [A/V cut](../fixtures/video/av-cut/README.md) · [Audio export](../engine/src/native_tests/export_audio.rs) |
+| Inspection and export | Compare inspection frames with encoder-input hashes. Decode the movie independently and check frame IDs, timestamps, audio sync, and duration. [A/V cut](../fixtures/video/av-cut/README.md) · [Audio export](../engine/src/film_tests/sound.rs) |
 | Reload and invalidation | Use real writes, including atomic replacement, a broken dependency, and repair. Check selective invalidation against a fresh open and require change notices without a polling request. [Project watcher](../engine/src/project_watch.rs) · [Shaders of an open project](../engine/tests/editor_shaders.rs) · [Native host contract](../web/editor-kit/test/native-contract.mjs) |
 
 ## Interaction and performance regressions

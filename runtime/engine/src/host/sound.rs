@@ -924,14 +924,21 @@ mod tests {
 
     #[test]
     fn inherited_audio_keeps_the_pcm_spool_and_peaks_alive_until_last_owner() -> Result<()> {
-        let project = Project::load_fixture(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../fixtures/video/av-cut/edit.json"),
+        let film = tempfile::tempdir()?;
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
+        std::fs::copy(
+            fixtures.join("video/av-cut/cues.generated.flac"),
+            film.path().join("cues.flac"),
         )?;
+        std::fs::write(
+            film.path().join("composition.timeline"),
+            "composition fps 30/1 size 16x16\n[0,30) A1 cues.flac\n",
+        )?;
+        let project = Project::load(film.path())?;
         let count = AtomicU64::new(0);
         let original = PreparedSound::prepare(&project, &count)?;
         let inherited = original.clone();
-        let spool = inherited.mix_path().expect("fixture has a soundtrack");
+        let spool = inherited.mix_path().expect("the film has a soundtrack");
         assert!(Arc::ptr_eq(&inherited.peaks, &original.peaks));
         assert_eq!(original.mix_path().as_ref(), Some(&spool));
         drop(original);

@@ -406,6 +406,87 @@ mod tests {
         Ok(())
     }
 
+    /// The other tests use failures that no other program notices. This one is
+    /// the real thing: a pass that takes far too long, on a few pixels. All open
+    /// programs lose what they have on the card. So save everything before you
+    /// run it, from `runtime/`:
+    ///
+    /// ```sh
+    /// cargo test --locked -p nothing-engine --lib -- a_pass_that_takes_too_long_is_noticed --ignored
+    /// ```
+    #[test]
+    #[ignore = "it restarts the graphics card for every open program, so run it by hand and only once"]
+    fn a_pass_that_takes_too_long_is_noticed() -> Result<()> {
+        let (card, device, queue) = Card::open(wgpu::Backends::all())?;
+        let program = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("slow"),
+            source: wgpu::ShaderSource::Wgsl(
+                "@vertex fn corner(@builtin(vertex_index) at: u32) -> @builtin(position) vec4f {
+                    return vec4f(f32(at & 1u) * 4.0 - 1.0, f32(at >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+                }
+                @fragment fn color(@builtin(position) at: vec4f) -> @location(0) vec4f {
+                    var x = at.x * 0.001 + at.y * 0.002;
+                    for (var i = 0u; i < 50000000u; i++) {
+                        x = fract(sin(x * 12.9898 + f32(i & 255u)) * 43758.5453);
+                    }
+                    return vec4f(x);
+                }"
+                .into(),
+            ),
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("slow"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &program,
+                entry_point: Some("corner"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &program,
+                entry_point: Some("color"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let view = texture(&device, 64).create_view(&Default::default());
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("slow"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations::default(),
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.draw(0..3, 0..1);
+        drop(pass);
+        let work = card.started(queue.submit([encoder.finish()]))?;
+        device.poll(wgpu::PollType::Wait {
+            submission_index: Some(work),
+            timeout: Some(card.patience),
+        })?;
+        let error = card.finished().err().context("nobody noticed")?;
+        assert!(error.is::<DeviceLost>() && card.is_lost(), "{error}");
+        #[cfg(target_os = "macos")]
+        assert!(
+            error
+                .to_string()
+                .starts_with("the graphics card gave up on \"slow\""),
+            "{error}"
+        );
+        Ok(())
+    }
+
     /// Metal hands out only so much work that is neither done nor gone.
     #[test]
     fn frames_that_are_broken_off_leave_nothing_behind() -> Result<()> {
