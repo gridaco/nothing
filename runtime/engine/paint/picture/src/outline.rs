@@ -4,11 +4,13 @@ mod curve;
 mod inside;
 mod pen;
 mod point;
+mod route;
 
 use crate::{Bounds, Place};
 pub use curve::Curve;
 pub use pen::Pen;
 pub use point::Point;
+pub use route::{Heading, Joint, Route};
 
 /// The edge of a shape, in the shape's units. The ellipse and the corners
 /// are exact, not made of short lines.

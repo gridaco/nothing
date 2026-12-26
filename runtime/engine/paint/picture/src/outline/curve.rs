@@ -5,7 +5,7 @@ use crate::Place;
 /// A line or a curve between two points.
 ///
 /// A share from 0 to 1 says where something is on it. That is no share of its
-/// length.
+/// length, which only a [`Route`](crate::Route) knows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Curve {
     /// Two to four points, each with its weight and multiplied by it.
