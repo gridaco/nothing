@@ -72,7 +72,7 @@ A *look* is a step among a group's or a camera's effects that an author wrote: a
 
 In here, [one file](wgpu/src/look/contract.rs) says what an author declares and which functions of ours they find. Everyone else asks there, so a change of the contract begins with it:
 
-- A second function beside `source` changes that file, [our part of the shader](wgpu/src/shaders/look.wgsl), where it is written, and [the trial](wgpu/src/look/ask.rs), which says what it gives without a device.
+- A second function beside `source` changes that file, [our part of the shader](wgpu/src/shaders/look.wgsl), where it is written, and [the trial](wgpu/src/look/ask.rs), which says what it gives without a device. If that takes something which the trial doesn't know, such as the box, [whoever starts it](wgpu/src/look/ready.rs) hands that on. Outside of the painter, [the format](../../../ncf/shared/shader.rs), [Python](../../../sdk/python/src/nothing/_shader.py) and [JavaScript](../../../sdk/js/src/shader.ts) have to refuse a control with its name.
 - A third kind of control changes no other file of the painter. Outside of it, [the picture](picture/src/effect.rs) needs a value of that kind, and [the engine](../src/render/ncf/shader.rs) has to read one.
 
 An author's file goes through these hands.

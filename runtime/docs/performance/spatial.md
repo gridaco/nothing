@@ -9,7 +9,9 @@ map to the intended local coordinates.
 
 ## Scene preparation and refinement
 
-For history effects, check cold and out-of-order seeks and verify that history clears at cuts. For spatial scenes, separate import, material preparation, GPU passes, and composition. Alternate two cameras with the same model, then remove an object matte to compare coverage passes and scratch memory. [Spatial coverage](../../engine/spatial/README.md)
+Separate import, material preparation, GPU passes and composition.
+Alternate two cameras with the same model and compare what each view takes.
+[Spatial coverage](../../engine/spatial/README.md)
 
 For imported geometry, verify the [scene and renderer boundaries](../../engine/spatial/README.md)
 before changing import, GPU residency or live texture sampling. Vary
