@@ -21,6 +21,16 @@ pub struct Heading {
     pub way: Point,
 }
 
+impl Heading {
+    /// The same place on the way back.
+    pub(crate) fn back(self) -> Self {
+        Self {
+            way: self.way.map(|way| -way),
+            ..self
+        }
+    }
+}
+
 /// Where one curve ends and the next one begins.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Joint {

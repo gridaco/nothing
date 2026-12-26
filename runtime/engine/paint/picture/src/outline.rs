@@ -5,12 +5,14 @@ mod inside;
 mod pen;
 mod point;
 mod route;
+mod stroke;
 
 use crate::{Bounds, Place};
 pub use curve::Curve;
 pub use pen::Pen;
 pub use point::Point;
 pub use route::{Heading, Joint, Route};
+pub use stroke::{Cap, Join, Stroke};
 
 /// The edge of a shape, in the shape's units. The ellipse and the corners
 /// are exact, not made of short lines.
@@ -37,6 +39,13 @@ pub struct Contour {
     pub curves: Vec<Curve>,
     /// Whether it says so. It is filled as if a line closed it anyway.
     pub is_closed: bool,
+}
+
+impl Contour {
+    /// Whether it is anywhere.
+    fn is_finite(&self) -> bool {
+        self.curves.iter().all(Curve::is_finite)
+    }
 }
 
 impl Outline {

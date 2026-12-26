@@ -59,7 +59,10 @@ pub use item::{
     Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, Merged, Mesh, OpenGroup, Shape, Standing,
 };
 pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
-pub use outline::{Contour, Curve, Heading, Joint, Outline, Pen, Point, Route, Rule, Trace, Verb};
+pub use outline::{
+    Cap, Contour, Curve, Heading, Join, Joint, Outline, Pen, Point, Route, Rule, Stroke, Trace,
+    Verb,
+};
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
 pub use point::{Sample, Shade};

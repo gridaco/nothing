@@ -1,5 +1,5 @@
 //! One line or curve of an outline.
-use super::point::{Point, dot, length, minus};
+use super::point::{Point, away, cross, dot, length, minus};
 use crate::Place;
 
 /// A line or a curve between two points.
@@ -138,6 +138,16 @@ impl Curve {
         back
     }
 
+    /// The same with other ends.
+    pub(crate) fn between(&self, from: Point, to: Point) -> Self {
+        let mut curve = *self;
+        for (number, end) in [(0, from), (self.count - 1, to)] {
+            let weight = self.points[number][2];
+            curve.points[number] = [end[0] * weight, end[1] * weight, weight];
+        }
+        curve
+    }
+
     /// The same in the units of what holds the thing that it belongs to.
     pub fn placed(&self, place: &Place) -> Self {
         self.mapped([place.across, place.down])
@@ -195,6 +205,41 @@ impl Curve {
                 self.frame().rev().find_map(|point| unit(minus(end, point)))
             }
         })
+    }
+
+    /// How fast it turns at its start, in radians for all of it, clockwise.
+    pub(crate) fn turning(&self) -> f64 {
+        let points = self.four();
+        let [first, second, third] = [0, 1, 2].map(|n| minus(points[n + 1], points[n]));
+        let turning = |a: Point, b: Point| cross(a, b) / dot(a, a);
+        match self.count {
+            2 => 0.,
+            3 => turning(first, second) * self.points[2][2] / self.points[1][2],
+            // It starts slowly if two of its points are the same.
+            _ if first == [0.; 2] => turning(second, third) / 2.,
+            _ => turning(first, second) * 2.,
+        }
+    }
+
+    /// The shares between which it bends one way all the time.
+    pub(crate) fn pieces(&self) -> Vec<[f64; 2]> {
+        let points: Vec<Point> = self.frame().collect();
+        let mut cuts = vec![0., 1.];
+        if let &[a, b, c, d] = &points[..] {
+            // How it bends is a sum of three parts, like how far it goes along
+            // a way.
+            let [first, middle, last] = [minus(b, a), minus(c, b), minus(d, c)];
+            let bends = [
+                cross(first, middle),
+                cross(first, last),
+                cross(middle, last),
+            ];
+            let turns = roots(bends[0], bends[1], bends[2]);
+            cuts.extend(turns.into_iter().filter(|&share| 0. < share && share < 1.));
+            cuts.sort_by(f64::total_cmp);
+        }
+        let pieces = cuts.windows(2).map(|ends| [ends[0], ends[1]]);
+        pieces.filter(|[from, to]| from < to).collect()
     }
 
     /// The weight of a point in the middle if those at the ends are one.
@@ -290,10 +335,32 @@ fn roots(first: f64, both: f64, last: f64) -> [f64; 2] {
     })
 }
 
+/// The arc of a circle around a middle. It begins as far from it as `from` says
+/// and goes on for so many radians, clockwise. Each part is a quarter at most.
+pub(super) fn arc(middle: Point, from: Point, turn: f64) -> impl Iterator<Item = Curve> {
+    let count = (turn.abs() / std::f64::consts::FRAC_PI_2 - 1e-9)
+        .ceil()
+        .max(1.);
+    let half = turn / count / 2.;
+    let way = move |number: f64| {
+        let (sine, cosine) = (turn * number / count).sin_cos();
+        [
+            from[0] * cosine - from[1] * sine,
+            from[0] * sine + from[1] * cosine,
+        ]
+    };
+    (0..count as usize).map(move |number| {
+        let number = number as f64;
+        let ends = [number, number + 1.].map(|end| away(middle, way(end), 1.));
+        let bend = away(middle, way(number + 0.5), 1. / half.cos());
+        Curve::conic(ends[0], bend, ends[1], half.cos())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::f64::consts::FRAC_1_SQRT_2;
+    use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, TAU};
 
     /// One of each kind.
     fn curves() -> [Curve; 5] {
@@ -370,6 +437,24 @@ mod tests {
                 let [least, most] = curve.reach(sum);
                 assert!(least <= seen[0] && seen[0] - least < 1e-5, "{curve:?}");
                 assert!(most >= seen[1] && most - seen[1] < 1e-5, "{curve:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_arc_is_round() {
+        for turn in [0.1, FRAC_PI_2, -2., 3.1, -TAU] {
+            let parts: Vec<_> = arc([5., -2.], [0., 3.], turn).collect();
+            assert_eq!(parts.len(), (turn.abs() / FRAC_PI_2).ceil() as usize);
+            assert!(near(parts[0].start(), [5., 1.], 1e-12));
+            let (sine, cosine) = turn.sin_cos();
+            let end = [5. - 3. * sine, -2. + 3. * cosine];
+            assert!(near(parts[parts.len() - 1].end(), end, 1e-12));
+            for part in parts {
+                for step in 0..=8 {
+                    let from = minus(part.at(f64::from(step) / 8.), [5., -2.]);
+                    assert!((length(from) - 3.).abs() < 1e-12);
+                }
             }
         }
     }
