@@ -1,7 +1,7 @@
 //! What a text element shows: its copy in the styles of its spans, set in
 //! lines, as one outline and one for each fill of its own.
 #[cfg(feature = "host-audio")]
-mod edit;
+pub(super) mod edit;
 pub(super) mod measure;
 pub(super) mod outlines;
 mod paragraph;

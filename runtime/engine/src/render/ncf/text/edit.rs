@@ -1,13 +1,15 @@
 //! What the editor asks about a text: where its caret and its selection stand.
+mod layout;
+
+pub(crate) use layout::{EditLayout, TextAffinity, TextPosition};
+
 use super::{
     paragraph::positioned,
     shape::{Line, is_hard_break},
 };
-use crate::render::{
-    ncf::{Element, child, elements, moment::Moment},
-    text::edit::{EditGrapheme, EditLayout, EditLine},
-};
+use crate::render::ncf::{Element, child, elements, moment::Moment};
 use anyhow::Result;
+use layout::{EditGrapheme, EditLine};
 use nothing_format::ncf::UnqualifiedAttributes;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;

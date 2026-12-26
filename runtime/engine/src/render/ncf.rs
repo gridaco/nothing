@@ -36,8 +36,6 @@ mod stroke;
 pub(crate) mod testing;
 mod text;
 
-#[cfg(feature = "host-audio")]
-pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, TextPosition};
 pub(super) use describe::Shown;
 #[cfg(feature = "host-audio")]
 pub(crate) use editor::{EditorPose, EditorText};
@@ -52,6 +50,8 @@ pub(crate) use place::POSE_ATTRIBUTES;
 pub(crate) use prepare::OpeningMedia;
 #[cfg(feature = "host-audio")]
 pub(crate) use sight::Sight;
+#[cfg(feature = "host-audio")]
+pub(crate) use text::edit::{EditLayout, TextAffinity, TextPosition};
 pub use text::measure::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 
 use crate::{

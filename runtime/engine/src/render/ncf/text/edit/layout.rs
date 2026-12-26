@@ -1,21 +1,6 @@
-//! Immutable paragraph-local geometry for the editor's displayed text.
+//! Where a caret and a selection stand in a text as it is shown.
 use std::ops::Range;
-#[cfg(test)]
-use std::path::Path;
-
-#[cfg(test)]
-use anyhow::{Context, Result, ensure};
-#[cfg(test)]
-use skia_safe::{
-    Typeface,
-    textlayout::{Paragraph, RectHeightStyle, RectWidthStyle, TextDirection},
-};
 use unicode_segmentation::UnicodeSegmentation;
-
-#[cfg(test)]
-use super::{ShapedLabel, layout};
-#[cfg(test)]
-use crate::MAX_SURFACE_DIMENSION;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum TextAffinity {
@@ -110,128 +95,6 @@ impl EditLayout {
             lines,
             graphemes,
             word_breaks,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn prepare(
-        text: &str,
-        font_path: &Path,
-        face: Typeface,
-        size: u32,
-        width: u32,
-    ) -> Result<(Self, ShapedLabel)> {
-        let paragraph = layout(text, face, size, width)
-            .with_context(|| format!("lay out editable text in {}", font_path.display()))?;
-        ensure!(
-            paragraph.height().ceil() <= MAX_SURFACE_DIMENSION as f32,
-            "paragraph exceeds height limit"
-        );
-        // Preedit can briefly require a glyph the authored face cannot draw.
-        // Keep Skia's missing-glyph placeholder here. The ordinary paint and
-        // accepted artwork preparation still require full glyph coverage.
-        let geometry = Self::from_paragraph(text, size, width, &paragraph);
-        let shaped = ShapedLabel::from_paragraph(text, width, paragraph)?;
-        Ok((geometry, shaped))
-    }
-
-    #[cfg(test)]
-    fn from_paragraph(text: &str, size: u32, width: u32, paragraph: &Paragraph) -> Self {
-        let mut chars = text.chars();
-        let (mut utf16_offset, mut byte_offset) = (0, 0);
-        let mut previous_end = 0;
-        let mut lines: Vec<_> = paragraph
-            .get_line_metrics()
-            .into_iter()
-            .map(|line| {
-                // Skia can report the last newline as both the end of the
-                // preceding line and the start of the trailing empty line.
-                let start = line.start_index.max(previous_end);
-                while utf16_offset < start {
-                    let Some(ch) = chars.next() else { break };
-                    utf16_offset += ch.len_utf16();
-                    byte_offset += ch.len_utf8();
-                }
-                previous_end = line.end_including_newline.max(start);
-                Line {
-                    start: byte_offset,
-                    left: line.left,
-                    top: line.baseline - line.ascent,
-                    bottom: line.baseline + line.descent,
-                    first: 0,
-                    end: 0,
-                }
-            })
-            .collect();
-        if lines.is_empty() {
-            lines.push(Line {
-                start: 0,
-                left: 0.,
-                top: 0.,
-                bottom: f64::from(paragraph.height()).max(f64::from(size)),
-                first: 0,
-                end: 0,
-            });
-        }
-        let height = f64::from(paragraph.height()).max(lines.last().unwrap().bottom);
-        let mut graphemes: Vec<Grapheme> = Vec::new();
-        let mut utf16 = 0;
-        let mut line = 0;
-        for (start, cluster) in text.grapheme_indices(true) {
-            while line + 1 < lines.len() && start >= lines[line + 1].start {
-                lines[line].end = graphemes.len();
-                line += 1;
-                lines[line].first = graphemes.len();
-            }
-            let end = utf16 + cluster.encode_utf16().count();
-            let newline = matches!(
-                cluster,
-                "\r" | "\n" | "\r\n" | "\u{85}" | "\u{2028}" | "\u{2029}"
-            );
-            let boxes = paragraph.get_rects_for_range(
-                utf16..end,
-                RectHeightStyle::Max,
-                RectWidthStyle::Tight,
-            );
-            let current_line = &lines[line];
-            let edges = boxes
-                .iter()
-                .find(|b| f64::from(b.rect.center_y()) <= current_line.bottom + 0.5)
-                .map(|b| {
-                    let mut edges = [f64::from(b.rect.left), f64::from(b.rect.right)];
-                    if b.direct == TextDirection::RTL {
-                        edges.reverse();
-                    }
-                    edges
-                })
-                .unwrap_or_else(|| {
-                    // Some format controls and hard breaks have no box.
-                    let x = graphemes
-                        .last()
-                        .filter(|g| g.line == line)
-                        .map_or(current_line.left, |g| g.edges[1]);
-                    [x; 2]
-                });
-            graphemes.push(Grapheme {
-                bytes: start..start + cluster.len(),
-                line,
-                edges,
-                newline,
-            });
-            utf16 = end;
-        }
-        lines[line].end = graphemes.len();
-        for line in &mut lines[line + 1..] {
-            line.first = graphemes.len();
-            line.end = graphemes.len();
-        }
-        Self {
-            bounds: [0., 0., f64::from(width), height],
-            bytes: text.len(),
-            empty_selection_width: f64::from(size) * 0.3,
-            lines,
-            word_breaks: Self::word_breaks(text, &graphemes),
-            graphemes,
         }
     }
 
@@ -442,16 +305,46 @@ impl EditLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::ncf::Scene;
+    use anyhow::{Context, Result};
+    use nothing_format::{
+        fonts::FontBindings,
+        ncf::{ExactTime, NcfDocument},
+    };
+    use std::{path::Path, sync::Arc};
 
-    fn layout(text: &str, width: u32) -> Result<(EditLayout, ShapedLabel)> {
+    /// The layout of a text in a scene, as someone types it. A character is
+    /// 32 units high.
+    fn layout(text: &str, width: u32) -> Result<EditLayout> {
+        let folder = tempfile::tempdir()?;
         let font = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../fixtures/fonts/N4GridSans.generated.ttf");
-        EditLayout::prepare(text, &font, super::super::load_face(&font)?, 32, width)
+        std::fs::copy(font, folder.path().join("grid.ttf"))?;
+        std::fs::write(
+            folder.path().join("ncf-fonts.json"),
+            r#"[{"family":"Grid","weight":400,"path":"grid.ttf"}]"#,
+        )?;
+        let source = format!(
+            r##"<scene width="600" height="300"><shape>
+              <text font-family="Grid" font-size="32" inline-size="{width}">A</text>
+              <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+            </shape></scene>"##
+        );
+        let path = folder.path().join("main.nothing");
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::parse(path, source)?),
+            Arc::new(FontBindings::load(folder.path(), &mut |_| {})?),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let start = ExactTime::default();
+        let typed = scene.editor_text([600, 300], &start, &[0], true, Some(text))?;
+        Ok(typed.context("the scene shows no text")?.layout)
     }
 
     #[test]
     fn caret_affinity_retains_both_sides_of_a_wrap() -> Result<()> {
-        let (edit, _) = layout("AB CD EF", 75)?;
+        let edit = layout("AB CD EF", 75)?;
         let second = edit.lines[1].start;
         let upstream = edit.caret(TextPosition {
             offset: second,
@@ -478,7 +371,7 @@ mod tests {
     #[test]
     fn mixed_direction_caret_uses_the_shaped_edges() -> Result<()> {
         let text = "A אבג Z";
-        let (edit, _) = layout(text, 600)?;
+        let edit = layout(text, 600)?;
         let rtl_start = text.find('א').unwrap();
         let upstream = edit.caret(TextPosition {
             offset: rtl_start,
@@ -497,7 +390,7 @@ mod tests {
     #[test]
     fn word_and_line_ranges_follow_painted_clusters_and_wraps() -> Result<()> {
         let text = "AB CD EF\n한글";
-        let (edit, _) = layout(text, 75)?;
+        let edit = layout(text, 75)?;
         let cluster = &edit.graphemes[1];
         let line = &edit.lines[cluster.line];
         let near_trailing_edge = cluster.edges[0] * 0.1 + cluster.edges[1] * 0.9;
@@ -523,10 +416,10 @@ mod tests {
 
     #[test]
     fn blank_and_trailing_lines_have_visible_carets_and_selection() -> Result<()> {
-        let (empty, _) = layout("", 600)?;
+        let empty = layout("", 600)?;
         let caret = empty.caret(TextPosition::default());
         assert!(caret[0][1] < caret[1][1]);
-        let (edit, _) = layout("A\n\n", 600)?;
+        let edit = layout("A\n\n", 600)?;
         let trailing = edit.caret(TextPosition {
             offset: 3,
             affinity: TextAffinity::Downstream,
@@ -547,7 +440,7 @@ mod tests {
 
     #[test]
     fn provisional_cjk_missing_glyphs_leave_a_usable_layout() -> Result<()> {
-        let (edit, _) = layout("A한字", 600)?;
+        let edit = layout("A한字", 600)?;
         assert_eq!(edit.position_at([1000., 10.]).offset, "A한字".len());
         assert!(
             edit.selection(1.."A한字".len())

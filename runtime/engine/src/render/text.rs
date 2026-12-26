@@ -17,9 +17,6 @@ use skia_safe::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-#[cfg(feature = "host-audio")]
-pub(crate) mod edit;
-
 #[derive(Clone)]
 pub struct Paragraph {
     pub width: u32,

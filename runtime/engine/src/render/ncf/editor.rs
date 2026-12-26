@@ -1,6 +1,6 @@
 //! What the editor asks about a scene.
 use super::{
-    EditorBoxedGeometry, Element, NcfEditLayout, Scene, attach,
+    EditLayout, EditorBoxedGeometry, Element, Scene, attach,
     bounds::drawable_bounds,
     elements,
     file::picture_tokens,
@@ -31,7 +31,7 @@ pub(crate) struct EditorText {
     pub text: String,
     /// Where the text stands in the picture.
     pub place: Place,
-    pub layout: NcfEditLayout,
+    pub layout: EditLayout,
 }
 
 impl Scene {

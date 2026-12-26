@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     host::Viewer,
-    render::ncf::{ArtworkPatch, EditorText, NcfEditLayout, Scene, TextAffinity, TextPosition},
+    render::ncf::{ArtworkPatch, EditLayout, EditorText, Scene, TextAffinity, TextPosition},
 };
 use buffer::Buffer;
 pub use buffer::TextAction;
@@ -85,7 +85,7 @@ pub(super) struct TextEdit {
     original: String,
     buffer: Buffer,
     label: Label,
-    layout: NcfEditLayout,
+    layout: EditLayout,
     matrix: Affine,
     display: String,
     layout_current: bool,
