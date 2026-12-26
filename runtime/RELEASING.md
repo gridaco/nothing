@@ -48,7 +48,7 @@ out="$(mktemp -d)"
 uv build --out-dir "$out" ../sdk/python
 twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python3 -IB tools/release/check_libnothing.py --after v0.9.9 "$out"
-python3 -IB -m unittest discover -s tools/release -p test_check_libnothing.py
+python3 -IB -m unittest discover -s tools/release
 ```
 
 Keep the historical `n4-v0.9.8` base for the dev21 comparison. Use the

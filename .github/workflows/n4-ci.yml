@@ -404,7 +404,7 @@ jobs:
           .venv/bin/python -B fixtures/prepare.py
       - name: Test the installed libnothing package and its example consumers
         run: |
-          .venv/bin/python -IB -m unittest discover -s tools/release -p test_check_libnothing.py
+          .venv/bin/python -IB -m unittest discover -s tools/release
           .venv/bin/python -m pip install --no-deps uv==0.14.0
           .venv/bin/uv build --out-dir "$RUNNER_TEMP/libnothing-dist" ../sdk/python
           .venv/bin/python -IB tools/release/check_libnothing.py --after v0.9.9 "$RUNNER_TEMP/libnothing-dist"

@@ -415,7 +415,7 @@ def package_native(source, version, out, build):
             "rust": output("rustc", "--version", cwd=source),
             "compiler": compiler,
             "cargoLockSha256": digest(source / "Cargo.lock"),
-            "engineCargoFeatures": list(features),
+            "engineCargoFeatures": list(FEATURES),
         })
         print(pack_runtime(package, work, build, version, out, target, system, arch))
 
