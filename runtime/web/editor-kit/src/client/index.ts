@@ -9,7 +9,7 @@ import { continuesSession } from './live-reload.ts';
 import { sameEditorTarget } from './types.ts';
 import { confirmRenderPolicy, refusedShaders, RenderRequestError, renderDiagnosticRanges, renderDiagnostics, renderRequestError, renderResult } from './render-result.ts';
 export { refusedShaders, RenderRequestError, renderFailureReply } from './render-result.ts';
-import { messages, PayloadReader, spawnWorker } from './worker.ts';
+import { commandLine, messages, PayloadReader, spawnWorker } from './worker.ts';
 
 type Json = Record<string, unknown>;
 type Reply = { fields: Json; rgba?: Uint8Array };
@@ -604,7 +604,7 @@ export class NativeSession implements ViewerBridge {
     if (this.requests.size >= 16) return Promise.reject(new Error('Nothing host command queue full'));
     const id = ++this.serial;
     const revision = op === 'inspect' || op === 'close' ? undefined : this.document?.revision;
-    const line = JSON.stringify({ id, op, revision, ...args }) + '\n';
+    const line = commandLine({ id, op, revision, ...args });
     return new Promise((resolve, reject) => {
       // An outline can take a whole surface, and a surface can be larger than a picture.
       this.requests.set(id, { resolve, reject, longest: op === 'hud' ? 16_384 : 8192 });

@@ -97,6 +97,8 @@
 - The app can open and edit a film that has a soft line break (U+2028) in a
   text, a marker or the name of a file. Text that you paste from another app can
   hold one. The film used to close with an error about JSON.
+- A text with half an emoji no longer closes the film when you paste it. Another
+  program can cut one in two. The half shows as a replacement character.
 - A scene or a composition that you bring into a film from its folder can be
   changed like the others. Changes to such a scene were never saved, and some
   later ones to other scenes weren't either. A composition couldn't be changed

@@ -976,6 +976,34 @@ test('a soft line break in an answer leaves both clients running', {timeout:5000
   });
 });
 
+test('half a character in a command arrives as a whole one', {timeout:5000}, async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'editor') send({ok:false,error:command.name});
+    if (op === 'open') send({ok:false,error:JSON.parse(line).scene});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const half = 'Half \uD83D of \uD83D\uDE00', whole = 'Half \uFFFD of \uD83D\uDE00';
+    const session = await openEditor(t, path);
+    try {
+      await assert.rejects(session.editor({ op: 'renameTimeline', revision: 0, name: half }), { message: whole });
+    } finally { await session.close(); }
+
+    const spawn = childProcess.spawn;
+    const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) =>
+      spawn(executable, [path, ...args], options));
+    syncBuiltinESMExports();
+    const client = new SceneRenderClient(process.execPath);
+    try {
+      await assert.rejects(client.openScene(half), ({ message }: Error) => message.endsWith(whole));
+    } finally {
+      await client.close();
+      launcher.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
 test('a producer must acknowledge strict rendering before the client can open', async t => {
   await fake("if(op==='inspect')send(doc)", async path => {
     const spawn = childProcess.spawn;

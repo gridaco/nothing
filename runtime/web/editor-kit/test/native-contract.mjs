@@ -465,9 +465,12 @@ async function checkNudges() {
   console.log('Checked moves without a drag');
 }
 
-/** A Mac writes a soft line break as U+2028. It may stand in a text, a marker and the name of a file. */
-async function checkSoftLineBreaks() {
-  const project = join(temp, 'soft-line-breaks'), copy = 'Two\u2028soft\u2029lines';
+/**
+ * A Mac writes a soft line break as U+2028. It may stand in a text, a marker and the name of a file.
+ * A program can also hand over a text with half an emoji.
+ */
+async function checkUnusualCharacters() {
+  const project = join(temp, 'unusual-characters'), copy = 'Two\u2028soft\u2029lines';
   mkdirSync(project);
   const source = join(project, 'title.nothing');
   writeFileSync(join(project, 'composition.timeline'),
@@ -485,11 +488,13 @@ async function checkSoftLineBreaks() {
     assert.ok(readFileSync(source, 'utf8').includes(`>${copy}</text>`));
     const {layers: [{properties}]} = await ask({op: 'properties', frame: 0, layer});
     assert.equal(properties.find(({name}) => name === 'copy').value, copy);
+    await ask({op: 'setProperty', frame: 0, layer, property: 'copy', value: 'Half \uD83D'});
+    assert.ok(readFileSync(source, 'utf8').includes('>Half \uFFFD</text>'));
     assert.equal((await session.seek(0, 1)).revision, session.document.revision);
   } finally {
     await session.close();
   }
-  console.log('Checked soft line breaks in answers');
+  console.log('Checked soft line breaks and half a character');
 }
 
 /** The film shows a composition twice, the second time only its first half. That cuts off the end of a row. */
@@ -1067,7 +1072,7 @@ try {
   await checkShaders();
   await checkPictureTargets();
   await checkNudges();
-  await checkSoftLineBreaks();
+  await checkUnusualCharacters();
   await checkHiddenTrim();
   await checkDrafts();
   await checkExportDuringPlayback();

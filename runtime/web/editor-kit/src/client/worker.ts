@@ -33,6 +33,14 @@ export function spawnWorker(executable: string, args: string[], signal?: AbortSi
 }
 
 /**
+ * A command as the line that a worker reads. A text in JavaScript can hold half a character,
+ * such as one part of an emoji that was cut in two. A worker can't read that, so U+FFFD stands for it.
+ */
+export function commandLine(command: object): string {
+  return JSON.stringify(command, (_, value: unknown) => typeof value === 'string' ? value.toWellFormed() : value) + '\n';
+}
+
+/**
  * The messages that a worker writes to a stream, one for each line. Only a line feed ends one.
  * Node's readline also breaks lines at U+2028 and U+2029, which JSON leaves as they are in a text.
  */

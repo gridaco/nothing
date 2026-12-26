@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import type { RenderPolicy, RenderResult } from './types.ts';
 import { confirmRenderPolicy, renderResult, renderRequestError } from './render-result.ts';
-import { messages, PayloadReader, spawnWorker } from './worker.ts';
+import { commandLine, messages, PayloadReader, spawnWorker } from './worker.ts';
 
 type Pair = readonly [number, number];
 type Reply = { fields: Record<string, unknown>; picture?: ScenePicture };
@@ -165,7 +165,7 @@ export class SceneRenderClient {
       const { child } = this.worker ??= this.start();
       this.pending.set(id, { command, resolve, reject });
       if (active) this.activeRequests++;
-      child.stdin!.write(JSON.stringify({ id, ...command }) + '\n');
+      child.stdin!.write(commandLine({ id, ...command }));
     });
     return { id, done };
   }
