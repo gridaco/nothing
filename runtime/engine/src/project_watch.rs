@@ -126,17 +126,19 @@ impl ProjectInputs {
     /// After a saved draft replaces the opened index, retain the observed dependencies
     /// and update only the committed file's observation.
     pub fn refresh_index_observation(&mut self, path: &Path) -> Result<()> {
-        self.refresh_observation(&Project::entry_path(&std::path::absolute(path)?))
+        let index = Project::entry_path(&std::path::absolute(path)?);
+        ensure!(
+            self.files.contains_key(&index),
+            "index was not observed: {}",
+            index.display()
+        );
+        self.written(&index);
+        Ok(())
     }
 
-    /// The same for any index file the loader read, by the path it opened.
-    pub fn refresh_observation(&mut self, file: &Path) -> Result<()> {
-        let observed = self
-            .files
-            .get_mut(file)
-            .with_context(|| format!("index was not observed: {}", file.display()))?;
-        *observed = stamp(file);
-        Ok(())
+    /// Observe a file anew that the editor has just written.
+    pub(crate) fn written(&mut self, file: &Path) {
+        self.files.insert(file.into(), stamp(file));
     }
 
     /// Take on what another load read that this one did not, as that load saw it.

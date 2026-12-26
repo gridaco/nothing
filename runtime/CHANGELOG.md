@@ -98,6 +98,9 @@
   changed like the others. Changes to such a scene were never saved, and some
   later ones to other scenes weren't either. A composition couldn't be changed
   at all, and renaming one of its markers closed the film.
+- With `--manual-save`, a draft is saved whole when you drop a picture into a
+  composition and then take that composition out of the film. The save used to
+  stop at the picture, and what came after it wasn't written.
 - Edits, undo and redo are quick in a scene with movies that is open by itself,
   as they are in a film. Each one used to read the movies again from start to
   end. The native player did that, too, whenever a file changed on disk.

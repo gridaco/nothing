@@ -895,6 +895,30 @@ mod dropped_files {
     }
 
     #[test]
+    fn a_draft_is_saved_whole_though_a_new_scene_has_left_the_film() -> Result<()> {
+        let folder = film()?;
+        let text = |file: &str| fs::read_to_string(folder.path().join(file));
+        let mut editor = EditorSession::open_saving(folder.path(), Saving::Manual)?;
+        send(&mut editor, shift("V2:second.nothing@0"))?;
+        // A composition gets a scene for the picture. Then it leaves the film.
+        let landed = send(&mut editor, place("inner"))?;
+        let inner = &landed["placed"]["rows"][0]["occurrence"];
+        let mut picture = place("mark.png");
+        picture["scope"] = inner.clone();
+        send(&mut editor, picture)?;
+        send(
+            &mut editor,
+            json!({"op": "remove", "targets": [{"kind": "placement", "occurrence": inner}]}),
+        )?;
+        send(&mut editor, json!({"op": "save"}))?;
+        assert!(!editor.state().dirty);
+        assert!(text("inner/composition.timeline")?.contains("mark.nothing"));
+        assert!(text("inner/mark.nothing")?.contains("mark.png"));
+        assert!(text("second.nothing")?.contains(r#"translate-x="5""#));
+        Ok(())
+    }
+
+    #[test]
     fn a_drop_never_writes_over_what_somebody_else_wrote() -> Result<()> {
         let folder = film()?;
         let [loose, mark] = ["loose.nothing", "mark.nothing"].map(|file| folder.path().join(file));

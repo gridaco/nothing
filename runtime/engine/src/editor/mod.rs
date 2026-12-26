@@ -2483,15 +2483,13 @@ impl EditorSession {
                         .check()
                         .and_then(|()| crate::project::storage::create_document(file, bytes)),
                 },
-            }
-            .and_then(|()| inputs.refresh_observation(file));
-            match written {
-                Ok(()) => saved.insert(file.clone(), Arc::clone(bytes)),
-                Err(error) => {
-                    failure = Some(error);
-                    break;
-                }
             };
+            if let Err(error) = written {
+                failure = Some(error);
+                break;
+            }
+            inputs.written(file);
+            saved.insert(file.clone(), Arc::clone(bytes));
         }
         // A file an undone edit had created stays on disk and leaves the edit.
         if failure.is_none() {
