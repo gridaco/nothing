@@ -14,7 +14,7 @@ import { PayloadReader, spawnWorker } from './worker.ts';
 
 type Json = Record<string, unknown>;
 type Reply = { fields: Json; rgba?: Uint8Array };
-type Waiter = { resolve: (reply: Reply) => void; reject: (error: Error) => void };
+type Waiter = { resolve: (reply: Reply) => void; reject: (error: Error) => void; longest: number };
 export * from './types.ts';
 export { LiveReload } from './live-reload.ts';
 export { findProjectCover, SceneRenderClient, type RenderableScene, type ScenePicture } from './scene-render.ts';
@@ -481,7 +481,12 @@ export class NativeSession implements ViewerBridge {
       this.fail(new Error('Nothing process closed (' + (signal ?? code) + ') ' + diagnostic.trim()));
       done();
     }));
-    void this.receive().catch(error => { this.fail(error); this.child.kill(); });
+    void this.receive().catch(error => {
+      this.fail(error);
+      this.child.kill();
+      // Nobody reads the rest of its bytes now, and with some left it would never count as closed.
+      this.child.stdio[3]!.destroy();
+    });
   }
 
   static async open(executable: string, project: string, signal?: AbortSignal, options: SessionOptions & { editor?: boolean } = {}): Promise<NativeSession> {
@@ -572,7 +577,8 @@ export class NativeSession implements ViewerBridge {
         if (projectShaders(fields.shaders)) this.noticeShaders(fields.shaders);
         let rgba: Uint8Array | undefined;
         if (fields.bytes !== undefined && fields.bytes !== 0) {
-          const width = integer(fields.width, 'width', 8192), height = integer(fields.height, 'height', 8192);
+          const { longest } = pending;
+          const width = integer(fields.width, 'width', longest), height = integer(fields.height, 'height', longest);
           if (!width || !height || fields.bytes !== width * height * 4) throw new Error('Invalid RGBA payload size');
           rgba = await payload.read(fields.bytes as number);
         }
@@ -589,7 +595,8 @@ export class NativeSession implements ViewerBridge {
     const revision = op === 'inspect' || op === 'close' ? undefined : this.document?.revision;
     const line = JSON.stringify({ id, op, revision, ...args }) + '\n';
     return new Promise((resolve, reject) => {
-      this.requests.set(id, { resolve, reject });
+      // An outline can take a whole surface, and a surface can be larger than a picture.
+      this.requests.set(id, { resolve, reject, longest: op === 'hud' ? 16_384 : 8192 });
       (this.child.stdin as Writable).write(line);
     });
   }

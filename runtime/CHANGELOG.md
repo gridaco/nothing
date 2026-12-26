@@ -87,6 +87,8 @@
 - The editor paints the outline, the handles and the labels of a selection on
   the graphics card, too. They follow faster in a large window. The digits of
   a turned label used to stand unevenly.
+- You can select a layer in a window that is wider than 8,192 pixels, across
+  several large screens. The editor used to lose its connection there.
 - A brushed stroke in groups that stretch it far more one way than the other
   paints in a fraction of a second. It could take minutes.
 - The search for installed fonts is Nothing's own. It finds the same ones as

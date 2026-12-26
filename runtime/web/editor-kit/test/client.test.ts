@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
-import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
+import { type HudView, NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
 import { spawnWorker } from '../src/client/worker.ts';
 import { bindViewer, type ShaderConsent } from '../src/electron/main.ts';
 
@@ -642,6 +642,31 @@ test('HUD replies preserve the pose sampled by the raster', async t => {
       });
       await assert.rejects(session.hud(0, 1), /Invalid host HUD transform/);
     } finally { await session.close(); }
+  });
+});
+
+test('a HUD tile can be longer than a picture, and a session closes after a reply that is too long', async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'hud' || op === 'seek') {
+      const width = op === 'seek' ? 8193 : 16384 + frame;
+      send({revision:0,frame,generation:generation ?? 0,width,height:1,bytes:width*4,x:0,y:0,hudVersion:1});
+      writeSync(3,Buffer.alloc(width*4));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const view: HudView = { scale: 1, origin: [0, 0], size: [16_384, 1], density: 1 };
+    const tooLong = [
+      (session: NativeSession) => session.hud(0, 1, view),
+      (session: NativeSession) => session.seek(0, 1),
+    ];
+    for (const ask of tooLong) {
+      const session = await openEditor(t, path);
+      try {
+        assert.equal((await session.hud(0, 0, view)).tile?.width, 16_384);
+        await assert.rejects(ask(session), /Invalid host width/);
+      } finally { await session.close(); }
+    }
   });
 });
 
