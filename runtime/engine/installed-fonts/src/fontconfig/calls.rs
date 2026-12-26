@@ -15,7 +15,7 @@ use std::{
 /// only one case.
 ///
 /// Turns only work among users of this crate. What else calls Fontconfig in the
-/// same program, such as Skia, doesn't wait for one.
+/// same program doesn't wait for one.
 pub struct Turn {
     _only_one: MutexGuard<'static, ()>,
     /// Keeps it from being shared with a second thread, which would then call

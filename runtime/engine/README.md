@@ -19,7 +19,7 @@ target/debug/nothing render examples/route-card --frames 24,76 --out "$review/fr
 target/debug/nothing export examples/route-card --out "$review/route.mp4"
 ```
 
-Rustup selects the pinned toolchain. The first build downloads a prebuilt Skia, or builds it if there is none for your system. For errors about undeclared `INFINITY` or `NAN`, compare `clang++ --version` with `xcrun clang++ --version` and check that `PATH`, `CC` and `CXX` select the Xcode toolchain.
+Rustup selects the pinned toolchain.
 
 FFmpeg and ffprobe must be on `PATH`. For installations outside the usual Homebrew locations, set `FFMPEG_DIR` and `WEBP_DIR` to prefixes containing `include/` and `lib/`. The native decoder links FFmpeg with `native-decode`. Every build links libwebpdemux. SDL2 supplies window and audio devices. To build just the CLI for validation, rendering and export, run `cargo build --locked -p nothing-engine --bin nothing`. [Native adapters](../adapters/README.md) · [OpenUSD setup](../adapters/openusd/PROFILE.md#local-sdk-and-tests)
 
