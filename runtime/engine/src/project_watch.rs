@@ -123,20 +123,8 @@ impl ProjectInputs {
         }
     }
 
-    /// After a saved draft replaces the opened index, retain the observed dependencies
-    /// and update only the committed file's observation.
-    pub fn refresh_index_observation(&mut self, path: &Path) -> Result<()> {
-        let index = Project::entry_path(&std::path::absolute(path)?);
-        ensure!(
-            self.files.contains_key(&index),
-            "index was not observed: {}",
-            index.display()
-        );
-        self.written(&index);
-        Ok(())
-    }
-
     /// Observe a file anew that the editor has just written.
+    #[cfg(any(test, feature = "host-audio"))]
     pub(crate) fn written(&mut self, file: &Path) {
         self.files.insert(file.into(), stamp(file));
     }

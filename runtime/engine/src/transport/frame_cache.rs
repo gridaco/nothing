@@ -331,7 +331,7 @@ mod tests {
         assert!(cache.get(0, fitted).is_some());
         assert!(cache.get(0, target).is_some());
         let fallback = ComposedFrameCache::new(1);
-        fallback.inherit(&cache, &RevisionChange::whole_project_after(0)?)?;
+        fallback.inherit(&cache, &RevisionChange::after(0, ProjectDamage::all())?)?;
         assert_eq!(fallback.stats().entries, 0);
         assert!(cache.inherit(&candidate, &change).is_err());
 

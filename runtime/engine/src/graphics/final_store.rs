@@ -116,7 +116,7 @@ pub(crate) struct FinalStore {
     pending: Vec<FinalRequest>,
     directory: Option<PathBuf>,
     /// The most the directory may hold, and what it holds now once that has been measured.
-    budget: Option<u64>,
+    budget: u64,
     stored: Option<u64>,
 }
 
@@ -134,8 +134,8 @@ impl FinalStore {
     }
 
     /// Keep finished pictures on disk as well, so they survive the process and a new revision.
-    /// With a budget, the pictures used longest ago are deleted once the directory outgrows it.
-    pub(crate) fn persist_in(&mut self, directory: PathBuf, budget: Option<u64>) -> Result<()> {
+    /// The pictures used longest ago are deleted once the directory outgrows its budget.
+    pub(crate) fn persist_in(&mut self, directory: PathBuf, budget: u64) -> Result<()> {
         std::fs::create_dir_all(&directory)
             .with_context(|| format!("create final store {}", directory.display()))?;
         self.directory = Some(directory);
@@ -147,9 +147,10 @@ impl FinalStore {
     /// Delete the pictures used longest ago until the directory is a tenth under its budget.
     /// Another process may be deleting too; a picture that disappears is only traced again.
     fn evict(&mut self, added: u64) {
-        let (Some(budget), Some(directory)) = (self.budget, &self.directory) else {
+        let Some(directory) = &self.directory else {
             return;
         };
+        let budget = self.budget;
         if let Some(stored) = &mut self.stored {
             *stored += added;
             if *stored <= budget {
@@ -200,11 +201,9 @@ impl FinalStore {
         }
         let path = self.path(key)?;
         let picture = Arc::new(read(&path).ok().filter(fits)?);
-        if self.budget.is_some() {
-            // Mark the use, so eviction keeps what is still being looked at.
-            if let Ok(file) = std::fs::File::options().write(true).open(&path) {
-                let _ = file.set_modified(std::time::SystemTime::now());
-            }
+        // Mark the use, so eviction keeps what is still being looked at.
+        if let Ok(file) = std::fs::File::options().write(true).open(&path) {
+            let _ = file.set_modified(std::time::SystemTime::now());
         }
         self.remember(key, Arc::clone(&picture));
         Some(picture)
@@ -303,7 +302,7 @@ mod tests {
     fn pictures_round_trip_through_disk_and_keys_are_stable() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let mut store = FinalStore::default();
-        store.persist_in(directory.path().to_path_buf(), None)?;
+        store.persist_in(directory.path().to_path_buf(), 1 << 20)?;
         let key = FinalKey(0x1234);
         assert!(store.get(key, [2, 1]).is_none());
         store.insert(
@@ -315,7 +314,7 @@ mod tests {
         )?;
         // A new store over the same directory finds the picture without having rendered it.
         let mut reopened = FinalStore::default();
-        reopened.persist_in(directory.path().to_path_buf(), None)?;
+        reopened.persist_in(directory.path().to_path_buf(), 1 << 20)?;
         // A picture of another size is not the one a scene asks for.
         assert!(reopened.get(key, [1, 2]).is_none());
         let picture = reopened.get(key, [2, 1]).context("stored picture")?;
@@ -349,7 +348,7 @@ mod tests {
         };
         // Each file is 100 bytes; four fit.
         let mut store = FinalStore::default();
-        store.persist_in(directory.path().to_path_buf(), Some(400))?;
+        store.persist_in(directory.path().to_path_buf(), 400)?;
         let age = |key: u64, seconds: u64| -> Result<()> {
             let path = directory.path().join(format!("{key:016x}.n4final"));
             let then = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
@@ -364,7 +363,7 @@ mod tests {
         }
         // A second process reads the oldest picture, which marks it as used.
         let mut reader = FinalStore::default();
-        reader.persist_in(directory.path().to_path_buf(), Some(400))?;
+        reader.persist_in(directory.path().to_path_buf(), 400)?;
         assert!(reader.get(FinalKey(1), [5, 4]).is_some());
         store.insert(FinalKey(5), picture())?;
         let mut left: Vec<_> = std::fs::read_dir(directory.path())?

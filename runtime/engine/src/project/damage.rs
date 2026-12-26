@@ -29,10 +29,6 @@ impl RevisionChange {
             timeline: TimelineChange::Unknown,
         })
     }
-
-    pub fn whole_project_after(previous: u64) -> Result<Self> {
-        Self::after(previous, ProjectDamage::all())
-    }
 }
 
 /// Potentially changed output over half-open project-frame ranges. Audio ranges
@@ -968,7 +964,7 @@ mod tests {
         );
         fs::write(&master, &off)?;
         assert!(new.1.check().is_err());
-        new.1.refresh_index_observation(root)?;
+        new.1.written(&master);
         new.1.check()?;
         let saved = ProjectInputs::load(root)?;
         assert_eq!(saved.0.project, new.0.project);

@@ -368,16 +368,11 @@ impl Engine {
         render::path_trace::unavailable()
     }
 
-    /// Keep finished path-traced pictures in a directory, so they outlive this engine.
-    /// Nothing is ever deleted from a directory named this way.
-    pub fn persist_finals(&mut self, directory: PathBuf) -> Result<()> {
-        self.graphics.finals.persist_in(directory, None)
-    }
-
-    /// Keep them in the user's cache, shared by every project and host on this machine. Keys
-    /// describe content, so a copy of a project finds the same pictures. `NOTHING_FINAL_STORE` names
-    /// another directory. The cache holds 20 GB, or `NOTHING_FINAL_STORE_GB`; beyond that the
-    /// pictures used longest ago are deleted and would be traced again.
+    /// Keep finished path-traced pictures in the user's cache, so they outlive this engine. Every
+    /// project and host on this machine shares it. Keys describe content, so a copy of a project
+    /// finds the same pictures. `NOTHING_FINAL_STORE` names another directory. The cache holds
+    /// 20 GB, or `NOTHING_FINAL_STORE_GB`; beyond that the pictures used longest ago are deleted
+    /// and would be traced again.
     pub fn persist_finals_in_user_cache(&mut self) -> Result<()> {
         let directory = match std::env::var_os("NOTHING_FINAL_STORE") {
             Some(directory) => PathBuf::from(directory),
@@ -392,9 +387,7 @@ impl Engine {
                 .context("NOTHING_FINAL_STORE_GB is a whole number of gigabytes above zero")?,
             Err(_) => 20,
         };
-        self.graphics
-            .finals
-            .persist_in(directory, Some(gigabytes << 30))
+        self.graphics.finals.persist_in(directory, gigabytes << 30)
     }
 
     /// A handle that interrupts `render_final` from another thread.
