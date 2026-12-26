@@ -161,7 +161,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.windows_native && '["windows-2025"]' || '["ubuntu-24.04", "windows-2025", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.windows_native && 90 || 45 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -223,6 +223,9 @@ jobs:
           }
           $runtime.FullName >> $env:GITHUB_PATH
           "NOTHING_HOST_BIN=$($runtime.FullName)/nothing-host.exe" >> $env:GITHUB_ENV
+          foreach ($name in @('CARGO_ENCODED_RUSTFLAGS', 'CARGO_PROFILE_DEV_DEBUG', 'FFMPEG_DIR', 'WEBP_DIR')) {
+            "$name=$([Environment]::GetEnvironmentVariable($name))" >> $env:GITHUB_ENV
+          }
       - name: Open, scrub, and play H.264 with audio in Windows Electron
         if: runner.os == 'Windows' && inputs.windows_native
         shell: pwsh
@@ -240,6 +243,20 @@ jobs:
           name: scene-pictures-windows
           path: ${{ runner.temp }}/scene-pictures
           retention-days: 3
+      - name: Generate shared fixtures for the tests on Windows
+        if: runner.os == 'Windows' && inputs.windows_native
+        run: |
+          # The FFmpeg from above only reads movies. This one makes some.
+          /c/msys64/usr/bin/pacman -Sy --needed --noconfirm mingw-w64-ucrt-x86_64-ffmpeg
+          python -m pip install -r fixtures/requirements.txt
+          PATH="/c/msys64/ucrt64/bin:$PATH" "$(command -v python)" -B fixtures/prepare.py
+      - name: Check scenes, films, drafts, the editor and its host, and what the renderer keeps on Windows
+        if: runner.os == 'Windows' && inputs.windows_native
+        run: |
+          cargo test --locked -p nothing-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,native-decode,wgpu/dx12 --lib -- \
+            render:: render_snapshot:: render_policy_tests:: render_runtime:: shader_tests:: \
+            film_tests:: transport:: export:: camera:: graphics:: plan:: preview:: editor:: \
+            host:: inspect:: fitted_cover two_engines never_started
       - name: Install macOS native tools
         if: runner.os == 'macOS'
         run: brew install x264 pkgconf sdl2 webp just
