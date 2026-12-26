@@ -3,7 +3,9 @@ use anyhow::Error;
 use std::{
     borrow::Cow,
     fmt::{self, Display},
+    panic::resume_unwind,
     path::{Path, PathBuf},
+    thread,
 };
 use wgpu::naga::Module;
 
@@ -84,12 +86,34 @@ fn first_mistake(module: &wgpu::ShaderModule) -> Option<wgpu::CompilationMessage
     messages.find(|message| message.message_type == wgpu::CompilationMessageType::Error)
 }
 
+/// So much of the stack do other people's compilers get. Like all readers they
+/// go one step deeper into it for what stands inside of something else. The one
+/// that comes with Windows needs more than a program's first thread has there.
+/// A stack takes memory only as far as somebody goes into it.
+const DEEP: usize = 64 << 20;
+
 /// Let a device compile a shader of an author's that we have read, and make a
 /// pipeline of it.
 ///
 /// No mistake is left in it then. But the compiler of a graphics card can have
 /// limits of its own, and mistakes as well.
 pub(crate) fn card_shader(
+    device: &wgpu::Device,
+    file: &Path,
+    module: Module,
+    pipeline: impl FnOnce(&wgpu::ShaderModule) -> wgpu::RenderPipeline + Send,
+) -> Result<wgpu::RenderPipeline, Mistake> {
+    thread::scope(|scope| {
+        let compiler = thread::Builder::new().name("shader compiler".into());
+        let compiler = compiler.stack_size(DEEP);
+        let compile = || compiled(device, file, module, pipeline);
+        let compiled = compiler.spawn_scoped(scope, compile);
+        let compiled = compiled.expect("there is room for a thread").join();
+        compiled.unwrap_or_else(|panic| resume_unwind(panic))
+    })
+}
+
+fn compiled(
     device: &wgpu::Device,
     file: &Path,
     module: Module,

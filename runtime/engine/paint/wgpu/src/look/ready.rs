@@ -28,7 +28,7 @@ struct Kept {
     waits: u32,
 }
 
-struct Made {
+pub(super) struct Made {
     program: Arc<Program>,
     pipeline: wgpu::RenderPipeline,
 }
@@ -83,20 +83,22 @@ impl Looks {
     }
 
     /// Read a shader and compile it.
+    pub(super) fn make(&self, shader: &Shared<Shader>) -> Result<Made, Mistake> {
+        let program = Program::read(shader.clone())?;
+        let module = linked(&program, self.device.adapter_info().backend);
+        let pipeline = card_shader(&self.device, &shader.file, module, |module| {
+            pipeline(&self.device, &self.layout, module, "look")
+        })?;
+        Ok(Made {
+            program: Arc::new(program),
+            pipeline,
+        })
+    }
+
     fn keep(&mut self, shader: &Shared<Shader>) -> usize {
-        let made = Program::read(shader.clone()).and_then(|program| {
-            let module = linked(&program, self.device.adapter_info().backend);
-            let pipeline = card_shader(&self.device, &shader.file, module, |module| {
-                pipeline(&self.device, &self.layout, module, "look")
-            })?;
-            Ok(Made {
-                program: Arc::new(program),
-                pipeline,
-            })
-        });
         let kept = Some(Kept {
             shader: shader.clone(),
-            made,
+            made: self.make(shader),
             waits: 0,
         });
         match self.kept.iter().position(Option::is_none) {

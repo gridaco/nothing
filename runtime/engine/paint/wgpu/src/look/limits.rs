@@ -356,9 +356,7 @@ fn bytes(module: &Module) -> Option<impl Fn(Handle<Type>) -> u32> {
 mod tests {
     use super::*;
     use crate::{
-        look::Program,
-        shader::{Mistake, own_shader},
-        testing::device,
+        bindings::Bindings, look::Program, shader::Mistake, testing::device, works::Workshop,
     };
     use nothing_picture::{Shader, Shared};
     use std::{fmt::Write, thread};
@@ -430,34 +428,25 @@ mod tests {
         }
     }
 
-    /// Read a text, and make everything of it that a device runs.
-    fn made(text: String) -> Result<wgpu::ComputePipeline, Mistake> {
-        let once = "@group(0) @binding(0) var<storage, read_write> all: vec4f;
-            @compute @workgroup_size(1) fn once() { all = effect(all.xy, all, all.z); }";
-        let joined = format!("{text}\n{once}");
-        let file = "looks/nested.wgsl".into();
-        Program::read(Shared::new(Shader { file, text }))?;
-        let (device, _) = device();
-        let made = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: None,
-            layout: None,
-            module: &own_shader(device, "nested", &joined),
-            entry_point: None,
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        Ok(made)
-    }
-
     /// Whatever these limits let through can be read and made, also by a thread
     /// that has no more stack than the first one on Windows. Others have twice
     /// that.
     #[test]
     fn nothing_deep_takes_the_stack() {
+        let (device, _) = device();
+        let looks = Workshop::new(device, &Bindings::new(device)).looks;
         let on_a_small_stack = |text: String| {
-            let small = thread::Builder::new().stack_size(1 << 20);
-            small.spawn(move || made(text)).unwrap().join().unwrap()
+            let file = "looks/nested.wgsl".into();
+            let shader = Shared::new(Shader { file, text });
+            let small = thread::Builder::new().name("small".into());
+            let make = || looks.make(&shader).map(|_| ());
+            thread::scope(|scope| {
+                let made = small.stack_size(1 << 20).spawn_scoped(scope, make);
+                made.unwrap().join().unwrap()
+            })
         };
+        // Few people have each kind of card, so this tells all that one refuses.
+        let mut refused = Vec::new();
         for kind in [
             "sum",
             "signs",
@@ -479,9 +468,9 @@ mod tests {
             let fits = |many: &usize| in_text(&nested(kind, *many)).is_ok();
             let most = (1..=MOST).rev().find(fits).unwrap();
             assert!(most > 40, "{kind}: only {most}");
-            on_a_small_stack(nested(kind, most)).unwrap_or_else(|error| {
-                panic!("{most} {kind}: {error}");
-            });
+            if let Err(error) = on_a_small_stack(nested(kind, most)) {
+                refused.push(format!("{most} {kind}: {error}"));
+            }
             for many in [most + 1, 100_000] {
                 let error = on_a_small_stack(nested(kind, many)).unwrap_err();
                 let error = error.to_string();
@@ -489,6 +478,7 @@ mod tests {
                 assert!(is_ours, "{many} {kind}: {error}");
             }
         }
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
     }
 
     fn read(text: String) -> Result<(), Mistake> {
