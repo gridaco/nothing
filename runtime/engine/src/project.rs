@@ -153,7 +153,9 @@ impl AuthoringDocument {
                 opening,
             )?
         } else {
-            ncf::standalone_in(&path, bytes, detail, drafts, rate, observe, None, opening)?
+            ncf::standalone_in(
+                &path, bytes, detail, drafts, rate, observe, None, previous, opening,
+            )?
         };
         document.project = document.project.resolve_inputs(base, observe)?;
         Ok(document)
@@ -226,6 +228,7 @@ impl AuthoringDocument {
                         None,
                         observe,
                         Some(root),
+                        None,
                         None,
                     )?;
                     let doc = &scene

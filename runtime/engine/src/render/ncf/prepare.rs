@@ -20,6 +20,7 @@ use std::{
 use yoke::Yoke;
 
 impl Scene {
+    #[cfg(test)]
     pub(crate) fn prepare(
         document: Arc<NcfDocument>,
         fonts: Arc<FontBindings>,
@@ -406,6 +407,16 @@ mod tests {
     use crate::project::FrameRate;
     use crate::render::ncf::Scene;
 
+    /// The index of the first movie in a project's scenes.
+    #[cfg(unix)]
+    fn movie_in(document: &crate::AuthoringDocument) -> &Arc<media::Footage> {
+        let mut movies = document
+            .project
+            .scenes()
+            .flat_map(|layer| layer.scene.media.values());
+        movies.next().expect("a movie in a scene")
+    }
+
     #[cfg(unix)]
     #[test]
     fn each_scene_reference_resolves_assets_from_its_declaring_path() -> Result<()> {
@@ -452,19 +463,8 @@ mod tests {
     #[cfg(all(feature = "host-audio", unix))]
     #[test]
     fn timeline_edit_reuses_movie_indexes_until_the_source_or_profile_changes() -> Result<()> {
-        use crate::{
-            AuthoringDocument, graphics::PreparedAssets, project::Drafts,
-            project_watch::ProjectInputs,
-        };
+        use crate::{graphics::PreparedAssets, project::Drafts, project_watch::ProjectInputs};
         use std::fs;
-
-        fn nested_movie(document: &AuthoringDocument) -> &Arc<media::Footage> {
-            let mut movies = document
-                .project
-                .scenes()
-                .flat_map(|layer| layer.scene.media.values());
-            movies.next().expect("movie inside the placed scene")
-        }
 
         let dir = tempfile::tempdir()?;
         let root = dir.path();
@@ -494,7 +494,7 @@ mod tests {
             Some((&initial_assets, &initial_inputs)),
             &edit_inputs,
         )?;
-        assert!(Arc::ptr_eq(nested_movie(&initial), nested_movie(&edit)));
+        assert!(Arc::ptr_eq(movie_in(&initial), movie_in(&edit)));
         assert!(Arc::ptr_eq(
             &initial_assets.profiles[&direct],
             &edit_assets.profiles[&direct]
@@ -509,7 +509,7 @@ mod tests {
             Some((&edit_assets, &edit_inputs)),
             &faster_inputs,
         )?;
-        assert!(Arc::ptr_eq(nested_movie(&edit), nested_movie(&faster)));
+        assert!(Arc::ptr_eq(movie_in(&edit), movie_in(&faster)));
         assert!(!Arc::ptr_eq(
             &edit_assets.profiles[&direct],
             &faster_assets.profiles[&direct]
@@ -536,11 +536,55 @@ mod tests {
             Some((&edit_assets, &edit_inputs)),
             &replaced_inputs,
         )?;
-        assert!(!Arc::ptr_eq(nested_movie(&edit), nested_movie(&replaced)));
+        assert!(!Arc::ptr_eq(movie_in(&edit), movie_in(&replaced)));
         assert!(!Arc::ptr_eq(
             &edit_assets.profiles[&direct],
             &replaced_assets.profiles[&direct]
         ));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_scene_opened_by_itself_keeps_its_movie_index_until_the_movie_is_replaced() -> Result<()> {
+        use crate::{project::Drafts, project_watch::ProjectInputs};
+        use std::fs;
+
+        let dir = tempfile::tempdir()?;
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/video/numbered-vfr.generated.mp4");
+        let movie = dir.path().join("clip.mp4");
+        let scene = dir.path().join("cut.nothing");
+        let artwork = r#"<scene width="640" height="360" frame-rate="24">
+          <sequence href="clip.mp4" begin="0f" dur="8f" source-start="0s"/>
+        </scene>"#;
+        fs::copy(&fixture, &movie)?;
+        fs::write(&scene, artwork)?;
+        let (opened, _) = ProjectInputs::load(&scene)?;
+        let edited = |from: &str, to: &str| {
+            let text = artwork.replace(from, to);
+            let draft = Drafts::from([(scene.clone(), text.into_bytes().into())]);
+            ProjectInputs::load_candidate(&scene, Some(&draft), Some(&opened)).map(|(next, _)| next)
+        };
+        for (from, to) in [
+            ("<sequence", r#"<sequence opacity="0.5""#),
+            (r#"begin="0f""#, r#"begin="4f""#),
+            (r#"frame-rate="24""#, r#"frame-rate="30""#),
+        ] {
+            let next = edited(from, to)?;
+            assert!(Arc::ptr_eq(movie_in(&opened), movie_in(&next)), "{to}");
+        }
+        let error = edited("8f", "50s")
+            .err()
+            .expect("a kept index must still validate the requested source interval");
+        assert!(format!("{error:#}").contains("source interval"));
+
+        let reloaded = || ProjectInputs::load_candidate(&scene, None, Some(&opened));
+        assert!(Arc::ptr_eq(movie_in(&opened), movie_in(&reloaded()?.0)));
+        let replacement = dir.path().join("new.mp4");
+        fs::copy(&fixture, &replacement)?;
+        fs::rename(replacement, &movie)?;
+        assert!(!Arc::ptr_eq(movie_in(&opened), movie_in(&reloaded()?.0)));
         Ok(())
     }
 

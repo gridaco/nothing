@@ -60,6 +60,7 @@ pub(super) fn standalone_in(
     sampling_rate: Option<FrameRate>,
     observe: &mut dyn FnMut(&Path, InputOwner),
     font_root: Option<&Path>,
+    previous: Option<&AuthoringDocument>,
     opening: Option<&mut crate::render::ncf::OpeningMedia>,
 ) -> Result<AuthoringDocument> {
     let file = path.file_name().context("scene needs a file name")?;
@@ -122,18 +123,15 @@ pub(super) fn standalone_in(
             references.insert(source, Arc::clone(&document));
             Ok(document)
         };
-        let scene = Arc::new(if let Some(opening) = opening {
-            Scene::prepare_with_media(
-                Arc::clone(&document),
-                fonts,
-                &mut load,
-                &mut dependency,
-                None,
-                Some(opening),
-            )?
-        } else {
-            Scene::prepare(Arc::clone(&document), fonts, &mut load, &mut dependency)?
-        });
+        let previous = previous.and_then(|document| document.prepared_scenes.get(path));
+        let scene = Arc::new(Scene::prepare_with_media(
+            Arc::clone(&document),
+            fonts,
+            &mut load,
+            &mut dependency,
+            previous.map(Arc::as_ref),
+            opening,
+        )?);
         let audio = ncf_audio::clips(
             &document,
             ncf_audio::Window {
