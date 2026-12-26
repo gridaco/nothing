@@ -199,11 +199,11 @@ fn many_images_take_turns() {
         let other = within(&mut painter, &picture, Quality::Draft, room);
         // The textures of the last window are still there.
         assert_eq!(painter.pool.bytes() <= room.bytes, helps);
-        for (one, other) in one.iter().zip(bytes(&other.unwrap())) {
-            let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max();
-            let close = off.map(f64::from) <= Some(1. + coarse());
-            assert!(close, "{sigma}: {one:?} {other:?}");
-        }
+        let (count, most) = apart(&one, &bytes(&other.unwrap()));
+        assert!(
+            f64::from(most) <= 1. + coarse(),
+            "{sigma}: {count} are off by up to {most}"
+        );
     }
 }
 

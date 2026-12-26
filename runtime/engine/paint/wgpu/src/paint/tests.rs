@@ -253,6 +253,16 @@ fn effects(effects: Vec<Effect>) -> Group {
     }
 }
 
+/// How many pixels are off by more than one, and how far the worst one is.
+fn apart(one: &[[u8; 4]], other: &[[u8; 4]]) -> (usize, u8) {
+    let off = one.iter().zip(other).map(|(one, other)| {
+        let parts = one.iter().zip(other).map(|(a, b)| a.abs_diff(*b));
+        parts.max().unwrap_or(0)
+    });
+    let off: Vec<_> = off.filter(|&off| off > 1).collect();
+    (off.len(), off.into_iter().max().unwrap_or(0))
+}
+
 fn light(stored: f64) -> f64 {
     if stored <= 0.04045 {
         stored / 12.92

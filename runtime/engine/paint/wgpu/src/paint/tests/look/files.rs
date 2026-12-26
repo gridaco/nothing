@@ -1,7 +1,7 @@
 //! What an author can write in a file, and what happens if something is wrong
 //! with it.
 use super::*;
-use std::sync::Arc;
+use std::{fmt::Write as _, sync::Arc};
 use wgpu::Backend;
 
 /// A box with a look on it, and a second one beside it.
@@ -179,6 +179,7 @@ fn a_card_takes_small_matrices() {
 #[test]
 fn a_card_writes_by_index() {
     let mut painter = painter();
+    let mut wrong = String::new();
     for body in [
         "var ink = vec4f(); ink[i] = 0.75; return ink.y - ink.x;",
         "var ink = vec4f(0.5); ink[i] += 0.25; return ink.y;",
@@ -191,7 +192,26 @@ fn a_card_writes_by_index() {
         "var all: Kept; all.ink[i] = 0.75; return all.ink.y - all.ink.w;",
         "var all: Kept; all.turns[i][i] = vec2f(0.0, 0.75); return all.turns[1][1].y;",
         "var all: Kept; all.turns[i][i][i] = 0.75; return all.turns[1][1].y - all.turns[1][0].y;",
+        "var all: Kept; all.turns[i] = mat2x2f(0.0, 0.0, 0.0, 0.75); return all.turns[1][1].y;",
         "var all: Kept; all.turn[i] = vec2f(0.75); all.turn[i][0] = 0.0; return all.turn[1].y;",
+        "var all: Kept; fill(&all, i, 0.75); return all.list[1] - all.list[0];",
+        "own.list[i] = 0.75; return own.list[1] - own.list[0];",
+        "own.turns[i][i] = vec2f(0.0, 0.75); return own.turns[1][1].y;",
+        "var both: Both; both.all[i].list[i] = 0.75; return both.all[1].list[1];",
+        "var all = array(Kept(), Kept()); all[i].list[i] = 0.75;
+         return all[1].list[1] - all[0].list[1];",
+        "var all = array(Kept(), Kept()); all[i].ink[i] = 0.75; return all[1].ink.y;",
+        "var all = array(Kept(), Kept()); all[i].turns[i][i].y = 0.75;
+         return all[1].turns[1][1].y;",
+        "var turns = array(mat2x2f(), mat2x2f()); turns[i][i] = vec2f(0.0, 0.75);
+         return turns[1][1].y;",
+        "var turns = array(mat3x3f(), mat3x3f()); turns[i][i][i] = 0.75; return turns[1][1].y;",
+        "var rows = array(array(0.0, 0.0), array(0.0, 0.0)); rows[i][i] = 0.75;
+         return rows[1][1] - rows[0][1];",
+        "var all: Kept; var turns = all.turns; turns[i][i] = vec2f(0.0, 0.75); all.turns = turns;
+         return all.turns[1][1].y;",
+        "var all = array(Kept(), Kept()); var list = all[i].list; list[i] = 0.75;
+         all[i].list = list; return all[1].list[1] - all[0].list[1];",
         "var ink = vec4f(); put(&ink, i, 0.75); return ink.y - ink.w;",
         "kept[i][i + 1] = 0.75; return kept[1].z - kept[0].z;",
         // Past the end is the last one.
@@ -206,20 +226,35 @@ fn a_card_writes_by_index() {
         "var all: Kept;
          for (var k = 0; k < 2; k++) { all.list[k] = 0.25 + 0.5 * f32(k); all.ink[k] = 1.0; }
          return all.list[i] * all.ink[i];",
+        // How often is only known on the card.
+        "var list = array(0.0, 0.0, 0.0);
+         for (var k = 0; k <= i; k++) { list[k] = 0.75 * f32(k); }
+         return list[1];",
+        "var all: Kept; for (var k = 0; k <= i; k++) { all.list[k] = 0.75 * f32(k); }
+         return all.list[1];",
+        "var all: Kept; for (var k = 0; k <= i; k++) { all.turns[k][k].y = 0.75; }
+         return all.turns[1][1].y;",
         "var ink = vec4f();
          switch i { case 1: { ink[i] = 0.75; } default: { ink[i + 1] = 0.5; } }
          return ink.y - ink.z;",
     ] {
         let text = format!(
             "struct Kept {{ ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2>, list: array<f32, 3> }}
+             struct Both {{ much: f32, all: array<Kept, 2> }}
              var<private> kept: array<vec3f, 2>;
+             var<private> own: Kept;
              fn put(ink: ptr<function, vec4f>, i: i32, much: f32) {{ (*ink)[i] = much; }}
+             fn fill(all: ptr<function, Kept>, i: i32, much: f32) {{ (*all).list[i] = much; }}
              fn shown(i: i32) -> f32 {{ {body} }}
              fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color * shown(i32(color.a)); }}"
         );
-        let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
-        assert_eq!(painted[40 * 5 + 5], [191, 0, 0, 191], "{body}");
+        let shown = painted(&mut painter, &boxes(&text, 1.), Quality::Draft);
+        let shown = shown.map(|it| bytes(&it)[40 * 5 + 5]);
+        if !matches!(shown, Ok([191, 0, 0, 191])) {
+            let _ = writeln!(wrong, "{body}\n  {shown:?}");
+        }
     }
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// An `alias` is only another name for a type, also if two stand for the same.
