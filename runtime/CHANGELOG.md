@@ -94,6 +94,10 @@
 - The app can open and edit a film that has a soft line break (U+2028) in a
   text, a marker or the name of a file. Text that you paste from another app can
   hold one. The film used to close with an error about JSON.
+- A scene or a composition that you bring into a film from its folder can be
+  changed like the others. Changes to such a scene were never saved, and some
+  later ones to other scenes weren't either. A composition couldn't be changed
+  at all, and renaming one of its markers closed the film.
 - Edits, undo and redo are quick in a scene with movies that is open by itself,
   as they are in a film. Each one used to read the movies again from start to
   end. The native player did that, too, whenever a file changed on disk.

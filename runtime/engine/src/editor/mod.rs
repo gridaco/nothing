@@ -30,8 +30,8 @@ use history::{Direction, History, SelectionChange, Step};
 use selection::Bookmark;
 
 use crate::{
-    AuthoringDocument, Frame, Project, RevisionChange,
-    host::{OpenOptions, PreparedSnapshot, Viewer},
+    Frame, Project, RevisionChange,
+    host::{OpenOptions, PreparedSnapshot, ProjectSnapshot, Viewer},
     inspect::Inspection,
     project::{
         Drafts, Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
@@ -667,17 +667,23 @@ impl DocumentStep {
     }
 }
 
-/// Read the text of every index and detail a document was loaded from.
-fn read_indexes(entry: &Path, document: &AuthoringDocument) -> anyhow::Result<Draft> {
-    let mut files = Drafts::new();
+/// Read the text of every index and detail of a film that `held` lacks.
+fn read_texts(entry: &Path, film: &ProjectSnapshot, held: &Drafts) -> anyhow::Result<Drafts> {
+    let mut texts = Drafts::new();
     for file in std::iter::once(entry)
-        .chain(document.nested_indexes())
-        .chain(document.detail_sources())
+        .chain(film.document.nested_indexes())
+        .chain(film.document.detail_sources())
+        .filter(|file| !held.contains_key(*file))
     {
         let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
-        files.insert(file.to_owned(), bytes.into());
+        texts.insert(file.to_owned(), bytes.into());
     }
-    Ok(Arc::new(files))
+    if !texts.is_empty() {
+        // No input has changed since the loader first looked at it, so these
+        // are the bytes it read.
+        film.inputs.check()?;
+    }
+    Ok(texts)
 }
 
 /// Where a row is written. A row inside a use of a composition is written in
@@ -908,6 +914,9 @@ pub struct EditorSession {
     unsaved: Option<String>,
     saved: Draft,
     working: Draft,
+    /// The text of each file that a drop brought in, as it was then. The steps
+    /// from before the drop don't hold it.
+    brought: Drafts,
     history: History<DocumentStep, Bookmark>,
     /// Paints the selection outline.
     interface: InterfacePainter,
@@ -1003,10 +1012,7 @@ impl EditorSession {
 
     fn from_viewer(path: PathBuf, saving: Saving, viewer: Viewer) -> anyhow::Result<Self> {
         let saved_inputs = viewer.snapshot.inputs.clone();
-        // No input has changed since the loader first looked at it, so these
-        // are the bytes it read.
-        let saved = read_indexes(&path, &viewer.snapshot.document)?;
-        saved_inputs.check()?;
+        let saved: Draft = Arc::new(read_texts(&path, &viewer.snapshot, &Drafts::new())?);
         let watch = ProjectWatch::new(&saved_inputs)?;
         let mut id = [0; 16];
         getrandom::fill(&mut id).context("identify editor session")?;
@@ -1039,6 +1045,7 @@ impl EditorSession {
             unsaved: None,
             saved: Arc::clone(&saved),
             working: saved,
+            brought: Drafts::new(),
             history: History::default(),
             interface: InterfacePainter::default(),
         })
@@ -1815,10 +1822,20 @@ impl EditorSession {
             return Err(self.disk_conflict());
         }
         let (change, next) = candidate.map_err(EditorError::operation)?;
+        let brought =
+            read_texts(&self.path, &next.snapshot, &bytes).map_err(EditorError::operation)?;
         let transition = self
             .activate(next, change, false)
             .map_err(EditorError::operation)?;
         self.working = bytes;
+        if !brought.is_empty() {
+            // What a drop brought in is part of the film from here on, as its file has it.
+            Arc::make_mut(&mut self.working).extend(brought.clone());
+            Arc::make_mut(&mut self.saved).extend(brought.clone());
+            self.brought.extend(brought);
+            self.saved_inputs.adopt(&self.viewer.snapshot.inputs);
+            self.watch.accepted(&self.saved_inputs);
+        }
         Ok(transition)
     }
 
@@ -2377,7 +2394,13 @@ impl EditorSession {
             Step::Document(document, selection) => (document, selection),
         };
         let draft = if let Some(files) = &document.files {
-            Arc::clone(files)
+            let mut draft = Arc::clone(files);
+            for (file, text) in &self.brought {
+                if !draft.contains_key(file) {
+                    Arc::make_mut(&mut draft).insert(file.clone(), Arc::clone(text));
+                }
+            }
+            draft
         } else if !document.markers.is_empty() {
             let mut files = Drafts::clone(&self.working);
             for marker in document.markers.iter().rev() {
@@ -2500,10 +2523,8 @@ impl EditorSession {
         // Read what is on disk before anything is given up for it.
         let disk = (|| -> anyhow::Result<_> {
             let (change, next) = self.prepare(None)?;
-            // Nothing has changed since the loader looked, so these are the bytes it read.
-            let bytes = read_indexes(&self.path, &next.snapshot.document)?;
-            next.snapshot.inputs.check()?;
-            Ok((change, next, bytes))
+            let bytes = read_texts(&self.path, &next.snapshot, &Drafts::new())?;
+            Ok((change, next, Arc::new(bytes)))
         })();
         let (change, next, bytes) = disk.map_err(|error| self.reject(error))?;
         let inputs = next.snapshot.inputs.clone();
@@ -2519,6 +2540,7 @@ impl EditorSession {
             .map(|gesture| gesture.selection_before);
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
+        self.brought.clear();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         // A copy of the film as it was would undo what came from outside.
@@ -2564,16 +2586,15 @@ impl EditorSession {
         }
         let mut install = || -> anyhow::Result<_> {
             let (change, next) = self.prepare(None)?;
-            // Nothing has changed since the loader looked, so these are the bytes it read.
-            let bytes = read_indexes(&self.path, &next.snapshot.document)?;
-            next.snapshot.inputs.check()?;
+            let bytes = read_texts(&self.path, &next.snapshot, &Drafts::new())?;
             let inputs = next.snapshot.inputs.clone();
             let transition = self.activate(next, change, true)?;
-            Ok((bytes, inputs, transition))
+            Ok((Arc::new(bytes), inputs, transition))
         };
         let (bytes, inputs, transition) = install().map_err(|error| self.reject(error))?;
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
+        self.brought.clear();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         self.history = History::default();

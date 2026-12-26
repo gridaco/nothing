@@ -354,7 +354,7 @@ An overlay or a sound starts where the shot beside it lands, or on the frame wit
 
 **Scope and clock.** The rows go into the index of `scope`, a use of a composition, or of the scope the editor shows. `frame` counts on that index's clock. A path inside a new row or a new artwork file is written from the folder it is in.
 
-**Import.** A file from outside the film is copied into `assets/` under the opened folder, so the folder stays one unit that can be moved. The same file brought in twice is one file, and another file of that name gets a number. With `link`, nothing is copied and the row names the file where it is. A file already under the opened folder is used in place. Import is not part of the edit: undo does not remove the copy.
+**Import.** A file from outside the film is copied into `assets/` under the opened folder, so the folder stays one unit that can be moved. The same file brought in twice is one file, and another file of that name gets a number. With `link`, nothing is copied and the row names the file where it is. A file already under the opened folder is used in place, and an edit inside it is written to that file. Import is not part of the edit: undo does not remove the copy.
 
 **New artwork files.** Auto-save writes the file with the drop. In manual-save mode, the file remains in the draft until `save`. Undo removes its row and drops any unwritten file from the draft. An already written file stays on disk.
 
