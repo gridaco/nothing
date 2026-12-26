@@ -1,8 +1,6 @@
 //! Curves as short straight lines.
-use nothing_picture::{Bounds, Outline, Rule, Trace, Verb};
+use nothing_picture::{Bounds, Curve, Outline, Point, Rule, Trace, Verb};
 use std::f64::consts::{FRAC_PI_2, PI};
-
-type Point = [f64; 2];
 
 /// Chains of straight lines. A line closes each of them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -14,7 +12,7 @@ pub(super) struct Chains {
     near: Option<Bounds>,
 }
 
-/// More lines than this for one curve show nothing that fewer don't.
+/// More lines than this for a round corner show nothing that fewer don't.
 const MOST: f64 = 16_384.;
 
 /// What is left out of a chain strays by so much of what a curve may.
@@ -62,7 +60,7 @@ impl Chains {
 
     fn line(&mut self, to: Point) {
         if let [.., before, last] = self.points[self.start()..]
-            && self.passes(&[before.map(f64::from), last.map(f64::from), to])
+            && self.passes([before.map(f64::from), last.map(f64::from), to].into_iter())
         {
             // The way past what is near can be as short.
             self.points.pop();
@@ -109,14 +107,13 @@ impl Chains {
     }
 
     /// Whether nothing between some points comes near.
-    fn passes(&self, points: &[Point]) -> bool {
-        let Some(Bounds { min, max }) = self.near else {
+    fn passes(&self, points: impl Iterator<Item = Point>) -> bool {
+        let Some(near) = self.near else {
             return false;
         };
-        (0..2).any(|axis| {
-            points.iter().all(|at| at[axis] < min[axis])
-                || points.iter().all(|at| at[axis] > max[axis])
-        })
+        let mut around = Bounds::NOTHING;
+        points.for_each(|point| around.meet(point));
+        (0..2).any(|axis| around.max[axis] < near.min[axis] || around.min[axis] > near.max[axis])
     }
 
     /// Clockwise around a box from its top left corner. Each corner is a
@@ -133,7 +130,9 @@ impl Chains {
                 std::array::from_fn(|axis| corner[axis] + INWARD[quarter][axis] * radii[axis]);
             // A step of an angle strays `radius * (1 - cos(angle / 2))`.
             let slack = (stray / radii[0].max(radii[1])).min(1.);
-            let steps = steps(FRAC_PI_2 / (2. * (1. - slack).acos()));
+            let steps = (FRAC_PI_2 / (2. * (1. - slack).acos()))
+                .ceil()
+                .clamp(1., MOST) as usize;
             for step in 0..=steps {
                 let angle = PI + FRAC_PI_2 * (quarter as f64 + step as f64 / steps as f64);
                 // The ends of a quarter lie exactly on the box.
@@ -149,72 +148,28 @@ impl Chains {
     }
 
     fn trace(&mut self, trace: &Trace, stray: f64) {
-        let mut points = trace.points().iter().map(|point| point.map(f64::from));
-        let mut weights = trace.weights().iter().copied().map(f64::from);
-        let mut next = || points.next().expect("a trace holds what its verbs take");
-        let mut at = [0.; 2];
-        for verb in trace.verbs() {
+        for (verb, curve) in trace.drawn() {
             match verb {
                 Verb::Move => {
                     self.end();
-                    at = next();
-                    self.line(at);
-                }
-                Verb::Line => {
-                    at = next();
-                    self.line(at);
-                }
-                Verb::Quad => {
-                    let [bend, to] = [next(), next()];
-                    let steps = steps((length(bent(at, bend, to)) / (4. * stray)).sqrt());
-                    self.curve(steps, &[at, bend, to], |t| {
-                        let s = 1. - t;
-                        weigh([(s * s, at), (2. * s * t, bend), (t * t, to)])
-                    });
-                    at = to;
-                }
-                Verb::Conic => {
-                    let [bend, to] = [next(), next()];
-                    let weight = weights.next().expect("a trace holds what its verbs take");
-                    let steps = steps(conic_steps(at, bend, to, weight, stray));
-                    self.curve(steps, &[at, bend, to], |t| {
-                        let s = 1. - t;
-                        let shares = [s * s, 2. * weight * s * t, t * t];
-                        let all: f64 = shares.iter().sum();
-                        let [a, b, c] = shares.map(|share| share / all);
-                        weigh([(a, at), (b, bend), (c, to)])
-                    });
-                    at = to;
-                }
-                Verb::Cubic => {
-                    let [leave, arrive, to] = [next(), next(), next()];
-                    let bent = length(bent(at, leave, arrive)).max(length(bent(leave, arrive, to)));
-                    let steps = steps((0.75 * bent / stray).sqrt());
-                    self.curve(steps, &[at, leave, arrive, to], |t| {
-                        let s = 1. - t;
-                        weigh([
-                            (s * s * s, at),
-                            (3. * s * s * t, leave),
-                            (3. * s * t * t, arrive),
-                            (t * t * t, to),
-                        ])
-                    });
-                    at = to;
+                    self.line(curve.start());
                 }
                 Verb::Close => self.end(),
+                _ => self.curve(&curve, stray),
             }
         }
         self.end();
     }
 
-    /// Follow a curve, which stays between its points.
-    fn curve(&mut self, steps: usize, points: &[Point], at: impl Fn(f64) -> Point) {
-        if !self.passes(points) {
+    fn curve(&mut self, curve: &Curve, stray: f64) {
+        // It stays between the points of its frame.
+        if !curve.is_line() && !self.passes(curve.frame()) {
+            let steps = curve.steps(stray);
             for step in 1..steps {
-                self.line(at(step as f64 / steps as f64));
+                self.line(curve.at(step as f64 / steps as f64));
             }
         }
-        self.line(points[points.len() - 1]);
+        self.line(curve.end());
     }
 }
 
@@ -277,39 +232,8 @@ fn way(from: [f32; 2], to: [f32; 2]) -> Point {
     [0, 1].map(|axis| f64::from(to[axis]) - f64::from(from[axis]))
 }
 
-fn steps(needed: f64) -> usize {
-    // A curve with a point that isn't finite is dropped later.
-    needed.ceil().clamp(1., MOST) as usize
-}
-
-fn weigh<const N: usize>(points: [(f64, Point); N]) -> Point {
-    points.iter().fold([0.; 2], |[x, y], (share, at)| {
-        [x + share * at[0], y + share * at[1]]
-    })
-}
-
-/// How far three points are from lying evenly on a line.
-fn bent(a: Point, b: Point, c: Point) -> Point {
-    [0, 1].map(|axis| a[axis] - 2. * b[axis] + c[axis])
-}
-
 fn length([x, y]: Point) -> f64 {
     x.hypot(y)
-}
-
-/// J. Zheng and T. Sederberg, "Estimating Tessellation Parameter Intervals for
-/// Rational Curves and Surfaces", ACM Transactions on Graphics 19(1), 2000.
-fn conic_steps(from: Point, bend: Point, to: Point, weight: f64, stray: f64) -> f64 {
-    let middle = [0, 1].map(|axis| {
-        let [a, b, c] = [from[axis], bend[axis], to[axis]];
-        (a.min(b).min(c) + a.max(b).max(c)) / 2.
-    });
-    let [from, bend, to] =
-        [from, bend, to].map(|point| [point[0] - middle[0], point[1] - middle[1]]);
-    let farthest = length(from).max(length(bend)).max(length(to));
-    let second = [0, 1].map(|axis| from[axis] - 2. * weight * bend[axis] + to[axis]);
-    let shift = (farthest / stray - 1.).max(0.) * (2. - 2. * weight).abs();
-    ((length(second) / stray + shift) / (4. * weight.min(1.))).sqrt()
 }
 
 #[cfg(test)]

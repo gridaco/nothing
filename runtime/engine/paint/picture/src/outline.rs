@@ -242,7 +242,7 @@ impl Trace {
     }
 
     /// Each verb with what it draws. A move is a line that stays at its point.
-    pub(crate) fn drawn(&self) -> impl Iterator<Item = (Verb, Curve)> {
+    pub fn drawn(&self) -> impl Iterator<Item = (Verb, Curve)> {
         let mut points = self.points.iter().map(|point| point.map(f64::from));
         let mut weights = self.weights.iter().map(|&weight| f64::from(weight));
         let [mut start, mut here] = [[0.; 2]; 2];
