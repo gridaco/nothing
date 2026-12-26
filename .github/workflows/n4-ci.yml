@@ -240,7 +240,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Windows' && inputs.windows_native
         with:
-          name: scene-pictures-windows
+          name: scene-pictures-${{ runner.os }}
           path: ${{ runner.temp }}/scene-pictures
           retention-days: 3
       - name: Generate shared fixtures for the tests on Windows
@@ -390,6 +390,64 @@ jobs:
           node hosts/sidecar/test/native-movie-validation.mjs
           node web/editor-kit/test/scene-render-native.mjs
           LIBRARY_PATH="$(sdl2-config --prefix)/lib" just editor-test
+
+  # The Windows job paints them, too, with its own build.
+  pictures:
+    name: Pictures of every scene (${{ matrix.os }})
+    if: ${{ inputs.windows_native }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install movie tools and image libraries, and on Linux a graphics device in software
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install ffmpeg pkgconf webp
+          else
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+              ffmpeg libfontconfig-dev libvulkan1 libwebp-dev mesa-vulkan-drivers pkg-config
+          fi
+      - name: Paint the scenes and films of the repository
+        run: |
+          git -C .. submodule update --init --checkout third_party/externals/fixtures
+          cargo build --locked -p nothing-engine --no-default-features --bin nothing
+          python3 tools/scene-pictures.py paint target/debug/nothing "$RUNNER_TEMP/scene-pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scene-pictures-${{ runner.os }}
+          path: ${{ runner.temp }}/scene-pictures
+          retention-days: 3
+
+  compare:
+    name: Compare every scene on macOS, Windows and Linux
+    if: ${{ !cancelled() && inputs.windows_native }}
+    needs: [platform, pictures]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: scene-pictures-*
+          path: ${{ runner.temp }}/pictures
+      - name: Compare Windows and Linux with macOS
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r fixtures/requirements.txt
+          for system in Windows Linux; do
+            echo "macOS here, $system there:"
+            .venv/bin/python tools/scene-pictures.py compare --most 80 \
+              "$RUNNER_TEMP/pictures/scene-pictures-macOS" "$RUNNER_TEMP/pictures/scene-pictures-$system"
+          done
 
   behavior:
     name: Behavior tests (Ubuntu)

@@ -8,9 +8,9 @@ each, bring the folders together, then compare them. From runtime/
 
 `--only` takes a part of a path. Comparing needs fixtures/requirements.txt.
 
-Contributor CI paints on Windows when it is started by hand, and keeps the
-folder for a few days. Text in a font that a system brings itself looks
-different on the next one.
+Contributor CI does both for macOS, Windows and Linux when it is started by
+hand, and keeps the folders for a few days. Text in a font that a system
+brings itself looks different on the next one.
 """
 
 import argparse
