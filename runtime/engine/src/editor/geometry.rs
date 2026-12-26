@@ -7,7 +7,7 @@ use crate::{
     graphics::{Content, Graphic, SampleTime, uses_footage},
     inspect::{Inspection, Placement},
     project_watch::InputOwner,
-    render::{LayerSample, affine::LayerSpace, sample_layer},
+    render::{LayerSample, affine::LayerSpace, ncf::Sight, sample_layer},
 };
 use anyhow::{Context, Result, ensure};
 use coverage::{
@@ -15,7 +15,9 @@ use coverage::{
     intersect_polygon, point_coverage, sample_clip, uncertain_paint,
 };
 pub(super) use coverage::{GeometryAssets, NativeCoverageCache};
+use nothing_editor_hud::TransformBox;
 use nothing_format::ncf::UnqualifiedAttributes;
+use nothing_picture::{Pen, Place, Rule};
 pub use outline::{Mark, Outline};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -221,11 +223,20 @@ pub(super) fn ncf_pose(
     )
 }
 
-pub(super) fn affine(matrix: &skia_safe::Matrix) -> super::transform::Affine {
-    let mut values = [0.; 9];
-    matrix.get_9(&mut values);
-    let [a, c, e, b, d, f, ..] = values.map(f64::from);
+pub(super) fn affine(place: &Place) -> super::transform::Affine {
+    let [[a, b], [c, d], [e, f]] = place.columns();
     super::transform::Affine { a, b, c, d, e, f }
+}
+
+/// A box of a layer, with where that stands.
+pub(super) fn transform_box(bounds: &nothing_picture::Bounds, sight: &Sight) -> TransformBox {
+    TransformBox::new(sides(bounds), affine(&sight.place()).rows())
+}
+
+/// Left, top, right, bottom.
+fn sides(bounds: &nothing_picture::Bounds) -> [f64; 4] {
+    let ([left, top], [right, bottom]) = (bounds.min, bounds.max);
+    [left, top, right, bottom]
 }
 
 /// An ordinal can be rebound to an unchanged branch when each selected child
@@ -379,12 +390,8 @@ pub(super) fn resolve(
     if ncf_scene(project, placement).is_some() {
         view.local_frame = Some(scope_clock);
         if let Some(pose) = ncf_pose(project, inspection, frame, target, pose)? {
-            let r = pose.bounds;
-            let bounds = [r.left, r.top, r.right, r.bottom].map(f64::from);
-            let matrix = affine(&pose.matrix);
-            let [a, b, c, d] =
-                corners(bounds).map(|point| super::boxed_resize::project(&pose.matrix, point));
-            let [Some(a), Some(b), Some(c), Some(d)] = [a, b, c, d] else {
+            let quad = pose.bounds.corners().map(|corner| pose.sight.at(corner));
+            let [Some(a), Some(b), Some(c), Some(d)] = quad else {
                 return Ok(view);
             };
             let quad = [a, b, c, d];
@@ -395,8 +402,10 @@ pub(super) fn resolve(
                 f64::from(project.size[1]),
             ];
             view.visibility = Visibility::Visible;
-            view.local_bounds = Some(bounds);
-            view.local_to_composition = (!pose.matrix.has_perspective()).then(|| matrix.rows());
+            view.local_bounds = Some(sides(&pose.bounds));
+            let place = pose.sight.place();
+            view.local_to_composition =
+                (!pose.sight.is_in_space()).then_some([place.across, place.down]);
             view.composition_quad = Some(quad);
             view.outline = Some(Outline {
                 showing: intersect_polygon(quad.to_vec(), LayerSpace::default(), window),
@@ -687,20 +696,16 @@ impl Picker<'_> {
                     standalone,
                 } => {
                     use crate::render::ncf::PickArea as NcfArea;
-                    use skia_safe::{Path, Point};
-                    let local = |point| {
-                        let [x, y] = sample.space.to_local(point).map(|value| value as f32);
-                        Point::new(x, y)
-                    };
+                    let local = |point| sample.space.to_local(point);
                     let query = match area {
                         PickArea::Point { at, live: true, .. } => Some(NcfArea::Point(local(*at))),
                         PickArea::Point { .. } => None,
-                        PickArea::Marquee(points) => Some(NcfArea::Region(Path::polygon(
-                            &points.iter().copied().map(local).collect::<Vec<_>>(),
-                            true,
-                            None,
-                            false,
-                        ))),
+                        PickArea::Marquee(points) => {
+                            let mut pen = Pen::default();
+                            pen.polygon(points.iter().copied().map(local));
+                            let marquee = pen.finish(Rule::NonZero);
+                            Some(NcfArea::Region(nothing_picture::Outline::Trace(marquee)))
+                        }
                     };
                     if let Some(query) = query {
                         let time = nothing_format::ncf::frame_time(scope_clock, fps.0, fps.1);

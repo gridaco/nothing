@@ -1,23 +1,23 @@
 //! The outlines of shapes: boxes, paths, lines, text and boolean groups.
 use super::{
-    Element, elements,
+    Element, box_fits, elements, fit,
     moment::Moment,
-    outline::{self, Region},
+    outline::{self, Region, rect},
     text,
 };
 use anyhow::{Context, Result, bail, ensure};
-use nothing_picture::Outline;
-use skia_safe::{ContourMeasureIter, Path, PathDirection, PathOp, Point, RRect, Rect};
+use nothing_picture::{Bounds, Outline};
+use skia_safe::{ContourMeasureIter, Path, PathDirection, PathOp, Point, RRect};
 
 pub(super) struct Geometry<'a, 'input> {
     pub(super) source: Element<'a, 'input>,
     pub(super) region: Region,
-    pub(super) paint_bounds: Rect,
+    pub(super) paint_bounds: Bounds,
     pub(super) fills: Vec<(Region, Element<'a, 'input>)>,
     pub(super) kind: &'input str,
     pub(super) is_open: bool,
     pub(super) is_compound: bool,
-    pub(super) host_bounds: Option<Rect>,
+    pub(super) host_bounds: Option<Bounds>,
 }
 
 pub(super) fn element<'a, 'input>(shape: Element<'a, 'input>) -> Result<Element<'a, 'input>> {
@@ -66,8 +66,8 @@ pub(super) fn resolve<'a, 'input>(
             } else {
                 // The contour starts at the rightmost point.
                 Region::exact(
-                    Path::oval_with_start_index(bounds, PathDirection::CW, 1),
-                    Outline::Ellipse(outline::bounds(bounds)),
+                    Path::oval_with_start_index(rect(&bounds), PathDirection::CW, 1),
+                    Outline::Ellipse(bounds),
                 )
             }
         }
@@ -118,7 +118,7 @@ pub(super) fn resolve<'a, 'input>(
         "boolean" => boolean(ctx, node)?.into(),
         "text" => {
             let text = text::geometry(ctx, node, appearance)?;
-            let bounds = text.region.path.compute_tight_bounds();
+            let bounds = outline::bounds(text.region.path.compute_tight_bounds());
             return Ok(Geometry {
                 source: node,
                 region: text.region,
@@ -140,7 +140,8 @@ pub(super) fn resolve<'a, 'input>(
         path.is_finite() && path.is_valid(),
         "computed geometry exceeds native coordinates"
     );
-    let paint_bounds = host_bounds.unwrap_or_else(|| path.compute_tight_bounds());
+    let around = || outline::bounds(path.compute_tight_bounds());
+    let paint_bounds = host_bounds.unwrap_or_else(around);
     let host_bounds = host_bounds.or_else(|| (!path.is_empty()).then_some(paint_bounds));
     Ok(Geometry {
         source: node,
@@ -155,7 +156,7 @@ pub(super) fn resolve<'a, 'input>(
 }
 
 pub(crate) struct EditorBoxedGeometry {
-    pub bounds: Rect,
+    pub bounds: Bounds,
     pub anchor: [f64; 2],
     pub offset: [f64; 2],
     pub size: [f64; 2],
@@ -197,20 +198,11 @@ pub(super) fn boxed_geometry(
         ctx.number(node, "offset-x", Some(0.))?,
         ctx.number(node, "offset-y", Some(0.))?,
     ];
-    let left = offset[0] - anchor[0] * size[0];
-    let top = offset[1] - anchor[1] * size[1];
-    let to_native = |value| {
-        super::finite_scalar(value)
-            .with_context(|| ctx.error(node, "computed geometry exceeds native coordinates"))
-    };
-    let bounds = Rect::new(
-        to_native(left)?,
-        to_native(top)?,
-        to_native(left + size[0])?,
-        to_native(top + size[1])?,
-    );
+    let min = [0, 1].map(|axis| offset[axis] - anchor[axis] * size[axis]);
+    let max = [0, 1].map(|axis| min[axis] + size[axis]);
+    let bounds = Bounds { min, max };
     ensure!(
-        bounds.width().is_finite() && bounds.height().is_finite(),
+        box_fits(&bounds) && fit(bounds.sides()),
         "{}",
         ctx.error(node, "computed geometry exceeds native coordinates")
     );
@@ -222,10 +214,10 @@ pub(super) fn boxed_geometry(
     })
 }
 
-pub(super) fn rectangle(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<(Rect, [f32; 4])> {
+pub(super) fn rectangle(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<(Bounds, [f64; 4])> {
     let bounds = boxed_geometry(ctx, node)?.bounds;
-    let radii = corner_radii(ctx, node)?.map(|r| r as f32);
-    Ok((bounds, fit_radii(bounds, radii)))
+    let radii = corner_radii(ctx, node)?;
+    Ok((bounds, fit_radii(&bounds, radii)))
 }
 
 pub(super) fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
@@ -248,31 +240,33 @@ pub(super) fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f
     Ok(radii)
 }
 
-pub(super) fn fit_radii(bounds: Rect, radii: [f32; 4]) -> [f32; 4] {
-    let (w, h) = (bounds.width(), bounds.height());
+pub(super) fn fit_radii(bounds: &Bounds, radii: [f64; 4]) -> [f64; 4] {
+    let [w, h] = bounds.sides();
     let scale = [w, h, w, h]
         .into_iter()
         .enumerate()
         .map(|(i, edge)| (edge, radii[i] + radii[(i + 1) % 4]))
         .filter(|&(_, sum)| sum > 0.)
         .map(|(edge, sum)| edge / sum)
-        .fold(1., f32::min);
+        .fold(1., f64::min);
     radii.map(|r| r * scale)
 }
 
 /// The box that `rounded_path` runs around, exactly.
-pub(super) fn rounded_box(bounds: Rect, radii: [f32; 4]) -> Outline {
+pub(super) fn rounded_box(bounds: Bounds, radii: [f64; 4]) -> Outline {
     Outline::Box {
-        bounds: outline::bounds(bounds),
-        radii: radii.map(|radius| [radius.into(); 2]),
+        bounds,
+        radii: radii.map(|radius| [radius; 2]),
     }
 }
 
-fn rounded_path(bounds: Rect, radii: [f32; 4]) -> Path {
+fn rounded_path(bounds: Bounds, radii: [f64; 4]) -> Path {
+    let bounds = rect(&bounds);
     if radii == [0.; 4] {
         Path::rect(bounds, None)
     } else {
-        let rounded = RRect::new_rect_radii(bounds, &radii.map(|r| Point::new(r, r)));
+        let radii = radii.map(|r| Point::new(r as f32, r as f32));
+        let rounded = RRect::new_rect_radii(bounds, &radii);
         Path::rrect_with_start_index(rounded, PathDirection::CW, 0)
     }
 }
@@ -335,9 +329,11 @@ fn boolean(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Path> {
             (shape, path)
         };
         let operand = match super::place::transform(ctx, shape)? {
-            Some(matrix) => path.try_make_transform(&matrix).with_context(|| {
-                ctx.error(shape, "transformed geometry exceeds native coordinates")
-            })?,
+            Some(place) => path
+                .try_make_transform(&outline::matrix(&place))
+                .with_context(|| {
+                    ctx.error(shape, "transformed geometry exceeds native coordinates")
+                })?,
             None => Path::new(),
         };
         current.region = Some(match current.region {

@@ -175,8 +175,8 @@ impl Subject {
         };
         let local = parent.inverse().ok_or_else(invalid)?.apply(delta);
         let projected_units = [parent.a.hypot(parent.b), parent.c.hypot(parent.d)];
-        // Accepted picture transforms are native f32 matrices. Avoid recording
-        // a second axis for roundoff from an axis-aligned picture-space drag.
+        // Avoid recording a second axis for roundoff from an axis-aligned
+        // picture-space drag.
         let roundoff = f64::from(f32::EPSILON) * delta[0].hypot(delta[1]);
         let mut values = BTreeMap::new();
         for (i, name) in ["translate-x", "translate-y"].into_iter().enumerate() {
@@ -439,12 +439,11 @@ impl EditorSession {
         let pose = geometry::ncf_pose(self.project(), self.inspection(), frame, layer, None)
             .map_err(EditorError::operation)?
             .ok_or_else(unavailable)?;
-        if pose.matrix.has_perspective() {
+        if pose.sight.is_in_space() {
             return Err(unavailable());
         }
         let [tx, ty, px, py, rotation, skew, sx, sy] = pose.values;
-        let r = pose.bounds;
-        let parent = geometry::affine(&pose.parent);
+        let parent = geometry::affine(&pose.parent.place());
         let animated = POSE_ATTRIBUTES.map(|(name, _)| {
             owner.children().any(|child| {
                 child.has_tag_name("animate")
@@ -462,10 +461,7 @@ impl EditorSession {
             file: document.path().to_owned(),
             byte: owner.range().start,
             top_drawable: top_drawable_index(xml.root_element(), layer.layers[0]),
-            bounds: TransformBox::new(
-                [r.left, r.top, r.right, r.bottom].map(f64::from),
-                geometry::affine(&pose.matrix).rows(),
-            ),
+            bounds: geometry::transform_box(&pose.bounds, &pose.sight),
             parent,
             values: Values {
                 position: [tx, ty],
@@ -707,7 +703,7 @@ impl EditorSession {
             matrix: (boxed.as_ref().is_none_or(|shape| !shape.is_projected())
                 && pivot_edit
                     .as_ref()
-                    .is_none_or(|target| !target.world.has_perspective()))
+                    .is_none_or(|target| !target.world.is_in_space()))
             .then(|| bounds.local_to_picture()),
             from: point,
             center,

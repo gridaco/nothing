@@ -2,8 +2,7 @@
 use super::{Element, elements, moment::Moment};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::{Blend, Color, Fill, Gradient, Ink, Ramp, Stop};
-use skia_safe::Rect;
+use nothing_picture::{Blend, Bounds, Color, Fill, Gradient, Ink, Ramp, Stop};
 
 mod image;
 pub(super) use image::StillImage;
@@ -20,8 +19,8 @@ const NOTHING: Color = Color {
 pub(super) fn inks(
     ctx: &Moment<'_>,
     owner: Element<'_, '_>,
-    bounds: Rect,
-    density: f32,
+    bounds: &Bounds,
+    density: f64,
 ) -> Result<Vec<Ink>> {
     let inks = elements(owner)
         .filter(|node| node.has_tag_name("paint"))
@@ -52,7 +51,7 @@ fn blend(ctx: &Moment<'_>, paint: Element<'_, '_>) -> Result<Blend> {
     })
 }
 
-fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: Rect, density: f32) -> Result<Fill> {
+fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: &Bounds, density: f64) -> Result<Fill> {
     let node = elements(paint)
         .find(|n| !n.has_tag_name("animate"))
         .with_context(|| ctx.error(paint, "expected a paint value"))?;

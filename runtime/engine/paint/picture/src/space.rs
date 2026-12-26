@@ -1,4 +1,4 @@
-use crate::Items;
+use crate::{Bounds, Items};
 
 type Point = [f64; 3];
 
@@ -182,12 +182,12 @@ impl View {
                 // edges finds its second end.
             }
         }
-        let [min, max] = seen.bounds();
-        if !(0..2).all(|axis| min[axis] < max[axis]) {
+        let bounds = seen.bounds();
+        if bounds.is_empty() {
             return Ok(None);
         }
         // A box that is cut by a plane has no dents.
-        let middle = [0, 1].map(|axis| (min[axis] + max[axis]) / 2.);
+        let middle = bounds.middle();
         let angle = |[x, y]: &[f64; 2]| (y - middle[1]).atan2(x - middle[0]);
         seen.corners.sort_by(|a, b| angle(a).total_cmp(&angle(b)));
         Ok(Some(seen))
@@ -196,16 +196,10 @@ impl View {
 
 impl Seen {
     /// The box around it, in the plane's units.
-    pub fn bounds(&self) -> [[f64; 2]; 2] {
-        let edge = |pick: fn(f64, f64) -> f64, from: f64| {
-            (self.corners.iter()).fold([from; 2], |edge, at| {
-                [pick(edge[0], at[0]), pick(edge[1], at[1])]
-            })
-        };
-        [
-            edge(f64::min, f64::INFINITY),
-            edge(f64::max, f64::NEG_INFINITY),
-        ]
+    pub fn bounds(&self) -> Bounds {
+        let mut bounds = Bounds::NOTHING;
+        self.corners.iter().for_each(|&at| bounds.meet(at));
+        bounds
     }
 }
 
@@ -252,7 +246,7 @@ mod tests {
         let pose = Pose::at([0., 0., -400.]);
         let seen = view.of(&pose).unwrap().unwrap();
         // Twice as far as where things have their own size, so twice as much.
-        let [min, max] = seen.bounds();
+        let Bounds { min, max } = seen.bounds();
         assert!(
             close(min, [0., -60.]) && close(max, [200., 40.]),
             "{seen:?}"
@@ -306,8 +300,7 @@ mod tests {
         let width = |lens: &Lens, ahead: f64| {
             let view = lens.view([-50., -30.], [50., 20.]).unwrap();
             let seen = view.of(&Pose::at([0., 0., -ahead])).unwrap().unwrap();
-            let [min, max] = seen.bounds();
-            max[0] - min[0]
+            seen.bounds().sides()[0]
         };
         // It holds a bit more than that at the focus.
         assert!(width(&lens, 400.) >= width(&LENS, 400.));

@@ -25,6 +25,22 @@ impl Place {
         }
     }
 
+    /// Turned clockwise about its corner. Quarter turns are exact.
+    pub fn turned(degrees: f64) -> Self {
+        let quarters = degrees.rem_euclid(360.) / 90.;
+        let (sine, cosine) = match quarters {
+            0. | 4. => (0., 1.),
+            1. => (1., 0.),
+            2. => (0., -1.),
+            3. => (-1., 0.),
+            _ => degrees.to_radians().sin_cos(),
+        };
+        Self {
+            across: [cosine, -sine, 0.],
+            down: [sine, cosine, 0.],
+        }
+    }
+
     /// What stands in the thing itself: first where that stands, then this.
     pub fn after(&self, first: &Self) -> Self {
         let row = |[a, b, c]: [f64; 3]| {
@@ -104,21 +120,32 @@ impl Place {
 mod tests {
     use super::*;
 
-    fn turned(degrees: f64, by: Point) -> Place {
-        let (s, c) = degrees.to_radians().sin_cos();
-        Place {
-            across: [c, -s, by[0]],
-            down: [s, c, by[1]],
-        }
-    }
-
     #[test]
     fn a_place_and_its_way_back_cancel() {
-        let there = Place::scaled([3., 2.]).after(&turned(30., [5., -7.]));
+        let there = Place::scaled([3., 2.]).after(&Place::turned(30.).moved([5., -7.]));
         let back = there.back().unwrap();
         let [x, y] = back.at(there.at([11., 13.]));
         assert!((x - 11.).abs() < 1e-12 && (y - 13.).abs() < 1e-12);
         assert!(Place::scaled([3., 0.]).back().is_none());
+    }
+
+    #[test]
+    fn quarter_turns_are_exact() {
+        for (degrees, way) in [
+            (0., [1., 0.]),
+            (90., [0., 1.]),
+            (-90., [0., -1.]),
+            (540., [-1., 0.]),
+            (-360., [1., 0.]),
+            (-1e-30, [1., 0.]),
+        ] {
+            let turned = Place::turned(degrees);
+            assert_eq!(turned.way([1., 0.]), way);
+            assert!(turned.is_upright());
+        }
+        let [x, y] = Place::turned(30.).way([1., 0.]);
+        assert!((x - 0.75_f64.sqrt()).abs() < 1e-15 && (y - 0.5).abs() < 1e-15);
+        assert!(!Place::turned(90.000001).is_upright());
     }
 
     #[test]
@@ -132,7 +159,7 @@ mod tests {
         assert_eq!(there.way([1., 2.]), [10. * -2., 100.]);
         assert!(there.is_upright());
         assert_eq!(there.stretch(), 100.);
-        assert!((turned(33., [0.; 2]).stretch() - 1.).abs() < 1e-12);
+        assert!((Place::turned(33.).stretch() - 1.).abs() < 1e-12);
         let sides = Bounds::of([2., 3.]);
         assert_eq!(place.around(&sides).corners()[0], [1., 5.]);
         assert_eq!(place.around(&sides).corners()[2], [4., 7.]);

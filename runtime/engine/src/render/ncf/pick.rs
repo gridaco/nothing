@@ -6,12 +6,13 @@ use super::{
     moment::{DrawableScope, Moment, Present},
     pixel_grid::PixelGrid,
     place::output_scale,
-    space_pick, stroke, view_rect,
+    space_pick, stroke, view_box,
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{ExactTime, UnqualifiedAttributes};
-use nothing_picture::{Blend, Bounds, Color, Drawing, Fill, Ink, Outline, Picture, Shape, Shared};
-use skia_safe::{Matrix, Path, PathOp, Point};
+use nothing_picture::{
+    Blend, Bounds, Color, Drawing, Fill, Ink, Merge, Outline, Picture, Place, Point, Shape, Shared,
+};
 use std::rc::Rc;
 
 impl Scene {
@@ -30,10 +31,10 @@ impl Scene {
             path: vec![],
             front_only,
         };
-        let inverse = output_scale(output, viewport, standalone)?
-            .invert()
+        let back = output_scale(output, viewport, standalone)?
+            .back()
             .context("NCF output scale cannot be inverted")?;
-        let area = area.mapped(&inverse)?;
+        let area = area.placed(&back)?;
         picker.scene(&self.file, &self.fonts, time, viewport, area)?;
         Ok(picker.hits)
     }
@@ -42,28 +43,29 @@ impl Scene {
 #[derive(Clone)]
 pub(crate) enum PickArea {
     Point(Point),
-    Region(Path),
+    Region(Outline),
 }
 
 impl PickArea {
-    pub(super) fn mapped(self, matrix: &Matrix) -> Result<Self> {
+    pub(super) fn placed(&self, place: &Place) -> Result<Self> {
         Ok(match self {
-            Self::Point(point) => Self::Point(matrix.map_point(point)),
-            Self::Region(region) => Self::Region(
-                region
-                    .try_make_transform(matrix)
-                    .context("pick region exceeds native coordinates")?,
-            ),
+            Self::Point(point) => Self::Point(place.at(*point)),
+            Self::Region(region) => {
+                let region = region.placed(place);
+                ensure!(region.is_finite(), "pick region exceeds native coordinates");
+                Self::Region(region)
+            }
         })
     }
 
-    pub(super) fn clipped(&self, clip: &Path) -> Option<Self> {
+    /// What of it is inside of an outline, if anything is.
+    pub(super) fn clipped(&self, clip: &Outline) -> Option<Self> {
         match self {
-            Self::Point(point) => clip.contains(*point).then_some(Self::Point(*point)),
-            Self::Region(region) => region
-                .op(clip, PathOp::Intersect)
-                .filter(|intersection| !intersection.is_empty())
-                .map(Self::Region),
+            Self::Point(point) => clip.holds(*point).then_some(Self::Point(*point)),
+            Self::Region(region) => {
+                let both = Outline::merged(&[region, clip], Merge::Intersection);
+                (!both.is_empty()).then_some(Self::Region(both))
+            }
         }
     }
 }
@@ -77,7 +79,7 @@ pub(super) struct Picker {
 enum Pick<'a, 'input> {
     Owner(usize),
     Geometry(Element<'a, 'input>, geometry::Geometry<'a, 'input>),
-    Backdrop(Element<'a, 'input>, Path),
+    Backdrop(Element<'a, 'input>, Shared<Outline>),
 }
 
 struct PickStep<'a, 'input> {
@@ -103,8 +105,8 @@ impl Picker {
         viewport: [f64; 2],
         area: PickArea,
     ) -> Result<bool> {
-        let bounds = view_rect(viewport)?;
-        let Some(area) = area.clipped(&Path::rect(bounds, None)) else {
+        let bounds = view_box(viewport)?;
+        let Some(area) = area.clipped(&bounds.into()) else {
             return Ok(false);
         };
         let host = attach::Host::scene(bounds);
@@ -115,11 +117,11 @@ impl Picker {
             space_pick::pick(self, &ctx, root, &area)?;
             return Ok(ctx.color(root, "background")?.alpha > 0.);
         }
-        let inverse = ctx
+        let back = ctx
             .camera_view(root)?
-            .invert()
+            .back()
             .context("camera view cannot be inverted")?;
-        self.children(&ctx, root, &area.mapped(&inverse)?, |_| true)?;
+        self.children(&ctx, root, &area.placed(&back)?, |_| true)?;
         Ok(ctx.color(root, "background")?.alpha > 0.)
     }
 
@@ -169,8 +171,9 @@ impl Picker {
         let ctx = &scope.context(root);
         match action {
             Pick::Owner(index) => self.path.push(index),
-            Pick::Backdrop(adjustment, path) => {
-                if filter::backdrop_sigma(ctx, adjustment)? > 0. && area.clipped(&path).is_some() {
+            Pick::Backdrop(adjustment, within) => {
+                if filter::backdrop_sigma(ctx, adjustment)? > 0. && area.clipped(&within).is_some()
+                {
                     self.hits.push(self.path.clone());
                 }
                 return Ok(());
@@ -180,16 +183,17 @@ impl Picker {
                     geometry
                         .fills
                         .iter()
-                        .any(|(region, _)| area.clipped(&region.path).is_some())
+                        .any(|(region, _)| area.clipped(&region.outline()).is_some())
                 } else {
-                    child(node, "fill").is_some() && area.clipped(&geometry.region.path).is_some()
+                    child(node, "fill").is_some()
+                        && area.clipped(&geometry.region.outline()).is_some()
                 };
                 for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
                     if covered {
                         break;
                     }
                     covered = area
-                        .clipped(&stroke::region(ctx, stroke, &geometry)?)
+                        .clipped(&stroke::region(ctx, stroke, &geometry)?.outline())
                         .is_some();
                 }
                 if covered {
@@ -197,7 +201,7 @@ impl Picker {
                 } else if let Some(adjustment) = child(node, "backdrop-filter") {
                     // The backdrop lies behind even the attachments below the geometry.
                     pending.push(PickStep {
-                        action: Pick::Backdrop(adjustment, geometry.region.path),
+                        action: Pick::Backdrop(adjustment, geometry.region.outline()),
                         node,
                         depth: self.path.len(),
                         area: area.clone(),
@@ -220,13 +224,13 @@ impl Picker {
                 return Ok(());
             }
         }
-        let Some(Present { matrix, source, .. }) = ctx.visible(node)? else {
+        let Some(Present { place, source, .. }) = ctx.visible(node)? else {
             return Ok(());
         };
-        let Some(inverse) = matrix.invert() else {
+        let Some(back) = place.back() else {
             return Ok(());
         };
-        let mut area = area.mapped(&inverse)?;
+        let mut area = area.placed(&back)?;
         let shape = node
             .has_tag_name("shape")
             .then(|| {
@@ -247,7 +251,7 @@ impl Picker {
                         return Ok(());
                     }
                     let source = child(mask, "shape").context("geometry mask needs a shape")?;
-                    let Some(clipped) = area.clipped(&mask_path(ctx, source)?) else {
+                    let Some(clipped) = area.clipped(&mask_outline(ctx, source)?) else {
                         return Ok(());
                     };
                     area = clipped;
@@ -268,8 +272,8 @@ impl Picker {
                 } else if let Some(index) =
                     ctx.file.media.get(href).and_then(|picture| picture.index())
                 {
-                    let bounds = view_rect(index.size().map(f64::from))?;
-                    area.clipped(&Path::rect(bounds, None)).is_some()
+                    let bounds = view_box(index.size().map(f64::from))?;
+                    area.clipped(&bounds.into()).is_some()
                 } else {
                     false
                 };
@@ -307,31 +311,28 @@ impl Picker {
 }
 
 /// Where a geometry mask shows what it masks, in the units of that.
-fn mask_path(ctx: &Moment<'_>, source: Element<'_, '_>) -> Result<Path> {
+fn mask_outline(ctx: &Moment<'_>, source: Element<'_, '_>) -> Result<Outline> {
     let (place, region) = describe::mask_region(ctx, source)?;
-    Ok(region.path.make_transform(&place))
+    Ok(region.outline().placed(&place))
 }
 
 fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<bool> {
     if ctx.string(mask, "type", "")? == "geometry" {
         let source =
             child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
-        return Ok(mask_path(ctx, source)?.contains(point));
+        return Ok(mask_outline(ctx, source)?.holds(point));
     }
     // Something white behind the mask shows how much gets through.
-    let place = Matrix::translate((0.5 - point.x, 0.5 - point.y));
+    let place = Place::HERE.moved(point.map(|at| 0.5 - at));
     let ctx = &Moment {
         kept: Some(&Kept::default()),
         ..*ctx
     };
     let white = Drawing {
-        shape: Shape::Outline(Shared::new(Outline::Box {
-            bounds: Bounds {
-                min: [point.x - 1., point.y - 1.].map(f64::from),
-                max: [point.x + 1., point.y + 1.].map(f64::from),
-            },
-            radii: [[0.; 2]; 4],
-        })),
+        shape: Shape::Outline(Shared::new(Outline::from(Bounds {
+            min: point.map(|at| at - 1.),
+            max: point.map(|at| at + 1.),
+        }))),
         inks: vec![Ink {
             fill: Fill::Color(Color {
                 red: 1.,
@@ -343,7 +344,7 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
         }],
     };
     let pixels = PixelGrid::new([1; 2], [1.; 2]);
-    let items = describe::masked(ctx, white, mask, &place, pixels)?;
+    let items = describe::masked(ctx, white, mask, place, pixels)?;
     let [.., alpha] = Picture::of([1; 2], items).at([0.5; 2]);
     // Less than half a step of a byte can't be seen.
     Ok(alpha * 255. >= 0.5)
@@ -354,8 +355,11 @@ mod tests {
     use super::super::testing::*;
     use super::*;
     use nothing_format::ncf::{self, NcfDocument};
-    use skia_safe::Rect;
     use std::sync::Arc;
+
+    fn region(min: Point, max: Point) -> PickArea {
+        PickArea::Region(Bounds { min, max }.into())
+    }
 
     #[test]
     fn perspective_picks_on_the_central_ray_in_depth_order() -> Result<()> {
@@ -367,10 +371,7 @@ mod tests {
             <plane translate-z="-5"><shape><rect width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
         </scene>"##,
         )?;
-        for query in [
-            PickArea::Point(Point::new(50., 50.)),
-            PickArea::Region(Path::rect(Rect::from_xywh(49., 49., 2., 2.), None)),
-        ] {
+        for query in [PickArea::Point([50., 50.]), region([49.; 2], [51.; 2])] {
             assert_eq!(
                 scene.pick([100, 100], &ncf::frame_time(0, 24, 1), true, query, false)?,
                 vec![vec![1, 0], vec![2, 0]]
@@ -404,16 +405,13 @@ mod tests {
                 front_only,
             )
         };
-        let inside = PickArea::Point(Point::new(16., 15.));
+        let inside = PickArea::Point([16., 15.]);
         assert_eq!(seek(0, inside.clone(), true)?, vec![vec![0]]);
         assert_eq!(seek(1, inside, true)?, vec![vec![1]]);
-        let outside_mask = PickArea::Point(Point::new(10., 15.));
+        let outside_mask = PickArea::Point([10., 15.]);
         assert_eq!(seek(1, outside_mask, true)?, vec![vec![0]]);
-        let region = Path::rect(Rect::new(15., 14., 17., 16.), None);
-        assert_eq!(
-            seek(1, PickArea::Region(region), false)?,
-            [vec![1], vec![0]]
-        );
+        let region = region([15., 14.], [17., 16.]);
+        assert_eq!(seek(1, region, false)?, [vec![1], vec![0]]);
         Ok(())
     }
 
@@ -432,7 +430,7 @@ mod tests {
             ))?;
             [40., 48., 52., 54., 58., 70.]
                 .map(|x| {
-                    let point = PickArea::Point(Point::new(x, 30.));
+                    let point = PickArea::Point([x, 30.]);
                     let hits =
                         scene.pick([80, 60], &ncf::frame_time(0, 24, 1), true, point, true)?;
                     Ok(hits[0][0] == 1)
@@ -478,7 +476,7 @@ mod tests {
         let clear = "fn effect(p: vec2f, color: vec4f) -> vec4f { return vec4f(); }";
         let scene = files(&[("main.nothing", scene), ("clear.wgsl", clear)])?;
         let hits = |x| {
-            let point = PickArea::Point(Point::new(x, 30.));
+            let point = PickArea::Point([x, 30.]);
             scene.pick([80, 60], &ncf::frame_time(0, 24, 1), true, point, true)
         };
         assert_eq!(hits(45.)?, [[0, 1]]);
@@ -517,13 +515,13 @@ mod tests {
                 front_only,
             )
         };
-        let covered = Point::new(10., 10.);
+        let covered = [10., 10.];
         for (frame, point, front) in [
             (0, covered, 0),
             (1, covered, 1),
             (2, covered, 1),
             (3, covered, 0),
-            (1, Point::new(5., 10.), 0),
+            (1, [5., 10.], 0),
         ] {
             assert_eq!(
                 seek(frame, PickArea::Point(point), true)?,
@@ -531,11 +529,8 @@ mod tests {
                 "frame {frame}, {point:?}",
             );
         }
-        let region = Path::rect(Rect::new(8., 7., 11., 11.), None);
-        assert_eq!(
-            seek(1, PickArea::Region(region), false)?,
-            [vec![1], vec![0]]
-        );
+        let region = region([8., 7.], [11.; 2]);
+        assert_eq!(seek(1, region, false)?, [vec![1], vec![0]]);
         Ok(())
     }
 }

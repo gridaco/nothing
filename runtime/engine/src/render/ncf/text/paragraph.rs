@@ -1,10 +1,10 @@
 //! The copy of a text with a style for each part, and where its lines stand.
 use super::{requests::font_request, shape::Line};
-use crate::render::ncf::{Element, child, finite_scalar, fonts::ResolvedFace, moment::Moment};
+use crate::render::ncf::{Element, box_fits, child, fonts::ResolvedFace, moment::Moment};
 use crate::render_policy::{self, RenderDiagnostic, RenderSourceLocation};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use skia_safe::Rect;
+use nothing_picture::Bounds;
 use std::sync::Arc;
 use unicode_bidi::Level;
 use unicode_segmentation::UnicodeSegmentation;
@@ -207,7 +207,7 @@ pub(super) struct PositionedText<'a, 'input> {
     origin: [f64; 2],
     anchor: f64,
     step: f64,
-    pub(super) bounds: Rect,
+    pub(super) bounds: Bounds,
     #[cfg(feature = "host-audio")]
     pub(super) ascent: f64,
     #[cfg(feature = "host-audio")]
@@ -310,12 +310,11 @@ pub(super) fn positioned<'a, 'input>(
     let ascent = f64::from(metrics.ascender) * units;
     let descent = -f64::from(metrics.descender) * units;
     let last_baseline = y + (lines.len() - 1) as f64 * step;
-    let bounds = Rect::new(
-        finite_scalar(left)?,
-        finite_scalar(y - ascent)?,
-        finite_scalar(left + box_width)?,
-        finite_scalar(last_baseline + descent)?,
-    );
+    let bounds = Bounds {
+        min: [left, y - ascent],
+        max: [left + box_width, last_baseline + descent],
+    };
+    ensure!(box_fits(&bounds), "nonfinite computed coordinate");
     Ok(PositionedText {
         paragraph,
         lines,

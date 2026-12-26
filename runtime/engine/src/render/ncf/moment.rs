@@ -1,12 +1,11 @@
 //! One scene file at one moment: what a value is now, and where a mistake stands.
 use super::{
     Element, Kept, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch,
-    place::transform, rig,
+    place::transform, place_fits, rig,
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
-use nothing_picture::Color;
-use skia_safe::Matrix;
+use nothing_picture::{Color, Place};
 use std::{fmt, rc::Rc};
 
 pub(super) struct Moment<'a> {
@@ -37,8 +36,7 @@ pub(super) enum Shaders {
 
 /// A drawable that has its turn now.
 pub(super) struct Present {
-    /// From its own units to those of what holds it.
-    pub(super) matrix: Matrix,
+    pub(super) place: Place,
     pub(super) opacity: f32,
     /// The moment a sequence shows, by its own clock.
     pub(super) source: Option<ExactTime>,
@@ -104,11 +102,11 @@ impl Moment<'_> {
         } else {
             None
         };
-        let Some(matrix) = transform(self, node)? else {
+        let Some(place) = transform(self, node)? else {
             return Ok(None);
         };
         Ok(Some(Present {
-            matrix,
+            place,
             opacity: self.scalar(node, "opacity", 1.)?,
             source,
         }))
@@ -208,36 +206,21 @@ impl Moment<'_> {
 
     /// Map scene coordinates into its fixed viewport. Positive authored roll
     /// rotates the camera clockwise, so the world's view rotates the other way.
-    pub(super) fn camera_view(&self, scene: Element<'_, '_>) -> Result<Matrix> {
+    pub(super) fn camera_view(&self, scene: Element<'_, '_>) -> Result<Place> {
         let Some(camera) = self
             .sample
             .camera(scene, self.viewport)
             .with_context(|| self.error(scene, "sample scene camera"))?
         else {
-            return Ok(Matrix::new_identity());
+            return Ok(Place::HERE);
         };
-        let [cx, cy] = camera.center;
-        let [half_width, half_height] = self.viewport.map(|n| n * 0.5);
-        let (sin, cos) = (-camera.roll).to_radians().sin_cos();
-        let (a, b, d, e) = (
-            cos * camera.zoom,
-            -sin * camera.zoom,
-            sin * camera.zoom,
-            cos * camera.zoom,
-        );
-        let view = Matrix::new_all(
-            a as f32,
-            b as f32,
-            (half_width - a * cx - b * cy) as f32,
-            d as f32,
-            e as f32,
-            (half_height - d * cx - e * cy) as f32,
-            0.,
-            0.,
-            1.,
-        );
+        let turned = Place::turned(-camera.roll);
+        let view = turned.after(&Place::scaled([camera.zoom; 2]));
+        let [x, y] = view.at(camera.center);
+        let [width, height] = self.viewport;
+        let view = view.moved([width / 2. - x, height / 2. - y]);
         ensure!(
-            view.is_finite() && (camera.zoom as f32) > 0.,
+            place_fits(&view) && (camera.zoom as f32) > 0.,
             "{}",
             self.error(scene, "camera view exceeds native coordinates")
         );
@@ -324,27 +307,15 @@ mod tests {
         #[cfg(feature = "host-audio")]
         {
             use crate::render::ncf::PickArea;
-            use skia_safe::{Point, Rect};
+            use nothing_picture::Bounds;
             let time = ncf::frame_time(8, fps.0, fps.1);
             assert_eq!(
-                scene.pick(
-                    viewport,
-                    &time,
-                    true,
-                    PickArea::Point(Point::new(10.5, 3.5)),
-                    true
-                )?,
+                scene.pick(viewport, &time, true, PickArea::Point([10.5, 3.5]), true)?,
                 vec![vec![3]]
             );
             assert!(
                 scene
-                    .pick(
-                        viewport,
-                        &time,
-                        true,
-                        PickArea::Point(Point::new(7.5, 4.5)),
-                        true
-                    )?
+                    .pick(viewport, &time, true, PickArea::Point([7.5, 4.5]), true)?
                     .is_empty()
             );
             assert_eq!(
@@ -352,9 +323,12 @@ mod tests {
                     let pose = scene
                         .editor_pose(viewport, &time, &[3], true, None)?
                         .unwrap();
-                    pose.matrix.map_rect(pose.bounds).0
+                    pose.sight.place().around(&pose.bounds)
                 },
-                Rect::new(8., 2., 12., 6.)
+                Bounds {
+                    min: [8., 2.],
+                    max: [12., 6.]
+                }
             );
         }
         Ok(())
@@ -364,7 +338,6 @@ mod tests {
     #[test]
     fn what_takes_no_part_now_is_not_shown_hit_selected_or_measured() -> Result<()> {
         use crate::render::ncf::PickArea;
-        use skia_safe::Point;
         let time = ncf::frame_time(0, 24, 1);
         for (open, close, takes_part) in [
             ("<group>", "</group>", true),
@@ -383,7 +356,7 @@ mod tests {
             ))?;
             let shows = pixel(&scene.paint_own_size(0)?, 4, 4) == RED;
             assert_eq!(shows, takes_part, "{open}");
-            let point = PickArea::Point(Point::new(4., 4.));
+            let point = PickArea::Point([4.; 2]);
             let hits = scene.pick([8, 8], &time, true, point, true)?;
             assert_eq!(!hits.is_empty(), takes_part, "{open}");
             // The group around it, and what stands in it.

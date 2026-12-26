@@ -12,22 +12,22 @@ use crate::render::ncf::{
     Element,
     geometry::{boxed_geometry, corner_radii},
     moment::Moment,
-    pixel_grid::PixelGrid,
-    place,
+    outline,
+    pixel_grid::{PixelGrid, whole},
 };
 use anyhow::{Result, bail, ensure};
 use kurbo::BezPath;
 use nothing_format::ncf::{UnqualifiedAttributes, curve};
-use nothing_picture::{Overlap, Place};
-use skia_safe::{IRect, Matrix, Path, PathBuilder, Point, Rect, RoundOut};
+use nothing_picture::{Bounds, Overlap, Place};
+use skia_safe::{Matrix, Path, PathBuilder, Point};
 
 /// Most copies one scattered piece may place.
 const COPIES: usize = 65_536;
 /// Most pixels a scattered mark of tonal artwork may cover.
-const PIXELS: usize = 16_777_216;
+const PIXELS: f64 = 16_777_216.;
 /// Most times the copies of a scattered mark may cover a pixel, over all
 /// pixels.
-const VISITS: u64 = 67_108_864;
+const VISITS: f64 = 67_108_864.;
 
 /// Place whole copies at fixed distances from each authored subpath's start.
 pub(super) struct Scatter {
@@ -167,25 +167,30 @@ impl ToneMark {
         else {
             return Ok(());
         };
-        let footprint = self.footprint.path.compute_tight_bounds();
-        let [width, height] = artwork.size().map(|side| side as f32);
-        for (to_pixels, visible) in pixels.images(footprint) {
-            let covered = to_pixels.map_rect(footprint).0.round_out();
-            let Some(area) = IRect::intersect(&covered, &visible) else {
+        let footprint = outline::bounds(self.footprint.path.compute_tight_bounds());
+        let artwork = Bounds::of(artwork.size().map(f64::from));
+        let shown = |there: Bounds, visible: Bounds| {
+            Some(whole(there).within(visible)).filter(|area| !area.is_empty())
+        };
+        let count = |area: &Bounds| {
+            let [width, height] = area.sides();
+            width * height
+        };
+        for (to_pixels, visible) in pixels.images(&footprint) {
+            let Some(area) = shown(to_pixels.around(&footprint), visible) else {
                 continue;
             };
             ensure!(
-                (area.width() as usize).saturating_mul(area.height() as usize) <= PIXELS,
+                count(&area) <= PIXELS,
                 "a scatter mask needs too many pixels"
             );
-            let mut visits = 0;
+            let mut visits = 0.;
             for copy in copies.iter() {
-                let placed = to_pixels * place::as_matrix(copy);
-                let covered: IRect = placed.map_rect(Rect::from_wh(width, height)).0.round_out();
-                if let Some(covered) = IRect::intersect(&covered, &area)
-                    && placed.invert().is_some()
+                let there = to_pixels.after(copy);
+                if let Some(covered) = shown(there.around(&artwork), area)
+                    && there.back().is_some()
                 {
-                    visits += covered.width() as u64 * covered.height() as u64;
+                    visits += count(&covered);
                     ensure!(visits <= VISITS, "scattered artwork needs too many samples");
                 }
             }
@@ -226,7 +231,10 @@ fn place_copies(
         matrix.pre_scale((copy_scale, copy_scale), None);
         matrix.pre_translate((-art_width / 2., -art_height / 2.));
         if let Some(copies) = &mut copies {
-            copies.push(place::as_data(&matrix));
+            copies.push(Place {
+                across: [matrix[0], matrix[1], matrix[2]].map(f64::from),
+                down: [matrix[3], matrix[4], matrix[5]].map(f64::from),
+            });
         }
         for polygon in &polygons {
             let mut placed = vec![Point::default(); polygon.len()];

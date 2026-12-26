@@ -5,7 +5,7 @@ use super::{
     fonts,
     moment::Moment,
     prepare::{enter_reference, is_ncf, reference_path},
-    text, view_rect,
+    text, view_box,
 };
 use crate::{font_report::FontReportBuilder, project::normalize};
 use anyhow::{Context, Result, ensure};
@@ -161,7 +161,7 @@ impl Scene {
     ) -> Result<()> {
         let xml = file.xml();
         let viewport = file.viewport.unwrap_or([1., 1.]);
-        let host = attach::Host::scene(view_rect(viewport)?);
+        let host = attach::Host::scene(view_box(viewport)?);
         let ctx = Moment::asked(file, &self.fonts, None, viewport, &host);
         for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
             visit(&ctx, node)?;

@@ -5,11 +5,10 @@ use super::{
     ncf::{boxed_dimensions, geometry_of, top_drawable_index},
     transform::Values,
 };
-use crate::render::ncf::{ArtworkPatch, EditorBoxedGeometry};
+use crate::render::ncf::{ArtworkPatch, EditorBoxedGeometry, Sight};
 use nothing_editor_hud::{TransformBox, TransformCapabilities, TransformControls};
 use nothing_format::ncf::{ExactTime, node_at};
 use serde::{Deserialize, Serialize};
-use skia_safe::Matrix;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -32,7 +31,7 @@ pub(super) struct BoxedResize {
     dimensions: [Option<&'static str>; 2],
     axes: [bool; 2],
     boxed: EditorBoxedGeometry,
-    world: Matrix,
+    world: Sight,
     pub values: Values,
     pub time: Option<ExactTime>,
     pub affected_frames: [u32; 2],
@@ -57,52 +56,32 @@ fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
     a[0] * b[0] + a[1] * b[1]
 }
 
-pub(super) fn project(matrix: &Matrix, [x, y]: [f64; 2]) -> Option<[f64; 2]> {
-    let mut rows = [0.; 9];
-    matrix.get_9(&mut rows);
-    let [a, c, e, b, d, f, g, h, i] = rows.map(f64::from);
-    let w = g * x + h * y + i;
-    let point = [(a * x + c * y + e) / w, (b * x + d * y + f) / w];
-    (point.into_iter().all(f64::is_finite) && w.abs() > 1e-9).then_some(point)
-}
-
-fn depth(matrix: &Matrix, [x, y]: [f64; 2]) -> f64 {
-    let mut rows = [0.; 9];
-    matrix.get_9(&mut rows);
-    let [g, h, i] = [rows[6], rows[7], rows[8]].map(f64::from);
-    g * x + h * y + i
-}
-
 impl BoxedResize {
     fn local(&self, at: [f64; 2], size: [f64; 2]) -> [f64; 2] {
         std::array::from_fn(|i| self.boxed.offset[i] + (at[i] - self.boxed.anchor[i]) * size[i])
     }
 
     pub fn is_projected(&self) -> bool {
-        self.world.has_perspective()
+        self.world.is_in_space()
     }
 
     pub fn bounds(&self) -> TransformBox {
-        let r = self.boxed.bounds;
-        TransformBox::new(
-            [r.left, r.top, r.right, r.bottom].map(f64::from),
-            geometry::affine(&self.world).rows(),
-        )
+        geometry::transform_box(&self.boxed.bounds, &self.world)
     }
 
     pub fn position(&self, edge: [i8; 2]) -> Option<[f64; 2]> {
-        project(&self.world, self.local(fraction(edge), self.boxed.size))
+        self.world.at(self.local(fraction(edge), self.boxed.size))
     }
 
     pub fn corners(&self, pixel: f64) -> Option<[[f64; 2]; 4]> {
         if self.axes != [true; 2] {
             return None;
         }
-        if !self.world.has_perspective() {
+        if !self.world.is_in_space() {
             return self.affine_controls(pixel)?.corner_marks();
         }
         let quad = self.quad()?;
-        (self.world.invert().is_some() && self.perimeter(quad, pixel)).then_some(quad)
+        (self.world.back().is_some() && self.perimeter(quad, pixel)).then_some(quad)
     }
 
     fn affine_controls(&self, pixel: f64) -> Option<TransformControls> {
@@ -138,7 +117,7 @@ impl BoxedResize {
     }
 
     pub fn handle(&self, point: [f64; 2], pixel: f64) -> Option<Handle> {
-        if !self.world.has_perspective()
+        if !self.world.is_in_space()
             && let Some(controls) = self.affine_controls(pixel)
         {
             if let Some(control) = controls.hit(point) {
@@ -154,7 +133,7 @@ impl BoxedResize {
         }
 
         let quad = self.quad()?;
-        if self.axes == [true; 2] && self.perimeter(quad, pixel) && self.world.invert().is_some() {
+        if self.axes == [true; 2] && self.perimeter(quad, pixel) && self.world.back().is_some() {
             let nearest = quad
                 .into_iter()
                 .zip(CORNERS)
@@ -209,16 +188,16 @@ impl BoxedResize {
         held: [f64; 2],
         target: [f64; 2],
     ) -> Option<f64> {
-        let start = project(&self.world, anchor)?;
-        let end = project(&self.world, held)?;
+        let start = self.world.at(anchor)?;
+        let end = self.world.at(held)?;
         let span = difference(end, start);
         let length = dot(span, span);
         if length <= 1e-8 {
             return None;
         }
         let t = dot(difference(target, start), span) / length;
-        let from = depth(&self.world, anchor);
-        let to = depth(&self.world, held);
+        let from = self.world.ahead(anchor);
+        let to = self.world.ahead(held);
         let divisor = to - t * (to - from);
         (divisor.abs() > 1e-9 && divisor.signum() == to.signum()).then_some(t * from / divisor)
     }
@@ -245,7 +224,7 @@ impl BoxedResize {
         let fixed = fraction(opposite);
         let held = self.local(fraction(edge), self.boxed.size);
         let anchor = self.local(fixed, self.boxed.size);
-        let screen = project(&self.world, held).ok_or_else(invalid)?;
+        let screen = self.world.at(held).ok_or_else(invalid)?;
         let target = std::array::from_fn(|i| screen[i] + delta[i]);
 
         let circle = self.dimensions[1].is_none();
@@ -263,11 +242,9 @@ impl BoxedResize {
                     }
             })
         } else {
-            let inverse = self.world.invert().ok_or_else(invalid)?;
-            let local = project(&inverse, target).ok_or_else(invalid)?;
-            if self.world.has_perspective()
-                && depth(&self.world, local).signum() != depth(&self.world, anchor).signum()
-            {
+            let back = self.world.back().ok_or_else(invalid)?;
+            let local = back.at(target).ok_or_else(invalid)?;
+            if self.world.ahead(local).signum() != self.world.ahead(anchor).signum() {
                 return Err(invalid());
             }
             let reach = if centered { 2. } else { 1. };
@@ -279,7 +256,7 @@ impl BoxedResize {
         let old = self.values.matrix();
         let new_anchor = self.local(fixed, size);
         let correction = difference(old.apply(anchor), old.apply(new_anchor));
-        let old_depth = depth(&self.world, anchor);
+        let old_depth = self.world.ahead(anchor);
         let valid = CORNERS.into_iter().all(|corner| {
             let p = self.local(fraction(corner), size);
             if p.into_iter()
@@ -288,7 +265,7 @@ impl BoxedResize {
                 return false;
             }
             let mapped = std::array::from_fn(|i| p[i] + anchor[i] - new_anchor[i]);
-            let w = depth(&self.world, mapped);
+            let w = self.world.ahead(mapped);
             w.is_finite() && w.abs() > 1e-9 && w.signum() == old_depth.signum()
         });
         if !valid {
@@ -428,7 +405,7 @@ impl EditorSession {
             dimensions,
             axes,
             boxed: pose.boxed?,
-            world: pose.matrix,
+            world: pose.sight,
             values: Values {
                 position: [tx, ty],
                 pivot: [px, py],

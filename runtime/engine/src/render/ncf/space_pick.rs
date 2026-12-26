@@ -4,14 +4,15 @@ use super::{
     Element, attach, elements,
     moment::Moment,
     pick::{PickArea, Picker},
+    sight::Sight,
 };
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use nothing_format::ncf::perspective::{Camera, PlanePose, rotation_axes};
-use skia_safe::{Matrix, Path, Point};
+use nothing_picture::{Bounds, Curve, Outline, Pen, Place, Point, Rule};
 
 pub(super) struct Projection {
-    pub(super) forward: Matrix,
-    inverse: Matrix,
+    pub(super) forward: Sight,
+    back: Sight,
     reciprocal_depth: [f64; 3],
 }
 
@@ -30,30 +31,26 @@ impl Projection {
         if constant == 0.0 {
             return None;
         }
-        // Homogeneous image of T + u*local.x + v*local.y. The last row
-        // gives axial depth. Invert only after constructing all three rows.
-        let mut matrix = Matrix::new_identity();
+        // The image of T + u*local.x + v*local.y. The last row gives axial depth.
         let columns = [u, v, t];
-        let entries = std::array::from_fn(|i| {
-            let a = columns[i % 3];
-            (match i / 3 {
-                0 => g * a[0] - cx * a[2],
-                1 => g * a[1] - cy * a[2],
-                _ => -a[2],
-            }) as f32
-        });
-        matrix.set_9(&entries);
+        let forward = Sight::new([
+            columns.map(|a| g * a[0] - cx * a[2]),
+            columns.map(|a| g * a[1] - cy * a[2]),
+            columns.map(|a| -a[2]),
+        ]);
         let dx = n[0] / (g * constant);
         let dy = n[1] / (g * constant);
         Some(Self {
-            inverse: matrix.invert()?,
-            forward: matrix,
+            back: forward.back()?,
+            forward,
             reciprocal_depth: [dx, dy, -n[2] / constant - cx * dx - cy * dy],
         })
     }
-    fn depth_at(&self, p: Point) -> f64 {
+
+    /// One over how far ahead the plane is at a point of the picture.
+    fn depth_at(&self, [x, y]: Point) -> f64 {
         let [dx, dy, c] = self.reciprocal_depth;
-        dx * f64::from(p.x) + dy * f64::from(p.y) + c
+        dx * x + dy * y + c
     }
 
     fn local_query(
@@ -67,20 +64,13 @@ impl Projection {
         match area {
             PickArea::Point(p) => {
                 let inv = self.depth_at(*p);
-                Ok((min..=max)
-                    .contains(&inv)
-                    .then(|| (inv, PickArea::Point(self.inverse.map_point(*p)))))
+                let there = self.back.at(*p).filter(|_| (min..=max).contains(&inv));
+                Ok(there.map(|at| (inv, PickArea::Point(at))))
             }
             PickArea::Region(_) => {
                 // Inverse depth is affine in picture coordinates. Restrict the
                 // marquee before the inverse map so it cannot cross the horizon.
-                let [w, h] = viewport.map(|v| v as f32);
-                let mut poly = vec![
-                    Point::new(0., 0.),
-                    Point::new(w, 0.),
-                    Point::new(w, h),
-                    Point::new(0., h),
-                ];
+                let mut poly = Bounds::of(viewport).corners().to_vec();
                 for (bound, sign) in [(min, 1.), (max, -1.)] {
                     let mut clipped = Vec::new();
                     for i in 0..poly.len() {
@@ -92,7 +82,7 @@ impl Projection {
                             clipped.push(a);
                         }
                         if (da < 0.) != (db < 0.) {
-                            clipped.push(a + (b - a) * (da / (da - db)) as f32);
+                            clipped.push(Curve::line(a, b).at(da / (da - db)));
                         }
                     }
                     poly = clipped;
@@ -100,16 +90,36 @@ impl Projection {
                 if poly.len() < 3 {
                     return Ok(None);
                 }
-                let Some(clipped) = area.clipped(&Path::polygon(&poly, true, None, None)) else {
+                let mut pen = Pen::default();
+                pen.polygon(poly);
+                let window = Outline::Trace(pen.finish(Rule::NonZero));
+                let Some(PickArea::Region(region)) = area.clipped(&window) else {
                     return Ok(None);
                 };
-                let PickArea::Region(region) = &clipped else {
-                    unreachable!()
-                };
-                let inv = self.depth_at(region.bounds().center());
-                Ok(Some((inv, clipped.mapped(&self.inverse)?)))
+                let inv = self.depth_at(region.around(&Place::HERE).middle());
+                let region = self.on_plane(&region);
+                ensure!(region.is_finite(), "pick region exceeds native coordinates");
+                Ok(Some((inv, PickArea::Region(region))))
             }
         }
+    }
+
+    /// What of the plane shows inside of an outline in the picture.
+    fn on_plane(&self, region: &Outline) -> Outline {
+        let mut pen = Pen::default();
+        for contour in region.contours() {
+            // What is curved stays so only as many short lines.
+            let points = contour.curves.iter().flat_map(|curve| {
+                let steps = if curve.is_line() {
+                    1
+                } else {
+                    curve.steps(0.01)
+                };
+                (0..steps).map(move |step| curve.at(step as f64 / steps as f64))
+            });
+            pen.polygon(points.filter_map(|at| self.back.at(at)));
+        }
+        Outline::Trace(pen.finish(region.rule()))
     }
 }
 

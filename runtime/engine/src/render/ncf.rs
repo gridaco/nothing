@@ -26,6 +26,8 @@ mod place;
 mod prepare;
 mod rig;
 mod shader;
+#[cfg(feature = "host-audio")]
+mod sight;
 mod space;
 #[cfg(feature = "host-audio")]
 mod space_pick;
@@ -48,6 +50,8 @@ pub(crate) use pick::PickArea;
 #[cfg(feature = "host-audio")]
 pub(crate) use place::POSE_ATTRIBUTES;
 pub(crate) use prepare::OpeningMedia;
+#[cfg(feature = "host-audio")]
+pub(crate) use sight::Sight;
 pub use text::measure::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 
 use crate::{
@@ -59,8 +63,8 @@ use crate::{
 use anyhow::{Result, ensure};
 use file::SceneFile;
 use nothing_format::ncf::NcfDocument;
+use nothing_picture::{Bounds, Place};
 use roxmltree::Node;
-use skia_safe::Rect;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -272,6 +276,20 @@ fn finite_scalar(value: f64) -> Result<f32> {
     Ok(value)
 }
 
-fn view_rect([w, h]: [f64; 2]) -> Result<Rect> {
-    Ok(Rect::from_wh(finite_scalar(w)?, finite_scalar(h)?))
+/// Whether all of these numbers fit into the short ones that a painter uses.
+fn fit(numbers: impl IntoIterator<Item = f64>) -> bool {
+    numbers.into_iter().all(|n| (n as f32).is_finite())
+}
+
+fn place_fits(place: &Place) -> bool {
+    fit(place.across.into_iter().chain(place.down))
+}
+
+fn box_fits(bounds: &Bounds) -> bool {
+    fit(bounds.min.into_iter().chain(bounds.max))
+}
+
+fn view_box(sides: [f64; 2]) -> Result<Bounds> {
+    ensure!(fit(sides), "nonfinite computed coordinate");
+    Ok(Bounds::of(sides))
 }

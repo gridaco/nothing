@@ -6,7 +6,7 @@ use super::{
     moment::{DrawableScope, Moment},
     place::transform,
     prepare::reference_path,
-    view_rect,
+    view_box,
 };
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::{Affine, Point};
@@ -17,7 +17,7 @@ use nothing_format::ncf::{
         painted::{self, clip, order},
     },
 };
-use nothing_picture::{Bent, Blend, Clip, Grid, Group, Merged, Mesh, Shared};
+use nothing_picture::{Bent, Blend, Clip, Grid, Group, Merged, Mesh, Place, Shared};
 use roxmltree::{Document, Node, NodeId};
 use std::{
     cell::RefCell,
@@ -97,7 +97,7 @@ thread_local! {
 pub(super) struct Frame {
     base: Sample,
     lattices: RefCell<HashMap<NodeId, painted::Lattice>>,
-    groups: RefCell<HashMap<NodeId, Option<skia_safe::Matrix>>>,
+    groups: RefCell<HashMap<NodeId, Option<Place>>>,
     sequence_hosts: RefCell<HashMap<NodeId, Rc<attach::Host>>>,
 }
 
@@ -239,11 +239,7 @@ pub(super) fn schedule<'a, 'i>(
 /// Where the groups between a parent and a member of its order stand, from the
 /// outermost in, or nothing if one of them shows nothing. They only carry
 /// transforms.
-pub(super) fn enclosing(
-    ctx: &Moment,
-    member: Node,
-    parent: Node,
-) -> Result<Option<Vec<skia_safe::Matrix>>> {
+pub(super) fn enclosing(ctx: &Moment, member: Node, parent: Node) -> Result<Option<Vec<Place>>> {
     let ancestors = member
         .ancestors()
         .skip(1)
@@ -253,18 +249,18 @@ pub(super) fn enclosing(
     // One traversal visits each placement once. A reordered group can
     // enclose many members, all sharing its transform on this clock.
     let mut maps = ctx.rig.context("missing order scope")?.groups.borrow_mut();
-    let mut matrices = Vec::with_capacity(ancestors.len());
+    let mut places = Vec::with_capacity(ancestors.len());
     for ancestor in ancestors.into_iter().rev() {
         let entry = match maps.entry(ancestor.id()) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => e.insert(transform(ctx, ancestor)?),
         };
-        let Some(matrix) = entry else {
+        let Some(place) = entry else {
             return Ok(None);
         };
-        matrices.push(*matrix);
+        places.push(*place);
     }
-    Ok(Some(matrices))
+    Ok(Some(places))
 }
 
 /// A clip can read a hidden branch that paint traversal never visits. Resolve
@@ -294,26 +290,13 @@ fn placement(ctx: &Moment, sample: &Sample, node: Node) -> Result<Affine> {
                 ancestor.and_then(|seq| frame.sequence_hosts.borrow().get(&seq.id()).cloned());
             match inherited {
                 Some(host) => host,
-                None => Rc::new(attach::Host::scene(view_rect(ctx.viewport)?)),
+                None => Rc::new(attach::Host::scene(view_box(ctx.viewport)?)),
             }
         }
     };
-    let origin = attach::transform(
-        &ctx.with_host(&host),
-        node,
-        skia_safe::Matrix::new_identity(),
-    )?;
-    Ok(Affine::new(
-        [
-            origin.scale_x(),
-            origin.skew_y(),
-            origin.skew_x(),
-            origin.scale_y(),
-            origin.translate_x(),
-            origin.translate_y(),
-        ]
-        .map(f64::from),
-    ) * local)
+    let origin = attach::transform(&ctx.with_host(&host), node, Place::HERE)?;
+    let [[a, d], [b, e], [c, f]] = origin.columns();
+    Ok(Affine::new([a, d, b, e, c, f]) * local)
 }
 
 /// Skin in rest space, offset, then alternate group transforms and lattices

@@ -8,26 +8,29 @@ use super::{
     moment::{DrawableScope, Moment, Present},
     patch::ArtworkPatch,
     place::{output_scale, pose_values},
-    space_pick, text, view_rect,
+    sight::Sight,
+    space_pick, text, view_box,
 };
 use anyhow::Result;
 use nothing_format::ncf::{self, ExactTime};
-use skia_safe::{Matrix, Rect};
+use nothing_picture::{Bounds, Place};
 use std::{collections::BTreeSet, path::Path, rc::Rc};
 
 pub(crate) struct EditorPose {
-    pub bounds: Rect,
+    pub bounds: Bounds,
     pub boxed: Option<EditorBoxedGeometry>,
-    /// The sampled map from the layer's local coordinates to the picture.
-    pub matrix: Matrix,
-    /// The ordinary transform's parent, including the attachment and camera.
-    pub parent: Matrix,
+    /// How the layer is seen in the picture now.
+    pub sight: Sight,
+    /// The same for what the ordinary transform starts from: the parent, with
+    /// the attachment and the camera.
+    pub parent: Sight,
     pub values: [f64; 8],
 }
 
 pub(crate) struct EditorText {
     pub text: String,
-    pub matrix: Matrix,
+    /// Where the text stands in the picture.
+    pub place: Place,
     pub layout: NcfEditLayout,
 }
 
@@ -117,7 +120,7 @@ impl Scene {
                 Some((
                     plane,
                     path,
-                    Matrix::concat(view, &projection.forward),
+                    view.after(projection.forward),
                     camera.clip_near..=camera.clip_far,
                 ))
             } else {
@@ -127,15 +130,15 @@ impl Scene {
             let plane_ctx = ctx.with_host(&host);
             let (ctx, root, elements, view) = spatial
                 .as_ref()
-                .map_or((ctx, root, elements, view), |(plane, path, matrix, _)| {
-                    (&plane_ctx, *plane, *path, matrix)
+                .map_or((ctx, root, elements, view), |(plane, path, view, _)| {
+                    (&plane_ctx, *plane, *path, view)
                 });
             selected(
                 ctx,
                 root,
                 elements,
                 view,
-                |ctx, owner, world, matrix, source| {
+                |ctx, owner, world, sight, source| {
                     let mapped = source.map(|time| ctx.mapped(time));
                     let inner = mapped.as_ref().unwrap_or(ctx);
                     let boxed = owner
@@ -151,21 +154,8 @@ impl Scene {
                         let Some(boxed) = boxed.as_ref() else {
                             return Ok(None);
                         };
-                        let mut entries = [0.; 9];
-                        matrix.get_9(&mut entries);
-                        let [dx, dy, depth] = [entries[6], entries[7], entries[8]].map(f64::from);
-                        if ![boxed.bounds.left, boxed.bounds.right]
-                            .into_iter()
-                            .all(|x| {
-                                [boxed.bounds.top, boxed.bounds.bottom]
-                                    .into_iter()
-                                    .all(|y| {
-                                        clip.contains(
-                                            &(dx * f64::from(x) + dy * f64::from(y) + depth),
-                                        )
-                                    })
-                            })
-                        {
+                        let mut corners = boxed.bounds.corners().into_iter();
+                        if !corners.all(|corner| clip.contains(&sight.ahead(corner))) {
                             return Ok(None);
                         }
                     }
@@ -174,12 +164,12 @@ impl Scene {
                     else {
                         return Ok(None);
                     };
-                    let attachment = attach::transform(ctx, owner, Matrix::new_identity())?;
+                    let attachment = attach::transform(ctx, owner, Place::HERE)?;
                     Ok(Some(EditorPose {
                         bounds,
                         boxed,
-                        matrix,
-                        parent: Matrix::concat(world, &attachment),
+                        sight,
+                        parent: world.after(attachment),
                         values: pose_values(ctx, owner)?,
                     }))
                 },
@@ -199,7 +189,7 @@ impl Scene {
             return Ok(None);
         }
         self.editor_scene(viewport, time, standalone, None, |ctx, root, view| {
-            selected(ctx, root, elements, view, |ctx, owner, _, matrix, _| {
+            selected(ctx, root, elements, view, |ctx, owner, _, sight, _| {
                 if !owner.has_tag_name("shape") {
                     return Ok(None);
                 }
@@ -211,7 +201,7 @@ impl Scene {
                     text::editor_layout(ctx, geometry, replacement)?.map(|(text, layout)| {
                         EditorText {
                             text,
-                            matrix,
+                            place: sight.place(),
                             layout,
                         }
                     }),
@@ -226,7 +216,7 @@ impl Scene {
         time: &ExactTime,
         standalone: bool,
         patch: Option<&ArtworkPatch>,
-        visit: impl FnOnce(&Moment<'_>, Element<'_, '_>, &Matrix) -> Result<T>,
+        visit: impl FnOnce(&Moment<'_>, Element<'_, '_>, &Sight) -> Result<T>,
     ) -> Result<T> {
         let xml = self.file.xml();
         let root = xml.root_element();
@@ -235,16 +225,14 @@ impl Scene {
             .file
             .viewport
             .unwrap_or_else(|| viewport.map(f64::from));
-        let host = attach::Host::scene(view_rect(viewport)?);
+        let host = attach::Host::scene(view_box(viewport)?);
         let ctx = Moment {
             pose: patch,
             ..Moment::asked(&self.file, &self.fonts, Some(time), viewport, &host)
         };
-        let view = Matrix::concat(
-            &output_scale(output, viewport, standalone)?,
-            &ctx.camera_view(root)?,
-        );
-        visit(&ctx, root, &view)
+        let scale = output_scale(output, viewport, standalone)?;
+        let view = scale.after(&ctx.camera_view(root)?);
+        visit(&ctx, root, &view.into())
     }
 }
 
@@ -252,12 +240,12 @@ pub(super) fn selected<'a, 'input, T>(
     ctx: &Moment<'_>,
     parent: Element<'a, 'input>,
     path: &[usize],
-    world: &Matrix,
+    world: &Sight,
     visit: impl FnOnce(
         &Moment<'_>,
         Element<'_, '_>,
-        &Matrix,
-        Matrix,
+        &Sight,
+        Sight,
         Option<&ExactTime>,
     ) -> Result<Option<T>>,
 ) -> Result<Option<T>> {
@@ -269,12 +257,12 @@ pub(super) fn selected<'a, 'input, T>(
         let Some(node) = elements(parent).nth(index).filter(|&n| is_drawable(n)) else {
             return Ok(None);
         };
-        let Some(Present { matrix, source, .. }) = ctx.visible(node)? else {
+        let Some(Present { place, source, .. }) = ctx.visible(node)? else {
             return Ok(None);
         };
-        let matrix = Matrix::concat(&world, &matrix);
+        let sight = world.after(place);
         if depth + 1 == path.len() {
-            return visit(ctx, node, &world, matrix, source.as_ref());
+            return visit(ctx, node, &world, sight, source.as_ref());
         }
         if node.has_tag_name("shape") {
             let geometry = geometry::resolve(ctx, geometry::element(node)?, false)?;
@@ -283,7 +271,7 @@ pub(super) fn selected<'a, 'input, T>(
             scope.time = Some(Rc::new(source));
         }
         parent = node;
-        world = matrix;
+        world = sight;
     }
     Ok(None)
 }
@@ -298,7 +286,6 @@ mod tests {
     use anyhow::Context;
     use nothing_format::fonts::FontBindings;
     use nothing_format::ncf::NcfDocument;
-    use skia_safe::Point;
     use std::sync::Arc;
 
     #[test]
@@ -335,14 +322,14 @@ mod tests {
         assert_eq!(boxed.anchor, [0.5; 2]);
         assert_eq!(boxed.offset, [0.; 2]);
         assert_eq!(patched.values[0], 10.);
-        assert!(patched.matrix.has_perspective());
+        assert!(patched.sight.is_in_space());
         let ordinary = at(&next)?;
         assert_eq!(
             ordinary.boxed.context("missing boxed geometry")?.size,
             [16., 12.]
         );
         assert_eq!(ordinary.values[0], 4.);
-        let center = ordinary.matrix.map_point(Point::new(0., 0.));
+        let center = ordinary.sight.at([0.; 2]).context("out of sight")?;
         assert_eq!(
             scene.pick([100, 100], &next, true, PickArea::Point(center), false)?,
             vec![vec![1, 0]]
@@ -398,10 +385,7 @@ mod tests {
             .editor_text(viewport, &active, &layer, true, None)?
             .unwrap();
         assert_eq!(editor.text, "AB\tCD\n");
-        assert_eq!(
-            editor.matrix.map_point(Point::new(0., 0.)),
-            Point::new(16., 6.)
-        );
+        assert_eq!(editor.place, Place::HERE.moved([16., 6.]));
         assert_eq!(editor.layout.bounds()[0], 47.5);
         let first = editor.layout.caret(TextPosition::default());
         let second = editor.layout.caret(TextPosition {

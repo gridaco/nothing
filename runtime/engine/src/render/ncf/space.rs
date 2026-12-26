@@ -1,10 +1,10 @@
 //! Planes that stand in space. Works out which of them the camera can see and
 //! how finely what stands on them is seen.
 use super::{
-    Element, attach, describe, elements,
+    Element, attach, describe, elements, fit,
     moment::Moment,
     pixel_grid::{PixelGrid, PlaneInView},
-    view_rect,
+    view_box,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use nothing_format::ncf::perspective::{Camera, rotation_axes};
@@ -22,16 +22,16 @@ pub(super) fn describe(
         .perspective_camera(root, ctx.viewport)
         .with_context(|| ctx.error(root, "sample perspective camera"))?
         .ok_or_else(|| ctx.error(root, "native spatial scenes require a perspective camera"))?;
-    let units = pixels.units(view_rect(ctx.viewport)?);
+    let units = pixels.units(&view_box(ctx.viewport)?);
     ensure!(
-        units.iter().all(|n| n.is_finite()),
+        fit(units),
         "{}",
         ctx.error(root, "nonfinite spatial output scale")
     );
     let lens = lens(&camera, ctx.viewport);
     let view =
         view(&lens, ctx.viewport).with_context(|| ctx.error(root, "bound perspective rays"))?;
-    let scale = f64::from(units[0].max(units[1]));
+    let scale = units[0].max(units[1]);
     let mut seen = Vec::new();
     for node in elements(root).filter(|node| node.has_tag_name("plane")) {
         if let Some(plane) = plane_in_view(ctx, node, (lens, scale), view)? {

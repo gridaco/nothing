@@ -1,10 +1,9 @@
 //! How what is being described lands on pixels.
-use super::finite_scalar;
+use super::fit;
 use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Result, ensure};
 use nothing_paint_wgpu::look::COARSE;
-use nothing_picture::{Effect, GAUSSIAN_DEVIATIONS, Lens, Pose, Seen, View};
-use skia_safe::{IRect, M44, Matrix, Rect, RoundOut};
+use nothing_picture::{Bounds, Effect, GAUSSIAN_DEVIATIONS, Lens, Place, Point, Pose, Seen, View};
 use std::rc::Rc;
 
 /// From the units a thing is written in to the pixels it is painted on. A
@@ -12,14 +11,12 @@ use std::rc::Rc;
 /// brush is cut, how large an SVG is drawn, how much of a mark can show.
 #[derive(Clone)]
 pub(super) struct PixelGrid {
-    /// Multiplied one place after the other, as a painter does. Joining two
-    /// places first would round differently.
-    to_pixels: M44,
-    /// The pixels on which anything that stands here can show.
-    visible: IRect,
+    to_pixels: Place,
+    /// The pixels on which anything that stands here can show. They are whole.
+    visible: Bounds,
     /// An author's shader can read all of it, also past those. It gets that in a
     /// coarser image, which has so many pixels at most.
-    coarse: Option<f32>,
+    coarse: Option<f64>,
     /// On a plane that stands in space. Its pixels are those of its nearest
     /// point, and what is farther away gets fewer.
     plane: Option<Rc<PlaneInView>>,
@@ -33,7 +30,7 @@ pub(super) struct PlaneInView {
     /// How many pixels a unit of the scene takes in the picture.
     scale: f64,
     /// The box around all that is seen of it, in its own units.
-    seen: [[f64; 2]; 2],
+    seen: Bounds,
     /// How far ahead its nearest point is.
     nearest: f64,
     /// How many pixels of its own the plane has for a unit.
@@ -43,6 +40,14 @@ pub(super) struct PlaneInView {
 /// Something on a plane can go from the camera to the horizon. That gets no
 /// more pixels than this in a row.
 const LONGEST: f64 = MAX_SURFACE_DIMENSION as f64;
+
+/// All pixels that a box touches.
+pub(super) fn whole(bounds: Bounds) -> Bounds {
+    Bounds {
+        min: bounds.min.map(f64::floor),
+        max: bounds.max.map(f64::ceil),
+    }
+}
 
 /// The power of two below or above. Then what stands on a plane stays the same
 /// while the camera moves, until it is seen half or twice as large.
@@ -68,13 +73,11 @@ impl PlaneInView {
             density: 1.,
         };
         plane.density = power_of_two(plane.density_in(plane.seen), f64::floor);
+        ensure!(fit([plane.density]), "nonfinite computed coordinate");
+        ensure!(plane.density as f32 > 0., "invalid local plane scale");
+        let ends = plane.seen.min.into_iter().chain(plane.seen.max);
         ensure!(
-            finite_scalar(plane.density)? > 0.,
-            "invalid local plane scale"
-        );
-        let mut ends = plane.seen.as_flattened().iter();
-        ensure!(
-            ends.all(|end| ((end * plane.density) as f32).is_finite()),
+            fit(ends.map(|end| end * plane.density)),
             "invalid local plane transform"
         );
         Ok(plane)
@@ -82,27 +85,27 @@ impl PlaneInView {
 
     /// How many pixels a unit takes in the picture where a box on the plane is
     /// nearest. What is out of sight counts like the edge next to it.
-    fn density_in(&self, [min, max]: [[f64; 2]; 2]) -> f64 {
-        let [low, high] = self.seen;
-        let [min, max] = [min, max].map(|corner| {
-            let inside = |axis: usize| corner[axis].max(low[axis]).min(high[axis]);
-            [inside(0), inside(1)]
-        });
-        let corners = [min, [max[0], min[1]], [min[0], max[1]], max];
-        let ahead = corners.map(|corner| self.view.ahead(&self.pose, corner));
+    fn density_in(&self, bounds: Bounds) -> f64 {
+        let Bounds { min, max } = self.seen;
+        let inside = |corner: Point| [0, 1].map(|axis| corner[axis].max(min[axis]).min(max[axis]));
+        let bounds = Bounds {
+            min: inside(bounds.min),
+            max: inside(bounds.max),
+        };
+        let ahead = (bounds.corners()).map(|corner| self.view.ahead(&self.pose, corner));
         let nearest = ahead.into_iter().fold(f64::INFINITY, f64::min);
-        let longest = (max[0] - min[0]).max(max[1] - min[1]);
+        let [width, height] = bounds.sides();
+        let longest = width.max(height);
         (self.scale * self.lens.scale(nearest.max(self.nearest))).min(LONGEST / longest)
     }
 }
 
 impl PixelGrid {
     /// The pixels of a whole image. `scale` is how many a unit takes.
-    pub(super) fn new(size: [u32; 2], scale: [f32; 2]) -> Self {
-        let [width, height] = size.map(|side| side as i32);
+    pub(super) fn new(size: [u32; 2], scale: [f64; 2]) -> Self {
         Self {
-            to_pixels: M44::scale(scale[0], scale[1], 1.),
-            visible: IRect::from_wh(width, height),
+            to_pixels: Place::scaled(scale),
+            visible: Bounds::of(size.map(f64::from)),
             coarse: None,
             plane: None,
         }
@@ -110,11 +113,10 @@ impl PixelGrid {
 
     /// The pixels of a plane. Only as many count as a camera sees.
     pub(super) fn on_plane(plane: PlaneInView) -> Self {
-        let scale = plane.density as f32;
-        let [min, max] = (plane.seen).map(|corner| corner.map(|at| (at * plane.density) as f32));
+        let to_pixels = Place::scaled([plane.density; 2]);
         Self {
-            to_pixels: M44::scale(scale, scale, 1.),
-            visible: Rect::new(min[0], min[1], max[0], max[1]).round_out(),
+            to_pixels,
+            visible: whole(to_pixels.around(&plane.seen)),
             coarse: None,
             plane: Some(Rc::new(plane)),
         }
@@ -122,162 +124,156 @@ impl PixelGrid {
 
     /// How much finer than its plane something inside of a box is seen that
     /// stands here. In a flat scene everything is seen alike.
-    fn nearness(&self, bounds: Rect) -> f64 {
+    fn nearness(&self, bounds: &Bounds) -> f64 {
         self.plane.as_ref().map_or(1., |plane| {
-            let there = self.matrix().map_rect(bounds).0;
-            let corner = |x: f32, y: f32| [x, y].map(|at| f64::from(at) / plane.density);
-            let ends = [
-                corner(there.left, there.top),
-                corner(there.right, there.bottom),
-            ];
-            plane.density_in(ends) / plane.density
+            let pixel = Place::scaled([plane.density.recip(); 2]);
+            let there = pixel.after(&self.to_pixels).around(bounds);
+            plane.density_in(there) / plane.density
         })
     }
 
     /// The pixels for something inside of a box that stands here. On a plane
     /// they are up to twice as large as those of the picture, never smaller.
-    pub(super) fn near(&self, bounds: Rect) -> Self {
-        let nearness = power_of_two(self.nearness(bounds), f64::floor) as f32;
+    pub(super) fn near(&self, bounds: &Bounds) -> Self {
+        let nearness = power_of_two(self.nearness(bounds), f64::floor);
         if nearness == 1. {
             return self.clone();
         }
-        let mut to_pixels = M44::scale(nearness, nearness, 1.);
-        to_pixels.pre_concat(&self.to_pixels);
-        let visible = Rect::from_irect(self.visible);
-        let [left, top, right, bottom] =
-            [visible.left, visible.top, visible.right, visible.bottom].map(|at| at * nearness);
+        let nearer = Place::scaled([nearness; 2]);
         Self {
-            to_pixels,
-            visible: Rect::new(left, top, right, bottom).round_out(),
+            to_pixels: nearer.after(&self.to_pixels),
+            visible: whole(nearer.around(&self.visible)),
             coarse: self.coarse,
             plane: self.plane.clone(),
         }
     }
 
     /// Use the units of a thing that stands here.
-    pub(super) fn stand(&mut self, place: &Matrix) {
-        self.to_pixels.pre_concat(&M44::from(place));
+    pub(super) fn stand(&mut self, place: &Place) {
+        self.to_pixels = self.to_pixels.after(place);
     }
 
     /// Nothing shows past these edges.
-    pub(super) fn clip(&mut self, edges: Rect) {
-        let edges: IRect = self.matrix().map_rect(edges).0.round_out();
-        self.visible = IRect::intersect(&self.visible, &edges).unwrap_or_default();
+    pub(super) fn clip(&mut self, edges: &Bounds) {
+        let edges = whole(self.to_pixels.around(edges));
+        self.visible = self.visible.within(edges);
     }
 
     /// Nothing that stands here shows.
     pub(super) fn hide(&mut self) {
-        self.visible = IRect::default();
+        self.visible = Bounds::NOTHING;
         self.coarse = None;
     }
 
     /// Effects show pixels around the ones they read. The image of a scene ends
     /// at its edges, and past them its outermost colors go on.
-    pub(super) fn reach(&mut self, effects: &[Effect], edges: Option<Rect>) {
+    pub(super) fn reach(&mut self, effects: &[Effect], edges: Option<&Bounds>) {
         if self.visible.is_empty() {
             return;
         }
-        let matrix = self.matrix();
+        let to_pixels = self.to_pixels;
         // Around each pixel that shows.
-        let around = |visible: IRect, sigma: f32, [dx, dy]: [f32; 2]| -> IRect {
-            let support = GAUSSIAN_DEVIATIONS as f32 * sigma;
-            let spread = Rect::new(-support, -support, support, support).with_offset((-dx, -dy));
-            let spread = matrix.map_rect(spread).0;
-            let shift = matrix.map_origin();
-            let mut read = Rect::from_irect(visible);
-            read.left += spread.left - shift.x;
-            read.top += spread.top - shift.y;
-            read.right += spread.right - shift.x;
-            read.bottom += spread.bottom - shift.y;
-            read.round_out()
+        let around = |visible: Bounds, sigma: f32, offset: [f32; 2]| {
+            let support = GAUSSIAN_DEVIATIONS * f64::from(sigma);
+            let offset = offset.map(f64::from);
+            let spread = Bounds {
+                min: offset.map(|by| -by - support),
+                max: offset.map(|by| -by + support),
+            };
+            let from_zero = to_pixels.moved(to_pixels.at([0.; 2]).map(|at| -at));
+            let spread = from_zero.around(&spread);
+            whole(Bounds {
+                min: [0, 1].map(|axis| visible.min[axis] + spread.min[axis]),
+                max: [0, 1].map(|axis| visible.max[axis] + spread.max[axis]),
+            })
         };
         for effect in effects.iter().rev() {
             self.visible = match effect {
                 Effect::Blur { sigma } => around(self.visible, *sigma, [0.; 2]),
                 Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => {
                     let read = around(self.visible, shadow.sigma, shadow.offset);
-                    IRect::join(&self.visible, &read)
+                    self.visible.with(read)
                 }
                 Effect::Look(_) => {
-                    let sides = [self.visible.width(), self.visible.height()];
-                    let shown = sides[0] as f32 * sides[1] as f32;
-                    self.coarse = Some(shown.min(COARSE as f32));
+                    let [width, height] = self.visible.sides();
+                    self.coarse = Some((width * height).min(COARSE as f64));
                     self.visible
                 }
             };
             if let Some(edges) = edges {
-                self.visible = nearest(self.visible, &matrix, edges);
+                self.visible = nearest(self.visible, &to_pixels, edges);
             }
         }
     }
 
-    pub(super) fn matrix(&self) -> Matrix {
-        self.to_pixels.to_m33()
-    }
-
     /// Every image that something inside of a box is painted on, and the part of
     /// it that can show.
-    pub(super) fn images(&self, bounds: Rect) -> impl Iterator<Item = (Matrix, IRect)> {
-        let matrix = self.matrix();
+    pub(super) fn images(&self, bounds: &Bounds) -> impl Iterator<Item = (Place, Bounds)> {
         let coarse = self.coarse.map(|pixels| {
-            let all = matrix.map_rect(bounds).0;
-            let share = (pixels / (all.width() * all.height())).sqrt().min(1.);
-            let matrix = Matrix::scale((share, share)) * matrix;
-            (matrix, matrix.map_rect(bounds).0.round_out())
+            let [width, height] = self.to_pixels.around(bounds).sides();
+            let share = (pixels / (width * height)).sqrt().min(1.);
+            let to_pixels = Place::scaled([share; 2]).after(&self.to_pixels);
+            (to_pixels, whole(to_pixels.around(bounds)))
         });
-        std::iter::once((matrix, self.visible)).chain(coarse)
+        std::iter::once((self.to_pixels, self.visible)).chain(coarse)
     }
 
     /// How many pixels a unit takes inside of a box, across and down.
-    pub(super) fn units(&self, bounds: Rect) -> [f32; 2] {
-        let nearness = self.nearness(bounds) as f32;
-        let matrix = self.matrix();
-        [(1., 0.), (0., 1.)].map(|axis| matrix.map_vector(axis).length() * nearness)
+    pub(super) fn units(&self, bounds: &Bounds) -> [f64; 2] {
+        let nearness = self.nearness(bounds);
+        [[1., 0.], [0., 1.]].map(|axis| {
+            let [x, y] = self.to_pixels.way(axis);
+            x.hypot(y) * nearness
+        })
     }
 
     /// How many pixels a unit takes inside of a box, where it is longest. On a
     /// plane this is up to twice as many as the picture has.
-    pub(super) fn density(&self, bounds: Rect) -> f32 {
-        self.matrix().max_scale() * power_of_two(self.nearness(bounds), f64::ceil) as f32
+    pub(super) fn density(&self, bounds: &Bounds) -> f64 {
+        self.to_pixels.stretch() * power_of_two(self.nearness(bounds), f64::ceil)
     }
 
     /// How long a pixel is in units. Even a single magnified axis can expose
     /// facets. The fit stays isotropic, so that a shear or a stretch never
     /// changes the ratios along an outline.
-    pub(super) fn pixel(&self) -> f32 {
-        let density = self.matrix().max_scale();
-        if density.is_finite() && density > 0. {
-            1. / density
-        } else {
-            1.
-        }
+    pub(super) fn pixel(&self) -> f64 {
+        let pixel = self.to_pixels.stretch().recip();
+        if pixel.is_finite() { pixel } else { 1. }
     }
 }
 
 /// What an area shows of an image that ends at these edges, whose outermost
 /// colors go on.
-fn nearest(area: IRect, to_pixels: &Matrix, edges: Rect) -> IRect {
-    let there: IRect = to_pixels.map_rect(edges).0.round_out();
-    let units = to_pixels
-        .invert()
-        .map(|back| back.map_rect(Rect::from_irect(area)).0);
-    let Some(units) = units.filter(Rect::is_finite) else {
+fn nearest(area: Bounds, to_pixels: &Place, edges: &Bounds) -> Bounds {
+    let there = whole(to_pixels.around(edges));
+    let Some(back) = to_pixels.back() else {
         return there;
     };
-    let across = [units.left, units.right].map(|x| x.clamp(edges.left, edges.right));
-    let down = [units.top, units.bottom].map(|y| y.clamp(edges.top, edges.bottom));
-    let near = to_pixels
-        .map_rect(Rect::new(across[0], down[0], across[1], down[1]))
-        .0;
+    let units = back.around(&area);
+    let inside = |at: Point| [0, 1].map(|axis| at[axis].clamp(edges.min[axis], edges.max[axis]));
     // That can be a line or a point.
-    let near = near.with_outset((1., 1.)).round_out();
-    IRect::intersect(&near, &there).unwrap_or_default()
+    let near = to_pixels.around(&Bounds {
+        min: inside(units.min),
+        max: inside(units.max),
+    });
+    let wider = Bounds {
+        min: near.min.map(|at| at - 1.),
+        max: near.max.map(|at| at + 1.),
+    };
+    whole(wider).within(there)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use nothing_picture::{Color, Look, Shader, Shadow, Shared};
+
+    fn sides(left: f64, top: f64, right: f64, bottom: f64) -> Bounds {
+        Bounds {
+            min: [left, top],
+            max: [right, bottom],
+        }
+    }
 
     #[test]
     fn effects_can_bring_in_what_stands_outside_the_picture() {
@@ -296,39 +292,39 @@ mod tests {
         };
         let visible = |effects: &[Effect]| {
             let mut pixels = PixelGrid::new([20, 10], [2., 1.]);
-            pixels.stand(&Matrix::translate((5., 5.)));
+            pixels.stand(&Place::HERE.moved([5.; 2]));
             pixels.reach(effects, None);
             pixels.visible
         };
-        assert_eq!(visible(&[]), IRect::new(0, 0, 20, 10));
+        assert_eq!(visible(&[]), sides(0., 0., 20., 10.));
         // Three units are six pixels across and three down.
         assert_eq!(
             visible(&[Effect::Blur { sigma: 1. }]),
-            IRect::new(-6, -3, 26, 13)
+            sides(-6., -3., 26., 13.)
         );
         // What casts the shadow stands ten units to the left of it.
-        assert_eq!(visible(&[shadow(10.)]), IRect::new(-26, -3, 20, 13));
+        assert_eq!(visible(&[shadow(10.)]), sides(-26., -3., 20., 13.));
         assert_eq!(
             visible(&[shadow(10.), Effect::Blur { sigma: 1. }]),
-            IRect::new(-32, -6, 26, 16)
+            sides(-32., -6., 26., 16.)
         );
     }
 
     #[test]
     fn a_camera_can_bring_in_the_farthest_edge_of_its_scene() {
         // It lies on 8 by 4 pixels, and the picture shows the first two columns.
-        let edges = Rect::from_wh(4., 4.);
+        let edges = Bounds::of([4.; 2]);
         let visible = |effect: Effect| {
             let mut pixels = PixelGrid::new([12, 10], [2., 1.]);
-            pixels.stand(&Matrix::translate((5., 5.)));
-            pixels.clip(edges);
-            assert_eq!(pixels.visible, IRect::new(10, 5, 12, 9));
-            pixels.reach(&[effect], Some(edges));
+            pixels.stand(&Place::HERE.moved([5.; 2]));
+            pixels.clip(&edges);
+            assert_eq!(pixels.visible, sides(10., 5., 12., 9.));
+            pixels.reach(&[effect], Some(&edges));
             pixels.visible
         };
         let blur = |sigma| Effect::Blur { sigma };
-        assert_eq!(visible(blur(0.3)), IRect::new(10, 5, 15, 9));
-        assert_eq!(visible(blur(300.)), IRect::new(10, 5, 18, 9));
+        assert_eq!(visible(blur(0.3)), sides(10., 5., 15., 9.));
+        assert_eq!(visible(blur(300.)), sides(10., 5., 18., 9.));
         // It comes from a hundred units to the right.
         let shadow = Shadow {
             sigma: 0.,
@@ -341,17 +337,17 @@ mod tests {
             },
         };
         let shown = visible(Effect::DropShadow(shadow));
-        assert_eq!(shown, IRect::new(10, 5, 18, 9));
+        assert_eq!(shown, sides(10., 5., 18., 9.));
     }
 
     #[test]
     fn edges_that_miss_the_picture_leave_nothing_to_show() {
         let mut pixels = PixelGrid::new([20, 10], [1.; 2]);
-        pixels.stand(&Matrix::translate((15.5, 0.)));
-        pixels.clip(Rect::from_wh(100., 4.5));
-        assert_eq!(pixels.visible, IRect::new(15, 0, 20, 5));
-        pixels.stand(&Matrix::translate((10., 0.)));
-        pixels.clip(Rect::from_wh(4., 4.));
+        pixels.stand(&Place::HERE.moved([15.5, 0.]));
+        pixels.clip(&Bounds::of([100., 4.5]));
+        assert_eq!(pixels.visible, sides(15., 0., 20., 5.));
+        pixels.stand(&Place::HERE.moved([10., 0.]));
+        pixels.clip(&Bounds::of([4.; 2]));
         assert!(pixels.visible.is_empty());
         // Nothing is left for an effect to bring in.
         pixels.reach(&[Effect::Blur { sigma: 9. }], None);
@@ -364,39 +360,39 @@ mod tests {
     fn a_shader_sees_the_rest_with_no_more_pixels_than_the_picture_has() {
         let look = any_look();
         let mut pixels = PixelGrid::new([20, 10], [1.; 2]);
-        pixels.stand(&Matrix::scale((50., 50.)));
+        pixels.stand(&Place::scaled([50.; 2]));
         let images = |pixels: &PixelGrid, bounds| -> Vec<_> {
             let images = pixels.images(bounds);
             images
-                .map(|(matrix, shown)| (matrix.scale_x(), shown))
+                .map(|(place, shown)| (place.across[0], shown))
                 .collect()
         };
-        let plain = (50., IRect::new(0, 0, 20, 10));
-        let large = Rect::from_xywh(-40., -10., 80., 40.);
+        let plain = (50., sides(0., 0., 20., 10.));
+        let large = &sides(-40., -10., 40., 30.);
         assert_eq!(images(&pixels, large), [plain]);
         pixels.reach(&[look, Effect::Blur { sigma: 0.11 }], None);
-        let plain = (50., IRect::new(-17, -17, 37, 27));
+        let plain = (50., sides(-17., -17., 37., 27.));
         // The look comes before the blur, so it has to fill all that this reads.
         let both = images(&pixels, large);
         assert_eq!(both[0], plain);
         let (scale, shown) = both[1];
         assert!(
-            (scale - (54_f32 * 44. / 3200.).sqrt()).abs() < 1e-3,
+            (scale - (54_f64 * 44. / 3200.).sqrt()).abs() < 1e-3,
             "{scale}"
         );
-        assert_eq!(shown, IRect::new(-35, -9, 35, 26));
+        assert_eq!(shown, sides(-35., -9., 35., 26.));
         // Nothing is ever finer than in the picture.
-        let small = Rect::from_wh(0.2, 0.2);
+        let small = &Bounds::of([0.2; 2]);
         assert_eq!(
             images(&pixels, small),
-            [plain, (50., IRect::new(0, 0, 10, 10))]
+            [plain, (50., sides(0., 0., 10., 10.))]
         );
         // It sees what stands past the edge of the picture, too.
-        pixels.clip(Rect::from_xywh(5., 5., 9., 9.));
+        pixels.clip(&sides(5., 5., 14., 14.));
         assert!(pixels.visible.is_empty());
         assert_eq!(images(&pixels, large)[1], both[1]);
         pixels.hide();
-        assert_eq!(images(&pixels, large), [(50., IRect::default())]);
+        assert_eq!(images(&pixels, large), [(50., Bounds::NOTHING)]);
     }
 
     /// A picture in 8K has four times the pixels of a painter's largest image.
@@ -404,9 +400,9 @@ mod tests {
     fn a_shader_sees_the_rest_on_one_image() {
         let mut pixels = PixelGrid::new([7680, 4320], [4.; 2]);
         pixels.reach(&[any_look()], None);
-        let far = Rect::from_wh(20_000., 20_000.);
-        let (_, shown) = pixels.images(far).nth(1).unwrap();
-        let [width, height] = [shown.width(), shown.height()].map(|side| side as u64);
+        let far = Bounds::of([20_000.; 2]);
+        let (_, shown) = pixels.images(&far).nth(1).unwrap();
+        let [width, height] = shown.sides().map(|side| side as u64);
         // Its pixels are whole.
         assert!((width - 1) * (height - 1) <= COARSE, "{shown:?}");
         assert!(width * height > COARSE / 10 * 9, "{shown:?}");
@@ -439,15 +435,15 @@ mod tests {
     }
 
     /// A square on the floor that begins so far ahead.
-    fn ahead(distance: f32, side: f32) -> Rect {
-        Rect::from_xywh(-side / 2., distance, side, side)
+    fn ahead(distance: f64, side: f64) -> Bounds {
+        sides(-side / 2., distance, side / 2., distance + side)
     }
 
     #[test]
     fn what_is_nearer_on_a_plane_gets_more_pixels() {
         let floor = floor(100.);
         for (distance, finest) in [(200., 5.), (300., 3.33), (1000., 1.), (30_000., 0.0333)] {
-            let square = ahead(distance, 10.);
+            let square = &ahead(distance, 10.);
             let [exact, down] = floor.units(square);
             assert!((exact / finest - 1.).abs() < 2e-3, "{exact}, not {finest}");
             assert_eq!(exact, down);
@@ -457,29 +453,29 @@ mod tests {
             assert_eq!([coarse, fine].map(|n| n.log2().fract()), [0.; 2]);
         }
         // What isn't seen counts like the edge next to it.
-        let below = floor.units(ahead(-50., 10.));
-        assert_eq!(below, floor.units(ahead(200., 0.)));
+        let below = floor.units(&ahead(-50., 10.));
+        assert_eq!(below, floor.units(&ahead(200., 0.)));
         // All of the floor can't be as fine as its nearest point.
-        let whole = floor.units(ahead(200., 1e5))[0];
+        let whole = floor.units(&ahead(200., 1e5))[0];
         assert!((whole - 8192. / 99_800.).abs() < 1e-3, "{whole}");
     }
 
     #[test]
     fn things_on_a_plane_have_their_own_place_and_pixels() {
         let mut pixels = floor(100.);
-        let square = ahead(250., 20.);
+        let square = &ahead(250., 20.);
         let there = pixels.near(square);
         let seen = there.visible;
-        pixels.stand(&Matrix::scale((4., 4.)));
+        pixels.stand(&Place::scaled([4.; 2]));
         // The same square, in units that are four times as long.
-        let square = Rect::from_xywh(-2.5, 62.5, 5., 5.);
+        let square = &sides(-2.5, 62.5, 2.5, 67.5);
         assert_eq!(pixels.units(square), [16.; 2]);
         let here = pixels.near(square);
         assert_eq!(here.visible, seen);
         assert_eq!(here.pixel(), there.pixel() / 4.);
         assert_eq!(
-            here.matrix().map_rect(square).0,
-            there.matrix().map_rect(ahead(250., 20.)).0
+            here.to_pixels.around(square),
+            there.to_pixels.around(&ahead(250., 20.))
         );
     }
 }

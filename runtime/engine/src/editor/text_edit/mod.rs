@@ -185,7 +185,7 @@ impl TextEdit {
             self.label.patch(next.clone())
         };
         self.layout = sampled.layout;
-        self.matrix = geometry::affine(&sampled.matrix);
+        self.matrix = geometry::affine(&sampled.place);
         self.display = next;
         self.layout_current = true;
         self.error = None;
@@ -302,7 +302,7 @@ impl EditorSession {
             Err(error) => return Err(error),
         };
         let sampled = label.layout(None)?;
-        let matrix = geometry::affine(&sampled.matrix);
+        let matrix = geometry::affine(&sampled.place);
         if matrix.inverse().is_none() {
             return Err(not_editable("the text transform is flat"));
         }
@@ -488,7 +488,7 @@ impl EditorSession {
         let next = edit.buffer.display();
         if let Some(label) = compatible
             && let Ok(sampled) = label.layout(Some(&next))
-            && geometry::affine(&sampled.matrix).inverse().is_some()
+            && geometry::affine(&sampled.place).inverse().is_some()
         {
             edit.label = label;
             edit.update_layout(next, sampled);

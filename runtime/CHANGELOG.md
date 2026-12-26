@@ -77,6 +77,8 @@
   plane used to smear, or it vanished.
 - A blur or a shadow can be as wide as you like. Those wider than 532 pixels
   used to look as if they had 532.
+- Turning or moving a layer in the editor writes only the values that change.
+  It could also write a move of 0.000000001.
 
 ## 0.9.9
 

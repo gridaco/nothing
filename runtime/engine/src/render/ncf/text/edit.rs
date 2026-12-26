@@ -82,13 +82,8 @@ pub(in crate::render::ncf) fn editor_layout(
             }
         })
         .collect();
-    let bounds = [
-        layout.bounds.left,
-        layout.bounds.top,
-        layout.bounds.right,
-        layout.bounds.bottom,
-    ]
-    .map(f64::from);
+    let ([left, top], [right, bottom]) = (layout.bounds.min, layout.bounds.max);
+    let bounds = [left, top, right, bottom];
     Ok(Some((
         source.to_owned(),
         EditLayout::from_visual_lines(source, bounds, layout.size * 0.3, lines),

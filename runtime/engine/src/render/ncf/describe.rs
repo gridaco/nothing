@@ -11,12 +11,11 @@ pub(super) use walk::{mask_region, masked};
 use super::{
     Element, Kept, Scene, attach, elements,
     file::SceneFile,
-    filter, fonts, is_drawable,
+    filter, fit, fonts, is_drawable,
     moment::{Moment, Shaders},
     patch::ArtworkPatch,
     pixel_grid::PixelGrid,
-    place::as_data,
-    space, view_rect,
+    space, view_box,
 };
 use crate::{
     MAX_SURFACE_DIMENSION, graphics::SampleTime, project::FrameRate,
@@ -60,11 +59,9 @@ impl Scene {
         let size = self.raster_size(viewport, standalone, authored)?;
         let scale =
             if viewport.raster.fit || (standalone && size != authored.map(|n| n.ceil() as u32)) {
-                let scale = std::array::from_fn::<_, 2, _>(|axis| {
-                    (f64::from(size[axis]) / authored[axis]) as f32
-                });
+                let scale = [0, 1].map(|axis| f64::from(size[axis]) / authored[axis]);
                 ensure!(
-                    scale.into_iter().all(f32::is_finite),
+                    fit(scale),
                     "viewport scale exceeds the native transform range"
                 );
                 scale
@@ -91,11 +88,7 @@ impl Scene {
         let fallbacks = self.fonts.check_frozen_fallbacks();
         let scene = scene?;
         fallbacks?;
-        Ok(Picture {
-            size,
-            scale: scale.map(f64::from),
-            scene,
-        })
+        Ok(Picture { size, scale, scene })
     }
 
     fn raster_size(
@@ -153,7 +146,7 @@ impl Placed<'_> {
             .map(|rig| rig.frame(xml, self.inputs, self.saved))
             .transpose()?;
         let root = xml.root_element();
-        let edges = view_rect(self.viewport)?;
+        let edges = view_box(self.viewport)?;
         let host = attach::Host::scene(edges);
         let ctx = Moment {
             rig: frame.as_ref(),
@@ -163,9 +156,9 @@ impl Placed<'_> {
             shaders: self.shaders,
             ..Moment::asked(file, self.fonts, Some(self.time), self.viewport, &host)
         };
-        pixels.clip(edges);
+        pixels.clip(&edges);
         let effects = filter::of_camera(&ctx, root)?;
-        pixels.reach(&effects, Some(edges));
+        pixels.reach(&effects, Some(&edges));
         let (background, content) = if file.spatial {
             let (background, space) = space::describe(&ctx, root, &pixels)?;
             (background, Content::Space(space))
@@ -177,7 +170,6 @@ impl Placed<'_> {
                 Some(first) => with_first(&ctx, root, self.kept, first, pixels)?,
                 None => children(&ctx, root, pixels)?,
             };
-            let view = as_data(&view);
             (background, Content::Flat { view, items })
         };
         Ok(nothing_picture::Scene {

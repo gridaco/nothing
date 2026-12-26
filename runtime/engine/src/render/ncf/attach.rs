@@ -1,12 +1,13 @@
-use super::{Element, geometry, moment::Moment};
-use anyhow::{Context, Result, ensure};
+//! Where a drawable stands that is attached to a shape: beside its box, along
+//! its contour, or on a vertex.
+use super::{Element, geometry, moment::Moment, outline::rect, place_fits};
+use anyhow::{Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use skia_safe::{
-    ContourMeasure, ContourMeasureIter, Matrix, Path, PathBuilder, PathVerb, Point, Rect,
-};
+use nothing_picture::{Bounds, Place, Point};
+use skia_safe::{ContourMeasure, ContourMeasureIter, Path, PathBuilder, PathVerb};
 
 pub(super) struct Host {
-    bounds: Option<Rect>,
+    bounds: Option<Bounds>,
     path: Option<Path>,
     vertices: bool,
 }
@@ -20,10 +21,10 @@ impl Host {
         }
     }
 
-    pub(super) fn scene(bounds: Rect) -> Self {
+    pub(super) fn scene(bounds: Bounds) -> Self {
         Self {
             bounds: Some(bounds),
-            path: Some(Path::rect(bounds, None)),
+            path: Some(Path::rect(rect(&bounds), None)),
             vertices: false,
         }
     }
@@ -46,28 +47,24 @@ impl Host {
     }
 }
 
-fn collapsed_box_contour(kind: &str, bounds: Rect) -> Path {
+fn collapsed_box_contour(kind: &str, bounds: Bounds) -> Path {
     // A collapsed box paints nothing, but its attachment contour still
     // follows the directed perimeter and skips zero-length stretches.
-    let Rect {
-        left,
-        top,
-        right,
-        bottom,
-    } = bounds;
     let points = match kind {
-        "rect" => [(left, top), (right, top), (right, bottom), (left, bottom)],
+        "rect" => bounds.corners(),
         "circle" | "ellipse" => {
-            let x = left.midpoint(right);
-            let y = top.midpoint(bottom);
-            [(right, y), (x, bottom), (left, y), (x, top)]
+            let ([left, top], [right, bottom]) = (bounds.min, bounds.max);
+            let [x, y] = [left.midpoint(right), top.midpoint(bottom)];
+            [[right, y], [x, bottom], [left, y], [x, top]]
         }
         _ => return Path::new(),
     };
-    Path::polygon(&points.map(Point::from), true, None, None)
+    let points = points.map(|[x, y]| skia_safe::Point::new(x as f32, y as f32));
+    Path::polygon(&points, true, None, None)
 }
 
-pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Matrix) -> Result<Matrix> {
+/// Where something that stands at `local` stands in its host.
+pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -> Result<Place> {
     let has = |name: &str| {
         node.unqualified_attribute(name).is_some()
             || super::elements(node).any(|n| {
@@ -103,8 +100,6 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Matrix) 
             ctx.error(node, format!("animated {name} needs an authored base"))
         );
         let value = ctx.number(node, name, None)?;
-        // Wrap or check the blended locator before narrowing to Skia's
-        // precision. A large weight can otherwise lose a fractional lap.
         if matches!(name, "along" | "vertex")
             && ctx.rig.is_some()
             && let Some(path) = &ctx.host.path
@@ -133,31 +128,28 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Matrix) 
         }
         Ok(value)
     };
-    let scalar_locator = |name| {
-        super::finite_scalar(locator(name)?)
-            .with_context(|| ctx.error(node, format!("{name} exceeds native coordinates")))
+    let short_locator = |name| {
+        let value = locator(name)?;
+        ensure!(
+            super::fit([value]),
+            "{}",
+            ctx.error(node, format!("{name} exceeds native coordinates"))
+        );
+        Ok(value)
     };
-    let (point, angle) = if u || v {
-        match ctx.host.bounds {
-            Some(bounds) => (
-                Point::new(
-                    if u {
-                        bounds.left + bounds.width() * scalar_locator("u")?
-                    } else {
-                        0.
-                    },
-                    if v {
-                        bounds.top + bounds.height() * scalar_locator("v")?
-                    } else {
-                        0.
-                    },
-                ),
-                0.,
-            ),
-            None => (Point::default(), 0.),
+    let (at, way) = if u || v {
+        let mut at = [0.; 2];
+        if let Some(bounds) = ctx.host.bounds {
+            let sides = bounds.sides();
+            for (axis, name) in ["u", "v"].into_iter().enumerate() {
+                if [u, v][axis] {
+                    at[axis] = bounds.min[axis] + sides[axis] * short_locator(name)?;
+                }
+            }
         }
+        (at, LEVEL)
     } else if ctx.host.bounds.is_none() {
-        (Point::default(), 0.)
+        ([0.; 2], LEVEL)
     } else {
         let path = ctx
             .host
@@ -170,28 +162,40 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Matrix) 
                 "{}",
                 ctx.error(node, "host does not supply vertices")
             );
-            vertex_pose(path, scalar_locator("vertex")?).map_err(|error| ctx.error(node, error))?
+            vertex_pose(path, short_locator("vertex")?).map_err(|error| ctx.error(node, error))?
         } else {
             along_pose(path, ctx.host.bounds, locator("along")?)
                 .map_err(|error| ctx.error(node, error))?
         }
     };
-    let origin = Matrix::translate(point);
-    let facing = Matrix::rotate_deg(if facing { angle } else { 0. });
-    let matrix = Matrix::concat(&Matrix::concat(&origin, &facing), &local);
+    let [x, y] = if facing { way } else { LEVEL };
+    let there = Place {
+        across: [x, -y, at[0]],
+        down: [y, x, at[1]],
+    };
+    let place = there.after(&local);
     ensure!(
-        matrix.is_finite(),
+        place_fits(&place),
         "{}",
         ctx.error(node, "locator exceeds native coordinates")
     );
-    Ok(matrix)
+    Ok(place)
 }
 
-fn along_pose(path: &Path, bounds: Option<Rect>, fraction: f64) -> Result<(Point, f32)> {
+/// The way of something that isn't turned.
+const LEVEL: Point = [1., 0.];
+
+fn data(point: skia_safe::Point) -> Point {
+    [point.x, point.y].map(f64::from)
+}
+
+/// The point at a share of the length, and the way that goes on from there.
+fn along_pose(path: &Path, bounds: Option<Bounds>, fraction: f64) -> Result<(Point, Point)> {
     let mut contours = ContourMeasureIter::new(path, false, Some(4.));
     let Some(contour) = contours.next() else {
-        let fallback = || bounds.map_or_else(Point::default, |r| Point::new(r.left, r.top));
-        return Ok((path.points().first().copied().unwrap_or_else(fallback), 0.));
+        let fallback = || bounds.map_or([0.; 2], |bounds| bounds.min);
+        let first = path.points().first().map(|&point| data(point));
+        return Ok((first.unwrap_or_else(fallback), LEVEL));
     };
     let fraction = if contour.is_closed() {
         fraction.rem_euclid(1.)
@@ -211,14 +215,12 @@ fn along_pose(path: &Path, bounds: Option<Rect>, fraction: f64) -> Result<(Point
     let direction = contour
         .pos_tan(distance.next_up())
         .map_or(direction, |(_, tangent)| tangent);
-    Ok((point, degrees(direction)))
+    Ok((data(point), data(direction)))
 }
 
-fn degrees(direction: Point) -> f32 {
-    direction.y.atan2(direction.x).to_degrees()
-}
-
-fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
+/// The point on a vertex or between two, and the way there. On a vertex it is
+/// halfway between how the contour arrives and how it leaves.
+fn vertex_pose(path: &Path, value: f64) -> Result<(Point, Point)> {
     let mut points = Vec::new();
     let mut stretches = Vec::new();
     let mut coordinates = path.points().iter().copied();
@@ -264,7 +266,7 @@ fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
         stretches.push(measure(segment));
     }
     if points.is_empty() {
-        return Ok((Point::default(), 0.));
+        return Ok(([0.; 2], LEVEL));
     }
     let nearest = value.round();
     let value = if (value - nearest).abs() <= 0.000001 {
@@ -275,10 +277,10 @@ fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
     let closed = path.is_last_contour_closed();
     let count = points.len();
     let value = if closed {
-        value.rem_euclid(count as f32)
+        value.rem_euclid(count as f64)
     } else {
         ensure!(
-            (0. ..=(count - 1) as f32).contains(&value),
+            (0. ..=(count - 1) as f64).contains(&value),
             "vertex is outside the open contour"
         );
         value
@@ -287,9 +289,9 @@ fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
     let fraction = value.fract();
     if fraction > 0.
         && let Some(Some(segment)) = stretches.get(index)
-        && let Some((point, direction)) = segment.pos_tan(fraction * segment.length())
+        && let Some((point, direction)) = segment.pos_tan(fraction as f32 * segment.length())
     {
-        return Ok((point, degrees(direction)));
+        return Ok((data(point), data(direction)));
     }
 
     let heading = |outgoing: bool| {
@@ -308,23 +310,25 @@ fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
             let stretch = stretches.get(usize::try_from(segment).ok()?)?.as_ref()?;
             stretch
                 .pos_tan(if outgoing { 0. } else { stretch.length() })
-                .map(|(_, d)| degrees(d))
+                .map(|(_, way)| data(way))
         })
     };
-    let angle = match (heading(false), heading(true)) {
+    let way = match (heading(false), heading(true)) {
         (Some(arrive), Some(leave)) if fraction == 0. => {
-            let turn = (leave - arrive + 180.).rem_euclid(360.) - 180.;
-            if (turn.abs() - 180.).abs() <= 0.00001 {
-                leave
+            let both = [arrive[0] + leave[0], arrive[1] + leave[1]];
+            let length = both[0].hypot(both[1]);
+            // Where it turns back, no way is halfway.
+            if length > 1e-7 {
+                both.map(|part| part / length)
             } else {
-                arrive + turn / 2.
+                leave
             }
         }
         (_, Some(leave)) => leave,
         (Some(arrive), _) => arrive,
-        _ => 0.,
+        _ => LEVEL,
     };
-    Ok((points[index], angle))
+    Ok((data(points[index]), way))
 }
 
 fn measure(mut segment: PathBuilder) -> Option<ContourMeasure> {

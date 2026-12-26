@@ -1,17 +1,14 @@
 //! Resolve NCF editing points and apply picture-preserving source edits.
 use crate::editor::{
     EditResult, EditorError, EditorSession, LayerRef, PointControl, PointControls, Target,
-    TransformPropertyValues,
-    boxed_resize::project,
-    geometry,
+    TransformPropertyValues, geometry,
     ncf::{PoseWrite, boxed_dimensions, geometry_of, top_drawable_index},
     transform::{Affine, Values},
 };
-use crate::render::ncf::{ArtworkPatch, EditorPose, POSE_ATTRIBUTES};
+use crate::render::ncf::{ArtworkPatch, EditorPose, POSE_ATTRIBUTES, Sight};
 use nothing_editor_hud::TransformBox;
 use nothing_format::ncf::{ExactTime, UnqualifiedAttributes, node_at};
 use roxmltree::Node;
-use skia_safe::Matrix;
 use std::path::PathBuf;
 
 const PIVOT: [&str; 4] = ["translate-x", "translate-y", "pivot-x", "pivot-y"];
@@ -21,7 +18,7 @@ pub(in crate::editor) struct PivotEdit {
     pub layer: LayerRef,
     pub values: Values,
     pub center: [f64; 2],
-    pub world: Matrix,
+    pub world: Sight,
     pub bounds: TransformBox,
     pub time: Option<ExactTime>,
     local_to_picture: Option<Affine>,
@@ -68,9 +65,9 @@ impl PivotEdit {
             std::array::from_fn(|i| self.values.pivot[i] + local[i])
         } else {
             let at = std::array::from_fn(|i| self.center[i] + delta[i]);
-            let inverse = self.world.invert().ok_or_else(invalid_point)?;
-            let from = project(&inverse, self.center).ok_or_else(invalid_point)?;
-            let to = project(&inverse, at).ok_or_else(invalid_point)?;
+            let back = self.world.back().ok_or_else(invalid_point)?;
+            let from = back.at(self.center).ok_or_else(invalid_point)?;
+            let to = back.at(at).ok_or_else(invalid_point)?;
             std::array::from_fn(|i| self.values.pivot[i] + (to[i] - from[i]))
         };
         self.edit(pivot)
@@ -189,8 +186,8 @@ impl EditorSession {
         let document = self.ncf_document(&layer.occurrence)?;
         let xml = document.xml();
         let owner = node_at(&xml, &layer.layers).ok()?;
-        let pivot = project(&pose.matrix, values(&pose).pivot).map(|point| {
-            let reason = if pose.matrix.invert().is_none() {
+        let pivot = pose.sight.at(values(&pose).pivot).map(|point| {
+            let reason = if pose.sight.back().is_none() {
                 Some("The drawable does not have an invertible projection")
             } else {
                 self.point_edit_scope(
@@ -207,7 +204,7 @@ impl EditorSession {
         });
         let geometry_anchor = pose.boxed.and_then(|boxed| {
             let target = geometry_of(owner)?;
-            let point = project(&pose.matrix, boxed.offset)?;
+            let point = pose.sight.at(boxed.offset)?;
             let reason = self
                 .point_edit_scope(
                     frame,
@@ -241,11 +238,11 @@ impl EditorSession {
             .map_err(EditorError::operation)?
             .ok_or_else(missing)?;
         let values = values(&pose);
-        let world = pose.matrix;
-        let local_to_picture = (!world.has_perspective())
-            .then(|| geometry::affine(&pose.parent).after(values.matrix()));
-        let center = project(&world, values.pivot)
-            .filter(|_| world.invert().is_some())
+        let world = pose.sight;
+        let local_to_picture = (!world.is_in_space())
+            .then(|| geometry::affine(&pose.parent.place()).after(values.matrix()));
+        let center = (world.at(values.pivot))
+            .filter(|_| world.back().is_some())
             .ok_or_else(|| unavailable("The drawable does not have an invertible projection"))?;
         let time = self
             .point_edit_scope(
@@ -257,7 +254,6 @@ impl EditorSession {
                 POSE_ATTRIBUTES[4..].iter().map(|(name, _)| *name),
             )
             .map_err(unavailable)?;
-        let r = pose.bounds;
         Ok(PivotEdit {
             layer: layer.clone(),
             values,
@@ -266,10 +262,7 @@ impl EditorSession {
             local_to_picture,
             time,
             file: document.path().to_owned(),
-            bounds: TransformBox::new(
-                [r.left, r.top, r.right, r.bottom].map(f64::from),
-                geometry::affine(&world).rows(),
-            ),
+            bounds: geometry::transform_box(&pose.bounds, &world),
             byte: owner.range().start,
             top_drawable: top_drawable_index(xml.root_element(), layer.layers[0]),
         })

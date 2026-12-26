@@ -2,7 +2,7 @@
 use super::{Element, child, elements, geometry, moment::Moment, outline::Region, shader};
 use anyhow::{Context, Result, bail};
 use nothing_format::ncf;
-use nothing_picture::{Behind, BoxShadow, Effect, Shadow};
+use nothing_picture::{Behind, Bounds, BoxShadow, Effect, Shadow};
 
 /// The steps of a source filter that change anything.
 ///
@@ -103,13 +103,16 @@ pub(super) fn box_shadows(
         let Some(shadow) = shadow(ctx, node, sigma, boxed)? else {
             continue;
         };
-        let spread = ctx.scalar(node, "spread", 0.)? * if inset { -1. } else { 1. };
-        let caster = bounds.with_outset((spread, spread));
+        let spread = f64::from(ctx.scalar(node, "spread", 0.)?) * if inset { -1. } else { 1. };
+        let caster = Bounds {
+            min: bounds.min.map(|at| at - spread),
+            max: bounds.max.map(|at| at + spread),
+        };
         let radii = corners.map(|r| if r == 0. { 0. } else { (r + spread).max(0.) });
         shadows.push(BoxShadow {
             edge: geometry.region.outline(),
             caster: (!caster.is_empty())
-                .then(|| geometry::rounded_box(caster, geometry::fit_radii(caster, radii))),
+                .then(|| geometry::rounded_box(caster, geometry::fit_radii(&caster, radii))),
             shadow,
             inset,
         });

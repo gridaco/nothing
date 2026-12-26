@@ -1,23 +1,23 @@
 //! The walk through what stands in a scene: its groups, masks and shapes. The
 //! only one that samples a scene for painting.
 use super::super::{
-    Element, attach, child, elements, filter, finite_scalar,
+    Element, attach, box_fits, child, elements, filter, finite_scalar,
     geometry::{self, Geometry},
     is_drawable,
     moment::{DrawableScope, Moment, Present},
-    outline::Region,
+    outline::{self, Region},
     paint,
     pixel_grid::PixelGrid,
-    place::{as_data, transform},
+    place::transform,
     rig, stroke,
 };
 use super::placed;
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{self, ExactTime, UnqualifiedAttributes};
 use nothing_picture::{
-    Blend, Drawing, Effect, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading, Shape,
+    Blend, Bounds, Drawing, Effect, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading,
+    Shape,
 };
-use skia_safe::{Matrix, Rect};
 use std::rc::Rc;
 
 /// Everything that stands in a scene or on a plane.
@@ -49,16 +49,16 @@ pub(in crate::render::ncf) fn masked(
     ctx: &Moment<'_>,
     drawing: Drawing,
     mask: Element<'_, '_>,
-    place: &Matrix,
+    place: Place,
     mut pixels: PixelGrid,
 ) -> Result<Items> {
-    pixels.stand(place);
+    pixels.stand(&place);
     let mut walk = Walk::new(ctx, Items::default());
     let group = Group {
         merged: Some(Merged::new(Blend::Normal)),
         ..Group::default()
     };
-    walk.open(as_data(place), group);
+    walk.open(place, group);
     walk.draw(Place::HERE, Some(drawing));
     let scope = Scope::new(pixels);
     walk.push(Step::Close, None, &scope);
@@ -70,9 +70,9 @@ pub(in crate::render::ncf) fn masked(
 pub(in crate::render::ncf) fn mask_region(
     ctx: &Moment<'_>,
     shape: Element<'_, '_>,
-) -> Result<(Matrix, Region)> {
-    let Some(matrix) = transform(ctx, shape)? else {
-        return Ok(Default::default());
+) -> Result<(Place, Region)> {
+    let Some(place) = transform(ctx, shape)? else {
+        return Ok((Place::HERE, Region::default()));
     };
     let geometry = geometry::resolve(ctx, geometry::element(shape)?, false)?;
     ensure!(
@@ -81,11 +81,11 @@ pub(in crate::render::ncf) fn mask_region(
         ctx.error(shape, "a geometry mask requires a closed region")
     );
     ensure!(
-        matrix.map_rect(geometry.region.path.bounds()).0.is_finite(),
+        box_fits(&place.around(&outline::bounds(*geometry.region.path.bounds()))),
         "{}",
         ctx.error(shape, "transformed geometry exceeds native coordinates")
     );
-    Ok((matrix, geometry.region))
+    Ok((place, geometry.region))
 }
 
 /// What a step shares with the ones around it.
@@ -306,9 +306,9 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             return Ok(());
         };
         let mut scope = scope.clone();
-        for matrix in groups {
-            scope.pixels.stand(&matrix);
-            self.open(as_data(&matrix), Group::default());
+        for place in groups {
+            scope.pixels.stand(&place);
+            self.open(place, Group::default());
             self.push(Step::Close, None, &scope);
         }
         self.push(Step::Owner(member), Some(member), &scope);
@@ -321,7 +321,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             return self.mesh(ctx, node);
         }
         let Some(Present {
-            matrix,
+            place,
             mut opacity,
             source,
         }) = ctx.present(node)?
@@ -352,12 +352,11 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             None
         };
         let mut inner = scope.clone();
-        inner.pixels.stand(&matrix);
+        inner.pixels.stand(&place);
         if let Some((_, geometry)) = &geometry {
             inner.drawable.host = Some(Rc::new(attach::Host::shape(geometry)));
         }
         let ctx = &inner.drawable.context(self.root);
-        let place = as_data(&matrix);
         let blend = blend(ctx, node)?;
         if blend == Some(Blend::Normal)
             && opacity == 1.
@@ -367,7 +366,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             let drawing = if stack.has_tag_name("stroke") {
                 stroke(ctx, stack, geometry, &inner.pixels)
             } else {
-                let bounds = geometry.paint_bounds;
+                let bounds = &geometry.paint_bounds;
                 fill(ctx, stack, &geometry.region, bounds, &inner.pixels)
             }?;
             self.draw(place, drawing);
@@ -449,11 +448,9 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
                 self.group().mask = Some(if source.has_tag_name("mesh") {
                     Mask::Silhouette(rig::silhouette(ctx, source)?)
                 } else {
-                    let (matrix, region) = mask_region(ctx, source)?;
-                    Mask::Outline {
-                        place: as_data(&matrix),
-                        outline: region.outline(),
-                    }
+                    let (place, region) = mask_region(ctx, source)?;
+                    let outline = region.outline();
+                    Mask::Outline { place, outline }
                 });
                 return Ok(());
             }
@@ -517,7 +514,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         geometry: &Geometry<'a, 'input>,
         Scope { pixels, boxed, .. }: &Scope,
     ) -> Result<()> {
-        let bounds = geometry.paint_bounds;
+        let bounds = &geometry.paint_bounds;
         for shadow in filter::box_shadows(ctx, shape, element, geometry, false, *boxed)? {
             self.items().push(Place::HERE, Kind::BoxShadow(shadow));
         }
@@ -595,7 +592,7 @@ fn fill(
     ctx: &Moment<'_>,
     stack: Element<'_, '_>,
     region: &Region,
-    bounds: Rect,
+    bounds: &Bounds,
     pixels: &PixelGrid,
 ) -> Result<Option<Drawing>> {
     if region.path.is_empty() {
@@ -613,9 +610,9 @@ fn stroke(
     geometry: &Geometry<'_, '_>,
     pixels: &PixelGrid,
 ) -> Result<Option<Drawing>> {
-    let bounds = geometry.paint_bounds;
+    let bounds = &geometry.paint_bounds;
     let near = pixels.near(bounds);
-    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel()))
+    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel() as f32))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
     let mark = match mark {
         stroke::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),
@@ -677,7 +674,7 @@ mod tests {
                 [12, 8],
                 &time,
                 true,
-                crate::render::ncf::PickArea::Point(skia_safe::Point::new(6., 2.)),
+                crate::render::ncf::PickArea::Point([6., 2.]),
                 false,
             )?;
             assert_eq!(hits, vec![vec![0; DEPTH + 2]]);

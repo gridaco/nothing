@@ -15,14 +15,15 @@ pub(super) use requests::{collect_missing_fonts, prepare_font_inputs};
 
 use super::{Element, moment::Moment, outline::Region};
 use anyhow::Result;
+use nothing_picture::Bounds;
 use outlines::outline;
 use paragraph::positioned;
-use skia_safe::{Path, Rect};
+use skia_safe::Path;
 
 pub(super) struct TextGeometry<'a, 'input> {
     pub(super) region: Region,
     pub(super) fills: Vec<(Region, Element<'a, 'input>)>,
-    pub(super) bounds: Rect,
+    pub(super) bounds: Bounds,
 }
 
 pub(super) fn geometry<'a, 'input>(

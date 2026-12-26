@@ -28,10 +28,10 @@ pub(super) fn region(
     ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
-) -> Result<Path> {
+) -> Result<Region> {
     Ok(match mark(ctx, node, geometry, None)? {
-        Mark::Region(region) => region.path,
-        Mark::Tone(mark) => mark.footprint.path,
+        Mark::Region(region) => region,
+        Mark::Tone(mark) => mark.footprint,
     })
 }
 

@@ -1,6 +1,6 @@
 //! Skia works out where outlines run. A picture gets them as plain data.
-use nothing_picture::{Bounds, Outline, Rule, Shared, Trace, Verb};
-use skia_safe::{Path, PathFillType, PathVerb, Rect};
+use nothing_picture::{Bounds, Outline, Place, Rule, Shared, Trace, Verb};
+use skia_safe::{Matrix, Path, PathFillType, PathVerb, Rect};
 use std::cell::OnceCell;
 
 /// A region to work with, and the same region as a picture shows it.
@@ -39,6 +39,16 @@ pub(super) fn bounds(rect: Rect) -> Bounds {
         min: [rect.left, rect.top].map(f64::from),
         max: [rect.right, rect.bottom].map(f64::from),
     }
+}
+
+pub(super) fn rect(bounds: &Bounds) -> Rect {
+    let [[left, top], [right, bottom]] = [bounds.min, bounds.max].map(|end| end.map(|n| n as f32));
+    Rect::new(left, top, right, bottom)
+}
+
+pub(super) fn matrix(place: &Place) -> Matrix {
+    let [[a, b, c], [d, e, f]] = [place.across, place.down].map(|row| row.map(|n| n as f32));
+    Matrix::new_all(a, b, c, d, e, f, 0., 0., 1.)
 }
 
 pub(super) fn outline(path: &Path) -> Outline {

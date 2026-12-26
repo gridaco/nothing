@@ -3,8 +3,7 @@
 use crate::{media::probe::check_regular_file, zeroed_bytes};
 use anyhow::{Context, Result, ensure};
 use ncf_image::{Format, Raster, Still, svg::Svg};
-use nothing_picture::{Alpha, Pixels, Place};
-use skia_safe::Rect;
+use nothing_picture::{Alpha, Bounds, Pixels, Place};
 use std::{
     fs::File,
     hash::{Hash, Hasher},
@@ -72,15 +71,16 @@ impl StillImage {
     /// The image scaled and centered so that it covers a box, and where its
     /// pixels then stand. `density` is how many pixels a unit of the box
     /// takes. Only an SVG needs it.
-    pub(super) fn cover(&self, bounds: Rect, density: f32) -> Result<(Pixels, Place)> {
-        let extent = [bounds.width(), bounds.height()];
-        let (pixels, sx, sy) = match self.artwork.as_ref() {
+    pub(super) fn cover(&self, bounds: &Bounds, density: f64) -> Result<(Pixels, Place)> {
+        let extent = bounds.sides();
+        let (pixels, scale) = match self.artwork.as_ref() {
             Artwork::Pixels(pixels) => {
-                let [w, h] = pixels.size().map(|n| n as f32);
+                let [w, h] = pixels.size().map(f64::from);
                 let scale = (extent[0] / w).max(extent[1] / h);
-                (pixels.clone(), scale, scale)
+                (pixels.clone(), [scale; 2])
             }
             Artwork::Vector { svg, cover, .. } => {
+                let (extent, density) = (extent.map(|side| side as f32), density as f32);
                 let size = Svg::sample_size(extent, density)?;
                 let mut slot = cover.lock().unwrap_or_else(|e| e.into_inner());
                 let pixels = if let Some((_, pixels)) = slot
@@ -95,20 +95,17 @@ impl StillImage {
                 };
                 // The SVG has already been centered and cropped. Only map
                 // its integer sampling surface back to the exact paint bounds.
+                let [across, down] = bounds.sides();
                 (
                     pixels,
-                    extent[0] / size[0] as f32,
-                    extent[1] / size[1] as f32,
+                    [across / f64::from(size[0]), down / f64::from(size[1])],
                 )
             }
         };
-        let [w, h] = pixels.size().map(|n| n as f32);
-        let x = bounds.left + (extent[0] - w * sx) / 2.;
-        let y = bounds.top + (extent[1] - h * sy) / 2.;
-        let place = Place {
-            across: [sx, 0., x].map(f64::from),
-            down: [0., sy, y].map(f64::from),
-        };
+        let size = pixels.size().map(f64::from);
+        let corner =
+            |axis: usize| bounds.min[axis] + (extent[axis] - size[axis] * scale[axis]) / 2.;
+        let place = Place::scaled(scale).moved([corner(0), corner(1)]);
         Ok((pixels, place))
     }
 }
@@ -315,7 +312,7 @@ mod tests {
         let paint = StillImage::open(&path)?;
         assert!(Arc::ptr_eq(&mesh.artwork, &paint.artwork));
         let texture = mesh.texture()?;
-        let bounds = Rect::from_xywh(0., 0., 8., 8.);
+        let bounds = &Bounds::of([8.; 2]);
         let current = || {
             let Artwork::Vector { cover, .. } = paint.artwork.as_ref() else {
                 panic!("expected SVG")
