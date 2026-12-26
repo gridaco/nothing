@@ -7,6 +7,7 @@ mod by_index;
 mod moves;
 mod spare;
 mod two_rows;
+mod unpacked;
 
 use super::{
     Control, Program, blocks_mut,
@@ -76,6 +77,7 @@ pub(super) fn fit(module: &mut Module, info: &ModuleInfo, backend: Backend) {
         Backend::Metal => spare::keep(module),
         Backend::Dx12 => {
             two_rows::load(module, info);
+            unpacked::limit(module);
             by_index::write(module);
         }
         _ => {}
@@ -357,6 +359,14 @@ mod tests {
                      if sum.y > 2.0 { sum += Row(1.0, rows[0].turns).turns[i] * sum; }
                  }
                  return color * vec4f(sum, 0.0, 1.0);
+             }",
+            // And whatever can be unpacked, see `unpacked`.
+            "fn effect(p: vec2f, color: vec4f) -> vec4f {
+                 var all = unpack4x8snorm(u32(p.x));
+                 if unpack2x16snorm(bitcast<u32>(all.y)).x < 0.0 { return all; }
+                 let two = unpack2x16snorm(u32(p.y)) + unpack4x8unorm(3u).xy;
+                 while all.x < two.y { all += unpack4x8snorm(pack4x8snorm(all.yxwz)); }
+                 return color * all;
              }",
             // And whatever can be written by index, see `by_index`.
             "struct Row { ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2> }

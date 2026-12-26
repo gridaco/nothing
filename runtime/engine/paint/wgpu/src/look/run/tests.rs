@@ -121,6 +121,7 @@ const NUMBERS: &[&str] = &[
     "unpack4x8snorm(0x7f80ff01u)",
     "unpack4x8unorm(0x7f80ff01u)",
     "vec4f(unpack2x16snorm(0x7fff8001u), unpack2x16unorm(0x7fff8001u))",
+    "4.0e4 + 4.0e4 * vec4f(unpack2x16snorm(0x80008001u), 0.0, 0.0)",
     "vec4f(unpack2x16float(0x3c00c000u), unpack2x16float(0x00010400u) * 1.0e4)",
 ];
 

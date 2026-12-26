@@ -2,20 +2,37 @@
 use super::super::blocks_mut;
 use wgpu::naga::{Block, Expression, Function, Handle, Range, Statement};
 
-/// Do so for all that isn't an expression itself. `now` is where each of them
-/// stands, by its old number.
-pub(super) fn in_function(function: &mut Function, now: &[Handle<Expression>]) {
+/// What one of them has become: the last of these, which needs the others.
+#[derive(Clone, Copy)]
+pub(super) struct Moved {
+    pub(super) first: Handle<Expression>,
+    pub(super) last: Handle<Expression>,
+}
+
+impl From<Handle<Expression>> for Moved {
+    fn from(at: Handle<Expression>) -> Self {
+        Self {
+            first: at,
+            last: at,
+        }
+    }
+}
+
+/// Do so for all that isn't an expression itself. `now` has each of them by its
+/// old number.
+pub(super) fn in_function(function: &mut Function, now: &[Moved]) {
+    let to = |at: Handle<Expression>| now[at.index()].last;
     let variables = function.local_variables.iter_mut();
     let begin = variables.filter_map(|(_, variable)| variable.init.as_mut());
-    begin.for_each(|value| *value = now[value.index()]);
+    begin.for_each(|value| *value = to(*value));
     let names = std::mem::take(&mut function.named_expressions).into_iter();
-    function.named_expressions = names.map(|(at, name)| (now[at.index()], name)).collect();
+    function.named_expressions = names.map(|(at, name)| (to(at), name)).collect();
     in_block(&mut function.body, now);
 }
 
 /// Let an expression name its parts where they are now.
-pub(super) fn in_expression(expression: &mut Expression, now: &[Handle<Expression>]) {
-    let to = |part: &mut Handle<Expression>| *part = now[part.index()];
+pub(super) fn in_expression(expression: &mut Expression, now: &[Moved]) {
+    let to = |part: &mut Handle<Expression>| *part = now[part.index()].last;
     match expression {
         Expression::AccessIndex { base: part, .. }
         | Expression::Splat { value: part, .. }
@@ -49,13 +66,14 @@ pub(super) fn in_expression(expression: &mut Expression, now: &[Handle<Expressio
 }
 
 /// The same for all that a block does.
-fn in_block(block: &mut Block, now: &[Handle<Expression>]) {
-    let to = |value: &mut Handle<Expression>| *value = now[value.index()];
+fn in_block(block: &mut Block, now: &[Moved]) {
+    let to = |value: &mut Handle<Expression>| *value = now[value.index()].last;
     for statement in block.iter_mut() {
         match statement {
             Statement::Emit(range) => {
                 if let Some((first, last)) = range.first_and_last() {
-                    *range = Range::new_from_bounds(now[first.index()], now[last.index()]);
+                    let (first, last) = (now[first.index()].first, now[last.index()].last);
+                    *range = Range::new_from_bounds(first, last);
                 }
             }
             Statement::If {

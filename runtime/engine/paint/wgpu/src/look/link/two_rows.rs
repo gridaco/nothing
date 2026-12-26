@@ -88,7 +88,7 @@ fn load_in(
         }
         let at = expressions.append(expression, span);
         stores.extend(store.map(|store| (at, store)));
-        now.push(at);
+        now.push(at.into());
     }
     moves::in_function(function, &now);
     store_before(&mut function.body, &stores);

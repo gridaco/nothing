@@ -99,7 +99,7 @@ impl Spare {
                 at = expressions.append(Expression::AccessIndex { base: at, index: 0 }, span);
                 begin.push(Statement::Emit(Range::new_from_bounds(at, at)), span);
             }
-            now.push(at);
+            now.push(at.into());
         }
         moves::in_function(function, &now);
         for ((_, variable), has_one) in function.local_variables.iter_mut().zip(inside) {
