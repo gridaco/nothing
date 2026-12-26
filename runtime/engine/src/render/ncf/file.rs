@@ -1,5 +1,5 @@
 //! One scene file, parsed once, with the assets it links.
-use super::{Element, brush, elements, media, paint, rig};
+use super::{Element, brush, describe, elements, media, paint, rig};
 use nothing_format::ncf::{self, FrameRate as AuthoredRate, NcfDocument};
 use nothing_paint_wgpu::look::Program;
 use roxmltree::Document;
@@ -24,6 +24,7 @@ pub(super) struct SceneFile {
     pub(super) rate: Option<AuthoredRate>,
     /// Every key of the tree, read once like the tree itself.
     pub(super) tracks: ncf::Tracks,
+    pub(super) restless: describe::Restless,
     pub(super) placements: BTreeMap<usize, ncf::Placement>,
     pub(super) references: BTreeMap<String, Arc<SceneFile>>,
     pub(super) images: BTreeMap<String, paint::StillImage>,

@@ -11,7 +11,7 @@ use std::{fmt, rc::Rc, sync::Arc};
 pub(super) struct Moment<'a> {
     pub(super) rig: Option<&'a rig::Frame>,
     pub(super) inputs: &'a [String],
-    pub(super) file: &'a SceneFile,
+    pub(super) file: &'a Arc<SceneFile>,
     pub(super) fonts: &'a Arc<fonts::FontEnvironment>,
     pub(super) sample: Sample<'a>,
     pub(super) viewport: [f64; 2],
@@ -66,7 +66,7 @@ impl<'a> Moment<'a> {
     /// The moment of a question about a scene: as it is written, without an
     /// edit, a changed input or its rig, and with nothing to keep.
     pub(super) fn asked(
-        file: &'a SceneFile,
+        file: &'a Arc<SceneFile>,
         fonts: &'a Arc<fonts::FontEnvironment>,
         time: Option<&'a ExactTime>,
         viewport: [f64; 2],

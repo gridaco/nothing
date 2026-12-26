@@ -10,7 +10,7 @@ use super::super::{
     place::transform,
     rig, stroke,
 };
-use super::placed;
+use super::{placed, still};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{self, ExactTime, UnqualifiedAttributes};
 use nothing_picture::{
@@ -39,6 +39,18 @@ pub(super) fn siblings<'a, 'input: 'a>(
 ) -> Result<Items> {
     let mut walk = Walk::new(ctx, below);
     walk.owners(nodes, &Scope::new(pixels));
+    walk.finish()
+}
+
+/// A shape on nothing, at no moment. `boxed` says whether a shader works on a
+/// group around it.
+pub(super) fn alone(ctx: &Moment<'_>, shape: Element<'_, '_>, boxed: bool) -> Result<Items> {
+    let mut walk = Walk::new(ctx, Items::default());
+    let scope = Scope {
+        boxed,
+        ..Scope::new(PixelGrid::new([1; 2], [1.; 2]))
+    };
+    walk.owner(ctx, shape, &scope)?;
     walk.finish()
 }
 
@@ -318,6 +330,14 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         let name = node.tag_name().name();
         if name == "mesh" {
             return self.mesh(ctx, node);
+        }
+        if name == "shape"
+            && let Some(items) = still::find(ctx, node, scope.boxed)
+        {
+            for standing in &*items {
+                self.items().copy(&standing);
+            }
+            return Ok(());
         }
         let Some(Present {
             place,

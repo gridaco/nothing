@@ -99,7 +99,7 @@ impl Picker {
     /// its drawable hits. A referenced scene can be picked as one occurrence.
     pub(super) fn scene(
         &mut self,
-        file: &SceneFile,
+        file: &Arc<SceneFile>,
         fonts: &Arc<fonts::FontEnvironment>,
         time: &ExactTime,
         viewport: [f64; 2],

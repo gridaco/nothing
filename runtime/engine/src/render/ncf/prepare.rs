@@ -1,7 +1,7 @@
 //! Opening a scene with everything it uses: other scenes, images, brushes,
 //! shaders and footage.
 use super::{
-    Element, Scene, brush, elements,
+    Element, Scene, brush, describe, elements,
     file::{SceneFile, SceneTree, picture_tokens},
     fonts, is_drawable, media, paint, rig, shader, time_dependent,
 };
@@ -328,6 +328,7 @@ impl Preparation<'_> {
                 .then(|| rig::Rig::prepare(&tree.get().0))
                 .transpose()?,
             tracks: ncf::Tracks::read(&tree.get().0, rate.as_ref()),
+            restless: describe::Restless::read(&tree.get().0),
             doc,
             tree,
             picture_source,

@@ -120,14 +120,14 @@ impl Scene {
 
     /// Check the authored font cascade without constructing a picture or using a GPU.
     pub(crate) fn validate_fonts(&self) -> Result<()> {
-        let mut pending = vec![self.file.as_ref()];
+        let mut pending = vec![&self.file];
         let mut visited = BTreeSet::new();
         while let Some(file) = pending.pop() {
             if !visited.insert(file.doc.path()) {
                 continue;
             }
             self.visit_base_text(file, text::validate_base_fonts)?;
-            pending.extend(file.references.values().map(AsRef::as_ref));
+            pending.extend(file.references.values());
         }
         Ok(())
     }
@@ -158,7 +158,7 @@ impl Scene {
 
     pub(super) fn visit_base_text(
         &self,
-        file: &SceneFile,
+        file: &Arc<SceneFile>,
         mut visit: impl FnMut(&Moment<'_>, Element<'_, '_>) -> Result<()>,
     ) -> Result<()> {
         let xml = file.xml();

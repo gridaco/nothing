@@ -1,9 +1,11 @@
 //! Describes one scene at one moment as a picture. Every mistake that shows in
 //! a frame is reported from here.
 mod first;
+mod still;
 mod walk;
 
 pub(super) use first::FirstParts;
+pub(super) use still::{Restless, StillShapes};
 pub(super) use walk::children;
 #[cfg(feature = "host-audio")]
 pub(super) use walk::{mask_region, masked};
@@ -124,7 +126,7 @@ impl Scene {
 
 /// A scene file with everything that is the same for all that stands in it.
 struct Placed<'a> {
-    file: &'a SceneFile,
+    file: &'a Arc<SceneFile>,
     fonts: &'a Arc<fonts::FontEnvironment>,
     time: &'a ExactTime,
     viewport: [f64; 2],

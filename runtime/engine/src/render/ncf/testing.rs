@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
-use nothing_picture::Picture;
+use nothing_picture::{Content, Drawing, Item, Kind, Outline, Picture, Shape, Shared};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, PoisonError},
@@ -143,13 +143,33 @@ pub(super) fn text_scene(font: &[u8], content: &str) -> Result<Scene> {
         folder.join("ncf-fonts.json"),
         r#"[{"family":"Boxes","weight":400,"path":"boxes.ttf"}]"#,
     )?;
-    let source = format!(r#"<scene width="200" height="120">{content}</scene>"#);
+    let open = r#"<scene width="200" height="120" frame-rate="24">"#;
+    let source = format!("{open}{content}</scene>");
     Scene::prepare(
         Arc::new(NcfDocument::parse(folder.join("texts.nothing"), source)?),
         Arc::new(FontBindings::load(folder, &mut |_| {})?),
         &mut |_| unreachable!(),
         &mut |_| {},
     )
+}
+
+/// This keeps a shape from being described only once.
+pub(super) const MOVES: &str = r#"<animate attributeName="translate-x">
+  <key frame="0" value="0" ease="linear"/><key frame="24" value="24"/></animate>"#;
+
+/// Where in memory the outline of each shape of a flat scene is.
+pub(super) fn addresses(picture: &Picture) -> Vec<*const Outline> {
+    let Content::Flat { items, .. } = &picture.scene.content else {
+        unreachable!("the scene is flat");
+    };
+    let edge = |item: &Item| match &item.kind {
+        Kind::Drawing(Drawing {
+            shape: Shape::Outline(edge),
+            ..
+        }) => Some(Arc::as_ptr(Shared::arc(edge))),
+        _ => None,
+    };
+    items.iter().deep().filter_map(edge).collect()
 }
 
 /// Describe the next picture with what is kept, and get its warnings. Without

@@ -256,7 +256,7 @@ mod tests {
     use super::*;
     use crate::render::ncf::{
         Scene,
-        testing::{BOXES, Kept, describe_again, shown, text_scene},
+        testing::{BOXES, Kept, MOVES, describe_again, shown, text_scene},
     };
 
     /// Letters that stand in rows, one shape for each.
@@ -264,7 +264,7 @@ mod tests {
         let places = (0..count).map(|index| [index % 100, index / 100]);
         let text = |([x, y], letter): ([usize; 2], char)| {
             let text = r#"text font-family="Boxes" font-size="3""#;
-            format!(r#"<shape><{text} x="{x}" y="{y}">{letter}</text></shape>"#)
+            format!(r#"<shape><{text} x="{x}" y="{y}">{letter}</text>{MOVES}</shape>"#)
         };
         places.zip(letters.chars().cycle()).map(text).collect()
     }
@@ -315,9 +315,10 @@ mod tests {
             (format!("ab<span>{red}</span><span>cd{blue}</span>e"), 0),
         ] {
             let text = r#"text x="9" y="30" font-family="Boxes" font-size="20""#;
+            let shape = format!("<shape><{text}>{copy}</text>{red}{MOVES}</shape>");
             let scene = Scene {
                 fonts: Arc::clone(&fonts),
-                ..text_scene(BOXES, &format!("<shape><{text}>{copy}</text>{red}</shape>"))?
+                ..text_scene(BOXES, &shape)?
             };
             HITS.set(0);
             describe_again(&scene, &kept).unwrap();
@@ -332,7 +333,10 @@ mod tests {
         let font = include_bytes!("../../../../../../fixtures/fonts/Adobe_Blank/AdobeBlank.ttf");
         let text = |copy| {
             let text = r#"text font-family="Boxes" font-size="20""#;
-            text_scene(font, &format!("<shape><{text}>{copy}</text></shape>"))
+            text_scene(
+                font,
+                &format!("<shape><{text}>{copy}</text>{MOVES}</shape>"),
+            )
         };
         let kept = Kept::default();
         let space = text("&#x20;")?;

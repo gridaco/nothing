@@ -124,7 +124,7 @@ mod tests {
     use super::*;
     use crate::render::ncf::{
         Scene,
-        testing::{BOXES, Kept, describe_again, text_scene},
+        testing::{BOXES, Kept, MOVES, describe_again, text_scene},
     };
 
     /// A scene in the same fonts.
@@ -185,12 +185,13 @@ mod tests {
 
     #[test]
     fn lines_go_with_the_fonts_that_they_were_set_in() -> Result<()> {
-        let text = r#"<shape><text font-family="Boxes" font-size="20">Abc</text></shape>"#;
+        let text = r#"text font-family="Boxes" font-size="20""#;
+        let text = format!("<shape><{text}>Abc</text>{MOVES}</shape>");
         let kept = Kept::default();
-        let first = text_scene(BOXES, text)?;
+        let first = text_scene(BOXES, &text)?;
         describe_again(&first, &kept).unwrap();
         // After an edit the same name can stand for another font.
-        let second = text_scene(BOXES, text)?;
+        let second = text_scene(BOXES, &text)?;
         describe_again(&second, &kept).unwrap();
         assert_eq!(kept.lines.0.len(), 2);
         drop(first);

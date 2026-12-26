@@ -163,7 +163,7 @@ impl FirstParts {
 
 /// About how much memory a list holds on to. Frames of movies are by far the
 /// largest things in one.
-fn bytes(items: &Items) -> usize {
+pub(super) fn bytes(items: &Items) -> usize {
     let outline = |outline: &Outline| match outline {
         Outline::Trace(trace) => size_of_val(trace.points()),
         Outline::Ellipse(_) | Outline::Box { .. } => 0,
@@ -189,7 +189,7 @@ mod tests {
     use super::super::super::testing::*;
     use super::*;
     use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
-    use nothing_picture::{Picture, Shared};
+    use nothing_picture::Picture;
 
     /// A still shape, one that nobody sees, one that moves, and one that
     /// stands on them.
@@ -215,21 +215,6 @@ mod tests {
         scene.describe(shown([40, 20], true, at(frame)), kept, pose)
     }
 
-    /// Where in memory the outline of each shape is.
-    fn addresses(picture: &Picture) -> Vec<*const Outline> {
-        let Content::Flat { items, .. } = &picture.scene.content else {
-            unreachable!("the scene is flat");
-        };
-        let edge = |item: &Item| match &item.kind {
-            Kind::Drawing(Drawing {
-                shape: Shape::Outline(edge),
-                ..
-            }) => Some(Arc::as_ptr(Shared::arc(edge))),
-            _ => None,
-        };
-        items.iter().deep().filter_map(edge).collect()
-    }
-
     #[test]
     fn what_never_changes_is_described_once_and_every_frame_is_whole() -> Result<()> {
         let scene = source(SCENE)?;
@@ -238,7 +223,9 @@ mod tests {
         let late = describe(&scene, 12, &kept, None)?;
         let [a, b] = [&early, &late].map(addresses);
         assert_eq!((a.len(), a[0]), (3, b[0]));
-        assert!(a[1] != b[1] && a[2] != b[2]);
+        assert_ne!(a[1], b[1]);
+        // The last one is still too, see [`super::super::still`].
+        assert_eq!(a[2], b[2]);
         assert_eq!(late, describe(&scene, 12, &Kept::default(), None)?);
         assert_ne!(early, late);
         // Two elements never change, but only one of them shows.
@@ -269,7 +256,7 @@ mod tests {
         let later = describe(&scene, 13, &kept, Some(&moved(2.)))?;
         let [a, b, c] = [&first, &second, &later].map(addresses);
         assert_eq!(a[..2], b[..2]);
-        assert!(a[2] != b[2] && b[0] != c[0] && b[1] != c[1]);
+        assert!(a[2] != b[2] && b[1] != c[1]);
         assert_ne!(first, second);
         let fresh = Kept::default();
         assert_eq!(second, describe(&scene, 12, &fresh, Some(&moved(2.)))?);
@@ -343,14 +330,16 @@ mod tests {
         let scene = source(SCENE)?;
         let kept = Kept::default();
         let at_width = |width: u32| scene.describe(shown([width, 20], true, at(0)), &kept, None);
-        // It stays until the end, so that nothing else gets its address.
-        let first = at_width(40)?;
-        for width in 41..41 + PARTS as u32 {
+        for width in 40..41 + PARTS as u32 {
             at_width(width)?;
         }
         let parts = &kept.first_parts;
         assert_eq!(parts.parts.borrow().len(), PARTS);
-        assert_ne!(addresses(&at_width(40)?)[0], addresses(&first)[0]);
+        // The one that nobody asked for the longest is gone, and no other.
+        for (width, hits) in [(41, 1), (40, 1), (42, 1)] {
+            at_width(width)?;
+            assert_eq!(parts.hits.get(), hits, "{width}");
+        }
         parts.sweep();
         assert_eq!(parts.parts.borrow().len(), PARTS);
         drop(scene);

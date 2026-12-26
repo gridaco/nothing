@@ -3,6 +3,7 @@ use super::{Scene, file::SceneFile, place::POSE_ATTRIBUTES};
 use nothing_format::ncf::ExactTime;
 use std::{
     collections::BTreeMap,
+    ops::Range,
     path::{Path, PathBuf},
 };
 
@@ -88,6 +89,15 @@ impl ArtworkPatch {
                     .references
                     .values()
                     .any(|reference| self.affects(reference)))
+    }
+
+    /// Whether it changes something in a part of a file.
+    pub(super) fn touches(&self, path: &Path, part: Range<usize>) -> bool {
+        self.files.get(path).is_some_and(|file| {
+            file.fields.range(part.clone()).next().is_some()
+                || file.geometry.range(part.clone()).next().is_some()
+                || file.copies.range(part).next().is_some()
+        })
     }
 
     fn at_time(&self, path: &Path, time: Option<&ExactTime>) -> Option<&FilePatch> {

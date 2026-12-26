@@ -84,6 +84,7 @@ pub(crate) struct Kept {
     outlines: text::outlines::Outlines,
     layouts: brush::BrushLayouts,
     first_parts: describe::FirstParts,
+    still_shapes: describe::StillShapes,
 }
 
 impl Kept {
@@ -94,6 +95,7 @@ impl Kept {
         self.lines.begin_picture();
         self.outlines.begin_picture();
         self.first_parts.sweep();
+        self.still_shapes.begin_picture();
     }
 
     /// How many unchanged first parts were found here since the last time.
