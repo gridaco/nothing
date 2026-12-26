@@ -102,6 +102,19 @@ fn convert(raster: &mut Raster, profile: ColorProfile) -> Result<()> {
     }
 }
 
+/// The size of an image that shows upright.
+pub(crate) fn upright([width, height]: [u32; 2], exif: Option<&[u8]>) -> [u32; 2] {
+    match exif.and_then(Orientation::from_exif_chunk) {
+        Some(
+            Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH,
+        ) => [height, width],
+        _ => [width, height],
+    }
+}
+
 /// EXIF orientation defines both the texture coordinate space and the
 /// intrinsic image aspect ratio. Leave encoded WebP coordinates unchanged.
 pub(crate) fn finish(

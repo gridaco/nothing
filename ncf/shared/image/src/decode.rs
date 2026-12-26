@@ -1,5 +1,6 @@
 use crate::{Format, gif, jpeg, png, svg, webp};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
+use std::io::{BufRead, Seek};
 
 pub const MAX_DIMENSION: u32 = 8192;
 pub const MAX_PIXELS: u64 = 16_777_216;
@@ -85,6 +86,19 @@ impl Format {
         };
         ensure!(matches, "expected {} image", self.name());
         Ok(())
+    }
+}
+
+/// The size of a PNG or JPEG image as it shows. Doesn't decode the pixels, so
+/// a whole folder can be asked, and a damaged image has a size as well.
+pub fn size(mut file: impl BufRead + Seek) -> Result<[u32; 2]> {
+    let mut signature = [0; 2];
+    file.read_exact(&mut signature)?;
+    file.rewind()?;
+    match signature {
+        [0x89, b'P'] => png::size(file),
+        [0xff, 0xd8] => jpeg::size(file),
+        _ => bail!("expected a PNG or JPEG image"),
     }
 }
 

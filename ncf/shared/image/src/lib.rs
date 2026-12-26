@@ -12,7 +12,7 @@ pub mod gif;
 #[cfg(feature = "decode")]
 mod jpeg;
 #[cfg(feature = "decode")]
-mod png;
+pub mod png;
 #[cfg(feature = "decode")]
 pub mod svg;
 #[cfg(feature = "decode")]

@@ -1,12 +1,101 @@
 //! PNG stills. Reject animation even when its default image is a standalone
 //! fallback. Normalize palette, transparency and depth in the PNG decoder.
+//! Brushes only read the alpha, and that of an animation's default image, too.
 use crate::{Raster, check_size, color, zeroed_bytes};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use moxcms::{Chromaticity, CicpProfile, ColorPrimaries, ColorProfile, curve_from_gamma};
-use png::{ColorType, DecodeOptions, Decoder, Info, ScaledFloat, Transformations};
-use std::io::Cursor;
+use png::{
+    BitDepth, ColorType, DecodeOptions, Decoder, Info, Reader, ScaledFloat, Transformations,
+};
+use std::io::{Cursor, Read, Seek};
 
-pub fn decode(bytes: &[u8]) -> Result<Raster> {
+/// Walks over all chunks, because the orientation can stand behind the pixels.
+/// Nothing is checked on the way, and a damaged image may end anywhere.
+pub(crate) fn size(mut file: impl Read + Seek) -> Result<[u32; 2]> {
+    file.seek_relative(8)?; // The signature.
+    let (mut size, mut has_pixels, mut exif) = (None, false, None);
+    let mut head = [0; 8];
+    while file.read_exact(&mut head).is_ok() {
+        let (length, kind) = halves(head);
+        let length = u32::from_be_bytes(length);
+        let mut rest = i64::from(length) + 4; // The checksum comes last.
+        match &kind {
+            b"IHDR" if size.is_none() => {
+                file.read_exact(&mut head)?;
+                rest -= 8;
+                let (width, height) = halves(head);
+                size = Some([width, height].map(u32::from_be_bytes));
+            }
+            b"eXIf" if exif.is_none() => {
+                let mut data = Vec::new();
+                rest -= file.by_ref().take(length.into()).read_to_end(&mut data)? as i64;
+                exif = Some(data);
+            }
+            b"IDAT" => has_pixels = true,
+            b"IEND" => break,
+            _ => {}
+        }
+        file.seek_relative(rest)?;
+    }
+    ensure!(has_pixels, "PNG has no pixels");
+    let size = size.context("PNG has no size")?;
+    Ok(color::upright(size, exif.as_deref()))
+}
+
+fn halves([a, b, c, d, rest @ ..]: [u8; 8]) -> ([u8; 4], [u8; 4]) {
+    ([a, b, c, d], rest)
+}
+
+/// The alpha of a PNG, as the file states it for each pixel of its static
+/// image. This is how a brush reads artwork: nothing turns the image, no color
+/// is converted, and what an animation shows later isn't read.
+pub struct Alpha<'a>(Reader<Cursor<&'a [u8]>>);
+
+impl<'a> Alpha<'a> {
+    pub fn open(bytes: &'a [u8]) -> Result<Self> {
+        let mut options = DecodeOptions::default();
+        options.set_ignore_adler32(false);
+        let mut decoder = Decoder::new_with_options(Cursor::new(bytes), options);
+        decoder.set_transformations(Transformations::EXPAND);
+        Ok(Self(decoder.read_info()?))
+    }
+
+    /// The pixel grid. Ask for it first, to refuse what is too large.
+    pub fn size(&self) -> [u32; 2] {
+        let info = self.0.info();
+        [info.width, info.height]
+    }
+
+    /// From 0 to 255, row by row. An image without alpha is opaque.
+    pub fn read(mut self) -> Result<Vec<u8>> {
+        let size = self.size();
+        let length = self.0.output_buffer_size().context("PNG is too large")?;
+        let mut samples = zeroed_bytes(length)?;
+        let frame = self.0.next_frame(&mut samples)?;
+        ensure!(
+            [frame.width, frame.height] == size,
+            "PNG has no static image of its full size"
+        );
+        let channels = frame.color_type.samples();
+        Ok(match (frame.color_type, frame.bit_depth) {
+            (ColorType::GrayscaleAlpha | ColorType::Rgba, BitDepth::Sixteen) => samples
+                .chunks_exact(2 * channels)
+                .map(|pixel| {
+                    let alpha =
+                        u16::from_be_bytes([pixel[pixel.len() - 2], pixel[pixel.len() - 1]]);
+                    ((u32::from(alpha) + 128) / 257) as u8
+                })
+                .collect(),
+            (ColorType::GrayscaleAlpha | ColorType::Rgba, _) => samples
+                .chunks_exact(channels)
+                .map(|pixel| pixel[channels - 1])
+                .collect(),
+            _ => vec![255; size[0] as usize * size[1] as usize],
+        })
+    }
+}
+
+pub(crate) fn decode(bytes: &[u8]) -> Result<Raster> {
     let mut options = DecodeOptions::default();
     options.set_ignore_adler32(false);
     options.set_skip_ancillary_crc_failures(false);
@@ -176,6 +265,93 @@ mod tests {
             image.rgba
         );
         assert_eq!(image.rgba[3], 17);
+    }
+
+    #[test]
+    fn alpha_is_what_the_file_states() {
+        let alpha = |bytes: &[u8]| {
+            let image = Alpha::open(bytes).unwrap();
+            assert_eq!(image.size(), [2, 1]);
+            image.read().unwrap()
+        };
+        let rgba = [1, 2, 3, 0, 4, 5, 6, 127];
+        // Neither a color space nor an animation changes it.
+        for bytes in [
+            make(ColorType::Rgba, &rgba, |_| {}),
+            make(ColorType::Rgba, &rgba, |e| {
+                e.set_source_gamma(ScaledFloat::new(1.0))
+            }),
+            make(ColorType::Rgba, &rgba, |e| e.set_animated(1, 0).unwrap()),
+        ] {
+            assert_eq!(alpha(&bytes), [0, 127]);
+        }
+        // The nearest of 256 steps. 0x0181 is 1.498 of them, and 0x0182 is 1.502.
+        let deep = [0, 0, 1, 0x81, 0, 0, 1, 0x82];
+        let bytes = make(ColorType::GrayscaleAlpha, &deep, |e| {
+            e.set_depth(BitDepth::Sixteen)
+        });
+        assert_eq!(alpha(&bytes), [1, 2]);
+        let palette = make(ColorType::Indexed, &[0b0100_0000], |e| {
+            e.set_depth(BitDepth::One);
+            e.set_palette([7, 8, 9, 10, 11, 12].to_vec());
+            e.set_trns([128].to_vec());
+        });
+        assert_eq!(alpha(&palette), [128, 255]);
+        let key = make(ColorType::Grayscale, &[9, 8], |e| {
+            e.set_trns([0, 9].to_vec())
+        });
+        assert_eq!(alpha(&key), [0, 255]);
+        let opaque = make(ColorType::Rgb, &[1, 2, 3, 4, 5, 6], |_| {});
+        assert_eq!(alpha(&opaque), [255, 255]);
+    }
+
+    #[test]
+    fn a_damaged_image_still_has_a_size() {
+        let bytes = make(ColorType::Rgba, &[7; 8], |_| {});
+        // Without its last chunk, and in the middle of its pixels.
+        for cut in [&bytes[..bytes.len() - 12], &bytes[..bytes.len() - 20]] {
+            assert_eq!(size(Cursor::new(cut)).unwrap(), [2, 1]);
+            assert!(decode(cut).is_err());
+            assert!(Alpha::open(cut).unwrap().read().is_err());
+        }
+        // Nothing but a header isn't an image.
+        assert!(size(Cursor::new(&bytes[..33])).is_err());
+        // Apps for iPhone hold images that begin with a chunk of Apple's.
+        let apple = [
+            &bytes[..8],
+            b"\0\0\0\x04CgBI\x50\0\x20\x06\x2c\xb8\x77\x66",
+            &bytes[8..],
+        ];
+        let apple = apple.concat();
+        assert_eq!(size(Cursor::new(&apple)).unwrap(), [2, 1]);
+        assert!(decode(&apple).is_err());
+        assert!(Alpha::open(&apple).is_err());
+    }
+
+    #[test]
+    fn an_orientation_turns_the_image_but_not_its_alpha() {
+        let exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        for behind in [false, true] {
+            let mut bytes = Vec::new();
+            let mut encoder = Encoder::new(&mut bytes, 2, 1);
+            encoder.set_color(ColorType::Rgba);
+            let mut writer = encoder.write_header().unwrap();
+            if !behind {
+                writer.write_chunk(png::chunk::eXIf, exif).unwrap();
+            }
+            writer
+                .write_image_data(&[1, 1, 1, 50, 2, 2, 2, 60])
+                .unwrap();
+            if behind {
+                writer.write_chunk(png::chunk::eXIf, exif).unwrap();
+            }
+            drop(writer);
+            assert_eq!(decode(&bytes).unwrap().size, [1, 2]);
+            assert_eq!(size(Cursor::new(&bytes)).unwrap(), [1, 2]);
+            let alpha = Alpha::open(&bytes).unwrap();
+            assert_eq!(alpha.size(), [2, 1]);
+            assert_eq!(alpha.read().unwrap(), [50, 60]);
+        }
     }
 
     #[test]

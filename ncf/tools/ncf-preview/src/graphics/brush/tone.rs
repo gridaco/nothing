@@ -5,7 +5,6 @@ use super::{Budget, CHORD, Fit, Kind, Piece, Point, Reading, STEP, Trace, Vec2, 
 use crate::Context;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::{Affine, Rect};
-use std::io::Cursor;
 
 /// Limit both the decoded artwork and the mask before allocating either.
 const PIXELS: usize = 16_777_216;
@@ -51,49 +50,16 @@ impl Image {
     }
 
     pub(super) fn decode(bytes: &[u8]) -> Reading<Self> {
-        let mut decoder = png::Decoder::new(Cursor::new(bytes));
-        decoder.ignore_checksums(false);
-        // Expand palette and tRNS before extracting alpha. The first IDAT
-        // image is the static image even when the file also carries frames.
-        decoder.set_transformations(png::Transformations::EXPAND);
-        let invalid = |e: png::DecodingError| e.to_string();
-        let mut reader = decoder.read_info().map_err(invalid)?;
-        let width = reader.info().width as usize;
-        let height = reader.info().height as usize;
+        let invalid = |error: anyhow::Error| error.to_string();
+        let image = ncf_image::png::Alpha::open(bytes).map_err(invalid)?;
+        let [width, height] = image.size().map(|side| side as usize);
         if width.saturating_mul(height) > PIXELS {
             return Err(TOO_LARGE.into());
         }
-        let mut pixels = vec![0; reader.output_buffer_size().ok_or(TOO_LARGE)?];
-        let frame = reader.next_frame(&mut pixels).map_err(invalid)?;
-        reader.finish().map_err(invalid)?;
-        if (frame.width as usize, frame.height as usize) != (width, height) {
-            return Err("missing full-size static image".into());
-        }
-        let alpha = match frame.color_type {
-            png::ColorType::GrayscaleAlpha | png::ColorType::Rgba => {
-                let channels = frame.color_type.samples();
-                if frame.bit_depth == png::BitDepth::Sixteen {
-                    pixels
-                        .chunks_exact(channels * 2)
-                        .map(|p| {
-                            let n = p.len();
-                            let a = u16::from_be_bytes([p[n - 2], p[n - 1]]);
-                            ((u32::from(a) + 128) / 257) as u8
-                        })
-                        .collect()
-                } else {
-                    pixels
-                        .chunks_exact(channels)
-                        .map(|p| p[channels - 1])
-                        .collect()
-                }
-            }
-            _ => vec![255; width * height],
-        };
         Ok(Self {
             width,
             height,
-            alpha,
+            alpha: image.read().map_err(invalid)?,
         })
     }
 
