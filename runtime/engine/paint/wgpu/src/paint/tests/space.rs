@@ -1,6 +1,6 @@
 //! Planes in space, against a tracer that follows very many rays one by one.
 use super::*;
-use crate::{cut::rough, pixels::Block};
+use crate::{cut::rough, pixels::Block, plan::nodes::Nodes};
 use nothing_picture::{Behind, Bounds, Item, Lens, Place, Plane, Pose, Space};
 
 pub(super) const SIZE: [u32; 2] = [96, 64];

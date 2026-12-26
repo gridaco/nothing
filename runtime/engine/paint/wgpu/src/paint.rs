@@ -1,20 +1,18 @@
 //! Runs a plan on the device.
 mod jobs;
 mod painting;
+mod prepared;
 
 use crate::{
-    average::{Averager, PICTURE, Quality, TurnData, shifts},
+    average::{Averager, PICTURE, Quality, TurnData},
     bindings::Bindings,
     cut::Cuts,
-    fill::{Call, Fill, pipelines::Pipelines},
+    fill::{Call, pipelines::Pipelines},
     look::Answer,
     mark::Press,
     plan::{
-        Plan, Room,
-        batch::Batch,
+        Room,
         layout::{Layout, Stage},
-        memory::Memory,
-        nodes::Nodes,
         study::Subject,
     },
     pool::Pool,
@@ -26,10 +24,11 @@ use crate::{
     works::{Tool, Workshop},
 };
 use anyhow::{Context, Result, ensure};
-use jobs::{DENSE, Full, Job, TooMuch, Unpainted, Window};
+use jobs::{Job, Unpainted, Window};
 use nothing_picture::{Picture, Shader, Shared};
-use painting::{Painting, Turn};
-use std::{ops::Range, sync::Arc};
+use painting::Painting;
+use prepared::Prepared;
+use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 /// Paints pictures, and keeps what the next one can use again.
@@ -197,97 +196,18 @@ impl Painter {
     fn window<'p>(
         &mut self,
         job: &mut Job<'p>,
-        Window { block, before }: Window,
+        window: Window,
         (quality, studies): (Quality, u64),
         to: &Destination<'_>,
     ) -> Result<(), Unpainted<'p>> {
-        // First everything that needs no device.
-        let room = job.room.beside(studies);
-        let nodes = Nodes::new(job.subject.clone(), block, &mut self.cuts);
-        let plan = Plan::new(&nodes, block, (quality, room), &job.studies);
-        let plan = plan.map_err(Unpainted::Without)?;
-        let saves = plan.saves;
-        let full = |much| Unpainted::Full(Full { much, saves });
-        let pixels = TooMuch::Pixels(plan.pixels());
-        if !plan.fits(room) {
-            return Err(full(pixels));
-        }
-        let kept = (&mut self.textures, &mut self.tools.workshop.looks);
-        let layout = Layout::new(&plan, quality, room, kept)?;
-        let mut layout = layout.ok_or(full(pixels))?;
-        let most = room.corners;
-        let limit = if block.count() > DENSE {
-            most
-        } else {
-            usize::MAX
-        };
-        let (images, stills) = (&layout.images, &layout.stills);
-        let mut fill = Fill::new(&plan, images, stills, &mut self.textures, limit);
-        let runs = layout.stages.iter_mut().map(|stage| {
-            let Stage::Images(batch) = stage else {
-                return Default::default();
-            };
-            let first = fill.lines.len() as u32;
-            let calls: Vec<_> = batch.runs.iter().map(|run| fill.run(run)).collect();
-            let lines = first..fill.lines.len() as u32;
-            if lines.is_empty() {
-                batch.paint_once();
-            }
-            let corners = calls.iter().map(|calls| fill.corners_of(calls)).max();
-            batch.ease(corners.unwrap_or(0));
-            (calls, lines)
-        });
-        let (calls, splits): (Vec<_>, Vec<_>) = runs.unzip();
-        if fill.is_crowded() {
-            return Err(full(TooMuch::Things));
-        }
-        let Fill {
-            corners,
-            coats,
-            stops,
-            lines,
-            calls: draws,
-            ..
-        } = fill;
-
-        let drawn = calls.iter().map(|calls: &Vec<Range<usize>>| {
-            let draws = calls.iter().flat_map(|calls| &draws[calls.clone()]);
-            draws.flat_map(Call::reads).collect()
-        });
-        let drawn: Vec<_> = drawn.collect();
-        let memory = Memory::new(&layout, &drawn, room.bytes);
-        let much = TooMuch::Bytes(memory.bytes);
-        if memory.bytes > room.bytes && (saves.any() || !much.stays(before)) {
-            return Err(full(much));
-        }
-
-        let mut data = Turns::new(&self.device);
-        let turns = layout.stages.iter().map(|stage| match stage {
-            Stage::Images(batch) => data.turns(batch),
-            _ => Vec::new(),
-        });
-        let turns = turns.collect();
-        // Every draw can read all of these, so none can be divided.
-        let (works, numbers) = (layout.data(), &layout.works.numbers);
-        let lists: [&[u8]; 5] = [
-            bytemuck::cast_slice(&works),
-            bytemuck::cast_slice(numbers),
-            bytemuck::cast_slice(&coats),
-            bytemuck::cast_slice(&stops),
-            &data.bytes,
-        ];
-        let limits = self.device.limits();
-        let largest = (limits.max_storage_buffer_binding_size).min(limits.max_buffer_size);
-        if lists.iter().any(|list| list.len() as u64 > largest) {
-            return Err(full(TooMuch::Things));
-        }
-
-        // Then all that the device needs before it starts. If this isn't all of
-        // the picture, whatever was painted before goes first.
-        if studies > 0 || block != job.subject.block() {
+        let prepared = self.prepare(job, &window, (quality, studies))?;
+        let Prepared { layout, draws, .. } = &prepared;
+        // If this isn't all of the picture, whatever was painted before goes
+        // first.
+        if studies > 0 || window.block != job.subject.block() {
             self.pool.wait(&[]);
         }
-        self.tools.want(&layout, &draws);
+        self.tools.want(layout, draws);
         self.textures.finish(&self.tools.bindings);
         let (onto, corner) = match &job.subject {
             Subject::Picture(_) => (None, [0; 2]),
@@ -299,29 +219,24 @@ impl Painter {
                 (Some(texture), study.block.min.map(|at| -at))
             }
         };
-        let [works, numbers, coats, stops, data] = lists;
+        let [works, numbers, coats, stops, turns] = prepared.lists();
         let storage = wgpu::BufferUsages::STORAGE;
         let works = self.buffer("works", works, storage);
         let numbers = self.buffer("numbers", numbers, storage);
         let watched = self.tools.workshop.looks.watch(&layout.works.list);
-        let device = &self.device;
+        let (device, most) = (&self.device, job.room.corners);
         let painting = Painting {
-            layout: &layout,
-            draws: &draws,
-            corners: Portions::new(device, "corners", &corners, most),
-            lines: Portions::new(device, "lines", &lines, most),
+            prepared: &prepared,
+            corners: Portions::new(device, "corners", &prepared.corners, most),
+            lines: Portions::new(device, "lines", &prepared.lines, most),
             artwork: Portions::new(device, "artwork", &layout.tones.corners, most),
             turn: self.turn(
-                &self.buffer("turns", data, wgpu::BufferUsages::UNIFORM),
+                &self.buffer("turns", turns, wgpu::BufferUsages::UNIFORM),
                 &self.buffer("coats", coats, storage),
                 &self.buffer("stops", stops, storage),
             ),
             works: self.tools.workshop.shared(&works, &numbers),
             watched: watched.as_ref(),
-            calls,
-            memory,
-            splits,
-            turns,
             tools: &self.tools,
             textures: &self.textures,
             studies: &job.inputs,
@@ -330,7 +245,7 @@ impl Painter {
 
         let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
         let painted = painting.record(&mut recorder);
-        let part = block.moved(corner);
+        let part = window.block.moved(corner);
         let onto = onto.as_ref().map_or(&to.view, |texture| &texture.view);
         let averager = &self.tools.averager;
         averager.settle(&mut recorder, &painted, onto, &part, job.is_new);
@@ -390,46 +305,6 @@ impl Painter {
 struct Destination<'p> {
     name: &'p str,
     view: wgpu::TextureView,
-}
-
-/// What the shaders have to know about each turn, one after another.
-struct Turns {
-    bytes: Vec<u8>,
-    step: usize,
-}
-
-impl Turns {
-    fn new(device: &wgpu::Device) -> Self {
-        let step = device.limits().min_uniform_buffer_offset_alignment as usize;
-        Self {
-            bytes: Vec::new(),
-            step: size_of::<TurnData>().next_multiple_of(step),
-        }
-    }
-
-    fn push(&mut self, turn: &TurnData) -> u32 {
-        let at = self.bytes.len();
-        self.bytes.extend(bytemuck::bytes_of(turn));
-        self.bytes.resize(at + self.step, 0);
-        at as u32
-    }
-
-    /// The turns that finish a batch.
-    fn turns(&mut self, batch: &Batch) -> Vec<Turn> {
-        let shifts = shifts(batch.passes);
-        let count = batch.sheets[0].count as usize;
-        let turns = (0..batch.passes).step_by(count).map(|first| {
-            let these = first..batch.passes.min(first + count);
-            let passes = these.len() as u32;
-            let sheets = 0..batch.sheets.len();
-            let data = sheets.map(|sheet| {
-                self.push(&TurnData::new(&batch.sheets, sheet, &shifts, these.clone()))
-            });
-            let data = data.collect();
-            Turn { passes, data }
-        });
-        turns.collect()
-    }
 }
 
 #[cfg(test)]

@@ -16,7 +16,7 @@ use crate::{
     split::Line,
     textures::Textures,
 };
-use coat::{CoatData, StopData};
+pub(crate) use coat::{CoatData, StopData};
 use nothing_picture::{Blend, Bounds, Mesh, Place};
 use pipelines::{Mix, Pipeline};
 use std::ops::Range;

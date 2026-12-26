@@ -23,7 +23,11 @@ mod wide;
 mod windows;
 
 use super::*;
-use crate::testing::{device, device_with, is_software};
+use crate::{
+    average::shifts,
+    plan::Plan,
+    testing::{device, device_with, is_software},
+};
 use nothing_picture::{
     Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
     Grid, Group, Ink, Items, Kind, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule,

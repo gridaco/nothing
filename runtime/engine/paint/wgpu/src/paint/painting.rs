@@ -1,15 +1,11 @@
 //! Records what the device has to do for a window, stage by stage.
-use super::Tools;
+use super::{Tools, prepared::Prepared};
 use crate::{
     fill::{Call, Share, Source},
     lens::Album,
     look::Watched,
     mark::TAKEN,
-    plan::{
-        batch::Batch,
-        layout::{Layout, Stage},
-        memory::Memory,
-    },
+    plan::{batch::Batch, layout::Stage},
     pool::{Finished, Kind, Pool, Sheet},
     portions::Portions,
     recorder::Recorder,
@@ -18,7 +14,7 @@ use crate::{
     textures::Textures,
     works::{From, Tool},
 };
-use std::{ops::Range, sync::Arc};
+use std::sync::Arc;
 
 /// Everything that a window is painted with.
 pub(super) struct Painting<'p> {
@@ -27,8 +23,7 @@ pub(super) struct Painting<'p> {
     /// What looks read that is painted already.
     pub(super) studies: &'p [Arc<Finished>],
     pub(super) pool: &'p mut Pool,
-    pub(super) layout: &'p Layout,
-    pub(super) draws: &'p [Call],
+    pub(super) prepared: &'p Prepared,
     pub(super) corners: Portions,
     /// Where all that is painted begins and ends.
     pub(super) lines: Portions,
@@ -40,20 +35,6 @@ pub(super) struct Painting<'p> {
     pub(super) works: wgpu::BindGroup,
     /// Authors' shaders, if there are any.
     pub(super) watched: Option<&'p Watched>,
-    /// The draws of each run, by stage.
-    pub(super) calls: Vec<Vec<Range<usize>>>,
-    pub(super) memory: Memory,
-    /// The lines that split pixels, by stage.
-    pub(super) splits: Vec<Range<u32>>,
-    /// The turns of each batch, by stage.
-    pub(super) turns: Vec<Vec<Turn>>,
-}
-
-/// Some passes that are painted at the same time.
-pub(super) struct Turn {
-    pub(super) passes: u32,
-    /// Where the data for each sheet starts.
-    pub(super) data: Vec<u32>,
 }
 
 /// The textures with finished pixels, as long as something reads them.
@@ -70,9 +51,10 @@ impl There {
 impl Painting<'_> {
     /// Record all stages. The window is on the texture that this returns.
     pub(super) fn record(mut self, recorder: &mut Recorder<'_>) -> Arc<Finished> {
+        let Prepared { layout, memory, .. } = self.prepared;
         let mut there = There::default();
-        for (number, stage) in self.layout.stages.iter().enumerate() {
-            if self.memory.waits[number] {
+        for (number, stage) in layout.stages.iter().enumerate() {
+            if memory.waits[number] {
                 recorder.hand_in();
                 self.pool.wait(&stage.takes());
             }
@@ -86,11 +68,11 @@ impl Painting<'_> {
                 Stage::Works(shelf) => self.shelf(recorder, shelf, &there, &to.view),
             }
             there.0.push(Some(to));
-            for &texture in &self.memory.done[number] {
+            for &texture in &memory.done[number] {
                 there.0[texture] = None;
             }
         }
-        let window = &self.layout.stills[0];
+        let window = &layout.stills[0];
         debug_assert_eq!(window.at, [0; 2], "it has a texture for itself");
         let window = there.0[window.texture].take();
         window.expect("the picture itself is there at the end")
@@ -104,14 +86,20 @@ impl Painting<'_> {
         there: &There,
         to: &Finished,
     ) {
+        let Prepared {
+            draws,
+            calls,
+            splits,
+            turns,
+            ..
+        } = self.prepared;
         let bindings = &self.tools.bindings;
         let (kind, size) = (Kind::plain(SPLIT), batch.sheets[0].size);
         let split = self.pool.still(bindings, self.textures, kind, size);
-        let lines = &self.splits[number];
-        (self.tools.splitter).split(recorder, &self.lines, lines, &split);
-        for (count, turn) in self.turns[number].iter().enumerate() {
+        (self.tools.splitter).split(recorder, &self.lines, &splits[number], &split);
+        for (count, turn) in turns[number].iter().enumerate() {
             let mut sheets: Vec<Option<Arc<Sheet>>> = batch.sheets.iter().map(|_| None).collect();
-            for (run, calls) in batch.runs.iter().zip(&self.calls[number]) {
+            for (run, calls) in batch.runs.iter().zip(&calls[number]) {
                 let size = batch.sheets[run.sheet].sheet();
                 if run.fresh {
                     sheets[run.sheet] = Some(self.pool.sheet(bindings, size));
@@ -125,9 +113,9 @@ impl Painting<'_> {
                 pass.set_viewport(0., 0., side, side, 0., 1.);
                 pass.set_bind_group(0, &self.turn, &[turn.data[run.sheet]]);
                 let mut set = None;
-                for call in &self.draws[calls.clone()] {
+                for call in &draws[calls.clone()] {
                     let sheets = (&*sheets, run.sheet);
-                    self.prepare(&mut pass, call, sheets, (there, &split));
+                    self.set(&mut pass, call, sheets, (there, &split));
                     let passes = 0..turn.passes;
                     (self.corners).draw(&mut pass, &call.corners, &mut set, |pass, corners| {
                         pass.draw(corners, passes.clone());
@@ -146,7 +134,7 @@ impl Painting<'_> {
     }
 
     /// Set all that a call needs, except for its corners.
-    fn prepare(
+    fn set(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         call: &Call,
@@ -178,10 +166,11 @@ impl Painting<'_> {
         let mut pass = recorder.pass("tones", &to.view, true, Some(fresh(&taken, None)));
         let [width, height] = shelf.size;
         pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
+        let tones = &self.prepared.layout.tones;
         let mut set = None;
-        for (number, [x, y], [width, height]) in self.layout.tones.boxes(shelf) {
+        for (number, [x, y], [width, height]) in tones.boxes(shelf) {
             pass.set_scissor_rect(x, y, width, height);
-            for call in &self.layout.tones.calls[number] {
+            for call in &tones.calls[number] {
                 pass.set_pipeline(self.tools.press.pipeline(call.lay));
                 pass.set_bind_group(0, self.textures.pixels(call.artwork), &[]);
                 (self.artwork).draw(&mut pass, &call.corners, &mut set, |pass, corners| {
@@ -199,22 +188,23 @@ impl Painting<'_> {
         there: &There,
         to: &wgpu::TextureView,
     ) {
+        let layout = &self.prepared.layout;
         let finished = |from: From| match from {
             From::Study(number) => &*self.studies[number],
-            _ => there.at(self.layout.place(from).unwrap_or_default().texture),
+            _ => there.at(layout.place(from).unwrap_or_default().texture),
         };
         let read = |from: From| match from {
             From::Pixels(number) => self.textures.pixels(number),
             _ => &finished(from).pixels,
         };
-        for (count, works) in self.layout.works.passes(shelf).into_iter().enumerate() {
+        for (count, works) in layout.works.passes(shelf).into_iter().enumerate() {
             let mut pass = recorder.pass(works.name, to, count == 0, None);
             pass.set_bind_group(0, &self.works, &[]);
             if let Some(watched) = self.watched {
                 pass.set_bind_group(3, &watched.group, &[]);
             }
             for (number, [x, y], turn) in works.turns {
-                let work = &self.layout.works.list[number];
+                let work = &layout.works.list[number];
                 let [width, height] = work.size;
                 pass.set_pipeline(self.tools.workshop.pipeline(work.tool));
                 pass.set_scissor_rect(x, y, width, height);
