@@ -461,15 +461,6 @@ fn share(inside: bool) -> f64 {
     f64::from(u8::from(inside))
 }
 
-impl From<Bounds> for Outline {
-    fn from(bounds: Bounds) -> Self {
-        Self::Box {
-            bounds,
-            radii: [[0.; 2]; 4],
-        }
-    }
-}
-
 /// The formula of [`Blend`].
 fn blended(color: Shade, below: Shade, blend: Blend) -> Shade {
     let (u, v) = (color[3], below[3]);

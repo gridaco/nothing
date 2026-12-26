@@ -50,7 +50,78 @@ impl Contour {
     }
 }
 
+impl Default for Outline {
+    /// Nothing is drawn.
+    fn default() -> Self {
+        Self::Trace(Pen::default().finish(Rule::NonZero))
+    }
+}
+
+impl From<Bounds> for Outline {
+    /// A box with sharp corners.
+    fn from(bounds: Bounds) -> Self {
+        Self::Box {
+            bounds,
+            radii: [[0.; 2]; 4],
+        }
+    }
+}
+
 impl Outline {
+    /// Whether nothing is drawn, not even a point.
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Trace(trace) if trace.verbs.is_empty())
+    }
+
+    /// Whether every number of it fits into a picture.
+    pub fn is_finite(&self) -> bool {
+        let fit = |points: &[Point]| {
+            let mut numbers = points.as_flattened().iter();
+            numbers.all(|n| (*n as f32).is_finite())
+        };
+        match self {
+            Self::Ellipse(bounds) => fit(&[bounds.min, bounds.max]),
+            Self::Box { bounds, radii } => fit(&[bounds.min, bounds.max]) && fit(radii),
+            Self::Trace(trace) => {
+                let mut numbers = trace.points.as_flattened().iter().chain(&trace.weights);
+                numbers.all(|n| n.is_finite())
+            }
+        }
+    }
+
+    /// The same outline in the units of what holds it. It begins at the same
+    /// point and goes the same way.
+    pub fn placed(&self, place: &Place) -> Self {
+        let [a, b, _] = place.across;
+        let [d, e, _] = place.down;
+        let is_scaled = b == 0. && d == 0. && a > 0. && e > 0.;
+        match self {
+            Self::Ellipse(bounds) if is_scaled => Self::Ellipse(place.around(bounds)),
+            Self::Box { bounds, radii } if is_scaled => Self::Box {
+                bounds: place.around(bounds),
+                radii: radii.map(|[across, down]| [a * across, e * down]),
+            },
+            Self::Ellipse(_) | Self::Box { .. } => {
+                let mut pen = Pen::default();
+                for contour in self.contours() {
+                    pen.start(place.at(contour.start));
+                    for curve in &contour.curves {
+                        pen.curve(&curve.placed(place));
+                    }
+                    pen.close();
+                }
+                Self::Trace(pen.finish(self.rule()))
+            }
+            Self::Trace(trace) => {
+                let mut trace = trace.clone();
+                for point in &mut trace.points {
+                    *point = place.at(point.map(f64::from)).map(|at| at as f32);
+                }
+                Self::Trace(trace)
+            }
+        }
+    }
+
     /// What counts as inside where it crosses itself.
     pub fn rule(&self) -> Rule {
         match self {
@@ -380,6 +451,73 @@ mod tests {
         ];
         assert_eq!(starts, expected);
         assert!(round.is_closed && round.curves[6].end() == round.start);
+    }
+
+    #[test]
+    fn an_outline_lands_with_its_start_and_its_way() {
+        let bounds = Bounds {
+            min: [1., 2.],
+            max: [9., 6.],
+        };
+        let round = Outline::Box {
+            bounds,
+            radii: [[1.; 2], [2.; 2], [0.; 2], [2.; 2]],
+        };
+        let wider = Place::scaled([3., 0.5]).moved([10., 20.]);
+        // A stretched corner is still a quarter of an ellipse.
+        let expected = Outline::Box {
+            bounds: Bounds {
+                min: [13., 21.],
+                max: [37., 23.],
+            },
+            radii: [[3., 0.5], [6., 1.], [0.; 2], [6., 1.]],
+        };
+        assert_eq!(round.placed(&wider), expected);
+        let turned = Place {
+            across: [0., -2., 1.],
+            down: [3., 0., 1.],
+        };
+        let mirrored = Place::scaled([-1., 1.]);
+        let mut pen = Pen::default();
+        pen.start([1., 1.]);
+        pen.cubic([2., 5.], [3., -4.], [7., 8.]);
+        pen.conic([1., 0.], [2., 2.], 0.6);
+        pen.close();
+        pen.quad([5., 5.], [9., 1.]);
+        let trace = Outline::Trace(pen.finish(Rule::EvenOdd));
+        for outline in [Outline::Ellipse(bounds), round, trace, bounds.into()] {
+            for place in [wider, turned, mirrored] {
+                let there = outline.placed(&place);
+                assert_eq!(there.rule(), outline.rule());
+                let [before, after] = [&outline, &there].map(Outline::contours);
+                assert_eq!(before.len(), after.len());
+                for (before, after) in before.iter().zip(&after) {
+                    assert_eq!(after.start, place.at(before.start));
+                    assert_eq!(after.is_closed, before.is_closed);
+                    assert_eq!(after.curves.len(), before.curves.len());
+                    for (before, after) in before.curves.iter().zip(&after.curves) {
+                        let before = before.placed(&place);
+                        let mut frames = before.frame().zip(after.frame());
+                        let is_near = |(a, b)| point::length(point::minus(a, b)) < 1e-5;
+                        assert!(frames.all(is_near), "{outline:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_outline_says_when_it_is_nothing_or_nowhere() {
+        let mut pen = Pen::default();
+        pen.start([1., 1.]);
+        let start = Outline::Trace(pen.finish(Rule::NonZero));
+        let square = Outline::from(Bounds::of([1.; 2]));
+        assert!(Outline::default().is_empty());
+        assert!(!start.is_empty() && !square.is_empty());
+        let huge = Place::scaled([1e39; 2]);
+        for outline in [start, square] {
+            assert!(outline.is_finite() && !outline.placed(&huge).is_finite());
+        }
     }
 
     #[test]

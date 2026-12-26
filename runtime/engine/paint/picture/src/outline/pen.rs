@@ -71,6 +71,16 @@ impl Pen {
         }
     }
 
+    /// A closed contour of straight lines.
+    pub fn polygon(&mut self, points: impl IntoIterator<Item = Point>) {
+        let mut points = points.into_iter();
+        if let Some(first) = points.next() {
+            self.start(first);
+            points.for_each(|point| self.line(point));
+            self.close();
+        }
+    }
+
     /// Curves that go on from each other, as a contour that is closed. Those
     /// that go nowhere are left out.
     pub fn ring<'a>(&mut self, curves: impl IntoIterator<Item = &'a Curve>) {

@@ -39,6 +39,10 @@ impl Bounds {
         [0, 1].map(|axis| self.max[axis] - self.min[axis])
     }
 
+    pub fn middle(&self) -> Point {
+        [0, 1].map(|axis| self.min[axis].midpoint(self.max[axis]))
+    }
+
     /// Clockwise from the top left.
     pub fn corners(&self) -> [Point; 4] {
         let ([left, top], [right, bottom]) = (self.min, self.max);
@@ -123,6 +127,7 @@ mod tests {
             (Bounds::of([3., 4.]).sides(), two.sides()),
             ([3., 4.], [2.; 2])
         );
+        assert_eq!(Bounds::of([3., 4.]).middle(), [1.5, 2.]);
         let mut around = Bounds::NOTHING;
         for point in [[1., 5.], [-1., 2.]] {
             around.meet(point);
