@@ -91,21 +91,20 @@ impl Curve {
 
     /// Its points, each as often as it counts at a share.
     fn sum(&self, share: f64) -> [f64; 3] {
-        let [a, b, c, d] = self.points;
+        let [a, b, c, d] = &self.points;
         let rest = 1. - share;
-        let sum = |parts: [f64; 4]| {
-            [0, 1, 2].map(|n| parts[0] * a[n] + parts[1] * b[n] + parts[2] * c[n] + parts[3] * d[n])
-        };
-        match self.count {
-            2 => sum([rest, share, 0., 0.]),
-            3 => sum([rest * rest, 2. * rest * share, share * share, 0.]),
-            _ => sum([
+        let often = match self.count {
+            2 => [rest, share, 0., 0.],
+            3 => [rest * rest, 2. * rest * share, share * share, 0.],
+            _ => [
                 rest * rest * rest,
                 3. * rest * rest * share,
                 3. * rest * share * share,
                 share * share * share,
-            ]),
-        }
+            ],
+        };
+        let sum = |n: usize| often[0] * a[n] + often[1] * b[n] + often[2] * c[n] + often[3] * d[n];
+        [sum(0), sum(1), sum(2)]
     }
 
     /// What runs from one share to another. If the second one is less, it runs
@@ -168,23 +167,30 @@ impl Curve {
 
     /// The way it moves at a share, and how far in all if it went on so.
     pub(crate) fn speed(&self, share: f64) -> Point {
-        let [a, b, c, d] = self.points;
+        let [a, b, c, d] = &self.points;
         let rest = 1. - share;
+        // How often each step from one point to the next one counts.
+        let often = match self.count {
+            2 => [1., 0., 0.],
+            3 => [rest, share, 0.],
+            _ => [rest * rest, 2. * rest * share, share * share],
+        };
+        let steps = (self.count - 1) as f64;
         // How its sum grows.
-        let grows = [0, 1, 2].map(|n| match self.count {
-            2 => b[n] - a[n],
-            3 => 2. * (rest * (b[n] - a[n]) + share * (c[n] - b[n])),
-            _ => {
-                let [first, last] = [rest * rest, share * share];
-                let middle = 2. * rest * share;
-                3. * (first * (b[n] - a[n]) + middle * (c[n] - b[n]) + last * (d[n] - c[n]))
-            }
-        });
+        let grows = |n: usize| {
+            let step = |from: &[f64; 3], to: &[f64; 3]| to[n] - from[n];
+            steps * (often[0] * step(a, b) + often[1] * step(b, c) + often[2] * step(c, d))
+        };
+        let [across, down] = [grows(0), grows(1)];
+        // Only a conic has a point that is heavier than another one.
+        if self.count != 3 || a[2] == b[2] && b[2] == c[2] {
+            return [across / a[2], down / a[2]];
+        }
         let [x, y, weight] = self.sum(share);
-        let heavier = grows[2] / weight;
+        let heavier = grows(2) / weight;
         [
-            (grows[0] - x * heavier) / weight,
-            (grows[1] - y * heavier) / weight,
+            (across - x * heavier) / weight,
+            (down - y * heavier) / weight,
         ]
     }
 

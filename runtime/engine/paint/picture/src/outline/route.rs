@@ -1,6 +1,6 @@
 //! How long a contour is, and what lies how far along it.
 use super::{Contour, Curve};
-use crate::vector::{Point, length, minus};
+use crate::vector::{Point, dot, length, minus};
 
 /// A contour with the distances along it.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,9 +46,23 @@ pub struct Joint {
 #[derive(Clone, Debug, PartialEq)]
 struct Span {
     curve: usize,
-    shares: [f64; 2],
+    ends: [End; 2],
     /// How far its end is from the start of the route.
     end: f64,
+}
+
+/// Where a part of a curve ends, and how fast the curve goes there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct End {
+    share: f64,
+    speed: f64,
+}
+
+impl End {
+    fn of(curve: &Curve, share: f64) -> Self {
+        let speed = speed(curve, share);
+        Self { share, speed }
+    }
 }
 
 /// A curve is cut in two until that changes its length by less.
@@ -56,6 +70,10 @@ const EXACT: f64 = 1e-10;
 
 /// It is cut so often at most. Only a curve that turns on the spot needs it.
 const DEEPEST: u32 = 16;
+
+/// A step of Newton's method leaves about the square of itself, so after one
+/// that is less than this share of a span nothing is left that would count.
+const CLOSE: f64 = 3e-5;
 
 /// Distances are often a share of the whole length, and they round by less than
 /// this share of it.
@@ -77,10 +95,11 @@ impl Route {
             let [Some(leaves), Some(arrives)] = [curve.way(0.), curve.way(1.)] else {
                 continue;
             };
+            let ends = [0., 1.].map(|share| End::of(curve, share));
             if curve.is_line() {
-                route.push([0., 1.], length(minus(curve.end(), curve.start())));
+                route.push(ends, length(minus(curve.end(), curve.start())));
             } else {
-                route.measure(curve, [0., 1.], integral(curve, 0., 1.), DEEPEST);
+                route.measure(curve, ends, integral(curve, ends), DEEPEST);
             }
             route.curves.push(*curve);
             route.ways.push([leaves, arrives]);
@@ -92,20 +111,22 @@ impl Route {
         (!route.curves.is_empty()).then_some(route)
     }
 
-    fn push(&mut self, shares: [f64; 2], length: f64) {
+    fn push(&mut self, ends: [End; 2], length: f64) {
         let end = self.length() + length;
         let curve = self.curves.len();
-        self.spans.push(Span { curve, shares, end });
+        self.spans.push(Span { curve, ends, end });
     }
 
-    fn measure(&mut self, curve: &Curve, [from, to]: [f64; 2], whole: f64, deeper: u32) {
-        let middle = (from + to) / 2.;
-        let [first, second] = [[from, middle], [middle, to]].map(|[a, b]| integral(curve, a, b));
+    fn measure(&mut self, curve: &Curve, [from, to]: [End; 2], whole: f64, deeper: u32) {
+        let middle = End::of(curve, (from.share + to.share) / 2.);
+        let halves = [[from, middle], [middle, to]];
+        let [first, second] = halves.map(|ends| integral(curve, ends));
         if deeper > 0 && (first + second - whole).abs() > EXACT * whole {
-            self.measure(curve, [from, middle], first, deeper - 1);
-            self.measure(curve, [middle, to], second, deeper - 1);
+            self.measure(curve, halves[0], first, deeper - 1);
+            self.measure(curve, halves[1], second, deeper - 1);
         } else {
-            self.push([from, to], first + second);
+            self.push(halves[0], first);
+            self.push(halves[1], second);
         }
     }
 
@@ -198,7 +219,7 @@ impl Route {
         let place = |distance: f64| {
             let (number, share) = self.find(distance);
             let span = &self.spans[number];
-            let [from, to] = span.shares;
+            let [from, to] = span.ends.map(|end| end.share);
             let share = if self.is_near(span.end, distance, [number, number + 1]) {
                 to
             } else if self.is_near(
@@ -251,7 +272,7 @@ impl Route {
 
     /// The share of a curve that lies so far into a span.
     fn share(&self, span: &Span, distance: f64, length: f64) -> f64 {
-        let [from, to] = span.shares;
+        let [from, to] = span.ends.map(|end| end.share);
         if distance <= 0. {
             return from;
         }
@@ -259,23 +280,37 @@ impl Route {
             return to;
         }
         let curve = &self.curves[span.curve];
-        let mut share = from + (to - from) * (distance / length);
+        let done = distance / length;
+        let even = from + (to - from) * done;
         if curve.is_line() {
-            return share;
+            return even;
         }
+        // The first guess goes as fast as the curve at both ends of the span.
+        // That says nothing if it stands still there.
+        let left = 1. - done;
+        let [leaves, arrives] = span.ends.map(|end| length / end.speed);
+        let guess = from
+            + (to - from) * done * done * (3. - 2. * done)
+            + done * left * (left * leaves - done * arrives);
+        let mut share = if from < guess && guess < to {
+            guess
+        } else {
+            even
+        };
         // Newton's method, between two shares that the right one lies between.
         let [mut least, mut most] = [from, to];
         for _ in 0..24 {
-            let off = integral(curve, from, share) - distance;
-            if off.abs() <= EXACT * length {
-                break;
+            let here = End::of(curve, share);
+            let off = integral(curve, [span.ends[0], here]) - distance;
+            let next = share - off / here.speed;
+            if (next - share).abs() <= CLOSE * (to - from) {
+                return next.clamp(from, to);
             }
             if off > 0. {
                 most = share;
             } else {
                 least = share;
             }
-            let next = share - off / self::length(curve.speed(share));
             share = if least < next && next < most {
                 next
             } else {
@@ -286,16 +321,20 @@ impl Route {
     }
 }
 
-/// The length between two shares, by the rule of Lobatto with six points. The
-/// ends are two of them, so a curve can't turn back beside one unnoticed.
-fn integral(curve: &Curve, from: f64, to: f64) -> f64 {
-    let middle = (from + to) / 2.;
-    let half = (to - from) / 2.;
-    let speed = |share: f64| length(curve.speed(share));
-    let pair = |off: f64| speed(middle - half * off) + speed(middle + half * off);
+fn speed(curve: &Curve, share: f64) -> f64 {
+    let way = curve.speed(share);
+    dot(way, way).sqrt()
+}
+
+/// The length of a part, by the rule of Lobatto with six points. The ends are
+/// two of them, so a curve can't turn back beside one unnoticed.
+fn integral(curve: &Curve, [from, to]: [End; 2]) -> f64 {
+    let middle = (from.share + to.share) / 2.;
+    let half = (to.share - from.share) / 2.;
+    let pair = |off: f64| speed(curve, middle - half * off) + speed(curve, middle + half * off);
     let inner = 0.5548583770354864 * pair(0.2852315164806451);
     let outer = 0.378474956297847 * pair(0.7650553239294647);
-    half * (inner + outer + (speed(from) + speed(to)) / 15.)
+    half * (inner + outer + (from.speed + to.speed) / 15.)
 }
 
 #[cfg(test)]
