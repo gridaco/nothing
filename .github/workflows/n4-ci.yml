@@ -314,16 +314,15 @@ jobs:
       - name: Compare painted pictures with the rules of their description on Metal
         if: steps.metal.outputs.available == 'true'
         run: cargo test --locked -p nothing-paint-wgpu
-      - name: Check scenes, movies, drafts, the editor's overlay, what the renderer keeps, and failures of the device on Metal
+      - name: Check scenes, films, drafts, the editor's picking and overlay, what the renderer keeps, and failures of the device on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
           export LIBRARY_PATH
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
-            render::ncf:: render_snapshot:: render::gpu::card:: render::gpu::effect_text:: \
-            render::gpu::metal_queue:: render_policy_tests:: shader_tests:: transport:: \
-            export:: host::tests:: editor::preview:: editor::hud:: render::interface:: \
-            fitted_cover two_engines never_started
+            render:: render_snapshot:: render_policy_tests:: shader_tests:: film_tests:: \
+            transport:: export:: host::tests:: camera:: graphics:: plan:: editor::geometry:: \
+            editor::preview:: editor::hud:: fitted_cover two_engines never_started
           cargo test --locked -p nothing-engine --features device-probe,native-decode --test rig_drafts
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
@@ -430,7 +429,6 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib project::
           cargo test --locked -p nothing-engine --no-default-features --lib project_watch::
           cargo test --locked -p nothing-engine --no-default-features --test ncf_timeline
-          cargo test --locked -p nothing-engine --no-default-features --lib render::image::tests
           cargo test --locked -p nothing-engine --no-default-features --lib render::ncf::
           cargo test --locked -p nothing-engine --no-default-features --lib media::
           cargo test --locked -p nothing-engine --no-default-features --lib export::

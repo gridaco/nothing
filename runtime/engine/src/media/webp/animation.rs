@@ -32,9 +32,12 @@ impl Animation {
         );
         let mut chunks = &bytes[12..];
         let (kind, header) = next_chunk(&mut chunks)?;
-        ensure!(kind == b"VP8X", "still WebP requires an <image> layer");
+        ensure!(kind == b"VP8X", "still WebP requires an <image> in a scene");
         ensure!(header.len() == 10, "invalid WebP extended header size");
-        ensure!(header[0] & 2 != 0, "still WebP requires an <image> layer");
+        ensure!(
+            header[0] & 2 != 0,
+            "still WebP requires an <image> in a scene"
+        );
         let size = [u24(&header[4..7]) + 1, u24(&header[7..10]) + 1];
         check_dimensions(size[0], size[1])?;
         let mut icc = None;
@@ -143,10 +146,6 @@ impl Codec for Animation {
 
     fn durations(&self) -> &[u32] {
         &self.durations
-    }
-
-    fn encoded_bytes(&self) -> &[u8] {
-        &self.bytes
     }
 
     // libwebp retains the displayed and disposed canvases.

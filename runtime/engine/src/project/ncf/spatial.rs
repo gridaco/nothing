@@ -1,8 +1,7 @@
 //! Standalone spatial studio trial. Lower the authored rig to the native spatial pass.
 use crate::camera::Camera;
 use crate::graphics::{
-    AnimatedScalar, Content, Graphic, PathTrace, RectLight, Scalar, ScalarKey, Scene3d, Timing,
-    UsdInstance,
+    AnimatedScalar, PathTrace, RectLight, Scalar, ScalarKey, Scene3d, Timing, UsdInstance,
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use nothing_format::{
@@ -20,7 +19,7 @@ pub(super) fn studio(
     document: &NcfDocument,
     viewport: [f64; 2],
     output_rate: &FrameRate,
-) -> Result<Option<(Graphic, Camera)>> {
+) -> Result<Option<(Scene3d, Camera)>> {
     let xml = document.xml();
     let root = xml.root_element();
     let Some(rig) = root
@@ -128,15 +127,9 @@ pub(super) fn studio(
                     let href = required(child, "href")?;
                     document.resolve_reference(href)?;
                     models.push(UsdInstance {
-                        id: None,
                         source: PathBuf::from(href),
                         prim: required(child, "prim")?.to_owned(),
-                        position: Default::default(),
-                        rotation_x: Default::default(),
-                        rotation_y: Default::default(),
-                        rotation_z: Default::default(),
-                        parts: vec![],
-                        surfaces: vec![],
+                        ..Default::default()
                     });
                 } else if child.has_tag_name((NS, "rect-light")) {
                     check_node(child, &["center", "aim", "size", "intensity", "color"])?;
@@ -158,14 +151,10 @@ pub(super) fn studio(
             decode().with_context(|| ncf::location(document.path(), child))?;
         }
         ensure!(!models.is_empty(), "a studio needs at least one USD mesh");
-        let spatial = Scene3d {
+        let scene = Scene3d {
             pixels_per_meter: scalar(1. / scale)?,
-            lights: vec![],
-            studio: None,
             models,
-            planes: vec![],
             rect_lights,
-            ambient: None,
             path_trace: Some(PathTrace {
                 samples: required(rig, "samples")?
                     .parse()
@@ -175,28 +164,9 @@ pub(super) fn studio(
                 denoise: true,
                 seed: 0,
             }),
+            ..Default::default()
         };
-        Ok((
-            Graphic {
-                name: Some("Spatial studio".to_string()),
-                content: Content::Scene3d(spatial),
-                blend: Default::default(),
-                position: [0; 2],
-                text_anchor: None,
-                span: None,
-                type_on: None,
-                text_animators: vec![],
-                transform: None,
-                motion: vec![],
-                channels: None,
-                wipe: None,
-                effects: vec![],
-                filter: None,
-                mask: None,
-                underlay: None,
-            },
-            camera,
-        ))
+        Ok((scene, camera))
     };
     parse()
         .map(Some)
@@ -210,7 +180,7 @@ fn camera_channel(
     factor: f64,
     authored_rate: Option<&FrameRate>,
     output_rate: &FrameRate,
-) -> Result<AnimatedScalar<Scalar>> {
+) -> Result<AnimatedScalar> {
     let base = scalar(base * factor)?;
     let Some(authored_rate) = authored_rate else {
         return Ok(AnimatedScalar::Value(base));
@@ -309,11 +279,7 @@ mod tests {
         let document = NcfDocument::parse("main.nothing", APERTURE.to_owned())?;
         assert!(document.validate().is_err());
         let rate = document.frame_rate()?.context("missing frame rate")?;
-        let (graphic, camera) =
-            studio(&document, [960., 640.], &rate)?.context("missing studio")?;
-        let Content::Scene3d(scene) = graphic.content else {
-            bail!("expected native 3D content");
-        };
+        let (scene, camera) = studio(&document, [960., 640.], &rate)?.context("missing studio")?;
         assert_eq!(scene.models.len(), 2);
         assert_eq!(scene.models[0].source, PathBuf::from("aperture.usda"));
         assert_eq!(scene.models[0].prim, "/Aperture");

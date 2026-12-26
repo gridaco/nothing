@@ -91,3 +91,15 @@ On 2026-12-14 the format owner approved two more Level 2 brush types. [Progressi
   Preserve the parity cases for saturation, RGB grade, selective blur,
   mosaic, custom WGSL, ordered destination-out, percentage pivots, general
   layout, text animators and 3D. Kinetic Headline (`b95c2ded:n4/examples/kinetic-headline`) · [NCF RFCs](../../../ncf/rfcs/README.md) · [Native-size images](../../../ncf/rfcs/native-size-images.md)
+  The engine's layers from before NCF show how it painted them. Their code was
+  last in `c2b8bce08`: letters that appear, move or take a color one after the
+  other (`c2b8bce08:runtime/engine/src/graphics/text_animation.rs`), the end
+  of the last line and an underline for each line
+  (`c2b8bce08:runtime/engine/src/graphics/text_layout.rs`), grades, holes and
+  masks (`c2b8bce08:runtime/engine/src/graphics.rs`), a blur with a sharp band
+  (`c2b8bce08:runtime/engine/src/graphics/source_blur.rs`), shaders that read
+  what lies behind a layer (`c2b8bce08:runtime/engine/src/render/gpu/backdrop.rs`)
+  or earlier frames of a shot (`c2b8bce08:runtime/engine/src/render/gpu/history.rs`),
+  and mattes of 3D objects (`c2b8bce08:runtime/engine/src/render/gpu/spatial.rs`).
+  A [shader](../../../ncf/spec/filters.md#shaders) can do a grade today, and
+  make the picture of an alpha mask.

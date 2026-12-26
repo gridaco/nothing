@@ -1,11 +1,6 @@
 //! What a file holds, read without placing it: for the list of a film's media
 //! and for the length and size a drop needs.
-use super::{
-    IndexedVideo,
-    animation::Animation,
-    movie::FrameProbeMode,
-    still::{self, Still},
-};
+use super::{IndexedVideo, animation::Animation, movie::FrameProbeMode, still};
 use crate::FrameRate;
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::ExactTime;
@@ -293,10 +288,10 @@ fn probe_media(
     }
     if EITHER.contains(&extension) {
         // One image is a still. Several are footage with a length.
-        if let Ok(Some(still)) = Still::open(path) {
+        if let Ok(Some(size)) = still::single_image_size(path) {
             return full(Probe {
                 holds: Holds::Image,
-                size: Some(still.size()),
+                size: Some(size),
                 frames: None,
                 sound: false,
             });

@@ -3,10 +3,7 @@
 pub(super) use super::Kept;
 use super::{ArtworkPatch, Scene, Shown};
 use crate::{
-    graphics::{Raster, SampleTime},
-    project::FrameRate,
-    render::gpu::Gpu,
-    render_snapshot::RenderViewport,
+    graphics::SampleTime, project::FrameRate, render::gpu::Gpu, render_snapshot::RenderViewport,
 };
 use anyhow::{Context, Result};
 use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
@@ -15,6 +12,12 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, PoisonError},
 };
+
+/// A finished picture. Its colors are multiplied by their alpha.
+pub(super) struct Raster {
+    pub size: [u32; 2],
+    pub rgba: Vec<u8>,
+}
 
 /// A moment of a scene whose shaders may run.
 pub(super) fn shown(
@@ -70,12 +73,11 @@ impl Scene {
 static GPU: LazyLock<Mutex<Gpu>> =
     LazyLock::new(|| Mutex::new(Gpu::new().expect("open a graphics device")));
 
-/// Paint a picture as a film shows it. Colors are multiplied by their alpha.
+/// Paint a picture as a film shows it.
 pub(super) fn paint(picture: &Picture) -> Result<Raster> {
     let gpu = GPU.lock().unwrap_or_else(PoisonError::into_inner);
     Ok(Raster {
         size: picture.size,
-        origin: [0; 2],
         rgba: gpu.paint_picture(picture)?,
     })
 }

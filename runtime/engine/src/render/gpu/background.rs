@@ -31,14 +31,7 @@ impl Gpu {
             (1..=limit).contains(&width) && (1..=limit).contains(&height),
             "background extent {width} × {height} exceeds the supported range 1..={limit}"
         );
-        let texture = self.render_texture(
-            "background",
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
+        let texture = self.render_texture("background", [width, height]);
         let color =
             u32::from_le_bytes([material.color[0], material.color[1], material.color[2], 0]);
         let values = [
@@ -103,22 +96,22 @@ mod tests {
     use super::*;
     use crate::{
         FrameRate,
-        graphics::{Exposure, Graphic, PaintCache},
+        graphics::{Exposure, Graphic, PaintCache, SceneLayer},
         render::{
             gpu::{FrameInputs, PrimaryPicture},
             ncf::testing,
         },
     };
-    use std::{slice, sync::Arc};
+    use std::sync::Arc;
 
     /// A layer that fills the picture between these columns for a single frame.
-    fn flash(frame: u32, [left, right]: [u32; 2], color: &str) -> Result<Graphic> {
+    fn flash(frame: u32, [left, right]: [u32; 2], color: &str) -> Result<SceneLayer> {
         let scene = testing::source(&format!(
             r#"<scene width="31" height="19" frame-rate="24">
 <sequence begin="{frame}f" dur="1f" source-start="0s"><shape><path d="M{left} 0H{right}V19H{left}Z"/>
 <fill><paint><solid color="{color}"/></paint></fill></shape></sequence></scene>"#
         ))?;
-        Ok(Arc::new(scene).graphic(FrameRate(24, 1)))
+        Ok(Arc::new(scene).layer(FrameRate(24, 1)))
     }
 
     #[test]
@@ -130,60 +123,47 @@ mod tests {
             seed: 0,
         };
         let draw = |mat: &Background,
-                    shot: &[Graphic],
-                    above: &[Graphic],
+                    scenes: Option<&(Graphic, SceneLayer)>,
                     frame: u32,
                     exposure: Option<Exposure>|
          -> Result<Vec<u8>> {
-            Ok(gpu
-                .compose_exposed(
-                    FrameInputs {
-                        size: [31, 19],
-                        primary: PrimaryPicture::Background(mat),
-                        video_layers: &Default::default(),
-                        overlay: None,
-                        scopes: vec![(shot, frame - 7), (above, frame)],
-                        shaders: false,
-                    },
-                    exposure,
-                    &mut PaintCache::default(),
-                )?
-                .0)
+            let inputs = FrameInputs {
+                graphic: scenes.map(|(shot, _)| shot),
+                clock: frame - 7,
+                overlays: scenes.iter().map(|(_, above)| (above, frame)).collect(),
+                exposure,
+                ..FrameInputs::only([31, 19], PrimaryPicture::Background(mat))
+            };
+            Ok(gpu.compose(&inputs, &mut PaintCache::default())?.0)
         };
-        let plain = draw(&background, &[], &[], 7, None)?;
+        let plain = draw(&background, None, 7, None)?;
         assert!(plain.chunks_exact(4).all(|p| p == [30, 95, 170, 255]));
         let grained = Background {
             grain: 27,
             seed: 3,
             ..background
         };
-        let grain = draw(&grained, &[], &[], 8, None)?;
+        let grain = draw(&grained, None, 8, None)?;
         assert_ne!(grain, plain);
         assert_ne!(
             grain,
-            draw(&Background { seed: 4, ..grained }, &[], &[], 8, None)?
+            draw(&Background { seed: 4, ..grained }, None, 8, None)?
         );
 
         // Each on its own clock.
-        let shot = flash(1, [0, 20], "#FA035AFF")?;
-        let above = flash(8, [10, 25], "#0FBE2DFF")?;
-        let [shot, above] = [&shot, &above].map(slice::from_ref);
-        let result = draw(
-            &grained,
-            shot,
-            above,
-            8,
-            Some(Exposure {
-                samples: 4,
-                angle_degrees: 180,
-            }),
-        )?;
+        let shot = Graphic::Scene(flash(1, [0, 20], "#FA035AFF")?);
+        let scenes = &(shot, flash(8, [10, 25], "#0FBE2DFF")?);
+        let open = Exposure {
+            samples: 4,
+            angle_degrees: 180,
+        };
+        let result = draw(&grained, Some(scenes), 8, Some(open))?;
         let pixel = |x: usize| &result[x * 4..x * 4 + 4];
         assert_eq!(pixel(2), [250, 3, 90, 255]);
         assert_eq!(pixel(15), [15, 190, 45, 255]);
         assert_eq!(pixel(28), &grain[28 * 4..28 * 4 + 4]);
-        assert_eq!(grain, draw(&grained, shot, above, 7, None)?);
-        assert_eq!(plain, draw(&background, &[], &[], 7, None)?);
+        assert_eq!(grain, draw(&grained, Some(scenes), 7, None)?);
+        assert_eq!(plain, draw(&background, None, 7, None)?);
         Ok(())
     }
 }

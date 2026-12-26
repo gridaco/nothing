@@ -55,12 +55,12 @@ Leave Mesa's `LP_NATIVE_VECTOR_WIDTH` unset. If it asks for another width than
 the processor gets by itself, threads that compile and paint at the same time
 write over each other's memory, and that ends the program now and then.
 
-## Source blur and a moving focus band
+## Blur and a moving focus band
 
 Compare the sharp source, full blur, and moving focus band at matching
 scale. Measure first render, warm reuse, a new decoded frame, and a
 reverse visit. Backdrop blur also depends on the layers already painted
-behind its mask. [Source blur](../../engine/src/native_tests/source_blur.rs)
+behind its mask. [Blurs](../../engine/paint/wgpu/src/paint/tests/soft.rs)
 · [Backdrop regressions](../../engine/tests/ncf_cutover.rs)
 
 ## Text outlines

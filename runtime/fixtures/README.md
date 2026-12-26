@@ -30,4 +30,4 @@ just fixtures
 | [A/V cut](video/av-cut/README.md) | Sample-accurate cut and sync checks with synthetic audio and video |
 | [Nothing Grid Sans](fonts/README.md) | Text metrics, shaping and bidirectional selection |
 | [USD sources](usd/README.md) | Hierarchy, materials, UV seams and packaging |
-| [Creator projects](projects/creator/README.md) | Mixed-media render and edit regressions |
+| [Creator projects](projects/creator/README.md) | Mixed-media projects in the JSON form from before NCF, kept as records |

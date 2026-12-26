@@ -154,9 +154,9 @@ fn main() -> Result<()> {
             // Exact requests bypass the host's composite cache. Exclude even
             // partial NCF picture reuse from the repaint distribution.
             let cached =
-                frame.trace.reused_composite || stats.raster_hits > 0 || stats.raster_paints == 0;
+                frame.trace.reused_composite || stats.ncf_hits > 0 || stats.ncf_paints == 0;
             ensure!(
-                cached || stats.ncf_gpu_paints == 1,
+                cached || stats.ncf_paints == 1,
                 "frame {number} was not painted once"
             );
             if !cold && !cached {
@@ -181,9 +181,8 @@ fn main() -> Result<()> {
                     "png_and_write_us": png_us,
                     "painter": frame.render.painter,
                     "size": frame.size,
-                    "raster_hits": stats.raster_hits,
-                    "raster_paints": stats.raster_paints,
-                    "ncf_gpu_paints": stats.ncf_gpu_paints,
+                    "ncf_hits": stats.ncf_hits,
+                    "ncf_paints": stats.ncf_paints,
                     "diagnostics": frame.diagnostics,
                 })
             );

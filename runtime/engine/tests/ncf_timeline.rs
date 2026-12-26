@@ -1,5 +1,7 @@
 use anyhow::Result;
-use nothing_engine::{AuthoringDocument, FrameRate, project_watch::ProjectInputs};
+use nothing_engine::{
+    AuthoringDocument, FrameRate, graphics::Graphic, project_watch::ProjectInputs,
+};
 #[cfg(target_os = "macos")]
 use nothing_engine::{Engine, Project};
 use nothing_format::index::rewrite_row;
@@ -48,10 +50,10 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
 
     let changed = saved.replace("width='12'", "width='16'");
     let pending = AuthoringDocument::load(root, Some(("card.nothing", changed.as_bytes())))?;
-    let shot = &pending.project.shots[0].graphics;
-    let overlay = &pending.project.overlays[0].graphics;
-    assert_eq!(shot, overlay);
-    assert_ne!(shot, &original.project.shots[0].graphics);
+    let shot = &pending.project.shots[0].graphic;
+    let overlay = pending.project.overlays[0].scene.clone();
+    assert_eq!(shot, &Some(Graphic::Scene(overlay)));
+    assert_ne!(shot, &original.project.shots[0].graphic);
     assert_eq!(
         pending.ncf_source("card.nothing").unwrap().source(),
         changed

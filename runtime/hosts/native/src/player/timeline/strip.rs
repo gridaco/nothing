@@ -358,13 +358,18 @@ fn time_width(text: &str) -> f64 {
 mod tests {
     use super::*;
     use nothing_engine::interface::InterfacePainter;
-    use serde_json::{Value, json};
 
     /// A film of 300 frames. In a window 395 points wide it begins at 79, and
     /// each frame has a point.
-    fn film(shots: Value) -> Strip {
-        let project = json!({"fps": [10, 1], "size": [16, 16], "shots": shots});
-        Strip::new(&serde_json::from_value(project).unwrap()).unwrap()
+    fn film(shots: Vec<Shot>) -> Strip {
+        Strip::new(&Project::of([16, 16], FrameRate(10, 1), shots)).unwrap()
+    }
+
+    fn named(duration: u32, name: &str) -> Shot {
+        Shot {
+            name: Some(name.into()),
+            ..Shot::black(duration)
+        }
     }
 
     /// A strip with so many pixels for each point.
@@ -409,14 +414,20 @@ mod tests {
 
     #[test]
     fn a_shot_stays_where_it_is_however_short() {
-        let film = film(json!([
-            {"duration": 100, "background": {"color": [0, 0, 0]}},
-            {"duration": 1, "background": {"color": [0, 0, 0]}, "camera": "short"},
-            {"duration": 199, "background": {"color": [0, 0, 0]}, "camera_cuts": [
-                {"start": 0, "end": 60, "camera": "wide"},
-                {"start": 60, "end": 199, "camera": "close"},
-            ]},
-        ]));
+        let short = Shot {
+            camera: Some("short".into()),
+            ..Shot::black(1)
+        };
+        let cut = |start, end, camera: &str| CameraCut {
+            start,
+            end,
+            camera: camera.into(),
+        };
+        let long = Shot {
+            camera_cuts: vec![cut(0, 60, "wide"), cut(60, 199, "close")],
+            ..Shot::black(199)
+        };
+        let film = film(vec![Shot::black(100), short, long]);
         for density in [1., 2.] {
             let strip = Painted::of(&film, density);
             let across = |y: f64| [178., 179., 180., 181., 182.].map(|x| strip.at([x, y]));
@@ -433,10 +444,10 @@ mod tests {
 
     #[test]
     fn a_long_name_ends_before_its_shot_does() {
-        let film = film(json!([
-            {"duration": 80, "background": {"color": [0, 0, 0]}, "name": "A name that is far too long"},
-            {"duration": 220, "background": {"color": [0, 0, 0]}, "name": "Short"},
-        ]));
+        let film = film(vec![
+            named(80, "A name that is far too long"),
+            named(220, "Short"),
+        ]);
         for density in [1., 1.25, 2.] {
             let strip = Painted::of(&film, density);
             assert!(strip.has_letters([87., 155.], [101., 113.]));
@@ -448,7 +459,7 @@ mod tests {
 
     #[test]
     fn the_sound_is_as_high_as_it_is_loud() {
-        let mut film = film(json!([{"duration": 300, "background": {"color": [0, 0, 0]}}]));
+        let mut film = film(vec![Shot::black(300)]);
         assert!(Painted::of(&film, 1.).has_letters([87., 130.], [132., 143.]));
         film.waveform = [[0.; 100], [0.4; 100], [0.2; 100]].concat().into();
         let ground: [f64; 3] = [34., 61., 58.];
@@ -480,7 +491,7 @@ mod tests {
 
     #[test]
     fn nothing_shines_through_a_panel() {
-        let film = film(json!([{"duration": 300, "background": {"color": [0, 0, 0]}}]));
+        let film = film(vec![Shot::black(300)]);
         for density in [1., 1.25, 1.3] {
             let strip = Painted::of(&film, density);
             assert!(strip.pixels.chunks(4).all(|pixel| pixel[3] == 255));
@@ -489,25 +500,17 @@ mod tests {
 
     #[test]
     fn strip_labels_follow_the_edit() {
+        let movie = |shot| Shot {
+            source: Some("media/camera.mov".into()),
+            ..shot
+        };
         for (shot, label) in [
-            (
-                json!({"duration":1,"background":{"color":[5,5,5]},"name":"Wing underside"}),
-                "Wing underside",
-            ),
-            (
-                json!({"duration":1,"source":"media/camera.mov","name":"Interview"}),
-                "Interview",
-            ),
-            (
-                json!({"duration":1,"source":"media/camera.mov"}),
-                "camera.mov",
-            ),
-            (
-                json!({"duration":1,"background":{"color":[5,5,5]}}),
-                "Shot 3",
-            ),
+            (named(1, "Wing underside"), "Wing underside"),
+            (movie(named(1, "Interview")), "Interview"),
+            (movie(Shot::black(1)), "camera.mov"),
+            (Shot::black(1), "Shot 3"),
         ] {
-            assert_eq!(shot_name(&serde_json::from_value(shot).unwrap(), 2), label);
+            assert_eq!(shot_name(&shot, 2), label);
         }
     }
 }

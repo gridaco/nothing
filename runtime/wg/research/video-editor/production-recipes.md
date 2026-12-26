@@ -12,7 +12,7 @@ Start with **Signal Atlas**. Park at frame 42. Change the survey line's color in
 
 A short headline arrives in two beats. The first word settles, the second catches up, and both stay readable for a moment before the cut. Keep the copy editable. A designer should be able to slow the second entrance or change a word without rebuilding letter outlines.
 
-Use the supplied typeface and replace a title in a working copy of Signal Atlas. Start from a supported range animator and animate its range end across two keys. Change a word, compare the start and end frames, then inspect one frame in the middle of the stagger. Try a word that wraps to the next line. Check that the actual line break, cluster order and held frame match the intended beat. This is an exercise for the author. The shipped survey uses its own title timing. Text syntax (`b95c2ded:n4/format/spec/sequence-xml.md`) · [Text range operations](../../../engine/src/graphics/text_animation.rs)
+Use the supplied typeface and replace a title in a working copy of Signal Atlas. Start from a supported range animator and animate its range end across two keys. Change a word, compare the start and end frames, then inspect one frame in the middle of the stagger. Try a word that wraps to the next line. Check that the actual line break, cluster order and held frame match the intended beat. This is an exercise for the author. The shipped survey uses its own title timing. Text syntax (`b95c2ded:n4/format/spec/sequence-xml.md`) · Text range operations (`c2b8bce08:runtime/engine/src/graphics/text_animation.rs`)
 
 ## A product reveal
 

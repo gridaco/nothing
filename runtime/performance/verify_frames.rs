@@ -57,6 +57,10 @@ fn main() -> Result<()> {
             allocated = engine.gpu_allocation_probe();
         }
         let g = &frame.trace.graphics;
+        // The commit that this is built into knows one of these names.
+        let counts = serde_json::to_value(g)?;
+        let paints = counts.get("ncf_paints").or(counts.get("ncf_gpu_paints"));
+        ensure!(paints.is_some(), "no count of painted scenes");
         ensure!(
             frame.trace.request.timeline_frame == address,
             "wrong address"
@@ -75,7 +79,7 @@ fn main() -> Result<()> {
             json!({
                 "address": address, "pitch": g.readback_row_pitch,
                 "render": frame.render, "diagnostics": frame.diagnostics,
-                "gpu_paints": g.ncf_gpu_paints, "draft": g.path_traced_draft,
+                "gpu_paints": paints, "draft": g.path_traced_draft,
                 "preview": g.path_traced_preview, "device_bytes": allocated(),
                 "generation": generation
             })

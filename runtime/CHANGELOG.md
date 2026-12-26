@@ -101,6 +101,13 @@
 - For hosts of the editor: the reply to `layerGeometry` has no `clips`, and its
   `visibility` is never `empty`. Both belonged to kinds of layers from before
   `.nothing` files, which no film can hold.
+- For scripts that read the `receipt.json` of `nothing render`: `ncf_paints`
+  counts the scenes that were painted for a frame, and `ncf_hits` those that
+  were still there. They replace `raster_paints`, `graphic_uploads`,
+  `ncf_gpu_paints` and `raster_hits`. Everything about titles and other kinds of
+  layers from before `.nothing` files is gone, and with it the fields
+  `paragraph_lines`, `reused_paragraph` and most of `request`. They said the
+  same for every film.
 
 ## 0.9.9
 

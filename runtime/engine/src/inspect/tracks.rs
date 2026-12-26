@@ -1,6 +1,6 @@
 //! The hierarchy of layers behind one visual definition, read from its source.
 //! It needs no GPU and no media.
-use crate::{graphics::ScalarKey, render::channels::sample_scalar};
+use crate::{graphics::ScalarKey, render::channels::sample_keys};
 use nothing_format::ncf::UnqualifiedAttributes;
 use serde::Serialize;
 
@@ -16,7 +16,7 @@ pub struct Track {
 impl Track {
     /// Value at a local frame, with a fractional offset for drawing the curve.
     pub fn sample(&self, frame: u32, fraction: f64) -> f32 {
-        sample_scalar(&self.keys, frame, fraction)
+        sample_keys(&self.keys, frame, fraction)
     }
 }
 

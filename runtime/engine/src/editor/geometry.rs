@@ -6,11 +6,11 @@ mod polygon;
 
 use crate::{
     Project,
-    graphics::{Content, SampleTime},
+    graphics::{Graphic, SampleTime, SceneLayer},
     inspect::{Inspection, Placement},
     project_watch::InputOwner,
     render::{
-        affine::LayerSpace,
+        affine::SampledTransform,
         ncf::{self, ArtworkPatch, EditorPose, Scene, Sight},
     },
 };
@@ -93,21 +93,36 @@ pub struct HitTest {
 }
 
 /// What a row of the film shows, unless that is only a movie.
-fn shown<'a>(project: &'a Project, placement: &Placement) -> Option<&'a Content> {
-    let layers = match placement.owner? {
-        InputOwner::Shot(index) => &project.shots.get(index)?.graphics,
-        InputOwner::Overlay(index) => &project.overlays.get(index)?.graphics,
-        _ => return None,
-    };
-    layers.first().map(|layer| &layer.content)
+#[derive(Clone, Copy)]
+enum Shown<'a> {
+    Scene(&'a SceneLayer),
+    /// An imported 3D scene is a single layer.
+    Scene3d,
+}
+
+impl<'a> From<&'a Graphic> for Shown<'a> {
+    fn from(graphic: &'a Graphic) -> Self {
+        match graphic {
+            Graphic::Scene(layer) => Self::Scene(layer),
+            Graphic::Scene3d(_) => Self::Scene3d,
+        }
+    }
+}
+
+fn shown<'a>(project: &'a Project, placement: &Placement) -> Option<Shown<'a>> {
+    match placement.owner? {
+        InputOwner::Shot(index) => project.shots.get(index)?.graphic.as_ref().map(Shown::from),
+        InputOwner::Overlay(index) => Some(Shown::Scene(&project.overlays.get(index)?.scene)),
+        _ => None,
+    }
 }
 
 pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef) -> bool {
     let placement = inspection.placement(&layer.occurrence);
     match placement.and_then(|placement| shown(project, placement)) {
-        Some(Content::Ncf { scene, .. }) => {
+        Some(Shown::Scene(shown)) => {
             !layer.layers.is_empty()
-                && node_at(&scene.document().xml(), &layer.layers).is_ok_and(|node| {
+                && node_at(&shown.scene.document().xml(), &layer.layers).is_ok_and(|node| {
                     matches!(
                         node.tag_name().name(),
                         "shape" | "group" | "sequence" | "plane"
@@ -115,9 +130,8 @@ pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef
                         && node.unqualified_attribute("projection") == Some("perspective"))
                 })
         }
-        // An imported 3D scene is a single layer.
-        Some(Content::Scene3d(_)) => layer.layers == [0],
-        _ => false,
+        Some(Shown::Scene3d) => layer.layers == [0],
+        None => false,
     }
 }
 
@@ -138,18 +152,14 @@ pub(super) fn ncf_sample<'a>(
     if !placement.enabled || !(start..end).contains(&frame) {
         return None;
     }
-    let Content::Ncf {
-        scene,
-        fps,
-        standalone,
-    } = shown(project, placement)?
-    else {
+    let Shown::Scene(shown) = shown(project, placement)? else {
         return None;
     };
+    let clock = frame - start + placement.inpoint;
     Some(NcfSample {
-        scene,
-        time: frame_time(frame - start + placement.inpoint, fps.0, fps.1),
-        standalone: *standalone,
+        scene: &shown.scene,
+        time: frame_time(clock, shown.fps.0, shown.fps.1),
+        standalone: shown.standalone,
     })
 }
 
@@ -194,31 +204,29 @@ pub(super) fn retains_layer(
     after: (&Project, &Inspection),
     layer: &LayerRef,
 ) -> bool {
-    let shown = |(project, inspection): (&Project, &Inspection)| {
+    let find = |project, inspection: &Inspection| {
         let placement = inspection.placement(&layer.occurrence)?;
-        shown(project, placement).cloned()
+        shown(project, placement)
     };
-    match (shown(before), shown(after)) {
-        (Some(Content::Ncf { scene: old, .. }), Some(Content::Ncf { scene: new, .. })) => {
-            old.retains_layer(&new, &layer.layers)
+    match (find(before.0, before.1), find(after.0, after.1)) {
+        (Some(Shown::Scene(old)), Some(Shown::Scene(new))) => {
+            old.scene.retains_layer(&new.scene, &layer.layers)
         }
-        (Some(Content::Scene3d(_)), Some(Content::Scene3d(_))) => layer.layers == [0],
+        (Some(Shown::Scene3d), Some(Shown::Scene3d)) => layer.layers == [0],
         _ => false,
     }
 }
 
 /// Where a row stands in the picture. Only the camera of a shot moves it.
-fn space(project: &Project, owner: InputOwner, clock: u32) -> LayerSpace {
-    let transform = match owner {
-        InputOwner::Shot(index) => project.shots[index]
-            .camera_at(clock)
-            .and_then(|camera| camera.affine(SampleTime::at(clock, None, 0), project.size)),
+fn space(project: &Project, owner: InputOwner, clock: u32) -> SampledTransform {
+    let camera = match owner {
+        InputOwner::Shot(index) => project.shots[index].camera_at(clock),
         _ => None,
     };
-    LayerSpace {
-        origin: [0; 2],
-        transform,
-    }
+    let time = SampleTime::at(clock, None, 0);
+    camera
+        .and_then(|camera| camera.affine(time, project.size))
+        .unwrap_or(SampledTransform::IDENTITY)
 }
 
 pub(super) fn resolve(
@@ -254,9 +262,9 @@ pub(super) fn resolve(
     // The painter reads a placement from its in-point on, and so must its outline.
     let clock = frame - start + placement.inpoint;
     view.local_frame = Some(clock);
-    if let Some(Content::Scene3d(_)) = shown(project, placement) {
+    if let Some(Shown::Scene3d) = shown(project, placement) {
         view.visibility = Visibility::Indeterminate;
-        view.local_to_composition = Some(LayerSpace::default().rows());
+        view.local_to_composition = Some([[1., 0., 0.], [0., 1., 0.]]);
         return Ok(view);
     }
     let Some(pose) = ncf_pose(project, inspection, frame, target, pose)? else {
@@ -358,38 +366,27 @@ fn pick(
         .position(|p| std::ptr::eq(p, shot))
         .context("active shot missing")?;
     let shot_owner = InputOwner::Shot(shot_index);
-    // The frame planner supplies the painter's active scopes and clocks.
+    let shot_row = shot.graphic.iter();
+    let shot_row = shot_row.map(|graphic| (shot_owner, Shown::from(graphic), shot_clock));
     let overlays = project
-        .overlays
-        .iter()
-        .enumerate()
-        .filter(|(_, overlay)| overlay.enabled && overlay.local_frame(frame).is_some());
-    let scopes: Vec<_> = std::iter::once(shot_owner)
-        .chain(overlays.map(|(index, _)| InputOwner::Overlay(index)))
-        .zip(project.paint_scopes(shot, shot_clock, frame))
-        .collect();
+        .active_overlays(frame)
+        .map(|(index, overlay, clock)| {
+            let owner = InputOwner::Overlay(index);
+            (owner, Shown::Scene(&overlay.scene), clock)
+        });
+    let rows: Vec<_> = shot_row.chain(overlays).collect();
     let mut found = HitTest::default();
-    for (owner, (layers, clock)) in scopes.into_iter().rev() {
-        let Some(layer) = layers.first() else {
-            continue;
-        };
+    for (owner, shown, clock) in rows.into_iter().rev() {
         let placement = find_owner(&inspection.placements, owner)
             .context("nothing in the timeline shows this scene")?;
         let target = |layers| LayerRef {
             occurrence: placement.path.clone(),
             layers,
         };
-        match (&layer.content, area) {
-            (
-                Content::Ncf {
-                    scene,
-                    fps,
-                    standalone,
-                },
-                _,
-            ) => {
+        match (shown, area) {
+            (Shown::Scene(shown), _) => {
                 let space = space(project, owner, clock);
-                let local = |point| space.to_local(point);
+                let local = |point| space.unmap_point(point);
                 let area = match area {
                     PickArea::Point(at) => ncf::PickArea::Point(local(at)),
                     PickArea::Marquee(bounds) => {
@@ -399,21 +396,21 @@ fn pick(
                         ncf::PickArea::Region(nothing_picture::Outline::Trace(marquee))
                     }
                 };
-                let hits = scene.pick(
+                let hits = shown.scene.pick(
                     project.size,
-                    &frame_time(clock, fps.0, fps.1),
-                    *standalone,
+                    &frame_time(clock, shown.fps.0, shown.fps.1),
+                    shown.standalone,
                     area,
                     order != PickOrder::All,
                 )?;
                 found.hits.extend(hits.into_iter().map(target));
             }
             // TODO(editor): Ask the spatial renderer for depth-aware object hits.
-            (Content::Scene3d(_), PickArea::Point(_)) => {
+            (Shown::Scene3d, PickArea::Point(_)) => {
                 found.indeterminate = true;
                 found.obstruction = Some(target(vec![0]));
             }
-            _ => {}
+            (Shown::Scene3d, PickArea::Marquee(_)) => {}
         }
         if found.indeterminate || order != PickOrder::All && !found.hits.is_empty() {
             break;
@@ -425,7 +422,7 @@ fn pick(
         && !found.indeterminate
         && shot.source.is_some()
         && is_within(
-            space(project, shot_owner, shot_clock).to_local(at),
+            space(project, shot_owner, shot_clock).unmap_point(at),
             project.size,
         )
     {
@@ -439,7 +436,12 @@ fn pick(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AuthoringDocument, Engine, editor::EditorSession};
+    use crate::{
+        AuthoringDocument, Engine,
+        camera::Camera,
+        editor::EditorSession,
+        graphics::{AnimatedScalar, Scene3d},
+    };
     use std::fs;
 
     #[test]
@@ -506,9 +508,11 @@ mod tests {
             [front.clone(), back.clone()]
         );
 
-        project.shots[0].graphics[0].content = Content::Scene3d(serde_json::from_value(
-            serde_json::json!({"pixels_per_meter": 1}),
-        )?);
+        let imported = Scene3d {
+            pixels_per_meter: 1f32.try_into()?,
+            ..Default::default()
+        };
+        project.shots[0].graphic = Some(Graphic::Scene3d(Box::new(imported)));
         let both = hits(&project, 24., PickOrder::All)?;
         assert_eq!(both.hits, std::slice::from_ref(&front));
         assert!(both.indeterminate);
@@ -545,9 +549,18 @@ mod tests {
         let document = AuthoringDocument::load(&film, None)?;
         let inspection = document.inspection()?;
         let mut project = document.project;
-        project.shots[0].cameras = serde_json::from_value(serde_json::json!([
-            {"id": "close", "projection": "orthographic", "center_x": 8, "center_y": 4, "zoom": 2}
-        ]))?;
+        let value = |value: f32| {
+            value
+                .try_into()
+                .map(|value| Some(AnimatedScalar::Value(value)))
+        };
+        project.shots[0].cameras = vec![Camera::Orthographic {
+            id: "close".into(),
+            center_x: value(8.)?,
+            center_y: value(4.)?,
+            zoom: value(2.)?,
+            roll: None,
+        }];
         project.shots[0].camera = Some("close".into());
         let picture = Engine::new(project.clone())?.render(0)?;
         for (point, shows) in [([18., 9.], true), ([46., 22.], true), ([14., 16.], false)] {

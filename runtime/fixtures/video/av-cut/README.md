@@ -4,14 +4,14 @@ This original CC0 control checks picture selection and sample-accurate sound acr
 
 The [edit](edit.json) uses source frames 12–161 and 180–329. The right-channel chirps line up with one-frame flashes at timeline frames 24, 150 and 267. The left-channel tone begins before the cut and continues across it. The [export check](check.py) decodes every delivered frame, checks the barcode, timestamps and neutral patch, and correlates the soundtrack against the source stems.
 
-From `runtime/`, with the CLI built and FFmpeg, NumPy and Pillow available, prepare the sources and verify the export.
+The edit is written in JSON, as projects were before NCF. `nothing` stopped opening those with `0f9e99a9c`, so the check needs a program from before that commit, called `$OLD` here. The media serve the engine's tests. From `runtime/`, with FFmpeg, NumPy and Pillow available, prepare the sources and verify the export.
 
 ```sh
 work=$(mktemp -d)
 just fixtures
-target/debug/nothing export fixtures/video/av-cut/edit.json --out "$work/movie.mp4" > "$work/export.json"
+"$OLD" export fixtures/video/av-cut/edit.json --out "$work/movie.mp4" > "$work/export.json"
 python3 fixtures/video/av-cut/check.py "$work/movie.mp4" \
-    --preview-cli target/debug/nothing --report "$work/export.json"
+    --preview-cli "$OLD" --report "$work/export.json"
 ```
 
 For a cold-start test, [cold_smoke.py](cold_smoke.py) stages the same project and CLI into two fresh application profiles and compares both runs. The three recipes create `scope.generated.mkv`, `lead.generated.flac` and `cues.generated.flac`. The edit and cue expectations are kept as source. [CC0 terms](../../../LICENSES/CC0-1.0.txt)

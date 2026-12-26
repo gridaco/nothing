@@ -10,8 +10,6 @@ pub mod host;
 pub mod inspect;
 mod media;
 pub use nothing_format::model;
-#[cfg(test)]
-mod native_tests;
 mod plan;
 pub mod preview;
 mod project;
@@ -25,24 +23,23 @@ mod render_snapshot;
 pub mod transport;
 
 #[cfg(test)]
-mod backdrop_tests;
-#[cfg(test)]
 mod film_tests;
 #[cfg(test)]
 mod shader_tests;
-#[cfg(test)]
-mod shadow_tests;
 
 use anyhow::{Context, Result};
-use media::{IndexedVideo, assets::SourceProfiles};
+use graphics::{Graphic, PaintCache, PreparedAssets, import_meshes};
+use media::{
+    IndexedVideo,
+    assets::{PreparedAnimations, SourceProfiles},
+};
 use nothing_picture::{Shader, Shared};
-use render::{gpu::Gpu, text};
+use render::gpu::{FrameInputs, Gpu, PrimaryPicture};
 use render_policy::{
     GpuArtworkFault, RenderDiagnostic, RenderFailure, RenderFidelity, RenderMetadata, RenderPolicy,
 };
 use render_runtime::{RenderBackend, RenderPainter};
 use serde::Serialize;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{
     Arc,
@@ -50,11 +47,11 @@ use std::sync::{
 };
 
 pub use font_report::{FontReport, FontUse, MissingFontFamily};
-pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest, VideoFrameRequest};
+pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest};
 pub use project::{
-    AuthoringDocument, Background, Backplate, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,
-    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title,
-    init_project, lane, read_timeline_name, rename_timeline,
+    AuthoringDocument, Background, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,
+    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, init_project, lane,
+    read_timeline_name, rename_timeline,
 };
 #[cfg(feature = "host-audio")]
 #[doc(hidden)]
@@ -72,8 +69,7 @@ pub struct Engine {
     render_selection: RenderSelection,
     sources: SourceProfiles,
     reader: media::VideoReader,
-    paragraph: Option<text::Paragraph>,
-    graphics: graphics::PaintCache,
+    graphics: PaintCache,
     path_tracer: render::path_trace::PathTracer,
 }
 
@@ -92,12 +88,7 @@ pub struct RenderTrace {
     pub request: FrameRequest,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy: Option<PathBuf>,
-    pub paragraph_lines: Option<usize>,
-    /// Backplate [left, top, width, height] in output pixels.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub backplate_rect: Option<[i64; 4]>,
     pub reused_decode: bool,
-    pub reused_paragraph: bool,
     /// This presentation came from the interactive composed-picture cache.
     pub reused_composite: bool,
     pub graphics: graphics::PaintStats,
@@ -195,68 +186,37 @@ impl Engine {
     }
 
     pub fn new_with_policy(project: Project, policy: RenderPolicy) -> Result<Self> {
-        Self::new_with_artwork_policy(project, None, None, policy)
+        Self::new_with_index(project, None, policy)
     }
 
+    /// `index` is a movie of the film that was read already.
     fn new_with_index(
         project: Project,
         index: Option<&Arc<IndexedVideo>>,
         policy: RenderPolicy,
     ) -> Result<Self> {
-        let Some(index) = index else {
-            return Self::new_with_policy(project, policy);
-        };
-        let mut assets =
-            graphics::PreparedRasterAssets::prepare_pinned_with_index(&project, Some(index))?;
-        assets
-            .profiles
-            .insert(index.profile_key(), Arc::clone(index));
-        Self::new_with_artwork_policy(project, Some(&assets), None, policy)
-    }
-
-    fn new_with_artwork_policy(
-        project: Project,
-        raster_assets: Option<&graphics::PreparedRasterAssets>,
-        text_layouts: Option<&graphics::PreparedTextLayouts>,
-        policy: RenderPolicy,
-    ) -> Result<Self> {
-        Self::new_with_sources(project, raster_assets, text_layouts, policy, None)
-    }
-
-    fn new_with_sources(
-        mut project: Project,
-        raster_assets: Option<&graphics::PreparedRasterAssets>,
-        text_layouts: Option<&graphics::PreparedTextLayouts>,
-        policy: RenderPolicy,
-        opening_sources: Option<&SourceProfiles>,
-    ) -> Result<Self> {
         project.validate()?;
-        let mut graphics = graphics::PaintCache::default();
-        if let Some(assets) = raster_assets {
-            graphics.install_raster_assets(assets);
-        } else {
-            graphics
-                .install_raster_assets(&graphics::PreparedRasterAssets::prepare_pinned(&project)?);
-        }
-        if let Some(layouts) = text_layouts {
-            graphics.install_text_layouts(layouts);
-        } else {
-            graphics.place_text_anchors(&mut project, None)?;
-        }
-        graphics.prepare_spatial_meshes(&project)?;
-        Gpu::validate_backdrop_scratch(&project, &graphics)?;
-        Gpu::validate_shadow_scratch(&project, &graphics)?;
-        Gpu::validate_source_blur_scratch(&project, &graphics)?;
-        let empty = SourceProfiles::new();
-        let accepted = raster_assets.map_or(&empty, |assets| &assets.profiles);
-        let sources = match opening_sources {
-            Some(sources) => sources.clone(),
-            None => graphics.animations.profiles(&project, accepted, true)?,
-        };
+        let assets = PreparedAssets::open(&project, index)?;
+        Self::new_with_assets(project, &assets, policy)
+    }
+
+    fn new_with_assets(
+        project: Project,
+        assets: &PreparedAssets,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
+        let sources = assets.animations.profiles(&project, &assets.profiles)?;
+        Self::new_with_sources(project, assets, sources, policy)
+    }
+
+    /// `sources` are the movies of all frames that this will be asked for.
+    fn new_with_sources(
+        project: Project,
+        assets: &PreparedAssets,
+        sources: SourceProfiles,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
         let (render_selection, gpu) = RenderSelection::open(RenderBackend::Auto, policy)?;
-        for layers in project.graphic_scopes() {
-            gpu.validate_effects(layers, &mut graphics, project.size)?;
-        }
         Ok(Self {
             project,
             revision: 0,
@@ -265,8 +225,7 @@ impl Engine {
             render_selection,
             sources,
             reader: Default::default(),
-            paragraph: None,
-            graphics,
+            graphics: PaintCache::new(assets),
             path_tracer: Default::default(),
         })
     }
@@ -277,10 +236,6 @@ impl Engine {
 
     pub fn fork_with_policy(&self, policy: RenderPolicy) -> Result<Self> {
         let (render_selection, gpu) = RenderSelection::open(self.render_selection.backend, policy)?;
-        let mut graphics = self.graphics.pinned_copy();
-        for layers in self.project.graphic_scopes() {
-            gpu.validate_effects(layers, &mut graphics, self.project.size)?;
-        }
         Ok(Self {
             project: self.project.clone(),
             revision: self.revision,
@@ -289,8 +244,7 @@ impl Engine {
             render_selection,
             sources: self.sources.clone(),
             reader: Default::default(),
-            paragraph: self.paragraph.clone(),
-            graphics,
+            graphics: self.graphics.pinned_copy(),
             path_tracer: Default::default(),
         })
     }
@@ -313,133 +267,55 @@ impl Engine {
         self.revision
     }
 
-    /// Pin remaining external artwork when opening a live edit session,
-    /// including SVGs referenced only as masks. All hosts prepare USD meshes at open.
-    fn prepare_session_artwork(&mut self) -> Result<()> {
-        let staged = self.graphics.stage_rasters(&self.project, None)?;
-        self.paragraph = text::paint_project_title(&self.project.title)?;
-        self.graphics.install_rasters(staged);
-        Ok(())
-    }
-
     /// Prepare changed source indices before installing an edit. Unchanged decoders
-    /// and shaped paragraphs can survive an edit at a parked frame.
+    /// can survive an edit at a parked frame.
     pub fn replace_project(&mut self, next: Project) -> Result<()> {
         self.replace_project_with_index(next, None)
     }
 
     fn replace_project_with_index(
         &mut self,
-        mut next: Project,
+        next: Project,
         index: Option<&Arc<IndexedVideo>>,
     ) -> Result<()> {
         next.validate()?;
         if self.project == next && index.is_none() {
             return Ok(());
         }
-        let mut layout = graphics::PaintCache::default();
-        layout.place_text_anchors(&mut next, Some(&self.graphics))?;
+        let meshes = import_meshes(&next, &self.graphics.meshes, |_| Ok(()))?;
         let same_profile = next.size == self.project.size && next.fps == self.project.fps;
-        let graphics_changed = next.graphic_scopes().ne(self.project.graphic_scopes());
-        if self.project.allow_shaders != next.allow_shaders {
-            // Some of them may show what a shader painted.
-            self.graphics.live_surfaces.clear();
-        }
-        // Longer cuts and changed exposure can reveal more of a wiped mask.
-        Gpu::validate_backdrop_scratch(&next, &self.graphics)?;
-        Gpu::validate_shadow_scratch(&next, &self.graphics)?;
-        Gpu::validate_source_blur_scratch(&next, &self.graphics)?;
-        let staged = if graphics_changed {
-            Some(
-                self.graphics
-                    .stage_with_layout(&next, Some(&self.project), layout)?,
-            )
-        } else {
-            None
-        };
-        let source_changes = if index.is_some()
-            || !same_profile
-            || self.project.shots != next.shots
-            || graphics_changed
-        {
-            let animations = media::assets::PreparedAnimations::prepare_with_index(
+        if index.is_some() || !same_profile || self.project.shots != next.shots {
+            let animations = PreparedAnimations::prepare_with_index(
                 &next,
                 |_| Some(&self.graphics.animations),
                 index.map(Arc::as_ref),
             )?;
-            let empty = SourceProfiles::new();
-            let existing = if same_profile { &self.sources } else { &empty };
-            let prepared = index.map(|index| {
-                let mut profiles = existing.clone();
-                profiles.retain(|(path, _), _| path != index.path());
-                profiles.insert(index.profile_key(), Arc::clone(index));
-                profiles
-            });
-            let profiles =
-                animations.profiles(&next, prepared.as_ref().unwrap_or(existing), true)?;
-            Some((animations, profiles))
-        } else {
-            None
-        };
-        if (graphics_changed || !same_profile)
-            && let Err(error) = next.graphic_scopes().try_for_each(|scope| {
-                self.gpu
-                    .validate_effects(scope, &mut self.graphics, next.size)
-            })
-        {
-            // A failed compile may have read a new shader path. On retry,
-            // read its corrected source while keeping the accepted shaders pinned.
-            self.graphics.retain(&self.project);
-            return Err(error);
-        }
-        if let Some((animations, new)) = source_changes {
-            self.graphics.animations = animations;
-            // Artwork on a material can sample footage. Its authored layers can be
-            // identical while its decoded frame changes with the output/source profile.
-            if !same_profile
-                || new.len() != self.sources.len()
-                || new.iter().any(|(key, source)| {
-                    self.sources
-                        .get(key)
-                        .is_none_or(|previous| !Arc::ptr_eq(source, previous))
-                })
-            {
-                self.graphics.live_surfaces.clear();
-            }
+            let mut known = SourceProfiles::new();
             if same_profile {
-                self.reader
-                    .retain_sources(|key| new.values().any(|index| index.has_identity(key)));
+                known.clone_from(&self.sources);
+            }
+            if let Some(index) = index {
+                known.retain(|(path, _), _| path != index.path());
+                known.insert(index.profile_key(), Arc::clone(index));
+            }
+            self.sources = animations.profiles(&next, &known)?;
+            self.graphics.animations = animations;
+            if same_profile {
+                self.reader.retain_sources(|key| {
+                    self.sources.values().any(|index| index.has_identity(key))
+                });
             } else {
                 self.reader = Default::default();
             }
-            self.sources = new;
         }
-        let old = &self.project.title;
-        let title = &next.title;
-        if old.text != title.text
-            || old.font != title.font
-            || old.font_size != title.font_size
-            || old.width != title.width
-            || old.backplate != title.backplate
-        {
-            self.paragraph = None;
+        if self.project.allow_shaders != next.allow_shaders {
+            // Some of them may show what a shader painted.
+            self.graphics.live_surfaces.clear();
         }
-        if let Some(staged) = staged {
-            self.graphics.retain(&next);
-            self.graphics.install_rasters(staged);
-        }
+        self.graphics.replace_meshes(&next, meshes);
         self.project = next;
         self.revision += 1;
         Ok(())
-    }
-
-    /// Apply both title changes as one revision. An invalid edit preserves the previous state.
-    pub fn edit_title(&mut self, start: Option<u32>, width: Option<u32>) -> Result<()> {
-        let mut next = self.project.clone();
-        let title = &mut next.title;
-        title.start = start.unwrap_or(title.start);
-        title.width = width.unwrap_or(title.width);
-        self.replace_project(next)
     }
 
     /// Render a picture now. A path-traced scene is shown from its finished Final when one
@@ -573,9 +449,7 @@ impl Engine {
                     }
                     artwork.push(pixels);
                 }
-                let finished = if let Some(publish) = publish.as_deref_mut()
-                    && request.mattes.is_empty()
-                {
+                let finished = if let Some(publish) = publish.as_deref_mut() {
                     // The callback recomposites on this engine's thread while Cycles samples
                     // on its device thread. Keep the active tracer and its cancellation handle.
                     let mut tracer = std::mem::take(&mut self.path_tracer);
@@ -628,7 +502,7 @@ impl Engine {
     /// Reconstruct trace metadata for a picture whose pixels survived a revision.
     fn resolved_request(&self, frame: u32) -> Result<FrameRequest> {
         let mut request = self.project.request(frame)?;
-        resolve_request_sources(&self.sources, self.project.size, &mut request)?;
+        resolve_source(&self.sources, self.project.size, &mut request, None)?;
         Ok(request)
     }
 
@@ -794,114 +668,44 @@ impl Engine {
         let began = std::time::Instant::now();
         let project = view.unwrap_or(&self.project);
         let mut request = project.request(frame)?;
-        let (shot, shot_frame) = project.shot_at(frame)?;
-        let mut history = Vec::with_capacity(request.source_history.len());
-        let sources =
-            resolve_request_sources_at(&self.sources, project.size, &mut request, fraction)?;
-        let primary = sources.primary;
-        self.reader.begin_frame(
-            primary
-                .into_iter()
-                .chain(sources.layers.iter().map(|(source, _)| *source)),
-        );
-        let (video, reused_decode) = if let Some(source) = primary {
-            // Read the window in presentation order so a cold seek can decode forward once.
-            for entry in request.source_history.iter().rev() {
-                let prior = if let Some(tick) = entry {
-                    Some(self.reader.read(source, *tick)?.0.rgba)
-                } else {
-                    None
-                };
-                history.push(prior);
+        let (shot, clock) = project.shot_at(frame)?;
+        let source = resolve_source(&self.sources, project.size, &mut request, fraction)?;
+        self.reader.begin_frame(source.map(|(movie, _)| movie));
+        let (picture, reused_decode) = match source {
+            Some((movie, ordinal)) => {
+                let (picture, reused) = self.reader.read(movie, ordinal)?;
+                (Some(picture), reused)
             }
-            history.reverse();
-            let ordinal = request
-                .source_frame
-                .context("missing primary source ordinal")?;
-            let (pixels, reused) = self.reader.read(source, ordinal)?;
-            (Some(pixels), reused)
-        } else {
-            (None, false)
+            None => (None, false),
         };
-        // Preserve the authored tick for painter lookup, and expose the actual
-        // presentation ordinal in the trace (a VFR hold may map several ticks to one).
-        let mut video_layers = HashMap::new();
-        for (layer, (source, tick)) in request.video_layers.iter().zip(sources.layers) {
-            let key = (layer.source.as_path(), layer.size, tick);
-            if let std::collections::hash_map::Entry::Vacant(entry) = video_layers.entry(key) {
-                entry.insert(self.reader.read(source, layer.source_frame)?.0);
-            }
-        }
-        let [num, den] = request.title_opacity;
-        let title_visible = (num > 0 || (fraction.is_some() && frame >= project.title.start))
-            && (!request.text.is_empty() || request.backplate.is_some());
-        let reused_paragraph = title_visible && self.paragraph.is_some();
-        if title_visible && self.paragraph.is_none() {
-            self.paragraph = text::paint_project_title(&project.title)?;
-        }
-        let visible = self.paragraph.as_ref().filter(|_| title_visible);
-        let padding = request
-            .backplate
-            .map_or([0, 0], |b| b.padding.map(i32::from));
-        let [x, y] = [
-            request.title_position[0].saturating_sub(padding[0]),
-            request.title_position[1].saturating_sub(padding[1]),
-        ];
-        let backplate_rect = visible
-            .and_then(|p| p.plate_size)
-            .map(|[w, h]| [i64::from(x), i64::from(y), i64::from(w), i64::from(h)]);
-        let title_opacity = if num < den && frame >= project.title.start {
-            (num as f64
-                + graphics::SampleTime::at(frame, None, 0)
-                    .with_fraction(fraction)
-                    .fraction())
-                / f64::from(den)
-        } else {
-            f64::from(num) / f64::from(den)
-        };
-        let overlay = visible.map(|p| {
-            (
-                p.rgba.as_slice(),
-                p.width,
-                p.height,
-                x,
-                y,
-                title_opacity as f32,
-            )
-        });
-        let inputs = render::gpu::FrameInputs {
+        let fills_output = shot
+            .graphic
+            .as_ref()
+            .and_then(Graphic::as_scene)
+            .is_some_and(|layer| layer.standalone);
+        let inputs = FrameInputs {
             size: project.size,
-            primary: match (&video, &shot.background) {
-                (Some(rgba), None) if !history.is_empty() => {
-                    render::gpu::PrimaryPicture::DecodedHistory(rgba, &history)
-                }
-                (Some(rgba), None) => render::gpu::PrimaryPicture::Decoded(rgba),
-                (None, Some(_))
-                    if shot
-                        .graphics
-                        .first()
-                        .is_some_and(|layer| layer.is_standalone_ncf()) =>
-                {
-                    render::gpu::PrimaryPicture::Transparent
-                }
-                (None, Some(background)) => render::gpu::PrimaryPicture::Background(background),
+            primary: match (&picture, &shot.background) {
+                (Some(picture), None) => PrimaryPicture::Decoded(picture),
+                (None, Some(_)) if fills_output => PrimaryPicture::Transparent,
+                (None, Some(background)) => PrimaryPicture::Background(background),
                 _ => anyhow::bail!("expected exactly one primary picture"),
             },
-            video_layers: &video_layers,
-            overlay,
-            scopes: project.paint_scopes(shot, shot_frame, frame).collect(),
+            graphic: shot.graphic.as_ref(),
+            clock,
+            camera: shot.camera_at(clock),
+            overlays: project
+                .active_overlays(frame)
+                .map(|(_, overlay, clock)| (&overlay.scene, clock))
+                .collect(),
+            exposure: project.exposure,
+            fraction,
+            raster: target,
+            edit: pose,
             shaders: project.allow_shaders,
         };
         let composition = std::time::Instant::now();
-        let (rgba, graphics) = self.gpu.compose_view_at(
-            inputs,
-            project.exposure,
-            shot.camera_at(shot_frame),
-            &mut self.graphics,
-            pose,
-            fraction,
-            target,
-        )?;
+        let (rgba, graphics) = self.gpu.compose(&inputs, &mut self.graphics)?;
         Ok(Frame {
             size: target.size,
             rgba: Arc::new(rgba),
@@ -924,10 +728,7 @@ impl Engine {
                 artwork_candidate_us: None,
                 request,
                 proxy: None,
-                paragraph_lines: visible.map(|p| p.lines),
-                backplate_rect,
                 reused_decode,
-                reused_paragraph,
                 reused_composite: false,
                 graphics,
             },
@@ -942,63 +743,30 @@ fn recovery_failure(initial: &RenderDiagnostic, recovery: anyhow::Error) -> anyh
     RenderFailure(diagnostics).into()
 }
 
-struct RequestSources<'a> {
-    primary: Option<&'a IndexedVideo>,
-    /// Each layer's index and authored tick, in paint order.
-    layers: Vec<(&'a IndexedVideo, u32)>,
-}
-
-/// Resolve authored ticks to presentation ordinals without decoding any pictures.
-fn resolve_request_sources<'a>(
-    sources: &'a SourceProfiles,
-    size: [u32; 2],
-    request: &mut FrameRequest,
-) -> Result<RequestSources<'a>> {
-    resolve_request_sources_at(sources, size, request, None)
-}
-
-fn resolve_request_sources_at<'a>(
+/// The movie of a frame and which of its pictures that frame shows, without
+/// decoding it. The request names that one from now on: a movie can hold a
+/// picture for longer than a frame of the film.
+fn resolve_source<'a>(
     sources: &'a SourceProfiles,
     size: [u32; 2],
     request: &mut FrameRequest,
     fraction: Option<(u32, u32)>,
-) -> Result<RequestSources<'a>> {
-    let resolve = |source: &IndexedVideo, tick| match fraction {
-        Some(part) => source.resolve_fraction(tick, part),
-        None => source.resolve(tick),
+) -> Result<Option<(&'a IndexedVideo, u32)>> {
+    let Some(path) = &request.source else {
+        return Ok(None);
     };
-    let primary = request
-        .source
-        .as_ref()
-        .map(|path| {
-            sources
-                .get(&(path.clone(), size))
-                .map(Arc::as_ref)
-                .context("missing validated source")
-        })
-        .transpose()?;
-    if let Some(source) = primary {
-        for tick in request.source_history.iter_mut().flatten() {
-            *tick = resolve(source, *tick)?;
-        }
-        let tick = request
-            .source_frame
-            .context("missing primary source tick")?;
-        request.source_frame = Some(resolve(source, tick)?);
-    }
-    let layers = request
-        .video_layers
-        .iter_mut()
-        .map(|layer| {
-            let source = sources
-                .get(&(layer.source.clone(), layer.size))
-                .context("missing validated video layer source")?;
-            let tick = layer.source_frame;
-            layer.source_frame = resolve(source, tick)?;
-            Ok((source.as_ref(), tick))
-        })
-        .collect::<Result<_>>()?;
-    Ok(RequestSources { primary, layers })
+    let movie = sources
+        .get(&(path.clone(), size))
+        .context("missing validated source")?;
+    let tick = request
+        .source_frame
+        .context("missing primary source tick")?;
+    let ordinal = match fraction {
+        Some(part) => movie.resolve_fraction(tick, part)?,
+        None => movie.resolve(tick)?,
+    };
+    request.source_frame = Some(ordinal);
+    Ok(Some((movie, ordinal)))
 }
 
 /// Fallibly allocate a zeroed buffer with a bulk clear, also in debug builds.

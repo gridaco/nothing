@@ -2,9 +2,7 @@
 use crate::export::{ExportReport, write_mp4_with_progress};
 use crate::render_policy::RenderPolicy;
 use crate::{
-    Engine, Frame, Project, RevisionChange,
-    graphics::{PreparedRasterAssets, PreparedTextLayouts},
-    render_snapshot::RasterTarget,
+    Engine, Frame, Project, RevisionChange, graphics::PreparedAssets, render_snapshot::RasterTarget,
 };
 #[cfg(feature = "host-audio")]
 mod artwork;
@@ -367,29 +365,13 @@ impl Transport {
 
     /// Open a worker on the specified accepted revision.
     pub fn open_revision(project: Project, revision: u64) -> Result<Self> {
-        Self::open_with_artwork(project, revision, None, None)
+        Self::open_with_assets(project, revision, None, RenderPolicy::BestEffort)
     }
 
-    pub(crate) fn open_with_artwork(
+    pub(crate) fn open_with_assets(
         project: Project,
         revision: u64,
-        raster_assets: Option<Arc<PreparedRasterAssets>>,
-        text_layouts: Option<Arc<PreparedTextLayouts>>,
-    ) -> Result<Self> {
-        Self::open_with_artwork_policy(
-            project,
-            revision,
-            raster_assets,
-            text_layouts,
-            RenderPolicy::BestEffort,
-        )
-    }
-
-    pub(crate) fn open_with_artwork_policy(
-        project: Project,
-        revision: u64,
-        raster_assets: Option<Arc<PreparedRasterAssets>>,
-        text_layouts: Option<Arc<PreparedTextLayouts>>,
+        assets: Option<Arc<PreparedAssets>>,
         policy: RenderPolicy,
     ) -> Result<Self> {
         let duration = project.duration()?;
@@ -410,16 +392,11 @@ impl Transport {
         let thread = thread::Builder::new()
             .name("playback-transport".into())
             .spawn(move || {
-                let mut engine = match Engine::new_with_artwork_policy(
-                    project,
-                    raster_assets.as_deref(),
-                    text_layouts.as_deref(),
-                    policy,
-                )
-                .and_then(|mut engine| {
-                    engine.prepare_session_artwork()?;
-                    Ok(engine)
-                }) {
+                let opened = match assets {
+                    Some(assets) => Engine::new_with_assets(project, &assets, policy),
+                    None => Engine::new_with_policy(project, policy),
+                };
+                let mut engine = match opened {
                     Ok(engine) => engine,
                     Err(error) => {
                         let _ = initialized.send(Err(error));

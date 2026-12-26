@@ -142,7 +142,7 @@ show why these questions can be answered separately.
 A finite read window is sufficient for some effects. A recursive process
 needs an initial condition and a way to reconstruct state, such as replay
 or a compatible checkpoint. State has a scope and a reset boundary. The
-existing [decoded source history](../engine/src/render/gpu/history.rs)
+existing decoded source history (`c2b8bce08:runtime/engine/src/render/gpu/history.rs`)
 is bounded and [placement-scoped](../engine/src/plan.rs). It cannot
 stand in for all three of a screen trace, a detector or an untrimmed
 simulation. A phase computed from absolute time can need no history at all.

@@ -98,12 +98,10 @@ impl OpeningMedia {
         if self.footage.is_empty() {
             return;
         }
-        let clips = project.video_clips();
         let sources = project
             .shots
             .iter()
-            .filter_map(|shot| shot.source.as_deref())
-            .chain(clips.iter().map(|clip| clip.source.as_path()));
+            .filter_map(|shot| shot.source.as_deref());
         // Direct sampling depends on the completed CFR/VFR classification.
         for path in sources {
             if let Some(footage) = self.footage.get(&canonical_path(path)) {
@@ -455,21 +453,17 @@ mod tests {
     #[test]
     fn timeline_edit_reuses_movie_indexes_until_the_source_or_profile_changes() -> Result<()> {
         use crate::{
-            AuthoringDocument, graphics::PreparedRasterAssets, project::Drafts,
+            AuthoringDocument, graphics::PreparedAssets, project::Drafts,
             project_watch::ProjectInputs,
         };
         use std::fs;
 
         fn nested_movie(document: &AuthoringDocument) -> &Arc<media::Footage> {
-            document
+            let mut movies = document
                 .project
-                .graphic_scopes()
-                .flatten()
-                .find_map(|layer| match &layer.content {
-                    crate::graphics::Content::Ncf { scene, .. } => scene.media.values().next(),
-                    _ => None,
-                })
-                .expect("movie inside the placed scene")
+                .scenes()
+                .flat_map(|layer| layer.scene.media.values());
+            movies.next().expect("movie inside the placed scene")
         }
 
         let dir = tempfile::tempdir()?;
@@ -488,38 +482,37 @@ mod tests {
         fs::write(&index, composition)?;
         fs::write(&scene, artwork)?;
         let (initial, initial_inputs) = ProjectInputs::load(root)?;
-        let initial_rasters =
-            PreparedRasterAssets::prepare(&initial.project, None, &initial_inputs)?;
+        let initial_assets = PreparedAssets::prepare(&initial.project, None, &initial_inputs)?;
         let direct = (movie.clone(), [640, 360]);
 
         let moved = composition.replace("[2,10)", "[4,12)");
         let mut draft = Drafts::from([(index.clone(), moved.clone().into_bytes().into())]);
         let (edit, edit_inputs) =
             ProjectInputs::load_candidate(root, Some(&draft), Some(&initial))?;
-        let edit_rasters = PreparedRasterAssets::prepare(
+        let edit_assets = PreparedAssets::prepare(
             &edit.project,
-            Some((&initial_rasters, &initial_inputs)),
+            Some((&initial_assets, &initial_inputs)),
             &edit_inputs,
         )?;
         assert!(Arc::ptr_eq(nested_movie(&initial), nested_movie(&edit)));
         assert!(Arc::ptr_eq(
-            &initial_rasters.profiles[&direct],
-            &edit_rasters.profiles[&direct]
+            &initial_assets.profiles[&direct],
+            &edit_assets.profiles[&direct]
         ));
 
         let changed_rate = moved.replace("24/1", "30/1");
         draft.insert(index.clone(), changed_rate.into_bytes().into());
         let (faster, faster_inputs) =
             ProjectInputs::load_candidate(root, Some(&draft), Some(&edit))?;
-        let faster_rasters = PreparedRasterAssets::prepare(
+        let faster_assets = PreparedAssets::prepare(
             &faster.project,
-            Some((&edit_rasters, &edit_inputs)),
+            Some((&edit_assets, &edit_inputs)),
             &faster_inputs,
         )?;
         assert!(Arc::ptr_eq(nested_movie(&edit), nested_movie(&faster)));
         assert!(!Arc::ptr_eq(
-            &edit_rasters.profiles[&direct],
-            &faster_rasters.profiles[&direct]
+            &edit_assets.profiles[&direct],
+            &faster_assets.profiles[&direct]
         ));
 
         draft.insert(index.clone(), moved.into_bytes().into());
@@ -538,15 +531,15 @@ mod tests {
         fs::rename(replacement, &movie)?;
         let (replaced, replaced_inputs) =
             ProjectInputs::load_candidate(root, Some(&draft), Some(&edit))?;
-        let replaced_rasters = PreparedRasterAssets::prepare(
+        let replaced_assets = PreparedAssets::prepare(
             &replaced.project,
-            Some((&edit_rasters, &edit_inputs)),
+            Some((&edit_assets, &edit_inputs)),
             &replaced_inputs,
         )?;
         assert!(!Arc::ptr_eq(nested_movie(&edit), nested_movie(&replaced)));
         assert!(!Arc::ptr_eq(
-            &edit_rasters.profiles[&direct],
-            &replaced_rasters.profiles[&direct]
+            &edit_assets.profiles[&direct],
+            &replaced_assets.profiles[&direct]
         ));
         Ok(())
     }

@@ -171,8 +171,6 @@ fn picture_damage(
 ) -> OutputDamage {
     let Project {
         size,
-        title,
-        graphics,
         exposure,
         shots,
         overlays,
@@ -181,11 +179,8 @@ fn picture_damage(
         audio: _,
     } = new;
     if old.size != *size
-        || old.title != *title
-        || old.graphics != *graphics
         || old.exposure != *exposure
         || old.allow_shaders != *allow_shaders
-        || changed.contains(&InputOwner::ProjectPicture)
         || old.shots.len() != shots.len()
         || old.overlays.len() != overlays.len()
     {
@@ -200,7 +195,7 @@ fn picture_damage(
         if old_start != new_start || old_end != new_end
             || changed.contains(&InputOwner::Shot(index))
             // The USD resolver may consult layers and textures outside the direct manifest.
-            || crate::camera::contains_scene3d(&after.graphics)
+            || after.scene_3d().is_some()
             || !same_shot_artwork(before, after)
         {
             ranges.extend([[old_start, old_end], [new_start, new_end]]);
@@ -220,7 +215,7 @@ fn picture_damage(
                 && before.start == after.start
                 && before.inpoint == after.inpoint
                 && before.enabled == after.enabled
-                && before.graphics == after.graphics;
+                && before.scene == after.scene;
             if only_end {
                 let ends = [before.duration, after.duration];
                 ranges.push([
@@ -249,7 +244,7 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
         duration: _,
         inpoint,
         background,
-        graphics,
+        graphic,
     } = after;
     before.cameras == *cameras
         && before.camera == *camera
@@ -257,7 +252,7 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
         && before.source_in == *source_in
         && before.inpoint == *inpoint
         && before.background == *background
-        && before.graphics == *graphics
+        && before.graphic == *graphic
 }
 
 fn compare_cuts(before: &Shot, after: &Shot, origin: u32, ranges: &mut Vec<[u32; 2]>) {

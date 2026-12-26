@@ -1,7 +1,7 @@
 //! Brushed strokes in whole scenes: the shared cases, precision and work limits.
 use super::super::testing::*;
 use super::*;
-use crate::graphics::{Raster, SampleTime};
+use crate::graphics::SampleTime;
 use crate::project::FrameRate;
 use crate::render::ncf::{Scene, cases};
 use nothing_format::ncf;

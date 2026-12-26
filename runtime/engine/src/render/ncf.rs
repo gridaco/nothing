@@ -55,7 +55,7 @@ pub(crate) use text::edit::{EditLayout, TextAffinity, TextPosition};
 pub use text::measure::{TextCluster, TextMeasurement, measure_text, measure_text_for_entry};
 
 use crate::{
-    graphics::{Blend, Content, Graphic},
+    graphics::SceneLayer,
     media::{IndexedVideo, VideoReader},
     project::FrameRate,
     render_snapshot::RenderViewport,
@@ -176,40 +176,20 @@ impl Scene {
         programs.map(|program| program.shader().file.as_path())
     }
 
-    pub(crate) fn graphic(self: &Arc<Self>, fps: FrameRate) -> Graphic {
-        self.wrapper(fps, false)
+    /// For a row of a film whose frames come at this rate.
+    pub(crate) fn layer(self: &Arc<Self>, fps: FrameRate) -> SceneLayer {
+        SceneLayer {
+            scene: Arc::clone(self),
+            fps,
+            standalone: false,
+        }
     }
 
-    pub(crate) fn standalone_graphic(self: &Arc<Self>, fps: FrameRate) -> Graphic {
-        self.wrapper(fps, true)
-    }
-
-    fn wrapper(self: &Arc<Self>, fps: FrameRate, standalone: bool) -> Graphic {
-        Graphic {
-            name: self
-                .document()
-                .path()
-                .file_stem()
-                .map(|name| name.to_string_lossy().into_owned()),
-            content: Content::Ncf {
-                scene: Arc::clone(self),
-                fps,
-                standalone,
-            },
-            blend: Blend::SourceOver,
-            position: [0; 2],
-            text_anchor: None,
-            span: None,
-            type_on: None,
-            text_animators: Vec::new(),
-            transform: None,
-            motion: Vec::new(),
-            channels: None,
-            wipe: None,
-            effects: Vec::new(),
-            filter: None,
-            mask: None,
-            underlay: None,
+    /// For a film that shows nothing else.
+    pub(crate) fn standalone_layer(self: &Arc<Self>, fps: FrameRate) -> SceneLayer {
+        SceneLayer {
+            standalone: true,
+            ..self.layer(fps)
         }
     }
 

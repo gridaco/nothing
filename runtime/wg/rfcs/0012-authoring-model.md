@@ -10,7 +10,7 @@ Six findings block property editing and are marked **first**.
 
 | | Finding | Where |
 | --- | --- | --- |
-| **first** | There is no value or property type. Nine separate mechanisms hold keys, with three easing vocabularies. What can be keyed is an accident: a rectangle's `x` can, `position` cannot, and no colour can. | [Layer model](../../engine/src/graphics.rs), [channels](../../engine/src/render/channels.rs), [poses](../../engine/src/render/affine.rs), [path keys](../../engine/src/render/curve.rs) |
+| **first** | There is no value or property type. Nine separate mechanisms hold keys, with three easing vocabularies. What can be keyed is an accident: a rectangle's `x` can, `position` cannot, and no colour can. | [Layer model](../../engine/src/graphics.rs), [channels](../../engine/src/render/channels.rs), [poses](../../engine/src/render/affine.rs), path keys (`c2b8bce08:runtime/engine/src/render/curve.rs`) |
 | **first** | One property has several homes and names. Rotation is `transform.rotation_degrees` when constant and `channels.rotation` when keyed. A keyed position is another property, `translate-x`. Opacity has no constant form. | XML reader (`b95c2ded:n4/format/src/xml.rs`) |
 | **first** | The render model is a flat film that predates the format. The reader flattens the composition tree into shots, overlays and sounds. A composition is not a picture: it cannot sit on V2, be scaled or faded, or take an effect. | [Index reader](../../engine/src/project/composition.rs) |
 | **first** | A use carries only an interval, a track, a target and an in-point. Clip level, opacity, position, speed and fades have no home. | [Row grammar](../../engine/src/project/rows.rs) |

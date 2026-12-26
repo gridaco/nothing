@@ -5,10 +5,11 @@
 use super::ncf_audio;
 use super::rows::{Lane, leaf_name, read_ncf_source, take_track_directives};
 use super::{
-    AuthoringDocument, Background, CompositionFile, DetailFile, Drafts, FrameRate,
-    GraphicsPlacement, Project, Shot, Title,
+    AuthoringDocument, CompositionFile, DetailFile, Drafts, FrameRate, GraphicsPlacement, Project,
+    Shot,
 };
 use crate::export::{AudioClip, sample_boundary};
+use crate::graphics::Graphic;
 use crate::inspect::{Layout, Placement as InspectedPlacement};
 use crate::project_watch::InputOwner;
 use crate::render::ncf::Scene as NcfScene;
@@ -159,17 +160,8 @@ impl<'a> Reader<'a> {
         let root = normalize(directory);
         let (_, header, _) = read_header(std::str::from_utf8(draft)?)
             .with_context(|| format!("read {}", root.join(INDEX).display()))?;
-        let project = Project {
-            fps: FrameRate(header.fps.0, header.fps.1),
-            size: header.size,
-            shots: vec![],
-            overlays: vec![],
-            title: Title::default(),
-            audio: vec![],
-            graphics: vec![],
-            exposure: None,
-            allow_shaders: false,
-        };
+        let fps = FrameRate(header.fps.0, header.fps.1);
+        let project = Project::of(header.size, fps, vec![]);
         let mut reader = Self {
             root: root.clone(),
             draft: Some(draft),
@@ -454,23 +446,7 @@ impl Film<'_> {
 
     /// Black picture where no V1 row plays, so the shots still tile the film.
     fn gap(&mut self, frames: u32) {
-        let black = Background {
-            color: [0, 0, 0],
-            grain: 0,
-            seed: 0,
-        };
-        self.project.shots.push(Shot {
-            cameras: vec![],
-            camera: None,
-            camera_cuts: vec![],
-            name: None,
-            source: None,
-            source_in: 0,
-            duration: frames,
-            inpoint: 0,
-            background: Some(black),
-            graphics: vec![],
-        });
+        self.project.shots.push(Shot::black(frames));
     }
 
     /// Place the rows of one composition that the window `[first, last)` of its
@@ -532,16 +508,10 @@ impl Film<'_> {
                 (Target::Media(key), Lane::Picture) => {
                     // The movie fills the frame. The row's in-point is where it starts.
                     let shot = Shot {
-                        cameras: vec![],
-                        camera: None,
-                        camera_cuts: vec![],
-                        name: None,
                         source: Some(key.into()),
-                        source_in: 0,
-                        duration: length,
                         inpoint,
                         background: None,
-                        graphics: vec![],
+                        ..Shot::black(length)
                     };
                     shown.definition = Some(key.clone());
                     shown.owner = Some(InputOwner::Shot(self.project.shots.len()));
@@ -604,20 +574,9 @@ impl Film<'_> {
                             let index = self.project.shots.len();
                             shown.owner = Some(InputOwner::Shot(index));
                             self.project.shots.push(Shot {
-                                cameras: vec![],
-                                camera: None,
-                                camera_cuts: vec![],
-                                name: None,
-                                source: None,
-                                source_in: 0,
-                                duration: length,
                                 inpoint,
-                                background: Some(Background {
-                                    color: [0, 0, 0],
-                                    grain: 0,
-                                    seed: 0,
-                                }),
-                                graphics: vec![scene.graphic(fps)],
+                                graphic: Some(Graphic::Scene(scene.layer(fps))),
+                                ..Shot::black(length)
                             });
                         }
                         Lane::Overlay(number) => {
@@ -630,7 +589,7 @@ impl Film<'_> {
                                     duration: length,
                                     inpoint,
                                     enabled,
-                                    graphics: vec![scene.graphic(fps)],
+                                    scene: scene.layer(fps),
                                 },
                             ));
                         }

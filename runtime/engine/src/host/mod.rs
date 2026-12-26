@@ -7,7 +7,7 @@ pub use sound::{PreparedSound, Sound};
 
 use crate::{
     AuthoringDocument, Engine, Frame, RevisionChange,
-    graphics::{PreparedRasterAssets, PreparedTextLayouts},
+    graphics::PreparedAssets,
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
     project_watch::ProjectInputs,
@@ -54,8 +54,7 @@ pub struct ProjectSnapshot {
     pub inputs: ProjectInputs,
     pub revision: u64,
     pub render_policy: RenderPolicy,
-    pub(crate) raster_assets: Arc<PreparedRasterAssets>,
-    pub(crate) text_layouts: Arc<PreparedTextLayouts>,
+    pub(crate) assets: Arc<PreparedAssets>,
     audio_preparations: Arc<AtomicU64>,
     /// Whether the shaders may run in the revisions that come next. All
     /// revisions of a session share this. The project of each says what holds
@@ -71,18 +70,9 @@ impl ProjectSnapshot {
     pub fn load_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Arc<Self>> {
         let (mut document, inputs) = ProjectInputs::load(path)?;
         document.project.allow_shaders = options.allow_shaders;
-        let raster_assets = PreparedRasterAssets::prepare(&document.project, None, &inputs)
+        let assets = PreparedAssets::prepare(&document.project, None, &inputs)
             .map_err(|error| error.context(inputs.clone()))?;
-        let text_layouts = PreparedTextLayouts::prepare(&mut document.project, None, &inputs)
-            .map_err(|error| error.context(inputs.clone()))?;
-        Self::from_prepared(
-            document,
-            inputs,
-            revision,
-            options.render_policy,
-            raster_assets,
-            text_layouts,
-        )
+        Self::from_prepared(document, inputs, revision, options.render_policy, assets)
     }
 
     fn from_prepared(
@@ -90,8 +80,7 @@ impl ProjectSnapshot {
         inputs: ProjectInputs,
         revision: u64,
         render_policy: RenderPolicy,
-        raster_assets: PreparedRasterAssets,
-        text_layouts: PreparedTextLayouts,
+        assets: PreparedAssets,
     ) -> Result<Arc<Self>> {
         inputs
             .check()
@@ -102,8 +91,7 @@ impl ProjectSnapshot {
             inputs,
             revision,
             render_policy,
-            raster_assets: Arc::new(raster_assets),
-            text_layouts: Arc::new(text_layouts),
+            assets: Arc::new(assets),
             audio_preparations: Arc::default(),
         }))
     }
@@ -120,12 +108,7 @@ impl ProjectSnapshot {
 
     fn native_picture_only(&self) -> bool {
         let project = &self.document.project;
-        let studio = matches!(
-            project.shots.as_slice(),
-            [shot] if matches!(shot.graphics.as_slice(),
-                [graphic] if matches!(graphic.content, crate::graphics::Content::Scene3d(_)))
-        );
-        studio
+        matches!(project.shots.as_slice(), [shot] if shot.scene_3d().is_some())
             && self
                 .document
                 .standalone_scene()
@@ -140,22 +123,20 @@ impl ProjectSnapshot {
     }
 
     pub fn open_transport(&self) -> Result<Transport> {
-        Transport::open_with_artwork_policy(
+        Transport::open_with_assets(
             self.document.project.clone(),
             self.revision,
-            Some(Arc::clone(&self.raster_assets)),
-            Some(Arc::clone(&self.text_layouts)),
+            Some(Arc::clone(&self.assets)),
             self.render_policy,
         )
     }
 
     pub fn open_filmstrip(&self, width: u32) -> Result<Filmstrip> {
-        Filmstrip::open_with_artwork_and_policy(
+        Filmstrip::open_with_assets(
             self.document.project.clone(),
             width,
             Default::default(),
-            Arc::clone(&self.raster_assets),
-            Some(Arc::clone(&self.text_layouts)),
+            Arc::clone(&self.assets),
             self.render_policy,
         )
     }
@@ -209,43 +190,30 @@ impl PreparedSnapshot {
         let policy = options.render_policy;
         let prepare = || {
             crate::media::process::check()?;
-            let project = &mut document.project;
+            let project = &document.project;
             media.require_full_for_direct_movies(project);
             // The normal transport can use finished spatial renders. Keep those
             // projects on its established presentation path.
-            let spatial = project
-                .graphic_scopes()
-                .any(crate::camera::contains_scene3d);
+            let spatial = project.shots.iter().any(|shot| shot.scene_3d().is_some());
             let duration = project.duration()?;
             let opening = RasterTarget::resolve(project, size)
                 .ok()
                 .filter(|_| !spatial && project.exposure.is_none() && frame < duration)
                 .and_then(|target| {
-                    PreparedRasterAssets::prepare_opening(project, &inputs, frame)
+                    PreparedAssets::prepare_opening(project, frame)
                         .ok()
                         .map(|assets| (target, assets))
                 });
             let Some((target, mut assets)) = opening else {
                 publish(None)?;
                 media.finish()?;
-                let assets = PreparedRasterAssets::prepare(project, None, &inputs)?;
-                let layouts = PreparedTextLayouts::prepare(project, None, &inputs)?;
-                return Ok((assets, layouts));
+                return PreparedAssets::prepare(project, None, &inputs);
             };
-            let layouts = PreparedTextLayouts::prepare(project, None, &inputs)?;
-            let picture = (|| {
-                let mut engine = Engine::new_with_sources(
-                    project.clone(),
-                    Some(&assets),
-                    Some(&layouts),
-                    policy,
-                    Some(&assets.profiles),
-                )?;
-                engine.prepare_session_artwork()?;
-                engine.render_at_size(frame, target)
-            })()
-            .ok()
-            .filter(|_| !media.sampling_failed());
+            let sources = assets.profiles.clone();
+            let picture = Engine::new_with_sources(project.clone(), &assets, sources, policy)
+                .and_then(|mut engine| engine.render_at_size(frame, target))
+                .ok()
+                .filter(|_| !media.sampling_failed());
             media.release_samples();
             inputs.check()?;
             crate::media::process::check()?;
@@ -253,12 +221,11 @@ impl PreparedSnapshot {
             media.finish()?;
             assets.finish_opening(project)?;
             crate::media::process::check()?;
-            Ok((assets, layouts))
+            Ok(assets)
         };
-        let (assets, layouts) =
-            prepare().map_err(|error: anyhow::Error| error.context(inputs.clone()))?;
+        let assets = prepare().map_err(|error: anyhow::Error| error.context(inputs.clone()))?;
         Self::prepare(
-            ProjectSnapshot::from_prepared(document, inputs, 0, policy, assets, layouts)?,
+            ProjectSnapshot::from_prepared(document, inputs, 0, policy, assets)?,
             None,
         )
     }
@@ -290,15 +257,9 @@ impl PreparedSnapshot {
         let sound = previous_sound
             .filter(|_| change.damage.audio.is_empty())
             .cloned();
-        let raster_assets = PreparedRasterAssets::prepare(
+        let assets = PreparedAssets::prepare(
             &document.project,
-            Some((&previous.raster_assets, &previous.inputs)),
-            &inputs,
-        )
-        .map_err(|error| error.context(inputs.clone()))?;
-        let text_layouts = PreparedTextLayouts::prepare(
-            &mut document.project,
-            Some((&previous.text_layouts, &previous.inputs)),
+            Some((&previous.assets, &previous.inputs)),
             &inputs,
         )
         .map_err(|error| error.context(inputs.clone()))?;
@@ -307,8 +268,7 @@ impl PreparedSnapshot {
             inputs,
             revision: change.to_revision,
             render_policy: previous.render_policy,
-            raster_assets: Arc::new(raster_assets),
-            text_layouts: Arc::new(text_layouts),
+            assets: Arc::new(assets),
             audio_preparations: Arc::clone(&previous.audio_preparations),
             allow_shaders_next,
         });
@@ -403,8 +363,7 @@ impl Viewer {
             inputs,
             revision: change.to_revision,
             render_policy: self.snapshot.render_policy,
-            raster_assets: Arc::clone(&self.snapshot.raster_assets),
-            text_layouts: Arc::clone(&self.snapshot.text_layouts),
+            assets: Arc::clone(&self.snapshot.assets),
             audio_preparations: Arc::clone(&self.snapshot.audio_preparations),
             allow_shaders_next: Arc::clone(&self.snapshot.allow_shaders_next),
         });
@@ -728,8 +687,7 @@ impl Viewer {
                 self.clip_thumbnails = Some(Arc::new(ClipThumbnails::for_project(
                     self.snapshot.document.project.clone(),
                     &self.inspection.placements,
-                    Arc::clone(&self.snapshot.raster_assets),
-                    Some(Arc::clone(&self.snapshot.text_layouts)),
+                    Arc::clone(&self.snapshot.assets),
                     self.snapshot.render_policy,
                 )?));
             }

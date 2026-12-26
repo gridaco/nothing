@@ -17,7 +17,6 @@ use std::{
 pub(super) trait Codec: Send + Sync {
     fn size(&self) -> [u32; 2];
     fn durations(&self) -> &[u32];
-    fn encoded_bytes(&self) -> &[u8];
     /// Maximum retained decoder working set, including full-size disposal state.
     fn cursor_bytes(&self) -> usize;
     fn new_cursor(self: Arc<Self>) -> Result<Box<dyn DecodeCursor>>;
@@ -33,7 +32,6 @@ pub(super) trait DecodeCursor: Send {
 pub(crate) struct Animation {
     codec: Arc<dyn Codec>,
     timeline: AnimationTimeline,
-    digest: OnceLock<u64>,
 }
 
 impl Animation {
@@ -55,11 +53,7 @@ impl Animation {
             ImageFormat::Gif => gif::Animation::parse(bytes)?,
         };
         let timeline = AnimationTimeline::new(codec.durations())?;
-        Ok(Arc::new(Self {
-            codec,
-            timeline,
-            digest: OnceLock::new(),
-        }))
+        Ok(Arc::new(Self { codec, timeline }))
     }
 
     pub(super) fn size(&self) -> [u32; 2] {
@@ -79,18 +73,6 @@ impl Animation {
             animation: self.clone(),
             decoder: self.codec.clone().new_cursor()?,
             target,
-        })
-    }
-
-    pub(crate) fn digest(&self) -> u64 {
-        // FNV-1a over the accepted file, independent of renderer and build revision.
-        *self.digest.get_or_init(|| {
-            self.codec
-                .encoded_bytes()
-                .iter()
-                .fold(0xcbf2_9ce4_8422_2325u64, |hash, &byte| {
-                    (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-                })
         })
     }
 }

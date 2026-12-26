@@ -140,8 +140,8 @@ fn sizes(device_name: &str, gpu_bytes: impl Fn() -> usize, examples: &Path) -> a
                     sample
                         .readback
                         .push(u128::from(graphics.submit_and_readback_us));
-                    sample.artwork_hits += graphics.raster_hits;
-                    sample.artwork_paints += graphics.raster_paints;
+                    sample.artwork_hits += graphics.ncf_hits;
+                    sample.artwork_paints += graphics.ncf_paints;
                 }
             }
             for ((label, _), sample) in candidates.into_iter().zip(&mut warm) {
@@ -153,7 +153,7 @@ fn sizes(device_name: &str, gpu_bytes: impl Fn() -> usize, examples: &Path) -> a
                     &mut sample.readback,
                 );
                 println!(
-                    "{scope} raster_hits={} raster_paints={} metal_bytes={}",
+                    "{scope} ncf_hits={} ncf_paints={} metal_bytes={}",
                     sample.artwork_hits,
                     sample.artwork_paints,
                     gpu_bytes()

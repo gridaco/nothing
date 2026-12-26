@@ -1,5 +1,7 @@
 # Native device workload
 
+The generator writes a project in JSON, as it was before NCF. `nothing` stopped opening those with `0f9e99a9c`, so the device workload and the memory trial need `nothing-device` and `load_cycles` from before that commit. The decoder comparison only needs FFmpeg.
+
 From `runtime/`, create this 120-second workload in a fresh directory with at least 300 MiB available. It needs Python 3.8+, FFmpeg with libx264, ffprobe and the [generated fixture font](../../../fixtures/fonts/README.md). The generator uses Nothing Grid Sans, synthetic tones and ten seconds of original test patterns repeated over 3,600 distinct 4K timestamps, with closed 75-frame GOPs and B-frames. It writes probe metadata and source hashes beside the project.
 
 ```sh

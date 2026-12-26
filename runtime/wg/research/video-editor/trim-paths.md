@@ -12,7 +12,7 @@ A painted native path has two independently animatable scalar properties, `strok
 | Closed contours | Include the closing segment in the measured length. Fully included closed contours retain their closing join. Partial contours end in open caps. A zero-length contour consumes no distance. |
 | Animation | At each requested frame or shutter sample, evaluate the path shape, measure it, sample both endpoints and apply the current width. Linear keys on a stationary curve produce constant local travel per frame. |
 
-Shapes use existing scalar tracks, including hold and cubic easing. Width remains independently animatable. A mask can instead reveal layers by moving an edge across the picture, spending time crossing any blank space between contours. [Path renderer](../../../engine/src/render/path.rs) · [Path regressions](../../../engine/src/native_tests/path.rs)
+Shapes use existing scalar tracks, including hold and cubic easing. Width remains independently animatable. A mask can instead reveal layers by moving an edge across the picture, spending time crossing any blank space between contours. Path renderer (`c2b8bce08:runtime/engine/src/render/path.rs`) · Path regressions (`c2b8bce08:runtime/engine/src/native_tests/path.rs`)
 
 ## Decision to revisit at cutover
 

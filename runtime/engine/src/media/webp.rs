@@ -1,9 +1,9 @@
-//! Use the same still decoder for file-backed media and frozen mesh snapshots.
-//! Animated media retains its own display clock and disposal semantics.
+//! WebP files as footage, with their own display clock and disposal, and how
+//! large one is that holds a single image.
 use super::image_file::ImageFile;
 use crate::MAX_SURFACE_DIMENSION;
-use anyhow::{Context, Result, ensure};
-use std::{fs::File, io::Seek, path::Path};
+use anyhow::{Result, ensure};
+use std::io::Seek;
 
 mod animation;
 pub(super) use animation::Animation;
@@ -22,30 +22,16 @@ fn check_dimensions(width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
-pub(crate) struct Still(codec::Still<File>);
-
-impl Still {
-    pub(crate) fn open(source: ImageFile) -> Result<Self> {
-        let (mut reader, end) = source.into_parts();
-        reader.rewind()?;
-        codec::Still::from_reader(
-            reader.into_inner(),
-            end,
-            MAX_SURFACE_DIMENSION,
-            MAX_PIXELS,
-            "animated WebP requires a <video> layer",
-        )
-        .map(Self)
-    }
-
-    pub(crate) fn size(&self) -> [u32; 2] {
-        self.0.size()
-    }
-
-    pub(crate) fn decode(self, path: &Path) -> Result<Vec<u8>> {
-        self.0
-            .decode_straight()
-            .map(ncf_image::premultiply)
-            .with_context(|| format!("decode WebP {}", path.display()))
-    }
+/// The size of a WebP that holds a single image.
+pub(super) fn still_size(file: ImageFile) -> Result<[u32; 2]> {
+    let (mut reader, end) = file.into_parts();
+    reader.rewind()?;
+    let still = codec::Still::from_reader(
+        reader.into_inner(),
+        end,
+        MAX_SURFACE_DIMENSION,
+        MAX_PIXELS,
+        "animated WebP requires a <video> in a scene",
+    )?;
+    Ok(still.size())
 }

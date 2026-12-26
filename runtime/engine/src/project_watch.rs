@@ -27,7 +27,6 @@ pub struct ProjectInputs {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum InputOwner {
     Authoring,
-    ProjectPicture,
     Shot(usize),
     Overlay(usize),
     Audio(usize),

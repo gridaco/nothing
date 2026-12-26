@@ -368,6 +368,36 @@ mod tests {
     }
 
     #[test]
+    fn a_gif_shows_all_of_its_canvas_and_only_a_single_image() -> Result<()> {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/images/gif/restore.generated.gif");
+        let animation = fs::read(fixture)?;
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("sticker.gif");
+        fs::write(&file, &animation)?;
+        let error = StillImage::open(&file)
+            .err()
+            .expect("an animation is no still image");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("sticker.gif") && message.contains("animated GIF"),
+            "{message}"
+        );
+
+        // The first image covers a part of the canvas. The loop stays declared.
+        let controls = animation.windows(3).enumerate();
+        let mut controls = controls.filter(|(_, block)| *block == b"\x21\xf9\x04");
+        let (second, _) = controls.nth(1).context("the second image")?;
+        fs::write(&file, [&animation[..second], b";"].concat())?;
+        let texture = StillImage::open(&file)?.texture()?;
+        assert_eq!(texture.size(), [8, 4]);
+        let row = [[255, 0, 0, 255]; 4].concat();
+        let expected = [row, vec![0; 16]].concat().repeat(4);
+        assert_eq!(**texture.bytes(), expected);
+        Ok(())
+    }
+
+    #[test]
     fn invalid_replacements_cannot_reuse_the_accepted_texture() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("texture.png");

@@ -32,4 +32,4 @@ pub use average::Quality;
 #[cfg(doc)]
 use nothing_picture::Picture;
 pub use paint::Painter;
-pub use shader::{AuthorShader, Mistake, own_shader};
+pub use shader::Mistake;

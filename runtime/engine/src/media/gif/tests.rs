@@ -27,6 +27,11 @@ fn gif(width: u16, height: u16, frames: &[Frame<'_>]) -> Result<Vec<u8>> {
     Ok(encoder.into_inner()?)
 }
 
+/// As a scene reads it.
+fn decode_still(bytes: &[u8]) -> Result<ncf_image::Raster> {
+    ncf_image::gif::decode_still(bytes, MAX_PIXELS, "several images")
+}
+
 #[test]
 fn interlaced_local_palette_uses_display_row_order() -> Result<()> {
     // GIF stores eight rows in this pass order: 0, 4, 2, 6, 1, 3, 5, 7.
@@ -40,10 +45,10 @@ fn interlaced_local_palette_uses_display_row_order() -> Result<()> {
         ..Default::default()
     };
     let bytes = gif(1, 8, &[frame])?;
-    let (size, rgba) = decode_still(bytes.clone().into())?;
-    assert_eq!(size, [1, 8]);
+    let still = decode_still(&bytes)?;
+    assert_eq!(still.size, [1, 8]);
     assert_eq!(
-        rgba,
+        still.rgba,
         (0..8).flat_map(|i| [i * 30, 0, 0, 255]).collect::<Vec<_>>()
     );
     let error = Animation::parse(bytes.into())
@@ -68,7 +73,7 @@ fn missing_and_zero_delays_have_deterministic_holds() -> Result<()> {
     assert_eq!(animation.durations(), &[100, 100, 10]);
     assert_eq!(animation.repeat, Repeat::Finite(3));
     assert!(
-        decode_still(bytes.into())
+        still_size(&bytes)
             .unwrap_err()
             .to_string()
             .contains("<video>")
@@ -142,7 +147,7 @@ fn rejects_input_wait_bad_indices_and_long_or_short_image_data() -> Result<()> {
     let mut short = gif(2, 1, &[patch(0, &[0])])?;
     let at = short.iter().rposition(|&b| b == 0x2c).unwrap();
     short[at + 5] = 2; // claims two pixels with one LZW index
-    assert!(decode_still(short.into()).is_err());
+    assert!(still_size(&short).is_err());
     Ok(())
 }
 
@@ -179,6 +184,7 @@ fn gif87a_still_without_graphics_control_is_opaque() -> Result<()> {
     let first_extension = 13 + PALETTE.len();
     let image = bytes.iter().position(|&b| b == 0x2c).unwrap();
     bytes.drain(first_extension..image);
-    assert_eq!(decode_still(bytes.into())?.1, [RED, BLUE].as_flattened());
+    assert_eq!(still_size(&bytes)?, [2, 1]);
+    assert_eq!(decode_still(&bytes)?.rgba, [RED, BLUE].as_flattened());
     Ok(())
 }

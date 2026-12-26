@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-// An asset can be used as both a full-frame picture and a small inset.
+// By the size that it is decoded to, which an edit of the film can change.
 pub(crate) type SourceProfiles = HashMap<(PathBuf, [u32; 2]), Arc<IndexedVideo>>;
 
 #[derive(Default, Clone)]
@@ -34,21 +34,7 @@ impl PreparedAnimations {
             .shots
             .iter()
             .filter_map(|s| s.source.as_deref())
-            .chain(
-                project
-                    .video_clips()
-                    .into_iter()
-                    .map(|clip| clip.source.as_path()),
-            )
             .collect();
-        Self::prepare_paths(paths, accepted, index)
-    }
-
-    fn prepare_paths<'a, 'p>(
-        paths: impl IntoIterator<Item = &'p Path>,
-        accepted: impl Fn(&Path) -> Option<&'a Self>,
-        index: Option<&IndexedVideo>,
-    ) -> Result<Self> {
         let mut by_path = HashMap::new();
         for path in paths {
             // A supplied index owns the current encoded animation, even if the path was reused.
@@ -59,8 +45,7 @@ impl PreparedAnimations {
                 },
                 None => match accepted(path).and_then(|snapshot| snapshot.by_path.get(path)) {
                     Some(accepted) => accepted.clone(),
-                    None => Animation::open(path)
-                        .with_context(|| format!("prepare timed source {}", path.display()))?,
+                    None => open(path)?,
                 },
             };
             by_path.insert(path.to_owned(), animation);
@@ -68,39 +53,20 @@ impl PreparedAnimations {
         Ok(Self { by_path })
     }
 
+    /// Only what this one frame needs.
     #[cfg(feature = "host-audio")]
     pub(crate) fn opening_frame(project: &Project, frame: u32) -> Result<(Self, SourceProfiles)> {
-        let request = project.request(frame)?;
-        let requested: BTreeSet<_> = request
-            .source
-            .iter()
-            .map(|path| (path, project.size))
-            .chain(
-                request
-                    .video_layers
-                    .iter()
-                    .map(|layer| (&layer.source, layer.size)),
-            )
-            .collect();
-        let paths = requested
-            .iter()
-            .map(|(path, _)| path.as_path())
-            .collect::<BTreeSet<_>>();
-        let animations = Self::prepare_paths(paths, |_| None, None)?;
-        let profiles = requested
-            .into_iter()
-            .map(|(path, size)| {
-                let index = animations
-                    .profile(path, size, project.fps)
-                    .with_context(|| format!("open {}", path.display()))?;
-                Ok(((path.clone(), size), Arc::new(index)))
-            })
-            .collect::<Result<_>>()?;
-        Ok((animations, profiles))
-    }
-
-    pub(crate) fn contains(&self, path: &Path) -> bool {
-        self.by_path.contains_key(path)
+        let (shot, _) = project.shot_at(frame)?;
+        let mut opening = Self::default();
+        let mut profiles = SourceProfiles::new();
+        if let Some(path) = &shot.source {
+            opening.by_path.insert(path.clone(), open(path)?);
+            let index = opening
+                .profile(path, project.size, project.fps)
+                .with_context(|| format!("open {}", path.display()))?;
+            profiles.insert((path.clone(), project.size), Arc::new(index));
+        }
+        Ok((opening, profiles))
     }
 
     pub(crate) fn get(&self, path: &Path) -> Option<&Arc<Animation>> {
@@ -125,7 +91,6 @@ impl PreparedAnimations {
         &self,
         project: &Project,
         existing: &SourceProfiles,
-        include_layers: bool,
     ) -> Result<SourceProfiles> {
         let mut profiles = SourceProfiles::new();
         let mut add = |path: &Path, size: [u32; 2], start: u32, duration: u32| -> Result<()> {
@@ -164,19 +129,19 @@ impl PreparedAnimations {
                 add(source, project.size, start, shot.duration)?;
             }
         }
-        if include_layers {
-            for layer in project.video_clips() {
-                add(&layer.source, layer.size, layer.source_in, layer.duration)?;
-            }
-        }
         Ok(profiles)
     }
+}
+
+/// `None` for a movie that isn't an animated image.
+fn open(path: &Path) -> Result<Option<Arc<Animation>>> {
+    Animation::open(path).with_context(|| format!("prepare timed source {}", path.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{graphics::PreparedRasterAssets, media::Backend};
+    use crate::{graphics::PreparedAssets, media::Backend};
     use std::fs;
 
     #[test]
@@ -232,7 +197,7 @@ mod tests {
             }
         }
         let project = Project::load(&timeline)?;
-        let first = IndexedVideo::open(&path, 2, 1, project.fps)?;
+        let first = Arc::new(IndexedVideo::open(&path, 2, 1, project.fps)?);
         let replacement = IndexedVideo::open(&path, 2, 1, project.fps)?;
         let (Backend::Animation(first_animation), Backend::Animation(replacement_animation)) =
             (&first.backend, &replacement.backend)
@@ -242,7 +207,7 @@ mod tests {
         assert!(!Arc::ptr_eq(first_animation, replacement_animation));
 
         fs::remove_file(&path)?;
-        let pinned = PreparedRasterAssets::prepare_pinned_with_index(&project, Some(&first))?;
+        let pinned = PreparedAssets::open(&project, Some(&first))?;
         assert!(Arc::ptr_eq(
             pinned.animations.get(&path).unwrap(),
             first_animation

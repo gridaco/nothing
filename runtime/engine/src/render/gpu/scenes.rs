@@ -117,7 +117,7 @@ impl Scenes {
         if let Some(key) = &key
             && let Some(entry) = self.textures.borrow_mut().get(key)
         {
-            stats.raster_hits += 1;
+            stats.ncf_hits += 1;
             stats.ncf_drafts += u32::from(entry.key.viewport.raster.draft);
             return Ok(entry.texture.clone());
         }
@@ -140,9 +140,7 @@ impl Scenes {
             self.paint(&picture?, quality, &name)
         });
         let texture = texture?;
-        stats.raster_paints += 1;
-        stats.graphic_uploads += 1;
-        stats.ncf_gpu_paints += 1;
+        stats.ncf_paints += 1;
         stats.ncf_drafts += u32::from(draft);
         if let Some(key) = key {
             let entry = Entry {
@@ -253,5 +251,52 @@ impl Textures {
     /// Let go of the scenes that are gone.
     fn sweep(&mut self) {
         self.0.retain(|entry| entry.key.scene.strong_count() > 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::{gpu::Gpu, ncf::testing};
+
+    #[test]
+    fn the_textures_that_were_used_last_are_kept() -> Result<()> {
+        let gpu = Gpu::new()?;
+        let scene = Arc::new(testing::source(r#"<scene width="8" height="8"/>"#)?);
+        let entry = |frame, side| Entry {
+            key: Key {
+                scene: Arc::downgrade(&scene),
+                viewport: [side; 2].into(),
+                standalone: false,
+                shaders: false,
+                when: When::At(SampleTime::at(frame, None, 0), FrameRate(24, 1)),
+            },
+            texture: gpu.render_texture("kept", [side; 2]),
+            diagnostics: vec![],
+        };
+        let mut textures = Textures::default();
+        // One too many, and the first one is in use all the time.
+        for frame in 0..=TEXTURES as u32 {
+            textures.keep(entry(frame, 8));
+            assert!(textures.get(&entry(0, 8).key).is_some());
+        }
+        assert_eq!(textures.0.len(), TEXTURES);
+        assert!(textures.get(&entry(1, 8).key).is_none());
+        assert!(textures.get(&entry(2, 8).key).is_some());
+
+        // Four of these take all the memory.
+        for frame in 0..5 {
+            textures.keep(entry(frame, 2048));
+        }
+        assert_eq!(textures.0.len(), 4);
+        assert!(textures.get(&entry(0, 2048).key).is_none());
+        // One that takes more than that alone sends none of them away.
+        textures.keep(entry(0, 4097));
+        assert_eq!(textures.0.len(), 4);
+
+        drop(scene);
+        textures.sweep();
+        assert!(textures.0.is_empty());
+        Ok(())
     }
 }

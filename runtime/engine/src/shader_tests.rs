@@ -177,7 +177,7 @@ fn a_mistake_that_shows_while_painting_names_the_shader() -> Result<()> {
 fn painted(engine: &mut Engine, frame: u32) -> Result<u32> {
     let frame = engine.render(frame)?;
     assert_eq!(frame.rgba[frame.rgba.len() - 4..], GREEN);
-    Ok(frame.trace.graphics.raster_paints)
+    Ok(frame.trace.graphics.ncf_paints)
 }
 
 #[test]

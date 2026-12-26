@@ -156,7 +156,6 @@ impl ComposedFrameCache {
         if let Some(mut picture) = self.get(frame, target) {
             picture.trace.reused_composite = true;
             picture.trace.reused_decode = false;
-            picture.trace.reused_paragraph = false;
             // The Final count describes the cached pixels. The work counters describe this request.
             picture.trace.graphics = PaintStats {
                 path_traced_final: picture.trace.graphics.path_traced_final,
@@ -266,10 +265,9 @@ fn eligible(picture: &Frame, policy: Option<RenderPolicy>) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        OutputDamage, Project, ProjectDamage, RenderTrace, render_runtime::RenderSize,
-        transport::Transport,
+        FrameRate, OutputDamage, Project, ProjectDamage, RenderTrace, Shot,
+        render_runtime::RenderSize, transport::Transport,
     };
-    use serde_json::json;
     use std::{
         thread,
         time::{Duration, Instant},
@@ -277,9 +275,7 @@ mod tests {
 
     #[test]
     fn budget_tracks_allocations_and_evicts_least_recent_pictures() -> Result<()> {
-        let project: Project = serde_json::from_value(json!({
-            "size":[1,1], "fps":[30,1], "shots":[{"duration":9,"background":{"color":[0,0,0]}}]
-        }))?;
+        let project = Project::of([1, 1], FrameRate(30, 1), vec![Shot::black(9)]);
         let picture = |frame, capacity| -> Result<Frame> {
             let mut rgba = Vec::with_capacity(capacity);
             rgba.resize(4, 255);
@@ -296,10 +292,7 @@ mod tests {
                     artwork_candidate_us: None,
                     request: project.request(frame)?,
                     proxy: None,
-                    paragraph_lines: None,
-                    backplate_rect: None,
                     reused_decode: false,
-                    reused_paragraph: false,
                     reused_composite: false,
                     graphics: Default::default(),
                 },
@@ -365,9 +358,7 @@ mod tests {
 
     #[test]
     fn a_finished_picture_takes_the_place_of_its_draft() -> Result<()> {
-        let project: Project = serde_json::from_value(json!({
-            "size":[2,1], "fps":[30,1], "shots":[{"duration":3,"background":{"color":[0,0,0]}}]
-        }))?;
+        let project = Project::of([2, 1], FrameRate(30, 1), vec![Shot::black(3)]);
         let mut engine = Engine::new(project.clone())?;
         let finished = engine.render(1)?;
         let mut draft = engine.render(1)?;
@@ -414,24 +405,17 @@ mod tests {
 
     #[test]
     fn seek_and_play_reuse_only_clean_pixels_and_trace_the_current_revision() -> Result<()> {
-        let shot =
-            |duration, color: [u8; 3]| json!({"duration":duration, "background":{"color":color}});
-        let project = |shots| -> Result<Project> {
-            Ok(serde_json::from_value(json!({
-                "size":[32,16], "fps":[30,1], "shots":shots
-            }))?)
-        };
-        let red = [255, 0, 0];
-        let old = Transport::open_revision(project(vec![shot(4, red), shot(2, [0, 0, 255])])?, 7)?;
+        let project = |shots| Project::of([32, 16], FrameRate(30, 1), shots);
+        let red = |duration| Shot::colored(duration, [255, 0, 0]);
+        let blue = Shot::colored(2, [0, 0, 255]);
+        let old = Transport::open_revision(project(vec![red(4), blue]), 7)?;
         old.seek(3)?;
         let prior = wait(&old)?;
         assert_eq!(prior.trace.request.shot_frame, 3);
         old.seek(4)?;
         let dirty = wait(&old)?;
-        let new = Transport::open_revision(
-            project(vec![shot(2, red), shot(2, red), shot(2, [255, 255, 0])])?,
-            8,
-        )?;
+        let yellow = Shot::colored(2, [255, 255, 0]);
+        let new = Transport::open_revision(project(vec![red(2), red(2), yellow]), 8)?;
         let change = RevisionChange::after(
             7,
             ProjectDamage {

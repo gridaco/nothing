@@ -1,13 +1,8 @@
 //! Path-traced Final for a spatial group, through Cycles when this build has it.
 //! The request is one evaluated instant; nothing here reads the timeline.
-use crate::graphics::{FinalPicture, FinalRequest};
+use crate::graphics::{FinalPicture, FinalRequest, Meshes};
 use anyhow::Result;
-use nothing_spatial::Mesh;
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-
-pub(crate) type Meshes = HashMap<(PathBuf, String), Arc<Mesh>>;
 
 /// Asks a path-traced render to stop, from another thread. The request stands until `rearm`:
 /// a render in flight returns an error within a few samples, and one that starts while the
@@ -82,6 +77,7 @@ mod cycles {
     use crate::graphics::{FinalModel, SurfaceRole};
     use anyhow::{Context, ensure};
     use cycles_rs::{ImageId, LightId, ObjectId, Outputs, Recipe, Session, SurfaceTexture};
+    use nothing_spatial::Mesh;
     use nothing_spatial_cycles::{materials, objects, pose};
     use std::hash::{Hash, Hasher};
 
@@ -313,17 +309,6 @@ mod cycles {
                 request.fov_y_degrees,
                 0.01,
             )?;
-            let ids: Vec<u32> = request
-                .mattes
-                .iter()
-                .map(|object| {
-                    request
-                        .models
-                        .iter()
-                        .position(|m| m.id.as_deref() == Some(object))
-                        .map_or(u32::MAX, |i| i as u32 + 1)
-                })
-                .collect();
             let recipe = Recipe {
                 samples: request.recipe.samples,
                 max_bounces: request.recipe.bounces,
@@ -333,7 +318,6 @@ mod cycles {
                 seed: (request.recipe.seed ^ request.key.0 as u32) & 0x7fff_ffff,
             };
             let outputs = Outputs {
-                mask_pass_ids: &ids,
                 stop: Some(self.cancel.flag()),
                 ..Default::default()
             };
@@ -353,15 +337,6 @@ mod cycles {
             Ok(FinalPicture {
                 size: request.size,
                 rgba: finish(&frame.color, request.exposure_ev),
-                mattes: frame
-                    .masks
-                    .iter()
-                    .map(|m| {
-                        m.iter()
-                            .map(|&v| (v.clamp(0., 1.) * 255.).round() as u8)
-                            .collect()
-                    })
-                    .collect(),
             })
         }
     }

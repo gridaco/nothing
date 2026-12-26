@@ -1,12 +1,9 @@
 //! Source resolution and picture evaluation for the render request runtime.
 use crate::{
     Engine, Frame, FrameRate, MAX_SURFACE_DIMENSION, Project,
-    graphics::{
-        Content, Graphic, PaintCache, PreparedRasterAssets, PreparedTextLayouts, SnapshotArtwork,
-    },
-    media::assets::SourceProfiles,
+    graphics::{Graphic, PaintCache, PreparedAssets, SceneLayer, import_meshes},
+    media::assets::PreparedAnimations,
     project_watch::ProjectInputs,
-    render::{gpu::Gpu, ncf::Scene, text},
     render_runtime::{RenderBackend, RenderSize},
 };
 use anyhow::{Context, Result, ensure};
@@ -131,7 +128,7 @@ fn authored_viewport(project: &Project, viewport: Option<[f64; 2]>) -> Result<([
     let scene = standalone_scene(project);
     let viewport = match (viewport, scene) {
         (Some(viewport), _) => viewport,
-        (None, Some(scene)) => scene.document().viewport()?.unwrap_or(native),
+        (None, Some(layer)) => layer.scene.document().viewport()?.unwrap_or(native),
         (None, None) => native,
     };
     Ok((viewport, scene.is_some()))
@@ -141,9 +138,7 @@ pub(crate) struct SourceSnapshot {
     project: Project,
     viewport: [f64; 2],
     end: ExactTime,
-    graphics: SnapshotArtwork,
-    sources: SourceProfiles,
-    paragraph: Option<text::Paragraph>,
+    assets: PreparedAssets,
     use_final_store: bool,
 }
 
@@ -164,7 +159,7 @@ impl SourceSnapshot {
         let (document, mut inputs) = ProjectInputs::load(path)?;
         let (project, end, viewport) =
             document.picture_source(source, Some(&mut |path, _| inputs.observe(path)))?;
-        let snapshot = Self::pin(project, end, viewport, Some(&inputs), None, None)?;
+        let snapshot = Self::pin(project, end, viewport, Some(&inputs), None)?;
         inputs.check()?;
         Ok(snapshot)
     }
@@ -180,7 +175,7 @@ impl SourceSnapshot {
             matches!(source, SnapshotSource::Project),
             "named sources require the authored project context"
         );
-        Self::pin(project.clone(), None, None, None, None, None)
+        Self::pin(project.clone(), None, None, None, None)
     }
 
     #[cfg(feature = "host-audio")]
@@ -196,8 +191,7 @@ impl SourceSnapshot {
             end,
             viewport,
             Some(&snapshot.inputs),
-            Some(&snapshot.raster_assets),
-            Some(&snapshot.text_layouts),
+            Some(&snapshot.assets),
         )?;
         source.use_final_store = true;
         Ok(source)
@@ -208,13 +202,15 @@ impl SourceSnapshot {
         end: Option<ExactTime>,
         viewport: Option<[f64; 2]>,
         observations: Option<&ProjectInputs>,
-        assets: Option<&PreparedRasterAssets>,
-        layouts: Option<&PreparedTextLayouts>,
+        prepared: Option<&PreparedAssets>,
     ) -> Result<Self> {
         project.validate()?;
-        let mut scenes = HashMap::new();
-        for scope in project.graphic_scopes_mut() {
-            freeze_fonts(scope, &mut scenes)?;
+        let mut frozen = HashMap::new();
+        for layer in project.scenes_mut() {
+            layer.scene = match frozen.entry(Arc::as_ptr(&layer.scene)) {
+                Entry::Occupied(entry) => Arc::clone(entry.get()),
+                Entry::Vacant(entry) => Arc::clone(entry.insert(layer.scene.freeze_fonts()?)),
+            };
         }
         let end = match end {
             Some(end) => end,
@@ -226,71 +222,36 @@ impl SourceSnapshot {
             }
             Ok(())
         };
-        let mut graphics = PaintCache::default();
-        if let Some(assets) = assets {
-            graphics.install_raster_assets(assets);
-        } else {
-            graphics.install_raster_assets(&PreparedRasterAssets::prepare_pinned(&project)?);
-        }
-        if let Some(layouts) = layouts {
-            graphics.install_text_layouts(layouts);
-        } else {
-            graphics.place_text_anchors(&mut project, None)?;
-        }
-        graphics.prepare_snapshot(&project, &check)?;
-        let empty = SourceProfiles::new();
-        let accepted = assets.map_or(&empty, |assets| &assets.profiles);
+        let known = prepared.cloned().unwrap_or_default();
+        let meshes = import_meshes(&project, &known.meshes, check)?;
+        // These still have to be read.
         let pending: BTreeSet<_> = project
             .shots
             .iter()
-            .filter_map(|shot| shot.source.as_deref().map(|path| (path, project.size)))
-            .chain(
-                project
-                    .video_clips()
-                    .into_iter()
-                    .map(|clip| (clip.source.as_path(), clip.size)),
-            )
-            .filter(|(path, size)| {
-                !accepted.contains_key(&(path.to_path_buf(), *size))
-                    && graphics.animations.get(path).is_none()
+            .filter_map(|shot| shot.source.clone())
+            .filter(|path| {
+                !known.profiles.contains_key(&(path.clone(), project.size))
+                    && known.animations.get(path).is_none()
             })
-            .map(|(path, _)| path)
             .collect();
         for path in &pending {
             check(path)?;
         }
-        if pending
-            .iter()
-            .any(|path| !graphics.animations.contains(path))
-        {
-            graphics.animations =
-                crate::media::assets::PreparedAnimations::prepare(&project, |_| {
-                    Some(&graphics.animations)
-                })?;
-        }
-        let sources = graphics.animations.profiles(&project, accepted, true)?;
-        for path in pending {
+        let animations = PreparedAnimations::prepare(&project, |_| Some(&known.animations))?;
+        let profiles = animations.profiles(&project, &known.profiles)?;
+        for path in &pending {
             check(path)?;
         }
-        let title = &project.title;
-        if !title.text.is_empty() {
-            check(&title.font)?;
-        }
-        let paragraph = text::paint_project_title(title)?;
-        if !title.text.is_empty() {
-            check(&title.font)?;
-        }
-        Gpu::validate_backdrop_scratch(&project, &graphics)?;
-        Gpu::validate_shadow_scratch(&project, &graphics)?;
-        Gpu::validate_source_blur_scratch(&project, &graphics)?;
         let (viewport, _) = authored_viewport(&project, viewport)?;
         Ok(Self {
             project,
             viewport,
             end,
-            graphics: SnapshotArtwork::from_cache(graphics),
-            sources,
-            paragraph,
+            assets: PreparedAssets {
+                animations,
+                profiles,
+                meshes,
+            },
             use_final_store: false,
         })
     }
@@ -351,20 +312,15 @@ impl SourceSnapshot {
         policy: crate::RenderPolicy,
     ) -> Result<Engine> {
         let (render_selection, gpu) = crate::RenderSelection::open(backend, policy)?;
-        let mut graphics = self.graphics.cache();
-        for layers in self.project.graphic_scopes() {
-            gpu.validate_effects(layers, &mut graphics, self.project.size)?;
-        }
         let mut engine = Engine {
             project: self.project.clone(),
             revision: 0,
             worker: crate::next_worker_id(),
             gpu,
             render_selection,
-            sources: self.sources.clone(),
+            sources: self.assets.profiles.clone(),
             reader: Default::default(),
-            paragraph: self.paragraph.clone(),
-            graphics,
+            graphics: PaintCache::new(&self.assets),
             path_tracer: Default::default(),
         };
         if self.use_final_store && Engine::path_trace_unavailable().is_none() {
@@ -384,53 +340,13 @@ impl SourceSnapshot {
     }
 }
 
-fn standalone_scene(project: &Project) -> Option<&Arc<Scene>> {
+/// The scene, if it is all that the project shows and fills the output.
+fn standalone_scene(project: &Project) -> Option<&SceneLayer> {
     let [shot] = project.shots.as_slice() else {
         return None;
     };
-    let [graphic] = shot.graphics.as_slice() else {
-        return None;
-    };
-    match &graphic.content {
-        Content::Ncf {
-            scene,
-            standalone: true,
-            ..
-        } => Some(scene),
-        _ => None,
-    }
-}
-
-fn freeze_fonts(
-    graphics: &mut [Graphic],
-    captured: &mut HashMap<*const Scene, Arc<Scene>>,
-) -> Result<()> {
-    for graphic in graphics {
-        match &mut graphic.content {
-            Content::Ncf { scene, .. } => {
-                let captured = match captured.entry(Arc::as_ptr(scene)) {
-                    Entry::Occupied(entry) => entry.into_mut(),
-                    Entry::Vacant(entry) => entry.insert(scene.freeze_fonts()?),
-                };
-                *scene = Arc::clone(captured);
-            }
-            Content::Group { children } | Content::TransformGroup { children } => {
-                freeze_fonts(children, captured)?;
-            }
-            Content::Scene3d(scene) => {
-                for model in &mut scene.models {
-                    for surface in &mut model.surfaces {
-                        freeze_fonts(&mut surface.layers, captured)?;
-                    }
-                }
-                for plane in &mut scene.planes {
-                    freeze_fonts(std::slice::from_mut(plane.text.as_mut()), captured)?;
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(())
+    let layer = shot.graphic.as_ref().and_then(Graphic::as_scene)?;
+    layer.standalone.then_some(layer)
 }
 
 fn fit([w, h]: [f64; 2], [max_width, max_height]: [u32; 2]) -> Result<[u32; 2]> {
@@ -637,8 +553,7 @@ mod tests {
         assert_eq!(trace.readback_size, [65, 40]);
         assert_eq!(trace.readback_row_pitch, 512);
         assert_eq!(trace.ncf_artwork_extent, [65, 40]);
-        assert_eq!(trace.raster_paints, 1);
-        assert_eq!(trace.ncf_gpu_paints, 1);
+        assert_eq!(trace.ncf_paints, 1);
 
         let green = [0, 255, 0, 255];
         for (x, y, color) in [
@@ -679,15 +594,15 @@ mod tests {
 
         let smaller = sample(&source, &mut worker, time.clone(), [39, 39])?;
         assert_eq!(smaller.trace.graphics.ncf_artwork_extent, [39, 24]);
-        assert_eq!(smaller.trace.graphics.raster_paints, 1);
+        assert_eq!(smaller.trace.graphics.ncf_paints, 1);
         let native = source.validate_sample(&time, RenderSize::Native, false)?;
         let again = source.render_prepared(&mut worker, native)?.0;
         assert_eq!(again.rgba, first.rgba);
         assert_eq!(again.trace.graphics.ncf_artwork_extent, [130, 80]);
-        assert_eq!(again.trace.graphics.raster_hits, 1);
+        assert_eq!(again.trace.graphics.ncf_hits, 1);
         let fitted_again = sample(&source, &mut worker, time.clone(), [65, 60])?;
         assert_eq!(fitted_again.rgba, fitted.rgba);
-        assert_eq!(fitted_again.trace.graphics.raster_hits, 1);
+        assert_eq!(fitted_again.trace.graphics.ncf_hits, 1);
         Ok(())
     }
 
@@ -710,7 +625,7 @@ mod tests {
             let plan = source.validate_sample(&time, RenderSize::Native, draft)?;
             let frame = source.render_prepared(&mut worker, plan)?.0;
             let stats = &frame.trace.graphics;
-            let work = (stats.raster_paints, stats.raster_hits, stats.ncf_drafts);
+            let work = (stats.ncf_paints, stats.ncf_hits, stats.ncf_drafts);
             Ok((frame.rgba, frame.render.fidelity, work))
         };
         let draft = show(true)?;
@@ -898,7 +813,7 @@ mod tests {
         let mut worker = source.prepare(RenderBackend::Auto)?;
         let plan = source.validate_sample(&time, RenderSize::Native, false)?;
         let frame = source.render_prepared(&mut worker, plan)?.0;
-        assert_eq!(frame.trace.graphics.ncf_gpu_paints, 1);
+        assert_eq!(frame.trace.graphics.ncf_paints, 1);
         // The second piece is drawn later. Its clear edge rows cross the
         // first piece's full tone, which keeps the larger value.
         for x in [82, 100, 117] {

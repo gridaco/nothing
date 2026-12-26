@@ -1,6 +1,8 @@
 # Creator fixtures
 
-These projects exercise native edits against original graphics and synthetic media dedicated to [CC0 1.0](../../../LICENSES/CC0-1.0.txt). The Gaussian blur shader links to [engine source](../../../engine/src/render/gpu/gaussian.wgsl) under the [software license](../../../LICENSE).
+These projects exercise native edits against original graphics and synthetic media dedicated to [CC0 1.0](../../../LICENSES/CC0-1.0.txt). The Gaussian blur shader was the engine's own, under the [software license](../../../LICENSE).
+
+**They are records.** They are written in JSON, as projects were before NCF, with titles, rectangles, paths and SVGs as layers. `nothing` stopped opening them when scenes moved to NCF (`0f9e99a9c`), and the engine's tests read them last in `c2b8bce08`. What a scene can't do of it yet is in the [NCF backlog](../../../wg/todos/ncf.md).
 
 ## Product edit
 
@@ -20,16 +22,15 @@ The [material project](material.json) combines an [SVG illustration](stereo-fiel
 - The [frosted caption](frost.json) blurs the video under an animated card. Scrub frames 45–120 to see the trace cross the caption.
 - The [exposure edit](exposure.json) samples moving graphics four times over a 360° shutter and holds the source picture across each interval. Frame 8 checks the moving reveal. Frames 10–13 check the hard cut and source holds.
 
-Run from `runtime/` on a Metal-capable Mac with FFmpeg and Python with Pillow and NumPy. Use fresh output directories.
+They need a program from before `0f9e99a9c`, called `$OLD` here. Run them from `runtime/` on a Metal-capable Mac with FFmpeg and Python with Pillow and NumPy. Use fresh output directories.
 
 ```sh
 just fixtures
-cargo build --locked -p nothing-engine --bin nothing
-python3 -B fixtures/projects/creator/verify.py target/debug/nothing /tmp/nothing-creator-review --movies
-python3 -B fixtures/projects/creator/exposure-check.py --cli target/debug/nothing --out /tmp/nothing-exposure-review
-python3 -B fixtures/projects/creator/material-check.py target/debug/nothing /tmp/nothing-material-review
-python3 -B fixtures/projects/creator/path-check.py target/debug/nothing /tmp/nothing-path-review
-python3 -B fixtures/projects/creator/frost-check.py target/debug/nothing /tmp/nothing-frost-review
+python3 -B fixtures/projects/creator/verify.py "$OLD" /tmp/nothing-creator-review --movies
+python3 -B fixtures/projects/creator/exposure-check.py --cli "$OLD" --out /tmp/nothing-exposure-review
+python3 -B fixtures/projects/creator/material-check.py "$OLD" /tmp/nothing-material-review
+python3 -B fixtures/projects/creator/path-check.py "$OLD" /tmp/nothing-path-review
+python3 -B fixtures/projects/creator/frost-check.py "$OLD" /tmp/nothing-frost-review
 ```
 
 The JSON projects, SVG artwork and shaders are the authored test inputs. Each movie or stem has an adjacent Python source that builds its local `*.generated.*` file. For example, run `python3 -B fixtures/projects/creator/take-b.mp4.py` to rebuild Take B's picture. The take picture sources use the generated fixture font.

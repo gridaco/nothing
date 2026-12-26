@@ -1,10 +1,7 @@
 //! Runs the cases that every reader of the format shares. Beside a scene lies a
 //! list of what shows in it, and of what is wrong after an edit.
 use super::{Scene, testing::*};
-use crate::{
-    graphics::{Raster, SampleTime},
-    project::FrameRate,
-};
+use crate::{graphics::SampleTime, project::FrameRate};
 use anyhow::{Context, Error, Result, bail, ensure};
 use nothing_format::ncf::NcfDocument;
 use std::{collections::BTreeMap, fs, path::Path, sync::Arc};

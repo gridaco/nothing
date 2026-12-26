@@ -4,7 +4,7 @@ A rectangular window over a moving picture involves three independent edits. Wid
 
 ## A window over moving artwork
 
-An isolated group owns its mask. Use an editable rectangle inside the mask and place the picture inside the group. The compositor combines the children before applying coverage. A held window can crop a moving picture, and an animated window can reveal a stationary picture. Painted and masking rectangles share the same evaluated contour. Signal Atlas uses a rounded mask over the relief image and survey line, so a radius edit changes a single edge shared by both. Survey source (`b95c2ded:n4/examples/signal-atlas/survey.xml`) · [Geometry evaluation](../../../engine/src/render/rect.rs)
+An isolated group owns its mask. Use an editable rectangle inside the mask and place the picture inside the group. The compositor combines the children before applying coverage. A held window can crop a moving picture, and an animated window can reveal a stationary picture. Painted and masking rectangles share the same evaluated contour. Signal Atlas uses a rounded mask over the relief image and survey line, so a radius edit changes a single edge shared by both. Survey source (`b95c2ded:n4/examples/signal-atlas/survey.xml`) · Geometry evaluation (`c2b8bce08:runtime/engine/src/render/rect.rs`)
 
 ## A placement across a cut
 
@@ -18,5 +18,5 @@ A centered resize can write two properties in one editor command. Widening a rec
 
 ## Regression cases
 
-- Compare the alpha edges of painted and masking rectangles at the same fractional sample. Exercise zero size, overlapping corner radii, a translated parent and a picture moving under a held mask. [Rectangle evaluator](../../../engine/src/render/rect.rs) · Geometry tests (`b95c2ded:n4/engine/tests/editor_geometry.rs`)
+- Compare the alpha edges of painted and masking rectangles at the same fractional sample. Exercise zero size, overlapping corner radii, a translated parent and a picture moving under a held mask. Rectangle evaluator (`c2b8bce08:runtime/engine/src/render/rect.rs`) · Geometry tests (`b95c2ded:n4/engine/tests/editor_geometry.rs`)
 - Roll the cut between two different base pictures underneath a single lower third. At the same project frame its local time and coverage should agree before and after the edit. Move only the lower third and verify its first and last visible frames. Repeat inside a parent starting at a nonzero frame. Overlay edit regressions (`b95c2ded:n4/engine/tests/overlay_edit.rs`)

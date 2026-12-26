@@ -141,7 +141,7 @@ on affected and independent intervals.
 
 ### Source blur and a moving focus band
 
-[Distinguish source and backdrop dependencies](performance/rendering.md#source-blur-and-a-moving-focus-band)
+[Distinguish source and backdrop dependencies](performance/rendering.md#blur-and-a-moving-focus-band)
 when testing reuse.
 
 ### Tonal brush strokes

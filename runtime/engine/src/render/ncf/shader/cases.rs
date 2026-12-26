@@ -1,6 +1,5 @@
 //! Shaders in whole scenes: the cases that every reader shares.
 use super::super::{cases, testing::*};
-use crate::graphics::Raster;
 use anyhow::{Context, Result, ensure};
 use std::{fs, path::Path};
 

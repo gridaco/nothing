@@ -3,7 +3,6 @@ use nothing_engine::{
     AuthoringDocument, Engine, FontReport, FrameRate, Project, export::sample_boundary,
 };
 use nothing_format::ncf::{frame_time, rate_parts, seconds};
-use serde_json::json;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -353,7 +352,7 @@ fn pending_scene_updates_every_use_without_writing_to_disk() -> Result<()> {
         doc.ncf_source("intro.nothing").unwrap().source().as_bytes(),
         pending
     );
-    assert_eq!(doc.project.shots[0].graphics, doc.project.shots[1].graphics);
+    assert_eq!(doc.project.shots[0].graphic, doc.project.shots[1].graphic);
     assert_eq!(doc.project.shots[1].inpoint, 2);
     assert!(AuthoringDocument::load(root, Some(("street.mov", pending))).is_err());
     assert_eq!(fs::read(scene)?, saved);
@@ -512,12 +511,12 @@ fn a_nested_and_outer_overlay_share_the_same_scene_definition() -> Result<()> {
     let edited = scene.replace("width=\"8\"", "width=\"12\"");
     let candidate = AuthoringDocument::load(root, Some(("band.nothing", edited.as_bytes())))?;
     assert_eq!(
-        candidate.project.overlays[0].graphics,
-        candidate.project.overlays[1].graphics
+        candidate.project.overlays[0].scene,
+        candidate.project.overlays[1].scene
     );
     assert_ne!(
-        candidate.project.overlays[0].graphics,
-        doc.project.overlays[0].graphics
+        candidate.project.overlays[0].scene,
+        doc.project.overlays[0].scene
     );
     assert_eq!(fs::read_to_string(band)?, scene);
     Ok(())
@@ -560,9 +559,9 @@ fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()
         "[0,4) V1 ../intro.nothing\n[2,7) V2 ../inset.nothing\n[4,9) V1 ../intro.nothing\n",
     )?;
     let mut engine = Engine::new(Project::load(root)?)?;
-    let direct: Project = serde_json::from_value(json!({"size":[64,36],"fps":[25,1],
-        "shots":[{"source":video,"source_in":17,"duration":3}]}))?;
-    let mut expected = Engine::new(direct)?;
+    let direct = root.join("direct");
+    index(&direct, header, "[0,3) V1 ../plate.mkv in 17\n")?;
+    let mut expected = Engine::new(Project::load(&direct)?)?;
     let expected_frames = (0..3)
         .map(|frame| Ok(expected.render(frame)?.rgba))
         .collect::<Result<Vec<_>>>()?;

@@ -1044,7 +1044,7 @@ fn blends_masks_and_motion_show_the_pixels_worked_out_by_hand() -> Result<()> {
     let receipt = render_receipt(&scene, &output, "0,2,1,0")?;
     let graphics = |index: usize| receipt["frames"][index]["trace"]["graphics"].clone();
     for index in 0..3 {
-        assert_eq!(graphics(index)["ncf_gpu_paints"], 1, "frame {index}");
+        assert_eq!(graphics(index)["ncf_paints"], 1, "frame {index}");
     }
     for index in 1..3 {
         assert_eq!(
@@ -1153,7 +1153,7 @@ fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result
     let frames = receipt["frames"].as_array().context("rendered frames")?;
     assert_eq!(frames.len(), 4);
     assert!(
-        frames[0]["trace"]["graphics"]["ncf_gpu_paints"]
+        frames[0]["trace"]["graphics"]["ncf_paints"]
             .as_u64()
             .unwrap_or(0)
             > 0
@@ -1162,9 +1162,8 @@ fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result
     assert_eq!(pixel(&pixels, [6, 6]), RED);
     for frame in &frames[1..] {
         let stats = &frame["trace"]["graphics"];
-        assert_eq!(stats["raster_paints"], 0);
-        assert_eq!(stats["graphic_uploads"], 0);
-        assert!(stats["raster_hits"].as_u64().unwrap_or(0) > 0);
+        assert_eq!(stats["ncf_paints"], 0);
+        assert!(stats["ncf_hits"].as_u64().unwrap_or(0) > 0);
         assert_eq!(
             pixels,
             read_png(&output.join(frame["file"].as_str().context("frame file")?))?
@@ -1361,7 +1360,7 @@ fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> R
     for frame in &frames[1..] {
         let graphics = &frame["trace"]["graphics"];
         assert_eq!(graphics["ncf_part_hits"], 1, "the still patch is kept");
-        assert_eq!(graphics["ncf_gpu_paints"], 1);
+        assert_eq!(graphics["ncf_paints"], 1);
     }
     Ok(())
 }

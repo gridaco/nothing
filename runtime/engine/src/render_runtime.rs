@@ -719,6 +719,8 @@ fn run_worker(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    use crate::Shot;
     use std::{sync::mpsc, time::Duration};
 
     fn snapshot(session: &RenderSession) -> SnapshotId {
@@ -904,13 +906,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn public_requests_deliver_independent_retained_pictures() -> Result<()> {
-        let project = |color: [u8; 3]| -> Result<Project> {
-            Ok(serde_json::from_value(serde_json::json!({
-                "size": [16, 8],
-                "fps": [24, 1],
-                "shots": [{"duration": 8, "background": {"color": color}}]
-            }))?)
-        };
+        let project = |color| Project::of([16, 8], FrameRate(30, 1), vec![Shot::colored(8, color)]);
         let picture = |request: RenderRequest, snapshot: &RenderSnapshot| -> Result<Frame> {
             let expected = request.id();
             let completion = request.wait();
@@ -927,9 +923,9 @@ mod tests {
         let runtime = RenderInstance::new(RenderBackend::Metal, 3)?;
         let a = runtime.open_session()?;
         let b = runtime.open_session()?;
-        let mut edit = project([255, 0, 0])?;
+        let mut edit = project([255, 0, 0]);
         let original = a.snapshot(&edit, 7, RenderSource::Project)?;
-        let other = b.snapshot(&project([0, 0, 255])?, 7, RenderSource::Project)?;
+        let other = b.snapshot(&project([0, 0, 255]), 7, RenderSource::Project)?;
         let sample = || SampleTime::Frame(3);
         let bounds = [8, 8];
         assert!(matches!(
@@ -1002,7 +998,7 @@ mod tests {
             RenderOutcome::Cancelled => anyhow::bail!("cover render was cancelled"),
         };
         assert_eq!(frame.size, [320, 180]);
-        assert_eq!(frame.trace.graphics.ncf_gpu_paints, 1);
+        assert_eq!(frame.trace.graphics.ncf_paints, 1);
         assert_eq!(&frame.rgba[..4], &[0, 0, 255, 255]);
         let center = (4 * 320 + 4) * 4;
         assert_eq!(&frame.rgba[center..center + 4], &[0, 255, 0, 255]);

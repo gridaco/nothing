@@ -1,6 +1,11 @@
 //! Immutable rendered material inputs retained by last use across seeks and placements.
-use super::{LiveSurface, SampleTime, TRANSIENT_TEXTURE_BYTES, TRANSIENT_TEXTURE_ENTRIES};
+use super::{LiveSurface, SampleTime};
 use std::{collections::VecDeque, sync::Arc};
+
+/// This many pictures are kept, at most.
+const ENTRIES: usize = 64;
+/// And this much memory for all of them.
+const BYTES: usize = 32 << 20;
 
 #[derive(Default)]
 pub(crate) struct LiveSurfaceCache {
@@ -10,8 +15,7 @@ pub(crate) struct LiveSurfaceCache {
 
 struct Entry {
     surface: Arc<LiveSurface>,
-    local_frame: u32,
-    sample: SampleTime,
+    time: SampleTime,
     view: wgpu::TextureView,
     diagnostics: Vec<crate::RenderDiagnostic>,
     bytes: usize,
@@ -21,12 +25,12 @@ impl LiveSurfaceCache {
     pub(crate) fn get(
         &mut self,
         surface: &LiveSurface,
-        frame: u32,
         time: SampleTime,
     ) -> Option<wgpu::TextureView> {
-        let index = self.entries.iter().rposition(|entry| {
-            entry.local_frame == frame && entry.sample == time && entry.surface.as_ref() == surface
-        })?;
+        let index = self
+            .entries
+            .iter()
+            .rposition(|entry| entry.time == time && entry.surface.as_ref() == surface)?;
         let entry = self.entries.remove(index)?;
         let view = entry.view.clone();
         for diagnostic in &entry.diagnostics {
@@ -39,7 +43,6 @@ impl LiveSurfaceCache {
     pub(crate) fn insert(
         &mut self,
         surface: &LiveSurface,
-        frame: u32,
         time: SampleTime,
         view: wgpu::TextureView,
         diagnostics: Vec<crate::RenderDiagnostic>,
@@ -47,7 +50,7 @@ impl LiveSurfaceCache {
         // Live output is single-sampled RGBA8, with one mip and array layer.
         let texture = view.texture();
         let bytes = texture.width() as usize * texture.height() as usize * 4;
-        if bytes > TRANSIENT_TEXTURE_BYTES {
+        if bytes > BYTES {
             return;
         }
         let surface = self
@@ -57,9 +60,7 @@ impl LiveSurfaceCache {
             .find(|entry| entry.surface.as_ref() == surface)
             .map(|entry| Arc::clone(&entry.surface))
             .unwrap_or_else(|| Arc::new(surface.clone()));
-        while self.entries.len() >= TRANSIENT_TEXTURE_ENTRIES
-            || self.bytes + bytes > TRANSIENT_TEXTURE_BYTES
-        {
+        while self.entries.len() >= ENTRIES || self.bytes + bytes > BYTES {
             let entry = self
                 .entries
                 .pop_front()
@@ -68,8 +69,7 @@ impl LiveSurfaceCache {
         }
         self.entries.push_back(Entry {
             surface,
-            local_frame: frame,
-            sample: time,
+            time,
             view,
             diagnostics,
             bytes,
@@ -91,36 +91,80 @@ impl LiveSurfaceCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{graphics::SurfaceRole, render::gpu::Card};
+    use crate::{
+        FrameRate,
+        graphics::{Exposure, SceneLayer, SurfaceRole},
+        render::{gpu::Card, ncf::testing},
+    };
     use anyhow::{Context, Result};
+
+    fn surface(scene: SceneLayer, size: [u32; 2]) -> LiveSurface {
+        LiveSurface {
+            slot: "/Print".into(),
+            role: SurfaceRole::Unlit,
+            size,
+            scene,
+            emission: 1f32.try_into().unwrap(),
+            glow: 1f32.try_into().unwrap(),
+        }
+    }
+
     #[cfg(all(nothing_openusd, feature = "native-decode"))]
     #[test]
     fn changing_fps_discards_prepared_live_video_samples() -> Result<()> {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
-        let project: crate::Project = serde_json::from_value(serde_json::json!({
-            "size":[384,216], "fps":[24,1], "shots":[{
-                "duration":12, "background":{"color":[0,0,0]}, "camera":"card",
-                "cameras":[{"id":"card","projection":"perspective","position":[0.5,0.5,2],"fov_y":40}],
-                "graphics":[{"content":{"type":"scene3d","pixels_per_meter":100,"models":[{
-                    "source":"usd/seam.usda","prim":"/Card","surfaces":[{
-                        "slot":"/Print","role":"unlit","size":[64,36],"layers":[{
-                            "content":{"type":"video","source":"video/numbered.generated.mkv",
-                                "start":0,"source_in":0,"duration":12,"size":[64,36]}
-                        }]
-                    }]
-                }]}}]
-            }]
-        }))?;
-        let mut project = project.resolved(&root)?;
-        let mut engine = crate::Engine::new(project.clone())?;
+        use crate::{
+            Engine, Project,
+            camera::Camera,
+            graphics::{AnimatedScalar, Graphic, Scene3d, UsdInstance},
+        };
+        use std::{fs, path::Path};
+
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
+        let folder = tempfile::tempdir()?;
+        fs::copy(
+            fixtures.join("video/numbered.generated.mkv"),
+            folder.path().join("numbered.mkv"),
+        )?;
+        fs::write(
+            folder.path().join("print.nothing"),
+            r#"<scene width="64" height="36"><sequence href="numbered.mkv" begin="0s" dur="0.3s" source-start="0s"/></scene>"#,
+        )?;
+        let still = |value: f32| value.try_into().map(AnimatedScalar::Value);
+        let film = |fps| -> Result<Project> {
+            let index = format!("composition fps {fps}/1 size 384x216\n[0,12) V1 print.nothing\n");
+            fs::write(folder.path().join("composition.timeline"), index)?;
+            let mut project = Project::load(folder.path())?;
+            let shot = &mut project.shots[0];
+            let print = shot.graphic.as_ref().and_then(Graphic::as_scene);
+            let print = print.context("the scene on the card")?.clone();
+            shot.graphic = Some(Graphic::Scene3d(Box::new(Scene3d {
+                pixels_per_meter: 100f32.try_into()?,
+                models: vec![UsdInstance {
+                    source: fixtures.join("usd/seam.usda"),
+                    prim: "/Card".into(),
+                    surfaces: vec![surface(print, [64, 36])],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })));
+            shot.camera = Some("card".into());
+            shot.cameras = vec![Camera::Perspective {
+                id: "card".into(),
+                position: [still(0.5)?, still(0.5)?, still(2.)?],
+                rotation: Default::default(),
+                fov_y: still(40.)?,
+            }];
+            Ok(project)
+        };
+        let mut engine = Engine::new(film(24)?)?;
         let _ = engine.render(7)?;
         assert!(!engine.graphics.live_surfaces.entries.is_empty());
 
-        project.fps = crate::project::FrameRate(30, 1);
+        let project = film(30)?;
         engine.replace_project(project.clone())?;
         assert!(engine.graphics.live_surfaces.entries.is_empty());
         let after = engine.render(7)?;
-        assert_eq!(after.rgba, crate::Engine::new(project)?.render(7)?.rgba);
+        assert_eq!(after.rgba, Engine::new(project)?.render(7)?.rgba);
         Ok(())
     }
 
@@ -146,14 +190,9 @@ mod tests {
                 })
                 .create_view(&Default::default())
         };
-        let surface = |n| LiveSurface {
-            slot: "/Display".into(),
-            role: SurfaceRole::Unlit,
-            size: [n, n],
-            layers: vec![],
-            emission: 1f32.try_into().unwrap(),
-            glow: 1f32.try_into().unwrap(),
-        };
+        let scene = testing::source(r#"<scene width="1" height="1"/>"#)?;
+        let scene = Arc::new(scene).layer(FrameRate(24, 1));
+        let surface = |side| surface(scene.clone(), [side; 2]);
         let time = |f| SampleTime::at(f, None, 0);
         let mut cache = LiveSurfaceCache::default();
         let s = surface(1);
@@ -162,35 +201,39 @@ mod tests {
             "render",
             "live artwork used a font substitute",
         );
-        cache.insert(&s, 0, time(0), view(1), vec![diagnostic.clone()]);
+        cache.insert(&s, time(0), view(1), vec![diagnostic.clone()]);
         for f in 1..64 {
-            cache.insert(&s, f, time(f), view(1), vec![]);
+            cache.insert(&s, time(f), view(1), vec![]);
         }
-        let (active, diagnostics) = crate::render_policy::capture(|| cache.get(&s, 0, time(0)));
+        let (active, diagnostics) = crate::render_policy::capture(|| cache.get(&s, time(0)));
         assert_eq!(diagnostics, vec![diagnostic]);
         let active = active.unwrap();
-        cache.insert(&s, 64, time(64), view(1), vec![]);
+        cache.insert(&s, time(64), view(1), vec![]);
         assert!(
-            cache.get(&s, 1, time(1)).is_none(),
+            cache.get(&s, time(1)).is_none(),
             "least recently used entry was evicted"
         );
-        assert!(cache.get(&s, 0, time(0)).is_some());
+        assert!(cache.get(&s, time(0)).is_some());
+        let open = Exposure {
+            samples: 2,
+            angle_degrees: 180,
+        };
         assert!(
-            cache.get(&s, 0, time(10)).is_none(),
-            "owner time participates in the key"
+            cache.get(&s, SampleTime::at(10, Some(open), 1)).is_none(),
+            "a frame looks different at each moment of an open shutter"
         );
         assert_eq!(cache.entries.len(), 64);
         let large = surface(1024);
         for f in 0..9 {
-            cache.insert(&large, f, time(f), view(1024), vec![]);
+            cache.insert(&large, time(f), view(1024), vec![]);
         }
         assert_eq!(cache.bytes, 32 << 20);
         assert_eq!(cache.entries.len(), 8);
-        assert!(cache.get(&large, 0, time(0)).is_none());
-        assert!(cache.get(&s, 0, time(0)).is_none());
+        assert!(cache.get(&large, time(0)).is_none());
+        assert!(cache.get(&s, time(0)).is_none());
         let huge = surface(3072);
-        cache.insert(&huge, 0, time(0), view(3072), vec![]);
-        assert!(cache.get(&huge, 0, time(0)).is_none());
+        cache.insert(&huge, time(0), view(3072), vec![]);
+        assert!(cache.get(&huge, time(0)).is_none());
         cache.retain(|item| item != &large);
         assert_eq!((cache.entries.len(), cache.bytes), (0, 0));
         // Releasing the cache's handle leaves an already returned view valid on the GPU.

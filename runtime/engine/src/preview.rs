@@ -1,7 +1,7 @@
 //! Latest-request preview. At most one frame renders, one request waits and one result is retained.
 use crate::{
     Engine, Frame, Project,
-    graphics::{PreparedRasterAssets, PreparedTextLayouts},
+    graphics::PreparedAssets,
     media::{IndexedVideo, VideoReader},
     render_policy::{self, RenderDiagnostic, RenderMetadata, RenderPolicy},
     render_snapshot::RasterTarget,
@@ -49,8 +49,7 @@ impl Preview {
             Ok(move |(frame, cold)| {
                 if cold {
                     engine.reader = Default::default();
-                    engine.paragraph = None;
-                    engine.graphics.clear_preview_caches();
+                    engine.graphics.clear_previews();
                     engine.gpu.clear_scenes();
                 }
                 let mut result = engine.render(frame)?;
@@ -61,9 +60,6 @@ impl Preview {
                     .as_ref()
                     .and_then(|p| proxies.get(p))
                     .cloned();
-                for layer in &mut result.trace.request.video_layers {
-                    layer.proxy = proxies.get(&layer.source).cloned();
-                }
                 Ok(result)
             })
         })
@@ -118,8 +114,8 @@ impl Filmstrip {
     }
 
     pub fn open_with_policy(project: Project, width: u32, policy: RenderPolicy) -> Result<Self> {
-        let assets = Arc::new(PreparedRasterAssets::prepare_pinned(&project)?);
-        Self::open_with_artwork_and_policy(project, width, Default::default(), assets, None, policy)
+        let assets = Arc::new(PreparedAssets::open(&project, None)?);
+        Self::open_with_assets(project, width, Default::default(), assets, policy)
     }
 
     pub fn open_with_proxies(
@@ -127,33 +123,15 @@ impl Filmstrip {
         width: u32,
         proxies: crate::proxy::ProxyMap,
     ) -> Result<Self> {
-        let assets = Arc::new(PreparedRasterAssets::prepare_pinned(&project)?);
-        Self::open_with_artwork(project, width, proxies, assets, None)
+        let assets = Arc::new(PreparedAssets::open(&project, None)?);
+        Self::open_with_assets(project, width, proxies, assets, RenderPolicy::BestEffort)
     }
 
-    pub(crate) fn open_with_artwork(
+    pub(crate) fn open_with_assets(
         project: Project,
         width: u32,
         proxies: crate::proxy::ProxyMap,
-        raster_assets: Arc<PreparedRasterAssets>,
-        text_layouts: Option<Arc<PreparedTextLayouts>>,
-    ) -> Result<Self> {
-        Self::open_with_artwork_and_policy(
-            project,
-            width,
-            proxies,
-            raster_assets,
-            text_layouts,
-            RenderPolicy::BestEffort,
-        )
-    }
-
-    pub(crate) fn open_with_artwork_and_policy(
-        project: Project,
-        width: u32,
-        proxies: crate::proxy::ProxyMap,
-        raster_assets: Arc<PreparedRasterAssets>,
-        text_layouts: Option<Arc<PreparedTextLayouts>>,
+        assets: Arc<PreparedAssets>,
         policy: RenderPolicy,
     ) -> Result<Self> {
         project.validate()?;
@@ -169,44 +147,23 @@ impl Filmstrip {
                     .max(1);
             ensure!(height <= 1024, "thumbnail height exceeds 1024 pixels");
             let size = [width, height];
-            // Media source indices can decode directly to the strip size. Authored path
-            // coordinates, filter radii and text layout require the original canvas.
+            // Media source indices can decode directly to the strip size. A scene is
+            // laid out for the film's own size.
             project.size = size;
-            let mut sources =
-                raster_assets
-                    .animations
-                    .profiles(&project, &Default::default(), false)?;
+            let mut sources = assets.animations.profiles(&project, &Default::default())?;
             project.size = [w, h];
-            // The strip follows the primary cut, including when the caller also
-            // supplied a valid preview proxy for an inset-only source.
-            let layer_clips = project.video_clips();
-            for path in proxies.keys() {
-                ensure!(
-                    sources.contains_key(&(path.clone(), size))
-                        || layer_clips.iter().any(|clip| &clip.source == path),
-                    "no project source for proxy key {}",
-                    path.display()
-                );
-            }
-            let mut source_proxies = proxies.clone();
-            source_proxies.retain(|path, _| sources.contains_key(&(path.clone(), size)));
-            crate::proxy::install(&mut sources, &source_proxies, project.fps)?;
+            crate::proxy::install(&mut sources, &proxies, project.fps)?;
             let mut reader = VideoReader::default();
             let mut compositor = None;
             Ok(move |(frame, _)| {
                 let (shot, local) = project.shot_at(frame)?;
                 if shot.camera_at(local).is_some()
                     || shot.background.is_some()
-                    || !shot.graphics.is_empty()
+                    || shot.graphic.is_some()
                     || project.active_overlays(frame).next().is_some()
                 {
                     if compositor.is_none() {
-                        let mut engine = Engine::new_with_artwork_policy(
-                            project.clone(),
-                            Some(&raster_assets),
-                            text_layouts.as_deref(),
-                            policy,
-                        )?;
+                        let mut engine = Engine::new_with_assets(project.clone(), &assets, policy)?;
                         crate::proxy::install(&mut engine.sources, &proxies, project.fps)?;
                         compositor = Some(engine);
                     }

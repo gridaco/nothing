@@ -5,7 +5,7 @@ use crate::{
     render_policy::RenderDiagnostic, render_runtime::RenderPainter,
 };
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     fs::File,
@@ -26,39 +26,19 @@ const BLOCK: usize = 8192;
 // and its tag over sRGB values changes the appearance of midtones.
 const DELIVERY_COLOR: &str = "scale=out_color_matrix=bt709:out_range=full,format=yuv444p12,colorspace=iall=bt709:itrc=srgb:irange=pc:all=bt709:trc=srgb:range=tv:format=yuv420p";
 
-#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct AudioClip {
     pub source: PathBuf,
     pub start_sample: u64,
     pub source_in_sample: u64,
     pub samples: u64,
-    #[serde(default = "unity")]
     pub gain: f32,
     /// Animated placements on the path to this source. The scalar above
     /// contains only the other, constant multipliers. NCF owns these keys.
-    #[serde(skip)]
     pub gain_curves: Vec<Arc<nothing_format::ncf::SequenceGain>>,
     /// The reader clears it for a sound on a track that is switched off. The
     /// sound keeps its place in the edit and is left out of the mix.
-    #[serde(
-        skip_deserializing,
-        default = "enabled",
-        skip_serializing_if = "is_enabled"
-    )]
     pub enabled: bool,
-}
-
-fn enabled() -> bool {
-    true
-}
-
-fn is_enabled(enabled: &bool) -> bool {
-    *enabled
-}
-
-fn unity() -> f32 {
-    1.0
 }
 
 /// Quantize an absolute frame boundary once. Subtract boundaries to get interval lengths.
