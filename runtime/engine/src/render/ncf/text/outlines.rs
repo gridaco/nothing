@@ -2,10 +2,12 @@
 //! reused. Paragraph layout, substitution, diagnostics and the current paint
 //! still run each time.
 use super::paragraph::PositionedText;
-use crate::render::ncf::{finite_scalar, fonts::ResolvedFace, moment::Moment};
+use crate::render::{
+    face,
+    ncf::{finite_scalar, fonts::ResolvedFace, moment::Moment},
+};
 use anyhow::{Result, ensure};
-use nothing_picture::{Bounds, Merge, Outline, Pen, Point, Rule, Shared};
-use rustybuzz::ttf_parser::OutlineBuilder;
+use nothing_picture::{Bounds, Merge, Outline, Shared};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -134,41 +136,6 @@ impl Outlines {
     }
 }
 
-/// Draws a glyph where it stands.
-struct Glyph {
-    pen: Pen,
-    at: Point,
-    scale: f64,
-}
-
-impl Glyph {
-    fn point(&self, x: f32, y: f32) -> Point {
-        // A font counts upwards.
-        let [right, down] = self.at;
-        let [x, y] = [x, y].map(|n| f64::from(n) * self.scale);
-        [right + x, down - y]
-    }
-}
-
-impl OutlineBuilder for Glyph {
-    fn move_to(&mut self, x: f32, y: f32) {
-        self.pen.start(self.point(x, y));
-    }
-    fn line_to(&mut self, x: f32, y: f32) {
-        self.pen.line(self.point(x, y));
-    }
-    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
-        self.pen.quad(self.point(x1, y1), self.point(x, y));
-    }
-    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        self.pen
-            .cubic(self.point(x1, y1), self.point(x2, y2), self.point(x, y));
-    }
-    fn close(&mut self) {
-        self.pen.close();
-    }
-}
-
 /// Every glyph that shows, where it stands. `ink` gets those of each fill as
 /// well, if there are several.
 pub(super) fn glyphs(
@@ -203,13 +170,8 @@ pub(super) fn glyphs(
             let source = &paragraph.copy[glyph.cluster.clone()];
             let face = glyph.face.face();
             let at @ [x, y] = [left + glyph.x, baseline - glyph.y];
-            let mut drawn = Glyph {
-                pen: Pen::default(),
-                at,
-                scale: glyph.scale,
-            };
-            let outline = if face.outline_glyph(glyph.id, &mut drawn).is_some() {
-                Outline::Trace(drawn.pen.finish(Rule::NonZero))
+            let outline = if let Some(outline) = face::glyph(&face, glyph.id, at, glyph.scale) {
+                outline
             } else if glyph.missing {
                 let em = glyph.scale * f64::from(face.units_per_em());
                 let bounds = Bounds {

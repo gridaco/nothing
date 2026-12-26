@@ -1,35 +1,14 @@
 use super::Element;
+pub(super) use crate::render::face::ResolvedFace;
 use anyhow::{Context, Result, ensure};
 use nothing_format::{fonts::FontBindings, ncf};
 use nothing_installed_fonts::{InstalledFont, InstalledFonts};
-use rustybuzz::{Face, Variation, ttf_parser::Tag};
 use std::{
     collections::{BTreeSet, HashMap},
     hash::{Hash, Hasher},
     path::Path,
     sync::{Arc, Mutex},
 };
-
-pub(super) struct ResolvedFace {
-    pub(super) family: String,
-    bytes: Arc<[u8]>,
-    index: u32,
-    variations: Vec<Variation>,
-}
-
-impl ResolvedFace {
-    pub(super) fn same_font(&self, other: &Self) -> bool {
-        self.index == other.index
-            && Arc::ptr_eq(&self.bytes, &other.bytes)
-            && self.variations == other.variations
-    }
-
-    pub(super) fn face(&self) -> Face<'_> {
-        let mut face = Face::from_slice(&self.bytes, self.index).expect("validated face");
-        face.set_variations(&self.variations);
-        face
-    }
-}
 
 struct PinnedFace {
     family: String,
@@ -63,27 +42,7 @@ impl Installed {
     fn face(&mut self, font: InstalledFont) -> Option<Arc<ResolvedFace>> {
         self.faces
             .entry(font.clone())
-            .or_insert_with(|| {
-                let data = font.read().ok()?;
-                let parsed = Face::from_slice(&data.bytes, data.index)?;
-                let variations = if parsed.is_variable() {
-                    data.axes
-                        .iter()
-                        .map(|axis| Variation {
-                            tag: Tag::from_bytes(&axis.tag),
-                            value: axis.value,
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                Some(Arc::new(ResolvedFace {
-                    family: font.family().to_owned(),
-                    bytes: data.bytes.into(),
-                    index: data.index,
-                    variations,
-                }))
-            })
+            .or_insert_with(|| ResolvedFace::installed(&font).map(Arc::new))
             .clone()
     }
 }
@@ -116,21 +75,16 @@ impl FontEnvironment {
             Some(entries) => {
                 let mut faces = Vec::new();
                 for (family, weight, binding) in entries {
-                    ensure!(
-                        Face::from_slice(&binding.bytes, binding.face_index).is_some(),
-                        "invalid font face {} in {}",
-                        binding.face_index,
-                        binding.path.display()
-                    );
+                    let bytes = Arc::clone(&binding.bytes);
+                    let face = ResolvedFace::new(family.clone(), bytes, binding.face_index);
+                    let face = face.with_context(|| {
+                        let path = binding.path.display();
+                        format!("invalid font face {} in {path}", binding.face_index)
+                    })?;
                     faces.push(PinnedFace {
                         family: family.clone(),
                         weight: *weight,
-                        face: Arc::new(ResolvedFace {
-                            family: family.clone(),
-                            bytes: Arc::clone(&binding.bytes),
-                            index: binding.face_index,
-                            variations: Vec::new(),
-                        }),
+                        face: Arc::new(face),
                     });
                 }
                 Sources::Pinned(faces)

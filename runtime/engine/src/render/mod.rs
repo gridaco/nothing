@@ -1,6 +1,7 @@
 pub(crate) mod affine;
 pub(crate) mod channels;
 pub(crate) mod curve;
+pub(crate) mod face;
 pub(crate) mod gpu;
 pub(crate) mod image;
 pub(crate) mod ncf;
