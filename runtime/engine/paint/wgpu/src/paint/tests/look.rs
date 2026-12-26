@@ -3,6 +3,7 @@
 mod among;
 mod files;
 mod large;
+mod shots;
 mod studies;
 
 use super::{
