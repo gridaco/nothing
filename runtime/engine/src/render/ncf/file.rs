@@ -22,6 +22,8 @@ pub(super) struct SceneFile {
     pub(super) picture_source: Vec<PictureToken>,
     pub(super) viewport: Option<[f64; 2]>,
     pub(super) rate: Option<AuthoredRate>,
+    /// Every key of the tree, read once like the tree itself.
+    pub(super) tracks: ncf::Tracks,
     pub(super) placements: BTreeMap<usize, ncf::Placement>,
     pub(super) references: BTreeMap<String, Arc<SceneFile>>,
     pub(super) images: BTreeMap<String, paint::StillImage>,

@@ -79,10 +79,7 @@ impl Host {
 /// Where something that stands at `local` stands in its host.
 pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -> Result<Place> {
     let has = |name: &str| {
-        node.unqualified_attribute(name).is_some()
-            || super::elements(node).any(|n| {
-                n.has_tag_name("animate") && n.unqualified_attribute("attributeName") == Some(name)
-            })
+        node.unqualified_attribute(name).is_some() || ctx.file.tracks.animates(node, name)
     };
     let [u, v, along, vertex] = ["u", "v", "along", "vertex"].map(has);
     let kinds = u8::from(u || v) + u8::from(along) + u8::from(vertex);

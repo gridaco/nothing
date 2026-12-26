@@ -9,7 +9,10 @@ use roxmltree::Node;
 use std::borrow::Cow;
 
 mod gain;
+mod tracks;
 pub use gain::SequenceGain;
+pub use tracks::Tracks;
+use tracks::{Counted, Kind, Now};
 
 /// Sample an owner's properties without changing the authored tree. Pass
 /// the timeline of the owner, which is the parent clock for a placement.
@@ -17,6 +20,9 @@ pub use gain::SequenceGain;
 pub struct Sample<'a> {
     pub time: Option<&'a ExactTime>,
     pub rate: Option<&'a FrameRate>,
+    /// What was read from the document before, with the same rate. Without it
+    /// every value reads its keys again.
+    pub tracks: Option<&'a Tracks>,
 }
 
 /// The sampled 2D view in scene coordinates, with roll in degrees.
@@ -103,44 +109,53 @@ impl<'a> Track<Node<'a, 'a>> {
     }
 }
 
-// Both the document reader and the PCM mix use this selection rule. The
-// mixer can keep whole-sample keys in integers without rounding other keys.
-trait TrackTime: Ord {
-    fn repeat(&self, start: &Self, last: &Self) -> Self;
-    fn fraction(&self, left: &Self, right: &Self) -> f64;
+// Both the document reader and the PCM mix use this selection rule. Keys can
+// stand at whole numbers without rounding the ones that can't.
+trait Position<Time>: Sized {
+    fn is_before(&self, time: &Time) -> bool;
+    fn is_at(&self, time: &Time) -> bool;
+    /// The same moment of the first run, which goes from `start` to `last`.
+    fn repeated(self, start: &Time, last: &Time) -> Self;
+    fn fraction(&self, left: &Time, right: &Time) -> f64;
 }
 
-impl TrackTime for ExactTime {
-    fn repeat(&self, start: &Self, last: &Self) -> Self {
-        start + ((self - start) % (last - start))
+impl Position<ExactTime> for Cow<'_, ExactTime> {
+    fn is_before(&self, time: &ExactTime) -> bool {
+        **self < *time
     }
 
-    fn fraction(&self, left: &Self, right: &Self) -> f64 {
+    fn is_at(&self, time: &ExactTime) -> bool {
+        **self == *time
+    }
+
+    fn repeated(self, start: &ExactTime, last: &ExactTime) -> Self {
+        Cow::Owned(start + ((&*self - start) % (last - start)))
+    }
+
+    fn fraction(&self, left: &ExactTime, right: &ExactTime) -> f64 {
         // A finite nonnegative ratio below one always fits in an f64.
-        ((self - left) / (right - left)).to_f64().unwrap()
+        ((&**self - left) / (right - left)).to_f64().unwrap()
     }
 }
 
-impl<T, Time: TrackTime> Track<T, Time> {
-    fn select(&self, time: &Time) -> Option<(usize, Option<f64>)> {
+impl<T, Time> Track<T, Time> {
+    fn select(&self, position: impl Position<Time>) -> Option<(usize, Option<f64>)> {
         let start = &self.keys[0].time;
-        if time < start {
+        if position.is_before(start) {
             return None;
         }
-        if time >= &self.end {
+        if !position.is_before(&self.end) {
             return self.freeze.then(|| (self.keys.len() - 1, None));
         }
         let last = &self.keys.last().unwrap().time;
-        let repeated;
-        let position = if time < last {
-            time
+        let position = if position.is_before(last) {
+            position
         } else {
-            repeated = time.repeat(start, last);
-            &repeated
+            position.repeated(start, last)
         };
-        let index = self.keys.partition_point(|key| &key.time <= position) - 1;
+        let index = (self.keys).partition_point(|key| !position.is_before(&key.time)) - 1;
         let left = &self.keys[index];
-        let progress = if matches!(left.easing, Easing::Hold) || position == &left.time {
+        let progress = if matches!(left.easing, Easing::Hold) || position.is_at(&left.time) {
             None
         } else {
             let right = &self.keys[index + 1];
@@ -360,9 +375,8 @@ impl Sample<'_> {
     }
 
     pub fn scalar(&self, owner: Node, name: &str, default: Option<f64>) -> Result<f64> {
-        self.scalar_checked(owner, name, default, |value| {
-            valid_scalar(owner.tag_name().name(), name, value)
-        })
+        let valid = |value| valid_scalar(owner.tag_name().name(), name, value);
+        self.number(owner, name, default, Kind::Number, valid)
     }
 
     /// The authored key starting the sampled segment of a single track.
@@ -386,7 +400,7 @@ impl Sample<'_> {
         let Some((local, _)) = track.clock(time, action.as_ref()) else {
             return Ok(None);
         };
-        Ok(track.select(&local).and_then(|(index, _)| {
+        Ok(track.select(local).and_then(|(index, _)| {
             (index + 1 < track.keys.len()).then(|| track.keys[index].time.clone())
         }))
     }
@@ -396,6 +410,17 @@ impl Sample<'_> {
         owner: Node,
         name: &str,
         default: Option<f64>,
+        valid: impl Fn(f64) -> bool,
+    ) -> Result<f64> {
+        self.number(owner, name, default, Kind::Other, valid)
+    }
+
+    fn number(
+        &self,
+        owner: Node,
+        name: &str,
+        default: Option<f64>,
+        kind: Kind,
         valid: impl Fn(f64) -> bool,
     ) -> Result<f64> {
         let check = |value: f64| {
@@ -411,8 +436,7 @@ impl Sample<'_> {
             None => check(default.with_context(|| format!("missing {name}"))?),
         })?;
         self.property(
-            owner,
-            name,
+            (owner, name, kind),
             base,
             parse,
             Some(|a, b, u| Ok(linear(*a, *b, u))),
@@ -426,8 +450,7 @@ impl Sample<'_> {
             None => bail!("missing {name}"),
         })?;
         self.property(
-            owner,
-            name,
+            (owner, name, Kind::Color),
             base,
             parse_colour,
             Some(|a, b, u| Ok(std::array::from_fn(|index| linear(a[index], b[index], u)))),
@@ -444,8 +467,7 @@ impl Sample<'_> {
             )
         })?;
         self.property(
-            owner,
-            "points",
+            (owner, "points", Kind::Points),
             base,
             parse_points,
             Some(|a, b, u| {
@@ -466,8 +488,7 @@ impl Sample<'_> {
     pub fn path_data(&self, owner: Node) -> Result<String> {
         let base = owner.unqualified_attribute("d").context("missing d")?;
         self.property(
-            owner,
-            "d",
+            (owner, "d", Kind::Path),
             Cow::Borrowed(base),
             |raw| Ok(Cow::Borrowed(raw)),
             Some(|a, b, progress| {
@@ -483,14 +504,17 @@ impl Sample<'_> {
     }
 
     pub fn string(&self, owner: Node, name: &str, default: &str) -> Result<String> {
-        self.discrete(owner, name, default, |raw| Ok(raw.to_owned()))
+        let base = owner.unqualified_attribute(name).unwrap_or(default);
+        let parse = |raw: &str| Ok(raw.to_owned());
+        self.property((owner, name, Kind::Text), base.to_owned(), parse, None)
     }
 
     /// A held property with no default stays absent when no track contributes.
     /// An explicitly empty value is still present and must pass its own grammar.
     pub fn optional_string(&self, owner: Node, name: &str) -> Result<Option<String>> {
         let base = owner.unqualified_attribute(name).map(str::to_owned);
-        self.property(owner, name, base, |raw| Ok(Some(raw.to_owned())), None)
+        let parse = |raw: &str| Ok(Some(raw.to_owned()));
+        self.property((owner, name, Kind::Text), base, parse, None)
     }
 
     pub fn discrete<T: Clone>(
@@ -503,17 +527,39 @@ impl Sample<'_> {
         let base = located(owner, || {
             parse(owner.unqualified_attribute(name).unwrap_or(default))
         })?;
-        self.property(owner, name, base, parse, None)
+        self.property((owner, name, Kind::Other), base, parse, None)
     }
 
     fn property<'n, T: Clone>(
         &self,
-        owner: Node<'n, 'n>,
-        name: &str,
+        (owner, name, kind): (Node<'n, 'n>, &str, Kind),
         base: T,
         parse: impl Fn(&'n str) -> Result<T>,
         interpolate: Option<Interpolation<T>>,
     ) -> Result<T> {
+        let read = |key: Node<'n, 'n>, easing: &Easing| {
+            located(key, || {
+                ensure!(
+                    interpolate.is_some() || matches!(easing, Easing::Hold),
+                    "discrete {name} requires hold easing"
+                );
+                parse(key.unqualified_attribute("value").unwrap())
+            })
+        };
+        let now = self.time.map(Now::at);
+        if let Some(tracks) = self.tracks
+            && now != Some(None)
+            && let Some(tracks) = tracks.counted(owner, name)
+        {
+            return counted(
+                tracks,
+                now.flatten(),
+                (owner, kind),
+                base,
+                read,
+                interpolate,
+            );
+        }
         let mut layers = ncf_motion::Layers::new(base);
         for node in owner.children().filter(|node| {
             node.has_tag_name("animate")
@@ -522,26 +568,16 @@ impl Sample<'_> {
             let (track, action) = located(node, || {
                 Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
             })?;
-            let values = track
-                .keys
-                .iter()
-                .map(|key| {
-                    located(key.value, || {
-                        ensure!(
-                            interpolate.is_some() || matches!(key.easing, Easing::Hold),
-                            "discrete {name} requires hold easing"
-                        );
-                        parse(key.value.unqualified_attribute("value").unwrap())
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
+            let keys = track.keys.iter();
+            let values = keys.map(|key| read(key.value, &key.easing));
+            let values = values.collect::<Result<Vec<_>>>()?;
             let Some(time) = self.time else { continue };
             let first = &track.keys[0].time;
             let mut apply = |local: &ExactTime, start: &ExactTime, weight: f64| -> Result<()> {
                 if layers.covered(start) || weight == 0.0 {
                     return Ok(());
                 }
-                if let Some((index, progress)) = track.select(local) {
+                if let Some((index, progress)) = track.select(Cow::Borrowed(local)) {
                     let value = match progress {
                         None => values[index].clone(),
                         Some(progress) => located(track.keys[index + 1].value, || {
@@ -567,6 +603,52 @@ impl Sample<'_> {
             interpolate.context("no fade for a discrete property")?(a, b, weight)
         })
     }
+}
+
+/// The same value from tracks that were read before. `now` is `None` if there
+/// is no time, and then nothing moves.
+fn counted<'n, 't, T>(
+    tracks: impl Iterator<Item = &'t Counted>,
+    now: Option<Now>,
+    (owner, kind): (Node<'n, 'n>, Kind),
+    base: T,
+    read: impl Fn(Node<'n, 'n>, &Easing) -> Result<T>,
+    interpolate: Option<Interpolation<T>>,
+) -> Result<T> {
+    let mut value = base;
+    let mut latest: Option<&Counted> = None;
+    for it in tracks {
+        let keys = &it.track.keys;
+        let node = |index: usize| {
+            let key = owner.document().get_node(keys[index].value);
+            key.expect("the tracks belong to this document")
+        };
+        let read = |index: usize| read(node(index), &keys[index].easing);
+        // A mistake in any key counts, also in one that is never reached.
+        if !it.is(kind) {
+            for index in 0..keys.len() {
+                read(index)?;
+            }
+            it.know(kind);
+        }
+        let covered = latest.is_some_and(|latest| it.starts_before(latest));
+        let Some(now) = now.filter(|_| !covered) else {
+            continue;
+        };
+        if let Some((index, progress)) = it.select(now) {
+            value = match progress {
+                None => read(index)?,
+                Some(progress) => {
+                    let (left, right) = (read(index)?, read(index + 1)?);
+                    located(node(index + 1), || {
+                        interpolate.unwrap()(&left, &right, progress)
+                    })?
+                }
+            };
+            latest = Some(it);
+        }
+    }
+    Ok(value)
 }
 
 pub(super) fn valid_scalar(owner: &str, name: &str, value: f64) -> bool {

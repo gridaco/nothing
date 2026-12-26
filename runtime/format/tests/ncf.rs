@@ -48,6 +48,7 @@ fn source_and_backdrop_blur_keep_separate_values_and_keys() -> anyhow::Result<()
     let sample = Sample {
         rate: Some(&rate),
         time: Some(&time),
+        tracks: None,
     };
     assert_eq!(
         sample.scalar(node_at(&xml, &[0, 1, 0])?, "sigma", Some(0.))?,
@@ -132,6 +133,7 @@ fn camera_views_inherit_the_resolved_viewport_and_sample_in_the_scene_clock() ->
         Sample {
             rate: Some(&rate),
             time: Some(&frame_time(frame, 24, 1)),
+            tracks: None,
         }
         .camera(scene, [80.0, 60.0])
     };
@@ -368,6 +370,7 @@ fn deep_scene_uses_only_unqualified_attributes_for_sampling_and_edits() -> anyho
     let sample = Sample {
         time: None,
         rate: None,
+        tracks: None,
     };
     assert_eq!(sample.scalar(rect, "width", None)?, 9.);
     let edited = doc.replace_attribute(rect.range().start, "width", "10")?;
@@ -546,6 +549,7 @@ fn animation_uses_exact_repeat_boundaries_and_releases_to_an_earlier_track() -> 
         Sample {
             time: Some(&moment),
             rate: Some(&rate),
+            tracks: None,
         }
         .scalar(shape, "translate-x", None)
     };
@@ -772,6 +776,7 @@ fn path_keys_morph_compatible_commands_and_hold_a_different_structure() -> anyho
         Sample {
             time: Some(&seconds(t)?),
             rate: Some(&rate),
+            tracks: None,
         }
         .path_data(path)
     };
@@ -812,6 +817,7 @@ fn path_spline_uses_the_eased_fraction_on_each_repeat() -> anyhow::Result<()> {
         Sample {
             time: Some(&seconds(t)?),
             rate: Some(&rate),
+            tracks: None,
         }
         .path_data(path)
     };
@@ -888,6 +894,7 @@ fn strings_keep_both_mounts_while_their_join_moves() -> anyhow::Result<()> {
         Sample {
             time: Some(&seconds(t)?),
             rate: Some(&rate),
+            tracks: None,
         }
         .points(wire)
     };
@@ -1014,6 +1021,7 @@ fn brush_type_holds_and_restores_progressive_after_the_track() -> anyhow::Result
         let sample = Sample {
             time: Some(&seconds(instant)?),
             rate: Some(&rate),
+            tracks: None,
         };
         assert_eq!(sample.string(brush, "type", "")?, expected);
     }

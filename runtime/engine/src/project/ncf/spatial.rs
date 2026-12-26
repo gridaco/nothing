@@ -76,6 +76,7 @@ pub(super) fn studio(
         let sample = Sample {
             time: None,
             rate: authored_rate.as_ref(),
+            tracks: None,
         };
         let view = sample
             .perspective_camera(root, viewport)?
@@ -334,6 +335,7 @@ mod tests {
             let authored = Sample {
                 time: Some(&time),
                 rate: Some(&rate),
+                tracks: None,
             }
             .perspective_camera(xml.root_element(), viewport)?
             .context("missing authored camera")?;

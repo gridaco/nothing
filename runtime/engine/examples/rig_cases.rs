@@ -44,6 +44,7 @@ fn shape(
     let camera = ncf::Sample {
         time: sample.time.as_ref(),
         rate: sample.rate.as_ref(),
+        tracks: None,
     };
     if let Some(view) = camera.camera(node, viewport)? {
         let [cx, cy] = view.center;

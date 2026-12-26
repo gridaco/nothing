@@ -62,6 +62,7 @@ impl AuthoredFonts {
             Sample {
                 time: None,
                 rate: rate.as_ref(),
+                tracks: None,
             },
             &self.fonts,
             report,
@@ -145,6 +146,7 @@ impl Scene {
                 Sample {
                     time: None,
                     rate: file.rate.as_ref(),
+                    tracks: Some(&file.tracks),
                 },
                 &self.fonts,
                 report,

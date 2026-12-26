@@ -55,7 +55,7 @@ impl DrawableScope {
             host: self.host.as_deref().unwrap_or(root.host),
             sample: Sample {
                 time: self.time.as_deref().or(root.sample.time),
-                rate: root.sample.rate,
+                ..root.sample
             },
             ..*root
         }
@@ -80,6 +80,7 @@ impl<'a> Moment<'a> {
             sample: Sample {
                 time,
                 rate: file.rate.as_ref(),
+                tracks: Some(&file.tracks),
             },
             viewport,
             host,
@@ -244,7 +245,7 @@ impl Moment<'_> {
         Moment {
             sample: Sample {
                 time: Some(time),
-                rate: self.sample.rate,
+                ..self.sample
             },
             ..*self
         }

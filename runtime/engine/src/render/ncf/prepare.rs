@@ -327,6 +327,7 @@ impl Preparation<'_> {
             rig: has_rig
                 .then(|| rig::Rig::prepare(&tree.get().0))
                 .transpose()?,
+            tracks: ncf::Tracks::read(&tree.get().0, rate.as_ref()),
             doc,
             tree,
             picture_source,

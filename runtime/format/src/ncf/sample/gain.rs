@@ -1,10 +1,11 @@
 //! Prepared sequence gain on the output sample grid. Never parse XML in the mixer.
 use super::{
-    ExactTime, FrameRate, Key, Track, TrackTime, UnqualifiedAttributes, finite, linear, located,
+    ExactTime, FrameRate, Key, Position, Track, UnqualifiedAttributes, finite, linear, located,
 };
 use anyhow::{Result, ensure};
 use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
+use std::borrow::Cow;
 
 /// The gain on one use of a sequence, including the base after a track releases.
 #[derive(Debug, PartialEq)]
@@ -86,16 +87,16 @@ impl SequenceGain {
         self.tracks
             .iter()
             .find_map(|track| match track {
-                GainTrack::Grid(t) => t.gain(&i128::from(sample)),
-                GainTrack::Exact(t) => t.gain(&ExactTime::from_integer(sample.into())),
+                GainTrack::Grid(t) => t.gain(i128::from(sample)),
+                GainTrack::Exact(t) => t.gain(Cow::Owned(ExactTime::from_integer(sample.into()))),
             })
             .unwrap_or(self.base)
     }
 }
 
-impl<Time: TrackTime> Track<f64, Time> {
-    fn gain(&self, time: &Time) -> Option<f64> {
-        let (i, progress) = self.select(time)?;
+impl<Time> Track<f64, Time> {
+    fn gain(&self, position: impl Position<Time>) -> Option<f64> {
+        let (i, progress) = self.select(position)?;
         let left = self.keys[i].value;
         Some(match progress {
             None => left,
@@ -137,8 +138,16 @@ impl GainTrack {
     }
 }
 
-impl TrackTime for i128 {
-    fn repeat(&self, start: &Self, last: &Self) -> Self {
+impl Position<i128> for i128 {
+    fn is_before(&self, time: &Self) -> bool {
+        self < time
+    }
+
+    fn is_at(&self, time: &Self) -> bool {
+        self == time
+    }
+
+    fn repeated(self, start: &Self, last: &Self) -> Self {
         start + (self - start) % (last - start)
     }
 
@@ -183,6 +192,7 @@ mod tests {
                 let sample = Sample {
                     time: Some(&time),
                     rate: Some(&rate),
+                    tracks: None,
                 };
                 let expected = sample.scalar(owner, "gain", Some(1.))?;
                 assert_eq!(gain.at_sample(index), expected, "{shift} at {index}");
