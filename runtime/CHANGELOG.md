@@ -100,6 +100,9 @@
   at all, and renaming one of its markers closed the film.
 - You can trim a clip inside a composition that the film also shows in part. If
   that part cut off the end of the clip, the film closed with an error.
+- A movie shows at an odd width or height, too, for example in a film of 853 by
+  480. It used to give an error in place of the picture. For the same reason the
+  timeline showed nothing of movies of some sizes, such as 2560 by 1600.
 - With `--manual-save`, a draft is saved whole when you drop a picture into a
   composition and then take that composition out of the film. The save used to
   stop at the picture, and what came after it wasn't written.

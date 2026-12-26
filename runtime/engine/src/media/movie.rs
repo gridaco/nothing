@@ -169,12 +169,16 @@ impl Movie {
             SourceTransfer::SrgbLimited { matrix } => {
                 format!("{resize}:in_color_matrix={matrix}:in_range=tv:out_range=pc,format=rgba")
             }
-            SourceTransfer::Bt709Limited if same_size => BT709_TO_SRGB.to_owned(),
+            SourceTransfer::Bt709Limited if same_size => bt709_to_srgb(width, height),
             // Reconstruct full chroma at target size before transfer conversion.
             SourceTransfer::Bt709Limited if width < source_width => {
-                format!("{resize},format=yuv444p12,{BT709_TO_SRGB}")
+                let convert = bt709_to_srgb(width, height);
+                format!("{resize},format=yuv444p12,{convert}")
             }
-            SourceTransfer::Bt709Limited => format!("{BT709_TO_SRGB},{resize}"),
+            SourceTransfer::Bt709Limited => {
+                let convert = bt709_to_srgb(source_width, source_height);
+                format!("{convert},{resize}")
+            }
         };
         Self {
             path,
@@ -942,6 +946,19 @@ struct Frame {
 /// through this conversion; then use the declared matrix and range to obtain RGB.
 const BT709_TO_SRGB: &str = "colorspace=iall=bt709:irange=tv:all=bt709:trc=srgb:range=pc:format=yuv444p12,scale=in_color_matrix=bt709:in_range=full:out_range=full,format=rgba";
 
+/// `BT709_TO_SRGB` for pictures of this size. `colorspace` takes even sizes only,
+/// so an odd one gets another column or row before it and loses it afterwards.
+fn bt709_to_srgb(width: u32, height: u32) -> String {
+    let [even_width, even_height] = [width, height].map(|side| side.next_multiple_of(2));
+    if [even_width, even_height] == [width, height] {
+        return BT709_TO_SRGB.to_owned();
+    }
+    // With halved chroma, `pad` would leave out the last column or row.
+    format!(
+        "format=yuv444p12,pad={even_width}:{even_height},{BT709_TO_SRGB},crop={width}:{height}:0:0"
+    )
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum SourceTransfer {
     Srgb,
@@ -1265,6 +1282,73 @@ mod tests {
                 assert_eq!(pixel[3], 255);
                 for (value, reference) in pixel[..3].iter().zip(channels) {
                     assert!(value.abs_diff(reference) <= 1, "{pixel:?} vs {channels:?}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_movie_is_whole_at_odd_sizes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for ([width, height], shown) in [
+            // As the timeline shows a screen of 2560 by 1600.
+            ([160, 100], &[[120, 75]][..]),
+            ([1280, 720], &[[853, 480], [240, 135]]),
+            // A movie of an odd size, smaller, as it is, and larger.
+            ([161, 91], &[[80, 45], [161, 91], [322, 182], [483, 273]]),
+        ] {
+            // The patches of the test above as upright stripes, with halved chroma.
+            let raw = dir.path().join("stripes.yuv");
+            let movie = dir.path().join(format!("{width}.mkv"));
+            let mut planes = Vec::new();
+            for codes in [
+                [16, 126, 235, 120],
+                [128, 128, 128, 90],
+                [128, 128, 128, 160],
+            ] {
+                let row: Vec<u8> = (0..width).map(|x| codes[4 * x / width]).collect();
+                planes.extend(row.repeat(height));
+            }
+            std::fs::write(&raw, planes)?;
+            let output = Command::new("ffmpeg")
+                .args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p"])
+                .args(["-s", &format!("{width}x{height}"), "-r", "1", "-i"])
+                .arg(&raw)
+                .args(["-c:v", "ffv1", "-pix_fmt", "yuv420p", "-vf"])
+                .arg("setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709")
+                .arg(&movie)
+                .output()?;
+            ensure!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            for &[w, h] in shown {
+                let source = IndexedVideo::open(&movie, w as u32, h as u32, FrameRate(1, 1))?;
+                let (picture, _) = VideoReader::default().read(&source, 0)?;
+                assert_eq!(picture.rgba.len(), w * h * 4);
+                // Resizing mixes the colors only where two stripes meet.
+                let mixed = 8 * w.div_ceil(width);
+                for (at, pixel) in picture.rgba.as_chunks::<4>().0.iter().enumerate() {
+                    let [x, y] = [at % w, at / w];
+                    let stripe = 4 * x / w;
+                    if (
+                        4 * x.saturating_sub(mixed) / w,
+                        4 * (x + mixed).min(w - 1) / w,
+                    ) != (stripe, stripe)
+                    {
+                        continue;
+                    }
+                    let expected = [[0, 0, 0], [140; 3], [255; 3], [186, 125, 57]][stripe];
+                    assert!(
+                        pixel[3] == 255
+                            && pixel[..3]
+                                .iter()
+                                .zip(expected)
+                                .all(|(a, b)| a.abs_diff(b) <= 2),
+                        "{width}x{height} shown at {w}x{h}: {pixel:?} at {x}, {y}"
+                    );
                 }
             }
         }
