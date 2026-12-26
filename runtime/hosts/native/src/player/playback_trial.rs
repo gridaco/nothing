@@ -160,7 +160,7 @@ impl PlaybackTrial {
                 longest_hold = longest_hold.max(next_us.saturating_sub(us));
             }
             shots.push(json!({
-                "name":shot.name, "span":[start,end], "presented_during_play":count,
+                "span":[start,end], "presented_during_play":count,
                 "within_audio_slot":on_audio_time, "by_wall_deadline":by_wall_deadline,
                 "longest_unpresented_run":largest_skip.max(end-next),
                 "longest_picture_hold_us":longest_hold,

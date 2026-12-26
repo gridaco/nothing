@@ -3,13 +3,13 @@
 use super::{
     Gpu, TARGET_FORMAT, extent,
     layer::{Layer, TexelColor},
+    linear,
     readback::Readback,
 };
 use crate::{
     camera::Camera,
     graphics::{Exposure, Graphic, PaintCache, PaintStats, SampleTime, SceneLayer, grow},
     media::DecodedFrame,
-    project::Background,
     render::{
         affine::SampledTransform,
         ncf::{ArtworkPatch, Shown},
@@ -64,7 +64,8 @@ impl<'a> FrameInputs<'a> {
 #[derive(Clone, Copy)]
 pub(crate) enum PrimaryPicture<'a> {
     Decoded(&'a DecodedFrame),
-    Background(&'a Background),
+    /// An even color in sRGB.
+    Background([u8; 3]),
     /// Nothing. The picture keeps its alpha.
     Transparent,
 }
@@ -177,20 +178,21 @@ impl Gpu {
         let fit = SampledTransform::scale(scale);
         let mut commands = self.device.create_command_encoder(&Default::default());
 
+        let mut even = |color| {
+            let base = self.render_texture("a background", raster.size);
+            Self::clear(&mut commands, &base, color);
+            (base, TexelColor::LinearPremultiplied)
+        };
         let (base, color) = match primary {
             PrimaryPicture::Decoded(frame) => (
                 self.upload("a movie's frame", authored, &frame.rgba)?,
                 frame.alpha.into(),
             ),
-            PrimaryPicture::Background(material) => (
-                self.background_texture(raster.size, scale, material)?,
-                TexelColor::LinearPremultiplied,
-            ),
-            PrimaryPicture::Transparent => {
-                let base = self.render_texture("transparent base", raster.size);
-                Self::clear(&mut commands, &base, wgpu::Color::TRANSPARENT);
-                (base, TexelColor::LinearPremultiplied)
+            PrimaryPicture::Background(color) => {
+                let [r, g, b] = color.map(|value| f64::from(linear(value)));
+                even(wgpu::Color { r, g, b, a: 1. })
             }
+            PrimaryPicture::Transparent => even(wgpu::Color::TRANSPARENT),
         };
         // The frame of a movie can have another size than the picture, and a
         // camera moves it. Every other base is as large as the picture and stays.
@@ -198,11 +200,9 @@ impl Gpu {
         let moved = matches!(primary, PrimaryPicture::Decoded(_))
             && matches!(camera, Some(Camera::Orthographic { .. }));
         let lays_base = resized || moved || color == TexelColor::LinearStraight;
-        // The rest is painted right into the base, unless that is needed once
-        // more: by the next sample, or by the next frame with this background.
-        let kept = matches!(primary, PrimaryPicture::Background(_));
-        let paints = graphic.is_some() || !overlays.is_empty();
-        let target = if lays_base || exposure.is_some() || (kept && paints) {
+        // The rest is painted right into the base, unless the next sample needs
+        // that once more.
+        let target = if lays_base || exposure.is_some() {
             self.render_texture("composited picture", raster.size)
         } else {
             base.clone()
@@ -355,13 +355,7 @@ fn straight_srgb(rgba: &mut [u8]) {
         }
         let alpha = f32::from(*a) / 255.;
         for value in [r, g, b] {
-            let encoded = f32::from(*value) / 255.;
-            let linear = if encoded <= 0.04045 {
-                encoded / 12.92
-            } else {
-                ((encoded + 0.055) / 1.055).powf(2.4)
-            };
-            let linear = (linear / alpha).min(1.);
+            let linear = (linear(*value) / alpha).min(1.);
             let encoded = if linear <= 0.0031308 {
                 12.92 * linear
             } else {
@@ -475,17 +469,66 @@ mod tests {
         assert_eq!(row(movie, &pan, 2, half)?, "WGB.");
 
         // A background is everywhere, so it has no place that could move.
-        let gray = Background {
-            color: [90; 3],
-            grain: 0,
-            seed: 0,
-        };
-        let gray = PrimaryPicture::Background(&gray);
+        let gray = PrimaryPicture::Background([90; 3]);
         assert_eq!(row(gray, &pan, 2, native)?, "WWGGoooo");
 
         // Twice as large around the middle. Colors mix where they meet.
         let close = row(movie, &camera(still(4.)?, 2.)?, 0, native)?;
         assert_eq!([&close[..3], &close[5..7]], ["WWR", "GG"], "{close}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_background_has_every_color_that_a_byte_can_say() -> Result<()> {
+        let gpu = Gpu::new()?;
+        for value in 0..=255 {
+            let color = [value, 255 - value, value / 2];
+            let inputs = FrameInputs::only([1, 1], PrimaryPicture::Background(color));
+            let (picture, _) = gpu.compose(&inputs, &mut PaintCache::default())?;
+            assert_eq!(picture, [color[0], color[1], color[2], 255]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_open_shutter_takes_scenes_on_their_own_clocks_over_a_background() -> Result<()> {
+        let gpu = Gpu::new()?;
+        // A layer that fills the picture between two columns for one frame.
+        let flash = |frame: u32, [left, right]: [u32; 2], color: &str| -> Result<SceneLayer> {
+            let scene = testing::source(&format!(
+                r#"<scene width="31" height="19" frame-rate="24">
+<sequence begin="{frame}f" dur="1f" source-start="0s"><shape><path d="M{left} 0H{right}V19H{left}Z"/>
+<fill><paint><solid color="{color}"/></paint></fill></shape></sequence></scene>"#
+            ))?;
+            Ok(Arc::new(scene).layer(FrameRate(24, 1)))
+        };
+        let shot = Graphic::Scene(flash(1, [0, 20], "#FA035AFF")?);
+        let above = flash(8, [10, 25], "#0FBE2DFF")?;
+        let draw = |frame: u32, exposure| -> Result<Vec<u8>> {
+            let inputs = FrameInputs {
+                graphic: Some(&shot),
+                clock: frame - 7,
+                overlays: vec![(&above, frame)],
+                exposure,
+                ..FrameInputs::only([31, 19], PrimaryPicture::Background([30, 95, 170]))
+            };
+            Ok(gpu.compose(&inputs, &mut PaintCache::default())?.0)
+        };
+        let open = Exposure {
+            samples: 4,
+            angle_degrees: 180,
+        };
+        let picture = draw(8, Some(open))?;
+        let pixel = |x: usize| &picture[x * 4..x * 4 + 4];
+        assert_eq!(pixel(2), [250, 3, 90, 255]);
+        assert_eq!(pixel(15), [15, 190, 45, 255]);
+        assert_eq!(pixel(28), [30, 95, 170, 255]);
+        let before = draw(7, None)?;
+        assert!(
+            before
+                .chunks_exact(4)
+                .all(|pixel| pixel == [30, 95, 170, 255])
+        );
         Ok(())
     }
 

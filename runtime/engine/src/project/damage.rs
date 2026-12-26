@@ -238,9 +238,7 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
         cameras,
         camera,
         camera_cuts: _,
-        name: _,
         source,
-        source_in,
         duration: _,
         inpoint,
         background,
@@ -249,7 +247,6 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
     before.cameras == *cameras
         && before.camera == *camera
         && before.source == *source
-        && before.source_in == *source_in
         && before.inpoint == *inpoint
         && before.background == *background
         && before.graphic == *graphic

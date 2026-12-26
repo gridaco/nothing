@@ -183,14 +183,8 @@ impl Filmstrip {
                 let source = sources
                     .get(&(path.clone(), size))
                     .context("missing thumbnail source")?;
-                Thumbnail::read_source(
-                    &mut reader,
-                    source,
-                    path,
-                    shot.source_in + local,
-                    proxies.get(path).cloned(),
-                )
-                .map_err(|error| thumbnail_decode_failure(error, path))
+                Thumbnail::read_source(&mut reader, source, path, local, proxies.get(path).cloned())
+                    .map_err(|error| thumbnail_decode_failure(error, path))
             })
         })
     }

@@ -51,13 +51,7 @@ impl ClipThumbnails {
                         .is_none()
                 {
                     return media
-                        .read(
-                            &assets.animations,
-                            source,
-                            size,
-                            project.fps,
-                            shot.source_in + local,
-                        )
+                        .read(&assets.animations, source, size, project.fps, local)
                         .map_err(|error| super::thumbnail_decode_failure(error, source));
                 }
                 let engine = match &mut compositor {

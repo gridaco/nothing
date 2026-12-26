@@ -942,7 +942,7 @@ mod tests {
         ));
         let first = a.submit(&original, sample(), bounds)?;
         let second = b.submit(&other, sample(), bounds)?;
-        edit.shots[0].background.as_mut().unwrap().color = [0, 255, 0];
+        edit.shots[0].background = Some([0, 255, 0]);
         let revision = a.snapshot(&edit, 8, RenderSource::Project)?;
         let third = a.submit(&revision, sample(), bounds)?;
 

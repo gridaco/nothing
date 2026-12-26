@@ -476,14 +476,13 @@ pub struct Shot {
     pub cameras: Vec<crate::camera::Camera>,
     pub camera: Option<String>,
     pub camera_cuts: Vec<crate::camera::CameraCut>,
-    pub name: Option<String>,
     pub source: Option<PathBuf>,
-    pub source_in: u32,
     pub duration: u32,
     /// The frame of the shot's own clock shown at its first frame. Its scene and
     /// its movie both read it. Camera cuts stay in placement frames.
     pub inpoint: u32,
-    pub background: Option<Background>,
+    /// An opaque color in sRGB.
+    pub background: Option<[u8; 3]>,
     pub graphic: Option<Graphic>,
 }
 
@@ -499,16 +498,10 @@ impl Shot {
             cameras: vec![],
             camera: None,
             camera_cuts: vec![],
-            name: None,
             source: None,
-            source_in: 0,
             duration,
             inpoint: 0,
-            background: Some(Background {
-                color,
-                grain: 0,
-                seed: 0,
-            }),
+            background: Some(color),
             graphic: None,
         }
     }
@@ -516,15 +509,6 @@ impl Shot {
     pub(crate) fn scene_3d(&self) -> Option<&Scene3d> {
         self.graphic.as_ref()?.as_scene_3d()
     }
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Background {
-    /// Opaque sRGB color.
-    pub color: [u8; 3],
-    /// Amplitude of stationary grain in 8-bit sRGB levels.
-    pub grain: u8,
-    pub seed: u32,
 }
 
 impl Project {
@@ -684,13 +668,8 @@ impl Project {
                 shot.source.is_some() != shot.background.is_some(),
                 "shot requires exactly one of source or background"
             );
-            ensure!(
-                shot.source.is_some() || shot.source_in == 0,
-                "source_in requires a media source"
-            );
-            shot.source_in
-                .checked_add(shot.inpoint)
-                .and_then(|first| first.checked_add(shot.duration))
+            shot.inpoint
+                .checked_add(shot.duration)
                 .context("source range overflow")?;
             if let Some(scene) = shot.scene_3d() {
                 scene.validate()?;

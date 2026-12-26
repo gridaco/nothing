@@ -336,9 +336,6 @@ impl Changes<'_> {
                 if after.scene_3d().is_some() {
                     thumbnail.push(b.project);
                 }
-                if before.name != after.name {
-                    authored.push(b.project);
-                }
             }
             (Some(InputOwner::Overlay(former)), Some(owner @ InputOwner::Overlay(index))) => {
                 let before = &self.old.overlays[former];

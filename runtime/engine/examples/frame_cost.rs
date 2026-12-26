@@ -86,7 +86,7 @@ fn main() -> Result<()> {
         for frame in start..end {
             samples.push(render_us(&mut engine, frame, args.draft)?.0);
         }
-        shots.push(json!({"name":shot.name, "start":start, "end":end, "render_us":samples}));
+        shots.push(json!({"start":start, "end":end, "render_us":samples}));
         start = end;
     }
     println!(

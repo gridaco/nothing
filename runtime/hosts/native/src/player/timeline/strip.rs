@@ -325,9 +325,6 @@ fn bounds([x, y, width, height]: [f64; 4]) -> Bounds {
 }
 
 fn shot_name(shot: &Shot, index: usize) -> String {
-    if let Some(name) = &shot.name {
-        return name.clone();
-    }
     shot.source
         .as_ref()
         .and_then(|path| path.file_name())
@@ -365,9 +362,11 @@ mod tests {
         Strip::new(&Project::of([16, 16], FrameRate(10, 1), shots)).unwrap()
     }
 
-    fn named(duration: u32, name: &str) -> Shot {
+    /// The strip calls a movie by the name of its file.
+    fn movie(duration: u32, file: &str) -> Shot {
         Shot {
-            name: Some(name.into()),
+            source: Some(file.into()),
+            background: None,
             ..Shot::black(duration)
         }
     }
@@ -445,8 +444,8 @@ mod tests {
     #[test]
     fn a_long_name_ends_before_its_shot_does() {
         let film = film(vec![
-            named(80, "A name that is far too long"),
-            named(220, "Short"),
+            movie(80, "A name that is far too long"),
+            movie(220, "Short"),
         ]);
         for density in [1., 1.25, 2.] {
             let strip = Painted::of(&film, density);
@@ -500,17 +499,7 @@ mod tests {
 
     #[test]
     fn strip_labels_follow_the_edit() {
-        let movie = |shot| Shot {
-            source: Some("media/camera.mov".into()),
-            ..shot
-        };
-        for (shot, label) in [
-            (named(1, "Wing underside"), "Wing underside"),
-            (movie(named(1, "Interview")), "Interview"),
-            (movie(Shot::black(1)), "camera.mov"),
-            (Shot::black(1), "Shot 3"),
-        ] {
-            assert_eq!(shot_name(&shot, 2), label);
-        }
+        assert_eq!(shot_name(&movie(1, "media/camera.mov"), 2), "camera.mov");
+        assert_eq!(shot_name(&Shot::black(1), 2), "Shot 3");
     }
 }

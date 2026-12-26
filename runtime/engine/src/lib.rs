@@ -49,9 +49,9 @@ use std::sync::{
 pub use font_report::{FontReport, FontUse, MissingFontFamily};
 pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest};
 pub use project::{
-    AuthoringDocument, Background, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,
-    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, init_project, lane,
-    read_timeline_name, rename_timeline,
+    AuthoringDocument, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges, OutputDamage, Project,
+    ProjectDamage, RevisionChange, Shot, TimelineChange, init_project, lane, read_timeline_name,
+    rename_timeline,
 };
 #[cfg(feature = "host-audio")]
 #[doc(hidden)]
@@ -688,7 +688,7 @@ impl Engine {
             primary: match (&picture, &shot.background) {
                 (Some(picture), None) => PrimaryPicture::Decoded(picture),
                 (None, Some(_)) if fills_output => PrimaryPicture::Transparent,
-                (None, Some(background)) => PrimaryPicture::Background(background),
+                (None, Some(color)) => PrimaryPicture::Background(*color),
                 _ => anyhow::bail!("expected exactly one primary picture"),
             },
             graphic: shot.graphic.as_ref(),

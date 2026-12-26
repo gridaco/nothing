@@ -6,7 +6,6 @@ use crate::{
         self, FinalPicture, Graphic, PaintCache, PaintStats, PathTrace, Scalar, ScalarKey,
         SceneLayer, ScenePlane, Timing, UsdInstance,
     },
-    project::Background,
     render::{
         gpu::{FrameInputs, PrimaryPicture},
         ncf::testing,
@@ -14,12 +13,6 @@ use crate::{
 };
 use nothing_spatial::{Material, Vertex};
 use std::{fs, path::Path};
-
-const BLACK: Background = Background {
-    color: [0; 3],
-    grain: 0,
-    seed: 0,
-};
 
 fn n(value: f32) -> Scalar {
     value.try_into().unwrap()
@@ -79,7 +72,7 @@ fn frame(
         clock,
         camera: Some(camera),
         raster,
-        ..FrameInputs::only(size, PrimaryPicture::Background(&BLACK))
+        ..FrameInputs::only(size, PrimaryPicture::Background([0; 3]))
     };
     gpu.compose(&inputs, cache)
 }

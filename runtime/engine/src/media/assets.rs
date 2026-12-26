@@ -122,11 +122,7 @@ impl PreparedAnimations {
         };
         for shot in &project.shots {
             if let Some(source) = &shot.source {
-                let start = shot
-                    .source_in
-                    .checked_add(shot.inpoint)
-                    .context("source range overflow")?;
-                add(source, project.size, start, shot.duration)?;
+                add(source, project.size, shot.inpoint, shot.duration)?;
             }
         }
         Ok(profiles)

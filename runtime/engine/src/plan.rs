@@ -77,7 +77,7 @@ impl Project {
                 CameraSelection::Identity
             },
             source: shot.source.clone(),
-            source_frame: shot.source.as_ref().map(|_| shot.source_in + shot_frame),
+            source_frame: shot.source.as_ref().map(|_| shot_frame),
             overlays: self
                 .active_overlays(frame)
                 .map(|(_, overlay, local_frame)| OverlayFrameRequest {
@@ -94,10 +94,10 @@ mod tests {
     use super::*;
     use crate::FrameRate;
 
-    fn movie(source_in: u32, duration: u32) -> Shot {
+    fn movie(inpoint: u32, duration: u32) -> Shot {
         Shot {
             source: Some("cut.mov".into()),
-            source_in,
+            inpoint,
             background: None,
             ..Shot::black(duration)
         }
@@ -112,7 +112,7 @@ mod tests {
         );
         assert_eq!(film.duration()?, 9);
         let request = film.request(1)?;
-        assert_eq!((request.shot_frame, request.source_frame), (1, Some(18)));
+        assert_eq!((request.shot_frame, request.source_frame), (18, Some(18)));
         let request = film.request(5)?;
         assert_eq!((request.shot_frame, request.source_frame), (1, None));
         assert_eq!(request.source, None);
@@ -123,7 +123,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shot_has_either_a_movie_or_a_background_and_trims_only_a_movie() {
+    fn a_shot_has_either_a_movie_or_a_background() {
         let refuse = |shot, message: &str| {
             let film = Project::of([24, 16], FrameRate(30, 1), vec![shot, Shot::black(5)]);
             let error = film.validate().unwrap_err().to_string();
@@ -139,11 +139,6 @@ mod tests {
             ..Shot::black(3)
         };
         refuse(both, "exactly one of source or background");
-        let trimmed = Shot {
-            source_in: 1,
-            ..Shot::black(3)
-        };
-        refuse(trimmed, "source_in requires a media source");
         refuse(movie(u32::MAX, 3), "source range overflow");
     }
 }

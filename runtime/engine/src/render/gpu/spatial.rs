@@ -4,6 +4,7 @@ use super::{
     Gpu,
     compose::Painting,
     layer::{Layer, TexelColor},
+    linear,
 };
 use crate::{
     camera::PerspectiveView,
@@ -47,15 +48,6 @@ impl SpatialPass {
         if [self.output.width(), self.output.height()] != size {
             self.output = gpu.render_texture("resolved spatial group", size);
         }
-    }
-}
-
-fn linear(value: u8) -> f32 {
-    let x = f32::from(value) / 255.;
-    if x <= 0.04045 {
-        x / 12.92
-    } else {
-        ((x + 0.055) / 1.055).powf(2.4)
     }
 }
 

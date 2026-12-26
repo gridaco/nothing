@@ -1,5 +1,4 @@
 //! The compositor: it paints the frames of a film on the graphics card.
-mod background;
 mod card;
 mod compose;
 mod layer;
@@ -22,8 +21,6 @@ pub(crate) struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     layer_pipeline: wgpu::RenderPipeline,
-    background_pipeline: wgpu::RenderPipeline,
-    background: RefCell<Option<background::Cached>>,
     exposure_pipeline: wgpu::RenderPipeline,
     scenes: Scenes,
     spatial: RefCell<Option<spatial::SpatialPass>>,
@@ -36,6 +33,16 @@ fn extent([width, height]: [u32; 2]) -> wgpu::Extent3d {
         width,
         height,
         depth_or_array_layers: 1,
+    }
+}
+
+/// How much light a stored value of a color is.
+fn linear(value: u8) -> f32 {
+    let stored = f32::from(value) / 255.;
+    if stored <= 0.04045 {
+        stored / 12.92
+    } else {
+        ((stored + 0.055) / 1.055).powf(2.4)
     }
 }
 
@@ -61,12 +68,6 @@ impl Gpu {
                 Self::pipeline(&device, "a layer", include_str!("gpu/layer.wgsl"), over)?,
                 Self::pipeline(
                     &device,
-                    "the background",
-                    include_str!("gpu/background.wgsl"),
-                    None,
-                )?,
-                Self::pipeline(
-                    &device,
                     "the exposure",
                     include_str!("gpu/exposure.wgsl"),
                     None,
@@ -77,15 +78,13 @@ impl Gpu {
         if let Some(trouble) = card.trouble() {
             return Err(trouble);
         }
-        let [layer_pipeline, background_pipeline, exposure_pipeline] =
+        let [layer_pipeline, exposure_pipeline] =
             pipelines.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
         Ok(Self {
             card,
             device,
             queue,
             layer_pipeline,
-            background_pipeline,
-            background: Default::default(),
             exposure_pipeline,
             scenes,
             spatial: Default::default(),
@@ -172,7 +171,6 @@ impl Gpu {
             lost.shaders = self.scenes.suspects(self.card.gave_up_on());
         }
         self.scenes = Scenes::new(&self.device, &self.queue);
-        self.background.take();
         self.spatial.take();
         Some(trouble)
     }
