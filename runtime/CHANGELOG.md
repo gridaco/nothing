@@ -2,52 +2,19 @@
 
 ## Unreleased
 
-- Introduce [libnothing](../sdk/README.md) for Python and JavaScript.
-  Python uses `import nothing` for authoring and `nothing.editor` for native
-  project edits. JavaScript exports authoring from `libnothing` and native
-  runtime lookup from `libnothing/runtime`. The TypeScript editor kit
-  remains a separate package. Both can link a
-  [shader of your own](../ncf/spec/filters.md#shaders), which is provisional.
-- A camera can have a [`<filter>`](../ncf/spec/filters.md#on-a-camera) of its own, with
-  every blur and shadow that a layer can have. It works on the finished picture
-  of the camera's scene. Past the frame the colors at its edge go on, so a blur
-  leaves no dark rim. This is provisional, too.
-- A layer or a camera can have a [shader of your own](../ncf/spec/filters.md#shaders):
-  a WGSL function in a file beside the scene, with numbers and colors that the
-  scene sets and keys. It works in the units of what it is on, wherever that is
-  moved, turned or enlarged. A mistake names the file, the line and the reason,
-  or the control. `nothing check` finds most of them and runs nothing. One that
-  takes too long ends with an error, and isn't tried again and again. The rules
-  are provisional.
-- The shaders of a project run only with your consent, because a shader is a
-  program. The desktop app asks once for each film, or for a scene without one,
-  and keeps the answer on your computer. **File → Run This Project's Shaders**
-  changes it.
-  `nothing render`, `thumbnail`, `export` and `editor`, the native player and
-  `nothing-host` take `--allow-shaders`. Hosts that embed the editor kit pass
-  `shaders` to `bindViewer`. `NativeSession.beginOpening` takes its options as
-  one object now, like `NativeSession.open`.
-- If a newly linked file can be read but not painted, the editor goes on as
-  soon as you mend it. It used to need a reload by hand.
-- Exported films match the preview. Export applied the Rec. 709 camera curve,
-  which crushed shadows. It now keeps the preview's colors and tags the file as
-  sRGB. The engine takes these files back as footage.
-- An export that stops says at which frame. It used to blame the encoder for a
-  frame that couldn't be painted.
-- Others can open an exported film, the files of a new one and the scenes that
-  the editor creates, like any new file of yours. Only you could read them.
-- Text on a steeply tilted plane stays readable. A plane too large to draw in
-  full detail spends that detail on its artwork, not on the empty ground.
-- Scenes with many keys render faster because the engine reads each scene file
-  once instead of on every frame.
-- Footage inside a scene stays smooth when it is enlarged or turned, like a
-  still. An enlarged clip used to show square pixels.
-- A scene with a masked group can leave the frame. The frame used to fail with
-  "backdrop mask has no viewport".
-- A backdrop blur at the edge of the frame keeps its colors when its group has
-  a shadow that falls far, or a wide blur. It used to get a dark rim there.
-- A masked group can be turned while it is scaled down to almost nothing. The
-  frame used to fail with "backdrop mask transform is singular".
+- Introduce [libnothing](../sdk/README.md) for Python and JavaScript. Python
+  uses `import nothing` for authoring and `nothing.editor` for native project
+  edits. JavaScript exports authoring from `libnothing` and native runtime
+  lookup from `libnothing/runtime`. The TypeScript editor kit remains a separate
+  package.
+
+The engine has a painter of its own in place of Skia, and a scene can bring its
+own shaders. For that the scene format gains `<shader>`, `<param>` and a
+`<filter>` on the camera, all of them provisional. The timeline format stays the
+same, and saved projects open as before.
+
+**A painter of its own**
+
 - The engine paints scenes with a painter of its own, always on the graphics
   card. The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an
   error now. Without a graphics card, a driver that works in software still
@@ -57,40 +24,88 @@
 - Skia is gone from the engine. The programs are almost a third smaller, and a
   first build needs neither Ninja nor a download of Skia. In the npm packages
   the notices of the Rust crates are in `third-party/rust` now.
+- The engine looks for installed fonts by itself. It finds the same ones as
+  before. If the system can't be asked, the error says why.
 - Previews show a draft while something moves: while a film plays, while you
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports
   are always finished.
-- Hosts can seek while an export runs. `seek` used to fail with "export in
-  progress", so a film that an export stopped would have kept its draft.
 - A frame that the graphics card gave up on is painted again on a fresh start
   of the card. If that fails too, the error says why and which scene it was.
   On a Mac such a frame used to be shown or exported with parts missing.
-- A scene can hold hundreds of masked images. Such a scene used to lose the
-  graphics card on its first frame.
-  ([#212](https://github.com/gridaco/nothing/issues/212))
+
+**Shaders and filters**
+
+- A layer or a camera can have a [shader of your own](../ncf/spec/filters.md#shaders):
+  a WGSL function in a file beside the scene, with numbers and colors that the
+  scene sets and keys. It works in the units of what it is on, wherever that is
+  moved, turned or enlarged. The [Python and JavaScript SDKs](../sdk/README.md)
+  can link one, too. A mistake names the file, the line and the reason, or the
+  control. `nothing check` finds most of them and runs nothing. One that takes
+  too long ends with an error, and isn't tried again and again. The rules are
+  provisional.
+- The shaders of a project run only with your consent, because a shader is a
+  program. The desktop app asks once for each film, or for a scene without one,
+  and keeps the answer on your computer. **File → Run This Project's Shaders**
+  changes it. `nothing render`, `thumbnail`, `export` and `editor`, the native
+  player and `nothing-host` take `--allow-shaders`.
+- A camera can have a [`<filter>`](../ncf/spec/filters.md#on-a-camera) of its own, with
+  every blur and shadow that a layer can have. It works on the finished picture
+  of the camera's scene. Past the frame the colors at its edge go on, so a blur
+  leaves no dark rim. This is provisional, too.
+
+**Pictures**
+
+- Strokes and trims are exact at any size. The edge of a stroke could be off by
+  a fifth of a unit. A stroke that is wider than the bend it follows fills the
+  middle of it, where it used to leave a hole.
 - No thin line shines through where shapes meet or cover each other exactly.
-- Footage inside a scene stays smooth when it shrinks. Small clips used to
-  flicker and show jagged edges.
+- A blur or a shadow can be as wide as you like. Those wider than 532 pixels
+  used to look as if they had 532.
 - Planes that are out of a camera's focus blur smoothly. A strong blur used to
   show copies of the picture.
 - A shadow without any blur stays crisp while it moves slowly. It used to jump
   from pixel to pixel or turn soft in between.
 - Blurs, shadows and glass look right on a steeply tilted plane. All of the
   plane used to smear, or it vanished.
-- A blur or a shadow can be as wide as you like. Those wider than 532 pixels
-  used to look as if they had 532.
-- Turning or moving a layer in the editor writes only the values that change.
-  It could also write a move of 0.000000001.
-- Strokes and trims are exact at any size. The edge of a stroke could be off by
-  a fifth of a unit. A stroke that is wider than the bend it follows fills the
-  middle of it, where it used to leave a hole.
-- A marquee in the editor finds every layer that it touches. It could miss very
-  large ones.
-- The editor paints the outline, the handles and the labels of a selection on
-  the graphics card, too. They follow faster in a large window. The digits of
-  a turned label used to stand unevenly. The native player does the same with
-  the strip under a film.
+- Text on a steeply tilted plane stays readable. A plane too large to draw in
+  full detail spends that detail on its artwork, not on the empty ground.
+- A backdrop blur at the edge of the frame keeps its colors when its group has
+  a shadow that falls far, or a wide blur. It used to get a dark rim there.
+- A scene with a masked group can leave the frame. The frame used to fail with
+  "backdrop mask has no viewport".
+- A masked group can be turned while it is scaled down to almost nothing. The
+  frame used to fail with "backdrop mask transform is singular".
+- A scene can hold hundreds of masked images. Such a scene used to lose the
+  graphics card on its first frame.
+  ([#212](https://github.com/gridaco/nothing/issues/212))
+- A brushed stroke in groups that stretch it far more one way than the other
+  paints in a fraction of a second. It could take minutes.
+- Scenes with many keys render faster because the engine reads each scene file
+  once instead of on every frame.
+- A brush whose PNG file is cut off or damaged is an error now, and the message
+  names the brush. It used to paint a part of the file, or nothing.
+
+**Footage and exports**
+
+- Exported films match the preview. Export applied the Rec. 709 camera curve,
+  which crushed shadows. It now keeps the preview's colors and tags the file as
+  sRGB. The engine takes these files back as footage.
+- An export that stops says at which frame. It used to blame the encoder for a
+  frame that couldn't be painted.
+- Others can open an exported film, the files of a new one and the scenes that
+  the editor creates, like any new file of yours. Only you could read them.
+- Footage inside a scene stays smooth when it is enlarged or turned, like a
+  still. An enlarged clip used to show square pixels.
+- Footage inside a scene stays smooth when it shrinks. Small clips used to
+  flicker and show jagged edges.
+- A movie shows at an odd width or height, too, for example in a film that
+  measures 853 by 480 pixels. It used to give an error in place of the picture.
+  For the same reason the timeline showed nothing of movies of some sizes, such
+  as 2560 by 1600.
+
+**Editor and app**
+
 - Arrow keys move the selected layer in the app again. The layer did move in
   its file, but the app refused the answer. Then nothing else worked until the
   film was closed and opened.
@@ -105,27 +120,36 @@
   at all, and renaming one of its markers closed the film.
 - You can trim a clip inside a composition that the film also shows in part. If
   that part cut off the end of the clip, the film closed with an error.
-- The list of media works with a named pipe in the film's folder. The editor used
-  to wait for the pipe and answered nothing more.
-- A movie shows at an odd width or height, too, for example in a film of 853 by
-  480. It used to give an error in place of the picture. For the same reason the
-  timeline showed nothing of movies of some sizes, such as 2560 by 1600.
 - With `--manual-save`, a draft is saved whole when you drop a picture into a
   composition and then take that composition out of the film. The save used to
   stop at the picture, and what came after it wasn't written.
+- If a newly linked file can be read but not painted, the editor goes on as
+  soon as you mend it. It used to need a reload by hand.
+- The list of media works with a named pipe in the film's folder. The editor used
+  to wait for the pipe and answered nothing more.
 - Edits, undo and redo are quick in a scene with movies that is open by itself,
   as they are in a film. Each one used to read the movies again from start to
   end. The native player did that, too, whenever a file changed on disk.
 - You can select a layer in a window that is wider than 8,192 pixels, across
   several large screens. The editor used to lose its connection there.
-- A brushed stroke in groups that stretch it far more one way than the other
-  paints in a fraction of a second. It could take minutes.
-- The search for installed fonts is Nothing's own. It finds the same ones as
-  before. If the system can't be asked, the error says why.
+- A marquee in the editor finds every layer that it touches. It could miss very
+  large ones.
+- Turning or moving a layer in the editor writes only the values that change.
+  It could also write a move of 0.000000001.
+- The editor paints the outline, the handles and the labels of a selection on
+  the graphics card, too. They follow faster in a large window. The digits of
+  a turned label used to stand unevenly. The native player does the same with
+  the strip under a film.
 - A PNG that is stored lying on its side is no longer cropped when you drop it
   into a film. The new scene used to have the size from before the turn.
-- A brush whose PNG file is cut off or damaged is an error now, and the message
-  names the brush. It used to paint a part of the file, or nothing.
+
+**For hosts and scripts**
+
+- For hosts that embed the editor kit: pass `shaders` to `bindViewer`.
+  `NativeSession.beginOpening` takes its options as one object now, like
+  `NativeSession.open`.
+- Hosts can seek while an export runs. `seek` used to fail with "export in
+  progress", so a film that an export stopped would have kept its draft.
 - For hosts of the editor: the reply to `layerGeometry` has no `clips`, and its
   `visibility` is never `empty`. Both belonged to kinds of layers from before
   `.nothing` files, which no film can hold.
