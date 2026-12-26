@@ -1,5 +1,5 @@
 //! Paints what an app shows around a film, such as the outline of what is
-//! selected.
+//! selected or a panel below it.
 //!
 //! The painter is the same as for the film, but it works on a graphics device
 //! of its own. So nothing here waits for a picture of the film, and if one of
@@ -20,6 +20,9 @@ pub use text::{InterfaceFont, Text};
 
 /// So many squares are painted together at most.
 const MOST: usize = 1024;
+
+/// So many pixels one picture has at most on each side.
+const LONGEST: u32 = 8192;
 
 pub const fn rgb(red: u8, green: u8, blue: u8) -> Color {
     Color {
@@ -48,9 +51,11 @@ pub struct InterfacePainter {
 }
 
 impl InterfacePainter {
-    /// Paint what lies in a window that begins at `origin` and has `size`
-    /// pixels. One unit is a pixel. The answer is RGBA with 8 bits each, row by
-    /// row, and the colors aren't multiplied by their alpha.
+    /// Paint what lies over a film, in a window that begins at `origin` and has
+    /// `size` pixels. One unit is a pixel. The answer is RGBA with 8 bits each,
+    /// row by row, and the colors aren't multiplied by their alpha.
+    ///
+    /// Only the parts of the window are painted that something reaches.
     pub fn paint(&mut self, items: &Items, origin: [u32; 2], size: [u32; 2]) -> Result<Vec<u8>> {
         let mut pixels = vec![0; size[0] as usize * size[1] as usize * 4];
         let origin = origin.map(f64::from);
@@ -67,24 +72,50 @@ impl InterfacePainter {
             }
             let pictures = sheets.iter().map(|squares| sheet(squares, origin));
             let pictures: Vec<_> = pictures.collect();
-            let painted = self.read(&pictures).or_else(|error| {
-                // A card that was lost doesn't come back, but a new one works.
-                if error.is::<DeviceLost>() {
-                    self.read(&pictures)
-                } else {
-                    Err(error)
-                }
-            })?;
-            for (squares, painted) in sheets.into_iter().zip(painted) {
+            for (squares, painted) in sheets.into_iter().zip(self.read(&pictures)?) {
                 for (number, square) in squares.iter().enumerate() {
                     let from = spot(number, squares.len());
-                    cut_out(&painted, from, &mut pixels, size, square.corner);
+                    cut_out(
+                        (&painted, from, [SIDE; 2]),
+                        &mut pixels,
+                        size,
+                        square.corner,
+                    );
                 }
             }
         }
     }
 
+    /// Paint a panel with so many pixels, which has something everywhere. The
+    /// answer is like that of [`paint`](Self::paint).
+    pub fn panel(&mut self, items: &Items, size: [u32; 2]) -> Result<Vec<u8>> {
+        let begins = |axis: usize| (0..size[axis]).step_by(LONGEST as usize);
+        let corners = begins(1).flat_map(|y| begins(0).map(move |x| [x, y]));
+        let corners: Vec<_> = corners.collect();
+        let pictures = corners.iter().map(|corner| {
+            let sides = [0, 1].map(|axis| LONGEST.min(size[axis] - corner[axis]));
+            Picture::of(sides, moved(items, corner.map(|at| -f64::from(at))))
+        });
+        let pictures: Vec<_> = pictures.collect();
+        let mut pixels = vec![0; size[0] as usize * size[1] as usize * 4];
+        for (corner, painted) in corners.into_iter().zip(self.read(&pictures)?) {
+            cut_out((&painted, [0; 2], painted.size), &mut pixels, size, corner);
+        }
+        Ok(pixels)
+    }
+
     fn read(&mut self, pictures: &[Picture]) -> Result<Vec<Readback>> {
+        self.read_once(pictures).or_else(|error| {
+            // A card that was lost doesn't come back, but a new one works.
+            if error.is::<DeviceLost>() {
+                self.read_once(pictures)
+            } else {
+                Err(error)
+            }
+        })
+    }
+
+    fn read_once(&mut self, pictures: &[Picture]) -> Result<Vec<Readback>> {
         let mut equipment = match self.equipment.take() {
             Some(equipment) => equipment,
             None => Equipment::open()?,
@@ -94,6 +125,17 @@ impl InterfacePainter {
         self.equipment = Some(equipment);
         Ok(painted)
     }
+}
+
+/// All things, but somewhere else.
+fn moved(items: &Items, by: [f64; 2]) -> Items {
+    let mut moved = Items::default();
+    let group = moved.open();
+    for thing in items {
+        moved.copy(&thing);
+    }
+    moved.close(group, Place::HERE.moved(by), Group::default());
+    moved
 }
 
 /// Some squares side by side, each where [`spot`] says.
@@ -138,15 +180,21 @@ fn spot(number: usize, squares: usize) -> [u32; 2] {
     [number % across, number / across].map(|count| count as u32 * SIDE)
 }
 
-/// Bring a square from its sheet to its place in a window with so many pixels.
-fn cut_out(sheet: &Readback, from: [u32; 2], window: &mut [u8], size: [u32; 2], to: [u32; 2]) {
-    let [width, height] = [0, 1].map(|axis| SIDE.min(size[axis] - to[axis]));
+/// Bring a part of what was painted to its place in a window with so many
+/// pixels. The part has a corner and two sides.
+fn cut_out(
+    (painted, from, sides): (&Readback, [u32; 2], [u32; 2]),
+    window: &mut [u8],
+    size: [u32; 2],
+    to: [u32; 2],
+) {
+    let [width, height] = [0, 1].map(|axis| sides[axis].min(size[axis] - to[axis]));
     let bytes = |[x, y]: [u32; 2], row: u32, across: u32| {
         let start = ((y + row) as usize * across as usize + x as usize) * 4;
         start..start + width as usize * 4
     };
     for row in 0..height {
-        let from = &sheet.pixels[bytes(from, row, sheet.size[0])];
+        let from = &painted.pixels[bytes(from, row, painted.size[0])];
         let to = &mut window[bytes(to, row, size[0])];
         for (from, to) in from.as_chunks().0.iter().zip(to.as_chunks_mut().0) {
             *to = straight(*from);
@@ -155,12 +203,12 @@ fn cut_out(sheet: &Readback, from: [u32; 2], window: &mut [u8], size: [u32; 2], 
 }
 
 /// The same color, but not multiplied by its alpha any more.
-fn straight([red, green, blue, alpha]: [u8; 4]) -> [u8; 4] {
+fn straight(color @ [red, green, blue, alpha]: [u8; 4]) -> [u8; 4] {
+    if matches!(alpha, 0 | 255) {
+        return color;
+    }
     let whole = u32::from(alpha);
-    let part = |part: u8| match whole {
-        0 => 0,
-        _ => ((u32::from(part) * 255 + whole / 2) / whole).min(255) as u8,
-    };
+    let part = |part: u8| ((u32::from(part) * 255 + whole / 2) / whole).min(255) as u8;
     [part(red), part(green), part(blue), alpha]
 }
 
@@ -258,21 +306,20 @@ mod tests {
         items.close(group, Place::HERE, about);
 
         let (origin, size) = ([701, 97], [290, 230]);
-        let squares = InterfacePainter::default().paint(&items, origin, size)?;
-        let mut whole = Items::default();
-        let group = whole.open();
-        for thing in &items {
-            whole.copy(&thing);
-        }
-        let place = Place::HERE.moved(origin.map(|at| -f64::from(at)));
-        whole.close(group, place, Group::default());
-        let whole = &Equipment::open()?.read(&[Picture::of(size, whole)])?[0];
+        let mut painter = InterfacePainter::default();
+        let squares = painter.paint(&items, origin, size)?;
+        let whole = painter.panel(&moved(&items, origin.map(|at| -f64::from(at))), size)?;
+        // How much of each color shows.
+        let shown = |pixel: &[u8]| {
+            let alpha = u32::from(pixel[3]);
+            let [red, green, blue] =
+                [0, 1, 2].map(|part| (u32::from(pixel[part]) * alpha + 127) / 255);
+            [red, green, blue, alpha]
+        };
         let mut uneven = 0;
-        for (one, other) in squares.chunks(4).zip(whole.pixels.chunks(4)) {
-            let alpha = u32::from(one[3]);
-            let one = [0, 1, 2].map(|part| (u32::from(one[part]) * alpha + 127) / 255);
-            let one = [one[0], one[1], one[2], alpha];
-            let far = (0..4).map(|part| one[part].abs_diff(u32::from(other[part])));
+        for (one, other) in squares.chunks(4).zip(whole.chunks(4)) {
+            let [one, other] = [one, other].map(shown);
+            let far = (0..4).map(|part| one[part].abs_diff(other[part]));
             // An edge that runs through a sample may take it or leave it.
             let far = far.max().unwrap();
             assert!(far <= 17, "{one:?} is not {other:?}");
@@ -314,6 +361,26 @@ mod tests {
         let wide = one(filled(Outline::from(Bounds::of([3000.; 2])), RED));
         let pixels = painter.paint(&wide, [0; 2], size)?;
         assert!(pixels.chunks(4).all(|pixel| pixel == [255, 0, 0, 255]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_panel_can_be_wider_than_a_texture() -> Result<()> {
+        let mut items = one(filled(Outline::from(Bounds::of([20_000., 9.])), RED));
+        let late = Bounds::of([3., 2.]).moved([f64::from(LONGEST) - 1., 5.]);
+        items.push(Place::HERE, filled(Outline::from(late), rgb(0, 0, 255)));
+        let size = [LONGEST + 5, 9];
+        let pixels = InterfacePainter::default().panel(&items, size)?;
+        for (number, pixel) in pixels.chunks(4).enumerate() {
+            let at = [number as u32 % size[0], number as u32 / size[0]];
+            let is_late = (LONGEST - 1..LONGEST + 2).contains(&at[0]) && (5..7).contains(&at[1]);
+            let color = if is_late {
+                [0, 0, 255, 255]
+            } else {
+                [255, 0, 0, 255]
+            };
+            assert_eq!(pixel, color, "{at:?}");
+        }
         Ok(())
     }
 
