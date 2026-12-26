@@ -1,8 +1,8 @@
 //! The box that a shader of an author paints in: the smallest one that holds
 //! everything that was painted before it, however little of that can be seen.
 use crate::{
-    Bounds, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Group, Iter, Kind, Mask, Merged, Mesh, Outline,
-    Place, Shape, Within,
+    Bounds, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Group, Iter, Kind, Mask, Merged, Mesh, Place,
+    Shape, Within,
 };
 
 /// Tell each [`Look`](crate::Look) of a group where it paints. The things stand
@@ -51,76 +51,16 @@ fn of_mesh(way: &Place, mesh: &Mesh) -> Bounds {
     around
 }
 
-/// Exactly around it, also where it is round.
-fn of_outline(way: &Place, outline: &Outline) -> Bounds {
-    let mut around = Bounds::NOTHING;
-    outline.any_curve(|curve| {
-        let ends = [way.across, way.down].map(|[a, b, c]| {
-            // Along one axis it is a fraction of two sums.
-            let parts = curve.iter();
-            let parts = parts.map(|[x, y, weight]| [a * x + b * y + c * weight, *weight]);
-            farthest(&parts.collect::<Vec<_>>())
-        });
-        around.meet([ends[0][0], ends[1][0]]);
-        around.meet([ends[0][1], ends[1][1]]);
-        false
-    });
-    around
-}
-
 fn of_box_shadow(way: &Place, about: &BoxShadow) -> Bounds {
     match &about.caster {
         // It falls all over the box, more or less.
-        _ if about.inset => of_outline(way, &about.edge),
+        _ if about.inset => about.edge.around(way),
         Some(caster) => {
-            let caster = of_outline(&Place::HERE, caster);
+            let caster = caster.around(&Place::HERE);
             way.around(&softened(caster, about.shadow.sigma, about.shadow.offset))
         }
         None => Bounds::NOTHING,
     }
-}
-
-/// The lowest and the highest point of a curve that runs along one axis. Its
-/// points are multiplied by their weights.
-fn farthest(curve: &[[f64; 2]]) -> [f64; 2] {
-    // Where it turns back, a sum of three parts is zero: the first one times
-    // the square of what is left of the way, the second one times both shares,
-    // and the third one times the square of what is done.
-    let cross = |a: usize, b: usize| curve[b][0] * curve[a][1] - curve[a][0] * curve[b][1];
-    let turns = match curve.len() {
-        3 => roots(cross(0, 1), cross(0, 2), cross(1, 2)),
-        4 => {
-            let step = |at: usize| curve[at + 1][0] - curve[at][0];
-            roots(step(0), 2. * step(1), step(2))
-        }
-        _ => [f64::NAN; 2],
-    };
-    let turns = turns.into_iter().filter(|turn| (0. ..=1.).contains(turn));
-    let mut ends = [f64::INFINITY, f64::NEG_INFINITY];
-    for share in [0., 1.].into_iter().chain(turns) {
-        let mut points = curve.to_vec();
-        while points.len() > 1 {
-            let between =
-                |pair: &[[f64; 2]]| [0, 1].map(|n| pair[0][n] * (1. - share) + pair[1][n] * share);
-            points = points.windows(2).map(between).collect();
-        }
-        let [at, weight] = points[0];
-        ends = [ends[0].min(at / weight), ends[1].max(at / weight)];
-    }
-    ends
-}
-
-/// How much of the way is done where such a sum is zero.
-fn roots(first: f64, both: f64, last: f64) -> [f64; 2] {
-    let half = -(both + (both * both - 4. * first * last).sqrt().copysign(both)) / 2.;
-    // Done, for each part that is left.
-    [half / last, first / half].map(|ratio| {
-        if ratio.is_infinite() {
-            1.
-        } else {
-            ratio / (1. + ratio)
-        }
-    })
 }
 
 enum Step<'a> {
@@ -156,8 +96,8 @@ fn around(inside: Iter<'_>) -> Bounds {
                 let way = way.after(&thing.item.place);
                 match &thing.item.kind {
                     Kind::Drawing(drawing) => match &drawing.shape {
-                        Shape::Outline(outline) => of_outline(&way, outline),
-                        Shape::Mark(mark) => of_outline(&way, &mark.footprint),
+                        Shape::Outline(outline) => outline.around(&way),
+                        Shape::Mark(mark) => mark.footprint.around(&way),
                     },
                     Kind::BoxShadow(shadow) => of_box_shadow(&way, shadow),
                     Kind::Footage(frame) => way.around(&Bounds::of(frame.size().map(f64::from))),
@@ -198,7 +138,7 @@ fn closed(group: &Group, way: &Place, inside: Bounds, mask: Bounds) -> Bounds {
         effects => way.around(&effects.iter().fold(inside, after)),
     };
     let mask = match &group.mask {
-        Some(Mask::Outline { place, outline }) => Some(of_outline(&way.after(place), outline)),
+        Some(Mask::Outline { place, outline }) => Some(outline.around(&way.after(place))),
         Some(Mask::Silhouette(mesh)) => Some(of_mesh(way, mesh)),
         Some(Mask::Painted { .. }) => Some(mask),
         None => None,
@@ -211,7 +151,7 @@ fn closed(group: &Group, way: &Place, inside: Bounds, mask: Bounds) -> Bounds {
     if let Some(behind) = &group.behind {
         // Scenes limit it in one of these ways. Without any it has no box.
         extent = extent.with(match &behind.within {
-            Some(outline) => of_outline(way, outline),
+            Some(outline) => outline.around(way),
             None if mask.is_some() || clip.is_some() => Bounds::EVERYWHERE,
             None => Bounds::NOTHING,
         });
@@ -227,7 +167,8 @@ mod tests {
     use super::*;
     use crate::{
         Alpha, Bent, Blend, Clip, Color, Content, Drawing, Fill, Format, Grid, Ink, Items, Look,
-        OpenGroup, Picture, Pixels, Reading, Rule, Scene, Shader, Shadow, Shared, Trace, Verb,
+        OpenGroup, Outline, Picture, Pixels, Reading, Rule, Scene, Shader, Shadow, Shared, Trace,
+        Verb,
     };
     use std::sync::Arc;
 
@@ -618,8 +559,6 @@ mod tests {
                 }
             })
         };
-        let [min, max] = box_of(100_000).unwrap();
-        assert_eq!((min, max[1]), ([100_000., 0.], 1.));
-        assert!((max[0] - 100_001.).abs() < 1e-9);
+        assert_eq!(box_of(100_000), Some([[100_000., 0.], [100_001., 1.]]));
     }
 }

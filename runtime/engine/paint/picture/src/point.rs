@@ -4,7 +4,6 @@
 //! what they should see. It is no painter: it knows no pixels, and it can't say
 //! how much a blur leaves of a color.
 mod color;
-mod inside;
 mod reach;
 
 use crate::{

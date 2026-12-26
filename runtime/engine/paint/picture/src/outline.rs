@@ -1,21 +1,147 @@
 //! Where the edge of a shape runs.
+
+mod curve;
+mod inside;
+mod pen;
 mod point;
 
-use crate::Bounds;
+use crate::{Bounds, Place};
+pub use curve::Curve;
+pub use pen::Pen;
 pub use point::Point;
 
 /// The edge of a shape, in the shape's units. The ellipse and the corners
 /// are exact, not made of short lines.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outline {
+    /// It begins at its rightmost point and runs clockwise.
     Ellipse(Bounds),
-    /// A box. Each corner is a quarter of an ellipse, with a radius across and
-    /// one down, clockwise from the top left. Zeros leave the corner sharp.
+    /// A box. It begins where its top left corner ends and runs clockwise. Each
+    /// corner is a quarter of an ellipse, with a radius across and one down,
+    /// clockwise from the top left. Zeros leave the corner sharp.
     Box {
         bounds: Bounds,
         radii: [Point; 4],
     },
     Trace(Trace),
+}
+
+/// Lines and curves that go on from each other.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Contour {
+    pub start: Point,
+    /// A line back to the start is one of them if the contour is closed and
+    /// ends somewhere else.
+    pub curves: Vec<Curve>,
+    /// Whether it says so. It is filled as if a line closed it anyway.
+    pub is_closed: bool,
+}
+
+impl Outline {
+    /// What counts as inside where it crosses itself.
+    pub fn rule(&self) -> Rule {
+        match self {
+            Self::Ellipse(_) | Self::Box { .. } => Rule::NonZero,
+            Self::Trace(trace) => trace.rule,
+        }
+    }
+
+    /// Its contours in the order in which they are drawn.
+    pub fn contours(&self) -> Vec<Contour> {
+        let closed = |start: Point, curves: Vec<Curve>| {
+            vec![Contour {
+                start,
+                curves,
+                is_closed: true,
+            }]
+        };
+        match self {
+            Self::Ellipse(bounds) => {
+                let curves = ellipse(bounds);
+                closed(curves[0].start(), curves.to_vec())
+            }
+            Self::Box { bounds, radii } => {
+                let start = corner(bounds, 0, radii[0]).end();
+                closed(start, round_box(bounds, radii).collect())
+            }
+            Self::Trace(trace) => trace.contours(),
+        }
+    }
+
+    /// The box around it where it lands, as small as can be also where it is
+    /// round.
+    pub fn around(&self, place: &Place) -> Bounds {
+        let mut around = Bounds::NOTHING;
+        self.any_curve(|curve| {
+            let ends = [place.across, place.down].map(|row| curve.reach(row));
+            around.meet([ends[0][0], ends[1][0]]);
+            around.meet([ends[0][1], ends[1][1]]);
+            false
+        });
+        around
+    }
+
+    /// Whether a curve of its edge is what is looked for. A line closes every
+    /// contour.
+    pub(crate) fn any_curve(&self, mut is: impl FnMut(&Curve) -> bool) -> bool {
+        match self {
+            Self::Ellipse(bounds) => ellipse(bounds).iter().any(is),
+            Self::Box { bounds, radii } => round_box(bounds, radii).any(|curve| is(&curve)),
+            Self::Trace(trace) => {
+                let mut start = [0.; 2];
+                let mut here = start;
+                for (verb, curve) in trace.drawn() {
+                    if verb == Verb::Move {
+                        if here != start && is(&Curve::line(here, start)) {
+                            return true;
+                        }
+                        start = curve.start();
+                    } else if is(&curve) {
+                        return true;
+                    }
+                    here = curve.end();
+                }
+                here != start && is(&Curve::line(here, start))
+            }
+        }
+    }
+}
+
+/// The corners of a box, one after the other around it: which of them lie at
+/// its far end, across and down.
+const CORNERS: [[bool; 2]; 4] = [[false, false], [true, false], [true, true], [false, true]];
+
+/// A quarter of an ellipse around a corner of a box: where it starts to turn on
+/// the side that comes before the corner, and where on the one after it.
+fn corner(bounds: &Bounds, number: usize, radii: Point) -> Curve {
+    let corner =
+        [0, 1].map(|axis| [bounds.min, bounds.max][usize::from(CORNERS[number][axis])][axis]);
+    let on = |axis: usize| {
+        let mut on = corner;
+        let inward = if CORNERS[number][axis] { -1. } else { 1. };
+        on[axis] += inward * radii[axis];
+        on
+    };
+    // The first and the third side run across, and end at the corners after
+    // them.
+    let before = 1 - number % 2;
+    let weight = std::f64::consts::FRAC_1_SQRT_2;
+    Curve::conic(on(before), corner, on(1 - before), weight)
+}
+
+fn ellipse(bounds: &Bounds) -> [Curve; 4] {
+    let radii = bounds.sides().map(|side| side / 2.);
+    [2, 3, 0, 1].map(|number| corner(bounds, number, radii))
+}
+
+/// Each side of a box with the corner after it, but nothing that has no length.
+fn round_box(bounds: &Bounds, radii: &[Point; 4]) -> impl Iterator<Item = Curve> {
+    let corners: [Curve; 4] = std::array::from_fn(|number| corner(bounds, number, radii[number]));
+    let sides = (0..4).flat_map(move |number| {
+        let next = corners[(number + 1) % 4];
+        [Curve::line(corners[number].end(), next.start()), next]
+    });
+    sides.filter(|curve| curve.start() != curve.end())
 }
 
 /// Lines and curves drawn one after another. A contour that is left open is
@@ -114,6 +240,51 @@ impl Trace {
     pub fn rule(&self) -> Rule {
         self.rule
     }
+
+    /// Each verb with what it draws. A move is a line that stays at its point.
+    pub(crate) fn drawn(&self) -> impl Iterator<Item = (Verb, Curve)> {
+        let mut points = self.points.iter().map(|point| point.map(f64::from));
+        let mut weights = self.weights.iter().map(|&weight| f64::from(weight));
+        let [mut start, mut here] = [[0.; 2]; 2];
+        self.verbs.iter().map(move |&verb| {
+            let mut next = || points.next().unwrap_or(here);
+            let curve = match verb {
+                Verb::Move => {
+                    start = next();
+                    Curve::line(start, start)
+                }
+                Verb::Line => Curve::line(here, next()),
+                Verb::Quad => Curve::quad(here, next(), next()),
+                Verb::Conic => {
+                    let weight = weights.next().unwrap_or(1.);
+                    Curve::conic(here, next(), next(), weight)
+                }
+                Verb::Cubic => Curve::cubic(here, next(), next(), next()),
+                Verb::Close => Curve::line(here, start),
+            };
+            here = curve.end();
+            (verb, curve)
+        })
+    }
+
+    fn contours(&self) -> Vec<Contour> {
+        let mut contours: Vec<Contour> = Vec::new();
+        for (verb, curve) in self.drawn() {
+            let Some(last) = contours.last_mut().filter(|_| verb != Verb::Move) else {
+                contours.push(Contour {
+                    start: curve.start(),
+                    curves: Vec::new(),
+                    is_closed: false,
+                });
+                continue;
+            };
+            last.is_closed = verb == Verb::Close;
+            if !last.is_closed || curve.start() != curve.end() {
+                last.curves.push(curve);
+            }
+        }
+        contours
+    }
 }
 
 #[cfg(test)]
@@ -138,5 +309,78 @@ mod tests {
         assert!(trace(&[Move, Conic], 3, &[]).is_none());
         assert!(trace(&[Line], 1, &[]).is_none());
         assert!(trace(&[Move, Close, Line], 2, &[]).is_none());
+    }
+
+    #[test]
+    fn a_contour_goes_on_from_where_it_began() {
+        use Verb::*;
+        let mut pen = Pen::default();
+        pen.start([9., 9.]);
+        pen.start([1., 1.]);
+        pen.line([4., 1.]);
+        pen.line([4., 5.]);
+        pen.close();
+        pen.start([2., 2.]);
+        pen.line([2., 2.]);
+        let trace = pen.finish(Rule::NonZero);
+        assert_eq!(trace.verbs()[..3], [Move, Move, Line]);
+        let contours = Outline::Trace(trace).contours();
+        let told: Vec<_> = contours
+            .iter()
+            .map(|contour| (contour.start, contour.curves.len(), contour.is_closed))
+            .collect();
+        // The line that closes a contour is one of its curves, and so is one
+        // that goes nowhere.
+        let expected = [
+            ([9., 9.], 0, false),
+            ([1., 1.], 3, true),
+            ([2., 2.], 1, false),
+        ];
+        assert_eq!(told, expected);
+    }
+
+    #[test]
+    fn a_box_and_an_ellipse_begin_where_they_say() {
+        let bounds = Bounds {
+            min: [1., 2.],
+            max: [9., 6.],
+        };
+        let ellipse = &Outline::Ellipse(bounds).contours()[0];
+        let starts: Vec<_> = ellipse.curves.iter().map(Curve::start).collect();
+        assert_eq!(starts, [[9., 4.], [5., 6.], [1., 4.], [5., 2.]]);
+        let round = Outline::Box {
+            bounds,
+            radii: [[1.; 2], [2.; 2], [0.; 2], [2.; 2]],
+        };
+        let round = &round.contours()[0];
+        let starts: Vec<_> = round.curves.iter().map(Curve::start).collect();
+        // The corner at the bottom right is sharp, and no side is left on the
+        // left.
+        let expected = [
+            [2., 2.],
+            [7., 2.],
+            [9., 4.],
+            [9., 6.],
+            [3., 6.],
+            [1., 4.],
+            [1., 3.],
+        ];
+        assert_eq!(starts, expected);
+        assert!(round.is_closed && round.curves[6].end() == round.start);
+    }
+
+    #[test]
+    fn a_box_without_sides_is_a_point() {
+        let bounds = Bounds {
+            min: [3., 4.],
+            max: [3., 4.],
+        };
+        let radii = [[0.; 2]; 4];
+        let point = Outline::Box { bounds, radii };
+        let contours = point.contours();
+        assert_eq!(contours.len(), 1);
+        assert_eq!(contours[0].start, [3., 4.]);
+        assert!(contours[0].curves.is_empty() && contours[0].is_closed);
+        assert!(!point.holds([3., 4.]));
     }
 }

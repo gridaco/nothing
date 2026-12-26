@@ -1,6 +1,8 @@
 //! The color of an ink or an image at a point, and how strong a mark is there.
-use super::{NOTHING, Point, Shade, Spot, inside::plain, share};
-use crate::{Alpha, Bent, Color, Fill, Format, Gradient, Mark, Mesh, Pixels, Ramp, Stop, Tone};
+use super::{NOTHING, Point, Shade, Spot, share};
+use crate::{
+    Alpha, Bent, Color, Curve, Fill, Format, Gradient, Mark, Mesh, Pixels, Ramp, Stop, Tone,
+};
 
 pub(super) fn weighed(color: &Color) -> Shade {
     let alpha = f64::from(color.alpha);
@@ -143,9 +145,9 @@ impl Mesh {
         };
         let near = |corners: &[usize; 3]| {
             let solid = self.along(corners, at).is_some();
-            let corners = corners.map(|corner| plain(self.points()[corner]));
-            let sides = [[0, 1], [1, 2], [2, 0]];
-            solid && (sides.iter()).any(|side| spot.reach.meets(&side.map(|n| corners[n]), at))
+            let corners = corners.map(|corner| self.points()[corner]);
+            let sides = [[0, 1], [1, 2], [2, 0]].map(|side| side.map(|n| corners[n]));
+            solid && (sides.iter()).any(|&[a, b]| spot.reach.meets(&Curve::line(a, b), at))
         };
         (triangles.clone().find(holds)).or_else(|| triangles.clone().find(near))
     }

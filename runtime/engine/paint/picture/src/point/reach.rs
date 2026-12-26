@@ -1,9 +1,6 @@
 //! How far away something can stand and still show at a point.
-use super::{
-    Point, Spot,
-    inside::{Curve, halves},
-};
-use crate::{Lens, Plane, Pose};
+use super::{Point, Spot};
+use crate::{Curve, Lens, Plane, Pose};
 
 /// A Gaussian reads this many deviations far. The number stands here once more
 /// because what this says checks those that paint.
@@ -76,7 +73,7 @@ impl Reach {
 
     /// Whether a curve comes so near to a point. All weights are above zero, so
     /// the curve stays between its points.
-    pub(super) fn meets(self, curve: Curve<'_>, at: Point) -> bool {
+    pub(super) fn meets(self, curve: &Curve, at: Point) -> bool {
         // In radii of the ellipse. What is left of a curve then is a point.
         const SMALL: f64 = 1e-3;
         if self.is_point() {
@@ -84,15 +81,12 @@ impl Reach {
         }
         // Where the ellipse is a circle around zero with a radius of one.
         let [[wide, slant], [_, high]] = self.radii();
-        let round = |[x, y, weight]: &[f64; 3]| {
-            let x = (x - at[0] * weight) / wide;
-            [x, (y - at[1] * weight - slant * x) / high, *weight]
-        };
-        let mut parts = vec![curve.iter().map(round).collect::<Vec<_>>()];
+        let x = [1. / wide, 0., -at[0] / wide];
+        let y = [-slant * x[0], 1., -at[1] - slant * x[2]].map(|part| part / high);
+        let mut parts = vec![curve.mapped([x, y])];
         while let Some(curve) = parts.pop() {
-            let points = || curve.iter().map(|[x, y, weight]| [x / weight, y / weight]);
             let ends = |axis: usize| {
-                points().fold([f64::INFINITY, f64::NEG_INFINITY], |[min, max], point| {
+                (curve.frame()).fold([f64::INFINITY, f64::NEG_INFINITY], |[min, max], point| {
                     [min.min(point[axis]), max.max(point[axis])]
                 })
             };
@@ -102,16 +96,12 @@ impl Reach {
             if x.hypot(y) > 1. {
                 continue;
             }
-            if [points().next(), points().next_back()]
-                .into_iter()
-                .flatten()
-                .any(|[x, y]| x.hypot(y) <= 1.)
-            {
+            let is_near = |[x, y]: Point| x.hypot(y) <= 1.;
+            if is_near(curve.start()) || is_near(curve.end()) {
                 return true;
             }
             if ends.iter().any(|[min, max]| max - min > SMALL) {
-                let (left, right) = halves(curve);
-                parts.extend([left, right]);
+                parts.extend(curve.halves());
             }
         }
         false
