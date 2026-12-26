@@ -2,6 +2,7 @@
 //! lines, as one outline and one for each fill of its own.
 #[cfg(feature = "host-audio")]
 pub(super) mod edit;
+pub(super) mod lines;
 pub(super) mod measure;
 pub(super) mod outlines;
 mod paragraph;
@@ -16,11 +17,15 @@ pub(super) use requests::{collect_missing_fonts, prepare_font_inputs};
 use super::{Element, moment::Moment};
 use anyhow::Result;
 use nothing_picture::{Bounds, Outline, Shared};
+use outlines::Joined;
 use paragraph::positioned;
 
 pub(super) struct TextGeometry<'a, 'input> {
     pub(super) region: Shared<Outline>,
+    /// The box around the region.
+    pub(super) around: Bounds,
     pub(super) fills: Vec<(Shared<Outline>, Element<'a, 'input>)>,
+    /// The box that the lines are set in.
     pub(super) bounds: Bounds,
 }
 
@@ -30,30 +35,30 @@ pub(super) fn geometry<'a, 'input>(
     appearance: bool,
 ) -> Result<TextGeometry<'a, 'input>> {
     let replacement = ctx.copy(node);
+    let editing = replacement.is_some();
     let layout = positioned(ctx, node, appearance, replacement)?;
-    let paragraph = &layout.paragraph;
-    // The glyphs that each fill covers, if there are several fills.
-    let mut ink = vec![Vec::new(); paragraph.fills.len()];
-    let mut build = || {
-        let glyphs = outlines::glyphs(ctx, &layout, &mut ink, appearance, replacement.is_some())?;
-        Ok(Shared::new(outlines::joined(glyphs)))
+    let join = || Joined::new(ctx, &layout, appearance, editing);
+    let Joined {
+        region,
+        around,
+        inks,
+    } = match ctx.kept {
+        Some(kept) => kept.outlines.get(&layout, appearance, editing, join)?,
+        None => join()?,
     };
-    let region = match ctx.kept.filter(|_| appearance && replacement.is_none()) {
-        Some(kept) => kept.outlines.resolve(&layout, build)?,
-        None => build()?,
-    };
+    let fills = layout.paragraph.fills.as_slice();
     // Without a fill override the one paint covers the complete glyph outline.
-    let fills = if appearance && let [Some(node)] = paragraph.fills.as_slice() {
+    let fills = if appearance && let [Some(node)] = fills {
         vec![(region.clone(), *node)]
     } else {
-        ink.into_iter()
-            .zip(&paragraph.fills)
-            .filter_map(|(glyphs, node)| Some((glyphs, (*node)?)))
-            .map(|(glyphs, node)| (Shared::new(outlines::joined(glyphs)), node))
+        let covered = |ink: usize| inks.get(ink).cloned().unwrap_or_default();
+        (fills.iter().enumerate())
+            .filter_map(|(ink, node)| Some((covered(ink), (*node)?)))
             .collect()
     };
     Ok(TextGeometry {
         region,
+        around,
         fills,
         bounds: layout.bounds,
     })

@@ -1,6 +1,6 @@
 //! The copy of a text with a style for each part, and where its lines stand.
-use super::{requests::font_request, shape::Line};
-use crate::render::ncf::{Element, box_fits, child, fonts::ResolvedFace, moment::Moment};
+use super::{lines::Asked, requests::font_request, shape::Line};
+use crate::render::ncf::{Element, box_fits, child, fit, fonts::ResolvedFace, moment::Moment};
 use crate::render_policy::{self, RenderDiagnostic, RenderSourceLocation};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
@@ -37,7 +37,7 @@ pub(super) struct Style {
 }
 
 pub(super) struct Run<'a, 'input> {
-    end: usize,
+    pub(super) end: usize,
     pub(super) style: Style,
     pub(super) owner: Element<'a, 'input>,
 }
@@ -188,6 +188,21 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         }
     }
 
+    /// All of a letter needs the same font and size.
+    fn check_clusters(&self, ctx: &Moment<'_>) -> Result<()> {
+        for (begin, grapheme) in self.copy.grapheme_indices(true) {
+            let first = &self.runs[self.run_at(begin)];
+            for run in &self.runs[self.run_at(begin)..=self.run_at(begin + grapheme.len() - 1)] {
+                ensure!(
+                    compatible(&first.style, &run.style),
+                    "{}",
+                    ctx.error(run.owner, "a font or size change splits a grapheme cluster")
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn run_at(&self, pos: usize) -> usize {
         self.runs.partition_point(|r| r.end <= pos)
     }
@@ -203,7 +218,7 @@ pub(super) fn compatible(a: &Style, b: &Style) -> bool {
 
 pub(super) struct PositionedText<'a, 'input> {
     pub(super) paragraph: Paragraph<'a, 'input>,
-    pub(super) lines: Vec<Line>,
+    pub(super) lines: Arc<[Line]>,
     origin: [f64; 2],
     anchor: f64,
     step: f64,
@@ -267,20 +282,22 @@ pub(super) fn positioned<'a, 'input>(
         .map(|_| ctx.number(node, "inline-size", None))
         .transpose()?;
 
-    for (begin, grapheme) in paragraph.copy.grapheme_indices(true) {
-        let first = &paragraph.runs[paragraph.run_at(begin)];
-        for run in
-            &paragraph.runs[paragraph.run_at(begin)..=paragraph.run_at(begin + grapheme.len() - 1)]
-        {
-            ensure!(
-                compatible(&first.style, &run.style),
-                "{}",
-                ctx.error(run.owner, "a font or size change splits a grapheme cluster")
-            );
+    let set = || {
+        paragraph.check_clusters(ctx)?;
+        Ok(paragraph.lines(ctx, width, direction))
+    };
+    let lines = match ctx.kept {
+        Some(kept) => {
+            let asked = Asked {
+                fonts: ctx.fonts,
+                paragraph: &paragraph,
+                width,
+                direction,
+            };
+            kept.lines.get(asked, set)?
         }
-    }
-
-    let lines = paragraph.lines(ctx, width, direction);
+        None => set()?.into(),
+    };
     for glyph in lines
         .iter()
         .flat_map(|line| &line.glyphs)
@@ -314,8 +331,7 @@ pub(super) fn positioned<'a, 'input>(
         min: [left, y - ascent],
         max: [left + box_width, last_baseline + descent],
     };
-    ensure!(box_fits(&bounds), "nonfinite computed coordinate");
-    Ok(PositionedText {
+    let text = PositionedText {
         paragraph,
         lines,
         origin: [x, y],
@@ -328,7 +344,14 @@ pub(super) fn positioned<'a, 'input>(
         descent,
         #[cfg(feature = "host-audio")]
         size: style.size,
-    })
+    };
+    let origins = (text.lines.iter().enumerate())
+        .flat_map(|(index, line)| text.line_origin(index, line.width));
+    ensure!(
+        box_fits(&text.bounds) && fit(origins),
+        "nonfinite computed coordinate"
+    );
+    Ok(text)
 }
 
 #[cfg(test)]

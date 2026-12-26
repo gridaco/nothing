@@ -109,7 +109,7 @@ pub(super) fn resolve<'a, 'input>(
             let text = text::geometry(ctx, node, appearance)?;
             return Ok(Geometry {
                 source: node,
-                paint_bounds: around(&text.region),
+                paint_bounds: text.around,
                 region: text.region,
                 fills: text.fills,
                 kind,
@@ -143,7 +143,7 @@ pub(super) fn resolve<'a, 'input>(
 
 /// The box around a region. A point where the pen was only put down is part of
 /// it. Nothing has a box without sides at the zero point.
-fn around(region: &Outline) -> Bounds {
+pub(super) fn around(region: &Outline) -> Bounds {
     let mut around = region.around(&Place::HERE);
     if let Outline::Trace(trace) = region {
         for (verb, curve) in trace.drawn() {

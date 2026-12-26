@@ -127,6 +127,30 @@ impl FontEnvironment {
         Ok(())
     }
 
+    /// Whether somebody asked this snapshot for a fallback that it doesn't
+    /// have, and nobody has checked that yet.
+    pub(super) fn lacks_fallback(&self) -> bool {
+        match &self.sources {
+            Sources::Pinned(_) => false,
+            Sources::Installed(installed) => installed.lock().unwrap().uncached_fallback.is_some(),
+        }
+    }
+
+    /// A snapshot that knows only this one face.
+    #[cfg(test)]
+    pub(super) fn as_snapshot(&self, family: &str, weight: u16) -> Self {
+        let face = self.matched_face(family, weight);
+        let installed = Installed {
+            frozen: true,
+            requests: HashMap::from([((family.to_owned(), weight), face)]),
+            ..Installed::default()
+        };
+        Self {
+            bindings: Arc::default(),
+            sources: Sources::Installed(Mutex::new(installed)),
+        }
+    }
+
     pub(super) fn matched_face(&self, family: &str, weight: u16) -> Option<Arc<ResolvedFace>> {
         match &self.sources {
             Sources::Pinned(faces) => faces

@@ -1,144 +1,175 @@
-//! The outlines of placed glyphs, joined into one. An unchanged union is
-//! reused. Paragraph layout, substitution, diagnostics and the current paint
-//! still run each time.
+//! The outlines of a text's glyphs, joined into one. They are kept for when the
+//! same glyphs stand at the same places again.
 use super::paragraph::PositionedText;
 use crate::render::{
     face,
-    ncf::{finite_scalar, fonts::ResolvedFace, moment::Moment},
+    ncf::{
+        finite_scalar,
+        fonts::ResolvedFace,
+        geometry::around,
+        moment::Moment,
+        recent::{Limits, Recent, hash},
+    },
 };
 use anyhow::{Result, ensure};
 use nothing_picture::{Bounds, Merge, Outline, Shared};
-use std::{
-    cell::RefCell,
-    collections::VecDeque,
-    sync::{Arc, Weak},
+use std::sync::{Arc, Weak};
+
+const LIMITS: Limits = Limits {
+    all: 64 << 20,
+    unused: 1 << 20,
 };
 
-const BYTES: usize = 1 << 20;
-const ENTRIES: usize = 8;
-const GLYPHS: usize = 1024;
-// Weak references may keep the empty Arc allocation after a face is
-// dropped. Charge one per glyph even in a run that shares a live face.
-const PLACED_BYTES: usize =
-    size_of::<Placed>() + size_of::<ResolvedFace>() + 2 * size_of::<usize>();
+/// What a text shows.
+#[derive(Clone)]
+pub(super) struct Joined {
+    pub(super) region: Shared<Outline>,
+    /// The box around it.
+    pub(super) around: Bounds,
+    /// What each fill covers, if there are several.
+    pub(super) inks: Arc<[Shared<Outline>]>,
+}
 
-// Keep a weak identity for the exact immutable face, including its index
-// and variations. A missing outline only succeeds for blank source text.
+impl Joined {
+    pub(super) fn new(
+        ctx: &Moment<'_>,
+        layout: &PositionedText<'_, '_>,
+        appearance: bool,
+        editing: bool,
+    ) -> Result<Self> {
+        let mut inks = Vec::new();
+        if has_inks(layout, appearance) {
+            inks.resize_with(layout.paragraph.fills.len(), Vec::new);
+        }
+        let glyphs = glyphs(ctx, layout, &mut inks, appearance, editing)?;
+        let region = Shared::new(joined(glyphs));
+        Ok(Self {
+            around: around(&region),
+            region,
+            inks: (inks.into_iter())
+                .map(|glyphs| Shared::new(joined(glyphs)))
+                .collect(),
+        })
+    }
+
+    fn bytes(&self) -> usize {
+        let inks = self.inks.iter().map(|ink| size_of_val(ink) + ink.bytes());
+        self.region.bytes() + inks.sum::<usize>()
+    }
+}
+
+/// Whether the glyphs of each fill are joined on their own as well.
+fn has_inks(layout: &PositionedText<'_, '_>, appearance: bool) -> bool {
+    appearance && layout.paragraph.fills.len() > 1
+}
+
+/// Everything that decides the outline of a glyph.
+#[derive(Clone, Copy, PartialEq, Hash)]
 struct Placed {
-    face: Weak<ResolvedFace>,
+    /// The address of its face.
+    face: usize,
     id: u16,
     position: [u64; 3],
+    /// Whether a box stands in for it.
+    missing: bool,
+    /// Whether it may have no outline.
     blank: bool,
+    /// The fill that covers it, if there are several.
+    ink: Option<usize>,
 }
 
-impl PartialEq for Placed {
-    fn eq(&self, other: &Self) -> bool {
-        self.face.ptr_eq(&other.face)
-            && self.id == other.id
-            && self.position == other.position
-            && self.blank == other.blank
-    }
+struct Key {
+    glyphs: Vec<Placed>,
+    /// While these are here, nothing else gets the address of one of the faces.
+    faces: Vec<Weak<ResolvedFace>>,
 }
 
-#[derive(PartialEq)]
-struct Key(Vec<Placed>);
-
-impl Key {
-    fn new(layout: &PositionedText<'_, '_>) -> Option<Self> {
-        let paragraph = &layout.paragraph;
-        if paragraph.runs.len() != 1 || paragraph.fills.len() != 1 {
-            return None;
-        }
-        let len = layout
-            .lines
-            .iter()
-            .map(|line| line.glyphs.len())
-            .sum::<usize>();
-        if !(2..=GLYPHS).contains(&len) {
-            return None;
-        }
-        let mut placed = Vec::with_capacity(len);
-        for (i, line) in layout.lines.iter().enumerate() {
-            let [left, baseline] = layout.line_origin(i, line.width);
-            finite_scalar(left).ok()?;
-            finite_scalar(baseline).ok()?;
-            for glyph in &line.glyphs {
-                if glyph.missing {
+/// Every glyph where it stands, or nothing if a cluster has two fills.
+fn placed(layout: &PositionedText<'_, '_>, appearance: bool, editing: bool) -> Option<Vec<Placed>> {
+    let paragraph = &layout.paragraph;
+    let has_inks = has_inks(layout, appearance);
+    let mut placed = Vec::with_capacity(layout.lines.iter().map(|line| line.glyphs.len()).sum());
+    for (i, line) in layout.lines.iter().enumerate() {
+        let [left, baseline] = layout.line_origin(i, line.width);
+        for glyph in &line.glyphs {
+            let ink = if has_inks {
+                let runs =
+                    paragraph.run_at(glyph.cluster.start)..=paragraph.run_at(glyph.cluster.end - 1);
+                let mut inks = paragraph.runs[runs].iter().map(|run| run.style.ink);
+                let ink = inks.next()?;
+                if inks.any(|other| other != ink) {
                     return None;
                 }
-                let source = &paragraph.copy[glyph.cluster.clone()];
-                placed.push(Placed {
-                    face: Arc::downgrade(&glyph.face),
-                    id: glyph.id.0,
-                    position: [left + glyph.x, baseline - glyph.y, glyph.scale].map(f64::to_bits),
-                    blank: source
-                        .chars()
-                        .all(|ch| ch.is_whitespace() || ch.is_control()),
-                });
-            }
+                paragraph.fills[ink].map(|_| ink)
+            } else {
+                None
+            };
+            placed.push(Placed {
+                face: Arc::as_ptr(&glyph.face).addr(),
+                id: glyph.id.0,
+                position: [left + glyph.x, baseline - glyph.y, glyph.scale].map(f64::to_bits),
+                missing: glyph.missing,
+                blank: editing || is_blank(&paragraph.copy[glyph.cluster.clone()]),
+                ink,
+            });
         }
-        Some(Self(placed))
+    }
+    Some(placed)
+}
+
+/// Whether nothing of it shows.
+fn is_blank(copy: &str) -> bool {
+    copy.chars().all(|ch| ch.is_whitespace() || ch.is_control())
+}
+
+pub(in crate::render::ncf) struct Outlines(Recent<Key, Joined>);
+
+impl Default for Outlines {
+    fn default() -> Self {
+        Self(Recent::new(LIMITS))
     }
 }
-
-struct Entry {
-    key: Key,
-    region: Shared<Outline>,
-    bytes: usize,
-}
-
-#[derive(Default)]
-pub(in crate::render::ncf) struct Outlines(RefCell<VecDeque<Entry>>);
 
 impl Outlines {
-    pub(super) fn resolve(
+    pub(in crate::render::ncf) fn begin_picture(&self) {
+        let is_here = |face: &Weak<ResolvedFace>| face.strong_count() > 0;
+        self.0.begin_picture(|key| key.faces.iter().all(is_here));
+    }
+
+    /// What a text shows. It is joined only if that isn't kept yet.
+    pub(super) fn get(
         &self,
         layout: &PositionedText<'_, '_>,
-        build: impl FnOnce() -> Result<Shared<Outline>>,
-    ) -> Result<Shared<Outline>> {
-        let Some(key) = Key::new(layout) else {
-            return build();
+        appearance: bool,
+        editing: bool,
+        join: impl FnOnce() -> Result<Joined>,
+    ) -> Result<Joined> {
+        let Some(glyphs) = placed(layout, appearance, editing) else {
+            return join();
         };
-        if let Some(region) = self.find(&key) {
+        let hash = hash(&glyphs);
+        if let Some(joined) = self.0.find(hash, |key| key.glyphs == glyphs) {
             #[cfg(test)]
             HITS.set(HITS.get() + 1);
-            return Ok(region);
+            return Ok(joined);
         }
-        let region = build()?;
-        self.remember(key, &region);
-        Ok(region)
-    }
-
-    fn find(&self, key: &Key) -> Option<Shared<Outline>> {
-        let mut entries = self.0.borrow_mut();
-        let i = entries.iter().position(|entry| entry.key == *key)?;
-        let entry = entries.remove(i)?;
-        let region = entry.region.clone();
-        entries.push_back(entry);
-        Some(region)
-    }
-
-    fn remember(&self, key: Key, region: &Shared<Outline>) {
-        let bytes = size_of::<Entry>() + key.0.capacity() * PLACED_BYTES + region.bytes();
-        if bytes > BYTES {
-            return;
+        let joined = join()?;
+        let mut faces: Vec<Weak<ResolvedFace>> = Vec::new();
+        for glyph in layout.lines.iter().flat_map(|line| &line.glyphs) {
+            let address = Arc::as_ptr(&glyph.face);
+            if !faces.iter().any(|face| face.as_ptr() == address) {
+                faces.push(Arc::downgrade(&glyph.face));
+            }
         }
-        let mut entries = self.0.borrow_mut();
-        let mut used = entries.iter().map(|entry| entry.bytes).sum::<usize>();
-        while entries.len() >= ENTRIES || used + bytes > BYTES {
-            used -= entries.pop_front().unwrap().bytes;
-        }
-        entries.push_back(Entry {
-            key,
-            region: region.clone(),
-            bytes,
-        });
+        let bytes = size_of_val(&*glyphs) + size_of_val(&*faces) + joined.bytes();
+        self.0.keep(hash, Key { glyphs, faces }, &joined, bytes);
+        Ok(joined)
     }
 }
 
 /// Every glyph that shows, where it stands. `ink` gets those of each fill as
 /// well, if there are several.
-pub(super) fn glyphs(
+fn glyphs(
     ctx: &Moment<'_>,
     layout: &PositionedText<'_, '_>,
     ink: &mut [Vec<Outline>],
@@ -147,11 +178,8 @@ pub(super) fn glyphs(
 ) -> Result<Vec<Outline>> {
     let paragraph = &layout.paragraph;
     let mut glyphs = Vec::new();
-    let separate_ink = appearance && ink.len() > 1;
     for (i, line) in layout.lines.iter().enumerate() {
         let [left, baseline] = layout.line_origin(i, line.width);
-        finite_scalar(left)?;
-        finite_scalar(baseline)?;
         for glyph in &line.glyphs {
             let run = paragraph.run_at(glyph.cluster.start);
             let first = &paragraph.runs[run];
@@ -184,10 +212,7 @@ pub(super) fn glyphs(
                 bounds.into()
             } else {
                 ensure!(
-                    source
-                        .chars()
-                        .all(|ch| ch.is_whitespace() || ch.is_control())
-                        || editing,
+                    editing || is_blank(source),
                     "{}",
                     ctx.error(
                         first.owner,
@@ -205,7 +230,7 @@ pub(super) fn glyphs(
                 "{}",
                 ctx.error(first.owner, "glyph exceeds native coordinates")
             );
-            if separate_ink && paragraph.fills[first.style.ink].is_some() {
+            if !ink.is_empty() && paragraph.fills[first.style.ink].is_some() {
                 ink[first.style.ink].push(outline.clone());
             }
             glyphs.push(outline);
@@ -215,7 +240,7 @@ pub(super) fn glyphs(
 }
 
 /// Glyphs count as one shape, and once where they overlap.
-pub(super) fn joined(mut glyphs: Vec<Outline>) -> Outline {
+fn joined(mut glyphs: Vec<Outline>) -> Outline {
     if glyphs.len() < 2 {
         return glyphs.pop().unwrap_or_default();
     }
@@ -229,43 +254,101 @@ thread_local! {static HITS:std::cell::Cell<usize>=const{std::cell::Cell::new(0)}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::ncf::{
+        Scene,
+        testing::{BOXES, Kept, describe_again, shown, text_scene},
+    };
+
+    /// Letters that stand in rows, one shape for each.
+    fn page(letters: &str, count: usize) -> String {
+        let places = (0..count).map(|index| [index % 100, index / 100]);
+        let text = |([x, y], letter): ([usize; 2], char)| {
+            let text = r#"text font-family="Boxes" font-size="3""#;
+            format!(r#"<shape><{text} x="{x}" y="{y}">{letter}</text></shape>"#)
+        };
+        places.zip(letters.chars().cycle()).map(text).collect()
+    }
 
     #[test]
-    fn entries_evict_by_size_and_age_and_check_blank_clusters() {
-        let key = |id, blank| {
-            Key(vec![Placed {
-                face: Weak::new(),
-                id,
-                position: [0; 3],
-                blank,
-            }])
-        };
-        let outlines = Outlines::default();
-        for i in 0..ENTRIES {
-            outlines.remember(key(i as u16, false), &Shared::default());
+    fn all_letters_of_a_page_stay_for_the_next_picture() -> Result<()> {
+        let kept = Kept::default();
+        let first = text_scene(BOXES, &page("abc", 4000))?;
+        for hits in [0, 4000, 4000] {
+            HITS.set(0);
+            describe_again(&first, &kept).unwrap();
+            assert_eq!(HITS.get(), hits);
+            assert_eq!(kept.outlines.0.len(), 4000);
         }
-        assert!(outlines.find(&key(0, true)).is_none());
-        assert!(outlines.find(&key(0, false)).is_some());
-        outlines.remember(key(80, false), &Shared::default());
-        assert!(outlines.find(&key(1, false)).is_none());
-        assert_eq!(outlines.0.borrow().len(), ENTRIES);
-        let mut large = key(81, false);
-        large.0.reserve(BYTES / size_of::<Placed>());
-        outlines.remember(large, &Shared::default());
-        assert!(outlines.find(&key(81, false)).is_none());
-        let mut near = key(82, false);
-        near.0.reserve_exact(BYTES / PLACED_BYTES / 2);
-        outlines.remember(near, &Shared::default());
-        let mut other = key(83, false);
-        other.0.reserve_exact(BYTES / PLACED_BYTES / 2);
-        outlines.remember(other, &Shared::default());
-        assert!(outlines.find(&key(82, false)).is_none());
-        assert!(outlines.find(&key(83, false)).is_some());
+        let all = kept.outlines.0.bytes();
+        assert!(all > LIMITS.unused);
+
+        // After a jump to another page only a little of this one is left.
+        let second = text_scene(BOXES, &page("d", 100))?;
+        for _ in 0..3 {
+            describe_again(&second, &kept).unwrap();
+        }
+        let left = kept.outlines.0.bytes();
+        assert!((LIMITS.unused..=LIMITS.unused + all / 40).contains(&left));
+
+        // Nothing is left of it once the scene is gone.
+        drop(first);
+        describe_again(&second, &kept).unwrap();
+        assert_eq!(kept.outlines.0.len(), 100);
+        Ok(())
+    }
+
+    #[test]
+    fn each_fill_of_a_text_stays_with_the_glyphs_that_it_covers() -> Result<()> {
+        let fill = |color| format!(r##"<fill><paint><solid color="#{color}"/></paint></fill>"##);
+        let [red, blue] = ["FF0000FF", "0000FFFF"].map(fill);
+        let kept = Kept::default();
+        let fonts = text_scene(BOXES, "")?.fonts;
+        for (copy, hits) in [
+            (format!("ab<span>cd{blue}</span>e"), 0),
+            (format!("ab<span>cd{red}</span>e"), 1),
+            // Another letter has the same glyph, and another span the same fill.
+            (format!("xy<span>zz{blue}</span><span>a</span>"), 1),
+            (format!("ab<span>c{blue}</span>de"), 0),
+            ("abcde".to_owned(), 0),
+            ("ab<span>cd</span>e".to_owned(), 1),
+            // The second fill covers nothing, and the third what it did before.
+            (format!("ab<span>{red}</span><span>cd{blue}</span>e"), 0),
+        ] {
+            let text = r#"text x="9" y="30" font-family="Boxes" font-size="20""#;
+            let scene = Scene {
+                fonts: Arc::clone(&fonts),
+                ..text_scene(BOXES, &format!("<shape><{text}>{copy}</text>{red}</shape>"))?
+            };
+            HITS.set(0);
+            describe_again(&scene, &kept).unwrap();
+            assert_eq!(HITS.get(), hits, "{copy}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_letter_needs_an_outline_even_if_a_space_with_that_glyph_did_not() -> Result<()> {
+        // This font has the same blank glyph for both.
+        let font = include_bytes!("../../../../../../fixtures/fonts/Adobe_Blank/AdobeBlank.ttf");
+        let text = |copy| {
+            let text = r#"text font-family="Boxes" font-size="20""#;
+            text_scene(font, &format!("<shape><{text}>{copy}</text></shape>"))
+        };
+        let kept = Kept::default();
+        let space = text("&#x20;")?;
+        describe_again(&space, &kept).unwrap();
+        assert_eq!(kept.outlines.0.len(), 1);
+        let dagger = Scene {
+            fonts: Arc::clone(&space.fonts),
+            ..text("&#x2020;")?
+        };
+        let error = describe_again(&dagger, &kept).unwrap_err();
+        assert!(error.contains("no usable monochrome outline"), "{error}");
+        Ok(())
     }
 
     #[test]
     fn only_the_ordered_outlines_survive_a_paint_change() -> Result<()> {
-        use crate::render::ncf::{Kept, Scene, testing::shown};
         use crate::{FrameRate, graphics::SampleTime, render_policy};
         use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
 

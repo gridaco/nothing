@@ -6,13 +6,13 @@ use super::{
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime, Sample};
 use nothing_picture::{Color, Place};
-use std::{fmt, rc::Rc};
+use std::{fmt, rc::Rc, sync::Arc};
 
 pub(super) struct Moment<'a> {
     pub(super) rig: Option<&'a rig::Frame>,
     pub(super) inputs: &'a [String],
     pub(super) file: &'a SceneFile,
-    pub(super) fonts: &'a fonts::FontEnvironment,
+    pub(super) fonts: &'a Arc<fonts::FontEnvironment>,
     pub(super) sample: Sample<'a>,
     pub(super) viewport: [f64; 2],
     pub(super) host: &'a attach::Host,
@@ -67,7 +67,7 @@ impl<'a> Moment<'a> {
     /// edit, a changed input or its rig, and with nothing to keep.
     pub(super) fn asked(
         file: &'a SceneFile,
-        fonts: &'a fonts::FontEnvironment,
+        fonts: &'a Arc<fonts::FontEnvironment>,
         time: Option<&'a ExactTime>,
         viewport: [f64; 2],
         host: &'a attach::Host,

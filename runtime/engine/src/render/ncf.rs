@@ -24,6 +24,7 @@ mod pick;
 mod pixel_grid;
 mod place;
 mod prepare;
+mod recent;
 mod rig;
 mod shader;
 #[cfg(feature = "host-audio")]
@@ -79,6 +80,7 @@ use std::{
 #[derive(Default)]
 pub(crate) struct Kept {
     footage: RefCell<VideoReader>,
+    lines: text::lines::Lines,
     outlines: text::outlines::Outlines,
     layouts: brush::BrushLayouts,
     first_parts: describe::FirstParts,
@@ -89,6 +91,8 @@ impl Kept {
     /// the scenes that are gone.
     pub(super) fn begin_frame<'a>(&self, movies: impl IntoIterator<Item = &'a IndexedVideo>) {
         self.footage.borrow_mut().begin_frame(movies);
+        self.lines.begin_picture();
+        self.outlines.begin_picture();
         self.first_parts.sweep();
     }
 

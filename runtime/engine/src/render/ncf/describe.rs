@@ -24,6 +24,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{self, ExactTime};
 use nothing_picture::{Color, Content, Items, Kind, Picture, Shared};
+use std::sync::Arc;
 
 /// How a scene is shown.
 #[derive(Clone, Copy)]
@@ -124,7 +125,7 @@ impl Scene {
 /// A scene file with everything that is the same for all that stands in it.
 struct Placed<'a> {
     file: &'a SceneFile,
-    fonts: &'a fonts::FontEnvironment,
+    fonts: &'a Arc<fonts::FontEnvironment>,
     time: &'a ExactTime,
     viewport: [f64; 2],
     inputs: &'a [String],

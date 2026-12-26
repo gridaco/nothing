@@ -3,7 +3,8 @@
 pub(super) use super::Kept;
 use super::{ArtworkPatch, Scene, Shown};
 use crate::{
-    graphics::SampleTime, project::FrameRate, render::gpu::Gpu, render_snapshot::RenderViewport,
+    graphics::SampleTime, project::FrameRate, render::gpu::Gpu, render_policy,
+    render_snapshot::RenderViewport,
 };
 use anyhow::{Context, Result};
 use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
@@ -127,6 +128,47 @@ pub(super) fn files(files: &[(&str, &str)]) -> Result<Scene> {
         &mut |path| NcfDocument::open(path).map(Arc::new),
         &mut |_| {},
     )
+}
+
+/// A font with the same box for every plain letter, and nothing for others.
+pub(super) const BOXES: &[u8] =
+    include_bytes!("../../../../../ncf/conformance/attached-drawables/arithmetic.ttf");
+
+/// A scene of 200 by 120 whose texts name this font "Boxes".
+pub(super) fn text_scene(font: &[u8], content: &str) -> Result<Scene> {
+    let folder = tempfile::tempdir()?;
+    let folder = folder.path();
+    std::fs::write(folder.join("boxes.ttf"), font)?;
+    std::fs::write(
+        folder.join("ncf-fonts.json"),
+        r#"[{"family":"Boxes","weight":400,"path":"boxes.ttf"}]"#,
+    )?;
+    let source = format!(r#"<scene width="200" height="120">{content}</scene>"#);
+    Scene::prepare(
+        Arc::new(NcfDocument::parse(folder.join("texts.nothing"), source)?),
+        Arc::new(FontBindings::load(folder, &mut |_| {})?),
+        &mut |_| unreachable!(),
+        &mut |_| {},
+    )
+}
+
+/// Describe the next picture with what is kept, and get its warnings. Without
+/// anything kept it has to come out the same.
+pub(super) fn describe_again(scene: &Scene, kept: &Kept) -> Result<Vec<String>, String> {
+    let describe = |kept: &Kept| {
+        let moment = (SampleTime::at(0, None, 0), FrameRate(24, 1));
+        let (picture, said) =
+            render_policy::capture(|| scene.describe(shown([200, 120], true, moment), kept, None));
+        let said: Vec<_> = said.into_iter().map(|said| said.message).collect();
+        match picture {
+            Ok(picture) => Ok((picture, said)),
+            Err(error) => Err(format!("{error:#}")),
+        }
+    };
+    kept.begin_frame([]);
+    let again = describe(kept);
+    assert!(again == describe(&Kept::default()));
+    again.map(|(_, said)| said)
 }
 
 pub(super) fn pixel(raster: &Raster, x: usize, y: usize) -> [u8; 4] {

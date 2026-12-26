@@ -77,6 +77,9 @@ same, and saved projects open as before.
   paints in a fraction of a second. It could take minutes.
 - Scenes with many keys render faster because the engine reads each scene file
   once instead of on every frame.
+- Scenes with hundreds of words play several times as fast. The engine used to
+  set nearly every word anew for each frame, even when nothing about it had
+  changed.
 - A brush whose PNG file is cut off or damaged is an error now, and the message
   names the brush. It used to paint a part of the file, or nothing.
 - On Windows neither a scene nor a timeline can name a file from the root of a

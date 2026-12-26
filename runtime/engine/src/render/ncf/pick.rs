@@ -13,7 +13,7 @@ use nothing_format::ncf::{ExactTime, UnqualifiedAttributes};
 use nothing_picture::{
     Blend, Bounds, Color, Drawing, Fill, Ink, Merge, Outline, Picture, Place, Point, Shape, Shared,
 };
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
 impl Scene {
     pub(crate) fn pick(
@@ -100,7 +100,7 @@ impl Picker {
     pub(super) fn scene(
         &mut self,
         file: &SceneFile,
-        fonts: &fonts::FontEnvironment,
+        fonts: &Arc<fonts::FontEnvironment>,
         time: &ExactTime,
         viewport: [f64; 2],
         area: PickArea,

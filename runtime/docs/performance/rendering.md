@@ -63,29 +63,33 @@ reverse visit. Backdrop blur also depends on the layers already painted
 behind its mask. [Blurs](../../engine/paint/wgpu/src/paint/tests/soft.rs)
 · [Backdrop regressions](../../engine/tests/ncf_cutover.rs)
 
-## Text outlines
+## Texts
 
-For a single run with one fill, describing a scene can reuse the exact
-union of positioned glyphs. It still resolves fonts, shapes the paragraph, checks line positions,
-reports substitutions and samples the current paint. Compare the ordered glyph IDs, exact origins and scales, blank
-clusters and immutable face identities. Temporary copy edits, missing
-glyphs, separate span fills and layout queries use fresh outlines.
+In a scene with hundreds of words, setting their lines and joining their glyphs
+takes most of the time. Describing keeps both for the next picture. The
+[lines](../../engine/src/render/ncf/text/lines.rs) depend on the letters, the
+styles of their runs, the width, the direction and the fonts. The
+[outline](../../engine/src/render/ncf/text/outlines.rs) depends on the glyphs,
+the exact places where they stand and which fill covers each of them. Fonts are
+still resolved, warnings reported and the current paint sampled for every
+picture.
 
-Keep the original union order on misses. Reordering even disjoint paths
-can change edges. A single saved outline also misses when
-several labels alternate. Each renderer [bounds entries, glyphs and
-estimated storage](../../engine/src/render/ncf/text/outlines.rs).
-Weak references let the fonts go. The entries and the fitted brush
-strokes belong to [describing](../../engine/src/render/ncf.rs), so
-painting never touches them. A cold request, a new device or something
-that the graphics card refused drops them.
+What the last picture used stays, up to a
+[limit in bytes](../../engine/src/render/ncf/recent.rs). Everything else takes
+no more than a MiB of lines and one of outlines, so a jump, an edit or another
+film leaves little behind. A picture that needs more than the limit finds what
+fits, and the rest is made anew each time. Weak references let the fonts go.
+Kept texts and fitted brush strokes belong to
+[describing](../../engine/src/render/ncf.rs), so painting never touches them. A
+cold request, a new device or something that the graphics card refused drops
+them.
 
-Compare the same paragraph after a color change, a new font binding,
-a size or position change, an edit and a return seek. Check diagnostics
-and rendered pixels against fresh draws. Check the actual shaped IDs
-for a miss test. Different source letters can resolve to the same glyph.
-Reassess retention when shaping or outline formation changes.
-[Outline tests](../../engine/src/render/ncf/text/outlines.rs)
+Keep the original union order on misses. Reordering even disjoint paths can
+change edges. Compare the same paragraph after a color change, a new font
+binding, a size or position change, an edit and a return seek. Check diagnostics
+and rendered pixels against fresh draws. Check the actual shaped IDs for a miss
+test. Different source letters can resolve to the same glyph. Reassess retention
+when shaping or outline formation changes.
 
 ## Tonal brush strokes
 
