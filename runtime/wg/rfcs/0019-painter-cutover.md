@@ -1,8 +1,11 @@
 # RFC 0019 — Nothing's own 2D painter replaces Skia
 
-**Status: approved on 23 December 2026.** The
+**Status: approved on 23 December 2026, and implemented.** The
 [shader contract](#your-own-shader) is provisional. It is built as
-written here, then reviewed on real shots, and may change.
+written here, then reviewed on real shots, and may change. Of
+[the finish line](#the-finish-line), this review, Windows, Linux and a
+slower machine are still open. The rest of the text is the decision as
+it was approved.
 
 The native engine will paint every 2D picture itself, in the preview and
 in exports. Skia leaves completely. The change reaches people in one
