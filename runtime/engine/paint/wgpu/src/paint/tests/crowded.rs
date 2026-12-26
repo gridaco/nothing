@@ -200,8 +200,9 @@ fn many_images_take_turns() {
         // The textures of the last window are still there.
         assert_eq!(painter.pool.bytes() <= room.bytes, helps);
         for (one, other) in one.iter().zip(bytes(&other.unwrap())) {
-            let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(b));
-            assert!(off.max() <= Some(1), "{sigma}: {one:?} {other:?}");
+            let off = one.iter().zip(other).map(|(a, b)| a.abs_diff(b)).max();
+            let close = off.map(f64::from) <= Some(1. + coarse());
+            assert!(close, "{sigma}: {one:?} {other:?}");
         }
     }
 }

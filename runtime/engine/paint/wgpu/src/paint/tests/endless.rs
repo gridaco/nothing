@@ -396,6 +396,9 @@ fn no_number_is_too_much() {
                     let picture = Picture::of([40, 30], items);
                     let painted = painted(&mut painter, &picture, Quality::Draft);
                     assert!(painted.is_ok(), "{place:?}, {sigma}: {painted:?}");
+                    // Whoever paints another picture has seen the last one. If
+                    // nobody waited, the device would need room for all of them.
+                    bytes(&painted.unwrap());
                 }
             }
         }
