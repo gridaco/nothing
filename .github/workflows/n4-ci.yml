@@ -396,8 +396,6 @@ jobs:
             libfontconfig-dev libvulkan1 libwebp-dev libx264-dev mesa-vulkan-drivers nasm pkg-config python3.12-venv zlib1g-dev
       - name: Test the search for installed fonts
         run: cargo test --locked -p nothing-installed-fonts
-      - name: Compare painted pictures with the rules of their description in software
-        run: cargo test --locked -p nothing-paint-wgpu
       - name: Build pinned FFmpeg for the Ubuntu behavior tests
         run: |
           ffmpeg_prefix="$RUNNER_TEMP/nothing-ffmpeg"
@@ -439,3 +437,21 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib media::
           cargo test --locked -p nothing-engine --no-default-features --lib export::
           cargo test --locked -p nothing-engine --no-default-features --lib -- render::gpu::card:: shader_tests:: two_engines never_started
+
+  painter:
+    name: Painter tests in software (Ubuntu)
+    if: ${{ !inputs.windows_native }}
+    runs-on: ubuntu-24.04
+    # These tests compute every pixel once more by themselves, and here the
+    # processor paints, too. That takes about an hour of its time.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install a graphics device in software
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+      - name: Compare painted pictures with the rules of their description in software
+        run: cargo test --locked -p nothing-paint-wgpu
