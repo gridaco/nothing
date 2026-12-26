@@ -78,6 +78,12 @@ host. Keep new authoring affordances in the [NCF inventory](../ncf-authoring.md)
   through eligible pose-only commits. Restore semantic undo and compatible
   reload around a held edit once target identity is reliable.
   [Headless replay](../../engine/tests/measure_transform_drag.py)
+- [ ] **Name tests that run.** Ten places in the
+  [editor session](../../spec/editor-session.md), the
+  [host protocol](../../spec/host-protocol.md) and
+  [image formats](../../spec/image-formats.md) name a test in `b95c2ded` as the
+  regression of a rule. These tests no longer run. Name the test of today that
+  holds the rule, or write one.
 
 ## Text editing
 

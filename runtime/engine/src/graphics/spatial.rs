@@ -212,6 +212,9 @@ impl Scene3d {
                 f32::from(trace.clamp) >= 0.,
                 "path-trace clamp must be nonnegative"
             );
+            // Finished pictures are kept under a key that leaves out what the planes show.
+            // Whoever lets them in here adds that to `final_key`, or an old picture shows
+            // after an edit.
             ensure!(
                 !self.rect_lights.is_empty() && self.lights.is_empty() && self.planes.is_empty(),
                 "a path-traced scene is lit by rect-light and ambient-light and holds USD models; distant-light and planes are not yet path traced"
