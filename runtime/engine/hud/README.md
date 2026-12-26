@@ -38,7 +38,7 @@ The native painter uses Grida's selection blue for the single outline stroke, th
 
 **Use one meaning for a press.** Resolve a control hit first, with a scene pick as the fallback. Act on an unambiguous press immediately. Defer a press whose tap and drag mean different things until release or threshold crossing. Capture the target and relevant modifiers at press time, and distinguish them from constraints that can change during the drag. A selected-body tap can narrow or toggle the selection. A drag can preserve the selection and start a move when the edit is supported. Cancellation drops pending intent or asks the session to restore an active edit.
 
-**Keep scene targeting explicit.** Use the same scene target resolution for hover and tap. Keep hierarchy, coverage, masks, wipes, footage fallback, and marquee membership in the editor integration. A live marquee recomputes from its gesture-start selection and sampled scope. Each preview is transient selection state.
+**Keep scene targeting explicit.** Use the same scene target resolution for hover and tap. Keep hierarchy, coverage, masks, footage fallback, and marquee membership in the editor integration. A live marquee recomputes from its gesture-start selection and sampled scope. Each preview is transient selection state.
 
 **Define a control by what it edits.** Keep its gesture, priority, cursor, and intent together. When controls can target the same geometry, specify which wins and test the overlap. Introduce a separate control model when it has distinct edit behavior. Use style values for visual variation.
 
