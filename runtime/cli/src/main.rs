@@ -41,7 +41,7 @@ enum Command {
         #[command(subcommand)]
         command: TimelineCommand,
     },
-    /// Print the accepted hierarchy, shared definitions and their authored keyframes.
+    /// Print the accepted hierarchy and shared definitions.
     Inspect {
         project: PathBuf,
         /// Limit output to one occurrence path from the full inspection document.

@@ -340,9 +340,7 @@ impl AuthoringDocument {
             })
             .collect::<BTreeMap<_, _>>();
         for key in &self.media {
-            let mut definition = Definition::graphics(Path::new(key), &[]);
-            definition.source = Some(key.into());
-            definitions.insert(key.clone(), definition);
+            definitions.insert(key.clone(), Definition::media(key));
         }
         for (id, file) in &self.compositions {
             let definition =

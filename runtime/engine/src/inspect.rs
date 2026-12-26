@@ -1,8 +1,8 @@
 //! The authored structure of one accepted project revision. Occurrence paths locate
 //! individual uses; definitions and property keys are shared across those uses.
+use crate::FrameRate;
 use crate::project_watch::InputOwner;
-use crate::{FrameRate, graphics::Graphic};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use nothing_format::ncf::UnqualifiedAttributes;
 use serde::Serialize;
 use std::{
@@ -153,22 +153,17 @@ impl Definition {
             default_camera: root.unqualified_attribute("camera").map(str::to_owned),
             layers: tracks::ncf_layers(root),
             source_duration,
-            ..Self::graphics(file, &[])
+            ..Self::of(file)
         }
     }
 
-    pub(crate) fn graphics(file: &Path, graphics: &[Graphic]) -> Self {
+    pub(crate) fn media(file: &str) -> Self {
         Self {
-            file: file.into(),
-            source: None,
-            default_camera: None,
-            layers: tracks::layers(graphics, &[]),
-            duration: None,
-            source_duration: None,
-            rows: vec![],
-            markers: vec![],
+            source: Some(file.into()),
+            ..Self::of(file.as_ref())
         }
     }
+
     pub(crate) fn composition(
         file: &Path,
         duration: u32,
@@ -179,32 +174,22 @@ impl Definition {
             duration: Some(duration),
             rows: rows.to_vec(),
             markers: markers.to_vec(),
-            ..Self::graphics(file, &[])
+            ..Self::of(file)
         }
     }
-    /// Resolve an authored property by its layer path. Repeated sibling names
-    /// are valid, so a by-name query reports ambiguity instead of guessing.
-    pub fn property(&self, names: &[String], property: &str) -> Result<(&Layer, &Track)> {
-        let mut siblings = self.layers.as_slice();
-        let mut owner = None;
-        for name in names {
-            let mut matches = siblings.iter().filter(|layer| layer.name == *name);
-            let layer = matches
-                .next()
-                .with_context(|| format!("unknown layer {name:?}"))?;
-            ensure!(matches.next().is_none(), "ambiguous sibling name {name:?}");
-            owner = Some(layer);
-            siblings = &layer.children;
+
+    /// A definition of which only the file is known.
+    fn of(file: &Path) -> Self {
+        Self {
+            file: file.into(),
+            source: None,
+            default_camera: None,
+            layers: vec![],
+            duration: None,
+            source_duration: None,
+            rows: vec![],
+            markers: vec![],
         }
-        let owner = owner.context("choose the layer that owns the property")?;
-        let track = owner
-            .tracks
-            .iter()
-            .find(|track| track.name == property)
-            .with_context(|| {
-                format!("unknown animated property {property:?} on {:?}", owner.name)
-            })?;
-        Ok((owner, track))
     }
 }
 

@@ -89,10 +89,10 @@ fn spatial_inspector_lists_planes_and_saves_lens_edits() -> Result<()> {
     };
     assert_eq!(camera.name, "shot");
     assert_eq!(camera.kind, "camera");
-    assert_eq!(camera.authored_path, Some(vec![0]));
+    assert_eq!(camera.authored_path, [0]);
     assert_eq!(plane.kind, "plane");
     assert_eq!(plane.children.len(), 3);
-    assert_eq!(plane.children[0].authored_path, Some(vec![1, 0]));
+    assert_eq!(plane.children[0].authored_path, [1, 0]);
 
     let selected = json!({"kind":"layer","occurrence":"V1:scene@0","layers":[0]});
     run(
