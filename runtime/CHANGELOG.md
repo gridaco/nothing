@@ -38,7 +38,7 @@
   the editor creates, like any new file of yours. Only you could read them.
 - Text on a steeply tilted plane stays readable. A plane too large to draw in
   full detail spends that detail on its artwork, not on the empty ground.
-- Scenes with many keys render faster because Nothing reads each scene file
+- Scenes with many keys render faster because the engine reads each scene file
   once instead of on every frame.
 - Footage inside a scene stays smooth when it is enlarged or turned, like a
   still. An enlarged clip used to show square pixels.

@@ -52,7 +52,7 @@ file. The next picture is tried as usual.
 
 A picture is handed out only if the graphics card finished all work for it.
 macOS lets the card give up on a single pass and go on without a word, so
-Nothing asks how each pass ended. If one failed, the device counts as lost.
+the engine asks how each pass ended. If one failed, the device counts as lost.
 On Windows and Linux the system reports a card that gave up as a lost
 device. The diagnostic says why. On macOS it also names the pass, with the
 scene file that it paints.
