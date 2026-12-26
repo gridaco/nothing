@@ -70,7 +70,9 @@ def panes(mode, *, frosted=True):
         owner = scene.boolean("union") if mode == "union" else scene
         left = owner.rect(at=(40, 40), width=32, height=32)
         right = owner.rect(at=(96, 40), width=32, height=32)
-        right.x.linear([(0, 96), (1, 72), (2, 64), (4, 96)], fill="freeze")
+        # At 3 they are 10 units apart. The blur of the right pane reaches 9, so it
+        # can't take in the rim of the left one, which a union doesn't have there.
+        right.x.linear([(0, 96), (1, 72), (2, 64), (4, 100)], fill="freeze")
         if mode == "union":
             paint(owner)
         elif mode == "separate":
