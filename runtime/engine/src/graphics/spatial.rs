@@ -136,6 +136,10 @@ pub struct StudioLook {
 
 /// A scene that stands upright among the models, on their clock. A pixel of it
 /// is as large as `pixels_per_meter` says.
+///
+/// The 3D pass covers each of a pixel's four samples with it or doesn't. So
+/// what is see-through comes in five steps. That is enough for the edges of
+/// letters, but a smooth fade shows as rings.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ScenePlane {
     /// Its upper left corner.
