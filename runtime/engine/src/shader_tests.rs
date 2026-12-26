@@ -88,15 +88,12 @@ fn a_shader_runs_only_if_whoever_opened_the_project_says_so() -> Result<()> {
     let rows = "[0,4) V1 plain.nothing\n[4,8) V1 green.nothing\n";
     let refused = project(folder.path(), rows, &scenes)?;
     let allowed = allowed(refused.clone());
-    let file = folder.path().join("looks/fill.wgsl");
+    let file = folder.path().join("looks").join("fill.wgsl");
     let is_refusal = |found: RenderDiagnostic| {
         assert_eq!(found.code, "shader_refused");
         assert_eq!(found.source.map(|source| source.file), Some(file.clone()));
-        assert!(
-            found.message.contains("looks/fill.wgsl"),
-            "{}",
-            found.message
-        );
+        let name = file.display().to_string();
+        assert!(found.message.contains(&name), "{}", found.message);
     };
 
     // Whoever wants to know doesn't have to come to a frame that shows one.
@@ -154,7 +151,7 @@ fn a_mistake_that_shows_while_painting_names_the_shader() -> Result<()> {
         assert_eq!(engine.render(1)?.rgba[..4], RED);
         let found = failure(engine.render(2))?;
         assert_eq!(found.code, "shader_failed");
-        let file = folder.path().join("looks/far.wgsl");
+        let file = folder.path().join("looks").join("far.wgsl");
         let words = format!("{}:2:4: `reach` gives -1.", file.display());
         assert!(found.message.contains(&words), "{}", found.message);
         // And the scene, down to the link.

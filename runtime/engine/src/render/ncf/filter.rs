@@ -301,7 +301,7 @@ mod tests {
         let around = scene("", &twice)?;
         for frame in [0, 2, 5] {
             let [close, around] = [&close, &around].map(|scene| scene.paint_own_size(frame));
-            assert!(close?.rgba == around?.rgba, "{frame}");
+            assert_eq!(apart(&close?, &around?), 0, "{frame}");
         }
         // The other camera has no steps.
         let plain = scene("", DOT)?.paint_own_size(6)?;

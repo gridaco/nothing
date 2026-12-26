@@ -153,7 +153,11 @@ mod tests {
     use super::super::Scene;
     use super::*;
     use nothing_format::ncf::NcfDocument;
-    use std::{fs, path::PathBuf, sync::Arc};
+    use std::{
+        fs,
+        path::{MAIN_SEPARATOR, PathBuf},
+        sync::Arc,
+    };
 
     const TINT: &str = "fn effect(p: vec2f, color: vec4f, much: f32, ink: vec4f) -> vec4f {\n\
                         return mix(color, ink * color.a, much);\n}\n";
@@ -186,14 +190,15 @@ mod tests {
         (scene, seen)
     }
 
-    /// What is wrong, without the folder.
+    /// What is wrong, without the folder, and with the same slashes everywhere.
     fn wrong(params: &str, shader: Option<&[u8]>) -> String {
         let folder = tempfile::tempdir().unwrap();
         let (scene, seen) = open(folder.path(), params, shader);
         // Whoever watches the files learns of it when the mistake is gone.
         assert_eq!(seen, [folder.path().join("looks/tint.wgsl")]);
         let error = format!("{:#}", scene.expect_err("there is a mistake"));
-        error.replace(&format!("{}/", folder.path().display()), "")
+        let folder = format!("{}{MAIN_SEPARATOR}", folder.path().display());
+        error.replace(&folder, "").replace(MAIN_SEPARATOR, "/")
     }
 
     #[test]

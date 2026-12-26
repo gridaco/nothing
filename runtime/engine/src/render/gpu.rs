@@ -11,6 +11,8 @@ pub(crate) mod spatial;
 use crate::{render_policy::DeviceLost, render_runtime::RenderBackend};
 use anyhow::{Result, bail, ensure};
 pub(crate) use card::Card;
+#[cfg(test)]
+pub(crate) use card::coarse;
 pub(crate) use compose::{FrameInputs, PrimaryPicture};
 pub(crate) use readback::Readback;
 use scenes::Scenes;
@@ -190,6 +192,11 @@ impl Gpu {
     pub(crate) fn paint_picture(&self, picture: &nothing_picture::Picture) -> Result<Vec<u8>> {
         let quality = nothing_paint_wgpu::Quality::Finished;
         self.read_texture(&self.scenes.paint(picture, quality, "a picture")?)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn coarse(&self) -> u8 {
+        coarse(&self.device)
     }
 
     fn render_texture(&self, label: &str, size: [u32; 2]) -> wgpu::Texture {

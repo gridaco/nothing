@@ -248,7 +248,7 @@ impl Equipment {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::RENDER_TEST_READBACK_LOSSES;
+    use crate::{RENDER_TEST_READBACK_LOSSES, render::gpu::coarse};
     use nothing_picture::{Cap, Join, Pen, Rule, Stroke};
 
     const RED: Color = rgb(255, 0, 0);
@@ -325,7 +325,10 @@ mod tests {
             assert!(far <= 17, "{one:?} is not {other:?}");
             uneven += usize::from(far > 1);
         }
-        assert!(uneven < 40, "{uneven} pixels differ");
+        // A device in software rounds at twice as many of them.
+        let device = &painter.equipment.context("it has painted")?.device;
+        let most = 40 * (1 + usize::from(coarse(device)));
+        assert!(uneven < most, "{uneven} pixels differ");
         Ok(())
     }
 

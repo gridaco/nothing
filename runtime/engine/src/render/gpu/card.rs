@@ -222,6 +222,13 @@ fn reason(error: &wgpu::Error) -> String {
     causes.join(": ")
 }
 
+/// How much farther off a test lets a device be that works in software, of 255.
+/// It reads between the pixels of an image and mixes colors in whole bytes.
+#[cfg(test)]
+pub(crate) fn coarse(device: &wgpu::Device) -> u8 {
+    u8::from(device.adapter_info().device_type == wgpu::DeviceType::Cpu)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -82,6 +82,16 @@ pub(super) fn paint(picture: &Picture) -> Result<Raster> {
     })
 }
 
+/// How far apart the bytes of two pictures are at most. What a device in
+/// software may be off doesn't count.
+pub(super) fn apart(one: &Raster, other: &Raster) -> u8 {
+    assert_eq!(one.size, other.size);
+    let far = one.rgba.iter().zip(&other.rgba);
+    let far = far.map(|(one, other)| one.abs_diff(*other)).max();
+    let gpu = GPU.lock().unwrap_or_else(PoisonError::into_inner);
+    far.map_or(0, |far| far.saturating_sub(gpu.coarse()))
+}
+
 pub(super) fn fixture(name: &str, fonts: &[(&str, u16, &Path)]) -> Result<Scene> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf");
     let doc = Arc::new(NcfDocument::open(&root.join(name))?);
