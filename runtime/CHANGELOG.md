@@ -88,6 +88,9 @@
   the graphics card, too. They follow faster in a large window. The digits of
   a turned label used to stand unevenly. The native player does the same with
   the strip under a film.
+- Arrow keys move the selected layer in the app again. The layer did move in
+  its file, but the app refused the answer. Then nothing else worked until the
+  film was closed and opened.
 - You can select a layer in a window that is wider than 8,192 pixels, across
   several large screens. The editor used to lose its connection there.
 - A brushed stroke in groups that stretch it far more one way than the other

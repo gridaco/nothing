@@ -216,7 +216,7 @@ the compositor catches up. A resize keeps its last sharp tile until the native
 HUD for an updated pose arrives. Grip sizes, line width and labels use the
 current view density.
 
-`transform.previewValues` is the complete set of values the current pose changes at the held frame. Each member carries a `layer` reference and a `values` map keyed by property name. Omitting it restores the display to accepted values. The inspector can overlay these values immediately on the accepted `properties` list. The list's property metadata and keys stay on the accepted revision. A changed `up` or `finishTransform` reply carries `transformValues` in the same shape for the exact terminal sample. Cancel ends the overlay and reveals the accepted values.
+`transform.previewValues` is the complete set of values the current pose changes at the held frame. Each member carries a `layer` reference and a `values` map keyed by property name. Omitting it restores the display to accepted values. The inspector can overlay these values immediately on the accepted `properties` list. The list's property metadata and keys stay on the accepted revision. A changed `up` or `finishTransform` reply carries `transformValues` in the same shape for the exact terminal sample. So does the reply to `transformLayer`, `nudgeSelection`, `centerPivot` and `setGeometryAnchor`, for what the edit wrote. Cancel ends the overlay and reveals the accepted values.
 
 While held, Rust samples the typed tentative pose for the HUD and picture.
 The held transform publishes a new HUD version when the pose or guides change,

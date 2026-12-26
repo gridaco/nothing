@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
-import { type HudView, NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
+import { type EditorCommand, type HudView, NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
 import { spawnWorker } from '../src/client/worker.ts';
 import { bindViewer, type ShaderConsent } from '../src/electron/main.ts';
 
@@ -853,6 +853,45 @@ test('editable host validates viewport gestures, interaction feedback, transitio
       await assert.rejects(session.editor({op:'undo',revision:0}), /editor result/);
       assert.equal(session.document.revision, 0);
       await assert.rejects(session.hud(0, 0), /mismatched HUD tile/);
+    } finally { await session.close(); }
+  });
+});
+
+test('every edit that places a layer may say which values it wrote', async t => {
+  await fake(`
+    doc.editable = process.argv[2] === '--editor';
+    if (op === 'inspect') send(doc);
+    if (op === 'editor') {
+      const change = {fromRevision:doc.revision,toRevision:++doc.revision,timeline:{kind:'unknown'},
+        damage:{picture:{kind:'all'},audio:{kind:'none'}}};
+      const state = {sessionId:doc.sessionId, revision:doc.revision, hudVersion:3, frame:0, scope:'root',
+        selection:null, selections:[], selectionSource:null, hud:null, marquee:null, hover:null,
+        tracks:[], dirty:false, conflict:false, placementMove:null, transform:null, handle:null,
+        canUndo:true, canRedo:false};
+      const transformValues = [{layer:{occurrence:'V1:card@0',layers:[0]},values:{position:[12,24]}}];
+      send({...doc,frame:0,generation:0,width:1,height:1,bytes:4,change,result:{state,change,transformValues}});
+      writeSync(3,Buffer.alloc(4));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await openEditor(t, path);
+    try {
+      const layer = {occurrence:'V1:card@0',layers:[0]};
+      const edits: ((revision: number) => EditorCommand)[] = [
+        revision => ({op:'nudgeSelection', revision, frame:0, delta:[1,0]}),
+        revision => ({op:'transformLayer', revision, frame:0, layer, matrix:[[1,0,5],[0,1,0]]}),
+        revision => ({op:'finishTransform', revision}),
+        revision => ({op:'viewportInput', phase:'up', revision, frame:0, pointer:7, point:[0,0], travel:9, time:0}),
+        revision => ({op:'centerPivot', revision}),
+        revision => ({op:'setGeometryAnchor', revision, anchor:[0,0]}),
+      ];
+      for (const [revision, edit] of edits.entries()) {
+        const reply = await session.editor(edit(revision));
+        assert.ok('result' in reply && 'transformValues' in reply.result);
+        assert.deepEqual(reply.result.transformValues, [{layer,values:{position:[12,24]}}]);
+        assert.equal(session.document.revision, revision + 1);
+      }
+      await assert.rejects(session.editor({op:'undo',revision:edits.length}), /editor result for undo/);
     } finally { await session.close(); }
   });
 });

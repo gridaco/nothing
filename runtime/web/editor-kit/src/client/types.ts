@@ -617,7 +617,7 @@ export interface EditorEditResult {
   change: RevisionChange | null;
   /** The editor received the input and refused the requested action. */
   feedback?: EditorFeedback;
-  /** Values from the exact terminal sample of an accepted transform. */
+  /** What an edit that places a layer wrote. After a drag, the values of its exact last sample. */
   transformValues?: TransformPropertyValues[];
   /** What a drop added. */
   placed?: MediaLanding;

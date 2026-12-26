@@ -312,6 +312,20 @@ function landing(value: unknown) {
     Number.isSafeInteger(row.start) && Number.isSafeInteger(row.end));
 }
 
+/** Edits that place a layer say which values they wrote. A drag says so when it ends. */
+function placesLayer(command: EditorCommand): boolean {
+  switch (command.op) {
+    case 'finishTransform':
+    case 'transformLayer':
+    case 'nudgeSelection':
+    case 'centerPivot':
+    case 'setGeometryAnchor':
+      return true;
+    default:
+      return command.op === 'viewportInput' && command.phase === 'up';
+  }
+}
+
 function validateEditorResult(
   command: EditorCommand, result: unknown, doc: ViewerDocument, transition?: MetadataDocument,
 ) {
@@ -357,10 +371,8 @@ function validateEditorResult(
           typeof result.feedback.code === 'string' && result.feedback.code.length > 0 &&
           typeof result.feedback.message === 'string' && result.feedback.message.trim().length > 0)) &&
         (result.placed === undefined || landing(result.placed)) &&
-        (result.transformValues === undefined || Boolean(transition &&
-          (command.op === 'finishTransform' || command.op === 'centerPivot' || command.op === 'setGeometryAnchor' ||
-            (command.op === 'viewportInput' && command.phase === 'up')) &&
-          transformPropertyValues(result.transformValues)));
+        (result.transformValues === undefined ||
+          Boolean(transition && placesLayer(command) && transformPropertyValues(result.transformValues)));
       break;
     case 'layerGeometry':
       valid = geometry(result);

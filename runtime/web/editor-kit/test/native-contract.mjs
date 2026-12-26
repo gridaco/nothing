@@ -421,6 +421,47 @@ async function checkPictureTargets() {
   }
 }
 
+/** A layer that moves without a drag, as with an arrow key, leaves a session that goes on. */
+async function checkNudges() {
+  const project = join(temp, 'nudges');
+  mkdirSync(project);
+  const source = join(project, 'box.nothing');
+  writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 160x96\n[0,24) V1 box.nothing\n');
+  writeFileSync(source, `<scene background="#102030ff"><shape translate-x="40" translate-y="40"><rect width="32" height="20"/>
+    <fill><paint><solid color="#ffc070ff"/></paint></fill></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    const layer = {occurrence: session.document.snapshot.placements[0].path, layers: [0]};
+    const edit = async command => {
+      const reply = await session.editor({revision: session.document.revision, ...command});
+      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+      return reply;
+    };
+    const place = () => /translate-x="(.*?)"/.exec(readFileSync(source, 'utf8'))[1];
+    await edit({op: 'select', target: {kind: 'layer', ...layer}});
+    for (const [command, expected] of [
+      [{op: 'nudgeSelection', frame: 0, delta: [1, 0]}, '41'],
+      [{op: 'transformLayer', frame: 0, layer, matrix: [[1, 0, 5], [0, 1, 0]]}, '46'],
+    ]) {
+      const {result, transition} = await edit(command);
+      assert.deepEqual(result.transformValues.map(moved => moved.layer), [layer]);
+      assert.equal(place(), expected);
+      assert.equal(transition.parked.revision, session.document.revision);
+    }
+    const shown = await session.seek(0, 1);
+    assert.equal(shown.revision, session.document.revision);
+    // The left edge of the box, which stands around its middle.
+    const edge = (40 * shown.width + 46 - 16) * 4;
+    assert.deepEqual([...shown.rgba.subarray(edge - 4, edge + 4)], [0x10, 0x20, 0x30, 255, 0xff, 0xc0, 0x70, 255]);
+    await edit({op: 'undo'});
+    await edit({op: 'undo'});
+    assert.equal(place(), '40');
+  } finally {
+    await session.close();
+  }
+  console.log('Checked moves without a drag');
+}
+
 /** Where a client permits drafts, only pictures on the way are drafts. The one that stays is finished. */
 async function checkDrafts() {
   const project = join(temp, 'drafts');
@@ -971,6 +1012,7 @@ try {
   await checkReplacedFootage();
   await checkShaders();
   await checkPictureTargets();
+  await checkNudges();
   await checkDrafts();
   await checkExportDuringPlayback();
   await checkFractionalSpatialTarget();
