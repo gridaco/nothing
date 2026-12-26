@@ -20,6 +20,12 @@ impl<T> Shared<T> {
     }
 }
 
+impl<T: Default> Default for Shared<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
 impl<T> From<Arc<T>> for Shared<T> {
     fn from(content: Arc<T>) -> Self {
         Self(content)

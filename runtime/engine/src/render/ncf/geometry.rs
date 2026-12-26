@@ -1,19 +1,13 @@
 //! The outlines of shapes: boxes, paths, lines, text and boolean groups.
-use super::{
-    Element, box_fits, elements, fit,
-    moment::Moment,
-    outline::{self, Region, rect},
-    text,
-};
+use super::{Element, box_fits, elements, finite_scalar, fit, moment::Moment, path_data, text};
 use anyhow::{Context, Result, bail, ensure};
-use nothing_picture::{Bounds, Outline};
-use skia_safe::{ContourMeasureIter, Path, PathDirection, PathOp, Point, RRect};
+use nothing_picture::{Bounds, Merge, Outline, Pen, Place, Rule, Shared, Verb};
 
 pub(super) struct Geometry<'a, 'input> {
     pub(super) source: Element<'a, 'input>,
-    pub(super) region: Region,
+    pub(super) region: Shared<Outline>,
     pub(super) paint_bounds: Bounds,
-    pub(super) fills: Vec<(Region, Element<'a, 'input>)>,
+    pub(super) fills: Vec<(Shared<Outline>, Element<'a, 'input>)>,
     pub(super) kind: &'input str,
     pub(super) is_open: bool,
     pub(super) is_compound: bool,
@@ -53,76 +47,70 @@ pub(super) fn resolve<'a, 'input>(
             let (bounds, radii) = rectangle(ctx, node)?;
             host_bounds = Some(bounds);
             if bounds.is_empty() {
-                Region::default()
+                Outline::default()
             } else {
-                Region::exact(rounded_path(bounds, radii), rounded_box(bounds, radii))
+                rounded_box(bounds, radii)
             }
         }
         "circle" | "ellipse" => {
             let bounds = boxed_geometry(ctx, node)?.bounds;
             host_bounds = Some(bounds);
             if bounds.is_empty() {
-                Region::default()
+                Outline::default()
             } else {
-                // The contour starts at the rightmost point.
-                Region::exact(
-                    Path::oval_with_start_index(rect(&bounds), PathDirection::CW, 1),
-                    Outline::Ellipse(bounds),
-                )
+                Outline::Ellipse(bounds)
             }
         }
-        "line" => Path::line(
-            (ctx.required(node, "x1")?, ctx.required(node, "y1")?),
-            (ctx.required(node, "x2")?, ctx.required(node, "y2")?),
-        )
-        .into(),
+        "line" => {
+            let point = |x, y| -> Result<_> {
+                Ok([ctx.required(node, x)?, ctx.required(node, y)?].map(f64::from))
+            };
+            let mut pen = Pen::default();
+            pen.start(point("x1", "y1")?);
+            pen.line(point("x2", "y2")?);
+            Outline::Trace(pen.finish(Rule::NonZero))
+        }
         "polyline" | "polygon" => {
-            let points = ctx
-                .points(node)?
-                .into_iter()
-                .map(|[x, y]| {
-                    Ok(Point::new(
-                        super::finite_scalar(x)?,
-                        super::finite_scalar(y)?,
-                    ))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            Path::polygon(&points, kind == "polygon", None, None).into()
+            let points = ctx.points(node)?;
+            for &at in points.as_flattened() {
+                finite_scalar(at)?;
+            }
+            let mut pen = Pen::default();
+            if kind == "polygon" {
+                pen.polygon(points);
+            } else if let Some((first, rest)) = points.split_first() {
+                pen.start(*first);
+                rest.iter().for_each(|point| pen.line(*point));
+            }
+            Outline::Trace(pen.finish(Rule::NonZero))
         }
         "path" => {
             let data = ctx.path_data(node)?;
             if data.trim().is_empty() {
-                Region::default()
+                Outline::default()
             } else {
-                let path = super::super::path::parse_geometry(&data)?;
-                // Inspect validated path data before Skia coalesces move-only contours.
-                // After the initial move, another move or a nonfinal close starts a subpath.
-                let commands = data.trim();
-                let body = commands.strip_suffix(['Z', 'z']).unwrap_or(commands);
-                is_compound = body
-                    .bytes()
-                    .skip(1)
-                    .any(|b| matches!(b, b'M' | b'm' | b'Z' | b'z'));
-                is_open = ContourMeasureIter::new(&path, false, None).any(|c| !c.is_closed());
                 let rule = match ctx.string(node, "fill-rule", "nonzero")?.as_str() {
-                    "nonzero" => skia_safe::PathFillType::Winding,
-                    "evenodd" => skia_safe::PathFillType::EvenOdd,
+                    "nonzero" => Rule::NonZero,
+                    "evenodd" => Rule::EvenOdd,
                     rule => bail!(
                         "{}",
                         ctx.error(node, format!("unknown path fill-rule {rule}"))
                     ),
                 };
-                path.with_fill_type(rule).into()
+                let drawn = path_data::draw(&data, rule)?;
+                is_compound = drawn.is_compound;
+                is_open = (drawn.outline.contours().iter())
+                    .any(|contour| !contour.is_closed && !contour.is_point());
+                drawn.outline
             }
         }
-        "boolean" => boolean(ctx, node)?.into(),
+        "boolean" => boolean(ctx, node)?,
         "text" => {
             let text = text::geometry(ctx, node, appearance)?;
-            let bounds = outline::bounds(text.region.path.compute_tight_bounds());
             return Ok(Geometry {
                 source: node,
+                paint_bounds: around(&text.region),
                 region: text.region,
-                paint_bounds: bounds,
                 fills: text.fills,
                 kind,
                 is_open,
@@ -135,17 +123,15 @@ pub(super) fn resolve<'a, 'input>(
             ctx.error(node, format!("unsupported geometry {kind}"))
         ),
     };
-    let path = &region.path;
     ensure!(
-        path.is_finite() && path.is_valid(),
+        region.is_finite(),
         "computed geometry exceeds native coordinates"
     );
-    let around = || outline::bounds(path.compute_tight_bounds());
-    let paint_bounds = host_bounds.unwrap_or_else(around);
-    let host_bounds = host_bounds.or_else(|| (!path.is_empty()).then_some(paint_bounds));
+    let paint_bounds = host_bounds.unwrap_or_else(|| around(&region));
+    let host_bounds = host_bounds.or_else(|| (!region.is_empty()).then_some(paint_bounds));
     Ok(Geometry {
         source: node,
-        region,
+        region: Shared::new(region),
         paint_bounds,
         fills: Vec::new(),
         kind,
@@ -153,6 +139,24 @@ pub(super) fn resolve<'a, 'input>(
         is_compound,
         host_bounds,
     })
+}
+
+/// The box around a region. A point where the pen was only put down is part of
+/// it. Nothing has a box without sides at the zero point.
+fn around(region: &Outline) -> Bounds {
+    let mut around = region.around(&Place::HERE);
+    if let Outline::Trace(trace) = region {
+        for (verb, curve) in trace.drawn() {
+            if verb == Verb::Move {
+                around.meet(curve.start());
+            }
+        }
+    }
+    if region.is_empty() {
+        Bounds::of([0.; 2])
+    } else {
+        around
+    }
 }
 
 pub(crate) struct EditorBoxedGeometry {
@@ -223,7 +227,7 @@ pub(super) fn rectangle(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<(Boun
 pub(super) fn corner_radii(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<[f64; 4]> {
     let read = |key: &str, base| {
         let value = ctx.number(node, key, Some(base))?;
-        super::finite_scalar(value)
+        finite_scalar(value)
             .with_context(|| ctx.error(node, format!("{key} exceeds native coordinates")))?;
         Ok::<_, anyhow::Error>(value)
     };
@@ -252,7 +256,6 @@ pub(super) fn fit_radii(bounds: &Bounds, radii: [f64; 4]) -> [f64; 4] {
     radii.map(|r| r * scale)
 }
 
-/// The box that `rounded_path` runs around, exactly.
 pub(super) fn rounded_box(bounds: Bounds, radii: [f64; 4]) -> Outline {
     Outline::Box {
         bounds,
@@ -260,21 +263,11 @@ pub(super) fn rounded_box(bounds: Bounds, radii: [f64; 4]) -> Outline {
     }
 }
 
-fn rounded_path(bounds: Bounds, radii: [f64; 4]) -> Path {
-    let bounds = rect(&bounds);
-    if radii == [0.; 4] {
-        Path::rect(bounds, None)
-    } else {
-        let radii = radii.map(|r| Point::new(r as f32, r as f32));
-        let rounded = RRect::new_rect_radii(bounds, &radii);
-        Path::rrect_with_start_index(rounded, PathDirection::CW, 0)
-    }
-}
-
+/// A boolean group whose operands are being collected.
 struct BooleanFrame<'a, 'input> {
     operands: roxmltree::Children<'a, 'input>,
-    operation: PathOp,
-    region: Option<Path>,
+    operation: Merge,
+    regions: Vec<Outline>,
 }
 
 fn boolean_frame<'a, 'input>(
@@ -282,66 +275,59 @@ fn boolean_frame<'a, 'input>(
     node: Element<'a, 'input>,
 ) -> Result<BooleanFrame<'a, 'input>> {
     let operation = match ctx.string(node, "type", "")?.as_str() {
-        "union" => PathOp::Union,
-        "intersection" => PathOp::Intersect,
-        "subtraction" => PathOp::Difference,
-        "exclusion" => PathOp::XOR,
+        "union" => Merge::Union,
+        "intersection" => Merge::Intersection,
+        "subtraction" => Merge::Subtraction,
+        "exclusion" => Merge::Exclusion,
         name => bail!("unknown boolean operation {name}"),
     };
     Ok(BooleanFrame {
         operands: node.children(),
         operation,
-        region: None,
+        regions: Vec::new(),
     })
 }
 
-fn boolean(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Path> {
-    // Fold in document order. Complete a nested region in local space before
-    // applying its shape transform and resuming the enclosing operation.
+fn boolean(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Outline> {
+    // Complete a nested region in local space before applying its shape
+    // transform and resuming the enclosing group.
     let mut parents = Vec::new();
     let mut current = boolean_frame(ctx, node)?;
     loop {
-        let (shape, path) = if let Some(shape) = current.operands.find(|n| n.has_tag_name("shape"))
-        {
-            let source = element(shape)?;
-            if source.has_tag_name("boolean") {
-                parents.push((current, shape));
-                current = boolean_frame(ctx, source)?;
-                continue;
-            }
-            let geometry = resolve(ctx, source, false)?;
-            ensure!(
-                !geometry.is_open,
-                "{}",
-                ctx.error(source, "an open contour cannot be a boolean operand")
-            );
-            (shape, geometry.region.path)
-        } else {
-            let path = current.region.context("expected boolean operands")?;
-            ensure!(
-                path.is_finite() && path.is_valid(),
-                "computed geometry exceeds native coordinates"
-            );
-            let Some((parent, shape)) = parents.pop() else {
-                return Ok(path);
+        let (shape, region) =
+            if let Some(shape) = current.operands.find(|n| n.has_tag_name("shape")) {
+                let source = element(shape)?;
+                if source.has_tag_name("boolean") {
+                    parents.push((current, shape));
+                    current = boolean_frame(ctx, source)?;
+                    continue;
+                }
+                let geometry = resolve(ctx, source, false)?;
+                ensure!(
+                    !geometry.is_open,
+                    "{}",
+                    ctx.error(source, "an open contour cannot be a boolean operand")
+                );
+                (shape, geometry.region)
+            } else {
+                ensure!(!current.regions.is_empty(), "expected boolean operands");
+                let regions: Vec<_> = current.regions.iter().collect();
+                let region = Outline::merged(&regions, current.operation);
+                let Some((parent, shape)) = parents.pop() else {
+                    return Ok(region);
+                };
+                current = parent;
+                (shape, Shared::new(region))
             };
-            current = parent;
-            (shape, path)
-        };
-        let operand = match super::place::transform(ctx, shape)? {
-            Some(place) => path
-                .try_make_transform(&outline::matrix(&place))
-                .with_context(|| {
-                    ctx.error(shape, "transformed geometry exceeds native coordinates")
-                })?,
-            None => Path::new(),
-        };
-        current.region = Some(match current.region {
-            None => operand,
-            Some(region) => region
-                .op(&operand, current.operation)
-                .context("could not combine boolean regions")?,
-        });
+        // One that is hidden counts as empty.
+        let place = super::place::transform(ctx, shape)?;
+        let region = place.map_or_else(Outline::default, |place| region.placed(&place));
+        ensure!(
+            region.is_finite(),
+            "{}",
+            ctx.error(shape, "transformed geometry exceeds native coordinates")
+        );
+        current.regions.push(region);
     }
 }
 

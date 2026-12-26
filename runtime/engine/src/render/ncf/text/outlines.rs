@@ -2,10 +2,10 @@
 //! reused. Paragraph layout, substitution, diagnostics and the current paint
 //! still run each time.
 use super::paragraph::PositionedText;
-use crate::render::ncf::{finite_scalar, fonts::ResolvedFace, moment::Moment, outline::Region};
-use anyhow::{Context, Result, ensure};
+use crate::render::ncf::{finite_scalar, fonts::ResolvedFace, moment::Moment};
+use anyhow::{Result, ensure};
+use nothing_picture::{Bounds, Merge, Outline, Pen, Point, Rule, Shared};
 use rustybuzz::ttf_parser::OutlineBuilder;
-use skia_safe::{Path, PathBuilder, PathOp, Rect};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -81,7 +81,7 @@ impl Key {
 
 struct Entry {
     key: Key,
-    region: Region,
+    region: Shared<Outline>,
     bytes: usize,
 }
 
@@ -92,8 +92,8 @@ impl Outlines {
     pub(super) fn resolve(
         &self,
         layout: &PositionedText<'_, '_>,
-        build: impl FnOnce() -> Result<Region>,
-    ) -> Result<Region> {
+        build: impl FnOnce() -> Result<Shared<Outline>>,
+    ) -> Result<Shared<Outline>> {
         let Some(key) = Key::new(layout) else {
             return build();
         };
@@ -107,30 +107,26 @@ impl Outlines {
         Ok(region)
     }
 
-    fn find(&self, key: &Key) -> Option<Region> {
-        let mut paths = self.0.borrow_mut();
-        let i = paths.iter().position(|r| r.key == *key)?;
-        let entry = paths.remove(i)?;
+    fn find(&self, key: &Key) -> Option<Shared<Outline>> {
+        let mut entries = self.0.borrow_mut();
+        let i = entries.iter().position(|entry| entry.key == *key)?;
+        let entry = entries.remove(i)?;
         let region = entry.region.clone();
-        paths.push_back(entry);
+        entries.push_back(entry);
         Some(region)
     }
 
-    fn remember(&self, key: Key, region: &Region) {
-        // Whoever gets the region later shares this one outline.
-        region.outline();
-        let bytes = size_of::<Entry>()
-            + key.0.capacity() * PLACED_BYTES
-            + 2 * region.path.approximate_bytes_used();
+    fn remember(&self, key: Key, region: &Shared<Outline>) {
+        let bytes = size_of::<Entry>() + key.0.capacity() * PLACED_BYTES + region.bytes();
         if bytes > BYTES {
             return;
         }
-        let mut paths = self.0.borrow_mut();
-        let mut used = paths.iter().map(|p| p.bytes).sum::<usize>();
-        while paths.len() >= ENTRIES || used + bytes > BYTES {
-            used -= paths.pop_front().unwrap().bytes;
+        let mut entries = self.0.borrow_mut();
+        let mut used = entries.iter().map(|entry| entry.bytes).sum::<usize>();
+        while entries.len() >= ENTRIES || used + bytes > BYTES {
+            used -= entries.pop_front().unwrap().bytes;
         }
-        paths.push_back(Entry {
+        entries.push_back(Entry {
             key,
             region: region.clone(),
             bytes,
@@ -138,50 +134,52 @@ impl Outlines {
     }
 }
 
-struct Outline {
-    path: PathBuilder,
-    x: f64,
-    y: f64,
+/// Draws a glyph where it stands.
+struct Glyph {
+    pen: Pen,
+    at: Point,
     scale: f64,
 }
 
-impl Outline {
-    fn point(&self, x: f32, y: f32) -> (f32, f32) {
-        (
-            (self.x + f64::from(x) * self.scale) as f32,
-            (self.y - f64::from(y) * self.scale) as f32,
-        )
+impl Glyph {
+    fn point(&self, x: f32, y: f32) -> Point {
+        // A font counts upwards.
+        let [right, down] = self.at;
+        let [x, y] = [x, y].map(|n| f64::from(n) * self.scale);
+        [right + x, down - y]
     }
 }
 
-impl OutlineBuilder for Outline {
+impl OutlineBuilder for Glyph {
     fn move_to(&mut self, x: f32, y: f32) {
-        self.path.move_to(self.point(x, y));
+        self.pen.start(self.point(x, y));
     }
     fn line_to(&mut self, x: f32, y: f32) {
-        self.path.line_to(self.point(x, y));
+        self.pen.line(self.point(x, y));
     }
     fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
-        self.path.quad_to(self.point(x1, y1), self.point(x, y));
+        self.pen.quad(self.point(x1, y1), self.point(x, y));
     }
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        self.path
-            .cubic_to(self.point(x1, y1), self.point(x2, y2), self.point(x, y));
+        self.pen
+            .cubic(self.point(x1, y1), self.point(x2, y2), self.point(x, y));
     }
     fn close(&mut self) {
-        self.path.close();
+        self.pen.close();
     }
 }
 
-pub(super) fn outline(
+/// Every glyph that shows, where it stands. `ink` gets those of each fill as
+/// well, if there are several.
+pub(super) fn glyphs(
     ctx: &Moment<'_>,
     layout: &PositionedText<'_, '_>,
-    ink: &mut [Path],
+    ink: &mut [Vec<Outline>],
     appearance: bool,
     editing: bool,
-) -> Result<Path> {
+) -> Result<Vec<Outline>> {
     let paragraph = &layout.paragraph;
-    let mut path = Path::new();
+    let mut glyphs = Vec::new();
     let separate_ink = appearance && ink.len() > 1;
     for (i, line) in layout.lines.iter().enumerate() {
         let [left, baseline] = layout.line_origin(i, line.width);
@@ -204,30 +202,24 @@ pub(super) fn outline(
             }
             let source = &paragraph.copy[glyph.cluster.clone()];
             let face = glyph.face.face();
-            let mut outline = Outline {
-                path: PathBuilder::new(),
-                x: left + glyph.x,
-                y: baseline - glyph.y,
+            let at @ [x, y] = [left + glyph.x, baseline - glyph.y];
+            let mut drawn = Glyph {
+                pen: Pen::default(),
+                at,
                 scale: glyph.scale,
             };
-            let glyph_path = if face.outline_glyph(glyph.id, &mut outline).is_some() {
-                outline.path.detach()
+            let outline = if face.outline_glyph(glyph.id, &mut drawn).is_some() {
+                Outline::Trace(drawn.pen.finish(Rule::NonZero))
             } else if glyph.missing {
                 let em = glyph.scale * f64::from(face.units_per_em());
-                let x = outline.x;
-                let y = outline.y;
-                let mut mark = PathBuilder::new();
-                mark.add_rect(
-                    Rect::new(
-                        finite_scalar(x + em * 0.1)?,
-                        finite_scalar(y - em * 0.7)?,
-                        finite_scalar(x + em * 0.5)?,
-                        finite_scalar(y)?,
-                    ),
-                    None,
-                    None,
-                );
-                mark.detach()
+                let bounds = Bounds {
+                    min: [x + em * 0.1, y - em * 0.7],
+                    max: [x + em * 0.5, y],
+                };
+                for end in bounds.corners().as_flattened() {
+                    finite_scalar(*end)?;
+                }
+                bounds.into()
             } else {
                 ensure!(
                     source
@@ -247,26 +239,26 @@ pub(super) fn outline(
                 continue;
             };
             ensure!(
-                glyph_path.is_finite(),
+                outline.is_finite(),
                 "{}",
                 ctx.error(first.owner, "glyph exceeds native coordinates")
             );
-            path = union(&path, &glyph_path)?;
             if separate_ink && paragraph.fills[first.style.ink].is_some() {
-                let fill = &mut ink[first.style.ink];
-                *fill = union(fill, &glyph_path)?;
+                ink[first.style.ink].push(outline.clone());
             }
+            glyphs.push(outline);
         }
     }
-    Ok(path)
+    Ok(glyphs)
 }
 
-fn union(a: &Path, b: &Path) -> Result<Path> {
-    if a.is_empty() {
-        return Ok(b.clone());
+/// Glyphs count as one shape, and once where they overlap.
+pub(super) fn joined(mut glyphs: Vec<Outline>) -> Outline {
+    if glyphs.len() < 2 {
+        return glyphs.pop().unwrap_or_default();
     }
-    a.op(b, PathOp::Union)
-        .context("could not combine positioned glyphs")
+    let glyphs: Vec<_> = glyphs.iter().collect();
+    Outline::merged(&glyphs, Merge::Union)
 }
 
 #[cfg(test)]
@@ -288,23 +280,23 @@ mod tests {
         };
         let outlines = Outlines::default();
         for i in 0..ENTRIES {
-            outlines.remember(key(i as u16, false), &Region::default());
+            outlines.remember(key(i as u16, false), &Shared::default());
         }
         assert!(outlines.find(&key(0, true)).is_none());
         assert!(outlines.find(&key(0, false)).is_some());
-        outlines.remember(key(80, false), &Region::default());
+        outlines.remember(key(80, false), &Shared::default());
         assert!(outlines.find(&key(1, false)).is_none());
         assert_eq!(outlines.0.borrow().len(), ENTRIES);
         let mut large = key(81, false);
         large.0.reserve(BYTES / size_of::<Placed>());
-        outlines.remember(large, &Region::default());
+        outlines.remember(large, &Shared::default());
         assert!(outlines.find(&key(81, false)).is_none());
         let mut near = key(82, false);
         near.0.reserve_exact(BYTES / PLACED_BYTES / 2);
-        outlines.remember(near, &Region::default());
+        outlines.remember(near, &Shared::default());
         let mut other = key(83, false);
         other.0.reserve_exact(BYTES / PLACED_BYTES / 2);
-        outlines.remember(other, &Region::default());
+        outlines.remember(other, &Shared::default());
         assert!(outlines.find(&key(82, false)).is_none());
         assert!(outlines.find(&key(83, false)).is_some());
     }

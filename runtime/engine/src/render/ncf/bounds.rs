@@ -2,11 +2,11 @@
 use super::{
     Element, attach, elements, geometry, is_drawable,
     moment::{DrawableScope, Moment, Present},
-    outline, stroke, view_box,
+    stroke, view_box,
 };
 use anyhow::Result;
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::Bounds;
+use nothing_picture::{Bounds, Outline, Place};
 use std::rc::Rc;
 
 pub(super) fn drawable_bounds(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Option<Bounds>> {
@@ -52,11 +52,11 @@ fn own_bounds(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<(Bounds, Option
         .then(|| geometry::resolve(ctx, geometry::element(node)?, false))
         .transpose()?;
     if let Some(geometry) = &geometry {
-        let around = |path: &skia_safe::Path| outline::bounds(path.compute_tight_bounds());
+        let around = |region: &Outline| region.around(&Place::HERE);
         let own = geometry.host_bounds;
-        bounds = bounds.with(own.unwrap_or_else(|| around(&geometry.region.path)));
+        bounds = bounds.with(own.unwrap_or_else(|| around(&geometry.region)));
         for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
-            bounds = bounds.with(around(&stroke::region(ctx, stroke, geometry)?.path));
+            bounds = bounds.with(around(&*stroke::region(ctx, stroke, geometry)?));
         }
     }
     if let Some(href) = node.unqualified_attribute("href") {

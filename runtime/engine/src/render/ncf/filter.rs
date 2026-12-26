@@ -1,8 +1,8 @@
 //! Blurs, shadows and shaders that a scene asks for.
-use super::{Element, child, elements, geometry, moment::Moment, outline::Region, shader};
+use super::{Element, child, elements, geometry, moment::Moment, shader};
 use anyhow::{Context, Result, bail};
 use nothing_format::ncf;
-use nothing_picture::{Behind, Bounds, BoxShadow, Effect, Shadow};
+use nothing_picture::{Behind, Bounds, BoxShadow, Effect, Outline, Shadow, Shared};
 
 /// The steps of a source filter that change anything.
 ///
@@ -62,16 +62,16 @@ fn shadow(
 pub(super) fn behind(
     ctx: &Moment<'_>,
     adjustment: Element<'_, '_>,
-    within: Option<&Region>,
+    within: Option<&Shared<Outline>>,
     boxed: bool,
 ) -> Result<Option<Behind>> {
     let sigma = backdrop_sigma(ctx, adjustment)?;
-    if sigma == 0. && !boxed || within.is_some_and(|region| region.path.is_empty()) {
+    if sigma == 0. && !boxed || within.is_some_and(|region| region.is_empty()) {
         return Ok(None);
     }
     Ok(Some(Behind {
         sigma,
-        within: within.map(Region::outline),
+        within: within.cloned(),
     }))
 }
 
@@ -95,7 +95,7 @@ pub(super) fn box_shadows(
         let inside = ctx
             .sample
             .discrete(node, "inset", "false", |raw| Ok(raw.parse::<bool>()?))?;
-        if inside != inset || geometry.region.path.is_empty() {
+        if inside != inset || geometry.region.is_empty() {
             continue;
         }
         let (bounds, corners) = geometry::rectangle(ctx, rect)?;
@@ -110,7 +110,7 @@ pub(super) fn box_shadows(
         };
         let radii = corners.map(|r| if r == 0. { 0. } else { (r + spread).max(0.) });
         shadows.push(BoxShadow {
-            edge: geometry.region.outline(),
+            edge: geometry.region.clone(),
             caster: (!caster.is_empty())
                 .then(|| geometry::rounded_box(caster, geometry::fit_radii(&caster, radii))),
             shadow,

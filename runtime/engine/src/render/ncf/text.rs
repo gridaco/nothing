@@ -13,16 +13,14 @@ pub(super) use edit::editor_layout;
 pub(super) use paragraph::validate_base_fonts;
 pub(super) use requests::{collect_missing_fonts, prepare_font_inputs};
 
-use super::{Element, moment::Moment, outline::Region};
+use super::{Element, moment::Moment};
 use anyhow::Result;
-use nothing_picture::Bounds;
-use outlines::outline;
+use nothing_picture::{Bounds, Outline, Shared};
 use paragraph::positioned;
-use skia_safe::Path;
 
 pub(super) struct TextGeometry<'a, 'input> {
-    pub(super) region: Region,
-    pub(super) fills: Vec<(Region, Element<'a, 'input>)>,
+    pub(super) region: Shared<Outline>,
+    pub(super) fills: Vec<(Shared<Outline>, Element<'a, 'input>)>,
     pub(super) bounds: Bounds,
 }
 
@@ -34,9 +32,12 @@ pub(super) fn geometry<'a, 'input>(
     let replacement = ctx.copy(node);
     let layout = positioned(ctx, node, appearance, replacement)?;
     let paragraph = &layout.paragraph;
-    let mut ink = vec![Path::new(); paragraph.fills.len()];
-    let mut build =
-        || outline(ctx, &layout, &mut ink, appearance, replacement.is_some()).map(Region::from);
+    // The glyphs that each fill covers, if there are several fills.
+    let mut ink = vec![Vec::new(); paragraph.fills.len()];
+    let mut build = || {
+        let glyphs = outlines::glyphs(ctx, &layout, &mut ink, appearance, replacement.is_some())?;
+        Ok(Shared::new(outlines::joined(glyphs)))
+    };
     let region = match ctx.kept.filter(|_| appearance && replacement.is_none()) {
         Some(kept) => kept.outlines.resolve(&layout, build)?,
         None => build()?,
@@ -46,9 +47,9 @@ pub(super) fn geometry<'a, 'input>(
         vec![(region.clone(), *node)]
     } else {
         ink.into_iter()
-            .map(Region::from)
-            .zip(paragraph.fills.iter().copied())
-            .filter_map(|(region, node)| node.map(|node| (region, node)))
+            .zip(&paragraph.fills)
+            .filter_map(|(glyphs, node)| Some((glyphs, (*node)?)))
+            .map(|(glyphs, node)| (Shared::new(outlines::joined(glyphs)), node))
             .collect()
     };
     Ok(TextGeometry {

@@ -1,17 +1,18 @@
 //! Reuse the footprint and the columns of a stretched stroke while nothing
 //! that they depend on changes.
 use super::{
-    Brush, Laid, Region, coverage_in,
+    Brush, Laid, coverage_in,
     fit::{FitSpace, Pieces},
     polygons::Budget,
     strips,
 };
+use crate::render::ncf::outline;
 use anyhow::Result;
-use nothing_picture::{Shared, Strips};
+use nothing_picture::{Outline, Shared, Strips};
 use std::{cell::RefCell, collections::VecDeque};
 
-// Count the capacity of the columns and Skia's estimate for the path, and
-// cap even the smallest entries.
+// Count what the columns and the footprint take, and cap even the smallest
+// entries.
 const BYTES: usize = 10 << 20;
 const ENTRIES: usize = 512;
 
@@ -59,7 +60,7 @@ impl Key {
 
 struct Layout {
     key: Key,
-    footprint: Region,
+    footprint: Shared<Outline>,
     strips: Shared<Strips>,
     bytes: usize,
 }
@@ -93,7 +94,7 @@ impl BrushLayouts {
         path: &skia_safe::Path,
         width: f32,
         window: Option<[f64; 2]>,
-    ) -> Option<Region> {
+    ) -> Option<Shared<Outline>> {
         let (super::Artwork::Tone(_), super::Kind::Stretch, None) =
             (brush.art, &brush.kind, window)
         else {
@@ -111,7 +112,7 @@ impl BrushLayouts {
         &self,
         brush: &Brush<'_>,
         space: &FitSpace<'_>,
-    ) -> Result<(Region, Shared<Strips>)> {
+    ) -> Result<(Shared<Outline>, Shared<Strips>)> {
         let mut recent = self.0.borrow_mut();
         let key = Key::new(brush, space);
         let found = key
@@ -124,20 +125,18 @@ impl BrushLayouts {
             let mut budget = Budget::default();
             let mut laid = Laid::default();
             let path = coverage_in(brush, space, None, &mut budget, Some(&mut laid))?;
-            let footprint = Region::from(path);
-            // Whoever gets the footprint later shares this one outline.
-            footprint.outline();
+            let footprint = Shared::new(outline::outline(&path));
             let strips = Shared::new(Strips {
                 scale: space.unit,
                 pieces: laid.pieces.into_iter().map(|(piece, _)| piece).collect(),
             });
-            if footprint.path.is_empty() {
+            if footprint.is_empty() {
                 return Ok((footprint, strips));
             }
             strips::check(&strips, &mut budget)?;
             let bytes = size_of::<Layout>()
                 + key.as_ref().map_or(0, |key| size_of_val(&*key.0))
-                + 2 * footprint.path.approximate_bytes_used()
+                + footprint.bytes()
                 + strips::bytes(&strips);
             let Some(key) = key.filter(|_| bytes <= BYTES) else {
                 return Ok((footprint, strips));
@@ -163,12 +162,12 @@ mod tests {
     use std::sync::Arc;
 
     /// The footprint of a plain stretch, with its one ribbon.
-    fn laid(mark: ToneMark) -> (Path, Ribbon) {
+    fn laid(mark: ToneMark) -> (Shared<Outline>, Ribbon) {
         let Tone::Bent(mut ribbons) = mark.mark.tone else {
             panic!("a stretched mark")
         };
         assert_eq!(ribbons.len(), 1);
-        (mark.footprint.path, ribbons.pop().unwrap())
+        (mark.footprint, ribbons.pop().unwrap())
     }
 
     fn plain(art: &Artwork) -> Brush<'_> {
@@ -186,18 +185,14 @@ mod tests {
         let path = Path::from_svg("M0 0Q8 8 15 0 M17 1L20 9").unwrap();
         let art = test_tone(|_, _| 64);
         let mut brush = plain(&art);
-        let local = |brush: &Brush<'_>| {
-            layouts
-                .local_footprint(brush, &path, 4., None)
-                .map(|region| region.path)
-        };
+        let local = |brush: &Brush<'_>| layouts.local_footprint(brush, &path, 4., None);
         assert!(local(&brush).is_none());
         assert!(layouts.0.borrow().entries.is_empty());
         tone(&brush, &path, 4., 0.5, None, Some(&layouts))?;
         assert!(local(&brush).is_none());
         tone(&brush, &path, 4., 2., None, Some(&layouts))?;
         let fresh = super::super::coverage(&brush, &path, 4., 1., None)?;
-        assert_eq!(local(&brush), Some(fresh));
+        assert_eq!(local(&brush), Some(Shared::new(outline::outline(&fresh))));
         assert!(layouts.local_footprint(&brush, &path, 5., None).is_none());
         assert!(
             layouts
@@ -334,8 +329,7 @@ mod tests {
         let path = Path::from_svg("M1 2H7").unwrap();
         let fit = |width| -> Result<_> {
             let space = FitSpace::new((&path).into(), width, 1.)?;
-            let (footprint, strips) = layouts.fit(&brush, &space)?;
-            Ok((footprint.path, strips))
+            layouts.fit(&brush, &space)
         };
         let first = fit(2.)?;
         let original = Arc::downgrade(first.1.arc());

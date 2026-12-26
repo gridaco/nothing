@@ -6,18 +6,15 @@ use super::{
     child,
     geometry::Geometry,
     moment::Moment,
-    outline::Region,
+    outline,
 };
 use anyhow::{Context, Result, bail, ensure};
-use skia_safe::{
-    ContourMeasure, ContourMeasureIter, Paint, Path, PathBuilder, PathOp, PathVerb, paint,
-    path_utils,
-};
+use nothing_picture::{Cap, Contour, Curve, Join, Merge, Outline, Route, Shared, Stroke};
 
 /// What a stroke draws: the region it covers, or a brushed mark of tonal
 /// artwork.
 pub(super) enum Mark {
-    Region(Region),
+    Region(Shared<Outline>),
     Tone(brush::ToneMark),
 }
 
@@ -28,7 +25,7 @@ pub(super) fn region(
     ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
-) -> Result<Region> {
+) -> Result<Shared<Outline>> {
     Ok(match mark(ctx, node, geometry, None)? {
         Mark::Region(region) => region,
         Mark::Tone(mark) => mark.footprint,
@@ -67,22 +64,25 @@ pub(super) fn mark(
             ctx.error(node, "a brushed stroke is centered on its contour")
         );
     }
-    let trimmed = child(node, "trim")
-        .map(|trim| select(ctx, trim, geometry, brush.as_ref(), pixel.unwrap_or(1.)))
-        .transpose()?;
-    if width == 0. || geometry.region.path.is_empty() {
-        return Ok(Mark::Region(Region::default()));
+    let region = &geometry.region;
+    let nothing = || Ok(Mark::Region(Shared::default()));
+    let selection = match child(node, "trim") {
+        Some(trim) => select(ctx, trim, geometry, brush.as_ref())?,
+        None => Selection::Whole,
+    };
+    if width == 0. || region.is_empty() {
+        return nothing();
     }
     let cap = match ctx.string(node, "stroke-linecap", "butt")?.as_str() {
-        "butt" => paint::Cap::Butt,
-        "round" => paint::Cap::Round,
-        "square" => paint::Cap::Square,
+        "butt" => Cap::Butt,
+        "round" => Cap::Round,
+        "square" => Cap::Square,
         other => bail!("unknown stroke-linecap {other}"),
     };
     let join = match ctx.string(node, "stroke-linejoin", "miter")?.as_str() {
-        "miter" => paint::Join::Miter,
-        "round" => paint::Join::Round,
-        "bevel" => paint::Join::Bevel,
+        "miter" => Join::Miter,
+        "round" => Join::Round,
+        "bevel" => Join::Bevel,
         other => bail!("unknown stroke-linejoin {other}"),
     };
     let limit = ctx.scalar(node, "stroke-miterlimit", 4.)?;
@@ -107,7 +107,7 @@ pub(super) fn mark(
         // different bands on either side of a pen lift, even after trimming.
         let mixed = geometry.is_open
             && geometry.is_compound
-            && ContourMeasureIter::new(&geometry.region.path, false, None).any(|c| c.is_closed());
+            && (region.contours().iter()).any(|contour| contour.is_closed && !contour.is_point());
         ensure!(
             !mixed,
             "mixed open and closed subpaths require center stroke alignment"
@@ -117,20 +117,19 @@ pub(super) fn mark(
             "text and boolean outlines require center stroke alignment"
         );
     }
-    let (path, window) = match trimmed.as_ref() {
-        Some(Selection::Pieces(path)) => (path, None),
-        Some(Selection::Window(range)) => (&geometry.region.path, Some(*range)),
-        None => (&geometry.region.path, None),
+    let (pieces, window) = match selection {
+        Selection::Whole => (None, None),
+        Selection::Pieces(pieces) if pieces.is_empty() => return nothing(),
+        Selection::Pieces(pieces) => (Some(pieces), None),
+        Selection::Window(window) => (None, Some(window)),
     };
-    if path.is_empty() {
-        return Ok(Mark::Region(Region::default()));
-    }
     if let Some(brush) = brush {
         // Artwork replaces the band, its caps and its joins.
         // What the fit reports belongs to the brush.
         let at_brush = |error: anyhow::Error| {
             ctx.error(child(node, "brush").unwrap_or(node), format!("{error:#}"))
         };
+        let path = &outline::path(&pieces.unwrap_or_else(|| region.contours()));
         let layouts = ctx.kept.map(|kept| &kept.layouts);
         if pixel.is_none()
             && let Some(layouts) = layouts
@@ -152,46 +151,44 @@ pub(super) fn mark(
             return Ok(Mark::Tone(mark));
         }
         return brush::coverage(&brush, pieces, width, pixel.unwrap_or(1.), window)
-            .map(|path| Mark::Region(path.into()))
+            .map(|path| Mark::Region(Shared::new(outline::outline(&path))))
             .map_err(at_brush);
     }
-    let mut brush = Paint::default();
-    brush
-        .set_style(paint::Style::Stroke)
-        .set_stroke_width(if aligned { width * 2. } else { width })
-        .set_stroke_cap(cap)
-        .set_stroke_join(join)
-        .set_stroke_miter(limit);
-    let mut outline = PathBuilder::new();
-    ensure!(
-        path_utils::fill_path_with_paint(path, &brush, &mut outline, None, None),
-        "could not form stroke outline"
-    );
-    let outline = outline.detach();
+    let width = f64::from(width);
+    let stroke = Stroke {
+        width: if aligned { width * 2. } else { width },
+        cap,
+        join,
+        limit: f64::from(limit),
+    };
+    let mut band = match &pieces {
+        Some(pieces) => Outline::Trace(stroke.along(pieces)),
+        None => region.stroked(&stroke),
+    };
     if aligned {
         // Trial for all-closed paths. Stroke the authored curves, then
         // choose the side using the full sampled interior. Simplifying the
         // path first would lose internal strokes and change trim distances.
-        outline
-            .op(
-                &geometry.region.path,
-                if align == "inside" {
-                    PathOp::Intersect
-                } else {
-                    PathOp::Difference
-                },
-            )
-            .context("could not align stroke")
-            .map(|path| Mark::Region(path.into()))
-    } else {
-        Ok(Mark::Region(outline.into()))
+        let side = if align == "inside" {
+            Merge::Intersection
+        } else {
+            Merge::Subtraction
+        };
+        band = Outline::merged(&[&band, region], side);
     }
+    ensure!(
+        band.is_finite(),
+        "computed geometry exceeds native coordinates"
+    );
+    Ok(Mark::Region(Shared::new(band)))
 }
 
+/// What a trim keeps of a contour.
 enum Selection {
+    Whole,
     /// Plain strokes and refitted artwork draw the retained pieces.
-    Pieces(Path),
-    /// Progressive and scatter both need the original path and a selection
+    Pieces(Vec<Contour>),
+    /// Progressive and scatter both need the original contour and a selection
     /// in fractions of its total drawn length.
     Window([f64; 2]),
 }
@@ -201,32 +198,18 @@ fn select(
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
     brush: Option<&brush::Brush<'_>>,
-    pixel: f32,
 ) -> Result<Selection> {
     ensure!(
         !matches!(geometry.kind, "text" | "boolean"),
         "{}",
         ctx.error(node, "trim requires a directed contour")
     );
-    let precision = if brush.is_some() {
-        4. / pixel.min(1.)
-    } else {
-        4.
-    };
-    let mut contours = ContourMeasureIter::new(&geometry.region.path, false, Some(precision));
-    let is_compound = geometry.is_compound;
-    let single = if is_compound { None } else { contours.next() };
-    let closed = !is_compound
-        && single.as_ref().map_or_else(
-            || {
-                if geometry.kind == "path" {
-                    geometry.region.path.verbs().last() == Some(&PathVerb::Close)
-                } else {
-                    !geometry.is_open
-                }
-            },
-            |contour| contour.is_closed(),
-        );
+    let contours = geometry.region.contours();
+    // Those that go somewhere.
+    let routes: Vec<_> = contours.iter().filter_map(Route::along).collect();
+    let single = routes.first().filter(|_| !geometry.is_compound);
+    let last = contours.last().map(|contour| contour.is_closed);
+    let closed = !geometry.is_compound && last.unwrap_or(!geometry.is_open);
     let read = |name| {
         let valid = |value| closed || (0. ..=1.).contains(&value);
         if let Some(sample) = ctx.motion() {
@@ -245,7 +228,7 @@ fn select(
     let end = read("end")?;
     let range = end - start;
     if range <= 0. {
-        return Ok(Selection::Pieces(Path::new()));
+        return Ok(Selection::Pieces(Vec::new()));
     }
     if brush.is_some_and(|brush| brush.progressive()) {
         ensure!(
@@ -276,49 +259,48 @@ fn select(
         );
     }
     if covers_full_turn(start, end) {
-        let lap = single.as_ref().filter(|_| brush.is_some() && closed);
+        let lap = single.filter(|_| brush.is_some() && closed);
         let from = start.rem_euclid(1.);
-        // A brush runs a span of more than one lap past its own start.
-        if let Some(contour) = lap.filter(|_| range > 1. + LAP) {
-            return Ok(Selection::Pieces(laps(contour, from, range)));
-        }
-        if let Some(contour) = lap.filter(|_| from > 0.) {
-            let length = contour.length();
-            let seam = (from * f64::from(length)) as f32;
-            let mut path = PathBuilder::new();
-            if contour.get_segment(seam, length, &mut path, true)
-                && contour.get_segment(0., seam, &mut path, false)
-            {
-                path.close();
-                return Ok(Selection::Pieces(path.detach()));
-            }
-        }
-        return Ok(Selection::Pieces(geometry.region.path.clone()));
+        let selection = match lap {
+            // A brush runs a span of more than one lap past its own start.
+            Some(route) if range > 1. + LAP => Contour::new(laps(route, from, range), false),
+            // Its artwork begins where the trim does.
+            Some(route) if from > 0. => Contour::new(laps(route, from, 1.), true),
+            _ => return Ok(Selection::Whole),
+        };
+        return Ok(Selection::Pieces(selection.into_iter().collect()));
     }
-    if is_compound {
-        let contours: Vec<_> = contours.collect();
-        let total = contours.iter().map(|c| f64::from(c.length())).sum::<f64>();
-        ensure!(total.is_finite(), "nonfinite measured path length");
-        return crate::render::path::segment_contours(&contours, total, [start, end])
-            .map(Selection::Pieces);
+    if geometry.is_compound {
+        return Ok(Selection::Pieces(between(&routes, [start, end])));
     }
-    let Some(contour) = single else {
-        return Ok(Selection::Pieces(Path::new()));
-    };
-    let start = if closed { start.rem_euclid(1.) } else { start };
-    let end = start + range;
-    let length = f64::from(contour.length());
-    let mut path = PathBuilder::new();
-    let from = (start * length) as f32;
-    let to = (end.min(1.) * length) as f32;
-    let began = from < to && contour.get_segment(from, to, &mut path, true);
-    if end > 1. {
-        let to = ((end - 1.) * length) as f32;
-        if to > 0. {
-            let _ = contour.get_segment(0., to, &mut path, !began);
+    let from = if closed { start.rem_euclid(1.) } else { start };
+    let piece = single.and_then(|route| Contour::new(laps(route, from, range), false));
+    Ok(Selection::Pieces(piece.into_iter().collect()))
+}
+
+/// What lies between two shares of the length of several contours.
+fn between(routes: &[Route], [start, end]: [f64; 2]) -> Vec<Contour> {
+    let total: f64 = routes.iter().map(Route::length).sum();
+    let mut pieces = Vec::new();
+    let mut before = 0.;
+    for route in routes {
+        let length = route.length();
+        // Compare shares of the whole, so that a cut between two contours
+        // leaves no tiny rest of either.
+        let [from, to] = [before, before + length].map(|end| end / total);
+        if start < to && from < end {
+            let cut = |share: f64| share * total - before;
+            let a = if start <= from { 0. } else { cut(start) };
+            let b = if to <= end { length } else { cut(end) };
+            let is_whole = start <= from && to <= end;
+            pieces.extend(Contour::new(
+                route.part(a, b),
+                is_whole && route.is_closed(),
+            ));
         }
+        before += length;
     }
-    Ok(Selection::Pieces(path.detach()))
+    pieces
 }
 
 /// A brushed span that passes one lap by less than this share of a lap is
@@ -327,24 +309,19 @@ const LAP: f64 = 1e-9;
 /// Most laps one brushed piece may run.
 const LAPS: f64 = 64.;
 
-/// `laps` laps of a closed contour as one open piece that begins `from` of
-/// the way round. Each pass through the seam keeps the contour's corner
-/// there, and the piece ends past its own start.
-fn laps(contour: &ContourMeasure, from: f64, laps: f64) -> Path {
-    let length = f64::from(contour.length());
-    let mut path = PathBuilder::new();
+/// The curves of so many laps in one piece that begins `from` of the way
+/// round. A pass through the seam keeps the contour's corner there, and more
+/// than one lap ends past its own start.
+fn laps(route: &Route, from: f64, laps: f64) -> Vec<Curve> {
+    let mut curves = Vec::new();
     let (mut at, to) = (from, from + laps);
-    let mut first = true;
     while at < to {
         let lap = at.floor();
-        let (a, b) = (at - lap, (to - lap).min(1.));
-        if b > a && contour.get_segment((a * length) as f32, (b * length) as f32, &mut path, first)
-        {
-            first = false;
-        }
+        let along = |share: f64| (share - lap).min(1.) * route.length();
+        curves.extend(route.part(along(at), along(to)));
         at = lap + 1.;
     }
-    path.detach()
+    curves
 }
 
 // Compare lap endpoints before rounding their difference (e.g. 0.4 to 1.4).

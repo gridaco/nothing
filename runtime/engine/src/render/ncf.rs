@@ -19,6 +19,7 @@ mod moment;
 mod outline;
 mod paint;
 mod patch;
+mod path_data;
 #[cfg(feature = "host-audio")]
 mod pick;
 mod pixel_grid;

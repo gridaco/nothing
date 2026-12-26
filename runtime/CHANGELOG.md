@@ -79,6 +79,11 @@
   used to look as if they had 532.
 - Turning or moving a layer in the editor writes only the values that change.
   It could also write a move of 0.000000001.
+- Strokes and trims are exact at any size. The edge of a stroke could be off by
+  a fifth of a unit. A stroke that is wider than the bend it follows fills the
+  middle of it, where it used to leave a hole.
+- A marquee in the editor finds every layer that it touches. It could miss very
+  large ones.
 
 ## 0.9.9
 

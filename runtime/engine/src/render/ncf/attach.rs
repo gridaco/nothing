@@ -1,14 +1,16 @@
 //! Where a drawable stands that is attached to a shape: beside its box, along
 //! its contour, or on a vertex.
-use super::{Element, geometry, moment::Moment, outline::rect, place_fits};
+use super::{Element, geometry, moment::Moment, place_fits};
 use anyhow::{Result, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::{Bounds, Place, Point};
-use skia_safe::{ContourMeasure, ContourMeasureIter, Path, PathBuilder, PathVerb};
+use nothing_picture::{
+    Bounds, Contour, Curve, Heading, Outline, Place, Point, Route, Shared, Verb,
+};
 
 pub(super) struct Host {
     bounds: Option<Bounds>,
-    path: Option<Path>,
+    /// It has one contour at most. Shapes with several offer none.
+    outline: Option<Shared<Outline>>,
     vertices: bool,
 }
 
@@ -16,7 +18,7 @@ impl Host {
     pub(super) fn plane() -> Self {
         Self {
             bounds: None,
-            path: None,
+            outline: None,
             vertices: false,
         }
     }
@@ -24,43 +26,28 @@ impl Host {
     pub(super) fn scene(bounds: Bounds) -> Self {
         Self {
             bounds: Some(bounds),
-            path: Some(Path::rect(rect(&bounds), None)),
+            outline: Some(Shared::new(bounds.into())),
             vertices: false,
         }
     }
 
     pub(super) fn shape(geometry: &geometry::Geometry<'_, '_>) -> Self {
-        let path =
-            (!matches!(geometry.kind, "boolean" | "text") && !geometry.is_compound).then(|| {
-                match geometry.host_bounds {
-                    Some(bounds) if geometry.region.path.is_empty() => {
-                        collapsed_box_contour(geometry.kind, bounds)
-                    }
-                    _ => geometry.region.path.clone(),
-                }
-            });
+        let is_single = !matches!(geometry.kind, "boolean" | "text") && !geometry.is_compound;
+        // A collapsed box paints nothing, but its attachment contour still
+        // follows the directed perimeter and skips zero-length stretches.
+        let outline = match (geometry.kind, geometry.host_bounds) {
+            ("rect", Some(bounds)) if bounds.is_empty() => Shared::new(bounds.into()),
+            ("circle" | "ellipse", Some(bounds)) if bounds.is_empty() => {
+                Shared::new(Outline::Ellipse(bounds))
+            }
+            _ => geometry.region.clone(),
+        };
         Self {
             bounds: geometry.host_bounds,
-            path,
+            outline: is_single.then_some(outline),
             vertices: matches!(geometry.kind, "line" | "polyline" | "polygon" | "path"),
         }
     }
-}
-
-fn collapsed_box_contour(kind: &str, bounds: Bounds) -> Path {
-    // A collapsed box paints nothing, but its attachment contour still
-    // follows the directed perimeter and skips zero-length stretches.
-    let points = match kind {
-        "rect" => bounds.corners(),
-        "circle" | "ellipse" => {
-            let ([left, top], [right, bottom]) = (bounds.min, bounds.max);
-            let [x, y] = [left.midpoint(right), top.midpoint(bottom)];
-            [[right, y], [x, bottom], [left, y], [x, top]]
-        }
-        _ => return Path::new(),
-    };
-    let points = points.map(|[x, y]| skia_safe::Point::new(x as f32, y as f32));
-    Path::polygon(&points, true, None, None)
 }
 
 /// Where something that stands at `local` stands in its host.
@@ -102,17 +89,17 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
         let value = ctx.number(node, name, None)?;
         if matches!(name, "along" | "vertex")
             && ctx.rig.is_some()
-            && let Some(path) = &ctx.host.path
+            && let Some(outline) = &ctx.host.outline
             && let Some(target) = nothing_format::ncf::motion::first_target(node, name)
         {
             let (limit, tolerance) = if name == "vertex" {
-                // The verbs after Move count the stretches. A closing
-                // stretch makes this the period instead of the last index.
-                (path.verbs().len().saturating_sub(1) as f64, 1e-6)
+                // A closing stretch makes this the period instead of the
+                // last index.
+                (stretches(outline).len() as f64, 1e-6)
             } else {
                 (1., 0.)
             };
-            if path.is_last_contour_closed() && limit > 0. {
+            if is_closed(outline) && limit > 0. {
                 return Ok(value.rem_euclid(limit));
             }
             // Match vertex_pose's snap to a whole vertex within 1e-6.
@@ -137,7 +124,7 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
         );
         Ok(value)
     };
-    let (at, way) = if u || v {
+    let Heading { at, way } = if u || v {
         let mut at = [0.; 2];
         if let Some(bounds) = ctx.host.bounds {
             let sides = bounds.sides();
@@ -147,14 +134,11 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
                 }
             }
         }
-        (at, LEVEL)
+        Heading { at, way: LEVEL }
     } else if ctx.host.bounds.is_none() {
-        ([0.; 2], LEVEL)
+        ORIGIN
     } else {
-        let path = ctx
-            .host
-            .path
-            .as_ref()
+        let outline = (ctx.host.outline.as_ref())
             .ok_or_else(|| ctx.error(node, "host has no single contour"))?;
         if vertex {
             ensure!(
@@ -162,10 +146,10 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
                 "{}",
                 ctx.error(node, "host does not supply vertices")
             );
-            vertex_pose(path, short_locator("vertex")?).map_err(|error| ctx.error(node, error))?
-        } else {
-            along_pose(path, ctx.host.bounds, locator("along")?)
+            vertex_pose(outline, short_locator("vertex")?)
                 .map_err(|error| ctx.error(node, error))?
+        } else {
+            along_pose(outline, locator("along")?).map_err(|error| ctx.error(node, error))?
         }
     };
     let [x, y] = if facing { way } else { LEVEL };
@@ -185,136 +169,103 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
 /// The way of something that isn't turned.
 const LEVEL: Point = [1., 0.];
 
-fn data(point: skia_safe::Point) -> Point {
-    [point.x, point.y].map(f64::from)
+const ORIGIN: Heading = Heading {
+    at: [0.; 2],
+    way: LEVEL,
+};
+
+/// The curves between the vertices, in order. A closed contour has the one that
+/// leads back to its start as well, also where that has no length.
+fn stretches(outline: &Outline) -> Vec<(Verb, Curve)> {
+    match outline {
+        Outline::Trace(trace) => trace.drawn().skip(1).collect(),
+        Outline::Ellipse(_) | Outline::Box { .. } => Vec::new(),
+    }
+}
+
+fn is_closed(outline: &Outline) -> bool {
+    match outline {
+        Outline::Trace(trace) => trace.verbs().last() == Some(&Verb::Close),
+        Outline::Ellipse(_) | Outline::Box { .. } => true,
+    }
 }
 
 /// The point at a share of the length, and the way that goes on from there.
-fn along_pose(path: &Path, bounds: Option<Bounds>, fraction: f64) -> Result<(Point, Point)> {
-    let mut contours = ContourMeasureIter::new(path, false, Some(4.));
-    let Some(contour) = contours.next() else {
-        let fallback = || bounds.map_or([0.; 2], |bounds| bounds.min);
-        let first = path.points().first().map(|&point| data(point));
-        return Ok((first.unwrap_or_else(fallback), LEVEL));
+fn along_pose(outline: &Outline, share: f64) -> Result<Heading> {
+    let contours = outline.contours();
+    let Some(contour) = contours.first() else {
+        return Ok(ORIGIN);
     };
-    let fraction = if contour.is_closed() {
-        fraction.rem_euclid(1.)
+    let Some(route) = Route::along(contour) else {
+        let at = contour.start;
+        return Ok(Heading { at, way: LEVEL });
+    };
+    let share = if route.is_closed() {
+        share.rem_euclid(1.)
     } else {
         ensure!(
-            (0. ..=1.).contains(&fraction),
+            (0. ..=1.).contains(&share),
             "along must be in [0, 1] on an open contour"
         );
-        fraction
+        share
     };
-    // Match stroke trim. Rounding the share first can put the distance
-    // one step before a corner and give the incoming tangent instead.
-    let distance = super::finite_scalar(fraction * f64::from(contour.length()))?;
-    let (point, direction) = contour.pos_tan(distance).unwrap_or_default();
-    // At a corner read the outgoing tangent. Only the direction address is
-    // advanced, so the origin remains on the authored distance.
-    let direction = contour
-        .pos_tan(distance.next_up())
-        .map_or(direction, |(_, tangent)| tangent);
-    Ok((data(point), data(direction)))
+    Ok(route.at(share * route.length()))
 }
 
 /// The point on a vertex or between two, and the way there. On a vertex it is
 /// halfway between how the contour arrives and how it leaves.
-fn vertex_pose(path: &Path, value: f64) -> Result<(Point, Point)> {
-    let mut points = Vec::new();
-    let mut stretches = Vec::new();
-    let mut coordinates = path.points().iter().copied();
-    for verb in path.verbs() {
-        let mut point = || coordinates.next().expect("valid Skia path points");
-        let mut segment = PathBuilder::new();
-        let from = points.last().copied().unwrap_or_default();
-        segment.move_to(from);
-        let end = match verb {
-            PathVerb::Move => {
-                points.push(point());
-                continue;
-            }
-            PathVerb::Line => {
-                let end = point();
-                segment.line_to(end);
-                end
-            }
-            PathVerb::Quad => {
-                let control = point();
-                let end = point();
-                segment.quad_to(control, end);
-                end
-            }
-            PathVerb::Cubic => {
-                let (first, last) = (point(), point());
-                let end = point();
-                segment.cubic_to(first, last, end);
-                end
-            }
-            PathVerb::Conic => {
-                anyhow::bail!("vertices on elliptical-arc paths are outside the native NCF profile")
-            }
-            PathVerb::Close => {
-                if let Some(first) = points.first() {
-                    segment.line_to(*first);
-                    stretches.push(measure(segment));
-                }
-                continue;
-            }
-        };
-        points.push(end);
-        stretches.push(measure(segment));
-    }
-    if points.is_empty() {
-        return Ok(([0.; 2], LEVEL));
-    }
+fn vertex_pose(outline: &Outline, value: f64) -> Result<Heading> {
+    let Some(start) = outline.contours().first().map(|contour| contour.start) else {
+        return Ok(ORIGIN);
+    };
+    let stretches = stretches(outline);
+    ensure!(
+        stretches.iter().all(|(verb, _)| *verb != Verb::Conic),
+        "vertices on elliptical-arc paths are outside the native NCF profile"
+    );
     let nearest = value.round();
     let value = if (value - nearest).abs() <= 0.000001 {
         nearest
     } else {
         value
     };
-    let closed = path.is_last_contour_closed();
-    let count = points.len();
+    let count = stretches.len();
+    let closed = is_closed(outline);
     let value = if closed {
         value.rem_euclid(count as f64)
     } else {
         ensure!(
-            (0. ..=(count - 1) as f64).contains(&value),
+            (0. ..=count as f64).contains(&value),
             "vertex is outside the open contour"
         );
         value
     };
     let index = value.floor() as usize;
-    let fraction = value.fract();
-    if fraction > 0.
-        && let Some(Some(segment)) = stretches.get(index)
-        && let Some((point, direction)) = segment.pos_tan(fraction as f32 * segment.length())
+    let share = value.fract();
+    let at = match stretches.get(index) {
+        Some((_, curve)) => curve.start(),
+        // The last one of an open contour.
+        None => stretches.last().map_or(start, |(_, curve)| curve.end()),
+    };
+    if share > 0.
+        && let Some((_, curve)) = stretches.get(index)
+        && let Some(contour) = Contour::new(vec![*curve], false)
+        && let Some(route) = Route::along(&contour)
     {
-        return Ok((data(point), data(direction)));
+        return Ok(route.at(share * route.length()));
     }
 
-    let heading = |outgoing: bool| {
-        let count = stretches.len();
-        (0..count).find_map(|offset| {
-            let segment = if outgoing {
-                index as isize + offset as isize
-            } else {
-                index as isize - 1 - offset as isize
-            };
-            let segment = if closed {
-                segment.rem_euclid(count as isize)
-            } else {
-                segment
-            };
-            let stretch = stretches.get(usize::try_from(segment).ok()?)?.as_ref()?;
-            stretch
-                .pos_tan(if outgoing { 0. } else { stretch.length() })
-                .map(|(_, way)| data(way))
-        })
-    };
-    let way = match (heading(false), heading(true)) {
-        (Some(arrive), Some(leave)) if fraction == 0. => {
+    // Stretches without a length have no way. The next one that has goes on.
+    let wrapped = |step: usize| (closed || step < count).then_some(step % count.max(1));
+    let leave = (index..index + count)
+        .map_while(wrapped)
+        .find_map(|step| stretches[step].1.way(0.));
+    let arrive = (0..count)
+        .map(|back| index + count - 1 - back)
+        .filter(|step| closed || *step >= count)
+        .find_map(|step| stretches[step % count].1.way(1.));
+    let way = match (arrive, leave) {
+        (Some(arrive), Some(leave)) if share == 0. => {
             let both = [arrive[0] + leave[0], arrive[1] + leave[1]];
             let length = both[0].hypot(both[1]);
             // Where it turns back, no way is halfway.
@@ -328,12 +279,7 @@ fn vertex_pose(path: &Path, value: f64) -> Result<(Point, Point)> {
         (Some(arrive), _) => arrive,
         _ => LEVEL,
     };
-    Ok((data(points[index]), way))
-}
-
-fn measure(mut segment: PathBuilder) -> Option<ContourMeasure> {
-    let path = segment.detach();
-    ContourMeasureIter::new(&path, false, Some(4.)).next()
+    Ok(Heading { at, way })
 }
 
 #[cfg(test)]

@@ -44,6 +44,26 @@ pub struct Contour {
 }
 
 impl Contour {
+    /// Curves that go on from each other. A line closes them if they are to be
+    /// closed and end somewhere else. `None` if there are none.
+    pub fn new(mut curves: Vec<Curve>, is_closed: bool) -> Option<Self> {
+        let start = curves.first()?.start();
+        let end = curves.last()?.end();
+        if is_closed && end != start {
+            curves.push(Curve::line(end, start));
+        }
+        Some(Self {
+            start,
+            curves,
+            is_closed,
+        })
+    }
+
+    /// Whether it stays at its start, so that it has no way and no length.
+    pub fn is_point(&self) -> bool {
+        self.curves.iter().all(|curve| curve.way(0.).is_none())
+    }
+
     /// Whether it is anywhere.
     fn is_finite(&self) -> bool {
         self.curves.iter().all(Curve::is_finite)
@@ -87,6 +107,19 @@ impl Outline {
                 numbers.all(|n| n.is_finite())
             }
         }
+    }
+
+    /// How much memory it takes.
+    pub fn bytes(&self) -> usize {
+        size_of::<Self>()
+            + match self {
+                Self::Ellipse(_) | Self::Box { .. } => 0,
+                Self::Trace(trace) => {
+                    size_of_val(trace.verbs())
+                        + size_of_val(trace.points())
+                        + size_of_val(trace.weights())
+                }
+            }
     }
 
     /// The same outline in the units of what holds it. It begins at the same
@@ -504,6 +537,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_contour_is_made_of_curves_that_go_on() {
+        let [a, b, c] = [[0., 0.], [4., 0.], [4., 3.]];
+        let two = vec![Curve::line(a, b), Curve::line(b, c)];
+        let open = Contour::new(two.clone(), false).unwrap();
+        assert_eq!((open.start, open.curves.len()), (a, 2));
+        let closed = Contour::new(two, true).unwrap();
+        assert_eq!(closed.curves[2], Curve::line(c, a));
+        // It is there already.
+        assert_eq!(Contour::new(closed.curves.clone(), true), Some(closed));
+        assert_eq!(Contour::new(Vec::new(), true), None);
+        assert!(!open.is_point());
+        assert!(
+            Contour::new(vec![Curve::line(b, b)], true)
+                .unwrap()
+                .is_point()
+        );
     }
 
     #[test]

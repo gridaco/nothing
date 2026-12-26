@@ -25,11 +25,11 @@ pub(crate) use layout::BrushLayouts;
 pub(super) use profile::unbrushed;
 pub(super) use scatter::scatter_path;
 
-use super::{Element, child, moment::Moment, outline::Region};
+use super::{Element, child, moment::Moment, outline};
 use anyhow::{Context, Result, bail, ensure};
 use fit::{FitSpace, stretch_contours};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::{Mark, Piece, Place, Ribbon, Shared};
+use nothing_picture::{Mark, Outline, Piece, Place, Ribbon, Shared};
 use polygons::Budget;
 use profile::{Profile, profile};
 use scatter::Scatter;
@@ -220,14 +220,14 @@ fn coverage_in(
 
 /// A brushed mark of tonal artwork, and the region that no part of it leaves.
 pub(super) struct ToneMark {
-    pub(super) footprint: Region,
+    pub(super) footprint: Shared<Outline>,
     pub(super) mark: Mark,
 }
 
 impl ToneMark {
-    fn new(footprint: Region, tone: nothing_picture::Tone) -> Self {
+    fn new(footprint: Shared<Outline>, tone: nothing_picture::Tone) -> Self {
         let mark = Mark {
-            footprint: footprint.outline(),
+            footprint: footprint.clone(),
             tone,
         };
         Self { footprint, mark }
@@ -274,7 +274,8 @@ pub(super) fn tone<'p>(
         }
         nothing_picture::Tone::Bent(ribbons)
     };
-    Ok(Some(ToneMark::new(footprint.into(), tone)))
+    let footprint = Shared::new(outline::outline(&footprint));
+    Ok(Some(ToneMark::new(footprint, tone)))
 }
 
 #[cfg(test)]

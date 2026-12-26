@@ -12,7 +12,6 @@ use crate::render::ncf::{
     Element,
     geometry::{boxed_geometry, corner_radii},
     moment::Moment,
-    outline,
     pixel_grid::{PixelGrid, whole},
 };
 use anyhow::{Result, bail, ensure};
@@ -167,7 +166,7 @@ impl ToneMark {
         else {
             return Ok(());
         };
-        let footprint = outline::bounds(self.footprint.path.compute_tight_bounds());
+        let footprint = self.footprint.around(&Place::HERE);
         let artwork = Bounds::of(artwork.size().map(f64::from));
         let shown = |there: Bounds, visible: Bounds| {
             Some(whole(there).within(visible)).filter(|area| !area.is_empty())

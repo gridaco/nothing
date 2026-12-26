@@ -183,25 +183,23 @@ impl Picker {
                     geometry
                         .fills
                         .iter()
-                        .any(|(region, _)| area.clipped(&region.outline()).is_some())
+                        .any(|(region, _)| area.clipped(region).is_some())
                 } else {
-                    child(node, "fill").is_some()
-                        && area.clipped(&geometry.region.outline()).is_some()
+                    child(node, "fill").is_some() && area.clipped(&geometry.region).is_some()
                 };
                 for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
                     if covered {
                         break;
                     }
-                    covered = area
-                        .clipped(&stroke::region(ctx, stroke, &geometry)?.outline())
-                        .is_some();
+                    let region = stroke::region(ctx, stroke, &geometry)?;
+                    covered = area.clipped(&region).is_some();
                 }
                 if covered {
                     self.hits.push(self.path.clone());
                 } else if let Some(adjustment) = child(node, "backdrop-filter") {
                     // The backdrop lies behind even the attachments below the geometry.
                     pending.push(PickStep {
-                        action: Pick::Backdrop(adjustment, geometry.region.outline()),
+                        action: Pick::Backdrop(adjustment, geometry.region.clone()),
                         node,
                         depth: self.path.len(),
                         area: area.clone(),
@@ -313,7 +311,7 @@ impl Picker {
 /// Where a geometry mask shows what it masks, in the units of that.
 fn mask_outline(ctx: &Moment<'_>, source: Element<'_, '_>) -> Result<Outline> {
     let (place, region) = describe::mask_region(ctx, source)?;
-    Ok(region.outline().placed(&place))
+    Ok(region.placed(&place))
 }
 
 fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<bool> {

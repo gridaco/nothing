@@ -5,7 +5,6 @@ use super::super::{
     geometry::{self, Geometry},
     is_drawable,
     moment::{DrawableScope, Moment, Present},
-    outline::{self, Region},
     paint,
     pixel_grid::PixelGrid,
     place::transform,
@@ -15,8 +14,8 @@ use super::placed;
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{self, ExactTime, UnqualifiedAttributes};
 use nothing_picture::{
-    Blend, Bounds, Drawing, Effect, Group, Items, Kind, Mask, Merged, OpenGroup, Place, Reading,
-    Shape,
+    Blend, Bounds, Drawing, Effect, Group, Items, Kind, Mask, Merged, OpenGroup, Outline, Place,
+    Reading, Shape, Shared,
 };
 use std::rc::Rc;
 
@@ -70,9 +69,9 @@ pub(in crate::render::ncf) fn masked(
 pub(in crate::render::ncf) fn mask_region(
     ctx: &Moment<'_>,
     shape: Element<'_, '_>,
-) -> Result<(Place, Region)> {
+) -> Result<(Place, Shared<Outline>)> {
     let Some(place) = transform(ctx, shape)? else {
-        return Ok((Place::HERE, Region::default()));
+        return Ok((Place::HERE, Shared::default()));
     };
     let geometry = geometry::resolve(ctx, geometry::element(shape)?, false)?;
     ensure!(
@@ -81,7 +80,7 @@ pub(in crate::render::ncf) fn mask_region(
         ctx.error(shape, "a geometry mask requires a closed region")
     );
     ensure!(
-        box_fits(&place.around(&outline::bounds(*geometry.region.path.bounds()))),
+        geometry.region.is_empty() || box_fits(&geometry.region.around(&place)),
         "{}",
         ctx.error(shape, "transformed geometry exceeds native coordinates")
     );
@@ -448,8 +447,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
                 self.group().mask = Some(if source.has_tag_name("mesh") {
                     Mask::Silhouette(rig::silhouette(ctx, source)?)
                 } else {
-                    let (place, region) = mask_region(ctx, source)?;
-                    let outline = region.outline();
+                    let (place, outline) = mask_region(ctx, source)?;
                     Mask::Outline { place, outline }
                 });
                 return Ok(());
@@ -591,16 +589,16 @@ fn only_coat<'a, 'input>(
 fn fill(
     ctx: &Moment<'_>,
     stack: Element<'_, '_>,
-    region: &Region,
+    region: &Shared<Outline>,
     bounds: &Bounds,
     pixels: &PixelGrid,
 ) -> Result<Option<Drawing>> {
-    if region.path.is_empty() {
+    if region.is_empty() {
         return Ok(None);
     }
     Ok(Some(Drawing {
         inks: paint::inks(ctx, stack, bounds, pixels.density(bounds))?,
-        shape: Shape::Outline(region.outline()),
+        shape: Shape::Outline(region.clone()),
     }))
 }
 
@@ -618,7 +616,7 @@ fn stroke(
         stroke::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),
         stroke::Mark::Tone(mark) => mark,
     };
-    if mark.footprint.path.is_empty() {
+    if mark.footprint.is_empty() {
         return Ok(None);
     }
     let inks = paint::inks(ctx, stroke, bounds, pixels.density(bounds))?;
@@ -740,12 +738,10 @@ mod tests {
         )?;
         scene.visit_base_text(&scene.file, |ctx, node| {
             let geometry = crate::render::ncf::text::geometry(ctx, node, true)?;
-            assert!(!geometry.region.path.is_empty());
+            assert!(!geometry.region.is_empty());
             assert_eq!(geometry.fills.len(), 1);
-            assert_eq!(
-                geometry.fills[0].0.path.generation_id(),
-                geometry.region.path.generation_id()
-            );
+            let [outline, fill] = [&geometry.region, &geometry.fills[0].0];
+            assert!(Arc::ptr_eq(outline.arc(), fill.arc()));
             Ok(())
         })
     }
