@@ -1,9 +1,6 @@
 //! A card runs the same functions, and it knows nothing of the code here.
 use super::*;
-use crate::{
-    look::tables,
-    testing::{device, work},
-};
+use crate::{look::tables, testing::device};
 use std::{borrow::Cow, fmt::Write};
 use wgpu::{naga, util::DeviceExt};
 
@@ -300,63 +297,61 @@ fn on_a_card(text: &str, count: usize) -> Vec<[u32; 4]> {
     let (mut module, info) = checked(&text);
     tables::take_out(&mut module, &info);
     let (device, queue) = device();
-    work(device, || {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Naga(Cow::Owned(module)),
+    });
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None,
+        layout: None,
+        module: &module,
+        entry_point: None,
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let given: Vec<u32> = inputs().iter().flat_map(|input| input.to_vec()).collect();
+    let given = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::cast_slice(&given),
+        usage: wgpu::BufferUsages::STORAGE,
+    });
+    let buffer = |usage| {
+        device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            source: wgpu::ShaderSource::Naga(Cow::Owned(module)),
-        });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: None,
-            layout: None,
-            module: &module,
-            entry_point: None,
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let given: Vec<u32> = inputs().iter().flat_map(|input| input.to_vec()).collect();
-        let given = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&given),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        let buffer = |usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: count as u64 * 16,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        let results = buffer(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
-        let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: given.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: results.as_entire_binding(),
-                },
-            ],
-        });
-        let mut commands = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = commands.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&pipeline);
-            pass.set_bind_group(0, &group, &[]);
-            pass.dispatch_workgroups(1, 1, 1);
-        }
-        commands.copy_buffer_to_buffer(&results, 0, &read, 0, None);
-        queue.submit([commands.finish()]);
-        read.map_async(wgpu::MapMode::Read, .., |result| result.unwrap());
-        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let view = read.get_mapped_range(..).unwrap();
-        bytemuck::pod_collect_to_vec(&view)
-    })
+            size: count as u64 * 16,
+            usage,
+            mapped_at_creation: false,
+        })
+    };
+    let results = buffer(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+    let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: given.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: results.as_entire_binding(),
+            },
+        ],
+    });
+    let mut commands = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = commands.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.dispatch_workgroups(1, 1, 1);
+    }
+    commands.copy_buffer_to_buffer(&results, 0, &read, 0, None);
+    queue.submit([commands.finish()]);
+    read.map_async(wgpu::MapMode::Read, .., |result| result.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let view = read.get_mapped_range(..).unwrap();
+    bytemuck::pod_collect_to_vec(&view)
 }
 
 fn checked(text: &str) -> (Module, ModuleInfo) {

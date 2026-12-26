@@ -98,10 +98,7 @@ fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
     };
     let mut job = Job::new(Subject::Picture(picture), room);
     let whole = Window::all_of(&job.subject);
-    let window = work(&device().0, || {
-        painter.window(&mut job, whole, (Quality::Draft, 0), &to)
-    });
-    match window {
+    match painter.window(&mut job, whole, (Quality::Draft, 0), &to) {
         Err(Unpainted::Full(full)) => Some(full.much),
         Err(Unpainted::Without(_)) => panic!("there is no look in it"),
         Err(Unpainted::Wrong(error)) => panic!("{error}"),

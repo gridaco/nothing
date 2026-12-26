@@ -19,7 +19,6 @@ mod source_effects;
 pub(crate) mod spatial;
 #[cfg(test)]
 mod timed_alpha_tests;
-mod turns;
 use effect_layout::EffectLayout;
 use effect_text::EffectText;
 use source_effects::{PreparedSource, SourceFeatures};
@@ -132,7 +131,7 @@ impl Gpu {
             "NOTHING_SKIA_GPU chose between two painters. There is only one now, \
              and it paints on the graphics card. Remove the variable."
         );
-        let (_turn, card, device, queue) = Card::open(match backend {
+        let (card, device, queue) = Card::open(match backend {
             RenderBackend::Auto => wgpu::Backends::all(),
             RenderBackend::Metal => wgpu::Backends::METAL,
         })?;
@@ -467,16 +466,6 @@ impl Gpu {
         cache: &mut PaintCache,
         size: [u32; 2],
     ) -> Result<()> {
-        let _turn = self.card.turn(&self.device);
-        self.compile_effects(layers, cache, size)
-    }
-
-    fn compile_effects(
-        &self,
-        layers: &[Graphic],
-        cache: &mut PaintCache,
-        size: [u32; 2],
-    ) -> Result<()> {
         for layer in layers {
             let mattes = layer
                 .filter
@@ -547,10 +536,10 @@ impl Gpu {
             if let Content::Group { children } | Content::TransformGroup { children } =
                 &layer.content
             {
-                self.compile_effects(children, cache, size)?;
+                self.validate_effects(children, cache, size)?;
             } else if let Content::Scene3d(scene) = &layer.content {
                 for surface in scene.models.iter().flat_map(|m| &m.surfaces) {
-                    self.compile_effects(&surface.layers, cache, surface.size)?;
+                    self.validate_effects(&surface.layers, cache, surface.size)?;
                 }
             }
         }
@@ -588,7 +577,6 @@ impl Gpu {
         if let Some(lost) = trouble.downcast_mut::<DeviceLost>() {
             lost.shaders = self.scenes.suspects(self.card.gave_up_on());
         }
-        let _turn = self.card.turn(&self.device);
         self.scenes = Scenes::new(&self.device, &self.queue);
         self.background.take();
         self.source_history.take();
@@ -617,10 +605,8 @@ impl Gpu {
     /// What a scene's picture looks like before anything is stacked on it.
     #[cfg(test)]
     pub(crate) fn paint_picture(&self, picture: &nothing_picture::Picture) -> Result<Vec<u8>> {
-        let _turn = self.card.turn(&self.device);
         let quality = nothing_paint_wgpu::Quality::Finished;
-        let painted = self.scenes.paint(picture, quality, "a picture")?;
-        self.pixels(&painted)
+        self.read_texture(&self.scenes.paint(picture, quality, "a picture")?)
     }
 
     #[cfg(test)]
@@ -700,7 +686,6 @@ impl Gpu {
         fraction: Option<(u32, u32)>,
         raster: RasterTarget,
     ) -> Result<(Vec<u8>, PaintStats)> {
-        let _turn = self.card.turn(&self.device);
         let frame =
             self.encode_composition(inputs, exposure, camera, cache, ncf_patch, fraction, raster);
         if frame.is_err() {
@@ -1403,11 +1388,6 @@ impl Gpu {
 
     /// Copy a finished RGBA8 texture to memory, outside any frame in progress.
     pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
-        let _turn = self.card.turn(&self.device);
-        self.pixels(texture)
-    }
-
-    fn pixels(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
         let commands = self.device.create_command_encoder(&Default::default());
         Ok(self.readback(commands, texture)?.pixels)
     }

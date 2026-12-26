@@ -23,7 +23,7 @@ mod wide;
 mod windows;
 
 use super::*;
-use crate::testing::{device, device_with, is_software, work};
+use crate::testing::{device, device_with, is_software};
 use nothing_picture::{
     Alpha, Bent, Blend, Bounds, Clip, Color, Content, Drawing, Effect, Fill, Format, Gradient,
     Grid, Group, Ink, Items, Kind, Mask, Merged, Mesh, Outline, Pixels, Place, Ramp, Reading, Rule,
@@ -50,12 +50,11 @@ fn painter() -> Painter {
 }
 
 fn painter_on((device, queue): &(wgpu::Device, wgpu::Queue)) -> Painter {
-    work(device, || Painter::new(device, queue))
+    Painter::new(device, queue)
 }
 
 fn painted(painter: &mut Painter, picture: &Picture, quality: Quality) -> Result<wgpu::Texture> {
-    let device = painter.device.clone();
-    work(&device, || painter.paint(picture, quality, "test"))
+    painter.paint(picture, quality, "test")
 }
 
 /// Where everything of a finished picture goes.
@@ -79,10 +78,7 @@ fn within(
     quality: Quality,
     room: Room,
 ) -> Result<wgpu::Texture> {
-    let device = painter.device.clone();
-    work(&device, || {
-        painter.paint_within(picture, quality, "test", room)
-    })
+    painter.paint_within(picture, quality, "test", room)
 }
 
 /// Paint with room for only so many pixels.
@@ -124,12 +120,10 @@ fn bytes_on(
         },
         texture.size(),
     );
-    work(device, || {
-        queue.submit([encoder.finish()]);
-        let slice = buffer.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
-        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-    });
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |mapped| mapped.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let bytes = buffer.slice(..).get_mapped_range().unwrap();
     (bytes.chunks(row as usize))
         .flat_map(|row| row[..width as usize * 4].as_chunks::<4>().0.to_vec())

@@ -318,8 +318,8 @@ jobs:
           export LIBRARY_PATH
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
             render::ncf:: render_snapshot:: render::gpu::card:: render::gpu::effect_text:: \
-            render::gpu::metal_queue:: render::gpu::turns:: render_policy_tests:: shader_tests:: \
-            transport:: export:: host::tests:: editor::preview:: fitted_cover two_engines never_started
+            render::gpu::metal_queue:: render_policy_tests:: shader_tests:: transport:: \
+            export:: host::tests:: editor::preview:: fitted_cover two_engines never_started
           cargo test --locked -p nothing-engine --features device-probe,native-decode --test rig_drafts
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
@@ -428,4 +428,4 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib render::ncf::
           cargo test --locked -p nothing-engine --no-default-features --lib media::
           cargo test --locked -p nothing-engine --no-default-features --lib export::
-          cargo test --locked -p nothing-engine --no-default-features --lib -- render::gpu::card:: render::gpu::turns:: shader_tests:: two_engines never_started
+          cargo test --locked -p nothing-engine --no-default-features --lib -- render::gpu::card:: shader_tests:: two_engines never_started

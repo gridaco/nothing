@@ -52,9 +52,8 @@
   The processor painter is gone, so setting `NOTHING_SKIA_GPU` is an error now.
   Without a graphics card, a driver that works in software still renders, such
   as Mesa's on Linux. That is much slower than the processor painter was: a
-  large frame can take seconds, and a preview waits until an export has
-  finished its current frame. A frame that can't be painted fails and says why,
-  and in which scene.
+  large frame can take seconds. A frame that can't be painted fails and says
+  why, and in which scene.
 - Previews show a draft while something moves: while a film plays, while you
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports

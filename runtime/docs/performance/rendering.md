@@ -51,10 +51,9 @@ seconds more, because the driver compiles the shaders. The engine waits ten
 minutes for a frame there, and half a minute for one of a
 [graphics card](../../engine/src/render/gpu/card.rs).
 
-Engines [take turns](../../engine/src/render/gpu/turns.rs) in software. Each
-frame uses all processors already, and Mesa's driver breaks if two devices work
-at the same time. So a preview waits until an export has finished its current
-frame.
+Leave Mesa's `LP_NATIVE_VECTOR_WIDTH` unset. If it asks for another width than
+the processor gets by itself, threads that compile and paint at the same time
+write over each other's memory, and that ends the program now and then.
 
 ## Source blur and a moving focus band
 

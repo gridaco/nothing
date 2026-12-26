@@ -163,7 +163,7 @@ impl Answer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{device, work};
+    use crate::testing::device;
     use std::{sync::mpsc::SyncSender, thread};
 
     /// An answer about nothing, and who says that it is there.
@@ -189,26 +189,20 @@ mod tests {
 
     #[test]
     fn an_answer_can_be_a_little_late() {
-        let (device, _) = device();
-        work(device, || {
-            let (answer, there) = answer();
-            let other = thread::spawn(move || {
-                thread::sleep(Duration::from_millis(50));
-                there.send(())
-            });
-            assert!(answer.hear().is_ok());
-            assert!(other.join().unwrap().is_ok());
+        let (answer, there) = answer();
+        let other = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            there.send(())
         });
+        assert!(answer.hear().is_ok());
+        assert!(other.join().unwrap().is_ok());
     }
 
     #[test]
     fn nobody_waits_for_an_answer_that_never_comes() {
-        let (device, _) = device();
-        work(device, || {
-            let (answer, there) = answer();
-            drop(there);
-            let error = answer.hear().expect_err("nobody said anything");
-            assert!(error.to_string().contains("hasn't said"), "{error}");
-        });
+        let (answer, there) = answer();
+        drop(there);
+        let error = answer.hear().expect_err("nobody said anything");
+        assert!(error.to_string().contains("hasn't said"), "{error}");
     }
 }

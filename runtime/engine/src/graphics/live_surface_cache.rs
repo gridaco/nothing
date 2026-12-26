@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn live_surfaces_bound_entries_and_bytes_and_keep_active_views_valid() -> Result<()> {
-        let (_turn, _card, device, queue) = Card::open(wgpu::Backends::all())?;
+        let (_card, device, queue) = Card::open(wgpu::Backends::all())?;
         let view = |size: u32| {
             device
                 .create_texture(&wgpu::TextureDescriptor {

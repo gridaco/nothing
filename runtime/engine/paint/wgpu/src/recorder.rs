@@ -113,7 +113,7 @@ impl<'p> Recorder<'p> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{device_with, work};
+    use crate::testing::device_with;
 
     /// The labels of two passes can end the same way. If one were taken for the
     /// other, a shader would be left alone for what another one did.
@@ -150,14 +150,12 @@ mod tests {
             texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&Default::default());
-        work(&device, || {
-            let mut recorder = Recorder::new(&device, &queue, "many passes");
-            for _ in 0..5000 {
-                recorder.pass("one of them", &view, true, None);
-            }
-            recorder.hand_in();
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        });
+        let mut recorder = Recorder::new(&device, &queue, "many passes");
+        for _ in 0..5000 {
+            recorder.pass("one of them", &view, true, None);
+        }
+        recorder.hand_in();
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         assert_eq!(stops.try_recv().ok(), None);
     }
 }
