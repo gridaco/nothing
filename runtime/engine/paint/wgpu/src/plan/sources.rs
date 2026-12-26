@@ -9,10 +9,10 @@ use crate::{
     effects,
     end::End,
     lens::{Flat, Sight},
-    pixels::{Area, Block, ToPixels},
+    pixels::{Block, halving},
     soften::{self, Softening, Spread},
 };
-use nothing_picture::{Blend, Effect, Ink};
+use nothing_picture::{Blend, Bounds, Effect, Ink, Place};
 use std::cmp::Reverse;
 
 /// A still that is made.
@@ -129,7 +129,7 @@ impl<'a> Planner<'a, '_> {
             } => {
                 let softening = Softening::of_blur(shadow.shadow.sigma, &node.place);
                 self.softened(here, Role::Caster, softening, |list, area| {
-                    area.within(shade(list.node(at)).area(&cut(caster).bounds))
+                    area.within(shade(list.node(at)).around(&cut(caster).bounds))
                 })
             }
             What::Footage(pixels) => Source::Footage(pixels, node.place),
@@ -144,7 +144,7 @@ impl<'a> Planner<'a, '_> {
     }
 
     /// Lay several inks on each other, before their shape cuts them.
-    fn pile(&mut self, here: &Here<'a>, inks: &'a [Ink], place: ToPixels) -> usize {
+    fn pile(&mut self, here: &Here<'a>, inks: &'a [Ink], place: Place) -> usize {
         self.painted(here, here.name.node, |on| {
             let coats = inks.iter().enumerate().map(|(above, ink)| {
                 let blend = if above == 0 { Blend::Normal } else { ink.blend };
@@ -181,7 +181,7 @@ impl<'a> Planner<'a, '_> {
                 return area;
             };
             let times = [0, 1].map(|axis| list.halved[axis] - whole[axis]);
-            let shows = ToPixels::halving(times).area_of(&shows[number]);
+            let shows = halving(times).around(&shows[number]);
             area.within(shows.wider(part.margin))
         };
         let areas: Vec<_> = (0..nodes.len()).map(|number| met(list, number)).collect();
@@ -238,7 +238,7 @@ impl<'a> Planner<'a, '_> {
         };
         let (before, effect) = (&group.effects[..count - 1], &group.effects[count - 1]);
         // What an area shows of all that the ones before it can leave.
-        let shows = |list: List<'a>, area: Area| {
+        let shows = |list: List<'a>, area: Bounds| {
             let node = list.node(at);
             if let Some((_, end)) = node.frame() {
                 return end.nearest(area);
@@ -280,7 +280,7 @@ impl<'a> Planner<'a, '_> {
         here: &Here<'a>,
         role: Role,
         softening: Softening,
-        shows: impl Fn(List<'a>, Area) -> Area,
+        shows: impl Fn(List<'a>, Bounds) -> Bounds,
     ) -> Source<'a> {
         let soft = self.soft(here, role, softening, shows, None);
         Source::Softened {
@@ -348,7 +348,7 @@ impl<'a> Planner<'a, '_> {
         here: &Here<'a>,
         count: usize,
         softening: Softening,
-        shows: impl Fn(List<'a>, Area) -> Area,
+        shows: impl Fn(List<'a>, Bounds) -> Bounds,
     ) -> Option<Soft<'a>> {
         let Name { list, node: at, .. } = here.name;
         let What::Together(group) = &list.node(at).what else {
@@ -384,7 +384,7 @@ impl<'a> Planner<'a, '_> {
         here: &Here<'a>,
         role: Role,
         mut softening: Softening,
-        shows: impl Fn(List<'a>, Area) -> Area,
+        shows: impl Fn(List<'a>, Bounds) -> Bounds,
         sharp: Option<Block>,
     ) -> Soft<'a> {
         let Name { mut list, node, .. } = here.name;
@@ -407,7 +407,7 @@ impl<'a> Planner<'a, '_> {
         match end(list).filter(|end| !end.goes_on_evenly()) {
             // Works fill all of it, also past the end. The first one halves it.
             Some(end) => {
-                all = ToPixels::halving([1; 2]).area_of(&all);
+                all = halving([1; 2]).around(&all);
                 hides = hides.map(|times| times.min(end.halvings()));
             }
             None => all = shows(list, all),
@@ -451,7 +451,7 @@ impl<'a> Planner<'a, '_> {
 
     /// How often each part of the planes in a scene is halved. If all of them
     /// take too much together, the largest ones get smaller first.
-    fn together(&self, list: List<'_>, sight: &Sight<'_>, parts: &[Area]) -> Vec<[u32; 2]> {
+    fn together(&self, list: List<'_>, sight: &Sight<'_>, parts: &[Bounds]) -> Vec<[u32; 2]> {
         let mut each = self.room.each;
         loop {
             let halvings = parts.iter().enumerate().map(|(number, all)| {
@@ -488,7 +488,7 @@ impl<'a> Planner<'a, '_> {
         &self,
         list: List<'_>,
         hides: [u32; 2],
-        all: &Area,
+        all: &Bounds,
         each: u64,
     ) -> [u32; 2] {
         let most = [0, 1].map(|axis| hides[axis].min(HALVINGS - list.halved[axis]));
@@ -506,7 +506,7 @@ impl<'a> Planner<'a, '_> {
 }
 
 /// How many pixels an area has across and down once it is halved so often.
-fn sides(all: &Area, halvings: [u32; 2]) -> [f64; 2] {
+fn sides(all: &Bounds, halvings: [u32; 2]) -> [f64; 2] {
     [0, 1].map(|axis| {
         let side = (all.max[axis] - all.min[axis]).max(0.);
         side / f64::from(1_u32 << halvings[axis])
@@ -514,7 +514,7 @@ fn sides(all: &Area, halvings: [u32; 2]) -> [f64; 2] {
 }
 
 /// Where the shadow of a box falls.
-fn shade(node: &Node<'_>) -> ToPixels {
+fn shade(node: &Node<'_>) -> Place {
     let What::BoxShadow { shadow, .. } = &node.what else {
         unreachable!("nothing else casts the shadow of a box");
     };
@@ -525,7 +525,7 @@ fn shade(node: &Node<'_>) -> ToPixels {
 /// sharp as what casts them all fall on quarters of a pixel, so that a few
 /// images are enough for shadows of shadows of shadows. The first ones together
 /// still fall as far as they should.
-fn falls_together(effects: &[Effect], number: usize, place: &ToPixels) -> [f64; 2] {
+fn falls_together(effects: &[Effect], number: usize, place: &Place) -> [f64; 2] {
     let falls = effects.iter().map(|effect| match effect {
         Effect::DropShadow(shadow) | Effect::InnerShadow(shadow)
             if Spread::new(shadow.sigma, place).is_fine() =>

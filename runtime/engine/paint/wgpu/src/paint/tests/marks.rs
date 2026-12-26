@@ -1,7 +1,6 @@
 //! Brush marks, compared with their artwork read point by point.
 use super::*;
-use crate::pixels::ToPixels;
-use nothing_picture::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
+use nothing_picture::{Column, Mark, Overlap, Piece, Place, Ribbon, Run, Strips, Tone, Turn};
 
 /// Artwork without two equal neighbors.
 pub(super) fn artwork([width, height]: [u32; 2]) -> Pixels {
@@ -250,7 +249,7 @@ fn copies_are_combined_at_four_points_of_a_pixel() {
                 let tones = points.map(|[across, down]| {
                     let at = [f64::from(x) + across, f64::from(y) + down];
                     copies.iter().fold(0., |tone, copy| {
-                        let back = ToPixels::scaled([1.; 2]).stand(&place).stand(copy).back();
+                        let back = place.after(copy).back();
                         let there = back.map_or(0., |back| artwork.coverage(back.at(at)));
                         overlap.combine(tone, there)
                     })

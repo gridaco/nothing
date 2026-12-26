@@ -1,8 +1,7 @@
 //! Blurs, shadows and glass, compared with integrals and with plain sums over
 //! every pixel.
 use super::*;
-use crate::pixels::ToPixels;
-use nothing_picture::{Behind, BoxShadow};
+use nothing_picture::{Behind, BoxShadow, Place};
 
 /// The part of a Gaussian that lies below a point.
 pub(super) fn below(at: f64) -> f64 {
@@ -67,7 +66,7 @@ pub(super) fn grouped(place: Place, about: Group, inside: Vec<(Place, Kind)>) ->
 
 const RED: [f32; 4] = [0.8, 0.2, 0.4, 1.];
 
-fn red_box(min: [f32; 2], max: [f32; 2]) -> Kind {
+fn red_box<N: Into<f64>>(min: [N; 2], max: [N; 2]) -> Kind {
     let [red, green, blue, alpha] = RED;
     drawing(rect(min, max), plain(color(red, green, blue, alpha)))
 }
@@ -104,9 +103,9 @@ fn a_blur_is_as_wide_as_it_says() {
             let items = grouped(place, blur, vec![(Place::HERE, shape)]);
             let picture = Picture::of([44, 30], items);
             let (off, text) = worst(&picture, |[x, y]| {
-                let [sigma_x, sigma_y] = [wide, high].map(|scale| f64::from(sigma * scale));
-                let across = soft_line([left.into(), right.into()], sigma_x, x);
-                let down = soft_line([top.into(), bottom.into()], sigma_y, y);
+                let [sigma_x, sigma_y] = [wide, high].map(|scale| f64::from(sigma) * scale);
+                let across = soft_line([left, right], sigma_x, x);
+                let down = soft_line([top, bottom], sigma_y, y);
                 red(across * down)
             });
             assert!(off < allowed, "{sigma} {wide} {high}: {text}");
@@ -135,8 +134,8 @@ impl Light {
                 effects: Vec::new(),
                 content: Content::Flat {
                     view: Place {
-                        across: [1., 0., around as f32],
-                        down: [0., 1., around as f32],
+                        across: [1., 0., around.into()],
+                        down: [0., 1., around.into()],
                     },
                     items,
                 },
@@ -339,7 +338,7 @@ fn glass_that_starts_moves_nothing_beside_it() {
         paint(&mut painter(), &Picture::of(size, items), Quality::Finished)
     };
     let (without, with) = (shown(None), shown(Some(glass)));
-    let there = ToPixels::scaled([1.; 2]).stand(&place).area(&glass);
+    let there = place.around(&glass);
     let mut softened = 0;
     for (at, (without, with)) in without.iter().zip(&with).enumerate() {
         let pixel = [at % size[0] as usize, at / size[0] as usize].map(|at| at as f64);
@@ -397,7 +396,7 @@ fn glass_takes_no_pixel_that_it_only_touches() {
         items.push(Place::HERE, red_box([0., 0.], [21., 13.]));
         let open = items.open();
         let behind = Behind {
-            sigma: 2. / place.across[0],
+            sigma: (2. / place.across[0]) as f32,
             within: Some(within),
         };
         let about = Group {
@@ -563,7 +562,7 @@ fn a_box_shadow_stays_on_its_side_of_the_edge() {
     let ([left, top], [right, bottom]) = ([10.5, 9.25], [27., 22.75]);
     for (sigma, offset) in [(0., [3.25, 2.]), (1.5, [-2.5, 1.25]), (4., [0.; 2])] {
         for inset in [false, true] {
-            let [x, y] = offset;
+            let [x, y] = offset.map(f64::from);
             let shadow = shadow(sigma, offset);
             let caster = rect([left - 1., top - 1.], [right + 1., bottom + 1.]);
             let mut items = Items::default();
@@ -578,9 +577,7 @@ fn a_box_shadow_stays_on_its_side_of_the_edge() {
             );
             let picture = Picture::of([38, 32], items);
             let (off, text) = worst(&picture, |[across, down]| {
-                let line = |[from, to]: [f32; 2], sigma: f32, pixel: f64| {
-                    soft_line([from.into(), to.into()], sigma.into(), pixel)
-                };
+                let line = |ends, sigma: f32, pixel| soft_line(ends, sigma.into(), pixel);
                 let inside = line([left, right], 0., across) * line([top, bottom], 0., down);
                 let soft = line([left - 1. + x, right + 1. + x], sigma, across)
                     * line([top - 1. + y, bottom + 1. + y], sigma, down);

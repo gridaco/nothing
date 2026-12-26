@@ -106,8 +106,8 @@ impl StillImage {
         let x = bounds.left + (extent[0] - w * sx) / 2.;
         let y = bounds.top + (extent[1] - h * sy) / 2.;
         let place = Place {
-            across: [sx, 0., x],
-            down: [0., sy, y],
+            across: [sx, 0., x].map(f64::from),
+            down: [0., sy, y].map(f64::from),
         };
         Ok((pixels, place))
     }

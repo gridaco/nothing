@@ -7,10 +7,10 @@
 //! picture a study.
 use crate::{
     end::End,
-    pixels::{Block, ToPixels},
+    pixels::Block,
     pool::{Kind, STILL},
 };
-use nothing_picture::{Effect, Iter, Picture, Scene};
+use nothing_picture::{Effect, Iter, Picture, Place, Scene};
 
 /// What is painted window by window.
 #[derive(Clone, Debug)]
@@ -51,7 +51,7 @@ pub(crate) struct Study<'p> {
     /// The look that reads it comes last. The ones before it are done.
     pub(super) steps: &'p [Effect],
     /// From the units of the things to pixels.
-    pub(super) place: ToPixels,
+    pub(super) place: Place,
     /// Where the scene ends that they stand in.
     pub(super) around: Option<End>,
     /// All that the look finds in it.

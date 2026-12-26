@@ -224,7 +224,8 @@ fn plain(color: Color) -> Vec<Ink> {
     }]
 }
 
-fn rect(min: [f32; 2], max: [f32; 2]) -> Shared<Outline> {
+fn rect<N: Into<f64>>(min: [N; 2], max: [N; 2]) -> Shared<Outline> {
+    let [min, max] = [min, max].map(|corner| corner.map(Into::into));
     Shared::new(Outline::Box {
         bounds: Bounds { min, max },
         radii: [[0.; 2]; 4],

@@ -1,11 +1,8 @@
 //! What the shader is told about a coat: its color, or where it reads one, and
 //! how much of it shows.
 use super::{Fill, On, Share, Source, pipelines::Colored};
-use crate::{
-    pixels::ToPixels,
-    plan::{Coat, Draw, Lay, Tone, Weight},
-};
-use nothing_picture::{Color, Gradient, Pixels, Ramp, Reading};
+use crate::plan::{Coat, Draw, Lay, Tone, Weight};
+use nothing_picture::{Color, Gradient, Pixels, Place, Ramp, Reading};
 
 /// The same as `Coat` in `fill.wgsl`.
 #[repr(C)]
@@ -45,7 +42,7 @@ impl<'a> Fill<'a> {
         draw: &Draw<'a>,
         data: &mut CoatData,
     ) -> Option<(Colored, Source, Share)> {
-        let mut units = |place: ToPixels| {
+        let mut units = |place: Place| {
             [data.across, data.down] = [place.across, place.down].map(countable);
         };
         Some(match draw.coat {
@@ -168,16 +165,16 @@ fn countable(row: [f64; 3]) -> [f32; 3] {
 
 /// From the units of a ramp to those that the shader reads it in: how far
 /// along it is, or a circle or a diamond with the radius one, or directions.
-fn ramp(ramp: &Ramp) -> (u32, ToPixels) {
+fn ramp(ramp: &Ramp) -> (u32, Place) {
     // A ramp without a length is past its end everywhere.
-    let over = ToPixels {
+    let over = Place {
         across: [0., 0., 2.],
         down: [0.; 3],
     };
     let around = |center: [f32; 2], radii: [f32; 2]| {
         let [x, y] = center.map(f64::from);
         let [rx, ry] = radii.map(f64::from);
-        ToPixels {
+        Place {
             across: [1. / rx, 0., -x / rx],
             down: [0., 1. / ry, -y / ry],
         }
@@ -192,7 +189,7 @@ fn ramp(ramp: &Ramp) -> (u32, ToPixels) {
             }
             let start = (from[0] * x + from[1] * y) / square;
             let across = [x / square, y / square, -start];
-            (LINEAR, ToPixels { across, ..over })
+            (LINEAR, Place { across, ..over })
         }
         Ramp::Radial { radius: 0., .. } => (LINEAR, over),
         Ramp::Radial { center, radius } => (RADIAL, around(center, [radius; 2])),

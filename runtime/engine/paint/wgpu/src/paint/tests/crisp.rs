@@ -23,11 +23,8 @@ fn casts(offsets: &[[f32; 2]]) -> Group {
     effects(shadows.collect())
 }
 
-fn moved([x, y]: [f32; 2]) -> Place {
-    Place {
-        across: [1., 0., x],
-        down: [0., 1., y],
-    }
+fn moved(by: [f32; 2]) -> Place {
+    Place::HERE.moved(by.map(f64::from))
 }
 
 fn group(place: Place, about: Group, inside: Vec<Thing>) -> Thing {

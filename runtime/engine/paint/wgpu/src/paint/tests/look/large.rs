@@ -172,12 +172,12 @@ fn there_is_always_room_for_a_group_right_in_front_of_a_camera() {
     let mut painter = painter();
     let pixels = u64::from(SIZE[0] * SIZE[1]);
     let much = 8_650_000;
-    for scale in [1., 7., 150.] {
+    for scale in [1_f32, 7., 150.] {
         // In pixels.
         for by in [[1.2, -0.7], [16., -9.], [900., 700.]] {
             let place = Place {
-                across: [scale, 0., 42. - scale * 200.],
-                down: [0., scale, 34. - scale * 100.],
+                across: [scale, 0., 42. - scale * 200.].map(f64::from),
+                down: [0., scale, 34. - scale * 100.].map(f64::from),
             };
             let there = by.map(|by| by / scale);
             let steps = vec![
@@ -249,8 +249,8 @@ fn nothing_is_too_far_out_for_a_look() {
     let tilted_expected = plain(tilted(full(1e6)));
     for far in [1.6e7, 1.7e7, 1e9, 2.1e9, 2.2e9, 1e12, 1e20, f32::MAX] {
         let zoom = Place {
-            across: [far.min(1e12), 0., 0.],
-            down: [0., far.min(1e12), 0.],
+            across: [far.min(1e12).into(), 0., 0.],
+            down: [0., far.min(1e12).into(), 0.],
         };
         for (name, items) in [
             ("reaches far", around(vec![fill(far)])),
@@ -410,8 +410,8 @@ fn close(scale: f32, by: [f32; 2]) -> Place {
         middle - (middle + by[axis]) * scale
     });
     Place {
-        across: [scale, 0., x],
-        down: [0., scale, y],
+        across: [scale, 0., x].map(f64::from),
+        down: [0., scale, y].map(f64::from),
     }
 }
 

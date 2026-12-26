@@ -11,11 +11,11 @@ use crate::{
     cut::{Cuts, Shape},
     end::End,
     lens::Sight,
-    pixels::{Area, Block, ToPixels},
+    pixels::{Block, halving},
 };
 use measure::measured;
 use nothing_picture::{
-    Bent, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mesh, Pixels, Reading, Scene,
+    Bent, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mesh, Pixels, Place, Reading, Scene,
 };
 pub(crate) use nudged::Nudge;
 use std::{cell::OnceCell, ops::Range};
@@ -57,7 +57,7 @@ pub(crate) struct Together<'a> {
     /// What they change.
     pub(crate) things: Things<'a>,
     /// Where it can be seen in the whole picture, and not only through a window.
-    pub(crate) shows: Area,
+    pub(crate) shows: Bounds,
     /// Whether it stands on a plane. Several pixels fall together on one of the
     /// picture there.
     pub(crate) on_part: bool,
@@ -86,17 +86,17 @@ enum Change {
 
 impl Change {
     /// From the pixels of the picture to its own.
-    fn to_pixels(self) -> ToPixels {
+    fn to_pixels(self) -> Place {
         match self {
-            Self::Halved(times) => ToPixels::halving(times),
-            Self::Moved(by) => ToPixels::scaled([1.; 2]).moved(by),
+            Self::Halved(times) => halving(times),
+            Self::Moved(by) => Place::HERE.moved(by),
         }
     }
 }
 
 /// A mask.
 pub(crate) enum Limit<'a> {
-    Outline(Shape, ToPixels),
+    Outline(Shape, Place),
     Silhouette(&'a Mesh),
     /// The edges of the scene in it, whose camera changes its image. Past them
     /// the outermost colors of that go on.
@@ -110,19 +110,19 @@ pub(crate) enum Limit<'a> {
 pub(crate) struct Node<'a> {
     pub(crate) what: What<'a>,
     /// From its units to pixels. The ones of a scene are those of its edges.
-    pub(crate) place: ToPixels,
+    pub(crate) place: Place,
     /// What it does outside of this shows nowhere, and nothing reads it.
-    pub(crate) seen: Area,
+    pub(crate) seen: Bounds,
     /// The first node that paints its mask.
     pub(crate) mask: usize,
     /// The first node after it and all that stands in it.
     pub(crate) next: usize,
     /// Where something in it paints, before any effect.
-    pub(crate) inside: Area,
+    pub(crate) inside: Bounds,
     /// Where it softens what is below.
-    pub(crate) softened: Area,
+    pub(crate) softened: Bounds,
     /// Where anything of it shows.
-    pub(crate) area: Area,
+    pub(crate) area: Bounds,
     /// Whether it depends on what is below, more than by covering it.
     pub(crate) mixes: bool,
     /// Whether what stands in it needs an image of its own before it is laid
@@ -234,16 +234,16 @@ impl<'p> Nodes<'p> {
 
 impl<'a> Node<'a> {
     /// It isn't measured yet.
-    fn new(what: What<'a>, place: ToPixels, seen: Area, inside: Range<usize>) -> Self {
+    fn new(what: What<'a>, place: Place, seen: Bounds, inside: Range<usize>) -> Self {
         Self {
             what,
             place,
             seen,
             mask: inside.start,
             next: inside.end,
-            inside: Area::NOTHING,
-            softened: Area::NOTHING,
-            area: Area::NOTHING,
+            inside: Bounds::NOTHING,
+            softened: Bounds::NOTHING,
+            area: Bounds::NOTHING,
             mixes: false,
             own: false,
             once: true,
@@ -282,7 +282,7 @@ impl<'a> Node<'a> {
                     Limit::Painted(reading) => Limit::Painted(*reading),
                 }),
                 things: group.things.clone(),
-                shows: to.area_of(&group.shows),
+                shows: to.around(&group.shows),
                 end: group.end.map(|end| end.on(&to)),
                 ..*group
             }),
@@ -296,7 +296,7 @@ impl<'a> Node<'a> {
             ),
             What::Part => What::Part,
         };
-        let (place, seen) = (to.after(&self.place), to.area_of(&self.seen));
+        let (place, seen) = (to.after(&self.place), to.around(&self.seen));
         Self::new(what, place, seen, self.mask..self.next)
     }
 
@@ -314,10 +314,10 @@ impl<'a> Node<'a> {
 
 impl End {
     /// Of a scene that stands at this place.
-    pub(super) fn of(scene: &Scene, place: ToPixels) -> Self {
+    pub(super) fn of(scene: &Scene, place: Place) -> Self {
         Self {
             place,
-            area: ToPixels::scaled([1.; 2]).area(&edges(scene)),
+            area: edges(scene),
             whole: true,
         }
     }
@@ -325,18 +325,12 @@ impl End {
 
 /// The edges of a scene, in its units.
 pub(crate) fn edges(scene: &Scene) -> Bounds {
-    Bounds {
-        min: [0.; 2],
-        max: scene.extent.map(|side| side as f32),
-    }
+    Bounds::of(scene.extent)
 }
 
 /// The edges of an image, in its pixels.
 pub(crate) fn frame(pixels: &Pixels) -> Bounds {
-    Bounds {
-        min: [0.; 2],
-        max: pixels.size().map(|side| side as f32),
-    }
+    Bounds::of(pixels.size().map(f64::from))
 }
 
 /// The triangles of a shape. [`Nodes::new`] cuts all of them.
@@ -346,12 +340,12 @@ pub(crate) fn cut(shape: &Shape) -> &crate::cut::Cut {
 
 /// The pixels that a shape at some place fills. `None` if it cuts some of them
 /// into parts.
-pub(crate) fn filled(shape: &Shape, place: &ToPixels) -> Option<Block> {
+pub(crate) fn filled(shape: &Shape, place: &Place) -> Option<Block> {
     let shape = cut(shape);
     if !place.is_upright() || !shape.is_box() {
         return None;
     }
-    place.area(&shape.bounds).filled()
+    Block::filled(place.around(&shape.bounds))
 }
 
 /// Whether several inks have to be piled before the shape cuts them.
@@ -362,11 +356,11 @@ pub(crate) fn piles(inks: &[Ink], mark: Option<&Mark>) -> bool {
 impl Limit<'_> {
     /// Where a mask can let something show, if that is known without painting
     /// it.
-    pub(crate) fn area(&self, place: &ToPixels) -> Option<Area> {
+    pub(crate) fn area(&self, place: &Place) -> Option<Bounds> {
         match self {
-            Self::Outline(shape, at) => Some(at.area(&cut(shape).bounds)),
-            Self::Silhouette(mesh) => Some(place.area(&mesh.bounds())),
-            Self::Frame(scene) => Some(place.area(&edges(scene))),
+            Self::Outline(shape, at) => Some(at.around(&cut(shape).bounds)),
+            Self::Silhouette(mesh) => Some(place.around(&mesh.bounds())),
+            Self::Frame(scene) => Some(place.around(&edges(scene))),
             Self::Painted(_) => None,
         }
     }

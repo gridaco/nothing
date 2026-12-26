@@ -1,11 +1,10 @@
 //! Authors' shaders that a graphics card can run.
 use super::{Looked, Program, given_up, link::linked, unfinished};
 use crate::{
-    pixels::Area,
     shader::{Mistake, card_shader},
     works::pipeline,
 };
-use nothing_picture::{Shader, Shared};
+use nothing_picture::{Bounds, Shader, Shared};
 use std::sync::Arc;
 
 /// A shader that nobody showed in so many pictures is made again if somebody
@@ -142,7 +141,7 @@ impl Looks {
 
 /// A few points to try a look at: the middle of all that it paints in, and those
 /// of its quarters.
-fn tried(within: &Area) -> [[f32; 2]; 5] {
+fn tried(within: &Bounds) -> [[f32; 2]; 5] {
     let shares = [[0.5; 2], [0.25; 2], [0.75, 0.25], [0.25, 0.75], [0.75; 2]];
     shares.map(|share| {
         [0, 1].map(|axis| {

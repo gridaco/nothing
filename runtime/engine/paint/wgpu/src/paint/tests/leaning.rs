@@ -17,8 +17,8 @@ const TURNS: [f64; 9] = [0., 2., 31., 45., 76., 90., 133., 180., 270.];
 fn turned(degrees: f64, squeezed: f64) -> Place {
     let (sin, cos) = degrees.to_radians().sin_cos();
     Place {
-        across: [cos, -sin * squeezed, 23.4].map(|part| part as f32),
-        down: [sin, cos * squeezed, 17.7].map(|part| part as f32),
+        across: [cos, -sin * squeezed, 23.4],
+        down: [sin, cos * squeezed, 17.7],
     }
 }
 
@@ -168,7 +168,7 @@ fn glass_softens_along_a_line() {
 fn group(degrees: f64, squeezed: f64, list: Vec<Effect>) -> Items {
     let large = Place {
         across: [1., 0., 0.],
-        down: [0., (1. / squeezed) as f32, 0.],
+        down: [0., 1. / squeezed, 0.],
     };
     let inside = shapes().map(|kind| (large, kind));
     grouped(turned(degrees, squeezed), effects(list), inside.to_vec())

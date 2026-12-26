@@ -11,11 +11,11 @@ mod tiles;
 
 use crate::{
     average::Quality,
-    pixels::{Area, Block, ToPixels},
+    pixels::Block,
     works::{From, Tool, Work, Works, about, bits},
 };
 pub(crate) use album::{Album, Flat};
-use nothing_picture::{Color, Lens, Pose, Space};
+use nothing_picture::{Bounds, Color, Lens, Place, Pose, Space};
 pub(crate) use part::Part;
 use part::{Stand, Width};
 use std::ops::Range;
@@ -41,7 +41,7 @@ pub(crate) struct Sight<'a> {
     lens: &'a Lens,
     /// From pixels of the picture to how far aside a ray through the middle of
     /// the lens is, one unit ahead.
-    aside: ToPixels,
+    aside: Place,
     width: Width,
     planes: Vec<Seen<'a>>,
     /// The parts of all planes that can be seen.
@@ -76,15 +76,15 @@ impl<'a> Sight<'a> {
     pub(crate) fn new(
         space: &'a Space,
         extent: [f64; 2],
-        (place, on_part): (ToPixels, bool),
-        (area, shows): (Area, Option<Area>),
+        (place, on_part): (Place, bool),
+        (area, shows): (Bounds, Option<Bounds>),
     ) -> Option<Self> {
         let lens = &space.lens;
         // The lens counts from the middle of the scene.
-        let middle = ToPixels::scaled([1.; 2]).moved(extent.map(|side| side / 2.));
+        let middle = Place::HERE.moved(extent.map(|side| side / 2.));
         let onto = place.after(&middle);
         let back = onto.back()?;
-        let aside = ToPixels::scaled([1. / lens.projection; 2]).after(&back);
+        let aside = Place::scaled([1. / lens.projection; 2]).after(&back);
         let ([a, b, _], [d, e, _]) = (aside.across, aside.down);
         let width = Width::new(lens, (a * e - b * d).abs().sqrt());
         let is_read = shows.is_some();
@@ -105,7 +105,7 @@ impl<'a> Sight<'a> {
             [shows, shows.wider(width.max(height) * BESIDE)]
         });
         let areas = near.into_iter().flatten().chain([area]);
-        let lights = areas.map(|area| back.area_of(&Block::around(area).area()));
+        let lights = areas.map(|area| back.around(&Block::around(area).area()));
         let lights: Vec<_> = lights.collect();
         let met = |pose: &Pose, near, far| {
             let lens = Lens { near, far, ..*lens };
@@ -168,7 +168,7 @@ impl<'a> Sight<'a> {
     /// often.
     pub(crate) fn halved(&self, times: [u32; 2]) -> Self {
         let parts = self.parts.iter().map(|part| part.halved(times, self.lens));
-        let larger = ToPixels::scaled(times.map(|times| f64::from(1_u32 << times)));
+        let larger = Place::scaled(times.map(|times| f64::from(1_u32 << times)));
         Self {
             lens: self.lens,
             aside: self.aside.after(&larger),
@@ -181,7 +181,7 @@ impl<'a> Sight<'a> {
 
     /// The same planes in the same parts, for a picture that is moved.
     pub(crate) fn moved(&self, by: [f64; 2]) -> Self {
-        let back = ToPixels::scaled([1.; 2]).moved(by.map(|by| -by));
+        let back = Place::HERE.moved(by.map(|by| -by));
         Self {
             aside: self.aside.after(&back),
             ..self.clone()
@@ -189,7 +189,7 @@ impl<'a> Sight<'a> {
     }
 
     /// What the rays of an area can meet of each part, on its image.
-    pub(crate) fn met(&self, area: Area) -> Vec<Area> {
+    pub(crate) fn met(&self, area: Bounds) -> Vec<Bounds> {
         let light = self.light(&area);
         let met = self.planes.iter().flat_map(|plane| {
             let parts = plane.parts.clone().enumerate();
@@ -201,11 +201,11 @@ impl<'a> Sight<'a> {
                     ..*self.lens
                 };
                 let part = &self.parts[part];
-                let mut met = Area::NOTHING;
+                let mut met = Bounds::NOTHING;
                 let view = lens.view(light.min, light.max);
                 let seen = view.and_then(|view| view.of(plane.pose).ok()?);
                 for corner in seen.iter().flat_map(|seen| &seen.corners) {
-                    met.reach(part.place.at(*corner));
+                    met.meet(part.place.at(*corner));
                 }
                 met.wider(part.margin).within(part.seen)
             })
@@ -214,9 +214,9 @@ impl<'a> Sight<'a> {
     }
 
     /// Where the rays of an area cross the scene.
-    fn light(&self, area: &Area) -> Area {
-        let scene = ToPixels::scaled([self.lens.projection; 2]).after(&self.aside);
-        scene.area_of(area)
+    fn light(&self, area: &Bounds) -> Bounds {
+        let scene = Place::scaled([self.lens.projection; 2]).after(&self.aside);
+        scene.around(area)
     }
 
     /// How often the image of a part can be halved, and rays still read whole
@@ -250,7 +250,7 @@ impl<'a> Sight<'a> {
         let (album, spots) = Album::new(works, lens, (parts, blocks), (count, most))?;
         let aside = self
             .aside
-            .after(&ToPixels::scaled([1.; 2]).moved(shown.min.map(f64::from)));
+            .after(&Place::HERE.moved(shown.min.map(f64::from)));
         let mut all: Vec<_> = aside.columns().as_flattened().to_vec();
         all.extend([self.width.pixel, self.width.opening]);
         all.extend(background.map_or([0.; 4], |color| {

@@ -16,7 +16,7 @@ const SIZE: [u32; 2] = [360, 260];
 /// of a brush end. The image of a plane depends on how much of it is seen.
 pub(super) const CORNERS: u8 = 24;
 
-fn dot(x: f32, y: f32, radius: f32) -> Shared<Outline> {
+fn dot(x: f64, y: f64, radius: f64) -> Shared<Outline> {
     Shared::new(Outline::Ellipse(Bounds {
         min: [x - radius, y - radius],
         max: [x + radius, y + radius],
@@ -29,7 +29,7 @@ pub(super) fn picture(seed: u64) -> Picture {
     // Something in every part of the picture.
     for number in 0..24 {
         let tree = Random(seed * 100 + number).picture(true);
-        let [x, y] = [number % 6, number / 6].map(|at| at as f32);
+        let [x, y] = [number % 6, number / 6].map(|at| at as f64);
         let place = Place {
             across: [1.9, 0.1, x * 60. - 4.],
             down: [-0.1, 2.1, y * 62.],
@@ -79,7 +79,7 @@ pub(super) fn picture(seed: u64) -> Picture {
     let bytes = (0..64 * 64).map(|at| (at * 37 + at / 64 * 11) as u8);
     let grain = Pixels::new([64; 2], Format::Coverage, Arc::new(bytes.collect())).unwrap();
     let copies = (0..5).map(|copy| Place {
-        across: [0.6, 0.2, copy as f32 * 30.3],
+        across: [0.6, 0.2, f64::from(copy) * 30.3],
         down: [-0.2, 0.5, 80.7],
     });
     let mark = Mark {
@@ -125,8 +125,8 @@ pub(super) fn picture(seed: u64) -> Picture {
     items.push(Place::HERE, drawing(rect([200., 0.], [360., 90.]), ink()));
     for (number, open) in groups.into_iter().enumerate().rev() {
         let outline = dot(
-            280. + (number as f32).sin(),
-            45. + (number as f32).cos(),
+            280. + (number as f64).sin(),
+            45. + (number as f64).cos(),
             44.,
         );
         let place = Place::HERE;

@@ -6,8 +6,7 @@ use super::{
     space::{crossing, open, view},
     *,
 };
-use crate::pixels::ToPixels;
-use nothing_picture::Behind;
+use nothing_picture::{Behind, Place};
 
 pub(super) const EXTENT: [f64; 2] = [60., 40.];
 
@@ -73,10 +72,7 @@ pub(super) fn placed(place: Place, kind: Kind) -> Items {
 }
 
 pub(super) fn moved(x: f32, y: f32) -> Place {
-    Place {
-        across: [1., 0., x],
-        down: [0., 1., y],
-    }
+    Place::HERE.moved([x, y].map(f64::from))
 }
 
 /// On whole pixels, between them, stretched, mirrored, and turned.
@@ -84,8 +80,8 @@ pub(super) fn places() -> [Place; 7] {
     let turned = |degrees: f32, [wide, high]: [f32; 2], [x, y]: [f32; 2]| {
         let (sine, cosine) = degrees.to_radians().sin_cos();
         Place {
-            across: [cosine * wide, -sine * high, x],
-            down: [sine * wide, cosine * high, y],
+            across: [cosine * wide, -sine * high, x].map(f64::from),
+            down: [sine * wide, cosine * high, y].map(f64::from),
         }
     };
     [
@@ -149,7 +145,7 @@ fn the_colors_at_its_edges_go_on_for_each_step() {
         ),
     ] {
         for place in places() {
-            let upright = ToPixels::scaled([1.; 2]).stand(&place).is_upright();
+            let upright = place.is_upright();
             let allowed = match (upright, sharp) {
                 (true, false) => 4,
                 // Fewer points of a pixel count where the edge cuts it. So a line

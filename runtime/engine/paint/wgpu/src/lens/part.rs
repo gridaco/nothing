@@ -3,11 +3,9 @@ use super::{
     album::{self, Spot},
     rays,
 };
-use crate::{
-    average::Quality,
-    pixels::{Area, ToPixels},
-};
-use nothing_picture::{Lens, Pose, Seen};
+use crate::average::Quality;
+use crate::pixels::halving;
+use nothing_picture::{Bounds, Lens, Place, Pose, Seen};
 
 /// How many pixels an image has for one of the picture, across and down. So a
 /// ray that crosses the middle of a pixel can read all four at once, and a
@@ -39,7 +37,7 @@ pub(super) struct Stand<'a> {
     lens: &'a Lens,
     /// From the units of the scene to pixels of the picture, counted from the
     /// middle.
-    onto: ToPixels,
+    onto: Place,
     /// How many pixels an image has for one of those, across and down.
     fineness: f64,
     /// Where the lens is in the plane's units: along its right and its lower
@@ -56,9 +54,9 @@ pub(crate) struct Part {
     /// Counts the planes of the scene.
     pub(crate) plane: usize,
     /// From the plane's units to pixels of the image.
-    pub(crate) place: ToPixels,
+    pub(crate) place: Place,
     /// What rays can meet of it, on the image.
-    pub(crate) seen: Area,
+    pub(crate) seen: Bounds,
     /// They read so far around that.
     pub(crate) margin: f64,
     /// Whether it has fewer pixels than it should, because no image can be so
@@ -126,7 +124,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 impl<'a> Stand<'a> {
     /// `on_part` says that the picture is a part of another plane.
-    pub(super) fn new(lens: &'a Lens, onto: ToPixels, pose: &Pose, on_part: bool) -> Self {
+    pub(super) fn new(lens: &'a Lens, onto: Place, pose: &Pose, on_part: bool) -> Self {
         let [right, lower, front] = lens.pose.axes;
         let on_plane = |way: [f64; 3]| pose.axes.map(|axis| dot(way, axis));
         let eye = [0, 1, 2].map(|axis| lens.pose.position[axis] - pose.position[axis]);
@@ -238,20 +236,20 @@ impl<'a> Stand<'a> {
         let place =
             flat.moved([0, 1].map(|axis| self.pixel(at)[axis] * self.fineness - there[axis]));
 
-        let mut area = Area::NOTHING;
+        let mut area = Bounds::NOTHING;
         let mut off = 0_f64;
         for &corner in &seen.corners {
             let there = place.at(corner);
             let exact = self.pixel(corner).map(|at| at * self.fineness);
             off = off.max((there[0] - exact[0]).hypot(there[1] - exact[1]));
-            area.reach(there);
+            area.meet(there);
         }
         let most = if is_rest { SHORT } else { LONGEST };
         let shorter = [0, 1].map(|axis| (most / (area.max[axis] - area.min[axis])).min(1.));
-        let place = ToPixels::scaled(shorter).after(&place);
-        let mut area = ToPixels::scaled(shorter).area_of(&area);
+        let place = Place::scaled(shorter).after(&place);
+        let mut area = Place::scaled(shorter).around(&area);
         for &corner in &all.corners {
-            area.reach(place.at(corner));
+            area.meet(place.at(corner));
         }
         let ([a, b, _], [d, e, _]) = (place.across, place.down);
         let per_square = (a * e - b * d).abs();
@@ -291,7 +289,7 @@ impl<'a> Stand<'a> {
 
     /// The way from the plane to an image that shows it like the picture does
     /// around one point, only finer.
-    fn image(&self, at: [f64; 2]) -> ToPixels {
+    fn image(&self, at: [f64; 2]) -> Place {
         let [[a, d], [b, e]] = self.moves(at);
         // Through the edge of a wide lens a plane can be seen from farther
         // aside, and shows more of its depth.
@@ -319,7 +317,7 @@ impl<'a> Stand<'a> {
             let along = |side: usize| (x * long[0][side] + y * long[1][side]) * self.fineness;
             [along(0), along(1), 0.]
         });
-        ToPixels { across, down }
+        Place { across, down }
     }
 
     /// How far away from the plane rays start, at least and at most, as
@@ -337,7 +335,7 @@ impl<'a> Stand<'a> {
     /// How much one divided by how far ahead rays meet the plane changes from
     /// one side of a pixel to the other, wherever they go through the opening.
     /// `aside` is the way of [`Sight`](super::Sight).
-    pub(super) fn slope(&self, aside: &ToPixels) -> f64 {
+    pub(super) fn slope(&self, aside: &Place) -> f64 {
         let [x, y, _] = self.axes.map(|axis| axis[2]);
         let reach = self.lens.radius * x.hypot(y);
         let least = (self.eye[2].abs() - reach).max(0.);
@@ -383,8 +381,8 @@ impl Part {
     pub(super) fn nothing(plane: usize) -> Self {
         Self {
             plane,
-            place: ToPixels::scaled([1.; 2]),
-            seen: Area::NOTHING,
+            place: Place::HERE,
+            seen: Bounds::NOTHING,
             margin: 0.,
             is_short: false,
             per_square: 0.,
@@ -411,13 +409,13 @@ impl Part {
     /// The same for a picture that is halved so often. Its pixels grow with
     /// those of the image, but the opening of the lens stays.
     pub(super) fn halved(&self, times: [u32; 2], lens: &Lens) -> Self {
-        let small = ToPixels::halving(times);
+        let small = halving(times);
         let part = 0.5_f64.powi((times[0] + times[1]) as i32);
         let [pixel, opening] = self.widest;
         let part = Self {
             plane: self.plane,
             place: small.after(&self.place),
-            seen: small.area_of(&self.seen),
+            seen: small.around(&self.seen),
             margin: 0.,
             is_short: self.is_short,
             per_square: self.per_square * part,
@@ -470,7 +468,7 @@ impl Part {
             self.loose
         };
         let place = self.place.moved(by.map(f64::from));
-        let Area { min, max } = block.area();
+        let Bounds { min, max } = block.area();
         let ([a, b, c], [d, e, f]) = (place.across, place.down);
         [
             [a, b, c, min[0]],

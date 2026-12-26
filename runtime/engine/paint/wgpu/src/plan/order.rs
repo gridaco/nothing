@@ -175,12 +175,12 @@ fn needed(
 mod tests {
     use super::super::Form;
     use super::*;
-    use crate::pixels::Area;
+    use nothing_picture::Bounds;
 
     fn draw<'a>(coat: Coat<'a>) -> Step<'a> {
         Step::Draw(Draw {
             form: Form::All,
-            cut: Area::NOTHING,
+            cut: Bounds::NOTHING,
             depth: 0,
             coat,
             tone: None,

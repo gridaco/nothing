@@ -26,12 +26,12 @@ use crate::{
     end::End,
     lens::{Flat, Sight},
     look::Looked,
-    pixels::{Area, Block, ToPixels},
+    pixels::Block,
     sheet::LONGEST,
     soften::Softening,
 };
 use nodes::{HALVINGS, Nodes};
-use nothing_picture::{Blend, Bounds, Color, Gradient, Mark, Mesh, Pixels, Reading, Shadow};
+use nothing_picture::{Blend, Bounds, Color, Gradient, Mark, Mesh, Pixels, Place, Reading, Shadow};
 use study::Study;
 
 /// What a picture takes to paint. The numbers in it count from the start of
@@ -135,8 +135,8 @@ pub(crate) enum Source<'a> {
         edge: Option<usize>,
     },
     /// How strong the ink of a brush is.
-    Tone(&'a Mark, ToPixels),
-    Footage(&'a Pixels, ToPixels),
+    Tone(&'a Mark, Place),
+    Footage(&'a Pixels, Place),
 }
 
 impl Source<'_> {
@@ -155,13 +155,13 @@ pub(crate) enum Step<'a> {
     /// Count one mask more inside of a form.
     Mask {
         form: Form<'a>,
-        cut: Area,
+        cut: Bounds,
         /// How many masks are around it.
         depth: u32,
     },
     /// Forget all masks above this depth.
     Unmask {
-        cut: Area,
+        cut: Bounds,
         depth: u32,
     },
 }
@@ -170,7 +170,7 @@ pub(crate) enum Step<'a> {
 pub(crate) struct Draw<'a> {
     pub(crate) form: Form<'a>,
     /// Nothing shows outside of this.
-    pub(crate) cut: Area,
+    pub(crate) cut: Bounds,
     /// It shows where exactly so many masks are.
     pub(crate) depth: u32,
     pub(crate) coat: Coat<'a>,
@@ -184,10 +184,10 @@ pub(crate) struct Draw<'a> {
 /// What a draw covers.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Form<'a> {
-    Shape(&'a Shape, ToPixels),
+    Shape(&'a Shape, Place),
     /// Where triangles overlap, the last one shows.
-    Mesh(&'a Mesh, ToPixels),
-    Box(Bounds, ToPixels),
+    Mesh(&'a Mesh, Place),
+    Box(Bounds, Place),
     /// All that its cut leaves.
     All,
 }
@@ -209,9 +209,9 @@ impl Form<'_> {
 pub(crate) enum Coat<'a> {
     Color(Color),
     /// In units that stand here.
-    Gradient(&'a Gradient, ToPixels),
+    Gradient(&'a Gradient, Place),
     /// One unit to a pixel, from a corner that stands here.
-    Pixels(&'a Pixels, ToPixels),
+    Pixels(&'a Pixels, Place),
     /// Bent with the mesh that it is laid on.
     Bent(&'a Pixels),
     /// Counts from the start of [`Plan::stills`].

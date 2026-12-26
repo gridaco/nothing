@@ -1,3 +1,9 @@
+//! Where the edge of a shape runs.
+mod point;
+
+use crate::Bounds;
+pub use point::Point;
+
 /// The edge of a shape, in the shape's units. The ellipse and the corners
 /// are exact, not made of short lines.
 #[derive(Clone, Debug, PartialEq)]
@@ -7,24 +13,9 @@ pub enum Outline {
     /// one down, clockwise from the top left. Zeros leave the corner sharp.
     Box {
         bounds: Bounds,
-        radii: [[f32; 2]; 4],
+        radii: [Point; 4],
     },
     Trace(Trace),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bounds {
-    /// The top left corner.
-    pub min: [f32; 2],
-    /// The bottom right corner.
-    pub max: [f32; 2],
-}
-
-impl Bounds {
-    /// Whether there is nothing inside.
-    pub fn is_empty(&self) -> bool {
-        !(0..2).all(|axis| self.min[axis] < self.max[axis])
-    }
 }
 
 /// Lines and curves drawn one after another. A contour that is left open is

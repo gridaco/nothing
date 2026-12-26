@@ -47,20 +47,17 @@ impl Random {
         let [x, y] = self.point(-8., 12.);
         match self.below(5) {
             0 | 1 => Place::HERE,
-            2 => Place {
-                across: [1., 0., x.round()],
-                down: [0., 1., y.round()],
-            },
+            2 => Place::HERE.moved([x, y].map(|by| by.round().into())),
             3 => Place {
-                across: [self.between(0.4, 1.6), 0., x],
-                down: [0., self.between(-1.5, 1.5), y],
+                across: [self.between(0.4, 1.6), 0., x].map(f64::from),
+                down: [0., self.between(-1.5, 1.5), y].map(f64::from),
             },
             _ => {
                 let (sine, cosine) = self.between(-3., 3.).sin_cos();
                 let [wide, high] = self.point(0.5, 1.4);
                 Place {
-                    across: [cosine * wide, -sine * high, x + 8.],
-                    down: [sine * wide, cosine * high, y + 4.],
+                    across: [cosine * wide, -sine * high, x + 8.].map(f64::from),
+                    down: [sine * wide, cosine * high, y + 4.].map(f64::from),
                 }
             }
         }
@@ -74,8 +71,8 @@ impl Random {
             let end = |at: f32| if snap { at.round() } else { at };
             return Outline::Box {
                 bounds: Bounds {
-                    min: min.map(end),
-                    max: [end(min[0] + width) + 1., end(min[1] + height) + 1.],
+                    min: min.map(|at| end(at).into()),
+                    max: [min[0] + width, min[1] + height].map(|at| (end(at) + 1.).into()),
                 },
                 radii: [[0.; 2]; 4],
             };
@@ -89,17 +86,16 @@ impl Random {
 
     fn round_outline(&mut self) -> Outline {
         let min = self.point(-5., 25.);
-        let [width, height] = self.point(3., 30.);
+        let sides = self.point(3., 30.);
         let bounds = Bounds {
-            min,
-            max: [min[0] + width, min[1] + height],
+            min: min.map(f64::from),
+            max: [0, 1].map(|axis| (min[axis] + sides[axis]).into()),
         };
         match self.below(3) {
             0 => Outline::Ellipse(bounds),
             1 => Outline::Box {
                 bounds,
-                radii: [(); 4]
-                    .map(|()| [self.between(0., width / 2.), self.between(0., height / 2.)]),
+                radii: [(); 4].map(|()| sides.map(|side| f64::from(self.between(0., side / 2.)))),
             },
             _ => {
                 use Verb::*;
@@ -168,8 +164,8 @@ impl Random {
                 Fill::Image {
                     pixels: self.pixels(),
                     place: Place {
-                        across: [cosine * scale, -sine * scale, x],
-                        down: [sine * scale, cosine * scale, y],
+                        across: [cosine * scale, -sine * scale, x].map(f64::from),
+                        down: [sine * scale, cosine * scale, y].map(f64::from),
                     },
                 }
             }

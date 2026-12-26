@@ -12,10 +12,8 @@ use super::{
     sources::Here,
     study::{Study, Subject},
 };
-use crate::{
-    average::Quality,
-    pixels::{Area, Block},
-};
+use crate::{average::Quality, pixels::Block};
+use nothing_picture::Bounds;
 use std::{cmp::Reverse, collections::BTreeMap};
 
 /// What a still is for, of all that a node needs. A still never reads one of
@@ -121,7 +119,7 @@ impl Key {
 struct Want<'a> {
     still: usize,
     name: Name<'a>,
-    area: Area,
+    area: Bounds,
     /// The first node on the image that shows it.
     from: usize,
     /// The still that asked for it first.
@@ -130,8 +128,8 @@ struct Want<'a> {
 
 impl Want<'_> {
     /// Whether it should show another area too, for the still `by`.
-    fn takes(&self, by: usize, area: &Area) -> bool {
-        let pixels = |area: &Area| Block::around(*area).count() as f64;
+    fn takes(&self, by: usize, area: &Bounds) -> bool {
+        let pixels = |area: &Bounds| Block::around(*area).count() as f64;
         // The edge of a glass is painted beneath what the glass shows, for only
         // one of them.
         (self.name.role != Role::Edge || self.by == by)
@@ -257,7 +255,7 @@ impl<'a> Planner<'a, '_> {
         self.finish_images();
     }
 
-    fn want(&mut self, by: usize, name: Name<'a>, area: Area, from: usize) -> usize {
+    fn want(&mut self, by: usize, name: Name<'a>, area: Bounds, from: usize) -> usize {
         let key = Key::new(&name);
         debug_assert!(Some(key) > self.last, "{key:?} was made too early");
         let others = self.wanted.entry(key).or_default();
@@ -279,7 +277,7 @@ impl<'a> Planner<'a, '_> {
 
     /// Ask for a part of a still that the image of another one shows. `from` is
     /// the first node on that image.
-    pub(super) fn shown(&mut self, by: usize, name: Name<'a>, area: Area, from: usize) -> usize {
+    pub(super) fn shown(&mut self, by: usize, name: Name<'a>, area: Bounds, from: usize) -> usize {
         let still = self.want(by, name, area, from);
         self.reads[by].shown.push(still);
         still

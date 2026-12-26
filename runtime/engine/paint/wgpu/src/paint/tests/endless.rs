@@ -99,7 +99,7 @@ fn glass_can_be_as_wide_as_a_number() {
 #[test]
 fn glass_in_a_turned_scene_can_be_as_wide_as_a_number() {
     let stripes = Stripes::new(12.);
-    let (sin, cos) = 0.4_f32.sin_cos();
+    let (sin, cos) = 0.4_f64.sin_cos();
     let place = Place {
         across: [cos, -sin, 14.],
         down: [sin, cos, -12.],
@@ -112,12 +112,12 @@ fn glass_in_a_turned_scene_can_be_as_wide_as_a_number() {
         let mut worst = 0_f64;
         for (at, pixel) in painted.iter().enumerate() {
             let width = SIZE[0] as usize;
-            let [x, y] = [at % width, at / width].map(|at| at as f32 + 0.5);
+            let [x, y] = [at % width, at / width].map(|at| at as f64 + 0.5);
             let [x, y] = [x - place.across[2], y - place.down[2]];
             let [x, y] = [x * cos + y * sin, y * cos - x * sin];
             // Pixels at its edges show less of it.
-            if (1.0..95.).contains(&x) && (1.0..height as f32 - 1.).contains(&y) {
-                worst = worst.max(off(pixel, stripes.softened(x.into(), sigma)));
+            if (1.0..95.).contains(&x) && (1.0..f64::from(height) - 1.).contains(&y) {
+                worst = worst.max(off(pixel, stripes.softened(x, sigma)));
             }
         }
         worst
@@ -320,9 +320,9 @@ fn a_ramp_can_be_as_short_as_a_number() {
 #[test]
 fn no_number_is_too_much() {
     let numbers = [0., 1e-38, 0.3, 40., 3e3, 1e7, 1e20, 3.4e38];
-    let shadow = |sigma, by| Shadow {
+    let shadow = |sigma: f32, by: f64| Shadow {
         sigma,
-        offset: [by, -by],
+        offset: [by, -by].map(|by| by as f32),
         color: color(0.1, 0.2, 0.3, 1.),
     };
     let square = Bounds {
@@ -345,12 +345,13 @@ fn no_number_is_too_much() {
                 for (number, sigma) in numbers.into_iter().enumerate() {
                     // Past some width all blurs are the same, so the first of
                     // those is enough, and the widest.
-                    let is_endless = |sigma: f32| scale.abs() * sigma > 1e7;
+                    let is_endless = |sigma: f64| scale.abs() * sigma > 1e7;
                     if (1..7).contains(&number) && is_endless(numbers[number - 1]) {
                         continue;
                     }
                     let turn = places + number;
                     let by = scale.min(1e9) * sigma;
+                    let sigma = sigma as f32;
                     let list = [
                         Effect::Blur { sigma },
                         Effect::DropShadow(shadow(sigma, by)),

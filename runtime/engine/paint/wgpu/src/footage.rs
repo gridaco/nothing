@@ -2,19 +2,19 @@
 //! any image. Where one shrinks, each pixel shows the average of all that fall
 //! together on it, so nothing flickers when it moves.
 use crate::{
-    pixels::{Block, ToPixels},
+    pixels::Block,
     works::{From, Tool, Work, Works, about, bits},
 };
-use nothing_picture::Pixels;
+use nothing_picture::{Pixels, Place};
 
 /// How many pixels of a frame fall together on one of the picture, across and
 /// down the frame. Turned pixels count as if they stood upright on it.
-fn together(back: &ToPixels) -> [f64; 2] {
+fn together(back: &Place) -> [f64; 2] {
     [back.across, back.down].map(|[x, y, _]| x.hypot(y).max(1.))
 }
 
 /// Whether several pixels of a frame fall together on one of the picture.
-pub(crate) fn shrinks(place: &ToPixels) -> bool {
+pub(crate) fn shrinks(place: &Place) -> bool {
     (place.back()).is_some_and(|back| together(&back) != [1.; 2])
 }
 
@@ -23,7 +23,7 @@ pub(crate) fn shrink(
     works: &mut Works,
     from: usize,
     pixels: &Pixels,
-    place: &ToPixels,
+    place: &Place,
     shown: Block,
 ) -> From {
     let place = place.moved(shown.min.map(|min| -f64::from(min)));

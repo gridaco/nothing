@@ -1,7 +1,6 @@
 //! Cuts the strips of a mark into triangles.
 use super::{Corner, On};
-use crate::pixels::ToPixels;
-use nothing_picture::{Piece, Ribbon};
+use nothing_picture::{Piece, Place, Ribbon};
 
 /// How many pixels the triangles reach past the artwork, so that their own
 /// edge never shows.
@@ -33,7 +32,7 @@ pub(super) fn cut(ribbon: &Ribbon, on: &On, strips: &mut Vec<Corner>, beyond: &m
 /// How far something has to go on straight ahead, in the units of the strips,
 /// to end so many pixels past an edge that runs in a direction. A mark can be
 /// squeezed, so that is another length for each.
-fn margin(place: &ToPixels, scale: f32) -> impl Fn(Point) -> f32 {
+fn margin(place: &Place, scale: f32) -> impl Fn(Point) -> f32 {
     let ([a, b, _], [d, e, _]) = (place.across, place.down);
     let area = (a * e - b * d).abs() * f64::from(scale);
     move |edge| {

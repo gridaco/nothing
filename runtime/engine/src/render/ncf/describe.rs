@@ -91,7 +91,11 @@ impl Scene {
         let fallbacks = self.fonts.check_frozen_fallbacks();
         let scene = scene?;
         fallbacks?;
-        Ok(Picture { size, scale, scene })
+        Ok(Picture {
+            size,
+            scale: scale.map(f64::from),
+            scene,
+        })
     }
 
     fn raster_size(

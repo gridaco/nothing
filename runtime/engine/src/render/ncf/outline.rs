@@ -36,8 +36,8 @@ impl From<Path> for Region {
 
 pub(super) fn bounds(rect: Rect) -> Bounds {
     Bounds {
-        min: [rect.left, rect.top],
-        max: [rect.right, rect.bottom],
+        min: [rect.left, rect.top].map(f64::from),
+        max: [rect.right, rect.bottom].map(f64::from),
     }
 }
 
@@ -48,7 +48,9 @@ pub(super) fn outline(path: &Path) -> Outline {
     if let Some(round) = path.is_rrect() {
         return Outline::Box {
             bounds: bounds(*round.bounds()),
-            radii: round.radii_ref().map(|radius| [radius.x, radius.y]),
+            radii: round
+                .radii_ref()
+                .map(|radius| [radius.x, radius.y].map(f64::from)),
         };
     }
     let verbs = path

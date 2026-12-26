@@ -1,10 +1,10 @@
 //! What effects do to an area: where they leave something, and what they have
 //! to see for that.
 use crate::{
-    pixels::{Area, Growth, ToPixels},
+    pixels::{ALL, Growth},
     soften::{Spread, falls},
 };
-use nothing_picture::{Effect, Shadow, Within};
+use nothing_picture::{Bounds, Effect, Place, Shadow, Within};
 
 /// Whether an effect leaves everything as it is.
 fn is_idle(effect: &Effect) -> bool {
@@ -26,39 +26,41 @@ pub(crate) fn busy(effects: &[Effect]) -> &[Effect] {
 }
 
 /// Where something can be once an effect has changed what is in an area.
-pub(crate) fn leaves(area: Area, effect: &Effect, place: &ToPixels) -> Area {
+pub(crate) fn leaves(area: Bounds, effect: &Effect, place: &Place) -> Bounds {
     match effect {
-        Effect::Blur { sigma } => area.grown(Spread::new(*sigma, place).reach()),
+        Effect::Blur { sigma } => Spread::new(*sigma, place).reach().around(area),
         Effect::DropShadow(shadow) => {
             let reach = Spread::new(shadow.sigma, place).reach();
-            area.grown(both(reach, falls(shadow, place)))
+            both(reach, falls(shadow, place)).around(area)
         }
         Effect::InnerShadow(_) => area,
         Effect::Look(look) => match look.within() {
-            Within::Nowhere => Area::NOTHING,
-            Within::Box(bounds) => place.area(&bounds),
-            Within::Everywhere => Area::ALL,
+            Within::Nowhere => Bounds::NOTHING,
+            Within::Box(bounds) => place.around(&bounds),
+            Within::Everywhere => ALL,
         },
     }
 }
 
 /// Where the shadow of something falls.
-pub(crate) fn cast(area: Area, shadow: &Shadow, place: &ToPixels) -> Area {
-    area.grown(Spread::new(shadow.sigma, place).reach())
+pub(crate) fn cast(area: Bounds, shadow: &Shadow, place: &Place) -> Bounds {
+    Spread::new(shadow.sigma, place)
+        .reach()
+        .around(area)
         .moved(falls(shadow, place))
 }
 
 /// All that an effect has to see to show an area.
-pub(crate) fn needs(area: Area, effect: &Effect, place: &ToPixels) -> Area {
+pub(crate) fn needs(area: Bounds, effect: &Effect, place: &Place) -> Bounds {
     match effect {
-        Effect::Blur { sigma } => area.grown(Spread::new(*sigma, place).reach()),
+        Effect::Blur { sigma } => Spread::new(*sigma, place).reach().around(area),
         Effect::DropShadow(shadow) | Effect::InnerShadow(shadow) => {
             let reach = Spread::new(shadow.sigma, place).reach();
-            area.grown(both(reach, falls(shadow, place).map(|by| -by)))
+            both(reach, falls(shadow, place).map(|by| -by)).around(area)
         }
         // It can read any point.
         Effect::Look(_) if area.is_empty() => area,
-        Effect::Look(_) => Area::ALL,
+        Effect::Look(_) => ALL,
     }
 }
 
@@ -88,13 +90,13 @@ mod tests {
             random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (f64::from(random >> 16) / 65_536. * 2. - 1.) * far
         };
-        let shown = Area {
+        let shown = Bounds {
             min: [-20., -10.],
             max: [30., 25.],
         };
         let mut meets = [0; 2];
         for number in 0..3000 {
-            let place = ToPixels {
+            let place = Place {
                 across: [next(3.), next(3.), next(9.)],
                 down: [next(3.), next(3.), next(9.)],
             };
@@ -116,7 +118,7 @@ mod tests {
                 _ => Effect::InnerShadow(shadow),
             };
             let [x, y] = [next(60.), next(60.)];
-            let thing = Area {
+            let thing = Bounds {
                 min: [x, y],
                 max: [x + 3., y + 3.],
             };

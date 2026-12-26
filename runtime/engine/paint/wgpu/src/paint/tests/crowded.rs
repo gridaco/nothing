@@ -24,8 +24,8 @@ fn leaves(count: usize, sigma: f32) -> Picture {
             let mut next = || random.between(0., 1.);
             let (sin, cos) = (next() * 6.).sin_cos();
             let place = Place {
-                across: [cos, -sin, next() * width],
-                down: [sin, cos, next() * height],
+                across: [cos, -sin, next() * width].map(f64::from),
+                down: [sin, cos, next() * height].map(f64::from),
             };
             let ink = plain(color(next(), next(), next(), 0.7));
             items.push(place, drawing(Shared::new(leaf()), ink));
@@ -61,8 +61,8 @@ fn no_buffer_has_to_hold_everything() {
     let size = leaves.size;
     items.push(Place::HERE, Kind::Scene(Shared::new(leaves.scene)));
     let copies = (0..8000).map(|copy| Place {
-        across: [0.5, 0.1, (copy % 97) as f32 * 3.],
-        down: [-0.1, 0.5, (copy % 83) as f32 * 2.3],
+        across: [0.5, 0.1, f64::from(copy % 97) * 3.],
+        down: [-0.1, 0.5, f64::from(copy % 83) * 2.3],
     });
     let mark = Mark {
         footprint: rect([0.; 2], [300., 200.]),

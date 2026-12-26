@@ -3,12 +3,12 @@
 mod coat;
 pub(crate) mod pipelines;
 
+use crate::pixels::{hides, may_show};
 use crate::{
     edge::within,
-    pixels::{Area, ToPixels},
     plan::{
         Coat, Draw, Form, Lay, Plan, Step,
-        layout::Place,
+        layout::Stored,
         nodes::cut,
         order::{Run, Spot},
     },
@@ -17,7 +17,7 @@ use crate::{
     textures::Textures,
 };
 use coat::{CoatData, StopData};
-use nothing_picture::{Blend, Mesh};
+use nothing_picture::{Blend, Bounds, Mesh, Place};
 use pipelines::{Mix, Pipeline};
 use std::ops::Range;
 
@@ -92,7 +92,7 @@ pub(crate) struct Fill<'a> {
     plan: &'a Plan<'a>,
     /// Where each image is on its sheet.
     images: &'a [Spot],
-    stills: &'a [Place],
+    stills: &'a [Stored],
     textures: &'a mut Textures,
     pub(crate) corners: Vec<Corner>,
     pub(crate) coats: Vec<CoatData>,
@@ -115,7 +115,7 @@ pub(crate) struct Fill<'a> {
 struct On {
     image: usize,
     /// What lies outside of it shows nowhere.
-    area: Area,
+    area: Bounds,
     /// From pixels of the picture to those of the tile.
     by: [i32; 2],
     /// From there to those of the texture that the batch finishes.
@@ -133,7 +133,7 @@ impl<'a> Fill<'a> {
     pub(crate) fn new(
         plan: &'a Plan<'a>,
         images: &'a [Spot],
-        stills: &'a [Place],
+        stills: &'a [Stored],
         textures: &'a mut Textures,
         most: usize,
     ) -> Self {
@@ -317,12 +317,12 @@ impl<'a> Fill<'a> {
     }
 
     /// Cover a form with triangles.
-    fn cover(&mut self, on: &On, form: &Form<'_>, cut_at: &Area, coat: u32) -> Range<u32> {
+    fn cover(&mut self, on: &On, form: &Form<'_>, cut_at: &Bounds, coat: u32) -> Range<u32> {
         let first = self.corners.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
         let hides = match form {
-            Form::Shape(shape, place) => place.hides(&cut(shape).bounds),
-            Form::Mesh(mesh, place) => place.hides(&mesh.bounds()),
+            Form::Shape(shape, place) => hides(place, &cut(shape).bounds),
+            Form::Mesh(mesh, place) => hides(place, &mesh.bounds()),
             Form::Box(..) | Form::All => false,
         };
         if !area.is_empty() && !hides {
@@ -333,19 +333,19 @@ impl<'a> Fill<'a> {
                     let shape = cut(shape);
                     let near = near(&place, &area, shape.astray());
                     let astray = shape.astray() * place.stretch();
-                    for line in shape.lines().filter(|line| near.may_show(line)) {
+                    for line in shape.lines().filter(|line| may_show(&near, line)) {
                         let line = line.map(|end| place.at(end.map(f64::from)));
                         self.line(on, line, &area, astray);
                     }
                     let (triangles, _) = shape.corners.as_chunks::<3>();
                     let moved =
                         |corners: &[[f32; 2]; 3]| corners.map(|at| place.at(at.map(f64::from)));
-                    if area.holds(&place.area(&shape.bounds)) {
+                    if area.holds(&place.around(&shape.bounds)) {
                         for corners in triangles {
                             self.triangle(moved(corners), coat);
                         }
                     } else {
-                        for corners in triangles.iter().filter(|it| near.may_show(*it)) {
+                        for corners in triangles.iter().filter(|it| may_show(&near, *it)) {
                             let part = |part| self.triangle(part, coat);
                             within(moved(corners), &area, part);
                         }
@@ -361,7 +361,7 @@ impl<'a> Fill<'a> {
                 }
                 Form::Box(bounds, place) => {
                     let place = place.moved(on.move_by());
-                    let corners = Area::from(*bounds).corners();
+                    let corners = bounds.corners();
                     let corners = corners.map(|corner| place.at(corner));
                     self.around(on, &corners, &area);
                     self.quad(corners, &area, coat);
@@ -373,7 +373,7 @@ impl<'a> Fill<'a> {
     }
 
     /// The edges of an area, where they stand between two pixels.
-    fn ends(&mut self, on: &On, area: &Area) {
+    fn ends(&mut self, on: &On, area: &Bounds) {
         let [a, b, c, d] = area.corners();
         for (ends, along) in [([a, b], 1), ([b, c], 0), ([c, d], 1), ([d, a], 0)] {
             if ends[0][along].fract() != 0. {
@@ -383,20 +383,20 @@ impl<'a> Fill<'a> {
     }
 
     /// The lines around a form with straight sides.
-    fn around(&mut self, on: &On, corners: &[[f64; 2]], area: &Area) {
+    fn around(&mut self, on: &On, corners: &[[f64; 2]], area: &Bounds) {
         let next = corners.iter().cycle().skip(1);
         for (&from, &to) in corners.iter().zip(next) {
             self.line(on, [from, to], area, 0.);
         }
     }
 
-    fn line(&mut self, on: &On, ends: [[f64; 2]; 2], area: &Area, astray: f64) {
+    fn line(&mut self, on: &On, ends: [[f64; 2]; 2], area: &Bounds, astray: f64) {
         let by = on.onto.map(|by| by as f32);
         self.lines
             .extend(Line::within(ends, area, astray).map(|line| line.moved(by)));
     }
 
-    fn quad(&mut self, [a, b, c, d]: [[f64; 2]; 4], area: &Area, coat: u32) {
+    fn quad(&mut self, [a, b, c, d]: [[f64; 2]; 4], area: &Bounds, coat: u32) {
         for corners in [[a, b, c], [a, c, d]] {
             within(corners, area, |part| self.triangle(part, coat));
         }
@@ -422,13 +422,13 @@ impl<'a> Fill<'a> {
         &mut self,
         on: &On,
         mesh: &Mesh,
-        place: &ToPixels,
-        cut_at: &Area,
+        place: &Place,
+        cut_at: &Bounds,
         coat: CoatData,
     ) -> Range<u32> {
         let first = self.corners.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
-        if area.is_empty() || place.hides(&mesh.bounds()) {
+        if area.is_empty() || hides(place, &mesh.bounds()) {
             return first..first;
         }
         let place = place.moved(on.move_by());
@@ -461,9 +461,9 @@ impl<'a> Fill<'a> {
 /// Where a shape at a place may show in an area, in the shape's units. A small
 /// window shows little of a large shape, and what is not even near can be left
 /// out before it is moved. `astray` is how far its triangles may stray.
-fn near(place: &ToPixels, area: &Area, astray: f64) -> Area {
-    let near = place.back().map(|back| back.area_of(area));
-    near.map_or(Area::EVERYWHERE, |near| {
+fn near(place: &Place, area: &Bounds, astray: f64) -> Bounds {
+    let near = place.back().map(|back| back.around(area));
+    near.map_or(Bounds::EVERYWHERE, |near| {
         let [width, height] = [0, 1].map(|axis| near.max[axis] - near.min[axis]);
         // The way back isn't exact.
         near.wider(width.max(height) / 16. + astray)
@@ -471,9 +471,9 @@ fn near(place: &ToPixels, area: &Area, astray: f64) -> Area {
 }
 
 /// From how far along two sides of a triangle a point is to where it is.
-fn sides([a, b, c]: [[f64; 2]; 3]) -> ToPixels {
+fn sides([a, b, c]: [[f64; 2]; 3]) -> Place {
     let row = |axis: usize| [b[axis] - a[axis], c[axis] - a[axis], a[axis]];
-    ToPixels {
+    Place {
         across: row(0),
         down: row(1),
     }

@@ -8,7 +8,6 @@ mod flatten;
 mod kept;
 mod sweep;
 
-use crate::pixels::Area;
 use flatten::{Chains, flatten};
 pub(crate) use kept::{Cuts, Shape};
 use nothing_picture::{Bounds, Outline};
@@ -31,7 +30,7 @@ pub(crate) struct Cut {
 impl Cut {
     /// No line strays farther than `stray` from the curve it follows. Outside
     /// of what is `near`, all of it may be wrong.
-    pub(crate) fn new(outline: &Outline, stray: f64, near: Option<Area>) -> Self {
+    pub(crate) fn new(outline: &Outline, stray: f64, near: Option<Bounds>) -> Self {
         let (chains, rule) = flatten(outline, stray, near);
         let mut corners = Vec::new();
         for chains in apart(&chains) {
@@ -41,14 +40,7 @@ impl Cut {
             }
             triangles(&sweep(&sides, rule), &mut corners);
         }
-        let edge = |pick: fn(f32, f32) -> f32, from: f32| {
-            let pick = |edge: [f32; 2], at: &[f32; 2]| [pick(edge[0], at[0]), pick(edge[1], at[1])];
-            corners.iter().fold([from; 2], pick)
-        };
-        let bounds = Bounds {
-            min: edge(f32::min, f32::INFINITY),
-            max: edge(f32::max, f32::NEG_INFINITY),
-        };
+        let bounds = around(&corners);
         Self {
             chains,
             corners,
@@ -68,15 +60,17 @@ impl Cut {
     /// units, because their corners are rounded.
     pub(crate) fn astray(&self) -> f64 {
         let ends = self.bounds.min.into_iter().chain(self.bounds.max);
-        let farthest = ends.map(f32::abs).filter(|end| end.is_finite());
-        f64::from(farthest.fold(0., f32::max)) * f64::from(f32::EPSILON)
+        let farthest = ends.map(f64::abs).filter(|end| end.is_finite());
+        farthest.fold(0., f64::max) * f64::from(f32::EPSILON)
     }
 
     /// Whether it is a box with level and upright sides.
     pub(crate) fn is_box(&self) -> bool {
         let Bounds { min, max } = self.bounds;
-        let corner =
-            |at: &[f32; 2]| (0..2).all(|axis| at[axis] == min[axis] || at[axis] == max[axis]);
+        let corner = |at: &[f32; 2]| {
+            let mut axes = at.map(f64::from).into_iter().zip(min.into_iter().zip(max));
+            axes.all(|(at, (min, max))| at == min || at == max)
+        };
         self.corners.len() == 6 && self.corners.iter().all(corner)
     }
 }
@@ -149,19 +143,16 @@ fn apart(chains: &Chains) -> Vec<Vec<&[[f32; 2]]>> {
 pub(crate) fn rough(outline: &Outline) -> Bounds {
     match outline {
         Outline::Ellipse(bounds) | Outline::Box { bounds, .. } => *bounds,
-        Outline::Trace(trace) => {
-            let edge = |pick: fn(f32, f32) -> f32, from: f32| {
-                let points = trace.points().iter();
-                points.fold([from; 2], |edge, at| {
-                    [pick(edge[0], at[0]), pick(edge[1], at[1])]
-                })
-            };
-            Bounds {
-                min: edge(f32::min, f32::INFINITY),
-                max: edge(f32::max, f32::NEG_INFINITY),
-            }
-        }
+        Outline::Trace(trace) => around(trace.points()),
     }
+}
+
+fn around(points: &[[f32; 2]]) -> Bounds {
+    let mut bounds = Bounds::NOTHING;
+    for point in points {
+        bounds.meet(point.map(f64::from));
+    }
+    bounds
 }
 
 /// Cut bands into triangles. Where the corner of one band stands on the top or

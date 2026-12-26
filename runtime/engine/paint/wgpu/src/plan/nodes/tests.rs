@@ -10,7 +10,7 @@ const WINDOW: Block = Block {
     size: [100; 2],
 };
 
-fn shape([x, y]: [f32; 2], blend: Blend) -> Kind {
+fn shape([x, y]: [f64; 2], blend: Blend) -> Kind {
     let color = Color {
         red: 1.,
         green: 0.,

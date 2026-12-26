@@ -3,15 +3,15 @@ mod kernel;
 
 use crate::{
     end::End,
-    pixels::{Area, Block, FAR, Growth, ToPixels},
+    pixels::{Block, FAR, Growth, NEAR},
     works::{About, From, Tool, Work, Works, about, bits, middles},
 };
 pub(crate) use kernel::Spread;
 use kernel::{GROWS, Kernel, Line, half_taps};
-use nothing_picture::{Color, Shadow};
+use nothing_picture::{Bounds, Color, Place, Shadow};
 
 /// How far a shadow falls, in pixels.
-pub(crate) fn falls(shadow: &Shadow, place: &ToPixels) -> [f64; 2] {
+pub(crate) fn falls(shadow: &Shadow, place: &Place) -> [f64; 2] {
     let [x, y] = shadow.offset.map(f64::from);
     let falls = [place.across, place.down].map(|[a, b, _]| a * x + b * y);
     falls.map(|by| by.clamp(-FAR, FAR))
@@ -29,7 +29,7 @@ pub(crate) struct Softening {
 }
 
 impl Softening {
-    pub(crate) fn of_blur(sigma: f32, place: &ToPixels) -> Self {
+    pub(crate) fn of_blur(sigma: f32, place: &Place) -> Self {
         Self {
             spread: Spread::new(sigma, place),
             by: [0.; 2],
@@ -37,7 +37,7 @@ impl Softening {
         }
     }
 
-    pub(crate) fn of_shadow(shadow: &Shadow, place: &ToPixels) -> Self {
+    pub(crate) fn of_shadow(shadow: &Shadow, place: &Place) -> Self {
         Self {
             by: falls(shadow, place),
             ..Self::of_blur(shadow.sigma, place)
@@ -339,18 +339,18 @@ fn to_light(image: &Image, here: Block, halves: [bool; 2], end: Option<&End>) ->
 /// The way from the units of an end to the pixels of a block, and back. With
 /// the box of those units that lie only in pixels that count: the ones which the
 /// end doesn't cut into parts, or all that it touches.
-fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
+fn inside(end: &End, block: Block) -> Option<(Place, Place, Bounds)> {
     let there = end.place.moved(block.min.map(|min| -f64::from(min)));
     let back = there.back()?;
     let inner = if there.is_upright() {
-        let Area { min, max } = there.area_of(&end.area);
+        let Bounds { min, max } = there.around(&end.area);
         let (min, max) = if end.whole {
-            let min = min.map(|at| (at + Area::NEAR).floor());
-            (min, max.map(|at| (at - Area::NEAR).ceil()))
+            let min = min.map(|at| (at + NEAR).floor());
+            (min, max.map(|at| (at - NEAR).ceil()))
         } else {
             (min.map(f64::ceil), max.map(f64::floor))
         };
-        back.area_of(&Area {
+        back.around(&Bounds {
             min: min.map(|at| at + 0.5),
             max: max.map(|at| at - 0.5),
         })
@@ -359,7 +359,7 @@ fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
         // only touched lies up to half of that outside.
         let pixel = [back.across, back.down].map(|[a, b, _]| a.abs() + b.abs());
         let much = if end.whole { 0.5 } else { -1. };
-        end.area.grown(Growth::even(pixel.map(|far| far * much)))
+        Growth::even(pixel.map(|far| far * much)).around(end.area)
     };
     // Something may be thinner than a pixel.
     let middle = [0, 1].map(|axis| (end.area.min[axis] + end.area.max[axis]) / 2.);
@@ -370,7 +370,7 @@ fn inside(end: &End, block: Block) -> Option<(ToPixels, ToPixels, Area)> {
             middle[axis]
         }
     };
-    let inner = Area {
+    let inner = Bounds {
         min: [0, 1].map(|axis| pick(axis, inner.min[axis])),
         max: [0, 1].map(|axis| pick(axis, inner.max[axis])),
     };

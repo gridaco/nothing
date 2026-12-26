@@ -19,13 +19,13 @@ pub(crate) const POSE_ATTRIBUTES: [(&str, f64); 8] = [
 /// An affine matrix as a picture holds it.
 pub(super) fn as_data(matrix: &Matrix) -> Place {
     Place {
-        across: [matrix[0], matrix[1], matrix[2]],
-        down: [matrix[3], matrix[4], matrix[5]],
+        across: [matrix[0], matrix[1], matrix[2]].map(f64::from),
+        down: [matrix[3], matrix[4], matrix[5]].map(f64::from),
     }
 }
 
 pub(super) fn as_matrix(place: &Place) -> Matrix {
-    let ([a, b, c], [d, e, f]) = (place.across, place.down);
+    let [[a, b, c], [d, e, f]] = [place.across, place.down].map(|row| row.map(|n| n as f32));
     Matrix::new_all(a, b, c, d, e, f, 0., 0., 1.)
 }
 

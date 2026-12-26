@@ -82,8 +82,8 @@ fn shapes_far_from_zero_are_split_where_they_end() {
         let outline = Shared::new(Outline::Trace(trace));
         let shape = Thing {
             place: Place {
-                across: [1., 0., -far[0]],
-                down: [0., 1., -far[1]],
+                across: [1., 0., -f64::from(far[0])],
+                down: [0., 1., -f64::from(far[1])],
             },
             what: What::One(drawing(outline, plain(color(1., 1., 1., 1.)))),
         };
@@ -112,7 +112,7 @@ fn a_see_through_shape_shows_once() {
     verbs.push(Verb::Close);
     let trace = Trace::new(verbs, points, Vec::new(), Rule::NonZero).unwrap();
     let outline = Shared::new(Outline::Trace(trace));
-    for angle in [0.2_f32, 0.7, 1.4] {
+    for angle in [0.2_f64, 0.7, 1.4] {
         let (sine, cosine) = angle.sin_cos();
         let place = Place {
             across: [cosine, -sine, 40.],
@@ -124,7 +124,7 @@ fn a_see_through_shape_shows_once() {
         let picture = Picture::of([80; 2], items);
         let painted = paint(&mut painter(), &picture, Quality::Finished);
         for (at, pixel) in (0..).zip(&painted) {
-            let [x, y] = [at % 80, at / 80].map(|at: u32| at as f32 - 39.5);
+            let [x, y] = [at % 80, at / 80].map(|at: u32| f64::from(at) - 39.5);
             let there = [x * cosine + y * sine, y * cosine - x * sine];
             if there[0].abs() < 18. && there[1].abs() < 28. {
                 assert_eq!(*pixel, [102; 4], "{angle}: {there:?}");
@@ -137,14 +137,14 @@ fn a_see_through_shape_shows_once() {
 /// dots.
 #[test]
 fn a_thin_line_shows_all_along() {
-    const WIDTH: f32 = 0.25;
+    const WIDTH: f64 = 0.25;
     let mut painter = painter();
     for (quality, off) in [(Quality::Draft, 0.45), (Quality::Finished, 0.3)] {
         for turn in 0..36 {
-            let (sine, cosine) = (turn as f32 * 5. + 0.6).to_radians().sin_cos();
+            let (sine, cosine) = (f64::from(turn) * 5. + 0.6).to_radians().sin_cos();
             let place = Place {
-                across: [cosine, -sine, 32. + turn as f32 / 37.],
-                down: [sine, cosine, 32. + turn as f32 / 23.],
+                across: [cosine, -sine, 32. + f64::from(turn) / 37.],
+                down: [sine, cosine, 32. + f64::from(turn) / 23.],
             };
             let ink = plain(color(1., 1., 1., 1.));
             let line = drawing(rect([-24., -WIDTH / 2.], [24., WIDTH / 2.]), ink);
@@ -160,9 +160,9 @@ fn a_thin_line_shows_all_along() {
                     } else {
                         [along, aside]
                     };
-                    f32::from(painted[y * 64 + x][3]) / 255.
+                    f64::from(painted[y * 64 + x][3]) / 255.
                 });
-                let share = shown.sum::<f32>() * sine.abs().max(cosine.abs()) / WIDTH;
+                let share = shown.sum::<f64>() * sine.abs().max(cosine.abs()) / WIDTH;
                 assert!(
                     (share - 1.).abs() < off,
                     "{quality:?} {turn} {along}: {share}"

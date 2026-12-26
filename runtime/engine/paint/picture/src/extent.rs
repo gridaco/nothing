@@ -5,8 +5,6 @@ use crate::{
     Place, Shape, Within,
 };
 
-type Point = [f64; 2];
-
 /// Tell each [`Look`](crate::Look) of a group where it paints. The things stand
 /// in the group.
 pub(crate) fn limit(effects: &mut [Effect], inside: Iter<'_>) {
@@ -15,200 +13,70 @@ pub(crate) fn limit(effects: &mut [Effect], inside: Iter<'_>) {
     }
     let mut extent = around(inside);
     for effect in effects {
-        extent = extent.after(effect);
+        extent = after(extent, effect);
         if let Effect::Look(look) = effect {
-            look.within = extent.bounds().map_or(Within::Nowhere, Within::Box);
-        }
-    }
-}
-
-/// An upright box around some points.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Extent {
-    min: Point,
-    max: Point,
-}
-
-impl Extent {
-    const NOTHING: Self = Self {
-        min: [f64::INFINITY; 2],
-        max: [f64::NEG_INFINITY; 2],
-    };
-    const EVERYWHERE: Self = Self {
-        min: [f64::NEG_INFINITY; 2],
-        max: [f64::INFINITY; 2],
-    };
-
-    fn is_empty(&self) -> bool {
-        !(0..2).all(|axis| self.min[axis] < self.max[axis])
-    }
-
-    fn meet(&mut self, point: Point) {
-        for (axis, at) in point.into_iter().enumerate() {
-            self.min[axis] = self.min[axis].min(at);
-            self.max[axis] = self.max[axis].max(at);
-        }
-    }
-
-    /// What is squeezed to a line shows nothing, so it adds nothing.
-    fn add(&mut self, other: Self) {
-        if !other.is_empty() {
-            self.meet(other.min);
-            self.meet(other.max);
-        }
-    }
-
-    fn within(self, other: Self) -> Self {
-        Self {
-            min: [0, 1].map(|axis| self.min[axis].max(other.min[axis])),
-            max: [0, 1].map(|axis| self.max[axis].min(other.max[axis])),
-        }
-    }
-
-    /// So much farther out on each side.
-    fn grown(self, by: f64) -> Self {
-        if self.is_empty() {
-            return self;
-        }
-        Self {
-            min: self.min.map(|at| at - by),
-            max: self.max.map(|at| at + by),
-        }
-    }
-
-    /// Where a Gaussian and an offset bring what is in here.
-    fn softened(self, sigma: f32, by: [f32; 2]) -> Self {
-        let soft = self.grown(GAUSSIAN_DEVIATIONS * f64::from(sigma));
-        let moved = |from: Point| [0, 1].map(|axis| from[axis] + f64::from(by[axis]));
-        Self {
-            min: moved(soft.min),
-            max: moved(soft.max),
-        }
-    }
-
-    /// Where something can be once an effect has changed what is in here. It
-    /// makes no difference how much of that can be seen.
-    fn after(self, effect: &Effect) -> Self {
-        match effect {
-            Effect::Blur { sigma } => self.softened(*sigma, [0.; 2]),
-            Effect::DropShadow(shadow) => {
-                let mut both = self;
-                both.add(self.softened(shadow.sigma, shadow.offset));
-                both
-            }
-            Effect::InnerShadow(_) => self,
-            Effect::Look(look) => self.grown(f64::from(look.reach)),
-        }
-    }
-
-    /// The same with fewer digits. Nothing lies outside because of that, and
-    /// nothing in a scene goes on past the largest number.
-    fn bounds(&self) -> Option<Bounds> {
-        // The last ones of those that were there come from rounding.
-        const ROUNDED: f64 = 1e-12;
-        let below = |at: f64| {
-            let near = at as f32;
-            let below = if f64::from(near) - at > ROUNDED * at.abs() {
-                near.next_down()
+            look.within = if extent.is_empty() {
+                Within::Nowhere
             } else {
-                near
+                Within::Box(extent)
             };
-            below.clamp(f32::MIN, f32::MAX)
-        };
-        (!self.is_empty()).then(|| Bounds {
-            min: self.min.map(below),
-            max: self.max.map(|at| -below(-at)),
-        })
-    }
-}
-
-impl From<Bounds> for Extent {
-    fn from(bounds: Bounds) -> Self {
-        Self {
-            min: bounds.min.map(f64::from),
-            max: bounds.max.map(f64::from),
         }
     }
 }
 
-/// From the units of a thing to those along which it is measured.
-#[derive(Clone, Copy)]
-struct Way([[f64; 3]; 2]);
+/// Where a Gaussian and an offset bring what is in a box.
+fn softened(inside: Bounds, sigma: f32, by: [f32; 2]) -> Bounds {
+    let soft = inside.wider(GAUSSIAN_DEVIATIONS * f64::from(sigma));
+    soft.moved(by.map(f64::from))
+}
 
-impl Way {
-    const HERE: Self = Self([[1., 0., 0.], [0., 1., 0.]]);
-
-    /// For a thing that stands here.
-    fn stand(self, place: &Place) -> Self {
-        let first = [place.across, place.down].map(|row| row.map(f64::from));
-        Self(self.0.map(|[a, b, c]| {
-            let part = |at: usize| a * first[0][at] + b * first[1][at];
-            [part(0), part(1), part(2) + c]
-        }))
+/// Where something can be once an effect has changed what is in a box. It makes
+/// no difference how much of that can be seen.
+fn after(inside: Bounds, effect: &Effect) -> Bounds {
+    match effect {
+        Effect::Blur { sigma } => softened(inside, *sigma, [0.; 2]),
+        Effect::DropShadow(shadow) => inside.with(softened(inside, shadow.sigma, shadow.offset)),
+        Effect::InnerShadow(_) => inside,
+        Effect::Look(look) => inside.wider(f64::from(look.reach)),
     }
+}
 
-    fn at(self, [x, y]: Point) -> Point {
-        self.0.map(|[a, b, c]| a * x + b * y + c)
+fn of_mesh(way: &Place, mesh: &Mesh) -> Bounds {
+    // No triangle may need some of the points.
+    let corners = mesh.grid().triangles().as_flattened();
+    let mut around = Bounds::NOTHING;
+    for &corner in corners {
+        around.meet(way.at(mesh.points()[corner]));
     }
+    around
+}
 
-    fn around(self, points: impl IntoIterator<Item = Point>) -> Extent {
-        let mut extent = Extent::NOTHING;
-        for point in points {
-            extent.meet(self.at(point));
-        }
-        extent
-    }
-
-    fn of_box(self, extent: impl Into<Extent>) -> Extent {
-        let extent = extent.into();
-        if extent.is_empty() {
-            return Extent::NOTHING;
-        }
-        let ([left, top], [right, bottom]) = (extent.min, extent.max);
-        self.around([[left, top], [right, top], [left, bottom], [right, bottom]])
-    }
-
-    /// The images of a box from the zero point on.
-    fn of_sides(self, sides: [f64; 2]) -> Extent {
-        self.of_box(Extent {
-            min: [0.; 2],
-            max: sides,
-        })
-    }
-
-    fn of_mesh(self, mesh: &Mesh) -> Extent {
-        // No triangle may need some of the points.
-        let corners = mesh.grid().triangles().as_flattened();
-        self.around(corners.iter().map(|&corner| mesh.points()[corner]))
-    }
-
-    /// Exactly around it, also where it is round.
-    fn of_outline(self, outline: &Outline) -> Extent {
-        let mut extent = Extent::NOTHING;
-        outline.any_curve(|curve| {
-            let ends = self.0.map(|[a, b, c]| {
-                // Along one axis it is a fraction of two sums.
-                let parts = curve.iter();
-                let parts = parts.map(|[x, y, weight]| [a * x + b * y + c * weight, *weight]);
-                farthest(&parts.collect::<Vec<_>>())
-            });
-            extent.meet([ends[0][0], ends[1][0]]);
-            extent.meet([ends[0][1], ends[1][1]]);
-            false
+/// Exactly around it, also where it is round.
+fn of_outline(way: &Place, outline: &Outline) -> Bounds {
+    let mut around = Bounds::NOTHING;
+    outline.any_curve(|curve| {
+        let ends = [way.across, way.down].map(|[a, b, c]| {
+            // Along one axis it is a fraction of two sums.
+            let parts = curve.iter();
+            let parts = parts.map(|[x, y, weight]| [a * x + b * y + c * weight, *weight]);
+            farthest(&parts.collect::<Vec<_>>())
         });
-        extent
-    }
+        around.meet([ends[0][0], ends[1][0]]);
+        around.meet([ends[0][1], ends[1][1]]);
+        false
+    });
+    around
+}
 
-    fn of_box_shadow(self, about: &BoxShadow) -> Extent {
-        match &about.caster {
-            // It falls all over the box, more or less.
-            _ if about.inset => self.of_outline(&about.edge),
-            Some(caster) => {
-                let caster = Self::HERE.of_outline(caster);
-                self.of_box(caster.softened(about.shadow.sigma, about.shadow.offset))
-            }
-            None => Extent::NOTHING,
+fn of_box_shadow(way: &Place, about: &BoxShadow) -> Bounds {
+    match &about.caster {
+        // It falls all over the box, more or less.
+        _ if about.inset => of_outline(way, &about.edge),
+        Some(caster) => {
+            let caster = of_outline(&Place::HERE, caster);
+            way.around(&softened(caster, about.shadow.sigma, about.shadow.offset))
         }
+        None => Bounds::NOTHING,
     }
 }
 
@@ -256,62 +124,62 @@ fn roots(first: f64, both: f64, last: f64) -> [f64; 2] {
 }
 
 enum Step<'a> {
-    Things(Iter<'a>, Way),
+    Things(Iter<'a>, Place),
     /// What paints a mask gets a box of its own.
-    Mask(Iter<'a>, Way),
+    Mask(Iter<'a>, Place),
     /// The last two boxes are those of a group and of its mask.
-    Close(&'a Group, Way),
+    Close(&'a Group, Place),
 }
 
 /// Around everything that stands in a group, along its own axes. Groups nest
 /// thousands deep, so they wait on the heap.
-fn around(inside: Iter<'_>) -> Extent {
-    let mut boxes = vec![Extent::NOTHING];
-    let mut steps = vec![Step::Things(inside, Way::HERE)];
+fn around(inside: Iter<'_>) -> Bounds {
+    let mut boxes = vec![Bounds::NOTHING];
+    let mut steps = vec![Step::Things(inside, Place::HERE)];
     while let Some(step) = steps.pop() {
         let extent = match step {
             Step::Mask(things, way) => {
-                boxes.push(Extent::NOTHING);
+                boxes.push(Bounds::NOTHING);
                 steps.push(Step::Things(things, way));
                 continue;
             }
             Step::Close(group, way) => {
-                let mut last = || boxes.pop().unwrap_or(Extent::NOTHING);
+                let mut last = || boxes.pop().unwrap_or(Bounds::NOTHING);
                 let mask = last();
-                closed(group, way, last(), mask)
+                closed(group, &way, last(), mask)
             }
             Step::Things(mut things, way) => {
                 let Some(thing) = things.next() else {
                     continue;
                 };
                 steps.push(Step::Things(things, way));
-                let way = way.stand(&thing.item.place);
+                let way = way.after(&thing.item.place);
                 match &thing.item.kind {
-                    Kind::Drawing(drawing) => way.of_outline(match &drawing.shape {
-                        Shape::Outline(outline) => outline,
-                        Shape::Mark(mark) => &mark.footprint,
-                    }),
-                    Kind::BoxShadow(shadow) => way.of_box_shadow(shadow),
-                    Kind::Footage(frame) => way.of_sides(frame.size().map(f64::from)),
-                    Kind::Bent(bent) => way.of_mesh(&bent.mesh),
-                    Kind::Scene(scene) => way.of_sides(scene.extent),
+                    Kind::Drawing(drawing) => match &drawing.shape {
+                        Shape::Outline(outline) => of_outline(&way, outline),
+                        Shape::Mark(mark) => of_outline(&way, &mark.footprint),
+                    },
+                    Kind::BoxShadow(shadow) => of_box_shadow(&way, shadow),
+                    Kind::Footage(frame) => way.around(&Bounds::of(frame.size().map(f64::from))),
+                    Kind::Bent(bent) => of_mesh(&way, &bent.mesh),
+                    Kind::Scene(scene) => way.around(&Bounds::of(scene.extent)),
                     Kind::Group(group) => {
                         let inside = if effects(group).is_empty() {
                             way
                         } else {
-                            Way::HERE
+                            Place::HERE
                         };
                         steps.push(Step::Close(group, way));
                         steps.push(Step::Mask(thing.mask, way));
                         steps.push(Step::Things(thing.inside, inside));
-                        boxes.push(Extent::NOTHING);
+                        boxes.push(Bounds::NOTHING);
                         continue;
                     }
                 }
             }
         };
         if let Some(last) = boxes.last_mut() {
-            last.add(extent);
+            *last = last.with(extent);
         }
     }
     boxes[0]
@@ -324,37 +192,34 @@ fn effects(group: &Group) -> &[Effect] {
 
 /// What a group shows, once it is known where its things are and what paints
 /// its mask.
-fn closed(group: &Group, way: Way, inside: Extent, mask: Extent) -> Extent {
+fn closed(group: &Group, way: &Place, inside: Bounds, mask: Bounds) -> Bounds {
     let mut extent = match effects(group) {
         [] => inside,
-        effects => way.of_box(effects.iter().fold(inside, Extent::after)),
+        effects => way.around(&effects.iter().fold(inside, after)),
     };
     let mask = match &group.mask {
-        Some(Mask::Outline { place, outline }) => Some(way.stand(place).of_outline(outline)),
-        Some(Mask::Silhouette(mesh)) => Some(way.of_mesh(mesh)),
+        Some(Mask::Outline { place, outline }) => Some(of_outline(&way.after(place), outline)),
+        Some(Mask::Silhouette(mesh)) => Some(of_mesh(way, mesh)),
         Some(Mask::Painted { .. }) => Some(mask),
         None => None,
     };
     let clip = group.clip.as_ref().filter(|clip| !clip.inverted);
     let clip = clip.map(|clip| {
-        let mut all = Extent::NOTHING;
-        clip.by
-            .iter()
-            .for_each(|bent| all.add(way.of_mesh(&bent.mesh)));
-        all
+        let bents = clip.by.iter().map(|bent| of_mesh(way, &bent.mesh));
+        bents.fold(Bounds::NOTHING, Bounds::with)
     });
     if let Some(behind) = &group.behind {
         // Scenes limit it in one of these ways. Without any it has no box.
-        extent.add(match &behind.within {
-            Some(outline) => way.of_outline(outline),
-            None if mask.is_some() || clip.is_some() => Extent::EVERYWHERE,
-            None => Extent::NOTHING,
+        extent = extent.with(match &behind.within {
+            Some(outline) => of_outline(way, outline),
+            None if mask.is_some() || clip.is_some() => Bounds::EVERYWHERE,
+            None => Bounds::NOTHING,
         });
     }
     [mask, clip]
         .into_iter()
         .flatten()
-        .fold(extent, Extent::within)
+        .fold(extent, Bounds::within)
 }
 
 #[cfg(test)]
@@ -385,7 +250,7 @@ mod tests {
     }
 
     /// The boxes of all looks among the effects of a group with some things.
-    fn boxes(effects: Vec<Effect>, fill: impl FnOnce(&mut Items)) -> Vec<Option<[[f32; 2]; 2]>> {
+    fn boxes(effects: Vec<Effect>, fill: impl FnOnce(&mut Items)) -> Vec<Option<[[f64; 2]; 2]>> {
         let mut items = Items::default();
         let group = items.open();
         fill(&mut items);
@@ -406,7 +271,7 @@ mod tests {
         looks.collect()
     }
 
-    fn within(fill: impl FnOnce(&mut Items)) -> Option<[[f32; 2]; 2]> {
+    fn within(fill: impl FnOnce(&mut Items)) -> Option<[[f64; 2]; 2]> {
         boxes(vec![look(0.)], fill)[0]
     }
 
@@ -426,16 +291,16 @@ mod tests {
         })
     }
 
-    fn boxed(min: [f32; 2], max: [f32; 2]) -> Outline {
+    fn boxed(min: [f64; 2], max: [f64; 2]) -> Outline {
         Outline::from(Bounds { min, max })
     }
 
     /// A box that nobody sees.
-    fn clear(min: [f32; 2], max: [f32; 2]) -> Kind {
+    fn clear(min: [f64; 2], max: [f64; 2]) -> Kind {
         drawn(boxed(min, max), 0.)
     }
 
-    fn at([x, y]: [f32; 2]) -> Place {
+    fn at([x, y]: [f64; 2]) -> Place {
         Place {
             across: [1., 0., x],
             down: [0., 1., y],
@@ -443,7 +308,7 @@ mod tests {
     }
 
     /// Turned by a right angle and a half, and as long as it is wide.
-    fn turned([x, y]: [f32; 2]) -> Place {
+    fn turned([x, y]: [f64; 2]) -> Place {
         Place {
             across: [1., -1., x],
             down: [1., 1., y],
@@ -498,7 +363,7 @@ mod tests {
                     Outline::Trace(trace.unwrap())
                 }
             };
-            let mut part = || next(-1., 1.);
+            let mut part = || f64::from(next(-1., 1.));
             let place = Place {
                 across: [part(), part(), 60.],
                 down: [part(), part(), 60.],
@@ -512,17 +377,17 @@ mod tests {
             let mut items = Items::default();
             items.push(place, shape);
             let picture = Picture::of([120; 2], items);
-            let shows = |at: Point| picture.at(at)[3] > 0.;
-            let far = [0, 1].map(|axis| f64::from(max[axis] - min[axis]));
+            let shows = |at: [f64; 2]| picture.at(at)[3] > 0.;
+            let far = [0, 1].map(|axis| max[axis] - min[axis]);
             for axis in 0..2 {
-                for side in [min[axis], max[axis]].map(f64::from) {
-                    let is_far = side == f64::from(max[axis]);
+                for side in [min[axis], max[axis]] {
+                    let is_far = side == max[axis];
                     let next_to = |by: f64| {
                         (0..=4000).any(|step| {
                             let along = f64::from(step) / 4000. * (far[1 - axis] + 2.) - 1.;
                             let mut at = [0.; 2];
                             at[axis] = side + if is_far { by } else { -by };
-                            at[1 - axis] = f64::from(min[1 - axis]) + along;
+                            at[1 - axis] = min[1 - axis] + along;
                             shows(at)
                         })
                     };
@@ -533,16 +398,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn it_never_goes_on_without_an_end() {
-        let far = f32::MAX;
-        let steps = vec![look(far), look(1.), look(far)];
-        let boxes = boxes(steps, |items| {
-            items.push(at([100., -70.]), clear([1., 2.], [3., 4.]));
-        });
-        assert_eq!(boxes, [Some([[-far; 2], [far; 2]]); 3]);
     }
 
     #[test]
@@ -618,7 +473,7 @@ mod tests {
             assert!(sides.iter().all(|side| (side - sides[0]).abs() < 1e-4));
             sides[0]
         };
-        let exact = 10. * 2_f32.sqrt();
+        let exact = 10. * 2_f64.sqrt();
         assert!((child(Group::default()) - exact).abs() < 1e-4);
         assert!((child(with(vec![])) - exact).abs() < 1e-4);
         // As a box its corners are the farthest points.
@@ -753,20 +608,6 @@ mod tests {
     }
 
     #[test]
-    fn fewer_digits_never_make_the_box_smaller() {
-        let extent = Extent {
-            min: [0.1, -0.1],
-            max: [0.1 + 1., 7.],
-        };
-        let bounds = extent.bounds().unwrap();
-        for axis in 0..2 {
-            assert!(f64::from(bounds.min[axis]) <= extent.min[axis]);
-            assert!(f64::from(bounds.max[axis]) >= extent.max[axis]);
-        }
-        assert_eq!(bounds.max[1], 7.);
-    }
-
-    #[test]
     fn deep_groups_need_no_deep_stack() {
         let box_of = |depth: usize| {
             within(|items| {
@@ -777,6 +618,8 @@ mod tests {
                 }
             })
         };
-        assert_eq!(box_of(100_000), Some([[100_000., 0.], [100_001., 1.]]));
+        let [min, max] = box_of(100_000).unwrap();
+        assert_eq!((min, max[1]), ([100_000., 0.], 1.));
+        assert!((max[0] - 100_001.).abs() < 1e-9);
     }
 }

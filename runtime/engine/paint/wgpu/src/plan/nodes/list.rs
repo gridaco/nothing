@@ -5,11 +5,12 @@ use crate::{
     effects,
     end::End,
     lens::Sight,
-    pixels::{Area, Block, Growth, ToPixels},
+    pixels::{Block, Growth},
     soften::Spread,
 };
 use nothing_picture::{
-    Blend, Content, Effect, Group, Iter, Kind, Mask, Merged, Plane, Scene, Shape, Shared, Standing,
+    Blend, Bounds, Content, Effect, Group, Iter, Kind, Mask, Merged, Place, Plane, Scene, Shape,
+    Shared, Standing,
 };
 
 /// The nodes of a picture or of a study. None of them is measured yet.
@@ -32,7 +33,7 @@ pub(super) fn listed<'p>(subject: &Subject<'p>, window: Block, cuts: &mut Cuts) 
     };
     match subject {
         Subject::Picture(picture) => {
-            let place = ToPixels::scaled(picture.scale.map(f64::from));
+            let place = Place::scaled(picture.scale.map(f64::from));
             list.open(&picture.scene, around(place, None));
         }
         Subject::Study(study) => list.study(study, around(study.place, study.around)),
@@ -51,7 +52,7 @@ struct List<'a, 'c> {
 enum Step<'a> {
     Things(Iter<'a>, Around),
     /// What can be seen of a plane, on an image at this place.
-    Part(&'a Plane, ToPixels, Area),
+    Part(&'a Plane, Place, Bounds),
     /// Everything that stands in a node is listed, its mask is next.
     Mask(usize),
     /// Its mask is listed too.
@@ -61,7 +62,7 @@ enum Step<'a> {
 /// What holds a thing.
 #[derive(Clone, Copy)]
 struct Around {
-    place: ToPixels,
+    place: Place,
     seen: Seen,
     end: Option<End>,
     /// Whether all of this stands on a plane.
@@ -99,16 +100,16 @@ impl Around {
 #[derive(Clone, Copy)]
 struct Seen {
     /// Through the window, and by all that shows there.
-    here: Area,
+    here: Bounds,
     /// In the whole picture.
-    anywhere: Area,
+    anywhere: Bounds,
     /// The same, if there is an author's shader and it only looked at the points
     /// that it is asked for.
-    plain: Option<Area>,
+    plain: Option<Bounds>,
 }
 
 impl Seen {
-    fn each(self, change: impl Fn(Area) -> Area) -> Self {
+    fn each(self, change: impl Fn(Bounds) -> Bounds) -> Self {
         Self {
             here: change(self.here),
             anywhere: change(self.anywhere),
@@ -117,7 +118,7 @@ impl Seen {
     }
 
     /// What an effect has to see, to show that.
-    fn before(self, effect: &Effect, place: &ToPixels) -> Self {
+    fn before(self, effect: &Effect, place: &Place) -> Self {
         let needs = self.each(|area| effects::needs(area, effect, place));
         match effect {
             Effect::Look(_) => Self {
@@ -146,13 +147,13 @@ impl<'a> List<'a, '_> {
         }
     }
 
-    fn push(&mut self, what: What<'a>, place: ToPixels, seen: Area) {
+    fn push(&mut self, what: What<'a>, place: Place, seen: Bounds) {
         let next = self.nodes.len() + 1;
         self.nodes.push(Node::new(what, place, seen, next..next));
     }
 
     fn add(&mut self, thing: Standing<'a>, around: Around) {
-        let place = around.place.stand(&thing.item.place);
+        let place = around.place.after(&thing.item.place);
         let seen = around.seen.here;
         let what = match &thing.item.kind {
             Kind::Drawing(drawing) => {
@@ -160,7 +161,7 @@ impl<'a> List<'a, '_> {
                     Shape::Outline(outline) => (outline, None),
                     Shape::Mark(mark) => (&mark.footprint, Some(mark)),
                 };
-                if place.area(&rough(outline)).within(seen).is_empty() {
+                if place.around(&rough(outline)).within(seen).is_empty() {
                     return;
                 }
                 What::Shape {
@@ -203,7 +204,7 @@ impl<'a> List<'a, '_> {
         });
         let limit = group.mask.as_ref().map(|mask| match mask {
             Mask::Outline { place: at, outline } => {
-                let at = place.stand(at);
+                let at = place.after(at);
                 Limit::Outline(self.cuts.want(outline, &at, &seen), at)
             }
             Mask::Silhouette(mesh) => Limit::Silhouette(mesh),
@@ -251,7 +252,7 @@ impl<'a> List<'a, '_> {
                 let mut inside = around.before(before);
                 // Glass near the edge of a window shows what stands beyond.
                 let reach = glass_reach(things.clone(), around.place);
-                inside.seen = inside.seen.each(|area| area.grown(reach));
+                inside.seen = inside.seen.each(|area| reach.around(area));
                 self.steps.push(Step::Things(things.clone(), inside));
             }
         }
@@ -272,7 +273,7 @@ impl<'a> List<'a, '_> {
         (steps, before): (&'a [Effect], &'a [Effect]),
     ) {
         let place = around.place;
-        let ground = place.area(&edges(scene));
+        let ground = place.around(&edges(scene));
         let mut visible = around.seen.each(|area| area.within(ground));
         if visible.here.is_empty() {
             return;
@@ -302,8 +303,8 @@ impl<'a> List<'a, '_> {
             && !visible.here.holds(&ground)
         {
             // Glass near the edge of what is seen shows what stands beyond.
-            let reach = glass_reach(items.iter(), place.stand(view));
-            visible = visible.each(|area| area.grown(reach).within(ground));
+            let reach = glass_reach(items.iter(), place.after(view));
+            visible = visible.each(|area| reach.around(area).within(ground));
         }
         let at = self.nodes.len();
         match &scene.content {
@@ -311,7 +312,7 @@ impl<'a> List<'a, '_> {
                 self.push(What::Scene(scene), place, visible.here);
                 self.hold(at);
                 let around = Around {
-                    place: place.stand(view),
+                    place: place.after(view),
                     seen: visible,
                     end: Some(End {
                         whole: false,
@@ -346,9 +347,9 @@ impl<'a> List<'a, '_> {
         self.steps.push(Step::Mask(at));
     }
 
-    fn part(&mut self, plane: &'a Plane, place: ToPixels, seen: Area) {
+    fn part(&mut self, plane: &'a Plane, place: Place, seen: Bounds) {
         // Glass near the edge of what is seen shows what stands beyond.
-        let seen = seen.grown(glass_reach(plane.items.iter(), place));
+        let seen = glass_reach(plane.items.iter(), place).around(seen);
         let at = self.nodes.len();
         self.push(What::Part, place, seen);
         self.hold(at);
@@ -370,7 +371,7 @@ impl<'a> List<'a, '_> {
 
 /// How far all glass in a scene looks, added up, because glass can show other
 /// glass.
-fn glass_reach(items: Iter<'_>, place: ToPixels) -> Growth {
+fn glass_reach(items: Iter<'_>, place: Place) -> Growth {
     let mut reach = Growth::default();
     let mut lists = vec![(items, place)];
     while let Some((mut things, holder)) = lists.pop() {
@@ -379,7 +380,7 @@ fn glass_reach(items: Iter<'_>, place: ToPixels) -> Growth {
         };
         lists.push((things, holder));
         if let Kind::Group(group) = &thing.item.kind {
-            let place = holder.stand(&thing.item.place);
+            let place = holder.after(&thing.item.place);
             if let Some(behind) = &group.behind {
                 reach = reach.then(Spread::new(behind.sigma, &place).reach());
             }

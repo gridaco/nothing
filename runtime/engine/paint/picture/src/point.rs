@@ -9,12 +9,10 @@ mod reach;
 
 use crate::{
     Blend, Bounds, BoxShadow, Color, Content, Effect, Group, Ink, Iter, Kind, Mask, Merged,
-    Outline, Picture, Place, Reading, Scene, Shape, Space,
+    Outline, Picture, Place, Point, Reading, Scene, Shape, Space,
 };
 use color::weighed;
 use reach::Reach;
-
-type Point = [f64; 2];
 
 /// Red, green, blue and alpha as they are stored, all multiplied by the alpha.
 pub type Shade = [f64; 4];
@@ -61,17 +59,14 @@ impl Spot {
     /// The same points in the units of a thing that stands there. `None` if it
     /// is squeezed to a line.
     fn stand(&self, place: &Place) -> Option<Self> {
-        let ([a, b, c], [d, e, f]) = (place.across.map(f64::from), place.down.map(f64::from));
-        let area = a * e - b * d;
-        let along = |[x, y]: Point| [(e * x - b * y) / area, (a * y - d * x) / area];
-        let back = |[x, y]: Point| along([x - c, y - f]);
+        let back = place.back()?;
         Self {
             sample: Sample {
-                edges: back(self.sample.edges),
-                colors: back(self.sample.colors),
-                pixel: self.sample.pixel.map(along),
+                edges: back.at(self.sample.edges),
+                colors: back.at(self.sample.colors),
+                pixel: self.sample.pixel.map(|step| back.way(step)),
             },
-            reach: self.reach.mapped(along),
+            reach: self.reach.mapped(|way| back.way(way)),
         }
         .known()
     }
@@ -130,10 +125,7 @@ impl Picture {
     /// softened [`Behind`](crate::Behind) a group shows as if it weren't, and a
     /// [`Look`](crate::Look) leaves everything as it is.
     pub fn at(&self, sample: impl Into<Sample>) -> Shade {
-        let scale = Place {
-            across: [self.scale[0], 0., 0.],
-            down: [0., self.scale[1], 0.],
-        };
+        let scale = Place::scaled(self.scale);
         let spot = Spot {
             sample: sample.into(),
             reach: Reach::default(),
@@ -204,7 +196,7 @@ impl<'a> Walk<'a> {
     fn take(&mut self, step: Step<'a>) {
         match step {
             Step::Scene(scene, spot) => {
-                if !spot.sees(&Outline::from(corner(scene.extent))) {
+                if !spot.sees(&Outline::from(Bounds::of(scene.extent))) {
                     return;
                 }
                 if scene.effects.is_empty() {
@@ -240,7 +232,7 @@ impl<'a> Walk<'a> {
                         }
                     }
                     Kind::Footage(frame) => {
-                        if spot.sees(&Outline::from(corner(frame.size().map(f64::from)))) {
+                        if spot.sees(&Outline::from(Bounds::of(frame.size().map(f64::from)))) {
                             let [[a, b], [c, d]] = spot.sample.pixel;
                             let size = spot.size([a.hypot(c), b.hypot(d)]);
                             self.lay(frame.color(spot.sample.colors, size), Blend::Normal);
@@ -470,14 +462,6 @@ fn share(inside: bool) -> f64 {
     f64::from(u8::from(inside))
 }
 
-/// A box from the zero point on.
-fn corner(sides: [f64; 2]) -> Bounds {
-    Bounds {
-        min: [0.; 2],
-        max: sides.map(|side| side as f32),
-    }
-}
-
 impl From<Bounds> for Outline {
     fn from(bounds: Bounds) -> Self {
         Self::Box {
@@ -541,14 +525,14 @@ mod tests {
         }
     }
 
-    fn bounds(min: f32, max: f32) -> Bounds {
+    fn bounds(min: f64, max: f64) -> Bounds {
         Bounds {
             min: [min; 2],
             max: [max; 2],
         }
     }
 
-    fn boxed(min: f32, max: f32, inks: Vec<Ink>) -> Kind {
+    fn boxed(min: f64, max: f64, inks: Vec<Ink>) -> Kind {
         let outline = Outline::Box {
             bounds: bounds(min, max),
             radii: [[0.; 2]; 4],
@@ -686,7 +670,7 @@ mod tests {
             Format::Color(Alpha::Opaque),
             Arc::new(bytes.concat()),
         );
-        let gray = |scale: f32, at: f64| {
+        let gray = |scale: f64, at: f64| {
             let mut items = Items::default();
             let place = Place {
                 across: [scale, 0., 0.],
@@ -726,7 +710,7 @@ mod tests {
 
     /// A white ball with a radius of 10 around a point, in a group with these
     /// effects.
-    fn ball([x, y]: [f32; 2], effects: Vec<Effect>) -> Picture {
+    fn ball([x, y]: Point, effects: Vec<Effect>) -> Picture {
         let outline = Outline::Ellipse(Bounds {
             min: [x - 10., y - 10.],
             max: [x + 10., y + 10.],
@@ -853,7 +837,7 @@ mod tests {
         // the scene. One faces the camera, the other one is turned so that its
         // right side comes near.
         let plane = |pose| {
-            let side = |x: f32, color| {
+            let side = |x: f64, color| {
                 let edge = Bounds {
                     min: [x, -25.],
                     max: [x + 25., 25.],

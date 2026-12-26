@@ -13,10 +13,10 @@ use super::{
 use crate::{
     effects,
     look::{Input, Looked},
-    pixels::{Area, Block, ToPixels},
+    pixels::{ALL, Block, halving, snapped},
     sheet::LONGEST,
 };
-use nothing_picture::{Effect, Look, Within};
+use nothing_picture::{Bounds, Effect, Look, Place, Within};
 
 /// So far around what is shown everything is fine if there is room, compared
 /// with its longer side, and at least so many pixels.
@@ -40,11 +40,11 @@ struct Parts<'a> {
     fine: Block,
     /// If that isn't all: everything, on an image that is smaller, and the way
     /// there from the pixels of the fine one.
-    coarse: Option<(List<'a>, Block, ToPixels)>,
+    coarse: Option<(List<'a>, Block, Place)>,
 }
 
 /// Where it finds them.
-type Inputs = (Input, Option<(Input, ToPixels)>);
+type Inputs = (Input, Option<(Input, Place)>);
 
 impl<'a> Planner<'a, '_> {
     /// Ask an author's shader, which is one of the steps of a group. `count` of
@@ -54,7 +54,7 @@ impl<'a> Planner<'a, '_> {
         &mut self,
         here: &Here<'a>,
         (look, count): (&'a Look, usize),
-        shows: impl Fn(List<'a>, Area) -> Area,
+        shows: impl Fn(List<'a>, Bounds) -> Bounds,
     ) -> Source<'a> {
         let Name {
             list,
@@ -70,7 +70,7 @@ impl<'a> Planner<'a, '_> {
         let end = node.frame().map(|(_, end)| end);
         let within = match look.within() {
             Within::Nowhere => None,
-            Within::Box(bounds) => Some(Area::from(bounds)),
+            Within::Box(bounds) => Some(bounds),
             Within::Everywhere => end.map(|end| end.area),
         };
         let (Some(within), Some(back)) = (within, node.place.back()) else {
@@ -86,12 +86,12 @@ impl<'a> Planner<'a, '_> {
             _ => effects::needs(area, effect, &node.place),
         });
         let all = |list: List<'a>| {
-            let far = ToPixels::halving(list.halved).area_of(&Area::ALL);
+            let far = halving(list.halved).around(&ALL);
             let all = shows(list, far);
             // What fills the widest frame goes on past it only because numbers
             // round, and no texture has room for that.
             let is_too_long = Block::around(all).size.iter().any(|&side| side > LONGEST);
-            if is_too_long { all.snapped() } else { all }
+            if is_too_long { snapped(all) } else { all }
         };
         let there = all(list);
         let room = self.room.pixels;
@@ -146,7 +146,7 @@ impl<'a> Planner<'a, '_> {
     fn parts_of(
         &self,
         list: List<'a>,
-        all: &impl Fn(List<'a>) -> Area,
+        all: &impl Fn(List<'a>) -> Bounds,
         fine: Block,
         (rough, much): (bool, Option<u64>),
     ) -> Parts<'a> {
@@ -174,8 +174,8 @@ impl<'a> Planner<'a, '_> {
         let (times, smaller, block) = Some(halved(much))
             .filter(|(.., block)| has_room(block))
             .unwrap_or_else(|| halved(much / 2));
-        let not_moved = ToPixels::scaled([1.; 2]).moved(list.nudge.by().map(|by| -by));
-        let to = ToPixels::halving(times).after(&not_moved);
+        let not_moved = Place::HERE.moved(list.nudge.by().map(|by| -by));
+        let to = halving(times).after(&not_moved);
         Parts {
             fine,
             coarse: Some((smaller, block, to)),
@@ -216,12 +216,12 @@ impl<'a> Planner<'a, '_> {
 }
 
 /// An area with so many pixels around it, as far as there is something.
-fn around(area: &Area, by: f64, all: &Area) -> Block {
+fn around(area: &Bounds, by: f64, all: &Bounds) -> Block {
     Block::around(area.wider(by).within(*all))
 }
 
 /// So many pixels around it are fine if there is room.
-fn wide(area: &Area) -> (f64, f64) {
+fn wide(area: &Bounds) -> (f64, f64) {
     let [width, height] = [0, 1].map(|axis| area.max[axis] - area.min[axis]);
     let longer = width.max(height);
     (longer, (longer * WIDE).max(WIDER))
@@ -229,14 +229,14 @@ fn wide(area: &Area) -> (f64, f64) {
 
 /// The same with some pixels, or with as few as it needs if there isn't room for
 /// more.
-fn near(area: &Area, all: &Area, has_room: impl Fn(&Block) -> bool) -> Option<Block> {
+fn near(area: &Bounds, all: &Bounds, has_room: impl Fn(&Block) -> bool) -> Option<Block> {
     let tries = [wide(area).1, LEAST].map(|by| around(area, by, all));
     tries.into_iter().find(has_room)
 }
 
 /// All that a picture shows, with as many pixels around it as a texture can have
 /// at most. That is the same for all windows. `None` if one of them needs more.
-fn ample(picture: &Area, shown: &Area, all: &Area) -> Option<Block> {
+fn ample(picture: &Bounds, shown: &Bounds, all: &Bounds) -> Option<Block> {
     let (longer, wide) = wide(picture);
     // Its pixels are whole, and it has a texture of its own.
     let most = (f64::from(LONGEST) - longer) / 2. - 1.;

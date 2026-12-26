@@ -1,11 +1,8 @@
 //! Which planes the rays of a pixel can meet, from near to far, so that no ray
 //! has to look at all of them.
 use super::{STEP, Seen, Sight, album::Spot, part::Part};
-use crate::{
-    edge::within,
-    pixels::{Area, Block, ToPixels},
-};
-use nothing_picture::Lens;
+use crate::{edge::within, pixels::Block};
+use nothing_picture::{Bounds, Lens, Place};
 use std::ops::Range;
 
 /// Pixels look up their planes together, in boxes with such sides. `lens.wgsl`
@@ -53,9 +50,9 @@ pub(super) struct Near {
 struct Stands<'a> {
     plane: &'a Seen<'a>,
     /// From the plane's units to pixels of the image, and back.
-    place: ToPixels,
-    back: ToPixels,
-    area: Area,
+    place: Place,
+    back: Place,
+    area: Bounds,
     ahead: Range<f64>,
     /// See [`slope`](super::part::Stand::slope).
     slope: f64,
@@ -106,7 +103,7 @@ impl Sight<'_> {
         let all: Vec<_> = (0..self.planes.len()).collect();
         let mut waiting = vec![(Block { min: [0; 2], size }, all)];
         while let Some((some, planes)) = waiting.pop() {
-            let area = ToPixels::scaled([f64::from(TILE); 2]).area_of(&some.area());
+            let area = Place::scaled([f64::from(TILE); 2]).around(&some.area());
             let area = area.moved(shown.min.map(f64::from)).within(shown.area());
             let near = self.near(&planes, area, &stands);
             if near.len() > FEW && some.count() > 1 {
@@ -129,7 +126,7 @@ impl Sight<'_> {
     }
 
     /// Those of some planes where the light of an area can meet something.
-    fn near(&self, planes: &[usize], area: Area, stands: &[Vec<Stands<'_>>]) -> Vec<Near> {
+    fn near(&self, planes: &[usize], area: Bounds, stands: &[Vec<Stands<'_>>]) -> Vec<Near> {
         let light = self.light(&area);
         let near = planes.iter().filter_map(|&number| {
             let stands = stands[number].iter();
@@ -169,7 +166,7 @@ impl Seen<'_> {
 impl Stands<'_> {
     /// How far ahead light meets some of it at least and at most, if it lands in
     /// a box of the picture.
-    fn met(&self, lens: &Lens, light: &Area) -> Option<Range<f64>> {
+    fn met(&self, lens: &Lens, light: &Bounds) -> Option<Range<f64>> {
         // A ray to the edge of a pixel tells how far away the plane is, and
         // another one next to it what is there.
         let ahead = wider(&self.ahead, self.slope);
@@ -289,7 +286,7 @@ mod tests {
     fn a_ray_finds_all_that_it_can_meet() {
         for (count, radius) in [(3, 0.), (60, 0.), (60, 25.), (400, 10.)] {
             let space = space(count, radius);
-            let here = (ToPixels::scaled([1.; 2]), false);
+            let here = (Place::HERE, false);
             let extent = SIZE.map(f64::from);
             let shown = Block {
                 min: [7, -9],
@@ -298,14 +295,14 @@ mod tests {
             let seen = (shown.area(), None);
             let sight = Sight::new(&space, extent, here, seen).unwrap();
             // A card stands around the zero point of each plane.
-            let card = Area {
+            let card = Bounds {
                 min: [-70., -40.],
                 max: [70., 40.],
             };
             let spots: Vec<_> = (sight.parts.iter())
                 .map(|part| {
                     let part = part.halved([0; 2], &space.lens);
-                    let seen = part.place.area_of(&card).within(part.seen);
+                    let seen = part.place.around(&card).within(part.seen);
                     let block = Block::around(seen);
                     let spot = Spot {
                         block,
@@ -354,7 +351,7 @@ mod tests {
                     let (part, spot) = &spots[plane.parts.clone()][part.min(plane.parts.len() - 1)];
                     let there = part.place.at(point);
                     let is_there = spot.as_ref().is_some_and(|spot| {
-                        let Area { min, max } = spot.block.area();
+                        let Bounds { min, max } = spot.block.area();
                         (0..2).all(|axis| (min[axis]..max[axis]).contains(&there[axis]))
                     });
                     if is_there {

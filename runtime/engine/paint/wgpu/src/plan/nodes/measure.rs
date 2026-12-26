@@ -1,13 +1,8 @@
 //! What each node covers, and what it needs for that: whether it depends on
 //! what is below, and whether it takes an image of its own.
 use super::{Limit, Node, What, cut, edges, filled, piles};
-use crate::{
-    cut::Shape,
-    effects,
-    mark::ends_itself,
-    pixels::{Area, Block},
-};
-use nothing_picture::Blend;
+use crate::{cut::Shape, effects, mark::ends_itself, pixels::Block};
+use nothing_picture::{Blend, Bounds};
 use std::ops::Range;
 
 /// Find out what each node covers. `first` is the number of the first one.
@@ -25,9 +20,9 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
     let mask = gather(nodes, first, mask..next).area;
     let node = &nodes[at];
     let place = &node.place;
-    let on = |shape: &Shape| place.area(&cut(shape).bounds);
+    let on = |shape: &Shape| place.around(&cut(shape).bounds);
     let (mut mixes, mut own, mut once) = (false, false, true);
-    let mut softened = Area::NOTHING;
+    let mut softened = Bounds::NOTHING;
     let area = match &node.what {
         What::Shape { shape, inks, mark } => {
             mixes = inks.first().is_some_and(|ink| ink.blend != Blend::Normal);
@@ -45,10 +40,10 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
         } => match caster {
             _ if shadow.inset => on(edge),
             Some(caster) => effects::cast(on(caster), &shadow.shadow, place),
-            None => Area::NOTHING,
+            None => Bounds::NOTHING,
         },
-        What::Footage(frame) => place.area(&super::frame(frame)),
-        What::Bent(bent) => place.area(&bent.mesh.bounds()),
+        What::Footage(frame) => place.around(&super::frame(frame)),
+        What::Bent(bent) => place.around(&bent.mesh.bounds()),
         What::Together(group) => {
             let mut painted = inside.area;
             let glass = group.glass.is_some();
@@ -81,20 +76,20 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
                 || repeats && (part || group.blend.is_some() && mixes);
             once = own || !repeats;
             if let Some(clip) = group.clip.filter(|clip| !clip.inverted) {
-                let bents = clip.by.iter().map(|bent| place.area(&bent.mesh.bounds()));
-                painted = painted.within(bents.fold(Area::NOTHING, Area::with));
+                let bents = clip.by.iter().map(|bent| place.around(&bent.mesh.bounds()));
+                painted = painted.within(bents.fold(Bounds::NOTHING, Bounds::with));
             }
             match &group.mask {
                 // The colors at its edges go on, so a shadow can bring them
                 // anywhere.
-                Some(Limit::Frame(scene)) if !painted.is_empty() => place.area(&edges(scene)),
+                Some(Limit::Frame(scene)) if !painted.is_empty() => place.around(&edges(scene)),
                 Some(limit) => painted.within(limit.area(place).unwrap_or(mask)),
                 None => painted,
             }
         }
         What::Scene(scene) => {
             let full = scene.background.is_some();
-            let edges = place.area(&edges(scene));
+            let edges = place.around(&edges(scene));
             // Nothing lies below the outermost scene, or one on an image of its
             // own that its camera changes.
             own = inside.mixes && at > 0 && effects::busy(&scene.effects).is_empty();
@@ -106,9 +101,9 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
             }
         }
         What::Space(scene, _) if scene.background.is_none() && inside.area.is_empty() => {
-            Area::NOTHING
+            Bounds::NOTHING
         }
-        What::Space(scene, _) => place.area(&edges(scene)),
+        What::Space(scene, _) => place.around(&edges(scene)),
         What::Part => inside.area,
     };
     let node = &mut nodes[at];
@@ -123,7 +118,7 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
 
 /// What some nodes do together.
 struct Gathered {
-    area: Area,
+    area: Bounds,
     mixes: bool,
     once: bool,
 }
@@ -131,9 +126,9 @@ struct Gathered {
 fn gather(nodes: &[Node<'_>], first: usize, range: Range<usize>) -> Gathered {
     // More than these are hardly ever apart, and it takes long to find out.
     const COMPARED: usize = 64;
-    let mut apart: Vec<Area> = Vec::new();
+    let mut apart: Vec<Bounds> = Vec::new();
     let mut all = Gathered {
-        area: Area::NOTHING,
+        area: Bounds::NOTHING,
         mixes: false,
         once: true,
     };

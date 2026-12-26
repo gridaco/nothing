@@ -11,8 +11,7 @@ use super::{
     soft::{Light, grouped},
     *,
 };
-use crate::pixels::ToPixels;
-use nothing_picture::{Look, Shader, Value};
+use nothing_picture::{Look, Place, Shader, Value};
 
 const SIZE: [u32; 2] = [84, 68];
 
@@ -206,9 +205,9 @@ const TURN: &str = "fn effect(p: vec2f, color: vec4f, much: f32, sine: f32) -> v
 
 /// A step that looks somewhere else, and the way there from the units of a
 /// point.
-fn ways() -> Vec<(Effect, ToPixels)> {
+fn ways() -> Vec<(Effect, Place)> {
     let shift = |by: [f32; 2]| {
-        let to = ToPixels::scaled([1.; 2]).moved(by.map(f64::from));
+        let to = Place::HERE.moved(by.map(f64::from));
         (look(SHIFT, &numbers(by), 30.), to)
     };
     let turn = |much: f64, sine: f64| {
@@ -216,9 +215,9 @@ fn ways() -> Vec<(Effect, ToPixels)> {
         let (a, b) = (much * (1. - sine * sine).sqrt(), much * sine);
         let row = |[a, b]: [f64; 2], middle: f64| [a, b, middle - a * 27. - b * 21.];
         let (across, down) = (row([a, b], 27.), row([-b, a], 21.));
-        (step, ToPixels { across, down })
+        (step, Place { across, down })
     };
-    let flip = ToPixels {
+    let flip = Place {
         across: [-1., 0., 54.],
         down: [0., 1., 0.],
     };
@@ -247,7 +246,7 @@ fn a_look_reads_the_picture_between_its_pixels() {
     let inside = || thing([14., 12.], [40., 30.]);
     for place in places() {
         let sharp = Light::of(grouped(place, Group::default(), inside()), SIZE, 60);
-        let there = ToPixels::scaled([1.; 2]).stand(&place);
+        let there = place;
         for (step, to) in ways() {
             let steps = effects(vec![step]);
             let shown = grouped(place, steps, inside());
@@ -256,8 +255,7 @@ fn a_look_reads_the_picture_between_its_pixels() {
             let stretch = from.stretch();
             if stretch > 1.5 {
                 let small = there.after(&to.back().unwrap());
-                let [across, down] = [small.across, small.down].map(|row| row.map(|n| n as f32));
-                let drawn = grouped(Place { across, down }, Group::default(), inside());
+                let drawn = grouped(small, Group::default(), inside());
                 let drawn = finished(&mut painter, drawn, Quality::Finished);
                 let (far, text) = farthest(&shown, &drawn);
                 // What is hardly smaller is still as soft as if it were turned.
@@ -446,7 +444,7 @@ fn a_look_on_a_camera_sees_its_edges_go_on() {
                 let mean = sum / (shown.len() * 4) as f64;
                 // A turned edge has whole pixels along it, so what goes on there
                 // can stand a part of one aside.
-                let upright = ToPixels::scaled([1.; 2]).stand(&place).is_upright();
+                let upright = place.is_upright();
                 let (most, much) = if upright { (10, 0.3) } else { (75, 1.5) };
                 assert!(
                     far <= most && mean < much,

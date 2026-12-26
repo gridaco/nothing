@@ -50,11 +50,7 @@ impl Shot {
                 grouped(&|items| items.push(Place::HERE, Kind::Scene(seen.clone())))
             }
         };
-        let scale = self.scale as f32;
-        let place = Place {
-            across: [scale, 0., 0.],
-            down: [0., scale, 0.],
-        };
+        let place = Place::scaled([self.scale.into(); 2]);
         let size = self.size.map(|side| side * self.scale);
         Picture::of(size, placed(place, Kind::Scene(Shared::new(scene))))
     }
@@ -180,11 +176,7 @@ fn the_widest_frame_is_the_same_through_a_look() {
                 effects: steps.to_vec(),
                 ..Picture::of([units as u32, 20], items).scene
             };
-            let scale = LONGEST as f32 / units;
-            let place = Place {
-                across: [scale, 0., 0.],
-                down: [0., scale, 0.],
-            };
+            let place = Place::scaled([f64::from(LONGEST as f32 / units); 2]);
             Picture::of(size, placed(place, Kind::Scene(Shared::new(scene))))
         };
         let room = Room::of(u64::from(size[0] * size[1]) / 4);

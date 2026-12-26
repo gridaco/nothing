@@ -1,5 +1,4 @@
 //! Curves as short straight lines.
-use crate::pixels::Area;
 use nothing_picture::{Bounds, Outline, Rule, Trace, Verb};
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -12,7 +11,7 @@ pub(super) struct Chains {
     /// Where each chain ends in `points`.
     ends: Vec<usize>,
     /// Lines outside of this only have to run around it as often.
-    near: Option<Area>,
+    near: Option<Bounds>,
 }
 
 /// More lines than this for one curve show nothing that fewer don't.
@@ -24,22 +23,19 @@ const FINER: f64 = 1. / 16.;
 /// Follow an outline so closely that no line strays farther from it than
 /// `stray`, in the outline's units. An outline with a point that isn't a
 /// finite number has no inside.
-pub(super) fn flatten(outline: &Outline, stray: f64, near: Option<Area>) -> (Chains, Rule) {
+pub(super) fn flatten(outline: &Outline, stray: f64, near: Option<Bounds>) -> (Chains, Rule) {
     let mut chains = Chains {
         near,
         ..Chains::default()
     };
     let rule = match outline {
-        Outline::Ellipse(Bounds { min, max }) => {
-            let radii = [0, 1].map(|axis| (max[axis] - min[axis]) / 2.);
-            let corners = [[min[0], min[1]], [max[0], min[1]], *max, [min[0], max[1]]];
-            chains.rounded(corners, [radii; 4], stray);
+        Outline::Ellipse(bounds) => {
+            let radii = bounds.sides().map(|side| side / 2.);
+            chains.rounded(bounds.corners(), [radii; 4], stray);
             Rule::NonZero
         }
         Outline::Box { bounds, radii } => {
-            let Bounds { min, max } = bounds;
-            let corners = [[min[0], min[1]], [max[0], min[1]], *max, [min[0], max[1]]];
-            chains.rounded(corners, *radii, stray);
+            chains.rounded(bounds.corners(), *radii, stray);
             Rule::NonZero
         }
         Outline::Trace(trace) => {
@@ -114,7 +110,7 @@ impl Chains {
 
     /// Whether nothing between some points comes near.
     fn passes(&self, points: &[Point]) -> bool {
-        let Some(Area { min, max }) = self.near else {
+        let Some(Bounds { min, max }) = self.near else {
             return false;
         };
         (0..2).any(|axis| {
@@ -125,12 +121,10 @@ impl Chains {
 
     /// Clockwise around a box from its top left corner. Each corner is a
     /// quarter of an ellipse.
-    fn rounded(&mut self, corners: [[f32; 2]; 4], radii: [[f32; 2]; 4], stray: f64) {
+    fn rounded(&mut self, corners: [Point; 4], radii: [Point; 4], stray: f64) {
         // Which way the middle of each quarter lies from its corner.
         const INWARD: [Point; 4] = [[1., 1.], [-1., 1.], [-1., -1.], [1., -1.]];
         for (quarter, (corner, radii)) in corners.into_iter().zip(radii).enumerate() {
-            let corner = corner.map(f64::from);
-            let radii = radii.map(f64::from);
             if radii.contains(&0.) {
                 self.line(corner);
                 continue;
@@ -326,7 +320,7 @@ mod tests {
         chains_near(outline, stray, None)
     }
 
-    fn chains_near(outline: &Outline, stray: f64, near: Option<Area>) -> Vec<Vec<[f32; 2]>> {
+    fn chains_near(outline: &Outline, stray: f64, near: Option<Bounds>) -> Vec<Vec<[f32; 2]>> {
         let (chains, _) = flatten(outline, stray, near);
         chains.iter().map(<[_]>::to_vec).collect()
     }
@@ -404,7 +398,7 @@ mod tests {
         });
         // A part of its right edge.
         let is_near = |at: &&[f32; 2]| at[0] >= 950. && at[1].abs() <= 50.;
-        let near = Area {
+        let near = Bounds {
             min: [950., -50.],
             max: [1050., 50.],
         };
@@ -491,7 +485,7 @@ mod tests {
             })
         };
         assert!(!chains(&edge(1.), 0.1).is_empty());
-        assert!(chains(&edge(f32::INFINITY), 0.1).is_empty());
-        assert!(chains(&edge(f32::NAN), 0.1).is_empty());
+        assert!(chains(&edge(f64::INFINITY), 0.1).is_empty());
+        assert!(chains(&edge(f64::NAN), 0.1).is_empty());
     }
 }

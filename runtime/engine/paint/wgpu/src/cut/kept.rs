@@ -1,7 +1,6 @@
 //! Cut outlines that outlive a frame.
 use super::{Cut, rough};
-use crate::pixels::{Area, ToPixels};
-use nothing_picture::{Outline, Shared};
+use nothing_picture::{Bounds, Outline, Place, Shared};
 use std::{
     collections::HashMap,
     sync::{
@@ -58,7 +57,7 @@ struct Tiles {
 impl Tiles {
     /// Those that hold an area, with a quarter of it or more to spare on each
     /// side.
-    fn around(area: &Area) -> Self {
+    fn around(area: &Bounds) -> Self {
         let long = [0, 1].map(|axis| area.max[axis] - area.min[axis]);
         let side = long.map(|long| long.log2().ceil() as i32 - 2);
         let tile = side.map(|side| 2_f64.powi(side));
@@ -69,9 +68,9 @@ impl Tiles {
         }
     }
 
-    fn area(&self) -> Area {
+    fn area(&self) -> Bounds {
         let edge = |at: [i64; 2]| [0, 1].map(|axis| at[axis] as f64 * 2_f64.powi(self.side[axis]));
-        Area {
+        Bounds {
             min: edge(self.min),
             max: edge(self.max),
         }
@@ -83,17 +82,17 @@ impl Cuts {
     pub(crate) fn want(
         &mut self,
         outline: &Shared<Outline>,
-        place: &ToPixels,
-        seen: &Area,
+        place: &Place,
+        seen: &Bounds,
     ) -> Shape {
         let near = place.back().filter(|_| points(outline) > LARGE);
-        let near = near.map(|back| back.area_of(seen));
+        let near = near.map(|back| back.around(seen));
         let near = near.filter(|near| !near.is_empty());
         let tiles = near.map(|near| Tiles::around(&near));
         let piece = Piece {
             // Beyond these nothing can be seen, or nothing can be told apart.
             fineness: place.stretch().log2().ceil().clamp(-64., 64.) as i32,
-            near: tiles.filter(|near| !near.area().holds(&rough(outline).into())),
+            near: tiles.filter(|near| !near.area().holds(&rough(outline))),
         };
         let address = Arc::as_ptr(outline.arc()).addr();
         let pieces = self.kept.entry(address).or_default();
@@ -179,12 +178,12 @@ mod tests {
     use super::*;
     use nothing_picture::{Bounds, Rule, Trace, Verb};
 
-    const SEEN: Area = Area {
+    const SEEN: Bounds = Bounds {
         min: [-100.; 2],
         max: [100.; 2],
     };
 
-    fn circle(radius: f32) -> Shared<Outline> {
+    fn circle(radius: f64) -> Shared<Outline> {
         Shared::new(Outline::Ellipse(Bounds {
             min: [-radius; 2],
             max: [radius; 2],
@@ -199,8 +198,7 @@ mod tests {
     fn an_outline_is_cut_once_for_each_size() {
         let mut cuts = Cuts::default();
         let outline = circle(10.);
-        let mut want =
-            |size: f64| cuts.want(&outline, &ToPixels::scaled([size, 0.5 * size]), &SEEN);
+        let mut want = |size: f64| cuts.want(&outline, &Place::scaled([size, 0.5 * size]), &SEEN);
         let [small, same, large] = [3., 4., 4.1].map(&mut want);
         cuts.finish();
         assert!(Arc::ptr_eq(&small, &same) && !Arc::ptr_eq(&small, &large));
@@ -208,7 +206,7 @@ mod tests {
         assert!(triangles(&large) > triangles(&small));
         assert!(Arc::ptr_eq(
             &small,
-            &cuts.want(&outline, &ToPixels::scaled([4.; 2]), &SEEN)
+            &cuts.want(&outline, &Place::scaled([4.; 2]), &SEEN)
         ));
         // It lives as long as the outline.
         cuts.sweep();
@@ -221,8 +219,8 @@ mod tests {
     #[test]
     fn many_outlines_are_cut_together() {
         let mut cuts = Cuts::default();
-        let outlines: Vec<_> = (1..400).map(|radius| circle(radius as f32)).collect();
-        let place = ToPixels::scaled([1.; 2]);
+        let outlines: Vec<_> = (1..400).map(|radius| circle(f64::from(radius))).collect();
+        let place = Place::HERE;
         let shapes = outlines.iter().map(|it| cuts.want(it, &place, &SEEN));
         let shapes: Vec<_> = shapes.collect();
         cuts.finish();
@@ -247,7 +245,7 @@ mod tests {
     fn a_large_outline_is_cut_where_it_is_seen() {
         let mut cuts = Cuts::default();
         let outline = boxes(LARGE);
-        let camera = |right: f64| ToPixels::scaled([10.; 2]).moved([-right, 0.]);
+        let camera = |right: f64| Place::scaled([10.; 2]).moved([-right, 0.]);
         let here = cuts.want(&outline, &camera(5000.), &SEEN);
         let near = cuts.want(&outline, &camera(5010.), &SEEN);
         let far = cuts.want(&outline, &camera(7000.), &SEEN);
@@ -262,7 +260,7 @@ mod tests {
         );
         assert!(cut.bounds.min[0] < 490. && cut.bounds.max[0] > 510.);
         // So does a smaller window of the same picture.
-        let window = Area {
+        let window = Bounds {
             min: [-90., 0.],
             max: [10., 100.],
         };
@@ -276,7 +274,7 @@ mod tests {
         cuts.sweep();
         assert_eq!(count(&cuts), 1);
         // From far away all of it can be seen, and that is kept.
-        let whole = cuts.want(&outline, &ToPixels::scaled([0.005; 2]), &SEEN);
+        let whole = cuts.want(&outline, &Place::scaled([0.005; 2]), &SEEN);
         cuts.finish();
         assert_eq!(whole.get().unwrap().corners.len(), LARGE * 6);
         cuts.sweep();

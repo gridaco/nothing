@@ -30,7 +30,7 @@ fn hundreds_of_masks_can_cut_each_other() {
     items.push(Place::HERE, drawing(rect([-9.; 2], [50.; 2]), red));
     for (number, open) in open.into_iter().enumerate().rev() {
         // All around the middle, so each of them cuts something.
-        let (sine, cosine) = (number as f32 * 2.4).sin_cos();
+        let (sine, cosine) = (number as f64 * 2.4).sin_cos();
         let place = Place {
             across: [cosine, -sine, 11.],
             down: [sine, cosine, 7.],

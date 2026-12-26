@@ -1,5 +1,5 @@
 //! Cuts triangles at the edges of a box.
-use crate::pixels::Area;
+use nothing_picture::Bounds;
 
 type Point = [f64; 2];
 
@@ -7,7 +7,7 @@ type Point = [f64; 2];
 ///
 /// Where a side of the triangle meets an edge depends only on that side. So
 /// two triangles that share a side still share it afterwards.
-pub(crate) fn within(corners: [Point; 3], area: &Area, mut each: impl FnMut([Point; 3])) {
+pub(crate) fn within(corners: [Point; 3], area: &Bounds, mut each: impl FnMut([Point; 3])) {
     if corners
         .iter()
         .all(|corner| (0..2).all(|axis| (area.min[axis]..=area.max[axis]).contains(&corner[axis])))
@@ -64,7 +64,7 @@ mod tests {
         ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs() / 2.
     }
 
-    fn cut(corners: [Point; 3], area: &Area) -> Vec<[Point; 3]> {
+    fn cut(corners: [Point; 3], area: &Bounds) -> Vec<[Point; 3]> {
         let mut all = Vec::new();
         within(corners, area, |triangle| all.push(triangle));
         all
@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn only_what_is_inside_is_left() {
-        let area = Area {
+        let area = Bounds {
             min: [0.; 2],
             max: [4., 3.],
         };
@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn triangles_that_share_a_side_still_do() {
-        let area = Area {
+        let area = Bounds {
             min: [0.3, -1.7],
             max: [2.9, 3.1],
         };

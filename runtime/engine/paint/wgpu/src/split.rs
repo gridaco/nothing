@@ -5,9 +5,8 @@
 //! something begins or ends within a pixel. So all lines at which that can
 //! happen are drawn on a texture first, wide enough to come over the middle of
 //! every pixel that they run through.
-use crate::{
-    pixels::Area, pool, portions::Portions, recorder::Recorder, shader::own_shader, sheet::LONGEST,
-};
+use crate::{pool, portions::Portions, recorder::Recorder, shader::own_shader, sheet::LONGEST};
+use nothing_picture::Bounds;
 use std::ops::Range;
 
 /// The format of a texture that says which pixels are split.
@@ -32,7 +31,7 @@ pub(crate) struct Line {
 impl Line {
     /// The part of a line that can split pixels of an area. The thing that ends
     /// there may be so many pixels away from the line.
-    pub(crate) fn within(ends: [[f64; 2]; 2], area: &Area, astray: f64) -> Option<Self> {
+    pub(crate) fn within(ends: [[f64; 2]; 2], area: &Bounds, astray: f64) -> Option<Self> {
         let [from, to] = ends;
         let (mut first, mut last) = (0_f64, 1_f64);
         for axis in 0..2 {

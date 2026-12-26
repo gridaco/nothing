@@ -21,7 +21,7 @@ use anyhow::Result;
 
 /// Where some finished pixels are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Place {
+pub(crate) struct Stored {
     /// Counts the stages that finish the textures.
     pub(crate) texture: usize,
     /// The corner of their block.
@@ -78,14 +78,14 @@ pub(crate) struct Layout {
     /// Where each image is on its sheet.
     pub(crate) images: Vec<Spot>,
     /// Where each still can be read once its round is done.
-    pub(crate) stills: Vec<Place>,
+    pub(crate) stills: Vec<Stored>,
     pub(crate) works: Works,
     /// What has the pixels of each still in the end.
     results: Vec<From>,
     /// Where the image or the tone of each still is, before any work on it.
-    painted: Vec<Place>,
+    painted: Vec<Stored>,
     /// Where each work leaves its block.
-    left: Vec<Place>,
+    left: Vec<Stored>,
     /// The textures of all albums.
     albums: Vec<usize>,
 }
@@ -110,17 +110,17 @@ impl Layout {
             tones,
             stages: Vec::new(),
             images: vec![Spot::default(); plan.images.len()],
-            stills: vec![Place::default(); plan.stills.len()],
+            stills: vec![Stored::default(); plan.stills.len()],
             works: Works::default(),
             results: (0..plan.stills.len()).map(From::Image).collect(),
-            painted: vec![Place::default(); plan.stills.len()],
+            painted: vec![Stored::default(); plan.stills.len()],
             left: Vec::new(),
             albums: Vec::new(),
         };
         for shelf in shelves {
             let texture = layout.stages.len();
             for &(number, at) in &shelf.boxes {
-                layout.painted[stills[number]] = Place { texture, at };
+                layout.painted[stills[number]] = Stored { texture, at };
             }
             layout.stages.push(Stage::Tones(shelf));
         }
@@ -129,7 +129,7 @@ impl Layout {
                 let texture = layout.stages.len();
                 for &(still, image) in &batch.stills {
                     let at = layout.images[image].at;
-                    layout.painted[still] = Place { texture, at };
+                    layout.painted[still] = Stored { texture, at };
                 }
                 layout.stages.push(Stage::Images(batch));
             }
@@ -148,7 +148,7 @@ impl Layout {
                 }
             }
             let works = layout.works.list.len();
-            layout.left.resize(works, Place::default());
+            layout.left.resize(works, Stored::default());
             for mut album in albums {
                 for shelf in std::mem::take(&mut album.before) {
                     layout.stage(&shelf.boxes.clone(), Stage::Works(shelf));
@@ -173,17 +173,17 @@ impl Layout {
     fn stage(&mut self, boxes: &[(usize, [u32; 2])], stage: Stage) {
         let texture = self.stages.len();
         for &(work, at) in boxes {
-            self.left[work] = Place { texture, at };
+            self.left[work] = Stored { texture, at };
         }
         self.stages.push(stage);
     }
 
     /// Where a work finds what it reads, unless that was there before the window.
-    pub(crate) fn place(&self, from: From) -> Option<Place> {
+    pub(crate) fn place(&self, from: From) -> Option<Stored> {
         match from {
             From::Image(still) => Some(self.painted[still]),
             From::Work(work) => Some(self.left[work]),
-            From::Album(number) => Some(Place {
+            From::Album(number) => Some(Stored {
                 texture: self.albums[number],
                 at: [0; 2],
             }),

@@ -100,8 +100,8 @@ fn flat_colors_stay_on_planes() {
                 let group = scaled.open();
                 board(&mut scaled, cell);
                 let place = Place {
-                    across: [scale as f32, 0., 0.],
-                    down: [0., scale as f32, 0.],
+                    across: [scale, 0., 0.],
+                    down: [0., scale, 0.],
                 };
                 scaled.close(group, place, Group::default());
                 scaled

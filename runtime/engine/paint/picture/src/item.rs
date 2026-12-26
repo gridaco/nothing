@@ -103,15 +103,9 @@ impl Mesh {
 
     /// The box around every point, also those of no triangle.
     pub fn bounds(&self) -> Bounds {
-        let mut bounds = Bounds {
-            min: [f32::MAX; 2],
-            max: [f32::MIN; 2],
-        };
-        for point in self.points() {
-            for (axis, &at) in point.iter().enumerate() {
-                bounds.min[axis] = bounds.min[axis].min(at as f32);
-                bounds.max[axis] = bounds.max[axis].max(at as f32);
-            }
+        let mut bounds = Bounds::NOTHING;
+        for &point in self.points() {
+            bounds.meet(point);
         }
         bounds
     }

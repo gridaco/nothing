@@ -4,12 +4,12 @@ mod press;
 mod strips;
 
 use crate::{
-    pixels::{Area, Block, ToPixels},
+    pixels::Block,
     sheet::{LONGEST, ROOM, Shelf, shelves},
     textures::Textures,
     works::{From, Tool, Work, Works, about},
 };
-use nothing_picture::{Mark, Overlap, Tone};
+use nothing_picture::{Bounds, Mark, Overlap, Place, Tone};
 pub(crate) use press::{Press, TAKEN, TONE};
 use std::ops::Range;
 
@@ -101,7 +101,7 @@ impl Tones {
     /// Lay marks that stand somewhere and are seen on a block of pixels, side by
     /// side on a few shelves.
     pub(crate) fn new(
-        marks: &[(&Mark, ToPixels, Block)],
+        marks: &[(&Mark, Place, Block)],
         textures: &mut Textures,
     ) -> (Self, Vec<Shelf>) {
         let sizes = marks.iter().map(|(mark, _, block)| {
@@ -122,8 +122,8 @@ impl Tones {
                 let by =
                     [0, 1].map(|axis| f64::from(at[axis]) - f64::from(block.min[axis]) * points);
                 let on = On {
-                    place: ToPixels::scaled([points; 2]).after(place).moved(by),
-                    area: Area {
+                    place: Place::scaled([points; 2]).after(place).moved(by),
+                    area: Bounds {
                         min: at.map(f64::from),
                         max: [0, 1]
                             .map(|axis| f64::from(at[axis]) + f64::from(block.size[axis]) * points),
@@ -178,7 +178,7 @@ impl Tones {
                 let [width, height] = artwork.size().map(f64::from);
                 let from = self.corners.len() as u32;
                 for copy in copies.iter() {
-                    let place = on.place.stand(copy);
+                    let place = on.place.after(copy);
                     // A copy that is squeezed to a line leaves nothing.
                     if place.back().is_some() {
                         let corners = [[0., 0.], [width, 0.], [0., height], [width, height]];
@@ -201,9 +201,9 @@ impl Tones {
 /// Where a mark is laid on its shelf.
 struct On {
     /// From the units of the mark to pixels of the shelf.
-    place: ToPixels,
+    place: Place,
     /// The pixels that the mark has there.
-    area: Area,
+    area: Bounds,
     /// Of the shelf.
     size: [f64; 2],
 }
@@ -212,9 +212,9 @@ impl On {
     /// Add four corners, two at the top and two below. Each is a point of the
     /// shelf and one of the artwork.
     fn quad(&self, corners: [([f64; 2], [f64; 2]); 4], to: &mut Vec<Corner>) {
-        let mut around = Area::NOTHING;
+        let mut around = Bounds::NOTHING;
         for (at, _) in corners {
-            around.reach(at);
+            around.meet(at);
         }
         if around.within(self.area).is_empty() {
             return;

@@ -3,9 +3,7 @@ use super::Point;
 use crate::{Bounds, Outline, Rule, Trace, Verb};
 
 fn within(bounds: &Bounds, at: Point) -> bool {
-    (0..2).all(|axis| {
-        f64::from(bounds.min[axis]) <= at[axis] && at[axis] < f64::from(bounds.max[axis])
-    })
+    (0..2).all(|axis| bounds.min[axis] <= at[axis] && at[axis] < bounds.max[axis])
 }
 
 /// Points of a curve, each with its weight and multiplied by it.
@@ -17,7 +15,7 @@ impl Outline {
         match self {
             Self::Ellipse(bounds) => {
                 let away = [0, 1].map(|axis| {
-                    let [min, max] = [bounds.min, bounds.max].map(|end| f64::from(end[axis]));
+                    let [min, max] = [bounds.min, bounds.max].map(|end| end[axis]);
                     (at[axis] - (min + max) / 2.) / ((max - min) / 2.)
                 });
                 away[0] * away[0] + away[1] * away[1] < 1.
@@ -45,17 +43,14 @@ impl Outline {
 const CORNERS: [[bool; 2]; 4] = [[false, false], [true, false], [true, true], [false, true]];
 
 /// The edge of a box, side by side and corner by corner.
-fn round_box(bounds: &Bounds, radii: &[[f32; 2]; 4]) -> impl Iterator<Item = Vec<[f64; 3]>> {
+fn round_box(bounds: &Bounds, radii: &[Point; 4]) -> impl Iterator<Item = Vec<[f64; 3]>> {
     // Where a corner starts to turn on the side along each axis, and the
     // corner itself.
     let corner = |number: usize| {
         let far = CORNERS[number];
-        let corner = [0, 1].map(|axis| {
-            let ends = [bounds.min, bounds.max][usize::from(far[axis])];
-            f64::from(ends[axis])
-        });
+        let corner = [0, 1].map(|axis| [bounds.min, bounds.max][usize::from(far[axis])][axis]);
         let from = |axis: usize| {
-            let radius = f64::from(radii[number][axis]);
+            let radius = radii[number][axis];
             let mut from = corner;
             from[axis] += if far[axis] { -radius } else { radius };
             from
@@ -76,15 +71,15 @@ fn round_box(bounds: &Bounds, radii: &[[f32; 2]; 4]) -> impl Iterator<Item = Vec
 }
 
 /// Whether a point in a box lies outside of its round corners.
-fn cut_off(bounds: &Bounds, radii: &[[f32; 2]; 4], at: Point) -> bool {
+fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
     CORNERS.into_iter().zip(radii).any(|(far, radius)| {
         // How far the point is from where the corner starts to turn, in radii.
         let past = [0, 1].map(|axis| {
-            let radius = f64::from(radius[axis]);
+            let radius = radius[axis];
             let from_edge = if far[axis] {
-                f64::from(bounds.max[axis]) - at[axis]
+                bounds.max[axis] - at[axis]
             } else {
-                at[axis] - f64::from(bounds.min[axis])
+                at[axis] - bounds.min[axis]
             };
             (radius - from_edge) / radius
         });
@@ -204,7 +199,7 @@ pub(super) fn halves(mut curve: Vec<[f64; 3]>) -> (Vec<[f64; 3]>, Vec<[f64; 3]>)
 mod tests {
     use super::*;
 
-    fn bounds(min: f32, max: f32) -> Bounds {
+    fn bounds(min: f64, max: f64) -> Bounds {
         Bounds {
             min: [min; 2],
             max: [max; 2],

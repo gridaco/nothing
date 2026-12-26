@@ -327,8 +327,8 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
     let white = Drawing {
         shape: Shape::Outline(Shared::new(Outline::Box {
             bounds: Bounds {
-                min: [point.x - 1., point.y - 1.],
-                max: [point.x + 1., point.y + 1.],
+                min: [point.x - 1., point.y - 1.].map(f64::from),
+                max: [point.x + 1., point.y + 1.].map(f64::from),
             },
             radii: [[0.; 2]; 4],
         })),

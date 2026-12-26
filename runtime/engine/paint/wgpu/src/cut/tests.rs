@@ -57,7 +57,7 @@ fn covers(triangle: [[f32; 2]; 3], point: [f64; 2]) -> bool {
     sides.iter().all(|&side| side > 0.) || sides.iter().all(|&side| side < 0.)
 }
 
-fn cut(contours: &[Vec<[f32; 2]>], rule: Rule, near: Option<Area>) -> Vec<[[f32; 2]; 3]> {
+fn cut(contours: &[Vec<[f32; 2]>], rule: Rule, near: Option<Bounds>) -> Vec<[[f32; 2]; 3]> {
     let cut = Cut::new(&trace(contours, rule), 0.01, near);
     cut.corners.as_chunks().0.to_vec()
 }
@@ -99,7 +99,12 @@ fn outer(triangles: &[[[f32; 2]; 3]]) -> Vec<[[f64; 2]; 2]> {
 }
 
 /// All that ends, ends at the outline.
-fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2]; 3]], area: &Area) {
+fn leaves_no_gap(
+    contours: &[Vec<[f32; 2]>],
+    rule: Rule,
+    triangles: &[[[f32; 2]; 3]],
+    area: &Bounds,
+) {
     for [a, b] in outer(triangles) {
         let middle = [0, 1].map(|axis| (a[axis] + b[axis]) / 2.);
         let away =
@@ -112,7 +117,7 @@ fn leaves_no_gap(contours: &[Vec<[f32; 2]>], rule: Rule, triangles: &[[[f32; 2];
 }
 
 /// Look at points between two corners.
-fn check(contours: &[Vec<[f32; 2]>], area: Area, near: Option<Area>, dice: &mut Dice) {
+fn check(contours: &[Vec<[f32; 2]>], area: Bounds, near: Option<Bounds>, dice: &mut Dice) {
     for rule in [Rule::NonZero, Rule::EvenOdd] {
         let triangles = cut(contours, rule, near);
         for _ in 0..40 {
@@ -139,8 +144,8 @@ fn check(contours: &[Vec<[f32; 2]>], area: Area, near: Option<Area>, dice: &mut 
     }
 }
 
-fn square(min: f64, max: f64) -> Area {
-    Area {
+fn square(min: f64, max: f64) -> Bounds {
+    Bounds {
         min: [min; 2],
         max: [max; 2],
     }

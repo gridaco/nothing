@@ -136,8 +136,8 @@ fn nothing_shows_of_what_is_squeezed_to_a_line() {
         let (sin, cos) = (f64::from(step) * 6.5).to_radians().sin_cos();
         for squeezed in [0., 1e-7] {
             let place = Place {
-                across: [cos, -sin * squeezed, 23.4].map(|part| part as f32),
-                down: [sin, cos * squeezed, 17.7].map(|part| part as f32),
+                across: [cos, -sin * squeezed, 23.4],
+                down: [sin, cos * squeezed, 17.7],
             };
             let mut items = Items::default();
             items.push(place, drawing(round(), paint.clone()));

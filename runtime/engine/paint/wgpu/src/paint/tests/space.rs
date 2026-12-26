@@ -1,10 +1,7 @@
 //! Planes in space, against a tracer that follows very many rays one by one.
 use super::*;
-use crate::{
-    cut::rough,
-    pixels::{Area, Block, ToPixels},
-};
-use nothing_picture::{Behind, Item, Lens, Plane, Pose, Space};
+use crate::{cut::rough, pixels::Block};
+use nothing_picture::{Behind, Bounds, Item, Lens, Place, Plane, Pose, Space};
 
 pub(super) const SIZE: [u32; 2] = [96, 64];
 
@@ -87,7 +84,7 @@ pub(super) fn dark() -> Items {
     board(color(0.2, 0.1, 0.2, 1.))
 }
 
-fn dot(at: [f32; 2], radius: f32) -> Shared<Outline> {
+fn dot(at: [f64; 2], radius: f64) -> Shared<Outline> {
     Shared::new(Outline::Ellipse(Bounds {
         min: at.map(|at| at - radius),
         max: at.map(|at| at + radius),
@@ -96,7 +93,7 @@ fn dot(at: [f32; 2], radius: f32) -> Shared<Outline> {
 
 /// What stands on a plane, from the lowest up, with a box around each thing. Most
 /// rays miss most of them, and don't have to look then.
-struct Flat(Vec<(Area, Picture)>);
+struct Flat(Vec<(Bounds, Picture)>);
 
 impl Flat {
     fn of(items: &Items) -> Self {
@@ -108,18 +105,18 @@ impl Flat {
             let Shape::Outline(outline) = shape else {
                 return None;
             };
-            let place = ToPixels::scaled([1.; 2]).stand(&item.place);
+            let place = item.place;
             let mut one = Items::default();
             one.push(item.place, item.kind.clone());
             (inks.iter().all(|ink| ink.blend == Blend::Normal))
-                .then(|| (place.area(&rough(outline)), flat(one)))
+                .then(|| (place.around(&rough(outline)), flat(one)))
         };
         let things: Option<_> = items.iter().map(|thing| alone(thing.item)).collect();
-        Self(things.unwrap_or_else(|| vec![(Area::EVERYWHERE, flat(items.clone()))]))
+        Self(things.unwrap_or_else(|| vec![(Bounds::EVERYWHERE, flat(items.clone()))]))
     }
 
     fn at(&self, at: [f64; 2]) -> Shade {
-        let near = self.0.iter().filter(|(Area { min, max }, _)| {
+        let near = self.0.iter().filter(|(Bounds { min, max }, _)| {
             (0..2).all(|axis| min[axis] <= at[axis] && at[axis] <= max[axis])
         });
         near.fold([0.; 4], |below, (_, thing)| lay(thing.at(at), below))
@@ -160,8 +157,8 @@ impl View {
         let [x, y] = self.extent.map(|side| side / 2.);
         let [across, down] = self.middle();
         let place = Place {
-            across: [a, -b, across - a * x + b * y].map(|part| part as f32),
-            down: [b, a, down - b * x - a * y].map(|part| part as f32),
+            across: [a, -b, across - a * x + b * y],
+            down: [b, a, down - b * x - a * y],
         };
         let mut items = Items::default();
         items.push(place, Kind::Scene(Shared::new(scene)));
@@ -860,7 +857,7 @@ fn what_is_out_of_focus_keeps_its_light() {
 fn strokes(paint: Color) -> Items {
     let mut items = Items::default();
     for number in 0..12_u8 {
-        let number = f32::from(number);
+        let number = f64::from(number);
         let (sine, cosine) = (number * 0.7).sin_cos();
         let place = Place {
             across: [cosine, -sine, 8. + (number % 4.) * 13.],
@@ -955,8 +952,8 @@ fn no_pixel_is_lost_where_blurred_planes_end() {
             for number in 0..2 {
                 let from = [some(number) * width, some(number + 3) * height].map(|at| at * 0.7);
                 let sides = [some(5) * width, some(6) * height].map(|side| side * 0.4 + 3.);
-                let to = [0, 1].map(|axis| (from[axis] + sides[axis]) as f32);
-                let sheet = rect(from.map(|at| at as f32), to);
+                let to = [0, 1].map(|axis| from[axis] + sides[axis]);
+                let sheet = rect(from, to);
                 items.push(Place::HERE, drawing(sheet, plain(white)));
             }
             let at = [some(9) * 10., some(10) * 10., some(11) * 200. - 250.];

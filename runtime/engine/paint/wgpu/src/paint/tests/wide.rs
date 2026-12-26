@@ -17,8 +17,8 @@ impl Sharp {
         let size = SIZE.map(|side| side + 2 * around);
         let mut scene = Picture::of(size, Items::default()).scene;
         let view = Place {
-            across: [1., 0., around as f32],
-            down: [0., 1., around as f32],
+            across: [1., 0., around.into()],
+            down: [0., 1., around.into()],
         };
         let items = items.clone();
         scene.content = Content::Flat { view, items };
@@ -255,8 +255,8 @@ fn contents() -> Vec<(String, Items)> {
     let ends = [[-3., 20.], [47., 27.]];
     let ribbon = marks::strip(&artwork, ends, 19., [true; 2]);
     let copies = (0..9).map(|at| Place {
-        across: [0.5, 0.2, at as f32 * 6. - 9.],
-        down: [-0.2, 0.4, at as f32 * 2.7 + 2.],
+        across: [0.5, 0.2, f64::from(at) * 6. - 9.],
+        down: [-0.2, 0.4, f64::from(at) * 2.7 + 2.],
     });
     let scattered = Tone::Scattered {
         artwork: marks::artwork([30, 24]),

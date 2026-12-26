@@ -363,8 +363,8 @@ mod tests {
             };
             let mark = tone(&brush, &path, 20. * pixel, pixel, Some([0.25, 0.5]), None)?.unwrap();
             let place = Place {
-                across: [scale, 0., 5.],
-                down: [0., scale, 2.],
+                across: [scale, 0., 5.].map(f64::from),
+                down: [0., scale, 2.].map(f64::from),
             };
             Ok(sampled_at(&mark, place))
         };

@@ -65,10 +65,10 @@ fn a_picture_does_not_show_what_was_painted_before_it() {
         let mut items = Items::default();
         let open = items.open();
         for number in 0..300 {
-            let (sine, cosine) = (number as f32 * 2.4).sin_cos();
+            let (sine, cosine) = (f64::from(number) * 2.4).sin_cos();
             let place = Place {
-                across: [cosine, -sine, 20. + (number * 7 % 260) as f32],
-                down: [sine, cosine, 15. + (number * 11 % 170) as f32],
+                across: [cosine, -sine, 20. + f64::from(number * 7 % 260)],
+                down: [sine, cosine, 15. + f64::from(number * 11 % 170)],
             };
             let ink = plain(color(0.9, (number % 10) as f32 / 10., 0.1, 0.8));
             items.push(place, drawing(rect([-40., 0.], [40., 1.7]), ink));

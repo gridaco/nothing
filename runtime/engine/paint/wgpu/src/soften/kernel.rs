@@ -1,9 +1,6 @@
 //! What a Gaussian adds up around each pixel.
-use crate::{
-    pixels::{Growth, ToPixels},
-    works::Tap,
-};
-use nothing_picture::GAUSSIAN_DEVIATIONS;
+use crate::{pixels::Growth, works::Tap};
+use nothing_picture::{GAUSSIAN_DEVIATIONS, Place};
 
 /// An image is halved before it is softened by more pixels than this.
 const WIDEST: f64 = 8.;
@@ -53,7 +50,7 @@ pub(super) struct Line {
 }
 
 impl Spread {
-    pub(crate) fn new(sigma: f32, place: &ToPixels) -> Self {
+    pub(crate) fn new(sigma: f32, place: &Place) -> Self {
         let ([a, b, _], [d, e, _]) = (place.across, place.down);
         let sigma = f64::from(sigma);
         // It is as wide as two lines together, one along each side of a unit.
@@ -367,7 +364,7 @@ mod tests {
         assert_eq!(softened(0, 0), 0.);
         // It never takes more than the Gaussian itself has.
         for sigma in [8., 8.5, 15.9, 16., 100., 5000.] {
-            let spread = Spread::new(sigma, &ToPixels::scaled([1.; 2]));
+            let spread = Spread::new(sigma, &Place::HERE);
             let halved = spread.halvings()[0];
             for painted in 0..=halved {
                 let lines = spread.kernel([painted; 2], [0.; 2]).lines;
@@ -396,9 +393,9 @@ mod tests {
     }
 
     /// Something that is turned, and squeezed before that.
-    fn turned(squeezed: f64, degrees: f64) -> ToPixels {
+    fn turned(squeezed: f64, degrees: f64) -> Place {
         let (sin, cos) = degrees.to_radians().sin_cos();
-        ToPixels {
+        Place {
             across: [cos, -sin * squeezed, 0.],
             down: [sin, cos * squeezed, 0.],
         }

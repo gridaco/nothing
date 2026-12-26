@@ -9,21 +9,21 @@ use super::{
 use crate::{
     average::Quality,
     end::End,
-    pixels::{Area, Block, ToPixels},
+    pixels::Block,
     soften::{Image, Shown, lit},
     works::{From, Tool, Work, Works, about, bits},
 };
-use nothing_picture::Look;
+use nothing_picture::{Bounds, Look, Place};
 
 /// A look, and where it finds its input.
 #[derive(Debug)]
 pub(crate) struct Looked<'a> {
     pub(crate) look: &'a Look,
     /// From its units to pixels, and back.
-    pub(crate) place: ToPixels,
-    pub(crate) back: ToPixels,
+    pub(crate) place: Place,
+    pub(crate) back: Place,
     /// It paints in here, in its units.
-    pub(crate) within: Area,
+    pub(crate) within: Bounds,
     /// Past this the outermost colors of the input go on.
     pub(crate) end: Option<End>,
     /// All that it most likely reads.
@@ -32,7 +32,7 @@ pub(crate) struct Looked<'a> {
     pub(crate) all: Block,
     /// If the fine part isn't that: all of it, but smaller, and the way there
     /// from the pixels of the fine one.
-    pub(crate) coarse: Option<(Input, ToPixels)>,
+    pub(crate) coarse: Option<(Input, Place)>,
     /// Whether nobody can tell its pixels apart.
     pub(crate) rough: bool,
 }
@@ -158,10 +158,11 @@ pub(crate) fn looked(
     works.numbers.extend(looked.look.values.iter().map(row));
 
     let Shown { block, stored } = shown;
-    let corner = ToPixels::scaled([1.; 2]).moved(block.min.map(f64::from));
+    let corner = Place::HERE.moved(block.min.map(f64::from));
     let units = looked.back.after(&corner).columns();
     let [across, down, _] = looked.place.columns();
-    let numbers = [across, down, looked.within.min, looked.within.max];
+    let Bounds { min, max } = shorter(looked.within);
+    let numbers = [across, down, min, max];
     // In the order of `Look` in `look.wgsl`. `Looks::watch` reads the units back,
     // so they stay the first six.
     let numbers = units.iter().chain(&numbers).flatten();
@@ -184,6 +185,23 @@ pub(crate) fn looked(
     works.add_long(work, &name, most * block.count(), most)
 }
 
+/// The same box in numbers that have as few digits as those of a shader. Nothing
+/// lies outside because of that, and it never goes on without an end.
+fn shorter(within: Bounds) -> Bounds {
+    // The last digits of what was there come from rounding.
+    const ROUNDED: f64 = 1e-12;
+    let below = |at: f64| {
+        let near = at as f32;
+        let is_past = f64::from(near) - at > ROUNDED * at.abs();
+        let below = if is_past { near.next_down() } else { near };
+        f64::from(below.clamp(f32::MIN, f32::MAX))
+    };
+    Bounds {
+        min: within.min.map(below),
+        max: within.max.map(|at| -below(-at)),
+    }
+}
+
 /// An image as light. If its outermost colors go on, and it ends within pixels,
 /// those have the color of the part inside all over.
 fn light(works: &mut Works, image: Image, end: Option<&End>) -> Image {
@@ -200,6 +218,29 @@ mod tests {
     use crate::works::BUSY;
 
     const QUALITIES: [Quality; 2] = [Quality::Draft, Quality::Finished];
+
+    #[test]
+    fn fewer_digits_never_make_the_box_smaller() {
+        let within = Bounds {
+            min: [0.1, -0.1],
+            max: [0.1 + 1., 7.],
+        };
+        let short = shorter(within);
+        assert!(short.holds(&within));
+        assert_eq!(short.max[1], 7.);
+        assert!(
+            (short.min.iter().chain(&short.max)).all(|&at| f64::from(at as f32) == at),
+            "{short:?}"
+        );
+        // Not even if its shaders reach as far as numbers do.
+        let far = shorter(within.wider(1e39));
+        assert!(
+            far.min
+                .iter()
+                .chain(&far.max)
+                .all(|at| (*at as f32).is_finite())
+        );
+    }
 
     #[test]
     fn a_dear_look_is_asked_for_fewer_points() {

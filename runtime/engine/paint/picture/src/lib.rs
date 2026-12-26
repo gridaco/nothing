@@ -35,6 +35,7 @@
 //! their colors go on, as far as the image shows. Where an image shrinks, a
 //! painter may average the pixels that fall together.
 
+mod bounds;
 mod coverage;
 mod effect;
 mod extent;
@@ -48,6 +49,7 @@ mod point;
 mod shared;
 mod space;
 
+pub use bounds::Bounds;
 pub use coverage::{Clip, Mask, Reading};
 pub use effect::{
     Behind, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Look, Shader, Shadow, Value, Within,
@@ -57,7 +59,7 @@ pub use item::{
     Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, Merged, Mesh, OpenGroup, Shape, Standing,
 };
 pub use mark::{Column, Mark, Overlap, Piece, Ribbon, Run, Strips, Tone, Turn};
-pub use outline::{Bounds, Outline, Rule, Trace, Verb};
+pub use outline::{Outline, Point, Rule, Trace, Verb};
 pub use pixels::{Alpha, Format, Pixels};
 pub use place::Place;
 pub use point::{Sample, Shade};
@@ -71,7 +73,7 @@ pub struct Picture {
     pub size: [u32; 2],
     /// Pixels per scene unit, across and down. The scene starts at the top
     /// left corner.
-    pub scale: [f32; 2],
+    pub scale: [f64; 2],
     pub scene: Scene,
 }
 

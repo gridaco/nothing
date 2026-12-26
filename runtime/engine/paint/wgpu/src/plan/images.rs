@@ -8,11 +8,13 @@ use crate::{
     cut::Shape,
     footage,
     mark::ends_itself,
-    pixels::{Area, Block, ToPixels},
+    pixels::{Block, covers},
     sheet::COUNTED,
     soften::{self, Spread},
 };
-use nothing_picture::{Blend, BoxShadow, Clip, Color, Fill, Ink, Mark, Reading, Scene};
+use nothing_picture::{
+    Blend, Bounds, BoxShadow, Clip, Color, Fill, Ink, Mark, Place, Reading, Scene,
+};
 
 /// There is no room to count more masks. A deeper group gets an image of its
 /// own. Box shadows go one deeper.
@@ -47,7 +49,7 @@ pub(super) enum Todo<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct On<'a> {
     pub(super) list: List<'a>,
-    pub(super) cut: Area,
+    pub(super) cut: Bounds,
     depth: u32,
     pub(super) fade: f32,
     /// Takes the place of the normal blend.
@@ -323,10 +325,10 @@ impl<'a> Planner<'a, '_> {
     ) -> On<'a> {
         let edges = edges(scene);
         let on = On {
-            cut: on.cut.within(node.place.area(&edges)),
+            cut: on.cut.within(node.place.around(&edges)),
             ..on
         };
-        if node.place.is_upright() || node.place.covers(&edges, &on.cut) {
+        if node.place.is_upright() || covers(&node.place, &edges, &on.cut) {
             on
         } else {
             self.mask(job, Form::Box(edges, node.place), on)
@@ -466,7 +468,7 @@ impl<'a> Planner<'a, '_> {
         })
     }
 
-    fn clip(&mut self, still: usize, clip: &'a Clip, place: ToPixels, on: &On<'a>) -> Weight {
+    fn clip(&mut self, still: usize, clip: &'a Clip, place: Place, on: &On<'a>) -> Weight {
         let on = on.alone(on.from);
         let bents = clip.by.iter().map(|bent| {
             let form = Form::Mesh(&bent.mesh, place);
@@ -557,10 +559,10 @@ impl<'a> Planner<'a, '_> {
 }
 
 /// The color of an ink on a thing that stands here.
-pub(super) fn coat(ink: &Ink, place: ToPixels) -> Coat<'_> {
+pub(super) fn coat(ink: &Ink, place: Place) -> Coat<'_> {
     match &ink.fill {
         Fill::Color(color) => Coat::Color(*color),
         Fill::Gradient(gradient) => Coat::Gradient(gradient, place),
-        Fill::Image { pixels, place: at } => Coat::Pixels(pixels, place.stand(at)),
+        Fill::Image { pixels, place: at } => Coat::Pixels(pixels, place.after(at)),
     }
 }
