@@ -165,7 +165,7 @@ decides reader and playback fixes. A writer must preserve valid NCF.
 
 | Edit | NCF and SDK | Nothing open | Sample or transport | Evidence |
 | --- | --- | --- | --- | --- |
-| Add a ninth stop to the tested ramp | Legal, Python | Accept | CPU and Metal match 128 samples. Keep the isolated process and the visible ninth-stop case. | [Ramp](semantics.md#start-with-the-crash) |
+| Add a ninth stop to the tested ramp | Legal, Python | Accept | The picture matches 128 calculated samples. Keep the isolated process and the visible ninth-stop case. | [Ramp](semantics.md#start-with-the-crash) |
 | Switch to a diamond ramp | Legal, Python | Accept | Frame 2 matches the static diamond. Restore just that key and seek again. | [Tiles](../python/harness/graphics_limits.py) |
 | Align a compound stroke inside or outside | Python can express it. Compound semantics remain open. | Accept | Nothing trial for all-closed contours uses the sampled fill rule. Mixed open and closed paths require center. | [Alignment](../../runtime/docs/tests.md) |
 | Clip a backdrop directly | Legal, Python | Accept | Frost matches a masked reference directly and through a pass-through group. Isolation can still change the picture. | [Glass](../python/harness/graphics_limits.py) |

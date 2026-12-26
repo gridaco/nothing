@@ -55,7 +55,7 @@ On 2026-12-14 the format owner approved two more Level 2 brush types. [Progressi
   of the switch, an attached marker, backward seeks and both readers
   before changing what the writer admits.
 - [x] Verify the [nine-stop Metal repair](../../../sdk/parity/semantics.md#start-with-the-crash).
-  Keep a separate process for each painter. Check the original plateau
+  Keep a separate process for it. Check the original plateau
   and a visible ninth stop. The [native tests](../../docs/tests.md) also
   cover diamond keys, clipped backdrop coverage and ordinary gain tracks.
 - Settle [multi-contour stroke alignment #207](https://github.com/gridaco/nothing/issues/207)

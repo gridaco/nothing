@@ -320,8 +320,8 @@ can leave an in-flight picture valid across revisions.
 Neither a successful open nor two good neighbours certify the frame
 between them. Record the painter as well as the reader. A
 [nine-stop ramp](sdk-harness/authoring-playback.md#the-nine-stop-ramp)
-rendered with the CPU painter and crashed a GPU process. A crash
-violates the expected outcome and remains [open for N4](todos/ncf.md#work-after-the-authoring-cutover).
+once opened and then crashed the process that painted it. A crash
+violates the expected outcome. [How it was repaired](../../sdk/parity/semantics.md#start-with-the-crash)
 
 ## P10
 

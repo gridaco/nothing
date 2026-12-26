@@ -84,12 +84,13 @@ doesn't say which pass it was, that goes for each shader of the picture. A
 second try that nobody waited for is the next picture.
 
 A successful picture carries its painter, fidelity, and any sampled
-diagnostics. The painter is always `gpu`. A diagnostic has a stable code and phase, a message, an
-optional source location, and the recovery when applicable. Cached artwork
-and pictures retain applicable diagnostics. Admission refusals and
-cancellations keep their existing semantics. Failures expose a diagnostic
-with the operation that failed. An unknown evaluator fault, unavailable
-pinned input, or unsupported authored feature fails the requested sample.
+diagnostics. The painter is always `gpu`. A diagnostic has a stable code and
+phase, a message, an optional source location, and the recovery when
+applicable. Cached artwork and pictures retain applicable diagnostics.
+Admission refusals and cancellations keep their existing semantics. Failures
+expose a diagnostic with the operation that failed. An unknown evaluator
+fault, unavailable pinned input, or unsupported authored feature fails the
+requested sample.
 
 Strict mode refuses a sampled missing-family substitution or missing-glyph
 mark. It permits ordinary

@@ -183,7 +183,7 @@ Choose a small case and compare against independent evidence such as an authored
 
 | Behavior | Evidence |
 | --- | --- |
-| Standalone scenes in films | Sample the same `.nothing` file directly and as an isolated scene from the film. Match scene-local time, viewport, resources, and painter. Compare RGBA before checking the placed picture with the film's background and layers. [Render sources and samples](../spec/render-requests.md#sources-and-samples) · [Native picture tests](../engine/src/render_snapshot.rs) |
+| Standalone scenes in films | Sample the same `.nothing` file directly and as an isolated scene from the film. Match scene-local time, viewport, and resources. Compare RGBA before checking the placed picture with the film's background and layers. [Render sources and samples](../spec/render-requests.md#sources-and-samples) · [Native picture tests](../engine/src/render_snapshot.rs) |
 | Composition reuse, trims, and cameras | Compare the same scene at different placements. Check in-points, cut boundaries, and which file receives the edit. [NCF timeline](../engine/tests/ncf_timeline.rs) · [Authored cameras](../engine/tests/ncf_cutover.rs) |
 | Editor gestures and writeback | Compare the result with the authored edit and exercise undo, redo, and reopen. For a canceled gesture or a rejected edit, check whether the document and picture changed. [Placements](../engine/tests/editor_placements.rs) · [NCF kernel](../engine/tests/ncf_cutover.rs) · [Electron](../hosts/electron/test/electron-ncf.cjs) |
 | Picking and masks | Compare hits with rendered witness pixels. Include transparent holes, transformed layers, and two uses of a shared scene. [Editor geometry](../engine/src/editor/geometry.rs) |
