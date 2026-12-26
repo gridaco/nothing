@@ -25,3 +25,17 @@ opt-level = 2
 # Reads shaders, and takes twenty times as much of the stack without this.
 [profile.dev.package.naga]
 opt-level = 2
+# These pack PNGs. Without this, a check that writes frames spends most of its
+# time there.
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.crc32fast]
+opt-level = 2
+[profile.dev.package.simd-adler32]
+opt-level = 2
+[profile.dev.package.flate2]
+opt-level = 2
