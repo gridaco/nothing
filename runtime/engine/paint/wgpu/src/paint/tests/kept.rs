@@ -45,17 +45,21 @@ fn a_hundred_images_in_each_other_take_no_more_than_three() {
 /// little larger than the one around it, so a few sizes come together.
 #[test]
 fn four_times_as_many_blurs_in_each_other_take_twice_as_much_at_most() {
-    let blurred = |count| {
+    let blurred = |count, number| {
         let mut items = Items::default();
         let open: Vec<_> = (0..count).map(|_| items.open()).collect();
-        pane(&mut items, 0);
+        pane(&mut items, number);
         for open in open.into_iter().rev() {
             let blur = effects(vec![Effect::Blur { sigma: 0.1 }]);
             items.close(open, Place::HERE, blur);
         }
         takes(items)
     };
-    assert!(blurred(16) <= blurred(4) * 2);
+    // The edges of this pane run through pixels, those of the other don't. Then
+    // nothing has to be painted more than once, and that takes less.
+    let (smooth, whole) = (1, 0);
+    assert!(blurred(16, smooth) <= blurred(4, smooth) * 2);
+    assert!(blurred(16, whole) < blurred(4, smooth));
 }
 
 /// A picture that is a little larger leaves textures that would nearly fit.

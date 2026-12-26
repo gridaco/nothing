@@ -17,6 +17,10 @@ pub(crate) const SPLIT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 /// the box around a line.
 const REACH: f64 = 0.5 + 1. / 16.;
 
+/// No sample lies this close to the edge of its pixel. So what begins or ends
+/// here, between two pixels, splits neither of them.
+pub(crate) const CLOSE: f64 = 1. / 1024.;
+
 /// A line at which something begins or ends, in pixels.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -32,6 +36,14 @@ impl Line {
     /// The part of a line that can split pixels of an area. The thing that ends
     /// there may be so many pixels away from the line.
     pub(crate) fn within(ends: [[f64; 2]; 2], area: &Bounds, astray: f64) -> Option<Self> {
+        let is_between = |axis: usize| {
+            let edge = ends[0][axis].round();
+            let away = ends.map(|end| (end[axis] - edge).abs() + astray);
+            away.into_iter().all(|away| away < CLOSE)
+        };
+        if is_between(0) || is_between(1) {
+            return None;
+        }
         let [from, to] = ends;
         let (mut first, mut last) = (0_f64, 1_f64);
         for axis in 0..2 {
@@ -123,5 +135,29 @@ impl Splitter {
         lines.draw(&mut pass, these, &mut None, |pass, these| {
             pass.draw(0..4, these);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_between_two_pixels_splits_neither() {
+        let area = Bounds::of([20., 10.]);
+        let splits = |from: [f64; 2], to: [f64; 2], astray: f64| {
+            let there = Line::within([from, to], &area, astray).is_some();
+            let back = Line::within([to, from], &area, astray).is_some();
+            assert_eq!(there, back);
+            there
+        };
+        // Upright and level, also where numbers were rounded.
+        assert!(!splits([3., 1.5], [3., 9.], 0.));
+        assert!(!splits([2.25, 4.], [9.5, 4.], 0.));
+        assert!(!splits([3. + 1e-9, 1.5], [3. - 1e-9, 9.], 1e-6));
+        // Within a pixel, slanted, or astray.
+        assert!(splits([3.01, 1.5], [3.01, 9.], 0.));
+        assert!(splits([3., 1.], [4., 9.], 0.));
+        assert!(splits([3., 1.5], [3., 9.], 0.01));
     }
 }

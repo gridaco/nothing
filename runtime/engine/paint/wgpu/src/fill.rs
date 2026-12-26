@@ -326,7 +326,7 @@ impl<'a> Fill<'a> {
             Form::Box(..) | Form::All => false,
         };
         if !area.is_empty() && !hides {
-            self.ends(on, &area);
+            self.around(on, &area.corners(), &area);
             match form {
                 Form::Shape(shape, place) => {
                     let place = place.moved(on.move_by());
@@ -370,16 +370,6 @@ impl<'a> Fill<'a> {
             }
         }
         first..self.corners.len() as u32
-    }
-
-    /// The edges of an area, where they stand between two pixels.
-    fn ends(&mut self, on: &On, area: &Bounds) {
-        let [a, b, c, d] = area.corners();
-        for (ends, along) in [([a, b], 1), ([b, c], 0), ([c, d], 1), ([d, a], 0)] {
-            if ends[0][along].fract() != 0. {
-                self.line(on, ends, area, 0.);
-            }
-        }
     }
 
     /// The lines around a form with straight sides.
@@ -432,7 +422,7 @@ impl<'a> Fill<'a> {
             return first..first;
         }
         let place = place.moved(on.move_by());
-        self.ends(on, &area);
+        self.around(on, &area.corners(), &area);
         // The last triangle shows where the sheet folds over itself, so it is
         // drawn first.
         for corners in mesh.grid().triangles().iter().rev() {

@@ -312,6 +312,7 @@ impl Averager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::split;
 
     /// Where the four samples of a pixel lie, see `SAMPLES` in `passes.wgsl`.
     const SAMPLES: [[f32; 2]; 4] = [
@@ -330,6 +331,23 @@ mod tests {
             })
         });
         points.collect()
+    }
+
+    #[test]
+    fn no_sample_lies_close_to_the_edge_of_its_pixel() {
+        // A corner is rounded as well when it goes to the device.
+        let least = 1.5 * split::CLOSE;
+        for passes in [1, 2, 4, 8, 16, 64] {
+            for (shift, sample) in shifts(passes)
+                .iter()
+                .flat_map(|shift| SAMPLES.map(|at| (shift, at)))
+            {
+                for axis in 0..2 {
+                    let at = f64::from(sample[axis] - shift[axis]);
+                    assert!((at - at.round()).abs() > least, "{passes} passes: {at}");
+                }
+            }
+        }
     }
 
     #[test]
