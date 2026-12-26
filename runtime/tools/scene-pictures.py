@@ -9,8 +9,9 @@ each, bring the folders together, then compare them. From runtime/
 `--only` takes a part of a path. Comparing needs fixtures/requirements.txt.
 
 Contributor CI does both for macOS, Windows and Linux when it is started by
-hand, and keeps the folders for a few days. Text in a font that a system
-brings itself looks different on the next one.
+hand, and keeps the folders for a few days. Where a system doesn't have a font
+that a scene names, it takes another one, and nothing can be said about that
+picture. Such scenes are counted apart.
 """
 
 import argparse
@@ -41,6 +42,13 @@ def frames(path):
     scale = {"ms": rate / 1000, "s": rate, "f": 1}
     last = max((float(number) * scale[unit] for number, unit in times), default=0)
     return sorted({0, int(min(last, 1e5) / 2)})
+
+
+def missing_fonts(program, name):
+    """The families that a scene or film names and this system doesn't have."""
+    told = subprocess.run([program, "fonts", ROOT / name], capture_output=True, encoding="utf-8", errors="replace")
+    report = json.loads(told.stdout) if told.returncode == 0 else {"missingFamilies": []}
+    return sorted(missing["family"] for missing in report["missingFamilies"])
 
 
 def paint(args):
@@ -75,7 +83,10 @@ def paint(args):
     with ThreadPoolExecutor(os.cpu_count() // 2 or 1) as pool:
         refused = pool.map(lambda name: one(name, frames(ROOT / name)), names)
         refused = dict(refusal for refusals in refused for refusal in refusals)
-    (args.folder / "refused.json").write_text(json.dumps(refused, indent=1), encoding="utf-8")
+        fonts = zip(names, pool.map(lambda name: missing_fonts(program, name), names))
+        fonts = {name: families for name, families in fonts if families}
+    told = {"refused": refused, "missing fonts": fonts}
+    (args.folder / "told.json").write_text(json.dumps(told, indent=1), encoding="utf-8")
     painted = sum(1 for _ in args.folder.rglob("*.png"))
     print(f"{len(names)} scenes and films: {painted} pictures, {len(refused)} refused")
 
@@ -104,15 +115,19 @@ def compare(args):
                    for folder in (args.here, args.there))
     with ThreadPoolExecutor() as pool:
         rows = sorted(pool.map(worst, sorted(here & there)), reverse=True)
-    far = [row for row in rows if row[0] > CLOSE]
-    print(f"{len(rows)} pictures: {len(rows) - len(far)} close, {len(far)} further apart than {CLOSE} of 255")
+    told = [json.loads((folder / "told.json").read_text(encoding="utf-8")) for folder in (args.here, args.there)]
+    lacking = {name for one in told for name in one["missing fonts"]}
+    other = [row for row in rows if Path(row[2]).parent.as_posix() in lacking]
+    rows = [row for row in rows if row not in other]
+    for which, about in (other, "where one of them doesn't have a font"), (rows, "with the same fonts"):
+        far = sum(row[0] > CLOSE for row in which)
+        print(f"{len(which)} pictures {about}: {len(which) - far} close, {far} further apart than {CLOSE} of 255")
     for apart, (x, y), name in rows[:max(args.most, 0)]:
         print(f"{apart:7.2f} at {x},{y}  {name}")
-    told = [json.loads((folder / "refused.json").read_text(encoding="utf-8"))
-            for folder in (args.here, args.there)]
-    for name in sorted(told[0].keys() | told[1].keys()):
-        words = [refused.get(name, "painted") for refused in told]
-        if words[0] != words[1]:
+    for name in sorted(told[0]["refused"].keys() | told[1]["refused"].keys()):
+        words = [one["refused"].get(name, "painted") for one in told]
+        # Each system has its own words for a file that isn't there.
+        if words[0].split("]:")[0] != words[1].split("]:")[0]:
             print(f"{name}: here {words[0]!r}, there {words[1]!r}")
 
 
