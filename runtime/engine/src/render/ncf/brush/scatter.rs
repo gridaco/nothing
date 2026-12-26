@@ -3,22 +3,20 @@
 use super::{
     ToneMark,
     artwork::Art,
-    distance::Route,
     fit::FitSpace,
     placement::{self, Pattern, Placement, Variation},
-    polygons::{Budget, POINTS, polygon_points},
+    polygons::Budget,
 };
 use crate::render::ncf::{
     Element,
-    geometry::{boxed_geometry, corner_radii},
+    geometry::Geometry,
     moment::Moment,
+    path_data,
     pixel_grid::{PixelGrid, whole},
 };
 use anyhow::{Result, bail, ensure};
-use kurbo::BezPath;
-use nothing_format::ncf::{UnqualifiedAttributes, curve};
-use nothing_picture::{Bounds, Overlap, Place};
-use skia_safe::{Matrix, Path, PathBuilder, Point};
+use nothing_format::ncf::UnqualifiedAttributes;
+use nothing_picture::{Bounds, Contour, Curve, Heading, Overlap, Place, Point, Route};
 
 /// Most copies one scattered piece may place.
 const COPIES: usize = 65_536;
@@ -85,17 +83,14 @@ impl Scatter {
         })
     }
 
-    /// Place the copies a trim selects. Tonal artwork also needs to know
-    /// where each one stands.
+    /// Where the copies stand that a trim selects.
     pub(super) fn lay(
         &self,
-        (out, mut copies): (&mut PathBuilder, Option<&mut Vec<Place>>),
-        (art, outline): (&Art, &Path),
-        path: &BezPath,
+        art: &Art,
         space: &FitSpace,
         window: Option<[f64; 2]>,
         budget: &mut Budget,
-    ) -> Result<()> {
+    ) -> Result<Vec<Place>> {
         let &Self {
             spacing,
             phase,
@@ -103,20 +98,26 @@ impl Scatter {
             variation,
             ..
         } = self;
-        let contours = Route::measure(path, budget)?;
-        let total: f64 = contours.iter().map(|route| route.length).sum();
-        ensure!(total.is_finite(), "nonfinite measured path length");
+        // One that goes nowhere has no copies, and no number either.
+        let routes: Vec<Route> = space.contours.iter().filter_map(Route::along).collect();
+        let steps: usize = routes.iter().map(Route::steps).sum();
+        budget.spend(steps as f64, 0.)?;
+        let total: f64 = routes.iter().map(Route::length).sum();
+        // A copy draws the whole edge of the artwork.
+        let curves = art.edges.iter().flat_map(Route::curves);
+        let points: usize = curves.map(|(curve, _)| curve.frame().count() - 1).sum();
         let [start, end] = window.unwrap_or([0., 1.]);
         let mut offset = 0.;
+        let mut copies = Vec::new();
         // Number the original nonempty subpaths before trim. A hidden
         // first subpath still contributes to every later copy's ID.
-        for (subpath, contour) in contours.iter().enumerate() {
-            let length = contour.length;
+        for (subpath, route) in routes.iter().enumerate() {
+            let length = route.length();
             let from = offset;
             offset += length;
             let interval = if [start, end] == [0., 1.] {
                 [0., length]
-            } else if contours.len() == 1 {
+            } else if routes.len() == 1 {
                 // A single closed contour may cross the seam.
                 [start * length, end * length]
             } else {
@@ -130,7 +131,7 @@ impl Scatter {
             let placements = placement::placements(
                 length,
                 interval,
-                contour.closed,
+                route.is_closed(),
                 Pattern {
                     spacing,
                     phase,
@@ -140,20 +141,32 @@ impl Scatter {
                 COPIES,
             )
             .map_err(anyhow::Error::msg)?;
-            if !placements.is_empty() {
-                place_copies(
-                    (out, copies.as_deref_mut()),
-                    art,
-                    outline,
-                    contour,
-                    space,
-                    (&placements, orient, variation.max_scale()),
-                    budget,
-                )?;
-            }
+            budget.spend((placements.len() * points) as f64, 0.)?;
+            let copy = |placed: &Placement| copy(art.size, space.width, route, orient, placed);
+            copies.extend(placements.iter().map(copy));
         }
-        Ok(())
+        Ok(copies)
     }
+}
+
+/// One copy, scaled to the stroke width, with its middle on the contour. It
+/// faces the way the authored contour goes, even if the trim ends in the
+/// middle of a turn.
+fn copy(size: [f32; 2], width: f64, route: &Route, orient: bool, placed: &Placement) -> Place {
+    let Heading { at, way: [x, y] } = route.at(placed.distance);
+    let there = if orient {
+        Place {
+            across: [x, -y, at[0]],
+            down: [y, x, at[1]],
+        }
+    } else {
+        Place::HERE.moved(at)
+    };
+    let size = size.map(f64::from);
+    let scale = width / size[1] * placed.scale;
+    there
+        .after(&Place::turned(placed.rotation))
+        .after(&Place::scaled([scale; 2]).moved(size.map(|side| -scale * side / 2.)))
 }
 
 impl ToneMark {
@@ -198,129 +211,34 @@ impl ToneMark {
     }
 }
 
-/// Scale the whole copy to the stroke width. Its tangent comes from the
-/// authored contour even when the trim ends in the middle of a turn.
-fn place_copies(
-    (out, mut copies): (&mut PathBuilder, Option<&mut Vec<Place>>),
-    art: &Art,
-    outline: &Path,
-    contour: &Route,
-    space: &FitSpace,
-    (placements, orient, max_scale): (&[Placement], bool, f64),
-    budget: &mut Budget,
-) -> Result<()> {
-    let [art_width, art_height] = art.size;
-    let scale = space.width / art_height;
-    // Flatten once, at the largest allowed scale. Removing a larger copy
-    // by trim must not change the surviving copies' curve approximations.
-    let stride = space.scatter_step / (scale * max_scale as f32);
-    let points = polygon_points(outline, stride, false);
-    budget.spend(placements.len() as f64 * points, 0.)?;
-    let polygons = art.polygons(outline, stride, false);
-    for placed in placements {
-        let (at, angle) = contour.frame(placed.distance);
-        let mut matrix = Matrix::translate(at);
-        if orient {
-            matrix.pre_rotate(angle, None);
-        }
-        if placed.rotation != 0. {
-            matrix.pre_rotate(placed.rotation as f32, None);
-        }
-        let copy_scale = scale * placed.scale as f32;
-        matrix.pre_scale((copy_scale, copy_scale), None);
-        matrix.pre_translate((-art_width / 2., -art_height / 2.));
-        if let Some(copies) = &mut copies {
-            copies.push(Place {
-                across: [matrix[0], matrix[1], matrix[2]].map(f64::from),
-                down: [matrix[3], matrix[4], matrix[5]].map(f64::from),
-            });
-        }
-        for polygon in &polygons {
-            let mut placed = vec![Point::default(); polygon.len()];
-            matrix.map_points(&mut placed, polygon);
-            out.add_polygon(&placed, true);
-        }
-    }
-    Ok(())
-}
-
-/// Resolve the same sample as the native outline without rounding endpoints
-/// to Skia coordinates. Only scatter needs this path. Even a fraction of a
-/// pixel lost before subtracting two coordinates can remove an entire copy.
-pub(in crate::render::ncf) fn scatter_path(
+/// The contours of a shape with every digit of its numbers. Even a fraction
+/// of a pixel lost before subtracting two coordinates can remove an entire
+/// copy.
+pub(in crate::render::ncf) fn authored(
     ctx: &Moment<'_>,
-    node: Element<'_, '_>,
-) -> Result<BezPath> {
-    let kind = node.tag_name().name();
-    let mut path = BezPath::new();
-    match kind {
-        "path" => {
-            let data = ctx.path_data(node)?;
-            return curve::curve_with_limit(&data, POINTS as usize).map_err(anyhow::Error::msg);
-        }
+    geometry: &Geometry<'_, '_>,
+) -> Result<Vec<Contour>> {
+    let node = geometry.source;
+    match node.tag_name().name() {
+        "path" => path_data::contours(&ctx.path_data(node)?),
         "line" => {
             let value = |key| ctx.number(node, key, None);
-            path.move_to((value("x1")?, value("y1")?));
-            path.line_to((value("x2")?, value("y2")?));
+            let ends = [[value("x1")?, value("y1")?], [value("x2")?, value("y2")?]];
+            Ok(lines(&ends, false))
         }
-        "polyline" | "polygon" => {
-            let mut points = ctx.points(node)?.into_iter();
-            if let Some([x, y]) = points.next() {
-                path.move_to((x, y));
-                for [x, y] in points {
-                    path.line_to((x, y));
-                }
-                if kind == "polygon" {
-                    path.close_path();
-                }
-            }
-        }
-        "rect" | "ellipse" | "circle" => {
-            // Use the same boxed sample, including live editor overrides.
-            let b = boxed_geometry(ctx, node)?;
-            let [w, h] = b.size;
-            let [u, v] = b.anchor;
-            let [ox, oy] = b.offset;
-            if kind != "rect" {
-                return curve::ellipse(
-                    (0.5 - u).mul_add(w, ox),
-                    (0.5 - v).mul_add(h, oy),
-                    w / 2.,
-                    h / 2.,
-                )
-                .map_err(anyhow::Error::msg);
-            }
-            let x = (-u).mul_add(w, ox);
-            let y = (-v).mul_add(h, oy);
-            let (right, bottom) = (x + w, y + h);
-            let radii = corner_radii(ctx, node)?;
-            let scale = [w, h, w, h]
-                .into_iter()
-                .enumerate()
-                .map(|(i, edge)| (edge, radii[i] + radii[(i + 1) % 4]))
-                .filter(|&(_, sum)| sum > 0.)
-                .map(|(edge, sum)| edge / sum)
-                .fold(1., f64::min);
-            let [tl, tr, br, bl] = radii.map(|r| r * scale);
-            path.move_to((x + tl, y));
-            for (radius, start, end) in [
-                (tr, (right - tr, y), (right, y + tr)),
-                (br, (right, bottom - br), (right - br, bottom)),
-                (bl, (x + bl, bottom), (x, bottom - bl)),
-                (tl, (x, y + tl), (x + tl, y)),
-            ] {
-                path.line_to(start);
-                if radius > 0. {
-                    let radii = kurbo::Vec2::new(radius, radius);
-                    let corner = curve::Arc::new(start.into(), end.into(), radii, 0., false, true);
-                    path.extend(corner.map_err(anyhow::Error::msg)?.cubics());
-                }
-            }
-            path.close_path();
-        }
+        "polyline" => Ok(lines(&ctx.points(node)?, false)),
+        "polygon" => Ok(lines(&ctx.points(node)?, true)),
+        // Only a path loses any on its way into an outline.
+        "rect" | "ellipse" | "circle" => Ok(geometry.region.contours()),
         _ => bail!("a brush requires a directed contour"),
     }
-    Ok(path)
+}
+
+fn lines(points: &[Point], is_closed: bool) -> Vec<Contour> {
+    let lines = points.windows(2).map(|ends| Curve::line(ends[0], ends[1]));
+    Contour::new(lines.collect(), is_closed)
+        .into_iter()
+        .collect()
 }
 
 #[cfg(test)]
@@ -328,30 +246,31 @@ mod tests {
     use super::{
         super::{
             Artwork, Brush, Kind, coverage,
-            tests::{artwork, covers, fitted, sampled_at, sampled_mark, test_tone},
+            tests::{artwork, contours, covers, fitted, sampled_at, sampled_mark, test_tone},
             tone,
         },
         *,
     };
-    use nothing_format::ncf::curve::{curve, ellipse};
-    use std::path::Path as FilePath;
+    use nothing_picture::{Outline, vector};
+    use std::path::Path;
 
     #[test]
     fn scattered_tones_keep_their_facing_and_spacing_at_device_scale() -> Result<()> {
         // Only the corner is selected. It faces the outgoing vertical
         // tangent, so the four bands of steps.png run top to bottom.
-        let file = FilePath::new(env!("CARGO_MANIFEST_DIR"))
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets/steps.png");
         let art = Artwork::open(&file)?;
-        let at = |scale: f32| -> Result<Vec<f32>> {
+        let at = |scale: f64| -> Result<Vec<f32>> {
             let pixel = 1. / scale;
-            let path = kurbo::Affine::scale(f64::from(pixel)) * curve("M40 100H100V160").unwrap();
+            let path = &contours("M40 100H100V160")[0];
+            let path = [path.placed(&Place::scaled([pixel; 2]))];
             let brush = Brush {
                 art: &art,
                 kind: Kind::Scatter(Scatter {
                     variation: Variation::default(),
                     overlap: Overlap::Accumulate,
-                    spacing: 60. / f64::from(scale),
+                    spacing: 60. / scale,
                     phase: 0.,
                     orient: true,
                 }),
@@ -359,10 +278,7 @@ mod tests {
                 ends: [0.; 2],
             };
             let mark = tone(&brush, &path, 20. * pixel, pixel, Some([0.25, 0.5]), None)?.unwrap();
-            let place = Place {
-                across: [scale, 0., 5.].map(f64::from),
-                down: [0., scale, 2.].map(f64::from),
-            };
+            let place = Place::scaled([scale; 2]).moved([5., 2.]);
             Ok(sampled_at(&mark, place))
         };
         let native = at(1.)?;
@@ -383,10 +299,10 @@ mod tests {
 
     #[test]
     fn coincident_opaque_copies_do_not_darken_a_partial_pixel() -> Result<()> {
-        let file = FilePath::new(env!("CARGO_MANIFEST_DIR"))
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets/full.png");
         let art = Artwork::open(&file)?;
-        let route = curve("M40.5 40H60M40.5 40H60").unwrap();
+        let route = contours("M40.5 40H60M40.5 40H60");
         for overlap in [Overlap::Strongest, Overlap::Accumulate] {
             let brush = Brush {
                 art: &art,
@@ -414,7 +330,7 @@ mod tests {
     fn dense_scatter_checks_visible_work_before_sampling() -> Result<()> {
         // All 2,001 copies cover the entire 200 x 200 canvas. The mark
         // fits the mask budget but repeated visits would exceed it.
-        let file = FilePath::new(env!("CARGO_MANIFEST_DIR"))
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets/full.png");
         let art = Artwork::open(&file)?;
         let brush = Brush {
@@ -429,7 +345,7 @@ mod tests {
             profile: None,
             ends: [0.; 2],
         };
-        let route = curve("M90 100H110").unwrap();
+        let route = contours("M90 100H110");
         let mark = tone(&brush, &route, 240., 1., None, None)?.unwrap();
         let check = |side| mark.check_copies(&PixelGrid::new([side; 2], [1.; 2]));
         let error = check(200).unwrap_err();
@@ -481,7 +397,7 @@ mod tests {
                 profile: None,
                 ends: [0.; 2],
             };
-            coverage(&brush, &curve(route).unwrap(), 10., 1., Some([start, end])).unwrap()
+            coverage(&brush, &contours(route), 10., 1., Some([start, end])).unwrap()
         };
         // The cut ends at the turn. The surviving copy still faces down.
         let turn = mark("M0 0H60V60", 0.2, 0.5, 0.);
@@ -538,14 +454,14 @@ mod tests {
 
     #[test]
     fn a_seeded_png_travels_unchanged_across_phase_and_spacing_wraps() -> Result<()> {
-        let file = FilePath::new(env!("CARGO_MANIFEST_DIR"))
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets/steps.png");
         let art = Artwork::open(&file)?;
         // Follow copy 2 on a horizontal route. Shift the whole path back
         // so that the copy always lands at (100,100), with no neighbors.
         let at = |phase, spacing, seed| -> Result<Vec<f32>> {
             let d = phase + 2. * spacing;
-            let route = curve(&format!("M{} 100h512", 100. - d)).unwrap();
+            let route = contours(&format!("M{} 100h512", 100. - d));
             let brush = Brush {
                 art: &art,
                 kind: Kind::Scatter(Scatter {
@@ -634,7 +550,11 @@ mod tests {
     fn scatter_selects_the_same_slot_at_a_half_circle_at_every_scale() -> Result<()> {
         // Four copies on a circle. The third center lies exactly at
         // trim.end. A chord sum shortens the circle and hides this copy.
-        let path = ellipse(100., 100., 80., 80.).unwrap();
+        let path = Outline::Ellipse(Bounds {
+            min: [20.; 2],
+            max: [180.; 2],
+        });
+        let path = path.contours();
         let ink = Artwork::Ink(artwork(20., 10., r#"<path d="M10 0H20V10H10Z"/>"#));
         let gray = test_tone(|_, _| 128);
         let quarter = 40. * std::f64::consts::PI;
@@ -685,25 +605,24 @@ mod tests {
     }
 
     #[test]
-    fn scatter_measures_curves_and_corner_headings_in_local_units() -> Result<()> {
+    fn scatter_measures_curves_and_corner_headings_in_local_units() {
         // A parabola with analytic arc length, a symmetric cubic with
         // speed 300(1 - 2t + 2t²), and a straight cubic with a zero tangent.
-        let path =
-            curve("M0 0Q50 100 100 0 M0 0C0 100 100 100 100 0H140 M0 0C0 0 0 0 0 100").unwrap();
-        let routes = Route::measure(&path, &mut Budget::default())?;
+        let routes =
+            |data| -> Vec<Route> { (contours(data).iter().filter_map(Route::along)).collect() };
+        let near = |a: Point, b: Point| vector::length(vector::minus(a, b)) < 1e-9;
+        let curved = routes("M0 0Q50 100 100 0 M0 0C0 100 100 100 100 0H140 M0 0C0 0 0 0 0 100");
         let parabola = 50. * 5_f64.sqrt() + 25. * 2_f64.asinh();
-        assert!((routes[0].length - parabola).abs() < 1e-7);
-        assert_eq!(routes[0].frame(parabola * 0.5).0, Point::new(50., 50.));
-        assert!((routes[1].length - 240.).abs() < 1e-7);
-        assert_eq!(routes[1].frame(100.).0, Point::new(50., 75.));
-        assert_eq!(routes[1].frame(200.).1, 0.);
-        assert_eq!(routes[2].frame(0.).1, 90.);
-        assert_eq!(routes[2].frame(10.).0, Point::new(0., 10.));
-        let path = curve("M40 40H136.8V160").unwrap();
-        let routes = Route::measure(&path, &mut Budget::default())?;
-        assert_eq!(routes[0].frame(96.8).1, 90.);
-        assert_eq!(routes[0].frame(96.799).1, 0.);
-        Ok(())
+        assert!((curved[0].length() - parabola).abs() < 1e-7);
+        assert!(near(curved[0].at(parabola * 0.5).at, [50., 50.]));
+        assert!((curved[1].length() - 240.).abs() < 1e-7);
+        assert!(near(curved[1].at(100.).at, [50., 75.]));
+        assert_eq!(curved[1].at(200.).way, [1., 0.]);
+        assert_eq!(curved[2].at(0.).way, [0., 1.]);
+        assert!(near(curved[2].at(10.).at, [0., 10.]));
+        let corner = &routes("M40 40H136.8V160")[0];
+        assert_eq!(corner.at(96.8).way, [0., 1.]);
+        assert_eq!(corner.at(96.799).way, [1., 0.]);
     }
 
     #[test]

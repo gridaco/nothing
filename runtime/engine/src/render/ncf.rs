@@ -16,7 +16,6 @@ mod geometry;
 mod media;
 mod mesh;
 mod moment;
-mod outline;
 mod paint;
 mod patch;
 mod path_data;

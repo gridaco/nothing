@@ -1,8 +1,11 @@
-//! Closed polygons: read from an outline, cut, measured and thinned. And how
+//! Closed polygons: read from the edge of an artwork, cut and thinned. And how
 //! much of that one stroke may ask for.
 use super::fit::CHORD;
 use anyhow::{Result, ensure};
-use skia_safe::{ContourMeasureIter, Path, PathVerb, Point};
+use nothing_picture::{
+    Point, Route,
+    vector::{away, dot, minus},
+};
 
 /// Most points one brushed stroke may build: fitted outline points,
 /// sections, the points of every scattered copy and the corners of the
@@ -32,89 +35,41 @@ impl Budget {
     }
 }
 
-/// How many points `polygons` makes from an outline, counted without
-/// making them.
-pub(super) fn polygon_points(outline: &Path, stride: f32, split_lines: bool) -> f64 {
-    let mut count = 0.;
-    for contour in ContourMeasureIter::new(outline, true, Some(4.)) {
-        let mut from = 0.;
-        for verb in contour.verbs() {
-            let to = verb.distance();
-            count += if verb.verb() == PathVerb::Line && !split_lines {
-                1.
-            } else {
-                f64::from(((to - from) / stride).ceil().max(1.))
-            };
-            from = to;
-        }
-    }
-    count
+/// Into how many parts a curve is cut so that none is longer than `stride`.
+fn parts(length: f64, stride: f64) -> f64 {
+    (length / stride).ceil().max(1.)
 }
 
-/// Closed polygons of an outline, one per contour. A fill closes a contour
-/// that is left open. Curves have no edge longer than `stride`, and neither
-/// do lines when `split_lines` is set. Every vertex between two path
-/// segments is kept, so sharp tips survive.
-pub(super) fn polygons(outline: &Path, stride: f32, split_lines: bool) -> Vec<Vec<Point>> {
-    let mut polygons = Vec::new();
-    for contour in ContourMeasureIter::new(outline, true, Some(4.)) {
+/// How many points `polygons` makes, counted without making them.
+pub(super) fn polygon_points(edges: &[Route], stride: f64) -> f64 {
+    let curves = edges.iter().flat_map(Route::curves);
+    curves.map(|(_, [from, to])| parts(to - from, stride)).sum()
+}
+
+/// A polygon for each contour, with no edge longer than `stride`. Every point
+/// between two curves is kept, so sharp tips survive.
+pub(super) fn polygons(edges: &[Route], stride: f64) -> Vec<Vec<Point>> {
+    let polygon = |edge: &Route| {
         let mut points = Vec::new();
-        let mut from = 0.;
-        for verb in contour.verbs() {
-            let to = verb.distance();
-            let pieces = if verb.verb() == PathVerb::Line && !split_lines {
-                1
-            } else {
-                ((to - from) / stride).ceil().max(1.) as usize
-            };
-            // A measured line consists of one segment. Its interior needs
-            // neither another segment search nor a normalized tangent.
-            // At a join (even by rounding) the preceding verb owns the point.
-            let line = match verb.points() {
-                &[a, b] if verb.verb() == PathVerb::Line => Some((a, b - a)),
-                _ => None,
-            };
-            for piece in 0..pieces {
-                let distance = from + (to - from) * piece as f32 / pieces as f32;
-                if let Some((a, delta)) = line
-                    && distance > from
-                    && distance <= to
-                {
-                    points.push(a + delta * ((distance - from) / (to - from)));
-                } else if let Some((point, _)) = contour.pos_tan(distance) {
-                    points.push(point);
-                }
+        for (curve, [from, to]) in edge.curves() {
+            let count = parts(to - from, stride);
+            for part in 0..count as usize {
+                let share = part as f64 / count;
+                points.push(if curve.is_line() || part == 0 {
+                    curve.at(share)
+                } else {
+                    edge.at(from + (to - from) * share).at
+                });
             }
-            from = to;
         }
-        polygons.push(points);
-    }
-    polygons
+        points
+    };
+    edges.iter().map(polygon).collect()
 }
 
-/// Twice-signed area is positive for a polygon that runs clockwise on a
-/// y-down canvas.
-pub(super) fn area(polygon: &[Point]) -> f32 {
-    let mut sum = 0.;
-    for (index, a) in polygon.iter().enumerate() {
-        let b = polygon[(index + 1) % polygon.len()];
-        sum += a.x * b.y - b.x * a.y;
-    }
-    sum
-}
-
-/// Whether a closed polygon encloses a point, by the even-odd rule.
-pub(super) fn contains(polygon: &[Point], point: Point) -> bool {
-    let mut inside = false;
-    for (index, a) in polygon.iter().enumerate() {
-        let b = polygon[(index + 1) % polygon.len()];
-        if (a.y > point.y) != (b.y > point.y)
-            && point.x < a.x + (b.x - a.x) * (point.y - a.y) / (b.y - a.y)
-        {
-            inside = !inside;
-        }
-    }
-    inside
+/// Where an edge crosses a line of constant x.
+fn crossing(a: Point, b: Point, x: f64) -> Point {
+    [x, a[1] + (b[1] - a[1]) * ((x - a[0]) / (b[0] - a[0]))]
 }
 
 /// Visit each directed edge once, sending it only to the runs it meets.
@@ -123,7 +78,7 @@ pub(super) fn contains(polygon: &[Point], point: Point) -> bool {
 /// point on a cut belongs to both neighbors, including a vertical edge.
 pub(super) fn cut_runs(
     polygons: Vec<Vec<Point>>,
-    cuts: &[f32],
+    cuts: &[f64],
     budget: &mut Budget,
 ) -> Result<Vec<Vec<Vec<Point>>>> {
     let count = cuts.len() - 1;
@@ -131,7 +86,7 @@ pub(super) fn cut_runs(
         && polygons
             .iter()
             .flatten()
-            .all(|p| p.x >= cuts[0] && p.x <= cuts[1])
+            .all(|p| p[0] >= cuts[0] && p[0] <= cuts[1])
     {
         return Ok(vec![polygons]);
     }
@@ -139,20 +94,17 @@ pub(super) fn cut_runs(
     let mut owner = vec![None; count];
     for (id, polygon) in polygons.into_iter().enumerate() {
         let mut touched = Vec::new();
-        let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+        let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
         for (index, &a) in polygon.iter().enumerate() {
             let b = polygon[(index + 1) % polygon.len()];
-            left = left.min(a.x);
-            right = right.max(a.x);
-            let first = cuts[1..].partition_point(|x| *x < a.x.min(b.x));
-            let end = cuts[..count].partition_point(|x| *x <= a.x.max(b.x));
+            left = left.min(a[0]);
+            right = right.max(a[0]);
+            let first = cuts[1..].partition_point(|x| *x < a[0].min(b[0]));
+            let end = cuts[..count].partition_point(|x| *x <= a[0].max(b[0]));
             if first >= end {
                 continue;
             }
             budget.spend(0., (end - first) as f64)?;
-            let crossing = |a: Point, b: Point, x| {
-                Point::new(x, a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x)))
-            };
             for run in first..end {
                 let (low, high) = (cuts[run], cuts[run + 1]);
                 let slab = &mut slabs[run];
@@ -164,21 +116,21 @@ pub(super) fn cut_runs(
                 let part = slab.last_mut().unwrap();
                 // Cut the low end first, including when the edge spans
                 // both cuts. Keep the same rounding as successive clips.
-                let start = if a.x < low { crossing(a, b, low) } else { a };
-                let finish = if b.x < low { crossing(a, b, low) } else { b };
-                if a.x < low {
+                let start = if a[0] < low { crossing(a, b, low) } else { a };
+                let finish = if b[0] < low { crossing(a, b, low) } else { b };
+                if a[0] < low {
                     budget.spend(1., 0.)?;
                     part.push(start);
                 }
-                if a.x > high || b.x > high {
+                if a[0] > high || b[0] > high {
                     budget.spend(1., 0.)?;
                     part.push(crossing(start, finish, high));
                 }
-                if b.x <= high {
+                if b[0] <= high {
                     // A vertex right on a cut already belongs to the
                     // preceding run. Charge each extra copy, including
                     // when several cuts round to the same coordinate.
-                    if b.x < low || (run > 0 && b.x == low) {
+                    if b[0] < low || (run > 0 && b[0] == low) {
                         budget.spend(1., 0.)?;
                     }
                     part.push(finish);
@@ -194,11 +146,11 @@ pub(super) fn cut_runs(
             match (left < low, right > high) {
                 (false, false) => part.rotate_right(1),
                 (true, true) => {
-                    let first = if polygon[0].x < low {
+                    let first = if polygon[0][0] < low {
                         // The first point surviving the low cut is an entry.
                         1
                     } else {
-                        let (a, b) = (polygon[0].x <= high, polygon[1].x <= high);
+                        let (a, b) = (polygon[0][0] <= high, polygon[1][0] <= high);
                         usize::from(a != b) + usize::from(b)
                     };
                     part.rotate_left(first);
@@ -210,29 +162,14 @@ pub(super) fn cut_runs(
     Ok(slabs)
 }
 
-/// Last maximum by rounded SkPoint length. Walk backwards so equal lengths
-/// never win, including unequal squares that round to the same square root.
-fn farthest(span: std::ops::Range<usize>, offset: impl Fn(usize) -> Point) -> Option<(f32, usize)> {
-    let mut largest = -1.;
-    let mut best = None;
-    for index in span.rev() {
-        let v = offset(index);
-        let square = v.dot(v);
-        if square <= largest {
-            continue;
-        }
-        let length = if square.is_finite() {
-            largest = square;
-            square.sqrt()
-        } else {
-            // Skia widens overflowing products before taking the root.
-            v.length()
-        };
-        if best.is_none_or(|(max, _)| length.total_cmp(&max).is_gt()) {
-            best = Some((length, index));
-        }
-    }
-    best
+/// How far the farthest of some points is, and the last one that is so far.
+fn farthest(span: std::ops::Range<usize>, offset: impl Fn(usize) -> Point) -> Option<(f64, usize)> {
+    let squares = span.map(|index| {
+        let offset = offset(index);
+        (dot(offset, offset), index)
+    });
+    let farthest = squares.max_by(|a, b| a.0.total_cmp(&b.0));
+    farthest.map(|(square, index)| (square.sqrt(), index))
 }
 
 /// Drop the vertices of a closed polygon that stray less than half of `CHORD`
@@ -245,22 +182,22 @@ pub(super) fn straighten(polygon: &[Point]) -> Vec<Point> {
         return polygon.to_vec();
     }
     // Open the ring at its first vertex and at the one farthest from it.
-    let (_, far) = farthest(1..count, |i| polygon[i] - polygon[0]).unwrap();
+    let (_, far) = farthest(1..count, |i| minus(polygon[i], polygon[0])).unwrap();
     let mut kept = vec![false; count];
     (kept[0], kept[far]) = (true, true);
     let mut spans = vec![(0, far), (far, count)];
     while let Some((from, to)) = spans.pop() {
         let (first, last) = (polygon[from], polygon[to % count]);
-        let along = last - first;
-        let reach = along.dot(along);
+        let along = minus(last, first);
+        let reach = dot(along, along);
         let worst = farthest(from + 1..to, |index| {
-            let delta = polygon[index] - first;
+            let delta = minus(polygon[index], first);
             let share = if reach > 0. {
-                (delta.dot(along) / reach).clamp(0., 1.)
+                (dot(delta, along) / reach).clamp(0., 1.)
             } else {
                 0.
             };
-            delta - along * share
+            away(delta, along, -share)
         });
         if let Some((distance, index)) = worst
             && distance > CHORD / 2.
@@ -278,26 +215,26 @@ pub(super) fn straighten(polygon: &[Point]) -> Vec<Point> {
 
 /// Give a closed polygon a vertex wherever an edge crosses one of the lines
 /// of constant x, listed in rising order.
-pub(super) fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Result<Vec<Point>> {
+pub(super) fn split(polygon: &[Point], lines: &[f64], budget: &mut Budget) -> Result<Vec<Point>> {
     if polygon.is_empty() || lines.is_empty() {
         return Ok(polygon.to_vec());
     }
     let mut out = Vec::with_capacity(polygon.len());
     // Adjacent edges share an endpoint. Keep its lower bound and walk
     // only the lines encountered along the next edge, in either direction.
-    let mut at = lines.partition_point(|line| *line < polygon[0].x);
-    for (a, b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
-        out.push(*a);
+    let mut at = lines.partition_point(|line| *line < polygon[0][0]);
+    for (&a, &b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
+        out.push(a);
         let start = at;
-        while at < lines.len() && lines[at] < b.x {
+        while at < lines.len() && lines[at] < b[0] {
             at += 1;
         }
-        while at > 0 && lines[at - 1] >= b.x {
+        while at > 0 && lines[at - 1] >= b[0] {
             at -= 1;
         }
         let (mut low, high) = (start.min(at), start.max(at));
         // Both endpoints are already in the polygon.
-        while low < high && lines[low] == a.x.min(b.x) {
+        while low < high && lines[low] == a[0].min(b[0]) {
             low += 1;
         }
         if low == high {
@@ -305,8 +242,8 @@ pub(super) fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Re
         }
         let crossed = &lines[low..high];
         budget.spend(crossed.len() as f64, 0.)?;
-        let cut = |line: &f32| Point::new(*line, a.y + (b.y - a.y) * (*line - a.x) / (b.x - a.x));
-        if a.x < b.x {
+        let cut = |line: &f64| crossing(a, b, *line);
+        if a[0] < b[0] {
             out.extend(crossed.iter().map(cut));
         } else {
             out.extend(crossed.iter().rev().map(cut));
@@ -318,71 +255,73 @@ pub(super) fn split(polygon: &[Point], lines: &[f32], budget: &mut Budget) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nothing_picture::{
+        Outline, Pen, Rule,
+        vector::{cross, length},
+    };
 
-    #[test]
-    fn line_samples_match_measured_positions_including_joins() {
-        let path =
-            Path::from_svg("M0 0H127V19H0Z M4.3 2.1L37.2 9.4Q30 0 42 22L0.2 0.7Z M0 0H4096V0.003")
-                .unwrap();
-        let bits = |p: Point| [p.x.to_bits(), p.y.to_bits()];
-        for stride in [0.37, 1.25, 13.] {
-            let rings = polygons(&path, stride, true);
-            for (ring, contour) in rings
-                .iter()
-                .zip(ContourMeasureIter::new(&path, true, Some(4.)))
-            {
-                let mut expected = Vec::new();
-                let mut from = 0.;
-                for verb in contour.verbs() {
-                    let to = verb.distance();
-                    let pieces = ((to - from) / stride).ceil().max(1.) as usize;
-                    for i in 0..pieces {
-                        let distance = from + (to - from) * i as f32 / pieces as f32;
-                        expected.push(bits(contour.pos_tan(distance).unwrap().0));
-                    }
-                    from = to;
-                }
-                assert!(ring.iter().copied().map(bits).eq(expected));
-            }
-        }
+    /// Twice the area, above zero for one that runs clockwise.
+    fn area(polygon: &[Point]) -> f64 {
+        let next = polygon.iter().cycle().skip(1);
+        polygon.iter().zip(next).map(|(&a, &b)| cross(a, b)).sum()
     }
 
     #[test]
-    fn farthest_keeps_the_last_rounded_tie_and_handles_overflow() {
-        let first = Point::new(1., f32::EPSILON.sqrt());
-        let second = Point::new(1., 0.);
-        assert!(first.dot(first) > second.dot(second));
-        assert_eq!(first.length(), second.length());
-        let offsets = [first, second, Point::new(2e20, 0.), Point::new(1e20, 0.)];
-        for end in 0..=offsets.len() {
-            let expected = (0..end)
-                .map(|i| (offsets[i].length(), i))
-                .max_by(|a, b| a.0.total_cmp(&b.0));
-            assert_eq!(farthest(0..end, |i| offsets[i]), expected);
+    fn a_polygon_keeps_every_corner_and_no_edge_is_too_long() {
+        let mut pen = Pen::default();
+        pen.start([0., 0.]);
+        pen.line([127., 0.]);
+        pen.cubic([140., 0.], [150., 40.], [127., 19.]);
+        pen.quad([30., 80.], [0.25, 0.5]);
+        pen.close();
+        let outline = Outline::Trace(pen.finish(Rule::NonZero));
+        let contours = outline.contours();
+        let edges = [Route::along(&contours[0]).unwrap()];
+        for stride in [0.37, 1.25, 13., 1000.] {
+            let made = polygons(&edges, stride);
+            assert_eq!(made[0].len() as f64, polygon_points(&edges, stride));
+            let next = made[0].iter().cycle().skip(1);
+            for (&a, &b) in made[0].iter().zip(next) {
+                let far = length(minus(b, a));
+                assert!(0. < far && far <= stride + 1e-9, "{stride}: {far}");
+            }
+            for curve in &contours[0].curves {
+                assert!(made[0].contains(&curve.start()), "{stride}");
+            }
         }
+        // They stand evenly, the same distance apart on each curve.
+        let fine = &polygons(&edges, 0.37)[0];
+        let mut points = fine.iter().chain(&fine[..1]);
+        for (_, [from, to]) in edges[0].curves() {
+            let count = ((to - from) / 0.37_f64).ceil();
+            for part in 0..count as usize {
+                let at = edges[0].at(from + (to - from) * part as f64 / count).at;
+                assert!(length(minus(at, *points.next().unwrap())) < 1e-6);
+            }
+        }
+        assert_eq!(points.count(), 1);
     }
 
     #[test]
     fn seam_crossings_follow_reversals_and_exclude_both_endpoints() -> Result<()> {
-        let polygon = [(2., 0.), (-1., 3.), (3., 7.), (3., 8.), (1., 10.)].map(Point::from);
+        let polygon = [[2., 0.], [-1., 3.], [3., 7.], [3., 8.], [1., 10.]];
         let mut budget = Budget::default();
         let result = split(&polygon, &[0., 1., 2., 3.], &mut budget)?;
         assert_eq!(
             result,
             [
-                (2., 0.),
-                (1., 1.),
-                (0., 2.),
-                (-1., 3.),
-                (0., 4.),
-                (1., 5.),
-                (2., 6.),
-                (3., 7.),
-                (3., 8.),
-                (2., 9.),
-                (1., 10.)
+                [2., 0.],
+                [1., 1.],
+                [0., 2.],
+                [-1., 3.],
+                [0., 4.],
+                [1., 5.],
+                [2., 6.],
+                [3., 7.],
+                [3., 8.],
+                [2., 9.],
+                [1., 10.]
             ]
-            .map(Point::from)
         );
         assert_eq!(budget.points, 6.);
         Ok(())
@@ -390,17 +329,12 @@ mod tests {
 
     #[test]
     fn an_upright_edge_on_a_line_crosses_no_line() -> Result<()> {
-        let square = [
-            Point::new(0., 0.),
-            Point::new(4., 0.),
-            Point::new(4., 2.),
-            Point::new(0., 2.),
-        ];
+        let square = [[0., 0.], [4., 0.], [4., 2.], [0., 2.]];
         // The right side lies on the second line.
         let mut budget = Budget::default();
         assert_eq!(
             split(&square, &[2., 4.], &mut budget)?,
-            [(0., 0.), (2., 0.), (4., 0.), (4., 2.), (2., 2.), (0., 2.)].map(Point::from)
+            [[0., 0.], [2., 0.], [4., 0.], [4., 2.], [2., 2.], [0., 2.]]
         );
         assert_eq!(budget.points, 2.);
         budget.points = POINTS - 1.;
@@ -412,10 +346,10 @@ mod tests {
     fn each_edge_visits_only_contacted_runs() -> Result<()> {
         // A band split into 400 runs, sampled twice per run on each rail.
         // With inclusive cuts each short edge visits at most two runs.
-        let upper = (0..=800).map(|x| Point::new(x as f32, 0.));
-        let lower = (0..=800).rev().map(|x| Point::new(x as f32, 10.));
-        let band: Vec<_> = upper.chain(lower).collect();
-        let cuts: Vec<_> = (0..=400).map(|i| 2. * i as f32).collect();
+        let upper = (0..=800).map(|x| [f64::from(x), 0.]);
+        let lower = (0..=800).rev().map(|x| [f64::from(x), 10.]);
+        let band: Vec<Point> = upper.chain(lower).collect();
+        let cuts: Vec<f64> = (0..=400).map(|i| 2. * f64::from(i)).collect();
         let mut budget = Budget::default();
         let edges = band.len();
         let slabs = cut_runs(vec![band], &cuts, &mut budget)?;
@@ -424,7 +358,7 @@ mod tests {
             assert_eq!(slab.len(), 1);
             assert_eq!(area(&slab[0]), 2. * 2. * 10.);
         }
-        let edge = vec![Point::new(2., 0.), Point::new(2., 1.), Point::new(2., 2.)];
+        let edge = vec![[2., 0.], [2., 1.], [2., 2.]];
         let mut budget = Budget::default();
         cut_runs(vec![edge], &[0., 2., 2., 4.], &mut budget)?;
         assert_eq!(budget.points, 6.);
@@ -436,8 +370,8 @@ mod tests {
         // Independent reference: clip each side of each run separately.
         // Exercise edges crossing several cuts, retracing one and touching
         // a corner, from every starting vertex in both windings.
-        fn half(polygon: &[Point], x: f32, left: bool) -> Vec<Point> {
-            let inside = |p: &Point| if left { p.x >= x } else { p.x <= x };
+        fn half(polygon: &[Point], x: f64, left: bool) -> Vec<Point> {
+            let inside = |p: &Point| if left { p[0] >= x } else { p[0] <= x };
             if polygon.iter().all(inside) {
                 return polygon.to_vec();
             }
@@ -445,8 +379,8 @@ mod tests {
             for (i, a) in polygon.iter().enumerate() {
                 let b = polygon[(i + 1) % polygon.len()];
                 if inside(a) != inside(&b) {
-                    let t = (x - a.x) / (b.x - a.x);
-                    out.push(Point::new(x, a.y + (b.y - a.y) * t));
+                    let t = (x - a[0]) / (b[0] - a[0]);
+                    out.push([x, a[1] + (b[1] - a[1]) * t]);
                 }
                 if inside(&b) {
                     out.push(b);
@@ -456,15 +390,14 @@ mod tests {
         }
         let cuts = [0., 2., 4., 4., 8., 10.];
         let mut polygon = [
-            (0., 0.),
-            (7., 2.),
-            (2., 3.),
-            (2., 5.),
-            (8., 7.),
-            (10., 6.),
-            (4., 9.),
-        ]
-        .map(Point::from);
+            [0., 0.],
+            [7., 2.],
+            [2., 3.],
+            [2., 5.],
+            [8., 7.],
+            [10., 6.],
+            [4., 9.],
+        ];
         for _ in 0..2 {
             for _ in 0..polygon.len() {
                 let slabs = cut_runs(vec![polygon.to_vec()], &cuts, &mut Budget::default())?;

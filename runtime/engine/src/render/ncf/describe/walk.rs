@@ -610,7 +610,7 @@ fn stroke(
 ) -> Result<Option<Drawing>> {
     let bounds = &geometry.paint_bounds;
     let near = pixels.near(bounds);
-    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel() as f32))
+    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel()))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
     let mark = match mark {
         stroke::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),

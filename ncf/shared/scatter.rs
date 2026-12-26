@@ -41,6 +41,7 @@ impl Variation {
         Ok(Self { seed, size, angle })
     }
 
+    #[allow(dead_code)] // Only the previewer flattens its copies.
     pub fn max_scale(self) -> f64 {
         1. + self.size
     }

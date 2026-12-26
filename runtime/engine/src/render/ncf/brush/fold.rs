@@ -5,26 +5,29 @@ use super::{
     polygons::{Budget, split},
 };
 use anyhow::Result;
-use skia_safe::Point;
+use nothing_picture::{
+    Point,
+    vector::{away, minus},
+};
 
 /// Share of a slab over which a fold that ends at once leaves the artwork.
-const RAMP: f32 = 1e-3;
+const RAMP: f64 = 1e-3;
 
 /// The line in the artwork beyond which a run's bends turn the artwork
 /// over, on one side of the center line. Its image is the path of the points
 /// where neighboring normals meet.
 pub(super) struct Fold {
     /// Artwork x where the line changes direction, each past the one before.
-    edges: Vec<f32>,
+    edges: Vec<f64>,
     /// Artwork y of the line at each edge. Where the run does not fold on
     /// this side the line runs outside the artwork box.
-    lines: Vec<f32>,
+    lines: Vec<f64>,
     /// Which side of the center line it lies on.
-    sign: f32,
+    sign: f64,
 }
 
 impl Fold {
-    pub(super) fn new(sections: &[Section], fit: &Fit<'_>, sign: f32) -> Option<Self> {
+    pub(super) fn new(sections: &[Section], fit: &Fit<'_>, sign: f64) -> Option<Self> {
         let own = |section: &Section| {
             section
                 .fold
@@ -35,15 +38,15 @@ impl Fold {
         }
         let height = fit.size[1];
         let middle = height / 2.;
-        let away = middle + sign * height;
+        let outside = middle + sign * height;
         // The artwork y that lies `offset` from the contour at a distance.
         // Where the mark has no width nothing folds.
-        let line = |offset: f32, distance: f32| {
+        let line = |offset: f64, distance: f64| {
             let width = fit.width(distance);
             if width > 0. {
                 (middle + offset * height / width).clamp(-height, 2. * height)
             } else {
-                away
+                outside
             }
         };
         let (mut edges, mut lines) = (Vec::new(), Vec::new());
@@ -57,22 +60,22 @@ impl Fold {
             // line leaves the artwork across a sliver of the unfolded slab.
             if let ((None, Some(_)), Some(slab)) = (folds, before) {
                 edges.push(at - (fit.x(slab.to) - fit.x(slab.from)) * RAMP);
-                lines.push(away);
+                lines.push(outside);
             }
             edges.push(at);
             lines.push(match folds {
                 (Some([_, before]), Some([after, _])) => line((before + after) / 2., distance),
                 (Some([_, only]), None) | (None, Some([only, _])) => line(only, distance),
-                (None, None) => away,
+                (None, None) => outside,
             });
             if let ((Some(_), None), Some(slab)) = (folds, after) {
                 edges.push(at + (fit.x(slab.to) - fit.x(slab.from)) * RAMP);
-                lines.push(away);
+                lines.push(outside);
             }
         }
-        // Far along the artwork a ramp is shorter than the spacing of the
-        // values that hold it, and would have no width. Keep each edge past
-        // the one before it, so the line has one value at every x.
+        // Far along the artwork a ramp can be shorter than the numbers there
+        // can tell, and would have no width. Keep each edge past the one
+        // before it, so the line has one value at every x.
         for index in 1..edges.len() {
             if edges[index] <= edges[index - 1] {
                 edges[index] = edges[index - 1].next_up();
@@ -81,7 +84,7 @@ impl Fold {
         Some(Self { edges, lines, sign })
     }
 
-    fn at(&self, x: f32) -> f32 {
+    fn at(&self, x: f64) -> f64 {
         let last = self.edges.len() - 1;
         let slab = self.edges.partition_point(|edge| *edge <= x).clamp(1, last) - 1;
         let width = self.edges[slab + 1] - self.edges[slab];
@@ -105,24 +108,21 @@ impl Fold {
         let facing = if near { self.sign } else { -self.sign };
         // The line is straight between its edges and so is every edge of
         // the polygon, so the side changes evenly along each one.
-        let sides: Vec<f32> = polygon
+        let sides: Vec<f64> = polygon
             .iter()
-            .map(|point| (self.at(point.x) - point.y) * facing)
+            .map(|[x, y]| (self.at(*x) - y) * facing)
             .collect();
         if sides.iter().all(|side| *side >= 0.) {
             return Ok(polygon);
         }
         let mut kept: Vec<(Point, bool)> = Vec::new();
-        for (index, a) in polygon.iter().enumerate() {
+        for (index, &a) in polygon.iter().enumerate() {
             let next = (index + 1) % polygon.len();
             let (b, from, to) = (polygon[next], sides[index], sides[next]);
             if (from >= 0.) != (to >= 0.) {
                 budget.spend(1., 0.)?;
                 let share = from / (from - to);
-                kept.push((
-                    Point::new(a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share),
-                    true,
-                ));
+                kept.push((away(a, minus(b, a), share), true));
             }
             if to >= 0. {
                 kept.push((b, false));
@@ -135,12 +135,12 @@ impl Fold {
             out.push(*point);
             let (next, returns) = kept[(index + 1) % kept.len()];
             if *leaves && returns {
-                let (low, high) = (point.x.min(next.x), point.x.max(next.x));
+                let (low, high) = (point[0].min(next[0]), point[0].max(next[0]));
                 let passed = self.edges.partition_point(|edge| *edge <= low)
                     ..self.edges.partition_point(|edge| *edge < high);
                 budget.spend(passed.len() as f64, 0.)?;
-                let line = passed.map(|edge| Point::new(self.edges[edge], self.lines[edge]));
-                if point.x <= next.x {
+                let line = passed.map(|edge| [self.edges[edge], self.lines[edge]]);
+                if point[0] <= next[0] {
                     out.extend(line);
                 } else {
                     out.extend(line.rev());
@@ -157,6 +157,7 @@ mod tests {
         Kind,
         tests::{BOX, artwork, covers, fitted, sampled},
     };
+    use nothing_picture::Place;
 
     #[test]
     fn folded_artwork_adds_to_what_it_lands_on() {
@@ -199,13 +200,7 @@ mod tests {
         assert!(!covers(&mark, 575., 85.));
         // No ink strays from the band and the sweep. Sample the square of
         // 200 units that has the hook at its middle.
-        let fill = |canvas: &skia_safe::Canvas| {
-            let mut paint = skia_safe::Paint::default();
-            paint.set_anti_alias(true);
-            canvas.translate((-450., 0.));
-            canvas.draw_path(&mark, &paint);
-        };
-        let ink = sampled(4, &fill);
+        let ink = sampled(mark, Place::HERE.moved([-450., 0.]));
         for y in 0..200usize {
             for x in 0..200usize {
                 let outside = !(57..143).contains(&y) || x >= 144 || (x >= 102 && y <= 97);

@@ -4,10 +4,8 @@
 //! select ink or copies along the original contour before overlap.
 mod artwork;
 mod contour;
-mod distance;
 mod fit;
 mod fold;
-mod ink;
 mod layout;
 #[path = "../../../../../ncf/shared/scatter.rs"]
 mod placement;
@@ -20,20 +18,20 @@ mod stretch;
 mod strips;
 
 pub(super) use artwork::Artwork;
-pub(super) use fit::Pieces;
 pub(crate) use layout::BrushLayouts;
 pub(super) use profile::unbrushed;
-pub(super) use scatter::scatter_path;
+pub(super) use scatter::authored;
 
-use super::{Element, child, moment::Moment, outline};
+use super::{Element, child, moment::Moment};
 use anyhow::{Context, Result, bail, ensure};
 use fit::{FitSpace, stretch_contours};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::{Mark, Outline, Piece, Place, Ribbon, Shared};
+use nothing_picture::{
+    Contour, Mark, Outline, Pen, Piece, Place, Point, Ribbon, Route, Rule, Shared,
+};
 use polygons::Budget;
 use profile::{Profile, profile};
 use scatter::Scatter;
-use skia_safe::{Path, PathBuilder};
 use stretch::stretch;
 
 enum Kind {
@@ -145,77 +143,81 @@ pub(super) fn of<'a>(ctx: &Moment<'a>, stroke: Element<'_, '_>) -> Result<Option
 }
 
 /// Refit takes trimmed pieces. Progressive and scatter take the original
-/// path with an optional trim interval. For tonal artwork the result is
+/// contours with an optional trim interval. For tonal artwork the result is
 /// the footprint, the region where the tone may lay paint.
-pub(super) fn coverage<'p>(
+pub(super) fn coverage(
     brush: &Brush<'_>,
-    pieces: impl Into<Pieces<'p>>,
-    width: f32,
-    pixel: f32,
+    contours: &[Contour],
+    width: f64,
+    pixel: f64,
     window: Option<[f64; 2]>,
-) -> Result<Path> {
-    let space = FitSpace::new(pieces.into(), width, pixel)?;
-    coverage_in(brush, &space, window, &mut Budget::default(), None)
+) -> Result<Outline> {
+    let space = FitSpace::new(brush, contours, width, pixel);
+    Ok(lay(brush, &space, window, &mut Budget::default())?.footprint)
 }
 
-/// What tonal artwork needs besides the footprint.
+/// What a brush leaves along some contours.
 #[derive(Default)]
 struct Laid {
-    /// The columns along each contour, and the reveal that limits the end of
-    /// its artwork.
+    footprint: Outline,
+    /// For tonal artwork the columns along each contour, and the reveal that
+    /// limits the end of its artwork.
     pieces: Vec<(Piece, Option<progressive::Window>)>,
     copies: Vec<Place>,
 }
 
-fn coverage_in(
+fn lay(
     brush: &Brush<'_>,
     space: &FitSpace,
     window: Option<[f64; 2]>,
     budget: &mut Budget,
-    mut tone: Option<&mut Laid>,
-) -> Result<Path> {
-    let width = space.width;
+) -> Result<Laid> {
+    let mut laid = Laid::default();
     let footprint;
-    let art = match brush.art {
-        Artwork::Ink(art) => art,
+    let (art, tonal) = match brush.art {
+        Artwork::Ink(art) => (art, false),
         Artwork::Tone(tone) => {
             footprint = tone.footprint();
-            &footprint
+            (&footprint, true)
         }
     };
-    let mut out = PathBuilder::new();
-    let outline = art.outline()?;
-    if width <= 0. || outline.is_empty() {
-        return Ok(out.detach());
+    if space.width <= 0. || art.edges.is_empty() {
+        return Ok(laid);
     }
+    let mut pen = Pen::default();
     match &brush.kind {
         Kind::Stretch | Kind::Progressive => {
-            let tonal = matches!(brush.art, Artwork::Tone(_));
-            stretch_contours(brush, space, window, |contour, fit| {
+            let mut draw = |polygon: &[Point]| {
+                pen.polygon(polygon.iter().map(|point| point.map(|at| at * space.unit)));
+            };
+            stretch_contours(brush, space, window, |route, fit| {
                 let ends_early = fit.visible[1] < fit.length && brush.ends[1] > 0.;
                 let limit = fit.reveal.filter(|_| ends_early);
-                let piece = stretch(&mut out, art, &outline, &contour, &fit, budget, tonal)?;
-                if let (Some(laid), Some(piece)) = (tone.as_deref_mut(), piece) {
-                    laid.pieces.push((piece, limit));
-                }
+                let piece = stretch(&mut draw, art, &route, &fit, budget, tonal)?;
+                laid.pieces.extend(piece.map(|piece| (piece, limit)));
                 Ok(())
             })?;
         }
         Kind::Scatter(scatter) => {
-            let Pieces::Scatter(path) = space.pieces else {
-                bail!("scatter requires a sampled path");
-            };
-            let copies = tone.map(|laid| &mut laid.copies);
-            let art = (art, &outline);
-            scatter.lay((&mut out, copies), art, path, space, window, budget)?;
+            laid.copies = scatter.lay(art, space, window, budget)?;
+            let edges = art.edges.iter().map(Route::curves);
+            let edges: Vec<Vec<_>> = edges
+                .map(|curves| curves.map(|(curve, _)| curve).collect())
+                .collect();
+            for copy in &laid.copies {
+                for edge in &edges {
+                    let placed: Vec<_> = edge.iter().map(|curve| curve.placed(copy)).collect();
+                    pen.ring(&placed);
+                }
+            }
         }
     }
-    let footprint = space.local(out.detach());
+    laid.footprint = Outline::Trace(pen.finish(Rule::NonZero));
     ensure!(
-        footprint.is_finite(),
+        laid.footprint.is_finite(),
         "brushed stroke exceeds native coordinates"
     );
-    Ok(footprint)
+    Ok(laid)
 }
 
 /// A brushed mark of tonal artwork, and the region that no part of it leaves.
@@ -236,19 +238,19 @@ impl ToneMark {
 
 /// The mark of a brushed stroke whose artwork is tone, or nothing for ink.
 /// `pixel` is the length of one device pixel in local units.
-pub(super) fn tone<'p>(
+pub(super) fn tone(
     brush: &Brush<'_>,
-    pieces: impl Into<Pieces<'p>>,
-    width: f32,
-    pixel: f32,
+    contours: &[Contour],
+    width: f64,
+    pixel: f64,
     window: Option<[f64; 2]>,
     layouts: Option<&BrushLayouts>,
 ) -> Result<Option<ToneMark>> {
     let Artwork::Tone(tone) = brush.art else {
         return Ok(None);
     };
-    let space = FitSpace::new(pieces.into(), width, pixel)?;
-    // Refit trims are already part of the path. Progressive windows and
+    let space = FitSpace::new(brush, contours, width, pixel);
+    // Refit trims are already part of the contours. Progressive windows and
     // scattered placements have inputs of their own.
     if let (Kind::Stretch, None, Some(layouts)) = (&brush.kind, window, layouts) {
         let (footprint, strips) = layouts.fit(brush, &space)?;
@@ -257,8 +259,7 @@ pub(super) fn tone<'p>(
         return Ok(Some(ToneMark::new(footprint, tone)));
     }
     let mut budget = Budget::default();
-    let mut laid = Laid::default();
-    let footprint = coverage_in(brush, &space, window, &mut budget, Some(&mut laid))?;
+    let laid = lay(brush, &space, window, &mut budget)?;
     let tone = if let Kind::Scatter(scatter) = &brush.kind {
         nothing_picture::Tone::Scattered {
             artwork: tone.artwork.clone(),
@@ -267,79 +268,18 @@ pub(super) fn tone<'p>(
         }
     } else {
         let ribbons = strips::ribbons(tone, space.unit, laid.pieces);
-        if !footprint.is_empty() {
+        if !laid.footprint.is_empty() {
             for ribbon in &ribbons {
                 strips::check(&ribbon.strips, &mut budget)?;
             }
         }
         nothing_picture::Tone::Bent(ribbons)
     };
-    let footprint = Shared::new(outline::outline(&footprint));
-    Ok(Some(ToneMark::new(footprint, tone)))
+    Ok(Some(ToneMark::new(Shared::new(laid.footprint), tone)))
 }
 
 #[cfg(test)]
 mod cases;
-
-/// Strokes for the tests of whoever paints them.
-#[cfg(test)]
-pub(in crate::render) mod samples {
-    use super::{artwork::Tone, *};
-    use nothing_picture::{Format, Pixels};
-    use std::sync::Arc;
-
-    /// Coverage of 100 by 20 pixels.
-    pub(in crate::render) fn coverage(alpha: impl Fn(usize, usize) -> u8) -> Pixels {
-        let bytes = (0..2000).map(|i| alpha(i % 100, i / 100)).collect();
-        Pixels::new([100, 20], Format::Coverage, Arc::new(bytes)).unwrap()
-    }
-
-    /// Artwork that is stretched along a route.
-    pub(in crate::render) struct Stroke<'a> {
-        pub(in crate::render) artwork: &'a Pixels,
-        pub(in crate::render) route: &'a str,
-        pub(in crate::render) width: f32,
-        /// The length of one pixel.
-        pub(in crate::render) pixel: f32,
-        /// How much of the artwork keeps its proportions at either end.
-        pub(in crate::render) ends: [f32; 2],
-        /// How far a reveal has come along the route.
-        pub(in crate::render) reveal: Option<[f64; 2]>,
-    }
-
-    impl<'a> Stroke<'a> {
-        pub(in crate::render) fn new(artwork: &'a Pixels, route: &'a str, width: f32) -> Self {
-            Self {
-                artwork,
-                route,
-                width,
-                pixel: 1.,
-                ends: [0.; 2],
-                reveal: None,
-            }
-        }
-
-        pub(in crate::render) fn mark(&self, layouts: Option<&BrushLayouts>) -> Mark {
-            let art = Artwork::Tone(Tone {
-                artwork: self.artwork.clone(),
-            });
-            let brush = Brush {
-                art: &art,
-                kind: match self.reveal {
-                    Some(_) => Kind::Progressive,
-                    None => Kind::Stretch,
-                },
-                profile: None,
-                ends: self.ends,
-            };
-            let route = Path::from_svg(self.route).unwrap();
-            tone(&brush, &route, self.width, self.pixel, self.reveal, layouts)
-                .unwrap()
-                .unwrap()
-                .mark
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -347,10 +287,11 @@ mod tests {
         artwork::{Art, Tone},
         *,
     };
-    use crate::render::ncf::testing::paint;
-    use nothing_format::ncf::curve::curve;
-    use skia_safe::Paint;
-    use std::{fs, path::Path as FilePath};
+    use crate::render::ncf::{path_data, testing::paint};
+    use nothing_picture::{
+        Blend, Color, Drawing, Fill, Format, Ink, Items, Picture, Pixels, Shape,
+    };
+    use std::{fs, path::Path, sync::Arc};
 
     pub(super) fn artwork(width: f32, height: f32, body: &str) -> Art {
         Art::parse(&format!(
@@ -359,95 +300,82 @@ mod tests {
         .unwrap()
     }
 
-    pub(super) fn fitted(art: &Art, kind: Kind, pieces: &str, width: f32) -> Path {
-        profiled(art, kind, pieces, width, None)
+    pub(super) fn contours(data: &str) -> Vec<Contour> {
+        path_data::contours(data).unwrap()
+    }
+
+    pub(super) fn fitted(art: &Art, kind: Kind, route: &str, width: f64) -> Outline {
+        profiled(art, kind, route, width, None)
     }
 
     pub(super) fn profiled(
         art: &Art,
         kind: Kind,
-        pieces: &str,
-        width: f32,
-        stops: Option<&[[f32; 2]]>,
-    ) -> Path {
-        brushed(art, kind, pieces, width, stops, [0., 0.])
+        route: &str,
+        width: f64,
+        stops: Option<&[[f64; 2]]>,
+    ) -> Outline {
+        brushed(art, kind, route, width, stops, [0., 0.])
     }
 
     pub(super) fn brushed(
         art: &Art,
         kind: Kind,
-        pieces: &str,
-        width: f32,
-        stops: Option<&[[f32; 2]]>,
+        route: &str,
+        width: f64,
+        stops: Option<&[[f64; 2]]>,
         ends: [f32; 2],
-    ) -> Path {
-        let art = Artwork::Ink(art.clone());
-        let profile = stops.map(|stops| Profile {
-            stops: stops.to_vec(),
-        });
+    ) -> Outline {
         let brush = Brush {
-            art: &art,
+            art: &Artwork::Ink(art.clone()),
             kind,
-            profile,
+            profile: stops.map(|stops| Profile {
+                stops: stops.to_vec(),
+            }),
             ends,
         };
-        if brush.scatters() {
-            coverage(&brush, &curve(pieces).unwrap(), width, 1., None).unwrap()
-        } else {
-            coverage(&brush, &Path::from_svg(pieces).unwrap(), width, 1., None).unwrap()
-        }
+        coverage(&brush, &contours(route), width, 1., None).unwrap()
     }
 
     /// A full-height head 10 long, a rail 4 high and a tail 12 high.
     pub(super) const ENDS: &str = r#"<path d="M0 0H10V8H90V4H100V16H90V12H10V20H0Z"/>"#;
 
-    pub(super) fn covers(path: &Path, x: f32, y: f32) -> bool {
-        path.contains((x, y))
+    pub(super) fn covers(outline: &Outline, x: f64, y: f64) -> bool {
+        outline.holds([x, y])
     }
 
     pub(super) const BOX: &str = r#"<path d="M0 0H100V20H0Z"/>"#;
 
-    /// Coverage at one sample per unit, averaged from `scale` squared samples.
-    pub(super) fn sampled(scale: i32, draw: &dyn Fn(&skia_safe::Canvas)) -> Vec<f32> {
-        let size = 200 * scale;
-        let mut surface = skia_safe::surfaces::raster_n32_premul((size, size)).unwrap();
-        surface.canvas().scale((scale as f32, scale as f32));
-        draw(surface.canvas());
-        let info = skia_safe::ImageInfo::new_n32_premul((size, size), None);
-        let mut pixels = vec![0u8; (size * size * 4) as usize];
-        assert!(surface.read_pixels(&info, &mut pixels, (size * 4) as usize, (0, 0)));
-        let mut out = vec![0f32; 200 * 200];
-        for y in 0..size {
-            for x in 0..size {
-                out[((y / scale) * 200 + x / scale) as usize] +=
-                    f32::from(pixels[((y * size + x) * 4 + 3) as usize]);
-            }
-        }
-        out.iter().map(|sum| sum / (scale * scale) as f32).collect()
-    }
-
-    /// How much black ink shows through a mark that stands at `place`, for
-    /// each of 200 by 200 pixels.
-    pub(super) fn sampled_at(mark: &ToneMark, place: Place) -> Vec<f32> {
-        let black = nothing_picture::Color {
+    /// How much black ink a shape shows that stands at `place`, for each of 200
+    /// by 200 pixels.
+    fn painted(shape: Shape, place: Place) -> Vec<f32> {
+        let black = Color {
             red: 0.,
             green: 0.,
             blue: 0.,
             alpha: 1.,
         };
-        let ink = nothing_picture::Ink {
-            fill: nothing_picture::Fill::Color(black),
-            blend: nothing_picture::Blend::Normal,
+        let ink = Ink {
+            fill: Fill::Color(black),
+            blend: Blend::Normal,
         };
-        let mut items = nothing_picture::Items::default();
-        let drawing = nothing_picture::Drawing {
-            shape: nothing_picture::Shape::Mark(mark.mark.clone()),
+        let mut items = Items::default();
+        let drawing = Drawing {
+            shape,
             inks: vec![ink],
         };
         items.push(place, nothing_picture::Kind::Drawing(drawing));
-        let raster = paint(&nothing_picture::Picture::of([200; 2], items)).unwrap();
+        let raster = paint(&Picture::of([200; 2], items)).unwrap();
         let (pixels, _) = raster.rgba.as_chunks::<4>();
         pixels.iter().map(|pixel| pixel[3].into()).collect()
+    }
+
+    pub(super) fn sampled(outline: Outline, place: Place) -> Vec<f32> {
+        painted(Shape::Outline(Shared::new(outline)), place)
+    }
+
+    pub(super) fn sampled_at(mark: &ToneMark, place: Place) -> Vec<f32> {
+        painted(Shape::Mark(mark.mark.clone()), place)
     }
 
     pub(super) fn sampled_mark(mark: &ToneMark) -> Vec<f32> {
@@ -455,7 +383,7 @@ mod tests {
     }
 
     fn sampled_tone(file: &str, route: &str, ends: [f32; 2], profile: Option<Profile>) -> Vec<f32> {
-        let path = FilePath::new(env!("CARGO_MANIFEST_DIR"))
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ncf/conformance/brush-strokes/tonal/assets")
             .join(file);
         let art = Artwork::open(&path).unwrap();
@@ -465,13 +393,16 @@ mod tests {
             profile,
             ends,
         };
-        let path = Path::from_svg(route).unwrap();
-        sampled_mark(&tone(&brush, &path, 40., 1., None, None).unwrap().unwrap())
+        let mark = tone(&brush, &contours(route), 40., 1., None, None);
+        sampled_mark(&mark.unwrap().unwrap())
     }
 
+    /// Tone of 100 by 20 pixels.
     pub(super) fn test_tone(alpha: impl Fn(usize, usize) -> u8) -> Artwork {
+        let bytes = (0..2000).map(|i| alpha(i % 100, i / 100)).collect();
+        let artwork = Pixels::new([100, 20], Format::Coverage, Arc::new(bytes));
         Artwork::Tone(Tone {
-            artwork: samples::coverage(alpha),
+            artwork: artwork.unwrap(),
         })
     }
 
@@ -486,7 +417,7 @@ mod tests {
             profile: None,
             ends: [0., 20.],
         };
-        let path = Path::from_svg("M20 50H120M20 140H120").unwrap();
+        let path = contours("M20 50H120M20 140H120");
         let render = |range| -> Result<Vec<f32>> {
             let mark = tone(&brush, &path, 20., 1., range, None)?.unwrap();
             Ok(sampled_mark(&mark))
@@ -520,7 +451,7 @@ mod tests {
             profile: None,
             ends: [25., 25.],
         };
-        let path = Path::from_svg("M60 100H100V140").unwrap();
+        let path = contours("M60 100H100V140");
         let corner = |window| -> Result<f32> {
             let mark = tone(&brush, &path, 40., 1., Some(window), None)?.unwrap();
             Ok(sampled_mark(&mark)[92 * 200 + 108])
@@ -540,7 +471,7 @@ mod tests {
             profile: None,
             ends: [0.; 2],
         };
-        let path = Path::from_svg("M20 100H180V20H100V180").unwrap();
+        let path = contours("M20 100H180V20H100V180");
         let render = |end| -> Result<Vec<f32>> {
             let mark = tone(&brush, &path, 40., 1., Some([0., end]), None)?.unwrap();
             Ok(sampled_mark(&mark))
@@ -571,7 +502,7 @@ mod tests {
             profile: None,
             ends: [0., 0.],
         };
-        let route = Path::from_svg("M20 100H180M60 20V180").unwrap();
+        let route = contours("M20 100H180M60 20V180");
         let mark = tone(&brush, &route, 40., 1., None, None)?.unwrap();
         let alpha = sampled_mark(&mark);
         // Both lie before the middle of the first half. Past it, the ink starts
@@ -588,14 +519,10 @@ mod tests {
     fn closed_lap_leaves_no_gap_across_the_open_ends() {
         let ink = artwork(100., 20., BOX);
         for i in 0..8 {
-            let y = 100. + i as f32 / 8.;
+            let y = 100. + f64::from(i) / 8.;
             let route = format!("M135 {y}A35 35 0 0 1 65 {y}A35 35 0 0 1 135 {y}Z");
             let shape = fitted(&ink, Kind::Stretch, &route, 40.);
-            let opaque = sampled(1, &|canvas| {
-                let mut paint = Paint::default();
-                paint.set_anti_alias(true);
-                canvas.draw_path(&shape, &paint);
-            });
+            let opaque = sampled(shape, Place::HERE);
             let tone = sampled_tone("full.png", &route, [0., 0.], None);
             for y in 97..104 {
                 for x in 120..150 {

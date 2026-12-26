@@ -1,13 +1,6 @@
 //! What a stroke draws along a contour: the pieces its trim keeps, the side
 //! it lies on, and the region it covers or the brushed mark it leaves.
-use super::{
-    Element,
-    brush::{self, Pieces},
-    child,
-    geometry::Geometry,
-    moment::Moment,
-    outline,
-};
+use super::{Element, brush, child, geometry::Geometry, moment::Moment};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_picture::{Cap, Contour, Curve, Join, Merge, Outline, Route, Shared, Stroke};
 
@@ -39,7 +32,7 @@ pub(super) fn mark(
     ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
-    pixel: Option<f32>,
+    pixel: Option<f64>,
 ) -> Result<Mark> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
@@ -129,29 +122,27 @@ pub(super) fn mark(
         let at_brush = |error: anyhow::Error| {
             ctx.error(child(node, "brush").unwrap_or(node), format!("{error:#}"))
         };
-        let path = &outline::path(&pieces.unwrap_or_else(|| region.contours()));
+        let contours = if brush.scatters() {
+            brush::authored(ctx, geometry).map_err(at_brush)?
+        } else {
+            pieces.unwrap_or_else(|| region.contours())
+        };
+        let width = f64::from(width);
         let layouts = ctx.kept.map(|kept| &kept.layouts);
         if pixel.is_none()
             && let Some(layouts) = layouts
-            && let Some(footprint) = layouts.local_footprint(&brush, path, width, window)
+            && let Some(footprint) = layouts.local_footprint(&brush, &contours, width, window)
         {
             return Ok(Mark::Region(footprint));
         }
-        let sampled;
-        let pieces = if brush.scatters() {
-            sampled = brush::scatter_path(ctx, geometry.source).map_err(at_brush)?;
-            Pieces::Scatter(&sampled)
-        } else {
-            Pieces::from(path)
-        };
         if let Some(pixel) = pixel
-            && let Some(mark) = brush::tone(&brush, pieces.clone(), width, pixel, window, layouts)
-                .map_err(at_brush)?
+            && let Some(mark) =
+                brush::tone(&brush, &contours, width, pixel, window, layouts).map_err(at_brush)?
         {
             return Ok(Mark::Tone(mark));
         }
-        return brush::coverage(&brush, pieces, width, pixel.unwrap_or(1.), window)
-            .map(|path| Mark::Region(Shared::new(outline::outline(&path))))
+        return brush::coverage(&brush, &contours, width, pixel.unwrap_or(1.), window)
+            .map(|covered| Mark::Region(Shared::new(covered)))
             .map_err(at_brush);
     }
     let width = f64::from(width);

@@ -1,23 +1,15 @@
 //! What a brush is made of: ink from an SVG file, or tone from a PNG image.
-use super::{
-    ink::{joined, resolve, written},
-    polygons::{area, contains, polygons},
-    progressive,
-};
+use super::{super::path_data, progressive};
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::UnqualifiedAttributes;
-use nothing_picture::{Format, Pixels};
-use skia_safe::{Path, PathFillType, Point};
+use nothing_picture::{Bounds, Curve, Format, Merge, Outline, Pixels, Route, Rule};
 use std::{
     fs,
     hash::{Hash, Hasher},
-    path::Path as FilePath,
+    path::Path,
     sync::Arc,
 };
 
-/// How finely the artwork is read: the longer side of its box over this is
-/// the longest edge a flattened curve keeps.
-const READ: f32 = 1024.;
 const SVG: &str = "http://www.w3.org/2000/svg";
 /// The PNG signature. Artwork that begins with it is read as tone.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -40,7 +32,7 @@ impl Artwork {
 
     /// Read the artwork a brush names. A PNG signature selects tone, and
     /// anything else is read as an SVG document.
-    pub(in crate::render::ncf) fn open(path: &FilePath) -> Result<Self> {
+    pub(in crate::render::ncf) fn open(path: &Path) -> Result<Self> {
         crate::media::probe::check_regular_file(path)?;
         let bytes =
             fs::read(path).with_context(|| format!("read brush artwork {}", path.display()))?;
@@ -62,7 +54,7 @@ pub(in crate::render::ncf) struct Tone {
 }
 
 impl Tone {
-    fn decode(path: &FilePath) -> Result<Self> {
+    fn decode(path: &Path) -> Result<Self> {
         let raster = crate::render::image::paint_image(path)
             .with_context(|| format!("decode brush artwork {}", path.display()))?;
         // Premultiplying leaves alpha as the file states it.
@@ -90,12 +82,7 @@ impl Tone {
     /// The whole box as ink. Its fitted image is where the tone may lay
     /// paint, and its anti-aliased edge is the edge of the mark.
     pub(super) fn footprint(&self) -> Art {
-        let [width, height] = self.size();
-        Art {
-            size: self.size(),
-            data: format!("M0 0H{width}V{height}H0Z"),
-            reversed: vec![false],
-        }
+        Art::new(self.size(), &whole(self.size()))
     }
 }
 
@@ -109,17 +96,20 @@ impl Hash for Tone {
 /// Brush artwork read as geometry. Its length runs along +x from zero and
 /// its height is centered on `size[1] / 2`. The stroke's paint stack
 /// supplies color.
-///
-/// Scene files cross threads, so the artwork keeps resolved path data and
-/// builds its outline when a frame needs it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(in crate::render::ncf) struct Art {
     pub(super) size: [f32; 2],
-    /// Contours of the ink that do not cross, clipped to the artwork box.
-    data: String,
-    /// Contours to traverse backwards, so that every inked region winds the
-    /// same way and overlapping copies add up.
-    reversed: Vec<bool>,
+    /// The edge of the ink, as far as the artwork box shows it. Each contour
+    /// has the ink to its right, so overlapping copies add up.
+    pub(super) edges: Vec<Route>,
+}
+
+/// The whole artwork box.
+fn whole(size: [f32; 2]) -> Outline {
+    Outline::from(Bounds {
+        min: [0.; 2],
+        max: size.map(f64::from),
+    })
 }
 
 /// SVG presentation that a path takes from itself or its groups.
@@ -127,10 +117,15 @@ pub(in crate::render::ncf) struct Art {
 struct Presentation {
     filled: bool,
     stroked: bool,
-    rule: PathFillType,
+    rule: Rule,
 }
 
 impl Art {
+    fn new(size: [f32; 2], ink: &Outline) -> Self {
+        let edges = ink.rings().iter().filter_map(Route::along).collect();
+        Self { size, edges }
+    }
+
     pub(super) fn parse(source: &str) -> Result<Self> {
         let doc = roxmltree::Document::parse(source)
             .context("brush artwork must be well-formed XML without a document type")?;
@@ -169,75 +164,12 @@ impl Art {
         let presentation = Presentation {
             filled: true,
             stroked: false,
-            rule: PathFillType::Winding,
+            rule: Rule::NonZero,
         };
         read_ink(root, presentation, &mut fills)?;
-        let Some(ink) = joined(&fills, size) else {
-            // Skia gave up. The reader resolves the same ink as polygons,
-            // which already wind the way the fit needs.
-            let rings = resolve(&fills, size);
-            return Ok(Self {
-                size,
-                data: written(&rings),
-                reversed: vec![false; rings.len()],
-            });
-        };
-        // The resolved contours do not cross. One that lies inside an odd
-        // number of the others bounds a hole.
-        let contours = polygons(&ink, size[0].max(size[1]) / READ, true);
-        let reversed = contours
-            .iter()
-            .enumerate()
-            .map(|(index, contour)| {
-                if contour.len() < 3 {
-                    return false;
-                }
-                let probe = Point::new(
-                    (contour[0].x + contour[1].x) / 2.,
-                    (contour[0].y + contour[1].y) / 2.,
-                );
-                let depth = contours
-                    .iter()
-                    .enumerate()
-                    .filter(|(other, polygon)| *other != index && contains(polygon, probe))
-                    .count();
-                (area(contour) > 0.) != (depth % 2 == 0)
-            })
-            .collect();
-        Ok(Self {
-            size,
-            data: if ink.is_empty() {
-                String::new()
-            } else {
-                ink.to_svg()
-            },
-            reversed,
-        })
-    }
-
-    pub(super) fn outline(&self) -> Result<Path> {
-        if self.data.is_empty() {
-            return Ok(Path::new());
-        }
-        crate::render::path::parse_geometry(&self.data)
-    }
-
-    /// Closed polygons of the ink. Inked regions run clockwise on a y-down
-    /// canvas and holes run the other way.
-    pub(super) fn polygons(
-        &self,
-        outline: &Path,
-        stride: f32,
-        split_lines: bool,
-    ) -> Vec<Vec<Point>> {
-        let mut polygons = polygons(outline, stride, split_lines);
-        for (polygon, reversed) in polygons.iter_mut().zip(&self.reversed) {
-            if *reversed {
-                polygon.reverse();
-            }
-        }
-        polygons.retain(|polygon| polygon.len() >= 3);
-        polygons
+        let ink = Outline::merged(&fills.iter().collect::<Vec<_>>(), Merge::Union);
+        let shown = Outline::merged(&[&ink, &whole(size)], Merge::Intersection);
+        Ok(Self::new(size, &shown))
     }
 }
 
@@ -249,7 +181,7 @@ impl Art {
 fn read_ink(
     root: roxmltree::Node<'_, '_>,
     defaults: Presentation,
-    fills: &mut Vec<Path>,
+    fills: &mut Vec<Outline>,
 ) -> Result<()> {
     // Keep one child iterator and inherited style per open element. SVG
     // groups may nest to any depth, independent of the thread's stack.
@@ -314,8 +246,8 @@ fn read_presentation(
     }
     match node.unqualified_attribute("fill-rule").map(str::trim) {
         None => (),
-        Some("nonzero") => presentation.rule = PathFillType::Winding,
-        Some("evenodd") => presentation.rule = PathFillType::EvenOdd,
+        Some("nonzero") => presentation.rule = Rule::NonZero,
+        Some("evenodd") => presentation.rule = Rule::EvenOdd,
         Some(other) => bail!("unknown brush artwork fill-rule {other}"),
     }
     Ok(presentation)
@@ -324,7 +256,7 @@ fn read_presentation(
 fn read_path(
     node: roxmltree::Node<'_, '_>,
     presentation: Presentation,
-    fills: &mut Vec<Path>,
+    fills: &mut Vec<Outline>,
 ) -> Result<()> {
     ensure!(
         !presentation.stroked,
@@ -333,20 +265,12 @@ fn read_path(
     if !presentation.filled {
         return Ok(());
     }
-    let outline = crate::render::path::parse_geometry(
-        node.unqualified_attribute("d")
-            .context("brush artwork path needs d")?,
-    )
-    .context("brush artwork path")?
-    .with_fill_type(presentation.rule);
-    fills.push(outline);
+    let data = node
+        .unqualified_attribute("d")
+        .context("brush artwork path needs d")?;
+    let drawn = path_data::draw(data, presentation.rule).context("brush artwork path")?;
+    fills.push(drawn.outline);
     Ok(())
-}
-
-impl PartialEq for Art {
-    fn eq(&self, other: &Self) -> bool {
-        self.size == other.size && self.data == other.data && self.reversed == other.reversed
-    }
 }
 
 impl Eq for Art {}
@@ -354,7 +278,11 @@ impl Eq for Art {}
 impl Hash for Art {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.size.map(f32::to_bits).hash(state);
-        self.data.hash(state);
+        let curves = self.edges.iter().flat_map(Route::curves);
+        for number in curves.flat_map(|(curve, _)| Curve::frame(curve)).flatten() {
+            // Zero is zero, whichever sign it has.
+            (number + 0.).to_bits().hash(state);
+        }
     }
 }
 
@@ -362,9 +290,12 @@ impl Hash for Art {
 mod tests {
     use super::super::{
         Kind,
+        polygons::polygons,
         tests::{artwork, covers, fitted},
     };
     use super::*;
+    use nothing_picture::Point;
+    use std::fmt::Write as _;
 
     #[test]
     fn artwork_outside_the_profile_is_reported() {
@@ -407,19 +338,13 @@ mod tests {
 
         // A group passes its fill to its paths, and unfilled paths ink nothing.
         let unfilled = svg(r#"<title>Tip</title><g fill="none"><path d="M0 0H5V5H0Z"/></g>"#);
-        assert!(unfilled.unwrap().outline().unwrap().is_empty());
+        assert!(unfilled.unwrap().edges.is_empty());
         let filled = svg(r##"<g fill="none"><path fill="#102030" d="M0 0H5V5H0Z"/></g>"##);
-        assert!(!filled.unwrap().outline().unwrap().is_empty());
+        assert!(!filled.unwrap().edges.is_empty());
         // A path may describe itself, and empty path data inks nothing.
         let described = svg(r#"<path d="M0 0H5V5H0Z"><title>Tip</title></path>"#);
-        assert!(!described.unwrap().outline().unwrap().is_empty());
-        assert!(
-            svg(r#"<path d=""/>"#)
-                .unwrap()
-                .outline()
-                .unwrap()
-                .is_empty()
-        );
+        assert!(!described.unwrap().edges.is_empty());
+        assert!(svg(r#"<path d=""/>"#).unwrap().edges.is_empty());
     }
 
     #[test]
@@ -444,5 +369,173 @@ mod tests {
         let mark = fitted(&art, Kind::Stretch, "M0 0H100", 20.);
         assert!(covers(&mark, 50., 9.5) && !covers(&mark, 50., 10.5));
         assert!(!covers(&mark, -1., 0.) && !covers(&mark, 101., 0.));
+    }
+
+    /// How often the edge of the ink runs around a point.
+    fn winding(polygons: &[Vec<Point>], [x, y]: Point) -> i32 {
+        let mut winding = 0;
+        for polygon in polygons {
+            for (index, a) in polygon.iter().enumerate() {
+                let b = polygon[(index + 1) % polygon.len()];
+                if (a[1] > y) != (b[1] > y) && x < a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])
+                {
+                    winding += if b[1] > a[1] { 1 } else { -1 };
+                }
+            }
+        }
+        winding
+    }
+
+    /// Check that the edge of what some fills draw runs once around each point
+    /// that one of them holds inside the box, and not at all around others.
+    fn reads(fills: &[(&str, Rule)], size: [f32; 2]) {
+        let paths = fills.iter().map(|(data, rule)| {
+            let rule = [("nonzero", Rule::NonZero), ("evenodd", Rule::EvenOdd)]
+                .into_iter()
+                .find_map(|(name, named)| (named == *rule).then_some(name));
+            format!(r#"<path fill-rule="{}" d="{data}"/>"#, rule.unwrap())
+        });
+        let art = artwork(size[0], size[1], &paths.collect::<String>());
+        let edges = polygons(&art.edges, 0.05);
+        let written: Vec<Outline> = (fills.iter())
+            .map(|(data, rule)| path_data::draw(data, *rule).unwrap().outline)
+            .collect();
+        let is_inked =
+            |at: Point| whole(size).holds(at) && written.iter().any(|fill| fill.holds(at));
+        let mut compared = 0;
+        for row in 0..90 {
+            for column in 0..90 {
+                let at = [
+                    -3.3712 + f64::from(column) * f64::from(size[0] + 7.) / 90.,
+                    -3.6159 + f64::from(row) * f64::from(size[1] + 7.) / 90.,
+                ];
+                let inked = is_inked(at);
+                if winding(&edges, at) == i32::from(inked) {
+                    compared += 1;
+                    continue;
+                }
+                // Only a point too near an edge to call may differ.
+                let settled = [[2e-3, 0.], [-2e-3, 0.], [0., 2e-3], [0., -2e-3]]
+                    .iter()
+                    .all(|off| is_inked([at[0] + off[0], at[1] + off[1]]) == inked);
+                assert!(!settled, "{fills:?} at {at:?}");
+            }
+        }
+        assert!(compared > 8000, "{fills:?}: {compared}");
+    }
+
+    #[test]
+    fn fills_that_cross_and_overlap_are_one_ink() {
+        let (nonzero, even_odd) = (Rule::NonZero, Rule::EvenOdd);
+        let size = [20., 20.];
+        for rule in [nonzero, even_odd] {
+            for data in [
+                // A bow tie and a five-pointed star.
+                "M2 2L18 18L18 2L2 18Z",
+                "M10 1L15.3 17.3L1.4 7.2L18.6 7.2L4.7 17.3Z",
+                // One ring inside another, the same way round and the other.
+                "M2 2H18V18H2ZM6 6H14V14H6Z",
+                "M2 2H18V18H2ZM6 6V14H14V6Z",
+                // The same ring twice.
+                "M2 2H18V18H2ZM2 2H18V18H2Z",
+                // Rings that share a corner, and rings that share a side.
+                "M2 2H10V10H2ZM10 10H18V18H10Z",
+                "M2 2H10V10H2ZM10 2H18V10H10Z",
+                "M2 2H18V10H2ZM2 10H18V18H2Z",
+                "M2 2H18V10H2ZM18 10H2V18H18Z",
+                // Ink that leaves the artwork box, and a ring left open.
+                "M-5 5H25V15H-5ZM5 -5L25 10L5 25Z",
+                "M3 3L17 4L16 17L4 16",
+                // A line that doubles back on itself.
+                "M2 10H18H6V16H2Z",
+            ] {
+                reads(&[(data, rule)], size);
+            }
+        }
+        // Each fill keeps its own rule.
+        reads(
+            &[
+                ("M2 2H14V14H2ZM5 5H11V11H5Z", even_odd),
+                ("M8 8H18V18H8Z", nonzero),
+                ("M1 12L19 13L1 14L19 15Z", nonzero),
+            ],
+            size,
+        );
+        // Curves, a hole and ink past the box.
+        reads(
+            &[
+                (
+                    "M10 2C16 2 18 6 18 10S14 18 10 18S2 14 2 10S4 2 10 2Z",
+                    nonzero,
+                ),
+                ("M-4 8H24V12H-4ZM6 9V11H14V9Z", nonzero),
+                ("M4 4H9V9H4ZM5 5H8V8H5Z", even_odd),
+            ],
+            size,
+        );
+    }
+
+    #[test]
+    fn fills_drawn_at_random_are_one_ink() {
+        // Corners on whole numbers make lines share ends, lie on one another
+        // and run along the box far more often than chance would.
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut draw = |limit: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % limit
+        };
+        for _ in 0..80 {
+            let fills: Vec<(String, Rule)> = (0..=draw(3))
+                .map(|_| {
+                    let mut data = String::new();
+                    for corner in 0..5 + draw(12) {
+                        let verb = if corner == 0 { 'M' } else { 'L' };
+                        let (x, y) = (draw(25) as i64 - 2, draw(25) as i64 - 2);
+                        let _ = write!(data, "{verb}{x} {y}");
+                    }
+                    data.push('Z');
+                    let rule = [Rule::NonZero, Rule::EvenOdd][draw(2) as usize];
+                    (data, rule)
+                })
+                .collect();
+            let fills: Vec<(&str, Rule)> = fills
+                .iter()
+                .map(|(data, rule)| (data.as_str(), *rule))
+                .collect();
+            reads(&fills, [20., 20.]);
+        }
+    }
+
+    #[test]
+    fn a_long_outline_that_meets_the_box_is_read() {
+        // A band from one end of the artwork box to the other whose edges
+        // each run for more than a thousand lines.
+        let count = 1200;
+        let mut data = String::new();
+        let mut corner = |index: usize, level: f32, swing: f32, rate: f32| {
+            let verb = if data.is_empty() { 'M' } else { 'L' };
+            let x = 1000. * index as f32 / (count - 1) as f32;
+            let y = level + swing * (index as f32 * rate).sin();
+            let _ = write!(data, "{verb}{x} {y}");
+        };
+        (0..count).for_each(|index| corner(index, 20., 2., 0.37));
+        (0..count)
+            .rev()
+            .for_each(|index| corner(index, 80., 3., 1.3));
+        let art = artwork(1000., 100., &format!(r#"<path d="{data}Z"/>"#));
+        let mark = fitted(&art, Kind::Stretch, "M0 0H1000", 100.);
+        for (x, y) in [(500., 0.), (3., 0.), (997., 0.), (500., -25.), (500., 25.)] {
+            assert!(covers(&mark, x, y), "({x}, {y})");
+        }
+        assert!(!covers(&mark, 500., -35.) && !covers(&mark, 500., 35.));
+
+        // The same band inside another one.
+        let inner = data.replace('M', "M0 0H1000V100H0ZM");
+        let art = artwork(1000., 100., &format!(r#"<path d="{inner}Z"/>"#));
+        let mark = fitted(&art, Kind::Stretch, "M0 0H1000", 100.);
+        assert!(covers(&mark, 500., -45.) && covers(&mark, 500., 0.) && covers(&mark, 500., 45.));
+        assert!(!covers(&mark, 500., -51.) && !covers(&mark, 500., 51.));
     }
 }

@@ -2,29 +2,28 @@
 //! that gives whoever lays them.
 use super::{
     artwork::Tone,
-    contour::{Corner, Section},
+    contour::{Corner, Section, frame},
     fit::{Fit, ToneSample},
     polygons::Budget,
     progressive::Window,
 };
 use anyhow::{Result, ensure};
-use nothing_picture::{Column, Piece, Ribbon, Run, Shared, Strips, Turn};
-use skia_safe::ContourMeasure;
+use nothing_picture::{Column, Heading, Piece, Point, Ribbon, Route, Run, Shared, Strips, Turn};
 use std::mem::take;
 
 /// Fewest and most rows across a piece.
 const ROWS: [usize; 2] = [2, 48];
 /// Fit units of stroke width per row, before the limits.
-const ROW_SPAN: f32 = 6.;
+const ROW_SPAN: f64 = 6.;
 
 /// The distances along one smooth run where a column stands: its ends, every
 /// change of its bend and every knot of the width. None if a reveal hides it.
 pub(super) fn stations(
     fit: &Fit<'_>,
-    ends: [f32; 2],
+    ends: [f64; 2],
     sections: &[Section],
-    knots: &[f32],
-) -> Vec<f32> {
+    knots: &[f64],
+) -> Vec<f64> {
     // Keep distances before mapping to artwork x. A collapsed slice
     // cannot be inverted. Never lay artwork on a hidden interval.
     let lo = ends[0].max(fit.visible[0]);
@@ -40,7 +39,7 @@ pub(super) fn stations(
                 .filter(|&at| at > lo && at < hi),
         );
         run.extend(knots.iter().copied().filter(|&at| at > lo && at < hi));
-        run.sort_by(f32::total_cmp);
+        run.sort_by(f64::total_cmp);
         run.dedup();
     }
     run
@@ -49,15 +48,15 @@ pub(super) fn stations(
 /// The columns along one contour. `stations` lists the distances along each
 /// smooth run where one stands, and none for a hidden run.
 pub(super) fn piece(
-    contour: &ContourMeasure,
+    route: &Route,
     fit: &Fit<'_>,
     corners: &[Corner],
-    stations: &[Vec<f32>],
+    stations: &[Vec<f64>],
 ) -> Piece {
-    let open = !contour.is_closed();
+    let open = !route.is_closed();
     let [start, end] = fit.visible;
     let mut runs = Vec::with_capacity(stations.len());
-    for (index, stations) in stations.iter().enumerate() {
+    for stations in stations {
         let (Some(&lo), Some(&hi)) = (stations.first(), stations.last()) else {
             continue;
         };
@@ -65,26 +64,16 @@ pub(super) fn piece(
             lo == start && (open || start > 0.),
             hi == end && (open || end < fit.length),
         ];
-        let entering = index
-            .checked_sub(1)
-            .map(|index| &corners[index])
-            .filter(|corner| corner.at == lo);
-        let leaving = corners.get(index).filter(|corner| corner.at == hi);
         let last = stations.len() - 1;
         let mut columns = Vec::with_capacity(stations.len());
         let mut run_ends = [false; 2];
         for (index, &distance) in stations.iter().enumerate() {
-            let frame = match (entering, leaving) {
-                (Some(corner), _) if index == 0 => Some((corner.vertex, corner.after)),
-                (_, Some(corner)) if index == last => Some((corner.vertex, corner.before)),
-                _ => contour.pos_tan(distance),
-            };
-            let Some((at, along)) = frame else { continue };
-            let column = |ToneSample { x, width }| Column {
-                at: [at.x, at.y],
-                along: [along.x, along.y],
-                x,
-                width,
+            let Heading { at, way } = frame(route, [lo, hi], distance);
+            let column = |sample: ToneSample| Column {
+                at: short(at),
+                along: short(way),
+                x: sample.x as f32,
+                width: sample.width as f32,
             };
             let [incoming, outgoing] = fit.tone_samples(distance);
             run_ends[1] = index == last && ends[1];
@@ -112,6 +101,11 @@ pub(super) fn piece(
     }
 }
 
+/// A point as strips hold it.
+fn short(point: Point) -> [f32; 2] {
+    point.map(|at| at as f32)
+}
+
 /// A single column shows nothing unless the mark ends there.
 fn keep(runs: &mut Vec<Run>, mut columns: Vec<Column>, ends: [bool; 2]) {
     if columns.len() > 1 || ends != [false; 2] {
@@ -129,13 +123,13 @@ fn turn(corner: &Corner, fit: &Fit<'_>) -> Turn {
     let first = (arrival.x + 0.5).floor() as usize;
     let end = (sample.x - 0.5).ceil() as usize;
     let centers = (first..end).map(|index| index as f32 + 0.5);
-    let other = (arrival.x != sample.x).then_some(arrival.x);
+    let other = (arrival.x != sample.x).then_some(arrival.x as f32);
     Turn {
-        at: [corner.vertex.x, corner.vertex.y],
-        along: [corner.before, corner.after].map(|along| [along.x, along.y]),
-        angle: corner.turn,
-        width: sample.width,
-        columns: std::iter::once(sample.x)
+        at: short(corner.vertex),
+        along: [corner.before, corner.after].map(short),
+        angle: corner.turn as f32,
+        width: sample.width as f32,
+        columns: std::iter::once(sample.x as f32)
             .chain(centers)
             .chain(other)
             .collect(),
@@ -146,9 +140,10 @@ fn turn(corner: &Corner, fit: &Fit<'_>) -> Turn {
 /// own artwork, limited by how far its bristles have come.
 pub(super) fn ribbons(
     tone: &Tone,
-    scale: f32,
+    scale: f64,
     pieces: Vec<(Piece, Option<Window>)>,
 ) -> Vec<Ribbon> {
+    let scale = scale as f32;
     let whole = |pieces| Ribbon {
         artwork: tone.artwork.clone(),
         strips: Shared::new(Strips { scale, pieces }),
@@ -226,23 +221,41 @@ pub(super) fn bytes(strips: &Strips) -> usize {
 mod tests {
     use super::super::{
         Artwork, Brush, Kind, Profile,
-        samples::{Stroke, coverage},
+        tests::{contours, test_tone},
         tone,
     };
     use super::*;
-    use skia_safe::Path;
+    use nothing_picture::Pixels;
 
-    fn bent(mark: nothing_picture::Mark) -> Vec<Ribbon> {
-        match mark.tone {
+    fn plain(art: &Artwork) -> Brush<'_> {
+        Brush {
+            art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [0.; 2],
+        }
+    }
+
+    /// What a brush lays along a route, as far as a reveal has come.
+    fn bent(brush: &Brush<'_>, route: &str, width: f64, reveal: Option<[f64; 2]>) -> Vec<Ribbon> {
+        let mark = tone(brush, &contours(route), width, 1., reveal, None);
+        match mark.unwrap().unwrap().mark.tone {
             nothing_picture::Tone::Bent(ribbons) => ribbons,
             nothing_picture::Tone::Scattered { .. } => panic!("a stretched mark"),
         }
     }
 
+    fn pixels(art: &Artwork) -> &Pixels {
+        let Artwork::Tone(tone) = art else {
+            panic!("tone")
+        };
+        &tone.artwork
+    }
+
     #[test]
     fn an_open_stroke_ends_and_a_closed_lap_does_not() {
-        let art = coverage(|_, _| 255);
-        let [ribbon] = &bent(Stroke::new(&art, "M10 20H110", 20.).mark(None))[..] else {
+        let art = test_tone(|_, _| 255);
+        let [ribbon] = &bent(&plain(&art), "M10 20H110", 20., None)[..] else {
             panic!("one artwork")
         };
         let column = |at, x| Column {
@@ -252,20 +265,20 @@ mod tests {
             width: 20.,
         };
         let straight = Run::new(vec![column(10., 0.), column(110., 100.)], [true; 2]).unwrap();
-        assert_eq!(ribbon.artwork, art);
+        assert_eq!(ribbon.artwork, *pixels(&art));
         assert_eq!(ribbon.strips.pieces.len(), 1);
         assert_eq!(ribbon.strips.pieces[0].rows, 4);
         assert_eq!(ribbon.strips.pieces[0].runs, [straight]);
         let lap = "M60 20A40 40 0 0 1 60 100A40 40 0 0 1 60 20Z";
-        let ribbons = bent(Stroke::new(&art, lap, 20.).mark(None));
+        let ribbons = bent(&plain(&art), lap, 20., None);
         let runs = &ribbons[0].strips.pieces[0].runs;
         assert!(runs.iter().all(|run| run.ends() == [false; 2]));
     }
 
     #[test]
     fn the_column_turns_at_a_corner_between_two_runs() {
-        let art = coverage(|_, _| 255);
-        let ribbons = bent(Stroke::new(&art, "M10 20H60V70", 20.).mark(None));
+        let art = test_tone(|_, _| 255);
+        let ribbons = bent(&plain(&art), "M10 20H60V70", 20., None);
         let piece = &ribbons[0].strips.pieces[0];
         let [first, second] = &piece.runs[..] else {
             panic!("a run on each side")
@@ -286,18 +299,15 @@ mod tests {
     }
 
     #[test]
-    fn a_jump_in_width_separates_the_columns_on_both_sides() -> Result<()> {
-        let art = Artwork::Tone(Tone::new(vec![255; 2000], [100, 20])?);
+    fn a_jump_in_width_separates_the_columns_on_both_sides() {
+        let art = test_tone(|_, _| 255);
         let brush = Brush {
-            art: &art,
-            kind: Kind::Stretch,
             profile: Some(Profile {
                 stops: vec![[0., 1.], [0.5, 1.], [0.5, 0.25], [1., 0.25]],
             }),
-            ends: [0.; 2],
+            ..plain(&art)
         };
-        let path = Path::from_svg("M0 40H100").unwrap();
-        let ribbons = bent(tone(&brush, &path, 40., 1., None, None)?.unwrap().mark);
+        let ribbons = bent(&brush, "M0 40H100", 40., None);
         let runs = &ribbons[0].strips.pieces[0].runs;
         let widths = |run: &Run| {
             run.columns()
@@ -312,33 +322,33 @@ mod tests {
             [runs[0].ends(), runs[1].ends()],
             [[true, false], [false, true]]
         );
-        Ok(())
     }
 
     #[test]
     fn a_reveal_limits_the_artwork_only_where_it_ends() {
-        let art = coverage(|x, y| if y < 10 && x >= 90 { 0 } else { 128 });
-        let stroke = |window| Stroke {
+        let art = test_tone(|x, y| if y < 10 && x >= 90 { 0 } else { 128 });
+        let brush = Brush {
+            kind: Kind::Progressive,
             ends: [0., 20.],
-            reveal: Some(window),
-            ..Stroke::new(&art, "M20 50H120M20 140H120", 20.)
+            ..plain(&art)
         };
-        let ribbons = bent(stroke([0.1, 0.75]).mark(None));
+        let reveal = |window| bent(&brush, "M20 50H120M20 140H120", 20., Some(window));
+        let ribbons = reveal([0.1, 0.75]);
         assert_eq!(ribbons.len(), 2);
-        assert!(ribbons[0].artwork == art && ribbons[1].artwork != art);
+        assert!(ribbons[0].artwork == *pixels(&art) && ribbons[1].artwork != *pixels(&art));
         let starts = |ribbon: &Ribbon| ribbon.strips.pieces[0].runs[0].columns()[0].at;
         assert_eq!(starts(&ribbons[0]), [40., 50.]);
         assert_eq!(starts(&ribbons[1]), [20., 140.]);
         // At a pen lift nothing is cut short.
-        let whole = bent(stroke([0., 0.5]).mark(None));
+        let whole = reveal([0., 0.5]);
         assert_eq!(whole.len(), 1);
-        assert_eq!(whole[0].artwork, art);
+        assert_eq!(whole[0].artwork, *pixels(&art));
     }
 
     #[test]
     fn strips_beyond_the_work_limit_or_the_coordinates_are_refused() {
-        let art = coverage(|_, _| 255);
-        let ribbons = bent(Stroke::new(&art, "M10 20H60V70", 20.).mark(None));
+        let art = test_tone(|_, _| 255);
+        let ribbons = bent(&plain(&art), "M10 20H60V70", 20., None);
         let strips = &ribbons[0].strips;
         let spent = |points| Budget {
             points,
@@ -354,7 +364,7 @@ mod tests {
         let error = check(strips, &mut spent(super::super::polygons::POINTS)).unwrap_err();
         assert_eq!(error.to_string(), "a brushed stroke needs too many points");
         // It is still a number in its own units, but not in those of the shape.
-        let straight = bent(Stroke::new(&art, "M10 20H110", 20.).mark(None));
+        let straight = bent(&plain(&art), "M10 20H110", 20., None);
         let mut far = (*straight[0].strips).clone();
         check(&far, &mut spent(0.)).unwrap();
         let mut column = far.pieces[0].runs[0].columns()[0];

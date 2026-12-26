@@ -9,16 +9,16 @@ const POSITIONS: &str = "stroke-profile-positions";
 
 /// Width along a piece: multiples of the stroke width at fractions of the
 /// piece's length, linear between them and held beyond the first and last.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Profile {
     /// Each stop's fraction and multiple, with fractions in order.
-    pub(super) stops: Vec<[f32; 2]>,
+    pub(super) stops: Vec<[f64; 2]>,
 }
 
 impl Profile {
     /// The multiple at a fraction of the piece. At equal fractions the
     /// width arrives at the first stop's multiple and leaves at the last.
-    pub(super) fn at(&self, fraction: f32) -> f32 {
+    pub(super) fn at(&self, fraction: f64) -> f64 {
         let after = self.stops.partition_point(|stop| stop[0] <= fraction);
         match (
             after.checked_sub(1).map(|i| self.stops[i]),
@@ -30,7 +30,7 @@ impl Profile {
         }
     }
 
-    pub(super) fn widest(&self) -> f32 {
+    pub(super) fn widest(&self) -> f64 {
         self.stops
             .iter()
             .fold(0., |widest, stop| widest.max(stop[1]))
@@ -94,7 +94,7 @@ pub(super) fn profile(ctx: &Moment<'_>, stroke: Element<'_, '_>) -> Result<Optio
     let stops = fractions
         .into_iter()
         .zip(widths)
-        .map(|(at, width)| [at, width])
+        .map(|(at, width)| [at, width].map(f64::from))
         .collect();
     Ok(Some(Profile { stops }))
 }
@@ -119,11 +119,11 @@ mod tests {
         let profile = Profile {
             stops: vec![[0.2, 0.5], [0.6, 1.5], [0.6, 0.5], [1., 1.]],
         };
-        let near = |fraction: f32, multiple: f32| (profile.at(fraction) - multiple).abs() < 1e-5;
+        let near = |fraction: f64, multiple: f64| (profile.at(fraction) - multiple).abs() < 1e-9;
         assert!(near(0., 0.5) && near(0.2, 0.5) && near(0.4, 1.));
         // Two stops at one fraction: the width arrives at the first and
         // leaves at the last.
         assert!(near(0.599, 1.4975) && near(0.6, 0.5) && near(0.8, 0.75) && near(1., 1.));
-        assert!((profile.widest() - 1.5).abs() < 1e-6);
+        assert_eq!(profile.widest(), 1.5);
     }
 }

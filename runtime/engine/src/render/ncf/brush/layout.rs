@@ -1,65 +1,60 @@
 //! Reuse the footprint and the columns of a stretched stroke while nothing
 //! that they depend on changes.
-use super::{
-    Brush, Laid, coverage_in,
-    fit::{FitSpace, Pieces},
-    polygons::Budget,
-    strips,
-};
-use crate::render::ncf::outline;
+use super::{Brush, Profile, fit::FitSpace, lay, polygons::Budget, strips};
 use anyhow::Result;
-use nothing_picture::{Outline, Shared, Strips};
+use nothing_picture::{Contour, Outline, Shared, Strips};
 use std::{cell::RefCell, collections::VecDeque};
 
-// Count what the columns and the footprint take, and cap even the smallest
-// entries.
+// Count what the columns, the footprint and the contours take, and cap even
+// the smallest entries.
 const BYTES: usize = 10 << 20;
 const ENTRIES: usize = 512;
 
-/// Inputs to a plain stretch after trim and conversion to fit units.
-/// Compare exact bits, including signed zeros and conic weights. The PNG
+/// Inputs to a plain stretch after trim and conversion to fit units. The PNG
 /// contributes only its dimensions.
-#[derive(PartialEq, Eq)]
-struct Key(Box<[u32]>);
+struct Inputs {
+    contours: Vec<Contour>,
+    width: f64,
+    unit: f64,
+    size: [f32; 2],
+    ends: [f32; 2],
+    profile: Option<Profile>,
+}
 
-impl Key {
-    fn new(brush: &Brush<'_>, space: &FitSpace<'_>) -> Option<Self> {
-        let Pieces::Fit(path) = &space.pieces else {
-            return None;
-        };
-        let stops = brush
-            .profile
-            .as_ref()
-            .map(|p| p.stops.as_slice())
-            .unwrap_or_default();
-        let verbs = path.verbs();
-        let points = path.points();
-        let weights = path.conic_weights();
-        let words = 10 + stops.len() * 2 + verbs.len() + points.len() * 2 + weights.len();
-        if words > BYTES / size_of::<u32>() {
-            return None;
+impl Inputs {
+    fn of(brush: &Brush<'_>, space: &FitSpace<'_>) -> Self {
+        Self {
+            contours: space.contours.to_vec(),
+            width: space.width,
+            unit: space.unit,
+            size: brush.art.size(),
+            ends: brush.ends,
+            profile: brush.profile.clone(),
         }
-        // Lengths delimit every variable part except the final weights.
-        let mut key = Vec::with_capacity(words);
-        key.extend([space.width.to_bits(), space.unit.to_bits()]);
-        key.extend(brush.art.size().map(f32::to_bits));
-        key.extend(brush.ends.map(f32::to_bits));
-        key.extend([
-            brush.profile.is_some() as u32,
-            stops.len() as u32,
-            verbs.len() as u32,
-            points.len() as u32,
-        ]);
-        key.extend(stops.iter().flatten().map(|v| v.to_bits()));
-        key.extend(verbs.iter().map(|v| *v as u32));
-        key.extend(points.iter().flat_map(|p| [p.x.to_bits(), p.y.to_bits()]));
-        key.extend(weights.iter().map(|v| v.to_bits()));
-        Some(Self(key.into_boxed_slice()))
+    }
+
+    fn are(&self, brush: &Brush<'_>, space: &FitSpace<'_>) -> bool {
+        self.width == space.width
+            && self.unit == space.unit
+            && self.size == brush.art.size()
+            && self.ends == brush.ends
+            && self.profile == brush.profile
+            && self.contours == *space.contours
+    }
+
+    fn bytes(&self) -> usize {
+        let contours = self.contours.iter();
+        let curves = contours.map(|contour| size_of_val(contour) + size_of_val(&*contour.curves));
+        let stops = self
+            .profile
+            .iter()
+            .map(|profile| size_of_val(&*profile.stops));
+        curves.sum::<usize>() + stops.sum::<usize>()
     }
 }
 
 struct Layout {
-    key: Key,
+    inputs: Inputs,
     footprint: Shared<Outline>,
     strips: Shared<Strips>,
     bytes: usize,
@@ -73,6 +68,9 @@ struct Recent {
 
 impl Recent {
     fn insert(&mut self, layout: Layout) {
+        if layout.bytes > BYTES {
+            return;
+        }
         while self.entries.len() >= ENTRIES || self.bytes + layout.bytes > BYTES {
             self.bytes -= self.entries.pop_front().unwrap().bytes;
         }
@@ -91,8 +89,8 @@ impl BrushLayouts {
     pub(in crate::render::ncf) fn local_footprint(
         &self,
         brush: &Brush<'_>,
-        path: &skia_safe::Path,
-        width: f32,
+        contours: &[Contour],
+        width: f64,
         window: Option<[f64; 2]>,
     ) -> Option<Shared<Outline>> {
         let (super::Artwork::Tone(_), super::Kind::Stretch, None) =
@@ -100,10 +98,10 @@ impl BrushLayouts {
         else {
             return None;
         };
-        let space = FitSpace::new(path.into(), width, 1.).ok()?;
-        let key = Key::new(brush, &space)?;
+        let space = FitSpace::new(brush, contours, width, 1.);
         let recent = self.0.borrow();
-        let entry = recent.entries.iter().find(|entry| entry.key == key)?;
+        let mut entries = recent.entries.iter();
+        let entry = entries.find(|entry| entry.inputs.are(brush, &space))?;
         Some(entry.footprint.clone())
     }
 
@@ -114,51 +112,46 @@ impl BrushLayouts {
         space: &FitSpace<'_>,
     ) -> Result<(Shared<Outline>, Shared<Strips>)> {
         let mut recent = self.0.borrow_mut();
-        let key = Key::new(brush, space);
-        let found = key
-            .as_ref()
-            .and_then(|key| recent.entries.iter().position(|entry| entry.key == *key));
-        if let Some(index) = found {
+        let mut entries = recent.entries.iter();
+        if let Some(index) = entries.position(|entry| entry.inputs.are(brush, space)) {
             let entry = recent.entries.remove(index).unwrap();
+            let found = (entry.footprint.clone(), entry.strips.clone());
             recent.entries.push_back(entry);
-        } else {
-            let mut budget = Budget::default();
-            let mut laid = Laid::default();
-            let path = coverage_in(brush, space, None, &mut budget, Some(&mut laid))?;
-            let footprint = Shared::new(outline::outline(&path));
-            let strips = Shared::new(Strips {
-                scale: space.unit,
-                pieces: laid.pieces.into_iter().map(|(piece, _)| piece).collect(),
-            });
-            if footprint.is_empty() {
-                return Ok((footprint, strips));
-            }
+            return Ok(found);
+        }
+        let mut budget = Budget::default();
+        let laid = lay(brush, space, None, &mut budget)?;
+        let footprint = Shared::new(laid.footprint);
+        let strips = Shared::new(Strips {
+            scale: space.unit as f32,
+            pieces: laid.pieces.into_iter().map(|(piece, _)| piece).collect(),
+        });
+        if !footprint.is_empty() {
             strips::check(&strips, &mut budget)?;
-            let bytes = size_of::<Layout>()
-                + key.as_ref().map_or(0, |key| size_of_val(&*key.0))
-                + footprint.bytes()
-                + strips::bytes(&strips);
-            let Some(key) = key.filter(|_| bytes <= BYTES) else {
-                return Ok((footprint, strips));
-            };
+            let inputs = Inputs::of(brush, space);
             recent.insert(Layout {
-                key,
-                footprint,
-                strips,
-                bytes,
+                bytes: size_of::<Layout>()
+                    + inputs.bytes()
+                    + footprint.bytes()
+                    + strips::bytes(&strips),
+                inputs,
+                footprint: footprint.clone(),
+                strips: strips.clone(),
             });
         }
-        let entry = recent.entries.back().unwrap();
-        Ok((entry.footprint.clone(), entry.strips.clone()))
+        Ok((footprint, strips))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Artwork, Kind, Profile, ToneMark, tests::test_tone, tone};
+    use super::super::{
+        Artwork, Kind, ToneMark,
+        tests::{contours, test_tone},
+        tone,
+    };
     use super::*;
-    use nothing_picture::{Ribbon, Tone};
-    use skia_safe::{Path, PathBuilder};
+    use nothing_picture::{Curve, Ribbon, Tone};
     use std::sync::Arc;
 
     /// The footprint of a plain stretch, with its one ribbon.
@@ -182,7 +175,7 @@ mod tests {
     #[test]
     fn local_bounds_read_only_a_matching_draw_at_local_precision() -> Result<()> {
         let layouts = BrushLayouts::default();
-        let path = Path::from_svg("M0 0Q8 8 15 0 M17 1L20 9").unwrap();
+        let path = contours("M0 0Q8 8 15 0 M17 1L20 9");
         let art = test_tone(|_, _| 64);
         let mut brush = plain(&art);
         let local = |brush: &Brush<'_>| layouts.local_footprint(brush, &path, 4., None);
@@ -192,14 +185,14 @@ mod tests {
         assert!(local(&brush).is_none());
         tone(&brush, &path, 4., 2., None, Some(&layouts))?;
         let fresh = super::super::coverage(&brush, &path, 4., 1., None)?;
-        assert_eq!(local(&brush), Some(Shared::new(outline::outline(&fresh))));
+        assert_eq!(local(&brush), Some(Shared::new(fresh)));
         assert!(layouts.local_footprint(&brush, &path, 5., None).is_none());
         assert!(
             layouts
                 .local_footprint(&brush, &path, 4., Some([0., 0.5]))
                 .is_none()
         );
-        let other = Path::from_svg("M0 0Q8 8 15 0 M17 1L20 10").unwrap();
+        let other = contours("M0 0Q8 8 15 0 M17 1L20 10");
         assert!(layouts.local_footprint(&brush, &other, 4., None).is_none());
         brush.profile = Some(Profile {
             stops: vec![[0., 1.], [1., 0.5]],
@@ -212,7 +205,7 @@ mod tests {
     #[test]
     fn a_stroke_stays_the_same_until_its_pixels_are_shorter_than_a_unit() -> Result<()> {
         let layouts = BrushLayouts::default();
-        let path = Path::from_svg("M2 4H25").unwrap();
+        let path = contours("M2 4H25");
         let art = test_tone(|_, _| 127);
         let brush = plain(&art);
         let draw = |width, pixel, window| -> Result<_> {
@@ -234,7 +227,7 @@ mod tests {
     #[test]
     fn a_kept_stroke_matches_a_fresh_fit_even_after_eviction() -> Result<()> {
         let layouts = BrushLayouts::default();
-        let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
+        let path = contours("M2 4H25V8M9 2Q40 5 30 20");
         let art = test_tone(|x, y| (x * 13 + y * 39) as u8);
         let mut brush = plain(&art);
         brush.ends = [0.25, 0.5];
@@ -260,7 +253,7 @@ mod tests {
     #[test]
     fn a_kept_stroke_shows_the_tone_it_is_asked_for() -> Result<()> {
         let layouts = BrushLayouts::default();
-        let path = Path::from_svg("M2 4H25V8M9 2Q40 5 30 20").unwrap();
+        let path = contours("M2 4H25V8M9 2Q40 5 30 20");
         let (a, b) = (test_tone(|_, _| 64), test_tone(|_, _| 200));
         let draw = |art, pixel| tone(&plain(art), &path, 8., pixel, None, Some(&layouts));
         let before = draw(&a, 1.)?.unwrap().mark;
@@ -280,10 +273,11 @@ mod tests {
     #[test]
     fn a_refused_stroke_is_refused_again() {
         let layouts = BrushLayouts::default();
-        let path = Path::from_svg("M2 4H25").unwrap();
+        let path = contours("M2 4H25");
         let art = test_tone(|_, _| 127);
         for _ in 0..2 {
-            let drawn = tone(&plain(&art), &path, f32::MAX, 1., None, Some(&layouts));
+            let width = f32::MAX.into();
+            let drawn = tone(&plain(&art), &path, width, 1., None, Some(&layouts));
             let error = drawn.err().unwrap().to_string();
             assert!(error.contains("needs too many points"), "{error}");
         }
@@ -296,15 +290,13 @@ mod tests {
         let art = test_tone(|_, _| 128);
         let mut brush = plain(&art);
         let fit = |brush: &Brush<'_>, weight, width, pixel| -> Result<_> {
-            let path = PathBuilder::new()
-                .move_to((0., 0.))
-                .conic_to((8., 1.), (32., 8.), weight)
-                .detach();
-            let space = FitSpace::new((&path).into(), width, pixel)?;
+            let curve = Curve::conic([0., 0.], [8., 1.], [32., 8.], weight);
+            let path = [Contour::new(vec![curve], false).unwrap()];
+            let space = FitSpace::new(brush, &path, width, pixel);
             Ok(layouts.fit(brush, &space)?.1)
         };
         let original = fit(&brush, 0.5, 4., 1.)?;
-        fit(&brush, 0.5f32.next_up(), 4., 1.)?;
+        fit(&brush, 0.5f64.next_up(), 4., 1.)?;
         fit(&brush, 0.5, 4.1, 1.)?;
         fit(&brush, 0.5, 4., 0.75)?;
         brush.ends[0] = 2.;
@@ -326,17 +318,14 @@ mod tests {
         let layouts = BrushLayouts::default();
         let art = test_tone(|_, _| 128);
         let brush = plain(&art);
-        let path = Path::from_svg("M1 2H7").unwrap();
-        let fit = |width| -> Result<_> {
-            let space = FitSpace::new((&path).into(), width, 1.)?;
-            layouts.fit(&brush, &space)
-        };
+        let path = contours("M1 2H7");
+        let fit = |width| layouts.fit(&brush, &FitSpace::new(&brush, &path, width, 1.));
         let first = fit(2.)?;
         let original = Arc::downgrade(first.1.arc());
         let kept = ((*first.1).clone(), first.0.clone());
         drop(first);
         for index in 1..=ENTRIES {
-            fit(2. + index as f32 / 100.)?;
+            fit(2. + index as f64 / 100.)?;
         }
         assert!(original.upgrade().is_none());
         let again = fit(2.)?;

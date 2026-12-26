@@ -28,13 +28,7 @@ pub enum Command {
 }
 
 pub fn curve(data: &str) -> Result<BezPath, String> {
-    curve_with_limit(data, usize::MAX)
-}
-
-/// Charge the actual control points as the parser expands arcs. A single
-/// command can contribute up to 64 cubic segments before measurement.
-pub fn curve_with_limit(data: &str, max_points: usize) -> Result<BezPath, String> {
-    parse(data, max_points, |_| {})
+    parse(data, |_| {})
 }
 
 pub fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
@@ -52,31 +46,19 @@ pub fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
 /// none at all; its endpoint still contributes exactly one authored vertex.
 pub fn curve_with_vertices(data: &str) -> Result<(BezPath, Vec<usize>), String> {
     let mut vertices = Vec::new();
-    let path = parse(data, usize::MAX, |index| vertices.push(index))?;
+    let path = parse(data, |index| vertices.push(index))?;
     Ok((path, vertices))
 }
 
-fn parse(
-    data: &str,
-    mut remaining: usize,
-    mut vertex: impl FnMut(usize),
-) -> Result<BezPath, String> {
+fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
     let mut path = BezPath::new();
     let mut start = Point::ORIGIN;
     let mut closed = false;
 
-    let mut push = |path: &mut BezPath, element: PathEl| {
+    let push = |path: &mut BezPath, element: PathEl| {
         if !element.is_finite() {
             return Err(PRECISION);
         }
-        let points = match element {
-            PathEl::CurveTo(..) => 3,
-            PathEl::QuadTo(..) => 2,
-            _ => 1,
-        };
-        remaining = remaining
-            .checked_sub(points)
-            .ok_or("path needs too many points")?;
         path.push(element);
         Ok(())
     };
@@ -501,24 +483,6 @@ mod tests {
                 PathEl::QuadTo(Point::new(13.0, 17.0), Point::new(15.0, 19.0)),
                 PathEl::QuadTo(Point::new(17.0, 21.0), Point::new(17.0, 20.0)),
             ],
-        );
-    }
-
-    #[test]
-    fn an_arc_charges_each_expanded_cubic_before_the_next_command() {
-        let d = "M1 0 A1 1 0 0 1 0 1";
-        // The move and three points for each cubic of the quarter turn.
-        let expected = curve(d).unwrap();
-        let points = 1 + 3 * expected.segments().count();
-        assert_eq!(curve_with_limit(d, points).unwrap(), expected);
-        assert_eq!(
-            curve_with_limit(d, points - 1).unwrap_err(),
-            "path needs too many points"
-        );
-        // Exhaustion stops parsing here, even with an invalid command later.
-        assert_eq!(
-            curve_with_limit(&format!("{d} ?"), 4).unwrap_err(),
-            "path needs too many points"
         );
     }
 

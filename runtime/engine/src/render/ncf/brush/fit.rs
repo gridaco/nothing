@@ -1,49 +1,45 @@
 //! How each piece of a contour carries the artwork: where a part of it lands,
 //! and how wide the mark is there.
 use super::{Brush, profile::Profile, progressive};
-use anyhow::{Result, bail, ensure};
-use skia_safe::{ContourMeasure, ContourMeasureIter, Matrix, Path};
+use anyhow::Result;
+use nothing_picture::{Contour, Place, Route};
 use std::borrow::Cow;
 
 /// Longest edge a fitted outline may keep straight, in fit units (the
 /// smaller of a local unit and one device pixel).
-pub(super) const STEP: f32 = 0.5;
+pub(super) const STEP: f64 = 0.5;
 /// Farthest, in fit units, that a fitted arc may stray from its chord.
-pub(super) const CHORD: f32 = 0.01;
-/// How finely a piece is measured. A curve is read as chords that stray
-/// from it by at most half a unit over this.
-pub(super) const MEASURE: f32 = 256.;
+pub(super) const CHORD: f64 = 0.01;
 
 /// How one piece carries the artwork: the distance along the piece that
 /// each artwork x lands on, and the width of the mark at each distance.
 pub(super) struct Fit<'a> {
-    pub(super) length: f32,
-    pub(super) size: [f32; 2],
-    width: f32,
+    pub(super) length: f64,
+    pub(super) size: [f64; 2],
+    width: f64,
     profile: Option<&'a Profile>,
     /// The stretched middle in artwork coordinates and in distances along the piece.
-    pub(super) middle: ([f32; 2], [f32; 2]),
+    pub(super) middle: ([f64; 2], [f64; 2]),
     /// The local units along the piece that one unit of an end spans: the
     /// scale across, or less where the piece is too short for both ends.
-    end_scale: f32,
+    end_scale: f64,
     /// Only partially revealed contours need an artwork clip and a
     /// distance interval for the tonal mesh.
     pub(super) reveal: Option<progressive::Window>,
-    pub(super) visible: [f32; 2],
+    pub(super) visible: [f64; 2],
 }
 
 /// The artwork coordinate and full width of one mesh column.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct ToneSample {
-    pub(super) x: f32,
-    pub(super) width: f32,
+    pub(super) x: f64,
+    pub(super) width: f64,
 }
 
 impl Fit<'_> {
-    fn new<'a>(brush: &'a Brush<'_>, contour: &ContourMeasure, width: f32) -> Fit<'a> {
-        let size = brush.art.size();
-        let length = contour.length();
-        let [head, tail] = brush.ends;
+    fn new<'a>(brush: &'a Brush<'_>, length: f64, width: f64) -> Fit<'a> {
+        let size = brush.art.size().map(f64::from);
+        let [head, tail] = brush.ends.map(f64::from);
         let protected = head + tail;
         let scale = width / size[1];
         let (end_scale, span) = if protected == 0. {
@@ -74,7 +70,7 @@ impl Fit<'_> {
     }
 
     /// The distance along the piece where artwork x lands.
-    pub(super) fn distance(&self, x: f32) -> f32 {
+    pub(super) fn distance(&self, x: f64) -> f64 {
         let ([from, to], [near, far]) = self.middle;
         if x <= from {
             x * self.end_scale
@@ -86,7 +82,7 @@ impl Fit<'_> {
     }
 
     /// The artwork x that lands at a distance along the piece.
-    pub(super) fn x(&self, distance: f32) -> f32 {
+    pub(super) fn x(&self, distance: f64) -> f64 {
         let ([from, to], [near, far]) = self.middle;
         if distance < near && self.end_scale > 0. {
             distance / self.end_scale
@@ -101,7 +97,7 @@ impl Fit<'_> {
 
     /// Incoming and outgoing samples at a station. Interpolating across
     /// either jump would stretch the change over a whole neighboring band.
-    pub(super) fn tone_samples(&self, distance: f32) -> [ToneSample; 2] {
+    pub(super) fn tone_samples(&self, distance: f64) -> [ToneSample; 2] {
         let mut incoming = ToneSample {
             x: self.x(distance),
             width: self.width(distance),
@@ -130,24 +126,24 @@ impl Fit<'_> {
     }
 
     /// The width of the mark at a distance along the piece.
-    pub(super) fn width(&self, distance: f32) -> f32 {
+    pub(super) fn width(&self, distance: f64) -> f64 {
         self.profile.map_or(self.width, |profile| {
             self.width * profile.at(distance / self.length)
         })
     }
 
-    pub(super) fn widest(&self) -> f32 {
+    pub(super) fn widest(&self) -> f64 {
         self.profile
             .map_or(self.width, |profile| self.width * profile.widest())
     }
 
     /// The signed offset from the contour of artwork y at a distance.
-    pub(super) fn offset(&self, distance: f32, y: f32) -> f32 {
+    pub(super) fn offset(&self, distance: f64, y: f64) -> f64 {
         (y - self.size[1] / 2.) * self.width(distance) / self.size[1]
     }
 
     /// The most local units that one unit of artwork spans, either way.
-    pub(super) fn scale(&self) -> f32 {
+    pub(super) fn scale(&self) -> f64 {
         let ([from, to], [near, far]) = self.middle;
         ((far - near) / (to - from))
             .max(self.end_scale)
@@ -156,8 +152,8 @@ impl Fit<'_> {
 
     /// Distances strictly inside the piece where the fit changes its slope:
     /// the knots of the width profile and the edges of the stretched middle.
-    pub(super) fn knots(&self) -> Vec<f32> {
-        let mut knots: Vec<f32> = self
+    pub(super) fn knots(&self) -> Vec<f64> {
+        let mut knots: Vec<f64> = self
             .profile
             .map(|profile| {
                 profile
@@ -172,29 +168,9 @@ impl Fit<'_> {
             knots.extend([near, far]);
         }
         knots.retain(|distance| *distance > 0. && *distance < self.length);
-        knots.sort_by(f32::total_cmp);
+        knots.sort_by(f64::total_cmp);
         knots.dedup();
         knots
-    }
-}
-
-/// Only the final positions of scattered copies may narrow to Skia points.
-/// The other two brushes fit artwork directly to the native path.
-#[derive(Clone)]
-pub(in crate::render::ncf) enum Pieces<'a> {
-    Fit(Cow<'a, Path>),
-    Scatter(&'a kurbo::BezPath),
-}
-
-impl<'a> From<&'a Path> for Pieces<'a> {
-    fn from(path: &'a Path) -> Self {
-        Self::Fit(Cow::Borrowed(path))
-    }
-}
-
-impl<'a> From<&'a kurbo::BezPath> for Pieces<'a> {
-    fn from(path: &'a kurbo::BezPath) -> Self {
-        Self::Scatter(path)
     }
 }
 
@@ -202,45 +178,28 @@ impl<'a> From<&'a kurbo::BezPath> for Pieces<'a> {
 /// uniform scale for lengths, widths, corners, folds and the work budget.
 /// Return geometry to local coordinates before the paint stack sees it.
 pub(super) struct FitSpace<'a> {
-    pub(super) pieces: Pieces<'a>,
-    pub(super) width: f32,
-    pub(super) unit: f32,
-    pub(super) scatter_step: f32,
+    pub(super) contours: Cow<'a, [Contour]>,
+    pub(super) width: f64,
+    pub(super) unit: f64,
 }
 
 impl<'a> FitSpace<'a> {
-    pub(super) fn new(mut pieces: Pieces<'a>, width: f32, pixel: f32) -> Result<Self> {
-        // Device precision affects the stretch fit and the flattening of
-        // scattered artwork, never the placement of the rigid copies.
-        let mut unit = 1.;
-        if let Pieces::Fit(path) = &mut pieces {
-            unit = pixel.min(1.);
-            if unit != 1. {
-                *path = Cow::Owned(path.with_transform(&Matrix::scale((1. / unit, 1. / unit))));
-            }
-            ensure!(
-                path.is_finite(),
-                "brushed stroke exceeds native coordinates"
-            );
-        }
-        let width = width / unit;
-        ensure!(
-            width.is_finite(),
-            "brushed stroke exceeds native coordinates"
-        );
-        Ok(Self {
-            pieces,
-            width,
-            unit,
-            scatter_step: STEP * pixel.min(1.),
-        })
-    }
-
-    pub(super) fn local(&self, outline: Path) -> Path {
-        if self.unit == 1. {
-            outline
+    pub(super) fn new(brush: &Brush<'_>, contours: &'a [Contour], width: f64, pixel: f64) -> Self {
+        // Scattered copies stay rigid, so none of them needs finer units.
+        let unit = if brush.scatters() { 1. } else { pixel.min(1.) };
+        let contours = if unit == 1. {
+            Cow::Borrowed(contours)
         } else {
-            outline.with_transform(&Matrix::scale((self.unit, self.unit)))
+            let finer = Place::scaled([1. / unit; 2]);
+            contours
+                .iter()
+                .map(|contour| contour.placed(&finer))
+                .collect()
+        };
+        Self {
+            contours,
+            width: width / unit,
+            unit,
         }
     }
 }
@@ -252,28 +211,27 @@ pub(super) fn stretch_contours<'a>(
     brush: &'a Brush<'_>,
     space: &FitSpace,
     window: Option<[f64; 2]>,
-    mut visit: impl FnMut(ContourMeasure, Fit<'a>) -> Result<()>,
+    mut visit: impl FnMut(Route, Fit<'a>) -> Result<()>,
 ) -> Result<()> {
-    let Pieces::Fit(path) = &space.pieces else {
-        bail!("stretch requires a native path");
+    // A curve too short to have a way of its own would swing the artwork
+    // around wherever it points.
+    let routes = || {
+        let contours = space.contours.iter();
+        contours.filter_map(|contour| Route::along(&contour.tidied()))
     };
-    let contours = || ContourMeasureIter::new(path, false, Some(MEASURE));
     let [start, end] = window.unwrap_or([0., 1.]);
     if !brush.progressive() || [start, end] == [0., 1.] {
-        for contour in contours() {
-            if contour.length() > 0. {
-                let fit = Fit::new(brush, &contour, space.width);
-                visit(contour, fit)?;
-            }
+        for route in routes() {
+            let fit = Fit::new(brush, route.length(), space.width);
+            visit(route, fit)?;
         }
         return Ok(());
     }
-    let contours: Vec<_> = contours().filter(|c| c.length() > 0.).collect();
-    let total = contours.iter().map(|c| f64::from(c.length())).sum::<f64>();
-    ensure!(total.is_finite(), "nonfinite measured path length");
+    let routes: Vec<Route> = routes().collect();
+    let total: f64 = routes.iter().map(Route::length).sum();
     let mut offset = 0.;
-    for contour in contours {
-        let length = f64::from(contour.length());
+    for route in routes {
+        let length = route.length();
         let from = offset;
         offset += length;
         // Compare fractions first so landing on a pen lift never exposes
@@ -291,21 +249,21 @@ pub(super) fn stretch_contours<'a>(
         } else {
             end * total - from
         };
-        let mut fit = Fit::new(brush, &contour, space.width);
-        fit.visible = [lo as f32, hi as f32];
-        if fit.visible[0] >= fit.visible[1] {
+        if lo >= hi {
             continue;
         }
-        if fit.visible != [0., fit.length] {
+        let mut fit = Fit::new(brush, length, space.width);
+        fit.visible = [lo, hi];
+        if fit.visible != [0., length] {
             fit.reveal = Some(progressive::Window::new(
-                fit.size.map(f64::from),
+                fit.size,
                 length,
-                f64::from(space.width),
+                space.width,
                 brush.ends.map(f64::from),
                 [lo / length, hi / length],
             ));
         }
-        visit(contour, fit)?;
+        visit(route, fit)?;
     }
     Ok(())
 }
@@ -327,13 +285,9 @@ mod tests {
             profile: None,
             ends: [10., 30.],
         };
-        let pieces = Path::from_svg("M0 0H500").unwrap();
-        let contour = ContourMeasureIter::new(&pieces, false, None)
-            .next()
-            .unwrap();
-        let fit = Fit::new(&brush, &contour, 40.);
+        let fit = Fit::new(&brush, 500., 40.);
         for x in [0., 5., 10., 40., 69.9, 70., 85., 100.] {
-            assert!((fit.x(fit.distance(x)) - x).abs() < 1e-3, "{x}");
+            assert!((fit.x(fit.distance(x)) - x).abs() < 1e-9, "{x}");
         }
         assert_eq!(fit.knots(), vec![20., 440.]);
     }
