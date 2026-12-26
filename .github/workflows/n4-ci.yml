@@ -140,6 +140,10 @@ on:
         description: 'Check Windows only: the native sidecar in Electron, and painted pictures on Direct3D 12 in software'
         type: boolean
         default: false
+      painter_arguments:
+        description: 'More arguments for the painter tests, such as a part of their names, or --release'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -455,4 +459,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
       - name: Compare painted pictures with the rules of their description in software
-        run: cargo test --locked -p nothing-paint-wgpu
+        env:
+          ARGUMENTS: ${{ inputs.painter_arguments }}
+        run: |
+          read -ra arguments <<< "$ARGUMENTS"
+          cargo test --locked -p nothing-paint-wgpu "${arguments[@]}"
