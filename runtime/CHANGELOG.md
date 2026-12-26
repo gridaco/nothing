@@ -98,6 +98,9 @@
   into a film. The new scene used to have the size from before the turn.
 - A brush whose PNG file is cut off or damaged is an error now, and the message
   names the brush. It used to paint a part of the file, or nothing.
+- For hosts of the editor: the reply to `layerGeometry` has no `clips`, and its
+  `visibility` is never `empty`. Both belonged to kinds of layers from before
+  `.nothing` files, which no film can hold.
 
 ## 0.9.9
 

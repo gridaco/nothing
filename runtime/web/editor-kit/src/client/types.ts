@@ -197,20 +197,14 @@ export function sameEditorTarget(a?: EditorTarget | null, b?: EditorTarget | nul
 
 export interface LayerGeometry {
   target: LayerRef;
-  visibility: 'visible' | 'disabled' | 'inactive' | 'empty' | 'indeterminate';
+  visibility: 'visible' | 'disabled' | 'inactive' | 'indeterminate';
   localFrame?: number;
   localBounds?: [number, number, number, number];
   localToComposition?: [[number, number, number], [number, number, number]];
   compositionQuad?: [[number, number], [number, number], [number, number], [number, number]];
-  clips?: Array<{
-    localToComposition: [[number, number, number], [number, number, number]];
-    maskBounds?: [number, number, number, number];
-    wipeRight?: number;
-    empty: boolean;
-  }>;
   /** What the engine draws to point the layer out, in picture pixels. */
   outline?: {
-    /** The layer's box where masks and wipes above it leave it showing. */
+    /** The layer's box where it lies in the picture. */
     showing: [number, number][];
     /** What says which kind of layer it is: the baselines of text, the edge of a vector shape. */
     marks?: Array<

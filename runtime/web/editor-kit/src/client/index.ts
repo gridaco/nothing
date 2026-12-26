@@ -197,7 +197,7 @@ function transformPropertyValues(value: unknown): boolean {
 
 function geometry(value: unknown): boolean {
   return object(value) && layerRef(value.target) &&
-    ['visible', 'disabled', 'inactive', 'empty', 'indeterminate'].includes(String(value.visibility));
+    ['visible', 'disabled', 'inactive', 'indeterminate'].includes(String(value.visibility));
 }
 
 function editorTarget(value: unknown): value is EditorTarget {

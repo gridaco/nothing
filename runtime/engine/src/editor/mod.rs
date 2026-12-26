@@ -18,7 +18,7 @@ mod viewport;
 
 pub use crate::media::process::OpeningCancellation;
 pub use boxed_resize::ResizeMode;
-pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
+pub use geometry::{HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
 pub use points::{PointControl, PointControls, PointTool};
@@ -103,9 +103,9 @@ pub enum EditorCommand {
         revision: u64,
         scope: String,
     },
-    /// With `pixel`, the size of one screen pixel in picture pixels, the point
-    /// comes from a pointer: a near miss of a slender layer still picks it.
-    /// Without it the point is exact.
+    /// `pixel` is the size of one screen pixel in picture pixels, for a point
+    /// that comes from a pointer.
+    // TODO(editor): Let a near miss pick a slender layer. The point is exact.
     HitTest {
         revision: u64,
         frame: u32,
@@ -170,7 +170,6 @@ pub enum EditorCommand {
         frame: u32,
         point: [f64; 2],
         threshold: Option<f64>,
-        /// For the click a drag below the threshold ends as.
         #[serde(default)]
         pixel: Option<f64>,
     },
@@ -860,7 +859,6 @@ struct Marquee {
     anchor: [f64; 2],
     point: [f64; 2],
     threshold: f64,
-    pixel: Option<f64>,
     dragging: bool,
 }
 
@@ -883,7 +881,6 @@ impl Marquee {
 pub struct EditorSession {
     path: PathBuf,
     viewer: Viewer,
-    coverage_cache: geometry::NativeCoverageCache,
     watch: ProjectWatch,
     saved_inputs: ProjectInputs,
     session_id: String,
@@ -1016,7 +1013,6 @@ impl EditorSession {
         Ok(Self {
             path,
             viewer,
-            coverage_cache: geometry::NativeCoverageCache::default(),
             watch,
             saved_inputs,
             session_id: format!("{:032x}", u128::from_be_bytes(id)),
@@ -1362,21 +1358,11 @@ impl EditorSession {
         geometry::resolve(
             self.project(),
             self.inspection(),
-            self.geometry_assets(),
             frame,
             layer,
             self.transform.as_ref().and_then(|held| held.pose(frame)),
         )
         .map_err(EditorError::operation)
-    }
-
-    fn geometry_assets(&self) -> geometry::GeometryAssets<'_> {
-        geometry::GeometryAssets {
-            rasters: &self.viewer.snapshot.raster_assets,
-            text: &self.viewer.snapshot.text_layouts,
-            canvas: self.project().size,
-            native: &self.coverage_cache,
-        }
     }
 
     fn valid_target(&self, target: &Target) -> bool {
@@ -1421,29 +1407,15 @@ impl EditorSession {
         &self,
         frame: u32,
         point: [f64; 2],
-        pixel: Option<f64>,
         order: geometry::PickOrder,
     ) -> Result<HitTest, EditorError> {
         self.frame_in_project(frame)?;
-        geometry::point_hits(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            frame,
-            point,
-            screen_pixel(pixel)?,
-            order,
-        )
-        .map_err(EditorError::operation)
+        geometry::point_hits(self.project(), self.inspection(), frame, point, order)
+            .map_err(EditorError::operation)
     }
 
-    fn select_at(
-        &mut self,
-        frame: u32,
-        point: [f64; 2],
-        pixel: Option<f64>,
-    ) -> Result<(), EditorError> {
-        let hit = self.point_hits(frame, point, pixel, geometry::PickOrder::Target)?;
+    fn select_at(&mut self, frame: u32, point: [f64; 2]) -> Result<(), EditorError> {
+        let hit = self.point_hits(frame, point, geometry::PickOrder::Target)?;
         if hit.hits.is_empty() && hit.indeterminate {
             return Err(EditorError::new(
                 "indeterminateHit",
@@ -1500,19 +1472,11 @@ impl EditorSession {
             return Ok(());
         }
         self.change_measurement(None);
-        self.frame_in_project(frame)?;
-        let hit = geometry::hover_target(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            frame,
-            point,
-            screen_pixel(pixel)?,
-        )
-        .map_err(EditorError::operation)?;
+        let found = self.point_hits(frame, point, geometry::PickOrder::Leaf)?;
         self.set_handle(self.handle_at(frame, point, pixel)?);
         self.change_hover(
-            hit.filter(|layer| !self.layer_selected(layer))
+            (found.hits.into_iter().next())
+                .filter(|layer| !self.layer_selected(layer))
                 .map(|layer| (frame, layer)),
         );
         Ok(())
@@ -1537,7 +1501,7 @@ impl EditorSession {
         pixel: Option<f64>,
     ) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
-        let pixel = screen_pixel(pixel)?;
+        screen_pixel(pixel)?;
         let point = self.marquee_point(point)?;
         let threshold = threshold.unwrap_or(3.);
         if !threshold.is_finite() || threshold < 0. {
@@ -1553,7 +1517,6 @@ impl EditorSession {
             anchor: point,
             point,
             threshold,
-            pixel,
             dragging: false,
         });
         Ok(())
@@ -1581,16 +1544,10 @@ impl EditorSession {
         let Some(area) = gesture.bounds() else {
             // A click is taken where it was made. Beside the picture it hits
             // nothing, which lets go of the selection.
-            return self.select_at(gesture.frame, released, gesture.pixel);
+            return self.select_at(gesture.frame, released);
         };
-        let layers = geometry::marquee_hits(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            gesture.frame,
-            area,
-        )
-        .map_err(EditorError::operation)?;
+        let layers = geometry::marquee_hits(self.project(), self.inspection(), gesture.frame, area)
+            .map_err(EditorError::operation)?;
         self.change_selection(
             layers
                 .into_iter()
@@ -2821,7 +2778,8 @@ impl EditorSession {
                 pixel,
             } => {
                 self.check_revision(revision)?;
-                encode(self.point_hits(frame, point, pixel, geometry::PickOrder::All)?)
+                screen_pixel(pixel)?;
+                encode(self.point_hits(frame, point, geometry::PickOrder::All)?)
             }
             EditorCommand::SelectAt {
                 revision,
@@ -2831,9 +2789,10 @@ impl EditorSession {
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
+                screen_pixel(pixel)?;
                 self.reset_viewport_input();
                 let before = self.selection_bookmark();
-                self.select_at(frame, point, pixel)?;
+                self.select_at(frame, point)?;
                 self.remember_selection(before);
                 encode(self.state())
             }

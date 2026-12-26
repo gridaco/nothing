@@ -69,8 +69,11 @@ host. Keep new authoring affordances in the [NCF inventory](../ncf-authoring.md)
   **Edit pivot**, as a HUD display rule using the existing point tool.
 - [ ] **Shape and text HUD details.** Restore contour and baseline marks,
   mask-clipped selection outlines, and near-hit selection for slender
-  artwork. Qualify coverage with geometry, alpha and luminance masks and
-  image paint.
+  artwork. The protocol, the client and the overlay still hold the two marks.
+  Qualify coverage with geometry, alpha and luminance masks and
+  image paint. How labels and paths did it:
+  marks (`9da0cfeae:runtime/engine/src/editor/geometry/outline.rs`) and
+  near hits and masks (`9da0cfeae:runtime/engine/src/editor/geometry.rs`)
 - [ ] **Warm release and outside saves.** Retain the accepted render worker
   through eligible pose-only commits. Restore semantic undo and compatible
   reload around a held edit once target identity is reliable.

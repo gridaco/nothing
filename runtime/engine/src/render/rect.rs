@@ -199,18 +199,6 @@ impl NativeRect {
         paint_prepared(self.prepare()?)
     }
 
-    /// The edge of the rectangle, with its rounded corners.
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn contour(&self) -> Result<SkPath> {
-        ensure!(!self.animated(), "rectangle requires a local sample time");
-        Ok(self.geometry.path())
-    }
-
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn paint_bounds(&self) -> Result<([i32; 2], [u32; 2])> {
-        super::path::prepared_bounds(&self.prepare()?)
-    }
-
     fn prepare(&self) -> Result<super::path::PreparedPath> {
         ensure!(!self.animated(), "rectangle requires a local sample time");
         prepare_geometry(

@@ -199,8 +199,6 @@ struct GlyphRun {
     positions: Vec<Point>,
     ink: Vec<Rect>,
     source: Vec<Range<usize>>,
-    #[cfg(feature = "host-audio")]
-    line: usize,
 }
 
 impl GlyphRun {
@@ -299,7 +297,7 @@ impl ShapedLabel {
             last_line_left_baseline,
         };
         let mut runs = Vec::new();
-        paragraph.visit(|_line, info| {
+        paragraph.visit(|_, info| {
             if let Some(info) = info {
                 let source = info.utf8_starts()[..info.count()]
                     .iter()
@@ -317,8 +315,6 @@ impl ShapedLabel {
                     positions: info.positions().to_vec(),
                     ink,
                     source,
-                    #[cfg(feature = "host-audio")]
-                    line: _line as usize,
                 });
             }
         });
@@ -481,116 +477,6 @@ impl ShapedLabel {
         }
         Ok((min.map(|v| v as i32), extent, styles))
     }
-
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn selection_geometry(
-        &self,
-        underline: Option<&Underline>,
-        style_for: Option<impl Fn(Range<usize>) -> GlyphStyle>,
-    ) -> Result<crate::graphics::TextGeometry> {
-        let mut regions = Vec::new();
-        // The stretch of each line that shows glyphs, wherever an animator has moved them.
-        let mut shown: Vec<Option<[f64; 2]>> = vec![None; self.metrics.lines.len()];
-        let raster_bounds = if let Some(style_for) = style_for {
-            let (origin, extent, styles) = self.measure_styles(style_for, underline)?;
-            let mut styled = styles.into_iter();
-            for run in &self.runs {
-                let line = &self.metrics.lines[run.line];
-                let mut advances = vec![0.; run.glyphs.len()];
-                run.font.get_widths(&run.glyphs, &mut advances);
-                for (i, (advance, style)) in advances.iter().zip(&mut styled).enumerate() {
-                    if style.rgba[3] == 0 || run.source[i].start >= line.source_utf8[1] {
-                        continue;
-                    }
-                    let x = run.positions[i].x;
-                    let ink = run.ink[i];
-                    let right = run
-                        .positions
-                        .get(i + 1)
-                        .filter(|next| next.x > x)
-                        .map_or(x + advance, |next| next.x);
-                    let left = if ink.is_empty() { x } else { x.min(ink.left) };
-                    let right = if ink.is_empty() {
-                        right
-                    } else {
-                        right.max(ink.right)
-                    };
-                    let offset = f64::from(run.origin.x + style.offset[0]);
-                    let span = [f64::from(left) + offset, f64::from(right) + offset];
-                    shown[run.line] = Some(
-                        shown[run.line].map_or(span, |[l, r]| [l.min(span[0]), r.max(span[1])]),
-                    );
-                    regions.push([
-                        f64::from(left) + offset,
-                        line.top + f64::from(style.offset[1]),
-                        f64::from(right) + offset,
-                        line.bottom + f64::from(style.offset[1]),
-                    ]);
-                }
-            }
-            (origin, extent)
-        } else {
-            regions.extend(
-                self.metrics
-                    .lines
-                    .iter()
-                    .map(|l| [l.left, l.top, l.right, l.bottom]),
-            );
-            for (line, shown) in self.metrics.lines.iter().zip(&mut shown) {
-                *shown = Some([line.left, line.right]);
-            }
-            self.decoration_bounds(underline)
-        };
-        if let Some(Underline::Dotted {
-            rgba,
-            diameter,
-            spacing,
-            offset,
-        }) = underline
-            && rgba[3] > 0
-        {
-            let d = f64::from(*diameter);
-            for line in &self.metrics.lines {
-                let left = line.left.max(0.);
-                let right = line.right.min(f64::from(self.metrics.width));
-                if right - left >= d {
-                    let intervals = ((right - left - d) / f64::from(*spacing)).floor();
-                    let y = line.baseline + f64::from(*offset);
-                    regions.push([
-                        left,
-                        y - d / 2.,
-                        left + intervals * f64::from(*spacing) + d,
-                        y + d / 2.,
-                    ]);
-                }
-            }
-        }
-        let (origin, size) = raster_bounds;
-        let [x, y] = origin.map(f64::from);
-        for region in &mut regions {
-            let [left, top, right, bottom] = *region;
-            *region = [
-                left.max(x),
-                top.max(y),
-                right.min(x + f64::from(size[0])),
-                bottom.min(y + f64::from(size[1])),
-            ];
-        }
-        regions.retain(|[left, top, right, bottom]| left < right && top < bottom);
-        let baselines = self
-            .metrics
-            .lines
-            .iter()
-            .zip(shown)
-            .filter_map(|(line, shown)| shown.map(|[left, right]| [left, right, line.baseline]))
-            .filter(|[left, right, _]| left < right)
-            .collect();
-        Ok(crate::graphics::TextGeometry {
-            regions,
-            baselines,
-            raster_bounds,
-        })
-    }
 }
 
 #[cfg(test)]
@@ -742,27 +628,6 @@ mod tests {
             red += usize::from(letter != 0);
         }
         assert!(red > 0);
-        #[cfg(feature = "host-audio")]
-        {
-            let selected = layout.selection_geometry(
-                None,
-                Some(|range| {
-                    if range == (2..5) {
-                        style(range)
-                    } else {
-                        HIDDEN
-                    }
-                }),
-            )?;
-            assert_eq!(selected.raster_bounds, (moved.origin, moved.size));
-            assert!(!selected.regions.is_empty());
-            for [left, top, right, bottom] in selected.regions {
-                let original = &layout.metrics.lines[0];
-                assert!(left > original.left && right < original.right);
-                assert_eq!(top, (original.top - 12.).max(f64::from(moved.origin[1])));
-                assert_eq!(bottom, original.bottom - 12.);
-            }
-        }
         Ok(())
     }
 

@@ -619,7 +619,7 @@ impl EditorSession {
         self.reset_viewport_input();
         let before = self.selection_bookmark();
         let handle = self.handle_at(frame, point, pixel)?.or_else(|| {
-            self.select_at(frame, point, pixel).ok()?;
+            self.select_at(frame, point).ok()?;
             self.handle_at(frame, point, pixel)
                 .ok()?
                 .filter(|handle| handle.kind == HandleKind::Move)
@@ -754,14 +754,8 @@ impl EditorSession {
     fn snap_targets(&self, frame: u32, moving: &[Subject]) -> SnapTargets {
         let [width, height] = self.project().size.map(f64::from);
         let frame_bounds = [0., 0., width, height];
-        let layers = geometry::marquee_hits(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            frame,
-            frame_bounds,
-        )
-        .unwrap_or_default();
+        let layers = geometry::marquee_hits(self.project(), self.inspection(), frame, frame_bounds)
+            .unwrap_or_default();
         let mut files = BTreeMap::new();
         let neighbors = layers.iter().filter_map(|layer| {
             let file = files

@@ -218,22 +218,6 @@ impl PreparedText {
             underline,
         )
     }
-
-    #[cfg(feature = "host-audio")]
-    pub(super) fn geometry(
-        &self,
-        rgb: [u8; 3],
-        animators: &[TextAnimator],
-        frame: u32,
-        underline: Option<&super::Underline>,
-    ) -> Result<super::TextGeometry> {
-        let ranges = self.index.sample(animators, frame, 0.)?;
-        self.shape.selection_geometry(
-            underline,
-            (!ranges.is_empty())
-                .then_some(|bytes| glyph_style(&self.index.boundaries, rgb, &ranges, bytes)),
-        )
-    }
 }
 
 fn glyph_style(

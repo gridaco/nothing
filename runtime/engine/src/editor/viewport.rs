@@ -283,9 +283,8 @@ impl EditorSession {
         &self,
         frame: u32,
         point: [f64; 2],
-        pixel: f64,
     ) -> Result<(Option<Target>, bool), EditorError> {
-        let hit = self.point_hits(frame, point, Some(pixel), geometry::PickOrder::Target)?;
+        let hit = self.point_hits(frame, point, geometry::PickOrder::Target)?;
         let target = hit
             .hits
             .into_iter()
@@ -319,7 +318,7 @@ impl EditorSession {
             .handle_at(frame, point, Some(pixel))?
             .filter(|handle| !deep || handle.kind != HandleKind::Move);
         self.set_handle(handle);
-        let (raw, blocked) = self.viewport_pick(frame, point, pixel)?;
+        let (raw, blocked) = self.viewport_pick(frame, point)?;
         let mode = if deep {
             TargetMode::Deepest
         } else {
@@ -438,7 +437,7 @@ impl EditorSession {
         control: ControlHit,
     ) -> Result<Mode, EditorError> {
         let Sample { point, shift, .. } = start;
-        let (raw, blocked) = self.viewport_pick(frame, point, pixel)?;
+        let (raw, blocked) = self.viewport_pick(frame, point)?;
         let target_mode = if deep {
             TargetMode::Deepest
         } else {
@@ -667,14 +666,8 @@ impl EditorSession {
         let Some(area) = gesture.bounds().filter(|area| Some(*area) != previous) else {
             return Ok(());
         };
-        let layers = geometry::marquee_hits(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            gesture.frame,
-            area,
-        )
-        .map_err(EditorError::operation)?;
+        let layers = geometry::marquee_hits(self.project(), self.inspection(), gesture.frame, area)
+            .map_err(EditorError::operation)?;
         self.replace_selection(selection::marquee_selection(layers, baseline, additive));
         Ok(())
     }

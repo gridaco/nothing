@@ -14,10 +14,7 @@ use std::{
 };
 
 #[cfg(feature = "host-audio")]
-use {
-    super::{TextAnimator, sources},
-    crate::project_watch::ProjectInputs,
-};
+use {super::sources, crate::project_watch::ProjectInputs};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(tag = "style", rename_all = "snake_case", deny_unknown_fields)]
@@ -61,16 +58,6 @@ pub struct TextMetrics {
     pub lines: Vec<TextLine>,
     pub last_line_right_baseline: Option<[f64; 2]>,
     pub last_line_left_baseline: Option<[f64; 2]>,
-}
-
-#[cfg(feature = "host-audio")]
-pub(crate) struct TextGeometry {
-    /// Selectable rectangles in the sampled label's local coordinates.
-    pub regions: Vec<[f64; 4]>,
-    /// The baseline of each line that shows text: its left, its right and its height.
-    pub baselines: Vec<[f64; 3]>,
-    /// The paint surface, including the unused wrap width and animated offsets.
-    pub raster_bounds: ([i32; 2], [u32; 2]),
 }
 
 /// Layout and font faces pinned to the same input observations as the document.
@@ -124,38 +111,6 @@ impl PreparedTextLayouts {
             layouts: cache.layouts,
             faces: cache.faces,
         })
-    }
-
-    pub(crate) fn geometry(
-        &self,
-        content: &Content,
-        animators: &[TextAnimator],
-        frame: u32,
-    ) -> Result<TextGeometry> {
-        let Content::Label {
-            text,
-            font,
-            size,
-            width,
-            rgb,
-            underline,
-        } = content
-        else {
-            anyhow::bail!("text geometry requires a label");
-        };
-        if let Some(layout) = self.text.get(content) {
-            return layout.geometry(*rgb, animators, frame, underline.as_ref());
-        }
-        // A type-on sample can substitute a newly shaped prefix at this frame.
-        // Both consumers shape that prefix with the accepted revision's face.
-        ensure!(animators.is_empty(), "unprepared animated text");
-        let face = self
-            .faces
-            .get(font)
-            .context("unprepared label font")?
-            .clone();
-        text::ShapedLabel::new(&text.full_text(), font, face, *size, *width)?
-            .selection_geometry(underline.as_ref(), None::<fn(_) -> _>)
     }
 }
 

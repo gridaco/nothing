@@ -47,8 +47,6 @@ pub use source_blur::{FocusBand, SourceBlur};
 pub use text_animation::{LabelText, TextAnimator, TextSpan};
 use text_animation::{PreparedText, SampledRange, TextIndex};
 pub(crate) use text_layout::PreparedTextLayouts;
-#[cfg(feature = "host-audio")]
-pub(crate) use text_layout::TextGeometry;
 pub use text_layout::{
     TextAnchor, TextAnchorPoint, TextLine, TextMetrics, Underline, text_metrics,
 };
@@ -1294,19 +1292,6 @@ impl PreparedRasterAssets {
         assets.meshes = cache.meshes;
         assets.shaders = cache.shaders;
         Ok(assets)
-    }
-
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn svg(&self, path: &Path) -> Option<&Raster> {
-        self.svg.get(path).map(Arc::as_ref)
-    }
-
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn image_size(&self, path: &Path) -> Option<[u32; 2]> {
-        self.pinned_images
-            .get(path)
-            .map(|image| image.raster.size)
-            .or_else(|| self.other_sizes.get(path).copied())
     }
 
     /// Standalone renderers pin the image inputs they accept at open, even before the first draw.

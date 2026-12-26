@@ -556,7 +556,6 @@ mod tests {
             local_bounds: None,
             local_to_composition: None,
             composition_quad: None,
-            clips: Vec::new(),
             outline: Some(Outline {
                 showing: quad.to_vec(),
                 marks,
