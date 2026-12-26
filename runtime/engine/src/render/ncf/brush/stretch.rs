@@ -638,6 +638,28 @@ mod tests {
     }
 
     #[test]
+    fn a_straight_side_stays_one_line_in_the_finest_units() -> Result<()> {
+        // A box in groups that make it 400 times as large. Its sides take a
+        // quarter of a million steps. Only its three corners turn, in some 300
+        // steps on each side of the line and for each of the two that meet.
+        let art = Artwork::Ink(artwork(100., 20., BOX));
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [0.; 2],
+        };
+        let route = contours("M47.1 -7.5H159.89V42.5H47.1Z");
+        let mark = coverage(&brush, &route, 13.2, 1. / 400., None)?;
+        let contours = mark.contours();
+        let curves: usize = contours.iter().map(|part| part.curves.len()).sum();
+        assert!((1..4000).contains(&curves), "{curves}");
+        assert!(covers(&mark, 100., -14.) && !covers(&mark, 100., -14.2));
+        assert!(!covers(&mark, 100., 10.) && covers(&mark, 165., 20.));
+        Ok(())
+    }
+
+    #[test]
     fn a_hole_in_the_artwork_stays_open() {
         let ring = artwork(
             100.,

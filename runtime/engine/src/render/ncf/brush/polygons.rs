@@ -4,7 +4,7 @@ use super::fit::CHORD;
 use anyhow::{Result, ensure};
 use nothing_picture::{
     Point, Route,
-    vector::{away, dot, minus},
+    vector::{away, cross, length, minus, right},
 };
 
 /// Most points one brushed stroke may build: fitted outline points,
@@ -93,12 +93,8 @@ pub(super) fn cut_runs(
     let mut slabs = vec![Vec::new(); count];
     let mut owner = vec![None; count];
     for (id, polygon) in polygons.into_iter().enumerate() {
-        let mut touched = Vec::new();
-        let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
         for (index, &a) in polygon.iter().enumerate() {
             let b = polygon[(index + 1) % polygon.len()];
-            left = left.min(a[0]);
-            right = right.max(a[0]);
             let first = cuts[1..].partition_point(|x| *x < a[0].min(b[0]));
             let end = cuts[..count].partition_point(|x| *x <= a[0].max(b[0]));
             if first >= end {
@@ -111,7 +107,6 @@ pub(super) fn cut_runs(
                 if owner[run] != Some(id) {
                     slab.push(Vec::new());
                     owner[run] = Some(id);
-                    touched.push(run);
                 }
                 let part = slab.last_mut().unwrap();
                 // Cut the low end first, including when the edge spans
@@ -137,80 +132,88 @@ pub(super) fn cut_runs(
                 }
             }
         }
-        // Straightening opens a polygon at its first vertex. Preserve
-        // that choice: each clipping pass which changes the polygon starts
-        // with the first edge's output rather than its starting vertex.
-        for run in touched {
-            let part = slabs[run].last_mut().unwrap();
-            let (low, high) = (cuts[run], cuts[run + 1]);
-            match (left < low, right > high) {
-                (false, false) => part.rotate_right(1),
-                (true, true) => {
-                    let first = if polygon[0][0] < low {
-                        // The first point surviving the low cut is an entry.
-                        1
-                    } else {
-                        let (a, b) = (polygon[0][0] <= high, polygon[1][0] <= high);
-                        usize::from(a != b) + usize::from(b)
-                    };
-                    part.rotate_left(first);
-                }
-                _ => {}
-            }
-        }
     }
     Ok(slabs)
 }
 
-/// How far the farthest of some points is, and the last one that is so far.
-fn farthest(span: std::ops::Range<usize>, offset: impl Fn(usize) -> Point) -> Option<(f64, usize)> {
-    let squares = span.map(|index| {
-        let offset = offset(index);
-        (dot(offset, offset), index)
-    });
-    let farthest = squares.max_by(|a, b| a.0.total_cmp(&b.0));
-    farthest.map(|(square, index)| (square.sqrt(), index))
+/// How far a vertex that is left out may lie beside the line that takes its
+/// place.
+const ASIDE: f64 = CHORD / 2.;
+
+/// The ways from a vertex that pass near all vertices after it.
+struct Ahead {
+    from: Point,
+    /// The first and the last of them, clockwise. All are open as long as the
+    /// vertices are near `from` itself.
+    ways: Option<[Point; 2]>,
+    farthest: f64,
+}
+
+impl Ahead {
+    fn of(from: Point) -> Self {
+        Self {
+            from,
+            ways: None,
+            farthest: 0.,
+        }
+    }
+
+    /// Whether a line that ends at a vertex passes near all those before it.
+    fn reaches(&self, vertex: Point) -> bool {
+        let to = minus(vertex, self.from);
+        self.ways.is_none_or(|[first, last]| {
+            cross(first, to) >= 0. && cross(to, last) >= 0. && length(to) >= self.farthest
+        })
+    }
+
+    /// Leave only those open that pass near this vertex, too.
+    fn pass(&mut self, vertex: Point) {
+        let to = minus(vertex, self.from);
+        let far = length(to);
+        if far <= ASIDE {
+            return;
+        }
+        // The ways that touch a circle around it.
+        let along = to.map(|at| at * (far * far - ASIDE * ASIDE).sqrt());
+        let touching = [-ASIDE, ASIDE].map(|aside| away(along, right(to), aside));
+        let [first, last] = self.ways.unwrap_or(touching);
+        self.ways = Some([
+            if cross(first, touching[0]) > 0. {
+                touching[0]
+            } else {
+                first
+            },
+            if cross(touching[1], last) > 0. {
+                touching[1]
+            } else {
+                last
+            },
+        ]);
+        self.farthest = far;
+    }
 }
 
 /// Drop the vertices of a closed polygon that stray less than half of `CHORD`
 /// from the line between the vertices kept around them. A fit places many
 /// vertices on a straight stretch, and an outline of many short edges fills
 /// less evenly than one of few long ones.
+///
+/// One walk around the polygon finds them, however many there are.
 pub(super) fn straighten(polygon: &[Point]) -> Vec<Point> {
-    let count = polygon.len();
-    if count < 4 {
-        return polygon.to_vec();
-    }
-    // Open the ring at its first vertex and at the one farthest from it.
-    let (_, far) = farthest(1..count, |i| minus(polygon[i], polygon[0])).unwrap();
-    let mut kept = vec![false; count];
-    (kept[0], kept[far]) = (true, true);
-    let mut spans = vec![(0, far), (far, count)];
-    while let Some((from, to)) = spans.pop() {
-        let (first, last) = (polygon[from], polygon[to % count]);
-        let along = minus(last, first);
-        let reach = dot(along, along);
-        let worst = farthest(from + 1..to, |index| {
-            let delta = minus(polygon[index], first);
-            let share = if reach > 0. {
-                (dot(delta, along) / reach).clamp(0., 1.)
-            } else {
-                0.
-            };
-            away(delta, along, -share)
-        });
-        if let Some((distance, index)) = worst
-            && distance > CHORD / 2.
-        {
-            kept[index] = true;
-            spans.extend([(from, index), (index, to)]);
+    let Some(&start) = polygon.first() else {
+        return Vec::new();
+    };
+    let mut kept = vec![start];
+    let (mut ahead, mut last) = (Ahead::of(start), start);
+    for &vertex in polygon[1..].iter().chain([&start]) {
+        if !ahead.reaches(vertex) {
+            kept.push(last);
+            ahead = Ahead::of(last);
         }
+        ahead.pass(vertex);
+        last = vertex;
     }
-    polygon
-        .iter()
-        .zip(kept)
-        .filter_map(|(point, kept)| kept.then_some(*point))
-        .collect()
+    kept
 }
 
 /// Give a closed polygon a vertex wherever an edge crosses one of the lines
@@ -255,10 +258,7 @@ pub(super) fn split(polygon: &[Point], lines: &[f64], budget: &mut Budget) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nothing_picture::{
-        Outline, Pen, Rule,
-        vector::{cross, length},
-    };
+    use nothing_picture::{Outline, Pen, Rule, vector::dot};
 
     /// Twice the area, above zero for one that runs clockwise.
     fn area(polygon: &[Point]) -> f64 {
@@ -366,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn run_cuts_preserve_outline_start_and_winding() -> Result<()> {
+    fn run_cuts_keep_the_order_of_an_outline() -> Result<()> {
         // Independent reference: clip each side of each run separately.
         // Exercise edges crossing several cuts, retracing one and touching
         // a corner, from every starting vertex in both windings.
@@ -402,13 +402,95 @@ mod tests {
             for _ in 0..polygon.len() {
                 let slabs = cut_runs(vec![polygon.to_vec()], &cuts, &mut Budget::default())?;
                 for (slab, pair) in slabs.iter().zip(cuts.windows(2)) {
-                    let expected = half(&half(&polygon, pair[0], true), pair[1], false);
-                    assert_eq!(slab[0], expected);
+                    let mut expected = half(&half(&polygon, pair[0], true), pair[1], false);
+                    // It may begin at any of its points.
+                    let is_same = (0..expected.len()).any(|_| {
+                        expected.rotate_left(1);
+                        slab[0] == expected
+                    });
+                    assert!(is_same, "{:?} against {expected:?}", slab[0]);
                 }
                 polygon.rotate_left(1);
             }
             polygon.reverse();
         }
         Ok(())
+    }
+
+    /// How far a point is from a line between two others.
+    fn beside(point: Point, [a, b]: [Point; 2]) -> f64 {
+        let (along, to) = (minus(b, a), minus(point, a));
+        let reach = dot(along, along);
+        let share = if reach > 0. {
+            (dot(to, along) / reach).clamp(0., 1.)
+        } else {
+            0.
+        };
+        length(away(to, along, -share))
+    }
+
+    #[test]
+    fn a_vertex_that_goes_lies_beside_the_line_that_takes_its_place() {
+        let mut state = 9_u64;
+        let mut next = || {
+            state = state.wrapping_mul(6_364_136_223_846_793_005);
+            state = state.wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as f64 / f64::from(1_u32 << 31)
+        };
+        for number in 0..400 {
+            // A walk with steps far shorter, about as long and far longer than
+            // what may be left out. Some turn back on themselves.
+            let step = 0.0005 * 8_f64.powi(number % 6);
+            let mut at = [0.; 2];
+            let mut turn = 0.;
+            let polygon: Vec<Point> = (0..300)
+                .map(|_| {
+                    let here = at;
+                    turn += (next() - 0.5) * [0., 0.02, 0.5, 4.][number as usize % 4];
+                    let back = if next() < 0.02 { -1. } else { 1. };
+                    at = away(at, [f64::cos(turn), f64::sin(turn)], step * back * next());
+                    here
+                })
+                .collect();
+            let kept = straighten(&polygon);
+            assert_eq!(kept[0], polygon[0]);
+            let mut from = 0;
+            for (index, &a) in kept.iter().enumerate() {
+                let b = kept[(index + 1) % kept.len()];
+                let to = (from + 1..polygon.len()).find(|&to| polygon[to] == b);
+                let to = to.unwrap_or(polygon.len());
+                for &gone in &polygon[from..to] {
+                    assert!(beside(gone, [a, b]) <= ASIDE * (1. + 1e-9), "{number}");
+                }
+                from = to;
+            }
+            assert_eq!(from, polygon.len(), "{number}");
+        }
+    }
+
+    #[test]
+    fn a_straight_side_of_many_steps_becomes_one_line() {
+        // A tall box in steps of half a unit, far from zero.
+        let corners = [[1e6, 2e6], [1e6 + 3., 2e6], [1e6 + 3., 2.5e6], [1e6, 2.5e6]];
+        let mut polygon = Vec::new();
+        for (index, &a) in corners.iter().enumerate() {
+            let side = minus(corners[(index + 1) % 4], a);
+            let count = (length(side) / 0.5) as usize;
+            polygon.extend((0..count).map(|at| away(a, side, at as f64 / count as f64)));
+        }
+        assert!(polygon.len() > 2_000_000);
+        assert_eq!(straighten(&polygon), corners);
+    }
+
+    #[test]
+    fn a_comb_with_many_teeth_is_walked_once() {
+        // Each tooth is a little shorter than the one before it. Cutting where
+        // a vertex is farthest from the line between the ends takes off one at
+        // a time, and looks at all others again.
+        let count = 400_000;
+        let polygon: Vec<Point> = (0..count)
+            .map(|at| [f64::from(at), f64::from(at % 2 * (count - at)) * 0.01])
+            .collect();
+        assert_eq!(straighten(&polygon).len(), polygon.len());
     }
 }

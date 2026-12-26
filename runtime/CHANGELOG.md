@@ -84,6 +84,8 @@
   middle of it, where it used to leave a hole.
 - A marquee in the editor finds every layer that it touches. It could miss very
   large ones.
+- A brushed stroke in groups that stretch it far more one way than the other
+  paints in a fraction of a second. It could take minutes.
 
 ## 0.9.9
 
