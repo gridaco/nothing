@@ -394,9 +394,10 @@ impl<'a> Pen<'a> {
         if edges().any(|(from, to)| from[0] != to[0] && from[1] != to[1]) {
             return self.stroke(items, &polygon(placed), smooth(self.width));
         }
-        // Each edge fills the pixels of its corners as well.
+        // Each edge fills the pixels of its corners as well. One without a
+        // length shows nothing.
         let mut pen = picture::Pen::default();
-        for (from, to) in edges() {
+        for (from, to) in edges().filter(|(from, to)| from != to) {
             pen.start(*from);
             pen.line(*to);
         }
@@ -598,6 +599,20 @@ mod tests {
             )?
             .is_none()
         );
+        let tiny = boxed(
+            [[10., 5.], [10.2, 5.], [10.2, 5.1], [10., 5.1]],
+            Vec::new(),
+            [0., 0., 32., 24.],
+        );
+        let image = render_selection(
+            &[tiny],
+            None,
+            None,
+            Extras::default(),
+            &View::picture([32, 24]),
+        )?
+        .unwrap();
+        assert!(image.rgba.iter().all(|byte| *byte == 0));
         Ok(())
     }
 
