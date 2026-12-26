@@ -1,4 +1,4 @@
-"""Collect the runtime's Cargo and built Skia license notices."""
+"""Collect the license notices of the Rust crates in the runtime."""
 
 import json
 from pathlib import Path
@@ -19,6 +19,7 @@ def copy_files(root, destination, files):
 
 
 def runtime_packages(metadata):
+    """The crates in the program, first ours and then the others."""
     packages = {entry["id"]: entry for entry in metadata["packages"]}
     nodes = {entry["id"]: entry for entry in metadata["resolve"]["nodes"]}
     pending = [next(entry["id"] for entry in packages.values() if entry["name"] == "nothing-engine")]
@@ -32,9 +33,12 @@ def runtime_packages(metadata):
             entry["pkg"] for entry in nodes[package]["deps"]
             if any(kind["kind"] is None for kind in entry["dep_kinds"])
         )
-    return sorted(
-        (packages[key] for key in reachable if packages[key]["source"] is not None),
-        key=lambda package: (package["name"], package["version"]),
+    used = sorted(
+        (packages[key] for key in reachable), key=lambda package: (package["name"], package["version"]),
+    )
+    return (
+        [package for package in used if package["source"] is None],
+        [package for package in used if package["source"] is not None],
     )
 
 
@@ -65,26 +69,15 @@ def copy_rust_notices(packages, destination, notice_pins, downloads, download, r
     (destination / "cargo-dependencies.txt").write_text("\n".join(inventory) + "\n", encoding="utf-8")
 
 
-def copy_skia_notices(packages, destination):
-    skia = next(
-        Path(package["manifest_path"]).parent / "skia"
-        for package in packages if package["name"] == "skia-bindings"
-    )
-    files = {skia / "LICENSE"}
-    externals = skia / "third_party/externals"
-    if not externals.is_dir():
-        raise ValueError("Skia build did not fetch the source dependencies used to collect notices")
-    for root in (skia / "modules", skia / "third_party/wuffs", externals):
-        for child in root.glob("*/"):
-            files.update(file for file in child.iterdir() if is_notice(file))
-            if root == externals:
-                for name in ("docs", "LICENSES", "licenses", "include", "third_party"):
-                    files.update(file for file in (child / name).rglob("*") if is_notice(file))
-    copy_files(skia, destination, files)
+def copy_our_notices(packages, destination):
+    """What our own crates say about code that they took over from others."""
+    for package in packages:
+        source = Path(package["manifest_path"]).parent
+        copy_files(source, destination / package["name"], filter(is_notice, source.iterdir()))
 
 
 def copy_runtime_notices(metadata, destination, pins_file, downloads, download, rust_target):
-    packages = runtime_packages(metadata)
+    ours, others = runtime_packages(metadata)
     notice_pins = json.loads(pins_file.read_text(encoding="utf-8"))
-    copy_rust_notices(packages, destination, notice_pins, downloads, download, rust_target)
-    copy_skia_notices(packages, destination / "skia")
+    copy_our_notices(ours, destination)
+    copy_rust_notices(others, destination, notice_pins, downloads, download, rust_target)

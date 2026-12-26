@@ -55,7 +55,8 @@
   large frame can take seconds. A frame that can't be painted fails and says
   why, and in which scene.
 - Nothing no longer contains Skia. The programs are almost a third smaller, and
-  a first build needs neither Ninja nor a download of Skia.
+  a first build needs neither Ninja nor a download of Skia. In the npm packages
+  the notices of the Rust crates are in `third-party/rust` now.
 - Previews show a draft while something moves: while a film plays, while you
   scrub or hover over the timeline, and while you drag a layer. The finished
   frame follows as soon as it stops. `nothing render`, thumbnails and exports

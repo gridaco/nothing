@@ -7,12 +7,12 @@ import subprocess
 
 
 GLIBC_BASELINE = (2, 35)
-# Keep the host C/C++ runtime and distro font services outside the npm payload.
+# Keep the C library and the search for installed fonts outside the npm payload.
 CORE_LIBRARIES = {
     "ld-linux-x86-64.so.2", "libc.so.6", "libdl.so.2", "libm.so.6",
     "libpthread.so.0", "librt.so.1", "libresolv.so.2", "libgcc_s.so.1",
 }
-SYSTEM_LIBRARIES = CORE_LIBRARIES | {"libstdc++.so.6", "libfontconfig.so.1", "libfreetype.so.6", "libz.so.1"}
+SYSTEM_LIBRARIES = CORE_LIBRARIES | {"libfontconfig.so.1", "libz.so.1"}
 LIBRARY_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]*\.so(?:\.[0-9]+)*")
 GLIBC_VERSION = re.compile(r"GLIBC_(\d+(?:\.\d+)+)")
 

@@ -227,7 +227,7 @@ jobs:
         run: pnpm exec electron hosts/electron/test/electron-frame-pipe.cjs --media
       - name: Install macOS native tools
         if: runner.os == 'macOS'
-        run: brew install x264 pkgconf sdl2 webp just ninja
+        run: brew install x264 pkgconf sdl2 webp just
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         if: runner.os == 'macOS'
         with:
@@ -387,7 +387,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libfreetype-dev libvulkan1 libwebp-dev libx264-dev mesa-vulkan-drivers nasm pkg-config python3.12-venv zlib1g-dev
+            libfontconfig-dev libvulkan1 libwebp-dev libx264-dev mesa-vulkan-drivers nasm pkg-config python3.12-venv zlib1g-dev
       - name: Test the search for installed fonts
         run: cargo test --locked -p nothing-installed-fonts
       - name: Compare painted pictures with the rules of their description in software
