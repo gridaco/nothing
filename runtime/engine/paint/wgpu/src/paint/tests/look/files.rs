@@ -174,6 +174,54 @@ fn a_card_takes_small_matrices() {
     }
 }
 
+/// Direct3D can't write into a vector or a matrix by index. Whoever does so never
+/// has to know that.
+#[test]
+fn a_card_writes_by_index() {
+    let mut painter = painter();
+    for body in [
+        "var ink = vec4f(); ink[i] = 0.75; return ink.y - ink.x;",
+        "var ink = vec4f(0.5); ink[i] += 0.25; return ink.y;",
+        "var on = vec3<bool>(); on[i] = true; return select(0.0, 0.75, on.y && !on.z);",
+        "var turn = mat3x3f(); turn[i] = vec3f(0.0, 0.75, 1.0); return turn[1].y - turn[2].z;",
+        "var turn = mat2x3f(); turn[i][i] = 0.75; return turn[1].y - turn[0].y;",
+        "var turn = mat4x4f(); turn[1][i] = 0.75; return turn[1].y - turn[1].x;",
+        "var turn = mat3x2f(); turn[i].y = 0.75; return turn[1].y - turn[1].x;",
+        "var rows = array(vec3f(), vec3f()); rows[i][i] = 0.75; return rows[1].y - rows[0].y;",
+        "var all: Kept; all.ink[i] = 0.75; return all.ink.y - all.ink.w;",
+        "var all: Kept; all.turns[i][i] = vec2f(0.0, 0.75); return all.turns[1][1].y;",
+        "var all: Kept; all.turns[i][i][i] = 0.75; return all.turns[1][1].y - all.turns[1][0].y;",
+        "var all: Kept; all.turn[i] = vec2f(0.75); all.turn[i][0] = 0.0; return all.turn[1].y;",
+        "var ink = vec4f(); put(&ink, i, 0.75); return ink.y - ink.w;",
+        "kept[i][i + 1] = 0.75; return kept[1].z - kept[0].z;",
+        // Past the end is the last one.
+        "var ink = vec3f(); ink[i + 5] = 0.75; return ink.z - ink.y;",
+        "var ink = vec3f(); ink[-i] = 0.75; return ink.z - ink.x;",
+        // The index and the value are the ones from before.
+        "var at = vec2i(i, 0); at[at.x] = 1; at[at.y] = 7; return f32(at.y) * 0.75 / 7.0;",
+        "var ink = vec4f(0.0, 0.75, 0.0, 0.0); ink[i - 1] = ink[i]; ink[i] = 0.0; return ink.x;",
+        "var sum = vec3f();
+         for (var k = 0; k < 3; k++) { if k == i { continue; } sum[k] = 0.375; }
+         return sum.x + sum.z - sum.y;",
+        "var all: Kept;
+         for (var k = 0; k < 2; k++) { all.list[k] = 0.25 + 0.5 * f32(k); all.ink[k] = 1.0; }
+         return all.list[i] * all.ink[i];",
+        "var ink = vec4f();
+         switch i { case 1: { ink[i] = 0.75; } default: { ink[i + 1] = 0.5; } }
+         return ink.y - ink.z;",
+    ] {
+        let text = format!(
+            "struct Kept {{ ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2>, list: array<f32, 3> }}
+             var<private> kept: array<vec3f, 2>;
+             fn put(ink: ptr<function, vec4f>, i: i32, much: f32) {{ (*ink)[i] = much; }}
+             fn shown(i: i32) -> f32 {{ {body} }}
+             fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color * shown(i32(color.a)); }}"
+        );
+        let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
+        assert_eq!(painted[40 * 5 + 5], [191, 0, 0, 191], "{body}");
+    }
+}
+
 /// An `alias` is only another name for a type, also if two stand for the same.
 #[test]
 fn a_type_can_have_several_names() {

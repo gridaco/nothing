@@ -3,6 +3,7 @@
 //! Each of the two is read by itself, and they only meet as modules. So their
 //! names never get in each other's way, whatever an author chooses. And a
 //! mistake is always one in the author's own text, with its own lines.
+mod by_index;
 mod moves;
 mod spare;
 mod two_rows;
@@ -73,7 +74,10 @@ pub(super) fn linked(program: &Program, backend: Backend) -> Module {
 pub(super) fn fit(module: &mut Module, info: &ModuleInfo, backend: Backend) {
     match backend {
         Backend::Metal => spare::keep(module),
-        Backend::Dx12 => two_rows::load(module, info),
+        Backend::Dx12 => {
+            two_rows::load(module, info);
+            by_index::write(module);
+        }
         _ => {}
     }
 }
@@ -353,6 +357,31 @@ mod tests {
                      if sum.y > 2.0 { sum += Row(1.0, rows[0].turns).turns[i] * sum; }
                  }
                  return color * vec4f(sum, 0.0, 1.0);
+             }",
+            // And whatever can be written by index, see `by_index`.
+            "struct Row { ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2> }
+             var<private> kept: array<vec3f, 2>;
+             var<private> on: vec3<bool>;
+             fn put(ink: ptr<function, vec4f>, row: ptr<function, Row>, i: u32) {
+                 (*ink)[i] = 1.0;
+                 row.turns[i][1][i] *= 2.0;
+                 row.turn[i] = (*ink).xy;
+             }
+             fn effect(p: vec2f, color: vec4f) -> vec4f {
+                 let i = i32(p.x) % 2;
+                 var row: Row;
+                 var ink = color;
+                 for (var k = 0; k < 3; k++) {
+                     if k == i { kept[i][k] = ink[k]; continue; }
+                     switch k { case 1: { on[k] = true; } default: { row.turn[k].x = p.y; } }
+                     let at = &row.turns[i][k];
+                     (*at)[i] = p.x;
+                     *at = p;
+                 }
+                 put(&ink, &row, u32(i));
+                 let all = &row.ink;
+                 (*all)[i] = select(ink.x, kept[1].y, on[i]);
+                 return ink * row.ink * row.turns[1][0].xyxy + row.turn[2].xyxy;
              }",
         ] {
             for backend in [Backend::Metal, Backend::Vulkan, Backend::Dx12] {
