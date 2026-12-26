@@ -106,12 +106,12 @@ impl Scale {
 }
 
 /// Something that is painted anew only when it has changed.
-struct Sheet<T> {
+struct Kept<T> {
     shown: Option<T>,
     is_due: bool,
 }
 
-impl<T> Default for Sheet<T> {
+impl<T> Default for Kept<T> {
     fn default() -> Self {
         Self {
             shown: None,
@@ -120,7 +120,7 @@ impl<T> Default for Sheet<T> {
     }
 }
 
-impl<T> Sheet<T> {
+impl<T> Kept<T> {
     /// If this fails, what was shown stays, and the next call is another try.
     fn renew(&mut self, paint: impl FnOnce() -> Result<T>) -> Result<()> {
         if self.is_due {
@@ -137,9 +137,9 @@ pub struct Timeline<'a> {
     film: Strip,
     thumbnails: BTreeMap<u32, Texture<'a>>,
     painter: InterfacePainter,
-    strip: Sheet<Texture<'a>>,
+    strip: Kept<Texture<'a>>,
     // Digits and the two transport icons are painted once per display scale.
-    controls: Sheet<Texture<'a>>,
+    controls: Kept<Texture<'a>>,
     last_geometry: Option<(i32, i32, Scale)>,
     /// Whether the last try to paint them failed.
     has_failed: bool,
@@ -153,8 +153,8 @@ impl<'a> Timeline<'a> {
             film: Strip::new(project)?,
             thumbnails: BTreeMap::new(),
             painter: InterfacePainter::default(),
-            strip: Sheet::default(),
-            controls: Sheet::default(),
+            strip: Kept::default(),
+            controls: Kept::default(),
             last_geometry: None,
             has_failed: false,
         })
@@ -406,15 +406,15 @@ mod tests {
     }
     #[test]
     fn what_is_shown_stays_until_the_next_can_be_painted() {
-        let mut sheet = Sheet::default();
-        assert!(sheet.renew(|| bail!("the card is gone")).is_err());
-        assert_eq!(sheet.shown, None);
-        sheet.renew(|| Ok(1)).unwrap();
-        sheet.renew(|| bail!("nothing has changed")).unwrap();
-        sheet.is_due = true;
-        assert!(sheet.renew(|| bail!("the card is gone")).is_err());
-        assert_eq!(sheet.shown, Some(1));
-        sheet.renew(|| Ok(2)).unwrap();
-        assert_eq!(sheet.shown, Some(2));
+        let mut strip = Kept::default();
+        assert!(strip.renew(|| bail!("the card is gone")).is_err());
+        assert_eq!(strip.shown, None);
+        strip.renew(|| Ok(1)).unwrap();
+        strip.renew(|| bail!("nothing has changed")).unwrap();
+        strip.is_due = true;
+        assert!(strip.renew(|| bail!("the card is gone")).is_err());
+        assert_eq!(strip.shown, Some(1));
+        strip.renew(|| Ok(2)).unwrap();
+        assert_eq!(strip.shown, Some(2));
     }
 }
