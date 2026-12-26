@@ -137,7 +137,7 @@ on:
   workflow_dispatch:
     inputs:
       windows_native:
-        description: Build and smoke-test the native Windows sidecar in Electron
+        description: 'Check Windows only: the native sidecar in Electron, and painted pictures on Direct3D 12 in software'
         type: boolean
         default: false
 
@@ -439,9 +439,8 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib -- render::gpu::card:: shader_tests:: two_engines never_started
 
   painter:
-    name: Painter tests in software (Ubuntu)
-    if: ${{ !inputs.windows_native }}
-    runs-on: ubuntu-24.04
+    name: Painter tests in software (${{ inputs.windows_native && 'Windows' || 'Ubuntu' }})
+    runs-on: ${{ inputs.windows_native && 'windows-2025' || 'ubuntu-24.04' }}
     # These tests compute every pixel once more by themselves, and here the
     # processor paints, too. That takes about an hour of its time.
     timeout-minutes: 90
@@ -449,7 +448,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # Windows comes with one.
       - name: Install a graphics device in software
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
