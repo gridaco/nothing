@@ -7,7 +7,7 @@ use moxcms::{Chromaticity, CicpProfile, ColorPrimaries, ColorProfile, curve_from
 use png::{
     BitDepth, ColorType, DecodeOptions, Decoder, Info, Reader, ScaledFloat, Transformations,
 };
-use std::io::{Cursor, Read, Seek};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 
 /// Walks over all chunks, because the orientation can stand behind the pixels.
 /// Nothing is checked on the way, and a damaged image may end anywhere.
@@ -31,7 +31,10 @@ pub(crate) fn size(mut file: impl Read + Seek) -> Result<[u32; 2]> {
                 rest -= file.by_ref().take(length.into()).read_to_end(&mut data)? as i64;
                 exif = Some(data);
             }
-            b"IDAT" => has_pixels = true,
+            b"IDAT" if !has_pixels => {
+                has_pixels = true;
+                skip_alike(&mut file, head)?;
+            }
             b"IEND" => break,
             _ => {}
         }
@@ -40,6 +43,36 @@ pub(crate) fn size(mut file: impl Read + Seek) -> Result<[u32; 2]> {
     ensure!(has_pixels, "PNG has no pixels");
     let size = size.context("PNG has no size")?;
     Ok(color::upright(size, exif.as_deref()))
+}
+
+/// Programs cut the pixels into pieces of one length, often into a thousand.
+/// This goes from the first of them to the last that is as long. It looks as
+/// far away as possible first, where most files have it, and then halves the
+/// way. So little of a file is read, and a whole folder can be asked.
+/// The file stands behind the head of a piece before and after.
+fn skip_alike(file: &mut (impl Read + Seek), head: [u8; 8]) -> Result<()> {
+    let (length, _) = halves(head);
+    let piece = u64::from(u32::from_be_bytes(length)) + 12;
+    let mut last = file.stream_position()?;
+    let end = file.seek(SeekFrom::End(0))?;
+    // So many more fit in whole.
+    let mut room = (end.saturating_sub(last) / piece).saturating_sub(1);
+    let mut step = room;
+    while step > 0 {
+        let next = last + step * piece;
+        let mut found = [0; 8];
+        file.seek(SeekFrom::Start(next - 8))?;
+        file.read_exact(&mut found)?;
+        if found == head {
+            last = next;
+            room -= step;
+        } else {
+            room = step - 1;
+        }
+        step = room.div_ceil(2);
+    }
+    file.seek(SeekFrom::Start(last))?;
+    Ok(())
 }
 
 fn halves([a, b, c, d, rest @ ..]: [u8; 8]) -> ([u8; 4], [u8; 4]) {
@@ -183,6 +216,10 @@ fn profile(info: &Info<'_>) -> Result<Option<ColorProfile>> {
 mod tests {
     use super::*;
     use png::{BitDepth, Encoder};
+    use std::io::BufReader;
+
+    /// Metadata that says to turn the image by a quarter.
+    const TURNED: &[u8] = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
 
     fn make(
         color: ColorType,
@@ -328,22 +365,71 @@ mod tests {
         assert!(Alpha::open(&apple).is_err());
     }
 
+    /// Counts what is read of a file.
+    struct Counted<'a>(Cursor<&'a [u8]>, &'a mut usize);
+
+    impl Read for Counted<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.0.read(buffer)?;
+            *self.1 += read;
+            Ok(read)
+        }
+    }
+
+    impl Seek for Counted<'_> {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.0.seek(to)
+        }
+    }
+
+    #[test]
+    fn a_size_is_found_without_reading_all_pixels() {
+        let chunk = |kind: &[u8; 4], data: &[u8]| {
+            let length = (data.len() as u32).to_be_bytes();
+            [&length[..], kind, data, &[0; 4]].concat()
+        };
+        let header = b"\0\0\0\x02\0\0\0\x01\x08\x06\0\0\0";
+        // ffmpeg makes pieces of this length and a shorter one at the end. If
+        // much stands behind them, the last of them has to be looked for.
+        let piece = chunk(b"IDAT", &[7; 4096]);
+        for count in (0..70).chain([995]) {
+            for (rest, note, most) in [(300, 20, 32 << 10), (4000, 9000, 128 << 10)] {
+                let image = [
+                    b"\x89PNG\r\n\x1a\n".to_vec(),
+                    chunk(b"IHDR", header),
+                    piece.repeat(count),
+                    chunk(b"IDAT", &vec![7; rest]),
+                    chunk(b"tEXt", &vec![b'a'; note]),
+                    chunk(b"eXIf", TURNED),
+                    chunk(b"IEND", &[]),
+                ]
+                .concat();
+                let mut read = 0;
+                let file = BufReader::new(Counted(Cursor::new(&image), &mut read));
+                assert_eq!(size(file).unwrap(), [1, 2], "{count} pieces");
+                assert!(read <= most, "{read} bytes read of {}", image.len());
+                // Without its end nothing says that it turns.
+                let cut = &image[..image.len() - note - 100];
+                assert_eq!(size(Cursor::new(cut)).unwrap(), [2, 1]);
+            }
+        }
+    }
+
     #[test]
     fn an_orientation_turns_the_image_but_not_its_alpha() {
-        let exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
         for behind in [false, true] {
             let mut bytes = Vec::new();
             let mut encoder = Encoder::new(&mut bytes, 2, 1);
             encoder.set_color(ColorType::Rgba);
             let mut writer = encoder.write_header().unwrap();
             if !behind {
-                writer.write_chunk(png::chunk::eXIf, exif).unwrap();
+                writer.write_chunk(png::chunk::eXIf, TURNED).unwrap();
             }
             writer
                 .write_image_data(&[1, 1, 1, 50, 2, 2, 2, 60])
                 .unwrap();
             if behind {
-                writer.write_chunk(png::chunk::eXIf, exif).unwrap();
+                writer.write_chunk(png::chunk::eXIf, TURNED).unwrap();
             }
             drop(writer);
             assert_eq!(decode(&bytes).unwrap().size, [1, 2]);
