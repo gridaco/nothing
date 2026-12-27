@@ -138,7 +138,9 @@ impl Paragraph<'_, '_> {
         line.requires_wrap_search |= passage.joins;
         missing.sort_unstable_by_key(|range| range.start);
         let mut pieces: Vec<(Range<usize>, Option<Arc<ResolvedFace>>)> = Vec::new();
+        let mut starts = Vec::new();
         for (start, cluster) in copy.grapheme_indices(true) {
+            starts.push(start);
             let end = start + cluster.len();
             let affected = missing
                 .get(missing.partition_point(|range| range.end <= start))
@@ -219,10 +221,13 @@ impl Paragraph<'_, '_> {
                 line.missing(&style.face, style.size, absolute, rtl);
             }
         }
-        // The font of the run also has to lack the same letters after a cut.
+        // The font of the run also has to lack the same letters after a cut. And a
+        // letter gets one font with all its marks, so a cut between them can bring
+        // another one.
         let mut safe = vec![false; copy.len()];
         for (cluster, indices) in clusters {
-            safe[cluster.start] = !primary.glyph_infos()[indices.start].unsafe_to_break();
+            safe[cluster.start] = starts.binary_search(&cluster.start).is_ok()
+                && !primary.glyph_infos()[indices.start].unsafe_to_break();
         }
         for glyph in &mut line.glyphs[first..] {
             glyph.safe_break &= safe[glyph.cluster.start - range.start];

@@ -8,11 +8,14 @@ thread_local! {
     pub(super) static SHAPED: Cell<usize> = const { Cell::new(0) };
 }
 
+fn read(path: &str) -> Result<Vec<u8>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    Ok(std::fs::read(root.join(path))?)
+}
+
 /// Each text in a Latin font with pairs that stand closer together. Letters that
 /// it lacks come from the others.
-fn each(texts: &[String], mut test: impl FnMut(&Moment<'_>, &Paragraph<'_, '_>)) -> Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let read = |path: &str| std::fs::read(root.join(path));
+fn each(texts: &[String], test: impl FnMut(&Moment<'_>, &Paragraph<'_, '_>)) -> Result<()> {
     let latin = read("runtime/fixtures/fonts/Aileron-Black.otf")?;
     let korean = read("fixtures/fonts/Noto_Sans_KR/NotoSansKR-VariableFont_wght.ttf")?;
     let arabic = "fixtures/fonts/Noto_Sans_Arabic/NotoSansArabic-VariableFont_wdth,wght.ttf";
@@ -24,10 +27,19 @@ fn each(texts: &[String], mut test: impl FnMut(&Moment<'_>, &Paragraph<'_, '_>))
         ("Arabic", &arabic),
         ("Hebrew", &hebrew),
     ];
+    each_in(&fonts, texts, test)
+}
+
+/// Each text in the font called Latin.
+fn each_in(
+    fonts: &[(&str, &[u8])],
+    texts: &[String],
+    mut test: impl FnMut(&Moment<'_>, &Paragraph<'_, '_>),
+) -> Result<()> {
     let texts = texts.iter().map(|text| {
         format!(r#"<shape><text font-family="Latin" font-size="20">{text}</text></shape>"#)
     });
-    let scene = text_scene_in(&fonts, &texts.collect::<String>())?;
+    let scene = text_scene_in(fonts, &texts.collect::<String>())?;
     scene.visit_base_text(&scene.file, |ctx, node| {
         test(ctx, &positioned(ctx, node, false, None)?.paragraph);
         Ok(())
@@ -157,6 +169,50 @@ fn a_line_ends_at_the_last_place_where_it_fits() -> Result<()> {
         "{found} found, {without_search} without a search, {searched} with one"
     );
     Ok(())
+}
+
+/// A font with a table for Apple's rules, although an empty one. For such a font
+/// the shaper does nothing by itself, whatever the script.
+fn with_apples_rules(font: &[u8]) -> Vec<u8> {
+    const RULES: [u8; 8] = [0, 2, 0, 0, 0, 0, 0, 0];
+    let count = u16::from_be_bytes([font[4], font[5]]);
+    let (head, tables) = font.split_at(12 + 16 * usize::from(count));
+    let mut head = head.to_vec();
+    head[4..6].copy_from_slice(&(count + 1).to_be_bytes());
+    for record in head[12..].chunks_exact_mut(16) {
+        let at = u32::from_be_bytes(record[8..12].try_into().unwrap()) + 16;
+        record[8..12].copy_from_slice(&at.to_be_bytes());
+    }
+    head.extend(*b"morx\0\0\0\0");
+    head.extend((font.len() as u32 + 16).to_be_bytes());
+    head.extend((RULES.len() as u32).to_be_bytes());
+    [&head, tables, &RULES].concat()
+}
+
+/// A dash and the Thai vowel after it count as one letter, so one font stands in
+/// for both. In the one here they have no width. But a line can end between them,
+/// and the Latin font has a dash.
+#[test]
+fn a_line_can_end_in_the_middle_of_a_letter() -> Result<()> {
+    let latin = with_apples_rules(&read("runtime/fixtures/fonts/Aileron-Black.otf")?);
+    let blank = with_apples_rules(&read("fixtures/fonts/Adobe_Blank/AdobeBlank.ttf")?);
+    let fonts = [("Latin", &latin[..]), ("Blank", &blank)];
+    each_in(
+        &fonts,
+        &["To —\u{e33} be".to_owned()],
+        |ctx, paragraph| {
+            for width in 1..100 {
+                let width = f64::from(width);
+                let lines = paragraph.lines(ctx, Some(width), Level::ltr());
+                let expected = by_definition(ctx, paragraph, width, Level::ltr());
+                let [lines, expected] = [lines, expected].map(|lines| {
+                    let lines = lines.iter().map(seen);
+                    lines.collect::<Vec<_>>()
+                });
+                assert_eq!(lines, expected, "within {width}");
+            }
+        },
+    )
 }
 
 #[test]
