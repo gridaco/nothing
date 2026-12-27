@@ -46,6 +46,39 @@ fn windows_with_looks_fit_together() {
     }
 }
 
+/// A corner looks as it does in the whole picture, whatever comes in from
+/// outside of it. The rest stays empty.
+#[test]
+fn a_corner_can_be_painted_alone() {
+    let mut painter = painter();
+    let blur = |sigma| Effect::Blur { sigma };
+    let flip = look(FLIP, &numbers([360.]), 0.);
+    for (seed, steps) in (0..).zip([vec![], vec![blur(12.)], vec![blur(3.), flip]]) {
+        let inside = windows::picture(seed);
+        let scene = Kind::Scene(Shared::new(inside.scene));
+        let items = grouped(Place::HERE, effects(steps), vec![(Place::HERE, scene)]);
+        let picture = Picture::of(inside.size, items);
+        let whole = paint(&mut painter, &picture, Quality::Draft);
+        for corner in [[90, 70], [1, 260], [1000, 55]] {
+            let painted = painter.paint_corner(&picture, corner, Quality::Draft, "test");
+            let painted = bytes(&painted.unwrap());
+            let lines = whole.chunks(inside.size[0] as usize).zip(0..);
+            let expected = lines.flat_map(|(line, y)| {
+                let pixels = line.iter().zip(0..);
+                pixels.map(move |(pixel, x)| {
+                    let is_inside = x < corner[0] && y < corner[1];
+                    if is_inside { *pixel } else { [0; 4] }
+                })
+            });
+            let (count, most) = apart(&painted, &expected.collect::<Vec<_>>());
+            assert!(
+                count < 100 && most <= CORNERS,
+                "{seed} {corner:?}: {count} are off by up to {most}"
+            );
+        }
+    }
+}
+
 /// A picture in 8K has four times the pixels that an image has room for. A look
 /// still finds all of it as fine as it is, on a group and on a camera.
 #[test]

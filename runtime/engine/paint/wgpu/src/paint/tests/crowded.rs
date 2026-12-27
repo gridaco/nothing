@@ -97,8 +97,10 @@ fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
         name: "test",
         view: painted.create_view(&Default::default()),
     };
-    let mut job = Job::new(Subject::Picture(picture), room);
-    let whole = Window::all_of(&job.subject);
+    let subject = Subject::Picture(picture);
+    let all = subject.block();
+    let mut job = Job::new(subject, all, room);
+    let whole = Window::first(all);
     match painter.window(&mut job, whole, (Quality::Draft, 0), &to) {
         Err(Unpainted::Full(full)) => Some(full.much),
         Err(Unpainted::Without(_)) => panic!("there is no look in it"),

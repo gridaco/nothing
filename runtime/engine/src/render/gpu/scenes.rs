@@ -12,6 +12,7 @@ use anyhow::Result;
 use nothing_paint_wgpu::{Mistake, Painter, Quality};
 use nothing_picture::{Picture, Pixels, Shader, Shared};
 use std::{
+    array,
     cell::RefCell,
     collections::VecDeque,
     sync::{Arc, Weak},
@@ -21,6 +22,16 @@ use std::{
 const TEXTURES: usize = 64;
 /// And this much memory for all of them.
 const BYTES: usize = 64 << 20;
+
+/// How much of a scene is painted.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Extent {
+    /// All of it. A camera can move over it, or it stands in space.
+    Whole,
+    /// Only what the film has room for. The scene begins in its upper left
+    /// corner, and can be larger.
+    Frame,
+}
 
 /// What scenes are painted with, and what is kept of them.
 pub(super) struct Scenes {
@@ -88,12 +99,12 @@ impl Scenes {
         self.painter.borrow_mut().develop(frame)
     }
 
-    /// A scene as it is shown at one moment. `edit` is what is being edited
-    /// right now, in this scene or in another one.
+    /// A scene as it is shown at one moment. Past its extent the texture is empty.
+    /// `edit` is what is being edited right now, in this scene or in another one.
     pub(super) fn texture(
         &self,
         scene: &Arc<Scene>,
-        shown: Shown,
+        (shown, extent): (Shown, Extent),
         edit: Option<&ArtworkPatch>,
         stats: &mut PaintStats,
     ) -> Result<wgpu::Texture> {
@@ -116,6 +127,7 @@ impl Scenes {
             scene: Arc::downgrade(scene),
             viewport,
             standalone,
+            extent,
             shaders,
             when,
         });
@@ -136,13 +148,21 @@ impl Scenes {
         let (texture, diagnostics) = render_policy::capture(|| {
             let picture = scene.describe(shown, &self.described, pose);
             stats.ncf_part_hits += self.described.take_part_hits();
+            let picture = picture?;
+            let corner = match extent {
+                Extent::Whole => picture.size,
+                Extent::Frame => {
+                    let texels = scene.artwork_scale(viewport, standalone, picture.size);
+                    in_frame(viewport.authored, texels)
+                }
+            };
             let quality = if draft {
                 Quality::Draft
             } else {
                 Quality::Finished
             };
             let name = scene.document().path().display().to_string();
-            self.paint(&picture?, quality, &name)
+            self.paint((&picture, corner), quality, &name)
         });
         let texture = texture?;
         stats.ncf_paints += 1;
@@ -158,17 +178,24 @@ impl Scenes {
         Ok(texture)
     }
 
-    /// The graphics card knows the picture by this name, and a failure starts
-    /// with it.
+    /// Paint so many columns and rows of a picture. The graphics card knows it by
+    /// this name, and a failure starts with it.
     pub(super) fn paint(
         &self,
-        picture: &Picture,
+        (picture, corner): (&Picture, [u32; 2]),
         quality: Quality,
         name: &str,
     ) -> Result<wgpu::Texture> {
-        let painted = self.painter.borrow_mut().paint(picture, quality, name);
+        let mut painter = self.painter.borrow_mut();
+        let painted = painter.paint_corner(picture, corner, quality, name);
         painted.map_err(|error| at_fault(error.context(name.to_owned())))
     }
+}
+
+/// How many columns and rows of a scene lie in a film of this size, if a unit
+/// has so many of them. A picture can read between the last one and the next.
+fn in_frame(film: [u32; 2], texels: [f32; 2]) -> [u32; 2] {
+    array::from_fn(|axis| (film[axis] as f32 * texels[axis]).ceil() as u32 + 1)
 }
 
 /// Say that the graphics card is to blame, unless it is a shader's author.
@@ -194,6 +221,7 @@ struct Key {
     scene: Weak<Scene>,
     viewport: RenderViewport,
     standalone: bool,
+    extent: Extent,
     shaders: bool,
     when: When,
 }
@@ -205,6 +233,7 @@ impl Key {
             && self.viewport.authored == wanted.viewport.authored
             && self.viewport.raster.serves(wanted.viewport.raster)
             && self.standalone == wanted.standalone
+            && (self.extent == Extent::Whole || self.extent == wanted.extent)
             && self.shaders == wanted.shaders
             && self.when == wanted.when
     }
@@ -262,7 +291,50 @@ impl Textures {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::{gpu::Gpu, ncf::testing};
+    use crate::{
+        render::{gpu::Gpu, ncf::testing},
+        render_snapshot::RasterTarget,
+    };
+
+    /// A scene can be far larger than the film, and painting takes time.
+    #[test]
+    fn only_what_the_film_shows_is_painted() -> Result<()> {
+        let gpu = Gpu::new()?;
+        let scene = r##"<scene width="40" height="20" background="#00FF00FF"/>"##;
+        let scene = Arc::new(testing::source(scene)?);
+        let film = [10, 5];
+        let painted = |extent, size| -> Result<usize> {
+            let shown = Shown {
+                viewport: RenderViewport {
+                    authored: film,
+                    raster: RasterTarget::for_extent(film, size),
+                },
+                standalone: false,
+                time: SampleTime::at(0, None, 0),
+                fps: FrameRate(24, 1),
+                shaders: false,
+            };
+            let mut stats = PaintStats::default();
+            let shown = (shown, extent);
+            let texture = gpu.scenes.texture(&scene, shown, None, &mut stats)?;
+            let pixels = gpu.read_texture(&texture)?;
+            let pixels = pixels.as_chunks::<4>().0.iter();
+            Ok(pixels.filter(|pixel| **pixel == [0, 255, 0, 255]).count())
+        };
+        for scale in [1, 2] {
+            let size = film.map(|side| side * scale);
+            let [width, height] = size.map(|side| side as usize + 1);
+            assert_eq!(painted(Extent::Frame, size)?, width * height);
+            // That isn't enough for a camera. But what it needs is enough here.
+            for extent in [Extent::Whole, Extent::Frame] {
+                assert_eq!(
+                    painted(extent, size)?,
+                    16 * size[0] as usize * size[1] as usize
+                );
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn the_textures_that_were_used_last_are_kept() -> Result<()> {
@@ -273,6 +345,7 @@ mod tests {
                 scene: Arc::downgrade(&scene),
                 viewport: [side; 2].into(),
                 standalone: false,
+                extent: Extent::Whole,
                 shaders: false,
                 when: When::At(SampleTime::at(frame, None, 0), FrameRate(24, 1)),
             },

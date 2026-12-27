@@ -5,6 +5,7 @@ use super::{
     layer::{Layer, TexelColor},
     linear,
     readback::Readback,
+    scenes::Extent,
 };
 use crate::{
     camera::Camera,
@@ -95,7 +96,7 @@ pub(super) struct Painting<'a> {
 impl Painting<'_> {
     pub(super) fn scene(
         &mut self,
-        layer: &SceneLayer,
+        (layer, extent): (&SceneLayer, Extent),
         time: SampleTime,
         viewport: RenderViewport,
     ) -> Result<wgpu::Texture> {
@@ -107,6 +108,7 @@ impl Painting<'_> {
             shaders: self.shaders,
         };
         let scenes = &self.gpu.scenes;
+        let shown = (shown, extent);
         let texture = scenes.texture(&layer.scene, shown, self.edit, self.stats)?;
         grow(&mut self.stats.ncf_artwork_extent, &texture);
         Ok(texture)
@@ -116,12 +118,12 @@ impl Painting<'_> {
     pub(super) fn lay_scene(
         &mut self,
         target: &wgpu::Texture,
-        layer: &SceneLayer,
+        (layer, extent): (&SceneLayer, Extent),
         time: SampleTime,
         viewport: RenderViewport,
         transform: Option<SampledTransform>,
     ) -> Result<()> {
-        let texture = self.scene(layer, time, viewport)?;
+        let texture = self.scene((layer, extent), time, viewport)?;
         let texels = [texture.width(), texture.height()];
         let laid = Layer {
             texture: &texture,
@@ -193,7 +195,8 @@ impl Painting<'_> {
         self.lay_base(target, base, view);
         match graphic {
             Some(Graphic::Scene(layer)) => {
-                self.lay_scene(target, layer, time, viewport, view)?;
+                let extent = camera.map_or(Extent::Frame, |_| Extent::Whole);
+                self.lay_scene(target, (layer, extent), time, viewport, view)?;
             }
             Some(Graphic::Scene3d(scene)) => {
                 let eye = camera
@@ -204,7 +207,7 @@ impl Painting<'_> {
             None => {}
         }
         for &(layer, frame) in overlays {
-            self.lay_scene(target, layer, at(frame), viewport, fit)?;
+            self.lay_scene(target, (layer, Extent::Frame), at(frame), viewport, fit)?;
         }
         Ok(())
     }
@@ -534,6 +537,49 @@ mod tests {
         // Twice as large around the middle. Colors mix where they meet.
         let close = row(movie, &camera(still(4.)?, 2.)?, 0, native)?;
         assert_eq!([&close[..3], &close[5..7]], ["WWR", "GG"], "{close}");
+        Ok(())
+    }
+
+    /// Without a camera only the corner of a larger scene is painted. That must
+    /// not be all that a camera finds later.
+    #[test]
+    fn a_camera_finds_what_the_film_has_no_room_for() -> Result<()> {
+        const GREEN: [u8; 4] = [0, 255, 0, 255];
+        const RED: [u8; 4] = [255, 0, 0, 255];
+        let gpu = Gpu::new()?;
+        let scene = testing::source(
+            r##"<scene width="16" height="8" background="#00FF00FF"><shape><path d="M8 0h8v8h-8Z"/>
+<fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##,
+        )?;
+        let wide = Graphic::Scene(Arc::new(scene).layer(FrameRate(24, 1)));
+        let still = |value: f32| value.try_into().map(AnimatedScalar::Value);
+        let aside = Camera::Orthographic {
+            id: "aside".into(),
+            center_x: Some(still(12.)?),
+            center_y: Some(still(6.)?),
+            zoom: None,
+            roll: None,
+        };
+        for size in [[8, 4], [4, 2], [20, 10]] {
+            let shown = |camera, color: [u8; 4], hits| -> Result<()> {
+                let inputs = FrameInputs {
+                    graphic: Some(&wide),
+                    camera,
+                    raster: RasterTarget::for_extent([8, 4], size),
+                    ..FrameInputs::only([8, 4], PrimaryPicture::Background([0; 3]))
+                };
+                let (picture, stats) = gpu.compose(&inputs, &mut PaintCache::default())?;
+                let pixels = picture.as_chunks::<4>().0;
+                assert!(pixels.iter().all(|pixel| *pixel == color), "{pixels:?}");
+                assert_eq!(stats.ncf_hits, hits, "{size:?}");
+                Ok(())
+            };
+            shown(None, GREEN, 0)?;
+            shown(None, GREEN, 1)?;
+            shown(Some(&aside), RED, 0)?;
+            // Now there is all of it.
+            shown(None, GREEN, 1)?;
+        }
         Ok(())
     }
 

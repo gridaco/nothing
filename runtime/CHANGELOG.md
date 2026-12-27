@@ -82,6 +82,8 @@ same, and saved projects open as before.
   changed.
 - Scenes with hundreds of brush strokes render a little faster. The engine used
   to work out most points along a stroke four times for each frame.
+- A scene that is larger than its film renders faster. Without a camera over it
+  only the part that shows is painted.
 - A brush whose PNG file is cut off or damaged is an error now, and the message
   names the brush. It used to paint a part of the file, or nothing.
 - On Windows neither a scene nor a timeline can name a file from the root of a

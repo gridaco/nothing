@@ -5,6 +5,7 @@ use super::{
     compose::Painting,
     layer::{Layer, TexelColor},
     linear,
+    scenes::Extent,
 };
 use crate::{
     camera::PerspectiveView,
@@ -191,7 +192,8 @@ impl Painting<'_> {
             .render_texture("live material artwork", surface.size);
         Gpu::clear(self.commands, &texture, wgpu::Color::TRANSPARENT);
         let (result, diagnostics) = render_policy::capture(|| {
-            self.lay_scene(&texture, &surface.scene, time, surface.size.into(), None)
+            let artwork = (&surface.scene, Extent::Frame);
+            self.lay_scene(&texture, artwork, time, surface.size.into(), None)
         });
         result?;
         let view = texture.create_view(&Default::default());
@@ -229,7 +231,8 @@ impl Painting<'_> {
         }
         let mut planes = Vec::with_capacity(scene.planes.len());
         for plane in &scene.planes {
-            let texture = self.scene(&plane.scene, time, viewport.authored.into())?;
+            let artwork = (&plane.scene, Extent::Whole);
+            let texture = self.scene(artwork, time, viewport.authored.into())?;
             let [width, height] = [texture.width(), texture.height()]
                 .map(|side| side as f32 / f32::from(scene.pixels_per_meter));
             let position = plane.position.map(f32::from);

@@ -142,7 +142,20 @@ impl Painter {
         quality: Quality,
         name: &str,
     ) -> Result<wgpu::Texture> {
-        self.paint_within(picture, quality, name, Room::of(ROOM))
+        self.paint_corner(picture, picture.size, quality, name)
+    }
+
+    /// The same, but only so many of its columns and rows, from the upper left
+    /// corner on. Past them the texture stays empty. This saves the time for what
+    /// nobody gets to see.
+    pub fn paint_corner(
+        &mut self,
+        picture: &Picture,
+        corner: [u32; 2],
+        quality: Quality,
+        name: &str,
+    ) -> Result<wgpu::Texture> {
+        self.paint_within((picture, corner), quality, name, Room::of(ROOM))
     }
 
     /// Whether every author's shader came to an end in the pictures since this
@@ -195,7 +208,7 @@ impl Painter {
 
     fn paint_within(
         &mut self,
-        picture: &Picture,
+        (picture, corner): (&Picture, [u32; 2]),
         quality: Quality,
         name: &str,
         room: Room,
@@ -221,7 +234,8 @@ impl Painter {
             texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&Default::default());
-        let painted = self.on(&Destination { name, view }, picture, quality, room);
+        let to = Destination { name, view };
+        let painted = self.on(&to, (picture, corner), quality, room);
         // A picture that isn't painted must leave nothing behind either.
         self.cuts.sweep();
         self.textures.sweep();
@@ -240,9 +254,9 @@ impl Painter {
     ) -> Result<(), Unpainted<'p>> {
         let prepared = self.prepare(job, &window, (quality, studies))?;
         let Prepared { layout, draws, .. } = &prepared;
-        // If this isn't all of the picture, whatever was painted before goes
-        // first.
-        if studies > 0 || window.block != job.subject.block() {
+        // If this isn't all that is painted of the picture, whatever was painted
+        // before goes first.
+        if studies > 0 || window.block != job.all {
             self.pool.wait(&[]);
         }
         self.tools.want(layout, draws);

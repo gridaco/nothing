@@ -90,7 +90,7 @@ fn within(
     quality: Quality,
     room: Room,
 ) -> Result<wgpu::Texture> {
-    painter.paint_within(picture, quality, "test", room)
+    painter.paint_within((picture, picture.size), quality, "test", room)
 }
 
 /// Paint with room for only so many pixels.

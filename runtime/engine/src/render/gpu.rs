@@ -192,7 +192,8 @@ impl Gpu {
     #[cfg(test)]
     pub(crate) fn paint_picture(&self, picture: &nothing_picture::Picture) -> Result<Vec<u8>> {
         let quality = nothing_paint_wgpu::Quality::Finished;
-        self.read_texture(&self.scenes.paint(picture, quality, "a picture")?)
+        let all = (picture, picture.size);
+        self.read_texture(&self.scenes.paint(all, quality, "a picture")?)
     }
 
     #[cfg(test)]

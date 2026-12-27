@@ -22,6 +22,8 @@ use std::sync::Arc;
 /// A picture or a study that isn't finished yet.
 pub(super) struct Job<'p> {
     pub(super) subject: Subject<'p>,
+    /// All of it that is painted.
+    pub(super) all: Block,
     pub(super) room: Room,
     /// What still has to be painted.
     waiting: Vec<Window>,
@@ -45,10 +47,11 @@ pub(super) struct Window {
 }
 
 impl<'p> Job<'p> {
-    pub(super) fn new(subject: Subject<'p>, room: Room) -> Self {
+    pub(super) fn new(subject: Subject<'p>, all: Block, room: Room) -> Self {
         Self {
-            waiting: vec![Window::all_of(&subject)],
+            waiting: vec![Window::first(all)],
             subject,
+            all,
             room,
             is_new: true,
             studies: Vec::new(),
@@ -61,7 +64,7 @@ impl<'p> Job<'p> {
     /// Start once more, with less room.
     fn restart(&mut self, room: Room) {
         self.room = room;
-        self.waiting = vec![Window::all_of(&self.subject)];
+        self.waiting = vec![Window::first(self.all)];
         self.is_new = true;
     }
 
@@ -83,29 +86,35 @@ impl<'p> Job<'p> {
 }
 
 impl Window {
-    pub(super) fn all_of(subject: &Subject<'_>) -> Self {
+    /// The one that has all in it.
+    pub(super) fn first(all: Block) -> Self {
         Self {
-            block: subject.block(),
+            block: all,
             before: None,
         }
     }
 }
 
 impl Painter {
-    /// Paint a picture on a texture.
+    /// Paint a picture on a texture, or only a corner of it.
     pub(super) fn on(
         &mut self,
         to: &Destination<'_>,
-        picture: &Picture,
+        (picture, corner): (&Picture, [u32; 2]),
         quality: Quality,
         room: Room,
     ) -> Result<()> {
         // The last one is painted first, and the one before it needs that.
-        let mut jobs = vec![Job::new(Subject::Picture(picture), room)];
+        let corner = Block {
+            min: [0; 2],
+            size: [0, 1].map(|axis| corner[axis].min(picture.size[axis])),
+        };
+        let mut jobs = vec![Job::new(Subject::Picture(picture), corner, room)];
         while let Some(mut job) = jobs.pop() {
             if let Some(study) = job.missing.pop() {
                 jobs.push(job);
-                jobs.push(Job::new(Subject::Study(study), room));
+                let all = study.block;
+                jobs.push(Job::new(Subject::Study(study), all, room));
                 continue;
             }
             let Some(window) = job.waiting.pop() else {
