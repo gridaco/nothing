@@ -19,11 +19,16 @@ pub(crate) struct Cut {
     /// The lines that the outline follows. Some may have the inside on both of
     /// their sides.
     chains: Chains,
-    /// Three for each triangle, in the outline's units. No corner stands on
-    /// the side of another triangle. So where triangles meet, both follow the
-    /// same line, and nothing shows between them, however the shape is turned.
+    /// The box around all of these lines.
+    pub(crate) around: Bounds,
+    /// Where triangles have corners, in the outline's units. Those that meet at
+    /// a point share it. No corner stands on the side of another triangle. So
+    /// where triangles meet, both follow the same line, and nothing shows
+    /// between them, however the shape is turned.
     pub(crate) corners: Vec<[f32; 2]>,
-    /// The box around all of them.
+    /// The numbers of the corners of each triangle.
+    pub(crate) triangles: Vec<[u32; 3]>,
+    /// The box around all triangles.
     pub(crate) bounds: Bounds,
 }
 
@@ -32,28 +37,42 @@ impl Cut {
     /// of what is `near`, all of it may be wrong.
     pub(crate) fn new(outline: &Outline, stray: f64, near: Option<Bounds>) -> Self {
         let (chains, rule) = flatten(outline, stray, near);
-        let mut corners = Vec::new();
+        let (mut corners, mut triangles) = (Vec::new(), Vec::new());
         for chains in apart(&chains) {
             let mut sides = Vec::new();
             for points in chains {
                 Side::add(points, &mut sides);
             }
-            triangles(&sweep(&sides, rule), &mut corners);
+            divide(&sweep(&sides, rule), &mut corners, &mut triangles);
         }
-        let bounds = around(&corners);
+        let used = triangles.iter().flatten();
         Self {
+            around: around(chains.iter().flatten()),
+            bounds: around(used.map(|&corner| &corners[corner as usize])),
             chains,
             corners,
-            bounds,
+            triangles,
         }
     }
 
-    /// The lines at which the triangles end, in the outline's units.
+    /// The lines at which the triangles end, in the outline's units. The last
+    /// point of each chain is followed by its first one.
+    pub(crate) fn chains(&self) -> impl Iterator<Item = &[[f32; 2]]> {
+        self.chains.iter()
+    }
+
+    /// These lines one by one.
     pub(crate) fn lines(&self) -> impl Iterator<Item = [[f32; 2]; 2]> {
-        self.chains.iter().flat_map(|points| {
+        self.chains().flat_map(|points| {
             let next = points.iter().cycle().skip(1);
             points.iter().zip(next).map(|(&from, &to)| [from, to])
         })
+    }
+
+    /// Where the corners of each triangle are, in the outline's units.
+    pub(crate) fn triangles(&self) -> impl Iterator<Item = [[f32; 2]; 3]> {
+        let at = |corner: u32| self.corners[corner as usize];
+        self.triangles.iter().map(move |corners| corners.map(at))
     }
 
     /// How far the triangles may stray from these lines, in the outline's
@@ -71,7 +90,7 @@ impl Cut {
             let mut axes = at.map(f64::from).into_iter().zip(min.into_iter().zip(max));
             axes.all(|(at, (min, max))| at == min || at == max)
         };
-        self.corners.len() == 6 && self.corners.iter().all(corner)
+        self.triangles.len() == 2 && self.triangles().flatten().all(|at| corner(&at))
     }
 }
 
@@ -143,11 +162,11 @@ fn apart(chains: &Chains) -> Vec<Vec<&[[f32; 2]]>> {
 pub(crate) fn rough(outline: &Outline) -> Bounds {
     match outline {
         Outline::Ellipse(bounds) | Outline::Box { bounds, .. } => *bounds,
-        Outline::Trace(trace) => around(trace.points()),
+        Outline::Trace(trace) => trace.around(),
     }
 }
 
-fn around(points: &[[f32; 2]]) -> Bounds {
+fn around<'a>(points: impl Iterator<Item = &'a [f32; 2]>) -> Bounds {
     let mut bounds = Bounds::NOTHING;
     for point in points {
         bounds.meet(point.map(f64::from));
@@ -157,7 +176,7 @@ fn around(points: &[[f32; 2]]) -> Bounds {
 
 /// Cut bands into triangles. Where the corner of one band stands on the top or
 /// the bottom of another, that one gets a corner there too.
-fn triangles(bands: &[Band], corners: &mut Vec<[f32; 2]>) {
+fn divide(bands: &[Band], corners: &mut Vec<[f32; 2]>, triangles: &mut Vec<[u32; 3]>) {
     let ends = bands.iter().flat_map(|band| {
         let [top, bottom] =
             [(band.from, band.top), (band.to, band.bottom)].map(|(y, ends)| ends.map(|x| [y, x]));
@@ -166,40 +185,31 @@ fn triangles(bands: &[Band], corners: &mut Vec<[f32; 2]>) {
     let mut stops: Vec<[f32; 2]> = ends.collect();
     let order = |a: &[f32; 2], b: &[f32; 2]| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]));
     stops.sort_unstable_by(order);
-    stops.dedup();
-    let between = |y: f32, [left, right]: [f32; 2]| {
-        let from = stops.partition_point(|stop| order(stop, &[y, left]).is_le());
-        let to = stops.partition_point(|stop| order(stop, &[y, right]).is_lt());
-        let inner = stops.get(from..to).unwrap_or_default();
-        let last = (left != right).then_some(right);
-        let xs = [left].into_iter().chain(inner.iter().map(|stop| stop[1]));
-        xs.chain(last).map(move |x| [x, y])
-    };
-    corners.reserve(bands.len() * 6);
-    let (mut top, mut bottom) = (Vec::new(), Vec::new());
+    stops.dedup_by(|a, b| order(a, b).is_eq());
+    let first = corners.len();
+    corners.extend(stops.iter().map(|&[y, x]| [x, y]));
+
+    let number = |y: f32, x: f32| stops.partition_point(|stop| order(stop, &[y, x]).is_lt());
+    let x = |stop: usize| stops[stop][1];
+    // Both ends of a band are stops, and all between them lie on it too. One that
+    // is thinner than numbers can tell may run back.
+    let next = |at: usize, end: usize| if at < end { at + 1 } else { end };
+    triangles.reserve(bands.len() * 2);
     for band in bands {
-        top.clear();
-        top.extend(between(band.from, band.top));
-        bottom.clear();
-        bottom.extend(between(band.to, band.bottom));
-        let (mut above, mut below) = (0, 0);
+        let [mut above, last_above] = band.top.map(|x| number(band.from, x));
+        let [mut below, last_below] = band.bottom.map(|x| number(band.to, x));
+        let starts = [above, below].map(x);
         // Step along both, always where the next corner is nearer.
-        loop {
-            let [next_above, next_below] =
-                [top.get(above + 1), bottom.get(below + 1)].map(|next| next.copied());
-            let steps_above = match (next_above, next_below) {
-                (Some(a), Some(b)) => a[0] - top[0][0] <= b[0] - bottom[0][0],
-                (Some(_), None) => true,
-                (None, Some(_)) => false,
-                (None, None) => break,
-            };
-            let [a, b] = [top[above], bottom[below]];
+        while above != last_above || below != last_below {
+            let [a, b] = [next(above, last_above), next(below, last_below)];
+            let steps_above =
+                below == last_below || above != last_above && x(a) - starts[0] <= x(b) - starts[1];
+            let step = if steps_above { a } else { b };
+            triangles.push([above, step, below].map(|stop| (first + stop) as u32));
             if steps_above {
-                corners.extend([a, top[above + 1], b]);
-                above += 1;
+                above = a;
             } else {
-                corners.extend([a, bottom[below + 1], b]);
-                below += 1;
+                below = b;
             }
         }
     }

@@ -29,8 +29,8 @@ neither settlement nor a leak. Report unavailable counters as unknown.
 
 ## What the painter keeps
 
-The painter keeps three things on the device between pictures. Nothing else
-has to let go of them, and a lost device drops them all.
+The painter keeps four things between pictures. Nothing else has to let go of
+them, and a lost device drops them all.
 
 - **Textures that it paints on.** A texture goes back to the
   [pool](../../engine/paint/wgpu/src/pool.rs) as soon as nothing in the picture
@@ -44,6 +44,13 @@ has to let go of them, and a lost device drops them all.
   of the last picture. They are uploaded again when they are shown again.
 - **Outlines cut into triangles.** They stay as long as the engine holds the
   [outline](../../engine/paint/wgpu/src/cut/kept.rs).
+- **Room for lists.** The corners, triangles and lines of a crowded picture take
+  tens of megabytes, and getting new memory for them takes longer than filling
+  it. So one picture after another uses the same
+  [buffers](../../engine/paint/wgpu/src/carrier.rs), and the same
+  [lists](../../engine/paint/wgpu/src/fill.rs) to fill them from. Those that 30
+  pictures didn't need go. So does whatever goes past 128 MiB of buffers or
+  64 MiB of lists.
 
 Large groups, blurs and glass take the most. Measure the peak of a passage
 with `frame_cost --gpu-memory`, over frames from different scenes.

@@ -6,8 +6,9 @@ mod prepared;
 use crate::{
     average::{Averager, PICTURE, Quality, TurnData},
     bindings::Bindings,
+    carrier::{Carrier, Part},
     cut::Cuts,
-    fill::{Call, pipelines::Pipelines},
+    fill::{Call, Lists, pipelines::Pipelines},
     look::Answer,
     mark::Press,
     plan::{
@@ -16,7 +17,7 @@ use crate::{
         study::Subject,
     },
     pool::Pool,
-    portions::Portions,
+    portions::{Portions, Triangles},
     recorder::{self, Recorder},
     sheet::ROOM,
     split::Splitter,
@@ -39,6 +40,8 @@ pub struct Painter {
     cuts: Cuts,
     textures: Textures,
     pool: Pool,
+    carrier: Carrier,
+    lists: Lists,
     /// What the device says about authors' shaders in the pictures since
     /// somebody asked, with the name of each picture.
     answers: Vec<(String, Answer)>,
@@ -83,6 +86,25 @@ impl Tools {
             self.workshop.want(Tool::Halve);
         }
     }
+
+    /// What all draws of a turn share: the turn, the coats, and their stops.
+    fn turn(&self, device: &wgpu::Device, [turns, coats, stops]: [Part; 3]) -> wgpu::BindGroup {
+        let one = size_of::<TurnData>() as u64;
+        let resources = [
+            turns.binding(Some(one)),
+            coats.binding(None),
+            stops.binding(None),
+        ];
+        let entries: Vec<_> = (0..)
+            .zip(resources)
+            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+            .collect();
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("a turn"),
+            layout: &self.bindings.turn,
+            entries: &entries,
+        })
+    }
 }
 
 impl Painter {
@@ -92,6 +114,8 @@ impl Painter {
             cuts: Cuts::default(),
             textures: Textures::new(device, queue),
             pool: Pool::new(device),
+            carrier: Carrier::new(device),
+            lists: Lists::default(),
             answers: Vec::new(),
             device: device.clone(),
             queue: queue.clone(),
@@ -103,6 +127,8 @@ impl Painter {
         self.cuts = Cuts::default();
         self.textures = Textures::new(&self.device, &self.queue);
         self.pool = Pool::new(&self.device);
+        self.carrier = Carrier::new(&self.device);
+        self.lists = Lists::default();
     }
 
     /// Paint a picture on a texture of its size. The colors are stored sRGB,
@@ -219,23 +245,36 @@ impl Painter {
                 (Some(texture), study.block.min.map(|at| -at))
             }
         };
-        let [works, numbers, coats, stops, turns] = prepared.lists();
-        let storage = wgpu::BufferUsages::STORAGE;
-        let works = self.buffer("works", works, storage);
-        let numbers = self.buffer("numbers", numbers, storage);
+        let [works, numbers, coats, stops, turns] = prepared.data();
+        let does_works =
+            (layout.stages.iter()).any(|stage| matches!(stage, Stage::Works(_) | Stage::Album(_)));
+        let works = does_works.then(|| {
+            let [works, numbers] = [("works", works), ("numbers", numbers)].map(|(name, data)| {
+                self.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some(name),
+                        contents: something(data),
+                        usage: wgpu::BufferUsages::STORAGE,
+                    })
+            });
+            self.tools.workshop.shared(&works, &numbers)
+        });
         let watched = self.tools.workshop.looks.watch(&layout.works.list);
-        let (device, most) = (&self.device, job.room.corners);
+        let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
+        let mut load = self.carrier.load(prepared.bytes());
+        let turn = [turns, coats, stops].map(|data| load.add(something(data)));
+        let (lists, most) = (&prepared.lists, job.room.corners);
+        let triangles = Triangles::new(&mut load, &lists.corners, &lists.triangles, most);
+        let lines = Portions::new(&mut load, &lists.lines, most);
+        let artwork = Portions::new(&mut load, &layout.tones.corners, most);
+        load.send(&mut recorder);
         let painting = Painting {
             prepared: &prepared,
-            corners: Portions::new(device, "corners", &prepared.corners, most),
-            lines: Portions::new(device, "lines", &prepared.lines, most),
-            artwork: Portions::new(device, "artwork", &layout.tones.corners, most),
-            turn: self.turn(
-                &self.buffer("turns", turns, wgpu::BufferUsages::UNIFORM),
-                &self.buffer("coats", coats, storage),
-                &self.buffer("stops", stops, storage),
-            ),
-            works: self.tools.workshop.shared(&works, &numbers),
+            triangles,
+            lines,
+            artwork,
+            turn: self.tools.turn(&self.device, turn),
+            works,
             watched: watched.as_ref(),
             tools: &self.tools,
             textures: &self.textures,
@@ -243,7 +282,6 @@ impl Painter {
             pool: &mut self.pool,
         };
 
-        let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
         let painted = painting.record(&mut recorder);
         let part = window.block.moved(corner);
         let onto = onto.as_ref().map_or(&to.view, |texture| &texture.view);
@@ -254,50 +292,18 @@ impl Painter {
         self.answers.extend(answer);
         recorder.hand_in();
         self.pool.rest();
+        self.carrier.rest();
+        self.lists = prepared.lists.again();
         Ok(())
     }
+}
 
-    fn buffer(&self, label: &str, contents: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-        // A device refuses to bind nothing at all, or less than one thing. None
-        // of them is larger than a turn.
-        let contents = match contents {
-            [] => &[0; size_of::<TurnData>()],
-            bytes => bytes,
-        };
-        self.device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage,
-            })
-    }
-
-    /// What all draws share.
-    fn turn(
-        &self,
-        turns: &wgpu::Buffer,
-        coats: &wgpu::Buffer,
-        stops: &wgpu::Buffer,
-    ) -> wgpu::BindGroup {
-        let turns = wgpu::BufferBinding {
-            buffer: turns,
-            offset: 0,
-            size: wgpu::BufferSize::new(size_of::<TurnData>() as u64),
-        };
-        let resources = [
-            wgpu::BindingResource::Buffer(turns),
-            coats.as_entire_binding(),
-            stops.as_entire_binding(),
-        ];
-        let entries: Vec<_> = (0..)
-            .zip(resources)
-            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
-            .collect();
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("a turn"),
-            layout: &self.tools.bindings.turn,
-            entries: &entries,
-        })
+/// A device refuses to bind nothing at all, or less than one thing. None of them
+/// is larger than a turn.
+fn something(data: &[u8]) -> &[u8] {
+    match data {
+        [] => &[0; size_of::<TurnData>()],
+        bytes => bytes,
     }
 }
 

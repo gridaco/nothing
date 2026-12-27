@@ -202,7 +202,7 @@ mod tests {
         let [small, same, large] = [3., 4., 4.1].map(&mut want);
         cuts.finish();
         assert!(Arc::ptr_eq(&small, &same) && !Arc::ptr_eq(&small, &large));
-        let triangles = |shape: &Shape| shape.get().unwrap().corners.len();
+        let triangles = |shape: &Shape| shape.get().unwrap().triangles.len();
         assert!(triangles(&large) > triangles(&small));
         assert!(Arc::ptr_eq(
             &small,
@@ -254,9 +254,9 @@ mod tests {
         // It shows 20 units.
         let cut = here.get().unwrap();
         assert!(
-            (60..=180).contains(&cut.corners.len()),
+            (20..=60).contains(&cut.triangles.len()),
             "{}",
-            cut.corners.len()
+            cut.triangles.len()
         );
         assert!(cut.bounds.min[0] < 490. && cut.bounds.max[0] > 510.);
         // So does a smaller window of the same picture.
@@ -276,7 +276,7 @@ mod tests {
         // From far away all of it can be seen, and that is kept.
         let whole = cuts.want(&outline, &Place::scaled([0.005; 2]), &SEEN);
         cuts.finish();
-        assert_eq!(whole.get().unwrap().corners.len(), LARGE * 6);
+        assert_eq!(whole.get().unwrap().triangles.len(), LARGE * 2);
         cuts.sweep();
         cuts.sweep();
         assert_eq!(count(&cuts), 1);

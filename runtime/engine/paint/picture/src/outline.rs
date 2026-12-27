@@ -190,6 +190,7 @@ impl Outline {
                 for point in &mut trace.points {
                     *point = place.at(point.map(f64::from)).map(|at| at as f32);
                 }
+                trace.around = around(&trace.points);
                 Self::Trace(trace)
             }
         }
@@ -301,6 +302,14 @@ fn round_box(bounds: &Bounds, radii: &[Point; 4]) -> impl Iterator<Item = Curve>
     sides.filter(|curve| curve.start() != curve.end())
 }
 
+fn around(points: &[[f32; 2]]) -> Bounds {
+    let mut around = Bounds::NOTHING;
+    for point in points {
+        around.meet(point.map(f64::from));
+    }
+    around
+}
+
 /// Lines and curves drawn one after another. A contour that is left open is
 /// filled as if a straight line closed it.
 #[derive(Clone, Debug, PartialEq)]
@@ -309,6 +318,8 @@ pub struct Trace {
     points: Vec<[f32; 2]>,
     weights: Vec<f32>,
     rule: Rule,
+    /// The box around all points.
+    around: Bounds,
 }
 
 /// What the pen does next. All but `Move` start where the last one ended.
@@ -372,12 +383,18 @@ impl Trace {
             conics += usize::from(verb == Verb::Conic);
             drawing = verb != Verb::Close;
         }
-        (needed == points.len() && conics == weights.len()).then_some(Self {
+        (needed == points.len() && conics == weights.len()).then(|| Self {
+            around: around(&points),
             verbs,
             points,
             weights,
             rule,
         })
+    }
+
+    /// The box around all points. Curves can stay well inside.
+    pub fn around(&self) -> Bounds {
+        self.around
     }
 
     pub fn verbs(&self) -> &[Verb] {
@@ -466,6 +483,25 @@ mod tests {
         assert!(trace(&[Move, Conic], 3, &[]).is_none());
         assert!(trace(&[Line], 1, &[]).is_none());
         assert!(trace(&[Move, Close, Line], 2, &[]).is_none());
+    }
+
+    #[test]
+    fn a_trace_knows_the_box_around_its_points_wherever_it_stands() {
+        use Verb::*;
+        let points = vec![[1., 2.], [9., -3.], [4., 8.]];
+        let trace = Trace::new(vec![Move, Quad], points, vec![], Rule::NonZero).unwrap();
+        let bounds = |min, max| Bounds { min, max };
+        assert_eq!(trace.around(), bounds([1., -3.], [9., 8.]));
+        let turned = Place {
+            across: [0., -1., 10.],
+            down: [1., 0., 20.],
+        };
+        let Outline::Trace(trace) = Outline::Trace(trace).placed(&turned) else {
+            panic!("a trace stays one");
+        };
+        assert_eq!(trace.around(), bounds([2., 21.], [13., 29.]));
+        let nothing = Trace::new(vec![], vec![], vec![], Rule::NonZero).unwrap();
+        assert_eq!(nothing.around(), Bounds::NOTHING);
     }
 
     #[test]

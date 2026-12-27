@@ -10,8 +10,9 @@ use std::{collections::HashMap, sync::Arc};
 /// The format of finished stills. Bytes would leave steps in a soft shadow.
 pub(crate) const STILL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// A texture goes when so many windows were painted without it.
-const PATIENCE: u32 = 30;
+/// Whatever is kept for the next windows goes when so many were painted without
+/// it.
+pub(crate) const PATIENCE: u32 = 30;
 
 /// Textures that wait go earlier if all together take more bytes than this.
 /// What this window or the last one used stays.

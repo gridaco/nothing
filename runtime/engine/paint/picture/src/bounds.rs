@@ -50,6 +50,7 @@ impl Bounds {
     }
 
     /// Go on as far as a point.
+    #[inline]
     pub fn meet(&mut self, point: Point) {
         for (axis, at) in point.into_iter().enumerate() {
             self.min[axis] = self.min[axis].min(at);

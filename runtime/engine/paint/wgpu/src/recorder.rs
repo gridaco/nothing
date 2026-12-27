@@ -89,10 +89,29 @@ impl<'p> Recorder<'p> {
         });
     }
 
+    /// Copy so many bytes to a buffer of the device before the next pass, and say
+    /// when the first one can be written again.
+    pub(crate) fn write(
+        &mut self,
+        from: &wgpu::Buffer,
+        to: &wgpu::Buffer,
+        bytes: u64,
+        is_free: impl FnOnce() + Send + 'static,
+    ) {
+        let encoder = self.encoder();
+        encoder.copy_buffer_to_buffer(from, 0, to, 0, bytes);
+        encoder.map_buffer_on_submit(from, wgpu::MapMode::Write, .., |mapped| {
+            if mapped.is_ok() {
+                is_free();
+            }
+        });
+    }
+
     fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
         self.encoder.get_or_insert_with(|| {
+            // What isn't in a pass gets this one: whatever is copied.
             let descriptor = wgpu::CommandEncoderDescriptor {
-                label: Some(self.name),
+                label: Some(&name(self.name, "copy")),
             };
             self.device.create_command_encoder(&descriptor)
         })

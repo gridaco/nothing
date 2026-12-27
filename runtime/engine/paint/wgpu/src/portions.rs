@@ -1,43 +1,31 @@
-//! Corners and lines for the device, in buffers of a set size.
+//! Triangles and lines for the device, in buffers of a set size.
 //!
 //! A drawing can have any number of them, and a single buffer has no room for
 //! that on any device.
+use crate::carrier::{Load, Part};
 use std::ops::Range;
-use wgpu::util::DeviceExt;
 
 /// Things that are drawn, one after another.
 pub(crate) struct Portions {
-    buffers: Vec<wgpu::Buffer>,
-    /// How many of them each buffer holds.
+    parts: Vec<Part>,
+    /// How many of them each part holds.
     each: u32,
 }
 
 impl Portions {
     /// No buffer gets more than `most` of them. If all of them are triangles,
     /// none lies in two.
-    pub(crate) fn new<T: bytemuck::Pod>(
-        device: &wgpu::Device,
-        label: &str,
-        all: &[T],
-        most: usize,
-    ) -> Self {
-        let room = device.limits().max_buffer_size as usize / size_of::<T>();
+    pub(crate) fn new<T: bytemuck::Pod>(load: &mut Load<'_>, all: &[T], most: usize) -> Self {
+        let room = load.most() as usize / size_of::<T>();
         let each = (most.min(room) / 3).max(1) * 3;
-        let buffer = |these: &[T]| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents: bytemuck::cast_slice(these),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        };
         Self {
-            buffers: all.chunks(each).map(buffer).collect(),
+            parts: all.chunks(each).map(|these| load.add(these)).collect(),
             each: each as u32,
         }
     }
 
-    /// Draw some that follow each other. `set` is the buffer that the pass has
-    /// already, and `draw` gets those in one buffer after another.
+    /// Draw some that follow each other. `set` is the part that the pass has
+    /// already, and `draw` gets those in one part after another.
     pub(crate) fn draw<'p>(
         &self,
         pass: &mut wgpu::RenderPass<'p>,
@@ -47,14 +35,14 @@ impl Portions {
     ) {
         for (number, part) in parts(these, self.each) {
             if set.replace(number) != Some(number) {
-                pass.set_vertex_buffer(0, self.buffers[number as usize].slice(..));
+                pass.set_vertex_buffer(0, self.parts[number as usize].slice());
             }
             draw(pass, part);
         }
     }
 }
 
-/// The buffers that hold some things, and which of its things they are in each.
+/// The parts that hold some things, and which of its things they are in each.
 fn parts(these: &Range<u32>, each: u32) -> impl Iterator<Item = (u32, Range<u32>)> {
     let Range { start, end } = *these;
     let numbers = if start < end {
@@ -67,6 +55,62 @@ fn parts(these: &Range<u32>, each: u32) -> impl Iterator<Item = (u32, Range<u32>
         let last = first.saturating_add(each).min(end);
         (number, start.max(first) - first..last - first)
     })
+}
+
+/// Triangles with the same corners where they meet.
+pub(crate) enum Triangles {
+    /// Each corner is there once.
+    Shared { corners: Part, numbers: Part },
+    /// A single buffer has no room for them, so each has its own three.
+    Apart(Portions),
+}
+
+impl Triangles {
+    /// `numbers` are those of the corners of each triangle. No buffer gets more
+    /// than `most` of them.
+    pub(crate) fn new<T: bytemuck::Pod>(
+        load: &mut Load<'_>,
+        corners: &[T],
+        numbers: &[[u32; 3]],
+        most: usize,
+    ) -> Self {
+        let most = most.min(load.most() as usize / size_of::<T>());
+        if corners.len() > most || numbers.len() > most / 3 {
+            let numbers = numbers.as_flattened().iter();
+            let own: Vec<T> = numbers.map(|&corner| corners[corner as usize]).collect();
+            return Self::Apart(Portions::new(load, &own, most));
+        }
+        Self::Shared {
+            corners: load.add(corners),
+            numbers: load.add(numbers),
+        }
+    }
+
+    /// Draw some that follow each other so many times. `set` says which corners
+    /// the pass has already.
+    pub(crate) fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        these: &Range<u32>,
+        set: &mut Option<u32>,
+        times: &Range<u32>,
+    ) {
+        let these = these.start * 3..these.end * 3;
+        match self {
+            Self::Shared { corners, numbers } => {
+                if set.replace(0).is_none() {
+                    pass.set_vertex_buffer(0, corners.slice());
+                    pass.set_index_buffer(numbers.slice(), wgpu::IndexFormat::Uint32);
+                }
+                pass.draw_indexed(these, 0, times.clone());
+            }
+            Self::Apart(portions) => {
+                portions.draw(pass, &these, set, |pass, these| {
+                    pass.draw(these, times.clone())
+                });
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -59,7 +59,7 @@ fn covers(triangle: [[f32; 2]; 3], point: [f64; 2]) -> bool {
 
 fn cut(contours: &[Vec<[f32; 2]>], rule: Rule, near: Option<Bounds>) -> Vec<[[f32; 2]; 3]> {
     let cut = Cut::new(&trace(contours, rule), 0.01, near);
-    cut.corners.as_chunks().0.to_vec()
+    cut.triangles().collect()
 }
 
 /// How far a point is from the nearest line of an outline.
@@ -159,7 +159,7 @@ fn a_box_takes_two_triangles() {
     };
     let radii = [[0.; 2]; 4];
     let cut = Cut::new(&Outline::Box { bounds, radii }, 0.01, None);
-    assert_eq!(cut.corners.len(), 6);
+    assert_eq!((cut.corners.len(), cut.triangles.len()), (4, 2));
     assert_eq!(cut.bounds, bounds);
 }
 
@@ -216,7 +216,8 @@ fn triangles_end_where_the_lines_say() {
             let contour: Vec<_> = (0..7).map(point).collect();
             let cut = Cut::new(&trace(&[contour], Rule::EvenOdd), 0.01, None);
             let lines: Vec<_> = cut.lines().map(|line| line.to_vec()).collect();
-            for end in outer(cut.corners.as_chunks().0).concat() {
+            let triangles: Vec<_> = cut.triangles().collect();
+            for end in outer(&triangles).concat() {
                 let off = from_outline(&lines, end);
                 assert!(off <= cut.astray(), "{end:?} is {off} away from {lines:?}");
                 farthest = farthest.max(off);
@@ -233,13 +234,7 @@ fn the_area_of_a_circle_comes_out() {
         max: [200.; 2],
     });
     let cut = Cut::new(&circle, 0.01, None);
-    let area: f64 = cut
-        .corners
-        .as_chunks()
-        .0
-        .iter()
-        .map(|it| doubled(*it).abs() / 2.)
-        .sum();
+    let area: f64 = cut.triangles().map(|it| doubled(it).abs() / 2.).sum();
     let circle = std::f64::consts::PI * 100. * 100.;
     // Lines inside a circle leave out less than a hundredth all around.
     assert!(area < circle && circle - area < 0.01 * 200. * std::f64::consts::PI);

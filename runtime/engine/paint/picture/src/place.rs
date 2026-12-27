@@ -60,11 +60,13 @@ impl Place {
     }
 
     /// Where a point of the thing lands.
+    #[inline]
     pub fn at(&self, [x, y]: Point) -> Point {
         [self.across, self.down].map(|[a, b, c]| a * x + b * y + c)
     }
 
     /// The same way in the units of the holder, wherever it begins.
+    #[inline]
     pub fn way(&self, [x, y]: Point) -> Point {
         [self.across, self.down].map(|[a, b, _]| a * x + b * y)
     }

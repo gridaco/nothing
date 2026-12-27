@@ -33,17 +33,25 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    /// The part of a line that can split pixels of an area. The thing that ends
-    /// there may be so many pixels away from the line.
-    pub(crate) fn within(ends: [[f64; 2]; 2], area: &Bounds, astray: f64) -> Option<Self> {
+    /// A line, unless it can't split a pixel. The thing that ends there may be so
+    /// many pixels away from it.
+    pub(crate) fn new([from, to]: [[f64; 2]; 2], astray: f64) -> Option<Self> {
         let is_between = |axis: usize| {
-            let edge = ends[0][axis].round();
-            let away = ends.map(|end| (end[axis] - edge).abs() + astray);
+            let edge = from[axis].round();
+            let away = [from, to].map(|end| (end[axis] - edge).abs() + astray);
             away.into_iter().all(|away| away < CLOSE)
         };
-        if is_between(0) || is_between(1) {
-            return None;
-        }
+        let new = || Self {
+            from: from.map(|at| at as f32),
+            to: to.map(|at| at as f32),
+            reach: (REACH + astray) as f32,
+        };
+        (!is_between(0) && !is_between(1)).then(new)
+    }
+
+    /// The part of it that can split pixels of an area.
+    pub(crate) fn within(ends: [[f64; 2]; 2], area: &Bounds, astray: f64) -> Option<Self> {
+        let line = Self::new(ends, astray)?;
         let [from, to] = ends;
         let (mut first, mut last) = (0_f64, 1_f64);
         for axis in 0..2 {
@@ -64,7 +72,7 @@ impl Line {
         (first <= last).then(|| Self {
             from: at(first),
             to: at(last),
-            reach: (REACH + astray) as f32,
+            ..line
         })
     }
 

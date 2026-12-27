@@ -7,7 +7,7 @@ use crate::{
     mark::TAKEN,
     plan::{batch::Batch, layout::Stage},
     pool::{Finished, Kind, Pool, Sheet},
-    portions::Portions,
+    portions::{Portions, Triangles},
     recorder::Recorder,
     sheet::{DEPTH, LONGEST, Shelf},
     split::SPLIT,
@@ -24,15 +24,15 @@ pub(super) struct Painting<'p> {
     pub(super) studies: &'p [Arc<Finished>],
     pub(super) pool: &'p mut Pool,
     pub(super) prepared: &'p Prepared,
-    pub(super) corners: Portions,
+    pub(super) triangles: Triangles,
     /// Where all that is painted begins and ends.
     pub(super) lines: Portions,
     /// The corners of all marks.
     pub(super) artwork: Portions,
     /// What all draws share.
     pub(super) turn: wgpu::BindGroup,
-    /// What all works share.
-    pub(super) works: wgpu::BindGroup,
+    /// What all works share, if there are any.
+    pub(super) works: Option<wgpu::BindGroup>,
     /// Authors' shaders, if there are any.
     pub(super) watched: Option<&'p Watched>,
 }
@@ -117,9 +117,7 @@ impl Painting<'_> {
                     let sheets = (&*sheets, run.sheet);
                     self.set(&mut pass, call, sheets, (there, &split));
                     let passes = 0..turn.passes;
-                    (self.corners).draw(&mut pass, &call.corners, &mut set, |pass, corners| {
-                        pass.draw(corners, passes.clone());
-                    });
+                    (self.triangles).draw(&mut pass, &call.triangles, &mut set, &passes);
                 }
                 // No other image shows what these have shown.
                 if let Some(shown) = sheets.get_mut(run.sheet + 1) {

@@ -4,6 +4,7 @@
 //! says which rules all of them keep.
 mod average;
 mod bindings;
+mod carrier;
 mod cut;
 mod edge;
 mod effects;

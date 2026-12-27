@@ -47,9 +47,9 @@ fn leaves(count: usize, sigma: f32) -> Picture {
     Picture::of([300, 200], items)
 }
 
-/// How many corners all of them have.
+/// How many corners all of their triangles have.
 fn corners(count: usize) -> usize {
-    Cut::new(&leaf(), 1. / 64., None).corners.len() * 3 * count
+    Cut::new(&leaf(), 1. / 64., None).triangles.len() * 3 * 3 * count
 }
 
 /// What one buffer has no room for lies in several: the corners, the lines that
@@ -79,7 +79,8 @@ fn no_buffer_has_to_hold_everything() {
     let one = paint(&mut painter(), &picture, Quality::Draft);
     let most = corners(800) / 10;
     let small = device_with(wgpu::Limits {
-        max_buffer_size: (most * size_of::<Corner>()) as u64,
+        // Some devices have an odd limit.
+        max_buffer_size: (most * size_of::<Corner>()) as u64 + 3,
         ..Default::default()
     });
     let mut painter = painter_on(&small);

@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     average::{Quality, TurnData, shifts},
-    fill::{Call, CoatData, Corner, Fill, StopData},
+    fill::{Call, CoatData, Fill, Lists, StopData},
     plan::{
         Plan,
         batch::Batch,
@@ -13,7 +13,6 @@ use crate::{
         memory::Memory,
         nodes::Nodes,
     },
-    split::Line,
     works::WorkData,
 };
 use std::ops::Range;
@@ -22,9 +21,7 @@ use std::ops::Range;
 pub(super) struct Prepared {
     pub(super) layout: Layout,
     pub(super) memory: Memory,
-    pub(super) corners: Vec<Corner>,
-    /// Where all that is painted begins and ends.
-    pub(super) lines: Vec<Line>,
+    pub(super) lists: Lists,
     pub(super) draws: Vec<Call>,
     /// The draws of each run, by stage.
     pub(super) calls: Vec<Vec<Range<usize>>>,
@@ -49,7 +46,7 @@ pub(super) struct Turn {
 impl Prepared {
     /// The works, their numbers, the coats, their stops, and the turns. Every
     /// draw can read all of these, so none can be divided.
-    pub(super) fn lists(&self) -> [&[u8]; 5] {
+    pub(super) fn data(&self) -> [&[u8]; 5] {
         [
             bytemuck::cast_slice(&self.works),
             bytemuck::cast_slice(&self.layout.works.numbers),
@@ -57,6 +54,30 @@ impl Prepared {
             bytemuck::cast_slice(&self.stops),
             &self.data,
         ]
+    }
+
+    /// About how many bytes the device gets.
+    pub(super) fn bytes(&self) -> u64 {
+        let Lists {
+            corners,
+            triangles,
+            lines,
+            ..
+        } = &self.lists;
+        let artwork = &self.layout.tones.corners;
+        let lists = [
+            size_of_val(&**corners),
+            size_of_val(&**triangles),
+            size_of_val(&**lines),
+            size_of_val(&**artwork),
+        ];
+        let data = self.data().map(<[u8]>::len);
+        // Between them is a little room.
+        let all = lists
+            .into_iter()
+            .chain(data)
+            .map(|bytes| bytes as u64 + 256);
+        all.sum()
     }
 }
 
@@ -84,24 +105,25 @@ impl Painter {
         let mut layout = layout.ok_or(full(pixels))?;
 
         let limit = if block.count() > DENSE {
-            room.corners
+            room.corners / 3
         } else {
             usize::MAX
         };
         let (images, stills) = (&layout.images, &layout.stills);
-        let mut fill = Fill::new(&plan, images, stills, &mut self.textures, limit);
+        let (textures, lists) = (&mut self.textures, std::mem::take(&mut self.lists));
+        let mut fill = Fill::new(&plan, images, stills, textures, lists, limit);
         let runs = layout.stages.iter_mut().map(|stage| {
             let Stage::Images(batch) = stage else {
                 return Default::default();
             };
-            let first = fill.lines.len() as u32;
+            let first = fill.lists.lines.len() as u32;
             let calls: Vec<_> = batch.runs.iter().map(|run| fill.run(run)).collect();
-            let lines = first..fill.lines.len() as u32;
+            let lines = first..fill.lists.lines.len() as u32;
             if lines.is_empty() {
                 batch.paint_once();
             }
-            let corners = calls.iter().map(|calls| fill.corners_of(calls)).max();
-            batch.ease(corners.unwrap_or(0));
+            let triangles = calls.iter().map(|calls| fill.triangles_of(calls)).max();
+            batch.ease(triangles.unwrap_or(0) * 3);
             (calls, lines)
         });
         let (calls, splits): (Vec<_>, Vec<_>) = runs.unzip();
@@ -109,10 +131,9 @@ impl Painter {
             return Err(full(TooMuch::Things));
         }
         let Fill {
-            corners,
+            lists,
             coats,
             stops,
-            lines,
             calls: draws,
             ..
         } = fill;
@@ -139,8 +160,7 @@ impl Painter {
             data: data.bytes,
             layout,
             memory,
-            corners,
-            lines,
+            lists,
             draws,
             calls,
             splits,
@@ -150,7 +170,7 @@ impl Painter {
         };
         let limits = self.device.limits();
         let largest = (limits.max_storage_buffer_binding_size).min(limits.max_buffer_size);
-        if (prepared.lists().iter()).any(|list| list.len() as u64 > largest) {
+        if (prepared.data().iter()).any(|list| list.len() as u64 > largest) {
             return Err(full(TooMuch::Things));
         }
         Ok(prepared)

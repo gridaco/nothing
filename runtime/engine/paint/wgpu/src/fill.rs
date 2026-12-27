@@ -5,6 +5,7 @@ pub(crate) mod pipelines;
 
 use crate::pixels::{hides, may_show};
 use crate::{
+    cut::Cut,
     edge::within,
     plan::{
         Coat, Draw, Form, Lay, Plan, Step,
@@ -12,6 +13,7 @@ use crate::{
         nodes::cut,
         order::{Run, Spot},
     },
+    pool::PATIENCE,
     sheet::SPARED,
     split::Line,
     textures::Textures,
@@ -21,7 +23,7 @@ use nothing_picture::{Blend, Bounds, Mesh, Place};
 use pipelines::{Mix, Pipeline};
 use std::ops::Range;
 
-/// One corner of a triangle, in pixels of its tile.
+/// Where triangles have a corner, in pixels of their tile.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Corner {
@@ -29,6 +31,13 @@ pub(crate) struct Corner {
     pub(crate) coat: u32,
     /// Of 0 to 1. A sample is only painted by what is nearer than all before.
     pub(crate) depth: f32,
+}
+
+impl Corner {
+    fn new(at: [f64; 2], coat: u32, depth: f32) -> Self {
+        let at = at.map(|number| number as f32);
+        Self { at, coat, depth }
+    }
 }
 
 /// The texture that a coat reads.
@@ -64,7 +73,7 @@ const NEARER: f32 = 1. / (1 << 23) as f32;
 /// Triangles that are drawn at once.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Call {
-    pub(crate) corners: Range<u32>,
+    pub(crate) triangles: Range<u32>,
     pub(crate) pipeline: Pipeline,
     /// How many masks are around them, or what a sample is told.
     pub(crate) masks: u32,
@@ -87,6 +96,46 @@ impl Call {
     }
 }
 
+/// The long lists that a window is painted from. The next one fills them again.
+#[derive(Default)]
+pub(crate) struct Lists {
+    pub(crate) corners: Vec<Corner>,
+    /// The numbers of the corners of each triangle.
+    pub(crate) triangles: Vec<[u32; 3]>,
+    /// Where all that is painted begins and ends, in pixels of the texture that
+    /// a batch finishes.
+    pub(crate) lines: Vec<Line>,
+    /// How many windows were painted since one needed most of their room.
+    waits: u32,
+}
+
+/// The lists go if they have room for more bytes than this.
+const ROOM: usize = 64 << 20;
+
+impl Lists {
+    /// The same lists for the next window. If nobody needs so much room any
+    /// more, they go.
+    pub(crate) fn again(mut self) -> Self {
+        fn bytes<T>(list: &[T], room: usize) -> [usize; 2] {
+            [size_of_val(list), size_of::<T>() * room]
+        }
+        let each = [
+            bytes(&self.corners, self.corners.capacity()),
+            bytes(&self.triangles, self.triangles.capacity()),
+            bytes(&self.lines, self.lines.capacity()),
+        ];
+        let [used, room] = [0, 1].map(|at| each.iter().map(|bytes| bytes[at]).sum::<usize>());
+        self.waits = if used * 4 < room { self.waits + 1 } else { 0 };
+        if room > ROOM || self.waits > PATIENCE {
+            return Self::default();
+        }
+        self.corners.clear();
+        self.triangles.clear();
+        self.lines.clear();
+        self
+    }
+}
+
 /// Collects the triangles of all runs.
 pub(crate) struct Fill<'a> {
     plan: &'a Plan<'a>,
@@ -94,18 +143,15 @@ pub(crate) struct Fill<'a> {
     images: &'a [Spot],
     stills: &'a [Stored],
     textures: &'a mut Textures,
-    pub(crate) corners: Vec<Corner>,
+    pub(crate) lists: Lists,
     pub(crate) coats: Vec<CoatData>,
     pub(crate) stops: Vec<StopData>,
-    /// Where all that is painted begins and ends, in pixels of the texture that
-    /// a batch finishes.
-    pub(crate) lines: Vec<Line>,
     pub(crate) calls: Vec<Call>,
     /// Where the calls of this run start.
     first: usize,
     /// How many draws this run has so far.
     draws: u32,
-    /// How many corners the window can show, and how many it shows so far.
+    /// How many triangles the window can show, and how many it shows so far.
     most: usize,
     shown: usize,
 }
@@ -126,15 +172,21 @@ impl On {
     fn move_by(&self) -> [f64; 2] {
         self.by.map(f64::from)
     }
+
+    /// The same for what is drawn on the texture that the batch finishes.
+    fn onto(&self) -> [f32; 2] {
+        self.onto.map(|by| by as f32)
+    }
 }
 
 impl<'a> Fill<'a> {
-    /// If the window shows more than `most` corners, the rest is left out.
+    /// If the window shows more than `most` triangles, the rest is left out.
     pub(crate) fn new(
         plan: &'a Plan<'a>,
         images: &'a [Spot],
         stills: &'a [Stored],
         textures: &'a mut Textures,
+        lists: Lists,
         most: usize,
     ) -> Self {
         Self {
@@ -142,11 +194,10 @@ impl<'a> Fill<'a> {
             images,
             stills,
             textures,
-            corners: Vec::new(),
+            lists,
             // Masks have no color, but every corner names a coat.
             coats: vec![CoatData::default()],
             stops: Vec::new(),
-            lines: Vec::new(),
             calls: Vec::new(),
             first: 0,
             draws: 0,
@@ -160,10 +211,10 @@ impl<'a> Fill<'a> {
         self.shown > self.most
     }
 
-    /// How many corners some calls draw.
-    pub(crate) fn corners_of(&self, calls: &Range<usize>) -> usize {
+    /// How many triangles some calls draw.
+    pub(crate) fn triangles_of(&self, calls: &Range<usize>) -> usize {
         let calls = &self.calls[calls.clone()];
-        calls.iter().map(|call| call.corners.len()).sum()
+        calls.iter().map(|call| call.triangles.len()).sum()
     }
 
     /// The draws of one run.
@@ -195,10 +246,10 @@ impl<'a> Fill<'a> {
                 if self.is_crowded() {
                     break;
                 }
-                let before = self.corners.len();
+                let before = self.lists.triangles.len();
                 self.step(&on, step);
                 if counts {
-                    self.shown += self.corners.len() - before;
+                    self.shown += self.lists.triangles.len() - before;
                 }
             }
         }
@@ -221,7 +272,7 @@ impl<'a> Fill<'a> {
 
     /// Paint nothing on the pixels of an image that no line splits.
     fn spare(&mut self, on: &On) {
-        let first = self.corners.len() as u32;
+        let first = self.lists.triangles.len() as u32;
         let area = on.area.moved(on.move_by());
         self.quad(area.corners(), &area, self.coats.len() as u32);
         self.coats.push(CoatData {
@@ -229,7 +280,7 @@ impl<'a> Fill<'a> {
             ..CoatData::default()
         });
         self.call(Call {
-            corners: first..self.corners.len() as u32,
+            triangles: first..self.lists.triangles.len() as u32,
             pipeline: Pipeline::Spare,
             masks: SPARED,
             source: Source::Split,
@@ -243,9 +294,9 @@ impl<'a> Fill<'a> {
             Step::Mask { form, cut, depth } => (form, cut, Pipeline::Mask, *depth),
             Step::Unmask { cut, depth } => (&Form::All, cut, Pipeline::Unmask, *depth),
         };
-        let corners = self.cover(on, form, cut, 0);
+        let triangles = self.cover(on, form, cut, 0);
         self.call(Call {
-            corners,
+            triangles,
             pipeline,
             masks,
             source: Source::Nothing,
@@ -254,17 +305,17 @@ impl<'a> Fill<'a> {
     }
 
     fn call(&mut self, call: Call) {
-        if call.corners.is_empty() {
+        if call.triangles.is_empty() {
             return;
         }
         // Two steps of a draw are never the same, so they stay apart, and the
         // next draw starts with the first one again.
         if let Some(last) = self.calls[self.first..].last_mut()
-            && last.corners.end == call.corners.start
+            && last.triangles.end == call.triangles.start
             && (last.pipeline, last.masks, last.source, last.share)
                 == (call.pipeline, call.masks, call.source, call.share)
         {
-            last.corners.end = call.corners.end;
+            last.triangles.end = call.triangles.end;
         } else {
             self.calls.push(call);
         }
@@ -285,7 +336,7 @@ impl<'a> Fill<'a> {
             share = self.tone(on, tone, &mut data);
         }
         self.draws += 1;
-        let corners = match (&draw.form, draw.coat) {
+        let triangles = match (&draw.form, draw.coat) {
             (Form::Mesh(mesh, place), Coat::Bent(_)) => self.bend(on, mesh, place, &draw.cut, data),
             (form, _) => {
                 let coat = self.coats.len() as u32;
@@ -303,7 +354,7 @@ impl<'a> Fill<'a> {
         };
         for &mix in mixes {
             self.call(Call {
-                corners: corners.clone(),
+                triangles: triangles.clone(),
                 pipeline: Pipeline::Paint {
                     colored,
                     weighed: share != Share::All,
@@ -318,7 +369,7 @@ impl<'a> Fill<'a> {
 
     /// Cover a form with triangles.
     fn cover(&mut self, on: &On, form: &Form<'_>, cut_at: &Bounds, coat: u32) -> Range<u32> {
-        let first = self.corners.len() as u32;
+        let first = self.lists.triangles.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
         let hides = match form {
             Form::Shape(shape, place) => hides(place, &cut(shape).bounds),
@@ -331,24 +382,11 @@ impl<'a> Fill<'a> {
                 Form::Shape(shape, place) => {
                     let place = place.moved(on.move_by());
                     let shape = cut(shape);
-                    let near = near(&place, &area, shape.astray());
-                    let astray = shape.astray() * place.stretch();
-                    for line in shape.lines().filter(|line| may_show(&near, line)) {
-                        let line = line.map(|end| place.at(end.map(f64::from)));
-                        self.line(on, line, &area, astray);
-                    }
-                    let (triangles, _) = shape.corners.as_chunks::<3>();
-                    let moved =
-                        |corners: &[[f32; 2]; 3]| corners.map(|at| place.at(at.map(f64::from)));
-                    if area.holds(&place.around(&shape.bounds)) {
-                        for corners in triangles {
-                            self.triangle(moved(corners), coat);
-                        }
+                    let around = [shape.around, shape.bounds].map(|bounds| place.around(&bounds));
+                    if around.iter().all(|around| area.holds(around)) {
+                        self.whole(on, shape, &place, coat);
                     } else {
-                        for corners in triangles.iter().filter(|it| may_show(&near, *it)) {
-                            let part = |part| self.triangle(part, coat);
-                            within(moved(corners), &area, part);
-                        }
+                        self.part(on, shape, &place, &area, coat);
                     }
                 }
                 Form::Mesh(mesh, place) => {
@@ -369,7 +407,50 @@ impl<'a> Fill<'a> {
                 Form::All => self.quad(area.corners(), &area, coat),
             }
         }
-        first..self.corners.len() as u32
+        first..self.lists.triangles.len() as u32
+    }
+
+    /// Cover a shape that lies in the area as a whole.
+    fn whole(&mut self, on: &On, shape: &Cut, place: &Place, coat: u32) {
+        let (by, astray) = (on.onto(), shape.astray() * place.stretch());
+        let mut line = |ends| {
+            let line = Line::new(ends, astray);
+            self.lists.lines.extend(line.map(|line| line.moved(by)));
+        };
+        for points in shape.chains() {
+            let mut points = points.iter().map(|at| place.at(at.map(f64::from)));
+            let Some(first) = points.next() else {
+                continue;
+            };
+            let last = points.fold(first, |from, to| {
+                line([from, to]);
+                to
+            });
+            line([last, first]);
+        }
+        let (first, depth) = (self.lists.corners.len() as u32, self.depth());
+        self.lists.corners.extend(shape.corners.iter().map(|at| {
+            let at = place.at(at.map(f64::from));
+            Corner::new(at, coat, depth)
+        }));
+        let numbers = shape.triangles.iter();
+        self.lists
+            .triangles
+            .extend(numbers.map(|corners| corners.map(|corner| first + corner)));
+    }
+
+    /// Cover what lies in an area of a shape.
+    fn part(&mut self, on: &On, shape: &Cut, place: &Place, area: &Bounds, coat: u32) {
+        let near = near(place, area, shape.astray());
+        let astray = shape.astray() * place.stretch();
+        for line in shape.lines().filter(|line| may_show(&near, line)) {
+            let line = line.map(|end| place.at(end.map(f64::from)));
+            self.line(on, line, area, astray);
+        }
+        for corners in shape.triangles().filter(|it| may_show(&near, it)) {
+            let corners = corners.map(|at| place.at(at.map(f64::from)));
+            within(corners, area, |part| self.triangle(part, coat));
+        }
     }
 
     /// The lines around a form with straight sides.
@@ -381,9 +462,9 @@ impl<'a> Fill<'a> {
     }
 
     fn line(&mut self, on: &On, ends: [[f64; 2]; 2], area: &Bounds, astray: f64) {
-        let by = on.onto.map(|by| by as f32);
-        self.lines
-            .extend(Line::within(ends, area, astray).map(|line| line.moved(by)));
+        self.lists
+            .lines
+            .extend(Line::within(ends, area, astray).map(|line| line.moved(on.onto())));
     }
 
     fn quad(&mut self, [a, b, c, d]: [[f64; 2]; 4], area: &Bounds, coat: u32) {
@@ -397,13 +478,17 @@ impl<'a> Fill<'a> {
     /// tell may turn over. As all of them are equally near, only the first one
     /// paints a sample.
     fn triangle(&mut self, corners: [[f64; 2]; 3], coat: u32) {
+        let (first, depth) = (self.lists.corners.len() as u32, self.depth());
+        self.lists
+            .corners
+            .extend(corners.map(|at| Corner::new(at, coat, depth)));
+        self.lists.triangles.push([first, first + 1, first + 2]);
+    }
+
+    /// How near all triangles of a draw are.
+    fn depth(&self) -> f32 {
         // Some draws take two steps.
-        let depth = 1. - (2 * self.draws) as f32 * NEARER;
-        self.corners.extend(corners.map(|at| Corner {
-            at: at.map(|number| number as f32),
-            coat,
-            depth,
-        }));
+        1. - (2 * self.draws) as f32 * NEARER
     }
 
     /// Bend an image over a mesh. Each triangle stretches it evenly, so each
@@ -416,7 +501,7 @@ impl<'a> Fill<'a> {
         cut_at: &Bounds,
         coat: CoatData,
     ) -> Range<u32> {
-        let first = self.corners.len() as u32;
+        let first = self.lists.triangles.len() as u32;
         let area = cut_at.within(on.area).moved(on.move_by());
         if area.is_empty() || hides(place, &mesh.bounds()) {
             return first..first;
@@ -433,9 +518,9 @@ impl<'a> Fill<'a> {
             if let Some(back) = sides(there).back().filter(|_| !is_flat(points)) {
                 let units = sides(rest).after(&back);
                 let index = self.coats.len() as u32;
-                let before = self.corners.len();
+                let before = self.lists.triangles.len();
                 within(there, &area, |part| self.triangle(part, index));
-                if self.corners.len() > before {
+                if self.lists.triangles.len() > before {
                     self.coats.push(CoatData {
                         across: units.across.map(|number| number as f32),
                         down: units.down.map(|number| number as f32),
@@ -444,7 +529,7 @@ impl<'a> Fill<'a> {
                 }
             }
         }
-        first..self.corners.len() as u32
+        first..self.lists.triangles.len() as u32
     }
 }
 
@@ -472,4 +557,41 @@ fn sides([a, b, c]: [[f64; 2]; 3]) -> Place {
 /// Whether the corners of a triangle lie on one line.
 fn is_flat([[x, y], [bx, by], [cx, cy]]: [[f64; 2]; 3]) -> bool {
     (bx - x) * (cy - y) == (by - y) * (cx - x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with(mut lists: Lists, triangles: usize) -> Lists {
+        lists.triangles.extend((0..triangles).map(|_| [0, 1, 2]));
+        lists
+    }
+
+    #[test]
+    fn the_next_window_fills_the_same_lists() {
+        let mut lists = with(Lists::default(), 10_000).again();
+        let room = lists.triangles.capacity();
+        // As long as one in a while needs the room, it stays.
+        for _ in 0..3 {
+            for _ in 0..PATIENCE {
+                lists = with(lists, 100).again();
+                assert!(lists.triangles.is_empty());
+                assert_eq!(lists.triangles.capacity(), room);
+            }
+            lists = with(lists, 9_000).again();
+        }
+        for _ in 0..=PATIENCE {
+            assert_eq!(lists.triangles.capacity(), room);
+            lists = with(lists, 100).again();
+        }
+        assert_eq!(lists.triangles.capacity(), 0);
+    }
+
+    #[test]
+    fn lists_with_too_much_room_go_at_once() {
+        let mut lists = Lists::default();
+        lists.lines.reserve(ROOM / size_of::<Line>() + 1);
+        assert_eq!(lists.again().lines.capacity(), 0);
+    }
 }
