@@ -7,20 +7,50 @@ use crate::render::{
 };
 use icu_segmenter::LineSegmenter;
 use rustybuzz::{BufferFlags, Direction, GlyphBuffer, UnicodeBuffer, ttf_parser::GlyphId};
-use std::{ops::Range, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, ops::Range, sync::Arc};
 use unicode_bidi::{Level, ParagraphBidiInfo};
 use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
+/// The letters between two hard breaks. To find out where their lines end, they
+/// are set up to one place after another. What is the same each time stays here.
+struct Passage<'p> {
+    /// Where it begins in the text.
+    base: usize,
+    /// One for each byte.
+    scripts: Vec<Script>,
+    bidi: ParagraphBidiInfo<'p>,
+    /// Whether it has letters that join with others.
+    joins: bool,
+    /// Which font has a letter that the font of its run lacks, if there is one.
+    stand_ins: RefCell<HashMap<Lacked<'p>, Option<Arc<ResolvedFace>>>>,
+}
+
+/// All that decides which font stands in for a letter: the run that it belongs
+/// to, how it's set, the letter, and what the shaper sees around it.
+type Lacked<'p> = (usize, Shaper, &'p str, [&'p str; 2]);
+
+impl<'p> Passage<'p> {
+    fn new(text: &'p str, base: usize, level: Level) -> Self {
+        let scripts = paragraph_scripts(text);
+        Self {
+            base,
+            joins: scripts.iter().any(|&script| joins(script)),
+            scripts,
+            bidi: ParagraphBidiInfo::new(text, Some(level)),
+            stand_ins: RefCell::default(),
+        }
+    }
+}
+
 impl Paragraph<'_, '_> {
-    fn shape(
-        &self,
-        ctx: &Moment<'_>,
-        range: Range<usize>,
-        base: usize,
-        scripts: &[Script],
-        bidi: &ParagraphBidiInfo<'_>,
-    ) -> Line {
+    fn shape<'p>(&'p self, ctx: &Moment<'_>, passage: &Passage<'p>, range: Range<usize>) -> Line {
+        let Passage {
+            base,
+            scripts,
+            bidi,
+            ..
+        } = passage;
         let mut line = Line {
             next: range.end,
             ..Line::default()
@@ -59,35 +89,31 @@ impl Paragraph<'_, '_> {
             let (group, script, level) = &groups[index];
             let pre = &self.copy[range.start..group.start];
             let post = &self.copy[group.end..range.end];
-            self.shape_group(
-                ctx,
-                &mut line,
-                group.clone(),
-                *script,
-                level.is_rtl(),
-                pre,
-                post,
-            );
+            let shaper = Shaper {
+                script: *script,
+                rtl: level.is_rtl(),
+            };
+            self.shape_group(ctx, passage, &mut line, group.clone(), shaper, pre, post);
         }
         line
     }
 
-    fn shape_group(
-        &self,
+    fn shape_group<'p>(
+        &'p self,
         ctx: &Moment<'_>,
+        passage: &Passage<'p>,
         line: &mut Line,
         range: Range<usize>,
-        script: Script,
-        rtl: bool,
+        shaper: Shaper,
         pre: &str,
         post: &str,
     ) {
+        let rtl = shaper.rtl;
         let style = &self.runs[self.run_at(range.start)].style;
         let copy = &self.copy[range.clone()];
-        let shaper = Shaper { script, rtl };
         let primary = shaper.shape(&style.face, copy, pre, post);
-        let mut missing: Vec<_> = glyph_ranges(&primary, copy.len())
-            .into_iter()
+        let clusters = glyph_ranges(&primary, copy.len());
+        let mut missing: Vec<_> = (clusters.iter().cloned())
             .filter_map(|(range, indices)| {
                 primary.glyph_infos()[indices]
                     .iter()
@@ -107,7 +133,9 @@ impl Paragraph<'_, '_> {
             return;
         }
 
-        line.requires_wrap_search = true;
+        let first = line.glyphs.len();
+        // Where the line ends can decide which font has a letter that joins.
+        line.requires_wrap_search |= passage.joins;
         missing.sort_unstable_by_key(|range| range.start);
         let mut pieces: Vec<(Range<usize>, Option<Arc<ResolvedFace>>)> = Vec::new();
         for (start, cluster) in copy.grapheme_indices(true) {
@@ -116,18 +144,26 @@ impl Paragraph<'_, '_> {
                 .get(missing.partition_point(|range| range.end <= start))
                 .is_some_and(|range| range.start < end);
             let face = if affected {
-                let owner = &self.runs[self.run_at(range.start + start)];
-                let request = &owner.style;
+                let run = self.run_at(range.start + start);
+                let request = &self.runs[run].style;
                 let before = &self.copy[range.start - pre.len()..range.start + start];
                 let after = &self.copy[range.start + end..range.end + post.len()];
-                ctx.fonts
-                    .fallback(&request.family, request.weight, cluster, |candidate| {
+                let lacked = (run, shaper, cluster, shaper.around(before, after));
+                let known = passage.stand_ins.borrow().get(&lacked).cloned();
+                known.unwrap_or_else(|| {
+                    let covers = |candidate: &ResolvedFace| {
                         shaper
                             .shape(candidate, cluster, before, after)
                             .glyph_infos()
                             .iter()
                             .all(|glyph| glyph.glyph_id != 0)
-                    })
+                    };
+                    let (family, weight) = (&request.family, request.weight);
+                    let face = ctx.fonts.fallback(family, weight, cluster, covers);
+                    let mut stand_ins = passage.stand_ins.borrow_mut();
+                    stand_ins.insert(lacked, face.clone());
+                    face
+                })
             } else {
                 Some(Arc::clone(&style.face))
             };
@@ -160,6 +196,8 @@ impl Paragraph<'_, '_> {
                 } else {
                     // A fallback face may change contextual substitutions at a run boundary.
                     // Resolve that piece at the grapheme boundaries already tested above.
+                    // A shorter piece may not need that, and be wider than this.
+                    line.requires_wrap_search = true;
                     let mut clusters: Vec<_> = copy[part.clone()].grapheme_indices(true).collect();
                     if rtl {
                         clusters.reverse();
@@ -181,6 +219,14 @@ impl Paragraph<'_, '_> {
                 line.missing(&style.face, style.size, absolute, rtl);
             }
         }
+        // The font of the run also has to lack the same letters after a cut.
+        let mut safe = vec![false; copy.len()];
+        for (cluster, indices) in clusters {
+            safe[cluster.start] = !primary.glyph_infos()[indices.start].unsafe_to_break();
+        }
+        for glyph in &mut line.glyphs[first..] {
+            glyph.safe_break &= safe[glyph.cluster.start - range.start];
+        }
     }
 
     pub(super) fn lines(
@@ -200,11 +246,9 @@ impl Paragraph<'_, '_> {
             .map(|(byte, cluster)| (byte, cluster.len()))
             .chain(std::iter::once((self.copy.len(), 0)));
         for (paragraph_end, separator_len) in paragraphs {
-            let paragraph_base = base;
             let hard = &self.copy[base..paragraph_end];
-            let bidi = ParagraphBidiInfo::new(hard, Some(level));
-            let scripts = paragraph_scripts(hard);
-            let whole = self.shape(ctx, base..paragraph_end, paragraph_base, &scripts, &bidi);
+            let passage = Passage::new(hard, base, level);
+            let whole = self.shape(ctx, &passage, base..paragraph_end);
             if let Some(limit) = max_width.filter(|&w| whole.width > w) {
                 let breaks: Vec<_> = segmenter
                     .segment_str(hard)
@@ -220,7 +264,7 @@ impl Paragraph<'_, '_> {
                     .collect();
                 // The unbroken measurement only licenses early-out where every
                 // candidate boundary preserves shaping and advances are nonnegative.
-                let monotone = !bidi.has_rtl()
+                let monotone = !passage.bidi.has_rtl()
                     && !whole.requires_wrap_search
                     && breaks.iter().all(|&(end, next)| {
                         whole.safe_cut(end, paragraph_end) && whole.safe_cut(next, paragraph_end)
@@ -228,22 +272,10 @@ impl Paragraph<'_, '_> {
                 let mut first = 0;
                 while first < breaks.len() {
                     let mut last = first;
-                    let mut line = self.shape(
-                        ctx,
-                        base..breaks[first].0.max(base),
-                        paragraph_base,
-                        &scripts,
-                        &bidi,
-                    );
+                    let mut line = self.shape(ctx, &passage, base..breaks[first].0.max(base));
                     if line.width <= limit || !monotone {
                         for (candidate, &(end, _)) in breaks.iter().enumerate().skip(first + 1) {
-                            let measured = self.shape(
-                                ctx,
-                                base..end.max(base),
-                                paragraph_base,
-                                &scripts,
-                                &bidi,
-                            );
+                            let measured = self.shape(ctx, &passage, base..end.max(base));
                             if measured.width <= limit {
                                 last = candidate;
                                 line = measured;
@@ -342,7 +374,7 @@ impl Line {
             id: GlyphId(0),
             missing: true,
             cluster,
-            safe_break: false,
+            safe_break: true,
             scale,
             x: self.width,
             y: 0.,
@@ -390,6 +422,27 @@ pub(super) fn paragraph_scripts(copy: &str) -> Vec<Script> {
     scripts
 }
 
+/// Whether the letters of a script look different beside others.
+fn joins(script: Script) -> bool {
+    matches!(
+        script,
+        Script::Adlam
+            | Script::Arabic
+            | Script::Chorasmian
+            | Script::Hanifi_Rohingya
+            | Script::Mandaic
+            | Script::Manichaean
+            | Script::Mongolian
+            | Script::Nko
+            | Script::Old_Uyghur
+            | Script::Phags_Pa
+            | Script::Psalter_Pahlavi
+            | Script::Sogdian
+            | Script::Syriac
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Shaper {
     pub(super) script: Script,
     pub(super) rtl: bool,
@@ -403,6 +456,9 @@ impl Shaper {
         before: &str,
         after: &str,
     ) -> GlyphBuffer {
+        #[cfg(test)]
+        tests::SHAPED.set(tests::SHAPED.get() + copy.len());
+        let [before, after] = self.around(before, after);
         let mut buffer = UnicodeBuffer::new();
         buffer.push_str(copy);
         buffer.set_pre_context(before);
@@ -418,6 +474,20 @@ impl Shaper {
         buffer.set_language(language());
         buffer.set_flags(BufferFlags::REMOVE_DEFAULT_IGNORABLES);
         rustybuzz::shape_with_plan(face.face(), &face.plan(script, direction), buffer)
+    }
+
+    /// Of what stands before and after a text, the part that the shaper sees: for
+    /// letters that join with others, the nearest five on each side.
+    fn around<'t>(&self, before: &'t str, after: &'t str) -> [&'t str; 2] {
+        if !joins(self.script) {
+            return [""; 2];
+        }
+        let from = before.char_indices().rev().nth(4).map_or(0, |(at, _)| at);
+        let to = after
+            .char_indices()
+            .nth(5)
+            .map_or(after.len(), |(at, _)| at);
+        [&before[from..], &after[..to]]
     }
 }
 

@@ -107,6 +107,16 @@ Kept texts and fitted brush strokes belong to
 cold request, a new device or something that the graphics card refused drops
 them.
 
+A line goes on to the last place where the text can be divided and still fits.
+To find it, the engine sets the text [up to one place after another](../../engine/src/render/ncf/text/shape.rs)
+and stops at the first one that is too far. So the work grows with the length
+of a text, and not faster. That is right only as long as no cut changes the
+letters before it. Otherwise, and in text that runs from right to left, every
+place is tried. The tables of a font are read once, and so are its rules for each
+script. Which other font has a letter that this one lacks is found once for a
+paragraph. Measure a long text in letters that its font lacks, too: people type
+before they choose a font.
+
 Keep the original union order on misses. Reordering even disjoint paths can
 change edges. Compare the same paragraph after a color change, a new font
 binding, a size or position change, an edit and a return seek. Check diagnostics

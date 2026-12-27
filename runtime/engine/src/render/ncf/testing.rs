@@ -136,13 +136,21 @@ pub(super) const BOXES: &[u8] =
 
 /// A scene of 200 by 120 whose texts name this font "Boxes".
 pub(super) fn text_scene(font: &[u8], content: &str) -> Result<Scene> {
+    text_scene_in(&[("Boxes", font)], content)
+}
+
+/// The same with several fonts. What one lacks comes from the first that has it.
+pub(super) fn text_scene_in(fonts: &[(&str, &[u8])], content: &str) -> Result<Scene> {
     let folder = tempfile::tempdir()?;
     let folder = folder.path();
-    std::fs::write(folder.join("boxes.ttf"), font)?;
-    std::fs::write(
-        folder.join("ncf-fonts.json"),
-        r#"[{"family":"Boxes","weight":400,"path":"boxes.ttf"}]"#,
-    )?;
+    let mut bindings = Vec::new();
+    for (family, font) in fonts {
+        let file = format!("{family}.ttf");
+        std::fs::write(folder.join(&file), font)?;
+        bindings.push(serde_json::json!({ "family": family, "weight": 400, "path": file }));
+    }
+    let bindings = serde_json::to_vec(&bindings)?;
+    std::fs::write(folder.join("ncf-fonts.json"), bindings)?;
     let open = r#"<scene width="200" height="120" frame-rate="24">"#;
     let source = format!("{open}{content}</scene>");
     Scene::prepare(

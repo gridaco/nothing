@@ -113,6 +113,9 @@ same, and saved projects open as before.
 - The app can open and edit a film that has a soft line break (U+2028) in a
   text, a marker or the name of a file. Text that you paste from another app can
   hold one. The film used to close with an error about JSON.
+- Typing stays quick in a long text whose font lacks the letters, such as Korean,
+  Japanese or Thai in Helvetica Neue. With 240 letters in it, each new one could
+  take seconds.
 - A text with half an emoji no longer closes the film when you paste it. Another
   program can cut one in two. The half shows as a replacement character.
 - A scene or a composition that you bring into a film from its folder can be
