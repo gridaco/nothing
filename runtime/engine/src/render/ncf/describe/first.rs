@@ -9,7 +9,7 @@ use crate::{
     render_snapshot::RenderViewport,
 };
 use anyhow::Result;
-use nothing_picture::{Content, Drawing, Item, Items, Kind, Outline, Shape};
+use nothing_picture::{Content, Drawing, Item, Items, Kind, Mask, Outline, Shape};
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -170,15 +170,27 @@ pub(super) fn bytes(items: &Items) -> usize {
     };
     let held = |item: &Item| match &item.kind {
         Kind::Footage(frame) => frame.bytes().len(),
-        Kind::Drawing(Drawing { shape, .. }) => match shape {
-            Shape::Outline(edge) => outline(edge),
-            Shape::Mark(mark) => outline(&mark.footprint),
-        },
+        Kind::Drawing(Drawing { shape, inks }) => {
+            let edge = match shape {
+                Shape::Outline(edge) => edge,
+                Shape::Mark(mark) => &mark.footprint,
+            };
+            outline(edge) + size_of_val(&**inks)
+        }
+        Kind::Group(group) => {
+            let mask = match &group.mask {
+                Some(Mask::Outline { outline, .. }) => Some(outline),
+                _ => None,
+            };
+            let glass = group.behind.as_ref().map(|behind| behind.within.as_ref());
+            let edges = mask.into_iter().chain(glass.flatten());
+            edges.map(|edge| outline(edge)).sum()
+        }
         Kind::Scene(scene) => match &scene.content {
             Content::Flat { items, .. } => bytes(items),
             Content::Space(space) => space.planes.iter().map(|plane| bytes(&plane.items)).sum(),
         },
-        Kind::BoxShadow(_) | Kind::Bent(_) | Kind::Group(_) => 0,
+        Kind::BoxShadow(_) | Kind::Bent(_) => 0,
     };
     let things = items.iter().deep();
     things.map(|item| size_of::<Item>() + held(item)).sum()
@@ -260,6 +272,36 @@ mod tests {
         let fresh = Kept::default();
         assert_eq!(second, describe(&scene, 12, &fresh, Some(&moved(2.)))?);
         assert_eq!(later, describe(&scene, 13, &fresh, Some(&moved(2.)))?);
+        Ok(())
+    }
+
+    #[test]
+    fn an_outline_counts_in_a_shape_in_a_mask_and_in_glass() -> Result<()> {
+        let taken = |content: &str| -> Result<usize> {
+            let open = r#"<scene width="40" height="20" frame-rate="24">"#;
+            let scene = source(&format!("{open}{content}</scene>"))?;
+            let picture = describe(&scene, 0, &Kept::default(), None)?;
+            let Content::Flat { items, .. } = &picture.scene.content else {
+                unreachable!("the scene is flat");
+            };
+            Ok(bytes(items))
+        };
+        let shape = |points: usize, look: &str| {
+            let zigzag: String = (1..points).map(|at| format!("L{at} {}", at % 2)).collect();
+            format!(r#"<shape><path d="M0 0{zigzag}Z"/>{look}</shape>"#)
+        };
+        let red = r##"<fill><paint><solid color="#FF0000FF"/></paint></fill>"##;
+        let glass = r#"<backdrop-filter><blur sigma="2"/></backdrop-filter>"#;
+        let mask = |points| format!(r#"<mask type="geometry">{}</mask>"#, shape(points, ""));
+        for of in [
+            &|points| shape(points, red) as String,
+            &|points| shape(points, glass),
+            &|points| format!("<group>{}{}</group>", mask(points), shape(3, red)),
+        ] as [&dyn Fn(usize) -> String; 3]
+        {
+            let [few, many] = [taken(&of(3))?, taken(&of(1003))?];
+            assert!(many >= few + 1000 * size_of::<[f32; 2]>(), "{few} {many}");
+        }
         Ok(())
     }
 
