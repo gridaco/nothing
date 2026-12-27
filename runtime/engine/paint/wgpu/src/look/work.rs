@@ -1,7 +1,7 @@
 //! What a look takes to paint: its input as light, and the numbers for its
 //! shader.
 use super::{
-    contract::{READ, row},
+    contract::{READ, bounds, row},
     link::ROWS,
     ready::Ready,
     stop,
@@ -22,7 +22,9 @@ pub(crate) struct Looked<'a> {
     /// From its units to pixels, and back.
     pub(crate) place: Place,
     pub(crate) back: Place,
-    /// It paints in here, in its units.
+    /// The box around what it gets, in its units.
+    pub(crate) bounds: Bounds,
+    /// It paints in here.
     pub(crate) within: Bounds,
     /// Past this the outermost colors of the input go on.
     pub(crate) end: Option<End>,
@@ -153,6 +155,7 @@ pub(crate) fn looked(
         [width, height, size[0], size[1]],
         [scale[0], scale[1], offset[0], offset[1]],
         [goes_on[0][0], goes_on[0][1], goes_on[1][0], goes_on[1][1]],
+        bounds(&looked.bounds),
     ]);
     debug_assert_eq!(works.numbers.len(), rows as usize + ROWS);
     works.numbers.extend(looked.look.values.iter().map(row));

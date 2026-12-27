@@ -16,7 +16,7 @@ struct Look {
     high: vec2f,
     // The pixel of the fine image that the first one shows.
     first: vec2i,
-    // Where its numbers start: three rows about the input, and one for each
+    // Where its numbers start: four rows about the input, and one for each
     // control.
     rows: u32,
     // So many points of a pixel are asked for at most. The way from one pair of
@@ -37,6 +37,9 @@ struct Look {
 //
 // For the left, the upper, the right and the lower side of the fine one,
 // whether the input goes on there and only the coarse one has that.
+//
+// The box around the input, in the units of the points: its left and its upper
+// edge, how wide it is and how high.
 @group(0) @binding(1) var<storage, read> numbers: array<vec4f>;
 // For each work, the first pixel without a color, see `give_up`.
 @group(3) @binding(0) var<storage, read_write> unfinished: array<atomic<u32>>;
@@ -218,6 +221,11 @@ fn nearby(q: vec2f) -> vec4f {
         way *= apart / far;
     }
     return beside(by - way, way);
+}
+
+// What an author's `bounds` stands for: the box around the input.
+fn around() -> vec4f {
+    return numbers[about.rows + 3u];
 }
 
 // Which of them aren't numbers. A device can take for granted that all are, so

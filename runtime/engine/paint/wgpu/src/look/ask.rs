@@ -56,10 +56,12 @@ impl Program {
 
     /// Try the shader at a few points, and say what the dearest one takes. If it
     /// would be too much for a graphics card, this fails, so that a loop without
-    /// an end is found where it does no harm.
+    /// an end is found where it does no harm. Whether a loop ends can depend on the
+    /// box, so it is the one that the card gets.
     pub(super) fn cost(
         &self,
         values: &[Value],
+        bounds: [f32; 4],
         points: impl IntoIterator<Item = [f32; 2]>,
     ) -> Result<Cost, Mistake> {
         let mut runner = self.runner(self.effect)?;
@@ -83,6 +85,7 @@ impl Program {
                         .as_slice()
                         .into()
                 }
+                Ours::Bounds => bounds.as_slice().into(),
             });
             let left = answer.map(|_| runner.variable(self.left));
             let steps = match left {
@@ -271,12 +274,39 @@ mod tests {
         );
         let reads = |most, points: &[f32]| {
             let points = points.iter().map(|&x| [x, 0.]);
-            let cost = program.cost(&[Value::Number(most)], points);
+            let cost = program.cost(&[Value::Number(most)], [0.; 4], points);
             cost.unwrap().reads
         };
         assert_eq!(reads(100., &[]), 0);
         assert_eq!(reads(100., &[3., 40., 7.]), 40);
         assert_eq!(reads(5., &[3., 40., 7.]), 5);
+    }
+
+    /// How often a loop turns can depend on the box.
+    #[test]
+    fn a_shader_is_tried_with_its_box() {
+        let program = program(
+            "fn effect(p: vec2f, color: vec4f) -> vec4f {
+                 var sum = color;
+                 let bounds = bounds();
+                 for (var at = bounds.xy; at.x < bounds.x + bounds.z; at.x += bounds.w) {
+                     sum += source(at);
+                 }
+                 return sum;
+             }",
+        );
+        for (bounds, reads) in [([-3., 7., 40., 1.], 40), ([-3., 7., 40., 2.], 20)] {
+            let cost = program.cost(&[], bounds, [[0.; 2]]).unwrap();
+            assert_eq!(cost.reads, reads, "{bounds:?}");
+        }
+        let error = program
+            .cost(&[], [-3., 7., 40., 0.], [[0.; 2]])
+            .unwrap_err();
+        let error = error.to_string();
+        assert!(
+            error.contains("`effect` takes too long at (0, 0)"),
+            "{error}"
+        );
     }
 
     /// What it does can depend on what it sees.
@@ -289,7 +319,8 @@ mod tests {
                      return color;
                  }}"
             ));
-            let error = program.cost(&[], [[0.; 2]; 3]).unwrap_err().to_string();
+            let tried = program.cost(&[], [0.; 4], [[0.; 2]; 3]);
+            let error = tried.unwrap_err().to_string();
             assert!(
                 error.contains("`effect` takes too long at (0, 0)"),
                 "{wrong}: {error}"

@@ -48,7 +48,7 @@ const ROOM: u32 = 8192;
 const LARGEST: u32 = 1 << 18;
 
 /// So many more for each number of a vector or a matrix in which one is written by
-/// index, see [`super::link::by_index`].
+/// index, see `link/by_index.rs`.
 const AROUND: u32 = 12;
 
 /// So many bytes for all constants, also for lists in functions that never

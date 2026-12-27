@@ -47,7 +47,8 @@ pub struct Shadow {
 ///
 /// It paints only inside of a box. That is the smallest one along the group's
 /// axes that holds everything painted before, also what is out of sight or
-/// see-through. On a camera it is the scene.
+/// see-through. On a camera it is the scene. The function finds the box under
+/// `bounds`, without what the step itself reaches past it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub shader: Shared<Shader>,
@@ -55,17 +56,17 @@ pub struct Look {
     pub values: Vec<Value>,
     /// How much farther than that box it paints, on each side.
     pub reach: f32,
-    pub(crate) within: Within,
+    pub(crate) around: Within,
 }
 
-/// Where a [`Look`] paints.
+/// The box of a [`Look`], if it has one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Within {
-    /// Nothing was painted before it, so it has no box.
+    /// Nothing was painted before it, so it has none.
     Nowhere,
-    /// In its box and as far around it as it reaches, in the group's units.
+    /// In the group's units.
     Box(Bounds),
-    /// On all that its camera shows.
+    /// All that its camera shows.
     Everywhere,
 }
 
@@ -75,13 +76,22 @@ impl Look {
             shader,
             values,
             reach,
-            within: Within::Everywhere,
+            around: Within::Everywhere,
         }
     }
 
-    /// Where it paints. In a group that is known once the group is closed.
+    /// The box around what it gets. In a group that is known once the group is
+    /// closed.
+    pub fn around(&self) -> Within {
+        self.around
+    }
+
+    /// Where it paints: in that box and as far past it as it reaches.
     pub fn within(&self) -> Within {
-        self.within
+        match self.around {
+            Within::Box(bounds) => Within::Box(bounds.wider(f64::from(self.reach))),
+            around => around,
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 //! Shaders that an author wrote, as steps of groups and of cameras. They are
 //! compared with groups that show the same without one.
 mod among;
+mod bounds;
 mod files;
 mod large;
 mod shots;

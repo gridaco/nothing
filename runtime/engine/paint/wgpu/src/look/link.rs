@@ -29,7 +29,7 @@ const OURS: &str = concat!(
 );
 
 /// So many rows about the input come before the ones of the controls.
-pub(super) const ROWS: usize = 3;
+pub(super) const ROWS: usize = 4;
 
 /// A module with the entry points of `look.wgsl` that calls the author's
 /// functions, for a device that works like this.
@@ -290,7 +290,7 @@ mod tests {
     /// Whoever reads a shader has only the number.
     #[test]
     fn our_functions_are_as_large_as_it_says() {
-        let text = "fn effect(p: vec2f, color: vec4f) -> vec4f { return source(p); }";
+        let text = "fn effect(p: vec2f, color: vec4f) -> vec4f { return source(p) + bounds(); }";
         let module = joined(text, Backend::Vulkan);
         let info = validated(&module);
         let sizes = limits::sizes(&module, &info, &Found::default());
@@ -302,7 +302,7 @@ mod tests {
                 .unwrap();
             let size = *stands.1;
             assert!(
-                size <= about.size && size > about.size / 10 * 9,
+                size <= about.size && size * 10 > about.size * 9,
                 "{ours:?}: {size}"
             );
         }
@@ -316,6 +316,13 @@ mod tests {
                  return mix(source(p + much), ink, color.a);
              }
              fn reach(much: f32, ink: vec4f) -> f32 { return abs(much) + ink.a; }",
+            // Both of ours, one of them through another function and in a loop.
+            "fn share(p: vec2f) -> vec2f { return (p - bounds().xy) / bounds().zw; }
+             fn effect(p: vec2f, color: vec4f) -> vec4f {
+                 var sum = vec4f();
+                 for (var x = 0.0; x < share(p).x; x += 0.25) { sum += source(share(p + x)); }
+                 return sum;
+             }",
             // What nobody calls can take what nobody has, see `called`.
             "fn seen(image: texture_2d<f32>, by: sampler, p: vec2f) -> vec4f {
                  let size = vec2f(textureDimensions(image));

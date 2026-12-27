@@ -319,7 +319,7 @@ mod tests {
                      var x = p.x; {body} return color * x;
                  }}"
             );
-            let error = program(&text).cost(&[], [[1., 7.]]).unwrap_err();
+            let error = program(&text).cost(&[], [0.; 4], [[1., 7.]]).unwrap_err();
             let words = "`effect` takes too long at (1, 7). Maybe a loop in it never ends";
             assert!(error.to_string().ends_with(words), "{body}: {error}");
         }
@@ -331,7 +331,7 @@ mod tests {
             let text = format!(
                 "fn effect(p: vec2f, color: vec4f) -> vec4f {{ var sum = color; {body} return sum; }}"
             );
-            program(&text).cost(&[], [[at, 0.]]).unwrap()
+            program(&text).cost(&[], [0.; 4], [[at, 0.]]).unwrap()
         };
         let long = "sum = sin(sum) + cos(sum) * tan(sum) - exp(sum) / (sum + 3.0);".repeat(3);
         let plain = cost("", 1.).steps;
@@ -372,7 +372,7 @@ mod tests {
             let text = format!(
                 "{variables} fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color; }}"
             );
-            program(&text).cost(&[], [[0.; 2]]).unwrap().steps
+            program(&text).cost(&[], [0.; 4], [[0.; 2]]).unwrap().steps
         };
         let none = steps("");
         for (variables, more) in [
@@ -394,7 +394,7 @@ mod tests {
                  fn on(row: i32, at: i32) -> f32 {{ return f32(ROWS[row][at]); }}
                  fn effect(p: vec2f, color: vec4f) -> vec4f {{ let i = i32(p.x); {body} }}"
             );
-            program(&text).cost(&[], [[1., 0.]]).unwrap().steps
+            program(&text).cost(&[], [0.; 4], [[1., 0.]]).unwrap().steps
         };
         let none = steps("return color;");
         let once = 2 * 100 * SLOW;
@@ -497,7 +497,7 @@ mod tests {
                  }}"
             );
             let program = program(&text.replace('N', &numbers.to_string()));
-            program.cost(&[], [[1., 0.]]).unwrap().steps
+            program.cost(&[], [0.; 4], [[1., 0.]]).unwrap().steps
         };
         for (body, times) in [
             ("return color * ROWS[i][i + 1];", 0),

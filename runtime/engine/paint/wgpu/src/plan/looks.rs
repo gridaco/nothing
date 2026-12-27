@@ -68,12 +68,12 @@ impl<'a> Planner<'a, '_> {
         };
         let rough = rough || group.on_part;
         let end = node.frame().map(|(_, end)| end);
-        let within = match look.within() {
+        let boxes = [look.around(), look.within()].map(|within| match within {
             Within::Nowhere => None,
             Within::Box(bounds) => Some(bounds),
             Within::Everywhere => end.map(|end| end.area),
-        };
-        let (Some(within), Some(back)) = (within, node.place.back()) else {
+        });
+        let ([Some(bounds), Some(within)], Some(back)) = (boxes, node.place.back()) else {
             // There is no place for it, or only a line.
             return Source::Painted(self.painted(here, at, |_| Vec::new()));
         };
@@ -132,6 +132,7 @@ impl<'a> Planner<'a, '_> {
             look,
             place: node.place,
             back,
+            bounds,
             within,
             end,
             fine,

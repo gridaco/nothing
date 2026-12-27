@@ -442,7 +442,7 @@ mod tests {
             );
             let file = "looks/mine.wgsl".into();
             let program = Program::read(Shared::new(Shader { file, text })).unwrap();
-            program.cost(&[], [[0.; 2]]).unwrap().steps
+            program.cost(&[], [0.; 4], [[0.; 2]]).unwrap().steps
         };
         let plain = steps("return color * 0.5;");
         assert!(steps("return INKS[3] * 0.5;") <= plain + 10);

@@ -5,7 +5,7 @@
 //! sentences for an author.
 use super::run::Bits;
 use crate::soften::light;
-use nothing_picture::Value;
+use nothing_picture::{Bounds, Value};
 use wgpu::naga::{Function, FunctionArgument, Handle, Module, Scalar, Type, TypeInner, VectorSize};
 
 /// What a file has to declare: which color belongs at a point. It gets the point,
@@ -114,17 +114,28 @@ pub(super) fn row(value: &Value) -> [f32; 4] {
     row
 }
 
+/// What [`Ours::Bounds`] gives for a box: its left and its upper edge, how wide it
+/// is and how high. None of these numbers goes on without an end.
+pub(super) fn bounds(around: &Bounds) -> [f32; 4] {
+    let ([left, top], [width, height]) = (around.min, around.sides());
+    [left, top, width, height].map(|number| (number as f32).clamp(f32::MIN, f32::MAX))
+}
+
 /// A function of ours that an author can call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Ours {
     /// The color of the picture at any point.
     Source,
+    /// The box around the picture.
+    Bounds,
 }
 
 /// What others know about one.
 pub(super) struct About {
     /// What an author calls it.
     pub(super) name: &'static str,
+    /// What has to be so before anybody can call it. `reach` is asked earlier.
+    pub(super) needs: &'static str,
     /// It stands behind an author's text while the library reads that. Only its
     /// form counts, because nobody runs this one.
     text: &'static str,
@@ -137,15 +148,23 @@ pub(super) struct About {
 }
 
 impl Ours {
-    pub(super) const ALL: [Self; 1] = [Self::Source];
+    pub(super) const ALL: [Self; 2] = [Self::Source, Self::Bounds];
 
     pub(super) fn about(self) -> About {
         match self {
             Self::Source => About {
                 name: "source",
+                needs: "there is a picture",
                 text: "fn source(q: vec2f) -> vec4f { return vec4f(q, q); }\n",
                 stands: "nearby",
                 size: 1800,
+            },
+            Self::Bounds => About {
+                name: "bounds",
+                needs: "the box is known",
+                text: "fn bounds() -> vec4f { return vec4f(); }\n",
+                stands: "around",
+                size: 11,
             },
         }
     }
@@ -159,10 +178,19 @@ pub(super) const READ: u32 = 256;
 /// meaning would change it there as well.
 const TYPES: [&str; 2] = ["vec2f", "vec4f"];
 
-/// Whether an author can't declare anything with this name.
-pub(super) fn is_taken(name: &str) -> bool {
-    TYPES.contains(&name) || Ours::ALL.iter().any(|ours| ours.about().name == name)
+/// Whether a function of ours has this name.
+pub(super) fn is_ours(name: &str) -> bool {
+    Ours::ALL.iter().any(|ours| ours.about().name == name)
 }
+
+/// Whether an author can't declare anything with this name for all functions.
+pub(super) fn is_taken(name: &str) -> bool {
+    TYPES.contains(&name) || is_ours(name)
+}
+
+/// All names that begin like this are ours, also those that nothing has yet. So
+/// what we add later never means something else in an author's file.
+pub(super) const RESERVED: &str = "nothing_";
 
 /// An author's text with our functions behind it, so that every place in it stays
 /// where it is.

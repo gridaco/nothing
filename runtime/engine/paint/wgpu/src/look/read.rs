@@ -2,7 +2,7 @@
 //! needs no device, and nothing of the shader runs.
 use super::{
     Control, Kind, called,
-    contract::{self, EFFECT, EFFECT_FORM, Found, Ours, REACH},
+    contract::{self, About, EFFECT, EFFECT_FORM, Found, Ours, REACH, RESERVED},
     limits,
     mistakes::{self, NO_RESULT, named},
     statements, stop, tables, types,
@@ -70,10 +70,16 @@ impl Program {
         let (file, text) = (&*shader.file, text(&shader));
         let mistake = |at, words| Mistake::at(file, text, at, words);
         limits::in_text(text).map_err(|(at, words)| mistake(at, words))?;
+        if let Some((at, name)) = words(text).find(|(_, word)| word.starts_with(RESERVED)) {
+            let words = format!(
+                "this engine has no `{name}`, but a newer one may. Names that begin with \
+                 `{RESERVED}` are the engine's, so a name of your own needs another beginning"
+            );
+            return Err(mistake(at, words));
+        }
         for Declared { at, name, .. } in declared(text) {
             if contract::is_taken(name) {
-                let words = format!("`{name}` is already there. Yours needs another name");
-                return Err(mistake(at, words));
+                return Err(mistake(at, taken(name)));
             }
         }
         let (mut module, info) = checked(file, text)?;
@@ -144,6 +150,10 @@ impl Program {
     pub fn controls(&self) -> &[Control] {
         &self.controls
     }
+}
+
+fn taken(name: &str) -> String {
+    format!("`{name}` is already there. Yours needs another name")
 }
 
 /// The text without a mark that some editors put in front, where nobody sees it.
@@ -298,6 +308,10 @@ impl Reader<'_> {
         };
         let controls = controls.iter().map(|input| {
             let name = input.name.clone().unwrap_or_default();
+            if contract::is_ours(&name) {
+                let at = self.name(effect, &name);
+                return Err(Mistake::at(self.file, self.text, at, taken(&name)));
+            }
             let kind = self.kind(input.ty).ok_or_else(|| {
                 let kinds = Kind::ALL.map(|kind| format!("`{}`", kind.ty()));
                 let words = format!(
@@ -349,10 +363,8 @@ impl Reader<'_> {
             ));
         }
         if let Some((at, ours)) = self.calls_ours(reach) {
-            let words = format!(
-                "`{REACH}` can't call `{}`. It is asked before there is a picture",
-                ours.about().name
-            );
+            let About { name, needs, .. } = ours.about();
+            let words = format!("`{REACH}` can't call `{name}`. It is asked before {needs}");
             return Err(self.wrong(at, words));
         }
         let function = reach;
@@ -480,6 +492,16 @@ mod tests {
             "fn effect(p: vec2f, color: vec4f) -> vec4f { let reach = 1.0; return color * reach; }",
             "diagnostic(off, derivative_uniformity);\n\
              fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
+            // In a function, names can be the same as ours.
+            "struct Card { bounds: vec4f, source: f32 }\n\
+             fn share(p: vec2f, bounds: vec4f) -> vec2f { return (p - bounds.xy) / bounds.zw; }\n\
+             fn effect(p: vec2f, color: vec4f) -> vec4f { let bounds = bounds();\n\
+             var box = bounds; box.x += 1.0; let source = source(p + share(p, box));\n\
+             let card = Card(bounds, source.a); return card.bounds * card.source; }",
+            // These only look like names of the engine's.
+            "const Nothing_wide = 1.0; const nothing = 2.0; // nothing_wide\n\
+             fn effect(p: vec2f, color: vec4f) -> vec4f { let is_nothing_there = nothing;\n\
+             return color * is_nothing_there * Nothing_wide; } /* nothing_wide */",
             // This ends a loop, and not the function.
             "fn effect(p: vec2f, color: vec4f) -> vec4f {\n\
              switch i32(p.x) { default: { loop { break; } return color; } } }",
@@ -543,6 +565,19 @@ mod tests {
             );
             let words = format!("`steps` is `{name}`, but a control is `f32` or `vec4f`");
             assert_eq!(wrong(&text), format!("looks/mine.wgsl:4:3: {words}"));
+        }
+    }
+
+    /// The scene can't say what it is then, because its reader refuses that name.
+    #[test]
+    fn a_control_is_not_called_like_a_function_of_ours() {
+        for ours in Ours::ALL {
+            let name = ours.about().name;
+            let text = format!(
+                "fn effect(p: vec2f, color: vec4f,\n  {name}: f32) -> vec4f {{ return color; }}"
+            );
+            let words = format!("`{name}` is already there. Yours needs another name");
+            assert_eq!(wrong(&text), format!("looks/mine.wgsl:2:3: {words}"));
         }
     }
 
@@ -615,10 +650,65 @@ mod tests {
                 "const source = 1.0;",
                 "2:7: `source` is already there. Yours needs another name",
             ),
+            (
+                "fn bounds() -> vec4f { return vec4f(); }",
+                "2:4: `bounds` is already there. Yours needs another name",
+            ),
+            (
+                "var<private> bounds = vec4f();",
+                "2:14: `bounds` is already there. Yours needs another name",
+            ),
         ] {
             let text = format!("{effect}{rest}");
             assert_eq!(wrong(&text), format!("looks/mine.wgsl:{words}"), "{rest}");
         }
+    }
+
+    /// Wherever it stands. So a function of a later engine never means something
+    /// else in a file of today.
+    #[test]
+    fn a_name_of_the_engine_s_is_nobody_else_s() {
+        let effect = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }\n";
+        let mut found = Vec::new();
+        for (rest, at) in [
+            ("fn nothing_x() { }", "2:4"),
+            ("const nothing_x = 1.0;", "2:7"),
+            ("struct nothing_x { a: f32 }", "2:8"),
+            ("struct Row { nothing_x: f32 }", "2:14"),
+            ("alias nothing_x = f32;", "2:7"),
+            ("var<private> nothing_x: f32;", "2:14"),
+            ("fn a(nothing_x: f32) { }", "2:6"),
+            ("fn a() {\n    var nothing_x = 1.0;\n}", "3:9"),
+            ("fn a() { let nothing_x = 1.0; }", "2:14"),
+            (
+                "fn a() { for (var nothing_x = 0; nothing_x < 2; ) { } }",
+                "2:19",
+            ),
+            // A file for an engine that has it.
+            (
+                "fn a(p: vec2f) -> f32 {\n    return nothing_x(p);\n}",
+                "3:12",
+            ),
+            ("fn a(b: vec4f) -> f32 { return b.nothing_x; }", "2:34"),
+        ] {
+            let words = "this engine has no `nothing_x`, but a newer one may. Names that begin \
+                         with `nothing_` are the engine's, so a name of your own needs another \
+                         beginning";
+            let (is, expected) = (
+                wrong(&format!("{effect}{rest}")),
+                format!("looks/mine.wgsl:{at}: {words}"),
+            );
+            if is != expected {
+                found.push(format!("{rest}: {is}"));
+            }
+        }
+        // So a control has no such name either.
+        let control =
+            "fn effect(p: vec2f, color: vec4f, nothing_x: f32) -> vec4f { return color; }";
+        if !wrong(control).starts_with("looks/mine.wgsl:1:35: this engine has no `nothing_x`") {
+            found.push(wrong(control));
+        }
+        assert_eq!(found, Vec::<String>::new());
     }
 
     #[test]
@@ -662,14 +752,24 @@ mod tests {
                 "{reach}"
             );
         }
-        let words = "`reach` can't call `source`. It is asked before there is a picture";
-        let straight = "fn reach(wide: f32, ink: vec4f) -> f32 { return source(vec2f()).a; }";
+        let straight = "fn reach(wide: f32, ink: vec4f) -> f32 { return OURS.a; }";
         let through = "fn reach(wide: f32, ink: vec4f) -> f32 { return one(); }\n\
                        fn one() -> f32 { return two(); }\n\
-                       fn two() -> f32 { return source(vec2f()).a; }";
-        for (reach, at) in [(straight, "3:49"), (through, "5:26")] {
-            let text = format!("{effect}{reach}");
-            assert_eq!(wrong(&text), format!("looks/mine.wgsl:{at}: {words}"));
+                       fn two() -> f32 { return OURS.a; }";
+        for (ours, words) in [
+            (
+                "source(vec2f())",
+                "`reach` can't call `source`. It is asked before there is a picture",
+            ),
+            (
+                "bounds()",
+                "`reach` can't call `bounds`. It is asked before the box is known",
+            ),
+        ] {
+            for (reach, at) in [(straight, "3:49"), (through, "5:26")] {
+                let text = format!("{effect}{}", reach.replace("OURS", ours));
+                assert_eq!(wrong(&text), format!("looks/mine.wgsl:{at}: {words}"));
+            }
         }
         assert!(
             read(

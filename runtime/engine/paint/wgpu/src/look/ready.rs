@@ -1,5 +1,5 @@
 //! Authors' shaders that a graphics card can run.
-use super::{Looked, Program, given_up, link::linked, unfinished};
+use super::{Looked, Program, contract::bounds, given_up, link::linked, unfinished};
 use crate::{
     shader::{Mistake, card_shader},
     works::pipeline,
@@ -75,7 +75,9 @@ impl Looks {
         let kept = kept.expect("a shader stays until the next sweep");
         kept.waits = 0;
         let made = kept.made.as_ref().map_err(Mistake::clone)?;
-        let cost = (made.program).cost(&looked.look.values, tried(&looked.within))?;
+        let bounds = bounds(&looked.bounds);
+        let points = tried(&looked.within);
+        let cost = (made.program).cost(&looked.look.values, bounds, points)?;
         Ok(Ready {
             number,
             steps: cost.all(),

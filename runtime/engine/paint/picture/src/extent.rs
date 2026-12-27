@@ -1,26 +1,26 @@
-//! The box that a shader of an author paints in: the smallest one that holds
+//! The box around what a shader of an author gets: the smallest one that holds
 //! everything that was painted before it, however little of that can be seen.
 use crate::{
     Bounds, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Group, Iter, Kind, Mask, Merged, Mesh, Place,
     Shape, Within,
 };
 
-/// Tell each [`Look`](crate::Look) of a group where it paints. The things stand
-/// in the group.
+/// Tell each [`Look`](crate::Look) of a group what it gets. The things stand in
+/// the group.
 pub(crate) fn limit(effects: &mut [Effect], inside: Iter<'_>) {
     if !(effects.iter()).any(|effect| matches!(effect, Effect::Look(_))) {
         return;
     }
     let mut extent = around(inside);
     for effect in effects {
-        extent = after(extent, effect);
         if let Effect::Look(look) = effect {
-            look.within = if extent.is_empty() {
+            look.around = if extent.is_empty() {
                 Within::Nowhere
             } else {
                 Within::Box(extent)
             };
         }
+        extent = after(extent, effect);
     }
 }
 
@@ -190,8 +190,11 @@ mod tests {
         }
     }
 
-    /// The boxes of all looks among the effects of a group with some things.
-    fn boxes(effects: Vec<Effect>, fill: impl FnOnce(&mut Items)) -> Vec<Option<[[f64; 2]; 2]>> {
+    type Sides = Option<[[f64; 2]; 2]>;
+
+    /// Two boxes of each look among the effects of a group with some things: the
+    /// one around what it gets, and the one that it paints in.
+    fn boxes(effects: Vec<Effect>, fill: impl FnOnce(&mut Items)) -> Vec<[Sides; 2]> {
         let mut items = Items::default();
         let group = items.open();
         fill(&mut items);
@@ -199,21 +202,24 @@ mod tests {
         let Kind::Group(group) = &items.iter().next().unwrap().item.kind else {
             unreachable!("it is a group");
         };
+        let sides = |within| match within {
+            Within::Nowhere => None,
+            Within::Box(bounds) => Some([bounds.min, bounds.max]),
+            Within::Everywhere => unreachable!("the group is closed"),
+        };
         let looks = self::effects(group)
             .iter()
             .filter_map(|effect| match effect {
-                Effect::Look(look) => Some(match look.within() {
-                    Within::Nowhere => None,
-                    Within::Box(bounds) => Some([bounds.min, bounds.max]),
-                    Within::Everywhere => unreachable!("the group is closed"),
-                }),
+                Effect::Look(look) => Some([look.around(), look.within()].map(sides)),
                 _ => None,
             });
         looks.collect()
     }
 
-    fn within(fill: impl FnOnce(&mut Items)) -> Option<[[f64; 2]; 2]> {
-        boxes(vec![look(0.)], fill)[0]
+    fn within(fill: impl FnOnce(&mut Items)) -> Sides {
+        let [around, within] = boxes(vec![look(0.)], fill)[0];
+        assert_eq!(around, within, "this one goes no farther");
+        within
     }
 
     fn drawn(outline: Outline, alpha: f32) -> Kind {
@@ -384,13 +390,31 @@ mod tests {
         let boxes = boxes(steps, |items| {
             items.push(Place::HERE, clear([0., 0.], [10., 10.]));
         });
+        // Its own reach only counts where it paints, and for all that follow.
         let expected = [
-            [[0., 0.], [10., 10.]],
-            [[-11., -11.], [21., 21.]],
-            [[-11., -44.], [64., 21.]],
-            [[-12., -45.], [65., 22.]],
+            [[[0., 0.], [10., 10.]]; 2],
+            [[[-6., -6.], [16., 16.]], [[-11., -11.], [21., 21.]]],
+            [[[-11., -44.], [64., 21.]]; 2],
+            [[[-11., -44.], [64., 21.]], [[-12., -45.], [65., 22.]]],
         ];
-        assert_eq!(boxes, expected.map(Some));
+        assert_eq!(boxes, expected.map(|sides| sides.map(Some)));
+    }
+
+    /// Nobody can take a reach off again. Numbers round, and a box that small would
+    /// be gone.
+    #[test]
+    fn a_long_reach_leaves_the_box_as_it_is() {
+        let thing = |items: &mut Items| items.push(at([0.1, 0.7]), clear([0., 0.], [0.3, 0.2]));
+        let plain = within(thing);
+        for reach in [0.1, 3., 1e9, f32::MAX] {
+            let [around, within] = boxes(vec![look(reach)], thing)[0];
+            assert_eq!(around, plain, "{reach}");
+            let by = f64::from(reach);
+            let far = plain.map(|[min, max]| [min.map(|at| at - by), max.map(|at| at + by)]);
+            assert_eq!(within, far, "{reach}");
+        }
+        // Without anything there is no box, and nothing to go past.
+        assert_eq!(boxes(vec![look(5.)], |_| ()), [[None; 2]]);
     }
 
     /// Without effects, a group only moves its things.
