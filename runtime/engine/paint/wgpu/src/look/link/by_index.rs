@@ -302,3 +302,71 @@ impl Writer<'_> {
 fn number(index: u32) -> Expression {
     Expression::Literal(Literal::U32(index))
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::device;
+    use std::fmt::Write;
+
+    /// What Windows' compiler says about writes into a list that a structure holds.
+    /// Whatever it takes needs no copy.
+    #[test]
+    fn a_compiler_takes_a_held_list_in_a_list() {
+        let (device, _) = device();
+        let mut said = String::new();
+        for body in [
+            "var all: Kept; all.list[i] = x; return all.list[1];",
+            "var all: Kept; all.list[1] = x; return all.list[i];",
+            "var all: array<Kept, 1>; all[0].list[i] = x; return all[0].list[1];",
+            "var all: array<Kept, 2>; all[0].list[i] = x; return all[0].list[1];",
+            "var all: array<Kept, 2>; all[1].list[i] = x; return all[1].list[1];",
+            "var all: array<Kept, 2>; all[i].list[i] = x; return all[1].list[1];",
+            "var all: array<Kept, 1>; all[min(u32(i), 0u)].list[i] = x; return all[0].list[1];",
+            "own[0].list[i] = x; return own[0].list[1];",
+            "var all: array<Kept, 1>; fill(&all, i, x); return all[0].list[1];",
+            "var both: array<Both, 1>; both[0].kept.list[i] = x; return both[0].kept.list[1];",
+            "var all: array<Kept, 1>; all[0].turns[i][1] = vec2f(x); return all[0].turns[1][1].y;",
+            "var all: array<Kept, 1>; all[0].turns[i] = mat2x2f(x, x, x, x); return all[0].turns[1][1].y;",
+            "var rows: array<Rows, 1>; rows[0].rows[i][i] = x; return rows[0].rows[1][1];",
+            "var all: array<Kept, 1>; for (var k = 0; k <= i; k++) { all[0].list[k] = x; } return all[0].list[1];",
+            "var all: array<Kept, 1>; for (var k = 0; k < 2; k++) { all[0].list[k] = x; } return all[0].list[i];",
+            "var all: array<Kept, 1>; all[0] = own[0]; all[0].list[i] = x; let one = all[0]; return one.list[1];",
+            "var long: array<Long, 1>; for (var k = 0; k < 192; k++) { long[0].list[k].x = f32(k) * x; } return long[0].list[143 + i].x;",
+        ] {
+            let text = format!(
+                "struct Kept {{ ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2>, list: array<f32, 3> }}
+                 struct Both {{ much: f32, kept: Kept }}
+                 struct Rows {{ much: f32, rows: array<array<f32, 3>, 2> }}
+                 struct Long {{ much: f32, list: array<vec4f, 192> }}
+                 var<private> own: array<Kept, 1>;
+                 fn fill(all: ptr<function, array<Kept, 1>>, i: i32, x: f32) {{ (*all)[0].list[i] = x; }}
+                 fn shown(i: i32, x: f32) -> f32 {{ {body} }}
+                 @group(0) @binding(0) var<storage, read_write> given: array<f32>;
+                 @compute @workgroup_size(1)
+                 fn all_of_them() {{ given[2] = shown(i32(given[0]), given[1]); }}"
+            );
+            let [own, foreign] = [wgpu::ErrorFilter::Validation, wgpu::ErrorFilter::Internal]
+                .map(|kind| device.push_error_scope(kind));
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::Wgsl(text.into()),
+            });
+            let _ = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: None,
+                layout: None,
+                module: &module,
+                entry_point: None,
+                compilation_options: Default::default(),
+                cache: None,
+            });
+            let foreign = pollster::block_on(foreign.pop());
+            let own = pollster::block_on(own.pop());
+            let words = foreign.or(own).map(|error| format!("{error:?}"));
+            let _ = match words {
+                None => writeln!(said, "TAKEN    {body}"),
+                Some(words) => writeln!(said, "REFUSED  {body}\n         {words}"),
+            };
+        }
+        println!("{said}");
+    }
+}
