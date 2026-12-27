@@ -1,16 +1,17 @@
 # RFC 0019 — Nothing's own 2D painter replaces Skia
 
-**Status: approved on 23 December 2026, and implemented.** The
-[shader contract](#your-own-shader) is provisional. It is built as
-written here, then reviewed on real shots, and may change. Of
-[the finish line](#the-finish-line), this review is still open, and so
-are the review films on Windows and whole scenes in the preview on
-Windows and Linux. No slower machine was available, so that measurement
-is skipped. Finished frames of the scenes in the repository look the
-same on Windows and Linux as on macOS wherever the fonts are the same,
-and the painter's own tests cover the faster quality of the preview
-there. So far all of that ran only on machines that paint in software.
-The rest of the text is the decision as it was approved.
+**Status: approved on 23 December 2026, and implemented.** The format
+owner reviewed the [shader contract](#your-own-shader) on 27 December.
+That added `bounds()` and the reserved names. The contract stays
+provisional and may change. Of [the finish line](#the-finish-line), the
+review films on Windows are still open, and so are whole scenes in the
+preview on Windows and Linux. No slower machine was available, so that
+measurement is skipped. Finished frames of the scenes in the repository
+look the same on Windows and Linux as on macOS wherever the fonts are
+the same, and the painter's own tests cover the faster quality of the
+preview there. So far all of that ran only on machines that paint in
+software. Apart from what the review added, the rest of the text is the
+decision as it was approved.
 
 The native engine will paint every 2D picture itself, in the preview and
 in exports. Skia leaves completely. The change reaches people in one
@@ -68,9 +69,10 @@ later work possible:
 
 ## Your own shader
 
-**Provisional until the format owner has seen it work.** Its format, its
-SDK calls and its painting code stay apart from each other and from the
-rest of the painter, so the contract can be redone by itself.
+**Provisional. The format owner reviewed it on real shots, and it may
+still change.** Its format, its SDK calls and its painting code stay
+apart from each other and from the rest of the painter, so the contract
+can be redone by itself.
 
 A look is its own WGSL file. The scene links it as one more step in the
 [`<filter>` list](../../../ncf/spec/filters.md), on a layer or on a
