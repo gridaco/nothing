@@ -37,8 +37,8 @@ struct Kept {
 
 /// How an outline is cut. Pictures that differ only a little ask for the same
 /// piece. And the same picture always gets the same triangles, whatever was
-/// painted before.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// painted before, and whether or not two things in it share an outline.
+#[derive(Clone, Copy, PartialEq)]
 struct Piece {
     /// Its units take up to so many pixels, as a power of two.
     fineness: i32,
@@ -47,7 +47,7 @@ struct Piece {
 }
 
 /// A few tiles side by side, each with sides of a power of two.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq)]
 struct Tiles {
     side: [i32; 2],
     min: [i64; 2],
@@ -78,7 +78,8 @@ impl Tiles {
 }
 
 impl Cuts {
-    /// Ask for an outline that stands at a place, of which so much can be seen.
+    /// Ask for an outline that stands at a place. So much of it can be seen in
+    /// the whole picture, whichever window is painted.
     pub(crate) fn want(
         &mut self,
         outline: &Shared<Outline>,
@@ -96,29 +97,19 @@ impl Cuts {
         };
         let address = Arc::as_ptr(outline.arc()).addr();
         let pieces = self.kept.entry(address).or_default();
-        // A window needs less than a larger one of the same picture did.
-        let holds = |kept: &Kept| {
-            let area = kept.piece.near.map(|tiles| tiles.area());
-            kept.piece.fineness == piece.fineness
-                && area.is_none_or(|area| near.is_some_and(|near| area.holds(&near)))
-        };
-        let numbers = 0..pieces.len();
-        let shown = (numbers.clone()).filter(|&at| pieces[at].used && holds(&pieces[at]));
-        let kept = shown.min_by_key(|&at| pieces[at].piece);
-        let kept = kept.or_else(|| numbers.clone().find(|&at| pieces[at].piece == piece));
-        let at = kept.unwrap_or_else(|| {
-            let shape = Shape::default();
-            self.waiting.push((outline.clone(), piece, shape.clone()));
-            pieces.push(Kept {
-                owner: Arc::downgrade(outline.arc()),
-                piece,
-                shape,
-                used: true,
-            });
-            numbers.end
+        if let Some(kept) = pieces.iter_mut().find(|kept| kept.piece == piece) {
+            kept.used = true;
+            return kept.shape.clone();
+        }
+        let shape = Shape::default();
+        self.waiting.push((outline.clone(), piece, shape.clone()));
+        pieces.push(Kept {
+            owner: Arc::downgrade(outline.arc()),
+            piece,
+            shape: shape.clone(),
+            used: true,
         });
-        pieces[at].used = true;
-        pieces[at].shape.clone()
+        shape
     }
 
     /// Cut everything that was asked for.
@@ -259,15 +250,6 @@ mod tests {
             cut.triangles.len()
         );
         assert!(cut.bounds.min[0] < 490. && cut.bounds.max[0] > 510.);
-        // So does a smaller window of the same picture.
-        let window = Bounds {
-            min: [-90., 0.],
-            max: [10., 100.],
-        };
-        assert!(Arc::ptr_eq(
-            &here,
-            &cuts.want(&outline, &camera(5000.), &window)
-        ));
         // Another picture shows only one of the two.
         cuts.sweep();
         cuts.want(&outline, &camera(5000.), &SEEN);

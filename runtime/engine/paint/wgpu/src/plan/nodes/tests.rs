@@ -10,7 +10,7 @@ const WINDOW: Block = Block {
     size: [100; 2],
 };
 
-fn shape([x, y]: [f64; 2], blend: Blend) -> Kind {
+fn drawing(outline: Shared<Outline>, blend: Blend) -> Kind {
     let color = Color {
         red: 1.,
         green: 0.,
@@ -18,18 +18,23 @@ fn shape([x, y]: [f64; 2], blend: Blend) -> Kind {
         alpha: 1.,
     };
     Kind::Drawing(Drawing {
-        shape: Shape::Outline(Shared::new(Outline::Box {
-            bounds: Bounds {
-                min: [x, y],
-                max: [x + 10., y + 10.],
-            },
-            radii: [[0.; 2]; 4],
-        })),
+        shape: Shape::Outline(outline),
         inks: vec![Ink {
             fill: Fill::Color(color),
             blend,
         }],
     })
+}
+
+fn shape([x, y]: [f64; 2], blend: Blend) -> Kind {
+    let square = Outline::Box {
+        bounds: Bounds {
+            min: [x, y],
+            max: [x + 10., y + 10.],
+        },
+        radii: [[0.; 2]; 4],
+    };
+    drawing(Shared::new(square), blend)
 }
 
 /// A group with some shapes in it.
@@ -113,6 +118,58 @@ fn a_group_gets_an_image_only_when_it_needs_one() {
         let found = listed(group(about, inside), WINDOW, |nodes| nodes[1].own);
         assert_eq!(found, own, "case {number}");
     }
+}
+
+/// The triangles of all shapes that a window shows.
+fn cut(picture: &Picture, window: Block, cuts: &mut Cuts) -> Vec<crate::cut::Shape> {
+    let nodes = Nodes::new(Subject::Picture(picture), window, cuts);
+    let shapes = nodes
+        .whole()
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.what {
+            What::Shape { shape, .. } => Some(shape.clone()),
+            _ => None,
+        });
+    shapes.collect()
+}
+
+#[test]
+fn only_the_picture_decides_how_an_outline_is_cut() {
+    // Boxes in a row, each one unit wide and one unit from the next.
+    let row = || {
+        let corners = (0..2000).flat_map(|at| {
+            let left = at as f32 * 2.;
+            [[left, 0.], [left + 1., 0.], [left + 1., 1.], [left, 1.]]
+        });
+        let verbs = [Verb::Move, Verb::Line, Verb::Line, Verb::Line].repeat(2000);
+        let trace = Trace::new(verbs, corners.collect(), Vec::new(), Rule::NonZero);
+        Shared::new(Outline::Trace(trace.unwrap()))
+    };
+    // Two of them, and nearly the same part of both can be seen.
+    let two = |rows: [Shared<Outline>; 2]| {
+        let mut items = Items::default();
+        for (row, left) in rows.into_iter().zip([5000., 5040.]) {
+            let place = Place::scaled([10.; 2]).moved([-left, 0.]);
+            items.push(place, drawing(row, Blend::Normal));
+        }
+        Picture::of([100; 2], items)
+    };
+    let one = row();
+    let shared = two([one.clone(), one]);
+    let mut cuts = Cuts::default();
+    let whole = cut(&shared, WINDOW, &mut cuts);
+    let apart = cut(&two([row(), row()]), WINDOW, &mut Cuts::default());
+    assert_eq!((whole.len(), apart.len()), (2, 2));
+    assert!((whole.iter().zip(&apart)).all(|(one, other)| one.get() == other.get()));
+    // Each window of it takes the same triangles.
+    let half = Block {
+        min: [50, 0],
+        size: [50, 100],
+    };
+    let half = cut(&shared, half, &mut cuts);
+    assert_eq!(half.len(), 2);
+    assert!((whole.iter().zip(&half)).all(|(one, other)| Arc::ptr_eq(one, other)));
 }
 
 #[test]

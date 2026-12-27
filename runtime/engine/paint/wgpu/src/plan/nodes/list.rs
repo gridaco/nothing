@@ -154,7 +154,12 @@ impl<'a> List<'a, '_> {
 
     fn add(&mut self, thing: Standing<'a>, around: Around) {
         let place = around.place.after(&thing.item.place);
-        let seen = around.seen.here;
+        // Every window cuts an outline as the whole picture needs it.
+        let Seen {
+            here: seen,
+            anywhere,
+            ..
+        } = around.seen;
         let what = match &thing.item.kind {
             Kind::Drawing(drawing) => {
                 let (outline, mark) = match &drawing.shape {
@@ -165,16 +170,16 @@ impl<'a> List<'a, '_> {
                     return;
                 }
                 What::Shape {
-                    shape: self.cuts.want(outline, &place, &seen),
+                    shape: self.cuts.want(outline, &place, &anywhere),
                     inks: &drawing.inks,
                     mark,
                 }
             }
             Kind::BoxShadow(shadow) => {
-                let looks = effects::needs(seen, &Effect::DropShadow(shadow.shadow), &place);
+                let looks = effects::needs(anywhere, &Effect::DropShadow(shadow.shadow), &place);
                 What::BoxShadow {
                     shadow,
-                    edge: self.cuts.want(&shadow.edge, &place, &seen),
+                    edge: self.cuts.want(&shadow.edge, &place, &anywhere),
                     caster: (shadow.caster.as_ref())
                         .map(|caster| self.cuts.want(&Shared::new(caster.clone()), &place, &looks)),
                 }
@@ -195,17 +200,19 @@ impl<'a> List<'a, '_> {
             return;
         }
         let (place, seen) = (around.place, around.seen.here);
+        let anywhere = around.seen.anywhere;
         let things = || Things::Group(inside.clone());
         // Some glass softens nothing. It is only there for its box.
         let behind = group.behind.as_ref().filter(|behind| behind.sigma != 0.);
         let glass = behind.map(|behind| Glass {
             sigma: behind.sigma,
-            within: (behind.within.as_ref()).map(|outline| self.cuts.want(outline, &place, &seen)),
+            within: (behind.within.as_ref())
+                .map(|outline| self.cuts.want(outline, &place, &anywhere)),
         });
         let limit = group.mask.as_ref().map(|mask| match mask {
             Mask::Outline { place: at, outline } => {
                 let at = place.after(at);
-                Limit::Outline(self.cuts.want(outline, &at, &seen), at)
+                Limit::Outline(self.cuts.want(outline, &at, &anywhere), at)
             }
             Mask::Silhouette(mesh) => Limit::Silhouette(mesh),
             Mask::Painted { reading, .. } => Limit::Painted(*reading),
