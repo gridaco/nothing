@@ -933,7 +933,8 @@ fn corners(trace: &Trace, fit: &Fit<'_>) -> Vec<Corner> {
                 after,
                 turn,
                 sweep: fit.reveal.is_none_or(|window| {
-                    window.sweeps(pair[1].offset, [vertex.x, vertex.y], f64::EPSILON)
+                    let vertex = [vertex.x, vertex.y];
+                    window.shows(pair[1].offset, vertex, f64::EPSILON) == [true; 2]
                 }),
             });
         }

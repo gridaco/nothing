@@ -6,6 +6,7 @@ use crate::project::FrameRate;
 use crate::render::ncf::{Scene, cases};
 use nothing_format::ncf;
 use nothing_format::ncf::NcfDocument;
+use nothing_picture::{Bounds, Content, Effect, Within};
 use std::{path::Path, sync::Arc};
 
 // Match the innermost source location, ignoring tags mentioned in the
@@ -503,5 +504,80 @@ fn a_brushed_stroke_beyond_the_point_limit_is_reported() -> Result<()> {
 fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
     let checked = brush_cases("tonal")?;
     ensure!(checked == 168, "{checked} expectations ran, not 168");
+    Ok(())
+}
+
+/// The outline that is painted also runs where no ink is, and it is another one at
+/// every size of the picture.
+#[test]
+fn a_shader_gets_a_brushed_stroke_with_the_same_box_at_every_size() -> Result<()> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes");
+    // Both small bends fold the artwork over to the left. Between them the way goes
+    // around a large one, whose left side is the upper edge of the mark.
+    let folds = "M0 150H50A10 10 0 0 0 60 140V80A40 40 0 0 1 140 80V140A10 10 0 0 0 150 150H200";
+    let whole = [0., 20., 200., 170.];
+    for (brush, trim, moved, wanted) in [
+        (r#"type="stretch" href="assets/box.svg""#, "", 0., whole),
+        (
+            r#"type="stretch" href="tonal/assets/full.png""#,
+            "",
+            0.,
+            whole,
+        ),
+        // The first 50 are straight, and a reveal ends in them.
+        (
+            r#"type="stretch-progressive" href="assets/box.svg""#,
+            r#"<trim start="0" end="0.1"/>"#,
+            0.,
+            [0., 130., 37.71, 170.],
+        ),
+        // Half of it, and all of it, stands out of the frame.
+        (r#"type="stretch" href="assets/box.svg""#, "", 100., whole),
+        (r#"type="stretch" href="assets/box.svg""#, "", 900., whole),
+    ] {
+        let source = format!(
+            r##"<scene width="200" height="200"><shape translate-x="{moved}"><path d="{folds}"/>
+              <stroke stroke-width="40"><brush {brush}/>{trim}
+                <paint><solid color="#000000FF"/></paint></stroke>
+              <filter><shader href="../shaders/swap.wgsl"/></filter></shape></scene>"##
+        );
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::parse(folder.join("boxes.nothing"), source)?),
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let boxed = |size: u32| -> Result<Bounds> {
+            let picture = scene.describe_frame([size; 2], 0)?;
+            let Content::Flat { items, .. } = &picture.scene.content else {
+                bail!("a flat scene");
+            };
+            let first = items.iter().next().context("the shape")?;
+            let nothing_picture::Kind::Group(group) = &first.item.kind else {
+                bail!("a shape with a filter is a group");
+            };
+            match group.merged.as_ref().map(|merged| &merged.effects[..]) {
+                Some([Effect::Look(look)]) => match look.around() {
+                    Within::Box(around) => Ok(around),
+                    other => bail!("{other:?}"),
+                },
+                _ => bail!("one shader"),
+            }
+        };
+        let own = boxed(200)?;
+        for size in [25, 73, 400, 1600] {
+            assert_eq!(
+                boxed(size)?,
+                own,
+                "{brush} {trim} at {moved}, {size} pixels"
+            );
+        }
+        let [left, top, right, bottom] = wanted;
+        let ends = [(own.min, [left, top]), (own.max, [right, bottom])];
+        let near = |(is, wanted): ([f64; 2], [f64; 2])| {
+            (0..2).all(|axis| (is[axis] - wanted[axis]).abs() < 0.02)
+        };
+        assert!(ends.into_iter().all(near), "{brush} {trim}: {own:?}");
+    }
     Ok(())
 }

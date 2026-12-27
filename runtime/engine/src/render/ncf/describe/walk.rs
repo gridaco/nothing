@@ -383,7 +383,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             && let Some(stack) = only_coat(ctx, node, *element)?
         {
             let drawing = if stack.has_tag_name("stroke") {
-                stroke(ctx, stack, geometry, &inner.pixels)
+                stroke(ctx, stack, geometry, &inner.pixels, scope.boxed)
             } else {
                 let bounds = &geometry.paint_bounds;
                 fill(ctx, stack, &geometry.region, bounds, &inner.pixels)
@@ -549,7 +549,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             self.items().push(Place::HERE, Kind::BoxShadow(shadow));
         }
         for node in ctx.children(shape, "stroke") {
-            let drawing = stroke(ctx, node, geometry, pixels)?;
+            let drawing = stroke(ctx, node, geometry, pixels, *boxed)?;
             self.draw(Place::HERE, drawing);
         }
         Ok(())
@@ -628,10 +628,11 @@ fn stroke(
     stroke: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
     pixels: &PixelGrid,
+    boxed: bool,
 ) -> Result<Option<Drawing>> {
     let bounds = &geometry.paint_bounds;
     let near = pixels.near(bounds);
-    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel()))
+    let mark = stroke::mark(ctx, stroke, geometry, Some(near.pixel()), boxed)
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
     let mark = match mark {
         stroke::Mark::Region(region) => return fill(ctx, stroke, &region, bounds, pixels),

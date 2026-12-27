@@ -19,7 +19,7 @@ pub(super) fn region(
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
 ) -> Result<Shared<Outline>> {
-    Ok(match mark(ctx, node, geometry, None)? {
+    Ok(match mark(ctx, node, geometry, None, false)? {
         Mark::Region(region) => region,
         Mark::Tone(mark) => mark.footprint,
     })
@@ -27,12 +27,14 @@ pub(super) fn region(
 
 /// What a stroke draws. `pixel`, the length of one device pixel in local
 /// units, sets the precision of the fit. Without a device use local units
-/// and return a tonal mark as its footprint.
+/// and return a tonal mark as its footprint. If it is `boxed`, a shader works in a
+/// box around it, and a brushed mark says where its ink ends.
 pub(super) fn mark(
     ctx: &Moment<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
     pixel: Option<f64>,
+    boxed: bool,
 ) -> Result<Mark> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
@@ -135,13 +137,25 @@ pub(super) fn mark(
         {
             return Ok(Mark::Region(footprint));
         }
+        // Copies have ink along all of their edges.
+        let boxed = boxed && !brush.scatters();
+        let told = |covered: Outline| match covered {
+            Outline::Trace(trace) if boxed => brush::hull(&brush, &contours, width, window)
+                .map(|hull| Outline::Trace(trace.with_hull(hull))),
+            covered => Ok(covered),
+        };
         if let Some(pixel) = pixel
-            && let Some(mark) =
+            && let Some(mut mark) =
                 brush::tone(&brush, &contours, width, pixel, window, layouts).map_err(at_brush)?
         {
+            if boxed {
+                let footprint = told(Outline::clone(&mark.footprint)).map_err(at_brush)?;
+                mark.mark.footprint = Shared::new(footprint);
+            }
             return Ok(Mark::Tone(mark));
         }
         return brush::coverage(&brush, &contours, width, pixel.unwrap_or(1.), window)
+            .and_then(told)
             .map(|covered| Mark::Region(Shared::new(covered)))
             .map_err(at_brush);
     }

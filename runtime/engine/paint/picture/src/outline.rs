@@ -158,6 +158,7 @@ impl Outline {
                     size_of_val(trace.verbs())
                         + size_of_val(trace.points())
                         + size_of_val(trace.weights())
+                        + trace.hull.as_deref().map_or(0, size_of_val)
                 }
             }
     }
@@ -191,6 +192,9 @@ impl Outline {
                     *point = place.at(point.map(f64::from)).map(|at| at as f32);
                 }
                 trace.around = around(&trace.points);
+                for corner in trace.hull.iter_mut().flatten() {
+                    *corner = place.at(*corner);
+                }
                 Self::Trace(trace)
             }
         }
@@ -226,10 +230,18 @@ impl Outline {
         }
     }
 
-    /// The box around it where it lands, as small as can be also where it is
+    /// The box around its ink where it lands, as small as can be also where it is
     /// round.
     pub fn around(&self, place: &Place) -> Bounds {
         let mut around = Bounds::NOTHING;
+        if let Self::Trace(Trace {
+            hull: Some(hull), ..
+        }) = self
+        {
+            hull.iter()
+                .for_each(|corner| around.meet(place.at(*corner)));
+            return around;
+        }
         self.any_curve(|curve| {
             let ends = [place.across, place.down].map(|row| curve.reach(row));
             around.meet([ends[0][0], ends[1][0]]);
@@ -320,6 +332,8 @@ pub struct Trace {
     rule: Rule,
     /// The box around all points.
     around: Bounds,
+    /// The corners of a hull around its ink, if it says so.
+    hull: Option<Vec<Point>>,
 }
 
 /// What the pen does next. All but `Move` start where the last one ended.
@@ -389,7 +403,17 @@ impl Trace {
             points,
             weights,
             rule,
+            hull: None,
         })
+    }
+
+    /// The same, but it says where its ink ends. Its edge also runs where no ink
+    /// is, along lines that go back and forth. All ink is between these points.
+    pub fn with_hull(self, hull: Vec<Point>) -> Self {
+        Self {
+            hull: Some(hull),
+            ..self
+        }
     }
 
     /// The box around all points. Curves can stay well inside.
@@ -502,6 +526,30 @@ mod tests {
         assert_eq!(trace.around(), bounds([2., 21.], [13., 29.]));
         let nothing = Trace::new(vec![], vec![], vec![], Rule::NonZero).unwrap();
         assert_eq!(nothing.around(), Bounds::NOTHING);
+    }
+
+    #[test]
+    fn a_trace_can_say_where_its_ink_ends() {
+        // The edge runs up to the right and back, and there is no ink between.
+        let mut pen = Pen::default();
+        pen.polygon([[0., 0.], [4., 0.], [9., -5.], [4., 0.], [4., 2.], [0., 2.]]);
+        let plain = pen.finish(Rule::NonZero);
+        let told = plain
+            .clone()
+            .with_hull(vec![[0., 0.], [4., 0.], [4., 2.], [0., 2.]]);
+        assert_eq!(told.around(), plain.around());
+        let bounds = |min, max| Bounds { min, max };
+        let turned = Place {
+            across: [0., -1., 10.],
+            down: [1., 0., 20.],
+        };
+        let told = Outline::Trace(told);
+        assert_eq!(told.around(&Place::HERE), bounds([0., 0.], [4., 2.]));
+        assert_eq!(told.around(&turned), bounds([8., 20.], [10., 24.]));
+        let around = told.placed(&turned).around(&Place::HERE);
+        assert_eq!(around, bounds([8., 20.], [10., 24.]));
+        let nothing = Outline::Trace(plain.with_hull(vec![]));
+        assert_eq!(nothing.around(&Place::HERE), Bounds::NOTHING);
     }
 
     #[test]
