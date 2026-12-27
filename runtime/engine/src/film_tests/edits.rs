@@ -24,13 +24,15 @@ fn a_movie_that_was_read_shows_under_an_edit_without_its_file() -> Result<()> {
     let mut engine = Engine::new(original.clone())?;
     let first = engine.render(0)?.rgba;
 
-    fs::remove_file(film.path("numbered.mkv"))?;
+    // Windows keeps a file that somebody reads.
+    let is_gone = fs::remove_file(film.path("numbered.mkv")).is_ok();
+    assert!(is_gone || cfg!(windows));
     engine.replace_project(edited.clone())?;
     let moved = engine.render(0)?;
     assert!(moved.trace.reused_decode);
     assert_ne!(moved.rgba, first);
     // Whoever opens the film now misses the movie.
-    assert!(Engine::new(edited).is_err());
+    assert_eq!(Engine::new(edited).is_err(), is_gone);
     engine.replace_project(original)?;
     assert_eq!(engine.render(0)?.rgba, first);
     Ok(())

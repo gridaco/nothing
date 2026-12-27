@@ -1,7 +1,10 @@
 //! Shaders in whole scenes: the cases that every reader shares.
 use super::super::{cases, testing::*};
 use anyhow::{Context, Result, ensure};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{MAIN_SEPARATOR_STR, Path},
+};
 
 /// Whether an error names a place in the scene and then holds all that a line
 /// asks for, in this order. `…` stands between two parts.
@@ -10,9 +13,12 @@ fn refuses(path: &Path, _: &str, error: &str, want: &str) -> bool {
         return false;
     };
     let place = format!("{}:{place} <", path.display());
-    let Some((_, mut rest)) = error.split_once(&place) else {
+    let Some((_, rest)) = error.split_once(&place) else {
         return false;
     };
+    // The lists name a file as a link does.
+    let rest = rest.replace(MAIN_SEPARATOR_STR, "/");
+    let mut rest = &*rest;
     parts.split('…').all(|part| {
         let found = rest.split_once(part);
         rest = found.map_or("", |(_, after)| after);
