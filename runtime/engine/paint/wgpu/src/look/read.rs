@@ -1,7 +1,7 @@
 //! Reads an author's shader: what it declares, and what is wrong with it. That
 //! needs no device, and nothing of the shader runs.
 use super::{
-    Control, Kind,
+    Control, Kind, called,
     contract::{self, EFFECT, EFFECT_FORM, Found, Ours, REACH},
     limits,
     mistakes::{self, NO_RESULT, named},
@@ -106,12 +106,13 @@ impl Program {
             .function(EFFECT)
             .ok_or_else(|| Mistake::new(file, format_args!("there is no `{EFFECT_FORM}` in it")))?;
         let controls = reader.controls(effect)?;
-        let reach = reader.function(REACH);
-        let reach = reach.map(|function| reader.reach(function, &controls));
+        let first = [Some(effect), reader.function(REACH)];
+        let reach = first[1].map(|function| reader.reach(function, &controls));
         let reach = reach.transpose()?;
         let Reader {
             mut module, ours, ..
         } = reader;
+        called::from(first.into_iter().flatten(), &ours, &mut module);
         let left = stop::counting(&mut module, &info, (&ours, effect));
         let info = again(&module)?;
         Ok(Self {

@@ -316,6 +316,15 @@ mod tests {
                  return mix(source(p + much), ink, color.a);
              }
              fn reach(much: f32, ink: vec4f) -> f32 { return abs(much) + ink.a; }",
+            // What nobody calls can take what nobody has, see `called`.
+            "fn seen(image: texture_2d<f32>, by: sampler, p: vec2f) -> vec4f {
+                 let size = vec2f(textureDimensions(image));
+                 return textureSampleLevel(image, by, p / size, 0.0) + textureLoad(image, vec2i(p), 0);
+             }
+             fn turned(p: vec2f) -> vec2f { return p.yx; }
+             fn never(p: vec2f) -> vec2f { return turned(p) * mat2x2f(p, p); }
+             fn reach() -> f32 { return turned(vec2f(1.0)).x; }
+             fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
             // Everything that a variable with a list can do, see `spare`.
             "struct Dot { at: vec2f, on: bool }
              struct Row { dots: array<Dot, 3>, turn: mat2x2f, ink: vec3f }
