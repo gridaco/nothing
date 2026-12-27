@@ -107,9 +107,11 @@ pub(crate) fn card_shader(
         let compiler = thread::Builder::new().name("shader compiler".into());
         let compiler = compiler.stack_size(DEEP);
         let compile = || compiled(device, file, module, pipeline);
-        let compiled = compiler.spawn_scoped(scope, compile);
-        let compiled = compiled.expect("there is room for a thread").join();
-        compiled.unwrap_or_else(|panic| resume_unwind(panic))
+        let compiled = compiler.spawn_scoped(scope, compile).map_err(|error| {
+            let words = format_args!("the system has no room for the compiler: {error}");
+            Mistake::new(file, words)
+        })?;
+        (compiled.join()).unwrap_or_else(|panic| resume_unwind(panic))
     })
 }
 
@@ -143,8 +145,14 @@ fn compiled(
 /// The first thing that a compiler really minds. It also warns about parts that
 /// are ours, and names lines of a text that nobody has seen.
 fn first_error(words: &str) -> &str {
-    let mut lines = words.lines();
-    let error = lines.find_map(|line| Some(line.split_once("error: ")?.1));
+    let error = words.lines().find_map(|line| {
+        let mut errors = line.match_indices("error");
+        errors.find_map(|(at, error)| {
+            let (code, words) = line[at + error.len()..].split_once(": ")?;
+            // Windows' compiler numbers them, as in `error X3500: `.
+            (code.is_empty() || code.starts_with(" X")).then_some(words)
+        })
+    });
     // If its compiler breaks down, there is none, and wgpu says first where.
     let all = || words.split_once(" shader: ").map_or(words, |(_, all)| all);
     error.unwrap_or_else(all).trim()
@@ -160,8 +168,12 @@ mod tests {
         let failed = "Internal error in ShaderStages { .. } shader: Metal: ";
         let warned =
             "program_source:7:1: warning: unused\nprogram_source:9:3: error: no room\n1 error";
+        let windows = "FXC D3DCompile error (Unspecified error (0x80004005)): \
+             C:\\film\\looks\\mine.wgsl(7,1-9): warning X3550: forcing loop to unroll\n\
+             C:\\film\\looks\\mine.wgsl(9,5-15): error X3511: unable to unroll loop\n";
         for (words, said) in [
             (format!("{failed}{warned}"), "no room"),
+            (windows.to_owned(), "unable to unroll loop"),
             (
                 format!("{failed}Compilation failed. "),
                 "Metal: Compilation failed.",
