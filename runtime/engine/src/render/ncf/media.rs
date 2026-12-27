@@ -3,14 +3,14 @@ use crate::media::{MovieSample, MovieScan};
 use crate::{
     FrameRate,
     media::{
-        DecodedFrame, FrameAlpha, IndexedVideo, VideoReader,
+        IndexedVideo, VideoReader,
         probe::{Holds, check_regular_file, probe_admission},
     },
     project_watch::{FileStamp, stamp},
 };
 use anyhow::{Context, Result, bail, ensure};
 use nothing_format::ncf::{ExactTime, Placement};
-use nothing_picture::{Alpha, Format, Pixels};
+use nothing_picture::Pixels;
 #[cfg(feature = "host-audio")]
 use std::sync::{
     Arc,
@@ -292,29 +292,20 @@ impl Footage {
         #[cfg(feature = "host-audio")]
         if let Some(MovieSample {
             frame,
-            size,
             color_notice,
         }) = self.with_opening_scan(|scan| scan.sample(time))?
         {
             if let Some(notice) = color_notice {
                 crate::render_policy::record(notice);
             }
-            return pixels(frame, size).map(Some);
+            return Ok(Some(frame));
         }
         let Some(index) = self.prepare(true)?.index.as_ref() else {
             return Ok(None);
         };
         let (frame, _) = reader.read_at(index, time)?;
-        pixels(frame, index.size()).map(Some)
+        Ok(Some(frame))
     }
-}
-
-fn pixels(frame: DecodedFrame, size: [u32; 2]) -> Result<Pixels> {
-    let format = Format::Color(match frame.alpha {
-        FrameAlpha::Opaque => Alpha::Opaque,
-        FrameAlpha::Straight => Alpha::Straight,
-    });
-    Pixels::new(size, format, frame.rgba).context("create NCF movie sample")
 }
 
 impl PartialEq for Footage {
@@ -399,35 +390,17 @@ mod tests {
         let sample = completed
             .with_opening_scan(|scan| scan.sample(&time))?
             .context("missing opening sample")?;
-        let rgba = Arc::downgrade(&sample.frame.rgba);
+        let kept = Arc::downgrade(sample.frame.bytes());
         drop(sample);
-        assert!(rgba.upgrade().is_some());
+        assert!(kept.upgrade().is_some());
         completed.release_opening_sample();
-        assert!(rgba.upgrade().is_none());
+        assert!(kept.upgrade().is_none());
         assert!(matches!(*completed.pending(), Preparing::Scanning(..)));
         assert_eq!(
             completed.prepare(false)?.index.as_ref().unwrap().size(),
             [64, 36]
         );
         assert!(probes.try_park().is_some());
-        Ok(())
-    }
-
-    #[test]
-    fn a_sample_shares_the_decoded_pixels() -> Result<()> {
-        for (alpha, expected) in [
-            (FrameAlpha::Opaque, Alpha::Opaque),
-            (FrameAlpha::Straight, Alpha::Straight),
-        ] {
-            let rgba = Arc::new(vec![255, 0, 0, 255, 0, 0, 255, 255]);
-            let frame = DecodedFrame {
-                rgba: Arc::clone(&rgba),
-                alpha,
-            };
-            let sample = pixels(frame, [2, 1])?;
-            assert_eq!(sample.format(), Format::Color(expected));
-            assert!(Arc::ptr_eq(sample.bytes(), &rgba));
-        }
         Ok(())
     }
 

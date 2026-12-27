@@ -1,6 +1,7 @@
 //! Lays one texture over the picture.
 use super::Gpu;
-use crate::{media::FrameAlpha, render::affine::SampledTransform};
+use crate::render::affine::SampledTransform;
+use nothing_picture::{Alpha, Format};
 use std::array;
 use wgpu::util::DeviceExt;
 
@@ -15,11 +16,11 @@ pub(super) enum TexelColor {
     LinearStraight = 2,
 }
 
-impl From<FrameAlpha> for TexelColor {
-    fn from(alpha: FrameAlpha) -> Self {
-        match alpha {
-            FrameAlpha::Opaque => Self::LinearPremultiplied,
-            FrameAlpha::Straight => Self::LinearStraight,
+impl From<Format> for TexelColor {
+    fn from(of_a_movie: Format) -> Self {
+        match of_a_movie {
+            Format::Color(Alpha::Straight) => Self::LinearStraight,
+            _ => Self::LinearPremultiplied,
         }
     }
 }

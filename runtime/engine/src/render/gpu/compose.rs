@@ -9,7 +9,6 @@ use super::{
 use crate::{
     camera::Camera,
     graphics::{Exposure, Graphic, PaintCache, PaintStats, SampleTime, SceneLayer, grow},
-    media::DecodedFrame,
     render::{
         affine::SampledTransform,
         ncf::{ArtworkPatch, Shown},
@@ -17,6 +16,7 @@ use crate::{
     render_snapshot::{RasterTarget, RenderViewport},
 };
 use anyhow::{Context, Result, ensure};
+use nothing_picture::Pixels;
 use std::time::Instant;
 
 pub(crate) struct FrameInputs<'a> {
@@ -63,7 +63,8 @@ impl<'a> FrameInputs<'a> {
 /// What lies under everything.
 #[derive(Clone, Copy)]
 pub(crate) enum PrimaryPicture<'a> {
-    Decoded(&'a DecodedFrame),
+    /// The frame of a movie, as large as the film.
+    Decoded(&'a Pixels),
     /// An even color in sRGB.
     Background([u8; 3]),
     /// Nothing. The picture keeps its alpha.
@@ -314,7 +315,6 @@ impl Gpu {
     /// Get ready what lies under everything.
     fn base(&self, commands: &mut wgpu::CommandEncoder, inputs: &FrameInputs<'_>) -> Result<Base> {
         let &FrameInputs {
-            size,
             primary,
             camera,
             raster,
@@ -326,10 +326,9 @@ impl Gpu {
             (texture, TexelColor::LinearPremultiplied)
         };
         let (texture, color) = match primary {
-            PrimaryPicture::Decoded(frame) => (
-                self.upload("a movie's frame", size, &frame.rgba)?,
-                frame.alpha.into(),
-            ),
+            PrimaryPicture::Decoded(frame) => {
+                (self.movie_frame(commands, frame)?, frame.format().into())
+            }
             PrimaryPicture::Background(color) => {
                 let [r, g, b] = color.map(|value| f64::from(linear(value)));
                 even(wgpu::Color { r, g, b, a: 1. })
@@ -434,23 +433,21 @@ mod tests {
     use crate::{
         FrameRate,
         graphics::{AnimatedScalar, ScalarKey, Timing},
-        media::FrameAlpha,
         render::ncf::testing,
     };
+    use nothing_picture::{Alpha, Format};
     use std::sync::Arc;
 
-    fn decoded(pixels: impl IntoIterator<Item = [u8; 4]>, alpha: FrameAlpha) -> DecodedFrame {
-        DecodedFrame {
-            rgba: Arc::new(pixels.into_iter().flatten().collect()),
-            alpha,
-        }
+    fn decoded(size: [u32; 2], pixels: impl IntoIterator<Item = [u8; 4]>, alpha: Alpha) -> Pixels {
+        let bytes = Arc::new(pixels.into_iter().flatten().collect());
+        Pixels::new(size, Format::Color(alpha), bytes).unwrap()
     }
 
     #[test]
     fn a_movie_with_alpha_lies_over_black() -> Result<()> {
         let gpu = Gpu::new()?;
         let pixels = [[250, 128, 7, 0], [255, 0, 0, 128], [0, 0, 255, 255]];
-        let movie = decoded(pixels, FrameAlpha::Straight);
+        let movie = decoded([3, 1], pixels, Alpha::Straight);
         let inputs = FrameInputs::only([3, 1], PrimaryPicture::Decoded(&movie));
         let (picture, _) = gpu.compose(&inputs, &mut PaintCache::default())?;
         let expected = [[0, 0, 0, 255], [188, 0, 0, 255], [0, 0, 255, 255]];
@@ -471,7 +468,7 @@ mod tests {
         const BLUE: [u8; 4] = [0, 0, 255, 255];
         let gpu = Gpu::new()?;
         let columns = |x: u32| if x % 8 < 4 { RED } else { BLUE };
-        let movie = decoded((0..8 * 4).map(columns), FrameAlpha::Opaque);
+        let movie = decoded([8, 4], (0..8 * 4).map(columns), Alpha::Opaque);
         let movie = PrimaryPicture::Decoded(&movie);
         let bar = |x: u32, color: &str| -> Result<SceneLayer> {
             let scene = testing::source(&format!(
@@ -597,7 +594,7 @@ mod tests {
     #[test]
     fn a_frame_that_never_started_is_not_waited_for() -> Result<()> {
         let gpu = Gpu::new()?;
-        let movie = decoded([[0, 0, 0, 255]; 4], FrameAlpha::Opaque);
+        let movie = decoded([2, 2], [[0, 0, 0, 255]; 4], Alpha::Opaque);
         let inputs = FrameInputs::only([2, 2], PrimaryPicture::Decoded(&movie));
         gpu.compose(&inputs, &mut PaintCache::default())?;
         gpu.device.destroy();

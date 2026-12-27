@@ -2,6 +2,7 @@
 use crate::{FrameRate, MAX_SURFACE_DIMENSION, render_policy};
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::ExactTime;
+use nothing_picture::{Alpha, Format, Pixels};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
@@ -31,27 +32,14 @@ pub(crate) struct IndexedVideo {
     backend: Backend,
     size: [u32; 2],
     index: PresentationIndex,
-    rgba_len: usize,
+    format: Format,
+    frame_bytes: usize,
     key: Arc<PathBuf>,
 }
 
 enum Backend {
     Movie(movie::Movie),
     Animation(Arc<animation::Animation>),
-}
-
-/// Decode backends emit display-oriented, encoded-sRGB RGBA8. Alpha is
-/// unassociated where present; a proven opaque frame can take the fast GPU path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FrameAlpha {
-    Opaque,
-    Straight,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct DecodedFrame {
-    pub(crate) rgba: Arc<Vec<u8>>,
-    pub(crate) alpha: FrameAlpha,
 }
 
 enum Cursor {
@@ -83,7 +71,7 @@ struct ReaderCursor {
 struct CachedFrame {
     source: Arc<PathBuf>,
     ordinal: u32,
-    frame: DecodedFrame,
+    frame: Pixels,
 }
 
 impl Default for VideoReader {
@@ -133,11 +121,7 @@ impl VideoReader {
         });
     }
 
-    pub(crate) fn read(
-        &mut self,
-        source: &IndexedVideo,
-        ordinal: u32,
-    ) -> Result<(DecodedFrame, bool)> {
+    pub(crate) fn read(&mut self, source: &IndexedVideo, ordinal: u32) -> Result<(Pixels, bool)> {
         if let Backend::Movie(movie) = &source.backend
             && let Some(notice) = &movie.color_notice
         {
@@ -185,17 +169,15 @@ impl VideoReader {
         // Make room before handing buffer ownership to a decoder. Distant
         // jumps lend the entire budget back to the requested-frame LRU.
         let keep = rgba_budget
-            .checked_sub(source.rgba_len)
+            .checked_sub(source.frame_bytes)
             .unwrap_or(rgba_budget);
         while self.bytes > keep || self.recent.len() >= 64 {
             let evicted = self.recent.pop_front().context("missing LRU video frame")?;
-            self.bytes -= evicted.frame.rgba.len();
+            self.bytes -= evicted.frame.bytes().len();
         }
-        let (pixels, decoder) = source.decode(ordinal, preroll, active)?;
-        let frame = DecodedFrame {
-            rgba: Arc::new(pixels),
-            alpha: source.alpha(),
-        };
+        let (bytes, decoder) = source.decode(ordinal, preroll, active)?;
+        let frame = Pixels::new(source.size, source.format, Arc::new(bytes))
+            .context("the decoder gave a picture of another size")?;
         // Large canvases can still yield a small tile. Release such a cursor
         // after this read instead of pinning its canvas to the worker.
         let cache_budget = if retained_bytes <= self.limit {
@@ -209,8 +191,8 @@ impl VideoReader {
             drop(decoder);
             self.limit
         };
-        if frame.rgba.len() <= cache_budget {
-            self.bytes += frame.rgba.len();
+        if source.frame_bytes <= cache_budget {
+            self.bytes += source.frame_bytes;
             self.recent.push_back(CachedFrame {
                 source: source.key.clone(),
                 ordinal,
@@ -225,7 +207,7 @@ impl VideoReader {
         &mut self,
         source: &IndexedVideo,
         time: &ExactTime,
-    ) -> Result<(DecodedFrame, bool)> {
+    ) -> Result<(Pixels, bool)> {
         self.read(source, source.index.resolve_at(time)?)
     }
 
@@ -252,7 +234,7 @@ impl VideoReader {
 
     pub(crate) fn retain_sources(&mut self, keep: impl Fn(&Arc<PathBuf>) -> bool) {
         self.recent.retain(|f| keep(&f.source));
-        self.bytes = self.recent.iter().map(|f| f.frame.rgba.len()).sum();
+        self.bytes = self.recent.iter().map(|f| f.frame.bytes().len()).sum();
         self.cursors.retain(|c| keep(&c.key));
     }
 }
@@ -347,12 +329,14 @@ impl IndexedVideo {
             "native video display dimensions exceed {MAX_SURFACE_DIMENSION} pixels per axis"
         );
         let [width, height] = size;
-        let rgba_len = validate_profile(width, height, fps)?;
+        validate_profile(width, height, fps)?;
+        let format = movie.format();
         Ok(Self {
             backend: Backend::Movie(movie),
             size,
             index,
-            rgba_len,
+            format,
+            frame_bytes: frame_bytes(format, size)?,
             key: Arc::new(path.to_owned()),
         })
     }
@@ -372,17 +356,19 @@ impl IndexedVideo {
         fps: FrameRate,
         animation: Arc<animation::Animation>,
     ) -> Result<Self> {
-        let rgba_len = validate_profile(width, height, fps)?;
+        validate_profile(width, height, fps)?;
         ensure!(
             width <= MAX_SURFACE_DIMENSION && height <= MAX_SURFACE_DIMENSION,
             "invalid animated image output size {width}x{height} (maximum {MAX_SURFACE_DIMENSION} per axis)"
         );
         check_aspect_ratio(animation.size(), [width, height])?;
+        let format = Format::Color(Alpha::Straight);
         Ok(Self {
             index: animation.index(fps)?,
             backend: Backend::Animation(animation),
             size: [width, height],
-            rgba_len,
+            format,
+            frame_bytes: frame_bytes(format, [width, height])?,
             key: Arc::new(path.to_owned()),
         })
     }
@@ -405,11 +391,8 @@ impl IndexedVideo {
         self.index.resolve_at(&time)
     }
 
-    pub(crate) fn alpha(&self) -> FrameAlpha {
-        match self.backend {
-            Backend::Movie(_) => FrameAlpha::Opaque,
-            Backend::Animation(_) => FrameAlpha::Straight,
-        }
+    fn is_opaque(&self) -> bool {
+        self.format != Format::Color(Alpha::Straight)
     }
 
     fn decode(
@@ -426,11 +409,11 @@ impl IndexedVideo {
                     _ => anyhow::bail!("decode cursor belongs to a different source"),
                 };
                 movie.check_revision()?;
-                let pixels =
-                    movie.decode(&self.index, self.rgba_len, ordinal, preroll, &mut cursor)?;
+                let frame =
+                    movie.decode(&self.index, self.frame_bytes, ordinal, preroll, &mut cursor)?;
                 movie.check_revision()?;
                 Ok((
-                    pixels,
+                    frame,
                     Cursor::Movie(cursor.context("missing decoded movie cursor")?),
                 ))
             }
@@ -459,28 +442,30 @@ impl IndexedVideo {
     /// Its display ordinals must retain the exact source timing through EOF.
     pub(crate) fn check_proxy_timeline(&self, proxy: &Self) -> Result<()> {
         ensure!(
-            self.alpha() == proxy.alpha(),
+            self.is_opaque() == proxy.is_opaque(),
             "proxy alpha representation differs from the original source"
         );
         // A timed-image proxy could share dimensions and timings while discarding
         // source coverage. Until an alpha-preserving proxy is qualified, draw originals.
         ensure!(
-            self.alpha() == FrameAlpha::Opaque,
+            self.is_opaque(),
             "preview proxies for transparent footage are unsupported"
         );
         self.index.check_proxy(&proxy.index)
     }
 }
 
-fn validate_profile(width: u32, height: u32, fps: FrameRate) -> Result<usize> {
+fn validate_profile(width: u32, height: u32, fps: FrameRate) -> Result<()> {
     ensure!(
         width > 0 && height > 0 && fps.0 > 0 && fps.1 > 0,
         "invalid video profile"
     );
-    (width as usize)
-        .checked_mul(height as usize)
-        .and_then(|pixels| pixels.checked_mul(4))
-        .context("video frame is too large")
+    // Whatever a movie holds, somebody may want its colors.
+    frame_bytes(Format::Color(Alpha::Opaque), [width, height]).map(drop)
+}
+
+fn frame_bytes(format: Format, size: [u32; 2]) -> Result<usize> {
+    format.bytes(size).context("video frame is too large")
 }
 
 fn check_aspect_ratio([source_w, source_h]: [u32; 2], [width, height]: [u32; 2]) -> Result<()> {

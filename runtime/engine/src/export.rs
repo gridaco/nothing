@@ -660,9 +660,9 @@ fn delivery_keeps_the_previews_colors() -> Result<()> {
     let mut reader = crate::media::VideoReader::default();
     let center = 4 * (32 * 64 + 32);
     for (number, color) in colors.iter().enumerate() {
-        let (followed, _) = reader.read(&source, number as u32)?;
+        let followed = reader.read(&source, number as u32)?.0.rgba();
         let ignored = &plain.stdout[number * 4 * 64 * 64..];
-        for shown in [&followed.rgba[center..], &ignored[center..]] {
+        for shown in [&followed[center..], &ignored[center..]] {
             assert!(
                 shown.iter().zip(color).all(|(a, b)| a.abs_diff(*b) <= 2),
                 "{color:?} was delivered as {:?}",

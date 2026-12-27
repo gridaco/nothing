@@ -14,6 +14,7 @@ pub(crate) use card::Card;
 #[cfg(test)]
 pub(crate) use card::coarse;
 pub(crate) use compose::{FrameInputs, PrimaryPicture};
+use nothing_picture::{Format, Pixels};
 pub(crate) use readback::Readback;
 use scenes::Scenes;
 use std::cell::RefCell;
@@ -236,11 +237,7 @@ impl Gpu {
     /// A picture that comes from elsewhere, in sRGB.
     fn upload(&self, label: &str, size: [u32; 2], rgba: &[u8]) -> Result<wgpu::Texture> {
         let [width, height] = size;
-        let limit = self.device.limits().max_texture_dimension_2d;
-        ensure!(
-            size.iter().all(|side| (1..=limit).contains(side)),
-            "image dimensions {width} × {height} exceed the supported range 1..={limit}"
-        );
+        self.check_size(size)?;
         ensure!(
             rgba.len() as u64 == u64::from(width) * u64::from(height) * 4,
             "wrong RGBA8 byte count for {width} × {height}: {}",
@@ -256,6 +253,38 @@ impl Gpu {
                 rows_per_image: None,
             },
             extent(size),
+        );
+        Ok(texture)
+    }
+
+    fn check_size(&self, [width, height]: [u32; 2]) -> Result<()> {
+        let limit = self.device.limits().max_texture_dimension_2d;
+        ensure!(
+            [width, height]
+                .iter()
+                .all(|side| (1..=limit).contains(side)),
+            "image dimensions {width} × {height} exceed the supported range 1..={limit}"
+        );
+        Ok(())
+    }
+
+    /// A texture with the frame of a movie.
+    fn movie_frame(
+        &self,
+        commands: &mut wgpu::CommandEncoder,
+        frame: &Pixels,
+    ) -> Result<wgpu::Texture> {
+        let label = "a movie's frame";
+        if frame.format() != Format::Video {
+            return self.upload(label, frame.size(), frame.bytes());
+        }
+        self.check_size(frame.size())?;
+        let colors = self.scenes.develop(frame);
+        let texture = self.render_texture(label, frame.size());
+        commands.copy_texture_to_texture(
+            colors.as_image_copy(),
+            texture.as_image_copy(),
+            texture.size(),
         );
         Ok(texture)
     }

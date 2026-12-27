@@ -97,7 +97,7 @@ impl Thumbnail {
             render: None,
             diagnostics,
             size: source.size(),
-            rgba: decoded?.0.rgba,
+            rgba: decoded?.0.rgba(),
             source: Some(path.to_owned()),
             source_frame,
             proxy,

@@ -96,6 +96,9 @@ same, and saved projects open as before.
   frame that couldn't be painted.
 - Others can open an exported film, the files of a new one and the scenes that
   the editor creates, like any new file of yours. Only you could read them.
+- Films with large movies play far more smoothly, and often in time. The
+  graphics card finds out the colors of most movies now. That took the processor
+  several times as long as reading them.
 - Footage inside a scene stays smooth when it is enlarged or turned, like a
   still. An enlarged clip used to show square pixels.
 - Footage inside a scene stays smooth when it shrinks. Small clips used to

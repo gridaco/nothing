@@ -849,7 +849,7 @@ mod tests {
         let replacement = dir.path().join("replacement.mkv");
         fs::write(&replacement, b"different input")?;
         fs::rename(&replacement, &path)?;
-        assert_eq!(reader.read_at(&indexed, &zero)?.0.rgba, old.rgba);
+        assert_eq!(reader.read_at(&indexed, &zero)?.0, old);
         let error = reader.read_at(&indexed, &seconds("1/10s")?).unwrap_err();
         assert!(
             error.to_string().contains("movie changed after indexing"),

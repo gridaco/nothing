@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::Result;
 use nothing_paint_wgpu::{Mistake, Painter, Quality};
-use nothing_picture::{Picture, Shader, Shared};
+use nothing_picture::{Picture, Pixels, Shader, Shared};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -81,6 +81,11 @@ impl Scenes {
         self.described = Default::default();
         self.textures = Default::default();
         self.painter.get_mut().clear();
+    }
+
+    /// See [`Painter::develop`].
+    pub(super) fn develop(&self, frame: &Pixels) -> wgpu::Texture {
+        self.painter.borrow_mut().develop(frame)
     }
 
     /// A scene as it is shown at one moment. `edit` is what is being edited
