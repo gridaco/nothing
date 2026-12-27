@@ -1,5 +1,6 @@
 //! Lets a function name its expressions where they stand now.
 use super::super::blocks_mut;
+use std::mem::take;
 use wgpu::naga::{Block, Expression, Function, Handle, Range, Statement};
 
 /// What one of them has become: the last of these, which needs the others.
@@ -18,6 +19,26 @@ impl From<Handle<Expression>> for Moved {
     }
 }
 
+/// Let whatever names one of these name the first part of it from now on.
+pub(super) fn into_first_part(function: &mut Function, those: impl Fn(&Expression) -> bool) {
+    let expressions = &mut function.expressions;
+    let mut begin = Block::new();
+    let mut now = Vec::with_capacity(expressions.len());
+    for (_, mut expression, span) in take(expressions).drain() {
+        in_expression(&mut expression, &now);
+        let is_one = those(&expression);
+        let mut at = expressions.append(expression, span);
+        if is_one {
+            at = expressions.append(Expression::AccessIndex { base: at, index: 0 }, span);
+            begin.push(Statement::Emit(Range::new_from_bounds(at, at)), span);
+        }
+        now.push(at.into());
+    }
+    in_function(function, &now);
+    begin.append(&mut function.body);
+    function.body = begin;
+}
+
 /// Do so for all that isn't an expression itself. `now` has each of them by its
 /// old number.
 pub(super) fn in_function(function: &mut Function, now: &[Moved]) {
@@ -25,7 +46,7 @@ pub(super) fn in_function(function: &mut Function, now: &[Moved]) {
     let variables = function.local_variables.iter_mut();
     let begin = variables.filter_map(|(_, variable)| variable.init.as_mut());
     begin.for_each(|value| *value = to(*value));
-    let names = std::mem::take(&mut function.named_expressions).into_iter();
+    let names = take(&mut function.named_expressions).into_iter();
     function.named_expressions = names.map(|(at, name)| (to(at), name)).collect();
     in_block(&mut function.body, now);
 }

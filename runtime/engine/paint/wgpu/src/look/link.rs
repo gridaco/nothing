@@ -4,6 +4,7 @@
 //! names never get in each other's way, whatever an author chooses. And a
 //! mistake is always one in the author's own text, with its own lines.
 mod by_index;
+mod lists_of_one;
 mod moves;
 mod spare;
 mod two_rows;
@@ -78,6 +79,7 @@ pub(super) fn fit(module: &mut Module, info: &ModuleInfo, backend: Backend) {
         Backend::Dx12 => {
             two_rows::load(module, info);
             unpacked::limit(module);
+            lists_of_one::keep(module);
             by_index::write(module);
         }
         _ => {}

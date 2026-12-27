@@ -77,7 +77,17 @@ fn blocks(statement: &Statement) -> Vec<&Block> {
     }
 }
 
-/// The same for whoever changes them.
+/// The same for whoever changes something in them.
+fn statements_mut(block: &mut Block, change: &mut impl FnMut(&mut Statement)) {
+    for statement in block.iter_mut() {
+        change(statement);
+        for block in blocks_mut(statement) {
+            statements_mut(block, change);
+        }
+    }
+}
+
+/// The blocks for whoever changes them.
 fn blocks_mut(statement: &mut Statement) -> Vec<&mut Block> {
     match statement {
         Statement::Block(block) => vec![block],

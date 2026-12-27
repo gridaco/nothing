@@ -11,8 +11,8 @@
 //! function, and with a spare number the list is a part of one.
 use super::moves;
 use wgpu::naga::{
-    Block, Expression, Function, GlobalVariable, Handle, Literal, Module, Range, Scalar, Span,
-    Statement, StructMember, Type, TypeInner, UniqueArena,
+    Expression, Function, GlobalVariable, Handle, Literal, Module, Scalar, Span, StructMember,
+    Type, TypeInner, UniqueArena,
     proc::{Alignment, Layouter},
 };
 
@@ -83,25 +83,11 @@ impl Spare {
         let variables = function.local_variables.iter_mut();
         let inside = variables.map(|(_, variable)| self.keep(&mut variable.ty, types));
         let inside: Vec<_> = inside.collect();
-        let expressions = &mut function.expressions;
-        let mut begin = Block::new();
-        // Where each expression is now.
-        let mut now = Vec::with_capacity(expressions.len());
-        for (_, mut expression, span) in std::mem::take(expressions).drain() {
-            moves::in_expression(&mut expression, &now);
-            let has_one = match expression {
-                Expression::LocalVariable(variable) => inside[variable.index()],
-                Expression::GlobalVariable(variable) => outside[variable.index()],
-                _ => false,
-            };
-            let mut at = expressions.append(expression, span);
-            if has_one {
-                at = expressions.append(Expression::AccessIndex { base: at, index: 0 }, span);
-                begin.push(Statement::Emit(Range::new_from_bounds(at, at)), span);
-            }
-            now.push(at.into());
-        }
-        moves::in_function(function, &now);
+        moves::into_first_part(function, |expression| match expression {
+            Expression::LocalVariable(variable) => inside[variable.index()],
+            Expression::GlobalVariable(variable) => outside[variable.index()],
+            _ => false,
+        });
         for ((_, variable), has_one) in function.local_variables.iter_mut().zip(inside) {
             if let (true, Some(init)) = (has_one, &mut variable.init) {
                 let expressions = &mut function.expressions;
@@ -111,7 +97,5 @@ impl Spare {
                 *init = add(Expression::Compose { ty, components });
             }
         }
-        begin.append(&mut function.body);
-        function.body = begin;
     }
 }

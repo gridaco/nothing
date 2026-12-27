@@ -212,6 +212,13 @@ fn a_card_writes_by_index() {
          struct Long { much: f32, list: array<vec4f, 192> }
          var<private> kept: array<vec3f, 2>;
          var<private> own: Kept;
+         var<private> begun = Row(0.5, array(0.0, 0.5, 0.25));
+         struct Row { much: f32, list: array<f32, 3> }
+         fn more(row: ptr<function, Row>, i: i32) -> Row {
+             let same = row; fill_row(same, i); let before = *same; (*same).much = 1.0; return before;
+         }
+         fn fill_row(row: ptr<function, Row>, i: i32) { (*row).list[i] += (*row).list[i + 1]; }
+         fn last(row: Row) -> f32 { return row.list[2]; }
          fn put(ink: ptr<function, vec4f>, i: i32, much: f32) { (*ink)[i] = much; }
          fn fill(all: ptr<function, Kept>, i: i32, much: f32) { (*all).list[i] = much; }";
     let bodies = [
@@ -232,6 +239,12 @@ fn a_card_writes_by_index() {
         "own.list[i] = 0.75; return own.list[1] - own.list[0];",
         "own.turns[i][i] = vec2f(0.0, 0.75); return own.turns[1][1].y;",
         "var both: Both; both.all[i].list[i] = 0.75; return both.all[1].list[1];",
+        "begun.list[i] += begun.list[i + 1]; return begun.list[1];",
+        "var row = Row(0.5, array(0.0, 0.5, 0.25)); let before = row; row.list[i] = 0.5 + last(row);
+         return row.list[1] * before.list[1] * 2.0;",
+        "var row = begun; let before = more(&row, i); return before.list[1] * row.much;",
+        "var row = begun; var other = row; other.list[i] = 0.25; row = other; other = Row();
+         return row.list[1] + row.list[2] + begun.list[2] + other.much;",
         "var all = array(Kept(), Kept()); all[i].list[i] = 0.75;
          return all[1].list[1] - all[0].list[1];",
         "var all = array(Kept(), Kept()); all[i].ink[i] = 0.75; return all[1].ink.y;",
