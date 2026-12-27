@@ -15,9 +15,13 @@ use super::{
 };
 use anyhow::Result;
 use nothing_picture::{
-    Contour, Point, Route,
+    Bounds, Contour, Place, Point, Route,
     vector::{away, cross, minus, right},
 };
+
+/// How many units of its fit a mark spans at least. A shape can be drawn in a box
+/// of one unit and be scaled up, and its box has to be as good then.
+const SPAN: f64 = 500.;
 
 /// The corners of the smallest convex shape around all ink of a stretched mark.
 /// They are the same at every size of the picture.
@@ -28,7 +32,10 @@ pub(in crate::render::ncf) fn hull(
     window: Option<[f64; 2]>,
 ) -> Result<Vec<Point>> {
     let art = brush.art.art();
-    let space = FitSpace::new(brush, contours, width, 1.);
+    if width <= 0. || art.edges.is_empty() {
+        return Ok(Vec::new());
+    }
+    let space = FitSpace::new(brush, contours, width, span(contours, width) / SPAN);
     let mut found = Vec::new();
     stretch_contours(brush, &space, window, |route, fit| {
         let polygons = polygons(&art.edges, STEP / fit.scale());
@@ -40,7 +47,23 @@ pub(in crate::render::ncf) fn hull(
         land(&mut found, &edges, &route, &fit);
         Ok(())
     })?;
-    Ok(around(&found))
+    let corners = around(&found).into_iter();
+    Ok(corners
+        .map(|corner| corner.map(|at| at * space.unit))
+        .collect())
+}
+
+/// How large a mark is on its longer side, more or less.
+fn span(contours: &[Contour], width: f64) -> f64 {
+    let mut bounds = Bounds::NOTHING;
+    for curve in contours.iter().flat_map(|contour| &contour.curves) {
+        let Place { across, down } = Place::HERE;
+        let [x, y] = [across, down].map(|row| curve.reach(row));
+        bounds.meet([x[0], y[0]]);
+        bounds.meet([x[1], y[1]]);
+    }
+    let [across, down] = bounds.sides();
+    across.max(down).max(0.) + width
 }
 
 /// A closed polygon in parts, each within one row of a front.
@@ -282,7 +305,7 @@ mod tests {
         tests::{BOX, artwork, contours},
     };
     use super::*;
-    use nothing_picture::{Bounds, Outline};
+    use nothing_picture::Outline;
     use std::path::Path;
 
     fn ink(size: [f32; 2], body: &str) -> Artwork {
@@ -349,6 +372,33 @@ mod tests {
         let art = ink([100., 20.], BOX);
         let whole = brush(&art, [0.; 2], &[]);
         near(sides(&whole, route, 40., None), [0., 20., 200., 170.], 0.02);
+    }
+
+    /// A shape can be drawn in a box of one unit and be scaled up.
+    #[test]
+    fn a_mark_ends_with_its_ink_however_small_it_is_drawn() {
+        // Its end is round, and the way bends and has a corner.
+        let art = ink([100., 20.], r#"<path d="M0 0H90A10 10 0 0 1 90 20H0Z"/>"#);
+        let swells = brush(&art, [0., 20.], &[[0., 0.2], [0.4, 1.5], [1., 0.8]]);
+        let route = contours("M20 100C60 0 140 200 180 100A40 40 0 1 1 110 60L90 140");
+        let bounds = |by: f64, window| {
+            let small = Place::scaled([by; 2]);
+            let route: Vec<Contour> = route.iter().map(|way| way.placed(&small)).collect();
+            let mut around = Bounds::NOTHING;
+            for corner in hull(&swells, &route, 24. * by, window).unwrap() {
+                around.meet(corner.map(|at| at / by));
+            }
+            [around.min, around.max]
+        };
+        for window in [None, Some([0., 0.3]), Some([0.2, 0.7]), Some([0.5, 1.])] {
+            let large = bounds(10., window);
+            for by in [1., 0.1, 1e-3] {
+                let small = bounds(by, window);
+                let off = (0..4).map(|at| (small[at / 2][at % 2] - large[at / 2][at % 2]).abs());
+                let off = off.fold(0., f64::max);
+                assert!(off < 0.02, "{window:?} at {by}: {small:?}, not {large:?}");
+            }
+        }
     }
 
     #[test]
