@@ -26,7 +26,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use jobs::{Job, Unpainted, Window};
-use nothing_picture::{Picture, Shader, Shared};
+use nothing_picture::{Picture, Pixels, Shader, Shared};
 use painting::Painting;
 use prepared::Prepared;
 use std::sync::Arc;
@@ -181,6 +181,18 @@ impl Painter {
         !std::mem::take(&mut self.answers).is_empty()
     }
 
+    /// A texture with the colors of a movie's frame, for the pictures and for
+    /// all work that the device gets from now on. They are stored sRGB. The frame
+    /// has to be a [`Format::Video`](nothing_picture::Format::Video).
+    pub fn develop(&mut self, frame: &Pixels) -> wgpu::Texture {
+        let mut recorder = Recorder::new(&self.device, &self.queue, "a movie");
+        let carrier = &mut self.carrier;
+        let texture = self.textures.develop(&mut recorder, carrier, frame);
+        recorder.hand_in();
+        self.carrier.rest();
+        texture
+    }
+
     fn paint_within(
         &mut self,
         picture: &Picture,
@@ -234,7 +246,8 @@ impl Painter {
             self.pool.wait(&[]);
         }
         self.tools.want(layout, draws);
-        self.textures.finish(&self.tools.bindings);
+        let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
+        (self.textures).finish(&self.tools.bindings, &mut recorder, &mut self.carrier);
         let (onto, corner) = match &job.subject {
             Subject::Picture(_) => (None, [0; 2]),
             Subject::Study(study) => {
@@ -260,7 +273,6 @@ impl Painter {
             self.tools.workshop.shared(&works, &numbers)
         });
         let watched = self.tools.workshop.looks.watch(&layout.works.list);
-        let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
         let mut load = self.carrier.load(prepared.bytes());
         let turn = [turns, coats, stops].map(|data| load.add(something(data)));
         let (lists, most) = (&prepared.lists, job.room.corners);

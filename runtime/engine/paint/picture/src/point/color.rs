@@ -97,11 +97,10 @@ impl Pixels {
         let mut color = NOTHING;
         for (y, down) in rows {
             for &(x, across) in &columns {
-                let first = (y * self.size()[0] as usize + x) * 4;
-                let Some(pixel) = self.bytes().get(first..first + 4) else {
+                let Some(pixel) = self.stored([x, y]) else {
                     continue;
                 };
-                let stored = [0, 1, 2, 3].map(|n| f64::from(pixel[n]) / 255.);
+                let stored = pixel.map(|byte| f64::from(byte) / 255.);
                 let alpha = match self.format() {
                     Format::Color(Alpha::Straight) => stored[3],
                     _ => 1.,

@@ -49,6 +49,7 @@ mod point;
 mod shared;
 mod space;
 pub mod vector;
+mod video;
 
 pub use bounds::Bounds;
 pub use coverage::{Clip, Mask, Reading};
@@ -70,6 +71,7 @@ pub use point::{Sample, Shade};
 pub use shared::Shared;
 pub use space::{Lens, Plane, Pose, Seen, Space, TooFar, View};
 pub use vector::Point;
+pub use video::{video_color, video_tones};
 
 /// One frame.
 #[derive(Clone, Debug, PartialEq)]

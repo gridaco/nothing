@@ -1,7 +1,8 @@
 //! The pixels of images and videos, on the device.
-use crate::bindings::Bindings;
+use crate::{bindings::Bindings, carrier::Carrier, recorder::Recorder, video::Developer};
 use nothing_picture::{Alpha, Format, Pixels};
 use std::{
+    cell::OnceCell,
     collections::HashMap,
     sync::{Arc, Weak},
 };
@@ -17,6 +18,8 @@ pub(crate) struct Textures {
     queue: wgpu::Queue,
     room: u64,
     evenly: wgpu::Sampler,
+    /// Made when a picture shows a video.
+    developer: OnceCell<Developer>,
     known: HashMap<Key, usize>,
     kept: Vec<Option<Kept>>,
     waiting: Vec<(usize, Pixels)>,
@@ -39,6 +42,12 @@ impl Kept {
         let (_, [width, height], format) = self.key;
         u64::from(width) * u64::from(height) * u64::from(each(format))
     }
+
+    /// Whether a movie went on. Its frames are large, and to develop one again
+    /// takes little.
+    fn is_past(&self) -> bool {
+        self.key.2 == Format::Video && self.waits > 0
+    }
 }
 
 impl Textures {
@@ -56,6 +65,7 @@ impl Textures {
                 mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..Default::default()
             }),
+            developer: OnceCell::new(),
             device: device.clone(),
             queue: queue.clone(),
             known: HashMap::new(),
@@ -96,11 +106,20 @@ impl Textures {
         number
     }
 
-    /// Upload everything that was asked for.
-    pub(crate) fn finish(&mut self, bindings: &Bindings) {
+    /// Upload everything that was asked for, for all passes that are recorded
+    /// from now on.
+    pub(crate) fn finish(
+        &mut self,
+        bindings: &Bindings,
+        recorder: &mut Recorder<'_>,
+        carrier: &mut Carrier,
+    ) {
         for (number, pixels) in std::mem::take(&mut self.waiting) {
-            let view = self.upload(&pixels);
-            let group = self.group(bindings, &view);
+            let texture = match pixels.format() {
+                Format::Video => self.develop(recorder, carrier, &pixels),
+                _ => self.upload(&pixels),
+            };
+            let group = self.group(bindings, &texture.create_view(&Default::default()));
             if let Some(kept) = &mut self.kept[number] {
                 kept.group = Some(group);
             }
@@ -137,7 +156,9 @@ impl Textures {
     pub(crate) fn sweep(&mut self) {
         // Without a picture nobody uploads what it asked for.
         self.waiting.clear();
-        self.let_go(|kept| kept.group.is_none() || kept.owner.strong_count() == 0);
+        self.let_go(|kept| {
+            kept.group.is_none() || kept.owner.strong_count() == 0 || kept.is_past()
+        });
         while self.bytes() > self.room {
             let waits = self.kept.iter().flatten().map(|kept| kept.waits).max();
             let Some(longest) = waits.filter(|&waits| waits > 0) else {
@@ -163,9 +184,21 @@ impl Textures {
         self.kept.iter().flatten().map(Kept::bytes).sum()
     }
 
+    /// See [`Developer::develop`].
+    pub(crate) fn develop(
+        &self,
+        recorder: &mut Recorder<'_>,
+        carrier: &mut Carrier,
+        frame: &Pixels,
+    ) -> wgpu::Texture {
+        let developer = || Developer::new(&self.device);
+        let developer = self.developer.get_or_init(developer);
+        developer.develop(recorder, carrier, frame)
+    }
+
     /// The engine opens no image and no video with a side that is longer than a
     /// texture can be on every device.
-    fn upload(&self, pixels: &Pixels) -> wgpu::TextureView {
+    fn upload(&self, pixels: &Pixels) -> wgpu::Texture {
         let [width, height] = pixels.size();
         let size = wgpu::Extent3d {
             width,
@@ -173,8 +206,8 @@ impl Textures {
             depth_or_array_layers: 1,
         };
         let format = match pixels.format() {
-            Format::Color(_) => wgpu::TextureFormat::Rgba8Unorm,
             Format::Coverage => wgpu::TextureFormat::R8Unorm,
+            _ => wgpu::TextureFormat::Rgba8Unorm,
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("pixels"),
@@ -205,14 +238,14 @@ impl Textures {
             },
             size,
         );
-        texture.create_view(&Default::default())
+        texture
     }
 }
 
-/// How many bytes a pixel takes.
+/// How many bytes a pixel takes on the device.
 fn each(format: Format) -> u32 {
     match format {
-        Format::Color(_) => 4,
+        Format::Color(_) | Format::Video => 4,
         Format::Coverage => 1,
     }
 }
@@ -235,6 +268,13 @@ mod tests {
     use super::*;
     use crate::testing::device;
 
+    fn finish(textures: &mut Textures, bindings: &Bindings) {
+        let (device, queue) = device();
+        let mut recorder = Recorder::new(device, queue, "a picture");
+        textures.finish(bindings, &mut recorder, &mut Carrier::new(device));
+        recorder.hand_in();
+    }
+
     #[test]
     fn images_that_somebody_keeps_are_uploaded_once() {
         let (device, queue) = device();
@@ -245,7 +285,7 @@ mod tests {
         let number = textures.want(&image);
         // The same bytes mean something else here.
         assert_ne!(textures.want(&pixels(Alpha::Straight)), number);
-        textures.finish(&Bindings::new(device));
+        finish(&mut textures, &Bindings::new(device));
         let first = textures.pixels(number).clone();
         textures.sweep();
         assert_eq!(textures.want(&image.clone()), number);
@@ -271,7 +311,7 @@ mod tests {
         let mut show = |some: &[usize]| {
             let some = some.iter().map(|&number| textures.want(&images[number]));
             let some: Vec<_> = some.collect();
-            textures.finish(&bindings);
+            finish(&mut textures, &bindings);
             let uploads = some.iter().map(|&number| textures.pixels(number).clone());
             let uploads: Vec<_> = uploads.collect();
             textures.sweep();
@@ -289,6 +329,28 @@ mod tests {
         assert_eq!(textures.bytes(), 4 * 16);
     }
 
+    /// Somebody still holds the last frames of a movie, to go back to them.
+    #[test]
+    fn a_movie_that_went_on_keeps_one_frame() {
+        let (device, queue) = device();
+        let bindings = Bindings::new(device);
+        let mut textures = Textures::new(device, queue);
+        let frame = |color| Pixels::new([2; 2], Format::Video, Arc::new(vec![color; 6])).unwrap();
+        let frames = [1, 2].map(frame);
+        let mut show = |frame| {
+            let number = textures.want(&frames[frame]);
+            finish(&mut textures, &bindings);
+            let group = textures.pixels(number).clone();
+            textures.sweep();
+            (group, textures.bytes())
+        };
+        let first = show(0);
+        assert_eq!((show(0), first.1), (first.clone(), 16));
+        let second = show(1);
+        assert!(second.0 != first.0 && second.1 == 16);
+        assert_ne!(show(0).0, first.0);
+    }
+
     #[test]
     fn pixels_that_were_never_uploaded_go_with_their_picture() {
         let (device, queue) = device();
@@ -301,7 +363,7 @@ mod tests {
             assert_eq!((textures.bytes(), textures.waiting.len()), (0, 0));
             // Somebody still holds them, and the next picture can show them.
             let number = textures.want(&pixels);
-            textures.finish(&Bindings::new(device));
+            finish(&mut textures, &Bindings::new(device));
             textures.pixels(number);
         }
         textures.sweep();

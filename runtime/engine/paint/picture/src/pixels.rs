@@ -1,4 +1,4 @@
-use crate::Shared;
+use crate::{Shared, video_color};
 use std::{fmt, sync::Arc};
 
 /// Stored pixels, row by row from the top left. Everything that shows them
@@ -16,6 +16,24 @@ pub enum Format {
     Color(Alpha),
     /// How much of each pixel is covered, one byte.
     Coverage,
+    /// What most movies hold: one byte for each pixel says how bright it is.
+    /// After all of them come one for every two by two pixels that says how blue
+    /// they are, and then one that says how red. [`video_color`] is what that
+    /// looks like. Both sides are even, and no pixel is see-through.
+    Video,
+}
+
+impl Format {
+    /// How many bytes an image takes, if it can have this size.
+    pub fn bytes(self, [width, height]: [u32; 2]) -> Option<usize> {
+        let pixels = (width as usize).checked_mul(height as usize)?;
+        match self {
+            Self::Color(_) => pixels.checked_mul(4),
+            Self::Coverage => Some(pixels),
+            Self::Video if (width | height) % 2 == 0 => pixels.checked_add(pixels / 2),
+            Self::Video => None,
+        }
+    }
 }
 
 /// How see-through pixels are stored.
@@ -32,14 +50,7 @@ pub enum Alpha {
 impl Pixels {
     /// `None` when the bytes don't fill the size exactly.
     pub fn new(size: [u32; 2], format: Format, bytes: Arc<Vec<u8>>) -> Option<Self> {
-        let each = match format {
-            Format::Color(_) => 4,
-            Format::Coverage => 1,
-        };
-        let expected = (size[0] as usize)
-            .checked_mul(size[1] as usize)?
-            .checked_mul(each)?;
-        (expected == bytes.len()).then_some(Self {
+        (format.bytes(size)? == bytes.len()).then_some(Self {
             size,
             format,
             bytes: bytes.into(),
@@ -53,6 +64,37 @@ impl Pixels {
 
     pub fn format(&self) -> Format {
         self.format
+    }
+
+    /// Red, green, blue and alpha of all pixels, as they are stored. Coverage has
+    /// none of them.
+    pub fn rgba(&self) -> Arc<Vec<u8>> {
+        if let Format::Color(_) = self.format {
+            return Arc::clone(self.bytes());
+        }
+        let [width, height] = self.size.map(|side| side as usize);
+        let pixels = (0..height).flat_map(|y| (0..width).map(move |x| [x, y]));
+        Arc::new(pixels.filter_map(|at| self.stored(at)).flatten().collect())
+    }
+
+    /// The color of a pixel as it is stored, with its alpha. Coverage has none.
+    pub(crate) fn stored(&self, [x, y]: [usize; 2]) -> Option<[u8; 4]> {
+        let [width, height] = self.size.map(|side| side as usize);
+        let byte = |at: usize| self.bytes.get(at).copied();
+        match self.format {
+            Format::Color(_) => {
+                let first = (y * width + x) * 4;
+                self.bytes.get(first..first + 4)?.try_into().ok()
+            }
+            Format::Coverage => None,
+            Format::Video => {
+                let blue = width * height + y / 2 * (width / 2) + x / 2;
+                let red = blue + width * height / 4;
+                let bytes = [byte(y * width + x)?, byte(blue)?, byte(red)?];
+                let [r, g, b] = video_color(bytes);
+                Some([r, g, b, 255])
+            }
+        }
     }
 
     /// How much is covered at a point, from 0 to 1, for pixels that hold
@@ -106,6 +148,10 @@ mod tests {
         assert!(Pixels::new([2, 3], color, Arc::new(vec![0; 23])).is_none());
         assert!(Pixels::new([2, 3], Format::Coverage, Arc::new(vec![0; 6])).is_some());
         assert!(Pixels::new([u32::MAX; 2], color, Arc::default()).is_none());
+        // Six bytes for every four pixels.
+        assert!(Pixels::new([2, 4], Format::Video, Arc::new(vec![0; 12])).is_some());
+        assert!(Pixels::new([2, 4], Format::Video, Arc::new(vec![0; 8])).is_none());
+        assert!(Pixels::new([3, 4], Format::Video, Arc::new(vec![0; 18])).is_none());
     }
 
     #[test]

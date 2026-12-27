@@ -1,14 +1,16 @@
-//! Carries lists to the memory of the device.
+//! Carries lists and the frames of movies to the memory of the device.
 //!
 //! A device doesn't read them where they are made. They are written into a
 //! buffer that both can reach, and copied from there into one of the device. To
-//! get new memory for the long lists of a crowded picture takes longer than to
-//! fill it. So these buffers go round, and one window after another uses them.
+//! get new memory for a large frame or the long lists of a crowded picture takes
+//! longer than to fill it. So these buffers go round, and one window after
+//! another uses them.
 use crate::{pool::PATIENCE, recorder::Recorder};
 use std::{ops::Range, sync::mpsc};
 
 /// Buffers that wait go earlier if all together take more bytes than this.
-const ROOM: u64 = 128 << 20;
+/// There is room for the frames of several movies.
+const ROOM: u64 = 256 << 20;
 
 /// All buffers have at least so much room.
 const SMALL: u64 = 1 << 16;
@@ -166,7 +168,8 @@ impl Load<'_> {
     /// Where a list is once the device has it.
     pub(crate) fn add<T: bytemuck::Pod>(&mut self, list: &[T]) -> Part {
         let list: &[u8] = bytemuck::cast_slice(list);
-        let bytes = list.len() as u64;
+        // Buffers are copied and read in whole steps.
+        let bytes = (list.len() as u64).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT);
         let mut from = self.now.1.next_multiple_of(self.step);
         if from + bytes > self.now.0.room() {
             let next = (self.carrier.pair(bytes), 0);
@@ -178,7 +181,7 @@ impl Load<'_> {
         if !bytes.is_empty() {
             let here = pair.here.get_mapped_range_mut(bytes.clone());
             let mut here = here.expect("nobody else has these buffers");
-            here.copy_from_slice(list);
+            here.slice(..list.len()).copy_from_slice(list);
         }
         *used = bytes.end;
         Part {
@@ -232,7 +235,7 @@ mod tests {
     #[test]
     fn one_window_after_another_uses_the_same_buffers() {
         let mut carrier = Carrier::new(&device().0);
-        let first = window(&mut carrier, &[300_000, 0, 5_000]);
+        let first = window(&mut carrier, &[300_000, 0, 4_999, 1]);
         assert!(first.iter().all(|buffer| *buffer == first[0]));
         for bytes in [310_000, 200_000, 320_000] {
             assert_eq!(window(&mut carrier, &[bytes]), first[..1]);

@@ -27,6 +27,7 @@ mod split;
 #[cfg(test)]
 mod testing;
 mod textures;
+mod video;
 mod works;
 
 pub use average::Quality;
