@@ -2,55 +2,96 @@
 use nothing_installed_fonts::InstalledFont;
 use nothing_picture::{Outline, Pen, Point, Rule};
 use rustybuzz::{
-    Face, Variation,
+    Direction, Face, Language, Script, ShapePlan, Variation,
     ttf_parser::{GlyphId, OutlineBuilder, Tag},
 };
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use yoke::{Yoke, Yokeable};
+
+#[derive(Yokeable)]
+struct Tables<'a>(Face<'a>);
 
 pub(crate) struct ResolvedFace {
     pub(crate) family: String,
-    bytes: Arc<[u8]>,
+    /// The file, and what was read from it. That takes longer than to set a
+    /// line, so it's done once.
+    tables: Yoke<Tables<'static>, Arc<[u8]>>,
     index: u32,
     variations: Vec<Variation>,
+    /// One for each script and direction that somebody asked for.
+    plans: Mutex<Vec<(Script, Direction, Arc<ShapePlan>)>>,
 }
 
 impl ResolvedFace {
     /// `None` if these bytes hold no such face.
     pub(crate) fn new(family: String, bytes: Arc<[u8]>, index: u32) -> Option<Self> {
-        Face::from_slice(&bytes, index)?;
+        Self::varied(family, bytes, index, Vec::new())
+    }
+
+    /// The same for a place on the axes of a variable font.
+    fn varied(
+        family: String,
+        bytes: Arc<[u8]>,
+        index: u32,
+        mut variations: Vec<Variation>,
+    ) -> Option<Self> {
+        let tables = Yoke::try_attach_to_cart(bytes, |bytes| {
+            let mut face = Face::from_slice(bytes, index).ok_or(())?;
+            if !face.is_variable() {
+                variations.clear();
+            }
+            face.set_variations(&variations);
+            Ok::<_, ()>(Tables(face))
+        });
         Some(Self {
             family,
-            bytes,
+            tables: tables.ok()?,
             index,
-            variations: Vec::new(),
+            variations,
+            plans: Mutex::default(),
         })
     }
 
     /// `None` if it can't be read.
     pub(crate) fn installed(font: &InstalledFont) -> Option<Self> {
         let data = font.read().ok()?;
-        let mut face = Self::new(font.family().to_owned(), data.bytes.into(), data.index)?;
-        if face.face().is_variable() {
-            let axes = data.axes.iter().map(|axis| Variation {
-                tag: Tag::from_bytes(&axis.tag),
-                value: axis.value,
-            });
-            face.variations = axes.collect();
-        }
-        Some(face)
+        let axes = data.axes.iter().map(|axis| Variation {
+            tag: Tag::from_bytes(&axis.tag),
+            value: axis.value,
+        });
+        let family = font.family().to_owned();
+        Self::varied(family, data.bytes.into(), data.index, axes.collect())
     }
 
     pub(crate) fn same_font(&self, other: &Self) -> bool {
+        let [bytes, others] = [self, other].map(|face| face.tables.backing_cart());
         self.index == other.index
-            && Arc::ptr_eq(&self.bytes, &other.bytes)
+            && Arc::ptr_eq(bytes, others)
             && self.variations == other.variations
     }
 
-    pub(crate) fn face(&self) -> Face<'_> {
-        let mut face = Face::from_slice(&self.bytes, self.index).expect("validated face");
-        face.set_variations(&self.variations);
-        face
+    pub(crate) fn face(&self) -> &Face<'_> {
+        &self.tables.get().0
     }
+
+    /// Which rules of the font apply to a script. Finding that out takes longer
+    /// than setting a word.
+    pub(crate) fn plan(&self, script: Script, direction: Direction) -> Arc<ShapePlan> {
+        let mut plans = self.plans.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = plans.iter().find(|it| (it.0, it.1) == (script, direction));
+        if let Some((.., plan)) = known {
+            return Arc::clone(plan);
+        }
+        let plan = ShapePlan::new(self.face(), direction, Some(script), Some(&language()), &[]);
+        let plan = Arc::new(plan);
+        plans.push((script, direction, Arc::clone(&plan)));
+        plan
+    }
+}
+
+/// A text doesn't say which language it is in.
+pub(crate) fn language() -> Language {
+    "und".parse().expect("OpenType language")
 }
 
 /// A glyph where it stands, with so many units for each of the font's. `None`

@@ -1,7 +1,10 @@
 //! Turns a paragraph into lines of glyphs: shaping, the faces that stand in
 //! where a font has no glyph, and line breaks.
 use super::paragraph::{Paragraph, compatible};
-use crate::render::ncf::{fonts::ResolvedFace, moment::Moment};
+use crate::render::{
+    face::language,
+    ncf::{fonts::ResolvedFace, moment::Moment},
+};
 use icu_segmenter::LineSegmenter;
 use rustybuzz::{BufferFlags, Direction, GlyphBuffer, UnicodeBuffer, ttf_parser::GlyphId};
 use std::{ops::Range, sync::Arc};
@@ -404,15 +407,17 @@ impl Shaper {
         buffer.push_str(copy);
         buffer.set_pre_context(before);
         buffer.set_post_context(after);
-        buffer.set_direction(if self.rtl {
+        let direction = if self.rtl {
             Direction::RightToLeft
         } else {
             Direction::LeftToRight
-        });
-        buffer.set_script(self.script.short_name().parse().expect("ISO 15924 script"));
-        buffer.set_language("und".parse().expect("OpenType language"));
+        };
+        let script = self.script.short_name().parse().expect("ISO 15924 script");
+        buffer.set_direction(direction);
+        buffer.set_script(script);
+        buffer.set_language(language());
         buffer.set_flags(BufferFlags::REMOVE_DEFAULT_IGNORABLES);
-        rustybuzz::shape(&face.face(), &[], buffer)
+        rustybuzz::shape_with_plan(face.face(), &face.plan(script, direction), buffer)
     }
 }
 
@@ -440,3 +445,6 @@ pub(super) fn glyph_ranges(glyphs: &GlyphBuffer, len: usize) -> Vec<(Range<usize
     }
     ranges
 }
+
+#[cfg(test)]
+mod tests;

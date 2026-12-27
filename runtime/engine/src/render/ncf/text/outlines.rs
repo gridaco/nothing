@@ -198,7 +198,7 @@ fn glyphs(
             let source = &paragraph.copy[glyph.cluster.clone()];
             let face = glyph.face.face();
             let at @ [x, y] = [left + glyph.x, baseline - glyph.y];
-            let outline = if let Some(outline) = face::glyph(&face, glyph.id, at, glyph.scale) {
+            let outline = if let Some(outline) = face::glyph(face, glyph.id, at, glyph.scale) {
                 outline
             } else if glyph.missing {
                 let em = glyph.scale * f64::from(face.units_per_em());

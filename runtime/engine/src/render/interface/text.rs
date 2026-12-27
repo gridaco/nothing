@@ -85,7 +85,7 @@ impl InterfaceFont {
         for character in text.chars() {
             // The first glyph of a font says that a character is missing.
             let id = face.glyph_index(character).unwrap_or(GlyphId(0));
-            let letter = letters.entry(id).or_insert_with(|| Letter::of(&face, id));
+            let letter = letters.entry(id).or_insert_with(|| Letter::of(face, id));
             if let Some(outline) = &letter.outline {
                 line.glyphs.push((line.width, outline.clone()));
             }
