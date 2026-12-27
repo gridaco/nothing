@@ -3,10 +3,13 @@
 **Status: approved on 23 December 2026, and implemented.** The
 [shader contract](#your-own-shader) is provisional. It is built as
 written here, then reviewed on real shots, and may change. Of
-[the finish line](#the-finish-line), this review, a slower machine and
-the films on Windows are still open. The scenes in the repository paint
-on Windows and Linux, and look the same as on macOS wherever the fonts
-are the same. So far that ran only on machines that paint in software.
+[the finish line](#the-finish-line), this review is still open, and so
+are the review films on Windows and whole scenes in the preview on
+Windows and Linux. No slower machine was available, so that measurement
+is skipped. Finished frames of the scenes in the repository look the
+same on Windows and Linux as on macOS wherever the fonts are the same,
+and the painter's own tests cover the faster quality of the preview
+there. So far all of that ran only on machines that paint in software.
 The rest of the text is the decision as it was approved.
 
 The native engine will paint every 2D picture itself, in the preview and
