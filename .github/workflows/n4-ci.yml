@@ -137,11 +137,11 @@ on:
   workflow_dispatch:
     inputs:
       windows_native:
-        description: 'Check Windows only: the native sidecar in Electron, the pictures of every scene, and the painter tests on Direct3D 12 in software'
+        description: 'Check instead what a pull request leaves out: on Windows the native sidecar in Electron, the engine tests, and the painter tests on Direct3D 12 in software, and every scene on all three systems'
         type: boolean
         default: false
       painter_arguments:
-        description: 'Run only the painter tests, with these arguments, such as a part of their names, or --release'
+        description: 'Run only the painter tests, with these arguments, such as a part of a name, several after --, or --release'
         type: string
         default: ''
 
@@ -555,4 +555,6 @@ jobs:
           ARGUMENTS: ${{ inputs.painter_arguments }}
         run: |
           read -ra arguments <<< "$ARGUMENTS"
-          cargo test --locked -p nothing-paint-wgpu "${arguments[@]}"
+          cargo test --locked -p nothing-paint-wgpu "${arguments[@]}" | tee "$RUNNER_TEMP/tests"
+          # A name that no test has runs none.
+          grep -q '^running [1-9]' "$RUNNER_TEMP/tests"
