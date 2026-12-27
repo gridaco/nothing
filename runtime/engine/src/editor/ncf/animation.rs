@@ -326,7 +326,7 @@ impl EditorSession {
             EditorError::new("notEditable", "the occurrence does not place an NCF scene")
         })?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let (target, property) = numeric_target(owner, name, self.ncf_viewport(document)?)?;
         if track_count(target, name) > 1 {
             return Err(EditorError::new(

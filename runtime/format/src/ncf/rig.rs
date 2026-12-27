@@ -8,7 +8,7 @@ pub use super::is_core_attribute as is_attribute;
 
 /// Validate the document and return whether its picture requires motion sampling.
 pub fn validate(doc: &NcfDocument) -> Result<bool> {
-    validation::validate(&doc.xml(), doc.path(), None)
+    validation::validate(doc.xml(), doc.path(), None)
 }
 
 pub(super) fn validate_node(node: Node) -> Result<()> {

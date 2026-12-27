@@ -4,6 +4,25 @@ use nothing_format::ncf::{
 };
 use std::path::Path;
 
+/// The editor asks once for each selected layer. Reading a large scene that
+/// often would hold up every step of a drag.
+#[test]
+fn a_document_reads_its_source_only_once() -> anyhow::Result<()> {
+    let doc = NcfDocument::parse("once.nothing", "<scene><group/><shape/></scene>".into())?;
+    let copy = doc.clone();
+    assert!([&doc, &copy].map(|doc| std::ptr::eq(doc.xml(), copy.xml())) == [true; 2]);
+
+    let edited = doc.edit_attributes(&[1], &[("rotate", "5")])?;
+    assert_eq!(
+        edited.source(),
+        r#"<scene><group/><shape rotate="5"/></scene>"#
+    );
+    for (doc, turned) in [(&doc, None), (&copy, None), (&edited, Some("5"))] {
+        assert_eq!(node_at(doc.xml(), &[1])?.attribute("rotate"), turned);
+    }
+    Ok(())
+}
+
 #[test]
 fn source_and_backdrop_blur_keep_separate_values_and_keys() -> anyhow::Result<()> {
     let source = r#"<scene xmlns:host='urn:host' frame-rate='24'>
@@ -51,11 +70,11 @@ fn source_and_backdrop_blur_keep_separate_values_and_keys() -> anyhow::Result<()
         tracks: None,
     };
     assert_eq!(
-        sample.scalar(node_at(&xml, &[0, 1, 0])?, "sigma", Some(0.))?,
+        sample.scalar(node_at(xml, &[0, 1, 0])?, "sigma", Some(0.))?,
         2.
     );
     assert_eq!(
-        sample.scalar(node_at(&xml, &[0, 2, 0])?, "sigma", Some(0.))?,
+        sample.scalar(node_at(xml, &[0, 2, 0])?, "sigma", Some(0.))?,
         4.
     );
     Ok(())
@@ -466,7 +485,7 @@ fn text_edits_preserve_adjacent_trivia_and_decode_cdata() -> anyhow::Result<()> 
         source.replace("<![CDATA[A]]>", "<![CDATA[B]]]]><![CDATA[>C]]>")
     );
     let xml = edited.xml();
-    assert_eq!(node_at(&xml, &[0, 0])?.text(), Some("B]]>C"));
+    assert_eq!(node_at(xml, &[0, 0])?.text(), Some("B]]>C"));
     let mixed_source = source.replace("<![CDATA[A]]>", "A<![CDATA[B]]>");
     let mixed = NcfDocument::parse("text.nothing", mixed_source.clone())?;
     assert_eq!(
@@ -490,8 +509,8 @@ fn exact_time_maps_nested_cuts_and_keeps_each_authored_unit() -> anyhow::Result<
     doc.validate()?;
     let xml = doc.xml();
     let rate = scene_rate(xml.root_element())?.unwrap();
-    let outer = placement(node_at(&xml, &[0, 0])?, &rate)?;
-    let inner = placement(node_at(&xml, &[0, 0, 0])?, &rate)?;
+    let outer = placement(node_at(xml, &[0, 0])?, &rate)?;
+    let inner = placement(node_at(xml, &[0, 0, 0])?, &rate)?;
     let instant = frame_time(2, 30000, 1001);
     assert_eq!(outer.source_at(&instant), Some(seconds("16001/30000s")?));
     assert_eq!(
@@ -543,7 +562,7 @@ fn animation_uses_exact_repeat_boundaries_and_releases_to_an_earlier_track() -> 
     doc.validate()?;
     let tree = doc.xml();
     let rate = doc.frame_rate()?.unwrap();
-    let shape = node_at(&tree, &[0])?;
+    let shape = node_at(tree, &[0])?;
     let at = |t: &str| {
         let moment = seconds(t)?;
         Sample {
@@ -770,7 +789,7 @@ fn path_keys_morph_compatible_commands_and_hold_a_different_structure() -> anyho
     let doc = NcfDocument::parse("morph.nothing", source)?;
     doc.validate()?;
     let xml = doc.xml();
-    let path = node_at(&xml, &[0, 0])?;
+    let path = node_at(xml, &[0, 0])?;
     let rate = doc.frame_rate()?.unwrap();
     let at = |t: &str| {
         Sample {
@@ -811,7 +830,7 @@ fn path_spline_uses_the_eased_fraction_on_each_repeat() -> anyhow::Result<()> {
     )?;
     doc.validate()?;
     let xml = doc.xml();
-    let path = node_at(&xml, &[0, 0])?;
+    let path = node_at(xml, &[0, 0])?;
     let rate = doc.frame_rate()?.unwrap();
     let at = |t: &str| {
         Sample {
@@ -888,7 +907,7 @@ fn strings_keep_both_mounts_while_their_join_moves() -> anyhow::Result<()> {
     let doc = NcfDocument::parse("suspension.nothing", source.into())?;
     doc.validate()?;
     let xml = doc.xml();
-    let wire = node_at(&xml, &[0, 0])?;
+    let wire = node_at(xml, &[0, 0])?;
     let rate = doc.frame_rate()?.unwrap();
     let at = |t: &str| {
         Sample {
@@ -1009,7 +1028,7 @@ fn brush_type_holds_and_restores_progressive_after_the_track() -> anyhow::Result
     let doc = NcfDocument::parse("brush.nothing", source.into())?;
     doc.validate()?;
     let xml = doc.xml();
-    let brush = node_at(&xml, &[0, 1, 0])?;
+    let brush = node_at(xml, &[0, 1, 0])?;
     let rate = doc.frame_rate()?.unwrap();
     for (instant, expected) in [
         ("0s", "stretch-progressive"),

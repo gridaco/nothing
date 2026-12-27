@@ -2,7 +2,7 @@
 //! shaders and footage.
 use super::{
     Element, Scene, brush, describe, elements,
-    file::{SceneFile, SceneTree, picture_tokens},
+    file::{SceneFile, picture_tokens},
     fonts, is_drawable, media,
     names::Names,
     paint, rig, shader, time_dependent,
@@ -19,7 +19,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use yoke::Yoke;
 
 impl Scene {
     #[cfg(test)]
@@ -166,8 +165,6 @@ impl Preparation<'_> {
         let mut shaders = BTreeMap::new();
         let mut media = BTreeMap::new();
         let mut placements = BTreeMap::new();
-        let tree: Yoke<SceneTree<'static>, _> =
-            Yoke::attach_to_cart(Arc::clone(&doc), |doc| SceneTree(doc.xml()));
         let viewport;
         let rate;
         let picture_source;
@@ -175,7 +172,7 @@ impl Preparation<'_> {
         let still;
         let static_prefix;
         {
-            let xml = &tree.get().0;
+            let xml = doc.xml();
             let root = xml.root_element();
             picture_source = picture_tokens(root, has_rig);
             viewport = ncf::viewport(root)?;
@@ -326,14 +323,11 @@ impl Preparation<'_> {
         }
         self.stack.remove(&key);
         let file = Arc::new(SceneFile {
-            rig: has_rig
-                .then(|| rig::Rig::prepare(&tree.get().0))
-                .transpose()?,
-            tracks: ncf::Tracks::read(&tree.get().0, rate.as_ref()),
-            names: Names::read(&tree.get().0),
-            restless: describe::Restless::read(&tree.get().0),
+            rig: has_rig.then(|| rig::Rig::prepare(doc.xml())).transpose()?,
+            tracks: ncf::Tracks::read(doc.xml(), rate.as_ref()),
+            names: Names::read(doc.xml()),
+            restless: describe::Restless::read(doc.xml()),
             doc,
-            tree,
             picture_source,
             viewport,
             rate,

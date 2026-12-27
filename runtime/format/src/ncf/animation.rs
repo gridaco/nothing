@@ -133,7 +133,7 @@ impl NcfDocument {
     ) -> Result<Self> {
         let xml = self.xml();
         let scene = xml.root_element();
-        let owner = node_at(&xml, indexes)?;
+        let owner = node_at(xml, indexes)?;
         let authored_rate = scene_rate(scene)?;
         let rate = authored_rate.as_ref().unwrap_or(project_rate);
         let animation = track(owner, name, rate)?;

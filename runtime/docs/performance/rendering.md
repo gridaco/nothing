@@ -69,6 +69,9 @@ A scene is described anew for each picture, with every value as it is at that
 moment. What is the same at all of them is found once for a file, and goes when
 the file changes:
 
+- The elements of the file, which its [document](../../format/src/ncf.rs) keeps
+  for everybody who asks. The editor asks for each layer that it moves or snaps
+  to.
 - The [keys](../../format/src/ncf/sample/tracks.rs) of its animations, and the
   numbers that they give.
 - [Which things](../../engine/src/render/ncf/names.rs) each element has at all.

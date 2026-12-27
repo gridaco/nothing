@@ -122,7 +122,7 @@ pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef
     match placement.and_then(|placement| shown(project, placement)) {
         Some(Shown::Scene(shown)) => {
             !layer.layers.is_empty()
-                && node_at(&shown.scene.document().xml(), &layer.layers).is_ok_and(|node| {
+                && node_at(shown.scene.document().xml(), &layer.layers).is_ok_and(|node| {
                     matches!(
                         node.tag_name().name(),
                         "shape" | "group" | "sequence" | "plane"

@@ -435,7 +435,7 @@ impl EditorSession {
             .ncf_document(&layer.occurrence)
             .ok_or_else(unavailable)?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let pose = geometry::ncf_pose(self.project(), self.inspection(), frame, layer, None)
             .map_err(EditorError::operation)?
             .ok_or_else(unavailable)?;

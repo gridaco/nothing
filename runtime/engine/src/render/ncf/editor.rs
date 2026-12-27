@@ -60,7 +60,7 @@ impl Scene {
         }
         let before_xml = before.xml();
         if before.source() == after.source() {
-            return ncf::node_at(&before_xml, path).is_ok_and(selectable);
+            return ncf::node_at(before_xml, path).is_ok_and(selectable);
         }
         let after_xml = after.xml();
         let (mut before, mut after) = (before_xml.root_element(), after_xml.root_element());
@@ -411,7 +411,7 @@ mod tests {
         let mut patch = ArtworkPatch::default();
         let text_path = [0, 0, 0, 0];
         let xml = doc.xml();
-        let owner = ncf::node_at(&xml, &text_path)?;
+        let owner = ncf::node_at(xml, &text_path)?;
         patch.add_copy(doc.path(), owner.range().start, 0, replacement.into());
         let render = |scene: &Scene, patch: Option<&ArtworkPatch>| {
             scene.paint_frame(

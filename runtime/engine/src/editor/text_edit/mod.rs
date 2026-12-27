@@ -253,7 +253,7 @@ impl EditorSession {
         let sample = geometry::ncf_sample(self.project(), self.inspection(), frame, layer)
             .ok_or_else(|| not_editable("the text is outside this placement's active frames"))?;
         let xml = sample.scene.document().xml();
-        let shape = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let shape = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let text = geometry_of(shape)
             .filter(|node| shape.has_tag_name("shape") && node.has_tag_name("text"))
             .ok_or_else(|| not_editable("select a plain text layer"))?;

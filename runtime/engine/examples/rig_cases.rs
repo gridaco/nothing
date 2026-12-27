@@ -81,17 +81,17 @@ fn shape(
                 rig::validate(&child)?;
                 let source = child.xml();
                 let inputs = motion::Sample::placement_inputs(
-                    &source,
+                    source,
                     motion::Sample::saved_inputs(node),
                     sets,
                 )
                 .map_err(Error::msg)?;
-                let local = motion::Sample::prepare(&source, &inputs, false, |_| Ok(()), Err)
+                let local = motion::Sample::prepare(source, &inputs, false, |_| Ok(()), Err)
                     .map_err(Error::msg)?
                     .at(Some(time));
                 return shape(
                     &child,
-                    &source,
+                    source,
                     &local,
                     &parts.collect::<Vec<_>>().join("/"),
                     sets,
@@ -126,7 +126,7 @@ fn run(request: Request) -> Result<Value> {
         return Ok(json!({"refusal": format!("{error:#}")}));
     }
     let xml = doc.xml();
-    let base = motion::Sample::new(&xml, None, &request.sets).map_err(Error::msg)?;
+    let base = motion::Sample::new(xml, None, &request.sets).map_err(Error::msg)?;
     let mut engine = None;
     if let Some(last) = request
         .probes
@@ -161,7 +161,7 @@ fn run(request: Request) -> Result<Value> {
             for address in &probe.shapes {
                 shapes.insert(
                     address,
-                    shape(&doc, &xml, &sample, address, &request.sets, &mut Vec::new())?,
+                    shape(&doc, xml, &sample, address, &request.sets, &mut Vec::new())?,
                 );
             }
         }

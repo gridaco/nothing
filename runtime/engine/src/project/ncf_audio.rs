@@ -590,7 +590,7 @@ mod tests {
                 .descendants()
                 .find(|n| n.has_tag_name("sequence"))
                 .unwrap();
-            let sample = ncf::motion::Sample::new(&xml, None, &[]).map_err(anyhow::Error::msg)?;
+            let sample = ncf::motion::Sample::new(xml, None, &[]).map_err(anyhow::Error::msg)?;
             assert_eq!(sample.scalar(sequence, "gain", Some(1.)).unwrap(), 0.5);
             let result = clips(&document, window(), &mut |_| unreachable!());
             if href.is_empty() && child.is_empty() {

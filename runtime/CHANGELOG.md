@@ -116,6 +116,9 @@ same, and saved projects open as before.
 - The app can open and edit a film that has a soft line break (U+2028) in a
   text, a marker or the name of a file. Text that you paste from another app can
   hold one. The film used to close with an error about JSON.
+- Selecting and dragging are quick in a scene with thousands of layers, also many
+  of them together. The editor used to read the whole scene again for each layer,
+  so a drag could take seconds to begin.
 - Typing stays quick in a long text whose font lacks the letters, such as Korean,
   Japanese or Thai in Helvetica Neue. With 240 letters in it, each new one could
   take seconds.

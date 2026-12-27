@@ -344,7 +344,7 @@ impl EditorSession {
         };
         let document = self.ncf_document(&layer.occurrence)?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).ok()?;
+        let owner = node_at(xml, &layer.layers).ok()?;
         let geometry = geometry_of(owner)?;
         let dimensions = boxed_dimensions(geometry)?;
         let placement = self.inspection().placement(&layer.occurrence)?;

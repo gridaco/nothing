@@ -185,7 +185,7 @@ impl EditorSession {
             geometry::ncf_pose(self.project(), self.inspection(), frame, layer, patch).ok()??;
         let document = self.ncf_document(&layer.occurrence)?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).ok()?;
+        let owner = node_at(xml, &layer.layers).ok()?;
         let pivot = pose.sight.at(values(&pose).pivot).map(|point| {
             let reason = if pose.sight.back().is_none() {
                 Some("The drawable does not have an invertible projection")
@@ -233,7 +233,7 @@ impl EditorSession {
         };
         let document = self.ncf_document(&layer.occurrence).ok_or_else(missing)?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let pose = geometry::ncf_pose(self.project(), self.inspection(), frame, layer, None)
             .map_err(EditorError::operation)?
             .ok_or_else(missing)?;
@@ -286,7 +286,7 @@ impl EditorSession {
         };
         let document = self.ncf_document(&layer.occurrence).ok_or_else(missing)?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let target = geometry_of(owner).ok_or_else(missing)?;
         let dimensions = boxed_dimensions(target).ok_or_else(missing)?;
         let pose = geometry::ncf_pose(self.project(), self.inspection(), self.frame, layer, None)

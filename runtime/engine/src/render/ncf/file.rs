@@ -8,21 +8,14 @@ use std::{
     hash::{Hash, Hasher},
     sync::Arc,
 };
-use yoke::{Yoke, Yokeable};
-
-#[derive(Yokeable)]
-pub(super) struct SceneTree<'a>(pub(super) Document<'a>);
 
 pub(super) struct SceneFile {
     pub(super) rig: Option<rig::Rig>,
     pub(super) doc: Arc<NcfDocument>,
-    /// The source of a prepared scene never changes, so one parse serves
-    /// every frame and every pick.
-    pub(super) tree: Yoke<SceneTree<'static>, Arc<NcfDocument>>,
     pub(super) picture_source: Vec<PictureToken>,
     pub(super) viewport: Option<[f64; 2]>,
     pub(super) rate: Option<AuthoredRate>,
-    /// Every key of the tree, read once like the tree itself.
+    /// Every key of the document, read once like the document itself.
     pub(super) tracks: ncf::Tracks,
     pub(super) names: Names,
     pub(super) restless: describe::Restless,
@@ -39,7 +32,7 @@ pub(super) struct SceneFile {
 
 impl SceneFile {
     pub(super) fn xml(&self) -> &Document<'_> {
-        &self.tree.get().0
+        self.doc.xml()
     }
 }
 
