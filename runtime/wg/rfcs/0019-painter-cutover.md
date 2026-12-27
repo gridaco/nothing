@@ -3,9 +3,11 @@
 **Status: approved on 23 December 2026, and implemented.** The
 [shader contract](#your-own-shader) is provisional. It is built as
 written here, then reviewed on real shots, and may change. Of
-[the finish line](#the-finish-line), this review, Windows, Linux and a
-slower machine are still open. The rest of the text is the decision as
-it was approved.
+[the finish line](#the-finish-line), this review, a slower machine and
+the films on Windows are still open. The scenes in the repository paint
+on Windows and Linux, and look the same as on macOS wherever the fonts
+are the same. So far that ran only on machines that paint in software.
+The rest of the text is the decision as it was approved.
 
 The native engine will paint every 2D picture itself, in the preview and
 in exports. Skia leaves completely. The change reaches people in one
