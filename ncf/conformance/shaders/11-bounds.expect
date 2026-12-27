@@ -61,6 +61,11 @@ frame 0: ink 80 74 #00FF00
 frame 0: ink 80 78 #00FF00
 frame 0: ink 80 82 #00FF00
 frame 0: ink 80 86 #00FF00
+# The ink that is revealed.
+frame 0: ink 112 74 #00FF00
+frame 0: ink 112 78 #00FF00
+frame 0: ink 112 82 #00FF00
+frame 0: ink 112 86 #00FF00
 # The box that grows.
 frame 0: ink 16 106 #00FF00
 frame 0: ink 16 110 #00FF00
