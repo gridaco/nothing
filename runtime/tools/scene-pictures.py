@@ -9,9 +9,10 @@ each, bring the folders together, then compare them. From runtime/
 `--only` takes a part of a path. Comparing needs fixtures/requirements.txt.
 
 Contributor CI does both for macOS, Windows and Linux when it is started by
-hand, and keeps the folders for a few days. Where a system doesn't have a font
-that a scene names, it takes another one, and nothing can be said about that
-picture. Such scenes are counted apart.
+hand, and keeps the folders for a few days. It fails if two systems don't paint
+the same, unless KNOWN says why. Where a system doesn't have a font that a scene
+names, it takes another one, and nothing can be said about that picture. Such
+scenes are counted apart.
 """
 
 import argparse
@@ -28,6 +29,11 @@ ROOT = Path(__file__).resolve().parents[2]
 # Two pictures are the same if no patch of so many pixels a side is off by more
 # on average, of 255. Cards round differently, so single pixels say little.
 PATCH, CLOSE = 12, 6
+# Where the names of pictures begin that one of the systems paints differently or
+# not at all, and why.
+KNOWN = {
+    "fixtures/video/screen-capture/": "an older FFmpeg doesn't tell how long the last frame of a movie is",
+}
 
 
 def frames(path):
@@ -111,24 +117,43 @@ def compare(args):
         y, x = np.unravel_index(patches.argmax(), patches.shape)
         return float(patches[y, x]), (int(x) * PATCH, int(y) * PATCH), name
 
-    here, there = ({path.relative_to(folder).as_posix() for path in folder.rglob("*.png")}
-                   for folder in (args.here, args.there))
-    with ThreadPoolExecutor() as pool:
-        rows = sorted(pool.map(worst, sorted(here & there)), reverse=True)
-    told = [json.loads((folder / "told.json").read_text(encoding="utf-8")) for folder in (args.here, args.there)]
+    def is_known(name):
+        return any(name.startswith(begin) for begin in KNOWN)
+
+    folders = args.here, args.there
+    painted = [{path.relative_to(folder).as_posix() for path in folder.rglob("*.png")} for folder in folders]
+    both = sorted(painted[0] & painted[1])
+    if not both:
+        raise SystemExit("both have to have painted something")
+    told = [json.loads((folder / "told.json").read_text(encoding="utf-8")) for folder in folders]
+    refused = [one["refused"] for one in told]
     lacking = {name for one in told for name in one["missing fonts"]}
+    with ThreadPoolExecutor() as pool:
+        rows = sorted(pool.map(worst, both), reverse=True)
     other = [row for row in rows if Path(row[2]).parent.as_posix() in lacking]
-    rows = [row for row in rows if row not in other]
-    for which, about in (other, "where one of them doesn't have a font"), (rows, "with the same fonts"):
+    same = [row for row in rows if row not in other]
+    for which, about in (other, "where one of them doesn't have a font"), (same, "with the same fonts"):
         far = sum(row[0] > CLOSE for row in which)
         print(f"{len(which)} pictures {about}: {len(which) - far} close, {far} further apart than {CLOSE} of 255")
-    for apart, (x, y), name in rows[:max(args.most, 0)]:
-        print(f"{apart:7.2f} at {x},{y}  {name}")
-    for name in sorted(told[0]["refused"].keys() | told[1]["refused"].keys()):
-        words = [one["refused"].get(name, "painted") for one in told]
-        # Each system has its own words for a file that isn't there.
-        if words[0].split("]:")[0] != words[1].split("]:")[0]:
-            print(f"{name}: here {words[0]!r}, there {words[1]!r}")
+    print(f"{len(refused[0].keys() & refused[1].keys())} that both refuse")
+
+    wrong = [(name, f"{apart:.2f} apart at {x},{y}") for apart, (x, y), name in same if apart > CLOSE]
+    for name in sorted(refused[0].keys() ^ refused[1].keys()):
+        here, there = (repr(one[name]) if name in one else "painted" for one in refused)
+        wrong.append((name, f"here {here}, there {there}"))
+    # Each system has its own words for a file that isn't there.
+    for name in sorted(refused[0].keys() & refused[1].keys()):
+        here, there = (one[name].split("]:")[0] for one in refused)
+        if here != there:
+            wrong.append((name, f"here {here!r}, there {there!r}"))
+    unknown = [one for one in wrong if not is_known(one[0])]
+    for begin, why in KNOWN.items():
+        if count := sum(name.startswith(begin) for name, _ in wrong):
+            print(f"{count} in {begin} aren't the same, because {why}")
+    for name, words in unknown:
+        print(f"{name}: {words}")
+    if unknown:
+        raise SystemExit(f"{len(unknown)} aren't the same, and KNOWN doesn't say why")
 
 
 def main():
@@ -142,7 +167,6 @@ def main():
     command = commands.add_parser("compare")
     command.add_argument("here", type=Path)
     command.add_argument("there", type=Path)
-    command.add_argument("--most", type=int, default=20, help="so many rows, the worst first")
     command.set_defaults(run=compare)
     args = parser.parse_args()
     args.run(args)

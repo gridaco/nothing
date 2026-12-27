@@ -447,11 +447,13 @@ jobs:
         run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install -r fixtures/requirements.txt
+          result=0
           for system in Windows Linux; do
             echo "macOS here, $system there:"
-            .venv/bin/python tools/scene-pictures.py compare --most 80 \
-              "$RUNNER_TEMP/pictures/scene-pictures-macOS" "$RUNNER_TEMP/pictures/scene-pictures-$system"
+            .venv/bin/python tools/scene-pictures.py compare \
+              "$RUNNER_TEMP/pictures/scene-pictures-macOS" "$RUNNER_TEMP/pictures/scene-pictures-$system" || result=1
           done
+          exit "$result"
 
   behavior:
     name: Behavior tests (Ubuntu)
