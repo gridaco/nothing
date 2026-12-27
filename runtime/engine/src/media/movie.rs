@@ -1310,7 +1310,8 @@ mod tests {
     }
 
     /// Pictures that keep their size come without filters, and thumbnails of
-    /// the same movie with them.
+    /// the same movie with them. FFmpeg doesn't promise to round alike on every
+    /// processor.
     #[test]
     fn a_picture_has_the_same_colors_without_filters() -> Result<()> {
         // Every blue with every red, each in 64 steps of brightness.
@@ -1341,9 +1342,7 @@ mod tests {
         assert_eq!(colors.len(), output.stdout.len());
         let apart = colors.iter().zip(&output.stdout);
         let apart = apart.map(|(one, other)| one.abs_diff(*other));
-        // In its last step FFmpeg rounds in another way on other processors.
-        let allowed = u8::from(!cfg!(target_arch = "aarch64"));
-        assert!(apart.max() <= Some(allowed));
+        assert!(apart.max() <= Some(1));
         Ok(())
     }
 

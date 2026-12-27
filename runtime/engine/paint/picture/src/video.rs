@@ -70,6 +70,19 @@ pub fn video_color([bright, blue, red]: [u8; 3]) -> [u8; 3] {
 mod tests {
     use super::*;
 
+    /// All 16.7 million of them, added up. The sum on the right is what the filters
+    /// of FFmpeg 9.0.1 leave.
+    #[test]
+    fn every_color_is_the_one_of_the_filters() {
+        let color = |number: u32| {
+            let [_, bright, blue, red] = number.to_be_bytes();
+            let [r, g, b] = video_color([bright, blue, red]);
+            u64::from(u32::from_be_bytes([0, r, g, b])) * u64::from(2 * number + 1)
+        };
+        let sum = (0..1 << 24).map(color).fold(0, u64::wrapping_add);
+        assert_eq!(sum, 0x0df2_b009_488c_17b4);
+    }
+
     #[test]
     fn grays_stay_gray_and_keep_their_order() {
         let grays: Vec<_> = (0..=255)

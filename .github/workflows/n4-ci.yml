@@ -356,7 +356,7 @@ jobs:
           python3.12 -m venv .venv
           .venv/bin/python -m pip install -r fixtures/requirements.txt
           .venv/bin/python -B fixtures/prepare.py
-      - name: Check scenes, films, drafts, the editor and its host, what the renderer keeps, and failures of the device on Metal
+      - name: Check scenes, films, movies, drafts, the editor and its host, what the renderer keeps, and failures of the device on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
           LIBRARY_PATH="$(sdl2-config --prefix)/lib"
@@ -364,7 +364,7 @@ jobs:
           cargo test --locked -p nothing-engine --features device-probe,native-decode --lib -- \
             render:: render_snapshot:: render_policy_tests:: render_runtime:: shader_tests:: \
             film_tests:: transport:: export:: camera:: graphics:: plan:: preview:: editor:: \
-            host:: inspect:: fitted_cover two_engines never_started
+            host:: inspect:: media:: fitted_cover two_engines never_started
           cargo test --locked -p nothing-engine --features device-probe,native-decode --test rig_drafts
       - name: Reopen the archived libnothing examples in the native renderer and editor
         if: steps.metal.outputs.available == 'true'
