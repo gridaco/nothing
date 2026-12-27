@@ -69,12 +69,7 @@ pub(super) fn compare(
 ) -> Result<TimelineChange> {
     let a = &old.project;
     let b = &new.project;
-    if a.size != b.size
-        || a.exposure != b.exposure
-        || a.graphics != b.graphics
-        || a.title != b.title
-        || resources.contains(&InputOwner::ProjectPicture)
-    {
+    if a.size != b.size || a.exposure != b.exposure {
         return Ok(TimelineChange::Unknown);
     }
     let mut changes = Changes {
@@ -105,6 +100,7 @@ fn records(map: RangesByPath) -> Vec<OccurrenceRanges> {
             merge_ranges(&mut ranges);
             OccurrenceRanges { path, ranges }
         })
+        .filter(|record| !record.ranges.is_empty())
         .collect()
 }
 
@@ -338,17 +334,14 @@ impl Changes<'_> {
                 thumbnail.extend_from_slice(&authored);
                 // Until the OpenUSD resolver can supply all transitive dependencies,
                 // its sampled image remains uncertain even on a manual reopen.
-                if crate::camera::contains_scene3d(&after.graphics) {
+                if after.scene_3d().is_some() {
                     thumbnail.push(b.project);
-                }
-                if before.name != after.name {
-                    authored.push(b.project);
                 }
             }
             (Some(InputOwner::Overlay(former)), Some(owner @ InputOwner::Overlay(index))) => {
                 let before = &self.old.overlays[former];
                 let after = &self.new.overlays[index];
-                let artwork_changed = before.graphics != after.graphics
+                let artwork_changed = before.scene != after.scene
                     || before.inpoint != after.inpoint
                     || self.resources.contains(&owner);
                 if artwork_changed || before.enabled != after.enabled {

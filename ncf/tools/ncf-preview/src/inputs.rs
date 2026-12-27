@@ -87,7 +87,7 @@ impl Inputs {
                 let Some(href) = node.unqualified_attribute("href") else {
                     continue;
                 };
-                if href.contains(':') || Path::new(href).is_absolute() {
+                if href.contains(':') || Path::new(href).has_root() {
                     continue;
                 }
                 let target = dir.join(href);
@@ -99,6 +99,7 @@ impl Inputs {
                     }
                     "sequence" => "media",
                     "brush" => "brush artwork",
+                    "shader" => "shader",
                     "image" | "mesh" => ncf_image::Format::for_path(&target)
                         .map_or("image", ncf_image::Format::name),
                     _ => continue,

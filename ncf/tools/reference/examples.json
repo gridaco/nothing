@@ -414,6 +414,22 @@
     "collection": "examples",
     "evidence": "conformance/README.md#layer-effects"
   },
+  "shader": {
+    "source": "shaders/lake.nothing",
+    "firstLine": "<shader href=\"./ripple.wgsl\">",
+    "title": "Ripple a reflection",
+    "description": "A mirrored placement stands in for the reflection, and the shader bends it sideways. Its `phase` runs from 0 to 18 over four seconds, so the waves move. Set `height` to 0 for still water.",
+    "collection": "examples",
+    "evidence": "examples/shaders/README.md"
+  },
+  "param": {
+    "source": "shaders/lake.nothing",
+    "firstLine": "<param name=\"amount\" value=\"0\">",
+    "title": "Fade a grade in",
+    "description": "The shader on the camera takes `amount` as a number from 0 to 1. Day turns to dusk between frames 24 and 72. Move the last key to 48 for a faster change.",
+    "collection": "examples",
+    "evidence": "examples/shaders/README.md"
+  },
   "box-shadow": {
     "source": "inner-shadows.nothing",
     "firstLine": "<box-shadow inset=\"true\" dx=\"8\" dy=\"0\" sigma=\"0\" spread=\"2\" color=\"#B34FE9FF\"/>",

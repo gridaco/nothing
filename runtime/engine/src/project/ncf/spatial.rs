@@ -1,10 +1,9 @@
 //! Standalone spatial studio trial. Lower the authored rig to the native spatial pass.
 use crate::camera::Camera;
 use crate::graphics::{
-    AnimatedScalar, Content, Graphic, PathTrace, RectLight, Scalar, ScalarKey, Scene3d, Timing,
-    UsdInstance,
+    AnimatedScalar, PathTrace, RectLight, Scalar, ScalarKey, Scene3d, Timing, UsdInstance,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use nothing_format::{
     model::Easing,
     ncf::{self, FrameRate, NcfDocument, Sample, UnqualifiedAttributes},
@@ -20,7 +19,7 @@ pub(super) fn studio(
     document: &NcfDocument,
     viewport: [f64; 2],
     output_rate: &FrameRate,
-) -> Result<Option<(Graphic, Camera)>> {
+) -> Result<Option<(Scene3d, Camera)>> {
     let xml = document.xml();
     let root = xml.root_element();
     let Some(rig) = root
@@ -30,6 +29,17 @@ pub(super) fn studio(
         return Ok(None);
     };
     document.validate_with_root_extension(NS, "studio")?;
+    // Every other camera can have one. It works on a picture that is painted in
+    // 2D, and this one is traced.
+    let mut cameras = root.children().filter(|node| node.has_tag_name("camera"));
+    let filter = cameras.find_map(|camera| {
+        let mut parts = camera.children();
+        parts.find(|part| part.has_tag_name("filter"))
+    });
+    if let Some(filter) = filter {
+        let refused = anyhow!("the camera of a spatial studio trial takes no filter yet");
+        return Err(refused.context(ncf::location(document.path(), filter)));
+    }
     let parse = || -> Result<_> {
         let camera_node = root
             .children()
@@ -66,6 +76,7 @@ pub(super) fn studio(
         let sample = Sample {
             time: None,
             rate: authored_rate.as_ref(),
+            tracks: None,
         };
         let view = sample
             .perspective_camera(root, viewport)?
@@ -117,15 +128,9 @@ pub(super) fn studio(
                     let href = required(child, "href")?;
                     document.resolve_reference(href)?;
                     models.push(UsdInstance {
-                        id: None,
                         source: PathBuf::from(href),
                         prim: required(child, "prim")?.to_owned(),
-                        position: Default::default(),
-                        rotation_x: Default::default(),
-                        rotation_y: Default::default(),
-                        rotation_z: Default::default(),
-                        parts: vec![],
-                        surfaces: vec![],
+                        ..Default::default()
                     });
                 } else if child.has_tag_name((NS, "rect-light")) {
                     check_node(child, &["center", "aim", "size", "intensity", "color"])?;
@@ -147,14 +152,10 @@ pub(super) fn studio(
             decode().with_context(|| ncf::location(document.path(), child))?;
         }
         ensure!(!models.is_empty(), "a studio needs at least one USD mesh");
-        let spatial = Scene3d {
+        let scene = Scene3d {
             pixels_per_meter: scalar(1. / scale)?,
-            lights: vec![],
-            studio: None,
             models,
-            planes: vec![],
             rect_lights,
-            ambient: None,
             path_trace: Some(PathTrace {
                 samples: required(rig, "samples")?
                     .parse()
@@ -164,28 +165,9 @@ pub(super) fn studio(
                 denoise: true,
                 seed: 0,
             }),
+            ..Default::default()
         };
-        Ok((
-            Graphic {
-                name: Some("Spatial studio".to_string()),
-                content: Content::Scene3d(spatial),
-                blend: Default::default(),
-                position: [0; 2],
-                text_anchor: None,
-                span: None,
-                type_on: None,
-                text_animators: vec![],
-                transform: None,
-                motion: vec![],
-                channels: None,
-                wipe: None,
-                effects: vec![],
-                filter: None,
-                mask: None,
-                underlay: None,
-            },
-            camera,
-        ))
+        Ok((scene, camera))
     };
     parse()
         .map(Some)
@@ -199,7 +181,7 @@ fn camera_channel(
     factor: f64,
     authored_rate: Option<&FrameRate>,
     output_rate: &FrameRate,
-) -> Result<AnimatedScalar<Scalar>> {
+) -> Result<AnimatedScalar> {
     let base = scalar(base * factor)?;
     let Some(authored_rate) = authored_rate else {
         return Ok(AnimatedScalar::Value(base));
@@ -298,11 +280,7 @@ mod tests {
         let document = NcfDocument::parse("main.nothing", APERTURE.to_owned())?;
         assert!(document.validate().is_err());
         let rate = document.frame_rate()?.context("missing frame rate")?;
-        let (graphic, camera) =
-            studio(&document, [960., 640.], &rate)?.context("missing studio")?;
-        let Content::Scene3d(scene) = graphic.content else {
-            bail!("expected native 3D content");
-        };
+        let (scene, camera) = studio(&document, [960., 640.], &rate)?.context("missing studio")?;
         assert_eq!(scene.models.len(), 2);
         assert_eq!(scene.models[0].source, PathBuf::from("aperture.usda"));
         assert_eq!(scene.models[0].prim, "/Aperture");
@@ -330,6 +308,21 @@ mod tests {
     }
 
     #[test]
+    fn a_filter_on_the_camera_is_refused_where_it_stands() -> Result<()> {
+        let pose = "rotate-y=\"34.36\"";
+        let filtered = format!("{pose}><filter><blur sigma=\"2\"/></filter></camera>");
+        let source = APERTURE.replace(&format!("{pose}/>"), &filtered);
+        let document = NcfDocument::parse("main.nothing", source)?;
+        let rate = document.frame_rate()?.context("missing frame rate")?;
+        let error = studio(&document, [960., 640.], &rate).unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            "main.nothing:4:99 <filter>: the camera of a spatial studio trial takes no filter yet"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn recorder_camera_channels_match_the_authored_clock() -> Result<()> {
         let source = RECORDER.replacen("frame=\"119\"", "time=\"119/24s\"", 1);
         let document = NcfDocument::parse("main.nothing", source)?;
@@ -342,6 +335,7 @@ mod tests {
             let authored = Sample {
                 time: Some(&time),
                 rate: Some(&rate),
+                tracks: None,
             }
             .perspective_camera(xml.root_element(), viewport)?
             .context("missing authored camera")?;

@@ -8,7 +8,7 @@ mod fit;
 mod tone;
 use super::{Contour, Result, boolean, path, trim, value};
 use crate::Context;
-use crate::scatter::{self, Overlap, Pattern, Variation};
+use crate::scatter::{self, Pattern, Variation};
 use crate::xml::UnqualifiedAttributes;
 pub(super) use fit::unbrushed;
 use fit::{Fit, Profile, slice};
@@ -16,6 +16,7 @@ use kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Poin
 use linesweeper::{BinaryOp, FillRule, binary_op, topology::Topology};
 use roxmltree::Node;
 use std::{f64::consts::PI, fmt::Write};
+use tone::Overlap;
 
 /// Longest edge, in local units, that a fitted outline may keep straight.
 const STEP: f64 = 0.5;

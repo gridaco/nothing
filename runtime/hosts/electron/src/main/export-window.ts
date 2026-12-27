@@ -1,9 +1,20 @@
 import { BrowserWindow, dialog } from 'electron';
+import { refusedShaders } from '@nothing/host-kit/client';
 import type { bindViewer, ExportDestination } from '@nothing/host-kit/electron-main';
+import type { ExportStatus } from '@nothing/host-kit/types';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
+import { shaderRefusal } from '../lib/shader-words.ts';
 import { followAppearance, windowBackground } from './appearance.ts';
+
+/** The same job, which names the menu if a shader may not run. */
+function withRefusal(job: ExportStatus): ExportStatus {
+  if (job.state !== 'failed') return job;
+  const refused = refusedShaders(job.diagnostics?.map(({ diagnostic }) => diagnostic));
+  // The menu belongs to the project's own window.
+  return refused.length ? { ...job, error: shaderRefusal(refused, 'close this window and choose') } : job;
+}
 
 export class ExportWindow {
   private child?: BrowserWindow;
@@ -65,9 +76,9 @@ export class ExportWindow {
       startedExport = false;
       const job = await viewer.startExport(revision, renderPolicy);
       startedExport = job !== null;
-      return job;
+      return job && withRefusal(job);
     });
-    handle('status', () => viewer.exportStatus());
+    handle('status', () => withRefusal(viewer.exportStatus()));
     handle('cancel', () => viewer.cancelExport());
     handle('addToMedia', () => {
       const job = viewer.exportStatus();

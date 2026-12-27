@@ -2,8 +2,17 @@
 //! baseline and progressive scans and converts untagged CMYK and YCCK to RGB.
 use crate::{Raster, check_size, color, zeroed_bytes};
 use anyhow::{Context, Result, ensure};
+use std::io::{BufRead, Seek};
 use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 use zune_jpeg::JpegDecoder;
+
+pub(crate) fn size(file: impl BufRead + Seek) -> Result<[u32; 2]> {
+    let mut decoder = JpegDecoder::new(file);
+    decoder.decode_headers().context("read JPEG header")?;
+    let (width, height) = decoder.dimensions().context("missing JPEG dimensions")?;
+    let exif = decoder.exif().map(Vec::as_slice);
+    Ok(color::upright([width as u32, height as u32], exif))
+}
 
 /// Bound APP2 data before the decoder copies and joins profile fragments.
 /// Ignore end markers inside metadata (for example, an EXIF thumbnail).
@@ -119,8 +128,14 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            let image = decode(&swatches(index as u8 + 1, None)).unwrap();
+            let bytes = swatches(index as u8 + 1, None);
+            let image = decode(&bytes).unwrap();
             assert_eq!(image.size, if index < 4 { [24, 16] } else { [16, 24] });
+            // The size alone doesn't need the pixels.
+            let scan = bytes.windows(2).position(|pair| pair == [0xff, 0xda]);
+            let cut = &bytes[..scan.unwrap() + 20];
+            assert!(decode(cut).is_err());
+            assert_eq!(size(std::io::Cursor::new(cut)).unwrap(), image.size);
             let width = image.size[0] as usize;
             for (i, label) in expected.into_iter().enumerate() {
                 let (x, y) = (8 * i % width, 8 * i / width * 8);

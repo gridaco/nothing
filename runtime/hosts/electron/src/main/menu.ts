@@ -3,7 +3,14 @@ import { app, BrowserWindow, Menu, type IpcMainEvent, type MenuItemConstructorOp
 export type ViewerMenuAction = 'save' | 'reopen' | 'rename' | 'undo' | 'redo';
 export type ViewerMenuState = Record<ViewerMenuAction, boolean>;
 
+/** Whether the shaders of an open project run, and how the person changes that. */
+export interface ShaderMenuItem {
+  readonly allowed: boolean;
+  toggle(): Promise<void>;
+}
+
 const viewers = new Map<BrowserWindow, ViewerMenuState>();
+const shaders = new Map<BrowserWindow, ShaderMenuItem>();
 const actions = ['save', 'reopen', 'rename', 'undo', 'redo'] as const;
 
 function updateMenu(win: BrowserWindow | null) {
@@ -12,6 +19,12 @@ function updateMenu(win: BrowserWindow | null) {
   for (const action of actions) {
     const item = menu?.getMenuItemById(action);
     if (item) item.enabled = state?.[action] ?? (!!win && (action === 'undo' || action === 'redo'));
+  }
+  const item = menu?.getMenuItemById('shaders');
+  const project = win && shaders.get(win);
+  if (item) {
+    item.enabled = !!project;
+    item.checked = !!project?.allowed;
   }
 }
 
@@ -36,6 +49,17 @@ export function installApplicationMenu() {
       command('rename', 'Rename Project…'),
       command('reopen', 'Reload Project from Disk', 'CommandOrControl+R'),
       { type: 'separator' },
+      {
+        id: 'shaders', label: 'Run This Project’s Shaders', type: 'checkbox', enabled: false,
+        click(_item, win) {
+          if (!(win instanceof BrowserWindow)) return;
+          // The mark follows the answer, and not the click.
+          const update = () => updateMenu(BrowserWindow.getFocusedWindow());
+          update();
+          void shaders.get(win)?.toggle().catch(console.error).finally(update);
+        },
+      },
+      { type: 'separator' },
       { role: mac ? 'close' : 'quit' },
     ] },
     { label: 'Edit', submenu: [
@@ -54,8 +78,9 @@ export function installApplicationMenu() {
   app.on('browser-window-focus', (_event, win) => updateMenu(win));
 }
 
-export function bindViewerMenu(win: BrowserWindow, accept: (event: IpcMainEvent) => boolean) {
+export function bindViewerMenu(win: BrowserWindow, shaderItem: ShaderMenuItem, accept: (event: IpcMainEvent) => boolean) {
   const contents = win.webContents;
+  shaders.set(win, shaderItem);
   const reset = () => {
     viewers.set(win, { save: false, reopen: false, rename: false, undo: false, redo: false });
     if (win.isFocused()) updateMenu(win);
@@ -65,6 +90,7 @@ export function bindViewerMenu(win: BrowserWindow, accept: (event: IpcMainEvent)
   contents.on('render-process-gone', reset);
   win.once('closed', () => {
     viewers.delete(win);
+    shaders.delete(win);
     updateMenu(BrowserWindow.getFocusedWindow());
   });
   contents.ipc.on('n4.viewer.menuState', (event, state: ViewerMenuState | undefined) => {

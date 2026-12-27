@@ -33,7 +33,7 @@ impl Animation {
         ensure!(!holds_ms.is_empty(), "GIF contains no images");
         ensure!(
             holds_ms.len() > 1,
-            "single-image GIF requires an <image> layer"
+            "single-image GIF requires an <image> in a scene"
         );
         let size = stream.size();
         let cursor_bytes = stream.retained_bytes();
@@ -58,10 +58,6 @@ impl Codec for Animation {
         &self.holds_ms
     }
 
-    fn encoded_bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-
     fn cursor_bytes(&self) -> usize {
         self.cursor_bytes
     }
@@ -71,12 +67,10 @@ impl Codec for Animation {
     }
 }
 
-/// Single-image GIF uses the identical canvas rules. Its transparent pixels are
-/// transparent black, so the binary alpha is also valid for premultiplied stills.
-pub(crate) fn decode_still(bytes: Box<[u8]>) -> Result<([u32; 2], Vec<u8>)> {
-    let raster =
-        ncf_image::gif::decode_still(&bytes, MAX_PIXELS, "animated GIF requires a <video> layer")?;
-    Ok((raster.size, raster.rgba))
+/// The size of a GIF that holds a single image.
+pub(super) fn still_size(bytes: &[u8]) -> Result<[u32; 2]> {
+    let refusal = "animated GIF requires a <video> in a scene";
+    Ok(ncf_image::gif::decode_still(bytes, MAX_PIXELS, refusal)?.size)
 }
 
 // Give std::io::Cursor a shared, seekable view of the revision without copying its payload.

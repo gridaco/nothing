@@ -73,6 +73,11 @@ Read `editor.state` and call session commands after mounting a preview.
 availability, including history changes within a single document revision.
 `seek(frame)` schedules the exact picture and `pause()` stops playback at the
 parked frame. `play()` resolves when that playback ends or is interrupted.
+The preview takes drafts during playback, while the pointer moves over the
+timeline and while it drags a layer. The finished picture follows once
+nothing has moved for 150 ms. A bridge has to pass on the `draft` argument of
+`seek`, `play` and `editorPreview`. Without it, every picture is finished.
+[Drafts](../../spec/host-protocol.md#drafts-while-something-moves)
 `undo()`, `redo()`, and `save()` await the shared edit queue and reject for
 read-only films. These commands use the preview even while the timeline is absent.
 
@@ -110,6 +115,8 @@ Call `disposeBinding()` when replacing the project grant.
 [Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
 
 To offer export, pass a `chooseExportDestination` save-dialog callback to `bindViewer`. Return `null` for cancellation or `{ path }` for an absolute destination. Include `replaceExisting: true` only when the host has authorized replacement of the exact path in its save dialog. The SDK preserves the existing file until export succeeds and ignores replacement permission for paths where it appends `.mp4`. The legacy `chooseExportPath` callback remains available for exports that require a new filename. Main can call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
+
+A project can link [shaders](../../../ncf/spec/filters.md#shaders), which are programs. None runs unless you pass `shaders` to `bindViewer`: `allowed` says what is known without asking, and `ask(files)` asks the person who opened the project. The binding reads `allowed` as the project opens. It asks at most once each time, before the window gets the project or when the first shader is linked later. Your host decides how long to keep an answer. Call `allowShaders()` on the returned binding if the person says yes without being asked. The window gets a change notice and reloads like after any edit. To take consent back, reload the window. `document.shaders` lists the files and says whether they may run. [Question of the harness](../../hosts/electron/src/main/shader-consents.ts) · [Host protocol](../../spec/host-protocol.md#shaders-need-consent)
 
 The native npm runtime supplies the FFmpeg executable for H.264/AAC MP4 export. If your installer includes the runtime, carry forward its third-party notices and corresponding source. [Runtime redistribution](../../docs/runtime-redistribution.md)
 
@@ -369,6 +376,10 @@ Discard a candidate picture when its attempt fails or is superseded.
 Use `NativeSession.open()` with executables that lack the staged-opening
 capability.
 
+Both ways to open take `allowShaders: true` for a project that somebody
+trusts. Without it `refusedShaders` resolves as soon as the project has shaders
+that may not run, and `allowShaders()` gives consent to the open session.
+
 To abandon an attempt, mark it cancelled or superseded in the client and
 await its `close()` for worker cleanup. Treat an unexpected disconnect before
 `ready` fulfills as an opening failure. An optional `AbortSignal` controls the
@@ -403,7 +414,8 @@ try {
 ```
 
 The lookup helper returns `null` when the optional cover is absent. Pass any
-standalone `.nothing` path directly to `openScene` for other uses. The caller
+standalone `.nothing` path directly to `openScene` for other uses. With
+`{ allowShaders: true }` the shaders of that scene may run. The caller
 chooses paths, timing and presentation. Pass an `AbortSignal` to
 `renderFrame` to cancel that request. Close one scene to release its
 snapshot while other open scenes remain usable. Reopen the file to pick up

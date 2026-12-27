@@ -1,8 +1,6 @@
 //! Sample an individual timeline occurrence on the sidecar thumbnail worker.
 use super::{Latest, Thumbnail};
-use crate::{
-    Background, Engine, Project, Shot, inspect::Placement, media, render_snapshot::RasterTarget,
-};
+use crate::{Engine, Project, Shot, inspect::Placement, media, render_snapshot::RasterTarget};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -27,8 +25,7 @@ impl ClipThumbnails {
     pub(crate) fn for_project(
         project: Project,
         placements: &[Placement],
-        raster_assets: Arc<crate::graphics::PreparedRasterAssets>,
-        text_layouts: Option<Arc<crate::graphics::PreparedTextLayouts>>,
+        assets: Arc<crate::graphics::PreparedAssets>,
         policy: crate::render_policy::RenderPolicy,
     ) -> Result<Self> {
         let [width, height] = project.size;
@@ -48,31 +45,19 @@ impl ClipThumbnails {
                 if let Scope::Picture(path) = scope
                     && let Some(source) = shot.source.as_deref()
                     && shot.camera_at(local).is_none()
-                    && shot.graphics.is_empty()
+                    && shot.graphic.is_none()
                     && contained_overlays(&project, &overlays, path, frame)
                         .next()
                         .is_none()
                 {
                     return media
-                        .read(
-                            &raster_assets.animations,
-                            source,
-                            size,
-                            project.fps,
-                            shot.source_in + local,
-                        )
+                        .read(&assets.animations, source, size, project.fps, local)
                         .map_err(|error| super::thumbnail_decode_failure(error, source));
                 }
                 let engine = match &mut compositor {
                     Some(engine) => engine,
                     None => {
-                        let mut engine = Engine::new_with_artwork_policy(
-                            project.clone(),
-                            Some(&raster_assets),
-                            text_layouts.as_deref(),
-                            policy,
-                        )?;
-                        engine.prepare_session_artwork()?;
+                        let engine = Engine::new_with_assets(project.clone(), &assets, policy)?;
                         compositor.insert(engine)
                     }
                 };
@@ -144,14 +129,9 @@ impl Scope {
         frame: u32,
     ) -> Result<(Project, u32)> {
         let mut view = Project {
-            size: project.size,
-            fps: project.fps,
-            shots: vec![],
-            overlays: vec![],
-            title: Default::default(),
-            audio: vec![],
-            graphics: vec![],
             exposure: project.exposure,
+            allow_shaders: project.allow_shaders,
+            ..Project::of(project.size, project.fps, vec![])
         };
         let local = match self {
             Self::Picture(path) => {
@@ -169,24 +149,17 @@ impl Scope {
             }
             Self::Overlay(path) => {
                 view.shots.push(neutral(project.duration()?));
-                if let Some(index) = overlays.iter().position(|p| p == path) {
-                    let overlay = &project.overlays[index];
-                    let local = overlay
-                        .local_frame(frame)
-                        .context("graphics thumbnail outside placement")?;
-                    let mut isolated = overlay.clone();
-                    isolated.enabled = true;
-                    view.overlays.push(isolated);
-                    local
-                } else if path == "V2:graphics@0" {
-                    view.graphics = project.graphics.clone();
-                    frame
-                } else if path.starts_with("V2:title@") {
-                    view.title = project.title.clone();
-                    frame.saturating_sub(project.title.start)
-                } else {
-                    bail!("missing resolved graphics occurrence {path}");
-                }
+                let index = overlays.iter().position(|p| p == path);
+                let index = index
+                    .with_context(|| format!("missing resolved graphics occurrence {path}"))?;
+                let overlay = &project.overlays[index];
+                let local = overlay
+                    .local_frame(frame)
+                    .context("graphics thumbnail outside placement")?;
+                let mut isolated = overlay.clone();
+                isolated.enabled = true;
+                view.overlays.push(isolated);
+                local
             }
         };
         Ok((view, local))
@@ -194,22 +167,7 @@ impl Scope {
 }
 
 fn neutral(duration: u32) -> Shot {
-    Shot {
-        cameras: vec![],
-        camera: None,
-        camera_cuts: vec![],
-        name: None,
-        source: None,
-        source_in: 0,
-        duration,
-        inpoint: 0,
-        background: Some(Background {
-            color: [24, 24, 27],
-            grain: 0,
-            seed: 0,
-        }),
-        graphics: vec![],
-    }
+    Shot::colored(duration, [24, 24, 27])
 }
 
 struct MediaThumbnails {
@@ -324,7 +282,6 @@ mod tests {
             document.project,
             &inspection.placements,
             Arc::default(),
-            None,
             crate::render_policy::RenderPolicy::BestEffort,
         )?;
         let sample = |path: &str| -> Result<Thumbnail> {

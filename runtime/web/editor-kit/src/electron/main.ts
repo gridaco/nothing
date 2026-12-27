@@ -10,12 +10,22 @@ import { MoviePreview } from './movie-preview.ts';
 
 export type { ChooseExportDestination, ExportDestination } from './export.ts';
 
+/** Who says whether the shaders of a project may run. A shader is a program that comes with it. */
+export interface ShaderConsent {
+  /** What is known without asking. It is read each time that the project opens. */
+  readonly allowed: boolean;
+  /** Ask the person who opened the project. That happens at most once each time that it opens. */
+  ask(files: readonly string[]): Promise<boolean>;
+}
+
 export interface BindingOptions {
   executable: string;
   project: string;
   rendererURL: string;
   editor?: boolean;
   renderPolicy?: RenderPolicy;
+  /** Without this, no shader of the project runs. */
+  shaders?: ShaderConsent;
   chooseExportPath?: ChooseExportPath;
   /** Preferred when the host can confirm replacement of an existing file. */
   chooseExportDestination?: ChooseExportDestination;
@@ -128,18 +138,31 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   function beginSession(request?: OpeningPictureRequest) {
     childLifetime = new AbortController();
     const { signal } = childLifetime;
+    const { editor, renderPolicy } = options;
+    let consent: Promise<boolean> | undefined;
+    const askForShaders = (files: readonly string[]) =>
+      consent ??= Promise.resolve(options.shaders?.ask(files) ?? false);
     const launch = shutdown.then(async () => {
       signal.throwIfAborted();
+      const allowShaders = options.shaders?.allowed;
       if (request && await supportsOpeningPicture(options.executable)) {
         signal.throwIfAborted();
-        const candidate = NativeSession.beginOpening(options.executable, options.project, request, signal, options.renderPolicy);
+        const candidate = NativeSession.beginOpening(options.executable, options.project, request, signal, { renderPolicy, allowShaders });
         closeOpening = candidate.close;
         return { ready: candidate.ready, picture: candidate.picture };
       }
       signal.throwIfAborted();
-      return { ready: NativeSession.open(options.executable, options.project, signal, { editor: options.editor, renderPolicy: options.renderPolicy }) };
+      return { ready: NativeSession.open(options.executable, options.project, signal, { editor, renderPolicy, allowShaders }) };
     });
-    const pending = launch.then(attempt => attempt.ready);
+    // Ask before the window gets the project. With consent it opens once more,
+    // so that its first picture has the shaders.
+    const pending = launch.then(attempt => attempt.ready).then(async session => {
+      const { shaders } = session.document;
+      if (!shaders || shaders.allowed || !await askForShaders(shaders.files)) return session;
+      await session.close().catch(() => {});
+      signal.throwIfAborted();
+      return NativeSession.open(options.executable, options.project, signal, { editor, renderPolicy, allowShaders: true });
+    });
     opening = pending;
     const stopped = () => {
       if (opening !== pending) return;
@@ -160,6 +183,9 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           if (opening === pending && !contents.isDestroyed() && contents.mainFrame.url === options.rendererURL)
             contents.send('n4.viewer.inputsChanged');
         });
+        // The first shader can also come into the project while it is open.
+        void session.refusedShaders.then(askForShaders)
+          .then(allowed => allowed ? session.allowShaders() : undefined).catch(() => {});
       }
       return session.closed;
     }).then(stopped, stopped);
@@ -193,8 +219,10 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           !options.editor) throw new Error('Editor session is unavailable');
       const tail = args.at(-1);
       const supportsTarget = op === 'setPictureTarget' || op === 'seek' || op === 'play';
-      const target = supportsTarget && typeof tail === 'object' && tail !== null
-        ? pictureTargetRequest(args.pop() as object) : undefined;
+      const pictures = supportsTarget && typeof tail === 'object' && tail !== null
+        ? args.pop() as Partial<PictureTargetRequest> & { draft?: unknown } : undefined;
+      const draft = pictures?.draft === true;
+      const target = pictures && (pictures.pictureTarget !== undefined || !draft) ? pictureTargetRequest(pictures) : undefined;
       if (op === 'setPictureTarget' && !target) throw new Error('Missing viewer picture target');
       const last = args[2];
       const placement = op === 'thumbnail' && args.length === 3 && typeof last === 'string' && last.length > 0
@@ -203,8 +231,10 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       // The native session checks the numbers of a view. Only its shape is checked here.
       const view = op === 'hud' && args.length === 3 && typeof last === 'object' && last !== null
         ? last as HudView : undefined;
-      const measure = op === 'editorPreview' && args.length === 5 && typeof args[4] === 'boolean' ? args[4] : undefined;
-      const numbers = measure !== undefined ? args.slice(0, 4) :
+      // Whether to measure a tentative picture, and whether it may be a draft.
+      const flags = op === 'editorPreview' && args.slice(4).every(flag => typeof flag === 'boolean')
+        ? args.splice(4, 2) as boolean[] : [];
+      const numbers =
         placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
       const arity = op === 'editorPreview' || op === 'play' && args.length === 4 ? 4 :
         op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
@@ -257,7 +287,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
             movieSources = new Set(reply.result.items.filter(item => item.kind === 'movie').map(item => item.source));
           return reply;
         }
-        case 'editorPreview': return session.editorPreview(Number(args[0]), Number(args[1]), Number(args[2]), Number(args[3]), measure);
+        case 'editorPreview': return session.editorPreview(Number(args[0]), Number(args[1]), Number(args[2]), Number(args[3]), ...flags);
         case 'hud':
           try {
             return await session.hud(Number(args[0]), Number(args[1]), view);
@@ -281,7 +311,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           });
           return worker.picture(source, frame, width);
         }
-        case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly, target);
+        case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly, target, draft);
         case 'clearSkim': return session.clearSkim(Number(args[0]));
         case 'audition': return session.audition(audioSkimRequest(args[0]));
         case 'setPictureTarget': return session.setPictureTarget(target!);
@@ -299,11 +329,11 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         case 'setLoopPlayback': return session.setLoopPlayback(args[0] as boolean, args[1] as string);
         case 'play': {
           const [frame, generation, start, end] = args;
-          if (args.length === 2) return session.play(Number(frame), Number(generation), target);
+          if (args.length === 2) return session.play(Number(frame), Number(generation), target, undefined, draft);
           if (args.length !== 4 || typeof start !== 'number' || typeof end !== 'number' ||
               !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > 0xffffffff)
             throw new Error('Invalid playback range');
-          return session.play(Number(frame), Number(generation), target, [start, end]);
+          return session.play(Number(frame), Number(generation), target, [start, end], draft);
         }
         case 'next': return session.next(Number(args[0]));
         case 'pause': return session.pause(Number(args[0]));
@@ -329,6 +359,8 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   contents.once('destroyed', onDestroyed);
   return Object.assign(dispose, {
     async inspectForExport() { return (await currentSession()).document; },
+    /** The person gave consent after all. The project stays open and gets its shaders. */
+    async allowShaders() { await (await currentSession()).allowShaders(); },
     async startExport(revision: number, renderPolicy?: RenderPolicy) {
       const owner = exporting, session = await currentSession();
       return owner.start(session, revision, renderPolicy);

@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { NativeSession } from '@nothing/host-kit/client';
+import { PreviewController } from '../src/view/preview.ts';
 import { PreviewViewport } from '../src/view/viewport.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -45,6 +46,8 @@ async function withAudioHost(project, driver, check, {editable = true} = {}) {
     stdio: ['pipe', 'pipe', 'inherit', 'pipe'],
     env: {...process.env, SDL_AUDIODRIVER: driver},
     timeout: 30_000,
+    // SDL keeps SIGTERM for itself, so a check that fails would wait for good.
+    killSignal: 'SIGKILL',
   });
   const closed = once(host, 'close');
   const stdout = createInterface({input: host.stdout});
@@ -418,6 +421,163 @@ async function checkPictureTargets() {
   }
 }
 
+/** Send a command for the open revision, which must accept it. */
+async function take(session, command) {
+  const reply = await session.editor({revision: session.document.revision, ...command});
+  assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+  return reply;
+}
+
+/** A layer that moves without a drag, as with an arrow key, leaves a session that goes on. */
+async function checkNudges() {
+  const project = join(temp, 'nudges');
+  mkdirSync(project);
+  const source = join(project, 'box.nothing');
+  writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 160x96\n[0,24) V1 box.nothing\n');
+  writeFileSync(source, `<scene background="#102030ff"><shape translate-x="40" translate-y="40"><rect width="32" height="20"/>
+    <fill><paint><solid color="#ffc070ff"/></paint></fill></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    const layer = {occurrence: session.document.snapshot.placements[0].path, layers: [0]};
+    const edit = command => take(session, command);
+    const place = () => /translate-x="(.*?)"/.exec(readFileSync(source, 'utf8'))[1];
+    await edit({op: 'select', target: {kind: 'layer', ...layer}});
+    for (const [command, expected] of [
+      [{op: 'nudgeSelection', frame: 0, delta: [1, 0]}, '41'],
+      [{op: 'transformLayer', frame: 0, layer, matrix: [[1, 0, 5], [0, 1, 0]]}, '46'],
+    ]) {
+      const {result, transition} = await edit(command);
+      assert.deepEqual(result.transformValues.map(moved => moved.layer), [layer]);
+      assert.equal(place(), expected);
+      assert.equal(transition.parked.revision, session.document.revision);
+    }
+    const shown = await session.seek(0, 1);
+    assert.equal(shown.revision, session.document.revision);
+    // The left edge of the box, which stands around its middle.
+    const edge = (40 * shown.width + 46 - 16) * 4;
+    assert.deepEqual([...shown.rgba.subarray(edge - 4, edge + 4)], [0x10, 0x20, 0x30, 255, 0xff, 0xc0, 0x70, 255]);
+    await edit({op: 'undo'});
+    await edit({op: 'undo'});
+    assert.equal(place(), '40');
+  } finally {
+    await session.close();
+  }
+  console.log('Checked moves without a drag');
+}
+
+/**
+ * A Mac writes a soft line break as U+2028. It may stand in a text, a marker and the name of a file.
+ * A program can also hand over a text with half an emoji.
+ */
+async function checkUnusualCharacters() {
+  const project = join(temp, 'unusual-characters'), copy = 'Two\u2028soft\u2029lines';
+  mkdirSync(project);
+  const source = join(project, 'title.nothing');
+  writeFileSync(join(project, 'composition.timeline'),
+    `composition fps 24/1 size 160x96\nmarker 7 at 3f "${copy}"\n[0,24) V1 title.nothing\n`);
+  writeFileSync(join(project, `${copy}.nothing`), '<scene/>');
+  writeFileSync(source, `<scene><shape translate-x="8" translate-y="40"><text font-family="Sans" font-size="16">Hello</text>
+    <fill><paint><solid color="#ffc070ff"/></paint></fill></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    const layer = {occurrence: session.document.snapshot.placements[0].path, layers: [0]};
+    const ask = async command => (await take(session, command)).result;
+    assert.ok(JSON.stringify(await ask({op: 'inspect'})).includes(copy));
+    assert.ok(JSON.stringify(await ask({op: 'listMedia'})).includes(copy));
+    await ask({op: 'setProperty', frame: 0, layer, property: 'copy', value: copy});
+    assert.ok(readFileSync(source, 'utf8').includes(`>${copy}</text>`));
+    const {layers: [{properties}]} = await ask({op: 'properties', frame: 0, layer});
+    assert.equal(properties.find(({name}) => name === 'copy').value, copy);
+    await ask({op: 'setProperty', frame: 0, layer, property: 'copy', value: 'Half \uD83D'});
+    assert.ok(readFileSync(source, 'utf8').includes('>Half \uFFFD</text>'));
+    assert.equal((await session.seek(0, 1)).revision, session.document.revision);
+  } finally {
+    await session.close();
+  }
+  console.log('Checked soft line breaks and half a character');
+}
+
+/** The film shows a composition twice, the second time only its first half. That cuts off the end of a row. */
+async function checkHiddenTrim() {
+  const project = join(temp, 'hidden-trim'), inner = join(project, 'inner'), index = join(inner, 'composition.timeline');
+  mkdirSync(inner, {recursive: true});
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 160x96\n[0,24) V1 inner\n[24,36) V1 inner\n');
+  writeFileSync(index, 'composition fps 24/1 size 160x96\n[0,24) V1 box.nothing\n[4,16) V2 box.nothing\n');
+  writeFileSync(join(inner, 'box.nothing'), `<scene background="#102030ff"><shape translate-x="40" translate-y="40">
+    <rect width="32" height="20"/><fill><paint><solid color="#ffc070ff"/></paint></fill></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    await take(session, {op: 'beginPlacementMove', occurrence: 'V1:inner@0/V2:box.nothing@4', edge: 'end', mode: 'trim'});
+    const {transition} = await take(session, {op: 'updatePlacementMove', end: 20});
+    assert.deepEqual(transition.change.timeline.thumbnails.map(({path}) => path),
+      ['V1:inner@0', 'V1:inner@0/V2:box.nothing@4']);
+    await take(session, {op: 'finishPlacementMove'});
+    assert.match(readFileSync(index, 'utf8'), /^\[4,20\) V2/m);
+    assert.equal((await session.seek(30, 1)).revision, session.document.revision);
+  } finally {
+    await session.close();
+  }
+  console.log('Checked a trim that a use cuts off');
+}
+
+/** Where a client permits drafts, only pictures on the way are drafts. The one that stays is finished. */
+async function checkDrafts() {
+  const project = join(temp, 'drafts');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 160x96\n[0,24) V1 disc.nothing\n');
+  writeFileSync(join(project, 'disc.nothing'), `<scene frame-rate="24" background="#102030ff">
+    <shape translate-y="46.6"><ellipse rx="30.5" ry="28.5"/><fill><paint><solid color="#ffc070ff"/></paint></fill>
+      <animate attributeName="translate-x">
+        <key frame="0" value="40.3" ease="linear"/><key frame="24" value="110.9"/>
+      </animate></shape></scene>`);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  const shown = (picture, frame, fidelity) => {
+    assert.deepEqual([picture.frame, picture.render.fidelity], [frame, fidelity]);
+    return digest(picture.rgba);
+  };
+  const native = generation => ({pictureTargetGeneration: generation, pictureTarget: {kind: 'native'}});
+  try {
+    const {revision} = session.document;
+    const scrubbed = shown(await session.seek(3, 1, false, native(1), true), 3, 'draft');
+    const finished = shown(await session.seek(3, 2), 3, 'raster');
+    assert.notEqual(scrubbed, finished);
+    assert.equal(shown(await session.seek(3, 3, false, undefined, true), 3, 'raster'), finished);
+    shown(await session.seek(7, 4, true, undefined, true), 7, 'draft');
+    shown(await session.seek(7, 5, true), 7, 'raster');
+    await session.clearSkim(6);
+
+    const edit = async command => {
+      const reply = await session.editor({revision, ...command});
+      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+      return reply.result;
+    };
+    const {transform: {gesture}} = await edit({op: 'beginTransform', frame: 3, point: [48, 46]});
+    const move = async x => (await edit({op: 'updateTransform', point: [x, 46]})).state.transform.sequence;
+    const first = await move(52);
+    await session.editorPreview(revision, 3, gesture, first - 1, false, true);
+    const sequence = await move(57.5);
+    const preview = draft => session.editorPreview(revision, 3, gesture, sequence - 1, false, draft);
+    const dragged = shown(await preview(true), 3, 'draft');
+    assert.notEqual(shown(await preview(false), 3, 'raster'), dragged);
+    await edit({op: 'cancelTransform'});
+
+    await session.play(10, 7, undefined, undefined, true);
+    shown(await waitForPicture(session, 7), 10, 'draft');
+    await session.pause(8);
+    shown(await session.seek(10, 9), 10, 'raster');
+    await session.play(12, 10);
+    shown(await waitForPicture(session, 10), 12, 'raster');
+    await session.pause(11);
+    // Dragging the playhead there again finds the picture that playback finished.
+    shown(await session.seek(12, 12, false, undefined, true), 12, 'raster');
+    assert.equal(shown(await session.seek(3, 13), 3, 'raster'), finished);
+    console.log('Checked drafts and finished pictures while scrubbing, hovering, dragging and playing');
+  } finally {
+    await session.close();
+  }
+}
+
 async function checkFractionalSpatialTarget() {
   const directory = join(temp, 'fractional-spatial');
   mkdirSync(directory);
@@ -519,6 +679,73 @@ async function checkReplacedFootage() {
   } finally {
     await session.close();
   }
+}
+
+async function checkShaders() {
+  mkdirSync(join(temp, 'shaders'));
+  const project = realpathSync(join(temp, 'shaders'));
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 32x32\n[0,4) V1 plain.nothing\n[4,8) V1 shaded.nothing\n');
+  const scene = filter => `<scene width="32" height="32"><shape><rect width="100" height="100"/>
+    <fill><paint><solid color="#FF0000FF"/></paint></fill>${filter}</shape></scene>`;
+  writeFileSync(join(project, 'plain.nothing'), scene(''));
+  writeFileSync(join(project, 'shaded.nothing'), scene('<filter><shader href="green.wgsl"/></filter>'));
+  const file = join(project, 'green.wgsl');
+  writeFileSync(file, 'fn effect(p: vec2f, color: vec4f) -> vec4f {\n  return vec4f(0.0, 1.0, 0.0, 1.0);\n}\n');
+  const color = ({rgba}) => Array.from(rgba.subarray(0, 4));
+  const red = [255, 0, 0, 255], green = [0, 255, 0, 255];
+  const refused = ({message, diagnostics}) => {
+    assert.match(message, /green\.wgsl/);
+    assert.deepEqual(diagnostics.map(({code, source}) => [code, source?.file]), [['shader_refused', file]]);
+    return true;
+  };
+  for (const editor of [false, true]) {
+    const session = await NativeSession.open(bin, project, undefined, {editor});
+    try {
+      assert.deepEqual(session.document.shaders, {files: [file], allowed: false});
+      assert.deepEqual(await session.refusedShaders, [file]);
+      assert.deepEqual(color(await session.seek(0, 1)), red);
+      await assert.rejects(session.seek(4, 2), refused);
+      const movie = join(temp, `refused-${editor}.mp4`);
+      await session.startExport(movie);
+      const status = await waitUntil(() => session.exportStatus(), ({state}) => state !== 'running', 'The export did not end');
+      assert.equal(status.state, 'failed', JSON.stringify(status));
+      assert.match(status.error, /green\.wgsl/);
+      assert.equal(existsSync(movie), false);
+
+      // Consent makes a revision of its own, which is loaded like any other.
+      const changed = new Promise(resolve => session.onProjectChange(resolve));
+      await session.allowShaders();
+      await changed;
+      await assert.rejects(session.seek(4, 3), refused);
+      if (editor) {
+        const reply = await session.editor({op: 'reload', revision: session.document.revision});
+        assert.ok(reply.transition, JSON.stringify(reply.error));
+      } else {
+        await session.reopen(4);
+      }
+      assert.deepEqual(session.document.shaders, {files: [file], allowed: true});
+      assert.deepEqual(color(await session.seek(4, 4)), green);
+    } finally {
+      await session.close();
+    }
+  }
+  const session = await NativeSession.open(bin, project, undefined, {allowShaders: true});
+  try {
+    assert.deepEqual(color(await session.seek(4, 1)), green);
+  } finally {
+    await session.close();
+  }
+  const still = (name, ...flags) => {
+    const out = join(temp, name);
+    const run = spawnSync(cli, ['thumbnail', project, '--frame', '4', '--width', '32', '--out', out, ...flags], {encoding: 'utf8'});
+    return {written: existsSync(out), text: run.stdout + run.stderr};
+  };
+  const without = still('refused.png');
+  assert.equal(without.written, false);
+  assert.match(without.text, /green\.wgsl[^]*--allow-shaders/);
+  assert.equal(still('allowed.png', '--allow-shaders').written, true);
+  console.log('Checked that the shaders of a project run only with consent');
 }
 
 function playbackCommands(exchange) {
@@ -665,6 +892,31 @@ async function checkLoopPlayback() {
     await presented(await picture(8, 1));
     await send({op: 'export', path: join(temp, 'interrupted-playback.mp4')});
     await stopped(8);
+    const exported = () => waitUntil(async () => (await send({op: 'exportstatus'})).status,
+      ({state}) => state === 'completed', 'The export did not finish');
+    await exported();
+
+    // The picture that was sent last can still be acknowledged, and a seek works.
+    await play(0, 9);
+    const {frame} = await picture(9, 0);
+    const [exporting, late, replay, parked] = await exchange(
+      {op: 'export', path: join(temp, 'late-acknowledgement.mp4')},
+      {op: 'presented', frame, generation: 9},
+      {op: 'play', frame, generation: 10},
+      {op: 'seek', frame: 1, generation: 10});
+    assert.deepEqual([exporting, late, replay, parked].map(({ok}) => ok), [true, true, false, true]);
+    assert.equal(replay.error, 'export in progress');
+    assert.equal(parked.frame, 1);
+    assert.equal((await editorState()).frame, 1);
+    await exported();
+
+    // An export can start before a seek has its picture.
+    const [sought, overtaking] = await exchange(
+      {op: 'seek', frame: 0, generation: 11, pictureTarget: {kind: 'fit', width: 24, height: 24}, pictureTargetGeneration: 2},
+      {op: 'export', path: join(temp, 'overtaken-seek.mp4')});
+    assert.equal(overtaking.ok, true);
+    assert.deepEqual([sought.ok, sought.frame, sought.width, sought.height], [true, 0, 24, 24], sought.error);
+    await exported();
   });
 
   writeFileSync(index, header + '[0,1) V1 picture.nothing\n');
@@ -687,6 +939,41 @@ async function checkLoopPlayback() {
     await stopped(2, true);
   }, {editable: false});
   console.log('Checked native loop playback, completion, presentation and audio gating, reload and interruptions');
+}
+
+/** Playback shows drafts. When an export ends it, the finished picture follows. */
+async function checkExportDuringPlayback() {
+  const project = join(temp, 'export-during-playback');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 64x64\n[0,96) V1 disc.nothing\n');
+  writeFileSync(join(project, 'disc.nothing'), `<scene frame-rate="24" background="#102030ff">
+    <shape translate-y="30.6"><ellipse rx="20.5" ry="18.5"/><fill><paint><solid color="#ffc070ff"/></paint></fill>
+      <animate attributeName="translate-x">
+        <key frame="0" value="0.3" ease="linear"/><key frame="96" value="60.9"/>
+      </animate></shape></scene>`);
+  const session = await NativeSession.open(bin, project);
+  const errors = [];
+  let shown;
+  const player = new PreviewController(session, session.document,
+    {picture() {}, playback() {}, error(error) { errors.push(error.message); }},
+    picture => { shown = picture; }, () => delay(8));
+  try {
+    for (const [start, pauses] of [[2, false], [40, true]]) {
+      const playing = player.play(start);
+      await waitUntil(() => shown, picture => picture?.frame > start + 1, 'Playback did not start');
+      assert.equal(shown.render.fidelity, 'draft');
+      if (pauses) player.pause();
+      await session.startExport(join(temp, `export-during-playback-${pauses}.mp4`));
+      await playing;
+      await waitUntil(() => session.exportStatus(), ({state}) => state === 'completed', 'The export did not finish');
+      await waitUntil(() => shown, ({render}) => render.fidelity !== 'draft', 'The export left a draft on the screen');
+      assert.deepEqual(errors, []);
+    }
+  } finally {
+    await player.dispose();
+    await session.close();
+  }
+  console.log('Checked the finished picture after an export that ends playback');
 }
 
 try {
@@ -782,7 +1069,13 @@ try {
   await checkEditableReport(temp);
   await checkPathMorphReload();
   await checkReplacedFootage();
+  await checkShaders();
   await checkPictureTargets();
+  await checkNudges();
+  await checkUnusualCharacters();
+  await checkHiddenTrim();
+  await checkDrafts();
+  await checkExportDuringPlayback();
   await checkFractionalSpatialTarget();
 } finally {
   rmSync(temp, {recursive: true, force: true});

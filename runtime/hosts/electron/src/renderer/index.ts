@@ -1,5 +1,5 @@
 import type { EditorState, MediaItem, MediaPicture, ViewerDocument } from '@nothing/host-kit/types';
-import { Editor, connectViewer, type ViewerWire } from '@nothing/host-kit/viewer';
+import { connectViewer, Editor, refusedShaders, RenderRequestError, type ViewerWire } from '@nothing/host-kit/viewer';
 import { imageData } from '@nothing/host-kit/preview';
 import { mountMediaPane, type MediaSource } from '@nothing/host-kit/media';
 import { mountPropertiesPane } from '@nothing/host-kit/properties';
@@ -12,6 +12,7 @@ import { assistantAgentIcons, assistantAgentNames, type AssistantAgent, type Ass
 import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import { createCommentCapture } from './editor-comment-capture.ts';
 import { mountEditorComments } from './editor-comments.ts';
+import { failureMessage } from './failure-message.ts';
 import { mountMarkerDetails } from './marker-details.tsx';
 import { mountMasterMeter } from './master-meter.ts';
 import { mountMissingFonts } from './missing-fonts.ts';
@@ -112,11 +113,8 @@ function report(message: string, level: 'success' | 'warning' | 'error') {
   toast[level](message, { id: level + ':' + message });
 }
 
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
 function diagnostic(error: unknown) {
-  report(messageOf(error), 'error');
+  report(failureMessage(error), 'error');
 }
 
 async function mount() {
@@ -239,6 +237,11 @@ async function mount() {
     throw error;
   }
   const firstPicture = Promise.withResolvers<void>();
+  function showEditor() {
+    clearOpeningPicture();
+    startup.hidden = true;
+    firstPicture.resolve();
+  }
   const mounting = session.mountPreview({
     preview: previewCanvas,
     hud: hudCanvas,
@@ -246,10 +249,8 @@ async function mount() {
     onPicture() {
       if (showedFirstPicture) return;
       showedFirstPicture = true;
-      clearOpeningPicture();
-      startup.hidden = true;
+      showEditor();
       performance.mark('nothing-first-picture');
-      firstPicture.resolve();
     },
     editing: params.get('editing') === 'tracks' ? trackEditing : undefined,
     onTransformPreviewTiming: params.has('measureTransformPreview') ? timing => {
@@ -267,7 +268,15 @@ async function mount() {
     onEditorFeedback: feedback => report(feedback.message, 'warning'),
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
-    onFirstPictureError: firstPicture.reject,
+    onFirstPictureError(error) {
+      if (!(error instanceof RenderRequestError) || !refusedShaders(error.diagnostics).length) {
+        firstPicture.reject(error);
+        return;
+      }
+      // Without consent for its shaders the project still opens, and everything but this picture is there.
+      showEditor();
+      diagnostic(error);
+    },
     onError: diagnostic,
   });
   const [preview] = await Promise.all([mounting, firstPicture.promise]).catch(closeOnMountError);
@@ -468,7 +477,7 @@ async function mount() {
   window.reportNothingViewerStartup();
 }
 void mount().catch(error => {
-  const message = messageOf(error);
+  const message = failureMessage(error);
   startupFailed = true;
   clearOpeningPicture();
   startupStatus.textContent = 'Could not open the project.';

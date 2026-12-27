@@ -6,8 +6,7 @@ use nothing_engine::{
     AuthoringDocument, Frame, Project,
     render_policy::RenderPolicy,
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderSize, RenderSource,
-        SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderSize, RenderSource, SampleTime,
     },
 };
 use serde_json::json;
@@ -26,9 +25,6 @@ struct Args {
     /// Fit the native scene at paint time, preserving aspect ratio.
     #[arg(long, value_parser = fit, value_name = "WIDTHxHEIGHT")]
     fit: Option<RenderSize>,
-    /// Choose the Skia artwork painter. Both use the Metal compositor.
-    #[arg(long, default_value = "gpu", value_parser = ["cpu", "gpu"])]
-    painter: String,
     /// Supply a morph input, e.g. --set turn=0@0f,1@20f. Repeat for more inputs.
     #[arg(long = "set", value_name = "ID=TRACK")]
     sets: Vec<String>,
@@ -100,19 +96,13 @@ fn sample_memory(stop: std::sync::mpsc::Receiver<()>) -> Option<usize> {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let painter = if args.painter == "gpu" {
-        RenderPainter::Gpu
-    } else {
-        RenderPainter::Cpu
-    };
     let size = args.fit.unwrap_or(RenderSize::Native);
     let last = *args.frames.iter().max().context("no frames requested")?;
     let opened = Instant::now();
     let project = load(&args, last)?;
     let load_us = opened.elapsed().as_micros();
     let preparing = Instant::now();
-    let instance =
-        RenderInstance::new_with_policy(RenderBackend::Metal, painter, 1, RenderPolicy::Strict)?;
+    let instance = RenderInstance::new_with_policy(RenderBackend::Metal, 1, RenderPolicy::Strict)?;
     let session = instance.open_session()?;
     let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;
     let duration = snapshot.frame_count()?;
@@ -142,10 +132,6 @@ fn main() -> Result<()> {
             };
             let stats = &frame.trace.graphics;
             ensure!(
-                frame.render.painter == Some(painter),
-                "unexpected artwork painter"
-            );
-            ensure!(
                 stats.ncf_artwork_extent == frame.size
                     && stats.final_target_size == frame.size
                     && stats.readback_size == frame.size,
@@ -168,10 +154,10 @@ fn main() -> Result<()> {
             // Exact requests bypass the host's composite cache. Exclude even
             // partial NCF picture reuse from the repaint distribution.
             let cached =
-                frame.trace.reused_composite || stats.raster_hits > 0 || stats.raster_paints == 0;
+                frame.trace.reused_composite || stats.ncf_hits > 0 || stats.ncf_paints == 0;
             ensure!(
-                cached || stats.ncf_gpu_paints == u32::from(painter == RenderPainter::Gpu),
-                "unexpected NCF painter at frame {number}"
+                cached || stats.ncf_paints == 1,
+                "frame {number} was not painted once"
             );
             if !cold && !cached {
                 warm.push((request_us, number));
@@ -195,9 +181,8 @@ fn main() -> Result<()> {
                     "png_and_write_us": png_us,
                     "painter": frame.render.painter,
                     "size": frame.size,
-                    "raster_hits": stats.raster_hits,
-                    "raster_paints": stats.raster_paints,
-                    "ncf_gpu_paints": stats.ncf_gpu_paints,
+                    "ncf_hits": stats.ncf_hits,
+                    "ncf_paints": stats.ncf_paints,
                     "diagnostics": frame.diagnostics,
                 })
             );

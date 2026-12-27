@@ -5,6 +5,7 @@ use crate::{
     render_policy::{RenderDiagnostic, RenderFailure, RenderSourceLocation, SOURCE_COLOR_ASSUMED},
 };
 use anyhow::{Context, Result, ensure};
+use nothing_picture::{Alpha, Format};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,13 +15,10 @@ use std::{
     process::{Child, ChildStdout, Stdio},
 };
 #[cfg(feature = "host-audio")]
-use {
-    super::{DecodedFrame, IndexedVideo},
-    nothing_format::ncf::ExactTime,
-};
+use {super::IndexedVideo, nothing_format::ncf::ExactTime, nothing_picture::Pixels};
 #[cfg(all(feature = "host-audio", feature = "native-decode"))]
 use {
-    super::{FrameAlpha, probe::OpeningHeader, process::StreamingProbe},
+    super::{probe::OpeningHeader, process::StreamingProbe},
     serde::de::{DeserializeSeed, Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor},
     std::{
         fmt,
@@ -37,10 +35,12 @@ use {
 pub(super) struct Movie {
     pub(super) path: PathBuf,
     stamp: crate::project_watch::FileStamp,
-    pub(super) filter: String,
+    /// The filters that make sRGB of every picture, in the size that is asked
+    /// for. Without them pictures stay as the movie holds them, and the graphics
+    /// card finds out their colors. No processor does that in time for large ones.
+    pub(super) filter: Option<String>,
     pub(super) color_notice: Option<RenderDiagnostic>,
     pub(super) decode_threads: u8,
-    #[cfg(feature = "native-decode")]
     pub(super) keyframes: Vec<u32>,
 }
 
@@ -137,7 +137,6 @@ impl Movie {
             transfer,
             color_notice,
         );
-        #[cfg(feature = "native-decode")]
         let movie = Self {
             keyframes: probe
                 .frames
@@ -161,25 +160,31 @@ impl Movie {
     ) -> Self {
         let same_size = (source_width, source_height) == (width, height);
         let resize = format!("scale={width}:{height}:flags=lanczos");
-        let filter = match transfer {
+        let is_even = width % 2 == 0 && height % 2 == 0;
+        let is_plain = transfer == SourceTransfer::Bt709Limited { is_420: true };
+        let stays = same_size && is_even && is_plain;
+        let filter = (!stays).then(|| match transfer {
             SourceTransfer::Srgb if same_size => "format=rgba".to_owned(),
             SourceTransfer::Srgb => format!("format=rgba,{resize}"),
-            // The transfer already is sRGB. Decode the limited-range 601 matrix
+            // The transfer already is sRGB. Decode the limited-range matrix
             // directly to full-range RGB; primaries are 709/sRGB throughout.
-            SourceTransfer::Srgb601Limited => {
-                format!("{resize}:in_color_matrix=bt601:in_range=tv:out_range=pc,format=rgba")
+            SourceTransfer::SrgbLimited { matrix } => {
+                format!("{resize}:in_color_matrix={matrix}:in_range=tv:out_range=pc,format=rgba")
             }
-            SourceTransfer::Bt709Limited if same_size => BT709_TO_SRGB.to_owned(),
+            SourceTransfer::Bt709Limited { .. } if same_size => bt709_to_srgb(width, height),
             // Reconstruct full chroma at target size before transfer conversion.
-            SourceTransfer::Bt709Limited if width < source_width => {
-                format!("{resize},format=yuv444p12,{BT709_TO_SRGB}")
+            SourceTransfer::Bt709Limited { .. } if width < source_width => {
+                let convert = bt709_to_srgb(width, height);
+                format!("{resize},format=yuv444p12,{convert}")
             }
-            SourceTransfer::Bt709Limited => format!("{BT709_TO_SRGB},{resize}"),
-        };
+            SourceTransfer::Bt709Limited { .. } => {
+                let convert = bt709_to_srgb(source_width, source_height);
+                format!("{convert},{resize}")
+            }
+        });
         Self {
             path,
             stamp,
-            #[cfg(feature = "native-decode")]
             keyframes: Vec::new(),
             filter,
             color_notice,
@@ -190,6 +195,22 @@ impl Movie {
                 4
             },
         }
+    }
+
+    /// How the pictures come out.
+    pub(super) fn format(&self) -> Format {
+        match self.filter {
+            Some(_) => Format::Color(Alpha::Opaque),
+            None => Format::Video,
+        }
+    }
+
+    /// The keyframe that decoding starts from for this picture. A demuxer looks
+    /// for decode times, and with reordered packets the next keyframe can be due
+    /// before this picture shows. So seek to this one, never to the picture.
+    pub(super) fn keyframe_of(&self, ordinal: u32) -> u32 {
+        let after = self.keyframes.partition_point(|&key| key <= ordinal);
+        self.keyframes[..after].last().copied().unwrap_or(0)
     }
 
     pub(super) fn check_revision(&self) -> Result<()> {
@@ -272,8 +293,7 @@ fn upright(side_data: &[SideData]) -> bool {
 #[cfg(feature = "host-audio")]
 #[derive(Clone)]
 pub(crate) struct MovieSample {
-    pub(crate) size: [u32; 2],
-    pub(crate) frame: DecodedFrame,
+    pub(crate) frame: Pixels,
     pub(crate) color_notice: Option<RenderDiagnostic>,
 }
 
@@ -281,7 +301,6 @@ pub(crate) struct MovieSample {
 struct OpeningFrame {
     ordinal: usize,
     size: [u32; 2],
-    rgba_len: usize,
     transfer: SourceTransfer,
     color_notice: Option<RenderDiagnostic>,
     seek: Option<i64>,
@@ -425,14 +444,12 @@ impl MovieScan {
         if key != 0 && self.frames[0].key_frame == 0 {
             return Ok(None);
         }
-        let Ok(rgba_len) = super::validate_profile(frame.width, frame.height, FrameRate(1, 1))
-        else {
+        if super::validate_profile(frame.width, frame.height, FrameRate(1, 1)).is_err() {
             return Ok(None);
-        };
+        }
         Ok(Some(OpeningFrame {
             ordinal,
             size,
-            rgba_len,
             transfer,
             color_notice,
             seek: (key != 0).then_some(self.frames[key].pts),
@@ -447,7 +464,6 @@ impl MovieScan {
         let Some(OpeningFrame {
             ordinal,
             size,
-            rgba_len,
             transfer,
             color_notice,
             seek,
@@ -468,17 +484,16 @@ impl MovieScan {
             transfer,
             None,
         );
-        let Ok(rgba) = movie.decode_opening(self.frames[ordinal].pts, seek, rgba_len) else {
+        let format = movie.format();
+        let bytes = super::frame_bytes(format, size)?;
+        let Ok(bytes) = movie.decode_opening(self.frames[ordinal].pts, seek, bytes) else {
             return Ok(None);
         };
         self.check_revision()?;
         super::process::check()?;
+        let frame = Pixels::new(size, format, Arc::new(bytes));
         let sample = MovieSample {
-            size,
-            frame: DecodedFrame {
-                rgba: Arc::new(rgba),
-                alpha: FrameAlpha::Opaque,
-            },
+            frame: frame.context("the decoder gave a picture of another size")?,
             color_notice,
         };
         self.last_sample = Some((ordinal, sample.clone()));
@@ -699,7 +714,7 @@ impl Movie {
     pub(super) fn decode(
         &self,
         index: &PresentationIndex,
-        rgba_len: usize,
+        bytes: usize,
         ordinal: u32,
         _preroll: usize,
         active: &mut Option<MovieCursor>,
@@ -713,9 +728,9 @@ impl Movie {
             // farther away should skip codec preroll via the demuxer's index.
             ordinal.checked_sub(cursor.next).is_some_and(|gap| gap <= 2)
         }) {
-            // Drop the old decoder before opening another. FFmpeg uses the
-            // demuxer's keyframe index, decodes preroll, then trims at the exact
-            // source PTS. Only delivered frames cross the raw RGBA pipe.
+            // Drop the old decoder before opening another. FFmpeg starts at the
+            // keyframe, decodes preroll, then gives nothing before the picture with
+            // this exact source PTS. Only delivered frames cross the pipe.
             *active = None;
             let mut cmd = super::process::tool("ffmpeg", "ffmpeg")?;
             cmd.args([
@@ -731,26 +746,32 @@ impl Movie {
             ])
             .arg(self.decode_threads.to_string());
             let (num, den) = index.time_base;
+            let start = self.keyframe_of(ordinal);
             // Seek a microsecond early so conversion to FFmpeg's input time unit
-            // cannot round past the target. Keep the first/negative-origin case
+            // cannot round past the keyframe. Keep the first/negative-origin case
             // on the default demuxer start position.
-            let micros = i128::from(pts) * num * 1_000_000 / den - 1;
-            if ordinal > 0 && micros > 0 {
+            let micros = i128::from(index.pts[start as usize]) * num * 1_000_000 / den - 1;
+            if start > 0 && micros > 0 {
                 cmd.args(["-noaccurate_seek", "-seek_timestamp", "1", "-ss"])
                     .arg(format!("{micros}us"));
+            }
+            let mut filters = format!("select='eq(pts,{pts})+gt(selected_n,0)'");
+            let mut pixels = "yuv420p";
+            if let Some(filter) = &self.filter {
+                filters.extend([",", filter]);
+                pixels = "rgba";
             }
             let mut child = cmd
                 .arg("-i")
                 .arg(&self.path)
-                .args(["-map", "0:v:0", "-vf"])
-                .arg(format!("trim=start_pts={pts},{}", self.filter))
+                .args(["-map", "0:v:0", "-vf", &filters])
                 .args([
                     "-fps_mode",
                     "passthrough",
                     "-threads:v",
                     "1",
                     "-pix_fmt",
-                    "rgba",
+                    pixels,
                     "-f",
                     "rawvideo",
                     "pipe:1",
@@ -766,9 +787,9 @@ impl Movie {
             });
         }
         let cursor = active.as_mut().context("missing decode cursor")?;
-        let mut rgba = vec![0; rgba_len];
+        let mut frame = vec![0; bytes];
         while cursor.next <= ordinal {
-            if let Err(e) = cursor.stdout.read_exact(&mut rgba) {
+            if let Err(e) = cursor.stdout.read_exact(&mut frame) {
                 *active = None;
                 return Err(e).with_context(|| {
                     format!(
@@ -779,7 +800,7 @@ impl Movie {
             }
             cursor.next += 1;
         }
-        Ok(rgba)
+        Ok(frame)
     }
 }
 
@@ -928,7 +949,6 @@ pub(super) struct SideData {
 
 #[derive(Deserialize)]
 struct Frame {
-    #[cfg(feature = "native-decode")]
     key_frame: u8,
     #[serde(flatten)]
     color: Color,
@@ -940,13 +960,32 @@ struct Frame {
 
 /// `colorspace` applies the source EOTF and destination OETF. Keep 12-bit 4:4:4
 /// through this conversion; then use the declared matrix and range to obtain RGB.
+/// [`nothing_picture::video_color`] is the same for a pixel.
 const BT709_TO_SRGB: &str = "colorspace=iall=bt709:irange=tv:all=bt709:trc=srgb:range=pc:format=yuv444p12,scale=in_color_matrix=bt709:in_range=full:out_range=full,format=rgba";
+
+/// `BT709_TO_SRGB` for pictures of this size. `colorspace` takes even sizes only,
+/// so an odd one gets another column or row before it and loses it afterwards.
+fn bt709_to_srgb(width: u32, height: u32) -> String {
+    let [even_width, even_height] = [width, height].map(|side| side.next_multiple_of(2));
+    if [even_width, even_height] == [width, height] {
+        return BT709_TO_SRGB.to_owned();
+    }
+    // With halved chroma, `pad` would leave out the last column or row.
+    format!(
+        "format=yuv444p12,pad={even_width}:{even_height},{BT709_TO_SRGB},crop={width}:{height}:0:0"
+    )
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum SourceTransfer {
     Srgb,
-    Srgb601Limited,
-    Bt709Limited,
+    SrgbLimited {
+        matrix: &'static str,
+    },
+    Bt709Limited {
+        /// Whether every two by two pixels share how blue and how red they are.
+        is_420: bool,
+    },
 }
 
 #[derive(Default, Debug, PartialEq, Deserialize)]
@@ -979,7 +1018,7 @@ impl Color {
                 .unwrap_or(path.as_os_str())
                 .to_string_lossy();
             return Some((
-                SourceTransfer::Bt709Limited,
+                SourceTransfer::Bt709Limited { is_420: true },
                 Some(color_diagnostic(
                     path,
                     SOURCE_COLOR_ASSUMED,
@@ -1021,14 +1060,24 @@ impl Color {
                 Some("iec61966-2-1"),
                 Some("bt709"),
                 Some("tv"),
-            ) => Some(SourceTransfer::Srgb601Limited),
+            ) => Some(SourceTransfer::SrgbLimited { matrix: "bt601" }),
+            // Nothing's own exports carry these tags.
+            (
+                "yuv420p" | "yuv422p" | "yuv444p",
+                Some("bt709"),
+                Some("iec61966-2-1"),
+                Some("bt709"),
+                Some("tv"),
+            ) => Some(SourceTransfer::SrgbLimited { matrix: "bt709" }),
             (
                 "yuv420p" | "yuv422p" | "yuv444p",
                 Some("bt709"),
                 Some("bt709"),
                 Some("bt709"),
                 Some("tv"),
-            ) => Some(SourceTransfer::Bt709Limited),
+            ) => Some(SourceTransfer::Bt709Limited {
+                is_420: self.pix_fmt == "yuv420p",
+            }),
             _ => None,
         }
     }
@@ -1045,8 +1094,8 @@ fn positive_ratio(s: &str) -> Result<(i128, i128)> {
 mod tests {
     use super::*;
     use crate::media::{IndexedVideo, VideoReader};
-    use std::io::Write;
-    use std::process::Stdio;
+    use nothing_picture::Pixels;
+    use std::{io::Write, process::Stdio, sync::Arc};
 
     #[test]
     #[cfg(all(feature = "host-audio", feature = "native-decode"))]
@@ -1123,10 +1172,7 @@ mod tests {
                 for ordinal in [0, 1, 0] {
                     let (actual, _) = reader.read(&assumed, ordinal)?;
                     let (expected, _) = reader.read(&declared, ordinal)?;
-                    assert!(
-                        actual.rgba == expected.rgba,
-                        "frame {ordinal} at {width}x{height}"
-                    );
+                    assert!(actual == expected, "frame {ordinal} at {width}x{height}");
                 }
                 Ok(())
             });
@@ -1142,62 +1188,59 @@ mod tests {
     }
 
     #[test]
-    fn tagged_srgb_with_a_limited_601_matrix_keeps_its_transfer() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let raw = dir.path().join("patches.yuv");
-        let movie = dir.path().join("patches.mp4");
-        // Planar Y'CbCr: black, sRGB midgray, white, and a red primary.
-        let mut planes = Vec::new();
-        for codes in [
-            [16, 126, 235, 81],
-            [128, 128, 128, 90],
-            [128, 128, 128, 240],
-        ] {
-            let row: Vec<u8> = codes.into_iter().flat_map(|v| [v; 16]).collect();
-            planes.extend(row.repeat(16));
-        }
-        std::fs::write(&raw, planes)?;
-        let output = Command::new("ffmpeg")
-            .args([
-                "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", "64x16", "-r", "1",
-                "-i",
-            ])
-            .arg(&raw)
-            .args([
-                "-c:v",
-                "libx264",
-                "-crf",
-                "0",
-                "-preset",
-                "ultrafast",
-                "-x264-params",
-                "colorprim=bt709:transfer=iec61966-2-1:colormatrix=smpte170m",
-                "-color_range",
-                "tv",
-            ])
-            .arg(&movie)
-            .output()?;
-        ensure!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        for (w, h) in [(64, 16), (32, 8)] {
-            let source = IndexedVideo::open(&movie, w, h, FrameRate(1, 1))?;
-            let (rgba, _) = VideoReader::default().read(&source, 0)?;
-            for (i, rgb) in [[0, 0, 0], [128, 128, 128], [255, 255, 255], [254, 0, 0]]
-                .iter()
-                .enumerate()
-            {
-                let offset = 4 * ((w * h / 2 + w / 8) as usize + i * w as usize / 4);
-                assert!(
-                    rgba.rgba[offset..offset + 3]
-                        .iter()
-                        .zip(rgb)
-                        .all(|(a, b)| a.abs_diff(*b) <= 2),
-                    "at {w}×{h}, patch {i}: {:?}",
-                    &rgba.rgba[offset..offset + 3]
-                );
+    fn tagged_srgb_with_a_limited_matrix_keeps_its_transfer() -> Result<()> {
+        // Planar Y'CbCr: black, sRGB midgray, white, and a red primary, which
+        // the two matrices encode differently.
+        for (matrix, red) in [("smpte170m", [81, 90, 240]), ("bt709", [63, 102, 240])] {
+            let dir = tempfile::tempdir()?;
+            let raw = dir.path().join("patches.yuv");
+            let movie = dir.path().join("patches.mp4");
+            let mut planes = Vec::new();
+            for codes in [
+                [16, 126, 235, red[0]],
+                [128, 128, 128, red[1]],
+                [128, 128, 128, red[2]],
+            ] {
+                let row: Vec<u8> = codes.into_iter().flat_map(|v| [v; 16]).collect();
+                planes.extend(row.repeat(16));
+            }
+            std::fs::write(&raw, planes)?;
+            let output = Command::new("ffmpeg")
+                .args([
+                    "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", "64x16", "-r",
+                    "1", "-i",
+                ])
+                .arg(&raw)
+                .args(["-c:v", "libx264", "-crf", "0", "-preset", "ultrafast"])
+                .arg("-x264-params")
+                .arg(format!(
+                    "colorprim=bt709:transfer=iec61966-2-1:colormatrix={matrix}"
+                ))
+                .args(["-color_range", "tv"])
+                .arg(&movie)
+                .output()?;
+            ensure!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            for (w, h) in [(64, 16), (32, 8)] {
+                let source = IndexedVideo::open(&movie, w, h, FrameRate(1, 1))?;
+                let rgba = VideoReader::default().read(&source, 0)?.0.rgba();
+                for (i, rgb) in [[0, 0, 0], [128, 128, 128], [255, 255, 255], [254, 0, 0]]
+                    .iter()
+                    .enumerate()
+                {
+                    let offset = 4 * ((w * h / 2 + w / 8) as usize + i * w as usize / 4);
+                    assert!(
+                        rgba[offset..offset + 3]
+                            .iter()
+                            .zip(rgb)
+                            .all(|(a, b)| a.abs_diff(*b) <= 2),
+                        "{matrix} at {w}×{h}, patch {i}: {:?}",
+                        &rgba[offset..offset + 3]
+                    );
+                }
             }
         }
         Ok(())
@@ -1266,12 +1309,124 @@ mod tests {
         Ok(())
     }
 
+    /// Pictures that keep their size come without filters, and thumbnails of
+    /// the same movie with them. FFmpeg doesn't promise to round alike on every
+    /// processor.
+    #[test]
+    fn a_picture_has_the_same_colors_without_filters() -> Result<()> {
+        // Every blue with every red, each in 64 steps of brightness.
+        const SIDE: usize = 2048;
+        const FOURTH: usize = SIDE * SIDE / 4;
+        let bright = (0..SIDE * SIDE).map(|at| {
+            let [x, y] = [at % SIDE, at / SIDE];
+            let other = y / 2 * (SIDE / 2) + x / 2;
+            ((other >> 16) * 16 + y % 2 * 8 + x % 2 * 4 + other % 4) as u8
+        });
+        let blue = (0..FOURTH).map(|at| at as u8);
+        let red = (0..FOURTH).map(|at| (at >> 8) as u8);
+        let bytes: Vec<u8> = bright.chain(blue).chain(red).collect();
+        let dir = tempfile::tempdir()?;
+        let raw = dir.path().join("colors.yuv");
+        std::fs::write(&raw, &bytes)?;
+        let output = Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p"])
+            .args(["-s", &format!("{SIDE}x{SIDE}"), "-i"])
+            .arg(&raw)
+            .args(["-vf", BT709_TO_SRGB, "-pix_fmt", "rgba"])
+            .args(["-f", "rawvideo", "pipe:1"])
+            .output()?;
+        let trouble = String::from_utf8_lossy(&output.stderr);
+        ensure!(output.status.success(), "{trouble}");
+        let picture = Pixels::new([SIDE as u32; 2], Format::Video, Arc::new(bytes)).unwrap();
+        let colors = picture.rgba();
+        assert_eq!(colors.len(), output.stdout.len());
+        let apart = colors.iter().zip(&output.stdout);
+        let apart = apart.map(|(one, other)| one.abs_diff(*other));
+        assert!(apart.max() <= Some(1));
+        Ok(())
+    }
+
+    #[test]
+    fn a_movie_is_whole_however_it_is_stored_and_shown() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for ([width, height], stored, shown) in [
+            // As the timeline shows a screen of 2560 by 1600.
+            ([160, 100], "yuv420p", &[[120, 75]][..]),
+            ([1280, 720], "yuv420p", &[[853, 480], [240, 135]]),
+            // A movie of an odd size, smaller, as it is, and larger.
+            (
+                [161, 91],
+                "yuv420p",
+                &[[80, 45], [161, 91], [322, 182], [483, 273]],
+            ),
+            // They hold more colors than the usual movie does.
+            ([160, 90], "yuv422p", &[[160, 90]]),
+            ([160, 90], "yuv444p", &[[160, 90]]),
+        ] {
+            // The patches of a test above as upright stripes.
+            let raw = dir.path().join("stripes.yuv");
+            let movie = dir.path().join(format!("{width} {stored}.mkv"));
+            let mut planes = Vec::new();
+            for codes in [
+                [16, 126, 235, 120],
+                [128, 128, 128, 90],
+                [128, 128, 128, 160],
+            ] {
+                let row: Vec<u8> = (0..width).map(|x| codes[4 * x / width]).collect();
+                planes.extend(row.repeat(height));
+            }
+            std::fs::write(&raw, planes)?;
+            let output = Command::new("ffmpeg")
+                .args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p"])
+                .args(["-s", &format!("{width}x{height}"), "-r", "1", "-i"])
+                .arg(&raw)
+                .args(["-c:v", "ffv1", "-pix_fmt", stored, "-vf"])
+                .arg("setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709")
+                .arg(&movie)
+                .output()?;
+            ensure!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            for &[w, h] in shown {
+                let source = IndexedVideo::open(&movie, w as u32, h as u32, FrameRate(1, 1))?;
+                let (picture, _) = VideoReader::default().read(&source, 0)?;
+                assert_eq!(picture.size().map(|side| side as usize), [w, h]);
+                // Resizing mixes the colors only where two stripes meet.
+                let mixed = 8 * w.div_ceil(width);
+                let rgba = picture.rgba();
+                for (at, pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
+                    let [x, y] = [at % w, at / w];
+                    let stripe = 4 * x / w;
+                    if (
+                        4 * x.saturating_sub(mixed) / w,
+                        4 * (x + mixed).min(w - 1) / w,
+                    ) != (stripe, stripe)
+                    {
+                        continue;
+                    }
+                    let expected = [[0, 0, 0], [140; 3], [255; 3], [186, 125, 57]][stripe];
+                    assert!(
+                        pixel[3] == 255
+                            && pixel[..3]
+                                .iter()
+                                .zip(expected)
+                                .all(|(a, b)| a.abs_diff(b) <= 2),
+                        "{width}x{height} {stored} shown at {w}x{h}: {pixel:?} at {x}, {y}"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn seek_vfr_b_frames_at_a_nonzero_origin_after_downscaling() -> Result<()> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../fixtures/video/numbered-vfr.generated.mp4");
         let video = IndexedVideo::open(&path, 320, 180, FrameRate(30, 1))?;
-        let mut reader = VideoReader::with_limits(2 * video.rgba_len, 0);
+        let mut reader = VideoReader::with_limits(2 * video.frame_bytes, 0);
         assert_eq!(video.frame_count(), 102);
         // The immutable barcode is source ordinal n. The fixture schedules it
         // at tick n+floor(n/7). Seek on either side of long holds and GOP cuts.
@@ -1290,9 +1445,9 @@ mod tests {
         ] {
             let actual = video.resolve(tick)?;
             assert_eq!(actual, expected);
-            let (rgba, _hit) = reader.read(&video, actual)?;
+            let rgba = reader.read(&video, actual)?.0.rgba();
             let barcode = (0..7).fold(0, |id, bit| {
-                let red = rgba.rgba[4 * (172 * 320 + 8 + 8 * bit)];
+                let red = rgba[4 * (172 * 320 + 8 + 8 * bit)];
                 id | (u32::from(red > 128) << bit)
             });
             assert_eq!(barcode, expected, "source tick {tick}");
@@ -1306,17 +1461,67 @@ mod tests {
             !reader.read(&video, 2)?.1,
             "least recent frame should be evicted"
         );
-        assert_eq!(reader.bytes, 2 * video.rgba_len);
+        assert_eq!(reader.bytes, 2 * video.frame_bytes);
         let thumbnail = IndexedVideo::open(&path, 160, 90, FrameRate(30, 1))?;
         let (other_size, hit) = reader.read(&thumbnail, 2)?;
         assert!(
             !hit,
             "the same path opened at a different size needs different pixels"
         );
-        assert_eq!(other_size.rgba.len(), 160 * 90 * 4);
+        assert_eq!(other_size.size(), [160, 90]);
         reader.retain_sources(|_| false);
         assert!(reader.cursors.is_empty());
         assert_eq!(reader.bytes, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_after_a_long_hold_is_not_replaced_by_the_next_keyframe() -> Result<()> {
+        // Twelve grays with a keyframe every six. Picture 4 stays ten frames
+        // longer, so the next keyframe is due before picture 5 shows.
+        let codes: Vec<u8> = (0..12).map(|n| 16 + 18 * n).collect();
+        let dir = tempfile::tempdir()?;
+        let raw = dir.path().join("grays.yuv");
+        let movie = dir.path().join("grays.mp4");
+        let mut planes = Vec::new();
+        for &code in &codes {
+            planes.extend([code; 64 * 64]);
+            planes.extend([128; 2 * 32 * 32]);
+        }
+        std::fs::write(&raw, planes)?;
+        let output = Command::new("ffmpeg")
+            .args([
+                "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "64x64", "-r", "25",
+                "-i",
+            ])
+            .arg(&raw)
+            .args(["-vf", r"settb=1/25,setpts=N+10*gte(N\,5)"])
+            .args(["-fps_mode", "passthrough", "-enc_time_base", "1/25"])
+            .args(["-c:v", "libx264", "-g", "6", "-bf", "2", "-x264-params"])
+            .arg(
+                "scenecut=0:b-adapt=0:open-gop=0:\
+                 colorprim=bt709:transfer=iec61966-2-1:colormatrix=bt709",
+            )
+            .args(["-color_range", "tv"])
+            .arg(&movie)
+            .output()?;
+        ensure!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let source = IndexedVideo::open(&movie, 64, 64, FrameRate(25, 1))?;
+        assert_eq!(source.frame_count(), 22);
+        for (ordinal, code) in codes.into_iter().enumerate() {
+            // A reader of its own has to find the picture's place each time.
+            let picture = VideoReader::default().read(&source, ordinal as u32)?.0;
+            let shown = picture.rgba()[0];
+            let gray = (f32::from(code - 16) * 255.0 / 219.0).round() as u8;
+            assert!(
+                shown.abs_diff(gray) <= 2,
+                "picture {ordinal} is {shown}, not {gray}"
+            );
+        }
         Ok(())
     }
 
@@ -1394,7 +1599,6 @@ mod tests {
             times
                 .iter()
                 .map(|&pts| Frame {
-                    #[cfg(feature = "native-decode")]
                     key_frame: 0,
                     color: Color::default(),
                     pts,
@@ -1465,7 +1669,6 @@ mod tests {
             let frames = times
                 .iter()
                 .map(|&pts| Frame {
-                    #[cfg(feature = "native-decode")]
                     key_frame: 0,
                     color: Color::default(),
                     pts,

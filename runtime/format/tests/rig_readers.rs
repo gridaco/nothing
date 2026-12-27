@@ -55,8 +55,9 @@ fn host_fields_survive_an_unrelated_edit() -> anyhow::Result<()> {
 }
 
 #[test]
-fn performance_fields_remain_host_metadata_on_legacy_owners() -> anyhow::Result<()> {
-    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z""#;
+fn fields_of_performances_and_shaders_remain_host_metadata_on_legacy_owners() -> anyhow::Result<()>
+{
+    let fields = r#"action="menu" inputs="label" rate="fast" fade-in="yes" fade-out="no" axis="z" name="left hand""#;
     for (id, expected_rig) in [("", false), ("id='body'", true)] {
         let source = format!("<scene><group {id} {fields}/></scene>");
         let doc = NcfDocument::parse("old.nothing", source)?;
@@ -141,6 +142,7 @@ fn retiming_a_play_preserves_local_keys_and_extends_the_scene() -> anyhow::Resul
         let value = Sample {
             time: Some(&frame_time(frame, 24, 1)),
             rate: Some(&rate),
+            tracks: None,
         }
         .scalar(bar, "translate-x", Some(0.))?;
         assert_eq!(value, x, "frame {frame}");
@@ -185,6 +187,7 @@ fn interrupted_properties_blend_with_the_running_lower_track() -> anyhow::Result
         let sample = Sample {
             time: Some(&time),
             rate: Some(&rate),
+            tracks: None,
         };
         assert_eq!(sample.scalar(arm, "translate-x", Some(0.))?, x);
         assert_eq!(sample.scalar(fist, "opacity", Some(1.))?, visible);

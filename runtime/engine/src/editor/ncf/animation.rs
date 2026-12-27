@@ -108,6 +108,7 @@ impl Clock {
         Sample {
             time: Some(time),
             rate: self.rate.as_ref(),
+            tracks: None,
         }
         .scalar(owner, property.name, property.default)
         .map_err(EditorError::operation)
@@ -128,6 +129,7 @@ impl Clock {
         Sample {
             time: time.as_ref(),
             rate: self.rate.as_ref(),
+            tracks: None,
         }
         .scalar(owner, property.name, property.default)
         .map_err(EditorError::operation)
@@ -161,6 +163,7 @@ impl Clock {
         Sample {
             time: Some(&time),
             rate: self.rate.as_ref(),
+            tracks: None,
         }
         .outgoing_key(owner, name)
         .map(|key| key.and_then(|time| self.film_frame(&time)))
@@ -323,7 +326,7 @@ impl EditorSession {
             EditorError::new("notEditable", "the occurrence does not place an NCF scene")
         })?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let (target, property) = numeric_target(owner, name, self.ncf_viewport(document)?)?;
         if track_count(target, name) > 1 {
             return Err(EditorError::new(

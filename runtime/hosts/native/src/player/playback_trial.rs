@@ -160,7 +160,7 @@ impl PlaybackTrial {
                 longest_hold = longest_hold.max(next_us.saturating_sub(us));
             }
             shots.push(json!({
-                "name":shot.name, "span":[start,end], "presented_during_play":count,
+                "span":[start,end], "presented_during_play":count,
                 "within_audio_slot":on_audio_time, "by_wall_deadline":by_wall_deadline,
                 "longest_unpresented_run":largest_skip.max(end-next),
                 "longest_picture_hold_us":longest_hold,
@@ -188,6 +188,7 @@ impl PlaybackTrial {
 mod tests {
     use super::*;
     use clap::Parser;
+    use nothing_engine::{FrameRate, Shot};
 
     #[test]
     fn only_first_usable_can_overlap_thumbnail_loading() {
@@ -222,9 +223,7 @@ mod tests {
 
     #[test]
     fn duplicate_uploads_do_not_shorten_holds_across_cuts_or_at_eof() -> Result<()> {
-        let shot = |name| json!({"name":name,"duration":1,"background":{"color":[0,0,0]}});
-        let project: Project = serde_json::from_value(json!({"fps":[20,1],"size":[16,16],
-            "shots":[shot("Before"),shot("After")]}))?;
+        let project = Project::of([16, 16], FrameRate(20, 1), vec![Shot::black(1); 2]);
         let trial = PlaybackTrial {
             presents: vec![
                 (0, 0, 0, 0, true),
@@ -245,9 +244,7 @@ mod tests {
 
     #[test]
     fn an_eof_park_cannot_count_as_playing_the_last_shot() -> Result<()> {
-        let shot = |name| json!({"name":name,"duration":3,"background":{"color":[0,0,0]}});
-        let project: Project = serde_json::from_value(json!({"fps":[10,1],"size":[16,16],
-            "shots":[shot("Before"),shot("After")]}))?;
+        let project = Project::of([16, 16], FrameRate(10, 1), vec![Shot::black(3); 2]);
         let trial = PlaybackTrial {
             presents: vec![
                 (50_000, 0, 0, 0, true),

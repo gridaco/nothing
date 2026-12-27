@@ -436,6 +436,46 @@ mod tests {
         Ok(())
     }
 
+    /// The inspection of a scene doesn't list its keys yet, so they come from here.
+    #[test]
+    fn the_film_goes_from_key_to_key_of_a_property() -> Result<()> {
+        use nothing_engine::graphics::{ScalarKey, Timing};
+        let project = tempfile::tempdir()?;
+        std::fs::write(
+            project.path().join("composition.timeline"),
+            "composition fps 24/1 size 960x540\n[8,44) V1 card.nothing\n",
+        )?;
+        std::fs::write(
+            project.path().join("card.nothing"),
+            r#"<scene><shape><rect width="10" height="10"/></shape></scene>"#,
+        )?;
+        let mut h = Harness::open(project.path())?;
+        let key = |frame, value: f32| -> Result<ScalarKey> {
+            Ok(ScalarKey {
+                frame,
+                value: value.try_into()?,
+                ease: Timing::Linear,
+            })
+        };
+        let card = h.pane.model.definitions.values_mut().next();
+        card.context("missing card")?.layers[0].tracks.push(Track {
+            name: "rotate".into(),
+            keys: vec![key(4, 0.)?, key(24, 90.)?],
+        });
+
+        h.pane
+            .focus("card.nothing", Some("shape"), Some("rotate"))?;
+        h.cursor = h.pane.scope_start();
+        for (frame, value) in [(12, 0.), (32, 90.)] {
+            assert_eq!(h.click("next-key")?, Some(InspectorAction::Seek(frame)));
+            assert_eq!(h.pane.snapshot(frame)["current_value"], value);
+        }
+        assert_eq!(h.pane.snapshot(22)["current_value"], 45.);
+        assert_eq!(h.click("next-key")?, None);
+        assert_eq!(h.click("previous-key")?, Some(InspectorAction::Seek(12)));
+        Ok(())
+    }
+
     #[test]
     fn shared_scene_uses_keep_separate_occurrence_selections() -> Result<()> {
         let mut h = Harness::open("examples/route-card")?;

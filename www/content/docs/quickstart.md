@@ -14,7 +14,7 @@ Command Line Tools, Rust through [rustup](https://rustup.rs/), and Homebrew.
 [Native setup](https://github.com/gridaco/nothing/blob/main/runtime/README.md#run-the-first-film)
 
 ```sh
-brew install just ffmpeg sdl2 webp ninja
+brew install just ffmpeg sdl2 webp
 git clone https://github.com/gridaco/nothing.git
 cd nothing
 export NOTHING_CHECKOUT="$(pwd -P)"

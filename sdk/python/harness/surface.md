@@ -74,6 +74,7 @@ public members. Ordinary Python tuple utilities are outside this list.
 | targetable | nothing.recipes.during → along |
 | blur | nothing.recipes.during → backdrop_blur |
 | shadow | nothing.recipes.during → drop_shadow |
+| shader | nothing.recipes.during → shader |
 | mask | nothing.recipes.during → mask |
 | morph | nothing.recipes.during → morph |
 | pose | nothing.recipes.during → pose |
@@ -184,11 +185,13 @@ public members. Ordinary Python tuple utilities are outside this list.
 | stroke | brush | [One ink source per stroke](../../../runtime/wg/sdk-harness/graphics.md#interface-decisions) |
 | brush | type spacing phase orient seed angle_variation size_variation overlap slice | [Mode and prerequisites](../tests/test_brush.py) |
 | brush | positions widths | [Width profile](../tests/test_brush.py) |
-| group boolean circle ellipse line path polygon rect text link inline use | backdrop_blur blur drop_shadow inner_shadow | [Backdrop and ordered source effects](../tests/test_effects.py) |
+| group boolean circle ellipse line path polygon rect text link inline use | backdrop_blur | [Backdrop blur](../tests/test_effects.py) |
+| group boolean circle ellipse line path polygon rect text link inline use camera | blur drop_shadow inner_shadow shader | [Ordered steps of one filter](../tests/test_effects.py) |
 | rect | box_shadow | [Box geometry](../tests/test_effects.py) |
 | blur | sigma | [Blur radius](../tests/test_effects.py) |
 | shadow box-shadow | color dx dy sigma | [Independent repeated effects](../tests/test_effects.py) |
 | box-shadow | inset spread | [Box shadow controls](../tests/test_effects.py) |
+| shader | — | [One property for each control, read by its own name](../tests/test_effects.py) |
 | text span | append span | [Literal copy and child ownership](../tests/test_text_tracks.py) |
 | text span | value size font weight | [Leaf copy and inherited styles](../../../runtime/wg/sdk-harness/film-animation.md#six-decisions-for-text) |
 | span | fill | [First local layer](../../../runtime/wg/sdk-harness/api-review.md#one-paint-two-uses) |

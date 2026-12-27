@@ -79,6 +79,8 @@ FILES = {
     # A PNG signature and nothing a decoder can read. A chunk of length 0
     # whose type is not four letters, which also keeps the file binary.
     "broken.png": b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x00not an image",
+    # The first half of steps.png. The file ends in the middle of a row.
+    "cut.png": gray_alpha(100, 20, steps)[:2044],
 }
 
 if __name__ == "__main__":

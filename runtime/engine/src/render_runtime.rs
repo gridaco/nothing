@@ -24,32 +24,13 @@ pub enum RenderBackend {
     Metal,
 }
 
-/// How the Skia artwork painter produces pixels for the GPU compositor.
+/// What paints artwork. There is one painter, and it works on the graphics card.
+/// A receipt still names it, because clients of earlier releases ask for it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RenderPainter {
-    /// Use the build's default, including its `NOTHING_SKIA_GPU=0` override.
     #[default]
-    Auto,
-    /// Rasterize artwork on the CPU and upload the pixels for composition.
-    Cpu,
-    /// Paint artwork directly on the compositor's GPU device.
     Gpu,
-}
-
-impl RenderPainter {
-    pub(crate) fn resolve(self) -> Self {
-        if self != Self::Auto {
-            return self;
-        }
-        if cfg!(feature = "skia-gpu")
-            && std::env::var_os("NOTHING_SKIA_GPU").is_none_or(|v| v != "0")
-        {
-            Self::Gpu
-        } else {
-            Self::Cpu
-        }
-    }
 }
 
 /// Deliver the native raster dimensions or fit the authored viewport within pixel bounds.
@@ -147,6 +128,7 @@ pub struct RenderSession {
 }
 
 /// Latest-only delivery within this stream. Each accepted replacement settles older requests.
+/// Only a stream can ask for drafts. What a session submits is always finished.
 pub struct RenderStream {
     shared: Arc<Shared>,
     session: SessionId,
@@ -214,7 +196,6 @@ struct Shared {
     changed: Condvar,
     capacity: usize,
     backend: RenderBackend,
-    painter: RenderPainter,
     policy: RenderPolicy,
 }
 
@@ -227,29 +208,14 @@ impl RenderInstance {
     /// The positive capacity includes queued work, running work, and outcomes waiting
     /// for their handles to take them. Each accepted request occupies one slot.
     pub fn new(backend: RenderBackend, capacity: usize) -> Result<Self> {
-        Self::new_with_painter(backend, RenderPainter::Auto, capacity)
-    }
-
-    /// Select the artwork painter independently of the compositor backend.
-    /// GPU artwork requires a build with the `skia-gpu` feature.
-    pub fn new_with_painter(
-        backend: RenderBackend,
-        painter: RenderPainter,
-        capacity: usize,
-    ) -> Result<Self> {
-        Self::new_with_policy(backend, painter, capacity, RenderPolicy::default())
+        Self::new_with_policy(backend, capacity, RenderPolicy::default())
     }
 
     pub fn new_with_policy(
         backend: RenderBackend,
-        painter: RenderPainter,
         capacity: usize,
         policy: RenderPolicy,
     ) -> Result<Self> {
-        ensure!(
-            painter != RenderPainter::Gpu || cfg!(feature = "skia-gpu"),
-            "GPU artwork painting is unavailable in this build"
-        );
         ensure!(capacity > 0, "render capacity must be positive");
         ensure!(
             backend != RenderBackend::Metal || cfg!(target_os = "macos"),
@@ -260,7 +226,6 @@ impl RenderInstance {
             changed: Condvar::new(),
             capacity,
             backend,
-            painter,
             policy,
         });
         let worker = {
@@ -313,13 +278,18 @@ impl RenderSession {
         self.id
     }
 
+    /// `allow_shaders` is whether the shaders of that project may run.
     pub fn open_snapshot(
         &self,
         path: &Path,
         revision: u64,
         source: RenderSource,
+        allow_shaders: bool,
     ) -> Result<RenderSnapshot> {
-        self.capture(revision, || SourceSnapshot::open(path, &source))
+        self.capture(revision, || {
+            let snapshot = SourceSnapshot::open(path, &source)?;
+            Ok(snapshot.with_shaders(allow_shaders))
+        })
     }
 
     pub fn snapshot(
@@ -396,8 +366,9 @@ impl RenderSession {
         sample: SampleTime,
         size: impl Into<RenderSize>,
     ) -> Result<RenderRequest, AdmissionError> {
+        let size = size.into();
         self.shared
-            .submit(self.id, None, snapshot, sample, size.into())
+            .submit(self.id, None, snapshot, sample, size, false)
     }
 
     pub fn close(&self) {
@@ -422,8 +393,30 @@ impl RenderStream {
         sample: SampleTime,
         size: impl Into<RenderSize>,
     ) -> Result<RenderRequest, AdmissionError> {
+        self.replace(snapshot, sample, size.into(), false)
+    }
+
+    /// Ask for a picture on the way to another one. It may be a draft, and its
+    /// fidelity says so if it is one.
+    pub fn submit_draft(
+        &self,
+        snapshot: &RenderSnapshot,
+        sample: SampleTime,
+        size: impl Into<RenderSize>,
+    ) -> Result<RenderRequest, AdmissionError> {
+        self.replace(snapshot, sample, size.into(), true)
+    }
+
+    fn replace(
+        &self,
+        snapshot: &RenderSnapshot,
+        sample: SampleTime,
+        size: RenderSize,
+        draft: bool,
+    ) -> Result<RenderRequest, AdmissionError> {
+        let stream = Some(self.id);
         self.shared
-            .submit(self.session, Some(self.id), snapshot, sample, size.into())
+            .submit(self.session, stream, snapshot, sample, size, draft)
     }
 
     pub fn close(&self) {
@@ -554,6 +547,7 @@ impl Shared {
         snapshot: &RenderSnapshot,
         sample: SampleTime,
         size: RenderSize,
+        draft: bool,
     ) -> Result<RenderRequest, AdmissionError> {
         if snapshot.id.session != session {
             return Err(AdmissionError::Invalid(anyhow!(
@@ -562,11 +556,10 @@ impl Shared {
         }
         let plan = snapshot
             .source
-            .validate_sample(&sample, size)
+            .validate_sample(&sample, size, draft)
             .map_err(AdmissionError::Invalid)?;
         let source = Arc::clone(&snapshot.source);
         let backend = self.backend;
-        let painter = self.painter;
         let policy = self.policy;
         let id = snapshot.id;
         self.admit(
@@ -583,7 +576,7 @@ impl Shared {
                     if prepared.len() == PREPARED_LIMIT {
                         prepared.pop_back();
                     }
-                    let mut evaluator = source.prepare_with_policy(backend, painter, policy)?;
+                    let mut evaluator = source.prepare_with_policy(backend, policy)?;
                     evaluator.revision = id.revision;
                     (id, evaluator)
                 };
@@ -726,6 +719,8 @@ fn run_worker(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    use crate::Shot;
     use std::{sync::mpsc, time::Duration};
 
     fn snapshot(session: &RenderSession) -> SnapshotId {
@@ -911,13 +906,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn public_requests_deliver_independent_retained_pictures() -> Result<()> {
-        let project = |color: [u8; 3]| -> Result<Project> {
-            Ok(serde_json::from_value(serde_json::json!({
-                "size": [16, 8],
-                "fps": [24, 1],
-                "shots": [{"duration": 8, "background": {"color": color}}]
-            }))?)
-        };
+        let project = |color| Project::of([16, 8], FrameRate(30, 1), vec![Shot::colored(8, color)]);
         let picture = |request: RenderRequest, snapshot: &RenderSnapshot| -> Result<Frame> {
             let expected = request.id();
             let completion = request.wait();
@@ -934,9 +923,9 @@ mod tests {
         let runtime = RenderInstance::new(RenderBackend::Metal, 3)?;
         let a = runtime.open_session()?;
         let b = runtime.open_session()?;
-        let mut edit = project([255, 0, 0])?;
+        let mut edit = project([255, 0, 0]);
         let original = a.snapshot(&edit, 7, RenderSource::Project)?;
-        let other = b.snapshot(&project([0, 0, 255])?, 7, RenderSource::Project)?;
+        let other = b.snapshot(&project([0, 0, 255]), 7, RenderSource::Project)?;
         let sample = || SampleTime::Frame(3);
         let bounds = [8, 8];
         assert!(matches!(
@@ -953,7 +942,7 @@ mod tests {
         ));
         let first = a.submit(&original, sample(), bounds)?;
         let second = b.submit(&other, sample(), bounds)?;
-        edit.shots[0].background.as_mut().unwrap().color = [0, 255, 0];
+        edit.shots[0].background = Some([0, 255, 0]);
         let revision = a.snapshot(&edit, 8, RenderSource::Project)?;
         let third = a.submit(&revision, sample(), bounds)?;
 
@@ -967,48 +956,9 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(all(target_os = "macos", feature = "skia-gpu"))]
+    #[cfg(target_os = "macos")]
     #[test]
-    fn instances_can_select_cpu_and_gpu_artwork_independently() -> Result<()> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join("art.nothing");
-        std::fs::write(
-            &path,
-            r##"<scene width="16" height="8" frame-rate="24">
-                <shape>
-                    <rect anchor-u="0" anchor-v="0" width="16" height="8"/>
-                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
-                </shape>
-            </scene>"##,
-        )?;
-        let cpu = RenderInstance::new_with_painter(RenderBackend::Metal, RenderPainter::Cpu, 1)?;
-        let gpu = RenderInstance::new_with_painter(RenderBackend::Metal, RenderPainter::Gpu, 1)?;
-        let submit = |instance: &RenderInstance| -> Result<(RenderSession, RenderRequest)> {
-            let session = instance.open_session()?;
-            let snapshot = session.open_snapshot(&path, 1, RenderSource::Project)?;
-            let request = session.submit(&snapshot, SampleTime::Frame(0), [16, 8])?;
-            Ok((session, request))
-        };
-        let (_cpu_session, cpu_picture) = submit(&cpu)?;
-        let (_gpu_session, gpu_picture) = submit(&gpu)?;
-        for (outcome, expected_gpu_paints) in [
-            (cpu_picture.wait().outcome, 0),
-            (gpu_picture.wait().outcome, 1),
-        ] {
-            let frame = match outcome {
-                RenderOutcome::Picture(frame) => frame,
-                RenderOutcome::Failed(error) => return Err(error),
-                RenderOutcome::Cancelled => anyhow::bail!("picture request was cancelled"),
-            };
-            assert_eq!(frame.trace.graphics.ncf_gpu_paints, expected_gpu_paints);
-            assert_eq!(&frame.rgba[..4], &[255, 0, 0, 255]);
-        }
-        Ok(())
-    }
-
-    #[cfg(all(target_os = "macos", feature = "skia-gpu"))]
-    #[test]
-    fn fitted_cover_renders_a_dense_scene_with_gpu_artwork() -> Result<()> {
+    fn fitted_cover_renders_a_dense_scene() -> Result<()> {
         use std::fmt::Write as _;
 
         let directory = tempfile::tempdir()?;
@@ -1036,10 +986,9 @@ mod tests {
             </scene>"#,
         )?;
 
-        let instance =
-            RenderInstance::new_with_painter(RenderBackend::Metal, RenderPainter::Gpu, 1)?;
+        let instance = RenderInstance::new(RenderBackend::Metal, 1)?;
         let session = instance.open_session()?;
-        let snapshot = session.open_snapshot(&cover, 0, RenderSource::Project)?;
+        let snapshot = session.open_snapshot(&cover, 0, RenderSource::Project, false)?;
         let completion = session
             .submit(&snapshot, SampleTime::Frame(0), [320, 180])?
             .wait();
@@ -1049,19 +998,11 @@ mod tests {
             RenderOutcome::Cancelled => anyhow::bail!("cover render was cancelled"),
         };
         assert_eq!(frame.size, [320, 180]);
-        assert_eq!(frame.trace.graphics.ncf_gpu_paints, 1);
+        assert_eq!(frame.trace.graphics.ncf_paints, 1);
         assert_eq!(&frame.rgba[..4], &[0, 0, 255, 255]);
         let center = (4 * 320 + 4) * 4;
         assert_eq!(&frame.rgba[center..center + 4], &[0, 255, 0, 255]);
         Ok(())
-    }
-
-    #[cfg(not(feature = "skia-gpu"))]
-    #[test]
-    fn explicit_gpu_artwork_requires_the_build_feature() {
-        assert!(
-            RenderInstance::new_with_painter(RenderBackend::Auto, RenderPainter::Gpu, 1).is_err()
-        );
     }
 
     #[test]
@@ -1082,5 +1023,50 @@ mod tests {
         close.join().unwrap();
         assert!(session.open_stream().is_err());
         Ok(())
+    }
+
+    /// Every edit opens another engine, and playback, exports and thumbnails
+    /// have engines of their own.
+    #[test]
+    fn two_engines_can_work_at_the_same_time() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let scene = |name, content: String| {
+            let path = folder.path().join(name);
+            let xml = format!(r#"<scene width="60" height="60">{content}</scene>"#);
+            std::fs::write(&path, xml)?;
+            SourceSnapshot::open(&path, &Default::default())
+        };
+        let dot = |number: usize| {
+            let (x, y) = (number % 20 * 3, number / 20 * 3);
+            format!(
+                r##"<shape>
+                    <rect anchor-u="0" anchor-v="0" offset-x="{x}" offset-y="{y}" width="3" height="3"/>
+                    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>"##
+            )
+        };
+        let mut heavy: String = (0..400).map(dot).collect();
+        for _ in 0..8 {
+            heavy = format!(r#"<group><filter><blur sigma="1"/></filter>{heavy}</group>"#);
+        }
+        let scenes = [
+            scene("heavy.nothing", heavy)?,
+            scene("small.nothing", dot(0))?,
+        ];
+        let paint = |scene: &SourceSnapshot| -> Result<_> {
+            Ok(scene.prepare(RenderBackend::Auto)?.render(0)?.rgba)
+        };
+        let ten_times = |scene| -> Result<()> {
+            let first = paint(scene)?;
+            ensure!(first.contains(&255), "nothing was painted");
+            for _ in 1..10 {
+                ensure!(paint(scene)? == first, "it looks different");
+            }
+            Ok(())
+        };
+        thread::scope(|scope| {
+            let both = (scenes.each_ref()).map(|scene| scope.spawn(move || ten_times(scene)));
+            both.into_iter().try_for_each(|one| one.join().unwrap())
+        })
     }
 }

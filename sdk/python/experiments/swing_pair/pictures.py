@@ -1,6 +1,6 @@
 """Compare strict Metal frames with both cuts and probe live editor reloads.
 
-From runtime/ with Pillow, host-audio and skia-gpu, use a new output directory:
+From runtime/ with Pillow and host-audio, use a new output directory:
 PYTHONPATH=../sdk/python python -B -m experiments.swing_pair.pictures CASES OUTPUT
 """
 

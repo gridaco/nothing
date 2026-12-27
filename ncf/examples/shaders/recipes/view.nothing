@@ -1,0 +1,12 @@
+<!-- A small view of the shore. The recipes beside it place this scene on their cards. -->
+<scene width="152" height="112" frame-rate="24" background="#BFDCEBFF">
+  <shape>
+    <circle offset-x="108" offset-y="20" r="8"/>
+    <fill><paint><solid color="#FFF8E2FF"/></paint></fill>
+  </shape>
+  <sequence href="../shore.nothing" begin="0f" dur="48f" source-start="0s" translate-x="-96" scale-x="0.56" scale-y="0.56"/>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-y="82" width="152" height="30"/>
+    <fill><paint><solid color="#9CC3D3FF"/></paint></fill>
+  </shape>
+</scene>

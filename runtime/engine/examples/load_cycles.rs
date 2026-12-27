@@ -13,7 +13,7 @@ fn main() -> Result<()> {
         .context("expected project path")?;
     let project = Project::load(Path::new(&project_path))?;
     ensure!(
-        project.shots.len() == 1 && project.shots[0].source_in == 0 && project.duration()? == 3600,
+        project.shots.len() == 1 && project.duration()? == 3600,
         "use the generated 120-second playback load"
     );
     let source = project.shots[0].source.clone();

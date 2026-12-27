@@ -16,7 +16,7 @@ The session returns the active scope, playhead, selection, track states, HUD geo
 
 ## Control API
 
-Run `just host-native` from `runtime/`, then open a control pipe with `target/debug/nothing editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF.
+Run `just host-native` from `runtime/`, then open a control pipe with `target/debug/nothing editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF. If you trust the project, `--allow-shaders` lets its shaders run. [Consent](host-protocol.md#shaders-need-consent)
 
 An edit result can carry `feedback` for a recognized interaction the session declines. A rejection carries `kind: "rejection"`, a stable `code`, and a user-facing `message`. The reply includes the current state and has no document change for a rejected edit. Feedback belongs to that reply and is absent from later state queries. Hosts decide where and for how long to show it. Request failures continue to use the structured `error` reply.
 
@@ -31,7 +31,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `inspect` | Return the working revision's placements, shared definitions, and `fontReport` with the authored uses of each missing family. |
 | `seek` | Set the playhead to a project `frame`. Return state. |
 | `enterScope` | Supply `revision` and `scope`. Use `root` or the occurrence of a placed composition. Return state. |
-| `hitTest` | Supply `revision`, `frame` and `point` as `[x,y]`. Return hits ordered front to back and report unsupported coverage when it can obstruct the answer. A clear point over exposed implicit shot footage returns its `fallbackPlacement`. With `pixel`, the size of one screen pixel in picture pixels, the point comes from a pointer and a near miss of a slender layer still picks it. Without it the point is exact. `selectAt`, `hoverAt` and `beginMarquee` take `pixel` too. |
+| `hitTest` | Supply `revision`, `frame` and `point` as `[x,y]`. Return hits ordered front to back and report unsupported coverage when it can obstruct the answer. A clear point over exposed implicit shot footage returns its `fallbackPlacement`. A pointer can send `pixel`, the size of one screen pixel in picture pixels, with its point, here and with `selectAt`, `hoverAt` and `beginMarquee`. It gives handles their reach. Layers are hit [exactly](#how-near-a-pointer-has-to-come). |
 | `selectAt` | Use the hit test arguments to select the frontmost known layer or the fallback shot placement. A clear miss clears selection. Uncertain coverage ahead of every hit returns `indeterminateHit`. |
 | `hoverAt`, `setHover`, `clearHover` | `hoverAt` supplies a `revision`, `frame` and `point`. `setHover` supplies a `revision`, displayed `frame` and `layer` as `{occurrence,layers}`. `clearHover` supplies a `revision`. Each returns state with an optional `hover` layer reference. |
 | `viewportInput` | Supply a displayed `revision`, `frame` and input `phase`. The session resolves selection, marquee and transform actions. Return `state` and any document `change`. [Viewport pointer input](#viewport-pointer-input) |
@@ -67,7 +67,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `undo`, `redo` | Supply `revision`. Replay one selection or document step. Return state and any document change. [Undo and redo](#undo-and-redo) |
 | `save`, `reload` | Supply `revision`. A session writes each finished edit as it is made, so `save` has something to write only after a write that failed, or in a session opened to keep a draft. `reload` reads in a change from outside. It accepts `discardChanges: true` to discard a dirty draft explicitly. [Writing as it goes](#writing-as-it-goes-beside-another-writer) |
 | `render` | Sample the accepted working document at `revision` and `frame`. Optional `points` request up to 64 in-bounds RGBA pixels for headless checks. Return the frame size, pixels and render trace. |
-| `editorPreview` | Sample a tentative picture. Supply the `revision` and `frame`, plus the transform `gesture` or text `session` as `gesture` and a positive `sequence`. Return the requested or a newer completed sequence with the same picture fields as `render`. Optional `points` use the same coordinates and limit. |
+| `editorPreview` | Sample a tentative picture. Supply the `revision` and `frame`, plus the transform `gesture` or text `session` as `gesture` and a positive `sequence`. Return the requested or a newer completed sequence with the same picture fields as `render`. Like those of `render`, its pictures are finished, never drafts. Optional `points` use the same coordinates and limit. |
 
 The CLI can emit `stateChanged` after an external save or conflict. The Electron harness runs `nothing-host --editor PROJECT`. It sends the same commands as the `command` field of a sidecar `editor` request. A picture-producing transition returns the new inspection and parked picture together. A marker-only transition returns the new inspection and keeps the current presentation. [Native host protocol](host-protocol.md)
 
@@ -82,7 +82,7 @@ Point queries traverse the active scopes front to back. NCF shapes use their fil
 
 An image paint uses its host shape's hit area. A linked movie uses its prepared display bounds during the active sequence interval, with the authored transforms and applicable masks. A referenced NCF sequence hits as a single target in its parent. Clicking exposed timeline footage selects its placement after a clear point miss. Hover and marquee target authored layers.
 
-The editor and render workers read the same accepted artwork, prepared media and bound font faces. A candidate replacement is prepared and validated before adoption. [NCF picking tests](../engine/tests/ncf_cutover.rs) · [Native renderer tests](../engine/src/render/ncf.rs)
+The editor and render workers read the same accepted artwork, prepared media and bound font faces. A candidate replacement is prepared and validated before adoption. [NCF picking tests](../engine/tests/ncf_cutover.rs) · [Hit areas](../engine/src/render/ncf/pick.rs) · [Selection outlines](../engine/src/render/ncf/editor.rs)
 
 ### What the outline shows
 
@@ -90,7 +90,7 @@ The engine decides what is drawn for a layer, and a host presents the tile it ra
 
 - **The box.** `showing` is the transformed layer box clipped to the picture viewport and expressed as a polygon in picture pixels. Mask extents for the NCF outline are tracked with contour and text baseline marks. [HUD follow-ups](../wg/todos/editor.md#ncf-baseline-parity)
 - **Selected and hovered.** A selected layer shows its box and available transform handles. A hovered layer shows a lighter outline.
-- **Size meter.** The selection shows one width × height label, in picture pixels, rounded to one decimal where needed. For one visible layer it measures the transformed lengths of the layer's own axes. Several visible selected layers use their combined picture-space bounds. During an active shared transform the meter follows the transformed shared box. The label sits just outside the edge that faces most directly down in the view. It follows that edge's angle with upright text and keeps its screen size as the host zooms. [Measurement](../engine/hud/src/size_meter.rs) · Size meter regression (`b95c2ded:n4/engine/tests/editor_size_meter.rs`)
+- **Size meter.** The selection shows one width × height label, in picture pixels, rounded to one decimal where needed. For one visible layer it measures the transformed lengths of the layer's own axes. Several visible selected layers use their combined picture-space bounds. During an active shared transform the meter follows the transformed shared box. The label sits just outside the edge that faces most directly down in the view. It follows that edge's angle with upright text and keeps its screen size as the host zooms. [Measurement and its tests](../engine/hud/src/size_meter.rs) · [Drawing and its tests](../engine/src/editor/hud.rs)
 - **Precision cues.** An active alignment draws a red guide in picture space. Holding Option while hovering a different layer or open space in the frame shows the distances from the visible selection bounds to the hovered layer or picture frame, in picture pixels. These cues add no pointer targets. [Alignment](../engine/hud/src/snap.rs) · [Spacing](../engine/hud/src/measurement.rs)
 
 [Outline drawing](../engine/src/editor/hud.rs) · [Window regression](../hosts/electron/test/electron-ncf.cjs)
@@ -108,7 +108,7 @@ A host may show the picture at any size and may show only part of it. The outlin
 
 Line widths are in points and become whole surface pixels. The selected box uses a single one-point blue stroke. Detail marks use a one-point lighter blue stroke and hover uses two points in the lighter blue. The corners of a box and the ends of a baseline are snapped so a straight edge fills whole pixels. A contour is placed exactly. Visible corner grips are white eight-point squares with blue edges and follow the box's rotation. The size meter uses the same selection blue with white text. A view the engine cannot draw for is refused with `invalidRequest`.
 
-A pointer command still reports `pixel` in the host's own pointer units, which are CSS pixels in a browser. A zoomed-in view therefore forgives fewer picture pixels. [Drawing](../engine/src/editor/hud.rs) · Regression (`b95c2ded:n4/engine/tests/editor_outline.rs`)
+A pointer command still reports `pixel` in the host's own pointer units, which are CSS pixels in a browser. A zoomed-in view therefore forgives fewer picture pixels. [Drawing and its tests](../engine/src/editor/hud.rs)
 
 The presenter can reproject the last accepted tile on the same picture while a resize or zoom is being drawn. On a seek or edit, it can retain a compatible selection's tile briefly as visual feedback while requesting the HUD for the displayed picture. This provisional raster has no role in picking. An empty response clears the outline when it answers the current request for the current view. A reply for a superseded frame cannot replace the outline. [Presenter](../web/editor-kit/src/view/editor-hud.ts)
 
@@ -216,7 +216,7 @@ the compositor catches up. A resize keeps its last sharp tile until the native
 HUD for an updated pose arrives. Grip sizes, line width and labels use the
 current view density.
 
-`transform.previewValues` is the complete set of values the current pose changes at the held frame. Each member carries a `layer` reference and a `values` map keyed by property name. Omitting it restores the display to accepted values. The inspector can overlay these values immediately on the accepted `properties` list. The list's property metadata and keys stay on the accepted revision. A changed `up` or `finishTransform` reply carries `transformValues` in the same shape for the exact terminal sample. Cancel ends the overlay and reveals the accepted values.
+`transform.previewValues` is the complete set of values the current pose changes at the held frame. Each member carries a `layer` reference and a `values` map keyed by property name. Omitting it restores the display to accepted values. The inspector can overlay these values immediately on the accepted `properties` list. The list's property metadata and keys stay on the accepted revision. A changed `up` or `finishTransform` reply carries `transformValues` in the same shape for the exact terminal sample. So does the reply to `transformLayer`, `nudgeSelection`, `centerPivot` and `setGeometryAnchor`, for what the edit wrote. Cancel ends the overlay and reveals the accepted values.
 
 While held, Rust samples the typed tentative pose for the HUD and picture.
 The held transform publishes a new HUD version when the pose or guides change,
@@ -354,7 +354,7 @@ An overlay or a sound starts where the shot beside it lands, or on the frame wit
 
 **Scope and clock.** The rows go into the index of `scope`, a use of a composition, or of the scope the editor shows. `frame` counts on that index's clock. A path inside a new row or a new artwork file is written from the folder it is in.
 
-**Import.** A file from outside the film is copied into `assets/` under the opened folder, so the folder stays one unit that can be moved. The same file brought in twice is one file, and another file of that name gets a number. With `link`, nothing is copied and the row names the file where it is. A file already under the opened folder is used in place. Import is not part of the edit: undo does not remove the copy.
+**Import.** A file from outside the film is copied into `assets/` under the opened folder, so the folder stays one unit that can be moved. The same file brought in twice is one file, and another file of that name gets a number. With `link`, nothing is copied and the row names the file where it is. A file already under the opened folder is used in place, and an edit inside it is written to that file. Import is not part of the edit: undo does not remove the copy.
 
 **New artwork files.** Auto-save writes the file with the drop. In manual-save mode, the file remains in the draft until `save`. Undo removes its row and drops any unwritten file from the draft. An already written file stays on disk.
 
@@ -385,20 +385,32 @@ One command takes clips and layers out as one edit. What it does to the film aro
 
 ### Reading and setting a value
 
-The engine describes the properties of each NCF drawable or its geometry. A
-host lists them and sends a typed value by name.
+The engine describes the properties of a drawable and its geometry, of a plane
+and of a perspective camera. A host lists them and sends a value by name.
 [Commands](../engine/src/editor/properties.rs) · [Native regression](../engine/tests/ncf_properties.rs)
 
-| Property | Type | Owner | Default |
-| --- | --- | --- | --- |
-| `translate-x`, `translate-y`, `pivot-x`, `pivot-y` | pixels | drawable | 0 |
-| `rotate`, `skew-x` | degrees | drawable | 0 |
-| `scale-x`, `scale-y` | factor | drawable | 1 |
-| `opacity` | number from 0 to 1 | drawable | 1 |
-| `x`, `y`, `width`, `height` | pixels | rectangle | 0 for position, required size |
-| `copy` | multiline text | literal text | empty |
+| Property | Group | Unit | Owner | Default |
+| --- | --- | --- | --- | --- |
+| `translate-x`, `translate-y`, `pivot-x`, `pivot-y` | Transform | `px` | drawable | 0 |
+| `rotate`, `skew-x` | Transform | `deg` | drawable | 0 |
+| `scale-x`, `scale-y` | Transform | | drawable | 1 |
+| `opacity`, from 0 to 1 | Appearance | | drawable | 1 |
+| `u`, `v`, `along`, `vertex` | Attachment | | drawable that states them | none |
+| `width`, `height` | Geometry | `px` | rectangle | none |
+| `r` | Geometry | `px` | circle | none |
+| `rx`, `ry` | Geometry | `px` | ellipse | none |
+| `anchor-u`, `anchor-v` | Geometry | | rectangle, circle, ellipse | 0.5 |
+| `offset-x`, `offset-y` | Geometry | `px` | rectangle, circle, ellipse | 0 |
+| `copy` | Text | | text | empty |
+| `translate-x`, `translate-y`, `translate-z` | Transform | | plane | 0 |
+| `rotate-x`, `rotate-y`, `rotate` | Transform | `deg` | plane | 0 |
+| `position-x`, `position-y`, `position-z` | Transform | | camera | the middle of the scene for x and y, 1000 for z |
+| `rotate-x`, `rotate-y`, `roll` | Transform | `deg` | camera | 0 |
+| `clip-near`, `clip-far` | Optics | | camera | 0.1, 100000 |
+| `focal-length-mm`, `sensor-width-mm` | Optics | `mm` | camera | 50, 36 |
+| `f-stop`, `focus-distance` | Optics | | camera | 0, 1000 |
 
-**What `properties` returns.** Each property has its `name`, the `group` a pane lists it under (`layer`, `transform`, `compositing`, `fill` or `text`, each listed together), its `type` of `number`, `pair`, `colour`, `text` or `choice`, its `default`, and where they apply a `range`, a `unit` of `px` or `deg`, the `choices`, `lines` for a text that may break, and whether it is `keyable`. A value is a number, two numbers, a colour as `#rrggbb` or `#rrggbbaa`, or a string. Its `state` says what the file holds:
+**What `properties` returns.** Each property has its `name`, the `group` a pane lists it under, its `type`, which is `text` for `copy` and `number` for all others, its `default`, which is `null` where the file has to state the value, and where they apply a `range`, a `unit`, `lines` for a text that may break, and whether it is `keyable`. The properties of a group come together. Its `state` says what the file holds:
 
 | `state` | The file | `value` | Can be set |
 | --- | --- | --- | --- |
@@ -416,17 +428,17 @@ transforms write static pose fields.
 | Code | When |
 | --- | --- |
 | `unknownProperty` | No property has the name, or the layer's kind does not have it |
-| `invalidValue` | The value is of another type, out of range, not one of the choices, or cannot be written, such as a colour with alpha on a text |
+| `invalidValue` | The value is of another type or out of range |
 | `notEditable` | The value is `held`, the layer is not written in an artwork file, or the value is `keyed` and the layer does not show at the frame |
 | `invalidTarget` | The layer is not in the working revision |
 
 Writing the same static value or the same value on an existing key leaves the source unchanged. Writing an interpolated value between keys adds a key at that instant.
 
-**A run.** A number that is dragged and a colour that is picked through pass many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag. A host ends the run with `endRun` when the pointer is let go. Until then the run is in the hand and is not written.
+**A run.** A number that is dragged passes many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag. A host ends the run with `endRun` when the pointer is let go. Until then the run is in the hand and is not written.
 
-**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The pane omits properties marked `canvasEditable` at the requested frame. For plain copy this means the canvas handles text editing while the layer is available there. The pane preserves its held reason or the editable fallback when the canvas is unavailable. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
+**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a text is typed. The kit also has fields for a pair, a colour and a choice, but no property has one of these types today. The pane omits properties marked `canvasEditable` at the requested frame. For plain copy this means the canvas handles text editing while the layer is available there. The pane preserves its held reason or the editable fallback when the canvas is unavailable. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
 
-**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, give a value its keys, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](../wg/rfcs/0012-authoring-model.md#layers-that-outlast-a-format) · [NCF source edits](../format/src/ncf.rs)
+**Who reads the file.** The editor finds the attribute of a property, or the copy of a `<text>`, in the scene itself. [Properties of NCF](../engine/src/editor/ncf.rs) It writes a change through the format, which replaces that value and leaves every other byte. The gestures and `remove` go the same way. [NCF source edits](../format/src/ncf.rs)
 
 ### Keying a value
 
@@ -513,7 +525,7 @@ By default, the session writes completed edits and accepts external writes. The 
 
 **When an edit is written.** A typed value, drop, delete, or replayed document edit is written at once. A drag on the timeline, a handle in the picture and a run of `setProperty` defer writeback until finish. A held picture transform leaves the working draft unchanged. The reply to a successful finish comes after the write, with `dirty` false. `dirty` reports a working draft that differs from disk. If a write fails, `unsaved` says why, and the next write or `save` tries again.
 
-**A change from outside.** The session reads it in whenever it arrives, as `reload` does, and nothing stays in conflict. A film that does not open, such as one half written, is refused, and the session keeps the film it had until a later write mends it.
+**A change from outside.** The session reads it in whenever it arrives, as `reload` does, and nothing stays in conflict. A film that does not open, such as one half written, is refused, and so is one whose current frame can't be painted, such as for a mistake in a shader. The session keeps the film it had until a later write mends it.
 
 **An edit in the hand when it arrives.** An accepted external reload cancels a held canvas transform or timeline drag. If there is an unsaved inspector run, the session accepts the outside revision and reports the dropped edit in `notice`. A canvas text edit can rebind when its occurrence and source still match. Otherwise its draft detaches and remains available to copy.
 

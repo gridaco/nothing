@@ -1,5 +1,5 @@
 use super::UnqualifiedAttributes;
-use super::{finite, location, placement, scene_rate, viewport};
+use super::{finite, location, placement, scene_rate, shader, viewport};
 use anyhow::{Context, Result, ensure};
 use roxmltree::{Document, Node};
 use std::collections::{HashMap, HashSet};
@@ -350,6 +350,7 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
             "expected one paint value"
         ),
         "backdrop-filter" => ensure!(count("blur") == 1, "expected one backdrop blur"),
+        "shader" | "param" => shader::check(node).map_err(anyhow::Error::msg)?,
         "sequence" => {
             let children =
                 count("shape") + count("group") + count("sequence") + count("mesh") + count("warp");
@@ -367,6 +368,7 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
                     && !matches!(target, "href" | "begin" | "dur" | "source-start")
                     && (owner != "scene" || matches!(target, "background" | "camera"))
                     && (owner != "camera" || !matches!(target, "id" | "projection"))
+                    && (owner != "param" || target == "value")
                     && (vocab.attributes.contains_key(&(owner, target))
                         || vocab.properties.contains_key(&(owner, target))),
                 "invalid animation target {owner}.{target}"
@@ -430,7 +432,9 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
                     "a segment between zero and positive f-stop requires hold easing"
                 );
             }
-            if !choices.is_empty()
+            if target_kind == "param" {
+                shader::check_key(target_owner, value).map_err(anyhow::Error::msg)?;
+            } else if !choices.is_empty()
                 || matches!(
                     target,
                     "value" | "font-family" | "font-weight" | "preserveAspectRatio" | "camera"
@@ -444,8 +448,10 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
         }
         _ => (),
     }
-    if matches!(kind, "shape" | "group" | "sequence") {
+    if matches!(kind, "shape" | "group" | "sequence" | "camera") {
         ensure!(count("filter") <= 1, "expected at most one filter");
+    }
+    if matches!(kind, "shape" | "group" | "sequence") {
         ensure!(
             count("backdrop-filter") <= 1,
             "expected at most one backdrop-filter"

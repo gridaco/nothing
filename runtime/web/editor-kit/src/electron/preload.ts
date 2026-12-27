@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { connectViewer, type ViewerWire } from '../client/render-result.ts';
+import type { PictureTargetRequest } from '../client/types.ts';
+
+/** What a request says about its pictures, after its numbers. */
+function pictures(target?: PictureTargetRequest, draft?: boolean) {
+  return target || draft ? [{ ...target, ...(draft && { draft }) }] : [];
+}
 
 function viewerWire(): ViewerWire {
   // The parent can unmount its surfaces while the granted project stays open.
@@ -24,8 +30,8 @@ function viewerWire(): ViewerWire {
     inspectCurrent: () => ipcRenderer.invoke('n4.viewer.inspectCurrent'),
     close: () => ipcRenderer.invoke('n4.viewer.close'),
     reopen: frame => ipcRenderer.invoke('n4.viewer.reopen', ...(frame === undefined ? [] : [frame])),
-    seek: (f, g, previewOnly, target) => ipcRenderer.invoke(
-      'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]), ...(target ? [target] : []),
+    seek: (f, g, previewOnly, target, draft) => ipcRenderer.invoke(
+      'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]), ...pictures(target, draft),
     ),
     clearSkim: generation => ipcRenderer.invoke('n4.viewer.clearSkim', generation),
     audition: request => ipcRenderer.invoke('n4.viewer.audition', request),
@@ -35,13 +41,13 @@ function viewerWire(): ViewerWire {
       'n4.viewer.thumbnail', frame, generation, ...(placement === undefined ? [] : [placement]),
     ),
     setLoopPlayback: (enabled, sessionId) => ipcRenderer.invoke('n4.viewer.setLoopPlayback', enabled, sessionId),
-    play: (f, g, target, range) => ipcRenderer.invoke('n4.viewer.play', f, g, ...(range ?? []), ...(target ? [target] : [])),
+    play: (f, g, target, range, draft) => ipcRenderer.invoke('n4.viewer.play', f, g, ...(range ?? []), ...pictures(target, draft)),
     next: g => ipcRenderer.invoke('n4.viewer.next', g),
     pause: g => ipcRenderer.invoke('n4.viewer.pause', g),
     presented: (f, g) => ipcRenderer.invoke('n4.viewer.presented', f, g),
     editor: command => ipcRenderer.invoke('n4.viewer.editor', command),
-    editorPreview: (revision, frame, gesture, after, measure) => ipcRenderer.invoke(
-      'n4.viewer.editorPreview', revision, frame, gesture, after, ...(measure ? [true] : []),
+    editorPreview: (revision, frame, gesture, after, measure, draft) => ipcRenderer.invoke(
+      'n4.viewer.editorPreview', revision, frame, gesture, after, ...(measure || draft ? [!!measure, !!draft] : []),
     ),
     hud: (revision, frame, view) => ipcRenderer.invoke('n4.viewer.hud', revision, frame, ...(view === undefined ? [] : [view])),
     pathForFile: file => webUtils.getPathForFile(file),

@@ -1,0 +1,14 @@
+# The shift brings in the stripe's own color from past the edge.
+frame 0: ink 2 16 #D02020
+frame 0: ink 12 16 #D02020
+frame 0: ink 20 16 #808080
+# The blur left an even picture even, up to its corners.
+frame 0: ink 47 1 #808080
+frame 0: ink 47 31 #808080
+
+# A reach makes no difference. The frame is the box.
+edit: <blur sigma="4"/> -> <shader href="./outline.wgsl"><param name="ink" value="#2020D0FF"/><param name="width" value="9"/></shader>
+frame 0: ink 2 16 #D02020
+frame 0: ink 12 16 #D02020
+frame 0: ink 20 16 #2020D0
+frame 0: ink 47 31 #2020D0

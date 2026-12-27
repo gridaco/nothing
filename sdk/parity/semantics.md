@@ -109,8 +109,8 @@ remain accounted for when either list changes.
 | Paint | ink.paint | scenes.board | Move only the rim's second stop to .75 at 8. Compare a literal stop with the face still moving. TS refuses short hex and retains the paper RGBA. |
 | Ink | ink.tonal ink.width_profile ink.protected_ends ink.extra_lap ink.progressive ink.scatter retakes.brush_spacing | Outside | Check all six rules below. |
 | Lettering | scenes.lettering retakes.sent_edges | scenes.board | Revise only the 6f color key. Python literal tabs match four spaces per tab. The repaired TS sign uses spaces. |
-| View | scenes.view | Outside | Refuse a camera from another drawing with the same ID. Frame 12 matches the opening wide shot. |
-| Effects | ink.effects | Outside | Hold backdrop sigma at zero at 8. Compare literal zero with the source blur and shadow intact. |
+| View | scenes.view | shaders.same_files | Refuse a camera from another drawing with the same ID. Frame 12 matches the opening wide shot. The TS camera holds still and saves what Python saves. |
+| Effects | ink.effects shaders.same_files shaders.same_refusals | shaders.same_files shaders.same_refusals | Hold backdrop sigma at zero at 8. Compare literal zero with the source blur and shadow intact. Revise the last key of a [shader's control](test_shaders.py) after both writers refuse a color there. Both save the same steps for a group, a link, a shot and a camera, and refuse the same files and names. |
 | Coverage | ink.coverage | Outside | Reject a duplicate clip. Hold luminance at 8 against a literal luminance mask while retaining the inverted mesh clip. |
 | Tracks | scenes.tracks first_cut.midpoint first_cut.protected_capture first_cut.another_revision first_cut.incomplete_evidence | scenes.board | Preserve explicit repeat one and omitted repeat. Reject ambiguous and wrong-unit edits. Revise the retained ¼ s key. The train reaches x = 60 and the TS sign x = 156 at 6. Check both [moving-light takes](first_cut.py) against the [guide observations](../docs/examples/first-cut/expected.json). The [shared verifier](verify_example.py) requires both writers and the right frame addresses for each revision. |
 | Actions | scenes.actions scenes.actions_cross_unit_start two_hops.timing two_hops.protected_take | scenes.board | Repair a frozen second play with explicit zero fade. Frame 36 matches the first pulse at 6. Retime a separate departure to 5/4 s then ½ s and compare both midpoints. See the type failure below. |
@@ -242,11 +242,12 @@ without a receipt. Skia counts implicit end stops before choosing its
 Graphite storage-buffer path above eight stops. The pinned validator
 rejects that path's storage pointer argument.
 
-The [N4 painter](../../runtime/engine/src/render/ncf/paint/ramp.rs) now searches
-an ordered table for long GPU ramps. It stores the actual offsets and
-straight colors, interpolates between neighbors and premultiplies once.
-The CPU and short ramps keep Skia interpolation. Oversized tables fail
-at the paint. The SDK adds no stop cap.
+The [N4 painter of that time](https://github.com/gridaco/nothing/blob/7db5728a1b7f57d76cdf1247d59822c109eb2928/runtime/engine/src/render/ncf/paint/ramp.rs)
+searched an ordered table for long GPU ramps. It stored the actual offsets
+and straight colors, interpolated between neighbors and premultiplied once.
+The CPU and short ramps kept Skia interpolation. The SDK adds no stop cap.
+[Nothing's own painter](../../runtime/engine/paint/README.md) has replaced
+both. It searches such a table for every ramp.
 
 The same nine-stop drawing produced a strict Metal receipt. Both halves
 matched all 128 calculated samples, CPU nine and GPU eight. Four
@@ -263,7 +264,7 @@ purple at the midpoint. The receipt must identify the requested painter.
 | Operation | Result and regression |
 | --- | --- |
 | [Diamond key](../python/harness/graphics_limits.py) | Pass. Frame 2 matches the static diamond. Recover from an invalid edit, replace just that key, seek backward and preserve the left tile. Native samples check both radii in local coordinates. |
-| [Glass](../../runtime/engine/src/render/ncf/backdrop.rs) | Pass. A moving stripe beyond the clip affects the blur. Gate the combined result once by coverage, mask and opacity. Test the clipped owner and a pass-through parent against a local mask. |
+| [Glass](../../runtime/engine/src/render/ncf/filter.rs) | Pass. A moving stripe beyond the clip affects the blur. Gate the combined result once by coverage, mask and opacity. Test the clipped owner and a pass-through parent against a local mask. |
 | [Sequence gain](../../runtime/engine/src/project/ncf_audio.rs) | Pass. At each of 24,000 sample frames in each of two mixes, compare both channels against the nested parent clocks, second use, release and unaffected voice. Compare waveform peaks as well. The [track tests](../../runtime/format/src/ncf/sample/gain.rs) cover repeats, overlays and sub-float timing. Keep the [WAV, sample grid and rig limits](../../runtime/format/spec/project-format.md). Movies with sound still require a static mute. |
 | [Revised IK](../../runtime/engine/tests/ncf_cutover.rs) | Pass for this child. At source frame 20, check the selected mix (.5 then .75) and solved tip against the angle calculation. Compare the advancing cut with an independent cold seek for each edit. Other sampled pictures alone carry no numerical or transport claim. |
 | [Python play](test_scenes.py) | Pass. Both `retime(start=seconds(5, 4))` and assignment of `seconds(1, 2)` after frame 24 type-check. Invalid edits leave the drawing intact. A read now exposes either unit. Narrow to `int` before frame arithmetic. |

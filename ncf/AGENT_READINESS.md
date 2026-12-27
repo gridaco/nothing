@@ -28,7 +28,19 @@ The [seeded example](examples/brush-strokes/scatter/seeded.nothing) follows
 each moving leaf through a change in spacing, a trim and a deliberate seed change.
 The [progressive example](examples/brush-strokes/progressive/progressive.nothing)
 compares refitting with a straight cut and a protected bristle reveal.
-The [shared cases](conformance/README.md#brushed-strokes) cover 828 expectations in 53 scenes, including selections within tolerance across the seam and metadata that must leave the brush type unchanged.
+The [shared cases](conformance/README.md#brushed-strokes) cover 829 expectations in 53 scenes, including selections within tolerance across the seam and metadata that must leave the brush type unchanged.
+
+## Provisional shaders
+
+An author can add a [shader](spec/filters.md#shaders) to a `filter` and give a
+camera a `filter` of its own. The format owner has reviewed both and keeps them
+provisional, so the rules may still change. Older strict readers reject the new
+elements. [Compatibility](spec/README.md#shaders)
+
+The standalone preview and Nothing check the link, the controls and their keys
+alike, and report a mistake at its element. The preview writes SVG and can't
+paint a shader. The Nothing runtime paints one once its user agrees, and meets
+every [shared case](conformance/README.md#shaders) for a reader that runs shaders.
 
 ## What the hosts exercise
 
@@ -38,7 +50,7 @@ The [shared cases](conformance/README.md#brushed-strokes) cover 828 expectations
 | Sample pictures and animation | The CLI samples 2D scenes and nested local picture placements. Its coverage includes the checked examples below. Decoded audio and video, bidirectional text, sweep gradients, and diamond gradients are outside its current preview profile. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native CLI rendered checked font, mask and nested-clock cases on Apple M2 Pro Metal. The 2026-12-04 sample of the complete specimen produced a diamond-gradient diagnostic at frame 0. [Moving card](conformance/composition-card.md) |
 | Edit and reopen source | Edit the XML and resample. The CLI writes one picture as SVG. [Preview CLI](tools/ncf-preview/README.md) | Native tests exercise single-key edits and save/reopen, including a missing font and the perspective focus trial. [Editor checks](../runtime/engine/tests/ncf_properties.rs) · [Font tests](conformance/fonts/README.md) |
 | Paint a shape or deform an image | The [standalone preview](tools/ncf-preview/README.md#preview-coverage) uses the [shared still-image reader](shared/image/README.md) for a single image fill and for mesh textures. | Nothing uses the shared reader for both. The [native checks](../runtime/docs/tests.md#still-images) exercise the file formats and both placements. |
-| Brush a stroke | The CLI writes opaque ink as an SVG outline and tonal artwork as an embedded alpha mask. It checks all 828 shared expectations across Levels 1 and 2. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | Nothing checks the same 828 expectations on CPU and, with a Metal device, by GPU readback. It also draws a masked reveal whose stroked mask source is outside the preview's profile. [Brush strokes](spec/brush-strokes.md) |
+| Brush a stroke | The CLI writes opaque ink as an SVG outline and tonal artwork as an embedded alpha mask. It checks all 829 shared expectations across Levels 1 and 2. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | Nothing checks the same 829 expectations with its own painter. It also draws a masked reveal whose stroked mask source is outside the preview's profile. [Brush strokes](spec/brush-strokes.md) |
 | Trial perspective optics | The perspective-only trial is sampled into a raster picture embedded in SVG. [Focus trial](conformance/README.md#perspective-focus-pull) | Native tests measure defocus and exercise selection, picking and focus-key edits. [Optical measurements](../runtime/format/tests/perspective_optics.rs) |
 
 The [perspective optics](spec/perspective-camera-optics.md) are ratified.
@@ -59,7 +71,7 @@ Four independent authors used the compact attachment rules to build a progress b
 
 **Still images.** The [Level 1 decision](conformance/still-images/README.md#level-1-ratification) covers image paints and mesh textures. The [five cases](conformance/still-images/README.md#what-to-look-for) add 179 checks outside the motion suites. Both readers exercise PNG, JPEG, static WebP, single-image GIF and static SVG. Compare the oriented photo, the offset GIF and the nonzero `viewBox` at rest and after the mesh stretches. The [line widths](conformance/still-images/05-lines.expect) check mesh coverage, clipping and SVG detail under magnification. Other checks cover mask alpha, source locations for invalid files and the [SVG viewport fallback](spec/still-images.md#static-svg).
 
-**Character and rig motion.** The standalone preview and Nothing read all twelve Level 1 rig chapters by default. Both use the [motion evaluator](shared/motion/README.md) and the same [activation rule](spec/README.md#rig-syntax-and-host-attributes). The [native checks](../runtime/docs/tests.md#character-and-rig-motion) and preview check the same 107 cases with 1,929 expectations. Points, angles and diagnostics test the shared calculations. Pixel probes exercise separate painters. Nothing uses Skia and samples a mesh at pixel centers. The preview uses 4 × 4 coverage, so their silhouettes can differ at triangle edges. Rig-aware picking and interactive authoring in Nothing remain open.
+**Character and rig motion.** The standalone preview and Nothing read all twelve Level 1 rig chapters by default. Both use the [motion evaluator](shared/motion/README.md) and the same [activation rule](spec/README.md#rig-syntax-and-host-attributes). The [native checks](../runtime/docs/tests.md#character-and-rig-motion) and preview check the same 107 cases with 1,929 expectations. Points, angles and diagnostics test the shared calculations. Pixel probes exercise separate painters. Nothing averages 64 samples for each pixel and the preview 16, so their silhouettes can differ slightly at triangle edges. Rig-aware picking and interactive authoring in Nothing remain open.
 
 The [skinning cases](conformance/README.md#skinning) give hand-derived points, pixel probes and diagnostics. Reproduce all twelve with `python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview` after building the preview. [Skinning](spec/skinning.md)
 
@@ -91,7 +103,7 @@ The [Arcade qualification](../runtime/docs/arcade-webp.md) compares all 96 frame
 
 The remaining 15 cases exercise draw order, poses, clips, parameters and physics. Their cases use the shape-key format, with an `args:` line for host values. Reproduce them with `check_draw_order.py`, `check_poses.py`, `check_clips.py`, `check_parameters.py` and `check_physics.py` in `ncf/conformance/`. The physics cases reproduce the spring cases' angles to 1e-6° through written weights. [Draw order](spec/draw-order.md) · [Poses](spec/poses.md) · [Clips](spec/clips.md) · [Parameters](spec/parameters.md) · [Physics](spec/physics.md)
 
-The [brushed-stroke cases](conformance/brush-strokes/) give 485 hand-derived observations in 26 top-level scenes, 167 for [tonal artwork](conformance/brush-strokes/tonal/), 64 for [width profiles](conformance/brush-strokes/profile/), 79 for [protected ends](conformance/brush-strokes/slice/) and 33 for [loop closing](conformance/brush-strokes/loop/). Nothing checks 10 additional observations with a stroked [mask source](conformance/brush-strokes/masked/taper-matte.nothing). Both runners check the source element for each diagnostic. Both readers also compare full-box artwork to a brute-force sweep on six contours. [Reproduce the checks](conformance/README.md#brushed-strokes)
+The [brushed-stroke cases](conformance/brush-strokes/) give 485 hand-derived observations in 26 top-level scenes, 168 for [tonal artwork](conformance/brush-strokes/tonal/), 64 for [width profiles](conformance/brush-strokes/profile/), 79 for [protected ends](conformance/brush-strokes/slice/) and 33 for [loop closing](conformance/brush-strokes/loop/). Nothing checks 10 additional observations with a stroked [mask source](conformance/brush-strokes/masked/taper-matte.nothing). Both runners check the source element for each diagnostic. Both readers also compare full-box artwork to a brute-force sweep on six contours. [Reproduce the checks](conformance/README.md#brushed-strokes)
 
 **Author trials.** Six authors each wrote two scenes from a one-page guide to one of three candidate spellings. The native implementation accepted all twelve at the first attempt, and all 24 of their answers to reading questions were correct. On 2026-12-12 the format owner approved the stretch rules for Level 1, for opaque ink artwork, from five rendered examples, and the first four Level 2 rules from four more. On 2026-12-14 the owner approved scatter and progressive reveal. [Brush strokes](spec/brush-strokes.md) · [Decision record and author trials](rfcs/artistic-strokes/README.md)
 

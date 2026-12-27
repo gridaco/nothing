@@ -198,9 +198,9 @@ class Playback(unittest.TestCase):
         launch.assert_not_called()
 
 
-def stream(rgba=b"abcd"):
+def stream(rgba=b"abcd", painter="gpu"):
     header = dict(size=[1, 1], duration=1, fps=[15, 1], adapter="test", open_bytes=None)
-    frame = dict(address=0, render={"painter": "gpu", "fidelity": "raster"}, diagnostics=[],
+    frame = dict(address=0, render={"painter": painter, "fidelity": "raster"}, diagnostics=[],
                  draft=0, preview=0, pitch=256, gpu_paints=1, device_bytes=None, generation=0)
     return BytesIO((json.dumps(header) + "\n" + json.dumps(frame) + "\n").encode()
                    + rgba + b'{"idle_250ms":null,"closed_250ms":null,"closed_1000ms":null}\n')
@@ -208,16 +208,15 @@ def stream(rgba=b"abcd"):
 
 class Frames(unittest.TestCase):
     def test_complete_and_truncated(self):
-        report = read_frames(stream(), None, "gpu")
+        report = read_frames(stream(), None)
         self.assertIsNone(report["sampled_max_bytes"])
         self.assertEqual(report["rows"][0]["rgba"], hashlib.sha256(b"abcd").hexdigest())
-        for data, requests, painter in [(stream(), [1], "gpu"), (stream(), [0], "cpu"),
-                                        (stream(b""), None, "gpu")]:
+        for data, requests in [(stream(), [1]), (stream(painter="cpu"), [0]), (stream(b""), None)]:
             with self.assertRaises(ValueError):
-                read_frames(data, requests, painter)
+                read_frames(data, requests)
 
     def test_history_and_work_are_independent(self):
-        a, b, c = [read_frames(stream(data), [0], "gpu") for data in (b"abcd", b"abcd", b"abc0")]
+        a, b, c = [read_frames(stream(data), [0]) for data in (b"abcd", b"abcd", b"abc0")]
         b["rows"][0]["gpu_paints"] = 0
         reports = [("A", "a", a), ("B", "b", b)]
         results = compare(reports)
@@ -257,7 +256,7 @@ class Evidence(unittest.TestCase):
 
     def walk(self, raw):
         for tag, _ in sequence(read_plan(self.root), "walk"):
-            report = read_frames(stream(), [0], "gpu")
+            report = read_frames(stream(), [0])
             save(raw / (tag + ".json"), report)
             (raw / (tag + ".err")).touch()
         return {}

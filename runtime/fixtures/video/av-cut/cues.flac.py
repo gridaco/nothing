@@ -8,7 +8,7 @@ from stems import RATE, write_flac
 
 if __name__ == '__main__':
     samples = 10 * RATE
-    head = 1234
+    head = RATE // 30
     cue = np.zeros((samples + head, 2))
     # A short chirp has one unambiguous correlation peak even after perceptual coding.
     t = np.arange(960) / RATE

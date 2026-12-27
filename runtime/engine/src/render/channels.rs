@@ -1,34 +1,30 @@
-//! Keyframed scalar properties on the owning layer's local clock.
-use super::affine::SampledPose;
+//! Numbers with keys on the clock of what they belong to.
+use crate::{graphics::SampleTime, model::Easing};
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
-use std::hash::{Hash, Hasher};
+use serde::Serialize;
 
-/// Finite values with consistent hashing for document and artwork identity.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "f32", into = "f32")]
+/// A finite number. Zero has no sign, so two that are equal are written alike.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(into = "f32")]
 pub struct Scalar(f32);
 
 impl TryFrom<f32> for Scalar {
     type Error = anyhow::Error;
+
     fn try_from(value: f32) -> Result<Self> {
         ensure!(value.is_finite(), "expected a finite channel value");
         Ok(Self(if value == 0. { 0. } else { value }))
     }
 }
+
 impl From<Scalar> for f32 {
     fn from(value: Scalar) -> Self {
         value.0
     }
 }
-impl Eq for Scalar {}
-impl Hash for Scalar {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.to_bits().hash(state);
-    }
-}
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// How a number gets from one key to the next.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Timing {
     #[default]
@@ -44,7 +40,6 @@ impl Timing {
 
     /// The curve is the model's, so a value an editor shows is the one drawn.
     fn progress(self, elapsed: f64) -> f64 {
-        use crate::model::Easing;
         match self {
             Self::Linear => Easing::Linear,
             Self::Hold => Easing::Hold,
@@ -54,54 +49,35 @@ impl Timing {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Keyframe<T> {
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct ScalarKey {
     pub frame: u32,
-    pub value: T,
-    #[serde(default, skip_serializing_if = "Timing::is_linear")]
+    pub value: Scalar,
+    #[serde(skip_serializing_if = "Timing::is_linear")]
     pub ease: Timing,
 }
 
-pub type ScalarKey = Keyframe<Scalar>;
-
-impl Scalar {
-    pub(crate) fn interpolate(self, other: Self, t: f64) -> Self {
-        Self(lerp(self.0, other.0, t))
-    }
-}
-
-fn lerp(a: f32, b: f32, t: f64) -> f32 {
-    (f64::from(a) * (1. - t) + f64::from(b) * t) as f32
-}
-
-pub(crate) fn sample_keys<T: Copy>(
-    keys: &[Keyframe<T>],
-    frame: u32,
-    fraction: f64,
-    interpolate: impl Fn(T, T, f64) -> T,
-) -> T {
+/// The value at a frame and a part of the next one.
+pub(crate) fn sample_keys(keys: &[ScalarKey], frame: u32, fraction: f64) -> f32 {
     let next = keys.partition_point(|key| key.frame <= frame);
     if next == 0 {
-        return keys[0].value;
+        return keys[0].value.0;
     }
-    let a = keys[next - 1];
-    let Some(b) = keys.get(next) else {
-        return a.value;
+    let from = keys[next - 1];
+    let Some(to) = keys.get(next) else {
+        return from.value.0;
     };
-    if a.frame == frame && fraction == 0. {
-        return a.value;
+    if from.frame == frame && fraction == 0. {
+        return from.value.0;
     }
-    let elapsed = (f64::from(frame - a.frame) + fraction) / f64::from(b.frame - a.frame);
-    let t = a.ease.progress(elapsed);
-    interpolate(a.value, b.value, t)
+    let elapsed = (f64::from(frame - from.frame) + fraction) / f64::from(to.frame - from.frame);
+    let t = from.ease.progress(elapsed);
+    let value = f64::from(from.value.0) * (1. - t) + f64::from(to.value.0) * t;
+    // Without a sign for zero, as in a key.
+    value as f32 + 0.
 }
 
-pub(crate) fn sample_scalar(keys: &[ScalarKey], frame: u32, fraction: f64) -> f32 {
-    sample_keys(keys, frame, fraction, Scalar::interpolate).into()
-}
-
-pub(crate) fn validate_keys<T>(name: &str, keys: &[Keyframe<T>]) -> Result<()> {
+fn validate_keys(name: &str, keys: &[ScalarKey]) -> Result<()> {
     keys.first()
         .with_context(|| format!("{name} channel requires at least one key"))?;
     ensure!(
@@ -119,183 +95,98 @@ pub(crate) fn validate_keys<T>(name: &str, keys: &[Keyframe<T>]) -> Result<()> {
     Ok(())
 }
 
-/// An authored scalar or local keyframes. T enforces the property's value domain.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+/// A number that stays, or one with keys.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
-pub enum AnimatedScalar<T> {
-    Value(T),
-    Keys(Vec<Keyframe<T>>),
+pub enum AnimatedScalar {
+    Value(Scalar),
+    Keys(Vec<ScalarKey>),
 }
 
-impl<T: Default> Default for AnimatedScalar<T> {
+impl Default for AnimatedScalar {
     fn default() -> Self {
-        Self::Value(T::default())
+        Self::Value(Scalar::default())
     }
 }
 
-impl<T: TryFrom<f32, Error = anyhow::Error>> TryFrom<f32> for AnimatedScalar<T> {
-    type Error = anyhow::Error;
-
-    fn try_from(value: f32) -> Result<Self> {
-        Ok(Self::Value(value.try_into()?))
-    }
-}
-
-impl<T: Copy + Into<f32> + TryFrom<f32, Error = anyhow::Error>> AnimatedScalar<T> {
-    pub(crate) fn at(&self, frame: u32, fraction: f64) -> T {
+impl AnimatedScalar {
+    pub(crate) fn at(&self, time: SampleTime) -> f32 {
         match self {
-            Self::Value(value) => *value,
-            Self::Keys(keys) => sample_keys(keys, frame, fraction, |a, b, t| {
-                T::try_from(lerp(a.into(), b.into(), t))
-                    .expect("bounded interpolation of valid scalar keys")
-            }),
+            Self::Value(value) => value.0,
+            Self::Keys(keys) => sample_keys(keys, time.frame, time.fraction()),
         }
     }
 
-    pub(super) fn sampled(&self, frame: u32, fraction: f64) -> Self {
-        Self::Value(self.at(frame, fraction))
-    }
-
+    /// The lowest and the highest of its values, if the keys are in order.
     pub(crate) fn range(&self, name: &str) -> Result<[f32; 2]> {
         match self {
-            Self::Value(value) => Ok([(*value).into(); 2]),
+            Self::Value(value) => Ok([value.0; 2]),
             Self::Keys(keys) => {
                 validate_keys(name, keys)?;
-                Ok(keys
-                    .iter()
-                    .fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], key| {
-                        let value = key.value.into();
+                let values = keys.iter().map(|key| key.value.0);
+                Ok(
+                    values.fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], value| {
                         [lo.min(value), hi.max(value)]
-                    }))
+                    }),
+                )
             }
         }
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PropertyChannels {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub x: Option<Vec<ScalarKey>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub y: Option<Vec<ScalarKey>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<Vec<ScalarKey>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale_x: Option<Vec<ScalarKey>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale_y: Option<Vec<ScalarKey>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rotation: Option<Vec<ScalarKey>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opacity: Option<Vec<ScalarKey>>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl PropertyChannels {
-    pub(crate) fn has_spatial(&self) -> bool {
-        self.x.is_some()
-            || self.y.is_some()
-            || self.scale.is_some()
-            || self.scale_x.is_some()
-            || self.scale_y.is_some()
-            || self.rotation.is_some()
+    fn key(frame: u32, value: f32, ease: Timing) -> ScalarKey {
+        let value = value.try_into().expect("a finite value");
+        ScalarKey { frame, value, ease }
     }
 
-    pub(crate) fn validate(&self) -> Result<()> {
-        ensure!(
-            self.scale.is_none() || (self.scale_x.is_none() && self.scale_y.is_none()),
-            "uniform and independent scale channels cannot be combined"
+    fn curve(points: [f32; 4]) -> Timing {
+        Timing::Cubic(points.map(|point| point.try_into().expect("a finite point")))
+    }
+
+    #[test]
+    fn a_value_goes_on_as_the_key_before_it_says() -> Result<()> {
+        let track = AnimatedScalar::Keys(vec![
+            key(4, 10., Timing::Hold),
+            key(8, 20., Timing::Linear),
+            key(16, 40., curve([0.5, 0., 0.5, 1.])),
+            key(24, 0., Timing::Linear),
+        ]);
+        let at = |frame, part| {
+            let time = SampleTime::at(frame, None, 0).with_fraction(Some((part, 4)));
+            track.at(time)
+        };
+        // The first and the last value stay outside of the keys.
+        assert_eq!(
+            [at(0, 0), at(4, 0), at(24, 0), at(90, 1)],
+            [10., 10., 0., 0.]
         );
-        let mut used = false;
-        for (name, track) in [
-            ("x", &self.x),
-            ("y", &self.y),
-            ("scale", &self.scale),
-            ("scale_x", &self.scale_x),
-            ("scale_y", &self.scale_y),
-            ("rotation", &self.rotation),
-            ("opacity", &self.opacity),
-        ] {
-            let Some(keys) = track else { continue };
-            used = true;
-            validate_keys(name, keys)?;
-            for key in keys {
-                match name {
-                    "scale" | "scale_x" | "scale_y" => {
-                        ensure!(key.value.0 > 0., "scale channel must be positive")
-                    }
-                    "opacity" => ensure!(
-                        (0.0..=1.0).contains(&key.value.0),
-                        "opacity channel must be between 0 and 1"
-                    ),
-                    _ => {}
-                }
-            }
-        }
-        ensure!(used, "channels requires at least one property");
+        // Held to the end of its last frame.
+        assert_eq!([at(7, 3), at(8, 0)], [10., 20.]);
+        assert_eq!([at(12, 0), at(12, 2)], [30., 31.25]);
+        // The curve starts slowly, and has its middle in the middle.
+        assert_eq!(at(20, 0), 20.);
+        assert!((35. ..37.).contains(&at(18, 0)), "{}", at(18, 0));
+        assert_eq!(track.range("a value")?, [0., 40.]);
         Ok(())
     }
 
-    pub(crate) fn sample(&self, frame: u32, fraction: f64) -> SampledPose {
-        let value = |track: &Option<Vec<ScalarKey>>, default| {
-            track
-                .as_ref()
-                .map_or(default, |keys| sample_scalar(keys, frame, fraction))
-        };
-        let uniform = value(&self.scale, 1.);
-        SampledPose {
-            x: value(&self.x, 0.),
-            y: value(&self.y, 0.),
-            scale_axes: [value(&self.scale_x, uniform), value(&self.scale_y, uniform)],
-            rotation: value(&self.rotation, 0.),
-            opacity: value(&self.opacity, 1.),
+    #[test]
+    fn keys_that_make_no_sense_are_refused() {
+        let once = |ease| vec![key(4, 1., ease)];
+        for (keys, reason) in [
+            (vec![], "at least one key"),
+            (
+                [once(Timing::Hold), once(Timing::Hold)].concat(),
+                "must strictly increase",
+            ),
+            (once(curve([0.5, 0., 1.5, 1.])), "between 0 and 1"),
+        ] {
+            let refused = AnimatedScalar::Keys(keys).range("a value").unwrap_err();
+            assert!(refused.to_string().contains(reason), "{refused}");
         }
-    }
-
-    /// The extrema of independent bounded scalar channels. These poses bound
-    /// fixed-angle affine motion. An animated angle also requires bounding
-    /// intermediate orientations when reserving effect scratch.
-    pub(crate) fn spatial_extrema(&self) -> impl Iterator<Item = SampledPose> + use<> {
-        let range = |track: &Option<Vec<ScalarKey>>, default| {
-            let Some(keys) = track else {
-                return [default, default];
-            };
-            let first = keys[0].value.0;
-            keys.iter().fold([first, first], |[min, max], key| {
-                [min.min(key.value.0), max.max(key.value.0)]
-            })
-        };
-        let ranges = [
-            range(&self.x, 0.),
-            range(&self.y, 0.),
-            range(&self.scale, 1.),
-            range(&self.scale_x, 1.),
-            range(&self.scale_y, 1.),
-            range(&self.rotation, 0.),
-        ];
-        // Enumerate two corners only for properties that actually vary.
-        let mut count = 1;
-        for [lo, hi] in ranges {
-            if lo != hi {
-                count *= 2;
-            }
-        }
-        (0..count).map(move |mut corner| {
-            let [x, y, scale, sx, sy, rotation] = ranges.map(|[lo, hi]| {
-                if lo == hi {
-                    return lo;
-                }
-                let value = if corner % 2 == 0 { lo } else { hi };
-                corner /= 2;
-                value
-            });
-            SampledPose {
-                x,
-                y,
-                scale_axes: [sx * scale, sy * scale],
-                rotation,
-                ..SampledPose::default()
-            }
-        })
     }
 }

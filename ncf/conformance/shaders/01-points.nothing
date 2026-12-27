@@ -1,0 +1,90 @@
+<!-- A shader's points are the units of its owner. Every plate is 16 units wide and has its stripe 4 to 8 units from the left. -->
+<scene width="96" height="64" frame-rate="24" camera="view" background="#FFFFFFFF">
+  <camera id="view" center-x="48" center-y="32" zoom="1"/>
+  <!-- As drawn. -->
+  <shape translate-x="4" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- Twice as wide. -->
+  <shape translate-x="44" translate-y="4" scale-x="2">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- A quarter turn. -->
+  <shape translate-x="20" translate-y="24" rotate="90">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- Mirrored. -->
+  <shape translate-x="44" translate-y="24" scale-x="-1">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- In a group of half the size. -->
+  <group translate-x="52" translate-y="24" scale-x="0.5" scale-y="0.5">
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="32" height="32"/>
+      <fill><paint><solid color="#808080FF"/></paint></fill>
+      <filter>
+        <shader href="./stripe.wgsl">
+          <param name="left" value="4"/>
+          <param name="right" value="8"/>
+          <param name="ink" value="#D02020FF"/>
+        </shader>
+      </filter>
+    </shape>
+  </group>
+  <!-- The group owns the shader, so its child's own place makes no difference. -->
+  <group translate-x="72" translate-y="24">
+    <shape translate-x="4">
+      <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+      <fill><paint><solid color="#808080FF"/></paint></fill>
+    </shape>
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </group>
+  <!-- A placed scene counts from the top left corner of its frame. -->
+  <sequence href="./placed/plate.nothing" begin="0f" dur="8f" source-start="0s" translate-x="4" translate-y="44">
+    <filter>
+      <shader href="./stripe.wgsl">
+        <param name="left" value="4"/>
+        <param name="right" value="8"/>
+        <param name="ink" value="#D02020FF"/>
+      </shader>
+    </filter>
+  </sequence>
+</scene>

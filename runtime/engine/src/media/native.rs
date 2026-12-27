@@ -23,7 +23,7 @@ unsafe extern "C" {
 
 pub(super) struct MovieCursor {
     decoder: NonNull<c_void>,
-    filters: CString,
+    filters: Option<CString>,
     next: u32,
 }
 
@@ -34,7 +34,7 @@ unsafe impl Send for MovieCursor {}
 impl MovieCursor {
     fn open(movie: &Movie) -> Result<Self> {
         let path = CString::new(movie.path.as_os_str().as_encoded_bytes())?;
-        let filters = CString::new(movie.filter.as_str())?;
+        let filters = movie.filter.as_deref().map(CString::new).transpose()?;
         let mut raw = std::ptr::null_mut();
         av_result(unsafe { n4_decoder_open(path.as_ptr(), movie.decode_threads.into(), &mut raw) })
             .with_context(|| format!("open video decoder for {}", movie.path.display()))?;
@@ -50,25 +50,29 @@ impl MovieCursor {
         pts: i64,
         seek_pts: Option<i64>,
         preroll_capacity: usize,
-        rgba_len: usize,
+        bytes: usize,
     ) -> Result<(Vec<u8>, bool)> {
-        let bytes: c_int = rgba_len
+        // Large frames take longer to clear than to fill.
+        let mut frame = Vec::with_capacity(bytes);
+        let size: c_int = bytes
             .try_into()
             .context("FFmpeg output exceeds frame size limit")?;
-        let mut rgba = vec![0; rgba_len];
+        let filters = self.filters.as_ref();
         let result = unsafe {
             n4_decoder_read(
                 self.decoder.as_ptr(),
                 pts,
                 seek_pts.unwrap_or(i64::MIN),
                 preroll_capacity,
-                self.filters.as_ptr(),
-                rgba.as_mut_ptr(),
-                bytes,
+                filters.map_or(std::ptr::null(), |filters| filters.as_ptr()),
+                frame.as_mut_ptr(),
+                size,
             )
         };
         av_result(result)?;
-        Ok((rgba, result != 0))
+        // Without an error it wrote every one of them.
+        unsafe { frame.set_len(bytes) };
+        Ok((frame, result != 0))
     }
 
     pub(super) fn is_near(&self, source: &Movie, ordinal: u32) -> bool {
@@ -101,18 +105,16 @@ impl Movie {
         &self,
         pts: i64,
         seek_pts: Option<i64>,
-        rgba_len: usize,
+        bytes: usize,
     ) -> Result<Vec<u8>> {
         let mut cursor = MovieCursor::open(self)?;
-        cursor
-            .read(pts, seek_pts, 0, rgba_len)
-            .map(|(rgba, _)| rgba)
+        (cursor.read(pts, seek_pts, 0, bytes)).map(|(frame, _)| frame)
     }
 
     pub(super) fn decode(
         &self,
         index: &PresentationIndex,
-        rgba_len: usize,
+        bytes: usize,
         ordinal: u32,
         preroll_capacity: usize,
         active: &mut Option<MovieCursor>,
@@ -127,16 +129,10 @@ impl Movie {
         let cursor = active.as_mut().context("missing video decoder")?;
         // Forward within the same GOP: consume intervening pictures in the codec.
         // Jump past a random-access point or reverse: demux seek and flush refs.
-        let keys = &self.keyframes;
-        let start = keys[..keys.partition_point(|&k| k <= ordinal)]
-            .last()
-            .copied()
-            .unwrap_or(0);
-        // With reordered packets, seeking backward from the target PTS can land at
-        // the *next* GOP's decode timestamp. Start from this picture's own GOP.
+        let start = self.keyframe_of(ordinal);
         let seek_pts =
             (ordinal < cursor.next || start > cursor.next).then(|| index.pts[start as usize]);
-        let (rgba, cached) = match cursor.read(pts, seek_pts, preroll_capacity, rgba_len) {
+        let (frame, cached) = match cursor.read(pts, seek_pts, preroll_capacity, bytes) {
             Ok(picture) => picture,
             Err(error) => {
                 *active = None;
@@ -151,7 +147,7 @@ impl Movie {
         if !cached {
             cursor.next = ordinal + 1;
         }
-        Ok(rgba)
+        Ok(frame)
     }
 }
 
@@ -172,6 +168,14 @@ mod tests {
         movie
     }
 
+    /// The filters and the format with which FFmpeg's tool gives the same bytes.
+    fn for_the_tool(source: &IndexedVideo) -> [&str; 2] {
+        match &movie(source).filter {
+            Some(filter) => [filter, "rgba"],
+            None => ["null", "yuv420p"],
+        }
+    }
+
     fn movie_cursor(cursor: &super::super::ReaderCursor) -> &MovieCursor {
         let super::super::Cursor::Movie(movie) = &cursor.decoder else {
             panic!("expected movie cursor")
@@ -186,20 +190,20 @@ mod tests {
         let video = IndexedVideo::open(&path, 320, 180, FrameRate(30, 1))?;
         let mut cursor = None;
         let budget = 2 * 1024 * 1024;
-        movie(&video).decode(&video.index, video.rgba_len, 20, budget, &mut cursor)?;
+        movie(&video).decode(&video.index, video.frame_bytes, 20, budget, &mut cursor)?;
         let next = |c: &Option<MovieCursor>| c.as_ref().unwrap().next;
         assert_eq!(next(&cursor), 21);
-        movie(&video).decode(&video.index, video.rgba_len, 18, budget, &mut cursor)?;
+        movie(&video).decode(&video.index, video.frame_bytes, 18, budget, &mut cursor)?;
         assert_eq!(
             next(&cursor),
             21,
             "hit the saved preroll without repositioning"
         );
-        movie(&video).decode(&video.index, video.rgba_len, 21, budget, &mut cursor)?;
+        movie(&video).decode(&video.index, video.frame_bytes, 21, budget, &mut cursor)?;
         assert_eq!(next(&cursor), 22);
-        movie(&video).decode(&video.index, video.rgba_len, 1, budget, &mut cursor)?;
+        movie(&video).decode(&video.index, video.frame_bytes, 1, budget, &mut cursor)?;
         assert_eq!(next(&cursor), 2, "old preroll must have been evicted");
-        movie(&video).decode(&video.index, video.rgba_len, 20, 1024, &mut cursor)?;
+        movie(&video).decode(&video.index, video.frame_bytes, 20, 1024, &mut cursor)?;
         assert_eq!(
             unsafe { n4_decoder_retained(cursor.as_ref().unwrap().decoder.as_ptr()) },
             0,
@@ -232,7 +236,7 @@ mod tests {
             for (source, ordinal, width) in [(&primary, a, 320), (&inset, b, 160)] {
                 let (pixels, hit) = reader.read(source, ordinal)?;
                 assert!(!hit);
-                assert_eq!(barcode(&pixels.rgba, width), ordinal);
+                assert_eq!(barcode(&pixels.rgba(), width), ordinal);
                 let retained: usize = reader
                     .cursors
                     .iter()
@@ -256,7 +260,7 @@ mod tests {
         assert!(primary.has_identity(&reader.cursors[0].key));
         let (picture, hit) = reader.read(&primary, 18)?;
         assert!(hit);
-        assert_eq!(barcode(&picture.rgba, 320), 18);
+        assert_eq!(barcode(&picture.rgba(), 320), 18);
         Ok(())
     }
 
@@ -327,7 +331,8 @@ mod tests {
             .map(|n| format!("eq(n,{n})"))
             .collect::<Vec<_>>()
             .join("+");
-        let filter = format!("select='{select}',{}", movie(&video).filter);
+        let [filter, format] = for_the_tool(&video);
+        let filter = format!("select='{select}',{filter}");
         let oracle = Command::new("ffmpeg")
             .args([
                 "-nostdin",
@@ -350,7 +355,7 @@ mod tests {
                 "-threads:v",
                 "1",
                 "-pix_fmt",
-                "rgba",
+                format,
                 "-f",
                 "rawvideo",
                 "pipe:1",
@@ -358,16 +363,16 @@ mod tests {
             .output()?;
         ensure!(oracle.status.success(), "from-start oracle failed");
         ensure!(
-            oracle.stdout.len() == targets.len() * video.rgba_len,
+            oracle.stdout.len() == targets.len() * video.frame_bytes,
             "oracle frame count differs"
         );
         let mut reader = VideoReader::default();
         for i in (0..targets.len()).map(|i| i * 7 % targets.len()) {
             let (pixels, _) = reader.read(&video, targets[i])?;
-            let start = i * video.rgba_len;
+            let start = i * video.frame_bytes;
             ensure!(
-                pixels.rgba.as_slice() == &oracle.stdout[start..start + video.rgba_len],
-                "full-resolution RGBA mismatch at source ordinal {}",
+                pixels.bytes().as_slice() == &oracle.stdout[start..start + video.frame_bytes],
+                "full-resolution mismatch at source ordinal {}",
                 targets[i]
             );
         }
@@ -386,6 +391,7 @@ mod tests {
                 .join("../fixtures/video")
                 .join(name);
             let video = IndexedVideo::open(&path, width, height, FrameRate(30, 1))?;
+            let [filter, format] = for_the_tool(&video);
             let oracle = Command::new("ffmpeg")
                 .args(["-nostdin", "-v", "error", "-filter_threads", "3", "-i"])
                 .arg(&path)
@@ -393,11 +399,11 @@ mod tests {
                     "-map",
                     "0:v:0",
                     "-vf",
-                    &movie(&video).filter,
+                    filter,
                     "-fps_mode",
                     "passthrough",
                     "-pix_fmt",
-                    "rgba",
+                    format,
                     "-threads:v",
                     "1",
                     "-f",
@@ -407,7 +413,7 @@ mod tests {
                 .output()?;
             ensure!(oracle.status.success(), "linear reference failed");
             let count = video.index.pts.len() as u32;
-            assert_eq!(oracle.stdout.len(), count as usize * video.rgba_len);
+            assert_eq!(oracle.stdout.len(), count as usize * video.frame_bytes);
             let mut reader = VideoReader::with_limits(4 * 1024 * 1024, 2 * 1024 * 1024);
             let mut seed = 6842_u32;
             let random_targets = (0..90).map(|_| {
@@ -434,9 +440,9 @@ mod tests {
                     unsafe { n4_decoder_retained(cursor.decoder.as_ptr()) } + reader.bytes
                         <= reader.limit
                 );
-                let start = i as usize * video.rgba_len;
+                let start = i as usize * video.frame_bytes;
                 assert!(
-                    pixels.rgba.as_slice() == &oracle.stdout[start..start + video.rgba_len],
+                    pixels.bytes().as_slice() == &oracle.stdout[start..start + video.frame_bytes],
                     "{name} display ordinal {i} differs from the CLI's sequential decode"
                 );
             }

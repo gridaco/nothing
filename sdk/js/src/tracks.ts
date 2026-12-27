@@ -72,11 +72,13 @@ function selector<T>(edit: KeyEdit<T>): Address {
   return edit.frame !== undefined ? frames(edit.frame) : edit.at!;
 }
 
+/** Messages use the label, which differs from the attribute for a shader's control. */
 export function channel<T extends number | string>(
   name: string,
   fps: Ratio,
   parts: Part[],
   check: (value: T) => T,
+  label = name,
 ) {
   const tracks: { handle: Track<T>; action: string | undefined }[] = [];
   function add(keys: Keys<T>, ease: 'hold' | 'linear', options: Options = {}, action?: Action) {
@@ -85,15 +87,15 @@ export function channel<T extends number | string>(
     if (typeof overlap !== 'boolean') throw new TypeError('Expected a boolean overlap');
     if (fill !== 'remove' && fill !== 'freeze') throw new TypeError('Expected remove or freeze');
     if (repeat !== undefined) frames(repeat, 1);
-    const saved = keysOf(name, keys, check, fps, 2);
+    const saved = keysOf(label, keys, check, fps, 2);
     if (action && saved.at(-1)!.instant.compare(action.duration) > 0n) {
       throw new RangeError(
-        `${name} keys[${saved.length - 1}] must fit action "${action.name}" within ${action.duration}s`,
+        `${label} keys[${saved.length - 1}] must fit action "${action.name}" within ${action.duration}s`,
       );
     }
     if (tracks.length && !overlap) {
       const hint = action ? 'Choose an unused target.' : 'Use overlap: true to add another.';
-      throw new Error(name + ' already has a track. ' + hint);
+      throw new Error(label + ' already has a track. ' + hint);
     }
 
     // Bind the returned handle and the serializer to this contribution alone.
@@ -108,7 +110,7 @@ export function channel<T extends number | string>(
             : typeof key.at === 'number'
             ? '. Use frame: ' + key.at
             : '. Use at: seconds(' + key.instant.numerator + ', ' + key.instant.denominator + ')';
-          throw new Error('No ' + name + ' key at ' + span(at) + hint);
+          throw new Error('No ' + label + ' key at ' + span(at) + hint);
         }
         key.value = check(edit.value);
       },
@@ -138,12 +140,12 @@ export function channel<T extends number | string>(
     linear: (keys, options) => add(keys, 'linear', options),
     hold: (keys, options) => add(keys, 'hold', options),
     setKey(edit) {
-      if (!tracks.length) throw new Error(name + ' has no track');
-      if (tracks.length > 1) throw new Error(name + " has multiple tracks. Use the returned track's setKey.");
+      if (!tracks.length) throw new Error(label + ' has no track');
+      if (tracks.length > 1) throw new Error(label + " has multiple tracks. Use the returned track's setKey.");
       const { handle, action } = tracks[0];
       if (action !== undefined) {
         throw new Error(
-          `${name} belongs to action "${action}". Keep the returned track and use track.setKey.`,
+          `${label} belongs to action "${action}". Keep the returned track and use track.setKey.`,
         );
       }
       handle.setKey(edit);

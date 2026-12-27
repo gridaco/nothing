@@ -1,5 +1,5 @@
-// A single worker owns this decoder, its demuxer and its color conversion graph.
-// Only requested presentation timestamps pass through the filters.
+// A single worker owns this decoder, its demuxer and its filters. Only pictures
+// that somebody asks for leave it, through the filters or as they are stored.
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>
@@ -173,6 +173,16 @@ static int next_picture(VideoDecoder *d) {
     }
 }
 
+// Every plane, one after another and without any padding.
+static int copy_out(const AVFrame *frame, enum AVPixelFormat format, uint8_t *dst, int bytes) {
+    if (frame->format != format) return AVERROR_INVALIDDATA;
+    int ret = av_image_copy_to_buffer(dst, bytes, (const uint8_t * const*)frame->data, frame->linesize,
+                                      format, frame->width, frame->height, 1);
+    return ret == bytes ? 0 : (ret < 0 ? ret : AVERROR_INVALIDDATA);
+}
+
+// With filters a picture goes out in RGBA. Without them it stays as the codec
+// left it, in YUV with one color for every two by two pixels.
 int n4_decoder_read(VideoDecoder *d, int64_t target, int64_t seek_pts, size_t capacity, const char *filters,
                     uint8_t *dst, int bytes) {
     d->capacity = capacity;
@@ -192,6 +202,10 @@ int n4_decoder_read(VideoDecoder *d, int64_t target, int64_t seek_pts, size_t ca
         if (pts == target) break;
         remember_preroll(d, d->picture);
     }
+    if (!filters) {
+        int ret = copy_out(saved ? saved : d->picture, AV_PIX_FMT_YUV420P, dst, bytes);
+        return ret < 0 ? ret : (saved != NULL);
+    }
     if (!d->graph) {
         int ret = filter_open(d, filters);
         if (ret < 0) return ret;
@@ -201,10 +215,7 @@ int n4_decoder_read(VideoDecoder *d, int64_t target, int64_t seek_pts, size_t ca
     if (ret < 0) return ret;
     ret = av_buffersink_get_frame(d->sink, d->output);
     if (ret < 0) return ret;
-    if (d->output->format != AV_PIX_FMT_RGBA) ret = AVERROR_INVALIDDATA;
-    else ret = av_image_copy_to_buffer(dst, bytes, (const uint8_t * const*)d->output->data,
-                                       d->output->linesize, AV_PIX_FMT_RGBA,
-                                       d->output->width, d->output->height, 1);
+    ret = copy_out(d->output, AV_PIX_FMT_RGBA, dst, bytes);
     av_frame_unref(d->output);
-    return ret == bytes ? (saved != NULL) : (ret < 0 ? ret : AVERROR_INVALIDDATA);
+    return ret < 0 ? ret : (saved != NULL);
 }

@@ -56,6 +56,8 @@ Use scene.sequence for a timed picture or an inline layer, mask to give a
 drawable its own reveal, or clip to follow the paint of a named scene.mesh.
 Try blur and drop_shadow on a group or box_shadow
 on a rectangle. These shape and appearance controls are experimental.
+Try shader on a drawable or a camera (provisional) to repaint it with your
+own function in a WGSL file. Key its controls by name.
 Try Scene.camera and Scene.cut (experimental) to pan,
 zoom, roll and switch between named 2D views on one scene clock.
 Use scene.view.hold to repeat cuts. Try Scene.action (experimental) to

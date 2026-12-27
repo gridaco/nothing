@@ -103,6 +103,7 @@ the files behind an individual NCF field, track or morph target.
 | --- | --- |
 | Author shapes, motion, reusable actions and linked shots | `nothing` in Python and `libnothing` in JavaScript. The [shared cases](parity/README.md) exercise a subset in both languages. |
 | Crop, move, slip or replace one placement | [Python](python/README.md#edit-one-placement) and [JavaScript](js/README.md#revise-one-use-of-a-source) share linked sequences and checked shots. Python also covers timeline rows, inline sequences and timed mattes. |
+| Repaint a layer or the finished picture with your own WGSL function (provisional) | `shader` in [Python](python/README.md#repaint-a-picture-with-your-own-shader-provisional) and [JavaScript](js/README.md#repaint-a-picture-with-your-own-shader). The [format](../ncf/spec/filters.md#shaders) owns the rules for the file. |
 | Author rigs, brushes, typography and film timelines, inspect and deliver projects | [Python guide](python/README.md) and [examples](python/examples/README.md). See [NCF coverage](python/parity/README.md) for the limits. |
 | Edit a saved source with native validation and stale-write protection | Python `from nothing.editor import Project`. Requires the Nothing CLI and POSIX locking for writes. |
 | Locate a packaged native host or embed the editor | JavaScript `libnothing/runtime` and the separate [Nothing editor kit](../runtime/web/editor-kit/README.md). |

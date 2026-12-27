@@ -1,6 +1,10 @@
-//! Recently presented full-quality pictures within one render revision.
-use crate::{Engine, Frame, RevisionChange, graphics::PaintStats, render_snapshot::RasterTarget};
-use crate::{render_policy::RenderPolicy, render_runtime::RenderPainter};
+//! Recently presented pictures within one render revision.
+use crate::{
+    Engine, Frame, RevisionChange,
+    graphics::PaintStats,
+    render_policy::{RenderFidelity, RenderPolicy},
+    render_snapshot::RasterTarget,
+};
 use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::{
@@ -33,7 +37,7 @@ struct Pictures {
     hits: u64,
     misses: u64,
     inherited: u64,
-    selection: Option<(RenderPolicy, RenderPainter)>,
+    policy: Option<RenderPolicy>,
 }
 
 /// A metadata revision can refer to the same pixels under a new document revision.
@@ -82,18 +86,14 @@ impl ComposedFrameCache {
         }
     }
 
-    pub(super) fn select(&self, engine: &Engine) {
-        self.select_painter(engine.render_policy(), engine.render_selection.effective);
-    }
-
-    fn select_painter(&self, policy: RenderPolicy, painter: RenderPainter) {
-        let selection = Some((policy, painter));
+    /// Keep only what this policy would have rendered.
+    pub(super) fn select(&self, policy: RenderPolicy) {
         let mut pictures = self.pictures.lock().unwrap();
-        if pictures.selection != selection {
-            pictures.selection = selection;
+        if pictures.policy != Some(policy) {
+            pictures.policy = Some(policy);
             pictures
                 .lru
-                .retain(|(_, picture)| eligible(picture, selection));
+                .retain(|(_, picture)| eligible(picture, Some(policy)));
             pictures.bytes = pictures
                 .lru
                 .iter()
@@ -105,9 +105,9 @@ impl ComposedFrameCache {
     pub(crate) fn get(&self, frame: u32, target: RasterTarget) -> Option<Frame> {
         let mut pictures = self.pictures.lock().unwrap();
         let Some(index) = pictures.lru.iter().position(|(key, picture)| {
-            *key == target
+            key.serves(target)
                 && picture.trace.request.timeline_frame == frame
-                && eligible(picture, pictures.selection)
+                && eligible(picture, pictures.policy)
         }) else {
             pictures.misses += 1;
             return None;
@@ -125,14 +125,19 @@ impl ComposedFrameCache {
             return;
         }
         let mut pictures = self.pictures.lock().unwrap();
-        if !eligible(picture, pictures.selection) {
+        if !eligible(picture, pictures.policy) {
             return;
         }
-        // A concurrently finishing candidate render takes precedence over a transferred picture.
-        if let Some(index) = pictures.lru.iter().position(|(key, cached)| {
-            *key == target
-                && cached.trace.request.timeline_frame == picture.trace.request.timeline_frame
-        }) {
+        // A concurrently finishing candidate render takes precedence over a transferred picture,
+        // and a finished picture over its draft, whichever comes first.
+        let frame = |picture: &Frame| picture.trace.request.timeline_frame;
+        let place = pictures.lru.iter().position(|(key, cached)| {
+            (target.serves(*key) || key.serves(target)) && frame(cached) == frame(picture)
+        });
+        if let Some(index) = place {
+            if pictures.lru[index].0 != target && target.draft {
+                return;
+            }
             pictures.bytes -= pictures.lru.remove(index).unwrap().1.rgba.capacity();
         }
         while pictures.lru.len() >= MAX_PICTURES || bytes > self.budget - pictures.bytes {
@@ -151,7 +156,6 @@ impl ComposedFrameCache {
         if let Some(mut picture) = self.get(frame, target) {
             picture.trace.reused_composite = true;
             picture.trace.reused_decode = false;
-            picture.trace.reused_paragraph = false;
             // The Final count describes the cached pixels. The work counters describe this request.
             picture.trace.graphics = PaintStats {
                 path_traced_final: picture.trace.graphics.path_traced_final,
@@ -165,12 +169,12 @@ impl ComposedFrameCache {
                 picture.trace.request = engine.resolved_request(frame)?;
                 picture.trace.revision = self.revision;
                 picture.trace.worker = engine.worker;
-                self.put(&picture, target);
+                self.retain_picture(&picture, target);
             }
             return Ok(picture);
         }
         let result = engine.render_at_size(frame, target);
-        self.select(engine);
+        self.select(engine.render_policy());
         let picture = result?;
         self.retain_picture(&picture, target);
         Ok(picture)
@@ -179,7 +183,9 @@ impl ComposedFrameCache {
     pub(crate) fn retain_picture(&self, picture: &Frame, target: RasterTarget) {
         // A Draft of a path-traced scene is superseded as soon as its Final is traced.
         if picture.trace.graphics.path_traced_draft == 0 {
-            self.put(picture, target);
+            // Where a draft was allowed, the picture can be finished all the same.
+            let draft = picture.render.fidelity == RenderFidelity::Draft;
+            self.put(picture, target.with_draft(draft));
         }
     }
 
@@ -192,7 +198,7 @@ impl ComposedFrameCache {
         preview: &mut dyn FnMut(Frame),
     ) -> Result<Frame> {
         let result = engine.trace_frame_at_size(frame, target, Some(preview));
-        self.select(engine);
+        self.select(engine.render_policy());
         let (picture, _) = result?;
         self.put(&picture, target);
         Ok(picture)
@@ -228,10 +234,10 @@ impl ComposedFrameCache {
                 break;
             }
             let bytes = picture.rgba.capacity();
-            if !eligible(&picture, pictures.selection)
+            if !eligible(&picture, pictures.policy)
                 || bytes > self.budget - pictures.bytes
                 || pictures.lru.iter().any(|(key, cached)| {
-                    *key == target
+                    key.serves(target)
                         && cached.trace.request.timeline_frame
                             == picture.trace.request.timeline_frame
                 })
@@ -247,25 +253,21 @@ impl ComposedFrameCache {
     }
 }
 
-fn eligible(picture: &Frame, selection: Option<(RenderPolicy, RenderPainter)>) -> bool {
-    selection.is_none_or(|(policy, painter)| {
-        picture.render.painter == Some(painter)
-            && (policy != RenderPolicy::Strict
-                || picture
-                    .diagnostics
-                    .iter()
-                    .all(|diagnostic| diagnostic.recovery.as_deref() == Some("device_recreated")))
-    })
+fn eligible(picture: &Frame, policy: Option<RenderPolicy>) -> bool {
+    policy != Some(RenderPolicy::Strict)
+        || picture
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.recovery.as_deref() == Some("device_recreated"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        OutputDamage, Project, ProjectDamage, RenderTrace, render_runtime::RenderSize,
-        transport::Transport,
+        FrameRate, OutputDamage, Project, ProjectDamage, RenderTrace, Shot,
+        render_runtime::RenderSize, transport::Transport,
     };
-    use serde_json::json;
     use std::{
         thread,
         time::{Duration, Instant},
@@ -273,9 +275,7 @@ mod tests {
 
     #[test]
     fn budget_tracks_allocations_and_evicts_least_recent_pictures() -> Result<()> {
-        let project: Project = serde_json::from_value(json!({
-            "size":[1,1], "fps":[30,1], "shots":[{"duration":9,"background":{"color":[0,0,0]}}]
-        }))?;
+        let project = Project::of([1, 1], FrameRate(30, 1), vec![Shot::black(9)]);
         let picture = |frame, capacity| -> Result<Frame> {
             let mut rgba = Vec::with_capacity(capacity);
             rgba.resize(4, 255);
@@ -292,10 +292,7 @@ mod tests {
                     artwork_candidate_us: None,
                     request: project.request(frame)?,
                     proxy: None,
-                    paragraph_lines: None,
-                    backplate_rect: None,
                     reused_decode: false,
-                    reused_paragraph: false,
                     reused_composite: false,
                     graphics: Default::default(),
                 },
@@ -334,19 +331,13 @@ mod tests {
         assert!(cache.get(0, fitted).is_some());
         assert!(cache.get(0, target).is_some());
         let fallback = ComposedFrameCache::new(1);
-        fallback.inherit(&cache, &RevisionChange::whole_project_after(0)?)?;
+        fallback.inherit(&cache, &RevisionChange::after(0, ProjectDamage::all())?)?;
         assert_eq!(fallback.stats().entries, 0);
         assert!(cache.inherit(&candidate, &change).is_err());
 
-        let gpu = ComposedFrameCache::new(0);
-        gpu.select_painter(RenderPolicy::BestEffort, RenderPainter::Gpu);
+        let kept = ComposedFrameCache::new(0);
+        kept.select(RenderPolicy::BestEffort);
         let mut frame = picture(0, 4)?;
-        frame.render.painter = Some(RenderPainter::Gpu);
-        gpu.put(&frame, target);
-        assert!(gpu.get(0, target).is_some());
-        gpu.select_painter(RenderPolicy::BestEffort, RenderPainter::Cpu);
-        assert!(gpu.get(0, target).is_none());
-        frame.render.painter = Some(RenderPainter::Cpu);
         frame
             .diagnostics
             .push(crate::render_policy::RenderDiagnostic::new(
@@ -354,12 +345,47 @@ mod tests {
                 "render",
                 "sampled substitute",
             ));
-        gpu.put(&frame, target);
-        assert_eq!(gpu.get(0, target).unwrap().diagnostics, frame.diagnostics);
+        kept.put(&frame, target);
+        assert_eq!(kept.get(0, target).unwrap().diagnostics, frame.diagnostics);
         let strict = ComposedFrameCache::new(1);
-        strict.select_painter(RenderPolicy::Strict, RenderPainter::Cpu);
-        strict.inherit(&gpu, &change)?;
+        strict.select(RenderPolicy::Strict);
+        strict.inherit(&kept, &change)?;
         assert!(strict.get(0, target).is_none());
+        kept.select(RenderPolicy::Strict);
+        assert!(kept.get(0, target).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_finished_picture_takes_the_place_of_its_draft() -> Result<()> {
+        let project = Project::of([2, 1], FrameRate(30, 1), vec![Shot::black(3)]);
+        let mut engine = Engine::new(project.clone())?;
+        let finished = engine.render(1)?;
+        let mut draft = engine.render(1)?;
+        draft.render.fidelity = RenderFidelity::Draft;
+        let target = RasterTarget::native(project.size);
+        let moving = target.with_draft(true);
+        let shown = |cache: &ComposedFrameCache, target| {
+            cache.get(1, target).map(|picture| picture.render.fidelity)
+        };
+
+        let cache = ComposedFrameCache::new(0);
+        cache.retain_picture(&draft, moving);
+        assert_eq!(shown(&cache, target), None);
+        assert_eq!(shown(&cache, moving), Some(RenderFidelity::Draft));
+        cache.retain_picture(&finished, target);
+        assert_eq!(cache.stats().entries, 1);
+        assert_eq!(shown(&cache, target), Some(RenderFidelity::Raster));
+        assert_eq!(shown(&cache, moving), Some(RenderFidelity::Raster));
+        // A draft that comes late changes nothing.
+        cache.retain_picture(&draft, moving);
+        assert_eq!(cache.stats().entries, 1);
+        assert_eq!(shown(&cache, moving), Some(RenderFidelity::Raster));
+
+        // Where nothing had to be a draft, the picture is finished although it could have been.
+        let cache = ComposedFrameCache::new(0);
+        cache.retain_picture(&finished, moving);
+        assert_eq!(shown(&cache, target), Some(RenderFidelity::Raster));
         Ok(())
     }
 
@@ -379,24 +405,17 @@ mod tests {
 
     #[test]
     fn seek_and_play_reuse_only_clean_pixels_and_trace_the_current_revision() -> Result<()> {
-        let shot =
-            |duration, color: [u8; 3]| json!({"duration":duration, "background":{"color":color}});
-        let project = |shots| -> Result<Project> {
-            Ok(serde_json::from_value(json!({
-                "size":[32,16], "fps":[30,1], "shots":shots
-            }))?)
-        };
-        let red = [255, 0, 0];
-        let old = Transport::open_revision(project(vec![shot(4, red), shot(2, [0, 0, 255])])?, 7)?;
+        let project = |shots| Project::of([32, 16], FrameRate(30, 1), shots);
+        let red = |duration| Shot::colored(duration, [255, 0, 0]);
+        let blue = Shot::colored(2, [0, 0, 255]);
+        let old = Transport::open_revision(project(vec![red(4), blue]), 7)?;
         old.seek(3)?;
         let prior = wait(&old)?;
         assert_eq!(prior.trace.request.shot_frame, 3);
         old.seek(4)?;
         let dirty = wait(&old)?;
-        let new = Transport::open_revision(
-            project(vec![shot(2, red), shot(2, red), shot(2, [255, 255, 0])])?,
-            8,
-        )?;
+        let yellow = Shot::colored(2, [255, 255, 0]);
+        let new = Transport::open_revision(project(vec![red(2), red(2), yellow]), 8)?;
         let change = RevisionChange::after(
             7,
             ProjectDamage {

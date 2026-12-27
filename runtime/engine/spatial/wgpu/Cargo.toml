@@ -7,7 +7,5 @@ publish = false
 [dependencies]
 anyhow = "1"
 nothing-spatial = { path = "../scene" }
-wgpu = { workspace = true }
-
-[dev-dependencies]
 pollster = "1"
+wgpu = { workspace = true }

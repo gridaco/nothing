@@ -1,0 +1,127 @@
+# From the top, a box shows whether its left edge, its top edge, its width and its
+# height are as expected. A row is green if they are, and red if they are not.
+# The fill beside the point zero.
+frame 0: ink 16 10 #00FF00
+frame 0: ink 16 14 #00FF00
+frame 0: ink 16 18 #00FF00
+frame 0: ink 16 22 #00FF00
+# The stroke.
+frame 0: ink 48 10 #00FF00
+frame 0: ink 48 14 #00FF00
+frame 0: ink 48 18 #00FF00
+frame 0: ink 48 22 #00FF00
+# The turned child.
+frame 0: ink 80 10 #00FF00
+frame 0: ink 80 14 #00FF00
+frame 0: ink 80 18 #00FF00
+frame 0: ink 80 22 #00FF00
+# After a blur.
+frame 0: ink 112 10 #00FF00
+frame 0: ink 112 14 #00FF00
+frame 0: ink 112 18 #00FF00
+frame 0: ink 112 22 #00FF00
+# After a shadow.
+frame 0: ink 16 42 #00FF00
+frame 0: ink 16 46 #00FF00
+frame 0: ink 16 50 #00FF00
+frame 0: ink 16 54 #00FF00
+# After a shader that goes past the shape.
+frame 0: ink 48 42 #00FF00
+frame 0: ink 48 46 #00FF00
+frame 0: ink 48 50 #00FF00
+frame 0: ink 48 54 #00FF00
+# This one paints past the box itself, with the same numbers.
+frame 0: ink 80 42 #00FF00
+frame 0: ink 80 47 #00FF00
+frame 0: ink 80 49 #00FF00
+frame 0: ink 80 54 #00FF00
+frame 0: ink 73 41 #00FF00
+frame 0: clear 71 48
+# The rectangle by hand, with something at its left end and then at its right one.
+frame 0: ink 112 42 #00FF00
+frame 0: ink 112 46 #00FF00
+frame 0: ink 112 50 #00FF00
+frame 0: ink 112 54 #00FF00
+frame 8: ink 112 42 #00FF00
+frame 8: ink 112 46 #00FF00
+frame 8: ink 112 50 #00FF00
+frame 8: ink 112 54 #00FF00
+# Half out of the frame.
+frame 0: ink 8 74 #00FF00
+frame 0: ink 8 78 #00FF00
+frame 0: ink 8 82 #00FF00
+frame 0: ink 8 86 #00FF00
+# The placed scene.
+frame 0: ink 48 74 #00FF00
+frame 0: ink 48 78 #00FF00
+frame 0: ink 48 82 #00FF00
+frame 0: ink 48 86 #00FF00
+# The camera of the other placed scene.
+frame 0: ink 80 74 #00FF00
+frame 0: ink 80 78 #00FF00
+frame 0: ink 80 82 #00FF00
+frame 0: ink 80 86 #00FF00
+# The box that grows.
+frame 0: ink 16 106 #00FF00
+frame 0: ink 16 110 #00FF00
+frame 0: ink 16 114 #00FF00
+frame 0: ink 16 118 #00FF00
+frame 3: ink 16 106 #00FF00
+frame 3: ink 16 110 #00FF00
+frame 3: ink 16 114 #00FF00
+frame 3: ink 16 118 #00FF00
+frame 8: ink 16 106 #00FF00
+frame 8: ink 16 110 #00FF00
+frame 8: ink 16 114 #00FF00
+frame 8: ink 16 118 #00FF00
+frame 0: clear 10 112
+frame 8: ink 10 112 #00FF00
+# The shape at twice its size.
+frame 0: ink 48 106 #00FF00
+frame 0: ink 48 110 #00FF00
+frame 0: ink 48 114 #00FF00
+frame 0: ink 48 118 #00FF00
+# Inside the mask.
+frame 0: ink 80 106 #00FF00
+frame 0: ink 80 110 #00FF00
+frame 0: ink 80 114 #00FF00
+frame 0: ink 80 118 #00FF00
+# A line without a height.
+frame 0: clear 112 112
+frame 0: clear 112 108
+
+# On the camera it is the whole frame, whatever the zoom.
+edit: <camera id="view"/> -> <camera id="view" zoom="3"><filter><shader href="./numbers.wgsl"><param name="left" value="0"/><param name="top" value="0"/><param name="width" value="128"/><param name="height" value="128"/><param name="past" value="0"/></shader></filter></camera>
+frame 0: ink 64 16 #00FF00
+frame 0: ink 64 48 #00FF00
+frame 0: ink 64 80 #00FF00
+frame 0: ink 64 112 #00FF00
+
+# Seen from closer, the four in the middle have the same numbers.
+edit: <camera id="view"/> -> <camera id="view" zoom="2"/>
+# After a shader that goes past the shape.
+frame 0: ink 32 20 #00FF00
+frame 0: ink 32 28 #00FF00
+frame 0: ink 32 36 #00FF00
+frame 0: ink 32 44 #00FF00
+# Past the box itself.
+frame 0: ink 96 20 #00FF00
+frame 0: ink 96 30 #00FF00
+frame 0: ink 96 34 #00FF00
+frame 0: ink 96 44 #00FF00
+# The placed scene.
+frame 0: ink 32 84 #00FF00
+frame 0: ink 32 92 #00FF00
+frame 0: ink 32 100 #00FF00
+frame 0: ink 32 108 #00FF00
+# The camera of the other placed scene.
+frame 0: ink 96 84 #00FF00
+frame 0: ink 96 92 #00FF00
+frame 0: ink 96 100 #00FF00
+frame 0: ink 96 108 #00FF00
+
+# A wrong number shows.
+edit: name="width" value="10" -> name="width" value="11"
+frame 0: ink 16 14 #00FF00
+frame 0: ink 16 18 #FF0000
+frame 0: ink 16 22 #00FF00

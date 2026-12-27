@@ -15,6 +15,7 @@ on:
       - "sdk/parity/**"
       - "runtime/examples/route-card/**"
       - "ncf/rfcs/parameter-grids/*.py"
+      - "ncf/shared/shader.rs"
       - "ncf/spec/scene.webidl"
       - "ncf/spec/vocabulary.tsv"
       - "ncf/tools/reference/**"
@@ -34,6 +35,7 @@ on:
       - "sdk/parity/**"
       - "runtime/examples/route-card/**"
       - "ncf/rfcs/parameter-grids/*.py"
+      - "ncf/shared/shader.rs"
       - "ncf/spec/scene.webidl"
       - "ncf/spec/vocabulary.tsv"
       - "ncf/tools/reference/**"
@@ -104,7 +106,7 @@ jobs:
           python -m pip install mypy==1.18.2
           python -m mypy --strict ../sdk/python/src/nothing
           python -m mypy --strict ../sdk/python/harness/test_route.py
-          python -m mypy --strict ../sdk/parity/{semantic_case,test_direction,test_films,test_ink,test_rigs,test_scenes}.py
+          python -m mypy --strict ../sdk/parity/{semantic_case,test_direction,test_films,test_ink,test_rigs,test_scenes,test_shaders}.py
       - run: python -IB -m unittest discover -s ../sdk/python/parity
       - run: npm test --prefix ../sdk/js
       - name: Check the SDK capability matrix and semantic edits

@@ -1,14 +1,17 @@
 import { identifier } from './controls.js';
 import { type Drawing, sequence } from './composition.js';
+import { field, pair } from './batches.js';
 import { group } from './groups.js';
+import { type Filtered, filtered } from './shader.js';
 import { type Address, frames, type Rate, rate, type Ratio, type Seconds, span, time } from './time.js';
 import { type Channel, type Fill, type Keys, type Targets } from './tracks.js';
-import { type Attributes, canvas, fields, type Part, type Point, serialize, tag } from './xml.js';
+import { type Attributes, canvas, fields, type Part, type Point, positive, scalar, serialize, tag } from './xml.js';
 
 export { controls } from './controls.js';
 export { type Address, type Rate, type Ratio, ratio, seconds } from './time.js';
 export { Composition, type Drawing, type Placement, Shot } from './composition.js';
 export type { Group } from './groups.js';
+export type { Filtered, Shader } from './shader.js';
 export type { Channel, Keys, Track } from './tracks.js';
 
 type Play = {
@@ -102,6 +105,35 @@ export class Scene {
     return group(this.#parts, this.#fps, this.#tracks, options);
   }
 
+  /**
+   * Show the scene through a camera, so that a shader can repaint the finished
+   * picture (provisional). Omit center or give null on an axis to follow the
+   * middle of the canvas there. Zoom is positive and defaults to 1. Positive
+   * roll turns the camera clockwise in degrees. A scene takes one camera here.
+   */
+  camera(
+    name: string,
+    options: { center?: readonly [number | null, number | null]; zoom?: number; roll?: number } = {},
+  ): Filtered {
+    fields(options, 'center', 'zoom', 'roll');
+    const { center = [null, null], zoom = 1, roll = 0 } = options;
+    if (this.#attrs.camera !== undefined) throw new Error('This scene already has camera ' + this.#attrs.camera);
+    const [x, y] = pair('center', center, '[x, y]').map((at, i) =>
+      at === null ? undefined : field('center[' + i + ']', () => scalar(at))
+    );
+    const attrs = {
+      id: identifier(name, 'a camera name'),
+      'center-x': x,
+      'center-y': y,
+      zoom: field('zoom', () => positive(zoom)),
+      roll: field('roll', () => scalar(roll)),
+    };
+    const parts: Part[] = [];
+    this.#attrs.camera = name;
+    this.#parts.push(() => tag('camera', attrs, parts.map((draw) => draw())));
+    return filtered(parts, this.#fps);
+  }
+
   /** Define a uniquely named gesture with positive duration on this scene's clock. Schedule at least one play before freezing. */
   action(name: string, options: { duration: Address }) {
     fields(options, 'duration');
@@ -126,7 +158,7 @@ export class Scene {
           );
         }
         const add = tracks.get(target);
-        if (!add) throw new Error('Target must belong to this scene');
+        if (!add) throw new Error('Target must be a group property of this scene');
         return add(keys, { name, duration: length });
       },
       /**

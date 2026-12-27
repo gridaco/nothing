@@ -38,9 +38,11 @@ class RenderTests(unittest.TestCase):
         box = scene.rect(at=(0, 0), anchor=(0, 0), width=1, height=1, fill="white")
         box.width.linear([(0, 1), (2, 2)], fill="freeze")
         self.drawing = scene.freeze()
+        self.consent = []
 
     def deliver(self, args, **kwargs):
-        _, command, strict, source, flag, numbers, out, output = args
+        _, command, strict, *consent, source, flag, numbers, out, output = args
+        self.assertEqual(consent, self.consent)
         self.assertEqual(
             (command, strict, flag, out), ("render", "--strict", "--frames", "--out")
         )
@@ -74,6 +76,14 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(args[5], "2,0,1,2")
         self.assertFalse(args[-1].parent.exists())
         self.assertEqual(images, (swatch(2), swatch(0), swatch(1), swatch(2)))
+
+    def test_a_drawing_lets_its_own_shaders_run(self):
+        scene = n.Scene(1, 1, fps=24)
+        scene.camera("view").shader("looks/dusk.wgsl", amount=1)
+        self.drawing, self.consent = scene.freeze(), ["--allow-shaders"]
+        with patch("subprocess.run", side_effect=self.deliver) as run:
+            self.assertEqual(n.render(self.drawing, frames=[0]), (swatch(0),))
+        run.assert_called_once()
 
     def test_invalid_batches_never_launch(self):
         with patch("subprocess.run") as run:

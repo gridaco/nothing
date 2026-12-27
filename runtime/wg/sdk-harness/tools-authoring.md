@@ -381,7 +381,7 @@ captions above it. Reject cycles and unsupported channel or space conversions.
 Use [NCF coverage](../../../ncf/spec/graphics.md#mask-on-a-shape). An
 opaque black-to-white ramp reveals everything in alpha mode. In luminance
 mode black hides, white reveals and encoded sRGB gray 0.5 at alpha 0.5
-gives 0.25 coverage. Compare the [native mask tests](../../engine/src/render/ncf.rs).
+gives 0.25 coverage. Compare the [native mask tests](../../engine/src/render/ncf/describe/walk.rs).
 
 **Prefer the nested mask** for an owned shape. It travels with the file.
 An independently editable layer used by several windows needs a persistent

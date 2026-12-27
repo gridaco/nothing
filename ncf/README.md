@@ -102,6 +102,8 @@ change to its enclosing shape. [Gradient animation cases](conformance/README.md#
 
 **Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A backdrop blur on the same drawable samples earlier paint through its geometry or mask. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.nothing)
 
+**An author can write the effect that is missing.** A shader is one more operation in the same list. A scene links a small WGSL file and keys its controls like any other value, on a drawable or on the camera for the whole frame. The rules are provisional. [Shaders](spec/filters.md#shaders) · [Example](examples/shaders/README.md)
+
 Other production techniques
 give us cases to test. An editor might offer a typewriter preset, while the
 document records the editable text, the affected units, and how their
@@ -163,8 +165,9 @@ The [moving card](examples/composition-card.nothing) is the review example. Its 
 Slip one panel by six frames, replace a word in the caption, or reveal one
 of two strokes. Then scale and fade them together. Each edit has a distinct
 source owner and an [expected result](conformance/composition-card.md).
-The next open design questions include layout-derived text choreography and
-portable host-defined effects. [Milestone checklist](TODO.md#planned-milestones)
+The next open design question is text choreography that follows the layout.
+An author's own [shaders](spec/filters.md#shaders) stay provisional until the
+format owner ratifies them. [Milestone checklist](TODO.md#planned-milestones)
 
 ## File names
 

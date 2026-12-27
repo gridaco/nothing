@@ -10,13 +10,13 @@ use nothing_engine::{
         OpeningCancellation, Saving,
     },
     export::failure_diagnostics,
-    host::{ThumbnailTicket, Viewer},
+    host::{OpenOptions, ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
     render_policy::{RenderDiagnostic, RenderFailure, RenderMetadata, RenderPolicy, diagnostics},
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderRequest, RenderSession,
-        RenderSize, RenderSnapshot, RenderSource, RenderStream, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSize,
+        RenderSnapshot, RenderSource, RenderStream, SampleTime,
     },
     transport::ExportJob,
 };
@@ -76,11 +76,16 @@ enum Command {
     Reopen {
         frame: Option<u32>,
     },
+    /// The person trusts the project, so its shaders may run from now on.
+    AllowShaders,
     Seek {
         frame: u32,
         generation: u64,
         #[serde(default, rename = "previewOnly")]
         preview_only: bool,
+        /// The picture may be a draft, because the client's pointer moves.
+        #[serde(default)]
+        draft: bool,
     },
     ClearSkim {
         generation: u64,
@@ -99,6 +104,8 @@ enum Command {
         after: u64,
         #[serde(default)]
         measure: bool,
+        #[serde(default)]
+        draft: bool,
     },
     Hud {
         frame: u32,
@@ -121,6 +128,9 @@ enum Command {
         frame: u32,
         generation: u64,
         range: Option<[u32; 2]>,
+        /// The pictures of this playback may be drafts.
+        #[serde(default)]
+        draft: bool,
     },
     SetLoopPlayback {
         enabled: bool,
@@ -242,6 +252,7 @@ struct PreviewTarget {
     gesture: u64,
     after: u64,
     measure: bool,
+    draft: bool,
 }
 
 struct PendingSeek {
@@ -259,8 +270,7 @@ struct SkimRenderer {
 impl SkimRenderer {
     fn new(policy: RenderPolicy) -> Result<Self> {
         // A cancelled render can still be running while the stream replaces a queued seek.
-        let instance =
-            RenderInstance::new_with_policy(RenderBackend::Auto, RenderPainter::Auto, 3, policy)?;
+        let instance = RenderInstance::new_with_policy(RenderBackend::Auto, 3, policy)?;
         let session = instance.open_session()?;
         let stream = session.open_stream()?;
         Ok(Self {
@@ -271,7 +281,7 @@ impl SkimRenderer {
         })
     }
 
-    fn submit(&mut self, viewer: &Viewer, frame: u32) -> Result<RenderRequest> {
+    fn submit(&mut self, viewer: &Viewer, frame: u32, draft: bool) -> Result<RenderRequest> {
         if self
             .snapshot
             .as_ref()
@@ -283,9 +293,12 @@ impl SkimRenderer {
             self.snapshot = Some(snapshot);
         }
         let snapshot = self.snapshot.as_ref().expect("accepted skim snapshot");
-        Ok(self
-            .stream
-            .submit(snapshot, SampleTime::Frame(frame), viewer.picture_size())?)
+        let (sample, size) = (SampleTime::Frame(frame), viewer.picture_size());
+        Ok(if draft {
+            self.stream.submit_draft(snapshot, sample, size)?
+        } else {
+            self.stream.submit(snapshot, sample, size)?
+        })
     }
 }
 
@@ -295,7 +308,8 @@ struct Service {
     export_policy: Option<RenderPolicy>,
     render_policy: RenderPolicy,
     session: Session,
-    reopen_after_export: bool,
+    /// Tell the client that there is something new to load, once no export runs.
+    announce_change: bool,
     generation: u64,
     picture_target_generation: u64,
     skim_frame: Option<u32>,
@@ -321,13 +335,12 @@ enum Session {
 
 impl Session {
     /// `editable` is how an editable session saves. A session without it only reads.
-    fn open(project: PathBuf, editable: Option<Saving>, policy: RenderPolicy) -> Result<Self> {
+    fn open(project: PathBuf, editable: Option<Saving>, options: OpenOptions) -> Result<Self> {
         if let Some(saving) = editable {
-            return Ok(Self::Editable(EditorSession::open_unpresented_with_policy(
-                &project, saving, policy,
-            )?));
+            let editor = EditorSession::open_unpresented_with(&project, saving, options)?;
+            return Ok(Self::Editable(editor));
         }
-        let viewer = Viewer::open_unpresented_with_policy(&project, 0, policy)?;
+        let viewer = Viewer::open_unpresented_with(&project, 0, options)?;
         let watch = ProjectWatch::new(&viewer.snapshot.inputs)?;
         let mut id = [0u8; 16];
         getrandom::fill(&mut id).context("identify native session")?;
@@ -459,7 +472,13 @@ impl Service {
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
-        fields["size"] = json!(self.session.viewer().snapshot.document.project.size);
+        let project = &self.session.viewer().snapshot.document.project;
+        fields["size"] = json!(project.size);
+        let shaders = project.shader_files().into_iter();
+        let shaders: Vec<_> = shaders.map(|file| file.display().to_string()).collect();
+        if !shaders.is_empty() {
+            fields["shaders"] = json!({"files": shaders, "allowed": project.allow_shaders});
+        }
         if self.session.viewer().native_picture_only() {
             fields["nativePictureOnly"] = json!(true);
         }
@@ -567,7 +586,7 @@ impl Service {
             generation: self.generation,
         };
         if self.skim_frame.is_some() || self.export.is_some() {
-            return self.seek_independent(request, self.skim_frame.is_some());
+            return self.seek_independent(request, self.skim_frame.is_some(), false);
         }
 
         self.session
@@ -661,7 +680,7 @@ impl Service {
                 | EditorCommand::Reload { .. }
         ) {
             if self.export.is_some() && matches!(command, EditorCommand::Reload { .. }) {
-                self.reopen_after_export = true;
+                self.announce_change = true;
             }
             ensure!(self.export.is_none(), "export in progress");
         }
@@ -671,7 +690,7 @@ impl Service {
         let response = editor.dispatch_with_picture(command)?;
         let mut metadata = match response.transition {
             Some(EditorTransition::Picture(picture, change)) => {
-                self.reopen_after_export = false;
+                self.announce_change = false;
                 self.finish_transition(id, picture, change)?
             }
             Some(EditorTransition::Metadata(change)) => {
@@ -702,6 +721,7 @@ impl Service {
             request.frame,
             request.gesture,
             request.after,
+            request.draft,
         ) else {
             return Ok(());
         };
@@ -738,12 +758,12 @@ impl Service {
     }
 
     fn hud(
-        &self,
+        &mut self,
         id: u64,
         frame: u32,
         view: Option<nothing_engine::editor::hud::View>,
     ) -> Result<()> {
-        let Session::Editable(editor) = &self.session else {
+        let Session::Editable(editor) = &mut self.session else {
             bail!("the native session is read-only");
         };
         let hud_version = editor.hud_version();
@@ -788,27 +808,33 @@ impl Service {
         reply(id, fields)
     }
 
-    fn seek_independent(&mut self, target: Target, skimming: bool) -> Result<()> {
+    /// Show a frame without the transport, which only does one thing at a time.
+    /// While a pointer skims, the playhead stays where it is.
+    fn seek_independent(&mut self, target: Target, skimming: bool, draft: bool) -> Result<()> {
         ensure!(target.generation >= self.generation, "stale generation");
         let viewer = self.session.viewer();
         viewer.check_frame(target.frame)?;
-        let retained = viewer.retained_picture(target.frame);
+        let retained = viewer.retained_picture(target.frame, draft);
         let skim = if retained.is_none() {
             if self.skim_renderer.is_none() {
                 self.skim_renderer = Some(SkimRenderer::new(self.render_policy)?);
             }
             let renderer = self.skim_renderer.as_mut().expect("skim renderer");
-            Some(renderer.submit(viewer, target.frame)?)
+            Some(renderer.submit(viewer, target.frame, draft)?)
         } else {
             None
         };
-        let accepted_frame = viewer.controller.cursor;
+        let playhead = if skimming {
+            viewer.controller.cursor
+        } else {
+            target.frame
+        };
         self.advance(target.generation)?;
         self.skim_frame = skimming.then_some(target.frame);
         self.session
             .viewer_mut()
             .controller
-            .park_for_external_picture(accepted_frame);
+            .park_for_external_picture(playhead);
         if let Some(picture) = retained {
             self.receive_seek(target, picture)?;
         } else {
@@ -870,6 +896,7 @@ impl Service {
                 req.command,
                 Command::EditorPreview { .. }
                     | Command::PictureTarget
+                    | Command::AllowShaders
                     | Command::ClearSkim { .. }
                     | Command::Audition { .. }
                     | Command::AudioLevels
@@ -898,14 +925,11 @@ impl Service {
         if self.export.is_some() && matches!(&req.command, Command::Reopen { .. }) {
             // Export may have started after we sent a change event. Deliver
             // another hint when it finishes so clients need no retry timer.
-            self.reopen_after_export = true;
+            self.announce_change = true;
         }
         if matches!(
             &req.command,
-            Command::Seek { .. }
-                | Command::Play { .. }
-                | Command::Reopen { .. }
-                | Command::Export { .. }
+            Command::Play { .. } | Command::Reopen { .. } | Command::Export { .. }
         ) {
             ensure!(self.export.is_none(), "export in progress");
         }
@@ -956,9 +980,15 @@ impl Service {
                 return Ok(false);
             }
             Command::Reopen { frame } => {
-                self.reopen_after_export = false;
+                self.announce_change = false;
                 let (picture, change) = self.session.reopen(frame)?;
                 reply(id, self.finish_transition(id, picture, change)?)?;
+            }
+            Command::AllowShaders => {
+                self.session.viewer().snapshot.allow_shaders();
+                // The client loads the next revision like any other.
+                self.announce_change = true;
+                reply(id, json!({}))?;
             }
             Command::Editor { command } => self.editor_command(id, command)?,
             Command::EditorPreview {
@@ -966,6 +996,7 @@ impl Service {
                 gesture,
                 after,
                 measure,
+                draft,
             } => {
                 let Session::Editable(editor) = &self.session else {
                     bail!("the native session is read-only");
@@ -982,6 +1013,7 @@ impl Service {
                     gesture,
                     after,
                     measure,
+                    draft,
                 }) {
                     reply(prior.id, json!({"empty":true}))?;
                 }
@@ -997,6 +1029,7 @@ impl Service {
                 frame,
                 generation,
                 preview_only,
+                draft,
             } => {
                 ensure!(generation >= self.generation, "stale generation");
                 if preview_only {
@@ -1014,9 +1047,19 @@ impl Service {
                             generation,
                         };
                         if preview_only {
-                            return service.seek_independent(target, true);
+                            return service.seek_independent(target, true, draft);
                         }
-                        service.session.viewer_mut().seek(frame)?;
+                        if service.export.is_some() {
+                            // The transport paints the film.
+                            service.session.set_playhead(frame)?;
+                            return service.seek_independent(target, false, draft);
+                        }
+                        let viewer = service.session.viewer_mut();
+                        if draft {
+                            viewer.scrub(frame)?;
+                        } else {
+                            viewer.seek(frame)?;
+                        }
                         service.advance(generation)?;
                         service.session.set_playhead(frame)?;
                         service.seek = Some(PendingSeek { target, skim: None });
@@ -1059,15 +1102,16 @@ impl Service {
                 frame,
                 generation,
                 range,
+                draft,
             } => {
                 self.session.check_playback(frame)?;
                 ensure!(generation >= self.generation, "stale generation");
                 self.with_picture_target(req.picture_target, req.picture_target_generation, |service, _| {
                     let viewer = service.session.viewer_mut();
                     if let Some([start, end]) = range {
-                        viewer.play_in(frame, start..end)?;
+                        viewer.play_in(frame, start..end, draft)?;
                     } else {
-                        viewer.play(frame)?;
+                        viewer.play(frame, draft)?;
                     }
                     service.advance(generation)?;
                     service.session.set_playhead(frame)?;
@@ -1144,15 +1188,20 @@ impl Service {
                 path,
                 render_policy,
             } => {
-                self.advance(self.generation)?;
                 let policy = render_policy
                     .map(RenderPolicy::from)
                     .unwrap_or(self.render_policy);
-                self.export = Some(
-                    self.session
-                        .viewer_mut()
-                        .export_mp4_with_policy(path, policy)?,
-                );
+                let viewer = self.session.viewer_mut();
+                let export = viewer.export_mp4_with_policy(path, policy);
+                // The transport has dropped the picture that was on its way.
+                // Somebody still waits for it.
+                if let Some(PendingSeek { target, .. }) =
+                    self.seek.take_if(|seek| seek.skim.is_none())
+                    && let Err(error) = self.seek_independent(target, false, false)
+                {
+                    reject(target.id, error)?;
+                }
+                self.export = Some(export?);
                 self.export_policy = Some(policy);
                 self.export_status(id)?;
             }
@@ -1237,10 +1286,8 @@ impl Service {
         loop {
             self.session.viewer_mut().retire_audition();
             self.refresh_export();
-            if self.export.is_none()
-                && (self.session.take_input_change() || self.reopen_after_export)
-            {
-                self.reopen_after_export = false;
+            if self.export.is_none() && (self.session.take_input_change() || self.announce_change) {
+                self.announce_change = false;
                 write_control(
                     &json!({"event":"inputsChanged","revision":self.session.viewer().snapshot.revision}),
                 )?;
@@ -1383,7 +1430,7 @@ impl Drop for OpeningWorker {
 fn opening_session(
     project: PathBuf,
     saving: Saving,
-    policy: RenderPolicy,
+    options: OpenOptions,
     requests: &Receiver<io::Result<String>>,
     pixels: &SyncSender<Arc<Vec<u8>>>,
 ) -> Result<Option<(Session, Vec<u64>)>> {
@@ -1424,7 +1471,7 @@ fn opening_session(
         .spawn(move || {
             let result = EditorOpening::prepare(
                 &project,
-                policy,
+                options,
                 frame,
                 size,
                 &worker_cancellation,
@@ -1536,7 +1583,7 @@ fn main() -> Result<()> {
     let usage = concat!(
         "usage: ",
         env!("CARGO_BIN_NAME"),
-        " [--editor [--manual-save] [--opening-picture]] [--strict] <project> | ",
+        " [--editor [--manual-save] [--opening-picture]] [--strict] [--allow-shaders] <project> | ",
         env!("CARGO_BIN_NAME"),
         " --capabilities | ",
         env!("CARGO_BIN_NAME"),
@@ -1592,19 +1639,22 @@ fn main() -> Result<()> {
         }
         project = args.next().context(usage)?;
     }
-    let policy = if project == "--strict" {
+    let mut options = OpenOptions::default();
+    if project == "--strict" {
+        options.render_policy = RenderPolicy::Strict;
         project = args.next().context(usage)?;
-        RenderPolicy::Strict
-    } else {
-        RenderPolicy::BestEffort
-    };
+    }
+    if project == "--allow-shaders" {
+        options.allow_shaders = true;
+        project = args.next().context(usage)?;
+    }
     ensure!(args.next().is_none(), "{usage}");
     let (pixels, requests) = channels(binary)?;
     let (session, inspect) = if opening_picture {
         let Some(opened) = opening_session(
             project.into(),
             editable.context(usage)?,
-            policy,
+            options,
             &requests,
             &pixels,
         )?
@@ -1613,7 +1663,7 @@ fn main() -> Result<()> {
         };
         opened
     } else {
-        match Session::open(project.into(), editable, policy) {
+        match Session::open(project.into(), editable, options) {
             Ok(session) => (session, vec![]),
             Err(error) => {
                 if let Ok(line) = requests.recv() {
@@ -1630,9 +1680,9 @@ fn main() -> Result<()> {
         export: None,
         export_outcome: json!({"state":"idle"}),
         export_policy: None,
-        render_policy: policy,
+        render_policy: options.render_policy,
         session,
-        reopen_after_export: false,
+        announce_change: false,
         generation: 0,
         picture_target_generation: 0,
         skim_frame: None,

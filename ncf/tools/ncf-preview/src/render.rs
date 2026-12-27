@@ -427,7 +427,10 @@ impl Context<'_> {
         )
     }
     pub(crate) fn report(&mut self, node: Node, message: &str) -> Result<(), String> {
-        let message = self.error(node, &format!("{}: {message}", attachments::address(node)));
+        let message = match attachments::address(node) {
+            address if address.is_empty() => self.error(node, message),
+            address => self.error(node, &format!("{address}: {message}")),
+        };
         if !self.output.options.best_effort {
             return Err(message);
         }
@@ -538,7 +541,7 @@ impl Context<'_> {
     pub(crate) fn read_artwork(&self, brush: Node) -> Result<Vec<u8>, String> {
         let href = brush.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
-        if relative.is_absolute() || href.contains(':') {
+        if relative.has_root() || href.contains(':') {
             return Err(self.error(brush, "brush artwork requires a local relative reference"));
         }
         let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
@@ -616,7 +619,14 @@ impl Context<'_> {
     }
     fn scene(&mut self, root: Node) -> Result<String, String> {
         let color = self.color(root, "background")?;
-        let camera = self.active_camera(root)?;
+        let (selected, camera) = self.active_camera(root)?.unzip();
+        let filter = selected.and_then(|n| n.children().find(|c| c.has_tag_name("filter")));
+        if let Some(filter) = filter.filter(Node::has_children) {
+            self.report(
+                filter,
+                "the preview does not apply a camera's filter. --best-effort leaves it out",
+            )?;
+        }
         if let Some(spatial::Camera::Spatial(camera)) = camera {
             // Projection consumes local plane textures before the scene is placed.
             self.raster = RasterSpace::local(self.viewport);
@@ -659,10 +669,11 @@ impl Context<'_> {
         Ok(picture)
     }
 
+    /// The camera that the scene selects now, and how it frames the artwork.
     fn active_camera<'a, 'i>(
         &self,
         root: Node<'a, 'i>,
-    ) -> Result<Option<spatial::Camera<'a, 'i>>, String> {
+    ) -> Result<Option<(Node<'a, 'i>, spatial::Camera<'a, 'i>)>, String> {
         let (w, h) = self.viewport;
         let (mid_x, mid_y) = (w / 2., h / 2.);
         let mut cameras = HashMap::new();
@@ -705,7 +716,7 @@ impl Context<'_> {
                     -roll, -x, -y
                 ))
             };
-            cameras.insert(id, camera);
+            cameras.insert(id, (node, camera));
         }
         let selector_is_keyed = root.children().any(|child| {
             child.has_tag_name("animate")
@@ -1326,7 +1337,7 @@ impl Context<'_> {
         source_time: Time,
     ) -> Result<String, String> {
         let relative = Path::new(href);
-        if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
+        if relative.has_root() || href.contains(':') || !is_scene_path(relative) {
             return Err(self.error(
                 node,
                 "preview accepts local relative .nothing references only",

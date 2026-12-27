@@ -18,7 +18,7 @@ mod viewport;
 
 pub use crate::media::process::OpeningCancellation;
 pub use boxed_resize::ResizeMode;
-pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
+pub use geometry::{HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
 pub use points::{PointControl, PointControls, PointTool};
@@ -30,14 +30,15 @@ use history::{Direction, History, SelectionChange, Step};
 use selection::Bookmark;
 
 use crate::{
-    AuthoringDocument, Frame, Project, RevisionChange,
-    host::{PreparedSnapshot, Viewer},
+    Frame, Project, RevisionChange,
+    host::{OpenOptions, PreparedSnapshot, ProjectSnapshot, Viewer},
     inspect::Inspection,
     project::{
         Drafts, Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
         reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
     },
     project_watch::{ProjectInputs, ProjectWatch},
+    render::interface::InterfacePainter,
 };
 use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
@@ -102,9 +103,9 @@ pub enum EditorCommand {
         revision: u64,
         scope: String,
     },
-    /// With `pixel`, the size of one screen pixel in picture pixels, the point
-    /// comes from a pointer: a near miss of a slender layer still picks it.
-    /// Without it the point is exact.
+    /// `pixel` is the size of one screen pixel in picture pixels, for a point
+    /// that comes from a pointer.
+    // TODO(editor): Let a near miss pick a slender layer. The point is exact.
     HitTest {
         revision: u64,
         frame: u32,
@@ -169,7 +170,6 @@ pub enum EditorCommand {
         frame: u32,
         point: [f64; 2],
         threshold: Option<f64>,
-        /// For the click a drag below the threshold ends as.
         #[serde(default)]
         pixel: Option<f64>,
     },
@@ -667,17 +667,23 @@ impl DocumentStep {
     }
 }
 
-/// Read the text of every index and detail a document was loaded from.
-fn read_indexes(entry: &Path, document: &AuthoringDocument) -> anyhow::Result<Draft> {
-    let mut files = Drafts::new();
+/// Read the text of every index and detail of a film that `held` lacks.
+fn read_texts(entry: &Path, film: &ProjectSnapshot, held: &Drafts) -> anyhow::Result<Drafts> {
+    let mut texts = Drafts::new();
     for file in std::iter::once(entry)
-        .chain(document.nested_indexes())
-        .chain(document.detail_sources())
+        .chain(film.document.nested_indexes())
+        .chain(film.document.detail_sources())
+        .filter(|file| !held.contains_key(*file))
     {
         let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
-        files.insert(file.to_owned(), bytes.into());
+        texts.insert(file.to_owned(), bytes.into());
     }
-    Ok(Arc::new(files))
+    if !texts.is_empty() {
+        // No input has changed since the loader first looked at it, so these
+        // are the bytes it read.
+        film.inputs.check()?;
+    }
+    Ok(texts)
 }
 
 /// Where a row is written. A row inside a use of a composition is written in
@@ -859,7 +865,6 @@ struct Marquee {
     anchor: [f64; 2],
     point: [f64; 2],
     threshold: f64,
-    pixel: Option<f64>,
     dragging: bool,
 }
 
@@ -882,7 +887,6 @@ impl Marquee {
 pub struct EditorSession {
     path: PathBuf,
     viewer: Viewer,
-    coverage_cache: geometry::NativeCoverageCache,
     watch: ProjectWatch,
     saved_inputs: ProjectInputs,
     session_id: String,
@@ -910,7 +914,12 @@ pub struct EditorSession {
     unsaved: Option<String>,
     saved: Draft,
     working: Draft,
+    /// The text of each file that a drop brought in, as it was then. The steps
+    /// from before the drop don't hold it.
+    brought: Drafts,
     history: History<DocumentStep, Bookmark>,
+    /// Paints the selection outline.
+    interface: InterfacePainter,
 }
 
 /// A prepared editor open that can be accepted on the host's presentation
@@ -926,7 +935,7 @@ impl EditorOpening {
     /// on the ordinary accepted path. The picture has no accepted revision.
     pub fn prepare(
         path: &Path,
-        policy: crate::render_policy::RenderPolicy,
+        options: impl Into<OpenOptions>,
         frame: u32,
         size: crate::render_runtime::RenderSize,
         cancellation: &OpeningCancellation,
@@ -935,7 +944,8 @@ impl EditorOpening {
         cancellation.run(|| {
             crate::media::process::check()?;
             let path = EditorSession::project_entry(path)?;
-            let prepared = PreparedSnapshot::load_opening(&path, policy, frame, size, publish)?;
+            let options = options.into();
+            let prepared = PreparedSnapshot::load_opening(&path, options, frame, size, publish)?;
             crate::media::process::check()?;
             Ok(Self { path, prepared })
         })
@@ -957,7 +967,13 @@ impl EditorSession {
     }
 
     pub fn open_saving(path: &Path, saving: Saving) -> anyhow::Result<Self> {
-        Self::open_with_presentation(path, saving, Viewer::open)
+        Self::open_with(path, saving, OpenOptions::default())
+    }
+
+    pub fn open_with(path: &Path, saving: Saving, options: OpenOptions) -> anyhow::Result<Self> {
+        Self::open_with_presentation(path, saving, |path, revision| {
+            Viewer::open_with(path, revision, options)
+        })
     }
 
     #[doc(hidden)]
@@ -965,13 +981,13 @@ impl EditorSession {
         Self::open_with_presentation(path, saving, Viewer::open_unpresented)
     }
 
-    pub fn open_unpresented_with_policy(
+    pub fn open_unpresented_with(
         path: &Path,
         saving: Saving,
-        policy: crate::render_policy::RenderPolicy,
+        options: impl Into<OpenOptions>,
     ) -> anyhow::Result<Self> {
         Self::open_with_presentation(path, saving, |path, revision| {
-            Viewer::open_unpresented_with_policy(path, revision, policy)
+            Viewer::open_unpresented_with(path, revision, options.into())
         })
     }
 
@@ -996,17 +1012,13 @@ impl EditorSession {
 
     fn from_viewer(path: PathBuf, saving: Saving, viewer: Viewer) -> anyhow::Result<Self> {
         let saved_inputs = viewer.snapshot.inputs.clone();
-        // No input has changed since the loader first looked at it, so these
-        // are the bytes it read.
-        let saved = read_indexes(&path, &viewer.snapshot.document)?;
-        saved_inputs.check()?;
+        let saved: Draft = Arc::new(read_texts(&path, &viewer.snapshot, &Drafts::new())?);
         let watch = ProjectWatch::new(&saved_inputs)?;
         let mut id = [0; 16];
         getrandom::fill(&mut id).context("identify editor session")?;
         Ok(Self {
             path,
             viewer,
-            coverage_cache: geometry::NativeCoverageCache::default(),
             watch,
             saved_inputs,
             session_id: format!("{:032x}", u128::from_be_bytes(id)),
@@ -1033,7 +1045,9 @@ impl EditorSession {
             unsaved: None,
             saved: Arc::clone(&saved),
             working: saved,
+            brought: Drafts::new(),
             history: History::default(),
+            interface: InterfacePainter::default(),
         })
     }
 
@@ -1145,7 +1159,7 @@ impl EditorSession {
     /// `view` is where the host shows the picture. Without one the outline is
     /// drawn in picture pixels.
     pub fn render_hud(
-        &self,
+        &mut self,
         frame: u32,
         view: Option<&hud::View>,
     ) -> Result<Option<hud::HudImage>, EditorError> {
@@ -1220,6 +1234,7 @@ impl EditorSession {
                     .unwrap_or_default(),
             },
             &view,
+            &mut self.interface,
         )
         .map_err(EditorError::operation)
     }
@@ -1350,21 +1365,11 @@ impl EditorSession {
         geometry::resolve(
             self.project(),
             self.inspection(),
-            self.geometry_assets(),
             frame,
             layer,
             self.transform.as_ref().and_then(|held| held.pose(frame)),
         )
         .map_err(EditorError::operation)
-    }
-
-    fn geometry_assets(&self) -> geometry::GeometryAssets<'_> {
-        geometry::GeometryAssets {
-            rasters: &self.viewer.snapshot.raster_assets,
-            text: &self.viewer.snapshot.text_layouts,
-            canvas: self.project().size,
-            native: &self.coverage_cache,
-        }
     }
 
     fn valid_target(&self, target: &Target) -> bool {
@@ -1409,29 +1414,15 @@ impl EditorSession {
         &self,
         frame: u32,
         point: [f64; 2],
-        pixel: Option<f64>,
         order: geometry::PickOrder,
     ) -> Result<HitTest, EditorError> {
         self.frame_in_project(frame)?;
-        geometry::point_hits(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            frame,
-            point,
-            screen_pixel(pixel)?,
-            order,
-        )
-        .map_err(EditorError::operation)
+        geometry::point_hits(self.project(), self.inspection(), frame, point, order)
+            .map_err(EditorError::operation)
     }
 
-    fn select_at(
-        &mut self,
-        frame: u32,
-        point: [f64; 2],
-        pixel: Option<f64>,
-    ) -> Result<(), EditorError> {
-        let hit = self.point_hits(frame, point, pixel, geometry::PickOrder::Target)?;
+    fn select_at(&mut self, frame: u32, point: [f64; 2]) -> Result<(), EditorError> {
+        let hit = self.point_hits(frame, point, geometry::PickOrder::Target)?;
         if hit.hits.is_empty() && hit.indeterminate {
             return Err(EditorError::new(
                 "indeterminateHit",
@@ -1488,19 +1479,11 @@ impl EditorSession {
             return Ok(());
         }
         self.change_measurement(None);
-        self.frame_in_project(frame)?;
-        let hit = geometry::hover_target(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            frame,
-            point,
-            screen_pixel(pixel)?,
-        )
-        .map_err(EditorError::operation)?;
+        let found = self.point_hits(frame, point, geometry::PickOrder::Leaf)?;
         self.set_handle(self.handle_at(frame, point, pixel)?);
         self.change_hover(
-            hit.filter(|layer| !self.layer_selected(layer))
+            (found.hits.into_iter().next())
+                .filter(|layer| !self.layer_selected(layer))
                 .map(|layer| (frame, layer)),
         );
         Ok(())
@@ -1525,7 +1508,7 @@ impl EditorSession {
         pixel: Option<f64>,
     ) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
-        let pixel = screen_pixel(pixel)?;
+        screen_pixel(pixel)?;
         let point = self.marquee_point(point)?;
         let threshold = threshold.unwrap_or(3.);
         if !threshold.is_finite() || threshold < 0. {
@@ -1541,7 +1524,6 @@ impl EditorSession {
             anchor: point,
             point,
             threshold,
-            pixel,
             dragging: false,
         });
         Ok(())
@@ -1569,16 +1551,10 @@ impl EditorSession {
         let Some(area) = gesture.bounds() else {
             // A click is taken where it was made. Beside the picture it hits
             // nothing, which lets go of the selection.
-            return self.select_at(gesture.frame, released, gesture.pixel);
+            return self.select_at(gesture.frame, released);
         };
-        let layers = geometry::marquee_hits(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            gesture.frame,
-            area,
-        )
-        .map_err(EditorError::operation)?;
+        let layers = geometry::marquee_hits(self.project(), self.inspection(), gesture.frame, area)
+            .map_err(EditorError::operation)?;
         self.change_selection(
             layers
                 .into_iter()
@@ -1846,10 +1822,20 @@ impl EditorSession {
             return Err(self.disk_conflict());
         }
         let (change, next) = candidate.map_err(EditorError::operation)?;
+        let brought =
+            read_texts(&self.path, &next.snapshot, &bytes).map_err(EditorError::operation)?;
         let transition = self
             .activate(next, change, false)
             .map_err(EditorError::operation)?;
         self.working = bytes;
+        if !brought.is_empty() {
+            // What a drop brought in is part of the film from here on, as its file has it.
+            Arc::make_mut(&mut self.working).extend(brought.clone());
+            Arc::make_mut(&mut self.saved).extend(brought.clone());
+            self.brought.extend(brought);
+            self.saved_inputs.adopt(&self.viewer.snapshot.inputs);
+            self.watch.accepted(&self.saved_inputs);
+        }
         Ok(transition)
     }
 
@@ -2408,7 +2394,13 @@ impl EditorSession {
             Step::Document(document, selection) => (document, selection),
         };
         let draft = if let Some(files) = &document.files {
-            Arc::clone(files)
+            let mut draft = Arc::clone(files);
+            for (file, text) in &self.brought {
+                if !draft.contains_key(file) {
+                    Arc::make_mut(&mut draft).insert(file.clone(), Arc::clone(text));
+                }
+            }
+            draft
         } else if !document.markers.is_empty() {
             let mut files = Drafts::clone(&self.working);
             for marker in document.markers.iter().rev() {
@@ -2487,17 +2479,17 @@ impl EditorSession {
                         "{} already exists; the edit would create it",
                         file.display()
                     )),
-                    Err(_) => inputs.check().and_then(|()| create_document(file, bytes)),
+                    Err(_) => inputs
+                        .check()
+                        .and_then(|()| crate::project::storage::create_document(file, bytes)),
                 },
-            }
-            .and_then(|()| inputs.refresh_observation(file));
-            match written {
-                Ok(()) => saved.insert(file.clone(), Arc::clone(bytes)),
-                Err(error) => {
-                    failure = Some(error);
-                    break;
-                }
             };
+            if let Err(error) = written {
+                failure = Some(error);
+                break;
+            }
+            inputs.written(file);
+            saved.insert(file.clone(), Arc::clone(bytes));
         }
         // A file an undone edit had created stays on disk and leaves the edit.
         if failure.is_none() {
@@ -2529,28 +2521,24 @@ impl EditorSession {
         // Read what is on disk before anything is given up for it.
         let disk = (|| -> anyhow::Result<_> {
             let (change, next) = self.prepare(None)?;
-            // Nothing has changed since the loader looked, so these are the bytes it read.
-            let bytes = read_indexes(&self.path, &next.snapshot.document)?;
-            next.snapshot.inputs.check()?;
-            Ok((change, next, bytes))
+            let bytes = read_texts(&self.path, &next.snapshot, &Drafts::new())?;
+            Ok((change, next, Arc::new(bytes)))
         })();
-        let (change, next, bytes) = disk.map_err(|error| {
-            self.watch.rejected(&error);
-            EditorError::operation(error)
-        })?;
+        let (change, next, bytes) = disk.map_err(|error| self.reject(error))?;
         let inputs = next.snapshot.inputs.clone();
         let notice = self
             .dirty()
             .then(|| "An unsaved edit was dropped because the project changed outside.".into());
         let transition = self
             .activate(next, change, true)
-            .map_err(EditorError::operation)?;
+            .map_err(|error| self.reject(error))?;
         let mut selection_before = self
             .placement_move
             .take()
             .map(|gesture| gesture.selection_before);
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
+        self.brought.clear();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         // A copy of the film as it was would undo what came from outside.
@@ -2589,28 +2577,43 @@ impl EditorSession {
             return Err(self.disk_conflict());
         }
         if !disk_changed && !(discard && self.dirty()) {
+            if self.viewer.snapshot.has_new_consent() {
+                return self.paint_again();
+            }
             return Ok(self.result(None));
         }
         let mut install = || -> anyhow::Result<_> {
             let (change, next) = self.prepare(None)?;
-            // Nothing has changed since the loader looked, so these are the bytes it read.
-            let bytes = read_indexes(&self.path, &next.snapshot.document)?;
-            next.snapshot.inputs.check()?;
+            let bytes = read_texts(&self.path, &next.snapshot, &Drafts::new())?;
             let inputs = next.snapshot.inputs.clone();
             let transition = self.activate(next, change, true)?;
-            Ok((bytes, inputs, transition))
+            Ok((Arc::new(bytes), inputs, transition))
         };
-        let (bytes, inputs, transition) = install().map_err(|error| {
-            self.watch.rejected(&error);
-            EditorError::operation(error)
-        })?;
+        let (bytes, inputs, transition) = install().map_err(|error| self.reject(error))?;
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
+        self.brought.clear();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         self.history = History::default();
         self.placement_move = None;
         self.conflict = false;
+        self.rebind_text_edit();
+        Ok(self.result(Some(transition)))
+    }
+
+    /// Watch the files of a revision that wasn't accepted, so that repairing
+    /// one of them is noticed.
+    fn reject(&mut self, error: anyhow::Error) -> EditorError {
+        self.watch.rejected(&error);
+        EditorError::operation(error)
+    }
+
+    /// Take over what only the session knows, such as that shaders may run now.
+    /// The files and the steps to undo stay as they are.
+    fn paint_again(&mut self) -> Result<EditResult, EditorError> {
+        let transition = self.install_edit(Arc::clone(&self.working))?;
+        self.placement_move = None;
         self.rebind_text_edit();
         Ok(self.result(Some(transition)))
     }
@@ -2794,7 +2797,8 @@ impl EditorSession {
                 pixel,
             } => {
                 self.check_revision(revision)?;
-                encode(self.point_hits(frame, point, pixel, geometry::PickOrder::All)?)
+                screen_pixel(pixel)?;
+                encode(self.point_hits(frame, point, geometry::PickOrder::All)?)
             }
             EditorCommand::SelectAt {
                 revision,
@@ -2804,9 +2808,10 @@ impl EditorSession {
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
+                screen_pixel(pixel)?;
                 self.reset_viewport_input();
                 let before = self.selection_bookmark();
-                self.select_at(frame, point, pixel)?;
+                self.select_at(frame, point)?;
                 self.remember_selection(before);
                 encode(self.state())
             }
@@ -3283,17 +3288,6 @@ fn picture_sample(picture: &Frame, points: &[[u32; 2]]) -> Value {
         "revision": picture.trace.revision, "frame": picture.trace.request.timeline_frame,
         "size": picture.size, "pixels": pixels, "trace": picture.trace,
     })
-}
-
-/// Write a file that is not there yet, whole or not at all.
-fn create_document(file: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    use std::io::Write;
-    let folder = file.parent().context("a file has a folder")?;
-    let mut pending = tempfile::NamedTempFile::new_in(folder)?;
-    pending.write_all(bytes)?;
-    pending.as_file().sync_all()?;
-    pending.persist_noclobber(file)?;
-    Ok(())
 }
 
 fn encode(value: impl Serialize) -> Result<Value, EditorError> {

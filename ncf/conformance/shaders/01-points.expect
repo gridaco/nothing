@@ -1,0 +1,37 @@
+# As drawn: the stripe covers x = 8 to 12.
+frame 0: ink 6 12 #808080
+frame 0: ink 10 12 #D02020
+frame 0: ink 14 12 #808080
+# Twice as wide: x = 52 to 60.
+frame 0: ink 48 12 #808080
+frame 0: ink 56 12 #D02020
+frame 0: ink 64 12 #808080
+# A quarter turn puts the left edge on top: y = 28 to 32.
+frame 0: ink 12 26 #808080
+frame 0: ink 12 30 #D02020
+frame 0: ink 12 36 #808080
+# Mirrored: x = 36 to 40.
+frame 0: ink 42 32 #808080
+frame 0: ink 38 32 #D02020
+frame 0: ink 32 32 #808080
+# Half the size: x = 54 to 56.
+frame 0: ink 53 32 #808080
+frame 0: ink 55 32 #D02020
+frame 0: ink 60 32 #808080
+# The group's own units: x = 76 to 80, where its child begins.
+frame 0: ink 78 32 #D02020
+frame 0: ink 84 32 #808080
+# The placed scene: x = 8 to 12.
+frame 0: ink 6 52 #808080
+frame 0: ink 10 52 #D02020
+frame 0: ink 14 52 #808080
+
+# A camera that shows everything twice as large from the center (48, 32) takes
+# the stripes along. In half size: x = 60 to 64. Mirrored: x = 24 to 32.
+edit: zoom="1" -> zoom="2"
+frame 0: ink 58 32 #808080
+frame 0: ink 62 32 #D02020
+frame 0: ink 68 32 #808080
+frame 0: ink 34 32 #808080
+frame 0: ink 28 32 #D02020
+frame 0: ink 20 32 #808080

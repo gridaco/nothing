@@ -1,6 +1,10 @@
 # A file that begins with the PNG signature is read as a PNG image.
 frame 0: diag <brush> decode brush artwork
 
+# So is one that ends before its last row. Its first rows aren't drawn.
+edit: ./assets/broken.png -> ./assets/cut.png
+frame 0: diag <brush> decode brush artwork
+
 # Scatter reads the same PNGs. At x = 205 the copies at x = 110,
 # 140, 170 and 200 have tones 64, 64, 128 and 128. The combined alpha is
 # 255 × (1 − (191/255)² × (127/255)²), which rounds to 220.

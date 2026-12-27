@@ -3,10 +3,7 @@
 use crate::{media::probe::check_regular_file, zeroed_bytes};
 use anyhow::{Context, Result, ensure};
 use ncf_image::{Format, Raster, Still, svg::Svg};
-use skia_safe::{
-    AlphaType, ColorSpace, ColorType, Data, FilterMode, Image, ImageInfo, Matrix, Rect,
-    SamplingOptions, Shader, TileMode, images,
-};
+use nothing_picture::{Alpha, Bounds, Pixels, Place};
 use std::{
     fs::File,
     hash::{Hash, Hasher},
@@ -15,7 +12,7 @@ use std::{
     sync::{Arc, Mutex, Weak},
 };
 
-pub(in crate::render::ncf) struct Picture {
+pub(in crate::render::ncf) struct StillImage {
     artwork: Arc<Artwork>,
     _source: Option<Arc<Source>>,
 }
@@ -30,69 +27,32 @@ enum Artwork {
     },
 }
 
-#[derive(Clone)]
-struct Pixels {
-    size: [u32; 2],
-    accepted: Data,
-    image: Image,
-}
-
-impl Pixels {
-    fn info(size: [u32; 2]) -> ImageInfo {
-        ImageInfo::new(
-            (size[0] as i32, size[1] as i32),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            ColorSpace::new_srgb(),
-        )
-    }
-
-    fn new(size: [u32; 2], rgba: Vec<u8>) -> Result<Self> {
-        let info = Self::info(size);
-        // Equality and Skia share the immutable decoded allocation.
-        let accepted = Data::new_with_owner(rgba);
-        let image = images::raster_from_data(&info, accepted.clone(), info.min_row_bytes())
-            .context("create NCF image paint")?;
-        Ok(Self {
-            size,
-            accepted,
-            image,
-        })
-    }
-
-    fn raster(raster: Raster) -> Result<Self> {
-        Self::new(raster.size, ncf_image::premultiply(raster.rgba))
-    }
-
-    fn shader(&self, matrix: Option<&Matrix>) -> Result<Shader> {
-        self.image
-            .to_shader(
-                (TileMode::Clamp, TileMode::Clamp),
-                SamplingOptions::from(FilterMode::Linear),
-                matrix,
-            )
-            .context("create NCF image shader")
-    }
+/// Color is multiplied by its alpha once and then shared by everything that
+/// shows the image.
+fn premultiplied(raster: Raster) -> Result<Pixels> {
+    let format = nothing_picture::Format::Color(Alpha::Premultiplied);
+    let bytes = Arc::new(ncf_image::premultiply(raster.rgba));
+    Pixels::new(raster.size, format, bytes).context("create NCF image paint")
 }
 
 fn sample(svg: &Svg, size: [u32; 2], cache: &Mutex<Option<Pixels>>) -> Result<Pixels> {
     let mut slot = cache.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(pixels) = slot.as_ref().filter(|p| p.size == size) {
+    if let Some(pixels) = slot.as_ref().filter(|p| p.size() == size) {
         return Ok(pixels.clone());
     }
-    let pixels = Pixels::raster(svg.rasterize(size)?)?;
+    let pixels = premultiplied(svg.rasterize(size)?)?;
     *slot = Some(pixels.clone());
     Ok(pixels)
 }
 
-impl Picture {
+impl StillImage {
     pub(in crate::render::ncf) fn open_mesh(path: &Path) -> Result<Self> {
-        let picture = Self::open(path)?;
+        let image = Self::open(path)?;
         // Refuse an ambiguous grid at the declaring mesh, even if it is hidden.
-        picture
+        image
             .texture()
             .with_context(|| format!("read mesh texture {}", path.display()))?;
-        Ok(picture)
+        Ok(image)
     }
 
     pub(in crate::render::ncf) fn open(path: &Path) -> Result<Self> {
@@ -100,60 +60,61 @@ impl Picture {
         open(path, format).with_context(|| format!("invalid {} {:?}", format.name(), path))
     }
 
-    fn texture(&self) -> Result<Pixels> {
+    /// The image at its own size, as a mesh bends it.
+    pub(in crate::render::ncf) fn texture(&self) -> Result<Pixels> {
         match self.artwork.as_ref() {
             Artwork::Pixels(pixels) => Ok(pixels.clone()),
             Artwork::Vector { svg, texture, .. } => sample(svg, svg.texture_size()?, texture),
         }
     }
 
-    pub(super) fn cover(&self, bounds: Rect, density: f32) -> Result<Shader> {
-        let extent = [bounds.width(), bounds.height()];
-        let (pixels, sx, sy) = match self.artwork.as_ref() {
+    /// The image scaled and centered so that it covers a box, and where its
+    /// pixels then stand. `density` is how many pixels a unit of the box
+    /// takes. Only an SVG needs it.
+    pub(super) fn cover(&self, bounds: &Bounds, density: f64) -> Result<(Pixels, Place)> {
+        let extent = bounds.sides();
+        let (pixels, scale) = match self.artwork.as_ref() {
             Artwork::Pixels(pixels) => {
-                let [w, h] = pixels.size.map(|n| n as f32);
+                let [w, h] = pixels.size().map(f64::from);
                 let scale = (extent[0] / w).max(extent[1] / h);
-                (pixels.clone(), scale, scale)
+                (pixels.clone(), [scale; 2])
             }
             Artwork::Vector { svg, cover, .. } => {
+                let (extent, density) = (extent.map(|side| side as f32), density as f32);
                 let size = Svg::sample_size(extent, density)?;
                 let mut slot = cover.lock().unwrap_or_else(|e| e.into_inner());
                 let pixels = if let Some((_, pixels)) = slot
                     .as_ref()
-                    .filter(|(bounds, p)| *bounds == extent && p.size == size)
+                    .filter(|(bounds, p)| *bounds == extent && p.size() == size)
                 {
                     pixels.clone()
                 } else {
-                    let pixels = Pixels::raster(svg.cover(extent, density)?)?;
+                    let pixels = premultiplied(svg.cover(extent, density)?)?;
                     *slot = Some((extent, pixels.clone()));
                     pixels
                 };
                 // The SVG has already been centered and cropped. Only map
                 // its integer sampling surface back to the exact paint bounds.
+                let [across, down] = bounds.sides();
                 (
                     pixels,
-                    extent[0] / size[0] as f32,
-                    extent[1] / size[1] as f32,
+                    [across / f64::from(size[0]), down / f64::from(size[1])],
                 )
             }
         };
-        let x = bounds.left + (extent[0] - pixels.size[0] as f32 * sx) / 2.;
-        let y = bounds.top + (extent[1] - pixels.size[1] as f32 * sy) / 2.;
-        pixels.shader(Some(&Matrix::scale_translate((sx, sy), (x, y))))
-    }
-
-    pub(in crate::render::ncf) fn shader(&self, matrix: Option<&Matrix>) -> Result<Shader> {
-        self.texture()?.shader(matrix)
+        let size = pixels.size().map(f64::from);
+        let corner =
+            |axis: usize| bounds.min[axis] + (extent[axis] - size[axis] * scale[axis]) / 2.;
+        let place = Place::scaled(scale).moved([corner(0), corner(1)]);
+        Ok((pixels, place))
     }
 }
 
-impl PartialEq for Picture {
+impl PartialEq for StillImage {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.artwork, &other.artwork)
             || match (self.artwork.as_ref(), other.artwork.as_ref()) {
-                (Artwork::Pixels(a), Artwork::Pixels(b)) => {
-                    a.size == b.size && a.accepted == b.accepted
-                }
+                (Artwork::Pixels(a), Artwork::Pixels(b)) => a == b,
                 (Artwork::Vector { svg: a, .. }, Artwork::Vector { svg: b, .. }) => {
                     a.source() == b.source()
                 }
@@ -162,14 +123,14 @@ impl PartialEq for Picture {
     }
 }
 
-impl Eq for Picture {}
+impl Eq for StillImage {}
 
-impl Hash for Picture {
+impl Hash for StillImage {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self.artwork.as_ref() {
             Artwork::Pixels(pixels) => {
-                pixels.size.hash(state);
-                pixels.accepted.as_bytes().hash(state);
+                pixels.size().hash(state);
+                pixels.bytes().hash(state);
             }
             Artwork::Vector { svg, .. } => svg.source().hash(state),
         }
@@ -182,12 +143,12 @@ static SOURCES: Mutex<Vec<Weak<Source>>> = Mutex::new(Vec::new());
 
 struct Source {
     path: PathBuf,
-    encoded: Data,
+    encoded: Arc<Vec<u8>>,
     artwork: Mutex<Option<Arc<Artwork>>>,
     format: Format,
 }
 
-fn share(path: PathBuf, format: Format, encoded: &Data) -> Option<Arc<Source>> {
+fn share(path: PathBuf, format: Format, encoded: &Arc<Vec<u8>>) -> Option<Arc<Source>> {
     let mut sources = SOURCES.lock().unwrap_or_else(|e| e.into_inner());
     let mut bytes = 0;
     let mut found = None;
@@ -210,7 +171,7 @@ fn share(path: PathBuf, format: Format, encoded: &Data) -> Option<Arc<Source>> {
     }
     let source = Arc::new(Source {
         path,
-        encoded: encoded.clone(),
+        encoded: Arc::clone(encoded),
         artwork: Mutex::new(None),
         format,
     });
@@ -220,7 +181,7 @@ fn share(path: PathBuf, format: Format, encoded: &Data) -> Option<Arc<Source>> {
 
 fn decode(format: Format, bytes: &[u8]) -> Result<Arc<Artwork>> {
     Ok(Arc::new(match ncf_image::decode(format, bytes)? {
-        Still::Raster(raster) => Artwork::Pixels(Pixels::raster(raster)?),
+        Still::Raster(raster) => Artwork::Pixels(premultiplied(raster)?),
         Still::Svg(svg) => Artwork::Vector {
             svg,
             texture: Mutex::default(),
@@ -229,7 +190,7 @@ fn decode(format: Format, bytes: &[u8]) -> Result<Arc<Artwork>> {
     }))
 }
 
-fn open(path: &Path, format: Format) -> Result<Picture> {
+fn open(path: &Path, format: Format) -> Result<StillImage> {
     // A symlink target may be extensionless. Use the authored suffix above.
     let path = path.canonicalize()?;
     check_regular_file(&path)?;
@@ -246,7 +207,7 @@ fn open(path: &Path, format: Format) -> Result<Picture> {
         file.read(&mut [0])? == 0,
         "image changed size while reading"
     );
-    let encoded = Data::new_with_owner(bytes);
+    let encoded = Arc::new(bytes);
     let source = share(path, format, &encoded);
     let artwork = if let Some(entry) = &source {
         // Different files decode concurrently. Two simultaneous opens of
@@ -255,14 +216,14 @@ fn open(path: &Path, format: Format) -> Result<Picture> {
         if let Some(artwork) = slot.as_ref() {
             artwork.clone()
         } else {
-            let artwork = decode(format, entry.encoded.as_bytes())?;
+            let artwork = decode(format, &entry.encoded)?;
             *slot = Some(artwork.clone());
             artwork
         }
     } else {
-        decode(format, encoded.as_bytes())?
+        decode(format, &encoded)?
     };
-    Ok(Picture {
+    Ok(StillImage {
         artwork,
         _source: source,
     })
@@ -285,33 +246,39 @@ mod tests {
     }
 
     #[test]
-    fn decoded_channels_match_skia_and_share_one_pixel_allocation() -> Result<()> {
+    fn each_decoded_color_is_multiplied_once_and_every_user_shares_the_pixels() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("texture.png");
-        let mut rgba = Vec::new();
+        let (mut rgba, mut expected) = (Vec::new(), Vec::new());
         for alpha in 0..=255u8 {
             for c in 0..=255u8 {
-                rgba.extend([c, 255 - c, 27, alpha]);
+                let color = [c, 255 - c, 27];
+                rgba.extend([color[0], color[1], color[2], alpha]);
+                // The nearest whole number, which is never halfway.
+                let times = |c: u8| (f64::from(c) * f64::from(alpha) / 255.).round() as u8;
+                expected.extend(color.map(times));
+                expected.push(alpha);
             }
         }
-        for bytes in [
-            texture([256, 256], png::ColorType::Rgba, &rgba)?,
-            texture([2, 1], png::ColorType::Rgb, &[125, 0, 250, 27, 81, 160])?,
-            texture([2, 1], png::ColorType::Grayscale, &[92, 224])?,
+        for (bytes, expected) in [
+            (texture([256, 256], png::ColorType::Rgba, &rgba)?, expected),
+            (
+                texture([2, 1], png::ColorType::Rgb, &[125, 0, 250, 27, 81, 160])?,
+                vec![125, 0, 250, 255, 27, 81, 160, 255],
+            ),
+            (
+                texture([2, 1], png::ColorType::Grayscale, &[92, 224])?,
+                vec![92, 92, 92, 255, 224, 224, 224, 255],
+            ),
         ] {
             fs::write(&file, bytes)?;
-            let mesh = Picture::open_mesh(&file)?;
-            let ordinary = Picture::open(&file)?;
+            let mesh = StillImage::open_mesh(&file)?;
+            let ordinary = StillImage::open(&file)?;
             assert!(mesh == ordinary);
             assert!(Arc::ptr_eq(&mesh.artwork, &ordinary.artwork));
             let texture = mesh.texture()?;
-            let skia = crate::render::image::paint_image(&file)?;
-            assert_eq!(texture.accepted.as_bytes(), skia.rgba);
-            let pixels = texture.image.peek_pixels().context("peek at mesh")?;
-            assert_eq!(
-                pixels.bytes().unwrap().as_ptr(),
-                mesh.texture()?.accepted.as_ptr()
-            );
+            assert_eq!(**texture.bytes(), expected);
+            assert!(Arc::ptr_eq(texture.bytes(), mesh.texture()?.bytes()));
         }
         Ok(())
     }
@@ -324,22 +291,25 @@ mod tests {
         let blue = texture([1, 1], png::ColorType::Rgba, &[0, 0, 255, 255])?;
         assert_eq!(red.len(), blue.len());
         fs::write(&file, &red)?;
-        let original = Picture::open_mesh(&file)?;
+        let original = StillImage::open_mesh(&file)?;
         let owner = Arc::downgrade(original._source.as_ref().unwrap());
         fs::write(&file, blue)?;
-        let replacement = Picture::open_mesh(&file)?;
-        assert_eq!(replacement.texture()?.accepted.as_bytes(), [0, 0, 255, 255]);
-        assert_eq!(original.texture()?.accepted.as_bytes(), [255, 0, 0, 255]);
+        let replacement = StillImage::open_mesh(&file)?;
+        assert_eq!(**replacement.texture()?.bytes(), [0, 0, 255, 255]);
+        assert_eq!(**original.texture()?.bytes(), [255, 0, 0, 255]);
         fs::write(&file, red)?;
         fs::create_dir(dir.path().join("nested"))?;
-        let undo = Picture::open_mesh(&dir.path().join("nested/../texture.png"))?;
-        assert_eq!(
-            original.texture()?.image.unique_id(),
-            undo.texture()?.image.unique_id()
-        );
+        let undo = StillImage::open_mesh(&dir.path().join("nested/../texture.png"))?;
+        assert!(Arc::ptr_eq(
+            original.texture()?.bytes(),
+            undo.texture()?.bytes()
+        ));
         drop(original);
         assert!(owner.upgrade().is_some());
         drop(undo);
+        // Whoever opens an image holds every known one for a moment, under this
+        // lock, and other tests do so at the same time.
+        let _sources = SOURCES.lock().unwrap();
         assert!(owner.upgrade().is_none());
         Ok(())
     }
@@ -351,11 +321,11 @@ mod tests {
         let red =
             r#"<svg viewBox="10 5 4 2"><rect x="10" y="5" width="4" height="2" fill="red"/></svg>"#;
         fs::write(&path, red)?;
-        let mesh = Picture::open_mesh(&path)?;
-        let paint = Picture::open(&path)?;
+        let mesh = StillImage::open_mesh(&path)?;
+        let paint = StillImage::open(&path)?;
         assert!(Arc::ptr_eq(&mesh.artwork, &paint.artwork));
         let texture = mesh.texture()?;
-        let bounds = Rect::from_xywh(0., 0., 8., 8.);
+        let bounds = &Bounds::of([8.; 2]);
         let current = || {
             let Artwork::Vector { cover, .. } = paint.artwork.as_ref() else {
                 panic!("expected SVG")
@@ -364,25 +334,25 @@ mod tests {
         };
         paint.cover(bounds, 2.)?;
         let first = current();
-        assert_eq!(first.size, [16, 16]);
+        assert_eq!(first.size(), [16, 16]);
         paint.cover(bounds, 2.)?;
-        assert_eq!(first.image.unique_id(), current().image.unique_id());
+        assert!(Arc::ptr_eq(first.bytes(), current().bytes()));
         paint.cover(bounds, 3.)?;
-        assert_eq!(current().size, [24, 24]);
-        assert_eq!(texture.size, [4, 2]);
-        assert_eq!(mesh.texture()?.image.unique_id(), texture.image.unique_id());
+        assert_eq!(current().size(), [24, 24]);
+        assert_eq!(texture.size(), [4, 2]);
+        assert!(Arc::ptr_eq(mesh.texture()?.bytes(), texture.bytes()));
         fs::write(&path, red.replace("red", "blue"))?;
-        let replacement = Picture::open_mesh(&path)?;
+        let replacement = StillImage::open_mesh(&path)?;
         assert!(replacement != mesh);
-        assert_eq!(
-            &replacement.texture()?.accepted.as_bytes()[..4],
-            &[0, 0, 255, 255]
-        );
+        assert_eq!(replacement.texture()?.bytes()[..4], [0, 0, 255, 255]);
         fs::write(&path, "<svg/>")?;
-        assert!(Picture::open_mesh(&path).is_err());
+        assert!(StillImage::open_mesh(&path).is_err());
         fs::write(&path, red)?;
-        assert!(Arc::ptr_eq(&mesh.artwork, &Picture::open(&path)?.artwork));
-        assert_eq!(&texture.accepted.as_bytes()[..4], &[255, 0, 0, 255]);
+        assert!(Arc::ptr_eq(
+            &mesh.artwork,
+            &StillImage::open(&path)?.artwork
+        ));
+        assert_eq!(texture.bytes()[..4], [255, 0, 0, 255]);
         Ok(())
     }
 
@@ -392,14 +362,41 @@ mod tests {
         let file = dir.path().join("texture.png");
         fs::write(&file, texture([1, 1], png::ColorType::Rgb, &[2, 4, 6])?)?;
         let (a, b) = std::thread::scope(|scope| {
-            let a = scope.spawn(|| Picture::open_mesh(&file));
-            let b = scope.spawn(|| Picture::open_mesh(&file));
+            let a = scope.spawn(|| StillImage::open_mesh(&file));
+            let b = scope.spawn(|| StillImage::open_mesh(&file));
             (a.join().unwrap(), b.join().unwrap())
         });
-        assert_eq!(
-            a?.texture()?.image.unique_id(),
-            b?.texture()?.image.unique_id()
+        assert!(Arc::ptr_eq(a?.texture()?.bytes(), b?.texture()?.bytes()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_gif_shows_all_of_its_canvas_and_only_a_single_image() -> Result<()> {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/images/gif/restore.generated.gif");
+        let animation = fs::read(fixture)?;
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("sticker.gif");
+        fs::write(&file, &animation)?;
+        let error = StillImage::open(&file)
+            .err()
+            .expect("an animation is no still image");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("sticker.gif") && message.contains("animated GIF"),
+            "{message}"
         );
+
+        // The first image covers a part of the canvas. The loop stays declared.
+        let controls = animation.windows(3).enumerate();
+        let mut controls = controls.filter(|(_, block)| *block == b"\x21\xf9\x04");
+        let (second, _) = controls.nth(1).context("the second image")?;
+        fs::write(&file, [&animation[..second], b";"].concat())?;
+        let texture = StillImage::open(&file)?.texture()?;
+        assert_eq!(texture.size(), [8, 4]);
+        let row = [[255, 0, 0, 255]; 4].concat();
+        let expected = [row, vec![0; 16]].concat().repeat(4);
+        assert_eq!(**texture.bytes(), expected);
         Ok(())
     }
 
@@ -409,12 +406,12 @@ mod tests {
         let file = dir.path().join("texture.png");
         let bytes = texture([1, 1], png::ColorType::Rgb, &[2, 4, 6])?;
         fs::write(&file, &bytes)?;
-        let original = Picture::open_mesh(&file)?;
+        let original = StillImage::open_mesh(&file)?;
         for invalid in [&bytes[..bytes.len() - 12], b"GIF89a"] {
             fs::write(&file, invalid)?;
-            assert!(Picture::open_mesh(&file).is_err());
+            assert!(StillImage::open_mesh(&file).is_err());
         }
-        assert_eq!(original.texture()?.accepted.as_bytes(), [2, 4, 6, 255]);
+        assert_eq!(**original.texture()?.bytes(), [2, 4, 6, 255]);
         Ok(())
     }
 }

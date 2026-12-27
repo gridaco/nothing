@@ -30,6 +30,8 @@ export interface ViewerDocument {
   supportsPlaybackRange?: true;
   /** The native editor accepts a hover target by layer address. */
   supportsAddressedHover?: true;
+  /** The shaders that the project links, if it links any. */
+  shaders?: ProjectShaders;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,
@@ -38,6 +40,13 @@ export interface ViewerDocument {
   waveforms: Record<string, number[]>;
   /** Present when this binding grants an editable native session. */
   editable?: true;
+}
+
+/** A shader is a program that comes with a project. It runs only with consent. */
+export interface ProjectShaders {
+  files: string[];
+  /** Without this, a picture that needs one fails with the code `shader_refused`. */
+  allowed: boolean;
 }
 
 export type PictureTarget = { kind: 'native' } | { kind: 'fit'; width: number; height: number };
@@ -188,22 +197,16 @@ export function sameEditorTarget(a?: EditorTarget | null, b?: EditorTarget | nul
 
 export interface LayerGeometry {
   target: LayerRef;
-  visibility: 'visible' | 'disabled' | 'inactive' | 'empty' | 'indeterminate';
+  visibility: 'visible' | 'disabled' | 'inactive' | 'indeterminate';
   localFrame?: number;
   localBounds?: [number, number, number, number];
   localToComposition?: [[number, number, number], [number, number, number]];
   compositionQuad?: [[number, number], [number, number], [number, number], [number, number]];
-  clips?: Array<{
-    localToComposition: [[number, number, number], [number, number, number]];
-    maskBounds?: [number, number, number, number];
-    wipeRight?: number;
-    empty: boolean;
-  }>;
   /** What the engine draws to point the layer out, in picture pixels. */
   outline?: {
-    /** The layer's box where masks and wipes above it leave it showing. */
+    /** The layer's box where it lies in the picture. */
     showing: [number, number][];
-    /** What says which kind of layer it is: the baselines of text, the edge of a vector shape. */
+    /** The baselines of text and the edge of a vector shape. No layer has them yet. */
     marks?: Array<
       | { kind: 'contour'; d: string }
       | { kind: 'baseline'; from: [number, number]; to: [number, number] }
@@ -402,7 +405,7 @@ export type EditorCommand =
   | { op: 'setMarker'; revision: number; file: string; markerId: string; span: MarkerSpan; label?: string }
   /**
    * `pixel` is the size of one screen pixel in picture pixels. A command that carries it
-   * comes from a pointer, and the engine lets a near miss pick a slender layer.
+   * comes from a pointer. It gives handles their reach, and layers are hit exactly.
    */
   | { op: 'hitTest'; revision: number; frame: number; point: [number, number]; pixel?: number }
   | { op: 'selectAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
@@ -614,7 +617,7 @@ export interface EditorEditResult {
   change: RevisionChange | null;
   /** The editor received the input and refused the requested action. */
   feedback?: EditorFeedback;
-  /** Values from the exact terminal sample of an accepted transform. */
+  /** What an edit that places a layer wrote. After a drag, the values of its exact last sample. */
   transformValues?: TransformPropertyValues[];
   /** What a drop added. */
   placed?: MediaLanding;
@@ -718,7 +721,11 @@ export interface ViewerBridge {
   inspectCurrent?(): Promise<ViewerDocument | undefined>;
   /** Release the active session. The host may keep the underlying project grant. */
   close?(): Promise<void>;
-  seek(frame: number, generation: number, previewOnly?: boolean, target?: PictureTargetRequest): Promise<Picture>;
+  /**
+   * While something moves, `draft` permits a picture that is painted in fewer passes.
+   * Its `render.fidelity` is `draft`. Without it the picture is finished.
+   */
+  seek(frame: number, generation: number, previewOnly?: boolean, target?: PictureTargetRequest, draft?: boolean): Promise<Picture>;
   /** End the hover in this transport generation while retaining the parked picture. */
   clearSkim?(generation: number): Promise<void>;
   /** Replace or stop the current timeline audio cue, independently of picture requests. */
@@ -731,15 +738,18 @@ export interface ViewerBridge {
   thumbnail(frame: number, generation: number, placement?: string): Promise<Picture | null>;
   /** Set the loop preference on the named session and return the accepted value. */
   setLoopPlayback?(enabled: boolean, sessionId: string): Promise<boolean>;
-  /** A supplied range is half-open and expressed in project frames. */
-  play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number]): Promise<void>;
+  /** A supplied range is half-open and expressed in project frames. With `draft`, the pictures may be drafts. */
+  play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number], draft?: boolean): Promise<void>;
   next(generation: number): Promise<PlaybackSample>;
   presented(frame: number, generation: number): Promise<void>;
   pause(generation: number): Promise<void>;
   reopen(frame?: number): Promise<ReopenedDocument>;
   editor?<C extends EditorCommand>(command: C): Promise<EditorReply<C>>;
-  /** The next available tentative picture, or null once superseded. The viewer needs it for canvas text editing. */
-  editorPreview?(revision: number, frame: number, gesture: number, after: number, measure?: boolean): Promise<TransformPicture | null>;
+  /**
+   * The next available tentative picture, or null once superseded. The viewer needs it for canvas text editing.
+   * With `draft` it may be one. To finish it, ask again with the `after` before it and without `draft`.
+   */
+  editorPreview?(revision: number, frame: number, gesture: number, after: number, measure?: boolean, draft?: boolean): Promise<TransformPicture | null>;
   hud?(revision: number, frame: number, view?: HudView): Promise<HudSample>;
   /** Where a file dragged in from outside the window is on disk. Empty where it has no path. */
   pathForFile?(file: File): string;

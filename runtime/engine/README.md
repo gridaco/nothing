@@ -19,7 +19,7 @@ target/debug/nothing render examples/route-card --frames 24,76 --out "$review/fr
 target/debug/nothing export examples/route-card --out "$review/route.mp4"
 ```
 
-Rustup selects the pinned toolchain. Allow time and network access for the first Skia build. For errors about undeclared `INFINITY` or `NAN`, compare `clang++ --version` with `xcrun clang++ --version` and check that `PATH`, `CC` and `CXX` select the Xcode toolchain.
+Rustup selects the pinned toolchain.
 
 FFmpeg and ffprobe must be on `PATH`. For installations outside the usual Homebrew locations, set `FFMPEG_DIR` and `WEBP_DIR` to prefixes containing `include/` and `lib/`. The native decoder links FFmpeg with `native-decode`. Every build links libwebpdemux. SDL2 supplies window and audio devices. To build just the CLI for validation, rendering and export, run `cargo build --locked -p nothing-engine --bin nothing`. [Native adapters](../adapters/README.md) · [OpenUSD setup](../adapters/openusd/PROFILE.md#local-sdk-and-tests)
 
@@ -38,10 +38,11 @@ just watch-project examples/route-card 24
 | Code | Responsibility |
 | --- | --- |
 | [Project](src/project.rs) and [plan](src/plan.rs) | Resolve authored NCF and timeline placements into picture work and exact source clocks for the requested frame. The [format crate](../format/README.md) owns file syntax and source-preserving edits. |
+| [Installed fonts](installed-fonts/README.md) | Ask the system for the font of a family, or for one that has a missing character. |
 | [Media](src/media.rs) | Index source timestamps and decode pictures. Validate proxy timing for Draft and filmstrips. Export reads the originals. |
-| [Graphics](src/graphics.rs), [render](src/render/mod.rs) and [export](src/export.rs) | Paint text, paths and images with Skia, composite layers with wgpu, mix 48 kHz stereo audio and encode through FFmpeg. Inspection and export share the frame renderer. The default Skia GPU painter can be switched to CPU with `NOTHING_SKIA_GPU=0`. [Spatial rendering](spatial/README.md) |
+| [Graphics](src/graphics.rs), [render](src/render/mod.rs) and [export](src/export.rs) | Describe each frame of a scene as plain data, paint it on the graphics card, composite layers with wgpu, mix 48 kHz stereo audio and encode through FFmpeg. Inspection and export share the frame renderer. [Painting scenes in 2D](paint/README.md) · [Spatial rendering](spatial/README.md) |
 | [Render runtime](src/render_runtime.rs) | Admit asynchronous picture requests across project sessions. Deliver exact frames to the CLI and latest-only hover pictures to the native sidecar. [Render request contract](../spec/render-requests.md) |
 | [Preview](src/preview.rs), [transport](src/transport.rs) and [host](src/host/mod.rs) | Schedule scrubs, filmstrips and sequential playback. Coordinate presentation and audio across accepted project revisions. |
-| [Editor](src/editor/mod.rs) | `EditorSession` owns selection, picking, edit commands, history and saving. Its [HUD painter](src/editor/hud.rs) rasterizes outlines at the host's view scale. The [HUD interaction crate](hud/README.md) owns control layout and pointer intent. |
+| [Editor](src/editor/mod.rs) | `EditorSession` owns selection, picking, edit commands, history and saving. Its [HUD painter](src/editor/hud.rs) draws outlines at the host's view scale. The [HUD interaction crate](hud/README.md) owns control layout and pointer intent. |
 
 Run `just editor-test` for headless Rust editor checks on Metal. Run `just host-test` when a change crosses the sidecar or host kit. [Regression guide](../docs/tests.md) · [Performance guide](../docs/performance.md)

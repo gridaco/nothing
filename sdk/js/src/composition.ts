@@ -1,4 +1,5 @@
 import { controls, identifier } from './controls.js';
+import { type Filtered, filtered } from './shader.js';
 import { type Address, frames, type Rate, rate, type Ratio, type Seconds, seconds, span } from './time.js';
 import { type Timing, timing } from './timing.js';
 import { type Channel, channel, type Keys, keysOf } from './tracks.js';
@@ -6,6 +7,7 @@ import {
   type Attributes,
   canvas,
   fields,
+  link,
   type Part,
   type Point,
   position,
@@ -31,7 +33,7 @@ type Performance = {
   delay(action: string, options: { frames: number }): void;
 };
 /** One use returned by composition.place(). Its cut, motion and performance are independent of other uses. */
-export type Placement = Performance & Timing<number, number> & {
+export type Placement = Performance & Filtered & Timing<number, number> & {
   /** Animate horizontal translation on the parent clock. The initial value is 0. */
   x: Channel<number>;
   /** Animate vertical translation on the parent clock. Positive values move down. */
@@ -123,17 +125,15 @@ export function sequence(
   href: string, fps: Ratio, options: { start: Address; duration: Address; sourceStart?: Seconds; at?: Point },
 ) {
   fields(options, 'start', 'duration', 'sourceStart', 'at');
-  if (
-    typeof href !== 'string' || !/\.nothing$/i.test(href) ||
-    /^[\\/]|[:\x00-\x1f\ufffe\uffff]|\p{Cs}/u.test(href)
-  ) {
-    throw new TypeError('Use a relative .nothing path');
-  }
   const { start, duration, sourceStart = seconds(0), at } = options;
   const clock = timing(fps, start, duration, sourceStart);
-  const attrs = { href, ...(at === undefined ? {} : position(at)) };
+  const attrs = { href: link(href, '.nothing'), ...(at === undefined ? {} : position(at)) };
   const parts: Part[] = [];
-  const handle: Performance & Timing<Address, Seconds> = { ...performance(parts), ...clock.handle };
+  const handle: Performance & Filtered & Timing<Address, Seconds> = {
+    ...performance(parts),
+    ...filtered(parts, fps),
+    ...clock.handle,
+  };
   const draw = () => tag('sequence', { ...clock.attrs(), ...attrs }, parts.map((draw) => draw()));
   return { handle, draw };
 }
@@ -165,6 +165,7 @@ export class Composition {
     const axis = (name: string) => channel(name, this.#fps, parts, scalar).property;
     const handle = {
       ...performance(parts, shot),
+      ...filtered(parts, this.#fps),
       ...clock.handle,
       x: axis('translate-x'),
       y: axis('translate-y'),

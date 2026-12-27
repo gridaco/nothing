@@ -6,16 +6,12 @@ publish = false
 default-run = "nothing"
 
 [features]
-default = ["openusd", "skia-gpu"]
+default = ["openusd"]
 # Compatibility with existing build scripts. Level 1 rigs are always available.
 rig-drafts = []
 openusd = ["nothing-openusd/sdk"]
 # Path-traced Final through the optional cycles-rs bundle.
 cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles"]
-# Rectangles, paths and text are drawn by Skia on the compositor's wgpu device. Without this
-# feature, or with `NOTHING_SKIA_GPU=0` at run time, Skia paints them on the CPU and the engine uploads
-# the pixels. The two differ slightly on antialiased edges.
-skia-gpu = ["skia-safe/wgpu-30", "dep:bytemuck"]
 native-decode = []
 host-audio = ["dep:sdl2", "dep:getrandom", "dep:nothing-editor-hud"]
 device-probe = ["host-audio", "dep:egui"]
@@ -43,13 +39,15 @@ required-features = ["device-probe"]
 ncf-image = { path = "../../ncf/shared/image" }
 nothing-editor-hud = { path = "hud", optional = true }
 nothing-format = { path = "../format" }
+nothing-installed-fonts = { path = "installed-fonts" }
+nothing-picture = { path = "paint/picture" }
+nothing-paint-wgpu = { path = "paint/wgpu" }
 nothing-spatial = { path = "spatial/scene" }
 nothing-openusd = { path = "../adapters/openusd", default-features = false }
 nothing-spatial-wgpu = { path = "spatial/wgpu" }
 cycles-rs = { path = "../../libs/cycles-rs", optional = true }
 nothing-spatial-cycles = { path = "../adapters/cycles", optional = true }
 anyhow = "1"
-bytemuck = { version = "1", optional = true }
 kurbo = "0.12"
 getrandom = { version = "0.4", optional = true }
 clap = { version = "4", features = ["derive"] }
@@ -66,16 +64,37 @@ rustybuzz = "0.20"
 unicode-segmentation = "1.13"
 unicode-bidi = "0.3"
 unicode-script = "0.5"
+yoke = { version = "0.8.3", features = ["derive"] }
 sdl2 = { version = "0.38", optional = true }
 egui = { version = "=0.33.3", optional = true }
-skia-safe = { version = "=0.158.0", features = ["textlayout"] }
 wgpu.workspace = true
+
+# Metal comes with the workspace. Other systems need their own way to the
+# graphics card.
+[target.'cfg(windows)'.dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
+
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dependencies]
+wgpu = { workspace = true, features = ["vulkan", "gles"] }
 
 [target.'cfg(any(unix, windows))'.dependencies]
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-metal = { version = "=0.3.2", default-features = false, features = ["MTLDevice"] }
+objc2 = "0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+    "NSError",
+    "NSObject",
+    "NSString",
+] }
+objc2-metal = { version = "=0.3.2", default-features = false, features = [
+    "MTLCommandBuffer",
+    "MTLCommandQueue",
+    "MTLDevice",
+    "MTLEvent",
+    "MTLResidencySet",
+    "objc2-core-foundation",
+] }
 
 [build-dependencies]
 cc = "1"

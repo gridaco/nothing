@@ -88,27 +88,6 @@
       "url": "https://raw.githubusercontent.com/rust-sdl2/rust-sdl2/4b633a5ced3231a59557d2f0bbe62048eb3bebd1/LICENSE"
     }
   ],
-  "skia-bindings@0.158.0": [
-    {
-      "file": "LICENSE",
-      "sha256": "4b33ed5b329a3a79eb1243fd91373c68b0ae0b9df7503bfc50d0c5253adf1b9a",
-      "url": "https://raw.githubusercontent.com/rust-skia/rust-skia/92f4495fa0fd94959e3b466b8147fc887e2dbe90/LICENSE"
-    }
-  ],
-  "skia-safe@0.158.0": [
-    {
-      "file": "LICENSE",
-      "sha256": "4b33ed5b329a3a79eb1243fd91373c68b0ae0b9df7503bfc50d0c5253adf1b9a",
-      "url": "https://raw.githubusercontent.com/rust-skia/rust-skia/92f4495fa0fd94959e3b466b8147fc887e2dbe90/LICENSE"
-    }
-  ],
-  "skia-wgpu@0.158.0": [
-    {
-      "file": "LICENSE",
-      "sha256": "4b33ed5b329a3a79eb1243fd91373c68b0ae0b9df7503bfc50d0c5253adf1b9a",
-      "url": "https://raw.githubusercontent.com/rust-skia/rust-skia/92f4495fa0fd94959e3b466b8147fc887e2dbe90/LICENSE"
-    }
-  ],
   "spirv@0.4.0+sdk-1.4.341.0": [
     {
       "file": "LICENSE",

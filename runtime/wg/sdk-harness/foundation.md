@@ -211,7 +211,7 @@ All 48 preview PNGs also matched fresh reverse-order requests.
 The second placement has an unrelated blink input. Its bob agreed
 with the delay-only calculation.
 
-The [native painter](../../engine/src/render/ncf/rig.rs) already separates
+The [native engine](../../engine/src/render/ncf/rig.rs) already separates
 prepared motion by revision, host list and saved inputs. Keep that
 conservative boundary. These results give no general rule for merging
 different host assignments. P08 answers the authored sample. [P15](../ring-1.md#p15)

@@ -1,5 +1,6 @@
 //! GPU passes for opaque meshes and coverage-masked artwork in a right-handed, Y-up world in meters.
 //! The caller supplies targets and records or submits subsequent work on the same device.
+mod shader;
 mod studio;
 mod surfaces;
 use anyhow::{Context, Result, ensure};
@@ -327,10 +328,8 @@ impl GeometryPipelines {
 
 impl Renderer {
     pub fn new(device: &wgpu::Device) -> Self {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("native spatial scene"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/spatial.wgsl").into()),
-        });
+        let text = include_str!("shaders/spatial.wgsl");
+        let shader = shader::module(device, "native spatial scene", text);
         let beauty = GeometryPipelines::new(
             device,
             &shader,
@@ -369,6 +368,7 @@ impl Renderer {
                     format,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
             };
             self.surfaces = Some(Surfaces {
@@ -450,6 +450,7 @@ impl MattePipelines {
                 format: MATTE_FORMAT,
                 usage,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         self.surfaces = Some(MatteSurfaces {

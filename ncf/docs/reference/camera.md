@@ -153,6 +153,7 @@ Spatial trial. Positive axial distance from the optical center to the focus plan
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<filter>`](./filter.md) | Optional, at most one | `<camera>` | Level 2, provisional. Operations on the picture of this camera's own scene while the scene selects it. Each repeats the edge of the frame. Works on the finished picture, after the view and any focus blur. [Filters on a camera](../../spec/filters.md#on-a-camera) |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal activation times, the later track in document order applies last. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
@@ -161,4 +162,5 @@ Spatial trial. Positive axial distance from the optical center to the focus plan
 - [Proposed projection selection](../../rfcs/spatial-cameras.md#scene-and-camera-selection)
 - [Proposed spatial camera fields](../../rfcs/spatial-cameras.md#camera-fields)
 - [Proposed focus settings](../../rfcs/spatial-camera-focus.md#proposed-authoring-inputs)
+- [Filters on a camera](../../spec/filters.md#on-a-camera)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

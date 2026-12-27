@@ -1,0 +1,588 @@
+//! The box around what a shader of an author gets: the smallest one that holds
+//! everything that was painted before it, however little of that can be seen.
+use crate::{
+    Bounds, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Group, Iter, Kind, Mask, Merged, Mesh, Place,
+    Shape, Within,
+};
+
+/// Tell each [`Look`](crate::Look) of a group what it gets. The things stand in
+/// the group.
+pub(crate) fn limit(effects: &mut [Effect], inside: Iter<'_>) {
+    if !(effects.iter()).any(|effect| matches!(effect, Effect::Look(_))) {
+        return;
+    }
+    let mut extent = around(inside);
+    for effect in effects {
+        if let Effect::Look(look) = effect {
+            look.around = if extent.is_empty() {
+                Within::Nowhere
+            } else {
+                Within::Box(extent)
+            };
+        }
+        extent = after(extent, effect);
+    }
+}
+
+/// Where a Gaussian and an offset bring what is in a box.
+fn softened(inside: Bounds, sigma: f32, by: [f32; 2]) -> Bounds {
+    let soft = inside.wider(GAUSSIAN_DEVIATIONS * f64::from(sigma));
+    soft.moved(by.map(f64::from))
+}
+
+/// Where something can be once an effect has changed what is in a box. It makes
+/// no difference how much of that can be seen.
+fn after(inside: Bounds, effect: &Effect) -> Bounds {
+    match effect {
+        Effect::Blur { sigma } => softened(inside, *sigma, [0.; 2]),
+        Effect::DropShadow(shadow) => inside.with(softened(inside, shadow.sigma, shadow.offset)),
+        Effect::InnerShadow(_) => inside,
+        Effect::Look(look) => inside.wider(f64::from(look.reach)),
+    }
+}
+
+fn of_mesh(way: &Place, mesh: &Mesh) -> Bounds {
+    // No triangle may need some of the points.
+    let corners = mesh.grid().triangles().as_flattened();
+    let mut around = Bounds::NOTHING;
+    for &corner in corners {
+        around.meet(way.at(mesh.points()[corner]));
+    }
+    around
+}
+
+fn of_box_shadow(way: &Place, about: &BoxShadow) -> Bounds {
+    match &about.caster {
+        // It falls all over the box, more or less.
+        _ if about.inset => about.edge.around(way),
+        Some(caster) => {
+            let caster = caster.around(&Place::HERE);
+            way.around(&softened(caster, about.shadow.sigma, about.shadow.offset))
+        }
+        None => Bounds::NOTHING,
+    }
+}
+
+enum Step<'a> {
+    Things(Iter<'a>, Place),
+    /// What paints a mask gets a box of its own.
+    Mask(Iter<'a>, Place),
+    /// The last two boxes are those of a group and of its mask.
+    Close(&'a Group, Place),
+}
+
+/// Around everything that stands in a group, along its own axes. Groups nest
+/// thousands deep, so they wait on the heap.
+fn around(inside: Iter<'_>) -> Bounds {
+    let mut boxes = vec![Bounds::NOTHING];
+    let mut steps = vec![Step::Things(inside, Place::HERE)];
+    while let Some(step) = steps.pop() {
+        let extent = match step {
+            Step::Mask(things, way) => {
+                boxes.push(Bounds::NOTHING);
+                steps.push(Step::Things(things, way));
+                continue;
+            }
+            Step::Close(group, way) => {
+                let mut last = || boxes.pop().unwrap_or(Bounds::NOTHING);
+                let mask = last();
+                closed(group, &way, last(), mask)
+            }
+            Step::Things(mut things, way) => {
+                let Some(thing) = things.next() else {
+                    continue;
+                };
+                steps.push(Step::Things(things, way));
+                let way = way.after(&thing.item.place);
+                match &thing.item.kind {
+                    Kind::Drawing(drawing) => match &drawing.shape {
+                        Shape::Outline(outline) => outline.around(&way),
+                        Shape::Mark(mark) => mark.footprint.around(&way),
+                    },
+                    Kind::BoxShadow(shadow) => of_box_shadow(&way, shadow),
+                    Kind::Footage(frame) => way.around(&Bounds::of(frame.size().map(f64::from))),
+                    Kind::Bent(bent) => of_mesh(&way, &bent.mesh),
+                    Kind::Scene(scene) => way.around(&Bounds::of(scene.extent)),
+                    Kind::Group(group) => {
+                        let inside = if effects(group).is_empty() {
+                            way
+                        } else {
+                            Place::HERE
+                        };
+                        steps.push(Step::Close(group, way));
+                        steps.push(Step::Mask(thing.mask, way));
+                        steps.push(Step::Things(thing.inside, inside));
+                        boxes.push(Bounds::NOTHING);
+                        continue;
+                    }
+                }
+            }
+        };
+        if let Some(last) = boxes.last_mut() {
+            *last = last.with(extent);
+        }
+    }
+    boxes[0]
+}
+
+/// The effects of a group are measured along its own axes.
+fn effects(group: &Group) -> &[Effect] {
+    (group.merged.as_ref()).map_or(&[], |Merged { effects, .. }| effects)
+}
+
+/// What a group shows, once it is known where its things are and what paints
+/// its mask.
+fn closed(group: &Group, way: &Place, inside: Bounds, mask: Bounds) -> Bounds {
+    let mut extent = match effects(group) {
+        [] => inside,
+        effects => way.around(&effects.iter().fold(inside, after)),
+    };
+    let mask = match &group.mask {
+        Some(Mask::Outline { place, outline }) => Some(outline.around(&way.after(place))),
+        Some(Mask::Silhouette(mesh)) => Some(of_mesh(way, mesh)),
+        Some(Mask::Painted { .. }) => Some(mask),
+        None => None,
+    };
+    let clip = group.clip.as_ref().filter(|clip| !clip.inverted);
+    let clip = clip.map(|clip| {
+        let bents = clip.by.iter().map(|bent| of_mesh(way, &bent.mesh));
+        bents.fold(Bounds::NOTHING, Bounds::with)
+    });
+    if let Some(behind) = &group.behind {
+        // Scenes limit it in one of these ways. Without any it has no box.
+        extent = extent.with(match &behind.within {
+            Some(outline) => outline.around(way),
+            None if mask.is_some() || clip.is_some() => Bounds::EVERYWHERE,
+            None => Bounds::NOTHING,
+        });
+    }
+    [mask, clip]
+        .into_iter()
+        .flatten()
+        .fold(extent, Bounds::within)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Alpha, Bent, Blend, Clip, Color, Content, Drawing, Fill, Format, Grid, Ink, Items, Look,
+        OpenGroup, Outline, Picture, Pixels, Reading, Rule, Scene, Shader, Shadow, Shared, Trace,
+        Verb,
+    };
+    use std::sync::Arc;
+
+    fn look(reach: f32) -> Effect {
+        let shader = Shader {
+            file: "look.wgsl".into(),
+            text: String::new(),
+        };
+        Effect::Look(Look::new(Shared::new(shader), Vec::new(), reach))
+    }
+
+    fn with(effects: Vec<Effect>) -> Group {
+        Group {
+            merged: Some(Merged {
+                effects,
+                blend: Blend::Normal,
+            }),
+            ..Group::default()
+        }
+    }
+
+    type Sides = Option<[[f64; 2]; 2]>;
+
+    /// Two boxes of each look among the effects of a group with some things: the
+    /// one around what it gets, and the one that it paints in.
+    fn boxes(effects: Vec<Effect>, fill: impl FnOnce(&mut Items)) -> Vec<[Sides; 2]> {
+        let mut items = Items::default();
+        let group = items.open();
+        fill(&mut items);
+        items.close(group, Place::HERE, with(effects));
+        let Kind::Group(group) = &items.iter().next().unwrap().item.kind else {
+            unreachable!("it is a group");
+        };
+        let sides = |within| match within {
+            Within::Nowhere => None,
+            Within::Box(bounds) => Some([bounds.min, bounds.max]),
+            Within::Everywhere => unreachable!("the group is closed"),
+        };
+        let looks = self::effects(group)
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::Look(look) => Some([look.around(), look.within()].map(sides)),
+                _ => None,
+            });
+        looks.collect()
+    }
+
+    fn within(fill: impl FnOnce(&mut Items)) -> Sides {
+        let [around, within] = boxes(vec![look(0.)], fill)[0];
+        assert_eq!(around, within, "this one goes no farther");
+        within
+    }
+
+    fn drawn(outline: Outline, alpha: f32) -> Kind {
+        let color = Color {
+            red: 1.,
+            green: 1.,
+            blue: 1.,
+            alpha,
+        };
+        Kind::Drawing(Drawing {
+            shape: Shape::Outline(Shared::new(outline)),
+            inks: vec![Ink {
+                fill: Fill::Color(color),
+                blend: Blend::Normal,
+            }],
+        })
+    }
+
+    fn boxed(min: [f64; 2], max: [f64; 2]) -> Outline {
+        Outline::from(Bounds { min, max })
+    }
+
+    /// A box that nobody sees.
+    fn clear(min: [f64; 2], max: [f64; 2]) -> Kind {
+        drawn(boxed(min, max), 0.)
+    }
+
+    fn at([x, y]: [f64; 2]) -> Place {
+        Place {
+            across: [1., 0., x],
+            down: [0., 1., y],
+        }
+    }
+
+    /// Turned by a right angle and a half, and as long as it is wide.
+    fn turned([x, y]: [f64; 2]) -> Place {
+        Place {
+            across: [1., -1., x],
+            down: [1., 1., y],
+        }
+    }
+
+    fn shadow(sigma: f32, offset: [f32; 2]) -> Shadow {
+        let color = Color {
+            red: 0.,
+            green: 0.,
+            blue: 0.,
+            alpha: 0.,
+        };
+        Shadow {
+            sigma,
+            offset,
+            color,
+        }
+    }
+
+    /// Everything that shows is inside, and something shows next to each side.
+    #[test]
+    fn it_is_the_smallest_box_around_a_shape() {
+        let mut random = 3_u32;
+        let mut next = |low: f32, high: f32| {
+            random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            low + (high - low) * ((random >> 16) as f32 / 65_536.)
+        };
+        for number in 0..60 {
+            let mut point = || [next(-20., 20.), next(-20., 20.)];
+            let bounds = Bounds {
+                min: [-18., -11.],
+                max: [16., 13.],
+            };
+            let outline = match number % 5 {
+                0 => Outline::Ellipse(bounds),
+                1 => Outline::Box {
+                    bounds,
+                    radii: [[3., 9.], [17., 4.], [0., 0.], [12., 15.]],
+                },
+                kind => {
+                    let (verb, weights) = [
+                        (Verb::Quad, vec![]),
+                        (Verb::Conic, vec![0.3, 1.7, 0.7]),
+                        (Verb::Cubic, vec![]),
+                    ][kind - 2]
+                        .clone();
+                    let verbs = vec![Verb::Move, verb, verb, verb];
+                    let count = verbs.iter().map(|verb| verb.points()).sum();
+                    let points = (0..count).map(|_| point()).collect();
+                    let trace = Trace::new(verbs, points, weights, Rule::NonZero);
+                    Outline::Trace(trace.unwrap())
+                }
+            };
+            let mut part = || f64::from(next(-1., 1.));
+            let place = Place {
+                across: [part(), part(), 60.],
+                down: [part(), part(), 60.],
+            };
+            let area = place.across[0] * place.down[1] - place.across[1] * place.down[0];
+            if area.abs() < 0.2 {
+                continue;
+            }
+            let shape = drawn(outline, 1.);
+            let [min, max] = within(|items| items.push(place, shape.clone())).unwrap();
+            let mut items = Items::default();
+            items.push(place, shape);
+            let picture = Picture::of([120; 2], items);
+            let shows = |at: [f64; 2]| picture.at(at)[3] > 0.;
+            let far = [0, 1].map(|axis| max[axis] - min[axis]);
+            for axis in 0..2 {
+                for side in [min[axis], max[axis]] {
+                    let is_far = side == max[axis];
+                    let next_to = |by: f64| {
+                        (0..=4000).any(|step| {
+                            let along = f64::from(step) / 4000. * (far[1 - axis] + 2.) - 1.;
+                            let mut at = [0.; 2];
+                            at[axis] = side + if is_far { by } else { -by };
+                            at[1 - axis] = min[1 - axis] + along;
+                            shows(at)
+                        })
+                    };
+                    assert!(!next_to(1e-4), "{number} {axis} {side}");
+                    // A sharp corner is thinner than the steps right next to it.
+                    let inside = [0.01, 0.03, 0.1].iter().any(|by| next_to(-by));
+                    assert!(inside, "{number} {axis} {side}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_nobody_sees_counts() {
+        let two = |items: &mut Items| {
+            items.push(Place::HERE, clear([10., 20.], [30., 40.]));
+            items.push(at([100., 0.]), clear([0., 0.], [5., 5.]));
+        };
+        assert_eq!(within(two), Some([[10., 0.], [105., 40.]]));
+        // Without anything there is no box, and what is squeezed adds nothing.
+        assert_eq!(within(|_| ()), None);
+        let flat = Place {
+            across: [0.; 3],
+            down: [0.; 3],
+        };
+        assert_eq!(
+            within(|items| items.push(flat, clear([1., 1.], [2., 2.]))),
+            None
+        );
+        let empty = Trace::new(vec![Verb::Move], vec![[7., 7.]], vec![], Rule::NonZero);
+        let empty = Outline::Trace(empty.unwrap());
+        assert_eq!(
+            within(|items| {
+                two(items);
+                items.push(flat, clear([1., 1.], [2., 2.]));
+                items.push(at([500., 0.]), drawn(empty, 1.));
+            }),
+            Some([[10., 0.], [105., 40.]])
+        );
+    }
+
+    #[test]
+    fn each_step_adds_as_much_as_it_can() {
+        let steps = vec![
+            look(0.),
+            Effect::Blur { sigma: 2. },
+            look(5.),
+            Effect::DropShadow(shadow(1., [40., -30.])),
+            look(0.),
+            Effect::InnerShadow(shadow(9., [90., 90.])),
+            look(1.),
+        ];
+        let boxes = boxes(steps, |items| {
+            items.push(Place::HERE, clear([0., 0.], [10., 10.]));
+        });
+        // Its own reach only counts where it paints, and for all that follow.
+        let expected = [
+            [[[0., 0.], [10., 10.]]; 2],
+            [[[-6., -6.], [16., 16.]], [[-11., -11.], [21., 21.]]],
+            [[[-11., -44.], [64., 21.]]; 2],
+            [[[-11., -44.], [64., 21.]], [[-12., -45.], [65., 22.]]],
+        ];
+        assert_eq!(boxes, expected.map(|sides| sides.map(Some)));
+    }
+
+    /// Nobody can take a reach off again. Numbers round, and a box that small would
+    /// be gone.
+    #[test]
+    fn a_long_reach_leaves_the_box_as_it_is() {
+        let thing = |items: &mut Items| items.push(at([0.1, 0.7]), clear([0., 0.], [0.3, 0.2]));
+        let plain = within(thing);
+        for reach in [0.1, 3., 1e9, f32::MAX] {
+            let [around, within] = boxes(vec![look(reach)], thing)[0];
+            assert_eq!(around, plain, "{reach}");
+            let by = f64::from(reach);
+            let far = plain.map(|[min, max]| [min.map(|at| at - by), max.map(|at| at + by)]);
+            assert_eq!(within, far, "{reach}");
+        }
+        // Without anything there is no box, and nothing to go past.
+        assert_eq!(boxes(vec![look(5.)], |_| ()), [[None; 2]]);
+    }
+
+    /// Without effects, a group only moves its things.
+    #[test]
+    fn the_effects_of_a_child_leave_a_box_along_its_own_axes() {
+        let round = || {
+            let bounds = Bounds {
+                min: [-10.; 2],
+                max: [10.; 2],
+            };
+            drawn(Outline::Ellipse(bounds), 1.)
+        };
+        let child = |group: Group| {
+            let [min, max] = within(|items| {
+                let child = items.open();
+                items.push(Place::HERE, round());
+                items.close(child, turned([50., 50.]), group);
+            })
+            .unwrap();
+            let sides = [50. - min[0], 50. - min[1], max[0] - 50., max[1] - 50.];
+            assert!(sides.iter().all(|side| (side - sides[0]).abs() < 1e-4));
+            sides[0]
+        };
+        let exact = 10. * 2_f64.sqrt();
+        assert!((child(Group::default()) - exact).abs() < 1e-4);
+        assert!((child(with(vec![])) - exact).abs() < 1e-4);
+        // As a box its corners are the farthest points.
+        assert_eq!(child(with(vec![Effect::Blur { sigma: 0. }])), 20.);
+        assert_eq!(child(with(vec![Effect::Blur { sigma: 1. }])), 26.);
+        assert_eq!(child(with(vec![look(2.)])), 24.);
+    }
+
+    #[test]
+    fn a_mask_and_a_clip_take_the_rest_away() {
+        let grid = Grid::new(vec![[0.; 2]; 4], vec![[0, 1, 2]]).unwrap();
+        // No triangle needs the last point.
+        let corners = vec![[2., 3.], [30., 3.], [2., 40.], [900., 900.]];
+        let mesh = Mesh::new(Shared::new(grid), corners).unwrap();
+        let image = Pixels::new([1; 2], Format::Color(Alpha::Straight), Arc::new(vec![0; 4]));
+        let clip = |inverted| Clip {
+            by: vec![Bent {
+                image: image.clone().unwrap(),
+                mesh: mesh.clone(),
+            }],
+            inverted,
+        };
+        let outline = Mask::Outline {
+            place: at([4., 0.]),
+            outline: Shared::new(boxed([0., 0.], [12., 90.])),
+        };
+        let limited = |close: &dyn Fn(&mut Items, OpenGroup)| {
+            within(|items| {
+                let child = items.open();
+                items.push(Place::HERE, clear([0., 0.], [100., 50.]));
+                close(items, child);
+            })
+        };
+        let by =
+            |group: Group| limited(&|items, child| items.close(child, Place::HERE, group.clone()));
+        let all = [[0., 0.], [100., 50.]];
+        assert_eq!(by(Group::default()), Some(all));
+        let mask = |mask| Group {
+            mask: Some(mask),
+            ..Group::default()
+        };
+        assert_eq!(by(mask(outline.clone())), Some([[4., 0.], [16., 50.]]));
+        assert_eq!(
+            by(mask(Mask::Silhouette(mesh.clone()))),
+            Some([[2., 3.], [30., 40.]])
+        );
+        for (inverted, expected) in [
+            (false, [[4., 3.], [16., 40.]]),
+            (true, [[4., 0.], [16., 50.]]),
+        ] {
+            let group = Group {
+                clip: Some(clip(inverted)),
+                ..mask(outline.clone())
+            };
+            assert_eq!(by(group), Some(expected));
+        }
+        let painted = limited(&|items, child| {
+            let mut mask = Items::default();
+            mask.push(at([90., 10.]), clear([0., 0.], [20., 20.]));
+            items.close_masked(child, Place::HERE, Group::default(), mask, Reading::Alpha);
+        });
+        assert_eq!(painted, Some([[90., 10.], [100., 30.]]));
+        // Glass shows something without any ink, as far as it is limited.
+        let glass = |within: Option<Outline>, mask| {
+            let group = Group {
+                behind: Some(crate::Behind {
+                    sigma: 3.,
+                    within: within.map(Shared::new),
+                }),
+                mask,
+                ..Group::default()
+            };
+            self::within(|items| {
+                let child = items.open();
+                items.close(child, Place::HERE, group);
+            })
+        };
+        let small = || Some(boxed([1., 1.], [5., 6.]));
+        assert_eq!(glass(small(), None), Some([[1., 1.], [5., 6.]]));
+        assert_eq!(
+            glass(small(), Some(outline.clone())),
+            Some([[4., 1.], [5., 6.]])
+        );
+        assert_eq!(glass(None, Some(outline)), Some([[4., 0.], [16., 90.]]));
+    }
+
+    #[test]
+    fn a_scene_and_a_video_count_as_a_whole() {
+        let empty = Scene {
+            extent: [80., 40.],
+            background: None,
+            content: Content::Flat {
+                view: Place::HERE,
+                items: Items::default(),
+            },
+            effects: Vec::new(),
+        };
+        let scene = Kind::Scene(Shared::new(empty));
+        assert_eq!(
+            within(|items| items.push(turned([0., 0.]), scene)),
+            Some([[-40., 0.], [80., 120.]])
+        );
+        let frame = Pixels::new([2, 1], Format::Color(Alpha::Straight), Arc::new(vec![0; 8]));
+        let frame = Kind::Footage(frame.unwrap());
+        assert_eq!(
+            within(|items| items.push(at([3., 4.]), frame)),
+            Some([[3., 4.], [5., 5.]])
+        );
+    }
+
+    #[test]
+    fn a_box_shadow_counts_where_it_falls() {
+        let fallen = |caster: Option<Outline>, inset| {
+            within(|items| {
+                items.push(
+                    Place::HERE,
+                    Kind::BoxShadow(BoxShadow {
+                        edge: Shared::new(boxed([0., 0.], [20., 20.])),
+                        caster,
+                        shadow: shadow(2., [30., 1.]),
+                        inset,
+                    }),
+                );
+            })
+        };
+        let caster = || Some(boxed([-1., -1.], [21., 21.]));
+        assert_eq!(fallen(caster(), false), Some([[23., -6.], [57., 28.]]));
+        assert_eq!(fallen(None, false), None);
+        for caster in [caster(), None] {
+            assert_eq!(fallen(caster, true), Some([[0., 0.], [20., 20.]]));
+        }
+    }
+
+    #[test]
+    fn deep_groups_need_no_deep_stack() {
+        let box_of = |depth: usize| {
+            within(|items| {
+                let open: Vec<_> = (0..depth).map(|_| items.open()).collect();
+                items.push(Place::HERE, clear([0., 0.], [1., 1.]));
+                for group in open.into_iter().rev() {
+                    items.close(group, at([1., 0.]), Group::default());
+                }
+            })
+        };
+        assert_eq!(box_of(100_000), Some([[100_000., 0.], [100_001., 1.]]));
+    }
+}

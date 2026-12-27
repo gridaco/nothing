@@ -8,8 +8,8 @@ use nothing_engine::{
     project_watch::ProjectInputs,
     render_policy::RenderPolicy,
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderSession, RenderSize,
-        RenderSnapshot, RenderSource, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderSession, RenderSize, RenderSnapshot,
+        RenderSource, SampleTime,
     },
 };
 use std::{fs, path::Path};
@@ -52,12 +52,7 @@ fn scene(xml: &str) -> Result<tempfile::TempDir> {
 }
 
 fn renderer() -> Result<(RenderInstance, RenderSession)> {
-    let engine = RenderInstance::new_with_policy(
-        RenderBackend::Metal,
-        RenderPainter::Auto,
-        1,
-        RenderPolicy::Strict,
-    )?;
+    let engine = RenderInstance::new_with_policy(RenderBackend::Metal, 1, RenderPolicy::Strict)?;
     let session = engine.open_session()?;
     Ok((engine, session))
 }
@@ -98,8 +93,8 @@ fn editing_and_restoring_a_morph_key_preserves_both_earlier_snapshots() -> Resul
     let (changed, changed_inputs) =
         ProjectInputs::load_with_index(&path, edit.source().as_bytes())?;
     assert_ne!(
-        original.project.shots[0].graphics,
-        changed.project.shots[0].graphics
+        original.project.shots[0].graphic,
+        changed.project.shots[0].graphic
     );
     let damage = ProjectDamage::between(&original, &inputs, &changed, &changed_inputs);
     assert!(damage.picture.contains(2));
@@ -131,8 +126,8 @@ fn changing_the_mesh_property_on_a_target_invalidates_the_held_picture() -> Resu
     let (changed, changed_inputs) =
         ProjectInputs::load_with_index(&path, edit.source().as_bytes())?;
     assert_ne!(
-        original.project.shots[0].graphics,
-        changed.project.shots[0].graphics
+        original.project.shots[0].graphic,
+        changed.project.shots[0].graphic
     );
     let damage = ProjectDamage::between(&original, &inputs, &changed, &changed_inputs);
     assert!(
@@ -304,7 +299,7 @@ fn placements_of_one_rig_sample_independent_source_clocks() -> Result<()> {
     </scene>"#,
     )?;
     let (_engine, session) = renderer()?;
-    let pair = session.open_snapshot(&path, 0, RenderSource::Project)?;
+    let pair = session.open_snapshot(&path, 0, RenderSource::Project, false)?;
     let first = render(&session, &pair, 0)?;
     let probes = |frame: &Frame| [6, 16, 26, 38, 48, 58].map(|x| pixel(frame, x));
     assert_eq!(probes(&first), [RED, BLACK, BLACK, BLACK, RED, BLACK]);
@@ -342,8 +337,8 @@ fn a_saved_performance_edit_changes_one_copy_and_preserves_the_old_snapshot() ->
     let metadata = pair.replace("host data", "slide=1");
     let (unchanged, _) = ProjectInputs::load_with_index(&path, metadata.as_bytes())?;
     assert_eq!(
-        original.project.shots[0].graphics,
-        unchanged.project.shots[0].graphics
+        original.project.shots[0].graphic,
+        unchanged.project.shots[0].graphic
     );
     let (_engine, session) = renderer()?;
     let before = session.snapshot(&original.project, 0, RenderSource::Project)?;
@@ -361,7 +356,7 @@ fn a_saved_performance_edit_changes_one_copy_and_preserves_the_old_snapshot() ->
     assert_eq!(probes(&render(&session, &before, 0)?), old);
 
     fs::write(&path, edit)?;
-    let reopened = session.open_snapshot(&path, 2, RenderSource::Project)?;
+    let reopened = session.open_snapshot(&path, 2, RenderSource::Project, false)?;
     assert_eq!(probes(&render(&session, &reopened, 0)?), new);
     assert_eq!(probes(&render(&session, &before, 2)?), old);
     Ok(())
@@ -394,8 +389,8 @@ fn timing_and_constraint_edits_invalidate_the_picture_but_host_labels_do_not() -
     let relabeled = labeled.replace("move", "menu");
     let (other, _) = ProjectInputs::load_with_index(&path, relabeled.as_bytes())?;
     assert_eq!(
-        legacy.project.shots[0].graphics,
-        other.project.shots[0].graphics
+        legacy.project.shots[0].graphic,
+        other.project.shots[0].graphic
     );
 
     let source = labeled.replace(
@@ -418,7 +413,7 @@ fn timing_and_constraint_edits_invalidate_the_picture_but_host_labels_do_not() -
         let edit = source.replacen(old, new, 1);
         let (changed, _) = ProjectInputs::load_with_index(&path, edit.as_bytes())?;
         assert_ne!(
-            original.project.shots[0].graphics, changed.project.shots[0].graphics,
+            original.project.shots[0].graphic, changed.project.shots[0].graphic,
             "{old}"
         );
     }
@@ -429,8 +424,8 @@ fn timing_and_constraint_edits_invalidate_the_picture_but_host_labels_do_not() -
     let retimed = source.replace(r#"begin="0f""#, r#"begin="1f""#);
     let (changed, current) = ProjectInputs::load_with_index(&path, retimed.as_bytes())?;
     assert_ne!(
-        original.project.shots[0].graphics,
-        changed.project.shots[0].graphics
+        original.project.shots[0].graphic,
+        changed.project.shots[0].graphic
     );
     assert!(
         ProjectDamage::between(&original, &inputs, &changed, &current)

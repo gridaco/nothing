@@ -221,6 +221,8 @@ interface Camera {
   attribute double aperture;
   [Xml="focus-distance", Unit="scene units", Default="1000", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-camera-focus.md#proposed-authoring-inputs", Meaning="Positive axial distance from the optical center to the focus plane."]
   attribute double focusDistance;
+  [Status=Provisional, Order="Works on the finished picture, after the view and any focus blur.", Spec="filters.md#on-a-camera", Meaning="Operations on the picture of this camera's own scene while the scene selects it. Each repeats the edge of the frame."]
+  readonly attribute Filter? filter;
 };
 
 [Xml="plane", Title="Plane", Status=Trial, Spec="../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork", Parents="scene",
@@ -514,12 +516,14 @@ interface Mask {
 
 // Source effects, backdrop effects, and shadows.
 
-[Xml="filter", Title="Filter", Spec="filters.md", Parents="shape group sequence",
+[Xml="filter", Title="Filter", Spec="filters.md", Parents="shape group sequence camera",
  Summary="Process an assembled drawable through ordered image operations.",
- Meaning="A source filter processes the owner's assembled local picture, before its mask and opacity. A nonempty filter isolates its input even at a sample that has an identity blur."]
+ Meaning="A source filter processes the owner's assembled local picture, before its mask and opacity. A nonempty filter isolates its input even at a sample that has an identity blur. On a camera it processes the scene's finished picture."]
 interface Filter {
   [Order="Document order. Each operation receives the preceding operation's entire result.", Spec="filters.md#operations", Meaning="Operations may repeat. An empty list returns its input."]
   readonly attribute FrozenArray<(Blur or DropShadow or InnerShadow)> operations;
+  [Status=Provisional, Order="In document order with the other operations.", Spec="filters.md#shaders", Meaning="Operations that an author's own function computes."]
+  readonly attribute FrozenArray<Shader> shaders;
 };
 
 [Xml="backdrop-filter", Title="Backdrop filter", Spec="filters.md#backdrop-blur", Parents="shape group sequence",
@@ -570,6 +574,28 @@ interface InnerShadow {};
 
 InnerShadow includes GaussianBlur;
 InnerShadow includes ShadowStyle;
+
+[Xml="shader", Title="Shader", Status=Provisional, Spec="filters.md#shaders", Parents="filter",
+ Summary="Repaint the input with a WGSL function of your own.",
+ Meaning="The linked file declares a function named effect. It receives a point, the color there and one value for each control, and returns the new color. The next filter operation receives the whole result.",
+ Constraint="Belongs to a source filter. A backdrop filter takes one blur. Every unqualified attribute has to be one of those below. [What a shader cannot do](../../spec/filters.md#what-a-shader-cannot-do)"]
+interface Shader {
+  [Required, Grammar="Local reference to a .wgsl file, relative to the declaring document", Spec="filters.md#the-shader-file", Meaning="Path to a UTF-8 file of WGSL. A document reader checks the reference without opening the file."]
+  attribute DOMString href;
+  [Order="Found by name. Their order has no effect.", Spec="filters.md#controls", Meaning="One for each control of the function."]
+  readonly attribute FrozenArray<Param> controls;
+};
+
+[Xml="param", Title="Shader control", Status=Provisional, Spec="filters.md#controls", Parents="shader",
+ Summary="Give one control of a shader its value.",
+ Meaning="A control is an input of the shader's function after the point and the color. Key its value to make the shader move.",
+ Constraint="Every unqualified attribute has to be one of those below."]
+interface Param {
+  [Required, Grammar="Name that WGSL allows for an input", Constraint="Once in a shader. p, color, source and bounds are taken, and so are all names that begin with nothing_.", Meaning="Name of the control in the shader file."]
+  attribute DOMString name;
+  [Required, Grammar="Finite number or #RRGGBBAA", Keys=Control, Constraint="Every key gives the same kind of value as the base.", Meaning="A number for an f32 control or a color for a vec4f control."]
+  attribute DOMString value;
+};
 
 enum ShadowInset { "false", "true" };
 

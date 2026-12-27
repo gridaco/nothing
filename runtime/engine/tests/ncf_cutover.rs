@@ -375,7 +375,6 @@ fn read_png(path: &Path) -> Result<Vec<u8>> {
 
 fn render_caption(project: &Path, output: &Path) -> Result<(Vec<u8>, String)> {
     let result = Command::new(env!("CARGO_BIN_EXE_nothing"))
-        .env("NOTHING_SKIA_GPU", "0")
         .arg("render")
         .arg(project)
         .args(["--frames", "0", "--out"])
@@ -831,10 +830,8 @@ fn pixel_at_width(rgba: &[u8], width: usize, [x, y]: [usize; 2]) -> [u8; 4] {
     rgba[start..start + 4].try_into().unwrap()
 }
 
-#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
-fn render_receipt(source: &Path, output: &Path, frames: &str, graphite: bool) -> Result<Value> {
+fn render_receipt(source: &Path, output: &Path, frames: &str) -> Result<Value> {
     run(Command::new(env!("CARGO_BIN_EXE_nothing"))
-        .env("NOTHING_SKIA_GPU", if graphite { "1" } else { "0" })
         .arg("render")
         .arg(source)
         .args(["--frames", frames, "--out"])
@@ -844,9 +841,33 @@ fn render_receipt(source: &Path, output: &Path, frames: &str, graphite: bool) ->
     )?)?)
 }
 
-#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
 #[test]
-fn strict_gradient_painters_keep_all_stops_and_local_coordinates() -> Result<()> {
+fn choosing_between_two_painters_is_an_error_that_says_so() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("still.nothing");
+    fs::write(&scene, r##"<scene width="8" height="8"/>"##)?;
+    for value in ["0", "1"] {
+        let output = dir.path().join("frames");
+        let result = Command::new(env!("CARGO_BIN_EXE_nothing"))
+            .env("NOTHING_SKIA_GPU", value)
+            .arg("render")
+            .arg(&scene)
+            .args(["--frames", "0", "--out"])
+            .arg(&output)
+            .output()?;
+        assert!(!result.status.success());
+        let said = String::from_utf8(result.stderr)?;
+        assert!(
+            said.contains("NOTHING_SKIA_GPU") && said.contains("only one now"),
+            "{said}"
+        );
+        assert!(!output.exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn gradients_keep_all_stops_and_local_coordinates() -> Result<()> {
     use std::fmt::Write as _;
 
     let dir = tempfile::tempdir()?;
@@ -908,53 +929,48 @@ fn strict_gradient_painters_keep_all_stops_and_local_coordinates() -> Result<()>
     xml.push_str("</scene>");
     fs::write(&scene, xml)?;
 
-    // Isolate each painter. A pipeline crash or silent fallback must fail the test.
-    for (painter, gpu) in [("cpu", "0"), ("gpu", "1")] {
-        let output = dir.path().join(painter);
-        run(Command::new(env!("CARGO_BIN_EXE_nothing"))
-            .env("NOTHING_SKIA_GPU", gpu)
-            .arg("render")
-            .arg(&scene)
-            .args(["--strict", "--frames", "0", "--out"])
-            .arg(&output))?;
-        let receipt: Value = serde_json::from_slice(&fs::read(output.join("receipt.json"))?)?;
-        assert_eq!(receipt["frames"][0]["render"]["painter"], painter);
-        let rgba = read_png_at_size(&output.join("000-f0000.png"), [80, 240])?;
-        let check = |row: usize, x: usize, y: usize, color: u32| {
-            let actual = pixel_at_width(&rgba, 80, [x, row * 48 + y]);
-            let expected = color.to_be_bytes();
-            assert!(
-                actual
-                    .into_iter()
-                    .zip(expected)
-                    .all(|(a, b)| a.abs_diff(b) <= 2),
-                "{painter} row {row} ({x}, {y}): {actual:?}, expected {expected:?}"
-            );
-        };
-        for (i, color) in colors.into_iter().enumerate() {
-            check(0, 8 + 8 * i, 24, color);
-        }
-        check(0, 68, 24, 0x80008080); // Straight RGBA halfway to the ninth stop.
-        check(1, 40, 24, colors[1]); // Before the first radial stop.
-        check(1, 46, 32, colors[2]); // Distance 10 over radius 40.
-        check(1, 2, 24, colors[7]); // Beyond the last radial stop.
-        check(2, 40, 24, colors[0]); // Sweep origin.
-        check(2, 40, 34, colors[2]); // Clockwise quarter turn.
-        check(2, 40, 14, colors[6]);
-        // Approach the diamond's .5 with magenta, then leave with cyan.
-        check(3, 34, 28, 0xFF8080FF);
-        check(3, 32, 28, colors[5]);
-        check(3, 28, 28, 0x80FFFFFF);
-        check(4, 39, 24, 0xFF0000FF);
-        check(4, 40, 24, 0x800080FF);
-        check(4, 41, 24, 0x0000FFFF);
+    let output = dir.path().join("frames");
+    run(Command::new(env!("CARGO_BIN_EXE_nothing"))
+        .arg("render")
+        .arg(&scene)
+        .args(["--strict", "--frames", "0", "--out"])
+        .arg(&output))?;
+    let receipt: Value = serde_json::from_slice(&fs::read(output.join("receipt.json"))?)?;
+    assert_eq!(receipt["frames"][0]["render"]["painter"], "gpu");
+    let rgba = read_png_at_size(&output.join("000-f0000.png"), [80, 240])?;
+    let check = |row: usize, x: usize, y: usize, color: u32| {
+        let actual = pixel_at_width(&rgba, 80, [x, row * 48 + y]);
+        let expected = color.to_be_bytes();
+        assert!(
+            actual
+                .into_iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(b) <= 2),
+            "row {row} ({x}, {y}): {actual:?}, expected {expected:?}"
+        );
+    };
+    for (i, color) in colors.into_iter().enumerate() {
+        check(0, 8 + 8 * i, 24, color);
     }
+    check(0, 68, 24, 0x80008080); // Straight RGBA halfway to the ninth stop.
+    check(1, 40, 24, colors[1]); // Before the first radial stop.
+    check(1, 46, 32, colors[2]); // Distance 10 over radius 40.
+    check(1, 2, 24, colors[7]); // Beyond the last radial stop.
+    check(2, 40, 24, colors[0]); // Sweep origin.
+    check(2, 40, 34, colors[2]); // Clockwise quarter turn.
+    check(2, 40, 14, colors[6]);
+    // Approach the diamond's .5 with magenta, then leave with cyan.
+    check(3, 34, 28, 0xFF8080FF);
+    check(3, 32, 28, colors[5]);
+    check(3, 28, 28, 0x80FFFFFF);
+    check(4, 39, 24, 0xFF0000FF);
+    check(4, 40, 24, 0x800080FF);
+    check(4, 41, 24, 0x0000FFFF);
     Ok(())
 }
 
-#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
 #[test]
-fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> {
+fn blends_masks_and_motion_show_the_pixels_worked_out_by_hand() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     let scene = root.join("parity.nothing");
@@ -1024,55 +1040,71 @@ fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> 
             .write_image_data(&[255, 255, 0, 255, 0, 0, 0, 0])?;
     }
 
-    let graphite = root.join("graphite");
-    let cpu = root.join("cpu");
-    let gpu_receipt = render_receipt(&scene, &graphite, "0,2,1,0", true)?;
-    let cpu_receipt = render_receipt(&scene, &cpu, "0,2,1,0", false)?;
-    for index in 0..2 {
-        let paints = |receipt: &Value| {
-            receipt["frames"][index]["trace"]["graphics"]["ncf_gpu_paints"]
-                .as_u64()
-                .unwrap_or(0)
-        };
-        assert!(
-            paints(&gpu_receipt) > 0,
-            "Graphite did not paint frame {index}"
-        );
-        assert_eq!(paints(&cpu_receipt), 0, "CPU reference used Graphite");
+    let output = root.join("frames");
+    let receipt = render_receipt(&scene, &output, "0,2,1,0")?;
+    let graphics = |index: usize| receipt["frames"][index]["trace"]["graphics"].clone();
+    for index in 0..3 {
+        assert_eq!(graphics(index)["ncf_paints"], 1, "frame {index}");
     }
-    assert!(
-        gpu_receipt["frames"][1]["trace"]["graphics"]["raster_hits"]
-            .as_u64()
-            .unwrap_or(0)
-            > 0,
-        "moving frame did not reuse unchanged artwork behind it"
-    );
-    for name in [
-        "000-f0000.png",
-        "001-f0002.png",
-        "002-f0001.png",
-        "003-f0000.png",
+    for index in 1..3 {
+        assert_eq!(
+            graphics(index)["ncf_part_hits"],
+            1,
+            "a moving frame keeps the unchanged artwork behind it"
+        );
+    }
+
+    // Everything stands on whole pixels, so each can be worked out by hand.
+    let expected = |frame: u32, [x, y]: [usize; 2]| -> [f64; 4] {
+        let [x, y] = [x, y].map(|at| at as f64 + 0.5);
+        let within = |[left, top]: [f64; 2], [right, bottom]: [f64; 2]| {
+            (left..right).contains(&x) && (top..bottom).contains(&y)
+        };
+        let moved = 4. * f64::from(frame);
+        if within([2., 2.], [46., 12.]) {
+            let part = ((x - 8.) / 32.).clamp(0., 1.);
+            let mix = |from: f64, to: f64| from + (to - from) * part;
+            let bare = 255. - mix(192., 64.) * 64. / 255.;
+            [
+                mix(64., 192.),
+                255. - bare * (255. - 64.) / 255.,
+                mix(128., 64.) * 128. / 255.,
+                255.,
+            ]
+        } else if within([4., 18.], [10., 26.]) {
+            [255., 0., 0., 128.]
+        } else if within([19., 18.], [25., 26.]) {
+            [255., 255., 255., 0.7152 * 128.]
+        } else if within([32. + moved, 18.], [37. + moved, 26.]) {
+            [0., 0., 255., 255.]
+        } else if within([2., 34.], [3., 35.]) {
+            // The first picture of the movie holds for a tenth of a second.
+            if frame < 2 { RED } else { GREEN }.map(f64::from)
+        } else if within([8., 34.], [9., 35.]) {
+            [255., 255., 0., 255.]
+        } else {
+            [0.; 4]
+        }
+    };
+    for (name, frame) in [
+        ("000-f0000.png", 0),
+        ("001-f0002.png", 2),
+        ("002-f0001.png", 1),
+        ("003-f0000.png", 0),
     ] {
-        let actual = read_png(&graphite.join(name))?;
-        let expected = read_png(&cpu.join(name))?;
-        for (index, (a, b)) in actual
-            .chunks_exact(4)
-            .zip(expected.chunks_exact(4))
-            .enumerate()
-        {
-            // Integer-aligned rectangles have no partial edge coverage. Allow
-            // only the small rounding differences across premultiplied blend passes.
+        let actual = read_png(&output.join(name))?;
+        for (index, actual) in actual.chunks_exact(4).enumerate() {
+            let at = [index % 48, index / 48];
+            let expected = expected(frame, at);
             assert!(
-                a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 2),
-                "{name} at ({}, {}): Graphite {a:?}, CPU {b:?}",
-                index % 48,
-                index / 48
+                (actual.iter().zip(expected)).all(|(a, b)| (f64::from(*a) - b).abs() <= 2.),
+                "{name} at {at:?}: {actual:?}, expected {expected:?}"
             );
         }
     }
 
-    let opening = read_png(&graphite.join("000-f0000.png"))?;
-    let moving = read_png(&graphite.join("001-f0002.png"))?;
+    let opening = read_png(&output.join("000-f0000.png"))?;
+    let moving = read_png(&output.join("001-f0002.png"))?;
     for (point, expected) in [
         ([5, 5], [64, 100, 64, 255]),
         ([43, 5], [192, 76, 32, 255]),
@@ -1098,11 +1130,10 @@ fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> 
     assert_eq!(pixel(&moving, [2, 34]), GREEN);
     assert_eq!(pixel(&opening, [8, 34]), [255, 255, 0, 255]);
     assert_eq!(pixel(&opening, [9, 34]), CLEAR);
-    assert_eq!(opening, read_png(&graphite.join("003-f0000.png"))?);
+    assert_eq!(opening, read_png(&output.join("003-f0000.png"))?);
     Ok(())
 }
 
-#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
 #[test]
 fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -1118,11 +1149,11 @@ fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result
         "composition fps 32/1 size 48x40\n[0,3) V1 still.nothing\n[3,8) V1 still.nothing in 2\n",
     )?;
     let output = root.join("frames");
-    let receipt = render_receipt(&index, &output, "0,1,3,7", true)?;
+    let receipt = render_receipt(&index, &output, "0,1,3,7")?;
     let frames = receipt["frames"].as_array().context("rendered frames")?;
     assert_eq!(frames.len(), 4);
     assert!(
-        frames[0]["trace"]["graphics"]["ncf_gpu_paints"]
+        frames[0]["trace"]["graphics"]["ncf_paints"]
             .as_u64()
             .unwrap_or(0)
             > 0
@@ -1131,9 +1162,8 @@ fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result
     assert_eq!(pixel(&pixels, [6, 6]), RED);
     for frame in &frames[1..] {
         let stats = &frame["trace"]["graphics"];
-        assert_eq!(stats["raster_paints"], 0);
-        assert_eq!(stats["graphic_uploads"], 0);
-        assert!(stats["raster_hits"].as_u64().unwrap_or(0) > 0);
+        assert_eq!(stats["ncf_paints"], 0);
+        assert!(stats["ncf_hits"].as_u64().unwrap_or(0) > 0);
         assert_eq!(
             pixels,
             read_png(&output.join(frame["file"].as_str().context("frame file")?))?
@@ -1197,7 +1227,89 @@ fn cli_keeps_backdrop_blur_and_source_shadow_independently_editable() -> Result<
     Ok(())
 }
 
-#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+/// The pixels of the scene in the next test while its white stripe is moved
+/// this far, worked out from `ncf/spec/filters.md` alone. Every edge in it lies
+/// between two pixels.
+fn worked_out(moved: usize) -> Vec<[f64; 3]> {
+    const WIDTH: usize = 64;
+    const HEIGHT: usize = 32;
+    let light = |stored: f64| {
+        if stored <= 0.04045 {
+            stored / 12.92
+        } else {
+            ((stored + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let stored = |light: f64| {
+        if light <= 0.0031308 {
+            light * 12.92
+        } else {
+            1.055 * light.powf(1. / 2.4) - 0.055
+        }
+    };
+    let within = |at: [usize; 2], from: [usize; 2], to: [usize; 2]| {
+        (0..2).all(|axis| (from[axis]..to[axis]).contains(&at[axis]))
+    };
+    // What stands behind the glass, as light. All of it is black or full, and
+    // so it is stored like that, too.
+    let behind = |at: [usize; 2]| {
+        if within(at, [20 + moved, 0], [24 + moved, HEIGHT]) {
+            [1.; 3]
+        } else if within(at, [2, 27], [6, 30]) {
+            [1., 0., 0.]
+        } else {
+            [0.; 3]
+        }
+    };
+    let glass = |at: [usize; 2]| within(at, [10, 6], [50, 24]);
+    // The glass softens it with a Gaussian. Past the edges of the scene its
+    // outermost pixels go on.
+    let softened = |[x, y]: [usize; 2]| {
+        let mut sum = [0.; 3];
+        let mut all = 0.;
+        for down in -15..=15_i32 {
+            for across in -15..=15_i32 {
+                let weight = (-f64::from(across.pow(2) + down.pow(2)) / (2. * 3. * 3.)).exp();
+                let there = [
+                    x.saturating_add_signed(across as isize).min(WIDTH - 1),
+                    y.saturating_add_signed(down as isize).min(HEIGHT - 1),
+                ];
+                all += weight;
+                for (sum, light) in sum.iter_mut().zip(behind(there)) {
+                    *sum += weight * light;
+                }
+            }
+        }
+        sum.map(|light| stored(light / all))
+    };
+    let share = f64::from(0x30) / 255.;
+    let tint = [0x30, 0x80, 0xC0].map(|part| light(f64::from(part) / 255.));
+    let pixels = (0..WIDTH * HEIGHT).map(|pixel| {
+        let at @ [x, y] = [pixel % WIDTH, pixel / WIDTH];
+        if within(at, [28, 0], [30, HEIGHT]) {
+            return [255., 255., 0.];
+        }
+        let below = if glass(at) { softened(at) } else { behind(at) };
+        // The tint lies on its own red shadow. Both are mixed as light.
+        let tinted = if glass(at) { share } else { 0. };
+        let shaded = x >= 4 && y >= 2 && glass([x - 4, y - 2]);
+        let shaded = if shaded { share * (1. - tinted) } else { 0. };
+        let alpha = tinted + shaded;
+        let mixed = [0, 1, 2].map(|part| {
+            let red = if part == 0 { shaded } else { 0. };
+            let light = tint[part] * tinted + red;
+            let own = if alpha > 0. {
+                stored(light / alpha)
+            } else {
+                0.
+            };
+            own * alpha + below[part] * (1. - alpha)
+        });
+        mixed.map(|part| part * 255.)
+    });
+    pixels.collect()
+}
+
 #[test]
 fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -1213,51 +1325,43 @@ fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> R
           </animate>"##,
         1,
     );
-    // Keep the parity comparison away from backend-specific curve coverage.
+    // A round corner would split pixels.
     let motion = motion.replace("corner-radius=\"3\"", "corner-radius=\"0\"");
     fs::write(&scene, motion)?;
-    let graphite = dir.path().join("graphite");
-    let cpu = dir.path().join("cpu");
-    let frame_requests = "0,2,1,0";
-    let receipt = render_receipt(&scene, &graphite, frame_requests, true)?;
-    render_receipt(&scene, &cpu, frame_requests, false)?;
+    let output = dir.path().join("frames");
+    let receipt = render_receipt(&scene, &output, "0,2,1,0")?;
     let frames = receipt["frames"].as_array().context("rendered frames")?;
     assert_eq!(frames.len(), 4);
     let mut sampled = Vec::new();
-    for frame in frames {
+    for (frame, number) in frames.iter().zip([0, 2, 1, 0]) {
         let name = frame["file"].as_str().context("frame file")?;
-        let actual = read_png_at_size(&graphite.join(name), [64, 32])?;
-        let expected = read_png_at_size(&cpu.join(name), [64, 32])?;
-        for (index, (a, b)) in actual
-            .chunks_exact(4)
-            .zip(expected.chunks_exact(4))
-            .enumerate()
-        {
+        let actual = read_png_at_size(&output.join(name), [64, 32])?;
+        let expected = worked_out(number * 6);
+        for (index, (actual, expected)) in actual.chunks_exact(4).zip(expected).enumerate() {
+            let [red, green, blue] = expected;
+            let expected = [red, green, blue, 255.];
+            let mut parts = actual.iter().zip(expected);
             assert!(
-                a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 3),
-                "{name} at ({}, {}): Graphite {a:?}, CPU {b:?}",
+                parts.all(|(&actual, expected)| (f64::from(actual) - expected).abs() <= 3.),
+                "{name} at ({}, {}): {actual:?} instead of {expected:?}",
                 index % 64,
                 index / 64
             );
         }
+        // Another program that has seen no other frame paints the same one.
+        let alone = dir.path().join(format!("alone-{}", sampled.len()));
+        render_receipt(&scene, &alone, &number.to_string())?;
+        let alone = alone.join(format!("000-f{number:04}.png"));
+        assert_eq!(actual, read_png_at_size(&alone, [64, 32])?, "{name}");
         sampled.push(pixel_at_width(&actual, 64, [21, 14])[2]);
     }
     assert_eq!(sampled[0], sampled[3]);
     assert!(sampled[0] > sampled[2] && sampled[2] > sampled[1]);
-    assert!(
-        frames[1]["trace"]["graphics"]["raster_hits"]
-            .as_u64()
-            .unwrap_or(0)
-            > 0,
-        "the moving backdrop should retain the cached static prefix"
-    );
-    assert!(
-        frames[1]["trace"]["graphics"]["ncf_gpu_paints"]
-            .as_u64()
-            .unwrap_or(0)
-            > 0,
-        "the moving backdrop should render through Graphite"
-    );
+    for frame in &frames[1..] {
+        let graphics = &frame["trace"]["graphics"];
+        assert_eq!(graphics["ncf_part_hits"], 1, "the still patch is kept");
+        assert_eq!(graphics["ncf_paints"], 1);
+    }
     Ok(())
 }
 
@@ -1499,6 +1603,19 @@ fn backdrop_sigma_follows_camera_zoom_and_clamps_viewport_alpha() -> Result<()> 
     assert!(pixels[1][..3].iter().all(|&channel| channel >= 254));
     assert!(pixels[1][3].abs_diff(24) <= 5, "{:?}", pixels[1]);
     assert_eq!(pixels[2], CLEAR);
+    Ok(())
+}
+
+#[test]
+fn backdrop_clamps_at_the_viewport_whatever_the_filters_around_it_show() -> Result<()> {
+    let scene =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/backdrop/edge.nothing");
+    let replies = editor(
+        &scene,
+        &[json!({"op":"render","revision":0,"frame":0,"points":[[0,16],[24,16],[62,16]]})],
+    )?;
+    let pixels: [[u8; 4]; 3] = serde_json::from_value(replies[0]["pixels"].clone())?;
+    assert_eq!(pixels, [[255; 4], [255, 0, 0, 255], CLEAR]);
     Ok(())
 }
 
@@ -1916,7 +2033,6 @@ fn ncf_overlap_marquee_and_transform_controls_use_sampled_geometry() -> Result<(
     Ok(())
 }
 
-#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
 #[test]
 fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -1978,12 +2094,7 @@ fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
         )?;
         assert_eq!(sampled["pixels"], pixels);
         if sequence == 2 {
-            assert!(
-                sampled["trace"]["graphics"]["raster_hits"]
-                    .as_u64()
-                    .unwrap()
-                    > 0
-            );
+            assert_eq!(sampled["trace"]["graphics"]["ncf_part_hits"], 1);
         }
     }
     assert_eq!(fs::read_to_string(&art)?, source);

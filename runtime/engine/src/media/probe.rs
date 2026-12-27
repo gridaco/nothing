@@ -1,6 +1,6 @@
 //! What a file holds, read without placing it: for the list of a film's media
 //! and for the length and size a drop needs.
-use super::{IndexedVideo, animation::Animation, movie::FrameProbeMode, still::Still};
+use super::{IndexedVideo, animation::Animation, movie::FrameProbeMode, still};
 use crate::FrameRate;
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::ExactTime;
@@ -281,17 +281,17 @@ fn probe_media(
     if IMAGES.contains(&extension) {
         return full(Probe {
             holds: Holds::Image,
-            size: Some(crate::render::image::dimensions(path)?),
+            size: Some(still::size(path)?),
             frames: None,
             sound: false,
         });
     }
     if EITHER.contains(&extension) {
         // One image is a still. Several are footage with a length.
-        if let Ok(Some(still)) = Still::open(path) {
+        if let Ok(Some(size)) = still::single_image_size(path) {
             return full(Probe {
                 holds: Holds::Image,
-                size: Some(still.size()),
+                size: Some(size),
                 frames: None,
                 sound: false,
             });
@@ -386,6 +386,55 @@ pub fn same_shape(size: [u32; 2], film: [u32; 2]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    #[test]
+    fn an_image_is_as_large_as_it_shows_even_if_no_scene_can_show_it() -> Result<()> {
+        let image = |width, exif: Option<&[u8]>| -> Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            let mut encoder = png::Encoder::new(&mut bytes, width, 2);
+            encoder.set_color(png::ColorType::Grayscale);
+            let mut writer = encoder.write_header()?;
+            if let Some(exif) = exif {
+                writer.write_chunk(png::chunk::eXIf, exif)?;
+            }
+            writer.write_image_data(&vec![0; width as usize * 2])?;
+            writer.finish()?;
+            Ok(bytes)
+        };
+        let folder = tempfile::tempdir()?;
+        let probe = |name: &str, bytes: &[u8]| -> Result<Probe> {
+            let path = folder.path().join(name);
+            fs::write(&path, bytes)?;
+            Ok(probe_admission(&path, FrameRate(24, 1))?
+                .expect("an image")
+                .0)
+        };
+        let expected = |size| Probe {
+            holds: Holds::Image,
+            size: Some(size),
+            frames: None,
+            sound: false,
+        };
+        assert_eq!(probe("plain.png", &image(3, None)?)?, expected([3, 2]));
+        // This one is stored lying on its side.
+        let turned = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let turned = image(3, Some(turned))?;
+        assert_eq!(probe("turned.png", &turned)?, expected([2, 3]));
+        // Its name is wrong and its end is missing.
+        let cut = &turned[..turned.len() - 12];
+        assert_eq!(probe("photo.jpg", cut)?, expected([2, 3]));
+
+        let widest = crate::MAX_SURFACE_DIMENSION;
+        assert_eq!(
+            probe("wide.png", &image(widest, None)?)?,
+            expected([widest, 2])
+        );
+        assert!(probe("wider.png", &image(widest + 1, None)?).is_err());
+        let error = probe("words.png", b"not an image").unwrap_err();
+        assert!(format!("{error:#}").contains("words.png"), "{error:#}");
+        Ok(())
+    }
 
     #[test]
     fn only_the_qualified_runtime_and_actual_h264_stream_skip_deblocking() -> Result<()> {

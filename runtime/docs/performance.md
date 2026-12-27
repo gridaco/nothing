@@ -141,7 +141,7 @@ on affected and independent intervals.
 
 ### Source blur and a moving focus band
 
-[Distinguish source and backdrop dependencies](performance/rendering.md#source-blur-and-a-moving-focus-band)
+[Distinguish source and backdrop dependencies](performance/rendering.md#blur-and-a-moving-focus-band)
 when testing reuse.
 
 ### Tonal brush strokes
@@ -149,10 +149,10 @@ when testing reuse.
 [Check fitting, coverage and composition](performance/rendering/tonal-brushes.md)
 including edge rounding, work limits and fallback.
 
-### Temporal effects and spatial shots
+### Spatial shots
 
-[Check history, spatial scenes and projected artwork](performance/spatial.md)
-across cuts, camera changes and refinement.
+[Check spatial scenes and projected artwork](performance/spatial.md)
+across camera changes and refinement.
 
 ## Qualifying a change
 

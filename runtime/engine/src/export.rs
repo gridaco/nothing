@@ -1,11 +1,11 @@
 //! Offline SDR delivery. Audio is addressed in samples on a stereo 48 kHz bus.
 //! Pictures come from the same Engine call used for full-quality inspection.
 use crate::{
-    Engine, Frame, FrameRate, Project, render_policy::RenderDiagnostic,
-    render_runtime::RenderPainter,
+    Engine, Frame, FrameRate, Project, project::storage::staged_in,
+    render_policy::RenderDiagnostic, render_runtime::RenderPainter,
 };
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     fs::File,
@@ -20,43 +20,25 @@ pub const SAMPLE_RATE: u32 = 48_000;
 const BYTES_PER_SAMPLE_FRAME: usize = 8;
 const BLOCK: usize = 8192;
 
-// Encode sRGB into 12-bit Y'CbCr 709 before converting the transfer function and subsampling.
-// Merely tagging sRGB input as Rec. 709 changes the appearance of midtones.
-const DELIVERY_COLOR: &str = "scale=out_color_matrix=bt709:out_range=full,format=yuv444p12,colorspace=iall=bt709:itrc=srgb:irange=pc:all=bt709:range=tv:format=yuv420p";
+// Encode sRGB into 12-bit Y'CbCr 709 before reducing its range and subsampling.
+// Keep the sRGB transfer and tag it, so players that follow the tag and players
+// that ignore it both show the preview. The Rec. 709 camera curve crushes shadows,
+// and its tag over sRGB values changes the appearance of midtones.
+const DELIVERY_COLOR: &str = "scale=out_color_matrix=bt709:out_range=full,format=yuv444p12,colorspace=iall=bt709:itrc=srgb:irange=pc:all=bt709:trc=srgb:range=tv:format=yuv420p";
 
-#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct AudioClip {
     pub source: PathBuf,
     pub start_sample: u64,
     pub source_in_sample: u64,
     pub samples: u64,
-    #[serde(default = "unity")]
     pub gain: f32,
     /// Animated placements on the path to this source. The scalar above
     /// contains only the other, constant multipliers. NCF owns these keys.
-    #[serde(skip)]
     pub gain_curves: Vec<Arc<nothing_format::ncf::SequenceGain>>,
     /// The reader clears it for a sound on a track that is switched off. The
     /// sound keeps its place in the edit and is left out of the mix.
-    #[serde(
-        skip_deserializing,
-        default = "enabled",
-        skip_serializing_if = "is_enabled"
-    )]
     pub enabled: bool,
-}
-
-fn enabled() -> bool {
-    true
-}
-
-fn is_enabled(enabled: &bool) -> bool {
-    *enabled
-}
-
-fn unity() -> f32 {
-    1.0
 }
 
 /// Quantize an absolute frame boundary once. Subtract boundaries to get interval lengths.
@@ -227,7 +209,7 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<Mix> {
     }
 
     let end = sample_boundary(project.fps, project.duration()?)?;
-    let mut staging = NamedTempFile::new_in(parent_dir(out))?;
+    let mut staging = staged_in(parent_dir(out))?;
     let mut bytes = vec![0u8; BLOCK * BYTES_PER_SAMPLE_FRAME];
     let mut mix = vec![0.0_f64; BLOCK * 2];
     let mut waveforms: Vec<Vec<f32>> = project
@@ -369,7 +351,6 @@ fn write_movie(
         path
     };
     let ((movie, digest), painter, diagnostics) = render_delivery(
-        frames,
         |number| {
             checkpoint(number)?;
             // Movie delivery requires a Final from path-traced scenes.
@@ -395,23 +376,18 @@ fn write_movie(
     })
 }
 
+/// The frame at which a delivery stopped.
 #[derive(Debug)]
-struct DeliveryPainterChanged;
-
-impl std::fmt::Display for DeliveryPainterChanged {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("artwork painter changed during delivery")
-    }
+struct DeliveryFrame {
+    /// In the project.
+    number: u32,
+    /// In the output.
+    index: u32,
 }
-
-impl std::error::Error for DeliveryPainterChanged {}
-
-#[derive(Debug)]
-struct DeliveryFrame(u32);
 
 impl std::fmt::Display for DeliveryFrame {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "render delivery frame {}", self.0)
+        write!(formatter, "render frame {}", self.number)
     }
 }
 
@@ -419,7 +395,7 @@ impl std::fmt::Display for DeliveryFrame {
 pub fn failure_diagnostics(error: &anyhow::Error) -> Vec<ExportDiagnostic> {
     let ranges = error
         .downcast_ref::<DeliveryFrame>()
-        .map(|frame| vec![[frame.0, frame.0 + 1]])
+        .map(|frame| vec![[frame.index, frame.index + 1]])
         .unwrap_or_default();
     crate::render_policy::diagnostics(error)
         .into_iter()
@@ -430,78 +406,49 @@ pub fn failure_diagnostics(error: &anyhow::Error) -> Vec<ExportDiagnostic> {
         .collect()
 }
 
-/// The staging callback owns its temporary output and discards it on error.
+/// Render every frame of an output once, and note which diagnostics belong to
+/// which frames. The staging callback asks for the project's frames in the order
+/// of the output. It owns its temporary output and discards it on error.
 pub fn render_delivery<T>(
-    frames: u32,
     mut render: impl FnMut(u32) -> Result<Frame>,
-    mut stage: impl FnMut(&mut dyn FnMut(u32) -> Result<Frame>) -> Result<T>,
+    stage: impl FnOnce(&mut dyn FnMut(u32) -> Result<Frame>) -> Result<T>,
 ) -> Result<(T, Option<RenderPainter>, Vec<ExportDiagnostic>)> {
-    let mut recovery = Vec::new();
-    for attempt in 0..=1 {
-        let mut painter = None;
-        let mut diagnostics: Vec<ExportDiagnostic> = Vec::new();
-        let mut sample = |number| {
-            let frame = render(number)
-                .map_err(|error| {
-                    crate::render_policy::into_failure(error, "delivery_sample_failed", "render")
-                })
-                .context(DeliveryFrame(number))?;
-            if let Some(previous) = painter
-                && Some(previous) != frame.render.painter
+    let mut painter = None;
+    let mut diagnostics: Vec<ExportDiagnostic> = Vec::new();
+    let mut rendered = 0;
+    let delivery = stage(&mut |number| {
+        let index = rendered;
+        rendered += 1;
+        let frame = render(number)
+            .map_err(|error| {
+                crate::render_policy::into_failure(error, "delivery_sample_failed", "render")
+            })
+            .context(DeliveryFrame { number, index })?;
+        painter = frame.render.painter;
+        for diagnostic in &frame.diagnostics {
+            if let Some(entry) = diagnostics
+                .iter_mut()
+                .find(|entry| entry.diagnostic == *diagnostic)
             {
-                recovery.extend(
-                    frame
-                        .diagnostics
-                        .iter()
-                        .filter(|diagnostic| diagnostic.recovery.as_deref() == Some("cpu_artwork"))
-                        .cloned(),
-                );
-                return Err(DeliveryPainterChanged.into());
-            }
-            painter = painter.or(frame.render.painter);
-            for diagnostic in &frame.diagnostics {
-                if let Some(entry) = diagnostics
-                    .iter_mut()
-                    .find(|entry| entry.diagnostic == *diagnostic)
-                {
-                    let last = entry
-                        .ranges
-                        .last_mut()
-                        .expect("diagnostic starts with a range");
-                    if last[1] == number {
-                        last[1] += 1;
-                    } else if last[1] < number {
-                        entry.ranges.push([number, number + 1]);
-                    }
-                } else {
-                    diagnostics.push(ExportDiagnostic {
-                        diagnostic: diagnostic.clone(),
-                        ranges: vec![[number, number + 1]],
-                    });
+                let last = entry
+                    .ranges
+                    .last_mut()
+                    .expect("diagnostic starts with a range");
+                if last[1] == index {
+                    last[1] += 1;
+                } else if last[1] < index {
+                    entry.ranges.push([index, index + 1]);
                 }
+            } else {
+                diagnostics.push(ExportDiagnostic {
+                    diagnostic: diagnostic.clone(),
+                    ranges: vec![[index, index + 1]],
+                });
             }
-            Ok(frame)
-        };
-        match stage(&mut sample) {
-            Ok(delivery) => {
-                for diagnostic in recovery {
-                    if !diagnostics
-                        .iter()
-                        .any(|entry| entry.diagnostic == diagnostic)
-                    {
-                        diagnostics.push(ExportDiagnostic {
-                            diagnostic,
-                            ranges: vec![[0, frames]],
-                        });
-                    }
-                }
-                return Ok((delivery, painter, diagnostics));
-            }
-            Err(error) if attempt == 0 && error.is::<DeliveryPainterChanged>() => {}
-            Err(error) => return Err(error),
         }
-    }
-    unreachable!("the final delivery attempt returns its outcome");
+        Ok(frame)
+    })?;
+    Ok((delivery, painter, diagnostics))
 }
 
 fn encode_attempt(
@@ -513,7 +460,7 @@ fn encode_attempt(
     mut render_rgba: impl FnMut(u32) -> Result<Arc<Vec<u8>>>,
 ) -> Result<(NamedTempFile, String)> {
     let mut encoder = crate::media::process::tool("ffmpeg-nothing-export", "ffmpeg")?;
-    let movie = NamedTempFile::new_in(parent_dir(out))?;
+    let movie = staged_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
     let mut child = encoder
         .args([
@@ -559,7 +506,7 @@ fn encode_attempt(
             "-colorspace",
             "bt709",
             "-color_trc",
-            "bt709",
+            "iec61966-2-1",
             "-color_primaries",
             "bt709",
             "-c:a",
@@ -586,23 +533,25 @@ fn encode_attempt(
                 Path::new(encoder.get_program()).display()
             )
         })?;
-    let result = (|| -> Result<()> {
+    let fed = (|| -> Result<std::io::Result<()>> {
         let mut pipe = child.stdin.take().context("encoder input closed")?;
         for number in 0..frames {
             let rgba = render_rgba(number)?;
-            pipe.write_all(&rgba)
-                .context("feed compositor output to encoder")?;
+            if let Err(error) = pipe.write_all(&rgba) {
+                return Ok(Err(error));
+            }
         }
-        Ok(())
+        Ok(Ok(()))
     })();
-    if result.is_err() {
+    if !matches!(fed, Ok(Ok(()))) {
         let _ = child.kill();
     }
     let output = child.wait_with_output()?;
     errors.rewind()?;
     let mut diagnostic = String::new();
     errors.read_to_string(&mut diagnostic)?;
-    result.with_context(|| format!("encode frame stream: {diagnostic}"))?;
+    // A frame that can't be rendered isn't the encoder's fault.
+    fed?.with_context(|| format!("encode frame stream: {diagnostic}"))?;
     ensure!(
         output.status.success(),
         "FFmpeg delivery failed: {diagnostic}"
@@ -642,18 +591,100 @@ fn delivery_digest_matches_the_raw_rgba_input() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, target_os = "macos", feature = "skia-gpu"))]
+/// An encoder that fails says why, whether it still takes frames or not.
+#[test]
+fn an_encoder_that_fails_is_named_with_its_words() -> Result<()> {
+    let work = tempfile::tempdir()?;
+    let audio = work.path().join("silent.f32le");
+    std::fs::write(&audio, vec![0; BYTES_PER_SAMPLE_FRAME])?;
+    // It can't halve the colors of an odd height.
+    let size = [16, 15];
+    for frames in [1, 400] {
+        let error = encode_attempt(
+            size,
+            FrameRate(24, 1),
+            frames,
+            &audio,
+            &work.path().join("movie.mp4"),
+            |_| Ok(Arc::new(vec![255; 16 * 15 * 4])),
+        )
+        .expect_err("the height is odd");
+        let words = format!("{error:#}");
+        let is_named = ["encode frame stream: ", "FFmpeg delivery failed: "]
+            .iter()
+            .any(|name| words.starts_with(name));
+        ensure!(is_named && words.contains("16x15"), "{words}");
+    }
+    Ok(())
+}
+
+#[test]
+fn delivery_keeps_the_previews_colors() -> Result<()> {
+    let work = tempfile::tempdir()?;
+    let audio = work.path().join("silent.f32le");
+    let fps = FrameRate(24, 1);
+    let colors: [[u8; 3]; 5] = [
+        [10, 10, 10],
+        [20, 22, 39],
+        [40, 40, 40],
+        [128, 128, 128],
+        [196, 165, 107],
+    ];
+    let frames = colors.len() as u32;
+    let samples = sample_boundary(fps, frames)? as usize;
+    std::fs::write(&audio, vec![0; samples * BYTES_PER_SAMPLE_FRAME])?;
+    let (movie, _) = encode_attempt(
+        [64, 64],
+        fps,
+        frames,
+        &audio,
+        &work.path().join("movie.mp4"),
+        |number| {
+            let [r, g, b] = colors[number as usize];
+            Ok(Arc::new([r, g, b, 255].repeat(64 * 64)))
+        },
+    )?;
+    // A player that ignores the transfer tag shows these bytes as they are.
+    let plain = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(movie.path())
+        .args(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
+        .output()?;
+    ensure!(
+        plain.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    // Nothing's own reader follows the tag, so an export can return as footage.
+    let source = crate::media::IndexedVideo::open(movie.path(), 64, 64, fps)?;
+    let mut reader = crate::media::VideoReader::default();
+    let center = 4 * (32 * 64 + 32);
+    for (number, color) in colors.iter().enumerate() {
+        let followed = reader.read(&source, number as u32)?.0.rgba();
+        let ignored = &plain.stdout[number * 4 * 64 * 64..];
+        for shown in [&followed[center..], &ignored[center..]] {
+            assert!(
+                shown.iter().zip(color).all(|(a, b)| a.abs_diff(*b) <= 2),
+                "{color:?} was delivered as {:?}",
+                &shown[..3]
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
     use crate::{
-        RENDER_TEST_ARTWORK_FAILURE,
+        RENDER_TEST_ARTWORK_FAILURE, RENDER_TEST_READBACK_LOSSES,
         render_policy::RenderPolicy,
         render_runtime::RenderBackend,
         render_snapshot::{SnapshotSource, SourceSnapshot},
     };
 
     #[test]
-    fn delivery_restarts_after_a_late_painter_switch() -> Result<()> {
+    fn a_movie_is_published_whole_or_not_at_all() -> Result<()> {
         let work = tempfile::tempdir()?;
         let scene = work.path().join("source.nothing");
         std::fs::write(
@@ -666,49 +697,50 @@ mod tests {
             </scene>"##,
         )?;
         let source = SourceSnapshot::open(&scene, &SnapshotSource::Project)?;
-        let mut engine = source.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Gpu,
-            RenderPolicy::BestEffort,
-        )?;
-        engine.render_selection.requested = RenderPainter::Auto;
+        let mut engine =
+            source.prepare_with_policy(RenderBackend::Metal, RenderPolicy::BestEffort)?;
+        let clean = write_mp4(&mut engine, &work.path().join("clean.mp4"))?;
+        assert_eq!(clean.painter, Some(RenderPainter::Gpu));
+        assert!(clean.diagnostics.is_empty());
+
+        // A device that is lost on the way changes nothing in the movie.
         let path = work.path().join("movie.mp4");
         let mut requested = Vec::new();
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
         let report = write_mp4_with_progress(&mut engine, &path, None, |number| {
             assert!(!path.exists());
+            if number == 1 {
+                RENDER_TEST_READBACK_LOSSES.set(1);
+            }
             requested.push(number);
             Ok(())
         })?;
-        assert_eq!(requested, [0, 0, 1, 0, 1, 2]);
-        assert_eq!(report.painter, Some(RenderPainter::Cpu));
+        assert_eq!(requested, [0, 0, 1, 2]);
+        assert_eq!(report.rgba_sha256, clean.rgba_sha256);
         assert_eq!(report.diagnostics.len(), 1);
         assert_eq!(
             report.diagnostics[0].diagnostic.recovery.as_deref(),
-            Some("cpu_artwork")
+            Some("device_recreated")
         );
-        assert_eq!(report.diagnostics[0].ranges, [[0, 2]]);
-        let mut cpu = source.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Cpu,
-            RenderPolicy::BestEffort,
-        )?;
-        let clean = write_mp4(&mut cpu, &work.path().join("clean.mp4"))?;
-        assert_eq!(report.rgba_sha256, clean.rgba_sha256);
+        assert_eq!(report.diagnostics[0].ranges, [[1, 2]]);
+        // Others can open the film like any new file.
+        let permissions = |file: &Path| std::fs::metadata(file).map(|file| file.permissions());
+        assert_eq!(permissions(&path)?, permissions(&scene)?);
 
-        let mut strict = source.prepare_with_policy(
-            RenderBackend::Metal,
-            RenderPainter::Gpu,
-            RenderPolicy::Strict,
-        )?;
-        strict.render_selection.requested = RenderPainter::Auto;
-        let strict_path = work.path().join("strict.mp4");
-        RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
-        let error = write_mp4(&mut strict, &strict_path).expect_err("strict rejects fallback");
-        let diagnostics = failure_diagnostics(&error);
-        assert_eq!(diagnostics[0].ranges, [[1, 2]]);
-        assert_eq!(diagnostics[0].diagnostic.code, "gpu_artwork_failed");
-        assert!(!strict_path.exists());
+        // A frame that can't be painted ends it, under either policy.
+        for policy in [RenderPolicy::BestEffort, RenderPolicy::Strict] {
+            let mut engine = source.prepare_with_policy(RenderBackend::Metal, policy)?;
+            let path = work.path().join("failed.mp4");
+            RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
+            let error = write_mp4(&mut engine, &path).expect_err("a frame failed");
+            let diagnostics = failure_diagnostics(&error);
+            assert_eq!(diagnostics.len(), 1);
+            assert_eq!(diagnostics[0].ranges, [[1, 2]]);
+            assert_eq!(diagnostics[0].diagnostic.code, "gpu_artwork_failed");
+            // The encoder did nothing wrong, so it isn't named.
+            let words = format!("{error:#}");
+            assert!(words.starts_with("render frame 1: [gpu_"), "{words}");
+            assert!(!path.exists());
+        }
 
         let published = std::fs::read(&path)?;
         assert!(write_mp4(&mut engine, &path).is_err());

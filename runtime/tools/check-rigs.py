@@ -1,26 +1,19 @@
 r"""Check Nothing against the NCF character and rig motion cases.
 
-From runtime/ with the native build dependencies, run the CPU painter without a
-graphics adapter (including on Linux CI)
+From runtime/ with the native build dependencies
 
     cargo build --locked -p nothing-engine --example rig_cases --no-default-features
-    python3 tools/check-rigs.py --headless
-
-On a Mac with Metal, test the full compositor
-
-    export LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-    cargo build --locked -p nothing-engine --example rig_cases --no-default-features \
-        --features skia-gpu,host-audio,native-decode
     python3 tools/check-rigs.py
-    NOTHING_SKIA_GPU=0 python3 tools/check-rigs.py painted-meshes draw-order/01-sandwich
+
+Pictures need a graphics device. Without a graphics card, a software one such
+as Mesa's works too, as on Linux CI.
 
 Use --binary PATH for another build. Cases are suite names or suite/stem.
 The helper checks document refusals before sampling. For frame refusals and
-pixel probes it runs the native renderer, including host bindings. By default
-this requires the strict compositor. With --headless it checks the standalone
-scene's premultiplied sRGB artwork before composition. There is no fallback.
-Point and angle probes read Nothing's sampled contours and transforms. The NCF
-reader supplies only the expectation parser and comparison math.
+pixel probes it runs the native renderer in strict mode, including host
+bindings. Point and angle probes read Nothing's sampled contours and
+transforms. The NCF reader supplies only the expectation parser and comparison
+math.
 """
 
 import argparse
@@ -109,7 +102,7 @@ def compare(frame, checks, result):
     return errors
 
 
-def check(reader, scene, painters, headless):
+def check(reader, scene):
     original, edits = variants(scene)
     count, errors = 0, []
     for (source, args), case in edits.items():
@@ -122,7 +115,7 @@ def check(reader, scene, painters, headless):
         count += len(diags) + sum(map(len, frames.values()))
         scene.write_text(source)  # Only the temporary copy is edited.
         probes = [request(f, checks) for f, checks in frames.items()]
-        payload = dict(path=str(scene), sets=args[1::2], probes=probes, headless=headless)
+        payload = dict(path=str(scene), sets=args[1::2], probes=probes)
         where = (diags or next(iter(frames.values())))[0][0]
         print(json.dumps(payload), file=reader.stdin, flush=True)
         line = reader.stdout.readline()
@@ -139,10 +132,6 @@ def check(reader, scene, painters, headless):
             errors.append(f"{where}: missing or extra frame results")
         else:
             for (frame, checks), result in zip(frames.items(), response["results"]):
-                if result.get("painter"):
-                    painters.add(result["painter"])
-                if result.get("pixels") and (result.get("painter") == "headless-cpu") != headless:
-                    errors.append(f"{checks[0][0]}: frame {frame}: unexpected rendering mode")
                 errors += compare(frame, checks, result)
     scene.write_text(original)
     return count, errors
@@ -151,8 +140,6 @@ def check(reader, scene, painters, headless):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", type=Path, default=RUNTIME / "target/debug/examples/rig_cases")
-    parser.add_argument("--headless", action="store_true",
-                        help="paint the native NCF scene on CPU without the GPU compositor")
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
     if not args.binary.is_file():
@@ -166,7 +153,6 @@ def main():
     unknown = set(args.cases).difference(cases, SUITES)
     if unknown:
         parser.error(f"unknown cases: {sorted(unknown)}")
-    painters = set()
     tested = total = failures = 0
     with TemporaryDirectory() as temp, subprocess.Popen(
             [args.binary.resolve()], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
@@ -177,7 +163,7 @@ def main():
             work = Path(temp) / suite
             if not work.exists():
                 shutil.copytree(CASES / suite, work)
-            count, errors = check(reader, work / f"{name}.nothing", painters, args.headless)
+            count, errors = check(reader, work / f"{name}.nothing")
             tested += 1
             total += count
             failures += len(errors)
@@ -186,8 +172,7 @@ def main():
                 print(f"  {error}")
     if reader.returncode:
         raise SystemExit(f"native adapter stopped (exit {reader.returncode})")
-    print(f"Nothing: {tested} cases, {total} expectations, {failures} failures. "
-          f"Artwork painters: {', '.join(sorted(painters)) or 'none'}")
+    print(f"Nothing: {tested} cases, {total} expectations, {failures} failures.")
     return int(bool(failures))
 
 

@@ -526,6 +526,7 @@
           "Rect.blur",
           "Text.blur",
           "Boolean.blur",
+          "Camera.blur",
           "Circle.blur",
           "Ellipse.blur",
           "Line.blur",
@@ -566,6 +567,7 @@
           "Rect.drop_shadow",
           "Text.drop_shadow",
           "Boolean.drop_shadow",
+          "Camera.drop_shadow",
           "Circle.drop_shadow",
           "Ellipse.drop_shadow",
           "Line.drop_shadow",
@@ -587,6 +589,7 @@
           "Rect.inner_shadow",
           "Text.inner_shadow",
           "Boolean.inner_shadow",
+          "Camera.inner_shadow",
           "Circle.inner_shadow",
           "Ellipse.inner_shadow",
           "Line.inner_shadow",
@@ -835,6 +838,28 @@
           "InlineSequence.scale_y",
           "LinkedSequence.scale_y",
           "PathMask.scale_y"
+        ]
+      },
+      {
+        "name": "Group.shader",
+        "topic": "transform",
+        "kind": "method",
+        "signature": "shader(href: str, /, **controls: float | str) -> Shader",
+        "help": "Repaint the result so far with your own function in a WGSL file (provisional).\n\nGive the path relative to the .nothing file and a value for each\ncontrol of the function by name, a number or a color. Keep the\nreturned handle to key them. This call leaves the file closed. A\nmissing or misspelled control shows when the drawing is checked or\npainted.\n\n    pencil = knitter.shader(\"../looks/pencil.wgsl\", amount=0, paper=\"#F6EFE0FF\")\n    pencil.amount.linear([(46, 0), (64, 1)], fill=\"freeze\")",
+        "source": "sdk/python/src/nothing/_effects.py",
+        "aliases": [
+          "Placement.shader",
+          "Path.shader",
+          "Rect.shader",
+          "Text.shader",
+          "Boolean.shader",
+          "Camera.shader",
+          "Circle.shader",
+          "Ellipse.shader",
+          "Line.shader",
+          "PointList.shader",
+          "InlineSequence.shader",
+          "LinkedSequence.shader"
         ]
       },
       {
@@ -2930,7 +2955,7 @@
         "topic": "delivery",
         "kind": "function",
         "signature": "nothing.render(drawing: nothing.Drawing, *, frames: collections.abc.Sequence[int], executable: str | os.PathLike[str] | None = None) -> tuple[bytes, ...]",
-        "help": "Render scene frames in request order, including repeats, as owned PNGs.\n\nPass a nonempty ordered sequence of unsigned 32-bit integer frames,\nsuch as a range or UserList. Save a finite iterator as a list first.\nThe batch is checked before Nothing starts. Nothing checks the drawing's duration.\n\nA standalone drawing runs from frame zero up to the exclusive end\nof its last placement. Without placements, the preview includes the\nlast track boundary after repeats, or last play end for action tracks,\nrounded up to a frame. A still has only frame zero. An out-of-range\nrequest fails the whole batch. fill=\"freeze\" holds a property's value\nwithout adding frames. For external assets or a longer hold, save\nthe drawing alongside its assets and render the project with the Nothing CLI.",
+        "help": "Render scene frames in request order, including repeats, as owned PNGs.\n\nPass a nonempty ordered sequence of unsigned 32-bit integer frames,\nsuch as a range or UserList. Save a finite iterator as a list first.\nThe batch is checked before Nothing starts. Nothing checks the drawing's duration.\n\nA standalone drawing runs from frame zero up to the exclusive end\nof its last placement. Without placements, the preview includes the\nlast track boundary after repeats, or last play end for action tracks,\nrounded up to a frame. A still has only frame zero. An out-of-range\nrequest fails the whole batch. fill=\"freeze\" holds a property's value\nwithout adding frames. For external assets, such as the file of a shader,\nor for a longer hold, save the drawing alongside its assets and render\nthe project with the Nothing CLI.",
         "source": "sdk/python/src/nothing/_render.py"
       },
       {
@@ -3293,6 +3318,7 @@
     "handles": {
       "Channel": "group.x",
       "Drawing": "scene.freeze()",
+      "Filtered": "scene.camera(…)",
       "Group": "scene.group(…)",
       "Text": "group.text(…)",
       "Span": "group.text(…).span(…)",
@@ -3434,10 +3460,31 @@
         "source": "sdk/js/src/composition.ts"
       },
       {
+        "name": "Filtered",
+        "topic": "drawing",
+        "kind": "type",
+        "signature": "type Filtered = {\n  shader<C extends Readonly<Record<string, number | string>> = {}>(href: string, controls?: C): Shader<C>;\n}",
+        "help": "Everything that takes a filter: a group, a linked drawing and a camera.",
+        "source": "sdk/js/src/shader.ts"
+      },
+      {
+        "name": "Group.shader",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "shader<C extends Readonly<Record<string, number | string>> = {}>(href: string, controls?: C): Shader<C>",
+        "help": "Repaint the result so far with your own function in a WGSL file (provisional).\nGive the path relative to the .nothing file and a value for each control of the\nfunction by name, a number or a #RRGGBBAA color. Keep the returned handle to key\nthem. This call leaves the file closed. A missing or misspelled control shows when\nthe drawing is checked or painted.",
+        "source": "sdk/js/src/shader.ts",
+        "aliases": [
+          "Placement.shader",
+          "Filtered.shader",
+          "Sequence.shader"
+        ]
+      },
+      {
         "name": "Group",
         "topic": "drawing",
         "kind": "type",
-        "signature": "type Group = {\n  readonly fps: Ratio;\n  x: Channel<number>;\n  y: Channel<number>;\n  scaleX: Channel<number>;\n  scaleY: Channel<number>;\n  opacity: Channel<number>;\n  group(options?: { at?: readonly [number, number]; opacity?: number; }): Group;\n  circle(options: { at: readonly [number, number]; r: number; fill: string; }): void;\n  rect(options: { at: readonly [number, number]; width: number; height: number; radius: number; fill: string; }): void;\n  text(copy: string, options: { at: readonly [number, number]; font: string; size: number; weight: number; anchor: 'middle'; fill: string; }): {\n    span(copy: string, options: { fill: string; }): {\n      fill: Channel<string>;\n    };\n  };\n}",
+        "signature": "type Group = {\n  shader<C extends Readonly<Record<string, number | string>> = {}>(href: string, controls?: C): Shader<C>;\n  readonly fps: Ratio;\n  x: Channel<number>;\n  y: Channel<number>;\n  scaleX: Channel<number>;\n  scaleY: Channel<number>;\n  opacity: Channel<number>;\n  group(options?: { at?: readonly [number, number]; opacity?: number; }): Group;\n  circle(options: { at: readonly [number, number]; r: number; fill: string; }): void;\n  rect(options: { at: readonly [number, number]; width: number; height: number; radius: number; fill: string; }): void;\n  text(copy: string, options: { at: readonly [number, number]; font: string; size: number; weight: number; anchor: 'middle'; fill: string; }): {\n    span(copy: string, options: { fill: string; }): {\n      fill: Channel<string>;\n    };\n  };\n}",
         "help": "A live container from scene.group() or group.group(). Its transforms affect every child.",
         "source": "sdk/js/src/groups.ts"
       },
@@ -3549,7 +3596,7 @@
         "name": "Placement",
         "topic": "composition",
         "kind": "type",
-        "signature": "type Placement = {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  crop(options: { start: number; end?: number; } | { start?: number; end: number; }): void;\n  move(options: { start: number; }): void;\n  slip(options: { sourceStart: number; }): void;\n  replaceWindow(options: { start: number; duration: number; sourceStart: number; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n  x: Channel<number>;\n  y: Channel<number>;\n  scaleX: Channel<number>;\n  scaleY: Channel<number>;\n}",
+        "signature": "type Placement = {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  shader<C extends Readonly<Record<string, number | string>> = {}>(href: string, controls?: C): Shader<C>;\n  crop(options: { start: number; end?: number; } | { start?: number; end: number; }): void;\n  move(options: { start: number; }): void;\n  slip(options: { sourceStart: number; }): void;\n  replaceWindow(options: { start: number; duration: number; sourceStart: number; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n  x: Channel<number>;\n  y: Channel<number>;\n  scaleX: Channel<number>;\n  scaleY: Channel<number>;\n}",
         "help": "One use returned by composition.place(). Its cut, motion and performance are independent of other uses.",
         "source": "sdk/js/src/composition.ts"
       },
@@ -3736,6 +3783,14 @@
         "source": "sdk/js/src/index.ts"
       },
       {
+        "name": "Scene.camera",
+        "topic": "drawing",
+        "kind": "method",
+        "signature": "camera(name: string, options?: { center?: readonly [number | null, number | null]; zoom?: number; roll?: number; }): Filtered",
+        "help": "Show the scene through a camera, so that a shader can repaint the finished\npicture (provisional). Omit center or give null on an axis to follow the\nmiddle of the canvas there. Zoom is positive and defaults to 1. Positive\nroll turns the camera clockwise in degrees. A scene takes one camera here.",
+        "source": "sdk/js/src/index.ts"
+      },
+      {
         "name": "Scene.group",
         "topic": "drawing",
         "kind": "method",
@@ -3747,7 +3802,7 @@
         "name": "Scene.sequence",
         "topic": "drawing",
         "kind": "method",
-        "signature": "sequence(href: string, options: { start: Address; duration: Address; sourceStart?: ReturnType<typeof seconds>; at?: readonly [number, number]; }): {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  crop(options: { start: Address; end?: Address; } | { start?: Address; end: Address; }): void;\n  move(options: { start: Address; }): void;\n  slip(options: { sourceStart: ReturnType<typeof seconds>; }): void;\n  replaceWindow(options: { start: Address; duration: Address; sourceStart: ReturnType<typeof seconds>; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n}",
+        "signature": "sequence(href: string, options: { start: Address; duration: Address; sourceStart?: ReturnType<typeof seconds>; at?: readonly [number, number]; }): {\n  parameter(name: string, value: number | Keys | null): void;\n  delay(action: string, options: { frames: number; }): void;\n  shader<C extends Readonly<Record<string, number | string>> = {}>(href: string, controls?: C): Shader<C>;\n  crop(options: { start: Address; end?: Address; } | { start?: Address; end: Address; }): void;\n  move(options: { start: Address; }): void;\n  slip(options: { sourceStart: ReturnType<typeof seconds>; }): void;\n  replaceWindow(options: { start: Address; duration: Address; sourceStart: ReturnType<typeof seconds>; }): void;\n  sourceTime(at: Address): ReturnType<typeof seconds>;\n}",
         "help": "Link a relative .nothing path for a positive duration. Use parent frames\nor seconds for start and duration. The source starts at seconds(0) and\nthe translation at [0, 0] by default. Nothing checks the link and its controls.",
         "source": "sdk/js/src/index.ts"
       },
@@ -3766,6 +3821,14 @@
         "signature": "move(options: { start: Address; }): void",
         "help": "Place the existing selection at an absolute parent address.",
         "source": "sdk/js/src/timing.ts"
+      },
+      {
+        "name": "Shader",
+        "topic": "drawing",
+        "kind": "type",
+        "signature": "type Shader<C extends Readonly<Record<string, number | string>>> = { readonly [K in keyof C]: Channel<C[K] extends number ? number : C[K] extends string ? string : string | number>; }",
+        "help": "One use of a shader. Each control is a property under its own name and takes keys of its own kind.",
+        "source": "sdk/js/src/shader.ts"
       },
       {
         "name": "Shot",

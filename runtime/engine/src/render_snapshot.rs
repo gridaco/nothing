@@ -1,13 +1,10 @@
 //! Source resolution and picture evaluation for the render request runtime.
 use crate::{
     Engine, Frame, FrameRate, MAX_SURFACE_DIMENSION, Project,
-    graphics::{
-        Content, Graphic, PaintCache, PreparedRasterAssets, PreparedTextLayouts, SnapshotArtwork,
-    },
-    media::assets::SourceProfiles,
+    graphics::{Graphic, PaintCache, PreparedAssets, SceneLayer, import_meshes},
+    media::assets::PreparedAnimations,
     project_watch::ProjectInputs,
-    render::{gpu::Gpu, ncf::Scene, text},
-    render_runtime::{RenderBackend, RenderPainter, RenderSize},
+    render_runtime::{RenderBackend, RenderSize},
 };
 use anyhow::{Context, Result, ensure};
 use nothing_format::ncf::{ExactTime, frame_time, frames_covering, rate_parts};
@@ -46,19 +43,36 @@ pub(crate) struct SamplePlan {
 pub(crate) struct RasterTarget {
     pub(crate) size: [u32; 2],
     pub(crate) fit: bool,
+    /// Its scenes may be painted in fewer passes, because something moves.
+    pub(crate) draft: bool,
 }
 
 impl RasterTarget {
     pub(crate) fn native(size: [u32; 2]) -> Self {
-        Self { size, fit: false }
+        Self {
+            size,
+            fit: false,
+            draft: false,
+        }
+    }
+
+    /// The same pixels, as a draft or finished.
+    pub(crate) fn with_draft(self, draft: bool) -> Self {
+        Self { draft, ..self }
+    }
+
+    /// Whether a picture that was made for this target can be shown where
+    /// `wanted` is asked for. A finished one also does where a draft would.
+    pub(crate) fn serves(self, wanted: Self) -> bool {
+        self == wanted || self == wanted.with_draft(false)
     }
 
     /// Thumbnail callers with a width contract calculate their integer extent
     /// first, then use it as the same direct raster grid as a fitted request.
     pub(crate) fn for_extent(authored: [u32; 2], size: [u32; 2]) -> Self {
         Self {
-            size,
             fit: size != authored,
+            ..Self::native(size)
         }
     }
 
@@ -84,8 +98,8 @@ impl RasterTarget {
         );
         let size = fit(viewport, bounds)?;
         Ok(Self {
-            size,
             fit: fractional || size != native,
+            ..Self::native(size)
         })
     }
 
@@ -114,7 +128,7 @@ fn authored_viewport(project: &Project, viewport: Option<[f64; 2]>) -> Result<([
     let scene = standalone_scene(project);
     let viewport = match (viewport, scene) {
         (Some(viewport), _) => viewport,
-        (None, Some(scene)) => scene.document().viewport()?.unwrap_or(native),
+        (None, Some(layer)) => layer.scene.document().viewport()?.unwrap_or(native),
         (None, None) => native,
     };
     Ok((viewport, scene.is_some()))
@@ -124,9 +138,7 @@ pub(crate) struct SourceSnapshot {
     project: Project,
     viewport: [f64; 2],
     end: ExactTime,
-    graphics: SnapshotArtwork,
-    sources: SourceProfiles,
-    paragraph: Option<text::Paragraph>,
+    assets: PreparedAssets,
     use_final_store: bool,
 }
 
@@ -147,9 +159,15 @@ impl SourceSnapshot {
         let (document, mut inputs) = ProjectInputs::load(path)?;
         let (project, end, viewport) =
             document.picture_source(source, Some(&mut |path, _| inputs.observe(path)))?;
-        let snapshot = Self::pin(project, end, viewport, Some(&inputs), None, None)?;
+        let snapshot = Self::pin(project, end, viewport, Some(&inputs), None)?;
         inputs.check()?;
         Ok(snapshot)
+    }
+
+    /// Whether the shaders of the project may run. Opening it runs none.
+    pub(crate) fn with_shaders(mut self, allowed: bool) -> Self {
+        self.project.allow_shaders = allowed;
+        self
     }
 
     pub(crate) fn capture(project: &Project, source: &SnapshotSource) -> Result<Self> {
@@ -157,7 +175,7 @@ impl SourceSnapshot {
             matches!(source, SnapshotSource::Project),
             "named sources require the authored project context"
         );
-        Self::pin(project.clone(), None, None, None, None, None)
+        Self::pin(project.clone(), None, None, None, None)
     }
 
     #[cfg(feature = "host-audio")]
@@ -173,8 +191,7 @@ impl SourceSnapshot {
             end,
             viewport,
             Some(&snapshot.inputs),
-            Some(&snapshot.raster_assets),
-            Some(&snapshot.text_layouts),
+            Some(&snapshot.assets),
         )?;
         source.use_final_store = true;
         Ok(source)
@@ -185,13 +202,15 @@ impl SourceSnapshot {
         end: Option<ExactTime>,
         viewport: Option<[f64; 2]>,
         observations: Option<&ProjectInputs>,
-        assets: Option<&PreparedRasterAssets>,
-        layouts: Option<&PreparedTextLayouts>,
+        prepared: Option<&PreparedAssets>,
     ) -> Result<Self> {
         project.validate()?;
-        let mut scenes = HashMap::new();
-        for scope in project.graphic_scopes_mut() {
-            freeze_fonts(scope, &mut scenes)?;
+        let mut frozen = HashMap::new();
+        for layer in project.scenes_mut() {
+            layer.scene = match frozen.entry(Arc::as_ptr(&layer.scene)) {
+                Entry::Occupied(entry) => Arc::clone(entry.get()),
+                Entry::Vacant(entry) => Arc::clone(entry.insert(layer.scene.freeze_fonts()?)),
+            };
         }
         let end = match end {
             Some(end) => end,
@@ -203,71 +222,36 @@ impl SourceSnapshot {
             }
             Ok(())
         };
-        let mut graphics = PaintCache::default();
-        if let Some(assets) = assets {
-            graphics.install_raster_assets(assets);
-        } else {
-            graphics.install_raster_assets(&PreparedRasterAssets::prepare_pinned(&project)?);
-        }
-        if let Some(layouts) = layouts {
-            graphics.install_text_layouts(layouts);
-        } else {
-            graphics.place_text_anchors(&mut project, None)?;
-        }
-        graphics.prepare_snapshot(&project, &check)?;
-        let empty = SourceProfiles::new();
-        let accepted = assets.map_or(&empty, |assets| &assets.profiles);
+        let known = prepared.cloned().unwrap_or_default();
+        let meshes = import_meshes(&project, &known.meshes, check)?;
+        // These still have to be read.
         let pending: BTreeSet<_> = project
             .shots
             .iter()
-            .filter_map(|shot| shot.source.as_deref().map(|path| (path, project.size)))
-            .chain(
-                project
-                    .video_clips()
-                    .into_iter()
-                    .map(|clip| (clip.source.as_path(), clip.size)),
-            )
-            .filter(|(path, size)| {
-                !accepted.contains_key(&(path.to_path_buf(), *size))
-                    && graphics.animations.get(path).is_none()
+            .filter_map(|shot| shot.source.clone())
+            .filter(|path| {
+                !known.profiles.contains_key(&(path.clone(), project.size))
+                    && known.animations.get(path).is_none()
             })
-            .map(|(path, _)| path)
             .collect();
         for path in &pending {
             check(path)?;
         }
-        if pending
-            .iter()
-            .any(|path| !graphics.animations.contains(path))
-        {
-            graphics.animations =
-                crate::media::assets::PreparedAnimations::prepare(&project, |_| {
-                    Some(&graphics.animations)
-                })?;
-        }
-        let sources = graphics.animations.profiles(&project, accepted, true)?;
-        for path in pending {
+        let animations = PreparedAnimations::prepare(&project, |_| Some(&known.animations))?;
+        let profiles = animations.profiles(&project, &known.profiles)?;
+        for path in &pending {
             check(path)?;
         }
-        let title = &project.title;
-        if !title.text.is_empty() {
-            check(&title.font)?;
-        }
-        let paragraph = text::paint_project_title(title)?;
-        if !title.text.is_empty() {
-            check(&title.font)?;
-        }
-        Gpu::validate_backdrop_scratch(&project, &graphics)?;
-        Gpu::validate_shadow_scratch(&project, &graphics)?;
-        Gpu::validate_source_blur_scratch(&project, &graphics)?;
         let (viewport, _) = authored_viewport(&project, viewport)?;
         Ok(Self {
             project,
             viewport,
             end,
-            graphics: SnapshotArtwork::from_cache(graphics),
-            sources,
-            paragraph,
+            assets: PreparedAssets {
+                animations,
+                profiles,
+                meshes,
+            },
             use_final_store: false,
         })
     }
@@ -276,6 +260,7 @@ impl SourceSnapshot {
         &self,
         time: &SampleTime,
         size: RenderSize,
+        draft: bool,
     ) -> Result<SamplePlan> {
         let fps = self.project.fps;
         let sample = match time {
@@ -312,36 +297,30 @@ impl SourceSnapshot {
         Ok(SamplePlan {
             frame,
             fraction,
-            target,
+            target: target.with_draft(draft),
         })
     }
 
     #[cfg(test)]
-    pub(crate) fn prepare(&self, backend: RenderBackend, painter: RenderPainter) -> Result<Engine> {
-        self.prepare_with_policy(backend, painter, crate::RenderPolicy::default())
+    pub(crate) fn prepare(&self, backend: RenderBackend) -> Result<Engine> {
+        self.prepare_with_policy(backend, crate::RenderPolicy::default())
     }
 
     pub(crate) fn prepare_with_policy(
         &self,
         backend: RenderBackend,
-        painter: RenderPainter,
         policy: crate::RenderPolicy,
     ) -> Result<Engine> {
-        let (render_selection, gpu) = crate::RenderSelection::open(backend, painter, policy)?;
-        let mut graphics = self.graphics.cache();
-        for layers in self.project.graphic_scopes() {
-            gpu.validate_effects(layers, &mut graphics, self.project.size)?;
-        }
+        let (render_selection, gpu) = crate::RenderSelection::open(backend, policy)?;
         let mut engine = Engine {
             project: self.project.clone(),
             revision: 0,
             worker: crate::next_worker_id(),
             gpu,
             render_selection,
-            sources: self.sources.clone(),
+            sources: self.assets.profiles.clone(),
             reader: Default::default(),
-            paragraph: self.paragraph.clone(),
-            graphics,
+            graphics: PaintCache::new(&self.assets),
             path_tracer: Default::default(),
         };
         if self.use_final_store && Engine::path_trace_unavailable().is_none() {
@@ -361,53 +340,13 @@ impl SourceSnapshot {
     }
 }
 
-fn standalone_scene(project: &Project) -> Option<&Arc<Scene>> {
+/// The scene, if it is all that the project shows and fills the output.
+fn standalone_scene(project: &Project) -> Option<&SceneLayer> {
     let [shot] = project.shots.as_slice() else {
         return None;
     };
-    let [graphic] = shot.graphics.as_slice() else {
-        return None;
-    };
-    match &graphic.content {
-        Content::Ncf {
-            scene,
-            standalone: true,
-            ..
-        } => Some(scene),
-        _ => None,
-    }
-}
-
-fn freeze_fonts(
-    graphics: &mut [Graphic],
-    captured: &mut HashMap<*const Scene, Arc<Scene>>,
-) -> Result<()> {
-    for graphic in graphics {
-        match &mut graphic.content {
-            Content::Ncf { scene, .. } => {
-                let captured = match captured.entry(Arc::as_ptr(scene)) {
-                    Entry::Occupied(entry) => entry.into_mut(),
-                    Entry::Vacant(entry) => entry.insert(scene.freeze_fonts()?),
-                };
-                *scene = Arc::clone(captured);
-            }
-            Content::Group { children } | Content::TransformGroup { children } => {
-                freeze_fonts(children, captured)?;
-            }
-            Content::Scene3d(scene) => {
-                for model in &mut scene.models {
-                    for surface in &mut model.surfaces {
-                        freeze_fonts(&mut surface.layers, captured)?;
-                    }
-                }
-                for plane in &mut scene.planes {
-                    freeze_fonts(std::slice::from_mut(plane.text.as_mut()), captured)?;
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(())
+    let layer = shot.graphic.as_ref().and_then(Graphic::as_scene)?;
+    layer.standalone.then_some(layer)
 }
 
 fn fit([w, h]: [f64; 2], [max_width, max_height]: [u32; 2]) -> Result<[u32; 2]> {
@@ -432,7 +371,7 @@ mod tests {
     use std::fs;
 
     fn render(snapshot: &SourceSnapshot, time: SampleTime, bounds: [u32; 2]) -> Result<Frame> {
-        let mut worker = snapshot.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
+        let mut worker = snapshot.prepare(RenderBackend::Auto)?;
         sample(snapshot, &mut worker, time, bounds)
     }
 
@@ -442,7 +381,7 @@ mod tests {
         time: SampleTime,
         bounds: [u32; 2],
     ) -> Result<Frame> {
-        let plan = snapshot.validate_sample(&time, RenderSize::Fit(bounds))?;
+        let plan = snapshot.validate_sample(&time, RenderSize::Fit(bounds), false)?;
         Ok(snapshot.render_prepared(worker, plan)?.0)
     }
 
@@ -462,54 +401,8 @@ mod tests {
     const BLUE: [u8; 4] = [0, 0, 255, 255];
     const BLACK: [u8; 4] = [0, 0, 0, 255];
 
-    #[cfg(feature = "skia-gpu")]
-    fn brush_pictures(path: &Path, frame: u32) -> Result<[Frame; 2]> {
-        let source = SourceSnapshot::open(path, &SnapshotSource::Project)?;
-        let draw = |painter| -> Result<Frame> {
-            let mut worker = source.prepare(RenderBackend::Metal, painter)?;
-            let plan = source.validate_sample(&SampleTime::Frame(frame), RenderSize::Native)?;
-            let picture = source.render_prepared(&mut worker, plan)?.0;
-            assert_eq!(picture.render.painter, Some(painter));
-            assert_eq!(
-                picture.trace.graphics.ncf_gpu_paints > 0,
-                painter == RenderPainter::Gpu
-            );
-            Ok(picture)
-        };
-        Ok([draw(RenderPainter::Cpu)?, draw(RenderPainter::Gpu)?])
-    }
-
-    #[cfg(feature = "skia-gpu")]
     #[test]
-    fn gpu_brush_koi_pond() -> Result<()> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/koi-pond");
-        let [cpu, gpu] = brush_pictures(&path, 90)?;
-        // At the turn, compare the tonal body with its protected ends,
-        // the ripple crossing its seam and the fine tips of the reeds.
-        // The two rasterizers can distribute coverage differently along
-        // an antialiased edge. Compare whole neighborhoods on the page.
-        for (label, left, top, width, height) in [
-            ("koi", 780, 190, 460, 240),
-            ("rings", 685, 360, 400, 215),
-            ("reeds", 0, 700, 380, 360),
-        ] {
-            let mut error = 0u64;
-            for y in top..top + height {
-                for x in left..left + width {
-                    for (a, b) in pixel(&cpu, x, y).into_iter().zip(pixel(&gpu, x, y)) {
-                        error += u64::from(a.abs_diff(b));
-                    }
-                }
-            }
-            let mean = error as f64 / f64::from(width * height * 3);
-            assert!(mean < 2., "{label} mean channel difference {mean}");
-        }
-        Ok(())
-    }
-
-    #[cfg(feature = "skia-gpu")]
-    #[test]
-    fn gpu_brush_subpixel_streak_and_alpha_ramp() -> Result<()> {
+    fn a_thin_streak_keeps_its_ink_and_a_ramp_its_steps() -> Result<()> {
         // Original CC0 test art. The quarter-pixel rail crosses sample
         // rows at an angle. The second stroke has a linear alpha ramp.
         let dir = tempfile::tempdir()?;
@@ -530,27 +423,24 @@ mod tests {
             <shape><line x1="20" y1="100" x2="276" y2="100"/><stroke stroke-width="12"><brush type="stretch" href="./ramp.png"/><paint><solid color="#000000FF"/></paint></stroke></shape>
         </scene>"##,
         )?;
-        let [cpu, gpu] = brush_pictures(&scene, 0)?;
-        for picture in [&cpu, &gpu] {
-            for x in 0..256 {
-                let gray = pixel(picture, 20 + x, 100)[0];
-                assert!(gray.abs_diff(255 - x as u8) <= 2, "ramp x={x}, gray={gray}");
-            }
+        let source = SourceSnapshot::open(&scene, &SnapshotSource::Project)?;
+        let picture = render(&source, SampleTime::Frame(0), [300, 120])?;
+        for x in 0..256 {
+            let gray = pixel(&picture, 20 + x, 100)[0];
+            assert!(gray.abs_diff(255 - x as u8) <= 2, "ramp x={x}, gray={gray}");
         }
-        // Graphite's discrete sample positions produce dots. Check total
-        // coverage against the rail's analytic area. CPU scan conversion
-        // quantizes subpixel edges and cannot serve as the oracle here.
+        // As much ink as the rail has area.
         let mut ink = 0u32;
         for y in 10..85 {
             for x in 10..230 {
-                ink += u32::from(255 - pixel(&gpu, x, y)[0]);
+                ink += u32::from(255 - pixel(&picture, x, y)[0]);
             }
         }
         let area = f64::from(ink) / 255.;
         let expected = 200f64.hypot(56.) * 0.25;
         assert!(
-            (area - expected).abs() < expected * 0.1,
-            "GPU streak area {area}, expected {expected}",
+            (area - expected).abs() < expected * 0.02,
+            "the streak covers {area}, expected {expected}",
         );
         Ok(())
     }
@@ -576,7 +466,7 @@ mod tests {
         let standalone = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
         let named = SourceSnapshot::open(root, &SnapshotSource::Scene("canvas.nothing".into()))?;
         for source in [&standalone, &named] {
-            let mut worker = source.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
+            let mut worker = source.prepare(RenderBackend::Auto)?;
             let time = SampleTime::Frame(0);
             let legacy = worker.render(0)?;
             let picture = sample(source, &mut worker, time.clone(), [80, 80])?;
@@ -588,7 +478,7 @@ mod tests {
             assert_eq!(same_size_fit.size, legacy.size);
             assert_eq!(pixel(&same_size_fit, 3, 7), BLUE);
             assert_ne!(same_size_fit.rgba, legacy.rgba);
-            let native = source.validate_sample(&time, RenderSize::Native)?;
+            let native = source.validate_sample(&time, RenderSize::Native, false)?;
             let (native, _) = source.render_prepared(&mut worker, native)?;
             assert_eq!(native.size, [4, 8]);
             assert_eq!(native.rgba, legacy.rgba);
@@ -652,78 +542,111 @@ mod tests {
         )?;
         let source = SourceSnapshot::open(root, &SnapshotSource::Project)?;
         let time = SampleTime::Frame(0);
-        let mut painters = vec![RenderPainter::Cpu];
-        if cfg!(feature = "skia-gpu") {
-            painters.push(RenderPainter::Gpu);
+        let mut worker = source.prepare(RenderBackend::Auto)?;
+        let native = source.validate_sample(&time, RenderSize::Native, false)?;
+        let first = source.render_prepared(&mut worker, native)?.0;
+        let fitted = sample(&source, &mut worker, time.clone(), [65, 65])?;
+        assert_eq!(fitted.size, [65, 40]);
+        assert_eq!(fitted.rgba.len(), 65 * 40 * 4);
+        let trace = &fitted.trace.graphics;
+        assert_eq!(trace.final_target_size, [65, 40]);
+        assert_eq!(trace.readback_size, [65, 40]);
+        assert_eq!(trace.readback_row_pitch, 512);
+        assert_eq!(trace.ncf_artwork_extent, [65, 40]);
+        assert_eq!(trace.ncf_paints, 1);
+
+        let green = [0, 255, 0, 255];
+        for (x, y, color) in [
+            (6, 9, RED),
+            (10, 9, BLACK),
+            (13, 12, BLACK),
+            (15, 12, green),
+            (18, 12, green),
+            (21, 12, BLACK),
+        ] {
+            assert_eq!(pixel(&fitted, x, y), color, "at {x}, {y}");
+            assert_eq!(pixel(&first, 2 * x, 2 * y), color);
         }
-        for painter in painters {
-            let mut worker = source.prepare(RenderBackend::Auto, painter)?;
-            let native = source.validate_sample(&time, RenderSize::Native)?;
-            let first = source.render_prepared(&mut worker, native)?.0;
-            let fitted = sample(&source, &mut worker, time.clone(), [65, 65])?;
-            assert_eq!(fitted.size, [65, 40]);
-            assert_eq!(fitted.rgba.len(), 65 * 40 * 4);
-            let trace = &fitted.trace.graphics;
-            assert_eq!(trace.final_target_size, [65, 40]);
-            assert_eq!(trace.readback_size, [65, 40]);
-            assert_eq!(trace.readback_row_pitch, 512);
-            assert_eq!(trace.ncf_artwork_extent, [65, 40]);
-            assert_eq!(trace.raster_paints, 1);
-            assert_eq!(
-                trace.ncf_gpu_paints,
-                u32::from(painter == RenderPainter::Gpu)
+        // Both blurs look the same around the same authored edge.
+        for (fitted_y, native_y) in [(10, 20), (28, 56)] {
+            let values = [31, 33, 35, 39].map(|x| pixel(&fitted, x, fitted_y)[0]);
+            assert!(
+                values.windows(2).all(|pair| pair[0] < pair[1]),
+                "{values:?}"
             );
-
-            let green = [0, 255, 0, 255];
-            for (x, y, color) in [
-                (6, 9, RED),
-                (10, 9, BLACK),
-                (13, 12, BLACK),
-                (15, 12, green),
-                (18, 12, green),
-                (21, 12, BLACK),
-            ] {
-                assert_eq!(pixel(&fitted, x, y), color, "{painter:?} at {x}, {y}");
-                assert_eq!(pixel(&first, 2 * x, 2 * y), color);
-            }
-            // Check both filter profiles around the same authored edge. Skia can
-            // quantize the Gaussian and choose different taps at each scale.
-            for (fitted_y, native_y) in [(10, 20), (28, 56)] {
-                let values = [31, 33, 35, 39].map(|x| pixel(&fitted, x, fitted_y)[0]);
+            for (x, fitted_value) in [31, 33, 35, 39].into_iter().zip(values) {
+                let native_value = pixel(&first, 2 * x, native_y)[0];
                 assert!(
-                    values.windows(2).all(|pair| pair[0] < pair[1]),
-                    "{values:?}"
+                    fitted_value.abs_diff(native_value) <= 30,
+                    "at {x}, {fitted_y}: {fitted_value} vs {native_value}"
                 );
-                for (x, fitted_value) in [31, 33, 35, 39].into_iter().zip(values) {
-                    let native_value = pixel(&first, 2 * x, native_y)[0];
-                    assert!(
-                        fitted_value.abs_diff(native_value) <= 30,
-                        "{painter:?} at {x}, {fitted_y}: {fitted_value} vs {native_value}"
-                    );
-                }
             }
-            let line_has_ink = |picture: &Frame, scale: u32, y: std::ops::Range<u32>| {
-                y.into_iter()
-                    .any(|y| (52 * scale..61 * scale).any(|x| pixel(picture, x, y)[0] > 80))
-            };
-            assert!(line_has_ink(&first, 2, 10..23));
-            assert!(line_has_ink(&first, 2, 32..45));
-            assert!(line_has_ink(&fitted, 1, 5..12));
-            assert!(line_has_ink(&fitted, 1, 16..23));
-            assert!(!line_has_ink(&fitted, 1, 12..15));
-
-            let smaller = sample(&source, &mut worker, time.clone(), [39, 39])?;
-            assert_eq!(smaller.trace.graphics.ncf_artwork_extent, [39, 24]);
-            assert_eq!(smaller.trace.graphics.raster_paints, 1);
-            let native = source.validate_sample(&time, RenderSize::Native)?;
-            let again = source.render_prepared(&mut worker, native)?.0;
-            assert_eq!(again.rgba, first.rgba);
-            assert_eq!(again.trace.graphics.ncf_artwork_extent, [130, 80]);
-            assert_eq!(again.trace.graphics.raster_hits, 1);
-            let fitted_again = sample(&source, &mut worker, time.clone(), [65, 60])?;
-            assert_eq!(fitted_again.rgba, fitted.rgba);
-            assert_eq!(fitted_again.trace.graphics.raster_hits, 1);
         }
+        let line_has_ink = |picture: &Frame, scale: u32, y: std::ops::Range<u32>| {
+            y.into_iter()
+                .any(|y| (52 * scale..61 * scale).any(|x| pixel(picture, x, y)[0] > 80))
+        };
+        assert!(line_has_ink(&first, 2, 10..23));
+        assert!(line_has_ink(&first, 2, 32..45));
+        assert!(line_has_ink(&fitted, 1, 5..12));
+        assert!(line_has_ink(&fitted, 1, 16..23));
+        assert!(!line_has_ink(&fitted, 1, 12..15));
+
+        let smaller = sample(&source, &mut worker, time.clone(), [39, 39])?;
+        assert_eq!(smaller.trace.graphics.ncf_artwork_extent, [39, 24]);
+        assert_eq!(smaller.trace.graphics.ncf_paints, 1);
+        let native = source.validate_sample(&time, RenderSize::Native, false)?;
+        let again = source.render_prepared(&mut worker, native)?.0;
+        assert_eq!(again.rgba, first.rgba);
+        assert_eq!(again.trace.graphics.ncf_artwork_extent, [130, 80]);
+        assert_eq!(again.trace.graphics.ncf_hits, 1);
+        let fitted_again = sample(&source, &mut worker, time.clone(), [65, 60])?;
+        assert_eq!(fitted_again.rgba, fitted.rgba);
+        assert_eq!(fitted_again.trace.graphics.ncf_hits, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_draft_is_kept_until_the_finished_picture_is_there() -> Result<()> {
+        use crate::RenderFidelity::{Draft, Raster};
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("badge.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="96" height="64" frame-rate="24" background="#102030FF">
+                <shape translate-x="47.3" translate-y="31.6"><ellipse rx="30.5" ry="18.5"/>
+                <fill><paint><solid color="#FFC070FF"/></paint></fill></shape>
+            </scene>"##,
+        )?;
+        let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
+        let mut worker = source.prepare(RenderBackend::Auto)?;
+        let mut show = |draft| -> Result<_> {
+            let time = SampleTime::Frame(0);
+            let plan = source.validate_sample(&time, RenderSize::Native, draft)?;
+            let frame = source.render_prepared(&mut worker, plan)?.0;
+            let stats = &frame.trace.graphics;
+            let work = (stats.ncf_paints, stats.ncf_hits, stats.ncf_drafts);
+            Ok((frame.rgba, frame.render.fidelity, work))
+        };
+        let draft = show(true)?;
+        assert_eq!((draft.1, draft.2), (Draft, (1, 0, 1)));
+        let again = show(true)?;
+        assert_eq!((again.1, again.2), (Draft, (0, 1, 1)));
+        assert_eq!(again.0, draft.0);
+        let finished = show(false)?;
+        assert_eq!((finished.1, finished.2), (Raster, (1, 0, 0)));
+        // Only the edge of the curve is a little finer.
+        let apart = draft
+            .0
+            .iter()
+            .zip(&*finished.0)
+            .map(|(a, b)| a.abs_diff(*b));
+        let apart = apart.max().unwrap();
+        assert!((1..=24).contains(&apart), "{apart}");
+        // What is finished also does while something moves.
+        let moving = show(true)?;
+        assert_eq!((moving.1, moving.2), (Raster, (0, 1, 0)));
+        assert_eq!(moving.0, finished.0);
         Ok(())
     }
 
@@ -794,6 +717,35 @@ mod tests {
     }
 
     #[test]
+    fn accepted_shader_survives_replacement_before_first_request() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let scene = dir.path().join("scene.nothing");
+        let file = dir.path().join("paint.wgsl");
+        let shader = |color: &str| {
+            format!("fn effect(p: vec2f, color: vec4f) -> vec4f {{ return vec4f({color}, 1.0); }}")
+        };
+        fs::write(
+            &scene,
+            r##"<scene width="8" height="8">
+            <shape><rect width="64" height="64"/><fill><paint><solid color="#000000FF"/></paint></fill>
+            <filter><shader href="paint.wgsl"/></filter></shape></scene>"##,
+        )?;
+        let open = || -> Result<SourceSnapshot> {
+            Ok(SourceSnapshot::open(&scene, &SnapshotSource::Project)?.with_shaders(true))
+        };
+        fs::write(&file, shader("1.0, 0.0, 0.0"))?;
+        let old = open()?;
+        fs::write(&file, shader("0.0, 0.0, 1.0"))?;
+        let new = open()?;
+        fs::remove_file(&file)?;
+        for (snapshot, color) in [(&old, RED), (&new, BLUE), (&old, RED)] {
+            let picture = render(snapshot, SampleTime::Frame(0), [8, 8])?;
+            assert_eq!(pixel(&picture, 1, 1), color);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn direct_scene_keeps_the_project_font_bytes() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
@@ -832,7 +784,7 @@ mod tests {
     }
 
     #[test]
-    fn crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter() -> Result<()> {
+    fn crossing_tonal_artwork_keeps_the_larger_tone() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         // Eight rows across the stroke, 5 units each: clear at both edges,
@@ -858,27 +810,18 @@ mod tests {
         )?;
         let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
         let time = SampleTime::Frame(0);
-        let mut painters = vec![RenderPainter::Cpu];
-        if cfg!(feature = "skia-gpu") {
-            painters.push(RenderPainter::Gpu);
+        let mut worker = source.prepare(RenderBackend::Auto)?;
+        let plan = source.validate_sample(&time, RenderSize::Native, false)?;
+        let frame = source.render_prepared(&mut worker, plan)?.0;
+        assert_eq!(frame.trace.graphics.ncf_paints, 1);
+        // The second piece is drawn later. Its clear edge rows cross the
+        // first piece's full tone, which keeps the larger value.
+        for x in [82, 100, 117] {
+            assert_eq!(pixel(&frame, x, 100), BLACK, "at {x}, 100");
         }
-        for painter in painters {
-            let mut worker = source.prepare(RenderBackend::Auto, painter)?;
-            let plan = source.validate_sample(&time, RenderSize::Native)?;
-            let frame = source.render_prepared(&mut worker, plan)?.0;
-            assert_eq!(
-                frame.trace.graphics.ncf_gpu_paints,
-                u32::from(painter == RenderPainter::Gpu)
-            );
-            // The second piece is drawn later. Its clear edge rows cross the
-            // first piece's full tone, which keeps the larger value.
-            for x in [82, 100, 117] {
-                assert_eq!(pixel(&frame, x, 100), BLACK, "{painter:?} at {x}, 100");
-            }
-            // Away from the crossing, the clear rows leave the paper.
-            assert_eq!(pixel(&frame, 50, 82), [255; 4], "{painter:?} at 50, 82");
-            assert_eq!(pixel(&frame, 50, 100), BLACK, "{painter:?} at 50, 100");
-        }
+        // Away from the crossing, the clear rows leave the paper.
+        assert_eq!(pixel(&frame, 50, 82), [255; 4], "at 50, 82");
+        assert_eq!(pixel(&frame, 50, 100), BLACK, "at 50, 100");
         Ok(())
     }
 
@@ -906,7 +849,7 @@ mod tests {
         let replacement = dir.path().join("replacement.mkv");
         fs::write(&replacement, b"different input")?;
         fs::rename(&replacement, &path)?;
-        assert_eq!(reader.read_at(&indexed, &zero)?.0.rgba, old.rgba);
+        assert_eq!(reader.read_at(&indexed, &zero)?.0, old);
         let error = reader.read_at(&indexed, &seconds("1/10s")?).unwrap_err();
         assert!(
             error.to_string().contains("movie changed after indexing"),
@@ -990,8 +933,8 @@ mod tests {
         let film = SourceSnapshot::open(root, &SnapshotSource::Project)?;
         let at = |raw: &str| -> Result<SampleTime> { Ok(SampleTime::Seconds(seconds(raw)?)) };
         let bounds = [32, 16];
-        let mut direct_worker = direct.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
-        let mut film_worker = film.prepare(RenderBackend::Auto, RenderPainter::Auto)?;
+        let mut direct_worker = direct.prepare(RenderBackend::Auto)?;
+        let mut film_worker = film.prepare(RenderBackend::Auto)?;
         // 1/48 second on the film maps through the first slip to 7/48.
         let a = sample(&film, &mut film_worker, at("1/48s")?, bounds)?;
         let expected_a = sample(&direct, &mut direct_worker, at("7/48s")?, bounds)?;
@@ -1004,10 +947,16 @@ mod tests {
         assert_eq!(pixel(&b, 10, 8), RED);
         assert_ne!(a.rgba, b.rgba);
         assert_eq!(render(&child, at("7/48s")?, bounds)?.rgba, b.rgba);
-        assert!(film.validate_sample(&at("1/4s")?, bounds.into()).is_err());
-        assert!(film.validate_sample(&at("-1/48s")?, bounds.into()).is_err());
         assert!(
-            film.validate_sample(&SampleTime::Frame(0), [0, 16].into())
+            film.validate_sample(&at("1/4s")?, bounds.into(), false)
+                .is_err()
+        );
+        assert!(
+            film.validate_sample(&at("-1/48s")?, bounds.into(), false)
+                .is_err()
+        );
+        assert!(
+            film.validate_sample(&SampleTime::Frame(0), [0, 16].into(), false)
                 .is_err()
         );
         assert_eq!(

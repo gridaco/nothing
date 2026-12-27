@@ -1,5 +1,6 @@
 import { findProjectCover, SceneRenderClient, type RenderableScene } from '@nothing/host-kit/client';
 import { coverTicksPerSecond, type CoverPicture } from '../home/types.ts';
+import type { ShaderConsents } from './shader-consents.ts';
 
 const bounds = [320, 180] as const;
 
@@ -11,17 +12,20 @@ interface Hover {
 /** Window-owned cover policy shared by the recent project cards. */
 export class HomePreview {
   private readonly renderer: SceneRenderClient;
+  private readonly consents: ShaderConsents;
   private readonly covers = new Map<string, Promise<RenderableScene | null>>();
   private readonly hovered = new Map<string, Hover>();
 
-  constructor(executable: string) {
+  constructor(executable: string, consents: ShaderConsents) {
     this.renderer = new SceneRenderClient(executable);
+    this.consents = consents;
   }
 
   open(id: string, path: string): Promise<number> {
     let cover = this.covers.get(id);
     if (!cover) {
-      cover = findProjectCover(path).then(scene => scene ? this.renderer.openScene(scene) : null);
+      const allowShaders = this.consents.answer(path);
+      cover = findProjectCover(path).then(scene => scene ? this.renderer.openScene(scene, { allowShaders }) : null);
       this.covers.set(id, cover);
     }
     return cover.then(scene => scene?.frameCount ?? 0);

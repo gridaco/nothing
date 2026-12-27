@@ -1,0 +1,21 @@
+# Only the shape turned blue.
+frame 0: ink 12 12 #2020D0
+frame 0: ink 20 20 #D02020
+# The shadow did as well.
+frame 0: ink 44 12 #2020D0
+frame 0: ink 52 20 #2020D0
+# The stripe moved from 4 to 8 units to 8 to 12. Nothing came in behind it.
+frame 0: clear 74 16
+frame 0: ink 78 16 #808080
+frame 0: ink 82 16 #D02020
+frame 0: ink 86 16 #808080
+# The red stripe turned blue with its group.
+frame 0: ink 8 48 #808080
+frame 0: ink 16 48 #2020D0
+frame 0: ink 24 48 #808080
+# Half of black over white, and only inside the mask.
+frame 0: ink 42 48 #808080
+frame 0: clear 54 48
+# The inside edge on the left is 8 units wide.
+frame 0: ink 72 48 #D02020
+frame 0: ink 84 48 #808080

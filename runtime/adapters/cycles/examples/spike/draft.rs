@@ -30,6 +30,7 @@ fn upload(
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     queue.write_texture(
         t.as_image_copy(),
@@ -125,6 +126,7 @@ pub fn run(args: &[String]) -> Result<()> {
         format: nothing_spatial_wgpu::COLOR_FORMAT,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let row = size[0] * 4;
     let staging = device.create_buffer(&wgpu::BufferDescriptor {
@@ -307,7 +309,9 @@ pub fn run(args: &[String]) -> Result<()> {
             },
             target.size(),
         );
-        let submission = queue.submit([commands.finish()]);
+        let submission = queue
+            .submit([commands.finish()])
+            .context("the graphics card was lost")?;
         let (send, receive) = std::sync::mpsc::sync_channel(1);
         staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = send.send(r);

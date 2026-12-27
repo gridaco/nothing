@@ -37,6 +37,7 @@ impl Host {
             format,
             usage,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     }
     fn upload(&self, mesh: &Mesh) -> Result<MeshBuffers> {
@@ -112,7 +113,10 @@ impl Host {
             },
             t.size(),
         );
-        let id = self.q.submit([e.finish()]);
+        let id = self
+            .q
+            .submit([e.finish()])
+            .context("the graphics card was lost")?;
         let (tx, rx) = mpsc::channel();
         b.slice(..)
             .map_async(wgpu::MapMode::Read, move |x| tx.send(x).unwrap());

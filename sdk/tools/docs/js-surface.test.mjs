@@ -38,6 +38,7 @@ test('survey the installed package independently of the manual and of example us
       protected field: number;
       static create(): Scene;
       preview(config: { onPlay: Play; label: "Play" }): void;
+      paint<C extends Record<string, number>>(controls: C): Partial<C>;
       sequence(): Timing<Seconds> & { delay(): void };
       action(): { play(): { retime(change: Partial<Play>): void } };
     }`;
@@ -57,6 +58,8 @@ test('survey the installed package independently of the manual and of example us
   assert.equal(before.get('libnothing/runtime.resolveRuntime().executable').signature, 'readonly executable: string');
   assert.equal(before.get('libnothing/runtime.resolveRuntime').source, 'sdk/js/runtime.d.ts');
   assert.match(before.get('libnothing.Scene.preview').signature, /onPlay: \{ rate\?: number; \}; label: "Play"/);
+  assert.equal(before.get('libnothing.Scene.paint').signature,
+    'paint<C extends Record<string, number>>(controls: C): Partial<C>');
   assert.equal(before.get('libnothing.Scene.create').kind, 'static method');
   for (const name of ['#private', 'hidden', 'field', 'prototype']) {
     assert(!before.has('libnothing.Scene.' + name));

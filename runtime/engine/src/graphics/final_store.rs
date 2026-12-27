@@ -14,6 +14,11 @@ const FORMAT: u64 = 2;
 /// another bridge are not mistaken for this one's. It must equal the bridge crate's `REVISION`.
 pub(crate) const TRACER: &str = "cycles 5.3.0, n4 bridge 2";
 const MAGIC: &[u8; 8] = b"N4FINAL1";
+/// How many masks follow the color. Nothing writes any, but the number has its
+/// place in the files that people have.
+const MASKS: u32 = 0;
+/// The bytes before the color.
+const HEADER: usize = 20;
 const MEMORY_BUDGET: usize = 1 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,8 +52,6 @@ pub(crate) struct FinalPicture {
     pub size: [u32; 2],
     /// Premultiplied, sRGB-encoded RGBA8, top row first: the bytes of the resolved group texture.
     pub rgba: Vec<u8>,
-    /// One R8 coverage layer per requested matte, in request order.
-    pub mattes: Vec<Vec<u8>>,
 }
 
 /// Incomplete colour for one interactive composite. It cannot be written to the Final store.
@@ -71,7 +74,6 @@ pub(crate) struct FinalSurface {
 // Only a build with a path tracer reads a request.
 #[cfg_attr(not(feature = "cycles"), allow(dead_code))]
 pub(crate) struct FinalModel {
-    pub id: Option<String>,
     pub mesh: (PathBuf, String),
     /// Identity of the mesh's content: the same path can come to hold another mesh.
     pub content: u64,
@@ -104,8 +106,6 @@ pub(crate) struct FinalRequest {
     pub ambient: [f32; 3],
     pub exposure_ev: f32,
     pub recipe: PathTrace,
-    /// Scene object ids whose visible coverage was requested, in matte order.
-    pub mattes: Vec<String>,
 }
 
 #[derive(Default)]
@@ -116,7 +116,7 @@ pub(crate) struct FinalStore {
     pending: Vec<FinalRequest>,
     directory: Option<PathBuf>,
     /// The most the directory may hold, and what it holds now once that has been measured.
-    budget: Option<u64>,
+    budget: u64,
     stored: Option<u64>,
 }
 
@@ -134,8 +134,8 @@ impl FinalStore {
     }
 
     /// Keep finished pictures on disk as well, so they survive the process and a new revision.
-    /// With a budget, the pictures used longest ago are deleted once the directory outgrows it.
-    pub(crate) fn persist_in(&mut self, directory: PathBuf, budget: Option<u64>) -> Result<()> {
+    /// The pictures used longest ago are deleted once the directory outgrows its budget.
+    pub(crate) fn persist_in(&mut self, directory: PathBuf, budget: u64) -> Result<()> {
         std::fs::create_dir_all(&directory)
             .with_context(|| format!("create final store {}", directory.display()))?;
         self.directory = Some(directory);
@@ -147,9 +147,10 @@ impl FinalStore {
     /// Delete the pictures used longest ago until the directory is a tenth under its budget.
     /// Another process may be deleting too; a picture that disappears is only traced again.
     fn evict(&mut self, added: u64) {
-        let (Some(budget), Some(directory)) = (self.budget, &self.directory) else {
+        let Some(directory) = &self.directory else {
             return;
         };
+        let budget = self.budget;
         if let Some(stored) = &mut self.stored {
             *stored += added;
             if *stored <= budget {
@@ -191,38 +192,31 @@ impl FinalStore {
             .map(|d| d.join(format!("{:016x}.n4final", key.0)))
     }
 
-    /// The picture for `key`, provided it has the size and the number of mattes its scene
-    /// asks for. A file is only trusted as far as it fits the request.
-    pub(crate) fn get(
-        &mut self,
-        key: FinalKey,
-        size: [u32; 2],
-        mattes: usize,
-    ) -> Option<Arc<FinalPicture>> {
-        let fits = |p: &FinalPicture| p.size == size && p.mattes.len() == mattes;
+    /// The picture for `key`, provided it has the size its scene asks for. A file is only
+    /// trusted as far as it fits the request.
+    pub(crate) fn get(&mut self, key: FinalKey, size: [u32; 2]) -> Option<Arc<FinalPicture>> {
+        let fits = |p: &FinalPicture| p.size == size;
         if let Some(picture) = self.pictures.get(&key) {
             return fits(picture).then(|| Arc::clone(picture));
         }
         let path = self.path(key)?;
         let picture = Arc::new(read(&path).ok().filter(fits)?);
-        if self.budget.is_some() {
-            // Mark the use, so eviction keeps what is still being looked at.
-            if let Ok(file) = std::fs::File::options().write(true).open(&path) {
-                let _ = file.set_modified(std::time::SystemTime::now());
-            }
+        // Mark the use, so eviction keeps what is still being looked at.
+        if let Ok(file) = std::fs::File::options().write(true).open(&path) {
+            let _ = file.set_modified(std::time::SystemTime::now());
         }
         self.remember(key, Arc::clone(&picture));
         Some(picture)
     }
 
     fn remember(&mut self, key: FinalKey, picture: Arc<FinalPicture>) {
-        let size = picture.rgba.len() + picture.mattes.iter().map(Vec::len).sum::<usize>();
+        let size = picture.rgba.len();
         while self.bytes + size > MEMORY_BUDGET {
             let Some(old) = self.order.pop_front() else {
                 break;
             };
             if let Some(p) = self.pictures.remove(&old) {
-                self.bytes -= p.rgba.len() + p.mattes.iter().map(Vec::len).sum::<usize>();
+                self.bytes -= p.rgba.len();
             }
         }
         if self.pictures.insert(key, picture).is_none() {
@@ -257,19 +251,12 @@ impl FinalStore {
 
 /// Returns the number of bytes stored.
 fn write(path: &PathBuf, picture: &FinalPicture) -> Result<u64> {
-    let mut bytes = Vec::with_capacity(picture.rgba.len() + 32);
+    let mut bytes = Vec::with_capacity(picture.rgba.len() + HEADER);
     bytes.extend_from_slice(MAGIC);
-    for value in [
-        picture.size[0],
-        picture.size[1],
-        picture.mattes.len() as u32,
-    ] {
+    for value in [picture.size[0], picture.size[1], MASKS] {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
     bytes.extend_from_slice(&picture.rgba);
-    for matte in &picture.mattes {
-        bytes.extend_from_slice(matte);
-    }
     // Write beside the destination and rename, so a reader never sees a partial picture.
     // Every write has its own partial file; two engines may finish the same picture at once.
     static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -286,29 +273,25 @@ fn write(path: &PathBuf, picture: &FinalPicture) -> Result<u64> {
 fn read(path: &PathBuf) -> Result<FinalPicture> {
     let bytes = std::fs::read(path)?;
     ensure!(
-        bytes.len() >= 20 && &bytes[..8] == MAGIC,
+        bytes.len() >= HEADER && &bytes[..8] == MAGIC,
         "not a final picture"
     );
     let field = |i: usize| u32::from_le_bytes(bytes[8 + i * 4..12 + i * 4].try_into().unwrap());
-    let (size, count) = ([field(0), field(1)], field(2) as usize);
+    let size = [field(0), field(1)];
     // The header is not trusted: sizes that overflow are simply not this file's length.
-    let pixels = (size[0] as usize)
+    let length = (size[0] as usize)
         .checked_mul(size[1] as usize)
-        .filter(|&pixels| pixels > 0);
-    let length = pixels
-        .zip(count.checked_add(4))
-        .and_then(|(pixels, planes)| pixels.checked_mul(planes))
-        .and_then(|body| body.checked_add(20));
+        .filter(|&pixels| pixels > 0)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .and_then(|body| body.checked_add(HEADER));
     ensure!(
-        length == Some(bytes.len()),
+        field(2) == MASKS && length == Some(bytes.len()),
         "final picture has an unexpected length"
     );
-    let pixels = pixels.unwrap();
-    let rgba = bytes[20..20 + pixels * 4].to_vec();
-    let mattes = (0..count)
-        .map(|i| bytes[20 + pixels * (4 + i)..20 + pixels * (5 + i)].to_vec())
-        .collect();
-    Ok(FinalPicture { size, rgba, mattes })
+    Ok(FinalPicture {
+        size,
+        rgba: bytes[HEADER..].to_vec(),
+    })
 }
 
 #[cfg(test)]
@@ -319,35 +302,35 @@ mod tests {
     fn pictures_round_trip_through_disk_and_keys_are_stable() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let mut store = FinalStore::default();
-        store.persist_in(directory.path().to_path_buf(), None)?;
+        store.persist_in(directory.path().to_path_buf(), 1 << 20)?;
         let key = FinalKey(0x1234);
-        assert!(store.get(key, [2, 1], 1).is_none());
+        assert!(store.get(key, [2, 1]).is_none());
         store.insert(
             key,
             FinalPicture {
                 size: [2, 1],
                 rgba: vec![1, 2, 3, 4, 5, 6, 7, 8],
-                mattes: vec![vec![9, 10]],
             },
         )?;
         // A new store over the same directory finds the picture without having rendered it.
         let mut reopened = FinalStore::default();
-        reopened.persist_in(directory.path().to_path_buf(), None)?;
-        // A picture of another size or matte count is not the one a scene asks for.
-        assert!(reopened.get(key, [1, 2], 1).is_none());
-        assert!(reopened.get(key, [2, 1], 0).is_none());
-        let picture = reopened.get(key, [2, 1], 1).context("stored picture")?;
+        reopened.persist_in(directory.path().to_path_buf(), 1 << 20)?;
+        // A picture of another size is not the one a scene asks for.
+        assert!(reopened.get(key, [1, 2]).is_none());
+        let picture = reopened.get(key, [2, 1]).context("stored picture")?;
         assert_eq!(picture.size, [2, 1]);
         assert_eq!(picture.rgba, [1, 2, 3, 4, 5, 6, 7, 8]);
-        assert_eq!(picture.mattes, [vec![9, 10]]);
-        // A header that lies about its size is rejected, not followed.
+        // A header that lies about what follows is rejected, not followed.
         let lying = directory.path().join(format!("{:016x}.n4final", 0x99));
-        let mut bytes = MAGIC.to_vec();
-        for field in [0x8000_0000u32, 0x8000_0000, 0] {
-            bytes.extend_from_slice(&field.to_le_bytes());
+        for fields in [[0x8000_0000u32, 0x8000_0000, 0], [1, 1, 1], [1, 2, 0]] {
+            let mut bytes = MAGIC.to_vec();
+            for field in fields {
+                bytes.extend_from_slice(&field.to_le_bytes());
+            }
+            bytes.extend_from_slice(&[7; 5]);
+            std::fs::write(&lying, bytes)?;
+            assert!(read(&lying).is_err(), "{fields:?}");
         }
-        std::fs::write(&lying, bytes)?;
-        assert!(read(&lying).is_err());
         // Keys name files, so the digest is the same in every run, build and process. This value
         // changes only with FORMAT or TRACER, which is when stored pictures must stop matching.
         let mut a = StableHasher::new();
@@ -362,11 +345,10 @@ mod tests {
         let picture = || FinalPicture {
             size: [5, 4],
             rgba: vec![7; 80],
-            mattes: Vec::new(),
         };
         // Each file is 100 bytes; four fit.
         let mut store = FinalStore::default();
-        store.persist_in(directory.path().to_path_buf(), Some(400))?;
+        store.persist_in(directory.path().to_path_buf(), 400)?;
         let age = |key: u64, seconds: u64| -> Result<()> {
             let path = directory.path().join(format!("{key:016x}.n4final"));
             let then = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
@@ -381,8 +363,8 @@ mod tests {
         }
         // A second process reads the oldest picture, which marks it as used.
         let mut reader = FinalStore::default();
-        reader.persist_in(directory.path().to_path_buf(), Some(400))?;
-        assert!(reader.get(FinalKey(1), [5, 4], 0).is_some());
+        reader.persist_in(directory.path().to_path_buf(), 400)?;
+        assert!(reader.get(FinalKey(1), [5, 4]).is_some());
         store.insert(FinalKey(5), picture())?;
         let mut left: Vec<_> = std::fs::read_dir(directory.path())?
             .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -398,7 +380,7 @@ mod tests {
         );
         // What this process still holds in memory is unaffected; the deleted file is a miss
         // only for a process that never read it.
-        assert!(reader.get(FinalKey(2), [5, 4], 0).is_none());
+        assert!(reader.get(FinalKey(2), [5, 4]).is_none());
         Ok(())
     }
 }

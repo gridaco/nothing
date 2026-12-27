@@ -3,6 +3,9 @@ members = [
     "format",
     "engine",
     "engine/hud",
+    "engine/installed-fonts",
+    "engine/paint/picture",
+    "engine/paint/wgpu",
     "engine/spatial/scene",
     "engine/spatial/wgpu",
     "adapters/openusd",
@@ -11,4 +14,28 @@ members = [
 resolver = "3"
 
 [workspace.dependencies]
-wgpu = { version = "=30.0.1", default-features = false, features = ["std", "metal", "wgsl"] }
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "metal", "wgsl", "naga-ir"] }
+
+# The painter's tests compute every pixel once more by themselves. Without this
+# they take minutes. All checks stay on.
+[profile.dev.package.nothing-picture]
+opt-level = 2
+[profile.dev.package.nothing-paint-wgpu]
+opt-level = 2
+# Reads shaders, and takes twenty times as much of the stack without this.
+[profile.dev.package.naga]
+opt-level = 2
+# These pack PNGs. Without this, a check that writes frames spends most of its
+# time there.
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.crc32fast]
+opt-level = 2
+[profile.dev.package.simd-adler32]
+opt-level = 2
+[profile.dev.package.flate2]
+opt-level = 2

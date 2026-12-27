@@ -57,6 +57,16 @@ try {
   await Promise.all([paint(reopened, 0, green), paint(second, 1, white)]);
   assert.deepEqual(Array.from(retained.rgba.slice(0, 4)), red);
 
+  const shaded = join(root, 'shaded.nothing');
+  await writeFile(join(root, 'green.wgsl'), 'fn effect(p: vec2f, color: vec4f) -> vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }');
+  await writeFile(shaded, '<scene width="64" height="36"><shape><rect width="200" height="200"/><fill><paint>' +
+    '<solid color="#FF0000FF"/></paint></fill><filter><shader href="green.wgsl"/></filter></shape></scene>');
+  const [unasked, allowed] = await Promise.all([renderer.openScene(shaded), renderer.openScene(shaded, { allowShaders: true })]);
+  for (let i = 0; i < 2; i++) {
+    await assert.rejects(unasked.renderFrame(0, bounds), ({ diagnostics }) => diagnostics[0].code === 'shader_refused');
+    await paint(allowed, 0, green);
+  }
+
   const film = join(root, 'film');
   await mkdir(film);
   const index = join(film, 'composition.timeline');
@@ -70,7 +80,7 @@ try {
 
   await renderer.close();
   await assert.rejects(second.renderFrame(0, bounds), /closed/);
-  console.log('Standalone SDK rendered explicit scenes, cancelled work, and retired one snapshot independently.');
+  console.log('Standalone SDK rendered explicit scenes, cancelled work, ran shaders only with consent, and retired one snapshot independently.');
 } finally {
   await renderer.close();
   await rm(root, { recursive: true, force: true });

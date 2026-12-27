@@ -27,7 +27,6 @@ pub struct ProjectInputs {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum InputOwner {
     Authoring,
-    ProjectPicture,
     Shot(usize),
     Overlay(usize),
     Audio(usize),
@@ -124,20 +123,10 @@ impl ProjectInputs {
         }
     }
 
-    /// After a saved draft replaces the opened index, retain the observed dependencies
-    /// and update only the committed file's observation.
-    pub fn refresh_index_observation(&mut self, path: &Path) -> Result<()> {
-        self.refresh_observation(&Project::entry_path(&std::path::absolute(path)?))
-    }
-
-    /// The same for any index file the loader read, by the path it opened.
-    pub fn refresh_observation(&mut self, file: &Path) -> Result<()> {
-        let observed = self
-            .files
-            .get_mut(file)
-            .with_context(|| format!("index was not observed: {}", file.display()))?;
-        *observed = stamp(file);
-        Ok(())
+    /// Observe a file anew that the editor has just written.
+    #[cfg(any(test, feature = "host-audio"))]
+    pub(crate) fn written(&mut self, file: &Path) {
+        self.files.insert(file.into(), stamp(file));
     }
 
     /// Take on what another load read that this one did not, as that load saw it.
@@ -381,7 +370,12 @@ mod tests {
         )?;
         fs::write(
             root.join("part/child.nothing"),
-            "<scene><shape><rect width='8' height='8'/><fill><paint><image href='picture.svg'/></paint></fill></shape></scene>",
+            "<scene><shape><rect width='8' height='8'/><fill><paint><image href='picture.svg'/></paint></fill><filter><shader href='looks/dusk.wgsl'/></filter></shape></scene>",
+        )?;
+        fs::create_dir(root.join("part/looks"))?;
+        fs::write(
+            root.join("part/looks/dusk.wgsl"),
+            "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }",
         )?;
         fs::write(
             root.join("part/picture.svg"),
@@ -394,6 +388,7 @@ mod tests {
             "part/parent.nothing",
             "part/child.nothing",
             "part/picture.svg",
+            "part/looks/dusk.wgsl",
         ]
         .map(|relative| root.join(relative));
         assert_eq!(

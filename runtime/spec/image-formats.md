@@ -39,10 +39,11 @@ filtering. [Still-image conformance cases](../../ncf/conformance/still-images/RE
 
 ## Native media import
 
-The native [raster importer](../engine/src/render/image.rs) can inspect
-assets independently of a scene. It recognizes WebP and GIF by signature
-and uses Skia for PNG and JPEG. A successful media probe only establishes
-what this importer can open. When a [media drop creates a scene](editor-session.md#bringing-media-in),
+The [media probe](../engine/src/media/probe.rs) tells what a file holds and
+how large it is, independently of a scene. The suffix says that a file is an
+image, and its signature says which kind. For a PNG or JPEG the probe reads
+the size without decoding the pixels, and applies a stored orientation. So a
+damaged image has a size as well. When a [media drop creates a scene](editor-session.md#bringing-media-in),
 its image references must also meet the NCF rules above. Brush artwork
 has its own [SVG and tonal PNG profiles](../../ncf/spec/brush-strokes.md).
 
@@ -68,7 +69,8 @@ restore-previous disposal. APNG playback remains deferred.
 ## Decoder ownership and qualification
 
 NCF preview and Nothing use [one still-image reader](../../ncf/shared/image/src/lib.rs).
-Its raster output is straight sRGB RGBA8. [Nothing's picture cache](../engine/src/render/ncf/paint/image.rs)
+Its raster output is straight sRGB RGBA8. It also reads the alpha that a
+[tonal brush](../../ncf/spec/brush-strokes.md#tonal-artwork) uses. [Nothing's picture cache](../engine/src/render/ncf/paint/image.rs)
 shares immutable snapshots between paints and meshes while a revision is
 live. Reuse requires a matching format, resolved path and identical bytes.
 A change at the same path creates a new snapshot. The cached SVG source
@@ -77,7 +79,7 @@ can supply a fitted paint and a separate fixed-size texture.
 The [JPEG controls](../../ncf/shared/image/src/jpeg.rs) exercise all eight
 EXIF orientations, grayscale, untagged CMYK and a linear RGB profile.
 [PNG controls](../../ncf/shared/image/src/png.rs) include palette alpha,
-gamma, grayscale ICC and animation refusal. See [how to run both readers](../docs/tests.md#still-images).
+gamma, grayscale ICC, orientation, a brush's alpha and animation refusal. See [how to run both readers](../docs/tests.md#still-images).
 
 Nothing recognizes GIF and WebP by signature and bounds the encoded input before selecting a decoder. Each animation adapter validates the source and reconstructs full-size straight RGBA8 frames. Nothing owns the display clock, source trims, resizing, worker-local seek state and cache budget for both codecs. [Animation reader](../engine/src/media/animation.rs) · [Still reader](../engine/src/media/still.rs)
 
@@ -87,10 +89,6 @@ For GIF, the Rust `gif` crate reads indexed pixels, palettes and frame controls.
 
 The engine checks the full compressed stream when accepting a revision. Workers share the immutable bytes and exact display index. Each worker opens its own cursor for a source and output size. Its frame cache shares a byte budget across profiles. On a reverse miss the cursor resets and decodes from the beginning. Retained codec working memory counts toward the cache budget even for a tiny thumbnail. A larger cursor may be used transiently and released after the read. Animated image previews use the original footage. The compositor converts straight color to linear premultiplied samples before filtering. A source thumbnail preserves straight alpha. A composed thumbnail shows the finished picture. [Media profiles](../engine/src/media/assets.rs) · [Seek and cache](../engine/src/media.rs) · [Compositor](../engine/src/render/gpu.rs)
 
-**WebP control.** The original 4×2 control draws three colored 2×2 patches held for 40/80/20 ms. At 50 fps the display intervals are `[0,2)`, `[2,6)` and `[6,7)`. Seek backward through a disposal boundary over a moving background and compare every pixel with independent still witnesses. Check raw and composed thumbnails, a transparent primary shot, the encoder's input hash and a cold worker after rejecting a corrupt replacement. The codec and compositor suites also exercise fractional rates, zero-duration frames, ICC conversion, resizing, translucent edges, source blur and history. [Fixture generator](../fixtures/images/webp/patches.webp.py) · End-to-end checks (`b95c2ded:n4/engine/tests/animated_images.rs`) · [GPU checks](../engine/src/render/gpu/timed_alpha_tests.rs)
+**WebP control.** The original 4×2 control draws three colored 2×2 patches held for 40/80/20 ms. At 50 fps the display intervals are `[0,2)`, `[2,6)` and `[6,7)`. Seek backward through a disposal boundary over a moving background and compare every pixel with independent still witnesses. Check raw and composed thumbnails, a transparent primary shot, the encoder's input hash and a cold worker after rejecting a corrupt replacement. The codec and compositor suites also exercise fractional rates, zero-duration frames, ICC conversion, resizing and translucent edges. [Fixture generator](../fixtures/images/webp/patches.webp.py) · End-to-end checks (`b95c2ded:n4/engine/tests/animated_images.rs`) · [Animations in scenes](../engine/src/render/ncf/media.rs)
 
 **GIF control.** On an 8×4 canvas, a temporary green patch overwrites red and covers part of a transparent area. When blue appears elsewhere, the green must disappear, revealing both the original red and the moving plate through the restored hole. The following yellow frame must also expose the plate where blue cleared. The four holds are 40, 60, 20 and 80 ms. At 50 fps, their onsets are frames 0, 2, 5 and 6. Read across both boundaries in either direction. [Fixture generator](../fixtures/images/gif/restore.gif.py) · End-to-end checks (`b95c2ded:n4/engine/tests/animated_images.rs`)
-
-## Native raster import compatibility
-
-- **Skia still decoders.** Preserve the native import boundary and add original CC0 controls for any replacement. Metal qualification on Apple M4 Pro covered transparent PNG, baseline and progressive RGB JPEG, grayscale JPEG and one untagged CMYK sample. All eight JPEG EXIF orientations matched their references. A JPEG with an embedded linear RGB profile matched LittleCMS within one 8-bit level per channel. Preserve oriented dimensions for JPEG picking and painting and the coded orientation for WebP. [Fixture policy](../docs/assets.md)

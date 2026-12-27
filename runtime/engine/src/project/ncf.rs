@@ -1,9 +1,10 @@
 //! Open a standalone NCF master on the native project's sampling grid.
 mod spatial;
 
-use super::{AuthoringDocument, Background, DetailFile, Drafts, FrameRate, Project, Shot};
+use super::{AuthoringDocument, DetailFile, Drafts, FrameRate, Project, Shot};
 use super::{ncf_audio, normalize};
 use crate::{
+    graphics::Graphic,
     inspect::{Layout, Placement},
     project_watch::InputOwner,
     render::ncf::Scene,
@@ -19,21 +20,16 @@ impl Project {
     /// Bind a recorded host performance to a standalone NCF scene. Existing
     /// snapshots keep their own inputs, even when this project is rebound.
     pub fn set_rig_inputs(&mut self, sets: &[String]) -> Result<()> {
-        let [shot] = self.shots.as_mut_slice() else {
-            anyhow::bail!("host tracks require a standalone NCF scene");
+        let layer = match self.shots.as_mut_slice() {
+            [
+                Shot {
+                    graphic: Some(Graphic::Scene(layer)),
+                    ..
+                },
+            ] if layer.standalone => layer,
+            _ => anyhow::bail!("host tracks require a standalone NCF scene"),
         };
-        let [graphic] = shot.graphics.as_mut_slice() else {
-            anyhow::bail!("host tracks require a standalone NCF scene");
-        };
-        let crate::graphics::Content::Ncf {
-            scene,
-            standalone: true,
-            ..
-        } = &mut graphic.content
-        else {
-            anyhow::bail!("host tracks require a standalone NCF scene");
-        };
-        *scene = scene.with_rig_inputs(sets)?;
+        layer.scene = layer.scene.with_rig_inputs(sets)?;
         Ok(())
     }
 }
@@ -64,6 +60,7 @@ pub(super) fn standalone_in(
     sampling_rate: Option<FrameRate>,
     observe: &mut dyn FnMut(&Path, InputOwner),
     font_root: Option<&Path>,
+    previous: Option<&AuthoringDocument>,
     opening: Option<&mut crate::render::ncf::OpeningMedia>,
 ) -> Result<AuthoringDocument> {
     let file = path.file_name().context("scene needs a file name")?;
@@ -105,12 +102,12 @@ pub(super) fn standalone_in(
         .or(path.parent())
         .context("scene needs a parent directory")?;
     let mut prepared_scenes = BTreeMap::new();
-    let (graphics, cameras, camera, audio, fonts) = if let Some((graphic, camera)) =
+    let (graphic, cameras, camera, audio, fonts) = if let Some((scene, camera)) =
         spatial::studio(&document, dimensions, &rate)?
     {
         let selected = camera.id().to_owned();
         (
-            vec![graphic],
+            Graphic::Scene3d(Box::new(scene)),
             vec![camera],
             Some(selected),
             vec![],
@@ -126,18 +123,15 @@ pub(super) fn standalone_in(
             references.insert(source, Arc::clone(&document));
             Ok(document)
         };
-        let scene = Arc::new(if let Some(opening) = opening {
-            Scene::prepare_with_media(
-                Arc::clone(&document),
-                fonts,
-                &mut load,
-                &mut dependency,
-                None,
-                Some(opening),
-            )?
-        } else {
-            Scene::prepare(Arc::clone(&document), fonts, &mut load, &mut dependency)?
-        });
+        let previous = previous.and_then(|document| document.prepared_scenes.get(path));
+        let scene = Arc::new(Scene::prepare_with_media(
+            Arc::clone(&document),
+            fonts,
+            &mut load,
+            &mut dependency,
+            previous.map(Arc::as_ref),
+            opening,
+        )?);
         let audio = ncf_audio::clips(
             &document,
             ncf_audio::Window {
@@ -156,7 +150,7 @@ pub(super) fn standalone_in(
         )?;
         prepared_scenes.insert(path.to_owned(), Arc::clone(&scene));
         (
-            vec![scene.standalone_graphic(fps)],
+            Graphic::Scene(scene.standalone_layer(fps)),
             vec![],
             None,
             audio,
@@ -169,30 +163,16 @@ pub(super) fn standalone_in(
         path: file.into(),
         document,
     };
+    let size = dimensions.map(|size| size.ceil() as u32);
+    let shot = Shot {
+        cameras,
+        camera,
+        graphic: Some(graphic),
+        ..Shot::black(duration)
+    };
     let project = Project {
-        size: dimensions.map(|size| size.ceil() as u32),
-        fps,
-        shots: vec![Shot {
-            cameras,
-            camera,
-            camera_cuts: vec![],
-            name: None,
-            source: None,
-            source_in: 0,
-            duration,
-            inpoint: 0,
-            background: Some(Background {
-                color: [0; 3],
-                grain: 0,
-                seed: 0,
-            }),
-            graphics,
-        }],
-        overlays: vec![],
-        title: Default::default(),
         audio,
-        graphics: vec![],
-        exposure: None,
+        ..Project::of(size, fps, vec![shot])
     };
     Ok(AuthoringDocument {
         project,
@@ -230,29 +210,10 @@ pub(super) fn captured_picture(scene: &Arc<Scene>) -> Result<Project> {
     let (numerator, denominator) = rate_parts(&rate)?;
     let fps = FrameRate(numerator, denominator);
     let duration = preview_duration(document, fps)?.unwrap_or(1);
-    Ok(Project {
-        size: dimensions.map(|size| size.ceil() as u32),
-        fps,
-        shots: vec![Shot {
-            name: None,
-            source: None,
-            source_in: 0,
-            duration,
-            inpoint: 0,
-            background: Some(Background {
-                color: [0; 3],
-                grain: 0,
-                seed: 0,
-            }),
-            graphics: vec![scene.standalone_graphic(fps)],
-            cameras: vec![],
-            camera: None,
-            camera_cuts: vec![],
-        }],
-        title: Default::default(),
-        overlays: vec![],
-        audio: vec![],
-        graphics: vec![],
-        exposure: None,
-    })
+    let size = dimensions.map(|size| size.ceil() as u32);
+    let shot = Shot {
+        graphic: Some(Graphic::Scene(scene.standalone_layer(fps))),
+        ..Shot::black(duration)
+    };
+    Ok(Project::of(size, fps, vec![shot]))
 }

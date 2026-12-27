@@ -49,15 +49,15 @@ fn transparent_thumbnail_charges_full_canvas_bytes_and_preserves_source_pixels()
     ] {
         let (frame, hit) = reader.read(&source, source.resolve(tick)?)?;
         assert!(!hit);
-        assert_eq!(frame.alpha, FrameAlpha::Straight);
-        assert_eq!(frame.rgba.as_slice(), &expected);
+        assert_eq!(frame.format(), Format::Color(Alpha::Straight));
+        assert_eq!(frame.bytes().as_slice(), &expected);
         assert_eq!(reader.cursors[0].retained_bytes, charge);
         assert_eq!(reader.bytes, 8);
     }
     assert!(reader.read(&source, 0)?.1);
     let mut small = VideoReader::with_limits(8, 0);
     let (tile, _) = small.read(&source, 1)?;
-    assert_eq!(tile.rgba.as_slice(), &[0, 0, 0, 0, 0, 255, 0, 255]);
+    assert_eq!(tile.bytes().as_slice(), &[0, 0, 0, 0, 0, 255, 0, 255]);
     assert!(small.cursors.is_empty());
     assert_eq!(small.bytes, 8);
     assert!(small.read(&source, 1)?.1);
@@ -83,8 +83,8 @@ fn native_animated_decode_samples_exact_holds_at_intrinsic_size() -> Result<()> 
         (seconds(6, 50), [255; 4], false),
     ] {
         let (frame, reused) = reader.read_at(&source, &time)?;
-        assert_eq!(frame.alpha, FrameAlpha::Straight);
-        assert_eq!(&frame.rgba[..4], &first, "source time {time}s");
+        assert_eq!(frame.format(), Format::Color(Alpha::Straight));
+        assert_eq!(&frame.bytes()[..4], &first, "source time {time}s");
         assert_eq!(reused, hit, "source time {time}s");
     }
     assert!(reader.read_at(&source, &source.duration_seconds()).is_err());
@@ -117,8 +117,8 @@ fn gif_and_webp_cursors_share_one_thumbnail_budget() -> Result<()> {
     ] {
         let (frame, hit) = reader.read(source, source.resolve(tick)?)?;
         assert!(!hit);
-        assert_eq!(frame.alpha, FrameAlpha::Straight);
-        assert_eq!(frame.rgba.as_slice(), &[255, 0, 0, 255, 0, 0, 0, 0]);
+        assert_eq!(frame.format(), Format::Color(Alpha::Straight));
+        assert_eq!(frame.bytes().as_slice(), &[255, 0, 0, 255, 0, 0, 0, 0]);
         assert_eq!(reader.cursors.len(), 1);
         assert_eq!(reader.cursors[0].retained_bytes, charge);
         assert!(reader.bytes + charge <= reader.limit);
@@ -181,7 +181,6 @@ fn accepted_bytes_survive_a_damaged_later_frame() -> Result<()> {
     )?;
     fs::write(&path, &bytes)?;
     let asset = animation::Animation::open(&path)?.unwrap();
-    let digest = asset.digest();
     let final_bitstream = bytes.windows(4).rposition(|b| b == b"VP8L").unwrap();
     bytes[final_bitstream + 13..].fill(0xff); // Dimensions, RIFF and ANMF headers still parse.
     fs::write(&path, bytes)?;
@@ -189,7 +188,6 @@ fn accepted_bytes_survive_a_damaged_later_frame() -> Result<()> {
         .err()
         .expect("corrupt replacement rejected");
     assert!(format!("{err:#}").contains("mislabeled.png"));
-    assert_eq!(asset.digest(), digest);
     let mut fresh_cursor = asset.cursor([4, 2])?;
     assert_eq!(&fresh_cursor.read(2)?[..4], &[255; 4]);
     Ok(())

@@ -9,9 +9,11 @@ L1 field   226 of 226
 L1 choice   70 of  70
 L1 track   151 of 151
 L1 morph   109 of 109
-L2 field    10 of  10
+L2 element   2 of   2
+L2 child     4 of   4
+L2 field    13 of  13
 L2 choice    6 of   6
-L2 track    10 of  10
+L2 track    11 of  11
 
 + L1 element action
 + L1 child   action/play  1..*
@@ -105,6 +107,7 @@ L2 track    10 of  10
 + L2 choice  brush.type=stretch-progressive
 
 + L1 element camera
++ L2 child   camera/filter  0..1
 + L1 child   camera/animate  0..*
 + L1 field   camera.center-x  double optional defaultValue=viewport center x unit=scene units
 + L1 track   camera.center-x  Scalar
@@ -199,6 +202,7 @@ L2 track    10 of  10
 + L1 child   filter/blur  0..* among blur,drop-shadow,inner-shadow
 + L1 child   filter/drop-shadow  0..* among blur,drop-shadow,inner-shadow
 + L1 child   filter/inner-shadow  0..* among blur,drop-shadow,inner-shadow
++ L2 child   filter/shader  0..*
 
 + L1 element follow
 + L1 child   follow/animate  0..*
@@ -452,6 +456,12 @@ L2 track    10 of  10
 + L1 choice  paint.blend-mode=normal
 + L1 choice  paint.blend-mode=screen
 
++ L2 element param
++ L2 child   param/animate  0..*
++ L2 field   param.name  DOMString required grammar=Name that WGSL allows for an input
++ L2 field   param.value  DOMString required grammar=Finite number or #RRGGBBAA
++ L2 track   param.value  Control
+
 + L1 element path
 + L1 child   path/skin  0..1
 + L1 child   path/morph-target  0..*
@@ -626,6 +636,10 @@ L2 track    10 of  10
 + L1 field   sequence.vertex  double optional unit=vertex index
 + L1 track   sequence.vertex  Scalar
 + L1 morph   sequence.vertex
+
++ L2 element shader
++ L2 child   shader/param  0..*
++ L2 field   shader.href  DOMString required grammar=Local reference to a .wgsl file, relative to the declaring document
 
 + L1 element shape
 + L1 child   shape/filter  0..1

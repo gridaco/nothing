@@ -45,6 +45,7 @@ fn boxed_attributes_use_signed_scalars_and_keep_independent_base_values() -> Res
     let base = Sample {
         time: None,
         rate: rate.as_ref(),
+        tracks: None,
     };
     assert_eq!(base.scalar(ellipse, "anchor-u", Some(0.5))?, -0.5);
     assert_eq!(base.scalar(ellipse, "offset-x", Some(0.0))?, -2.);

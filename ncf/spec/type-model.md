@@ -37,6 +37,7 @@ also accepts `stretch-progressive` and `scatter` at Level 2.
 | What can paint inside a shape and how does it stack? | [Shape](../docs/reference/shape.md), [Fill](../docs/reference/fill.md), [Paint](../docs/reference/paint.md), [Mask](../docs/reference/mask.md) | [Graphics and coverage](graphics.md) | [Paint stacks, strokes and masks](../conformance/README.md#paint-stacks-strokes-and-mask-coverage) |
 | Which point stays fixed while geometry resizes? | [Registration](../docs/reference/registration.md) | [Size, registration and offset](boxed-geometry.md#size-registration-and-offset) | [Boxed geometry cases](../conformance/boxed-geometry/README.md) |
 | Does blur read the drawable or earlier paint? | [Filter](../docs/reference/filter.md), [Backdrop filter](../docs/reference/backdrop-filter.md) | [Filters and shadows](filters.md) | [Layer effects](../conformance/README.md#layer-effects) |
+| How do I repaint a drawable or a whole frame with a function of my own? | [Shader](../docs/reference/shader.md), [Shader control](../docs/reference/param.md) | [Shaders](filters.md#shaders), [filters on a camera](filters.md#on-a-camera) | [Shader cases](../conformance/README.md#shaders) |
 | Which element owns a track, and how do its addresses resolve? | [Animate](../docs/reference/animate.md), [Key](../docs/reference/key.md) | [Property animation](animation.md) | [Property animation cases](../conformance/README.md#property-animation-cases) |
 | Which clock controls a sequence and which clock controls its source? | [Sequence](../docs/reference/sequence.md) | [Resolving a composition](sequences.md#resolving-a-composition-at-time-t) | [Moving card](../conformance/composition-card.md) |
 | How does a child stay attached to a changing contour? | [Locator](../docs/reference/locator.md) | [Attachment hosts and locators](attached-drawables.md#hosts) | [Attachment conformance](../conformance/README.md#running-the-wider-conformance-cases) |
@@ -88,7 +89,8 @@ owner. Abstract interfaces and mixins have their own reference pages.
   use the corresponding continuous interpolation rules. `[Keys=Hold]`
   permits held changes. The trial's `[Keys=Focus]` uses scalar interpolation
   between positive f-numbers and holds when crossing between zero and a
-  positive value. Attributes without a key annotation are static, such as
+  positive value. `[Keys=Control]` on a shader's control uses scalar
+  interpolation for a number and that of colors for a color. Attributes without a key annotation are static, such as
   the `id` of a group or morph, both attributes of `skin`, a morph target's
   `morph` and `at`, and every attribute of `drive`, `combine` and `spring`.
   On `ik`, `follow` and `aim`, only `mix` takes keys.
@@ -104,8 +106,9 @@ owner. Abstract interfaces and mixins have their own reference pages.
   `property` for an animation. An animation's actual parents follow from
   the keyable properties. `[TrialParents="…"]` records additional parents
   in the spatial trial. `[Status=Trial]` marks trial elements, members and
-  child slots. Members inherit the
-  status of their declaring element or mixin unless marked separately.
+  child slots. `[Status=Provisional]` marks Level 2 syntax whose rules stand
+  in the specification and await the format owner's review. Members inherit
+  the status of their declaring element or mixin unless marked separately.
 - `[Title="…"]` names an entry. Concrete reference headings use the XML
   tag. `[Summary="…"]` supplies a short page description.
   `[Meaning="…"]` and `[Constraint="…"]` explain the role and restrictions.

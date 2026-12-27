@@ -1,0 +1,33 @@
+<!-- The far shore of a lake. The scene beside it places this twice, upright and mirrored in the water. Ten units on each side stand past the frame, so that the ripples find something to bend there. -->
+<scene width="500" height="150">
+  <shape>
+    <path d="M 0 88 C 44 60 86 54 128 74 C 160 90 186 70 224 60 C 272 48 310 78 352 70 C 402 60 450 66 500 92 V 150 H 0 Z"/>
+    <fill><paint><solid color="#8FB3A6FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M 0 115 C 62 88 114 92 160 106 C 216 122 272 104 328 98 C 386 92 442 104 500 95 V 150 H 0 Z"/>
+    <fill><paint><solid color="#5C8C76FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M 70 140 L 88 78 L 106 140 Z M 98 140 L 114 92 L 130 140 Z M 44 140 L 58 98 L 72 140 Z M 382 140 L 398 88 L 414 140 Z M 406 140 L 426 70 L 446 140 Z"/>
+    <fill><paint><solid color="#2F5D4CFF"/></paint></fill>
+  </shape>
+  <group translate-x="224" translate-y="92">
+    <shape>
+      <rect anchor-u="0" anchor-v="0" offset-y="18" width="58" height="30"/>
+      <fill><paint><solid color="#B9552FFF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M -7 20 L 29 -4 L 65 20 Z M 44 -8 H 51 V 10 L 44 5 Z"/>
+      <fill><paint><solid color="#6B2D1DFF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M 10 26 H 22 V 38 H 10 Z M 36 26 H 48 V 38 H 36 Z"/>
+      <fill><paint><solid color="#FFF1C4FF"/></paint></fill>
+    </shape>
+  </group>
+  <shape>
+    <path d="M 0 138 C 85 132 165 141 250 138 C 340 135 410 141 500 136 V 150 H 0 Z"/>
+    <fill><paint><solid color="#E3D3A6FF"/></paint></fill>
+  </shape>
+</scene>

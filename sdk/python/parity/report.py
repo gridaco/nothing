@@ -18,6 +18,8 @@ LEVEL_TWO = {
     "brush.spacing", "brush.phase", "brush.orient", "brush.overlap",
     "brush.seed", "brush.size-variation", "brush.angle-variation", "brush.slice",
     "brush.type=stretch-progressive", "brush.type=scatter",
+    "shader", "param", "camera/filter", "filter/shader", "shader/param", "param/animate",
+    "shader.href", "param.name", "param.value",
 }
 
 

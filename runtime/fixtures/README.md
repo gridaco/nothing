@@ -12,7 +12,7 @@ python3 -m venv .venv
 just fixtures
 ```
 
-`just fixtures` rebuilds all generated media. It uses the root `.venv` when present and accepts `NOTHING_FIXTURE_PYTHON` to select another interpreter. `just editor-test` prepares missing fixtures before it runs.
+`just fixtures` rebuilds all generated media. It uses the root `.venv` when present and accepts `NOTHING_FIXTURE_PYTHON` to select another interpreter. `just editor-test` needs none of it.
 
 ## Add a fixture
 
@@ -30,4 +30,3 @@ just fixtures
 | [A/V cut](video/av-cut/README.md) | Sample-accurate cut and sync checks with synthetic audio and video |
 | [Nothing Grid Sans](fonts/README.md) | Text metrics, shaping and bidirectional selection |
 | [USD sources](usd/README.md) | Hierarchy, materials, UV seams and packaging |
-| [Creator projects](projects/creator/README.md) | Mixed-media render and edit regressions |

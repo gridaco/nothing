@@ -196,7 +196,7 @@ needed separate controls.
   at 280 Metal pixels. Placing the intact cover on V1 reproduced the
   cover. Splitting its layers onto V1 and V2 reproduced the timeline.
   Half-alpha white on black gave 128 within [NCF](../../../ncf/spec/spatial.md#compositing-and-coverage)
-  and 188 between [timeline tracks](../../engine/src/render/gpu/linear_premul.wgsl)
+  and 188 between timeline tracks (`c2b8bce08:runtime/engine/src/render/gpu/linear_premul.wgsl`)
   on both CPU and Metal. The former blends encoded sRGB, the latter
   linear light. Hold the compositing boundary fixed when testing an edit.
 

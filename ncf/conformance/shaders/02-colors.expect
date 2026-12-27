@@ -1,0 +1,12 @@
+# Half of the light is #BC, not #80.
+frame 0: ink 12 12 #BCBCBC
+# #2060C0 at an alpha of 128/255 over white.
+frame 0: ink 32 12 #8FAFDF
+frame 0: ink 52 12 #8FAFDF
+# Limited to 0 and 1. A quarter of the light is #89.
+frame 0: ink 12 32 #FF0089
+# #2060C0 again, at the alpha that the fill has.
+frame 0: ink 32 32 #8FAFDF
+# Eight units of green over black.
+frame 0: ink 52 28 #00FF00
+frame 0: ink 52 36 #000000

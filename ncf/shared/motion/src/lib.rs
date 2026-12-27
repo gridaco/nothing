@@ -73,13 +73,13 @@ pub fn uses_rig(doc: &Document) -> bool {
     doc.descendants().any(rig_syntax)
 }
 
-/// Names introduced by performances are reserved only on their declared
-/// owners. Even existing rigs may carry them as opaque host metadata elsewhere.
-/// On an animation, `action` also needs a scene action declaration.
+/// Names introduced by performances and shaders are reserved only on their
+/// declared owners. Even existing rigs may carry them as opaque host metadata
+/// elsewhere. On an animation, `action` also needs a scene action declaration.
 pub fn owner_scoped_attribute(name: &str) -> bool {
     matches!(
         name,
-        "inputs" | "rate" | "fade-in" | "fade-out" | "axis" | "action"
+        "inputs" | "rate" | "fade-in" | "fade-out" | "axis" | "action" | "name"
     )
 }
 
@@ -284,8 +284,10 @@ mod profile_tests {
             for name in fields.next().unwrap().split_ascii_whitespace() {
                 all.insert(name);
                 if owners.split_ascii_whitespace().any(|owner| {
-                    !matches!(owner, "action" | "play" | "performance" | "follow" | "aim")
-                        && (owner, name) != ("animate", "action")
+                    !matches!(
+                        owner,
+                        "action" | "play" | "performance" | "follow" | "aim" | "shader" | "param"
+                    ) && (owner, name) != ("animate", "action")
                 }) {
                     before_performances.insert(name);
                 }

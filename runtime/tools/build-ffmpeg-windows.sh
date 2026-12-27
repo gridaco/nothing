@@ -23,7 +23,7 @@ cd "$name"
   --disable-network --disable-doc --disable-debug --disable-ffplay --disable-x86asm \
   --enable-protocol=file,pipe --enable-demuxer=mov,wav --enable-decoder=h264,pcm_s16le \
   --enable-parser=h264 --enable-encoder=pcm_s16le,pcm_f32le,rawvideo --enable-muxer=wav,pcm_f32le,rawvideo \
-  --enable-indev=lavfi --enable-filter=aformat,anull,aresample,colorspace,format,null,scale,sine,trim
+  --enable-indev=lavfi --enable-filter=aformat,anull,aresample,colorspace,crop,format,null,pad,scale,sine,trim
 make -j"${NUMBER_OF_PROCESSORS:-4}" > "$build/make.log" 2>&1 || { tail -100 "$build/make.log"; exit 1; }
 # Let FFmpeg install the binaries under their versioned DLL names. Copy the
 # headers separately to avoid quoting issues in its MSYS2 header install rule.

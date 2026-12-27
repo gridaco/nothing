@@ -3,7 +3,7 @@
 const topics = {
   python: {
     drawing: ['Scenes and shapes', '_scene.py', '_geometry.py'],
-    transform: ['Transforms and effects', '_transform.py', '_effects.py'],
+    transform: ['Transforms and effects', '_transform.py', '_effects.py', '_shader.py'],
     paint: ['Paint, strokes and brushes', 'paint.py', '_brush.py'],
     animation: ['Animation and timing', '_properties.py', 'animation.py', 'timing.py', 'exposure.py'],
     lettering: ['Text and choreography', '_text.py', 'typography.py', 'recipes.py'],
@@ -13,7 +13,7 @@ const topics = {
     delivery: ['Inspection, delivery and editing', 'delivery.py', 'editor.py', '_render.py'],
   },
   js: {
-    drawing: ['Scenes and drawing', 'index.ts', 'groups.ts', 'xml.ts'],
+    drawing: ['Scenes and drawing', 'index.ts', 'groups.ts', 'shader.ts', 'xml.ts'],
     animation: ['Tracks and time', 'tracks.ts', 'time.ts'],
     composition: ['Controls and composition', 'timing.ts', 'composition.ts', 'controls.ts'],
     runtime: ['Native runtime', 'runtime.d.ts'],
@@ -29,6 +29,7 @@ const producers = {
     [name, path[0].toLowerCase() + path.slice(1).replaceAll('()', '(…)')])),
   Drawing: 'scene.freeze()', Placement: 'film.place(…)', Group: 'scene.group(…)',
   Track: 'group.x.linear(…)', Channel: 'group.x', Ratio: 'ratio(…)', NativeRuntime: 'resolveRuntime()',
+  Filtered: 'scene.camera(…)',
 };
 
 // Prefer the familiar producer for a shared definition. Survey traversal

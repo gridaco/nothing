@@ -1,0 +1,20 @@
+[package]
+name = "nothing-paint-wgpu"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+nothing-picture = { path = "../picture" }
+pollster = "1"
+wgpu = { workspace = true }
+
+# The engine says which devices it runs on. The tests have to say that
+# themselves where Metal isn't enough.
+[target.'cfg(windows)'.dev-dependencies]
+wgpu = { workspace = true, features = ["dx12"] }
+
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dev-dependencies]
+wgpu = { workspace = true, features = ["vulkan", "gles"] }

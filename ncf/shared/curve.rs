@@ -1,5 +1,5 @@
-//! Resolve sampled SVG commands to double-precision curves. Both readers
-//! use the same relative coordinates, smooth controls and arc subdivision.
+//! Resolve sampled SVG commands to double-precision curves. Every reader
+//! uses the same relative coordinates, smooth controls and arcs.
 use ncf_motion::svgtypes_input;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -15,14 +15,20 @@ enum Control {
     None,
 }
 
-pub fn curve(data: &str) -> Result<BezPath, String> {
-    curve_with_limit(data, usize::MAX)
+/// One authored command as it is drawn, in absolute coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    Move(Point),
+    Line(Point),
+    Quad(Point, Point),
+    Cubic(Point, Point, Point),
+    Arc(Arc),
+    /// A command after it that is not a move starts where this contour did.
+    Close,
 }
 
-/// Charge the actual control points as the parser expands arcs. A single
-/// command can contribute up to 64 cubic segments before measurement.
-pub fn curve_with_limit(data: &str, max_points: usize) -> Result<BezPath, String> {
-    parse(data, max_points, |_| {})
+pub fn curve(data: &str) -> Result<BezPath, String> {
+    parse(data, |_| {})
 }
 
 pub fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
@@ -40,42 +46,59 @@ pub fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
 /// none at all; its endpoint still contributes exactly one authored vertex.
 pub fn curve_with_vertices(data: &str) -> Result<(BezPath, Vec<usize>), String> {
     let mut vertices = Vec::new();
-    let path = parse(data, usize::MAX, |index| vertices.push(index))?;
+    let path = parse(data, |index| vertices.push(index))?;
     Ok((path, vertices))
 }
 
-fn parse(
-    data: &str,
-    mut remaining: usize,
-    mut vertex: impl FnMut(usize),
-) -> Result<BezPath, String> {
+fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
     let mut path = BezPath::new();
-    let mut current = Point::ORIGIN;
-    let mut start = current;
-    let mut control = Control::None;
+    let mut start = Point::ORIGIN;
     let mut closed = false;
 
-    let mut push = |path: &mut BezPath, element: PathEl| {
+    let push = |path: &mut BezPath, element: PathEl| {
         if !element.is_finite() {
             return Err(PRECISION);
         }
-        let points = match element {
-            PathEl::CurveTo(..) => 3,
-            PathEl::QuadTo(..) => 2,
-            _ => 1,
-        };
-        remaining = remaining
-            .checked_sub(points)
-            .ok_or("path needs too many points")?;
         path.push(element);
         Ok(())
     };
+    commands(data, |command| {
+        if closed && !matches!(command, Command::Move(_)) {
+            push(&mut path, PathEl::MoveTo(start))?;
+        }
+        closed = command == Command::Close;
+        match command {
+            Command::Move(to) => {
+                start = to;
+                push(&mut path, PathEl::MoveTo(to))?;
+            }
+            Command::Line(to) => push(&mut path, PathEl::LineTo(to))?,
+            Command::Quad(control, to) => push(&mut path, PathEl::QuadTo(control, to))?,
+            Command::Cubic(first, second, to) => {
+                push(&mut path, PathEl::CurveTo(first, second, to))?;
+            }
+            Command::Arc(arc) => arc.cubics().try_for_each(|cubic| push(&mut path, cubic))?,
+            Command::Close => push(&mut path, PathEl::ClosePath)?,
+        }
+        if !closed {
+            vertex(path.elements().len() - 1);
+        }
+        Ok(())
+    })?;
+    Ok(path)
+}
+
+/// Visit every authored command in order, once each.
+pub fn commands(
+    data: &str,
+    mut visit: impl FnMut(Command) -> Result<(), &'static str>,
+) -> Result<(), String> {
+    let mut current = Point::ORIGIN;
+    let mut start = current;
+    let mut control = Control::None;
     let input = svgtypes_input(data);
     for segment in PathParser::from(input.as_ref()) {
         let segment = segment.map_err(|error| error.to_string())?;
-        if closed && !matches!(segment, PathSegment::MoveTo { .. }) {
-            push(&mut path, PathEl::MoveTo(current))?;
-        }
         let abs = segment.is_abs();
         let at = |x, y| {
             if abs {
@@ -85,19 +108,23 @@ fn parse(
             }
         };
         let previous_control = std::mem::replace(&mut control, Control::None);
-        closed = false;
 
-        let element = match segment {
+        let (command, end) = match segment {
             PathSegment::MoveTo { x, y, .. } => {
                 start = at(x, y);
-                PathEl::MoveTo(start)
+                (Command::Move(start), start)
             }
-            PathSegment::LineTo { x, y, .. } => PathEl::LineTo(at(x, y)),
+            PathSegment::LineTo { x, y, .. } => {
+                let end = at(x, y);
+                (Command::Line(end), end)
+            }
             PathSegment::HorizontalLineTo { x, .. } => {
-                PathEl::LineTo(Point::new(at(x, 0.0).x, current.y))
+                let end = Point::new(at(x, 0.0).x, current.y);
+                (Command::Line(end), end)
             }
             PathSegment::VerticalLineTo { y, .. } => {
-                PathEl::LineTo(Point::new(current.x, at(0.0, y).y))
+                let end = Point::new(current.x, at(0.0, y).y);
+                (Command::Line(end), end)
             }
             PathSegment::CurveTo {
                 x1,
@@ -108,31 +135,32 @@ fn parse(
                 y,
                 ..
             } => {
-                let second = at(x2, y2);
+                let (second, end) = (at(x2, y2), at(x, y));
                 control = Control::Cubic(second);
-                PathEl::CurveTo(at(x1, y1), second, at(x, y))
+                (Command::Cubic(at(x1, y1), second, end), end)
             }
             PathSegment::SmoothCurveTo { x2, y2, x, y, .. } => {
                 let first = match previous_control {
                     Control::Cubic(previous) => current + (current - previous),
                     _ => current,
                 };
-                let second = at(x2, y2);
+                let (second, end) = (at(x2, y2), at(x, y));
                 control = Control::Cubic(second);
-                PathEl::CurveTo(first, second, at(x, y))
+                (Command::Cubic(first, second, end), end)
             }
             PathSegment::Quadratic { x1, y1, x, y, .. } => {
-                let first = at(x1, y1);
+                let (first, end) = (at(x1, y1), at(x, y));
                 control = Control::Quadratic(first);
-                PathEl::QuadTo(first, at(x, y))
+                (Command::Quad(first, end), end)
             }
             PathSegment::SmoothQuadratic { x, y, .. } => {
                 let first = match previous_control {
                     Control::Quadratic(previous) => current + (current - previous),
                     _ => current,
                 };
+                let end = at(x, y);
                 control = Control::Quadratic(first);
-                PathEl::QuadTo(first, at(x, y))
+                (Command::Quad(first, end), end)
             }
             PathSegment::EllipticalArc {
                 rx,
@@ -145,38 +173,22 @@ fn parse(
                 ..
             } => {
                 let end = at(x, y);
-                append_arc(
-                    |el| push(&mut path, el),
-                    current,
-                    end,
-                    Vec2::new(rx.abs(), ry.abs()),
-                    x_axis_rotation,
-                    large_arc,
-                    sweep,
-                )?;
-                current = end;
-                vertex(path.elements().len() - 1);
-                continue;
+                let radii = Vec2::new(rx.abs(), ry.abs());
+                let command = if current != end && (radii.x == 0.0 || radii.y == 0.0) {
+                    Command::Line(end)
+                } else {
+                    let arc = Arc::new(current, end, radii, x_axis_rotation, large_arc, sweep)?;
+                    Command::Arc(arc)
+                };
+                (command, end)
             }
-            PathSegment::ClosePath { .. } => {
-                closed = true;
-                PathEl::ClosePath
-            }
+            PathSegment::ClosePath { .. } => (Command::Close, start),
         };
-        push(&mut path, element)?;
-        if !closed {
-            vertex(path.elements().len() - 1);
-        }
-        current = match element {
-            PathEl::MoveTo(p)
-            | PathEl::LineTo(p)
-            | PathEl::QuadTo(_, p)
-            | PathEl::CurveTo(_, _, p) => p,
-            PathEl::ClosePath => start,
-        };
+        visit(command)?;
+        current = end;
     }
 
-    Ok(path)
+    Ok(())
 }
 
 fn rotate(vector: Vec2, sin: f64, cos: f64) -> Vec2 {
@@ -186,91 +198,148 @@ fn rotate(vector: Vec2, sin: f64, cos: f64) -> Vec2 {
     )
 }
 
-/// Emit a sampled SVG arc, including any cubic subdivisions, in order.
-pub fn append_arc(
-    mut push: impl FnMut(PathEl) -> Result<(), &'static str>,
+/// Part of the edge of an ellipse.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Arc {
     start: Point,
     end: Point,
-    mut radii: Vec2,
-    rotation: f64,
-    large_arc: bool,
-    sweep: bool,
-) -> Result<(), &'static str> {
-    if !end.is_finite() || !radii.is_finite() || !rotation.is_finite() {
-        return Err(PRECISION);
-    }
-    if start == end {
-        return Ok(());
-    }
-    if radii.x == 0.0 || radii.y == 0.0 {
-        return push(PathEl::LineTo(end));
-    }
+    radii: Vec2,
+    /// Sine and cosine of the rotation of the ellipse.
+    rotation: [f64; 2],
+    /// From the center to the start, in unit-circle coordinates.
+    initial: Vec2,
+    /// How far it runs round that circle, in radians. Zero draws nothing: the
+    /// arc ends where it starts.
+    angle: f64,
+}
 
-    // Work in unit-circle coordinates for the SVG endpoint-to-center
-    // conversion. The perpendicular to the half-chord selects the center
-    // according to the flags. Avoid forming the world-space center.
-    let (sin, cos) = rotation.rem_euclid(360.0).to_radians().sin_cos();
-    let difference = start - end;
-    let half = if difference.is_finite() {
-        difference * 0.5
-    } else {
-        start.to_vec2() * 0.5 - end.to_vec2() * 0.5
-    };
-    let half = rotate(half, -sin, cos);
-    let chord = Vec2::new(half.x / radii.x, half.y / radii.y);
-    let length = chord.x.hypot(chord.y);
-    if !length.is_finite() || length == 0.0 {
-        return Err(PRECISION);
-    }
-    let direction = Vec2::new(chord.x / length, chord.y / length);
-    radii *= length.max(1.0);
-    if !radii.is_finite() {
-        return Err(PRECISION);
-    }
+impl Arc {
+    /// An SVG arc. Unless it ends where it starts, neither radius may be zero.
+    pub fn new(
+        start: Point,
+        end: Point,
+        mut radii: Vec2,
+        rotation: f64,
+        large_arc: bool,
+        sweep: bool,
+    ) -> Result<Self, &'static str> {
+        if !end.is_finite() || !radii.is_finite() || !rotation.is_finite() {
+            return Err(PRECISION);
+        }
+        let (sin, cos) = rotation.rem_euclid(360.0).to_radians().sin_cos();
+        if start == end {
+            return Ok(Self {
+                start,
+                end,
+                radii,
+                rotation: [sin, cos],
+                initial: Vec2::ZERO,
+                angle: 0.0,
+            });
+        }
 
-    let chord = length.min(1.0);
-    let height = ((1.0 - chord) * (1.0 + chord)).sqrt();
-    let side = if large_arc == sweep { -1.0 } else { 1.0 };
-    let initial = direction * chord + Vec2::new(-direction.y, direction.x) * (height * side);
-    let minor_angle = 2.0 * chord.asin();
-    let magnitude = if large_arc {
-        TAU - minor_angle
-    } else {
-        minor_angle
-    };
-    let angle = if sweep { magnitude } else { -magnitude };
-
-    // At most 64 cubics, with angular spans of at most pi/32. For this
-    // standard tangent construction, unit-circle radial error is below
-    // 2e-11, independent of the local-coordinate scale of the path.
-    let count = (magnitude / (FRAC_PI_2 / 16.0)).ceil().clamp(1.0, 64.0) as usize;
-    let step = angle / count as f64;
-    let arm = 4.0 / 3.0 * (step / 4.0).tan();
-    let to_world = |unit: Vec2| rotate(Vec2::new(unit.x * radii.x, unit.y * radii.y), sin, cos);
-    let tangent = |unit: Vec2| to_world(Vec2::new(-unit.y * arm, unit.x * arm));
-    let mut point = start;
-    let mut unit = initial;
-    for index in 1..=count {
-        let theta = step * index as f64;
-        let (sine, cosine) = theta.sin_cos();
-        let next_unit = rotate(initial, sine, cosine);
-        // cos(theta) - 1 in a form that retains small displacements.
-        let displacement = rotate(initial, sine, -2.0 * (theta * 0.5).sin().powi(2));
-        let next = if index == count {
-            end
+        // Work in unit-circle coordinates for the SVG endpoint-to-center
+        // conversion. The perpendicular to the half-chord selects the center
+        // according to the flags. Avoid forming the world-space center.
+        let difference = start - end;
+        let half = if difference.is_finite() {
+            difference * 0.5
         } else {
-            start + to_world(displacement)
+            start.to_vec2() * 0.5 - end.to_vec2() * 0.5
         };
-        push(PathEl::CurveTo(
-            point + tangent(unit),
-            next - tangent(next_unit),
-            next,
-        ))?;
-        point = next;
-        unit = next_unit;
+        let half = rotate(half, -sin, cos);
+        let chord = Vec2::new(half.x / radii.x, half.y / radii.y);
+        let length = chord.x.hypot(chord.y);
+        if !length.is_finite() || length == 0.0 {
+            return Err(PRECISION);
+        }
+        let direction = Vec2::new(chord.x / length, chord.y / length);
+        radii *= length.max(1.0);
+        if !radii.is_finite() {
+            return Err(PRECISION);
+        }
+
+        let chord = length.min(1.0);
+        let height = ((1.0 - chord) * (1.0 + chord)).sqrt();
+        let side = if large_arc == sweep { -1.0 } else { 1.0 };
+        let initial = direction * chord + Vec2::new(-direction.y, direction.x) * (height * side);
+        let minor_angle = 2.0 * chord.asin();
+        let magnitude = if large_arc {
+            TAU - minor_angle
+        } else {
+            minor_angle
+        };
+        Ok(Self {
+            start,
+            end,
+            radii,
+            rotation: [sin, cos],
+            initial,
+            angle: if sweep { magnitude } else { -magnitude },
+        })
     }
 
-    Ok(())
+    fn count(&self, span: f64, most: f64) -> usize {
+        let count = (self.angle.abs() / span).ceil().clamp(1.0, most) as usize;
+        if self.start == self.end { 0 } else { count }
+    }
+
+    /// Equal parts. For each the point `arm` along the tangent at its start,
+    /// the point as far back along the tangent at its end, and its end. An arm
+    /// of one is as long as a radius.
+    fn parts(&self, count: usize, arm: f64) -> impl Iterator<Item = [Point; 3]> {
+        let Self {
+            start,
+            end,
+            radii,
+            rotation: [sin, cos],
+            initial,
+            angle,
+        } = *self;
+        let step = angle / count as f64;
+        let to_world =
+            move |unit: Vec2| rotate(Vec2::new(unit.x * radii.x, unit.y * radii.y), sin, cos);
+        let tangent = move |unit: Vec2| to_world(Vec2::new(-unit.y * arm, unit.x * arm));
+        let mut point = start;
+        let mut unit = initial;
+        (1..=count).map(move |index| {
+            let theta = step * index as f64;
+            let (sine, cosine) = theta.sin_cos();
+            let next_unit = rotate(initial, sine, cosine);
+            // cos(theta) - 1 in a form that retains small displacements.
+            let displacement = rotate(initial, sine, -2.0 * (theta * 0.5).sin().powi(2));
+            let next = if index == count {
+                end
+            } else {
+                start + to_world(displacement)
+            };
+            let part = [point + tangent(unit), next - tangent(next_unit), next];
+            point = next;
+            unit = next_unit;
+            part
+        })
+    }
+
+    /// As cubics, in order.
+    pub fn cubics(&self) -> impl Iterator<Item = PathEl> {
+        // At most 64 cubics, with angular spans of at most pi/32. For this
+        // standard tangent construction, unit-circle radial error is below
+        // 2e-11, independent of the local-coordinate scale of the path.
+        let count = self.count(FRAC_PI_2 / 16.0, 64.0);
+        let arm = 4.0 / 3.0 * (self.angle / count as f64 / 4.0).tan();
+        (self.parts(count, arm)).map(|[first, second, end]| PathEl::CurveTo(first, second, end))
+    }
+
+    /// As conic sections, in order, which draw it exactly: the control point,
+    /// the end and the weight of each.
+    #[allow(dead_code)] // Only the native engine draws them.
+    pub fn conics(&self) -> impl Iterator<Item = (Point, Point, f64)> {
+        let count = self.count(TAU / 3.0, 3.0);
+        let half = self.angle / count as f64 / 2.0;
+        // The tangents at both ends meet in the control point.
+        let parts = self.parts(count, half.tan());
+        parts.map(move |[control, _, end]| (control, end, half.cos()))
+    }
 }
 
 /// Direction of travel, outgoing before the end of the curve and
@@ -340,6 +409,60 @@ mod tests {
     }
 
     #[test]
+    fn visits_each_authored_command_once() {
+        let mut seen = Vec::new();
+        commands(
+            "m1 2 3 0 v4 a5 5 0 0 1 0 0 0 5 0 0 1 2 0 z z l1 1",
+            |command| {
+                seen.push(command);
+                Ok(())
+            },
+        )
+        .unwrap();
+        let line = |x, y| Command::Line(Point::new(x, y));
+        assert_eq!(seen[0], Command::Move(Point::new(1.0, 2.0)));
+        assert_eq!(seen[1..3], [line(4.0, 2.0), line(4.0, 6.0)]);
+        // The first arc ends where it starts and draws nothing. The second one
+        // has no width and is a line.
+        assert!(matches!(seen[3], Command::Arc(arc) if arc.cubics().count() == 0));
+        assert_eq!(seen[4], line(6.0, 6.0));
+        assert_eq!(seen[5..], [Command::Close, Command::Close, line(2.0, 3.0)]);
+    }
+
+    #[test]
+    fn conics_draw_an_arc_exactly() {
+        // A turned ellipse, a third of it, two thirds and nearly all of it.
+        for (d, count) in [
+            ("M3 0 A3 2 0 0 1 0 2", 1),
+            ("M3 0 A3 2 0 1 0 0 2", 3),
+            ("M3 0 A3 2 0 1 1 2.9999 -0.01633", 3),
+        ] {
+            let mut arcs = Vec::new();
+            commands(d, |command| {
+                if let Command::Arc(arc) = command {
+                    arcs.push(arc);
+                }
+                Ok(())
+            })
+            .unwrap();
+            let conics: Vec<_> = arcs[0].conics().collect();
+            assert_eq!(conics.len(), count, "{d}");
+            let mut start = Point::new(3.0, 0.0);
+            for (control, end, weight) in conics {
+                for step in 0..=8 {
+                    let t = f64::from(step) / 8.0;
+                    let [a, b, c] = [(1.0 - t).powi(2), 2.0 * t * (1.0 - t) * weight, t * t];
+                    let sum = start.to_vec2() * a + control.to_vec2() * b + end.to_vec2() * c;
+                    let at = sum / (a + b + c);
+                    assert!(((at.x / 3.0).hypot(at.y / 2.0) - 1.0).abs() < 1e-5, "{d}");
+                }
+                start = end;
+            }
+            assert_eq!(start, curve(d).unwrap().segments().last().unwrap().end());
+        }
+    }
+
+    #[test]
     fn reflects_controls_only_from_the_matching_curve_family() {
         let path = curve("M0 0 c1 2 3 4 5 6 s2 3 4 5 t1 2 q3 4 5 6 t2 1").unwrap();
         assert_eq!(
@@ -360,24 +483,6 @@ mod tests {
                 PathEl::QuadTo(Point::new(13.0, 17.0), Point::new(15.0, 19.0)),
                 PathEl::QuadTo(Point::new(17.0, 21.0), Point::new(17.0, 20.0)),
             ],
-        );
-    }
-
-    #[test]
-    fn an_arc_charges_each_expanded_cubic_before_the_next_command() {
-        let d = "M1 0 A1 1 0 0 1 0 1";
-        // The move and three points for each cubic of the quarter turn.
-        let expected = curve(d).unwrap();
-        let points = 1 + 3 * expected.segments().count();
-        assert_eq!(curve_with_limit(d, points).unwrap(), expected);
-        assert_eq!(
-            curve_with_limit(d, points - 1).unwrap_err(),
-            "path needs too many points"
-        );
-        // Exhaustion stops parsing here, even with an invalid command later.
-        assert_eq!(
-            curve_with_limit(&format!("{d} ?"), 4).unwrap_err(),
-            "path needs too many points"
         );
     }
 

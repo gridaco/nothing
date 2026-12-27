@@ -9,6 +9,8 @@ mod path_data;
 pub mod perspective;
 pub mod rig;
 mod sample;
+#[path = "../../../ncf/shared/shader.rs"]
+pub mod shader;
 mod time;
 mod validation;
 pub use ncf_motion as motion;
@@ -21,24 +23,41 @@ mod source;
 mod xml;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use roxmltree::{Document, Node};
+use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 pub use xml::UnqualifiedAttributes;
+use yoke::{Yoke, Yokeable};
 
 pub use animation::{ScalarAnimationEdit, ScalarKeyframe, scalar_keyframes};
 pub use author::{checkerboard, image_scene, image_scene_at_center, movie_scene};
-pub use sample::{CameraView, Sample, SequenceGain};
+pub use sample::{CameraView, Sample, SequenceGain, Tracks};
 pub use time::{
     ExactTime, FrameRate, Placement, frame_time, frames_covering, placement, rate_parts,
     scene_rate, seconds,
 };
 
+#[derive(Yokeable)]
+struct Tree<'a>(Document<'a>);
+
 /// The source file owns artwork, keys and internal placements. Keep its text
 /// intact even if a renderer cannot evaluate all its authored constructs.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct NcfDocument {
     path: PathBuf,
-    source: String,
+    /// The source with its elements. Neither changes, so one reading serves
+    /// every question, and copies share it.
+    read: Arc<Yoke<Tree<'static>, String>>,
+}
+
+impl fmt::Debug for NcfDocument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NcfDocument")
+            .field("path", &self.path)
+            .field("source", &self.source())
+            .finish()
+    }
 }
 
 impl NcfDocument {
@@ -49,22 +68,21 @@ impl NcfDocument {
     }
 
     pub fn parse(path: impl Into<PathBuf>, source: String) -> Result<Self> {
+        let path = path.into();
+        let read = Yoke::try_attach_to_cart(source, |source| Document::parse(source).map(Tree))
+            .with_context(|| format!("parse NCF scene {}", path.display()))?;
         let document = Self {
-            path: path.into(),
-            source,
+            path,
+            read: Arc::new(read),
         };
-        {
-            let xml = Document::parse(&document.source)
-                .with_context(|| format!("parse NCF scene {}", document.path.display()))?;
-            validate_declaration(&document.source)
-                .with_context(|| format!("{}:1:1 XML declaration", document.path.display()))?;
-            let root = xml.root_element();
-            ensure!(
-                root.has_tag_name("scene"),
-                "{}: expected an unnamespaced <scene> root",
-                location(&document.path, root)
-            );
-        }
+        validate_declaration(document.source())
+            .with_context(|| format!("{}:1:1 XML declaration", document.path.display()))?;
+        let root = document.xml().root_element();
+        ensure!(
+            root.has_tag_name("scene"),
+            "{}: expected an unnamespaced <scene> root",
+            location(&document.path, root)
+        );
         Ok(document)
     }
 
@@ -73,11 +91,11 @@ impl NcfDocument {
     }
 
     pub fn source(&self) -> &str {
-        &self.source
+        self.read.backing_cart()
     }
 
-    pub fn xml(&self) -> Document<'_> {
-        Document::parse(&self.source).expect("NCF source was parsed on construction")
+    pub fn xml(&self) -> &Document<'_> {
+        &self.read.get().0
     }
 
     /// Validate canonical vocabulary and ownership before requesting a sample.
@@ -88,7 +106,7 @@ impl NcfDocument {
     /// Validate the core around an explicitly recognized host extension.
     /// The host validates the direct child and its subtree before evaluating it.
     pub fn validate_with_root_extension(&self, namespace: &str, name: &str) -> Result<()> {
-        validation::validate(&self.xml(), self.path(), Some((namespace, name))).map(|_| ())
+        validation::validate(self.xml(), self.path(), Some((namespace, name))).map(|_| ())
     }
 
     pub fn viewport(&self) -> Result<Option<[f64; 2]>> {
@@ -152,7 +170,7 @@ impl NcfDocument {
     pub fn resolve_reference(&self, href: &str) -> Result<PathBuf> {
         let reference = Path::new(href);
         ensure!(
-            !href.is_empty() && reference.is_relative() && !href.contains("://"),
+            !href.is_empty() && !crate::begins_elsewhere(href) && !href.contains("://"),
             "{}: expected a relative source reference, got {href:?}",
             self.path.display()
         );
@@ -162,7 +180,7 @@ impl NcfDocument {
     /// Set one or more unqualified attributes at an authored element address.
     /// Missing attributes are inserted; existing values retain their quotes.
     pub fn edit_attributes(&self, indexes: &[usize], values: &[(&str, &str)]) -> Result<Self> {
-        self.patch_attributes(node_at(&self.xml(), indexes)?, values)
+        self.patch_attributes(node_at(self.xml(), indexes)?, values)
     }
 
     /// Remove selected artwork elements while retaining the surrounding trivia.
@@ -171,7 +189,7 @@ impl NcfDocument {
         let mut ranges = Vec::with_capacity(addresses.len());
         for address in addresses {
             ensure!(!address.is_empty(), "the scene root cannot be removed");
-            let node = node_at(&xml, address)?;
+            let node = node_at(xml, address)?;
             ensure!(
                 matches!(node.tag_name().name(), "shape" | "group" | "sequence"),
                 "{}: expected a drawable element",
@@ -180,7 +198,7 @@ impl NcfDocument {
             ranges.push(node.range());
         }
         ranges.sort_unstable_by_key(|range| (range.start, std::cmp::Reverse(range.end)));
-        let mut source = self.source.clone();
+        let mut source = self.source().to_owned();
         let mut outer = 0;
         ranges.retain(|range| {
             let keep = range.start >= outer;
@@ -229,10 +247,10 @@ impl NcfDocument {
                 changes.push((name, Some(value)));
             }
         }
-        let edits = attributes(self.source.as_bytes(), owner, &changes)?;
+        let edits = attributes(self.source().as_bytes(), owner, &changes)?;
         Self::parse(
             self.path.clone(),
-            String::from_utf8(spliced(self.source.as_bytes(), edits))?,
+            String::from_utf8(spliced(self.source().as_bytes(), edits))?,
         )
     }
 
@@ -250,7 +268,7 @@ impl NcfDocument {
         if self.literal_range(text) == range && text.text() == Some(value) {
             return Ok(self.clone());
         }
-        if let Some(cdata) = self.source[range.clone()]
+        if let Some(cdata) = self.source()[range.clone()]
             .strip_prefix("<![CDATA[")
             .and_then(|source| source.strip_suffix("]]>"))
             && !cdata.contains("]]>")
@@ -269,7 +287,7 @@ impl NcfDocument {
         let end = text.next_sibling().map_or_else(
             || {
                 let owner = text.parent_element().unwrap().range();
-                owner.start + self.source[owner].rfind("</").unwrap()
+                owner.start + self.source()[owner].rfind("</").unwrap()
             },
             |next| next.range().start,
         );
@@ -280,7 +298,7 @@ impl NcfDocument {
     /// target the specific range or key in its owning element.
     pub fn edit_copy(&self, indexes: &[usize], value: &str) -> Result<Self> {
         let xml = self.xml();
-        let owner = node_at(&xml, indexes)?;
+        let owner = node_at(xml, indexes)?;
         ensure!(is_copy_owner(owner), "copy belongs to <text> or <span>");
         ensure!(
             !owner.children().any(|node| node.has_tag_name("span")),
@@ -295,7 +313,7 @@ impl NcfDocument {
             return Ok(self.clone());
         }
         let range = owner.range();
-        let source = &self.source[range.clone()];
+        let source = &self.source()[range.clone()];
         let value = escaped(value, false);
         if source.ends_with("/>") {
             return self.replace_range(
@@ -308,7 +326,7 @@ impl NcfDocument {
     }
 
     fn replace_range(&self, range: Range<usize>, value: &str) -> Result<Self> {
-        let mut source = self.source.clone();
+        let mut source = self.source().to_owned();
         source.replace_range(range, value);
         Self::parse(self.path.clone(), source)
     }
@@ -321,7 +339,7 @@ impl NcfDocument {
         value: &ExactTime,
     ) -> Result<Self> {
         let xml = self.xml();
-        let owner = node_at(&xml, indexes)?;
+        let owner = node_at(xml, indexes)?;
         ensure!(
             owner.has_tag_name("sequence") && matches!(name, "begin" | "dur" | "source-start"),
             "expected an NCF placement time attribute"
@@ -345,7 +363,7 @@ impl NcfDocument {
         };
         let result = self.patch_attributes(owner, &[(name, &authored)])?;
         let result_xml = result.xml();
-        placement(node_at(&result_xml, indexes)?, &rate)?;
+        placement(node_at(result_xml, indexes)?, &rate)?;
         Ok(result)
     }
 }

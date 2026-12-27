@@ -1,36 +1,37 @@
-use super::{Line, Pen, View, intersects_view, pill::Pill};
+use super::{Line, Pen, View, intersects_view, pill::Pill, rgb, smooth};
 use nothing_editor_hud::{Measurements, SnapGuide, primitives::Point};
-use skia_safe::{Canvas, Color, PathBuilder};
+use nothing_picture::{self as picture, Color, Items, Rule};
 
-const SPACING_COLOR: Color = Color::from_rgb(239, 68, 68);
+const SPACING_COLOR: Color = rgb(239, 68, 68);
 const GUIDE: Line = Line {
     width: 1.,
     color: SPACING_COLOR,
 };
 
-pub(super) fn draw_alignment(raster: &Canvas, view: &View, guides: &[Option<SnapGuide>]) {
+pub(super) fn draw_alignment(items: &mut Items, view: &View, guides: &[Option<SnapGuide>]) {
     let pen = Pen::new(GUIDE, view);
     for guide in guides.iter().flatten() {
-        pen.polygon(raster, &[guide.from, guide.to], false);
+        pen.segment(items, [guide.from, guide.to]);
     }
 }
 
-pub(super) fn draw_anchors(raster: &Canvas, view: &View, guides: &[Option<SnapGuide>]) {
+pub(super) fn draw_anchors(items: &mut Items, view: &View, guides: &[Option<SnapGuide>]) {
     if guides.iter().all(Option::is_none) {
         return;
     }
     let pen = Pen::new(GUIDE, view);
     // The diagonal cross spans four logical screen pixels at any zoom.
-    let half = (2. * view.density) as f32;
-    let mut path = PathBuilder::new();
+    let half = 2. * view.density;
+    let mut crosses = picture::Pen::default();
     for anchor in guides.iter().flatten().flat_map(SnapGuide::anchors) {
-        let [x, y] = pen.place(anchor).map(|value| value as f32);
-        path.move_to((x - half, y - half))
-            .line_to((x + half, y + half));
-        path.move_to((x + half, y - half))
-            .line_to((x - half, y + half));
+        let [x, y] = pen.place(anchor);
+        for way in [half, -half] {
+            crosses.start([x - way, y - half]);
+            crosses.line([x + way, y + half]);
+        }
     }
-    pen.stroke(raster, &path.detach(), true);
+    let crosses = picture::Outline::Trace(crosses.finish(Rule::NonZero));
+    pen.stroke(items, &crosses, smooth(pen.width));
 }
 
 pub(super) struct Spacing {
@@ -54,7 +55,7 @@ impl Spacing {
             if distance.ends_with(".0") {
                 distance.truncate(distance.len() - 2);
             }
-            Pill::new(distance, center, SPACING_COLOR, view)
+            Pill::new(&distance, center, SPACING_COLOR, view)
                 .filter(|pill| intersects_view(pill.corners(), view))
         });
         Self { geometry, labels }
@@ -75,17 +76,17 @@ impl Spacing {
         self.labels.iter().flatten().flat_map(Pill::corners)
     }
 
-    pub(super) fn draw(&self, raster: &Canvas, view: &View) {
+    pub(super) fn draw(&self, items: &mut Items, view: &View) {
         let pen = Pen::new(GUIDE, view);
-        pen.polygon(raster, &self.geometry.target(), true);
+        pen.polygon(items, &self.geometry.target());
         for side in self.geometry.sides() {
-            pen.polygon(raster, &side.segment, false);
+            pen.segment(items, side.segment);
             if let Some(extension) = side.extension {
-                pen.dashed(raster, extension);
+                pen.dashed(items, extension);
             }
         }
         for pill in self.labels.iter().flatten() {
-            pill.draw(raster);
+            pill.draw(items);
         }
     }
 }

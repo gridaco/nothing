@@ -168,7 +168,7 @@ def linear(keys, x):
 def check_pointer(binary, path):
     names = ["0/41/0", "2/41/0"]
     frames = [*range(96), 48, 8]
-    request = dict(path=str(path), headless=True, sets=[],
+    request = dict(path=str(path), sets=[],
                    probes=[dict(frame=f, shapes=names, pixels=[], render=False) for f in frames])
     reply = json.loads(subprocess.check_output([binary], input=json.dumps(request)+"\n", text=True))
     assert len(reply["results"]) == len(frames)
@@ -282,11 +282,10 @@ def check_pictures(binary, out):
         path = out / (name+".nothing")
         png = subprocess.check_output([preview, path, "--frame", str(f), "--png", "-o", "-"])
         rows = read_png(png)
-        request = dict(path=str(path), headless=True, sets=[],
+        request = dict(path=str(path), sets=[],
                        probes=[dict(frame=f, shapes=[], pixels=points, render=True)])
         data = subprocess.check_output([binary], input=json.dumps(request)+"\n", text=True)
         native, = json.loads(data)["results"]
-        assert native["painter"] == "headless-cpu"
         return [[rows[y][x] for x, y in points], [tuple(block[0]) for block in native["pixels"]]]
 
     # A wrong release misses the right stand. Probe an interior on each side.
@@ -306,7 +305,7 @@ def check_pictures(binary, out):
         assert sample("foot", f, points) == expected, f
         stale = sample("foot-stale", f, points)
         assert all((a == b) == (f == 42) for a, b in zip(stale, expected)), f
-    print("Preview and N4 CPU contact, ball and shadow samples passed")
+    print("Preview and native contact, ball and shadow samples passed")
 
 
 def verify(out):

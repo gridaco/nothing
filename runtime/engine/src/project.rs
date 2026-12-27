@@ -1,9 +1,10 @@
 //! Resolve authored NCF scenes and editorial timelines into a native render project.
 use crate::font_report::AuthoredFontReport;
-use crate::graphics::{Content, Graphic, VideoClip};
+use crate::graphics::{Exposure, Graphic, Meshes, Scene3d, SceneLayer, UsdInstance, import_meshes};
 use crate::project_watch::InputOwner;
+use crate::render_policy::{ShaderRefused, into_failure};
 use anyhow::{Context, Result, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -152,7 +153,9 @@ impl AuthoringDocument {
                 opening,
             )?
         } else {
-            ncf::standalone_in(&path, bytes, detail, drafts, rate, observe, None, opening)?
+            ncf::standalone_in(
+                &path, bytes, detail, drafts, rate, observe, None, previous, opening,
+            )?
         };
         document.project = document.project.resolve_inputs(base, observe)?;
         Ok(document)
@@ -182,7 +185,7 @@ impl AuthoringDocument {
         use crate::render_snapshot::SnapshotSource;
         let root = &self.picture_root;
         let standalone = self.standalone_scene();
-        let (project, end, viewport) = match source {
+        let (mut project, end, viewport) = match source {
             SnapshotSource::Project => (
                 self.project.clone(),
                 standalone.map(|doc| doc.duration()).transpose()?.flatten(),
@@ -225,6 +228,7 @@ impl AuthoringDocument {
                         None,
                         observe,
                         Some(root),
+                        None,
                         None,
                     )?;
                     let doc = &scene
@@ -272,6 +276,7 @@ impl AuthoringDocument {
                 )
             }
         };
+        project.allow_shaders = self.project.allow_shaders;
         Ok((project, end, viewport))
     }
 
@@ -338,9 +343,7 @@ impl AuthoringDocument {
             })
             .collect::<BTreeMap<_, _>>();
         for key in &self.media {
-            let mut definition = Definition::graphics(Path::new(key), &[]);
-            definition.source = Some(key.into());
-            definitions.insert(key.clone(), definition);
+            definitions.insert(key.clone(), Definition::media(key));
         }
         for (id, file) in &self.compositions {
             let definition =
@@ -372,21 +375,16 @@ impl AuthoringDocument {
     /// CPU preflight of dependencies for an authored edit. Shader compilation uses the render device.
     pub fn validate_assets(&self) -> Result<()> {
         let mut checked = BTreeSet::new();
-        for layer in self.project.graphic_scopes().flatten() {
-            if let Content::Ncf { scene, .. } = &layer.content
-                && checked.insert(Arc::as_ptr(scene))
-            {
-                scene.validate_fonts()?;
+        for layer in self.project.scenes() {
+            if checked.insert(Arc::as_ptr(&layer.scene)) {
+                layer.scene.validate_fonts()?;
             }
         }
-        crate::media::assets::PreparedAnimations::prepare(&self.project, |_| None)?.profiles(
-            &self.project,
-            &Default::default(),
-            true,
-        )?;
+        crate::media::assets::PreparedAnimations::prepare(&self.project, |_| None)?
+            .profiles(&self.project, &Default::default())?;
         crate::export::AudioSourceLengths::default().validate(&self.project.audio)?;
-        preflight_title(&self.project, None)?;
-        crate::graphics::validate_document_artwork(&self.project)
+        import_meshes(&self.project, &Meshes::new(), |_| Ok(()))?;
+        Ok(())
     }
 }
 
@@ -422,8 +420,8 @@ pub(crate) fn load_font_report(path: &Path) -> Result<crate::FontReport> {
     Ok(report.finish())
 }
 
-/// Exact rational frames per second, stored as [numerator, denominator] in this fixture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+/// Exact rational frames per second: numerator and denominator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct FrameRate(pub u32, pub u32);
 
 impl FrameRate {
@@ -436,242 +434,104 @@ impl FrameRate {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+/// What a film shows and plays, with everything that its files place in it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Project {
     pub size: [u32; 2],
     pub fps: FrameRate,
     pub shots: Vec<Shot>,
-    /// Graphics placements in paint order, with nested V2 below the enclosing V2.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Scenes above the shots in paint order, with nested V2 below the enclosing V2.
     pub overlays: Vec<GraphicsPlacement>,
-    #[serde(default, skip_serializing_if = "Title::is_absent")]
-    pub title: Title,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio: Vec<crate::export::AudioClip>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub graphics: Vec<crate::graphics::Graphic>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exposure: Option<crate::graphics::Exposure>,
+    /// One shutter for the whole film. No file can ask for it yet.
+    pub exposure: Option<Exposure>,
+    /// Whether the shaders that its scenes link may run. They are programs, so
+    /// this is up to whoever opens the project, and never written in it.
+    pub allow_shaders: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+/// A scene above the shots.
+#[derive(Clone, Debug, PartialEq)]
 pub struct GraphicsPlacement {
     pub detail: String,
     pub start: u32,
     pub duration: u32,
-    /// The frame of the artwork's own clock shown at the placement's first frame.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    /// The frame of the scene's own clock shown at the placement's first frame.
     pub inpoint: u32,
-    #[serde(default = "default_enabled", skip_serializing_if = "is_enabled")]
     pub enabled: bool,
-    pub graphics: Vec<Graphic>,
-}
-
-fn default_enabled() -> bool {
-    true
-}
-
-fn is_enabled(enabled: &bool) -> bool {
-    *enabled
-}
-
-fn is_zero(value: &u32) -> bool {
-    *value == 0
+    pub scene: SceneLayer,
 }
 
 impl GraphicsPlacement {
-    /// The artwork clock at a film frame inside the placement.
+    /// The scene's clock at a film frame inside the placement.
     pub(crate) fn local_frame(&self, frame: u32) -> Option<u32> {
         frame
             .checked_sub(self.start)
             .filter(|&age| age < self.duration)
             .map(|age| age + self.inpoint)
     }
+}
 
-    /// The first artwork frame the placement no longer shows.
-    pub(crate) fn clock_end(&self) -> u32 {
-        self.inpoint.saturating_add(self.duration)
-    }
+/// A stretch of the film with either a movie or a background, and what stands
+/// over that.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shot {
+    pub cameras: Vec<crate::camera::Camera>,
+    pub camera: Option<String>,
+    pub camera_cuts: Vec<crate::camera::CameraCut>,
+    pub source: Option<PathBuf>,
+    pub duration: u32,
+    /// The frame of the shot's own clock shown at its first frame. Its scene and
+    /// its movie both read it. Camera cuts stay in placement frames.
+    pub inpoint: u32,
+    /// An opaque color in sRGB.
+    pub background: Option<[u8; 3]>,
+    pub graphic: Option<Graphic>,
 }
 
 impl Shot {
-    /// The first artwork frame the placement no longer shows.
-    pub(crate) fn clock_end(&self) -> u32 {
-        self.inpoint.saturating_add(self.duration)
+    /// Black for so many frames. Every shot starts from here.
+    pub fn black(duration: u32) -> Self {
+        Self::colored(duration, [0; 3])
     }
-}
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Shot {
-    #[serde(default)]
-    pub cameras: Vec<crate::camera::Camera>,
-    #[serde(default)]
-    pub camera: Option<String>,
-    #[serde(default)]
-    pub camera_cuts: Vec<crate::camera::CameraCut>,
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub source: Option<PathBuf>,
-    #[serde(default)]
-    pub source_in: u32,
-    pub duration: u32,
-    /// The frame of the shot's own clock shown at its first frame. Artwork and
-    /// footage both read it. Camera cuts stay in placement frames.
-    #[serde(default)]
-    pub inpoint: u32,
-    #[serde(default)]
-    pub background: Option<Background>,
-    /// Shot-local graphics paint above the base and below project-wide graphics.
-    #[serde(default)]
-    pub graphics: Vec<Graphic>,
-}
-
-impl Serialize for Shot {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        let mut shot = serializer.serialize_map(None)?;
-        if !self.cameras.is_empty() {
-            shot.serialize_entry("cameras", &self.cameras)?;
-        }
-        if let Some(camera) = &self.camera {
-            shot.serialize_entry("camera", camera)?;
-        }
-        if !self.camera_cuts.is_empty() {
-            shot.serialize_entry("camera_cuts", &self.camera_cuts)?;
-        }
-        if let Some(name) = &self.name {
-            shot.serialize_entry("name", name)?;
-        }
-        if let Some(source) = &self.source {
-            shot.serialize_entry("source", source)?;
-            // Media sessions can address a zero trim through its existing JSON pointer.
-            shot.serialize_entry("source_in", &self.source_in)?;
-        }
-        shot.serialize_entry("duration", &self.duration)?;
-        if self.inpoint != 0 {
-            shot.serialize_entry("inpoint", &self.inpoint)?;
-        }
-        if let Some(background) = &self.background {
-            shot.serialize_entry("background", background)?;
-        }
-        if !self.graphics.is_empty() {
-            shot.serialize_entry("graphics", &self.graphics)?;
-        }
-        shot.end()
-    }
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Background {
-    /// Opaque sRGB color.
-    pub color: [u8; 3],
-    /// Amplitude of stationary grain in 8-bit sRGB levels.
-    #[serde(default)]
-    pub grain: u8,
-    #[serde(default)]
-    pub seed: u32,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Backplate {
-    /// Horizontal and vertical pixels around the measured line block.
-    pub padding: [u16; 2],
-    pub rgba: [u8; 4],
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Title {
-    pub text: String,
-    pub font: PathBuf,
-    pub font_size: u32,
-    pub width: u32,
-    pub position: [i32; 2],
-    pub start: u32,
-    pub fade_frames: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub backplate: Option<Backplate>,
-}
-
-impl Default for Title {
-    fn default() -> Self {
+    /// One color for so many frames.
+    pub fn colored(duration: u32, color: [u8; 3]) -> Self {
         Self {
-            text: String::new(),
-            font: PathBuf::new(),
-            font_size: 16,
-            width: 1,
-            position: [0, 0],
-            start: 0,
-            fade_frames: 0,
-            backplate: None,
+            cameras: vec![],
+            camera: None,
+            camera_cuts: vec![],
+            source: None,
+            duration,
+            inpoint: 0,
+            background: Some(color),
+            graphic: None,
         }
     }
-}
 
-impl Title {
-    fn is_absent(&self) -> bool {
-        self == &Self::default()
-    }
-}
-
-/// A parent span gates placement, while a video's own start is measured on its
-/// owning shot or project clock. None visits all assets, including hidden ones.
-pub(crate) fn collect_video_clips<'a>(
-    layers: &'a [Graphic],
-    frame: Option<u32>,
-    clips: &mut Vec<&'a VideoClip>,
-) {
-    for layer in layers {
-        let local = match frame {
-            Some(parent) => match layer.local_frame(parent) {
-                Some(local) => Some(local),
-                None => continue,
-            },
-            None => None,
-        };
-        match &layer.content {
-            Content::Video(clip) => clips.push(clip),
-            Content::Scene3d(scene) => {
-                for surface in scene.models.iter().flat_map(|m| &m.surfaces) {
-                    collect_video_clips(&surface.layers, local, clips);
-                }
-            }
-            Content::Group { children } | Content::TransformGroup { children } => {
-                collect_video_clips(children, local, clips)
-            }
-            _ => {}
-        }
+    pub(crate) fn scene_3d(&self) -> Option<&Scene3d> {
+        self.graphic.as_ref()?.as_scene_3d()
     }
 }
 
 impl Project {
+    /// These shots one after the other, with nothing above them and no sound.
+    pub fn of(size: [u32; 2], fps: FrameRate, shots: Vec<Shot>) -> Self {
+        Self {
+            size,
+            fps,
+            shots,
+            overlays: vec![],
+            audio: vec![],
+            exposure: None,
+            allow_shaders: false,
+        }
+    }
+
     #[cfg(feature = "host-audio")]
     pub(crate) fn ncf_has_reference(&self, path: &Path) -> bool {
-        fn references(layers: &[Graphic], path: &Path) -> bool {
-            layers.iter().any(|layer| match &layer.content {
-                Content::Ncf { scene, .. } => scene.references_artwork(path),
-                Content::Group { children } | Content::TransformGroup { children } => {
-                    references(children, path)
-                }
-                _ => false,
-            })
-        }
-
-        references(&self.graphics, path)
-            || self
-                .shots
-                .iter()
-                .any(|shot| references(&shot.graphics, path))
-            || self
-                .overlays
-                .iter()
-                .any(|overlay| references(&overlay.graphics, path))
+        self.scenes()
+            .any(|layer| layer.scene.references_artwork(path))
     }
 
     /// A folder opens through its composition index.
@@ -705,15 +565,6 @@ impl Project {
         Ok(AuthoringDocument::load(path, None)?.project)
     }
 
-    /// Load a native renderer study from its private JSON representation.
-    #[cfg(test)]
-    pub(crate) fn load_fixture(path: &Path) -> Result<Self> {
-        let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
-        let project: Self = serde_json::from_slice(&bytes)
-            .with_context(|| format!("read native fixture {}", path.display()))?;
-        project.resolved(path.parent().context("fixture needs a parent directory")?)
-    }
-
     /// Open a standalone NCF scene with a separate picture sampling grid.
     pub fn load_at_rate(path: &Path, rate: FrameRate) -> Result<Self> {
         Ok(AuthoringDocument::load_at_rate(path, rate)?.project)
@@ -725,42 +576,50 @@ impl Project {
         })
     }
 
-    pub(crate) fn graphic_scopes(&self) -> impl Iterator<Item = &[Graphic]> {
-        self.local_graphic_scopes()
-            .map(|(layers, _)| layers)
-            .chain(std::iter::once(self.graphics.as_slice()))
+    /// The files of the shaders that its scenes link.
+    pub fn shader_files(&self) -> BTreeSet<&Path> {
+        self.scenes()
+            .flat_map(|layer| layer.scene.shader_files())
+            .collect()
     }
 
-    pub(crate) fn local_graphic_scopes(&self) -> impl Iterator<Item = (&[Graphic], u32)> {
+    /// Fail if a shader may not run that some frame could need. Painting such
+    /// a frame would fail as well, but only then.
+    pub fn check_shaders(&self) -> Result<()> {
+        if self.allow_shaders {
+            return Ok(());
+        }
+        let files = self.shader_files();
+        let Some(file) = files.first() else {
+            return Ok(());
+        };
+        let refused = ShaderRefused(file.to_path_buf());
+        Err(into_failure(refused.into(), "shader_refused", "open"))
+    }
+
+    /// Every scene that it shows, also those on models in 3D and those of
+    /// overlays that are switched off.
+    pub(crate) fn scenes(&self) -> impl Iterator<Item = &SceneLayer> {
         self.shots
             .iter()
-            .map(|s| (s.graphics.as_slice(), s.clock_end()))
-            .chain(
-                self.overlays
-                    .iter()
-                    .map(|p| (p.graphics.as_slice(), p.clock_end())),
-            )
+            .filter_map(|shot| shot.graphic.as_ref())
+            .flat_map(Graphic::scenes)
+            .chain(self.overlays.iter().map(|overlay| &overlay.scene))
     }
 
-    pub(crate) fn graphic_scopes_mut(&mut self) -> impl Iterator<Item = &mut [Graphic]> {
+    pub(crate) fn scenes_mut(&mut self) -> impl Iterator<Item = &mut SceneLayer> {
         self.shots
             .iter_mut()
-            .map(|s| s.graphics.as_mut_slice())
-            .chain(self.overlays.iter_mut().map(|p| p.graphics.as_mut_slice()))
-            .chain(std::iter::once(self.graphics.as_mut_slice()))
+            .filter_map(|shot| shot.graphic.as_mut())
+            .flat_map(Graphic::scenes_mut)
+            .chain(self.overlays.iter_mut().map(|overlay| &mut overlay.scene))
     }
 
-    pub(crate) fn video_clips(&self) -> Vec<&VideoClip> {
-        let mut clips = Vec::new();
-        for layers in self.graphic_scopes() {
-            collect_video_clips(layers, None, &mut clips);
-        }
-        clips
-    }
-
-    #[cfg(test)]
-    pub(crate) fn resolved(self, base: &Path) -> Result<Self> {
-        self.resolve_inputs(base, &mut |_, _| {})
+    pub(crate) fn models(&self) -> impl Iterator<Item = &UsdInstance> {
+        self.shots
+            .iter()
+            .filter_map(Shot::scene_3d)
+            .flat_map(|scene| &scene.models)
     }
 
     fn resolve_inputs(
@@ -772,29 +631,21 @@ impl Project {
             *path = normalize(&base.join(&*path));
             observe(path, owner);
         };
-        let edit = &mut self;
-        for (index, shot) in edit.shots.iter_mut().enumerate() {
+        for (index, shot) in self.shots.iter_mut().enumerate() {
             let owner = InputOwner::Shot(index);
             if let Some(path) = &mut shot.source {
                 resolve(path, owner);
             }
-            crate::graphics::resolve(&mut shot.graphics, &mut |path| resolve(path, owner));
+            if let Some(Graphic::Scene3d(scene)) = &mut shot.graphic {
+                for model in &mut scene.models {
+                    resolve(&mut model.source, owner);
+                }
+            }
         }
-        for (index, overlay) in edit.overlays.iter_mut().enumerate() {
-            crate::graphics::resolve(&mut overlay.graphics, &mut |path| {
-                resolve(path, InputOwner::Overlay(index))
-            });
-        }
-        if !edit.title.font.as_os_str().is_empty() {
-            resolve(&mut edit.title.font, InputOwner::ProjectPicture);
-        }
-        crate::graphics::resolve(&mut edit.graphics, &mut |path| {
-            resolve(path, InputOwner::ProjectPicture)
-        });
-        for (index, clip) in edit.audio.iter_mut().enumerate() {
+        for (index, clip) in self.audio.iter_mut().enumerate() {
             resolve(&mut clip.source, InputOwner::Audio(index));
         }
-        edit.validate()?;
+        self.validate()?;
         Ok(self)
     }
 
@@ -820,71 +671,23 @@ impl Project {
                 shot.source.is_some() != shot.background.is_some(),
                 "shot requires exactly one of source or background"
             );
-            ensure!(
-                shot.source.is_some() || shot.source_in == 0,
-                "source_in requires a media source"
-            );
-            shot.source_in
-                .checked_add(shot.inpoint)
-                .and_then(|first| first.checked_add(shot.duration))
+            shot.inpoint
+                .checked_add(shot.duration)
                 .context("source range overflow")?;
-            ensure!(
-                shot.source.is_some() || crate::graphics::history_depth(&shot.graphics, None) == 0,
-                "source history requires a V1 shot with a media source"
-            );
+            if let Some(scene) = shot.scene_3d() {
+                scene.validate()?;
+            }
         }
-        ensure!(
-            crate::graphics::history_depth(&self.graphics, None) == 0,
-            "place source history on the V1 media shot that owns the source"
-        );
-        ensure!(
-            !crate::camera::contains_scene3d(&self.graphics),
-            "scene3d requires a V1 picture placement with a perspective camera"
-        );
         for p in &self.overlays {
-            ensure!(
-                !crate::camera::contains_scene3d(&p.graphics),
-                "scene3d requires a V1 picture placement with a perspective camera"
-            );
             ensure!(
                 p.duration > 0 && p.start.checked_add(p.duration).is_some_and(|v| v <= end),
                 "graphics placement {} exceeds project duration",
                 p.detail
             );
-            ensure!(
-                !crate::graphics::uses_footage(&p.graphics),
-                "graphics placement {} has no primary footage; use a video layer",
-                p.detail
-            );
         }
-        for (layers, duration) in self.local_graphic_scopes() {
-            crate::graphics::validate(layers, duration)?;
-        }
-        ensure!(
-            (1..=crate::MAX_SURFACE_DIMENSION).contains(&self.title.width),
-            "invalid paragraph width"
-        );
-        ensure!(
-            (1..=512).contains(&self.title.font_size),
-            "invalid font size"
-        );
-        crate::graphics::validate(&self.graphics, end)?;
         if let Some(exposure) = self.exposure {
             exposure.validate()?;
         }
         crate::export::validate_audio(&self.audio, self.fps, end)
     }
-}
-
-pub(crate) fn preflight_title(edit: &Project, old: Option<&Project>) -> Result<()> {
-    if old.is_none_or(|p| {
-        p.title.text != edit.title.text
-            || p.title.font != edit.title.font
-            || p.title.width != edit.title.width
-            || p.title.font_size != edit.title.font_size
-            || p.title.backplate != edit.title.backplate
-    }) {
-        crate::render::text::paint_project_title(&edit.title)?;
-    }
-    Ok(())
 }

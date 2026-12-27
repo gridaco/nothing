@@ -29,10 +29,6 @@ impl RevisionChange {
             timeline: TimelineChange::Unknown,
         })
     }
-
-    pub fn whole_project_after(previous: u64) -> Result<Self> {
-        Self::after(previous, ProjectDamage::all())
-    }
 }
 
 /// Potentially changed output over half-open project-frame ranges. Audio ranges
@@ -71,7 +67,10 @@ impl OutputDamage {
     }
 }
 
+/// Sort ranges, join those that touch, and leave out empty ones. A use that shows
+/// only a part of a composition can cut off both the old and the new end of a row.
 fn merge_ranges(ranges: &mut Vec<[u32; 2]>) {
+    ranges.retain(|[start, end]| start < end);
     ranges.sort_unstable();
     ranges.dedup_by(|next, previous| {
         if next[0] <= previous[1] {
@@ -171,19 +170,16 @@ fn picture_damage(
 ) -> OutputDamage {
     let Project {
         size,
-        title,
-        graphics,
         exposure,
         shots,
         overlays,
+        allow_shaders,
         fps: _,
         audio: _,
     } = new;
     if old.size != *size
-        || old.title != *title
-        || old.graphics != *graphics
         || old.exposure != *exposure
-        || changed.contains(&InputOwner::ProjectPicture)
+        || old.allow_shaders != *allow_shaders
         || old.shots.len() != shots.len()
         || old.overlays.len() != overlays.len()
     {
@@ -198,7 +194,7 @@ fn picture_damage(
         if old_start != new_start || old_end != new_end
             || changed.contains(&InputOwner::Shot(index))
             // The USD resolver may consult layers and textures outside the direct manifest.
-            || crate::camera::contains_scene3d(&after.graphics)
+            || after.scene_3d().is_some()
             || !same_shot_artwork(before, after)
         {
             ranges.extend([[old_start, old_end], [new_start, new_end]]);
@@ -218,7 +214,7 @@ fn picture_damage(
                 && before.start == after.start
                 && before.inpoint == after.inpoint
                 && before.enabled == after.enabled
-                && before.graphics == after.graphics;
+                && before.scene == after.scene;
             if only_end {
                 let ends = [before.duration, after.duration];
                 ranges.push([
@@ -241,21 +237,18 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
         cameras,
         camera,
         camera_cuts: _,
-        name: _,
         source,
-        source_in,
         duration: _,
         inpoint,
         background,
-        graphics,
+        graphic,
     } = after;
     before.cameras == *cameras
         && before.camera == *camera
         && before.source == *source
-        && before.source_in == *source_in
         && before.inpoint == *inpoint
         && before.background == *background
-        && before.graphics == *graphics
+        && before.graphic == *graphic
 }
 
 fn compare_cuts(before: &Shot, after: &Shot, origin: u32, ranges: &mut Vec<[u32; 2]>) {
@@ -608,6 +601,71 @@ mod tests {
     }
 
     #[test]
+    fn a_use_that_cuts_off_the_ends_of_a_trimmed_row_names_no_empty_range() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::write(
+            root.join("plate.nothing"),
+            r##"<scene background="#FFFFFFFF"/>"##,
+        )?;
+        fs::write(
+            root.join("card.nothing"),
+            r##"<scene><shape><rect width="10" height="5"/><fill><paint><solid color="#112233FF"/></paint></fill></shape></scene>"##,
+        )?;
+        // All of the act, its first half and its second half.
+        fs::write(
+            root.join("composition.timeline"),
+            "composition fps 30/1 size 64x36\n[0,24) V1 act\n[24,36) V1 act\n[36,48) V1 act in 12\n",
+        )?;
+        let film = |card: &str| {
+            let rows = format!("[0,24) V1 ../plate.nothing\n{card}\n");
+            nest(root, "act", &rows)?;
+            ProjectInputs::load(root)
+        };
+        let old = film("[4,16) V2 ../card.nothing")?;
+
+        let longer = film("[4,20) V2 ../card.nothing")?;
+        assert_eq!(
+            timeline(&old, &longer),
+            TimelineChange::Known {
+                occurrences: vec![
+                    entry("V1:act@0/V2:card.nothing@4", &[[4, 20]]),
+                    entry("V1:act@24/V2:card.nothing@4", &[[28, 36]]),
+                    entry("V1:act@36/V2:card.nothing@4", &[[36, 44]]),
+                ],
+                thumbnails: vec![
+                    entry("V1:act@0", &[[16, 20]]),
+                    entry("V1:act@0/V2:card.nothing@4", &[[16, 20]]),
+                    entry("V1:act@36", &[[40, 44]]),
+                    entry("V1:act@36/V2:card.nothing@4", &[[40, 44]]),
+                ],
+            }
+        );
+        assert_eq!(
+            compare(&old, &longer).picture,
+            ranges(&[[16, 20], [40, 44]])
+        );
+
+        // The last use shows neither the old nor the new start.
+        let later = film("[6,20) V2 ../card.nothing in 2")?;
+        let TimelineChange::Known { thumbnails, .. } = timeline(&longer, &later) else {
+            panic!("the rows still match");
+        };
+        let named: Vec<_> = thumbnails.iter().map(|row| row.path.as_str()).collect();
+        assert_eq!(
+            named,
+            [
+                "V1:act@0",
+                "V1:act@0/V2:card.nothing@6",
+                "V1:act@24",
+                "V1:act@24/V2:card.nothing@6",
+                "V1:act@36/V2:card.nothing@6",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn reordered_shots_keep_their_identity_and_name_only_what_changed_place() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
@@ -906,7 +964,7 @@ mod tests {
         );
         fs::write(&master, &off)?;
         assert!(new.1.check().is_err());
-        new.1.refresh_index_observation(root)?;
+        new.1.written(&master);
         new.1.check()?;
         let saved = ProjectInputs::load(root)?;
         assert_eq!(saved.0.project, new.0.project);

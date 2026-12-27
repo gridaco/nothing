@@ -29,7 +29,11 @@ const keyKinds = new Map([
   ['PointList', 'Point list'],
   ['Path', 'Path commands'],
   ['Focus', 'Scalar with held transitions at zero'],
+  ['Control', 'Scalar or color channels'],
 ]);
+// Syntax that isn't settled. A trial belongs to an open proposal. What is
+// provisional has its rules in the specification, for the format owner to review.
+const statusNotes = new Map([['Trial', 'Spatial trial.'], ['Provisional', 'Level 2, provisional.']]);
 const ownerAnnotations = [
   'Xml', 'Title', 'Summary', 'Spec', 'Parents', 'TrialParents', 'DefaultOverride', 'ValuesOverride',
   'Meaning', 'Constraint', 'Status', 'Abstract',
@@ -49,7 +53,7 @@ function annotations(node, allowed) {
     const expected = ['Required', 'Abstract', 'Target'].includes(name) ? undefined : ['Keys', 'Status'].includes(name) ? 'identifier' : 'string';
     if (rhs?.type !== expected) throw new Error(`${node.name}: invalid value for ${name}`);
     const value = rhs?.type === 'string' ? JSON.parse(rhs.value) : rhs?.value ?? true;
-    if (!value || (name === 'Status' && value !== 'Trial')) {
+    if (!value || (name === 'Status' && !statusNotes.has(value))) {
       throw new Error(`${node.name}: invalid value for ${name}`);
     }
     result.set(name, value);
@@ -385,6 +389,10 @@ const specLabels = {
   'graphics.md#path-data': 'SVG path data',
   'filters.md#inset-box-shadows': 'Inset box shadows',
   'filters.md#operations': 'Source filter operations',
+  'filters.md#shaders': 'Shaders',
+  'filters.md#the-shader-file': 'The shader file',
+  'filters.md#controls': 'Controls of a shader',
+  'filters.md#on-a-camera': 'Filters on a camera',
   'sequences.md#sequence': 'Sequence placement and clock',
   'sequences.md#audio-sampling-and-mixing': 'Audio sampling and mixing',
   'performances.md#actions': 'Actions',
@@ -569,14 +577,13 @@ function groupByName(entries) {
 }
 
 function statusNote(status) {
-  if (status === 'Trial') return 'Spatial trial.';
-  return '';
+  return statusNotes.get(status) ?? '';
 }
 
 function renderElementIndex(elements, entries) {
   const lines = [
     ...header('Elements', 'Find XML tags in the .nothing scene format and see what each element does.'),
-    'Each tag links to its reference article. The spatial trial identifies proposed syntax.',
+    'Each tag links to its reference article. The spatial trial identifies proposed syntax. Provisional syntax has rules that the format owner still reviews.',
     '',
   ];
   for (const [name] of groupByName(entries)) {
@@ -742,9 +749,11 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
       else if (parents.includes('property')) {
         const owners = [...elements.values()].filter((owner) => owner.children.has(xml));
         const levelOne = owners.filter(({ status }) => !status).map(({ xml }) => elementLink(xml));
-        const trial = owners.filter(({ status }) => status === 'Trial').map(({ xml }) => elementLink(xml));
+        const unsettled = (kind) => owners.filter(({ status }) => status === kind).map(({ xml }) => elementLink(xml));
+        const [trial, provisional] = ['Trial', 'Provisional'].map(unsettled);
         lines.push(`Use directly under a keyable property owner. The selected property must support keys in that context. Level 1 owners are ${levelOne.join(', ')}.`, '');
         if (trial.length) lines.push(`The spatial trial also allows ${trial.join(', ')} as a property owner.`, '');
+        if (provisional.length) lines.push(`Provisional Level 2 owners are ${provisional.join(', ')}.`, '');
       } else if (parents.length) lines.push(`Allowed parents are ${parents.map(elementLink).join(', ')}.`, '');
       if (trialParents.length) {
         lines.push(`The [spatial trial](../../rfcs/spatial-cameras.md) also allows ${trialParents.map(elementLink).join(', ')}.`, '');
@@ -754,7 +763,7 @@ export function renderPages({ elements, types }, inventory = vocabulary) {
       const related = [...types.values()].filter((type) => type.base === name || type.traits.includes(name));
       if (related.length) lines.push(`Related pages in this reference are ${related.map(link).join(', ')}.`, '');
     }
-    if (status === 'Trial') lines.push('Spatial trial.', '');
+    if (status) lines.push(statusNote(status), '');
     if (base) lines.push(`Inherits from ${link(types.get(base))}.`, '');
     if (traits.length) lines.push(`Includes ${traits.map((trait) => link(types.get(trait))).join(', ')}.`, '');
     if (constraint) lines.push(constraint, '');

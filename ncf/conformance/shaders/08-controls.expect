@@ -1,0 +1,22 @@
+# The first key's values.
+frame 0: ink 6 12 #808080
+frame 0: ink 32 12 #000000
+frame 0: ink 46 12 #D02020
+frame 0: ink 52 12 #808080
+frame 0: clear 6 32
+# A quarter of the way: 4 units.
+frame 2: ink 6 12 #D02020
+frame 2: ink 10 12 #808080
+# Halfway: 8 units, and the gray between the two colors as they are written.
+frame 4: ink 10 12 #D02020
+frame 4: ink 14 12 #808080
+frame 4: ink 32 12 #808080
+frame 4: ink 52 12 #D02020
+frame 4: ink 58 12 #808080
+# The placement appears with 8 units already painted.
+frame 4: ink 10 32 #D02020
+frame 4: ink 14 32 #808080
+# The last key stays.
+frame 9: ink 18 12 #D02020
+frame 9: clear 32 12
+frame 9: ink 18 32 #D02020

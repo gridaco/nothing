@@ -2,11 +2,10 @@
 
 The native Rust engine accepts bounded asynchronous picture requests. An
 instance can serve several project sessions, and several instances can run in
-one process. The instance selects the compositor backend and artwork painter.
-The compositor uses Metal on macOS. Use `RenderPainter::Cpu` for CPU artwork
-rasterization or `RenderPainter::Gpu` for GPU artwork painting in a build with
-`skia-gpu`. The default follows the build and honors `NOTHING_SKIA_GPU=0`.
-Both painters use the same request clocks. [Design and acceptance cases](../wg/rfcs/0014-render-requests.md) · [Rust API](../engine/src/render_runtime.rs)
+one process. The instance selects the graphics backend, which is Metal on
+macOS. One painter draws every scene there. The environment variable
+`NOTHING_SKIA_GPU` used to choose between two painters, and setting it is an
+error now. [Design and acceptance cases](../wg/rfcs/0014-render-requests.md) · [Rust API](../engine/src/render_runtime.rs)
 
 ## Sources and samples
 
@@ -41,25 +40,60 @@ across later requests. [Live reload](host-protocol.md#live-project-reload)
 ## Render policy and diagnostics
 
 Best effort is the default. Engine preparation and picture evaluation use
-the same recovery policy for direct and scheduled callers. A recognized GPU
-artwork failure under automatic painter selection can retry the same sample
-with CPU artwork. The compositor still uses Metal on macOS. A recognized
+the same recovery policy for direct and scheduled callers. A recognized
 recoverable device loss can retry on a fresh device with the same selection.
-An explicit painter selection is honored. There is at most one recovery
-attempt per picture, including preparation, and it uses the same accepted
-inputs, sample, dimensions, and fidelity. Cancellation takes precedence over
-retry when the request is no longer wanted.
+There is at most one recovery attempt per picture, including preparation,
+and it uses the same accepted inputs, sample, dimensions, and fidelity.
+Cancellation takes precedence over retry when the request is no longer
+wanted. A picture that the painter can't draw, or that needs something the
+graphics card refuses, fails with the code `gpu_artwork_failed` and its
+reason. If a scene has too much on it for the painter, the reason names its
+file. The next picture is tried as usual.
 
-A successful picture carries its actual painter, fidelity, and any sampled
-diagnostics. A diagnostic has a stable code and phase, a message, an
-optional source location, and the recovery when applicable. Cached artwork
-and pictures retain applicable diagnostics. Admission refusals and
-cancellations keep their existing semantics. Failures expose a diagnostic
-with the operation that failed. An unknown evaluator fault, unavailable
-pinned input, or unsupported authored feature fails the requested sample.
+A picture is handed out only if the graphics card finished all work for it.
+macOS lets the card give up on a single pass and go on without a word, so
+the engine asks how each pass ended. If one failed, the device counts as lost.
+On Windows and Linux the system reports a card that gave up as a lost
+device. The diagnostic says why. On macOS it also names the pass, with the
+scene file that it paints.
+[How the card is asked](../engine/src/render/gpu/card.rs)
 
-Strict mode requires the initially selected painter and refuses a sampled
-missing-family substitution or missing-glyph mark. It permits ordinary
+A scene can link [shaders](../../ncf/spec/filters.md#shaders) that somebody
+wrote. A shader is a program, so the engine runs those of a project only if
+its caller says that they may. The CLI, the sidecar and the native player say
+so with `--allow-shaders`, `RenderSession::open_snapshot` with its last input.
+Without that, a picture that needs one fails with the code `shader_refused`,
+and every other picture is as usual. `Project::check_shaders` gives the same
+answer at once, for a caller that doesn't want to come to that picture first.
+Reading, checking and inspecting a project run nothing and need no consent.
+A session that is open can get consent for its next revision.
+[Consent in the host protocol](host-protocol.md#shaders-need-consent)
+
+A mistake that shows only while a shader runs fails the picture with the code
+`shader_failed`. A distance below zero is one, and so is a loop that never
+ends. The graphics card isn't to blame, so nothing is tried on a fresh
+device. For both codes the source location is the shader's file, with the line
+and column if the mistake has them. The message also names the scene and the
+element that links the file.
+
+If the graphics card gives up on a shader, in a picture and in its second
+try, the shader has had its chance. Until its file changes, every picture
+that needs it fails with `shader_failed`, in all sessions of the process.
+Each further try would cost every open program its graphics. If the system
+doesn't say which pass it was, that goes for each shader of the picture. A
+second try that nobody waited for is the next picture.
+
+A successful picture carries its painter, fidelity, and any sampled
+diagnostics. The painter is always `gpu`. A diagnostic has a stable code and
+phase, a message, an optional source location, and the recovery when
+applicable. Cached artwork and pictures retain applicable diagnostics.
+Admission refusals and cancellations keep their existing semantics. Failures
+expose a diagnostic with the operation that failed. An unknown evaluator
+fault, unavailable pinned input, or unsupported authored feature fails the
+requested sample.
+
+Strict mode refuses a sampled missing-family substitution or missing-glyph
+mark. It permits ordinary
 font coverage fallback and matching a weight within a family. It permits
 rebuilding the device with the same rendering selection. Strictness belongs
 to the requested operation and does not change document validity. The
@@ -69,6 +103,22 @@ that cannot be completed fails in either mode. Device recovery covers picture
 composition and its readback. Failure while extracting live material textures
 for path tracing is a Final error.
 [Recovery contract](../wg/rfcs/0014-render-requests.md#recovery-and-strict-rendering) · [Native diagnostic transport](host-protocol.md#render-diagnostics)
+
+## Drafts and finished pictures
+
+A picture is finished unless its request permits a draft. A draft paints
+scenes in half as many passes. Edges are a little coarser, and everything
+else is the same. The picture says which one it is: its fidelity is `draft`
+or `raster`. A request that permits a draft can still get a finished
+picture, because one was kept or because the frame shows no scene.
+
+A host permits drafts while something moves, and asks once more for the
+picture that stays. `RenderStream::submit_draft` permits one. Everything
+that `RenderSession::submit` returns is finished, and so is everything that
+is written to a file: `nothing render`, thumbnails and exports. Drafts of
+path-traced scenes are a matter of their own. They come without being asked
+for, and a Final follows them.
+[Passes](../docs/performance/rendering.md#passes) · [Drafts in the host protocol](host-protocol.md#drafts-while-something-moves)
 
 ## Output resolution and current support
 
@@ -125,8 +175,8 @@ fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion;
     let instance = RenderInstance::new(RenderBackend::Auto, 2)?;
     let a = instance.open_session()?;
     let b = instance.open_session()?;
-    let a_snapshot = a.open_snapshot(first, 0, RenderSource::Project)?;
-    let b_snapshot = b.open_snapshot(second, 0, RenderSource::Project)?;
+    let a_snapshot = a.open_snapshot(first, 0, RenderSource::Project, false)?;
+    let b_snapshot = b.open_snapshot(second, 0, RenderSource::Project, false)?;
     let a_request = a.submit(&a_snapshot, SampleTime::Frame(0), [640, 360])?;
     let b_request = b.submit(&b_snapshot, SampleTime::Frame(0), [640, 360])?;
     Ok([a_request.wait(), b_request.wait()])
@@ -137,15 +187,14 @@ fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion;
 
 The CLI `nothing render` submits exact samples and writes its PNGs and receipt
 in the requested order, including repeated frame numbers. The output directory
-is published after every frame succeeds. The optional `--final` mode follows
+is published after every frame succeeds. Its frames are never drafts. The optional `--final` mode follows
 the Cycles Final evaluator. [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
 
 The CLI `render`, `thumbnail`, and `export` commands accept `--strict`.
 Warnings go to stderr and successful receipts carry structured diagnostics.
-PNG batches and MP4 jobs publish atomically with one effective painter. If a
-painter switch occurs after frames were staged, the job discards staging and
-restarts once with the same accepted inputs. Movie delivery requires Final
-for path-traced scenes. The Electron export dialog can select strict rendering
+PNG batches and MP4 jobs publish atomically. A lost device is replaced once
+in the middle of a job, and the frame it was lost in is painted again. Movie
+delivery requires Final for path-traced scenes. The Electron export dialog can select strict rendering
 for that job independently of the viewer.
 The MP4 export report's `rgba_sha256` hashes the RGBA bytes of all delivered
 frames in order, before color conversion and encoding.

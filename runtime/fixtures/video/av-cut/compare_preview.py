@@ -1,4 +1,4 @@
-"""Compare all full-quality inspection PNGs to the RGBA digest from an n4 export."""
+"""Compare all full-quality inspection PNGs to the RGBA digest that `nothing export` prints."""
 import argparse
 import hashlib
 import json

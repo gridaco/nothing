@@ -1,0 +1,21 @@
+# The stripe stands 4 to 12 pixels from the left of the frame, over the plate
+# and over the background alike. The camera's zoom doesn't widen it.
+frame 0: clear 2 16
+frame 0: ink 6 16 #D02020
+frame 0: ink 10 16 #D02020
+frame 0: ink 14 16 #808080
+frame 0: ink 36 16 #808080
+frame 0: clear 42 16
+frame 0: ink 6 2 #D02020
+frame 3: ink 6 2 #D02020
+
+# After the cut the other camera shows the plate in its own size, and paints
+# nothing over it.
+frame 4: ink 18 16 #808080
+frame 4: clear 26 26
+frame 4: clear 36 16
+# The placed scene has its stripe 4 to 8 units from the left of its own frame.
+# The placement's shader then turned it blue.
+frame 4: ink 2 8 #808080
+frame 4: ink 6 8 #2020D0
+frame 4: ink 12 8 #808080

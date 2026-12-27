@@ -6,6 +6,8 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary in 
 
 The [performance](../spec/performances.md) fields `inputs`, `rate`, `fade-in`, `fade-out`, `axis` and `action` stay opaque on older owners even in a rig. On `animate`, `action` becomes a reference only when the scene declares an action. Namespaced attributes always remain metadata.
 
+A [shader](../spec/filters.md#shaders) and a `filter` on a camera belong to Level 2 and are provisional. The control's `name` stays opaque on every other element.
+
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
 A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds tonal artwork, width profiles, protected ends, closing loops, progressive reveal and scattered copies. [Brush strokes](../spec/brush-strokes.md) · [Progressive reveal](../spec/brush-strokes.md#progressive-reveal) · [Scattered copies](../spec/brush-strokes.md#scattered-copies)
@@ -43,6 +45,9 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `filter`, `backdrop-filter` | `blur` |  | Isotropic Gaussian blur of the previous image. |
 | `filter` | `drop-shadow` |  | Composite the previous image over a tinted, offset blur of its alpha. |
 | `filter` | `inner-shadow` |  | Tint the previous image inside its alpha silhouette, preserving alpha. |
+| `filter` | `shader` |  | Level 2, provisional. Repaint the previous image with an author's WGSL function. |
+| `shader` | `param` |  | Level 2, provisional. A value for one control of the function. One for each, in any order. |
+| `camera` | `filter` |  | Level 2, provisional. Ordered operations on the scene's finished picture while this camera is in use. Each repeats the edge of the frame. At most one. |
 | `shape` | `box-shadow` |  | Independent outer or inset shadow of the rectangle geometry. |
 | `shape`, `group`, `sequence` | `mask` |  | Apply coverage from one source shape or mesh. |
 | `scene`, `plane`, `group`, `sequence`, `shape` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
@@ -149,6 +154,9 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `box-shadow` | `spread` |  | Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening. |
 | `solid`, `drop-shadow`, `inner-shadow`, `box-shadow` | `color` |  | Eight-digit hexadecimal RGBA. |
 | `sequence`, `brush` | `href` |  | Source reference relative to the declaring file. |
+| `shader` | `href` |  | Level 2, provisional. Local .wgsl file relative to the declaring file. Static. |
+| `param` | `name` |  | Level 2, provisional. The control's name in the function, once in a shader. Any name WGSL allows, except p, color, source, bounds and those that begin with nothing_. Static. |
+| `param` | `value` |  | Level 2, provisional. A finite number or #RRGGBBAA. Scalar or color keys, all of the same kind. |
 | `image`, `mesh` | `href` |  | Local PNG, JPEG, static WebP, single-image GIF or static SVG relative to the declaring file. Static. |
 | `image` | `preserveAspectRatio` |  | Center and cover using xMidYMid slice, also the default. Held keys. |
 | `gradient` | `type` | `linear`, `radial`, `sweep`, `diamond` | How the ramp maps onto the shape. |

@@ -31,7 +31,7 @@ runtime/target/debug/nothing render ncf/examples/brush-strokes/arrow.nothing --f
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/brush-strokes/arrow.nothing --frame 0 -o /tmp/arrow.svg
 ```
 
-Nothing paints on the GPU by default, and `NOTHING_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink and in the wash's swatch. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
+An earlier painter of Nothing drew the pictures in the record. On these scenes today's differs from it at the edges of the ink. Streaks thinner than a pixel fade evenly.
 
 For a scene that moves, render its frames and encode them.
 

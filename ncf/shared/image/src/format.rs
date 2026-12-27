@@ -38,7 +38,7 @@ impl Format {
 
 pub fn reference(href: &str) -> Result<Format, &'static str> {
     let path = Path::new(href);
-    if !path.is_relative() || href.contains(':') || href.starts_with('\\') {
+    if path.has_root() || href.contains(':') || href.starts_with('\\') {
         return Err("expected a local relative reference");
     }
     Format::for_path(path)

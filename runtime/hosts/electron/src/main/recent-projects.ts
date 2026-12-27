@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
+import { saveUserFile } from './user-file.ts';
 
 const recentLimit = 12;
 const runNative = promisify(execFile);
@@ -22,11 +22,9 @@ function projectPath(path: string): string | undefined {
 }
 
 export class RecentProjects {
-  private readonly userData: string;
   private readonly file: string;
 
   constructor(userData: string) {
-    this.userData = userData;
     this.file = join(userData, 'recent-projects.json');
   }
 
@@ -49,20 +47,7 @@ export class RecentProjects {
     const directory = projectPath(path);
     if (!directory) return;
 
-    const paths = [directory, ...this.paths().filter(entry => entry !== directory)].slice(0, recentLimit);
-    const pending = `${this.file}.${randomUUID()}.tmp`;
-    try {
-      mkdirSync(this.userData, { recursive: true });
-      writeFileSync(pending, JSON.stringify(paths), { flag: 'wx', mode: 0o600 });
-      renameSync(pending, this.file);
-    } catch (error) {
-      console.warn('Could not save recent projects.', error);
-      try {
-        rmSync(pending, { force: true });
-      } catch {
-        // Keep a failed cleanup from blocking the editor.
-      }
-    }
+    saveUserFile(this.file, [directory, ...this.paths().filter(entry => entry !== directory)].slice(0, recentLimit));
   }
 
   paths(): string[] {

@@ -195,7 +195,7 @@ test('projects the native pick and track state through the timeline without acce
   snapshot.definitions.card.layers = [
     { ...card, name: 'Camera', kind: 'camera', tracks: [] },
     {
-      ...card, name: 'Group', kind: 'transform-group', authoredPath: [0], tracks: [],
+      ...card, name: 'Group', kind: 'group', authoredPath: [0], tracks: [],
       children: [{ ...card, authoredPath: [0, 0] }],
     },
   ];

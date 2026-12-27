@@ -1,5 +1,7 @@
 use anyhow::Result;
-use nothing_engine::{AuthoringDocument, FrameRate, project_watch::ProjectInputs};
+use nothing_engine::{
+    AuthoringDocument, FrameRate, graphics::Graphic, project_watch::ProjectInputs,
+};
 #[cfg(target_os = "macos")]
 use nothing_engine::{Engine, Project};
 use nothing_format::index::rewrite_row;
@@ -48,10 +50,10 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
 
     let changed = saved.replace("width='12'", "width='16'");
     let pending = AuthoringDocument::load(root, Some(("card.nothing", changed.as_bytes())))?;
-    let shot = &pending.project.shots[0].graphics;
-    let overlay = &pending.project.overlays[0].graphics;
-    assert_eq!(shot, overlay);
-    assert_ne!(shot, &original.project.shots[0].graphics);
+    let shot = &pending.project.shots[0].graphic;
+    let overlay = pending.project.overlays[0].scene.clone();
+    assert_eq!(shot, &Some(Graphic::Scene(overlay)));
+    assert_ne!(shot, &original.project.shots[0].graphic);
     assert_eq!(
         pending.ncf_source("card.nothing").unwrap().source(),
         changed
@@ -257,6 +259,80 @@ fn media_listing_skips_only_the_root_project_cover() -> Result<()> {
         fs::read_to_string(root.join("composition.timeline"))?
             .contains("[1,2) V2 thumbnail.nothing")
     );
+    Ok(())
+}
+
+/// Whoever reads a named pipe waits until somebody writes into it, and nobody may ever do that.
+#[test]
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+fn the_media_library_never_reads_a_named_pipe() -> Result<()> {
+    use nothing_engine::editor::{EditorCommand, EditorSession};
+    use serde_json::{Value, json};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let (project, outside) = (tempfile::tempdir()?, tempfile::tempdir()?);
+    let root = project.path();
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 24/1 size 40x32\n[0,5) V1 art.nothing\n",
+    )?;
+    fs::write(root.join("art.nothing"), "<scene/>")?;
+    std::os::unix::fs::symlink("art.nothing", root.join("same.nothing"))?;
+    for folder in ["act", "assets"] {
+        fs::create_dir(root.join(folder))?;
+    }
+    let readers = Arc::new(AtomicUsize::new(0));
+    for pipe in [
+        "a.png",
+        "b.gif",
+        "c.mp4",
+        "d.wav",
+        "e.nothing",
+        "act/composition.timeline",
+        "assets/f.png",
+    ] {
+        let (pipe, readers) = (root.join(pipe), Arc::clone(&readers));
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&pipe)
+                .status()?
+                .success()
+        );
+        // Whoever writes into a pipe waits as well, until somebody reads it.
+        std::thread::spawn(move || {
+            while let Ok(_writer) = fs::OpenOptions::new().write(true).open(&pipe) {
+                readers.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    }
+
+    let mut editor = EditorSession::open(root)?;
+    let mut send = |mut request: Value| -> Result<Value> {
+        request["revision"] = editor.state().revision.into();
+        let command: EditorCommand = serde_json::from_value(request)?;
+        Ok(editor.dispatch(command)?)
+    };
+    let listed = send(json!({"op": "listMedia"}))?;
+    let sources: Vec<_> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["art.nothing", "same.nothing"]);
+    assert_eq!(readers.load(Ordering::SeqCst), 0);
+    for source in ["a.png", "e.nothing", "act"] {
+        let place = json!({"op": "placeMedia", "source": source, "track": "V2", "frame": 0});
+        assert!(send(place).is_err(), "{source}");
+    }
+    let empty = outside.path().join("f.png");
+    fs::write(&empty, "")?;
+    let imported = send(json!({"op": "importMedia", "files": [empty]}))?;
+    assert_eq!(imported["sources"], json!(["assets/f-2.png"]));
+    assert_eq!(readers.load(Ordering::SeqCst), 0);
     Ok(())
 }
 
@@ -735,4 +811,224 @@ fn an_image_drop_rotates_about_its_center_and_removing_its_drawable_keeps_the_ro
     send(json!({"op":"undo"}))?;
     assert_eq!(fs::read_to_string(&scene)?, source);
     Ok(())
+}
+
+/// A file that a drop brings in belongs to the film like the ones it was opened with.
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+mod dropped_files {
+    use super::*;
+    use nothing_engine::editor::{EditorError, EditorSession, Saving};
+    use serde_json::{Value, json};
+
+    /// A film of two scenes. Beside it lie a scene, a composition and a picture
+    /// that it doesn't use yet.
+    fn film() -> Result<tempfile::TempDir> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        fs::create_dir(root.join("inner"))?;
+        for scene in ["base", "loose", "second", "inner/deep"] {
+            fs::write(
+                root.join(scene).with_extension("nothing"),
+                r##"<scene><shape translate-x="1" translate-y="16"><rect width="8" height="8"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##,
+            )?;
+        }
+        fs::write(
+            root.join("composition.timeline"),
+            "composition fps 24/1 size 40x32\n[0,8) V1 base.nothing\n[0,8) V2 second.nothing\n",
+        )?;
+        fs::write(
+            root.join("inner/composition.timeline"),
+            "composition fps 24/1 size 40x32\nmarker 7 at 3f \"Here\"\n[0,8) V1 deep.nothing\n[0,4) V2 deep.nothing\n",
+        )?;
+        let mut png = png::Encoder::new(fs::File::create(root.join("mark.png"))?, 4, 4);
+        png.set_color(png::ColorType::Rgba);
+        png.write_header()?.write_image_data(&[255; 4 * 4 * 4])?;
+        Ok(folder)
+    }
+
+    fn send(editor: &mut EditorSession, mut request: Value) -> Result<Value, EditorError> {
+        request["revision"] = editor.state().revision.into();
+        editor.dispatch(serde_json::from_value(request).unwrap())
+    }
+
+    fn place(source: &str) -> Value {
+        json!({"op": "placeMedia", "source": source, "track": "V3", "frame": 0})
+    }
+
+    /// Move the box of a scene to the x of 5.
+    fn shift(occurrence: &str) -> Value {
+        json!({
+            "op": "setProperty", "property": "translate-x", "value": 5, "frame": 0,
+            "layer": {"occurrence": occurrence, "layers": [0]},
+        })
+    }
+
+    #[test]
+    fn a_scene_is_edited_and_saved() -> Result<()> {
+        let folder = film()?;
+        let text = |file: &str| fs::read_to_string(folder.path().join(file));
+        let shifted = || {
+            ["loose.nothing", "second.nothing"]
+                .map(|file| text(file).unwrap().contains(r#"translate-x="5""#))
+        };
+        let mut editor = EditorSession::open(folder.path())?;
+        let mut send = |request| -> Result<()> {
+            send(&mut editor, request)?;
+            let state = editor.state();
+            assert!(!state.dirty && state.unsaved.is_none(), "{state:?}");
+            Ok(())
+        };
+        let film = text("composition.timeline")?;
+        send(place("loose.nothing"))?;
+        send(shift("V3:loose.nothing@0"))?;
+        assert_eq!(shifted(), [true, false]);
+        send(shift("V2:second.nothing@0"))?;
+        assert_eq!(shifted(), [true, true]);
+
+        let edited = text("composition.timeline")?;
+        for expected in [[true, false], [false, false], [false, false]] {
+            send(json!({"op": "undo"}))?;
+            assert_eq!(shifted(), expected);
+        }
+        assert_eq!(text("composition.timeline")?, film);
+        for expected in [[false, false], [true, false], [true, true]] {
+            send(json!({"op": "redo"}))?;
+            assert_eq!(shifted(), expected);
+        }
+        assert_eq!(text("composition.timeline")?, edited);
+        Ok(())
+    }
+
+    #[test]
+    fn a_composition_is_edited_and_saved() -> Result<()> {
+        let folder = film()?;
+        let texts = || {
+            ["composition.timeline", "deep.nothing"]
+                .map(|file| fs::read_to_string(folder.path().join("inner").join(file)).unwrap())
+        };
+        let mut editor = EditorSession::open(folder.path())?;
+        let before = texts();
+        let landed = send(&mut editor, place("inner"))?;
+        let inner = landed["placed"]["rows"][0]["occurrence"].as_str().unwrap();
+        let mut send = |request| -> Result<()> {
+            send(&mut editor, request)?;
+            let state = editor.state();
+            assert!(!state.dirty && state.unsaved.is_none(), "{state:?}");
+            Ok(())
+        };
+        send(json!({
+            "op": "setMarker", "file": "inner/composition.timeline", "markerId": "7",
+            "span": {"kind": "point", "at": {"kind": "frames", "frame": 3}}, "label": "There",
+        }))?;
+        send(json!({"op": "renameTimeline", "scope": inner, "name": "Inner"}))?;
+        send(json!({
+            "op": "remove",
+            "targets": [{"kind": "placement", "occurrence": format!("{inner}/V2:deep.nothing@0")}],
+        }))?;
+        send(shift(&format!("{inner}/V1:deep.nothing@0")))?;
+        let [index, scene] = texts();
+        assert!(index.contains("There") && index.contains("Inner") && !index.contains("V2"));
+        assert!(scene.contains(r#"translate-x="5""#));
+        for _ in 0..4 {
+            send(json!({"op": "undo"}))?;
+        }
+        assert_eq!(texts(), before);
+        Ok(())
+    }
+
+    #[test]
+    fn a_session_that_keeps_a_draft_writes_a_scene_and_takes_it_back() -> Result<()> {
+        let folder = film()?;
+        let texts = || {
+            ["composition.timeline", "loose.nothing"]
+                .map(|file| fs::read_to_string(folder.path().join(file)).unwrap())
+        };
+        let mut editor = EditorSession::open_saving(folder.path(), Saving::Manual)?;
+        // Tells whether something is left to save.
+        let mut send = |request| -> Result<bool> {
+            send(&mut editor, request)?;
+            Ok(editor.state().dirty)
+        };
+        let before = texts();
+        assert!(send(place("loose.nothing"))?);
+        assert!(!send(json!({"op": "undo"}))?);
+
+        assert!(send(place("loose.nothing"))?);
+        assert!(send(shift("V3:loose.nothing@0"))?);
+        assert_eq!(texts(), before);
+        assert!(!send(json!({"op": "save"}))?);
+        assert!(texts()[1].contains(r#"translate-x="5""#));
+
+        // Both steps back at once: the film no longer has the scene, and the
+        // scene has its text again.
+        assert!(send(json!({"op": "undo"}))?);
+        assert!(send(json!({"op": "undo"}))?);
+        assert!(!send(json!({"op": "save"}))?);
+        assert_eq!(texts(), before);
+        Ok(())
+    }
+
+    #[test]
+    fn a_draft_is_saved_whole_though_a_new_scene_has_left_the_film() -> Result<()> {
+        let folder = film()?;
+        let text = |file: &str| fs::read_to_string(folder.path().join(file));
+        let mut editor = EditorSession::open_saving(folder.path(), Saving::Manual)?;
+        send(&mut editor, shift("V2:second.nothing@0"))?;
+        // A composition gets a scene for the picture. Then it leaves the film.
+        let landed = send(&mut editor, place("inner"))?;
+        let inner = &landed["placed"]["rows"][0]["occurrence"];
+        let mut picture = place("mark.png");
+        picture["scope"] = inner.clone();
+        send(&mut editor, picture)?;
+        send(
+            &mut editor,
+            json!({"op": "remove", "targets": [{"kind": "placement", "occurrence": inner}]}),
+        )?;
+        send(&mut editor, json!({"op": "save"}))?;
+        assert!(!editor.state().dirty);
+        assert!(text("inner/composition.timeline")?.contains("mark.nothing"));
+        assert!(text("inner/mark.nothing")?.contains("mark.png"));
+        assert!(text("second.nothing")?.contains(r#"translate-x="5""#));
+        Ok(())
+    }
+
+    #[test]
+    fn a_drop_never_writes_over_what_somebody_else_wrote() -> Result<()> {
+        let folder = film()?;
+        let [loose, mark] = ["loose.nothing", "mark.nothing"].map(|file| folder.path().join(file));
+        let theirs = fs::read_to_string(&loose)?.replace(r#"width="8""#, r#"width="9""#);
+
+        // The dropped scene itself, and the place of a scene that the drop of
+        // a picture made up.
+        for (source, file, code) in [
+            ("loose.nothing", &loose, "diskConflict"),
+            ("mark.png", &mark, "operationFailed"),
+        ] {
+            let mut editor = EditorSession::open_saving(folder.path(), Saving::Manual)?;
+            send(&mut editor, place(source))?;
+            fs::write(file, &theirs)?;
+            let refused = send(&mut editor, json!({"op": "save"})).unwrap_err();
+            assert_eq!(refused.code, code, "{refused}");
+            assert_eq!(fs::read_to_string(file)?, theirs);
+        }
+
+        // Taken back, changed by somebody else and dropped again, it comes in
+        // as they left it.
+        let mut editor = EditorSession::open(folder.path())?;
+        send(&mut editor, place("loose.nothing"))?;
+        send(&mut editor, json!({"op": "undo"}))?;
+        let theirs = theirs.replace(r#"height="8""#, r#"height="7""#);
+        fs::write(&loose, &theirs)?;
+        let refused = send(&mut editor, place("loose.nothing")).unwrap_err();
+        assert_eq!(refused.code, "outsideChange", "{refused}");
+        send(&mut editor, json!({"op": "reload"}))?;
+        send(&mut editor, place("loose.nothing"))?;
+        assert_eq!(fs::read_to_string(&loose)?, theirs);
+        send(&mut editor, shift("V3:loose.nothing@0"))?;
+        assert_eq!(
+            fs::read_to_string(&loose)?,
+            theirs.replace(r#"translate-x="1""#, r#"translate-x="5""#)
+        );
+        Ok(())
+    }
 }

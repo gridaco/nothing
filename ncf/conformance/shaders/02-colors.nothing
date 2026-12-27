@@ -1,0 +1,54 @@
+<!-- Colors go in and come out linear and premultiplied. -->
+<scene width="64" height="44" frame-rate="24" background="#FFFFFFFF">
+  <!-- Halfway between black and white in light. -->
+  <shape translate-x="4" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <shader href="./mix.wgsl">
+        <param name="ink" value="#FFFFFFFF"/>
+        <param name="amount" value="0.5"/>
+      </shader>
+    </filter>
+  </shape>
+  <!-- A control's color paints like the same color in a fill. -->
+  <shape translate-x="24" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <shader href="./fill.wgsl">
+        <param name="ink" value="#2060C080"/>
+      </shader>
+    </filter>
+  </shape>
+  <shape translate-x="44" translate-y="4">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#2060C080"/></paint></fill>
+  </shape>
+  <!-- Too much light, less than none, and a quarter of it. -->
+  <shape translate-x="4" translate-y="24">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <filter>
+      <shader href="./light.wgsl"/>
+    </filter>
+  </shape>
+  <!-- Red becomes blue, and what lets the background through goes on doing so. -->
+  <shape translate-x="24" translate-y="24">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#C0602080"/></paint></fill>
+    <filter>
+      <shader href="./swap.wgsl"/>
+    </filter>
+  </shape>
+  <!-- A file with names, types and a counter of its own. -->
+  <shape translate-x="44" translate-y="24">
+    <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+    <filter>
+      <shader href="./own.wgsl">
+        <param name="두께" value="8"/>
+      </shader>
+    </filter>
+  </shape>
+</scene>

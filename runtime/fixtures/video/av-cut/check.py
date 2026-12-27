@@ -30,7 +30,7 @@ def check_picture(path):
               'color_primaries,time_base,duration_ts,nb_frames')[0]
     assert (v['codec_name'], v['width'], v['height'], v['pix_fmt'], v['color_range']) == (
         'h264',640,360,'yuv420p','tv'), v
-    assert [v[k] for k in ('color_transfer','color_space','color_primaries')] == ['bt709']*3
+    assert [v[k] for k in ('color_transfer','color_space','color_primaries')] == ['iec61966-2-1','bt709','bt709']
     timebase = Fraction(v['time_base'])
     pts = probe(path,'v:0','frames','frame=best_effort_timestamp')
     assert len(pts) == 300 and Fraction(v['duration_ts'])*timebase == 10
@@ -54,8 +54,8 @@ def check_picture(path):
             gray.append(int(y[325,169]))
         assert decoder.stdout.read(1) == b'' and decoder.wait() == 0
     assert flashes == expected_flashes, flashes
-    # sRGB 128 -> linear light -> BT.709 transfer -> 16..235 yields luma code 115.
-    assert max(abs(value-115) for value in gray) <= 3, [min(gray),max(gray)]
+    # A movie keeps the sRGB transfer, so 128 becomes 16 + 219 * 128 / 255 = 126.
+    assert max(abs(value-126) for value in gray) <= 3, [min(gray),max(gray)]
     return {'frames':300,'duration_seconds':10,'cut':cuts, 'flash_frames':flashes,
             'neutral_patch_luma_range': [min(gray),max(gray)], 'video':v}
 
@@ -76,11 +76,11 @@ def check_sound(path, source_dir):
     signal = np.frombuffer(data, '<f4').reshape(-1,2)
     assert len(signal) >= 480000
     cues = read_stem(source_dir/'cues.generated.flac')
-    lead = read_stem(source_dir/'lead.generated.flac')[2377:,0]
+    lead = read_stem(source_dir/'lead.generated.flac')[1600:,0]
     marks = []
     for frame in (24,150,267):
         sample = frame * 1600
-        ref = cues[1234+sample:1234+sample+960,1]*0.8
+        ref = cues[1600+sample:1600+sample+960,1]
         window = signal[sample-1600:sample+960+1600,1]
         score = np.correlate(window,ref,'valid')
         lag = int(score.argmax()) - 1600
@@ -89,9 +89,9 @@ def check_sound(path, source_dir):
         assert abs(lag) <= 24 and corr >= 0.97, (lag,corr)
         assert abs(float(np.linalg.norm(decoded)/np.linalg.norm(ref)) - 1) < 0.1
         marks.append({'frame':frame,'timeline_sample':sample, 'error_samples':lag,'correlation':round(corr,6)})
-    start = 180000
+    start = 112*1600
     decoded = signal[start:start+len(lead),0]
-    ref = lead*0.9
+    ref = lead
     corr = float(np.corrcoef(ref,decoded)[0,1])
     assert corr > 0.97 and abs(np.linalg.norm(decoded)/np.linalg.norm(ref)-1) < 0.1, corr
     assert max(abs(signal[:start-1024,0])) < 0.02
@@ -106,9 +106,9 @@ def check_sound(path, source_dir):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('movie',type=Path)
-    parser.add_argument('--project',type=Path,default=HERE/'edit.json')
+    parser.add_argument('--project',type=Path,default=HERE/'composition.timeline')
     parser.add_argument('--preview-cli',type=Path,help='also compare every inspection PNG to the encoder input digest')
-    parser.add_argument('--report',type=Path,help='JSON stdout of n4 export')
+    parser.add_argument('--report',type=Path,help='what `nothing export` printed')
     args = parser.parse_args()
     out = {'picture':check_picture(args.movie),'sound':check_sound(args.movie,args.project.parent)}
     if args.preview_cli:

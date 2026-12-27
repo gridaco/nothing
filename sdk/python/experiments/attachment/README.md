@@ -21,7 +21,7 @@ and [preview setup](../../../../ncf/tools/ncf-preview/README.md#first-build),
 choose a fresh output directory.
 
 ```sh
-cargo build --locked --release --bin nothing --no-default-features --features skia-gpu
+cargo build --locked --release --bin nothing --no-default-features
 (cd ../ncf && cargo build --locked --release -p ncf-preview)
 export PYTHONPATH="$PWD/../sdk/python/src:$PWD/../sdk/python"
 export NOTHING_BIN="$PWD/target/release/nothing"

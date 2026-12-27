@@ -91,7 +91,7 @@ def native(binary, folder):
 
     def run(scene, requests):
         data = dict(path=str((folder / f"{scene}.nothing").resolve()), sets=[],
-                    headless=True, probes=requests)
+                    probes=requests)
         reply = json.loads(subprocess.check_output([binary], input=json.dumps(data) + "\n", text=True))
         assert "results" in reply, reply
         result = reply["results"]
@@ -112,7 +112,6 @@ def native(binary, folder):
                              (220, 8, -12), (216, 9, 6), (215, 10, -6)]:
         a, b, *_ = edit[f]["shapes"][hand]["maps"][index]
         assert abs(degrees(atan2(b, a)) - expect) < 1e-6, (f, index, a, b)
-    assert edit[210]["painter"] == "headless-cpu"
     assert edit[210]["pixels"] == [[[254, 180, 141, 255]] * 4, [[254, 244, 234, 255]] * 4]
     print("N4 matched the hand, sleeve, ponytail and foot on 22 probes including a backward seek.")
 

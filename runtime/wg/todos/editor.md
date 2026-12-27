@@ -1,6 +1,6 @@
 # Editor backlog
 
-The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Earlier implementation notes and archived regression references below record the interaction designs for future NCF work.
+The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Earlier implementation notes and archived regression references below record the interaction designs for future NCF work. The notes of E3 and E4 describe a model of layers with a table of properties and a list of edits. [Its code](../../format/src/model.rs) is still there, but nothing has used the table or the edits since the move to NCF (`0f9e99a9c`, December 2, 2026). The editor finds each attribute itself.
 
 Track planned editor work and open decisions here. For supported behavior and current verification, see the [editor session contract](../../spec/editor-session.md) and [regression guide](../../docs/tests.md). Milestone notes retain the implementation context and evidence from when each slice landed.
 
@@ -69,12 +69,21 @@ host. Keep new authoring affordances in the [NCF inventory](../ncf-authoring.md)
   **Edit pivot**, as a HUD display rule using the existing point tool.
 - [ ] **Shape and text HUD details.** Restore contour and baseline marks,
   mask-clipped selection outlines, and near-hit selection for slender
-  artwork. Qualify coverage with geometry, alpha and luminance masks and
-  image paint.
+  artwork. The protocol, the client and the overlay still hold the two marks.
+  Qualify coverage with geometry, alpha and luminance masks and
+  image paint. How labels and paths did it:
+  marks (`9da0cfeae:runtime/engine/src/editor/geometry/outline.rs`) and
+  near hits and masks (`9da0cfeae:runtime/engine/src/editor/geometry.rs`)
 - [ ] **Warm release and outside saves.** Retain the accepted render worker
   through eligible pose-only commits. Restore semantic undo and compatible
   reload around a held edit once target identity is reliable.
   [Headless replay](../../engine/tests/measure_transform_drag.py)
+- [ ] **Name tests that run.** Ten places in the
+  [editor session](../../spec/editor-session.md), the
+  [host protocol](../../spec/host-protocol.md) and
+  [image formats](../../spec/image-formats.md) name a test in `b95c2ded` as the
+  regression of a rule. These tests no longer run. Name the test of today that
+  holds the rule, or write one.
 
 ## Text editing
 
@@ -85,7 +94,7 @@ The NCF editor supports plain multiline copy through the canvas and the inspecto
 - [x] **Edit existing plain text directly on the canvas.** The engine supplies shaped caret and range geometry, the Electron host bridges keyboard and IME input, and the editor commits through Copy. [Text edit contract](../../spec/editor-session.md#editing-plain-text)
 - [ ] **Carry a timeline selection through text click-away.** A click on a clip can commit a draft before its queued timeline selection runs. Preserve the click intent across that commit when the target still exists, including while IME composition settles.
 - [ ] **Use visual-order arrow navigation across bidirectional runs.** Keep logical grapheme ranges for editing and follow the shaped visual caret order for horizontal arrow keys. Qualify native IME candidate placement with the OS input source as well as Chromium's composition harness.
-- [ ] **Qualify shaped text for direct manipulation.** Shaped labels already retain glyph positions and logical source ranges. Exercise those mappings with ligatures, combining marks, and bidirectional text as the editor gains range editing and character-level transforms. Compare glyph edges and preview/export agreement when enlarging or rotating an outlined glyph. [Shaped label tests](../../engine/src/render/text.rs) · [Kinetic headline exercise](../research/video-editor/production-recipes.md#a-kinetic-headline)
+- [ ] **Qualify shaped text for direct manipulation.** Shaped text already retains glyph positions and logical source ranges. Exercise those mappings with ligatures, combining marks, and bidirectional text as the editor gains range editing and character-level transforms. Compare glyph edges and preview/export agreement when enlarging or rotating an outlined glyph. [Layout tests](../../engine/src/render/ncf/text/edit/layout.rs) · [Kinetic headline exercise](../research/video-editor/production-recipes.md#a-kinetic-headline)
 
 ## Editor milestone
 
@@ -119,6 +128,7 @@ The NCF editor supports plain multiline copy through the canvas and the inspecto
 - [ ] **Drag inside a use that shows a window of its composition.** The timeline lists only the rows in the window. Show the whole composition with the part outside the window shaded, as Final Cut Pro does for a compound clip.
 - [ ] **Let a drag make the film longer.** An end stops at the current end of the film. A command can go past it.
 - [ ] **Draw in-points in the SDL inspector.** Its reported frames account for an in-point. Its drawn layer bars and keys do not yet.
+- [ ] **List a scene's keys in the inspection.** The timeline of the app and the SDL inspector draw the keys in a layer's `tracks`, and `nothing inspect` prints them. No scene fills that list yet. Read them from its `<animate>` elements, on the clock of the layer that owns them. Test: the keys of a turned layer in [the SDL inspector](../../hosts/native/src/player/inspector.rs).
 - [x] **Place the Signal Atlas reprise with an in-point.** Both sound rows name `assets/pings.wav`, and the reprise reads it from frame 128. The two one-line details are gone.
 - [x] **Switch any overlay or sound track.** `track V3 off` and `track A1 off` are lines of the index, one for each track. The switch is authored: it is saved and the export follows it, as a track's eye and mute are in Premiere and Resolve. The timeline shows a switch on each such lane. [Format](../../../timeline/spec/README.md#rows) · [Headless test](../../engine/tests/editor_tracks.rs)
 - [x] **Show each sound's waveform on its clip.** The mix writer keeps the peaks of each clip, and the timeline draws them on the clip in place of the single mix row. [Host](../../hosts/electron/README.md)

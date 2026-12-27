@@ -2,13 +2,12 @@
 
 import hashlib
 import json
-import os
 import subprocess
 
 from build_pair import require, save
 
 
-def read_frames(stream, requests, painter):
+def read_frames(stream, requests):
     project = json.loads(stream.readline())
     width, height = project["size"]
     count = project["duration"]
@@ -19,7 +18,7 @@ def read_frames(stream, requests, painter):
     for address in range(count) if requests is None else requests:
         row = json.loads(stream.readline())
         require(row["address"] == address and 0 <= address < count, "unexpected request")
-        require(row["render"] == {"painter": painter, "fidelity": "raster"}
+        require(row["render"] == {"painter": "gpu", "fidelity": "raster"}
                 and row["draft"] == row["preview"] == 0, "unexpected painter or fidelity")
         rgba = stream.read(length)
         require(len(rgba) == length, "truncated RGBA")
@@ -36,16 +35,15 @@ def read_frames(stream, requests, painter):
                                                          default=None)}
 
 
-def capture(binary, project, requests, painter, dest):
+def capture(binary, project, requests, dest):
     args = [binary, project]
     if requests is not None:
         args.extend(["--frames", ",".join(map(str, requests))])
     with dest.with_suffix(".err").open("xb") as err, subprocess.Popen(
-        args, stderr=err, stdout=subprocess.PIPE,
-        env={**os.environ, "NOTHING_SKIA_GPU": "0" if painter == "cpu" else "1"}
+        args, stderr=err, stdout=subprocess.PIPE
     ) as child:
         try:
-            report = read_frames(child.stdout, requests, painter)
+            report = read_frames(child.stdout, requests)
             require(child.wait() == 0, "failed readback")
         except BaseException:
             child.kill()

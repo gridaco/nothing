@@ -27,6 +27,10 @@ use std::{
 #[derive(Parser)]
 struct Args {
     project: PathBuf,
+    /// Run the shaders that the project links. A shader is a program, so say
+    /// this only for a project that you trust.
+    #[arg(long)]
+    allow_shaders: bool,
     #[arg(long, default_value_t = 10)]
     seconds: u32,
     /// Schedule the entire cut, including a final fractional second.
@@ -134,7 +138,8 @@ fn main() -> Result<()> {
     if let Some(path) = &args.report {
         ensure!(!path.exists(), "choose a new report path")
     }
-    let project = Project::load(&args.project)?;
+    let mut project = Project::load(&args.project)?;
+    project.allow_shaders = args.allow_shaders;
     let fps = project.fps;
     let count = if args.whole_project {
         project.duration()?

@@ -73,7 +73,7 @@ def preview(path, inputs):
 
 def native(path, inputs):
     probe = dict(frame=0, shapes=[], pixels=PROBES, render=True)
-    query = dict(path=str(path), sets=inputs, probes=[probe], headless=True)
+    query = dict(path=str(path), sets=inputs, probes=[probe])
     reply = json.loads(subprocess.check_output([NATIVE], text=True, input=json.dumps(query) + "\n"))
     if "results" in reply:
         reply, = reply["results"]
@@ -106,7 +106,7 @@ def main(output):
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     if failures:
         raise SystemExit("\n".join(failures))
-    print(f"{len(report)} diagnostic controls passed in preview and headless N4.")
+    print(f"{len(report)} diagnostic controls passed in preview and Nothing.")
 
 
 if __name__ == "__main__":

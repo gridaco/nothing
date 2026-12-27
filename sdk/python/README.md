@@ -77,6 +77,7 @@ nothing export --strict on-my-way --out short.mp4
 | Cut holes in artwork or combine shapes | [Try `scene.boolean`](#open-a-crescent-moon-experimental) and move one operand. |
 | Stack paints, animate a gradient or brush along a stroke | [Try `nothing.paint` and `stroke.brush`](#light-a-ring-then-draw-it-on-experimental). |
 | Animate SVG curves, soften glass or add a shadow | [Try `path.d`, `backdrop_blur` and `box_shadow`](#morph-a-wave-behind-glass-experimental). |
+| Give a layer or the whole picture a look of your own | [Try `shader` with a WGSL file](#repaint-a-picture-with-your-own-shader-provisional) (provisional). |
 | Mix frames and seconds, ease a motion or overlap tracks | [Try `nothing.animation`](#land-on-an-exact-cue-experimental). |
 | Pin a badge to an edge and wrap a styled title | [Try `shape.attached` and nested spans](#fit-a-title-to-a-ticket-experimental). |
 | Reveal one drawable through another | [Try `mask` and `mask.mode`](#move-a-highlight-behind-a-word-experimental). |
@@ -451,7 +452,8 @@ To render a frozen drawing with the Nothing CLI on your path, call
 `n.render(second, frames=[14, 8, 14])`. It returns one PNG byte string
 per frame in order. Pass `executable="/path/to/nothing"` to select a binary.
 The drawing is rendered alone, using host fonts. For a drawing that
-references external assets, save it beside those files and use
+references external assets or [shaders](#repaint-a-picture-with-your-own-shader-provisional),
+save it beside those files and use
 `nothing render` on disk. A missing executable
 raises `FileNotFoundError`. An unsuccessful render raises `RuntimeError`.
 
@@ -684,6 +686,10 @@ Only the cut address changes in `picture.ncf()`.
   Add cuts in increasing order after frame zero, using integer frames or
   exact seconds. Each cut takes effect at its instant and holds until the
   next. The last view stays selected. Use the first camera's handle to return.
+- A camera takes `blur`, the shadows and
+  [`shader`](#repaint-a-picture-with-your-own-shader-provisional), too. They
+  work on the finished picture while the scene shows that camera. Lengths
+  are units of the frame, and a zoom leaves them alone.
 - To repeat a sequence of cuts, start with
   `scene.view.hold([(0, wide), (6, detail), (12, wide)], repeat=2)`.
   Keep the returned track to edit any camera key. `cut` cannot append
@@ -2001,6 +2007,84 @@ drawing = scene.freeze()
   A rectangle's `box_shadow` follows its outline even with no fill.
   Animate its signed `spread`, or switch `inset` with `hold`. All blur
   values are nonnegative Gaussian standard deviations in local units.
+
+## Repaint a picture with your own shader (provisional)
+
+A shader is a function of yours in a WGSL file. It gets a point and the
+color there and returns the color you want instead. Here a boat turns
+into a pencil drawing, then night falls over the whole picture. Save this
+as `looks/pencil.wgsl` beside the drawing.
+
+```wgsl
+fn effect(p: vec2f, color: vec4f, amount: f32, paper: vec4f) -> vec4f {
+    let stripe = smoothstep(0.35, 0.65, abs(2.0 * fract((p.x + p.y) / 6.0) - 1.0));
+    return mix(color, mix(color, paper * color.a, stripe), amount);
+}
+```
+
+And this as `looks/dusk.wgsl`.
+
+```wgsl
+fn effect(p: vec2f, color: vec4f, amount: f32) -> vec4f {
+    return mix(color, color * vec4f(0.05, 0.08, 0.2, 1.0), amount);
+}
+```
+
+The drawing links both and gives their controls a value.
+
+```python
+import nothing as n
+
+scene = n.Scene(320, 180, fps=24, background="#BFDCEBFF")
+boat = scene.group(at=(160, 110))
+boat.path("M-70 0H70L48 28H-48Z", fill="#B9552FFF")
+boat.path("M0 -84V-8H46Z", fill="#F7F1DCFF")
+pencil = boat.shader("looks/pencil.wgsl", amount=0, paper="#F6EFE0FF")
+pencil.amount.linear([(12, 0), (36, 1)], fill="freeze")
+
+view = scene.camera("view")
+dusk = view.shader("looks/dusk.wgsl", amount=0)
+dusk.amount.linear([(48, 0), (72, 1)], fill="freeze")
+drawing = scene.freeze()
+```
+
+Save `drawing.ncf()` as `boat.nothing` next to `looks` and render it. A
+shader is a program, so the engine runs those of a file only if you say so.
+`nothing check` runs none and needs no consent.
+
+```sh
+nothing check boat.nothing
+nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
+```
+
+- Every input after the first two is a control. Give each one a value by
+  name, a number for an `f32` and a color for a `vec4f`. The returned
+  handle has a property for each, with the same `linear`, `hold` and
+  `set_key` as width. Keys keep the kind of the first value.
+- For a name that Python keeps for itself, pass `**{"lambda": 3}` and
+  read the control in brackets, `pencil["lambda"]`. Brackets reach every
+  control, and a loop over the handle goes through their names. The call
+  refuses the names that WGSL reserves and those that the engine uses. The
+  engine has `p`, `color`, `source`, `bounds` and all names that begin with
+  `nothing_`.
+- `shader(...)` works on a shape, group or shot placement, in call order
+  with `blur` and the shadows. There `p` is a point in the drawable's own
+  units. On a camera it works on the finished picture while the scene
+  shows that camera, and `p` counts from the top left corner of the frame.
+- `at` moves the points of a circle or a rectangle, but not those of a text.
+  Write the word at `(0, 0)` in a group with a place of its own, and its
+  shader moves along.
+- One file fits a picture of any size. In it `bounds()` gives the left edge,
+  the top edge, the width and the height of what the shader repaints. So
+  `(p - bounds().xy) / bounds().zw` goes from 0 to 1 across it.
+  [What counts](../../ncf/spec/filters.md#where-it-paints)
+- The path is relative to the `.nothing` file. Neither the call nor
+  `freeze()` opens it. A mistake in the WGSL file, or a control that is
+  missing or misspelled there, shows when the drawing is checked or painted.
+
+The [format](../../ncf/spec/filters.md#shaders) says what else a file may
+do, such as reading the picture nearby with `source` or painting past the
+edge with `reach`. The rules and these two calls may still change.
 
 ## Ask for source frames in any order
 

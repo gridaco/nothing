@@ -26,28 +26,33 @@ enum Operation {
 }
 
 pub(super) fn render(ctx: &mut Context, filter: Node, source: String) -> Result<String, String> {
-    let operations = filter
-        .children()
-        .filter(Node::is_element)
-        .map(|node| {
-            let sigma = ctx.scalar(node, "sigma", 0.0)?;
-            match super::tag(node) {
-                "blur" => Ok(Operation::Blur(sigma)),
-                kind @ ("drop-shadow" | "inner-shadow") => Ok(Operation::Shadow {
-                    kind: if kind == "inner-shadow" {
-                        ShadowKind::Inner
-                    } else {
-                        ShadowKind::Drop
-                    },
-                    sigma,
-                    dx: ctx.scalar(node, "dx", 0.0)?,
-                    dy: ctx.scalar(node, "dy", 0.0)?,
-                    color: ctx.color(node, "color")?,
-                }),
-                _ => Err(ctx.error(node, "expected a filter operation")),
-            }
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut operations = Vec::new();
+    for node in filter.children().filter(Node::is_element) {
+        let kind = super::tag(node);
+        if kind == "shader" {
+            ctx.report(
+                node,
+                "an SVG cannot hold a shader. --best-effort leaves it out",
+            )?;
+            continue;
+        }
+        let sigma = ctx.scalar(node, "sigma", 0.0)?;
+        operations.push(match kind {
+            "blur" => Operation::Blur(sigma),
+            "drop-shadow" | "inner-shadow" => Operation::Shadow {
+                kind: if kind == "inner-shadow" {
+                    ShadowKind::Inner
+                } else {
+                    ShadowKind::Drop
+                },
+                sigma,
+                dx: ctx.scalar(node, "dx", 0.0)?,
+                dy: ctx.scalar(node, "dy", 0.0)?,
+                color: ctx.color(node, "color")?,
+            },
+            _ => return Err(ctx.error(node, "expected a filter operation")),
+        });
+    }
     if operations.iter().all(|operation| match operation {
         Operation::Blur(sigma) => *sigma == 0.0,
         Operation::Shadow { color, .. } => color[3] == 0.0,

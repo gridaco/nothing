@@ -49,7 +49,7 @@ out="$(mktemp -d)"
 uv build --out-dir "$out" ../sdk/python
 twine check --strict "$out"/*.whl "$out"/*.tar.gz
 python3 -IB tools/release/check_libnothing.py --after v0.9.9 "$out"
-python3 -IB -m unittest discover -s tools/release -p test_check_libnothing.py
+python3 -IB -m unittest discover -s tools/release
 ```
 
 Keep the historical `n4-v0.9.8` base for the dev21 comparison. Use the
@@ -98,11 +98,9 @@ review the distribution terms for bundled codecs. [Runtime redistribution](docs/
 Use a clean reviewed checkout, Python 3.12 or newer, CMake, Ninja, Node 24,
 and the pinned pnpm and Rust toolchains. The macOS builder uses an Apple
 Silicon Mac with Metal, Xcode command-line tools, and pkg-config. The Linux
-builder uses Ubuntu 22.04 x64 for its glibc 2.35 baseline and LLVM 22 for
-Skia and its bindings. The Windows builder uses an MSVC x64 developer shell,
-LLVM 22 with libclang, MSYS2 for native dependency builds, and Direct3D 12
-for playback. Set `LLVM_HOME` to the LLVM installation and put its `bin`
-directory on `PATH`.
+builder uses Ubuntu 22.04 x64 for its glibc 2.35 baseline and Clang 22 as its
+C compiler. The Windows builder uses an MSVC x64 developer shell, MSYS2 for
+native dependency builds, and Direct3D 12 for playback.
 See the platform setup in the [release workflow](../.github/workflows/release.yml).
 Use a desktop session when verifying playback locally. Linux CI uses Xvfb,
 and Linux and Windows CI use SDL’s dummy audio driver.

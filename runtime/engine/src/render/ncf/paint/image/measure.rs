@@ -25,7 +25,7 @@ fn measure_mesh_decode() -> Result<()> {
             layers.push(path.file_stem().unwrap().to_owned());
             let bytes = fs::read(path)?;
             encoding.check(&bytes, bytes.len() as u64)?;
-            textures.push((encoding, Data::new_with_owner(bytes)));
+            textures.push((encoding, bytes));
         }
         if names.is_empty() {
             names = layers;
@@ -44,7 +44,7 @@ fn measure_mesh_decode() -> Result<()> {
             let mut decoded = Vec::with_capacity(textures.len());
             let start = Instant::now();
             for (encoding, bytes) in textures {
-                decoded.push(decode(*encoding, bytes.as_bytes())?);
+                decoded.push(decode(*encoding, bytes)?);
             }
             let elapsed = start.elapsed();
             black_box(&decoded);

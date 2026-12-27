@@ -6,7 +6,7 @@ The playback and editing protocol opens one project per `nothing-host` process. 
 
 ## Control and pictures
 
-Send one JSON object per line on stdin with an unsigned integer `id` and an `op`. Each stdout reply echoes the ID and reports `ok`. A failure includes an `error` string and can include a structured `editorError`. Notifications can arrive between replies. Inspect with `{"id":1,"op":"inspect"}`. The reply includes `protocol: 6`, `sessionId` and `revision`. Revision numbers are scoped to a session.
+Send one JSON object per line on stdin with an unsigned integer `id` and an `op`. Each stdout reply echoes the ID and reports `ok`. Only a line feed ends a line. A text in a reply can hold U+2028 or U+2029 as they are, and Node's `readline` would cut the reply in two there. A failure includes an `error` string and can include a structured `editorError`. Notifications can arrive between replies. Inspect with `{"id":1,"op":"inspect"}`. The reply includes `protocol: 6`, `sessionId` and `revision`. Revision numbers are scoped to a session.
 
 Each editable and read-only inspection includes `snapshot.fontReport.missingFamilies`,
 an array grouped by authored family. It is empty when every family resolves.
@@ -89,6 +89,29 @@ aggregate diagnostics with affected half-open frame ranges. Hosts own the
 presentation of notices and can deduplicate them across successive
 pictures. [Render policy](render-requests.md#render-policy-and-diagnostics)
 
+### Shaders need consent
+
+A project can link [shaders](../../ncf/spec/filters.md#shaders). They are
+programs, so the sidecar runs them only if the host says that they may. Pass
+`--allow-shaders` before the project argument when the person who opened the
+project trusts it.
+
+`inspect` reports `shaders` for a project that links any: its `files`, as
+absolute paths, and whether they are `allowed`. Without consent the project
+opens as usual. Only a picture that needs a shader fails, with the code
+`shader_refused` and the shader's file as its source location. The first
+shader can also come into a project that is open. A host that asks a person
+can take either of the two as the reason. An export without consent stops
+with the same message and leaves no file.
+
+`allowshaders` gives consent to the project that is open. It takes no revision.
+The reply is empty, and an `inputsChanged` event follows. Reload as after a
+change on disk. The next revision runs the shaders, and the steps to undo and
+unsaved edits stay. To take consent back, open the project again without it.
+
+The standalone scene service takes `allowShaders: true` with `open`. It counts
+for that scene alone.
+
 ### Opening picture
 
 `nothing-host --capabilities` writes a JSON object and exits without opening a
@@ -169,6 +192,25 @@ A document with `nativePictureOnly: true` requires native sampling. This
 applies to the fractional-viewport spatial studio trial. A viewer can
 display it at any zoom by scaling the delivered native raster.
 
+### Drafts while something moves
+
+`seek`, `play` and `editorpreview` accept `draft: true`. It permits a
+picture whose scenes are painted in fewer passes, which suits a pointer that
+moves, a hover and playback. `render.fidelity` is `draft` if the picture is
+one. The host returns a finished picture instead if it has kept one.
+
+Without the field, pictures are finished. So a client that doesn't know it
+sees no drafts, and an older host that ignores it sends finished pictures.
+
+Ask for the picture that stays without `draft`, once the pointer rests or
+lets go. The editor kit waits until nothing has moved for 150 ms. For a
+tentative picture, repeat the request with an `after` that is one less than
+the sequence shown. When playback stops, seek to the parked frame. After a
+`picturetarget` update, a parked or hovered picture is finished, and a
+playback goes on as it began. A path-traced scene can answer with `draft`
+although the request doesn't permit one, so repeat only what was permitted
+to be a draft. [Drafts and finished pictures](render-requests.md#drafts-and-finished-pictures)
+
 ### Timeline hover
 
 A `seek` with `previewOnly: true` samples the accepted project for timeline
@@ -238,6 +280,12 @@ An `editor` interaction can return `result.feedback` with the resulting state an
 
 `export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
 
+An export ends playback: `next` replies `playing: false`. A picture that was
+already sent can still be acknowledged. `seek` works while an export runs, so
+the finished picture of the frame where playback stopped comes as usual. So
+does one that was asked for right before the export. `play`, `reopen`,
+another `export` and edits fail with `export in progress` until it has ended.
+
 ### Artwork previews
 
 In protocol 6, `updateTransform` and viewport transform moves acknowledge the tentative state on the starting revision. A changed `finishTransform` or viewport release returns the normal accepted transition. Hosts can request `editorpreview` with `revision`, `frame`, `gesture`, and `after`, the last tentative sequence already shown (zero to start). Keep one pull outstanding. The sidecar responds with a newer completed picture and its `sessionId`, `revision`, `frame`, `gesture`, and `sequence`. Consume the RGBA bytes even if the visible gesture has since ended. A superseded or inactive pull returns `empty: true` without picture bytes.
@@ -260,9 +308,9 @@ For profiling, `measure: true` adds setup, composition, and GPU submission and r
 
 The sidecar sends an `inputsChanged` event for possible changes to project inputs, including files observed during a rejected load. The TypeScript client exposes it through `session.onProjectChange(listener)`. The hint leaves the accepted revision unchanged. The watcher polls every 250 ms and waits a quiet interval after a change. An active export defers the notice. For USD, the watcher observes the root asset path. Reload manually after changing only a nested USD dependency. [Watcher](../engine/src/project_watch.rs) · Native watch test (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
 
-Use `reopen` for a read-only session and the editor's `reload` command for an editable session. A successful transition returns the new inspection, the accepted parked picture, and the change together. A rejected reload keeps the previously accepted inspection and parked picture. Uncached frames from replaced footage can still depend on the original media bytes. [Native reopen regression](../web/editor-kit/test/native-contract.mjs)
+Use `reopen` for a read-only session and the editor's `reload` command for an editable session. A successful transition returns the new inspection, the accepted parked picture, and the change together. A rejected reload keeps the previously accepted inspection and parked picture. A candidate is rejected if a file can't be read, or if the parked frame can't be painted. Without consent that also goes for an edit at a frame that needs a shader. Mending any file of a rejected candidate gives the next `inputsChanged`. Uncached frames from replaced footage can still depend on the original media bytes. [Native reopen regression](../web/editor-kit/test/native-contract.mjs)
 
-The transition reports picture and audio damage independently. Each is an object with a `kind` of `none`, `all` or `ranges`. The `ranges` kind includes a `ranges` array of sorted, disjoint, half-open `[start,end]` intervals in project frames. Accepted editor edits use the same report.
+The transition reports picture and audio damage independently. Each is an object with a `kind` of `none`, `all` or `ranges`. The `ranges` kind includes a `ranges` array of sorted, disjoint, half-open `[start,end]` intervals in project frames. None of them is empty. Accepted editor edits use the same report.
 
 Marker-only editor commits return `metadataOnly: true`, `bytes: 0`, the new inspection, editor state and revision change. The client retains its current picture and waveforms. Picture and audio damage are empty, as are the timeline's affected occurrence and thumbnail lists. Seeks and playback keep their generation across this transition. A frame already in flight remains valid across consecutive metadata revisions until a picture-producing transition replaces its render revision.
 

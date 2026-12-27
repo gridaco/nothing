@@ -28,8 +28,7 @@ from source_archive import digest, download
 MACOS_FLOOR = "13.0"
 GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
 LINUX_LLVM = "22"
-FEATURES = ("host-audio", "native-decode", "skia-gpu")
-WINDOWS_FEATURES = ("host-audio", "native-decode", "wgpu/dx12")
+FEATURES = ("host-audio", "native-decode")
 EXECUTABLES = ("nothing-host", "nothing")
 TARGETS = {
     ("Darwin", "arm64"): ("darwin-arm64", "darwin", "arm64", "aarch64-apple-darwin"),
@@ -81,16 +80,13 @@ def dump(path, payload):
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def build_executables(source, build, prefix, jobs, rust_target, system, features):
+def build_executables(source, build, prefix, jobs, rust_target, system):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", build / "cargo-target")).resolve()
     sdl_lib = prefix / "sdl2/lib"
     webp_lib = prefix / "webp/lib"
     ffmpeg_lib = prefix / "ffmpeg/lib"
     env = {**os.environ}
-    for name in (
-        "SKIA_SOURCE_DIR", "SKIA_LIBRARY_SEARCH_PATH", "SKIA_USE_SYSTEM_LIBRARIES",
-        "DYLD_LIBRARY_PATH", "LD_LIBRARY_PATH", "CPATH", "RUSTFLAGS", "PKG_CONFIG_LIBDIR",
-    ):
+    for name in ("DYLD_LIBRARY_PATH", "LD_LIBRARY_PATH", "CPATH", "RUSTFLAGS", "PKG_CONFIG_LIBDIR"):
         env.pop(name, None)
     env.update(
         CARGO_TARGET_DIR=str(target_dir),
@@ -98,8 +94,6 @@ def build_executables(source, build, prefix, jobs, rust_target, system, features
         WEBP_DIR=str(prefix / "webp"),
         LIBRARY_PATH=str(sdl_lib),
         PKG_CONFIG_PATH=str(sdl_lib / "pkgconfig"),
-        FORCE_SKIA_BUILD="1",
-        SKIA_NINJA_COMMAND=shutil.which("ninja"),
     )
     if system == "darwin":
         env.update(
@@ -109,43 +103,26 @@ def build_executables(source, build, prefix, jobs, rust_target, system, features
         )
         link_args = [f"-Clink-arg=-Wl,-rpath,{directory}" for directory in (sdl_lib, webp_lib)]
     elif system == "linux":
-        env.update(
-            CC=f"clang-{LINUX_LLVM}", CXX=f"clang++-{LINUX_LLVM}",
-            CLANG_PATH=shutil.which(f"clang-{LINUX_LLVM}"),
-            LIBCLANG_PATH=f"/usr/lib/llvm-{LINUX_LLVM}/lib",
-        )
+        env.update(CC=f"clang-{LINUX_LLVM}", CXX=f"clang++-{LINUX_LLVM}")
         link_args = [
             f"-Clink-arg=-Wl,-rpath-link,{directory}" for directory in (sdl_lib, webp_lib, ffmpeg_lib)
         ]
     else:
-        # Avoid using different C/C++ compilers for the MSVC Skia bindings and
-        # the C media adapters. Both are selected by the native toolchains.
+        # The media adapters in C take the compiler of the MSVC shell.
         for name in ("CC", "CXX"):
             env.pop(name, None)
-        # Skia clones source dependencies inside Cargo's registry. Some of
-        # their file names exceed Git for Windows' default path limit there.
-        git_config_count = int(env.get("GIT_CONFIG_COUNT", "0"))
-        env[f"GIT_CONFIG_KEY_{git_config_count}"] = "core.longpaths"
-        env[f"GIT_CONFIG_VALUE_{git_config_count}"] = "true"
-        env["GIT_CONFIG_COUNT"] = str(git_config_count + 1)
         link_args = []
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"-Lnative={sdl_lib}", *link_args))
-    # skia-bindings invokes curl directly for Dawn's pinned sources. Match
-    # contributor CI so transient 503s retry even with macOS curl --fail.
-    curl_home = build / "skia-curl"
-    curl_home.mkdir(exist_ok=True)
-    (curl_home / ".curlrc").write_text("http1.1\nretry = 8\nretry-max-time = 300\n", encoding="ascii")
-    env["CURL_HOME"] = str(curl_home)
     subprocess.run([
         "cargo", "build", "--locked", "-p", "nothing-engine", "--no-default-features",
-        "--features", ",".join(features), "--release", "--target", rust_target,
+        "--features", ",".join(FEATURES), "--release", "--target", rust_target,
         "--jobs", str(jobs),
         *(arg for name in EXECUTABLES for arg in ("--bin", name)),
     ], check=True, cwd=source, env=env)
     metadata = json.loads(output(
         "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform",
         rust_target, "--no-default-features",
-        "--features", ",".join(feature if "/" in feature else f"nothing-engine/{feature}" for feature in features),
+        "--features", ",".join(f"nothing-engine/{feature}" for feature in FEATURES),
         cwd=source, env=env,
     ))
     suffix = ".exe" if system == "win32" else ""
@@ -264,8 +241,9 @@ The package includes SDL 2.32.10 under the zlib license and libwebp 1.6.0 under
 its BSD-style license with the upstream patent notice. See third-party/sdl2,
 third-party/webp, and third-party/native-sources.json.
 
-The Cargo dependency list, Rust notices, and Skia notices are in
-third-party/rust-skia.
+The Cargo dependency list and the notices of its crates are in third-party/rust.
+Nothing's search for installed fonts follows code of Skia. Its notice is
+third-party/rust/nothing-installed-fonts/NOTICE.md.
 """,
         encoding="utf-8",
     )
@@ -311,6 +289,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         "third-party/x264/COPYING", "third-party/x264/AUTHORS",
         f"third-party/{FFMPEG_CONFIG.name}", f"third-party/ffmpeg/{FFMPEG_SOURCE}",
         f"third-party/{X264_CONFIG.name}", f"third-party/x264/{X264_SOURCE}",
+        "third-party/rust/cargo-dependencies.txt", "third-party/rust/nothing-installed-fonts/NOTICE.md",
     }
     expected.update(entry["path"] for entry in json.loads((package / "native-closure.json").read_text(encoding="utf-8")))
     packed_files = {entry["path"] for entry in packed["files"]}
@@ -335,7 +314,7 @@ def package_native(source, version, out, build):
     if jobs < 1:
         raise ValueError("NOTHING_BUILD_JOBS must be positive")
     if system == "win32":
-        platform_tools = ("clang", "clang++", "cl.exe", "dumpbin.exe", "node")
+        platform_tools = ("cl.exe", "dumpbin.exe", "node")
     elif system == "darwin":
         platform_tools = ("pkg-config", "npm", "xcrun")
     else:
@@ -349,7 +328,6 @@ def package_native(source, version, out, build):
     revision = output("git", "-C", source, "rev-parse", "HEAD")
     build_env = {**os.environ}
     recipe = ["bash"]
-    features = FEATURES
     if system == "win32":
         msys_bash = os.environ.get("NOTHING_MSYS_BASH", "")
         if not Path(msys_bash).is_file() or not all(os.environ.get(name) for name in (
@@ -363,7 +341,6 @@ def package_native(source, version, out, build):
         platform_requirements = {}
         build_sdk = os.environ["WindowsSDKVersion"].rstrip("\\/")
         compiler = "MSVC " + os.environ["VCToolsVersion"]
-        features = WINDOWS_FEATURES
     elif system == "darwin":
         build_env["MACOSX_DEPLOYMENT_TARGET"] = MACOS_FLOOR
         platform_requirements = {"minimumMacOS": MACOS_FLOOR}
@@ -395,7 +372,7 @@ def package_native(source, version, out, build):
             *recipe, TOOLS / "build-export-helper.sh",
             export_sources, work / "export-build", prefix / "export", str(jobs), FFMPEG_CONFIG,
         ], check=True, env=build_env)
-        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system, features)
+        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system)
 
         package = work / "package"
         package.mkdir()
@@ -405,7 +382,7 @@ def package_native(source, version, out, build):
             platform_requirements["visualCppRuntime"] = crt
         copy_media_notices(source, extracted, export_sources, downloads, package)
         copy_runtime_notices(
-            metadata, package / "third-party/rust-skia", TOOLS / "rust-notice-sources.json",
+            metadata, package / "third-party/rust", TOOLS / "rust-notice-sources.json",
             downloads, download, rust_target,
         )
         dump(package / "native/nothing-runtime.json", {
@@ -418,7 +395,7 @@ def package_native(source, version, out, build):
             "rust": output("rustc", "--version", cwd=source),
             "compiler": compiler,
             "cargoLockSha256": digest(source / "Cargo.lock"),
-            "engineCargoFeatures": list(features),
+            "engineCargoFeatures": list(FEATURES),
         })
         print(pack_runtime(package, work, build, version, out, target, system, arch))
 

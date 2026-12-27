@@ -112,7 +112,7 @@ requires both refusals and the successful retry.
 ## A second operator
 
 The withheld revision replaced only the display's Aileron bytes with
-[Grid Sans](../../fixtures/fonts/README.md#n4-grid-sans) at the same
+[Grid Sans](../../fixtures/fonts/README.md#nothing-grid-sans) at the same
 path. A separate control replaced only the bumper face. The two new
 receipts each passed, as did the four opens. Relative input names,
 placements and missing-family results held. The original receipt

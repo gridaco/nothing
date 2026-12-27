@@ -10,6 +10,12 @@ TIP = b"""<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
   <path d="M0 0H35L40 10L35 20H0Z"/>
 </svg>
 """
+GRAIN = b"""// Dots of another ink over the paint that is there.
+fn effect(p: vec2f, color: vec4f, size: f32, ink: vec4f) -> vec4f {
+    let dot = step(0.5, fract(p.x / size)) * step(0.5, fract(p.y / size));
+    return mix(color, ink * color.a, 0.2 * dot);
+}
+"""
 
 
 def registration(box):
@@ -153,6 +159,9 @@ def effects():
         shadow.dy.linear([(0, 2), (8, 4)])
         shadow.sigma.linear([(0, 3), (8, 1)])
     tile.backdrop_blur(2)
+    grain = tile.shader("./grain.wgsl", size=2, ink=INK)
+    grain.size.linear([(0, 2), (8, 4)])
+    page.camera("view").shader("./grain.wgsl", size=3, ink="#12345677")
     return page.freeze().ncf()
 
 
@@ -164,4 +173,5 @@ def graphics():
         "brushes.nothing": brushes(),
         "effects.nothing": effects(),
         "tip.svg": TIP,
+        "grain.wgsl": GRAIN,
     }

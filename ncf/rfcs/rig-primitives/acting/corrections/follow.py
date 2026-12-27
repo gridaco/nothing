@@ -64,7 +64,6 @@ def native(binary, scene):
     points = [[x, y] for y in (1000, 1004, 1008) for x in range(216, 411, 2)]
     request = dict(
         path=str(scene),
-        headless=True,
         sets=[],
         probes=[dict(frame=26, pixels=points, shapes=[], render=True)],
     )

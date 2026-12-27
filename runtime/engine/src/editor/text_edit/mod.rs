@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     host::Viewer,
-    render::ncf::{ArtworkPatch, EditorText, NcfEditLayout, Scene, TextAffinity, TextPosition},
+    render::ncf::{ArtworkPatch, EditLayout, EditorText, Scene, TextAffinity, TextPosition},
 };
 use buffer::Buffer;
 pub use buffer::TextAction;
@@ -85,7 +85,7 @@ pub(super) struct TextEdit {
     original: String,
     buffer: Buffer,
     label: Label,
-    layout: NcfEditLayout,
+    layout: EditLayout,
     matrix: Affine,
     display: String,
     layout_current: bool,
@@ -159,8 +159,8 @@ impl TextEdit {
         }
     }
 
-    pub(super) fn preview(&self) -> &ArtworkPreview {
-        &self.preview
+    pub(super) fn preview(&mut self) -> &mut ArtworkPreview {
+        &mut self.preview
     }
 
     fn move_to(&mut self, position: TextPosition, extend: bool) -> bool {
@@ -185,7 +185,7 @@ impl TextEdit {
             self.label.patch(next.clone())
         };
         self.layout = sampled.layout;
-        self.matrix = geometry::affine(&sampled.matrix);
+        self.matrix = geometry::affine(&sampled.place);
         self.display = next;
         self.layout_current = true;
         self.error = None;
@@ -253,7 +253,7 @@ impl EditorSession {
         let sample = geometry::ncf_sample(self.project(), self.inspection(), frame, layer)
             .ok_or_else(|| not_editable("the text is outside this placement's active frames"))?;
         let xml = sample.scene.document().xml();
-        let shape = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let shape = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         let text = geometry_of(shape)
             .filter(|node| shape.has_tag_name("shape") && node.has_tag_name("text"))
             .ok_or_else(|| not_editable("select a plain text layer"))?;
@@ -302,7 +302,7 @@ impl EditorSession {
             Err(error) => return Err(error),
         };
         let sampled = label.layout(None)?;
-        let matrix = geometry::affine(&sampled.matrix);
+        let matrix = geometry::affine(&sampled.place);
         if matrix.inverse().is_none() {
             return Err(not_editable("the text transform is flat"));
         }
@@ -488,7 +488,7 @@ impl EditorSession {
         let next = edit.buffer.display();
         if let Some(label) = compatible
             && let Ok(sampled) = label.layout(Some(&next))
-            && geometry::affine(&sampled.matrix).inverse().is_some()
+            && geometry::affine(&sampled.place).inverse().is_some()
         {
             edit.label = label;
             edit.update_layout(next, sampled);

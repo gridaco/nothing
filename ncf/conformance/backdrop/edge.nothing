@@ -1,0 +1,13 @@
+<scene width="64" height="32" frame-rate="24">
+  <group>
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="16" height="32"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape>
+      <rect anchor-u="0" anchor-v="0" offset-x="-24" width="88" height="32"/>
+      <backdrop-filter><blur sigma="2"/></backdrop-filter>
+    </shape>
+    <filter><drop-shadow dx="40" dy="0" sigma="0" color="#FF0000FF"/></filter>
+  </group>
+</scene>

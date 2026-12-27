@@ -1,0 +1,370 @@
+//! What the engine asks an author's shader before a graphics card runs it.
+use super::{
+    Program,
+    contract::{Ours, READ, given},
+    read::Reach,
+    run::{Runner, Stop},
+    stop,
+};
+use crate::shader::Mistake;
+use nothing_picture::Value;
+use wgpu::naga::{Function, Handle};
+
+/// What a shader takes for one point.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Cost {
+    /// See [`stop::MOST`].
+    pub(super) steps: u32,
+    /// How often it reads the picture. That isn't among the steps.
+    pub(super) reads: u32,
+}
+
+impl Cost {
+    /// How much of [`stop::MOST`] it takes.
+    pub(super) fn all(self) -> u32 {
+        self.steps + self.reads * READ
+    }
+}
+
+/// See-through, white, and something between.
+const COLORS: [[f32; 4]; 3] = [[0.; 4], [1.; 4], [0.5, 0.25, 0., 0.5]];
+
+impl Program {
+    /// How far past its box the shader paints, in the units of its points.
+    pub fn reach(&self, values: &[Value]) -> Result<f32, Mistake> {
+        let Some(Reach { function, takes }) = &self.reach else {
+            return Ok(0.);
+        };
+        let reach = *function;
+        let mut runner = self.runner(reach)?;
+        let inputs = takes.iter().map(|&control| given(&values[control]));
+        let answer = runner.run(reach, inputs.collect(), &mut |ours, _| {
+            unreachable!("the reader refuses a call of {ours:?} in there")
+        });
+        let answer = answer.and_then(|answer| match runner.variable(self.left) {
+            0 => Err(Stop::TooLong),
+            _ => Ok(answer),
+        });
+        let answer = answer.map_err(|stop| self.stopped(reach, stop))?;
+        let far = f32::from_bits(answer[0]);
+        if !(far.is_finite() && far >= 0.) {
+            let words = format!("`reach` gives {far}. A distance is finite and at least 0");
+            return Err(self.wrong(reach, words));
+        }
+        Ok(far)
+    }
+
+    /// Try the shader at a few points, and say what the dearest one takes. If it
+    /// would be too much for a graphics card, this fails, so that a loop without
+    /// an end is found where it does no harm. Whether a loop ends can depend on the
+    /// box, so it is the one that the card gets.
+    pub(super) fn cost(
+        &self,
+        values: &[Value],
+        bounds: [f32; 4],
+        points: impl IntoIterator<Item = [f32; 2]>,
+    ) -> Result<Cost, Mistake> {
+        let mut runner = self.runner(self.effect)?;
+        let mut most = Cost::default();
+        for (turn, point) in points.into_iter().enumerate() {
+            // What a shader does can depend on the colors it finds. Every other
+            // point finds another one, and always the same when it looks again.
+            let picture = |at: [f32; 2]| {
+                let [x, y] = [0, 1].map(|axis| (at[axis] - point[axis]).to_bits() as usize);
+                let any = (x ^ y.rotate_left(7)) % 101;
+                COLORS[(turn + any) % COLORS.len()]
+            };
+            let mut reads = 0;
+            let here = [point.as_slice().into(), picture(point).as_slice().into()];
+            let inputs = here.into_iter().chain(values.iter().map(given)).collect();
+            let answer = runner.run(self.effect, inputs, &mut |ours, inputs| match ours {
+                Ours::Source => {
+                    reads += 1;
+                    let at = &inputs[0];
+                    picture([at[0], at[1]].map(f32::from_bits))
+                        .as_slice()
+                        .into()
+                }
+                Ours::Bounds => bounds.as_slice().into(),
+            });
+            let left = answer.map(|_| runner.variable(self.left));
+            let steps = match left {
+                Ok(0) | Err(Stop::TooLong) => return Err(self.endless(point)),
+                Ok(left) => stop::MOST - left,
+                Err(stop) => return Err(self.stopped(self.effect, stop)),
+            };
+            let cost = Cost { steps, reads };
+            if cost.all() > stop::MOST / 2 {
+                let words = format!(
+                    "`effect` takes too long. For one point it reads the picture {reads} times \
+                     and takes {steps} steps"
+                );
+                return Err(self.wrong(self.effect, words));
+            }
+            if cost.all() > most.all() {
+                most = cost;
+            }
+        }
+        Ok(most)
+    }
+
+    fn runner(&self, function: Handle<Function>) -> Result<Runner<'_>, Mistake> {
+        Runner::new(&self.module, &self.info, &self.ours)
+            .map_err(|stop| self.stopped(function, stop))
+    }
+
+    /// It takes too long at a point.
+    pub(super) fn endless(&self, point: [f32; 2]) -> Mistake {
+        let [x, y] = point.map(|at| (at * 100.).round() / 100.);
+        let words = format!("`effect` takes too long at ({x}, {y}). Maybe a loop in it never ends");
+        self.wrong(self.effect, words)
+    }
+
+    fn stopped(&self, function: Handle<Function>, stop: Stop) -> Mistake {
+        let name = &self.module.functions[function].name;
+        let name = name.as_deref().unwrap_or_default();
+        self.wrong(
+            function,
+            match stop {
+                Stop::TooLong => format!("`{name}` takes too long. Maybe a loop in it never ends"),
+                Stop::TooDeep => format!("`{name}` goes too many functions and blocks deep"),
+                Stop::Unknown => format!("`{name}` has something in it that can't run here"),
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nothing_picture::{Color, Shader, Shared};
+
+    fn program(text: &str) -> Program {
+        let file = "looks/mine.wgsl".into();
+        let text = text.to_owned();
+        Program::read(Shared::new(Shader { file, text })).unwrap()
+    }
+
+    const PLAIN: &str = "fn effect(p: vec2f, color: vec4f) -> vec4f { return color; }\n";
+
+    #[test]
+    fn reach_is_asked_with_what_the_scene_says() {
+        let program = program(
+            "var<private> twice = 2.0;
+             fn effect(p: vec2f, color: vec4f, wide: f32, ink: vec4f) -> vec4f { return color; }
+             fn reach(wide: f32, ink: vec4f) -> f32 {
+                 twice += 1.0;
+                 var sum = 0.0;
+                 for (var side = 0; side < 4; side++) { sum += ink[side]; }
+                 return wide * twice + sum;
+             }",
+        );
+        let half = Color {
+            red: 1.,
+            green: 0.,
+            blue: 0.5,
+            alpha: 0.5,
+        };
+        // A color is light, multiplied by its alpha, and variables begin anew.
+        for _ in 0..2 {
+            let values = [Value::Number(10.), Value::Color(half)];
+            let far = program.reach(&values).unwrap();
+            assert!(
+                (far - (30. + 0.5 + 0.5 * 0.214 + 0.5)).abs() < 1e-3,
+                "{far}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_controls_of_reach_go_by_name() {
+        let program = program(
+            "fn effect(p: vec2f, color: vec4f, a: f32, ink: vec4f, b: f32) -> vec4f { return color; }
+             fn reach(b: f32, a: f32, ink: vec4f) -> f32 { return b * 100.0 + a * 10.0 + ink.g; }",
+        );
+        let green = Color {
+            red: 0.,
+            green: 1.,
+            blue: 0.,
+            alpha: 1.,
+        };
+        let values = [Value::Number(2.), Value::Color(green), Value::Number(3.)];
+        assert_eq!(program.reach(&values).unwrap(), 321.);
+    }
+
+    #[test]
+    fn a_shader_without_reach_stays_inside() {
+        assert_eq!(program(PLAIN).reach(&[]).unwrap(), 0.);
+    }
+
+    #[test]
+    fn a_distance_is_finite_and_not_below_zero() {
+        for (gives, words) in [
+            (
+                "-1.5",
+                "`reach` gives -1.5. A distance is finite and at least 0",
+            ),
+            (
+                "zero() / zero()",
+                "`reach` gives NaN. A distance is finite and at least 0",
+            ),
+            (
+                "1.0 / zero()",
+                "`reach` gives inf. A distance is finite and at least 0",
+            ),
+            (
+                "forever()",
+                "`reach` takes too long. Maybe a loop in it never ends",
+            ),
+        ] {
+            let program = program(&format!(
+                "{PLAIN}@must_use\nfn  reach() -> f32 {{ return {gives}; }}
+                 fn zero() -> f32 {{ return 0.0; }}
+                 fn forever() -> f32 {{ var x = 0.0; loop {{ x += 1.0; }} return x; }}"
+            ));
+            let error = program.reach(&[]).unwrap_err().to_string();
+            assert_eq!(error, format!("looks/mine.wgsl:3:5: {words}"));
+        }
+    }
+
+    #[test]
+    fn nothing_deep_takes_the_stack() {
+        // Functions that call each other, each from inside of some blocks.
+        let nested = |calls: usize, blocks: usize| {
+            let functions = (0..calls).map(|at| {
+                let next = if at + 1 < calls {
+                    format!("step_{}(x)", at + 1)
+                } else {
+                    "x".to_owned()
+                };
+                let (open, close) = ("if x > 0.0 { ".repeat(blocks), "}".repeat(blocks));
+                format!(
+                    "fn step_{at}(x: f32) -> f32 {{ {open} return {next}; {close} return 0.0; }}\n"
+                )
+            });
+            let functions: String = functions.collect();
+            let program = program(&format!(
+                "{PLAIN}{functions}fn reach() -> f32 {{ return step_0(2.0); }}"
+            ));
+            program.reach(&[]).map_err(|error| error.to_string())
+        };
+        let tried = move || {
+            for (calls, blocks) in [(390, 0), (3, 110), (30, 12)] {
+                assert_eq!(nested(calls, blocks), Ok(2.));
+            }
+            for (calls, blocks) in [(900, 0), (90, 60), (4, 110)] {
+                let error = nested(calls, blocks).unwrap_err();
+                let words = "`reach` goes too many functions and blocks deep";
+                assert!(error.ends_with(words), "{error}");
+            }
+        };
+        // The main thread has so much on Windows, and others twice that.
+        let small = std::thread::Builder::new().stack_size(1 << 20);
+        small.spawn(tried).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn a_shader_costs_what_its_dearest_point_does() {
+        let program = program(
+            "fn effect(p: vec2f, color: vec4f, most: f32) -> vec4f {
+                 var sum = color;
+                 for (var x = 0.0; x < min(p.x, most); x += 1.0) { sum += source(p + x); }
+                 return sum;
+             }",
+        );
+        let reads = |most, points: &[f32]| {
+            let points = points.iter().map(|&x| [x, 0.]);
+            let cost = program.cost(&[Value::Number(most)], [0.; 4], points);
+            cost.unwrap().reads
+        };
+        assert_eq!(reads(100., &[]), 0);
+        assert_eq!(reads(100., &[3., 40., 7.]), 40);
+        assert_eq!(reads(5., &[3., 40., 7.]), 5);
+    }
+
+    /// How often a loop turns can depend on the box.
+    #[test]
+    fn a_shader_is_tried_with_its_box() {
+        let program = program(
+            "fn effect(p: vec2f, color: vec4f) -> vec4f {
+                 var sum = color;
+                 let bounds = bounds();
+                 for (var at = bounds.xy; at.x < bounds.x + bounds.z; at.x += bounds.w) {
+                     sum += source(at);
+                 }
+                 return sum;
+             }",
+        );
+        for (bounds, reads) in [([-3., 7., 40., 1.], 40), ([-3., 7., 40., 2.], 20)] {
+            let cost = program.cost(&[], bounds, [[0.; 2]]).unwrap();
+            assert_eq!(cost.reads, reads, "{bounds:?}");
+        }
+        let error = program
+            .cost(&[], [-3., 7., 40., 0.], [[0.; 2]])
+            .unwrap_err();
+        let error = error.to_string();
+        assert!(
+            error.contains("`effect` takes too long at (0, 0)"),
+            "{error}"
+        );
+    }
+
+    /// What it does can depend on what it sees.
+    #[test]
+    fn a_shader_is_tried_with_several_colors() {
+        for wrong in ["color.a == 0.0", "color.a == 1.0", "source(p).a == 0.5"] {
+            let program = program(&format!(
+                "fn effect(p: vec2f, color: vec4f) -> vec4f {{
+                     while {wrong} {{ }}
+                     return color;
+                 }}"
+            ));
+            let tried = program.cost(&[], [0.; 4], [[0.; 2]; 3]);
+            let error = tried.unwrap_err().to_string();
+            assert!(
+                error.contains("`effect` takes too long at (0, 0)"),
+                "{wrong}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn whatever_takes_long_is_found_soon() {
+        let long: String = (0..4000)
+            .map(|at| format!("if x > {at}.0 {{ return 1.0; }}"))
+            .collect();
+        for (begins, each) in [
+            ("", "for (var y = 0; y < 5; y++) { n += 1.0; }"),
+            ("var a: SMALL;", "a = SMALL();"),
+            ("var a: SMALL; var b: SMALL;", "a = b;"),
+            ("", "var a: SMALL; n += a[3];"),
+            ("", "let a = LARGE(); n += a[3];"),
+            ("let a = LARGE();", "n += take(a);"),
+            ("", "n += give()[3];"),
+            ("", "n += long(-1.0);"),
+        ] {
+            let text = format!(
+                "{PLAIN}fn give() -> LARGE {{ return LARGE(); }}
+                 fn take(list: LARGE) -> f32 {{ return list[1]; }}
+                 fn long(x: f32) -> f32 {{ if x < 0.0 {{ return 2.0; }} {long} return 3.0; }}
+                 fn reach() -> f32 {{
+                     {begins} var n = 0.0;
+                     for (var x = 0; x < 300000; x++) {{ {each} }}
+                     return n;
+                 }}"
+            );
+            let lists = [("SMALL", "array<f32, 1000>"), ("LARGE", "array<f32, 2000>")];
+            let text = lists
+                .iter()
+                .fold(text, |text, (name, ty)| text.replace(name, ty));
+            let program = program(&text);
+            let started = std::time::Instant::now();
+            let error = program.reach(&[]).unwrap_err().to_string();
+            let words = "`reach` takes too long. Maybe a loop in it never ends";
+            assert!(error.ends_with(words), "{each}: {error}");
+            // It takes some milliseconds. Computers differ, and what else they do.
+            let took = started.elapsed().as_secs_f32();
+            assert!(took < 1., "{each} takes {took} seconds");
+        }
+    }
+}

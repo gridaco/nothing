@@ -28,6 +28,19 @@ export function tag(name: string, attrs: Attributes, children: string[] | string
   return open + '>\n' + children.join('\n').replace(/^/gm, '  ') + '\n</' + name + '>';
 }
 
+/** Keep a relative path as written. Only a reader opens the file. */
+export function link(href: string, suffix: string) {
+  if (
+    typeof href !== 'string' || !href.toLowerCase().endsWith(suffix) ||
+    // A file has a name before its ending.
+    /(^|\/)$/.test(href.slice(0, -suffix.length)) ||
+    /^[\\/]|[:\x00-\x1f\ufffe\uffff]|\p{Cs}/u.test(href)
+  ) {
+    throw new TypeError('Use a relative ' + suffix + ' path');
+  }
+  return href;
+}
+
 export function scalar(value: number) {
   if (!Number.isFinite(value) || Math.abs(value) > 3.4028234663852886e38) {
     throw new TypeError('Expected a finite scalar within single precision range');

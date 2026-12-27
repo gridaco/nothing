@@ -25,7 +25,7 @@ Keep preparation and delivery distinct. An artist can draw an original map in an
 
 ## Editable headline choreography
 
-Keep the string, style and wrap width visible to the text engine. The animator chooses which text units are affected and how a sampled value is applied to those units. Changing the spelling must trigger shaping again, and a glyph cluster can contain more than one character. Preserve a meaningful mapping to the source string when a ligature crosses the edited range. An outline artist can convert lettering to paths when hand editing its contours becomes the creative task. [Text range implementation](../../../engine/src/graphics/text_animation.rs) · [Adobe text animators and selectors](https://helpx.adobe.com/after-effects/using/animating-text.html)
+Keep the string, style and wrap width visible to the text engine. The animator chooses which text units are affected and how a sampled value is applied to those units. Changing the spelling must trigger shaping again, and a glyph cluster can contain more than one character. Preserve a meaningful mapping to the source string when a ligature crosses the edited range. An outline artist can convert lettering to paths when hand editing its contours becomes the creative task. Text range implementation (`c2b8bce08:runtime/engine/src/graphics/text_animation.rs`) · [Adobe text animators and selectors](https://helpx.adobe.com/after-effects/using/animating-text.html)
 
 ## How to revisit a decision
 

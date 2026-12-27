@@ -1,16 +1,14 @@
 //! Reading and setting the values of a layer.
 //!
-//! A pane lists what the table says a layer has and what its file states of
-//! each. A value is set by name. Neither side knows how the file spells it:
-//! the editor asks the format for the layer and hands it an edit.
+//! A pane lists what a layer has and what its file states of each. A value is
+//! set by name. How the file spells it, only `ncf.rs` beside this file knows.
 use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, Target};
 use crate::model::{EASINGS, LayerKind, ValueType};
 use serde::Serialize;
 use serde_json::Value as Json;
 use std::sync::Arc;
 
-/// One property of a layer: what it is, from the table, and what the layer's
-/// file states of it.
+/// One property of a layer: what it is, and what the layer's file states of it.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyState {

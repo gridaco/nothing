@@ -1,7 +1,8 @@
-//! Measure full-quality frame renders without an encoder or a presentation clock.
+//! Measure frame renders without an encoder or a presentation clock. Frames are finished
+//! unless drafts are asked for.
 use anyhow::{Result, ensure};
 use clap::Parser;
-use nothing_engine::{Engine, Project};
+use nothing_engine::{Engine, Project, graphics::PaintStats};
 use serde_json::json;
 use std::{path::PathBuf, time::Instant};
 
@@ -11,23 +12,34 @@ struct Args {
     /// Render these frames in order on one engine, retaining repeated requests.
     #[arg(long, value_delimiter = ',')]
     frames: Vec<u32>,
+    /// Render drafts, as hosts do while something moves.
+    #[arg(long)]
+    draft: bool,
     /// Sample native GPU allocation bytes at 1 ms intervals during the requested frames.
     #[arg(long, requires = "frames")]
     gpu_memory: bool,
+    /// Let the shaders of the project run.
+    #[arg(long)]
+    allow_shaders: bool,
 }
 
-fn render_us(engine: &mut Engine, frame: u32) -> Result<u64> {
+/// How long a frame took, and what the picture itself says of its work.
+fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<(u64, PaintStats)> {
     let start = Instant::now();
-    let picture = engine.render(frame)?;
+    let picture = if draft {
+        engine.render_draft(frame)?
+    } else {
+        engine.render(frame)?
+    };
     let micros = start.elapsed().as_micros() as u64;
-    drop(picture);
-    Ok(micros)
+    Ok((micros, picture.trace.graphics))
 }
 
 fn main() -> Result<()> {
     let args = Args::parse();
     let opened = Instant::now();
-    let project = Project::load(&args.project)?;
+    let mut project = Project::load(&args.project)?;
+    project.allow_shaders = args.allow_shaders;
     let parse_us = opened.elapsed().as_micros() as u64;
     let duration = project.duration()?;
     for &frame in &args.frames {
@@ -52,7 +64,10 @@ fn main() -> Result<()> {
         });
         let mut samples = Vec::with_capacity(args.frames.len());
         for frame in args.frames {
-            samples.push(json!({"frame": frame, "render_us": render_us(&mut engine, frame)?}));
+            let (render_us, stats) = render_us(&mut engine, frame, args.draft)?;
+            samples.push(json!({"frame": frame, "render_us": render_us,
+                "submit_and_readback_us": stats.submit_and_readback_us,
+                "longest_pass_us": stats.longest_pass_us}));
         }
         drop(stop);
         let peak = monitor.and_then(|t| t.join().expect("allocation sampler panicked"));
@@ -69,9 +84,9 @@ fn main() -> Result<()> {
         let end = start + shot.duration;
         let mut samples = Vec::new();
         for frame in start..end {
-            samples.push(render_us(&mut engine, frame)?);
+            samples.push(render_us(&mut engine, frame, args.draft)?.0);
         }
-        shots.push(json!({"name":shot.name, "start":start, "end":end, "render_us":samples}));
+        shots.push(json!({"start":start, "end":end, "render_us":samples}));
         start = end;
     }
     println!(

@@ -41,7 +41,7 @@ and the cover. For a full rebuild of the [preview media](../docs/media/),
 install `cwebp` and FFmpeg with `ffprobe` and `libx264`, then run
 
 ```sh
-cargo build --locked --release -p nothing-engine --no-default-features --features skia-gpu --bin nothing
+cargo build --locked --release -p nothing-engine --no-default-features --bin nothing
 python3 -B tools/character-films.py --binary target/release/nothing --previews
 ```
 

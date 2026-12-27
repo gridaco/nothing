@@ -105,7 +105,7 @@ Split a guide by durable responsibilities when navigation warrants it.
 Preserve a rejected or deferred approach when knowing the counterexample
 would change the next investigation. State what failed, under which
 conditions, what could reopen the decision and which control would catch
-the failure. See [plane preparation](spatial.md#alternatives-for-multiple-planes).
+the failure. [Deferred ideas for planes](spatial.md#ideas-for-later)
 An interrupted comparison establishes uncertainty. Leave it in the
 [private handoff](../../../performance/campaigns.md#leave-a-private-handoff).
 

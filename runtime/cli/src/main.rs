@@ -6,8 +6,7 @@ use nothing_engine::{
         RenderDiagnostic, RenderFailure, RenderPolicy, RenderSourceLocation, diagnostics,
     },
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderSize, RenderSource,
-        SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderSize, RenderSource, SampleTime,
     },
 };
 #[cfg(feature = "host-audio")]
@@ -42,7 +41,7 @@ enum Command {
         #[command(subcommand)]
         command: TimelineCommand,
     },
-    /// Print the accepted hierarchy, shared definitions and their authored keyframes.
+    /// Print the accepted hierarchy and shared definitions.
     Inspect {
         project: PathBuf,
         /// Limit output to one occurrence path from the full inspection document.
@@ -98,9 +97,13 @@ enum Command {
     },
     /// Inspect a media source or composed shot thumbnail at a project frame.
     Thumbnail {
-        /// Reject renderer and font substitutions for the requested output.
+        /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
         project: PathBuf,
         #[arg(long)]
         frame: u32,
@@ -111,9 +114,13 @@ enum Command {
     },
     /// Export the pinned edit to a new H.264/AAC MP4.
     Export {
-        /// Reject renderer and font substitutions for the requested output.
+        /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
         project: PathBuf,
         #[arg(long)]
         out: PathBuf,
@@ -129,12 +136,20 @@ enum Command {
         /// session writes each edit as it is made.
         #[arg(long)]
         manual_save: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
     },
     /// Render exactly the requested frames, in order, through one engine instance.
     Render {
-        /// Reject renderer and font substitutions for the requested output.
+        /// Fail if the output needs a substitute for a missing font, or shows a missing glyph.
         #[arg(long)]
         strict: bool,
+        /// Run the shaders that the project links. A shader is a program, so
+        /// say this only for a project that you trust.
+        #[arg(long)]
+        allow_shaders: bool,
         project: PathBuf,
         /// Sample a standalone .nothing scene at this output rate (e.g. 60 or 30000/1001).
         #[arg(long, value_parser = parse_rate)]
@@ -165,7 +180,8 @@ fn parse_rate(text: &str) -> Result<FrameRate> {
     Ok(FrameRate(numerator.parse()?, denominator.parse()?))
 }
 
-fn load_project(path: &Path, fps: Option<FrameRate>) -> Result<Project> {
+/// Open a project to paint it. `allow_shaders` is whether its shaders may run.
+fn load_project(path: &Path, fps: Option<FrameRate>, allow_shaders: bool) -> Result<Project> {
     let document = match fps {
         Some(fps) => AuthoringDocument::load_at_rate(path, fps),
         None => AuthoringDocument::load(path, None),
@@ -180,7 +196,11 @@ fn load_project(path: &Path, fps: Option<FrameRate>) -> Result<Project> {
         });
         RenderFailure(vec![diagnostic])
     })?;
-    Ok(document.project)
+    let mut project = document.project;
+    project.allow_shaders = allow_shaders;
+    // Not only once it gets to a frame with one, which can take a while.
+    project.check_shaders()?;
+    Ok(project)
 }
 
 fn warn_missing_families(report: &FontReport) {
@@ -299,14 +319,8 @@ fn print_render_warnings<'a>(diagnostics: impl IntoIterator<Item = &'a RenderDia
 fn print_diagnostic(level: &str, diagnostic: &RenderDiagnostic) {
     let mut stderr = std::io::stderr().lock();
     let _ = write!(stderr, "{level} [{}]", diagnostic.code);
-    if let Some(source) = &diagnostic.source {
-        let _ = write!(stderr, " {}", source.file.display());
-        if let Some(line) = source.line {
-            let _ = write!(stderr, ":{line}");
-        }
-        if let Some(column) = source.column {
-            let _ = write!(stderr, ":{column}");
-        }
+    if let Some(place) = diagnostic.place() {
+        let _ = write!(stderr, " {place}");
     }
     let _ = writeln!(stderr, ": {}", diagnostic.message);
 }
@@ -328,6 +342,9 @@ fn main() -> std::process::ExitCode {
                 }
                 for diagnostic in &diagnostics {
                     print_diagnostic("error", diagnostic);
+                }
+                if diagnostics.iter().any(|it| it.code == "shader_refused") {
+                    eprintln!("If you trust this project, add --allow-shaders.");
                 }
             }
             std::process::ExitCode::FAILURE
@@ -426,13 +443,14 @@ fn run() -> Result<()> {
         }
         Command::Thumbnail {
             strict,
+            allow_shaders,
             project,
             frame,
             width,
             out,
         } => {
             let filmstrip = nothing_engine::preview::Filmstrip::open_with_policy(
-                load_project(&project, None)?,
+                load_project(&project, None, allow_shaders)?,
                 width,
                 mode(strict),
             )?;
@@ -457,8 +475,10 @@ fn run() -> Result<()> {
             out,
             fps,
             strict,
+            allow_shaders,
         } => {
-            let mut engine = Engine::new_with_policy(load_project(&project, fps)?, mode(strict))?;
+            let project = load_project(&project, fps, allow_shaders)?;
+            let mut engine = Engine::new_with_policy(project, mode(strict))?;
             let report = nothing_engine::export::write_mp4(&mut engine, &out)?;
             print_render_warnings(report.diagnostics.iter().map(|entry| &entry.diagnostic));
             println!("{}", serde_json::to_string_pretty(&report)?);
@@ -468,16 +488,18 @@ fn run() -> Result<()> {
         Command::Editor {
             project,
             manual_save,
-        } => run_editor(&project, manual_save),
+            allow_shaders,
+        } => run_editor(&project, manual_save, allow_shaders),
         Command::Render {
             strict,
+            allow_shaders,
             project,
             fps,
             frames,
             trace_final,
             out,
         } => render_images(
-            load_project(&project, fps)?,
+            load_project(&project, fps, allow_shaders)?,
             frames,
             trace_final,
             out,
@@ -487,8 +509,9 @@ fn run() -> Result<()> {
 }
 
 #[cfg(feature = "host-audio")]
-fn run_editor(project: &Path, manual_save: bool) -> Result<()> {
+fn run_editor(project: &Path, manual_save: bool, allow_shaders: bool) -> Result<()> {
     use nothing_engine::editor::{EditorSession, Saving};
+    use nothing_engine::host::OpenOptions;
     use serde_json::json;
     use std::{
         sync::mpsc::{RecvTimeoutError, sync_channel},
@@ -501,7 +524,11 @@ fn run_editor(project: &Path, manual_save: bool) -> Result<()> {
     } else {
         Saving::Auto
     };
-    let mut session = EditorSession::open_saving(project, saving)?;
+    let options = OpenOptions {
+        allow_shaders,
+        ..Default::default()
+    };
+    let mut session = EditorSession::open_with(project, saving, options)?;
     let (send, requests) = sync_channel(16);
     thread::Builder::new()
         .name("editor-input".into())
@@ -583,8 +610,7 @@ fn render_images(
         });
     }
 
-    let instance =
-        RenderInstance::new_with_policy(RenderBackend::Auto, RenderPainter::Auto, 1, policy)?;
+    let instance = RenderInstance::new_with_policy(RenderBackend::Auto, 1, policy)?;
     let session = instance.open_session()?;
     let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;
     write_render_images(frames, out, |number| {
@@ -611,11 +637,10 @@ fn write_render_images(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let adapter = std::cell::RefCell::new(None);
-    let count = u32::try_from(frames.len()).context("too many requested frames")?;
+    u32::try_from(frames.len()).context("too many requested frames")?;
     let ((staging, results), painter, diagnostics) = nothing_engine::export::render_delivery(
-        count,
-        |index| {
-            let (frame, name) = render(frames[index as usize])?;
+        |number| {
+            let (frame, name) = render(number)?;
             *adapter.borrow_mut() = Some(name);
             Ok(frame)
         },
@@ -625,9 +650,8 @@ fn write_render_images(
                 .tempdir_in(parent)
                 .with_context(|| format!("prepare output beside {}", out.display()))?;
             let mut results = Vec::new();
-            for (index, number) in frames.iter().enumerate() {
-                let frame =
-                    sample(index as u32).with_context(|| format!("render frame {number}"))?;
+            for (index, &number) in frames.iter().enumerate() {
+                let frame = sample(number)?;
                 let name = format!("{index:03}-f{number:04}.png");
                 save_png(&staging.path().join(&name), frame.size, &frame.rgba)?;
                 results.push(serde_json::json!({

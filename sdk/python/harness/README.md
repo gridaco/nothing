@@ -128,7 +128,7 @@ before changing an expected refusal. If a reader gains support, replace the
 refusal with an independent picture or mix comparison. Strict Nothing requests
 run in separate processes, including the [nine-stop regression](../../../runtime/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp).
 The [native control](../../../runtime/engine/tests/ncf_cutover.rs) checks RGBA
-at explicit stops and across a translucent interval on both painters.
+at explicit stops and across a translucent interval.
 
 The [received artwork comparison](../../../runtime/wg/sdk-harness/received-artwork.md)
 also exercises the private mesh solver. The wheel excludes it. The

@@ -13,7 +13,7 @@ Install the Xcode Command Line Tools, Rust through [rustup](https://rustup.rs/),
 ```sh
 git clone https://github.com/gridaco/nothing.git
 cd nothing/runtime
-brew install just ffmpeg sdl2 webp ninja
+brew install just ffmpeg sdl2 webp
 just demo
 ```
 

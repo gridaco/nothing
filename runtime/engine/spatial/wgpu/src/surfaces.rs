@@ -1,5 +1,5 @@
 //! Immutable GPU resources shared by all placements of an imported asset.
-use super::{buffer, four, uniform};
+use super::{buffer, four, shader, uniform};
 use anyhow::{Result, ensure};
 use nothing_spatial::{Image, Mesh, TextureChannel, TextureMap};
 use std::{collections::BTreeMap, ops::Range};
@@ -203,6 +203,7 @@ impl Mipmaps {
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         queue.write_texture(
             texture.as_image_copy(),
@@ -217,10 +218,8 @@ impl Mipmaps {
         if count > 1 {
             let pipeline = if srgb { &mut self.color } else { &mut self.raw };
             let pipeline = pipeline.get_or_insert_with(|| {
-                let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("mipmap generation"),
-                    source: wgpu::ShaderSource::Wgsl(include_str!("shaders/mipmap.wgsl").into()),
-                });
+                let text = include_str!("shaders/mipmap.wgsl");
+                let shader = shader::module(device, "mipmap generation", text);
                 super::studio::fullscreen_pipeline(device, &shader, "downsample", format)
             });
             let sampler = device.create_sampler(&wgpu::SamplerDescriptor {

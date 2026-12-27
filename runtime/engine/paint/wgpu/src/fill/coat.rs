@@ -1,0 +1,200 @@
+//! What the shader is told about a coat: its color, or where it reads one, and
+//! how much of it shows.
+use super::{Fill, On, Share, Source, pipelines::Colored};
+use crate::plan::{Coat, Draw, Lay, Tone, Weight};
+use nothing_picture::{Color, Gradient, Pixels, Place, Ramp, Reading};
+
+/// The same as `Coat` in `fill.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct CoatData {
+    pub(super) across: [f32; 3],
+    pub(super) how: u32,
+    pub(super) down: [f32; 3],
+    pub(super) unused: f32,
+    pub(super) color: [f32; 4],
+    pub(super) from_corner: [i32; 2],
+    pub(super) tone_corner: [i32; 2],
+}
+
+const LINEAR: u32 = 0;
+const RADIAL: u32 = 1;
+const SWEEP: u32 = 2;
+const DIAMOND: u32 = 3;
+const INVERTED: u32 = 4;
+const BRIGHTNESS: u32 = 8;
+
+/// The same as `Stop` in `fill.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct StopData {
+    color: [f32; 4],
+    at: f32,
+    unused: [f32; 3],
+}
+
+impl<'a> Fill<'a> {
+    /// What a coat reads. `None` if it is squeezed to a line, so that nothing
+    /// of it shows.
+    pub(super) fn coat(
+        &mut self,
+        on: &On,
+        draw: &Draw<'a>,
+        data: &mut CoatData,
+    ) -> Option<(Colored, Source, Share)> {
+        let mut units = |place: Place| {
+            [data.across, data.down] = [place.across, place.down].map(countable);
+        };
+        Some(match draw.coat {
+            Coat::Color(color) => {
+                data.color = weighed(&color, draw.fade);
+                (Colored::Plain, Source::Nothing, Share::All)
+            }
+            Coat::Gradient(gradient, place) => {
+                let back = place.moved(on.move_by()).back()?;
+                let (how, ramp) = ramp(&gradient.ramp);
+                units(ramp.after(&back));
+                data.how = how;
+                data.from_corner = self.stops(gradient);
+                (Colored::Gradient, Source::Nothing, Share::All)
+            }
+            Coat::Pixels(pixels, place) => {
+                units(place.moved(on.move_by()).back()?);
+                (Colored::Pixels, self.pixels(pixels), Share::All)
+            }
+            Coat::Bent(pixels) => (Colored::Pixels, self.pixels(pixels), Share::All),
+            Coat::Still(still) => {
+                data.from_corner = self.in_still(on, still);
+                let texture = self.stills[still].texture;
+                (Colored::Still, Source::Still(texture), Share::All)
+            }
+            Coat::Image(image) => {
+                data.from_corner = self.in_image(on, image);
+                (Colored::Image, Source::Shown, Share::All)
+            }
+            Coat::Weight(weight) => {
+                let share = self.weight(on, &weight, data);
+                (Colored::Weight, Source::Nothing, share)
+            }
+            Coat::Below => {
+                data.from_corner = self.in_image(on, self.images[on.image].below);
+                let color = match draw.lay {
+                    Lay::Rest(_) => Colored::Rest,
+                    _ => Colored::Below,
+                };
+                (color, Source::Below, Share::All)
+            }
+        })
+    }
+
+    fn pixels(&mut self, pixels: &Pixels) -> Source {
+        Source::Pixels(self.textures.want(pixels))
+    }
+
+    /// Show as much as an image says.
+    pub(super) fn weight(&self, on: &On, weight: &Weight, data: &mut CoatData) -> Share {
+        data.tone_corner = self.in_image(on, weight.image);
+        if weight.inverted {
+            data.how |= INVERTED;
+        }
+        if weight.reading == Reading::Brightness {
+            data.how |= BRIGHTNESS;
+        }
+        Share::Weight
+    }
+
+    /// Show as much as a still says.
+    pub(super) fn tone(&self, on: &On, tone: &Tone, data: &mut CoatData) -> Share {
+        data.tone_corner = self.in_still(on, tone.still);
+        if tone.inverted {
+            data.how |= INVERTED;
+        }
+        Share::Tone(self.stills[tone.still].texture)
+    }
+
+    /// Where the corner of the tile is on the tile of another image.
+    fn in_image(&self, on: &On, image: usize) -> [i32; 2] {
+        let min = self.plan.images[image].block.min;
+        self.there(on, min, self.images[image].at)
+    }
+
+    /// Where the corner of the tile is on the texture of a still.
+    fn in_still(&self, on: &On, still: usize) -> [i32; 2] {
+        self.there(on, self.plan.stills[still].block.min, self.stills[still].at)
+    }
+
+    fn there(&self, on: &On, min: [i32; 2], at: [u32; 2]) -> [i32; 2] {
+        [0, 1].map(|axis| at[axis] as i32 - min[axis] - on.by[axis])
+    }
+
+    fn stops(&mut self, gradient: &Gradient) -> [i32; 2] {
+        let first = self.stops.len();
+        self.stops
+            .extend(gradient.stops.iter().map(|stop| StopData {
+                color: [
+                    stop.color.red,
+                    stop.color.green,
+                    stop.color.blue,
+                    stop.color.alpha,
+                ],
+                at: stop.at,
+                unused: [0.; 3],
+            }));
+        [first as i32, gradient.stops.len() as i32]
+    }
+}
+
+/// A color multiplied by its alpha, and faded.
+fn weighed(color: &Color, fade: f32) -> [f32; 4] {
+    let alpha = color.alpha * fade;
+    [
+        color.red * alpha,
+        color.green * alpha,
+        color.blue * alpha,
+        alpha,
+    ]
+}
+
+/// A row of units for the shader, which can't count as far. What is over
+/// within so small a part of a pixel looks the same if it takes a little longer.
+fn countable(row: [f64; 3]) -> [f32; 3] {
+    const STEEP: f64 = 1e15;
+    let steep = row[0].abs().max(row[1].abs());
+    row.map(|number| (number * (STEEP / steep).min(1.)) as f32)
+}
+
+/// From the units of a ramp to those that the shader reads it in: how far
+/// along it is, or a circle or a diamond with the radius one, or directions.
+fn ramp(ramp: &Ramp) -> (u32, Place) {
+    // A ramp without a length is past its end everywhere.
+    let over = Place {
+        across: [0., 0., 2.],
+        down: [0.; 3],
+    };
+    let around = |center: [f32; 2], radii: [f32; 2]| {
+        let [x, y] = center.map(f64::from);
+        let [rx, ry] = radii.map(f64::from);
+        Place {
+            across: [1. / rx, 0., -x / rx],
+            down: [0., 1. / ry, -y / ry],
+        }
+    };
+    match *ramp {
+        Ramp::Linear { from, to } => {
+            let [from, to] = [from, to].map(|point| point.map(f64::from));
+            let [x, y] = [to[0] - from[0], to[1] - from[1]];
+            let square = x * x + y * y;
+            if square == 0. {
+                return (LINEAR, over);
+            }
+            let start = (from[0] * x + from[1] * y) / square;
+            let across = [x / square, y / square, -start];
+            (LINEAR, Place { across, ..over })
+        }
+        Ramp::Radial { radius: 0., .. } => (LINEAR, over),
+        Ramp::Radial { center, radius } => (RADIAL, around(center, [radius; 2])),
+        Ramp::Sweep { center } => (SWEEP, around(center, [1.; 2])),
+        Ramp::Diamond { radii, .. } if radii.contains(&0.) => (LINEAR, over),
+        Ramp::Diamond { center, radii } => (DIAMOND, around(center, radii)),
+    }
+}

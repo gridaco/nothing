@@ -73,7 +73,8 @@ fn sizes(device_name: &str, gpu_bytes: impl Fn() -> usize, examples: &Path) -> a
             for (label, size) in candidates {
                 let began = Instant::now();
                 let session = instance.open_session()?;
-                let snapshot = session.open_snapshot(&examples.join(film), 1, source.clone())?;
+                let snapshot =
+                    session.open_snapshot(&examples.join(film), 1, source.clone(), false)?;
                 let opened = began.elapsed().as_micros();
                 let completion = session
                     .submit(&snapshot, SampleTime::Frame(0), size)?
@@ -101,7 +102,7 @@ fn sizes(device_name: &str, gpu_bytes: impl Fn() -> usize, examples: &Path) -> a
             }
 
             let session = instance.open_session()?;
-            let snapshot = session.open_snapshot(&examples.join(film), 1, source)?;
+            let snapshot = session.open_snapshot(&examples.join(film), 1, source, false)?;
             let count = snapshot.frame_count()?;
             let mut warm: [Samples; 3] = std::array::from_fn(|_| Samples::default());
             for (i, (_, size)) in candidates.iter().enumerate() {
@@ -139,8 +140,8 @@ fn sizes(device_name: &str, gpu_bytes: impl Fn() -> usize, examples: &Path) -> a
                     sample
                         .readback
                         .push(u128::from(graphics.submit_and_readback_us));
-                    sample.artwork_hits += graphics.raster_hits;
-                    sample.artwork_paints += graphics.raster_paints;
+                    sample.artwork_hits += graphics.ncf_hits;
+                    sample.artwork_paints += graphics.ncf_paints;
                 }
             }
             for ((label, _), sample) in candidates.into_iter().zip(&mut warm) {
@@ -152,7 +153,7 @@ fn sizes(device_name: &str, gpu_bytes: impl Fn() -> usize, examples: &Path) -> a
                     &mut sample.readback,
                 );
                 println!(
-                    "{scope} raster_hits={} raster_paints={} metal_bytes={}",
+                    "{scope} ncf_hits={} ncf_paints={} metal_bytes={}",
                     sample.artwork_hits,
                     sample.artwork_paints,
                     gpu_bytes()
@@ -188,10 +189,14 @@ fn main() -> anyhow::Result<()> {
         .transpose()?;
     let route_card = examples.join("route-card");
     let batch = other.as_ref().unwrap_or(&instance).open_session()?;
-    let batch_snapshot =
-        batch.open_snapshot(&examples.join("ui-assembly"), 1, RenderSource::Project)?;
+    let batch_snapshot = batch.open_snapshot(
+        &examples.join("ui-assembly"),
+        1,
+        RenderSource::Project,
+        false,
+    )?;
     let viewer = instance.open_session()?;
-    let viewer_snapshot = viewer.open_snapshot(&route_card, 1, RenderSource::Project)?;
+    let viewer_snapshot = viewer.open_snapshot(&route_card, 1, RenderSource::Project, false)?;
     let viewer_stream = viewer.open_stream()?;
     let bounds = [800, 450];
     let draw = |frame| viewer_stream.submit(&viewer_snapshot, SampleTime::Frame(frame), bounds);
@@ -262,7 +267,7 @@ fn main() -> anyhow::Result<()> {
     for _ in 0..8 {
         let begin = Instant::now();
         let temporary = instance.open_session()?;
-        let snapshot = temporary.open_snapshot(&route_card, 1, RenderSource::Project)?;
+        let snapshot = temporary.open_snapshot(&route_card, 1, RenderSource::Project, false)?;
         let picture = picture(
             temporary
                 .submit(&snapshot, SampleTime::Frame(8), bounds)?

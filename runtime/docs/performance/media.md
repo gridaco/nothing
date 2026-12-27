@@ -16,7 +16,7 @@ jumps, a reverse step around a keyframe and requests beyond cache capacity.
 
 ## Decode and presentation
 
-Time decoding, conversion, upload, composition, readback, and presentation separately. Compare a long-GOP source with an all-intra copy using the same frames and resolution. For multiple sources, track independent trims and cursor memory. For GIF and WebP, measure a cold reverse seek separately from a warm repeat because a miss can replay earlier disposal patches. [Native decoder](../../engine/src/media/native.rs) · [Animation reverse-read measurement](../../engine/src/media/tests.rs) · [Frame delivery contract](../../spec/host-protocol.md)
+Time decoding, conversion, upload, composition, readback, and presentation separately. Measure the conversion with a movie of each kind. Most of them [leave the decoder as they are stored](../../engine/src/media/movie.rs), and [the graphics card](../../engine/paint/wgpu/src/video.rs) finds out their colors. FFmpeg converts all others on the processor, and those that are asked for in another size. Compare a long-GOP source with an all-intra copy using the same frames and resolution. For multiple sources, track independent trims and cursor memory. For GIF and WebP, measure a cold reverse seek separately from a warm repeat because a miss can replay earlier disposal patches. [Native decoder](../../engine/src/media/native.rs) · [Animation reverse-read measurement](../../engine/src/media/tests.rs) · [Frame delivery contract](../../spec/host-protocol.md)
 
 ## Playback against the audio clock
 

@@ -103,7 +103,6 @@ def probe(binary, scene, frames, names):
     request = dict(
         path=str(scene.resolve()),
         sets=[],
-        headless=True,
         probes=[dict(frame=f, shapes=names, pixels=[], render=False) for f in frames],
     )
     data = subprocess.check_output(

@@ -15,6 +15,13 @@ export interface PreviewEvents {
   error(error: unknown, origin?: 'parkedPicture'): void;
 }
 
+/** Once nothing has moved for this long, the finished picture follows a draft. */
+export const REST_MS = 150;
+
+export const isDraft = (picture: Picture) => picture.render?.fidelity === 'draft';
+
+type Seek = { frame: number; epoch: number; skim: boolean; draft: boolean };
+
 const generations = new WeakMap<ViewerBridge, number>();
 const targetGenerations = new WeakMap<ViewerBridge, number>();
 const auditionSequences = new WeakMap<ViewerBridge, number>();
@@ -31,7 +38,8 @@ export class PreviewController {
   private generation = 0;
   private epoch = 0;
   private seeking = false;
-  private target?: { frame: number; epoch: number; skim: boolean };
+  private target?: Seek;
+  private resting?: ReturnType<typeof setTimeout>;
   private presentation?: PictureTargetRequest;
   private paneVisible = true;
   private requestedPicture = false;
@@ -42,6 +50,8 @@ export class PreviewController {
   private sendingAudioSkim = false;
   private parkedFrame?: number;
   private parkedPicture?: Picture;
+  /** The parked picture is a draft because it was permitted, so a finished one can follow. */
+  private parkedDraft = false;
   private acceptedPicture?: Picture;
   private showingTentative = false;
   private clipDrag = false;
@@ -119,7 +129,7 @@ export class PreviewController {
       const picture = this.currentPicture(result);
       const frame = this.skimFrame ?? this.parkedFrame;
       if (picture && this.matchesTarget(picture) && picture.frame === frame) {
-        if (this.skimFrame === undefined) this.parkedPicture = picture;
+        if (this.skimFrame === undefined) this.park(picture, false);
         if (this.showingTentative) this.acceptedPicture = picture;
         else this.draw(picture);
       } else if (frame !== undefined) {
@@ -151,9 +161,7 @@ export class PreviewController {
     const entering = !this.source && sample;
     this.source = sample;
     if (!sample) {
-      const parked = this.cachedParkedPicture();
-      if (parked) this.draw(parked);
-      else if (this.parkedFrame !== undefined) this.queue(this.parkedFrame, false);
+      this.restoreParked();
       return;
     }
     if (entering) {
@@ -225,20 +233,47 @@ export class PreviewController {
     return Math.max(0, Math.min(this.duration - 1, frame));
   }
 
-  private queue(frame: number, skim: boolean) {
-    this.target = { frame, skim, epoch: this.epoch };
+  /** While something moves, the picture may be a draft. */
+  private queue(frame: number, skim: boolean, draft = false) {
+    clearTimeout(this.resting);
+    this.target = { frame, skim, draft, epoch: this.epoch };
     void this.drain();
   }
 
   private invalidateSeeks() {
+    clearTimeout(this.resting);
     this.epoch++;
     this.target = undefined;
     this.skimFrame = undefined;
   }
 
+  private park(picture: Picture, draft: boolean) {
+    this.parkedPicture = picture;
+    this.parkedDraft = draft;
+  }
+
   private cachedParkedPicture() {
     if (this.parkedPicture && this.parkedPicture.frame === this.parkedFrame && this.matchesTarget(this.parkedPicture))
       return this.parkedPicture;
+  }
+
+  private restoreParked() {
+    const parked = this.cachedParkedPicture();
+    if (parked) this.draw(parked);
+    this.finishParked();
+  }
+
+  /** Ask for the finished picture of the parked frame unless it is there. */
+  private finishParked() {
+    if (this.parkedFrame !== undefined && (this.parkedDraft || !this.cachedParkedPicture()))
+      this.queue(this.parkedFrame, false);
+  }
+
+  /** Follow the draft of a pointer that rests with the finished picture. */
+  private finishAtRest({ frame, skim, epoch }: Seek) {
+    this.resting = setTimeout(() => {
+      if (!this.disposed && epoch === this.epoch) this.queue(frame, skim);
+    }, REST_MS);
   }
 
   setAudioSkimming(enabled: boolean) {
@@ -287,7 +322,7 @@ export class PreviewController {
     if (this.playing) this.stop();
     if (phase === 'exact' || this.skimFrame !== undefined) this.invalidateSeeks();
     this.parkedFrame = this.clampFrame(frame);
-    this.queue(this.parkedFrame, false);
+    this.queue(this.parkedFrame, false, phase === 'scrub');
   }
 
   skim(frame: number) {
@@ -306,7 +341,7 @@ export class PreviewController {
     if (restoreParked || target === this.skimFrame) return;
     if (this.skimFrame === undefined) this.invalidateSeeks();
     this.skimFrame = target;
-    this.queue(target, true);
+    this.queue(target, true, true);
   }
 
   clearSkim() {
@@ -322,9 +357,7 @@ export class PreviewController {
     void this.bridge.clearSkim?.(this.generation).catch(error => {
       if (!this.disposed && epoch === this.epoch) this.events.error(error);
     });
-    const parked = this.cachedParkedPicture();
-    if (parked) this.draw(parked);
-    else if (this.parkedFrame !== undefined) this.queue(this.parkedFrame, false);
+    this.restoreParked();
   }
 
   private async drain() {
@@ -339,10 +372,12 @@ export class PreviewController {
         const presentation = this.presentation;
         this.requestedPicture = true;
         try {
-          const picture = this.currentPicture(await this.bridge.seek(target.frame, g, target.skim, presentation));
+          const picture = this.currentPicture(await this.bridge.seek(target.frame, g, target.skim, presentation, target.draft));
           if (this.disposed || target.epoch !== this.epoch || !picture || !this.matchesTarget(picture)) continue;
-          if (!target.skim) this.parkedPicture = picture;
+          const draft = target.draft && isDraft(picture);
+          if (!target.skim) this.park(picture, draft);
           this.draw(picture);
+          if (draft && !this.target) this.finishAtRest(target);
         } catch (error) {
           if (!this.disposed && target.epoch === this.epoch && presentation === this.presentation) {
             this.events.error(error, !target.skim && !this.target ? 'parkedPicture' : undefined);
@@ -386,14 +421,14 @@ export class PreviewController {
     let ended: true | undefined;
     try {
       this.requestedPicture = true;
-      await this.bridge.play(start, g, this.presentation, range);
+      await this.bridge.play(start, g, this.presentation, range, true);
       while (this.playing && g === this.generation && !this.disposed) {
         const sample = await this.bridge.next(g);
         if (g !== this.generation || this.disposed) break;
         const picture = this.currentPicture(sample.picture);
         if (picture && this.matchesTarget(picture)) {
           this.parkedFrame = picture.frame;
-          this.parkedPicture = picture;
+          this.park(picture, isDraft(picture));
           this.draw(picture);
         }
         // Even obsolete target pixels occupy a playback slot once delivered.
@@ -439,8 +474,7 @@ export class PreviewController {
     if (!this.playing) return;
     this.stop(ended);
     // A pause before the first playback picture still lands on the start frame.
-    if (this.parkedFrame !== undefined && !this.cachedParkedPicture())
-      this.queue(this.parkedFrame, false);
+    this.finishParked();
   }
 
   replace(doc: ViewerDocument, parked?: Picture) {
@@ -452,6 +486,7 @@ export class PreviewController {
     this.canPreviewSource = doc.editable === true && !!this.bridge.mediaPicture && !!this.paintSource;
     this.parkedFrame = parked?.frame;
     this.parkedPicture = parked && this.matchesTarget(parked) ? parked : undefined;
+    this.parkedDraft = false;
     this.acceptedPicture = undefined;
     this.showingTentative = false;
     if (this.parkedPicture && !this.disposed) this.draw(this.parkedPicture);
@@ -466,6 +501,7 @@ export class PreviewController {
 
   dispose() {
     this.disposed = true;
+    clearTimeout(this.resting);
     const cancellingAudio = this.cancelAudioSkim();
     this.stop();
     this.parkedPicture = undefined;

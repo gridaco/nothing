@@ -1,4 +1,6 @@
 //! Shared rendering outcomes and recovery policy.
+use nothing_paint_wgpu::Mistake;
+use nothing_picture::{Shader, Shared};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -60,6 +62,15 @@ impl RenderDiagnostic {
             recovery: None,
         }
     }
+
+    /// Where that is, as `FILE:LINE:COLUMN`, unless the message says so itself.
+    pub fn place(&self) -> Option<String> {
+        let RenderSourceLocation { file, line, column } = self.source.as_ref()?;
+        let numbers = [line, column].into_iter().flatten();
+        let numbers: String = numbers.map(|number| format!(":{number}")).collect();
+        let place = format!("{}{numbers}", file.display());
+        (!self.message.contains(&place)).then_some(place)
+    }
 }
 
 #[derive(Debug)]
@@ -72,8 +83,8 @@ impl std::fmt::Display for RenderFailure {
                 f.write_str("; ")?;
             }
             write!(f, "[{}] {}", diagnostic.code, diagnostic.message)?;
-            if let Some(source) = &diagnostic.source {
-                write!(f, " ({})", source.file.display())?;
+            if let Some(place) = diagnostic.place() {
+                write!(f, " ({place})")?;
             }
         }
         Ok(())
@@ -88,17 +99,40 @@ pub fn diagnostics(error: &anyhow::Error) -> Vec<RenderDiagnostic> {
         .unwrap_or_default()
 }
 
+/// A failure with this code, unless a shader that somebody wrote is to blame.
+/// Then it has a code of its own and says where that is.
 pub(crate) fn into_failure(error: anyhow::Error, code: &str, phase: &str) -> anyhow::Error {
-    if error.downcast_ref::<RenderFailure>().is_some() {
-        error
-    } else {
-        RenderFailure(vec![RenderDiagnostic::new(
-            code,
-            phase,
-            format!("{error:#}"),
-        )])
-        .into()
+    if error.is::<RenderFailure>() {
+        return error;
     }
+    let message = format!("{error:#}");
+    let diagnostic = match shader_at_fault(&error) {
+        Some((code, source)) => RenderDiagnostic {
+            source: Some(source),
+            ..RenderDiagnostic::new(code, phase, message)
+        },
+        None => RenderDiagnostic::new(code, phase, message),
+    };
+    RenderFailure(vec![diagnostic]).into()
+}
+
+fn shader_at_fault(error: &anyhow::Error) -> Option<(&'static str, RenderSourceLocation)> {
+    if let Some(ShaderRefused(file)) = error.downcast_ref() {
+        let source = RenderSourceLocation {
+            file: file.clone(),
+            line: None,
+            column: None,
+        };
+        return Some(("shader_refused", source));
+    }
+    let Mistake { file, at, .. } = error.downcast_ref()?;
+    let [line, column] = at.map_or([None; 2], |at| at.map(Some));
+    let source = RenderSourceLocation {
+        file: file.clone(),
+        line,
+        column,
+    };
+    Some(("shader_failed", source))
 }
 
 thread_local! {
@@ -123,12 +157,6 @@ impl Drop for RestoreSampled {
     }
 }
 
-/// Leave preflight findings for the sampled paint pass to report.
-pub(crate) fn without_recording<T>(work: impl FnOnce() -> T) -> T {
-    let _restore = RestoreSampled(SAMPLED.replace(None));
-    work()
-}
-
 /// Capture sampled diagnostics, replaying them into any enclosing capture.
 pub(crate) fn capture<T>(work: impl FnOnce() -> T) -> (T, Vec<RenderDiagnostic>) {
     let restore = RestoreSampled(SAMPLED.replace(Some(Vec::new())));
@@ -150,12 +178,42 @@ impl std::fmt::Display for GpuArtworkFault {
 }
 impl std::error::Error for GpuArtworkFault {}
 
+/// A shader that would have to run, in a project whose shaders may not.
 #[derive(Debug)]
-pub(crate) struct DeviceLost;
+pub(crate) struct ShaderRefused(pub PathBuf);
+
+impl std::fmt::Display for ShaderRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let file = self.0.display();
+        write!(
+            f,
+            "{file}: a shader is a program, and this project's shaders may not run"
+        )
+    }
+}
+
+impl std::error::Error for ShaderRefused {}
+
+/// The graphics card stopped working.
+#[derive(Debug)]
+pub(crate) struct DeviceLost {
+    reason: String,
+    /// The shaders of authors that it may have given up on.
+    pub(crate) shaders: Vec<Shared<Shader>>,
+}
+
+impl DeviceLost {
+    pub(crate) fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            shaders: Vec::new(),
+        }
+    }
+}
 
 impl std::fmt::Display for DeviceLost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("compositor device was lost")
+        f.write_str(&self.reason)
     }
 }
 

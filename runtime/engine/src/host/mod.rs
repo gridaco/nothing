@@ -7,7 +7,7 @@ pub use sound::{PreparedSound, Sound};
 
 use crate::{
     AuthoringDocument, Engine, Frame, RevisionChange,
-    graphics::{PreparedRasterAssets, PreparedTextLayouts},
+    graphics::PreparedAssets,
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
     project_watch::ProjectInputs,
@@ -22,12 +22,30 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
     time::Duration,
 };
+
+/// What whoever opens a project decides about its pictures.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct OpenOptions {
+    pub render_policy: RenderPolicy,
+    /// Whether the shaders of the project may run. A shader is a program, so
+    /// none runs unless somebody who trusts the project says so.
+    pub allow_shaders: bool,
+}
+
+impl From<RenderPolicy> for OpenOptions {
+    fn from(render_policy: RenderPolicy) -> Self {
+        Self {
+            render_policy,
+            ..Default::default()
+        }
+    }
+}
 
 /// The document and dependency observations are immutable and can be shared with
 /// a reload worker while the original transport continues to present frames.
@@ -36,34 +54,25 @@ pub struct ProjectSnapshot {
     pub inputs: ProjectInputs,
     pub revision: u64,
     pub render_policy: RenderPolicy,
-    pub(crate) raster_assets: Arc<PreparedRasterAssets>,
-    pub(crate) text_layouts: Arc<PreparedTextLayouts>,
+    pub(crate) assets: Arc<PreparedAssets>,
     audio_preparations: Arc<AtomicU64>,
+    /// Whether the shaders may run in the revisions that come next. All
+    /// revisions of a session share this. The project of each says what holds
+    /// for that one.
+    allow_shaders_next: Arc<AtomicBool>,
 }
 
 impl ProjectSnapshot {
     pub fn load(path: &Path, revision: u64) -> Result<Arc<Self>> {
-        Self::load_with_policy(path, revision, RenderPolicy::BestEffort)
+        Self::load_with(path, revision, OpenOptions::default())
     }
 
-    fn load_with_policy(
-        path: &Path,
-        revision: u64,
-        render_policy: RenderPolicy,
-    ) -> Result<Arc<Self>> {
+    pub fn load_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Arc<Self>> {
         let (mut document, inputs) = ProjectInputs::load(path)?;
-        let raster_assets = PreparedRasterAssets::prepare(&document.project, None, &inputs)
+        document.project.allow_shaders = options.allow_shaders;
+        let assets = PreparedAssets::prepare(&document.project, None, &inputs)
             .map_err(|error| error.context(inputs.clone()))?;
-        let text_layouts = PreparedTextLayouts::prepare(&mut document.project, None, &inputs)
-            .map_err(|error| error.context(inputs.clone()))?;
-        Self::from_prepared(
-            document,
-            inputs,
-            revision,
-            render_policy,
-            raster_assets,
-            text_layouts,
-        )
+        Self::from_prepared(document, inputs, revision, options.render_policy, assets)
     }
 
     fn from_prepared(
@@ -71,31 +80,35 @@ impl ProjectSnapshot {
         inputs: ProjectInputs,
         revision: u64,
         render_policy: RenderPolicy,
-        raster_assets: PreparedRasterAssets,
-        text_layouts: PreparedTextLayouts,
+        assets: PreparedAssets,
     ) -> Result<Arc<Self>> {
         inputs
             .check()
             .map_err(|error| error.context(inputs.clone()))?;
         Ok(Arc::new(Self {
+            allow_shaders_next: Arc::new(AtomicBool::new(document.project.allow_shaders)),
             document,
             inputs,
             revision,
             render_policy,
-            raster_assets: Arc::new(raster_assets),
-            text_layouts: Arc::new(text_layouts),
+            assets: Arc::new(assets),
             audio_preparations: Arc::default(),
         }))
     }
 
+    /// Let the shaders of the project run from the next revision on.
+    pub fn allow_shaders(&self) {
+        self.allow_shaders_next.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the next revision runs shaders that this one may not run.
+    pub(crate) fn has_new_consent(&self) -> bool {
+        self.allow_shaders_next.load(Ordering::Relaxed) && !self.document.project.allow_shaders
+    }
+
     fn native_picture_only(&self) -> bool {
         let project = &self.document.project;
-        let studio = matches!(
-            project.shots.as_slice(),
-            [shot] if matches!(shot.graphics.as_slice(),
-                [graphic] if matches!(graphic.content, crate::graphics::Content::Scene3d(_)))
-        );
-        studio
+        matches!(project.shots.as_slice(), [shot] if shot.scene_3d().is_some())
             && self
                 .document
                 .standalone_scene()
@@ -110,22 +123,20 @@ impl ProjectSnapshot {
     }
 
     pub fn open_transport(&self) -> Result<Transport> {
-        Transport::open_with_artwork_policy(
+        Transport::open_with_assets(
             self.document.project.clone(),
             self.revision,
-            Some(Arc::clone(&self.raster_assets)),
-            Some(Arc::clone(&self.text_layouts)),
+            Some(Arc::clone(&self.assets)),
             self.render_policy,
         )
     }
 
     pub fn open_filmstrip(&self, width: u32) -> Result<Filmstrip> {
-        Filmstrip::open_with_artwork_and_policy(
+        Filmstrip::open_with_assets(
             self.document.project.clone(),
             width,
             Default::default(),
-            Arc::clone(&self.raster_assets),
-            Some(Arc::clone(&self.text_layouts)),
+            Arc::clone(&self.assets),
             self.render_policy,
         )
     }
@@ -168,52 +179,41 @@ impl PreparedSnapshot {
 
     pub(crate) fn load_opening(
         path: &Path,
-        policy: RenderPolicy,
+        options: OpenOptions,
         frame: u32,
         size: RenderSize,
         publish: impl FnOnce(Option<Frame>) -> Result<()>,
     ) -> Result<Self> {
         let mut media = crate::render::ncf::OpeningMedia::default();
         let (mut document, inputs) = ProjectInputs::load_opening(path, &mut media)?;
+        document.project.allow_shaders = options.allow_shaders;
+        let policy = options.render_policy;
         let prepare = || {
             crate::media::process::check()?;
-            let project = &mut document.project;
+            let project = &document.project;
             media.require_full_for_direct_movies(project);
             // The normal transport can use finished spatial renders. Keep those
             // projects on its established presentation path.
-            let spatial = project
-                .graphic_scopes()
-                .any(crate::camera::contains_scene3d);
+            let spatial = project.shots.iter().any(|shot| shot.scene_3d().is_some());
             let duration = project.duration()?;
             let opening = RasterTarget::resolve(project, size)
                 .ok()
                 .filter(|_| !spatial && project.exposure.is_none() && frame < duration)
                 .and_then(|target| {
-                    PreparedRasterAssets::prepare_opening(project, &inputs, frame)
+                    PreparedAssets::prepare_opening(project, frame)
                         .ok()
                         .map(|assets| (target, assets))
                 });
             let Some((target, mut assets)) = opening else {
                 publish(None)?;
                 media.finish()?;
-                let assets = PreparedRasterAssets::prepare(project, None, &inputs)?;
-                let layouts = PreparedTextLayouts::prepare(project, None, &inputs)?;
-                return Ok((assets, layouts));
+                return PreparedAssets::prepare(project, None, &inputs);
             };
-            let layouts = PreparedTextLayouts::prepare(project, None, &inputs)?;
-            let picture = (|| {
-                let mut engine = Engine::new_with_sources(
-                    project.clone(),
-                    Some(&assets),
-                    Some(&layouts),
-                    policy,
-                    Some(&assets.profiles),
-                )?;
-                engine.prepare_session_artwork()?;
-                engine.render_at_size(frame, target)
-            })()
-            .ok()
-            .filter(|_| !media.sampling_failed());
+            let sources = assets.profiles.clone();
+            let picture = Engine::new_with_sources(project.clone(), &assets, sources, policy)
+                .and_then(|mut engine| engine.render_at_size(frame, target))
+                .ok()
+                .filter(|_| !media.sampling_failed());
             media.release_samples();
             inputs.check()?;
             crate::media::process::check()?;
@@ -221,12 +221,11 @@ impl PreparedSnapshot {
             media.finish()?;
             assets.finish_opening(project)?;
             crate::media::process::check()?;
-            Ok((assets, layouts))
+            Ok(assets)
         };
-        let (assets, layouts) =
-            prepare().map_err(|error: anyhow::Error| error.context(inputs.clone()))?;
+        let assets = prepare().map_err(|error: anyhow::Error| error.context(inputs.clone()))?;
         Self::prepare(
-            ProjectSnapshot::from_prepared(document, inputs, 0, policy, assets, layouts)?,
+            ProjectSnapshot::from_prepared(document, inputs, 0, policy, assets)?,
             None,
         )
     }
@@ -236,7 +235,8 @@ impl PreparedSnapshot {
         previous: &ProjectSnapshot,
         previous_sound: Option<&PreparedSound>,
     ) -> Result<(RevisionChange, Self)> {
-        let (document, inputs) = ProjectInputs::load(path)?;
+        let (document, inputs) =
+            ProjectInputs::load_candidate(path, None, Some(&previous.document))?;
         Self::candidate(document, inputs, previous, previous_sound)
     }
 
@@ -246,6 +246,8 @@ impl PreparedSnapshot {
         previous: &ProjectSnapshot,
         previous_sound: Option<&PreparedSound>,
     ) -> Result<(RevisionChange, Self)> {
+        let allow_shaders_next = Arc::clone(&previous.allow_shaders_next);
+        document.project.allow_shaders = allow_shaders_next.load(Ordering::Relaxed);
         let change = RevisionChange::between(
             previous.revision,
             &previous.document,
@@ -256,15 +258,9 @@ impl PreparedSnapshot {
         let sound = previous_sound
             .filter(|_| change.damage.audio.is_empty())
             .cloned();
-        let raster_assets = PreparedRasterAssets::prepare(
+        let assets = PreparedAssets::prepare(
             &document.project,
-            Some((&previous.raster_assets, &previous.inputs)),
-            &inputs,
-        )
-        .map_err(|error| error.context(inputs.clone()))?;
-        let text_layouts = PreparedTextLayouts::prepare(
-            &mut document.project,
-            Some((&previous.text_layouts, &previous.inputs)),
+            Some((&previous.assets, &previous.inputs)),
             &inputs,
         )
         .map_err(|error| error.context(inputs.clone()))?;
@@ -273,9 +269,9 @@ impl PreparedSnapshot {
             inputs,
             revision: change.to_revision,
             render_policy: previous.render_policy,
-            raster_assets: Arc::new(raster_assets),
-            text_layouts: Arc::new(text_layouts),
+            assets: Arc::new(assets),
             audio_preparations: Arc::clone(&previous.audio_preparations),
+            allow_shaders_next,
         });
         Ok((change, Self::prepare(snapshot, sound)?))
     }
@@ -368,9 +364,9 @@ impl Viewer {
             inputs,
             revision: change.to_revision,
             render_policy: self.snapshot.render_policy,
-            raster_assets: Arc::clone(&self.snapshot.raster_assets),
-            text_layouts: Arc::clone(&self.snapshot.text_layouts),
+            assets: Arc::clone(&self.snapshot.assets),
             audio_preparations: Arc::clone(&self.snapshot.audio_preparations),
+            allow_shaders_next: Arc::clone(&self.snapshot.allow_shaders_next),
         });
         self.inspection = inspection;
         Ok(change)
@@ -402,34 +398,31 @@ impl Viewer {
     }
 
     pub fn open(path: &Path, revision: u64) -> Result<Self> {
-        Self::open_with_presentation(path, revision, true, RenderPolicy::BestEffort)
+        Self::open_with(path, revision, OpenOptions::default())
+    }
+
+    pub fn open_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Self> {
+        Self::open_with_presentation(path, revision, true, options)
     }
 
     /// Wait for the remote presenter to supply its first sample and target.
     #[doc(hidden)]
     pub fn open_unpresented(path: &Path, revision: u64) -> Result<Self> {
-        Self::open_unpresented_with_policy(path, revision, RenderPolicy::BestEffort)
+        Self::open_unpresented_with(path, revision, OpenOptions::default())
     }
 
-    pub fn open_unpresented_with_policy(
-        path: &Path,
-        revision: u64,
-        policy: RenderPolicy,
-    ) -> Result<Self> {
-        Self::open_with_presentation(path, revision, false, policy)
+    pub fn open_unpresented_with(path: &Path, revision: u64, options: OpenOptions) -> Result<Self> {
+        Self::open_with_presentation(path, revision, false, options)
     }
 
     fn open_with_presentation(
         path: &Path,
         revision: u64,
         present: bool,
-        policy: RenderPolicy,
+        options: OpenOptions,
     ) -> Result<Self> {
-        let next = PreparedSnapshot::prepare(
-            ProjectSnapshot::load_with_policy(path, revision, policy)?,
-            None,
-        )?;
-        Self::from_prepared(next, present)
+        let snapshot = ProjectSnapshot::load_with(path, revision, options)?;
+        Self::from_prepared(PreparedSnapshot::prepare(snapshot, None)?, present)
     }
 
     pub(crate) fn from_prepared(next: PreparedSnapshot, present: bool) -> Result<Self> {
@@ -461,11 +454,9 @@ impl Viewer {
 
     /// Get an accepted composed picture for an independent presentation worker.
     #[doc(hidden)]
-    pub fn retained_picture(&self, frame: u32) -> Option<Frame> {
-        let mut picture = self
-            .controller
-            .frame_cache()?
-            .get(frame, self.controller.picture_target()?)?;
+    pub fn retained_picture(&self, frame: u32, draft: bool) -> Option<Frame> {
+        let target = self.controller.picture_target()?.with_draft(draft);
+        let mut picture = self.controller.frame_cache()?.get(frame, target)?;
         picture.trace.revision = self.snapshot.revision;
         Some(picture)
     }
@@ -592,9 +583,10 @@ impl Viewer {
         &self,
         pose: Arc<crate::render::ncf::ArtworkPatch>,
         frame: u32,
+        draft: bool,
     ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
         self.controller
-            .request_artwork_preview(self.snapshot.revision, pose, frame)
+            .request_artwork_preview(self.snapshot.revision, pose, frame, draft)
     }
 
     fn ensure_sound(&mut self) -> Result<()> {
@@ -608,12 +600,13 @@ impl Viewer {
     }
 
     /// The device is opened on demand. Picture-only requests need no audio output.
-    pub fn play(&mut self, frame: u32) -> Result<()> {
-        self.play_in(frame, 0..self.inspection.duration)
+    pub fn play(&mut self, frame: u32, drafts: bool) -> Result<()> {
+        self.play_in(frame, 0..self.inspection.duration, drafts)
     }
 
-    /// Play within a half-open range of project frames, starting at `frame`.
-    pub fn play_in(&mut self, frame: u32, range: Range<u32>) -> Result<()> {
+    /// Play within a half-open range of project frames, starting at `frame`. With `drafts`
+    /// the pictures may be drafts.
+    pub fn play_in(&mut self, frame: u32, range: Range<u32>, drafts: bool) -> Result<()> {
         ensure!(
             range.contains(&frame) && range.end <= self.inspection.duration,
             "frame {frame} is not in a valid project playback range {range:?}"
@@ -623,7 +616,7 @@ impl Viewer {
         }
         self.ensure_sound()?;
         self.audition_output_unavailable = false;
-        self.controller.play_in(frame, range)
+        self.controller.play_in(frame, range, drafts)
     }
 
     /// Audition the accepted mix while parked, returning false if there is no cue to play.
@@ -654,7 +647,13 @@ impl Viewer {
 
     pub fn seek(&mut self, frame: u32) -> Result<()> {
         self.check_frame(frame)?;
-        self.controller.seek_exact(frame)
+        self.controller.seek_exact(frame, false)
+    }
+
+    /// Show a frame on the way to another one. Its picture may be a draft.
+    pub fn scrub(&mut self, frame: u32) -> Result<()> {
+        self.check_frame(frame)?;
+        self.controller.seek_exact(frame, true)
     }
 
     pub fn poll(&mut self) -> Result<Option<Frame>> {
@@ -689,8 +688,7 @@ impl Viewer {
                 self.clip_thumbnails = Some(Arc::new(ClipThumbnails::for_project(
                     self.snapshot.document.project.clone(),
                     &self.inspection.placements,
-                    Arc::clone(&self.snapshot.raster_assets),
-                    Some(Arc::clone(&self.snapshot.text_layouts)),
+                    Arc::clone(&self.snapshot.assets),
                     self.snapshot.render_policy,
                 )?));
             }
@@ -845,6 +843,84 @@ mod tests {
         assert!(!another.survives(&dirty, 3));
         Ok(())
     }
+    /// A viewer of a disc that moves for eight frames.
+    fn moving_disc(folder: &Path) -> Result<Viewer> {
+        let project = folder.join("disc.nothing");
+        fs::write(
+            &project,
+            r##"<scene width="96" height="64" frame-rate="24" background="#102030FF">
+                <sequence begin="0f" dur="8f" source-start="0s">
+                    <shape translate-x="40.3" translate-y="31.6"><ellipse rx="20.5" ry="18.5"/>
+                    <fill><paint><solid color="#FFC070FF"/></paint></fill>
+                    <animate attributeName="translate-x"><key frame="0" value="40.3" ease="linear"/>
+                    <key frame="8" value="56.9"/></animate></shape>
+                </sequence>
+            </scene>"##,
+        )?;
+        Viewer::open(&project, 0)
+    }
+
+    fn shown(frame: &Frame) -> (u32, crate::RenderFidelity, bool) {
+        let trace = &frame.trace;
+        let number = trace.request.timeline_frame;
+        (number, frame.render.fidelity, trace.reused_composite)
+    }
+
+    #[test]
+    fn a_frame_on_the_way_is_a_draft_and_the_one_that_stays_is_finished() -> Result<()> {
+        use crate::RenderFidelity::{Draft, Raster};
+        let temp = tempfile::tempdir()?;
+        let mut viewer = moving_disc(temp.path())?;
+        assert_eq!(shown(&await_picture(|| viewer.poll())?), (0, Raster, false));
+        viewer.scrub(3)?;
+        let draft = await_picture(|| viewer.poll())?;
+        assert_eq!(shown(&draft), (3, Draft, false));
+        viewer.scrub(3)?;
+        assert_eq!(shown(&await_picture(|| viewer.poll())?), (3, Draft, true));
+        viewer.seek(3)?;
+        let finished = await_picture(|| viewer.poll())?;
+        assert_eq!(shown(&finished), (3, Raster, false));
+        assert_ne!(finished.rgba, draft.rgba);
+        viewer.scrub(3)?;
+        assert_eq!(shown(&await_picture(|| viewer.poll())?), (3, Raster, true));
+        Ok(())
+    }
+
+    #[test]
+    fn a_pointer_that_rests_or_lets_go_gets_the_finished_frame() -> Result<()> {
+        use crate::RenderFidelity::{Draft, Raster};
+        let temp = tempfile::tempdir()?;
+        let mut viewer = moving_disc(temp.path())?;
+        await_picture(|| viewer.poll())?;
+        let control = &mut viewer.controller;
+        let next = |control: &mut Controller| -> Result<_> {
+            let picture = await_picture(|| control.poll())?;
+            control.receiving(picture.trace.request.timeline_frame);
+            Ok(shown(&picture))
+        };
+        control.begin_drag(2)?;
+        assert_eq!(next(control)?, (2, Draft, false));
+        let stopped = Instant::now();
+        control.drag(3)?;
+        assert_eq!(next(control)?, (3, Draft, false));
+        control.drag(3)?;
+        assert_eq!(next(control)?, (3, Raster, false));
+        assert!(stopped.elapsed() >= Duration::from_millis(150));
+        // It moves on, and lets go before it rests.
+        control.drag(5)?;
+        assert_eq!(next(control)?, (5, Draft, false));
+        control.park(5)?;
+        assert_eq!(next(control)?, (5, Raster, false));
+        control.park(5)?;
+        assert!(control.poll()?.is_none());
+        // What is finished already comes back as it is.
+        control.begin_drag(3)?;
+        assert_eq!(next(control)?, (3, Raster, true));
+        control.park(3)?;
+        assert!(!control.seeking());
+        Ok(())
+    }
+
     #[test]
     fn scene_draft_checks_inputs_before_publishing_and_inherits_unaffected_frames() -> Result<()> {
         use crate::project::Drafts;

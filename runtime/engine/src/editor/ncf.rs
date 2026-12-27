@@ -491,7 +491,7 @@ impl EditorSession {
         let document = self.ncf_document(&layer.occurrence)?;
         Some((|| {
             let xml = document.xml();
-            let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+            let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
             let clock = self.ncf_clock(layer, owner)?;
             if let Some(fields) = spatial_properties(owner, self.ncf_viewport(document)?) {
                 let properties = fields
@@ -547,7 +547,7 @@ impl EditorSession {
             EditorError::new("notEditable", "the occurrence does not place an NCF scene")
         })?;
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         if name == "copy" {
             edit_copy(document, &layer.layers, owner, wire)
         } else {
@@ -588,7 +588,7 @@ impl EditorSession {
             .ncf_document(&layer.occurrence)
             .expect("NCF transform layer");
         let xml = document.xml();
-        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &layer.layers).map_err(EditorError::operation)?;
         self.ncf_clock(layer, owner)?.edit_time(frame)
     }
 
@@ -676,7 +676,7 @@ impl EditorSession {
             .ncf_document(&edit.layer.occurrence)
             .expect("NCF transform layer");
         let xml = document.xml();
-        let owner = node_at(&xml, &edit.layer.layers).map_err(EditorError::operation)?;
+        let owner = node_at(xml, &edit.layer.layers).map_err(EditorError::operation)?;
         let clock = self.ncf_clock(&edit.layer, owner)?;
         let viewport = self.ncf_viewport(document)?;
         let playhead = if matches!(write, PoseWrite::Base) {

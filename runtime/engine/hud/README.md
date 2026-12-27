@@ -10,7 +10,7 @@
 | --- | --- |
 | `nothing-editor-hud` | Define picture-space primitives and transform geometry. Resolve control marks, hit regions, pointer intent, resize constraints, snapping, and distance geometry from supplied values. |
 | `EditorSession` | Sample the scene at the displayed revision and frame. Resolve selection identity, transform capabilities, and neighboring geometry. Apply one resolved gesture to its edit targets and own transactions, history, and writeback. |
-| Engine HUD painter | Paint the accepted outline and control marks into the existing view-clipped Skia tile. [Painter](../src/editor/hud.rs) |
+| Engine HUD painter | Paint the accepted outline and control marks into the existing view-clipped tile. [Painter](../src/editor/hud.rs) That happens on [a graphics device of its own](../src/render/interface.rs), so a tile doesn't wait for a picture of the film. |
 | Presenter | Capture input, supply view and pointer data, and give immediate marquee and drag feedback. Present the latest accepted HUD and picture. [Electron viewer](../../web/editor-kit/src/view/viewer.ts) |
 
 Pass resolved geometry, capabilities, and hit facts as values or borrowed inputs. Ask the session for a scene pick only when the interaction needs one. Keep layer references, scene traversal, revision validation, and authored edits in the session. The HUD may retain the facts a pending press needs. Selection itself has one owner.
@@ -38,7 +38,7 @@ The native painter uses Grida's selection blue for the single outline stroke, th
 
 **Use one meaning for a press.** Resolve a control hit first, with a scene pick as the fallback. Act on an unambiguous press immediately. Defer a press whose tap and drag mean different things until release or threshold crossing. Capture the target and relevant modifiers at press time, and distinguish them from constraints that can change during the drag. A selected-body tap can narrow or toggle the selection. A drag can preserve the selection and start a move when the edit is supported. Cancellation drops pending intent or asks the session to restore an active edit.
 
-**Keep scene targeting explicit.** Use the same scene target resolution for hover and tap. Keep hierarchy, coverage, masks, wipes, footage fallback, and marquee membership in the editor integration. A live marquee recomputes from its gesture-start selection and sampled scope. Each preview is transient selection state.
+**Keep scene targeting explicit.** Use the same scene target resolution for hover and tap. Keep hierarchy, coverage, masks, footage fallback, and marquee membership in the editor integration. A live marquee recomputes from its gesture-start selection and sampled scope. Each preview is transient selection state.
 
 **Define a control by what it edits.** Keep its gesture, priority, cursor, and intent together. When controls can target the same geometry, specify which wins and test the overlap. Introduce a separate control model when it has distinct edit behavior. Use style values for visual variation.
 

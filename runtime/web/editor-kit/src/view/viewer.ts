@@ -3,8 +3,9 @@ import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTa
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, type EditingModel, type Hit, type KeyedLayer, type Placement, type SeekIntent, type TimelineHeights } from '../timeline/index.ts';
-export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
-import { mountPreview, imageData } from './preview.ts';
+export { connectViewer, refusedShaders, RenderRequestError, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
+import { requestError } from '../client/render-result.ts';
+import { mountPreview, imageData, isDraft, REST_MS } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
 import type { SkimHold } from './skim-pointer.ts';
 export type { SkimHold } from './skim-pointer.ts';
@@ -1307,7 +1308,7 @@ function mountDocument(
               acceptState(current.result, { keepPlayhead: reply.error.code === 'stepLost' });
             }
           }
-          throw new Error(reply.error.message);
+          throw requestError(reply.error.message, reply.error.diagnostics);
         }
         const state = 'state' in reply.result ? reply.result.state : reply.result;
         const finalValues = 'transformValues' in reply.result ? reply.result.transformValues : undefined;
@@ -1447,7 +1448,9 @@ function mountDocument(
     type Cursor = Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>;
     type Input = ViewportPosition & { client: [number, number]; shift: boolean; alt: boolean };
     type HeldInput = Extract<ViewportInputEvent, { pointer: number }>;
-    type PendingPicture = { gesture: number; sequence: number; after: number; receiving: boolean };
+    type PendingPicture = {
+      gesture: number; sequence: number; after: number; receiving: boolean; resting?: ReturnType<typeof setTimeout>;
+    };
     type Gesture = {
       id: number; pointer: number; session: string; scope: string; revision: number; frame: number;
       start: Input; last: Input; travel: number;
@@ -1588,25 +1591,29 @@ function mountDocument(
       held.waiting.push(sample);
     }
 
-    function receivePicture(held: Gesture) {
+    /** Pictures of a moving layer can be drafts. One that rests gets its finished picture, too. */
+    function receivePicture(held: Gesture, rests = false) {
       const pending = held.picture;
       if (gesture !== held || held.end || !bridge.editorPreview || !pending ||
-          pending.receiving || pending.after >= pending.sequence) return;
+          pending.receiving || (!rests && pending.after >= pending.sequence)) return;
+      clearTimeout(pending.resting);
       const requested = pending.sequence;
+      const after = rests ? requested - 1 : pending.after;
       const sampling = preview.pictureTargetGeneration;
       const timing = options.onTransformPreviewTiming;
       const requestedAt = timing ? performance.now() : 0;
       pending.receiving = true;
-      void bridge.editorPreview(held.revision, held.frame, pending.gesture, pending.after, !!timing).then(picture => {
+      void bridge.editorPreview(held.revision, held.frame, pending.gesture, after, !!timing, !rests).then(picture => {
         const receivedAt = timing ? performance.now() : 0;
         if (sampling !== preview.pictureTargetGeneration || (picture && !preview.matchesTarget(picture))) return;
         if (!picture) {
           pending.after = requested;
           return;
         }
-        if (picture.gesture !== pending.gesture || picture.sequence <= pending.after)
+        if (picture.gesture !== pending.gesture || picture.sequence <= after)
           throw new Error('Mismatched transform picture sequence');
         pending.after = picture.sequence;
+        if (!rests && isDraft(picture)) pending.resting = setTimeout(() => receivePicture(held, true), REST_MS);
         if (gesture !== held || held.end || held.picture !== pending ||
             reload.busy || doc.sessionId !== picture.sessionId || doc.revision !== picture.revision ||
             displayedFrame !== picture.frame || editor?.transform?.gesture !== picture.gesture) return;

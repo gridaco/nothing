@@ -82,7 +82,7 @@ def init(args):
     case.mkdir(mode=0o700)
     compile_conditions(case / "conditions")
     plan = {"schema": 2, "pair": str(pair), "project": str(project), "walk": walk,
-            "painter": args.painter, "power": args.power, "timeout": args.timeout,
+            "power": args.power, "timeout": args.timeout,
             "manifest_sha256": sha(args.manifest) if args.manifest else None,
             "identity": identity(case, pair, project, args.manifest)}
     if args.protocol:
@@ -205,8 +205,7 @@ def pictures(raw, pair, project, plan, block):
     reports = []
     for tag, requests in sequence(plan, block):
         side, name = tag[1], tag + ".json"
-        report = capture(pair / side / "verify_frames", project, requests, plan["painter"],
-                         raw / name)
+        report = capture(pair / side / "verify_frames", project, requests, raw / name)
         reports.append((side, name, report))
     return compare(reports)
 
@@ -217,7 +216,6 @@ def run(case, block, plan):
     def execute(raw):
         confirm(case, plan)
         if block in ("ABBA", "BAAB"):
-            require(plan["painter"] == "gpu", "native trials require the default painter")
             result = play(raw, case / "conditions", pair, project, block, plan["power"],
                           plan["timeout"])
         else:
@@ -273,7 +271,6 @@ def main():
     setup.add_argument("--manifest", type=Path)
     setup.add_argument("--protocol", type=Path, help="private claim and acceptance criteria")
     setup.add_argument("--walk", required=True, help="ordered zero-based addresses, e.g. 0,7,0")
-    setup.add_argument("--painter", choices=("gpu", "cpu"), default="gpu")
     setup.add_argument("--power", choices=("ac", "battery"), default="ac")
     setup.add_argument("--timeout", type=int, default=900, help="seconds per native process")
     commands.add_parser("status")

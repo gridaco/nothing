@@ -153,6 +153,7 @@ fn make_texture(
             format,
             usage,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&Default::default())
 }
@@ -394,10 +395,11 @@ impl StudioRenderer {
                 ),
             ],
         );
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("studio surfaces and shadow camera"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/studio.wgsl").into()),
-        });
+        let shader = shader::module(
+            device,
+            "studio surfaces and shadow camera",
+            include_str!("shaders/studio.wgsl"),
+        );
         let make = |global: &wgpu::BindGroupLayout,
                     vs,
                     fs,
@@ -486,10 +488,11 @@ impl StudioRenderer {
             None,
             SAMPLES,
         );
-        let film = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("linear studio output to SDR"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/film.wgsl").into()),
-        });
+        let film = shader::module(
+            device,
+            "linear studio output to SDR",
+            include_str!("shaders/film.wgsl"),
+        );
         let display = fullscreen_pipeline(device, &film, "display", COLOR_FORMAT);
         let size = |w| wgpu::Extent3d {
             width: w,

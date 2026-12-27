@@ -34,10 +34,10 @@ Use the repository root for the commands below. The [expectation runner](../chec
 
 ```sh
 python3 ncf/conformance/still-images/check.py ncf/target/debug/ncf-preview
-python3 runtime/tools/check-rigs.py --headless still-images
+python3 runtime/tools/check-rigs.py still-images
 ```
 
-Build the preview and the [native `rig_cases` adapter](../../../runtime/tools/check-rigs.py) first. Drop `--headless` to check the strict compositor on a supported device. For a full-frame comparison with the strict Nothing CLI, use a new output directory. The comparison keeps both PNG sets and the native render receipts. It allows one 8-bit level per channel for rounding and checks every pixel of each unedited frame.
+Build the preview and the [native `rig_cases` adapter](../../../runtime/tools/check-rigs.py) first. For a full-frame comparison with the strict Nothing CLI, use a new output directory. The comparison keeps both PNG sets and the native render receipts. It allows one 8-bit level per channel for rounding and checks every pixel of each unedited frame.
 
 ```sh
 python3 ncf/conformance/still-images/compare.py \

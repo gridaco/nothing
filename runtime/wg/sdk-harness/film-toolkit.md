@@ -206,7 +206,7 @@ A 296-unit slot, chosen **after** measurement to illustrate the error,
 would pass the wrong test. It was never a requirement of the spot.
 
 Two adjacent test entries used identical scene bytes requesting Arial.
-Binding one to Aileron Black and the other to [Grid Sans](../../fixtures/fonts/README.md#n4-grid-sans)
+Binding one to Aileron Black and the other to [Grid Sans](../../fixtures/fonts/README.md#nothing-grid-sans)
 gave widths of 301.938 and 291.270. Moving the folder preserved both
 widths and both pictures. Removing the supplied font from a copy failed
 input checks even with Arial installed. In a left-aligned control,

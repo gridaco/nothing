@@ -134,8 +134,8 @@ expectations. The two placements share [one source](performances/placed/step.not
 
 After [building the preview](../tools/ncf-preview/README.md#first-build),
 run `python3 ncf/conformance/check_performances.py ncf/target/debug/ncf-preview`
-from the repository root. For the [Nothing CPU painter](../../runtime/docs/tests.md#character-and-rig-motion),
-run `python3 tools/check-rigs.py --headless performances` from `runtime/`.
+from the repository root. For [Nothing](../../runtime/docs/tests.md#character-and-rig-motion),
+run `python3 tools/check-rigs.py performances` from `runtime/`.
 
 ### Skinning
 
@@ -523,10 +523,11 @@ Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`.
 ### Brushed strokes
 
 The [brushed-stroke cases](brush-strokes/) pair each scene with a hand-derived
-`.expect` file. The standalone preview and Nothing share 828 expectations across
+`.expect` file. The standalone preview and Nothing share 829 expectations across
 53 scenes for Levels 1 and 2. The 369 checks on the first 33 scenes grew
-by 303 for [scatter](../spec/brush-strokes.md#scattered-copies)
-and 156 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal).
+by 303 for [scatter](../spec/brush-strokes.md#scattered-copies),
+156 for [progressive reveal](../spec/brush-strokes.md#progressive-reveal)
+and one for a PNG that is cut off.
 The [boundary case](brush-strokes/20-scatter-boundaries.nothing)
 checks an exact half lap, a pen lift, a decimal corner, a host namespace
 and cuts within and beyond tolerance on both sides of a closed seam.
@@ -580,7 +581,7 @@ levels per premultiplied channel. The native checks sample rendered pixels on a 
 
 The eleven original scenes now carry 143 expectations, including scatter
 diagnostics. In total there are 485 top-level observations on 26 scenes,
-167 on eleven tonal scenes, 64 for profiles, 79 for slices and 33 for loops.
+168 on eleven tonal scenes, 64 for profiles, 79 for slices and 33 for loops.
 
 | Additional Level 2 cases | What they establish |
 | --- | --- |
@@ -609,7 +610,7 @@ The standalone preview does not draw a stroked mask source, so Nothing runs
 this case. Its 10 expectations are separate from the shared count.
 
 The [tonal cases](brush-strokes/tonal/) check how a Level 2 brush reads a
-PNG image by its alpha. The first six scenes carry 59 expectations. The five additional scenes in the table above bring the total to 167.
+PNG image by its alpha. The first six scenes carry 60 expectations. The five additional scenes in the table above bring the total to 168.
 `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
 writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tonal-artwork)
 
@@ -619,7 +620,7 @@ writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tona
 | `02-fold`, `03-crossing` | The largest tone where the artwork folds in a tight bend, where a contour crosses itself and where two pieces cross. |
 | `04-paint` | A paint stack assembled once and laid through the tone, and a translucent paint times the tone. |
 | `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
-| `06-diagnostics` | A file with the PNG signature that does not decode and a valid scatter replacement. |
+| `06-diagnostics` | A file with the PNG signature that does not decode, one that ends before its last row, and a valid scatter replacement. |
 
 The [profile cases](brush-strokes/profile/) check the Level 2 width profile
 on a brushed stroke. Five scenes carry 64 expectations.
@@ -890,7 +891,46 @@ The [backdrop panel](backdrop/panel.nothing) tests independent source and backdr
 
 In [scopes](backdrop/scopes.nothing) the referenced [window](backdrop/window.nothing) samples its transparent scene. Frame 0 has a hard white-to-black edge across the plate. On frame 1, (6, 16) stays opaque black and (6, 15) stays white. At (22, 16) the placement itself samples earlier paint through its mask, producing opaque gray. At (29, 16) the mask ends and the plate stays black. Directly seeking to frame 1 produces the same samples as playing through frame 0.
 
+In the [edge case](backdrop/edge.nothing) the glass begins 24 units left of the frame, and the shadow of its group falls 40 units to the right. So the shadow shows what the glass leaves past the edge. Samples clamp at the viewport there, too. (0, 16) is opaque white, (24, 16) opaque red, and (62, 16) stays clear.
+
 In the [zoomed half-plane](backdrop/camera.nothing), camera zoom 2 maps the plate edge to picture x=32 and local sigma 2 to four picture pixels. Along y=16, alpha at x=0 stays 128 because the viewport edge clamps. At x=35 a Gaussian with sigma 4 yields alpha about 24 (allow 5 for kernel discretization). At x=63 the pixel stays clear. The partially transparent white remains white wherever alpha is nonzero.
+
+## Shaders
+
+The [shader cases](shaders/) cover the provisional [shaders](../spec/filters.md#shaders)
+of Level 2 and the filters [on a camera](../spec/filters.md#on-a-camera). Each scene
+has an `.expect` file beside it, in the form of the [shape keys](#shape-keys).
+
+- `diag L:C TEXT` needs only the document. Every reader refuses the edited scene
+  there, even one that can't run a shader. The [refusals](shaders/09-refusals.expect)
+  hold one of these for each rule.
+- `frame N: …` needs a reader that runs shaders. `ink` and `clear` give the color
+  of the four pixels around a corner, within 2 of 255. `diag` refuses that sample,
+  and its text names the shader file and the line, or the control.
+  The [mistakes](shaders/10-mistakes.expect) go through what a file can get wrong.
+
+| Case | What it settles |
+| --- | --- |
+| [Points](shaders/01-points.nothing) | Points are the owner's units, also when it is stretched, turned, mirrored, inside a smaller group, placed, or seen closer. |
+| [Colors](shaders/02-colors.nothing) | Half of the light between black and white is #BC. A color control paints like the same color in a fill. The result is limited to what a picture can hold. |
+| [Nearby points](shaders/03-nearby.nothing) | Past its edge a drawable is transparent, and what leaves the box isn't painted. |
+| [Box](shaders/04-box.nothing) | Strokes, turned children, blurs, shadows, earlier shaders, placed scenes, masks, clips and backdrop blurs give the box its size. Whatever isn't painted adds nothing. |
+| [Steps](shaders/05-steps.nothing) | A shader stands anywhere among the named operations. The owner's mask and opacity come last. |
+| [Camera](shaders/06-camera.nothing) | Only the camera in use applies, to the background as well. Its points are those of the frame at any zoom. |
+| [Frame edge](shaders/07-frame-edge.nothing) | Every step on a camera repeats the edge of the frame. |
+| [Controls](shaders/08-controls.nothing) | Keys on numbers and colors, and the clock that they run on. |
+| [Numbers of the box](shaders/11-bounds.nothing) | `bounds()` gives the left edge, the top edge, the width and the height of the box in the owner's units. That holds beside the point zero, after other steps, for the camera and half out of the frame. A shader's own `reach` doesn't count, and artwork without any height has no box. |
+
+The standalone preview writes SVG, which can't hold a shader. The runner checks
+that it refuses the documents above, that it names the first `shader` or camera
+`filter` it can't paint, and that `--best-effort` paints everything else as if
+each shader were a blur of nothing.
+
+```sh
+python3 ncf/conformance/check_shaders.py ncf/target/debug/ncf-preview
+```
+
+The [lake](../examples/shaders/README.md) puts two shaders to use in one scene.
 
 ## Drawable blending
 
