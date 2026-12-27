@@ -65,13 +65,16 @@ impl Window {
         self
     }
 
+    /// Whether the reveal shows something before a turn, and after it.
     /// Only a turn strictly inside the reveal sweeps its column. The
     /// same decimal station can round differently when measured along
     /// the path and when sampled as a fraction of its total length.
-    pub fn sweeps(self, at: f64, [x, y]: Point, precision: f64) -> bool {
+    pub fn shows(self, at: f64, [x, y]: Point, precision: f64) -> [bool; 2] {
         let error = 2. * precision * at.max(x.abs()).max(y.abs());
-        (self.start == 0. || at - self.start > error)
-            && (self.end == self.length || self.end - at > error)
+        [
+            self.start == 0. || at - self.start > error,
+            self.end == self.length || self.end - at > error,
+        ]
     }
 
     fn distance(self, x: f64) -> f64 {
@@ -155,11 +158,7 @@ impl Window {
         } else {
             right
         };
-        let front = if self.shaped() {
-            self.front(rings, left)?
-        } else {
-            Vec::new()
-        };
+        let front = self.front(rings)?;
         let mut out = Vec::new();
         let mut work = 0usize;
         for ring in rings {
@@ -246,11 +245,19 @@ impl Window {
         Ok(out)
     }
 
+    /// Where each row of the ink ends if that follows the protected end,
+    /// from the top down. Otherwise it is empty, and all rows end at the
+    /// same x.
+    ///
     /// In the resolved SVG outline, edges do not cross. Between two
     /// successive vertex heights the rightmost edge gives the exact
     /// reach of the ink in the protected end. Retain discontinuities
     /// between bristles, rather than joining across empty rows.
-    fn front(self, rings: &[Ring], left: f64) -> Result<Vec<Edge>> {
+    pub fn front(self, rings: &[Ring]) -> Result<Vec<Edge>> {
+        if !self.shaped() {
+            return Ok(Vec::new());
+        }
+        let left = self.x(self.start, true);
         let mut edges = Vec::new();
         // Only the end can change the frontier. Include the vertical
         // extent of the rest so rows without a tip still get a cut.
@@ -333,20 +340,21 @@ impl Window {
     }
 }
 
+/// Its first point is never lower than its second one.
 #[derive(Clone, Copy)]
-struct Edge {
-    a: Point,
-    b: Point,
+pub struct Edge {
+    pub a: Point,
+    pub b: Point,
 }
 impl Edge {
-    fn new(a: Point, b: Point) -> Self {
+    pub fn new(a: Point, b: Point) -> Self {
         if a[1] < b[1] {
             Self { a, b }
         } else {
             Self { a: b, b: a }
         }
     }
-    fn x(self, y: f64) -> f64 {
+    pub fn x(self, y: f64) -> f64 {
         if y <= self.a[1] {
             return self.a[0];
         }

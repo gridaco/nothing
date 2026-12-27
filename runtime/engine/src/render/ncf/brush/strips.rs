@@ -95,7 +95,7 @@ pub(super) fn piece(
         runs,
         turns: corners
             .iter()
-            .filter(|corner| corner.sweep)
+            .filter(|corner| corner.sweeps())
             .map(|corner| turn(corner, fit))
             .collect(),
     }

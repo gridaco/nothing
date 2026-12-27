@@ -6,6 +6,7 @@ use ncf_image::png::Alpha;
 use nothing_format::ncf::UnqualifiedAttributes;
 use nothing_picture::{Bounds, Curve, Format, Merge, Outline, Pixels, Route, Rule};
 use std::{
+    borrow::Cow,
     fs,
     hash::{Hash, Hasher},
     path::Path,
@@ -30,6 +31,19 @@ impl Artwork {
             Artwork::Ink(art) => art.size,
             Artwork::Tone(tone) => tone.size(),
         }
+    }
+
+    /// Its ink as geometry. For a tone that is the whole box, the region where it
+    /// may lay paint.
+    pub(super) fn art(&self) -> Cow<'_, Art> {
+        match self {
+            Artwork::Ink(art) => Cow::Borrowed(art),
+            Artwork::Tone(tone) => Cow::Owned(tone.footprint()),
+        }
+    }
+
+    pub(super) fn is_tone(&self) -> bool {
+        matches!(self, Artwork::Tone(_))
     }
 
     /// Read the artwork a brush names. A PNG signature selects tone, and

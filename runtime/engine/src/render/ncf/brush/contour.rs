@@ -6,7 +6,7 @@ use super::{
 };
 use nothing_picture::{
     Heading, Point, Route,
-    vector::{self, cross, dot, minus, right},
+    vector::{self, away, cross, dot, minus, right},
 };
 use std::f64::consts::PI;
 
@@ -23,7 +23,36 @@ pub(super) struct Corner {
     pub(super) before: Point,
     pub(super) after: Point,
     pub(super) turn: f64,
-    pub(super) sweep: bool,
+    /// Whether the mark shows before it, and after it.
+    pub(super) shown: [bool; 2],
+}
+
+impl Corner {
+    /// Whether the column of the artwork that lands on it turns about it.
+    pub(super) fn sweeps(&self) -> bool {
+        self.shown == [true; 2]
+    }
+
+    /// In how many steps a point of that column turns that lies so far aside.
+    pub(super) fn steps(&self, offset: f64) -> usize {
+        ((self.turn.abs() / (8. * CHORD / offset.abs()).sqrt()).ceil() as usize).max(1)
+    }
+
+    /// The path of such a point, from one share of the turn to another.
+    pub(super) fn sweep(&self, offset: f64, from: f64, to: f64) -> Vec<Point> {
+        if offset == 0. {
+            return vec![self.vertex];
+        }
+        let steps = self.steps(offset);
+        let [x, y] = right(self.before);
+        (0..=steps)
+            .map(|step| {
+                let share = from + (to - from) * step as f64 / steps as f64;
+                let (sin, cos) = (self.turn * share).sin_cos();
+                away(self.vertex, [x * cos - y * sin, x * sin + y * cos], offset)
+            })
+            .collect()
+    }
 }
 
 /// The corners between the ends of a contour. Where a closed one begins, the
@@ -39,9 +68,9 @@ pub(super) fn corners(route: &Route, fit: &Fit<'_>) -> Vec<Corner> {
         } else {
             vector::turn(before, after)
         };
-        let is_seen = |window: progressive::Window| {
+        let shows = |window: progressive::Window| {
             // The numbers of a file have about seven digits.
-            window.sweeps(joint.distance, joint.at, f64::from(f32::EPSILON))
+            window.shows(joint.distance, joint.at, f64::from(f32::EPSILON))
         };
         Corner {
             at: joint.distance,
@@ -49,7 +78,7 @@ pub(super) fn corners(route: &Route, fit: &Fit<'_>) -> Vec<Corner> {
             before,
             after,
             turn,
-            sweep: fit.reveal.is_none_or(is_seen),
+            shown: fit.reveal.map_or([true; 2], shows),
         }
     });
     corners

@@ -1,8 +1,8 @@
 //! One copy of the artwork, bent along a contour.
 use super::{
     artwork::Art,
-    contour::{self, Corner, corners, sections},
-    fit::{CHORD, Fit, STEP},
+    contour::{self, corners, sections},
+    fit::{Fit, STEP},
     fold::Fold,
     polygons::{Budget, cut_runs, polygon_points, polygons, split, straighten},
     progressive::Window,
@@ -115,29 +115,6 @@ pub(super) fn stretch(
     let artwork_knots: Vec<f64> = knots.iter().map(|&knot| fit.x(knot)).collect();
     // The distances along each run where a column of tonal artwork stands.
     let mut stations = Vec::new();
-    // The path of a column point as the column turns about a corner, from
-    // one share of the turn to another.
-    let steps = |corner: &Corner, offset: f64| {
-        ((corner.turn.abs() / (8. * CHORD / offset.abs()).sqrt()).ceil() as usize).max(1)
-    };
-    let sweep = |corner: &Corner, offset: f64, from: f64, to: f64| -> Vec<Point> {
-        if offset == 0. {
-            return vec![corner.vertex];
-        }
-        let steps = steps(corner, offset);
-        let [x, y] = right(corner.before);
-        (0..=steps)
-            .map(|step| {
-                let share = from + (to - from) * step as f64 / steps as f64;
-                let (sin, cos) = (corner.turn * share).sin_cos();
-                away(
-                    corner.vertex,
-                    [x * cos - y * sin, x * sin + y * cos],
-                    offset,
-                )
-            })
-            .collect()
-    };
 
     // Between corners the fit is smooth. Cut the artwork into one slab per
     // smooth run so that no outline edge bridges a corner.
@@ -159,7 +136,7 @@ pub(super) fn stretch(
         boundaries[i] = boundaries[i].max(boundaries[i - 1]);
     }
     let slabs = cut_runs(polygons, &boundaries, budget)?;
-    if let Some(index) = collapsed.filter(|&i| corners[i].sweep) {
+    if let Some(index) = collapsed.filter(|&i| corners[i].sweeps()) {
         let corner = &corners[index];
         let middle = index + 1;
         let spans = projected_ink(&slabs[middle], boundaries[middle], boundaries[middle + 1]);
@@ -170,12 +147,9 @@ pub(super) fn stretch(
                 if from >= to {
                     continue;
                 }
-                budget.spend(
-                    2. + steps(corner, from) as f64 + steps(corner, to) as f64,
-                    0.,
-                )?;
-                let mut sector = sweep(corner, from, 0., 1.);
-                sector.extend(sweep(corner, to, 1., 0.));
+                budget.spend(2. + corner.steps(from) as f64 + corner.steps(to) as f64, 0.)?;
+                let mut sector = corner.sweep(from, 0., 1.);
+                sector.extend(corner.sweep(to, 1., 0.));
                 if (from + to) * corner.turn > 0. {
                     sector.reverse();
                 }
@@ -202,10 +176,14 @@ pub(super) fn stretch(
                 // land exactly on it in path distance. Keep this run's tangent.
                 let distance = fit.distance(x).clamp(0., length);
                 let (corner, home, away) = match (entering, leaving) {
-                    (Some(corner), _) if x <= low || (!corner.sweep && distance <= corner.at) => {
+                    (Some(corner), _)
+                        if x <= low || (!corner.sweeps() && distance <= corner.at) =>
+                    {
                         (corner, 1., 0.)
                     }
-                    (_, Some(corner)) if x >= high || (!corner.sweep && distance >= corner.at) => {
+                    (_, Some(corner))
+                        if x >= high || (!corner.sweeps() && distance >= corner.at) =>
+                    {
                         (corner, 0., 1.)
                     }
                     _ => {
@@ -223,7 +201,7 @@ pub(super) fn stretch(
                 } else {
                     corner.after
                 };
-                if !corner.sweep {
+                if !corner.sweeps() {
                     // A width step on a cut has only the selected side.
                     let [before, after] = fit.tone_samples(corner.at);
                     let width = if home == 0. { before } else { after }.width;
@@ -251,12 +229,9 @@ pub(super) fn stretch(
                     if from == to {
                         continue;
                     }
-                    budget.spend(
-                        2. + steps(corner, from) as f64 + steps(corner, to) as f64,
-                        0.,
-                    )?;
-                    let mut sector = sweep(corner, from, home, away);
-                    sector.extend(sweep(corner, to, away, home));
+                    budget.spend(2. + corner.steps(from) as f64 + corner.steps(to) as f64, 0.)?;
+                    let mut sector = corner.sweep(from, home, away);
+                    sector.extend(corner.sweep(to, away, home));
                     // The sweep runs forward on the outside of the turn and
                     // backward on the inside. A sector that runs the way
                     // its part does joins the part, so that the next run's

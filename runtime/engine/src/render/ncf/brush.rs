@@ -6,6 +6,7 @@ mod artwork;
 mod contour;
 mod fit;
 mod fold;
+mod hull;
 mod layout;
 #[path = "../../../../../ncf/shared/scatter.rs"]
 mod placement;
@@ -18,6 +19,7 @@ mod stretch;
 mod strips;
 
 pub(super) use artwork::Artwork;
+pub(super) use hull::hull;
 pub(crate) use layout::BrushLayouts;
 pub(super) use profile::unbrushed;
 pub(super) use scatter::authored;
@@ -173,14 +175,7 @@ fn lay(
     budget: &mut Budget,
 ) -> Result<Laid> {
     let mut laid = Laid::default();
-    let footprint;
-    let (art, tonal) = match brush.art {
-        Artwork::Ink(art) => (art, false),
-        Artwork::Tone(tone) => {
-            footprint = tone.footprint();
-            (&footprint, true)
-        }
-    };
+    let art = brush.art.art();
     if space.width <= 0. || art.edges.is_empty() {
         return Ok(laid);
     }
@@ -193,13 +188,13 @@ fn lay(
             stretch_contours(brush, space, window, |route, fit| {
                 let ends_early = fit.visible[1] < fit.length && brush.ends[1] > 0.;
                 let limit = fit.reveal.filter(|_| ends_early);
-                let piece = stretch(&mut draw, art, &route, &fit, budget, tonal)?;
+                let piece = stretch(&mut draw, &art, &route, &fit, budget, brush.art.is_tone())?;
                 laid.pieces.extend(piece.map(|piece| (piece, limit)));
                 Ok(())
             })?;
         }
         Kind::Scatter(scatter) => {
-            laid.copies = scatter.lay(art, space, window, budget)?;
+            laid.copies = scatter.lay(&art, space, window, budget)?;
             let edges = art.edges.iter().map(Route::curves);
             let edges: Vec<Vec<_>> = edges
                 .map(|curves| curves.map(|(curve, _)| curve).collect())
