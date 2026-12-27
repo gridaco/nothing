@@ -1310,52 +1310,63 @@ mod tests {
     }
 
     /// Pictures that keep their size come without filters, and thumbnails of
-    /// the same movie with them. FFmpeg doesn't promise to round alike on every
-    /// processor.
+    /// the same movie with them.
     #[test]
     fn a_picture_has_the_same_colors_without_filters() -> Result<()> {
-        let [width, height] = [1024, 512];
-        // Steps that share no factor with 256 go through most of the colors.
-        let byte = |number: usize, step: usize| ((number * step) >> 3) as u8;
-        let all = width * height;
-        let bright = (0..all).map(|number| byte(number, 2741));
-        let others = (0..all / 2).map(|number| byte(number, 7919));
-        let bytes: Vec<u8> = bright.chain(others).collect();
+        // Every blue with every red, each in 64 steps of brightness.
+        const SIDE: usize = 2048;
+        const FOURTH: usize = SIDE * SIDE / 4;
+        let bright = (0..SIDE * SIDE).map(|at| {
+            let [x, y] = [at % SIDE, at / SIDE];
+            let other = y / 2 * (SIDE / 2) + x / 2;
+            ((other >> 16) * 16 + y % 2 * 8 + x % 2 * 4 + other % 4) as u8
+        });
+        let blue = (0..FOURTH).map(|at| at as u8);
+        let red = (0..FOURTH).map(|at| (at >> 8) as u8);
+        let bytes: Vec<u8> = bright.chain(blue).chain(red).collect();
         let dir = tempfile::tempdir()?;
         let raw = dir.path().join("colors.yuv");
         std::fs::write(&raw, &bytes)?;
         let output = Command::new("ffmpeg")
             .args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p"])
-            .args(["-s", &format!("{width}x{height}"), "-i"])
+            .args(["-s", &format!("{SIDE}x{SIDE}"), "-i"])
             .arg(&raw)
             .args(["-vf", BT709_TO_SRGB, "-pix_fmt", "rgba"])
             .args(["-f", "rawvideo", "pipe:1"])
             .output()?;
         let trouble = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{trouble}");
-        let size = [width as u32, height as u32];
-        let picture = Pixels::new(size, Format::Video, Arc::new(bytes)).unwrap();
+        let picture = Pixels::new([SIDE as u32; 2], Format::Video, Arc::new(bytes)).unwrap();
         let colors = picture.rgba();
         assert_eq!(colors.len(), output.stdout.len());
         let apart = colors.iter().zip(&output.stdout);
         let apart = apart.map(|(one, other)| one.abs_diff(*other));
-        assert!(apart.max() <= Some(1));
+        // In its last step FFmpeg rounds in another way on other processors.
+        let allowed = u8::from(!cfg!(target_arch = "aarch64"));
+        assert!(apart.max() <= Some(allowed));
         Ok(())
     }
 
     #[test]
-    fn a_movie_is_whole_at_odd_sizes() -> Result<()> {
+    fn a_movie_is_whole_however_it_is_stored_and_shown() -> Result<()> {
         let dir = tempfile::tempdir()?;
-        for ([width, height], shown) in [
+        for ([width, height], stored, shown) in [
             // As the timeline shows a screen of 2560 by 1600.
-            ([160, 100], &[[120, 75]][..]),
-            ([1280, 720], &[[853, 480], [240, 135]]),
+            ([160, 100], "yuv420p", &[[120, 75]][..]),
+            ([1280, 720], "yuv420p", &[[853, 480], [240, 135]]),
             // A movie of an odd size, smaller, as it is, and larger.
-            ([161, 91], &[[80, 45], [161, 91], [322, 182], [483, 273]]),
+            (
+                [161, 91],
+                "yuv420p",
+                &[[80, 45], [161, 91], [322, 182], [483, 273]],
+            ),
+            // They hold more colors than the usual movie does.
+            ([160, 90], "yuv422p", &[[160, 90]]),
+            ([160, 90], "yuv444p", &[[160, 90]]),
         ] {
-            // The patches of the test above as upright stripes, with halved chroma.
+            // The patches of a test above as upright stripes.
             let raw = dir.path().join("stripes.yuv");
-            let movie = dir.path().join(format!("{width}.mkv"));
+            let movie = dir.path().join(format!("{width} {stored}.mkv"));
             let mut planes = Vec::new();
             for codes in [
                 [16, 126, 235, 120],
@@ -1370,7 +1381,7 @@ mod tests {
                 .args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv444p"])
                 .args(["-s", &format!("{width}x{height}"), "-r", "1", "-i"])
                 .arg(&raw)
-                .args(["-c:v", "ffv1", "-pix_fmt", "yuv420p", "-vf"])
+                .args(["-c:v", "ffv1", "-pix_fmt", stored, "-vf"])
                 .arg("setparams=range=tv:colorspace=bt709:color_trc=bt709:color_primaries=bt709")
                 .arg(&movie)
                 .output()?;
@@ -1403,7 +1414,7 @@ mod tests {
                                 .iter()
                                 .zip(expected)
                                 .all(|(a, b)| a.abs_diff(b) <= 2),
-                        "{width}x{height} shown at {w}x{h}: {pixel:?} at {x}, {y}"
+                        "{width}x{height} {stored} shown at {w}x{h}: {pixel:?} at {x}, {y}"
                     );
                 }
             }
