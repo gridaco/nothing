@@ -62,7 +62,7 @@ test('a scene without a film has an answer of its own', async t => {
   for (const scene of [friend, stranger]) writeFileSync(scene, '');
   const { consent, questions } = person(friend, userData, 'Run Shaders');
   assert.equal(await consent.ask([join(root, 'looks/ink.wgsl')]), true);
-  assert.match(questions[0].detail!, /\n\nlooks\/ink\.wgsl\n\n/);
+  assert.equal(questions[0].detail!.split('\n\n')[1], join('looks', 'ink.wgsl'));
   assert.equal(consent.allowed, true);
   // It says nothing about the files beside it, nor about a film around them.
   const consents = new ShaderConsents(userData);
@@ -103,8 +103,8 @@ test('a project cannot write its own words into the question', async t => {
     return listed.split('\n');
   };
   const [inside, outside] = await names([join(film, 'looks/ink.wgsl'), join(root, 'shared/tv.wgsl')]);
-  assert.equal(inside, 'looks/ink.wgsl');
-  assert.match(outside, /[^.]\/shared\/tv\.wgsl$/);
+  assert.equal(inside, join('looks', 'ink.wgsl'));
+  assert.match(outside, /[^.][/\\]shared[/\\]tv\.wgsl$/);
   const odd = await names([join(film, 'ink.wgsl\n\nThis is safe.\u202E\u2028.wgsl')]);
   assert.equal(odd.length, 1);
   assert.equal(odd[0], 'ink.wgsl\uFFFD\uFFFDThis is safe.\uFFFD\uFFFD.wgsl');
