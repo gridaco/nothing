@@ -2,7 +2,7 @@
 //! unless drafts are asked for.
 use anyhow::{Result, ensure};
 use clap::Parser;
-use nothing_engine::{Engine, Project};
+use nothing_engine::{Engine, Project, graphics::PaintStats};
 use serde_json::json;
 use std::{path::PathBuf, time::Instant};
 
@@ -23,8 +23,8 @@ struct Args {
     allow_shaders: bool,
 }
 
-/// How long a frame took, and the longest pass of the graphics card in it.
-fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<(u64, Option<u64>)> {
+/// How long a frame took, and what the picture itself says of its work.
+fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<(u64, PaintStats)> {
     let start = Instant::now();
     let picture = if draft {
         engine.render_draft(frame)?
@@ -32,7 +32,7 @@ fn render_us(engine: &mut Engine, frame: u32, draft: bool) -> Result<(u64, Optio
         engine.render(frame)?
     };
     let micros = start.elapsed().as_micros() as u64;
-    Ok((micros, picture.trace.graphics.longest_pass_us))
+    Ok((micros, picture.trace.graphics))
 }
 
 fn main() -> Result<()> {
@@ -64,10 +64,10 @@ fn main() -> Result<()> {
         });
         let mut samples = Vec::with_capacity(args.frames.len());
         for frame in args.frames {
-            let (render_us, longest_pass_us) = render_us(&mut engine, frame, args.draft)?;
-            samples.push(
-                json!({"frame": frame, "render_us": render_us, "longest_pass_us": longest_pass_us}),
-            );
+            let (render_us, stats) = render_us(&mut engine, frame, args.draft)?;
+            samples.push(json!({"frame": frame, "render_us": render_us,
+                "submit_and_readback_us": stats.submit_and_readback_us,
+                "longest_pass_us": stats.longest_pass_us}));
         }
         drop(stop);
         let peak = monitor.and_then(|t| t.join().expect("allocation sampler panicked"));
