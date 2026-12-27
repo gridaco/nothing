@@ -51,6 +51,11 @@ pub(super) fn flatten(outline: &Outline, stray: f64, near: Option<Bounds>) -> (C
 }
 
 impl Chains {
+    /// About how much memory they take.
+    pub(super) fn bytes(&self) -> usize {
+        size_of_val(&*self.points) + size_of_val(&*self.ends)
+    }
+
     /// The points of each chain.
     pub(super) fn iter(&self) -> impl Iterator<Item = &[[f32; 2]]> {
         let starts = [0].into_iter().chain(self.ends.iter().copied());

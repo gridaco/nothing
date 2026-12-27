@@ -2,6 +2,7 @@
 use super::{Cut, rough};
 use nothing_picture::{Bounds, Outline, Place, Shared};
 use std::{
+    cmp::Reverse,
     collections::HashMap,
     sync::{
         Arc, OnceLock, Weak,
@@ -15,24 +16,39 @@ const STRAY: f64 = 1. / 64.;
 /// Outlines with more points than this are cut only where they can be seen.
 const LARGE: usize = 4096;
 
+/// How many bytes everything that the last picture didn't show may take.
+/// Without a limit, a zoom would leave the triangles of all its sizes behind.
+const UNUSED: usize = 32 << 20;
+
 /// An outline that is cut, or will be before the frame is painted.
 pub(crate) type Shape = Arc<OnceLock<Cut>>;
 
-/// Cuts outlines, and keeps what it cut for as long as somebody holds the
-/// outline.
+/// Cuts outlines, and keeps what it cut for the next pictures while somebody
+/// holds the outline.
 #[derive(Default)]
 pub(crate) struct Cuts {
     /// By the address of the outline, which nothing else has while it lives.
     kept: HashMap<usize, Vec<Kept>>,
     waiting: Vec<(Shared<Outline>, Piece, Shape)>,
+    /// How often somebody asked for a piece. It tells what was used last.
+    count: u64,
+    /// What that was when this picture began.
+    began: u64,
 }
 
 struct Kept {
     owner: Weak<Outline>,
     piece: Piece,
     shape: Shape,
-    /// Whether the picture that is painted now asked for it.
-    used: bool,
+    /// What the count was when somebody asked for it last.
+    used: u64,
+}
+
+impl Kept {
+    /// About how much memory it takes.
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + size_of::<Cut>() + self.shape.get().map_or(0, Cut::bytes)
+    }
 }
 
 /// How an outline is cut. Pictures that differ only a little ask for the same
@@ -79,7 +95,8 @@ impl Tiles {
 
 impl Cuts {
     /// Ask for an outline that stands at a place. So much of it can be seen in
-    /// the whole picture, whichever window is painted.
+    /// the whole picture, whichever window is painted. On a plane in space, it
+    /// is what the window shows.
     pub(crate) fn want(
         &mut self,
         outline: &Shared<Outline>,
@@ -95,10 +112,11 @@ impl Cuts {
             fineness: place.stretch().log2().ceil().clamp(-64., 64.) as i32,
             near: tiles.filter(|near| !near.area().holds(&rough(outline))),
         };
+        self.count += 1;
         let address = Arc::as_ptr(outline.arc()).addr();
         let pieces = self.kept.entry(address).or_default();
         if let Some(kept) = pieces.iter_mut().find(|kept| kept.piece == piece) {
-            kept.used = true;
+            kept.used = self.count;
             return kept.shape.clone();
         }
         let shape = Shape::default();
@@ -107,7 +125,7 @@ impl Cuts {
             owner: Arc::downgrade(outline.arc()),
             piece,
             shape: shape.clone(),
-            used: true,
+            used: self.count,
         });
         shape
     }
@@ -116,7 +134,7 @@ impl Cuts {
     pub(crate) fn finish(&mut self) {
         // The large ones first, so that none is left at the end.
         let mut waiting = std::mem::take(&mut self.waiting);
-        waiting.sort_by_cached_key(|(outline, ..)| std::cmp::Reverse(points(outline)));
+        waiting.sort_by_cached_key(|(outline, ..)| Reverse(points(outline)));
         let next = AtomicUsize::new(0);
         let work = || {
             while let Some((outline, piece, shape)) =
@@ -144,13 +162,39 @@ impl Cuts {
     }
 
     /// Let go of what nobody can ask for again once a picture is painted, and
-    /// of parts that it didn't show.
+    /// of parts that it didn't show. Of all else that it didn't show, [so
+    /// much](UNUSED) stays, and that is what others showed last.
     pub(crate) fn sweep(&mut self) {
+        // Whatever was used after this belongs to the picture.
+        let began = std::mem::replace(&mut self.began, self.count);
+        let mut unused = Vec::new();
+        self.retain(|kept| {
+            let is_used = kept.used > began;
+            let stays = kept.owner.strong_count() > 0 && (is_used || kept.piece.near.is_none());
+            if stays && !is_used {
+                unused.push((kept.used, kept.bytes()));
+            }
+            stays
+        });
+        let mut bytes: usize = unused.iter().map(|(_, bytes)| bytes).sum();
+        if bytes <= UNUSED {
+            return;
+        }
+        unused.sort_unstable();
+        let mut unused = unused.into_iter();
+        let mut last = 0;
+        while bytes > UNUSED
+            && let Some((used, taken)) = unused.next()
+        {
+            bytes -= taken;
+            last = used;
+        }
+        self.retain(|kept| kept.used > last);
+    }
+
+    fn retain(&mut self, mut stays: impl FnMut(&Kept) -> bool) {
         self.kept.retain(|_, pieces| {
-            pieces.retain_mut(|kept| {
-                let used = std::mem::take(&mut kept.used);
-                kept.owner.strong_count() > 0 && (used || kept.piece.near.is_none())
-            });
+            pieces.retain(&mut stays);
             !pieces.is_empty()
         });
     }
@@ -183,6 +227,10 @@ mod tests {
 
     fn count(cuts: &Cuts) -> usize {
         cuts.kept.values().map(Vec::len).sum()
+    }
+
+    fn bytes(cuts: &Cuts) -> usize {
+        cuts.kept.values().flatten().map(Kept::bytes).sum()
     }
 
     #[test]
@@ -262,5 +310,48 @@ mod tests {
         cuts.sweep();
         cuts.sweep();
         assert_eq!(count(&cuts), 1);
+    }
+
+    #[test]
+    fn little_is_left_of_what_no_picture_shows_any_more() {
+        let outlines: Vec<_> = (0..600).map(|_| boxes(1000)).collect();
+        let show = |cuts: &mut Cuts, shown: &[Shared<Outline>], size: f64| {
+            for outline in shown {
+                cuts.want(outline, &Place::scaled([size; 2]), &SEEN);
+            }
+            cuts.finish();
+            cuts.sweep();
+            (count(cuts), bytes(cuts))
+        };
+        let mut cuts = Cuts::default();
+        // All that a picture shows stays, however much that is.
+        let one = show(&mut cuts, &outlines[..1], 1.).1;
+        let all = one * 600;
+        assert!(all > UNUSED + UNUSED / 4);
+        for _ in 0..2 {
+            assert_eq!(show(&mut cuts, &outlines, 1.), (600, all));
+        }
+        // Of the other sizes only so much stays, and that is what was shown last.
+        let others = UNUSED / one;
+        for size in [2., 4., 8.] {
+            let expected = (600 + others, all + others * one);
+            assert_eq!(show(&mut cuts, &outlines, size), expected);
+        }
+        let sizes = |outline: &Shared<Outline>| {
+            let pieces = &cuts.kept[&Arc::as_ptr(outline.arc()).addr()];
+            let sizes = pieces.iter().map(|kept| kept.piece.fineness);
+            sizes.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            [sizes(&outlines[0]), sizes(&outlines[599])],
+            [vec![3], vec![2, 3]]
+        );
+        // The same goes for all that was in another scene.
+        for shown in [&outlines[..1], &outlines[..1], &outlines[1..2]] {
+            assert_eq!(show(&mut cuts, shown, 8.).0, 1 + others);
+        }
+        drop(outlines);
+        cuts.sweep();
+        assert!(cuts.kept.is_empty());
     }
 }

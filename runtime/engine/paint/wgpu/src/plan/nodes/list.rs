@@ -154,7 +154,8 @@ impl<'a> List<'a, '_> {
 
     fn add(&mut self, thing: Standing<'a>, around: Around) {
         let place = around.place.after(&thing.item.place);
-        // Every window cuts an outline as the whole picture needs it.
+        // Every window cuts an outline as the whole picture needs it. Only on a
+        // plane in space, each cuts what it shows itself.
         let Seen {
             here: seen,
             anywhere,

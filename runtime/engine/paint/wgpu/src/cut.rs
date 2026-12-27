@@ -55,6 +55,11 @@ impl Cut {
         }
     }
 
+    /// About how much memory its lists take.
+    fn bytes(&self) -> usize {
+        self.chains.bytes() + size_of_val(&*self.corners) + size_of_val(&*self.triangles)
+    }
+
     /// The lines at which the triangles end, in the outline's units. The last
     /// point of each chain is followed by its first one.
     pub(crate) fn chains(&self) -> impl Iterator<Item = &[[f32; 2]]> {
